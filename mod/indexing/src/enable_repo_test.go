@@ -1,14 +1,15 @@
 package indexing
 
 import (
+	"bytes"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	modindexing "github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -156,10 +157,16 @@ func TestEnableRepoDisablesAnEnabledRepository(t *testing.T) {
 	defer stopSync()
 	mod.syncing.Set("local", stopSync)
 
-	w := enableRepoRun(t, mod, caller, "indexing.enable_repo?repo=local&disable=true&out=json")
+	w := enableRepoRun(t, mod, caller, "indexing.enable_repo?repo=local&disable=true")
 
-	if out := w.buf.String(); !strings.Contains(out, `"ack"`) {
-		t.Fatalf("disable answered %q; want an ack", out)
+	w.mu.Lock()
+	reply, err := channel.NewReceiver(bytes.NewReader(w.buf.Bytes())).Receive()
+	w.mu.Unlock()
+	if err != nil {
+		t.Fatalf("decode the disable reply: %v", err)
+	}
+	if _, ok := reply.(*astral.Ack); !ok {
+		t.Fatalf("disable answered %v; want an ack", reply)
 	}
 	subs, err := repos.Sub(ctx)
 	if err != nil {

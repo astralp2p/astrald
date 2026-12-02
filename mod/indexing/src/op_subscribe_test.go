@@ -12,6 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astral-go/lib/routing"
 	"gorm.io/gorm"
 )
 
@@ -62,25 +63,41 @@ func opSubscribeOwner(t *testing.T, f *indexerFixture) (*astral.Identity, astral
 
 // opSubscribeCaller is the indexer's end of an indexing.subscribe stream.
 // received carries what the op sends and closes when the op closes its channel.
+// returned carries what OpSubscribe returned.
 type opSubscribeCaller struct {
 	t        *testing.T
 	received chan astral.Object
+	returned chan error
 	acks     io.WriteCloser
 }
 
 // openOpSubscribe routes indexing.subscribe from caller in the default binary
 // format and returns the caller's end once the op has accepted it.
+//
+// why: routing.Op recovers a panic and closes the stream, so a closed stream
+// alone does not show that the op returned. The wrapper reports a return, and a
+// panic skips the report.
 func openOpSubscribe(t *testing.T, f *indexerFixture, caller *astral.Identity, nonce astral.Nonce) *opSubscribeCaller {
 	t.Helper()
 
+	returned := make(chan error, 1)
+	op, err := routing.NewOp(func(ctx *astral.Context, q *routing.IncomingQuery, args opSubscribeArgs) error {
+		err := f.mod.OpSubscribe(ctx, q, args)
+		returned <- err
+		return err
+	})
+	if err != nil {
+		t.Fatalf("new op: %v", err)
+	}
+
 	out, in := io.Pipe()
 	q := astral.Launch(query.New(caller, caller, "indexing.subscribe?nonce="+nonce.String(), nil))
-	acks, err := f.scopes.RouteQuery(f.ctx, q, in)
+	acks, err := op.RouteQuery(f.ctx, q, in)
 	if err != nil {
 		t.Fatalf("route indexing.subscribe: %v", err)
 	}
 
-	c := &opSubscribeCaller{t: t, received: make(chan astral.Object, 8), acks: acks}
+	c := &opSubscribeCaller{t: t, received: make(chan astral.Object, 8), returned: returned, acks: acks}
 	go func() {
 		defer close(c.received)
 		receiver := channel.NewReceiver(out)
@@ -156,13 +173,28 @@ func (c *opSubscribeCaller) requireEnded() {
 	}
 }
 
+// requireReturnedNil checks that OpSubscribe returned nil.
+func (c *opSubscribeCaller) requireReturnedNil() {
+	c.t.Helper()
+
+	select {
+	case err := <-c.returned:
+		if err != nil {
+			c.t.Fatalf("the op returned %v; want nil", err)
+		}
+	case <-time.After(opSubscribeWait):
+		c.t.Fatal("the op did not return; a panic skips the return")
+	}
+}
+
 // stop ends the stream the way an indexer that gives up does and waits for the
-// op to return.
+// op to return nil.
 func (c *opSubscribeCaller) stop() {
 	c.t.Helper()
 
 	c.send(opSubscribeStop)
 	c.requireEnded()
+	c.requireReturnedNil()
 }
 
 func requireOpSubscribeIndex(t *testing.T, obj astral.Object, version uint64, id *astral.ObjectID) {
@@ -214,27 +246,41 @@ func TestOpSubscribeSendsARemovalAsUnindex(t *testing.T) {
 	c.stop()
 }
 
-// TestOpSubscribeRefusesAMismatchedAck: an ack naming a version the op did not
-// send ends the stream with ErrAckMismatch and leaves the cursor where it was.
+// TestOpSubscribeRefusesAMismatchedAck: an ack naming a repository or a version
+// the op did not send ends the stream with ErrAckMismatch and leaves the cursor
+// where it was.
 func TestOpSubscribeRefusesAMismatchedAck(t *testing.T) {
-	f := newOpSubscribeFixture(t)
-	owner, nonce := opSubscribeOwner(t, f)
-	id := changelogID(t, "first")
-	mustAdd(t, f.mod.db, "local", id)
-
-	c := openOpSubscribe(t, f, owner, nonce)
-	requireOpSubscribeIndex(t, c.next(), 1, id)
-	c.send(&indexing.ChangeAckMsg{Repo: "local", Version: 2})
-
-	obj := c.next()
-	msg, ok := obj.(*astral.ErrorMessage)
-	if !ok || msg.Error() != indexing.ErrAckMismatch.Error() {
-		t.Fatalf("the op answered %v to a mismatched ack; want %q", obj, indexing.ErrAckMismatch)
+	cases := []struct {
+		name string
+		ack  *indexing.ChangeAckMsg
+	}{
+		{name: "version", ack: &indexing.ChangeAckMsg{Repo: "local", Version: 2}},
+		{name: "repo", ack: &indexing.ChangeAckMsg{Repo: "other", Version: 1}},
 	}
-	c.requireEnded()
 
-	if version := f.cursor(nonce); version != 0 {
-		t.Fatalf("cursor is %d after a mismatched ack; want 0", version)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newOpSubscribeFixture(t)
+			owner, nonce := opSubscribeOwner(t, f)
+			id := changelogID(t, "first")
+			mustAdd(t, f.mod.db, "local", id)
+
+			c := openOpSubscribe(t, f, owner, nonce)
+			requireOpSubscribeIndex(t, c.next(), 1, id)
+			c.send(tc.ack)
+
+			obj := c.next()
+			msg, ok := obj.(*astral.ErrorMessage)
+			if !ok || msg.Error() != indexing.ErrAckMismatch.Error() {
+				t.Fatalf("the op answered %v to ack repo %q version %d; want %q", obj, tc.ack.Repo, tc.ack.Version, indexing.ErrAckMismatch)
+			}
+			c.requireEnded()
+			c.requireReturnedNil()
+
+			if version := f.cursor(nonce); version != 0 {
+				t.Fatalf("cursor is %d after a mismatched ack; want 0", version)
+			}
+		})
 	}
 }
 
@@ -299,7 +345,7 @@ func TestOpSubscribeWakesOnANewChange(t *testing.T) {
 }
 
 // TestOpSubscribeEndsOnACallerError: an error object other than a temporary
-// failure ends the subscription and commits nothing.
+// failure ends the subscription, the op returns nil, and nothing is committed.
 func TestOpSubscribeEndsOnACallerError(t *testing.T) {
 	f := newOpSubscribeFixture(t)
 	owner, nonce := opSubscribeOwner(t, f)
