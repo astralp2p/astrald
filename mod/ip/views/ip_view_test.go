@@ -26,11 +26,13 @@ func ipViewParse(t *testing.T, s string) *ip.IP {
 
 func TestIPViewRenderAddress(t *testing.T) {
 	for _, addr := range []string{"10.0.0.1", "2001:db8::1"} {
-		v := IPView{IP: ipViewParse(t, addr)}
+		t.Run(addr, func(t *testing.T) {
+			v := IPView{IP: ipViewParse(t, addr)}
 
-		if got := ipViewPlain(v.Render()); got != addr {
-			t.Fatalf("Render() = %q, want %q", got, addr)
-		}
+			if got := ipViewPlain(v.Render()); got != addr {
+				t.Fatalf("Render() = %q, want %q", got, addr)
+			}
+		})
 	}
 }
 
