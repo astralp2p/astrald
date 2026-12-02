@@ -21,6 +21,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 // The steps apphost.register takes that decide whether a failed registration
@@ -171,10 +172,7 @@ func (s registerStore) Store(_ *astral.Context, _ objectsmod.Repository, obj ast
 func registerWith(t *testing.T, steps *registerSteps) *Module {
 	t.Helper()
 
-	mod := serveAppsRegistrar(t)
-	mod.Auth = registerAuth{steps: steps}
-	mod.Crypto = registerKeys{steps: steps}
-	mod.Objects = registerStore{steps: steps}
+	mod := opRegisterModule(t, steps)
 
 	w := newRecordingWriter()
 	if err := register(t, mod, &apphost.RegisterRequest{}, w); err != nil {
@@ -223,11 +221,8 @@ func TestRegisterLeavesNoKeyWhenTheRelayContractFails(t *testing.T) {
 func delegatedRegistrar(t *testing.T, steps *registerSteps, node *delegateNode) *Module {
 	t.Helper()
 
-	mod := serveAppsRegistrar(t)
+	mod := opRegisterModule(t, steps)
 	mod.node = node
-	mod.Auth = registerAuth{steps: steps}
-	mod.Crypto = registerKeys{steps: steps}
-	mod.Objects = registerStore{steps: steps}
 
 	d := &policy.Delegate{Identity: astral.GenerateIdentity(), Operation: "control.decide_app_register"}
 	if err := mod.policy.AppRegister.Set(astral.NewContext(nil), d); err != nil {
@@ -654,7 +649,6 @@ func TestRegisterRefusesANetworkOrigin(t *testing.T) {
 // TestRegisterStoreAppContractStoresTheSignedContract: with every write
 // accepted, the relay contract from the new key to the node is indexed, the key
 // is stored and indexed, and the signed contract is stored last.
-// why Register in the name: the package done check selects tests with -run 'Register'.
 func TestRegisterStoreAppContractStoresTheSignedContract(t *testing.T) {
 	steps := &registerSteps{}
 	mod := opRegisterModule(t, steps)
@@ -669,6 +663,9 @@ func TestRegisterStoreAppContractStoresTheSignedContract(t *testing.T) {
 	if !signed.Issuer.IsEqual(guestID) || !signed.Subject.IsEqual(mod.node.Identity()) {
 		t.Fatalf("signed a contract from %v to %v; want from %v to %v", signed.Issuer, signed.Subject, guestID, mod.node.Identity())
 	}
+	if err := secp256k1sig.VerifyASN1(secp256k1.PublicKey(key), signed.Contract.SignableHash(), signed.IssuerSig); err != nil {
+		t.Fatalf("the issuer signature does not verify against the new key: %v", err)
+	}
 	if want := []string{stepIndexRelay, stepStoreKey, stepIndexKey}; !slices.Equal(steps.taken(), want) {
 		t.Fatalf("storeAppContract took steps %q; want %q", steps.taken(), want)
 	}
@@ -680,7 +677,6 @@ func TestRegisterStoreAppContractStoresTheSignedContract(t *testing.T) {
 // TestRegisterStoreAppContractStopsAtTheFirstFailure: a write that fails ends
 // storeAppContract with its error, and no later write runs: the signed relay
 // contract is stored only after the key is stored and indexed.
-// why Register in the name: the package done check selects tests with -run 'Register'.
 func TestRegisterStoreAppContractStopsAtTheFirstFailure(t *testing.T) {
 	refused := errors.New("write refused")
 	for _, tc := range []struct {
@@ -709,5 +705,25 @@ func TestRegisterStoreAppContractStopsAtTheFirstFailure(t *testing.T) {
 				t.Fatalf("stored %d relay contracts; want none", len(stored))
 			}
 		})
+	}
+}
+
+// TestRegisterStoreAppContractRefusesAKeyThatCannotSign: a key that cannot
+// sign the relay contract as its issuer ends storeAppContract with
+// cryptomod.ErrUnsupportedKeyType before any write.
+func TestRegisterStoreAppContractRefusesAKeyThatCannotSign(t *testing.T) {
+	steps := &registerSteps{}
+	mod := opRegisterModule(t, steps)
+
+	signed, err := mod.storeAppContract(astral.NewContext(nil), &crypto.PrivateKey{Type: "ed25519"}, astral.GenerateIdentity())
+
+	if !errors.Is(err, cryptomod.ErrUnsupportedKeyType) || signed != nil {
+		t.Fatalf("answered (%v, %v); want (nil, %v)", signed, err, cryptomod.ErrUnsupportedKeyType)
+	}
+	if got := steps.taken(); len(got) != 0 {
+		t.Fatalf("storeAppContract took steps %q; want none", got)
+	}
+	if stored := steps.storedRelays(); len(stored) != 0 {
+		t.Fatalf("stored %d relay contracts; want none", len(stored))
 	}
 }
