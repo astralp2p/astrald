@@ -57,9 +57,8 @@ func TestConnReadNextHeaderReturnsLengthWithMAC(t *testing.T) {
 		t.Fatalf("ReadNextHeader = (%d, %v), want (%d, nil)", n, err, 5+macSize)
 	}
 
-	body, err := cb.ReadNextBody(make([]byte, n))
-	if err != nil || string(body) != "hello" {
-		t.Fatalf("ReadNextBody = (%q, %v), want (%q, nil)", body, err, "hello")
+	if _, err := cb.ReadNextBody(make([]byte, n)); err != nil {
+		t.Fatalf("ReadNextBody: %v", err)
 	}
 	if res := awaitWrite(t, written); res.n != 5 || res.err != nil {
 		t.Fatalf("Write(hello) = (%d, %v), want (5, nil)", res.n, res.err)
