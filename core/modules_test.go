@@ -289,10 +289,49 @@ func modulesQuietLogger() *log.Logger {
 	return l
 }
 
+// modulesLogRecorder records the text of every entry a root logger emits.
+// note: modules log from worker goroutines, so the lines are guarded.
+type modulesLogRecorder struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (r *modulesLogRecorder) LogEntry(e *log.Entry) {
+	var parts []string
+	for _, o := range e.Objects {
+		parts = append(parts, astral.Stringify(o))
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lines = append(r.lines, strings.Join(parts, ""))
+}
+
+// matching returns the recorded lines that contain every one of subs.
+func (r *modulesLogRecorder) matching(subs ...string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, line := range r.lines {
+		if !slices.ContainsFunc(subs, func(s string) bool { return !strings.Contains(line, s) }) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// modulesRecordingLogger returns a quiet logger whose entries rec records.
+func modulesRecordingLogger(rec *modulesLogRecorder) *log.Logger {
+	l := modulesQuietLogger()
+	l.AddLogger(rec)
+	return l
+}
+
 // modulesRunWithin runs m and fails the test when Run does not return in time.
+// why a short context: a Run that waited for the context would show as a
+// 2 s test instead of hiding in a long timeout.
 func modulesRunWithin(t *testing.T, m *Modules) error {
 	t.Helper()
-	ctx, cancel := astral.NewContext(context.Background()).WithTimeout(10 * time.Second)
+	ctx, cancel := astral.NewContext(context.Background()).WithTimeout(2 * time.Second)
 	defer cancel()
 
 	done := make(chan error, 1)
@@ -301,7 +340,7 @@ func modulesRunWithin(t *testing.T, m *Modules) error {
 	select {
 	case err := <-done:
 		return err
-	case <-time.After(15 * time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("Modules.Run did not return")
 		return nil
 	}
@@ -387,8 +426,9 @@ func TestModulesRunIgnoresModuleRunErrors(t *testing.T) {
 	trace := &modulesTrace{}
 	modulesRegister(t, failing, &modulesRunMod{name: failing, trace: trace, runErr: errors.New("x")})
 	modulesRegister(t, canceled, &modulesRunMod{name: canceled, trace: trace, runErr: context.Canceled})
+	rec := &modulesLogRecorder{}
 
-	m, _ := NewModules(nil, []string{failing, canceled}, nil, modulesQuietLogger())
+	m, _ := NewModules(nil, []string{failing, canceled}, nil, modulesRecordingLogger(rec))
 	if err := modulesRunWithin(t, m); err != nil {
 		t.Fatalf("Modules.Run error = %v, want nil", err)
 	}
@@ -397,6 +437,12 @@ func TestModulesRunIgnoresModuleRunErrors(t *testing.T) {
 		if !trace.has(name + " run") {
 			t.Errorf("module %v did not run", name)
 		}
+	}
+	if got := rec.matching("ended with error", failing); len(got) != 1 {
+		t.Errorf("entries reporting the failing module = %q, want 1", got)
+	}
+	if got := rec.matching("ended with error", canceled); len(got) != 0 {
+		t.Errorf("entries reporting the canceled module = %q, want none", got)
 	}
 }
 
@@ -436,8 +482,9 @@ func TestModulesRunClosesLoadedModuleWhoseCloseFails(t *testing.T) {
 	modulesRegisterLoader(t, failing, loaderFunc(func(astral.Node, assets.Assets, *log.Logger) (Module, error) {
 		return nil, errors.New("bad config")
 	}))
+	rec := &modulesLogRecorder{}
 
-	m, _ := NewModules(nil, []string{held, failing}, nil, modulesQuietLogger())
+	m, _ := NewModules(nil, []string{held, failing}, nil, modulesRecordingLogger(rec))
 	err := modulesRunWithin(t, m)
 
 	if want := "load " + failing + ": bad config"; err == nil || err.Error() != want {
@@ -448,5 +495,8 @@ func TestModulesRunClosesLoadedModuleWhoseCloseFails(t *testing.T) {
 	}
 	if trace.has(held + " run") {
 		t.Error("the loaded module ran after a load error")
+	}
+	if got := rec.matching("module "+held+" close", "close failed"); len(got) != 1 {
+		t.Errorf("entries reporting the failed close = %q, want 1", got)
 	}
 }
