@@ -2,6 +2,8 @@ package noise
 
 import (
 	"context"
+	"errors"
+	"io"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/exonet"
@@ -36,10 +38,11 @@ func TestConnCloseEndsPeerRead(t *testing.T) {
 		t.Fatalf("outbound Close() = %v; want nil", err)
 	}
 
-	// note: the pipe deadline from newPipeConns bounds this read if Close fails to reach the peer.
+	// note: the pipe deadline from newPipeConns turns a Close that fails to reach the peer into a deadline error.
+	// note: the check rejects that deadline error; only the error of a closed transport passes.
 	p := make([]byte, 16)
-	if n, err := res.conn.Read(p); err == nil {
-		t.Fatalf("inbound Read after peer Close = (%d, nil); want an error", n)
+	if n, err := res.conn.Read(p); !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("inbound Read after peer Close = (%d, %v); want io.EOF or io.ErrClosedPipe", n, err)
 	}
 }
 
