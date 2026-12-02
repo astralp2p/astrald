@@ -36,9 +36,12 @@ func TestNewAppContractGrantsRelayForFromAppToNode(t *testing.T) {
 	}
 
 	// note: the expiry is bracketed by clock reads taken around the call.
+	// why: astral.Time.Time() drops the monotonic reading, so a 1s margin absorbs a wall-clock step.
+	lo := before.Add(time.Hour).Add(-time.Second)
+	hi := after.Add(time.Hour).Add(time.Second)
 	expires := contract.ExpiresAt.Time()
-	if expires.Before(before.Add(time.Hour)) || expires.After(after.Add(time.Hour)) {
-		t.Errorf("ExpiresAt = %v, want within [%v, %v]", expires, before.Add(time.Hour), after.Add(time.Hour))
+	if expires.Before(lo) || expires.After(hi) {
+		t.Errorf("ExpiresAt = %v, want within [%v, %v]", expires, lo, hi)
 	}
 }
 
