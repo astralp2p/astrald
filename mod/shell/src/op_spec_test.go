@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/mod/shell"
 )
 
 // note: opSpecResult is what a shell.spec query answered: the spec names in
@@ -76,19 +77,28 @@ func opSpecCheck(t *testing.T, res opSpecResult, want []string) {
 	}
 }
 
-// note: a second scope makes the order depend on the sort, not on the order
-// the scopes are stored in.
+// note: ScopeRouter.Spec lists root ops after every scoped op, so the root op
+// "probe" comes last unless OpSpec sorts the list.
+// why: the root is set here because Loader keeps it private; map order alone
+// matches the sorted order in some runs.
 func TestOpSpecListsEverySpecInNameOrder(t *testing.T) {
 	mod := loaderLoadModule(t, nil)
 	probe, err := routing.NewOp(opProbe)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mod.scopes.AddScopedOp("aux", "probe", probe); err != nil {
+	root := routing.NewOpRouter()
+	if err := root.AddOp("probe", probe); err != nil {
 		t.Fatal(err)
 	}
+	shellOps := routing.NewOpRouter()
+	if err := shellOps.AddStructPrefix(mod, "Op"); err != nil {
+		t.Fatal(err)
+	}
+	mod.scopes = routing.NewScopeRouter(root)
+	mod.scopes.Add(shell.ModuleName, shellOps)
 
-	opSpecCheck(t, opSpecQuery(t, mod, nil), []string{"aux.probe", "shell.shell", "shell.spec"})
+	opSpecCheck(t, opSpecQuery(t, mod, nil), []string{"probe", "shell.shell", "shell.spec"})
 }
 
 func TestOpSpecFiltersByScopedName(t *testing.T) {
