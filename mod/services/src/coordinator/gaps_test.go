@@ -75,7 +75,7 @@ func TestNewKeepsTheGivenClock(t *testing.T) {
 	}
 }
 
-// note: an owed non-probe re-evaluation stays non-probe when a probe joins, in either order.
+// note: an owed re-evaluation stays a probe only while every owe of it is a probe.
 func TestAskSlotOweMergesWithAnOwedReevaluation(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -132,7 +132,8 @@ func TestStreamRepeats(t *testing.T) {
 		}
 	})
 	t.Run("unavailable view", func(t *testing.T) {
-		st := gapsStream(k, shown)
+		// why: latest equals u, so only the availability check can return false.
+		st := gapsStream(k, gapsView(provider, false, info(0)))
 		if st.repeats(k, gapsView(provider, false, info(0))) {
 			t.Error("repeats = true for an unavailable view")
 		}
