@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// opListHeldObjectsModuleWithoutTable returns a Module whose database has no
+// holdModuleWithoutTable returns a Module whose database has no
 // object hold table, so every hold query fails.
-func opListHeldObjectsModuleWithoutTable(t *testing.T) *Module {
+func holdModuleWithoutTable(t *testing.T) *Module {
 	t.Helper()
 
 	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -94,7 +94,7 @@ func TestOpListHeldObjectsStreamsOnlyTheCallersHolds(t *testing.T) {
 // TestOpListHeldObjectsReportsHoldQueryFailure: a failed hold query answers an error
 // frame instead of an empty list.
 func TestOpListHeldObjectsReportsHoldQueryFailure(t *testing.T) {
-	mod := opListHeldObjectsModuleWithoutTable(t)
+	mod := holdModuleWithoutTable(t)
 
 	w := newReplyWriter()
 	if err := route(t, mod.OpListHeldObjects, astral.GenerateIdentity(), "apphost.list_held_objects", w); err != nil {

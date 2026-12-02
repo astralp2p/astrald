@@ -440,3 +440,17 @@ func TestOpUnholdObjectBatchAnswersEachID(t *testing.T) {
 	opHoldObjectCheckType(t, replies[2], &astral.EOS{})
 	checkHoldCount(t, mod, app, 0)
 }
+
+// TestOpHoldObjectAndUnholdObjectReportStoreFailure: a failed hold write or
+// release answers an error frame instead of an Ack.
+func TestOpHoldObjectAndUnholdObjectReportStoreFailure(t *testing.T) {
+	mod := holdModuleWithoutTable(t)
+	app, full := astral.GenerateIdentity(), heldFullID()
+
+	if _, ok := mod.holdOne(app, full, nil).(*astral.ErrorMessage); !ok {
+		t.Fatal("holdOne without a hold table did not answer an error message")
+	}
+	if _, ok := mod.unholdOne(app, full).(*astral.ErrorMessage); !ok {
+		t.Fatal("unholdOne without a hold table did not answer an error message")
+	}
+}
