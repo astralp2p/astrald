@@ -102,6 +102,19 @@ func indexerWorkerRequireLive(t *testing.T, db *DB, path string) *dbLocalFile {
 	return row
 }
 
+// indexerWorkerRequireSoftDeleted fails unless the index keeps a row for path with deleted_at set.
+func indexerWorkerRequireSoftDeleted(t *testing.T, db *DB, path string) {
+	t.Helper()
+
+	var row dbLocalFile
+	if err := db.Where("path = ?", path).First(&row).Error; err != nil {
+		t.Fatalf("find row of %v: %v", path, err)
+	}
+	if row.DeletedAt == nil {
+		t.Errorf("deleted_at of %v = nil, want set", path)
+	}
+}
+
 // indexerWorkerDropIndex removes the index table so every query of db fails.
 func indexerWorkerDropIndex(t *testing.T, db *DB) {
 	t.Helper()
@@ -142,7 +155,9 @@ func TestIndexerWorkerIndexesQueuedFile(t *testing.T) {
 func TestIndexerWorkerSoftDeletesPathOutsideRoots(t *testing.T) {
 	root := t.TempDir()
 	indexer := indexerWorkerIndexer(t, root)
-	const outside = "/other/a"
+	// why: a real file with a stale mod time keeps a live row if the root filter lets checkAndFix re-index it.
+	outside := filepath.Join(t.TempDir(), "a")
+	writeFile(t, outside, []byte("other"))
 	indexPath(t, indexer.mod.db, outside, resolveString(t, "other"), 1)
 
 	inside := filepath.Join(root, "b")
@@ -161,6 +176,7 @@ func TestIndexerWorkerSoftDeletesPathOutsideRoots(t *testing.T) {
 	stop()
 
 	indexerWorkerRequireGone(t, indexer.mod.db, outside)
+	indexerWorkerRequireSoftDeleted(t, indexer.mod.db, outside)
 	indexerWorkerRequireLive(t, indexer.mod.db, inside)
 }
 
@@ -259,6 +275,9 @@ func TestIndexerRemoveRootRelative(t *testing.T) {
 
 	if err := indexer.removeRoot("rel"); !errors.Is(err, fs.ErrNotAbsolute) {
 		t.Errorf("removeRoot = %v, want %v", err, fs.ErrNotAbsolute)
+	}
+	if roots := indexerWorkerRoots(indexer); !slices.Equal(roots, []string{"rel", "rel/sub"}) {
+		t.Errorf("roots = %v, want [rel rel/sub]", roots)
 	}
 }
 
