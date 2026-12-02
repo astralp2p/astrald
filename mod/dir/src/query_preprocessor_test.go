@@ -40,6 +40,7 @@ func TestPreprocessQuery(t *testing.T) {
 		{"local node target bypasses deny default", []string{"deny"}, true, nil, nil},
 		{"foreign target fails localnode default", []string{"localnode"}, false, nil, astral.ErrTargetNotAllowed},
 		{"extra filters override default", []string{"localnode"}, false, []string{"all"}, nil},
+		{"extra filters replace permissive default", []string{"all"}, false, []string{"localnode"}, astral.ErrTargetNotAllowed},
 		{"empty extra keeps default", []string{"localnode"}, false, []string{}, astral.ErrTargetNotAllowed},
 		{"non-list extra keeps default", []string{"localnode"}, false, "all", astral.ErrTargetNotAllowed},
 		{"no default and no extra allows", nil, false, nil, nil},
