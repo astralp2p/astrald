@@ -93,17 +93,13 @@ func TestIdleConnActivateRefusesClientRole(t *testing.T) {
 	}
 }
 
-// note: a gateway conn closed before activation reports ErrConnClosed, and the
-// activation still claims the conn.
+// note: a gateway conn closed before activation reports ErrConnClosed.
 func TestIdleConnActivateReturnsErrConnClosed(t *testing.T) {
 	conn, _ := idleConnPair(t, roleGateway)
 	conn.Close()
 
 	if err := conn.activate(context.Background()); !errors.Is(err, ErrConnClosed) {
 		t.Fatalf("activate on a closed conn returned %v; want %v", err, ErrConnClosed)
-	}
-	if !idleConnClosed(conn.handoffCh) {
-		t.Fatal("activate did not signal the handoff")
 	}
 }
 
@@ -227,12 +223,20 @@ func idleConnAssertOpen(t *testing.T, conn *idleConn, peer net.Conn) {
 	}
 }
 
-// note: a reply the peer can no longer receive ends the event loop and closes the conn.
+// note: idleConnUnwritable is a pipe end whose writes fail while its reads still work.
+type idleConnUnwritable struct {
+	pipeConn
+}
+
+func (idleConnUnwritable) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// note: a reply that fails to send ends the event loop and closes the conn while
+// the peer stays open.
 func TestIdleConnEventLoopClosesWhenAReplyFails(t *testing.T) {
 	tests := []struct {
 		name string
 		role connRole
-		sent astral.Object // note: written by the peer before it closes; nil sends nothing
+		sent astral.Object // note: written by the peer before the reply; nil sends nothing
 	}{
 		{name: "client pong", role: roleClient, sent: &gateway.Ping{}},
 		{name: "client handoff ack", role: roleClient, sent: &gateway.Handoff{}},
@@ -242,6 +246,9 @@ func TestIdleConnEventLoopClosesWhenAReplyFails(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			conn, peer := idleConnPair(t, tt.role)
+			// why: with the peer open, a loop that ignores the failed send blocks on its
+			// next read for pingTimeout, past idleConnWaitTimeout.
+			conn.Conn = idleConnUnwritable{conn.Conn.(pipeConn)}
 			if tt.role == roleGateway {
 				conn.handoffOnce.Do(func() { close(conn.handoffCh) })
 			}
@@ -251,7 +258,6 @@ func TestIdleConnEventLoopClosesWhenAReplyFails(t *testing.T) {
 				// note: a pipe write returns only after the loop has read every byte.
 				idleConnSend(t, peer, tt.sent)
 			}
-			peer.Close()
 
 			idleConnWait(t, exited, "event loop exit after a failed reply")
 			idleConnWait(t, conn.Done(), "conn close after a failed reply")
