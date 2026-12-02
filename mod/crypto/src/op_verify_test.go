@@ -47,12 +47,13 @@ func (rig *opRig) opVerifyExpectAck(t *testing.T) {
 func (rig *opRig) opVerifyExpectError(t *testing.T, want string) {
 	t.Helper()
 
-	answer, ok := rig.receiveOne(t).(*astral.ErrorMessage)
+	answer := rig.receiveOne(t)
+	msg, ok := answer.(*astral.ErrorMessage)
 	if !ok {
-		t.Fatalf("answer is not an error_message; want one containing %q", want)
+		t.Fatalf("answer is %v (%v); want error_message containing %q", answer.ObjectType(), answer, want)
 	}
-	if !strings.Contains(answer.Error(), want) {
-		t.Fatalf("error_message is %q; want it to contain %q", answer.Error(), want)
+	if !strings.Contains(msg.Error(), want) {
+		t.Fatalf("error_message is %q; want it to contain %q", msg.Error(), want)
 	}
 }
 
