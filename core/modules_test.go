@@ -1,8 +1,15 @@
 package core
 
 import (
+	"context"
 	"errors"
+	"io"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -167,5 +174,279 @@ func TestLoadErrorClosesLoadedModules(t *testing.T) {
 	}
 	if !held.closed {
 		t.Fatal("the loaded module was not closed")
+	}
+}
+
+// modulesTrace records the lifecycle stages fake modules reach, in order.
+// note: stages run in worker goroutines, so the trace is guarded.
+type modulesTrace struct {
+	mu     sync.Mutex
+	events []string
+}
+
+func (tr *modulesTrace) add(event string) {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	tr.events = append(tr.events, event)
+}
+
+func (tr *modulesTrace) has(event string) bool {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	return slices.Contains(tr.events, event)
+}
+
+// of returns the events whose module is name, in recorded order.
+func (tr *modulesTrace) of(name string) []string {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	var out []string
+	for _, e := range tr.events {
+		if strings.HasPrefix(e, name+" ") {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// modulesRunMod implements only Module.
+type modulesRunMod struct {
+	name   string
+	trace  *modulesTrace
+	runErr error
+}
+
+func (m *modulesRunMod) Run(*astral.Context) error {
+	m.trace.add(m.name + " run")
+	return m.runErr
+}
+
+// modulesStageMod implements Module, DependencyLoader and Preparer.
+type modulesStageMod struct {
+	modulesRunMod
+	prepareErr error
+}
+
+func (m *modulesStageMod) LoadDependencies(*astral.Context) error {
+	m.trace.add(m.name + " deps")
+	return nil
+}
+
+func (m *modulesStageMod) Prepare(context.Context) error {
+	m.trace.add(m.name + " prepare")
+	return m.prepareErr
+}
+
+// modulesRouterMod is a loaded module that routes queries and preprocesses them.
+type modulesRouterMod struct {
+	routed       atomic.Int32
+	preprocessed atomic.Int32
+}
+
+func (*modulesRouterMod) Run(*astral.Context) error { return nil }
+func (*modulesRouterMod) RoutingPriority() int      { return 7 }
+
+func (m *modulesRouterMod) RouteQuery(*astral.Context, *astral.InFlightQuery, io.WriteCloser) (io.WriteCloser, error) {
+	m.routed.Add(1)
+	return &closeCounter{}, nil
+}
+
+func (m *modulesRouterMod) PreprocessQuery(*QueryModifier) error {
+	m.preprocessed.Add(1)
+	return nil
+}
+
+// modulesFailingCloser fails every Close and counts the calls.
+type modulesFailingCloser struct {
+	modulesRunMod
+	closes atomic.Int32
+}
+
+func (c *modulesFailingCloser) Close() error {
+	c.closes.Add(1)
+	return errors.New("close failed")
+}
+
+// modulesRegister registers a loader that returns mod under name for the test's lifetime.
+func modulesRegister(t *testing.T, name string, mod Module) {
+	t.Helper()
+	modulesRegisterLoader(t, name, loaderFunc(func(astral.Node, assets.Assets, *log.Logger) (Module, error) {
+		return mod, nil
+	}))
+}
+
+func modulesRegisterLoader(t *testing.T, name string, loader ModuleLoader) {
+	t.Helper()
+	if err := RegisterModule(name, loader); err != nil {
+		t.Fatalf("RegisterModule(%q): %v", name, err)
+	}
+	t.Cleanup(func() { modules.Delete(name) })
+}
+
+func modulesQuietLogger() *log.Logger {
+	l := log.New(nil)
+	l.SetFilter(func(*log.Entry) bool { return false })
+	return l
+}
+
+// modulesRunWithin runs m and fails the test when Run does not return in time.
+func modulesRunWithin(t *testing.T, m *Modules) error {
+	t.Helper()
+	ctx, cancel := astral.NewContext(context.Background()).WithTimeout(10 * time.Second)
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() { done <- m.Run(ctx) }()
+
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(15 * time.Second):
+		t.Fatal("Modules.Run did not return")
+		return nil
+	}
+}
+
+func TestModulesRunLoadErrorRunsNoModule(t *testing.T) {
+	const ok, missing = "core-test-modules-load-ok", "core-test-modules-load-missing"
+	trace := &modulesTrace{}
+	modulesRegister(t, ok, &modulesRunMod{name: ok, trace: trace})
+
+	m, _ := NewModules(nil, []string{ok, missing}, nil, modulesQuietLogger())
+	err := modulesRunWithin(t, m)
+
+	if want := "load " + missing + ": module not found"; err == nil || err.Error() != want {
+		t.Fatalf("Modules.Run error = %v, want %q", err, want)
+	}
+	if trace.has(ok + " run") {
+		t.Fatal("a module ran after a load error")
+	}
+}
+
+func TestModulesRunRunsEveryModule(t *testing.T) {
+	const a, b = "core-test-modules-run-a", "core-test-modules-run-b"
+	trace := &modulesTrace{}
+	modulesRegister(t, a, &modulesRunMod{name: a, trace: trace})
+	modulesRegister(t, b, &modulesRunMod{name: b, trace: trace})
+
+	m, _ := NewModules(nil, []string{a, b}, nil, modulesQuietLogger())
+	if err := modulesRunWithin(t, m); err != nil {
+		t.Fatalf("Modules.Run error = %v, want nil", err)
+	}
+
+	for _, name := range []string{a, b} {
+		if !trace.has(name + " run") {
+			t.Errorf("module %v did not run", name)
+		}
+	}
+}
+
+func TestModulesRunStagesInOrder(t *testing.T) {
+	const name = "core-test-modules-stages"
+	trace := &modulesTrace{}
+	modulesRegister(t, name, &modulesStageMod{modulesRunMod: modulesRunMod{name: name, trace: trace}})
+
+	m, _ := NewModules(nil, []string{name}, nil, modulesQuietLogger())
+	if err := modulesRunWithin(t, m); err != nil {
+		t.Fatalf("Modules.Run error = %v, want nil", err)
+	}
+
+	want := []string{name + " deps", name + " prepare", name + " run"}
+	if got := trace.of(name); !slices.Equal(got, want) {
+		t.Fatalf("stages = %q, want %q", got, want)
+	}
+}
+
+func TestModulesRunPrepareErrorSkipsOnlyThatModule(t *testing.T) {
+	const failing, sibling = "core-test-modules-prepare-failing", "core-test-modules-prepare-sibling"
+	trace := &modulesTrace{}
+	modulesRegister(t, failing, &modulesStageMod{
+		modulesRunMod: modulesRunMod{name: failing, trace: trace},
+		prepareErr:    errors.New("x"),
+	})
+	modulesRegister(t, sibling, &modulesStageMod{modulesRunMod: modulesRunMod{name: sibling, trace: trace}})
+
+	m, _ := NewModules(nil, []string{failing, sibling}, nil, modulesQuietLogger())
+	if err := modulesRunWithin(t, m); err != nil {
+		t.Fatalf("Modules.Run error = %v, want nil", err)
+	}
+
+	if !trace.has(failing + " prepare") {
+		t.Fatal("the failing module was not prepared")
+	}
+	if trace.has(failing + " run") {
+		t.Error("a module whose Prepare failed ran")
+	}
+	if !trace.has(sibling + " run") {
+		t.Error("the sibling module did not run")
+	}
+}
+
+func TestModulesRunIgnoresModuleRunErrors(t *testing.T) {
+	const failing, canceled = "core-test-modules-run-failing", "core-test-modules-run-canceled"
+	trace := &modulesTrace{}
+	modulesRegister(t, failing, &modulesRunMod{name: failing, trace: trace, runErr: errors.New("x")})
+	modulesRegister(t, canceled, &modulesRunMod{name: canceled, trace: trace, runErr: context.Canceled})
+
+	m, _ := NewModules(nil, []string{failing, canceled}, nil, modulesQuietLogger())
+	if err := modulesRunWithin(t, m); err != nil {
+		t.Fatalf("Modules.Run error = %v, want nil", err)
+	}
+
+	for _, name := range []string{failing, canceled} {
+		if !trace.has(name + " run") {
+			t.Errorf("module %v did not run", name)
+		}
+	}
+}
+
+func TestModulesRunAddsLoadedRoutersToTheNode(t *testing.T) {
+	const name = "core-test-modules-router"
+	node, err := NewNode(astral.GenerateIdentity(), nil)
+	if err != nil {
+		t.Fatalf("NewNode: %v", err)
+	}
+	node.log.SetFilter(func(*log.Entry) bool { return false })
+
+	mod := &modulesRouterMod{}
+	modulesRegister(t, name, mod)
+
+	m, _ := NewModules(node, []string{name}, node.assets, modulesQuietLogger())
+	if err := modulesRunWithin(t, m); err != nil {
+		t.Fatalf("Modules.Run error = %v, want nil", err)
+	}
+
+	q := astral.Launch(astral.NewQuery(nil, nil, "core-test"))
+	if _, err := node.RouteQuery(astral.NewContext(context.Background()), q, &closeCounter{}); err != nil {
+		t.Fatalf("RouteQuery error = %v, want nil", err)
+	}
+	if n := mod.routed.Load(); n != 1 {
+		t.Errorf("module routed %d queries, want 1", n)
+	}
+	if n := mod.preprocessed.Load(); n != 1 {
+		t.Errorf("module preprocessed %d queries, want 1", n)
+	}
+}
+
+func TestModulesRunClosesLoadedModuleWhoseCloseFails(t *testing.T) {
+	const held, failing = "core-test-modules-close-held", "core-test-modules-close-failing"
+	trace := &modulesTrace{}
+	closer := &modulesFailingCloser{modulesRunMod: modulesRunMod{name: held, trace: trace}}
+	modulesRegister(t, held, closer)
+	modulesRegisterLoader(t, failing, loaderFunc(func(astral.Node, assets.Assets, *log.Logger) (Module, error) {
+		return nil, errors.New("bad config")
+	}))
+
+	m, _ := NewModules(nil, []string{held, failing}, nil, modulesQuietLogger())
+	err := modulesRunWithin(t, m)
+
+	if want := "load " + failing + ": bad config"; err == nil || err.Error() != want {
+		t.Fatalf("Modules.Run error = %v, want %q", err, want)
+	}
+	if n := closer.closes.Load(); n != 1 {
+		t.Errorf("Close called %d times, want 1", n)
+	}
+	if trace.has(held + " run") {
+		t.Error("the loaded module ran after a load error")
 	}
 }
