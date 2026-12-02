@@ -125,22 +125,29 @@ func TestEngineVerifyHashSignatureRejects(t *testing.T) {
 	}
 
 	tests := []struct {
-		name string
-		key  *crypto.PublicKey
-		sig  *crypto.Signature
-		hash []byte
-		want error
+		name  string
+		key   *crypto.PublicKey
+		sig   *crypto.Signature
+		hash  []byte
+		want  error
+		cause bool
 	}{
-		{"foreign key type", &crypto.PublicKey{Type: "ed25519", Key: pub.Key}, sig, hash[:], cryptomod.ErrUnsupportedKeyType},
-		{"bip137 scheme", pub, &crypto.Signature{Scheme: crypto.SchemeBIP137, Data: sig.Data}, hash[:], cryptomod.ErrUnsupportedScheme},
-		{"unparsable key", &crypto.PublicKey{Type: secp256k1api.KeyType, Key: []byte{1, 2, 3}}, sig, hash[:], cryptomod.ErrInvalidSignature},
-		{"different hash", pub, sig, other[:], cryptomod.ErrInvalidSignature},
+		{"matching hash", pub, sig, hash[:], nil, false},
+		{"foreign key type", &crypto.PublicKey{Type: "ed25519", Key: pub.Key}, sig, hash[:], cryptomod.ErrUnsupportedKeyType, false},
+		{"bip137 scheme", pub, &crypto.Signature{Scheme: crypto.SchemeBIP137, Data: sig.Data}, hash[:], cryptomod.ErrUnsupportedScheme, false},
+		{"unparsable key", &crypto.PublicKey{Type: secp256k1api.KeyType, Key: []byte{1, 2, 3}}, sig, hash[:], cryptomod.ErrInvalidSignature, true},
+		{"different hash", pub, sig, other[:], cryptomod.ErrInvalidSignature, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := (Engine{}).VerifyHashSignature(tt.key, tt.sig, tt.hash); !errors.Is(err, tt.want) {
+			err := (Engine{}).VerifyHashSignature(tt.key, tt.sig, tt.hash)
+			if !errors.Is(err, tt.want) {
 				t.Fatalf("VerifyHashSignature err = %v; want %v", err, tt.want)
+			}
+			// note: cause marks the parse failure, which wraps the parser's error and so differs from the bare sentinel.
+			if tt.cause && err == tt.want {
+				t.Fatalf("VerifyHashSignature err = %v; want it to wrap a cause besides %v", err, tt.want)
 			}
 		})
 	}
