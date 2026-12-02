@@ -13,7 +13,7 @@ import (
 // contractsLifecycleNearby is a nearby module that counts its Broadcast calls.
 type contractsLifecycleNearby struct {
 	nearbymod.Module
-	broadcasts atomic.Int32
+	broadcasts atomic.Uint64
 }
 
 func (n *contractsLifecycleNearby) Broadcast() error {
@@ -30,6 +30,32 @@ func contractsLifecycleFixture(t *testing.T) (*receiverFixture, *contractsLifecy
 	nearby := &contractsLifecycleNearby{}
 	f.mod.Nearby = nearby
 	return f, nearby
+}
+
+// contractsLifecycleLeaf is a swarmLeaf that counts its Set calls.
+type contractsLifecycleLeaf struct {
+	swarmLeaf
+	sets atomic.Uint64
+}
+
+// why: a closed channel ends the follower goroutine that Bind starts.
+func (n *contractsLifecycleLeaf) Get(ctx *astral.Context, _ bool) (<-chan astral.Object, error) {
+	return n.swarmLeaf.Get(ctx, false)
+}
+
+func (n *contractsLifecycleLeaf) Set(ctx *astral.Context, obj astral.Object) error {
+	n.sets.Add(1)
+	return n.swarmLeaf.Set(ctx, obj)
+}
+
+// bindContractsLifecycleOwned binds the ownership history of mod to leaf as
+// LoadDependencies does, so a rejected write is never applied locally.
+func bindContractsLifecycleOwned(t *testing.T, mod *Module, leaf *contractsLifecycleLeaf) {
+	t.Helper()
+	mod.config.Owned.NoLocal = true
+	if err := mod.config.Owned.Bind(astral.NewContext(nil), leaf); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
 }
 
 // TestOnActiveContractChanged_ClearsAContractForAnotherNode covers the scrub
@@ -50,7 +76,7 @@ func TestOnActiveContractChanged_ClearsAContractForAnotherNode(t *testing.T) {
 	if n := len(f.auth.received()); n != 0 {
 		t.Errorf("indexed %d contracts; want none", n)
 	}
-	if n := nearby.broadcasts.Load(); n != 0 {
+	if n := nearby.broadcasts.Load(); n != uint64(0) {
 		t.Errorf("Broadcast called %d times; want none", n)
 	}
 	if f.mod.WasOwned() {
@@ -73,7 +99,7 @@ func TestOnActiveContractChanged_ActivatesAValidContract(t *testing.T) {
 	if got := f.auth.received(); len(got) != 1 || got[0] != signed {
 		t.Errorf("indexed %v; want the active contract alone", got)
 	}
-	if n := nearby.broadcasts.Load(); n != 1 {
+	if n := nearby.broadcasts.Load(); n != uint64(1) {
 		t.Errorf("Broadcast called %d times; want 1", n)
 	}
 	if !f.mod.WasOwned() {
@@ -125,19 +151,42 @@ func TestWasOwned_FreshModule(t *testing.T) {
 	}
 }
 
-// TestRecordOwnership_IsIdempotent covers both recordOwnership branches: the
-// first call records the history and the second call keeps it.
-func TestRecordOwnership_IsIdempotent(t *testing.T) {
+// TestRecordOwnership_WritesTheHistoryOnce covers both recordOwnership
+// branches: the first call writes true to the store and the second call writes
+// nothing.
+func TestRecordOwnership_WritesTheHistoryOnce(t *testing.T) {
 	f := newReceiverFixture(t, nil)
+	leaf := &contractsLifecycleLeaf{}
+	bindContractsLifecycleOwned(t, f.mod, leaf)
 
 	f.mod.recordOwnership()
 	f.mod.recordOwnership()
 
+	if n := leaf.sets.Load(); n != uint64(1) {
+		t.Errorf("store written %d times; want 1", n)
+	}
 	if !f.mod.WasOwned() {
 		t.Error("WasOwned() = false after recordOwnership; want true")
 	}
-	owned := f.mod.config.Owned.Get()
-	if owned == nil || !bool(*owned) {
-		t.Errorf("Owned = %v; want true", owned)
+	stored, _ := leaf.swarmLeaf.Get(nil, false)
+	if owned, ok := (<-stored).(*astral.Bool); !ok || !bool(*owned) {
+		t.Errorf("store holds %v; want true", owned)
+	}
+}
+
+// TestRecordOwnership_KeepsNoHistoryWhenTheStoreRejectsTheWrite covers the
+// Set error branch: a rejected write leaves the node never owned.
+func TestRecordOwnership_KeepsNoHistoryWhenTheStoreRejectsTheWrite(t *testing.T) {
+	f := newReceiverFixture(t, nil)
+	leaf := &contractsLifecycleLeaf{swarmLeaf: swarmLeaf{failSet: true}}
+	bindContractsLifecycleOwned(t, f.mod, leaf)
+
+	f.mod.recordOwnership()
+
+	if n := leaf.sets.Load(); n != uint64(1) {
+		t.Errorf("store written %d times; want 1", n)
+	}
+	if f.mod.WasOwned() {
+		t.Error("WasOwned() = true after a rejected write; want false")
 	}
 }
