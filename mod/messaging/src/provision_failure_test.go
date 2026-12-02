@@ -8,7 +8,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/messaging"
-	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -62,9 +61,9 @@ func (a *provisionFailureAuth) IndexContract(ctx *astral.Context, sc *auth.Signe
 	return a.Module.IndexContract(ctx, sc)
 }
 
-// note: provisionFailureNoMailbox fails the test when the module indexes or mirrors
-// any mailbox.
-func provisionFailureNoMailbox(t *testing.T, mod *Module) {
+// note: requireNoMailboxAfterFailedProvision fails the test when the module
+// indexes or mirrors any mailbox.
+func requireNoMailboxAfterFailedProvision(t *testing.T, mod *Module) {
 	t.Helper()
 
 	rows, err := mod.db.ListMailboxes()
@@ -136,14 +135,14 @@ func TestMintIdentityFailsWhenNothingCanBeStored(t *testing.T) {
 	if _, err := mod.CreateMailbox(mod.ctx, "", 0); !errors.Is(err, storeDown) {
 		t.Fatalf("create answered %v, want %v", err, storeDown)
 	}
-	provisionFailureNoMailbox(t, mod)
+	requireNoMailboxAfterFailedProvision(t, mod)
 }
 
-// note: a relay contract that cannot be stored fails the create after the minted
-// key was stored and indexed.
+// note: a relay contract that cannot be stored fails the create after the key
+// step; the key left behind by that failure is not specified behaviour and is
+// not asserted.
 func TestMintIdentityFailsWhenTheRelayContractIsNotStored(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
-	keys := keysOf(mod)
 	storeDown := errors.New("store down")
 	objects := &provisionFailureObjects{stubObjects: &stubObjects{}, err: storeDown, contractsOnly: true}
 	mod.Objects = objects
@@ -155,14 +154,10 @@ func TestMintIdentityFailsWhenTheRelayContractIsNotStored(t *testing.T) {
 	if len(objects.stored) != 1 {
 		t.Fatalf("%v objects stored, want the minted key alone", len(objects.stored))
 	}
-	key, ok := objects.stored[0].(*crypto.PrivateKey)
-	if !ok {
+	if _, ok := objects.stored[0].(*crypto.PrivateKey); !ok {
 		t.Fatalf("stored %T, want the minted private key", objects.stored[0])
 	}
-	if _, ok := keys.find(secp256k1.PublicKey(key)); !ok {
-		t.Fatal("the minted key is not in the keyring index")
-	}
-	provisionFailureNoMailbox(t, mod)
+	requireNoMailboxAfterFailedProvision(t, mod)
 }
 
 func TestMintIdentityFailsWhenTheKeyIsNotIndexed(t *testing.T) {
@@ -173,7 +168,7 @@ func TestMintIdentityFailsWhenTheKeyIsNotIndexed(t *testing.T) {
 	if _, err := mod.CreateMailbox(mod.ctx, "", 0); !errors.Is(err, indexDown) {
 		t.Fatalf("create answered %v, want %v", err, indexDown)
 	}
-	provisionFailureNoMailbox(t, mod)
+	requireNoMailboxAfterFailedProvision(t, mod)
 }
 
 // note: a relay contract the node cannot sign as its subject stores nothing.
@@ -188,5 +183,5 @@ func TestMintIdentityFailsWhenTheSubjectCannotSign(t *testing.T) {
 	if n := len(mod.Objects.(*stubObjects).stored); n != 0 {
 		t.Fatalf("%v objects stored after a failed subject signature, want none", n)
 	}
-	provisionFailureNoMailbox(t, mod)
+	requireNoMailboxAfterFailedProvision(t, mod)
 }
