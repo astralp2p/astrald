@@ -34,8 +34,8 @@ func externalRegistrationModule() *Module {
 	return &Module{config: defaultConfig, log: log.New(astral.GenerateIdentity())}
 }
 
-// note: externalRegistrationExpiry checks that lease expires within [before+d, after+d], the window time.Now can fall in during the call.
-func externalRegistrationExpiry(t *testing.T, lease *objects.RegistrationLease, before, after time.Time, d time.Duration) {
+// note: expectExternalRegistrationExpiry checks that lease expires within [before+d, after+d], the window time.Now can fall in during the call.
+func expectExternalRegistrationExpiry(t *testing.T, lease *objects.RegistrationLease, before, after time.Time, d time.Duration) {
 	t.Helper()
 
 	got := lease.ExpiresAt.Time()
@@ -116,21 +116,24 @@ func TestRegisterExternalDescriber_RenewsInPlace(t *testing.T) {
 	if got, want := first.Duration.Duration(), time.Hour; got != want {
 		t.Fatalf("Duration: got %v, want the default %v", got, want)
 	}
-	externalRegistrationExpiry(t, first, before, after, time.Hour)
+	expectExternalRegistrationExpiry(t, first, before, after, time.Hour)
 	if got := mod.describers.Count(); got != 1 {
 		t.Fatalf("describers after the first registration: got %v, want 1", got)
 	}
 
+	before = time.Now()
 	second, err := mod.registerExternalDescriber(id, 0)
+	after = time.Now()
 	if err != nil {
 		t.Fatalf("second registration: %v", err)
 	}
 	if got := mod.describers.Count(); got != 1 {
 		t.Fatalf("describers after the renewal: got %v, want 1", got)
 	}
-	if second.ExpiresAt.Time().Before(first.ExpiresAt.Time()) {
-		t.Fatalf("renewal moved the expiry back: %v before %v", second.ExpiresAt.Time(), first.ExpiresAt.Time())
+	if got, want := second.Duration.Duration(), time.Hour; got != want {
+		t.Fatalf("renewal Duration: got %v, want the default %v", got, want)
 	}
+	expectExternalRegistrationExpiry(t, second, before, after, time.Hour)
 }
 
 func TestRegisterExternalDescriber_KeepsAnInternalProviderOfTheSameIdentity(t *testing.T) {
@@ -166,7 +169,7 @@ func TestRegisterExternalSearcher_ClampsToTheMaximum(t *testing.T) {
 	if got, want := lease.Duration.Duration(), 6*time.Hour; got != want {
 		t.Fatalf("Duration: got %v, want the maximum %v", got, want)
 	}
-	externalRegistrationExpiry(t, lease, before, after, 6*time.Hour)
+	expectExternalRegistrationExpiry(t, lease, before, after, 6*time.Hour)
 	if got := mod.searchers.Count(); got != 1 {
 		t.Fatalf("searchers: got %v, want 1", got)
 	}
@@ -176,15 +179,24 @@ func TestRegisterExternalSearcher_RenewsInPlace(t *testing.T) {
 	mod := externalRegistrationModule()
 	id := astral.GenerateIdentity()
 
-	for i := 0; i < 2; i++ {
-		if _, err := mod.registerExternalSearcher(id, time.Hour); err != nil {
-			t.Fatalf("registration %v: %v", i, err)
-		}
+	if _, err := mod.registerExternalSearcher(id, time.Hour); err != nil {
+		t.Fatalf("first registration: %v", err)
+	}
+
+	before := time.Now()
+	second, err := mod.registerExternalSearcher(id, time.Hour)
+	after := time.Now()
+	if err != nil {
+		t.Fatalf("second registration: %v", err)
 	}
 
 	if got := mod.searchers.Count(); got != 1 {
 		t.Fatalf("searchers: got %v, want 1", got)
 	}
+	if got, want := second.Duration.Duration(), time.Hour; got != want {
+		t.Fatalf("renewal Duration: got %v, want %v", got, want)
+	}
+	expectExternalRegistrationExpiry(t, second, before, after, time.Hour)
 }
 
 func TestRegisterExternalFinder_RenewsInPlace(t *testing.T) {
@@ -200,15 +212,22 @@ func TestRegisterExternalFinder_RenewsInPlace(t *testing.T) {
 	if got, want := first.Duration.Duration(), 30*time.Minute; got != want {
 		t.Fatalf("Duration: got %v, want %v", got, want)
 	}
-	externalRegistrationExpiry(t, first, before, after, 30*time.Minute)
+	expectExternalRegistrationExpiry(t, first, before, after, 30*time.Minute)
 
-	if _, err := mod.registerExternalFinder(id, 30*time.Minute); err != nil {
+	before = time.Now()
+	second, err := mod.registerExternalFinder(id, 30*time.Minute)
+	after = time.Now()
+	if err != nil {
 		t.Fatalf("second registration: %v", err)
 	}
 
 	if got := mod.finders.Count(); got != 1 {
 		t.Fatalf("finders: got %v, want 1", got)
 	}
+	if got, want := second.Duration.Duration(), 30*time.Minute; got != want {
+		t.Fatalf("renewal Duration: got %v, want %v", got, want)
+	}
+	expectExternalRegistrationExpiry(t, second, before, after, 30*time.Minute)
 }
 
 func TestRemoveExpiredRegistrations_RemovesOnlyExpiredExternals(t *testing.T) {
