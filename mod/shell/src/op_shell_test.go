@@ -1,7 +1,9 @@
 package shell
 
 import (
+	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,5 +147,131 @@ func TestOpShellAsAnotherIdentityKeepsTheSessionOrigin(t *testing.T) {
 
 	if want := prompt + "#[error_message] origin not allowed: network\nok\n" + prompt; out != want {
 		t.Fatalf("output = %q, want %q", out, want)
+	}
+}
+
+// note: opShellAuth admits ShellAction when shell is set and SudoAction when
+// sudo is set, and records every action it is asked about.
+type opShellAuth struct {
+	authmod.Module
+	shell, sudo bool
+	actions     []auth.ActionObject
+}
+
+func (a *opShellAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	a.actions = append(a.actions, action)
+	switch action.(type) {
+	case *shell.ShellAction:
+		return a.shell
+	case *auth.SudoAction:
+		return a.sudo
+	}
+	return false
+}
+
+// note: opShellDir resolves every name to id, or fails with err when err is set,
+// and counts the resolutions.
+type opShellDir struct {
+	dirmod.Module
+	id       *astral.Identity
+	err      error
+	resolved int
+}
+
+func (d *opShellDir) ResolveIdentity(string) (*astral.Identity, error) {
+	d.resolved++
+	if d.err != nil {
+		return nil, d.err
+	}
+	return d.id, nil
+}
+
+// note: opShellCall invokes OpShell directly with args and returns the query and
+// the error of OpShell, so a test can check whether OpShell resolved the query.
+func opShellCall(t *testing.T, mod *Module, args opShellArgs) (*routing.IncomingQuery, error) {
+	t.Helper()
+
+	q := routing.NewIncomingQuery(query.New(astral.GenerateIdentity(), mod.node.Identity(), "shell", nil), opShellNopWriter{}, "")
+	return q, mod.OpShell(astral.NewContext(nil), q, args)
+}
+
+// note: opShellNopWriter discards the answer of a query no test reads.
+type opShellNopWriter struct{}
+
+func (opShellNopWriter) Write(p []byte) (int, error) { return len(p), nil }
+func (opShellNopWriter) Close() error                { return nil }
+
+func TestOpShellRejectsACallerDeniedTheShellAction(t *testing.T) {
+	mod := probeModule(t)
+	authz := &opShellAuth{}
+	dir := &opShellDir{id: astral.GenerateIdentity()}
+	mod.Deps.Auth, mod.Deps.Dir = authz, dir
+	shellOp, err := routing.NewOp(mod.OpShell)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	q := astral.Launch(query.New(astral.GenerateIdentity(), mod.node.Identity(), "shell", map[string]string{"as": "bob"}))
+	conn, err := query.RouteInFlight(astral.NewContext(nil), shellOp, q)
+
+	if !errors.Is(err, &astral.ErrRejected{}) {
+		t.Fatalf("shell.shell = %v, %v; want ErrRejected", conn, err)
+	}
+	if len(authz.actions) != 1 {
+		t.Fatalf("Authorize called %d times, want once for ShellAction", len(authz.actions))
+	}
+	if dir.resolved != 0 {
+		t.Fatalf("ResolveIdentity called %d times after the denial, want 0", dir.resolved)
+	}
+}
+
+func TestOpShellReturnsTheResolveErrorOfAs(t *testing.T) {
+	mod := probeModule(t)
+	errResolve := errors.New("resolve failed")
+	mod.Deps.Auth = &opShellAuth{shell: true, sudo: true}
+	mod.Deps.Dir = &opShellDir{err: errResolve}
+
+	q, err := opShellCall(t, mod, opShellArgs{As: "bob"})
+
+	if !errors.Is(err, errResolve) {
+		t.Fatalf("OpShell() = %v, want %v", err, errResolve)
+	}
+	if q.Reject() != nil {
+		t.Fatal("OpShell() resolved the query; a failed resolution must open no session")
+	}
+}
+
+func TestOpShellDeniesASudoTheCallerIsNotGranted(t *testing.T) {
+	mod := probeModule(t)
+	asID := astral.GenerateIdentity()
+	authz := &opShellAuth{shell: true}
+	mod.Deps.Auth = authz
+	mod.Deps.Dir = &opShellDir{id: asID}
+
+	q, err := opShellCall(t, mod, opShellArgs{As: "bob"})
+
+	if err == nil || err.Error() != "access denied" {
+		t.Fatalf("OpShell() = %v, want access denied", err)
+	}
+	if q.Reject() != nil {
+		t.Fatal("OpShell() resolved the query; a denied sudo must open no session")
+	}
+	if len(authz.actions) != 2 {
+		t.Fatalf("Authorize called %d times, want ShellAction then SudoAction", len(authz.actions))
+	}
+	sudo, ok := authz.actions[1].(*auth.SudoAction)
+	if !ok || !sudo.AsID.IsEqual(asID) {
+		t.Fatalf("second action = %#v, want a SudoAction for %v", authz.actions[1], asID)
+	}
+}
+
+// note: a line longer than the terminal's 64 KiB scanner buffer fails the
+// session with a read error rather than EOF; openShell fails the test unless
+// the session ends and closes the stream.
+func TestOpShellEndsASessionThatFailsToRead(t *testing.T) {
+	out, prompt := openShell(t, "", nil, strings.Repeat("x", 70000)+"\n")
+
+	if !strings.HasPrefix(out, prompt) {
+		t.Fatalf("output = %q, want the prompt %q first", out, prompt)
 	}
 }
