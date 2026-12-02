@@ -144,20 +144,20 @@ func TestLinkPressureDetectorIsHighFollowsHysteresis(t *testing.T) {
 		t.Fatal("IsHigh() = true before any sample")
 	}
 
-	// note: decay 1 B, add 5001 B: level 5000 B, score 1.0 = Enter.
-	pd.OnBytes(5001, epoch.Add(time.Millisecond))
+	// note: no decay at dt 0, add 5000 B: level 5000 B, score 1.0 = Enter.
+	pd.OnBytes(5000, epoch)
 	if !pd.IsHigh() || calls != 1 {
 		t.Fatalf("after entry IsHigh() = %v, calls = %d; want true, 1", pd.IsHigh(), calls)
 	}
 
 	// note: decay 2000 B: level 3000 B, score 0.6 sits between Exit and Enter.
-	pd.OnBytes(0, epoch.Add(2*time.Second+time.Millisecond))
+	pd.OnBytes(0, epoch.Add(2*time.Second))
 	if !pd.IsHigh() || calls != 1 {
 		t.Fatalf("inside the band IsHigh() = %v, calls = %d; want true, 1", pd.IsHigh(), calls)
 	}
 
 	// note: decay 2000 B: level 1000 B, score 0.2 is below Exit.
-	pd.OnBytes(0, epoch.Add(4*time.Second+time.Millisecond))
+	pd.OnBytes(0, epoch.Add(4*time.Second))
 	if pd.IsHigh() || calls != 1 {
 		t.Fatalf("after exit IsHigh() = %v, calls = %d; want false, 1", pd.IsHigh(), calls)
 	}
