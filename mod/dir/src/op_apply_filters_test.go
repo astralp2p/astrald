@@ -14,6 +14,7 @@ func opApplyFiltersDir(t *testing.T) *Module {
 	mod.Auth = &recordingAuth{verdict: true}
 	mod.SetFilter("all", astral.AllowAll)
 	mod.SetFilter("localnode", func(id *astral.Identity) bool { return id.IsEqual(nodeID) })
+	mod.SetFilter("nonzero", func(id *astral.Identity) bool { return id != nil && !id.IsZero() })
 
 	return mod
 }
@@ -38,6 +39,8 @@ func TestOpApplyFiltersVerdict(t *testing.T) {
 		{"localnode passes localnode", "dir.apply_filters?filters=localnode&identity=localnode", true},
 		// note: receiveFirst calls with a freshly generated identity, so the caller is foreign.
 		{"foreign caller fails localnode", "dir.apply_filters?filters=localnode", false},
+		// note: only a real caller identity passes nonzero, so this case checks the fallback to the caller.
+		{"caller identity used without identity arg", "dir.apply_filters?filters=nonzero", true},
 		{"unknown filter skipped", "dir.apply_filters?filters=missing,all", true},
 	}
 
