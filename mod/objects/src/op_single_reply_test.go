@@ -58,18 +58,20 @@ func opSingleReplyMemModule(t *testing.T) *Module {
 	return mod
 }
 
-// opSingleReplyRegistrar is one objects.register_* op and the providers of its role the module holds.
+// opSingleReplyRegistrar is one objects.register_* op, the role it authorizes and the providers of
+// that role the module holds.
 type opSingleReplyRegistrar struct {
 	name  string
+	role  astral.String8
 	op    func(m *Module) any
 	count func(m *Module) int
 }
 
 func opSingleReplyRegistrars() []opSingleReplyRegistrar {
 	return []opSingleReplyRegistrar{
-		{"objects.register_describer", func(m *Module) any { return m.OpRegisterDescriber }, func(m *Module) int { return m.describers.Count() }},
-		{"objects.register_finder", func(m *Module) any { return m.OpRegisterFinder }, func(m *Module) int { return m.finders.Count() }},
-		{"objects.register_searcher", func(m *Module) any { return m.OpRegisterSearcher }, func(m *Module) int { return m.searchers.Count() }},
+		{"objects.register_describer", auth.RoleDescriber, func(m *Module) any { return m.OpRegisterDescriber }, func(m *Module) int { return m.describers.Count() }},
+		{"objects.register_finder", auth.RoleFinder, func(m *Module) any { return m.OpRegisterFinder }, func(m *Module) int { return m.finders.Count() }},
+		{"objects.register_searcher", auth.RoleSearcher, func(m *Module) any { return m.OpRegisterSearcher }, func(m *Module) int { return m.searchers.Count() }},
 	}
 }
 
@@ -149,14 +151,28 @@ func TestOpNewMem_InvalidSizeAddsNothing(t *testing.T) {
 	}
 }
 
-// TestOpNewMem_AddsRepositoryToMemoryGroup creates a sized repository; it is registered and listed in the memory group.
+// TestOpNewMem_AddsRepositoryToMemoryGroup creates a sized repository; it is registered with the
+// requested size and listed in the memory group.
 func TestOpNewMem_AddsRepositoryToMemoryGroup(t *testing.T) {
 	mod := opSingleReplyMemModule(t)
+	want, err := astral.ParseSize("1M")
+	if err != nil {
+		t.Fatalf("ParseSize(1M): %v", err)
+	}
 
 	only[*astral.Ack](t, call(t, mod.OpNewMem, queryOf("objects.new_mem", "name=scratch", "size=1M")))
 
-	if mod.GetRepository("scratch") == nil {
+	repo := mod.GetRepository("scratch")
+	if repo == nil {
 		t.Fatal("scratch is not registered")
+	}
+	// note: scratch holds no object, so its free space is its whole size.
+	free, err := repo.Free(astral.NewContext(nil))
+	if err != nil {
+		t.Fatalf("scratch Free: %v", err)
+	}
+	if free != int64(want) {
+		t.Fatalf("scratch has %d bytes free; want the requested %d", free, int64(want))
 	}
 	group, ok := mod.GetRepository(objects.RepoMemory).(*RepoGroup)
 	if !ok {
@@ -279,20 +295,37 @@ func TestOpRegister_NetworkOriginRefused(t *testing.T) {
 }
 
 // TestOpRegister_NotPermittedRegistersNothing refuses the caller in Auth; the op answers ErrNotPermitted.
+// Auth is asked once, for ServeObjects in the op's role with the caller as actor.
 func TestOpRegister_NotPermittedRegistersNothing(t *testing.T) {
 	for _, r := range opSingleReplyRegistrars() {
 		t.Run(r.name, func(t *testing.T) {
 			f := newOpFixture(t)
-			f.mod.Deps.Auth = &recordingAuth{verdict: false}
+			recorder := &recordingAuth{verdict: false}
+			f.mod.Deps.Auth = recorder
 			before := r.count(f.mod)
+			caller := astral.GenerateIdentity()
 
-			msg := opSingleReplyError(t, call(t, r.op(f.mod), r.name))
+			msg := opSingleReplyError(t, opSingleReplyAs(t, r.op(f.mod), caller, r.name))
 
 			if want := auth.ErrNotPermitted.Error(); msg != want {
 				t.Fatalf("answered %q; want %q", msg, want)
 			}
 			if got := r.count(f.mod); got != before {
 				t.Fatalf("%d providers after the refusal; want %d", got, before)
+			}
+			asked := recorder.recorded()
+			if len(asked) != 1 {
+				t.Fatalf("Auth was asked %v; want one ServeObjectsAction", asked)
+			}
+			action, ok := asked[0].(*auth.ServeObjectsAction)
+			if !ok {
+				t.Fatalf("Auth was asked %T; want *auth.ServeObjectsAction", asked[0])
+			}
+			if action.Role != r.role {
+				t.Fatalf("authorized role %q; want %q", action.Role, r.role)
+			}
+			if !action.Actor().IsEqual(caller) {
+				t.Fatalf("authorized actor %v; want the caller %v", action.Actor(), caller)
 			}
 		})
 	}
@@ -328,23 +361,21 @@ func TestOpRegister_GrantsLease(t *testing.T) {
 	}
 }
 
-// TestOpRegister_RepeatRenewsInPlace registers the same caller twice; the second lease renews the
-// first, and the module holds one provider for the caller.
+// TestOpRegister_RepeatRenewsInPlace registers the same caller for 1h and then for 2h; the second
+// lease expires 2h after the second call, and the module holds one provider for the caller.
 func TestOpRegister_RepeatRenewsInPlace(t *testing.T) {
 	for _, r := range opSingleReplyRegistrars() {
 		t.Run(r.name, func(t *testing.T) {
 			f := newOpFixture(t)
 			before := r.count(f.mod)
 			caller := astral.GenerateIdentity()
-			want := defaultConfig.ExternalRegistrationLease
 
 			start := time.Now()
-			first := opSingleReplyLease(t, opSingleReplyAs(t, r.op(f.mod), caller, r.name), want, start, time.Now())
-			second := opSingleReplyLease(t, opSingleReplyAs(t, r.op(f.mod), caller, r.name), want, start, time.Now())
+			opSingleReplyLease(t, opSingleReplyAs(t, r.op(f.mod), caller, queryOf(r.name, "duration=1h")), time.Hour, start, time.Now())
+			// why: the renewed expiry must follow from the second call's time and grant, not the first lease's.
+			mid := time.Now()
+			opSingleReplyLease(t, opSingleReplyAs(t, r.op(f.mod), caller, queryOf(r.name, "duration=2h")), 2*time.Hour, mid, time.Now())
 
-			if second.ExpiresAt.Time().Before(first.ExpiresAt.Time()) {
-				t.Fatalf("renewed lease expires at %v; want not before %v", second.ExpiresAt.Time(), first.ExpiresAt.Time())
-			}
 			if got := r.count(f.mod); got != before+1 {
 				t.Fatalf("%d providers; want %d", got, before+1)
 			}
