@@ -14,7 +14,7 @@ import (
 
 var errHandshakeErrorsWrite = errors.New("handshake errors: write failed")
 
-// handshakeErrorsCloser counts Close calls on a transport and forwards them when the transport is an io.Closer.
+// note: handshakeErrorsCloser counts Close calls and forwards each one to a transport that is an io.Closer.
 type handshakeErrorsCloser struct {
 	io.ReadWriter
 	closes atomic.Uint64
@@ -28,7 +28,7 @@ func (c *handshakeErrorsCloser) Close() error {
 	return nil
 }
 
-// handshakeErrorsFailingWriter reads from r and fails every Write with err.
+// note: handshakeErrorsFailingWriter serves reads from r and fails every Write with err.
 type handshakeErrorsFailingWriter struct {
 	r   io.Reader
 	err error
@@ -49,7 +49,6 @@ func handshakeErrorsCheckClosedOnce(t *testing.T, c *handshakeErrorsCloser) {
 	}
 }
 
-// handshakeErrorsStartActive runs ActiveHandshake on conn in a goroutine.
 func handshakeErrorsStartActive(conn io.ReadWriteCloser, local *btcec.PrivateKey, remote *btcec.PublicKey) <-chan handshakeResult {
 	ch := make(chan handshakeResult, 1)
 	go func() {
@@ -70,17 +69,7 @@ func handshakeErrorsAwaitActive(t *testing.T, ch <-chan handshakeResult) handsha
 	}
 }
 
-// handshakeErrorsStartPassive runs PassiveHandshake on conn in a goroutine.
-func handshakeErrorsStartPassive(conn io.ReadWriteCloser, local *btcec.PrivateKey) <-chan handshakeResult {
-	ch := make(chan handshakeResult, 1)
-	go func() {
-		c, err := PassiveHandshake(conn, local)
-		ch <- handshakeResult{c, err}
-	}()
-	return ch
-}
-
-// handshakeErrorsAnswerActOne reads act one from conn as the responder and returns the responder's act two.
+// note: handshakeErrorsAnswerActOne plays the responder up to act two and leaves writing act two to the caller.
 func handshakeErrorsAnswerActOne(t *testing.T, conn io.Reader, responder *Machine) [ActTwoSize]byte {
 	t.Helper()
 	var actOne [ActOneSize]byte
@@ -97,7 +86,7 @@ func handshakeErrorsAnswerActOne(t *testing.T, conn io.Reader, responder *Machin
 	return actTwo
 }
 
-// handshakeErrorsSendActOne writes the initiator's act one to conn and reads act two back.
+// note: handshakeErrorsSendActOne plays the initiator up to act two and leaves RecvActTwo to the caller.
 func handshakeErrorsSendActOne(t *testing.T, conn io.ReadWriter, initiator *Machine) [ActTwoSize]byte {
 	t.Helper()
 	actOne, err := initiator.GenActOne()
@@ -171,23 +160,25 @@ func TestActiveHandshakeActOneWriteError(t *testing.T) {
 	handshakeErrorsCheckClosedOnce(t, wrapped)
 }
 
-// note: the PassiveHandshake tests assert the cause only; the remote address in the message is empty at every call site (passive.go:54).
+// note: the PassiveHandshake tests never assert the remote address; every call site passes an empty one (passive.go:54).
 
 func TestPassiveHandshakeActThreeReadError(t *testing.T) {
 	initiator, _, _, kR := newTestMachines(t)
 	a, b := newDeadlinePipe(t)
 	wrapped := &handshakeErrorsCloser{ReadWriter: b}
 
-	passive := handshakeErrorsStartPassive(wrapped, kR)
+	passive := startPassive(wrapped, kR)
 
 	handshakeErrorsSendActOne(t, a, initiator)
 	if err := a.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 
+	const prefix = "unable to accept connection from "
+	suffix := ": " + io.EOF.Error()
 	res := awaitPassive(t, passive)
-	if res.conn != nil || res.err == nil || !strings.Contains(res.err.Error(), io.EOF.Error()) {
-		t.Fatalf("PassiveHandshake with the initiator gone before act three = (%v, %v), want (nil, error containing %q)", res.conn, res.err, io.EOF.Error())
+	if res.conn != nil || res.err == nil || !strings.HasPrefix(res.err.Error(), prefix) || !strings.HasSuffix(res.err.Error(), suffix) {
+		t.Fatalf("PassiveHandshake with the initiator gone before act three = (%v, %v), want (nil, error with prefix %q and suffix %q)", res.conn, res.err, prefix, suffix)
 	}
 	handshakeErrorsCheckClosedOnce(t, wrapped)
 }
@@ -215,7 +206,7 @@ func TestPassiveHandshakeActThreeInvalidVersion(t *testing.T) {
 	a, b := newDeadlinePipe(t)
 	wrapped := &handshakeErrorsCloser{ReadWriter: b}
 
-	passive := handshakeErrorsStartPassive(wrapped, kR)
+	passive := startPassive(wrapped, kR)
 
 	actTwo := handshakeErrorsSendActOne(t, a, initiator)
 	if err := initiator.RecvActTwo(actTwo); err != nil {

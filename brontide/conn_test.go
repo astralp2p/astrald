@@ -19,7 +19,7 @@ type handshakeResult struct {
 	err  error
 }
 
-func startPassive(conn net.Conn, key *btcec.PrivateKey) <-chan handshakeResult {
+func startPassive(conn io.ReadWriteCloser, key *btcec.PrivateKey) <-chan handshakeResult {
 	ch := make(chan handshakeResult, 1)
 	go func() {
 		c, err := PassiveHandshake(conn, key)
