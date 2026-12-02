@@ -3,6 +3,7 @@ package tree
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/tree"
@@ -215,5 +216,77 @@ func TestBindPathCreatesPrefix(t *testing.T) {
 
 	if got, want := s.Foo.path(), "/mod/x/config/foo"; got != want {
 		t.Fatalf("Foo bound at %q; want %q", got, want)
+	}
+}
+
+type bindSigCtxOnly struct{}
+
+func (*bindSigCtxOnly) Bind(*astral.Context) error { return nil }
+
+type bindSigStdContext struct{}
+
+func (*bindSigStdContext) Bind(context.Context, tree.Node) error { return nil }
+
+type bindSigIntPointer struct{}
+
+func (*bindSigIntPointer) Bind(*int, tree.Node) error { return nil }
+
+type bindSigStringNode struct{}
+
+func (*bindSigStringNode) Bind(*astral.Context, string) error { return nil }
+
+type bindSigTwoResults struct{}
+
+func (*bindSigTwoResults) Bind(*astral.Context, tree.Node) (int, error) { return 0, nil }
+
+type bindSigIntResult struct{}
+
+func (*bindSigIntResult) Bind(*astral.Context, tree.Node) int { return 0 }
+
+type bindSigOtherName struct{}
+
+func (*bindSigOtherName) Attach(*astral.Context, tree.Node) error { return nil }
+
+// findBindMethod rejects every method that is not Bind(*astral.Context, tree.Node) error.
+func TestFindBindMethodRejectsSignature(t *testing.T) {
+	tests := []struct {
+		name  string
+		field reflect.Value
+	}{
+		{"Bind(*astral.Context) error", reflect.ValueOf(&bindSigCtxOnly{}).Elem()},
+		{"Bind(context.Context, tree.Node) error", reflect.ValueOf(&bindSigStdContext{}).Elem()},
+		{"Bind(*int, tree.Node) error", reflect.ValueOf(&bindSigIntPointer{}).Elem()},
+		{"Bind(*astral.Context, string) error", reflect.ValueOf(&bindSigStringNode{}).Elem()},
+		{"Bind(*astral.Context, tree.Node) (int, error)", reflect.ValueOf(&bindSigTwoResults{}).Elem()},
+		{"Bind(*astral.Context, tree.Node) int", reflect.ValueOf(&bindSigIntResult{}).Elem()},
+		{"Attach(*astral.Context, tree.Node) error", reflect.ValueOf(&bindSigOtherName{}).Elem()},
+	}
+
+	for _, tt := range tests {
+		method, found := findBindMethod(tt.field)
+		if found {
+			t.Errorf("findBindMethod(%s) found = true; want false", tt.name)
+		}
+		if method.IsValid() {
+			t.Errorf("findBindMethod(%s) = %v; want the zero Value", tt.name, method)
+		}
+	}
+}
+
+// findBindMethod accepts a pointer field as well as an addressable struct field.
+func TestFindBindMethodAcceptsBind(t *testing.T) {
+	tests := []struct {
+		name  string
+		field reflect.Value
+	}{
+		{"struct", reflect.ValueOf(&boundValue{}).Elem()},
+		{"pointer", reflect.ValueOf(&boundValue{})},
+	}
+
+	for _, tt := range tests {
+		method, found := findBindMethod(tt.field)
+		if !found || !method.IsValid() {
+			t.Errorf("findBindMethod(%s) = (%v, %v); want the Bind method", tt.name, method, found)
+		}
 	}
 }

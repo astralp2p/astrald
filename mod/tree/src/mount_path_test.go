@@ -309,3 +309,47 @@ func sortedKeys(m map[string]tree.Node) []string {
 	slices.Sort(keys)
 	return keys
 }
+
+// A write to a segment held only by a mount stores every segment on the way, then the value.
+func TestMountPathNodeSetStoresSegments(t *testing.T) {
+	mod, ctx, mounted := newMountedTree(t)
+
+	value := astral.String8("x")
+	if err := mod.Set(ctx, "/mod/myapp", &value); err != nil {
+		t.Fatalf("Set(/mod/myapp): %v", err)
+	}
+
+	if n := countRows(t, mod); n != 2 {
+		t.Errorf("Set(/mod/myapp) stored %d nodes; want 2 (mod, myapp)", n)
+	}
+
+	got, err := mod.Get(ctx, "/mod/myapp")
+	if err != nil {
+		t.Fatalf("Get(/mod/myapp): %v", err)
+	}
+	if s, ok := got.(*astral.String8); !ok || *s != value {
+		t.Errorf("Get(/mod/myapp) = %v; want %v", got, value)
+	}
+
+	node, err := tree.Query(ctx, mod.Root(), "/mod/myapp/status", false)
+	if err != nil {
+		t.Fatalf("Query(/mod/myapp/status): %v", err)
+	}
+	if node.(*NodeWrapper).Node != mounted {
+		t.Error("/mod/myapp/status no longer reaches the mount after a write to its segment")
+	}
+}
+
+// A write through a segment whose parent cannot create it returns the parent's error and stores nothing.
+func TestMountPathNodeSetParentUnsupported(t *testing.T) {
+	mod, ctx, _ := newMountedTree(t)
+	node := &mountPathNode{parent: treemod.NilNode{}, name: "myapp"}
+
+	value := astral.String8("x")
+	if err := node.Set(ctx, &value); !errors.Is(err, tree.ErrUnsupported) {
+		t.Errorf("Set err = %v; want %v", err, tree.ErrUnsupported)
+	}
+	if n := countRows(t, mod); n != 0 {
+		t.Errorf("Set stored %d nodes; want 0", n)
+	}
+}
