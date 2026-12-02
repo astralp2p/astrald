@@ -2,10 +2,12 @@ package indexing
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	modindexing "github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -101,5 +103,104 @@ func TestEnableRepoEnablesAnAcceptedQuery(t *testing.T) {
 	}
 	if n := w.written(); n == 0 {
 		t.Fatal("an accepted enable_repo wrote nothing to the caller; want an ack")
+	}
+}
+
+// enableRepoRun routes queryString from caller to OpEnableRepo and returns what
+// the caller received once the op has returned.
+func enableRepoRun(t *testing.T, mod *Module, caller *astral.Identity, queryString string) *recordingWriter {
+	t.Helper()
+
+	returned := make(chan struct{})
+	op, err := routing.NewOp(func(ctx *astral.Context, q *routing.IncomingQuery, args opEnableRepoArgs) error {
+		defer close(returned)
+		return mod.OpEnableRepo(ctx, q, args)
+	})
+	if err != nil {
+		t.Fatalf("new op: %v", err)
+	}
+
+	w := newRecordingWriter()
+	q := astral.Launch(query.New(caller, caller, queryString, nil))
+	if _, err = op.RouteQuery(mod.ctx, q, w); err != nil {
+		t.Fatalf("route %s: %v", queryString, err)
+	}
+
+	select {
+	case <-returned:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s did not return", queryString)
+	}
+	return w
+}
+
+// TestEnableRepoDisablesAnEnabledRepository: disable=true stops the repository's
+// sync, removes it from the tree and acks the caller.
+func TestEnableRepoDisablesAnEnabledRepository(t *testing.T) {
+	caller := astral.GenerateIdentity()
+	repos := newMemNode(nil, "")
+
+	ctx, cancel := astral.NewContext(nil).WithTimeout(30 * time.Second)
+	defer cancel()
+
+	mod := &Module{
+		Deps:  Deps{Auth: grantingAuth{}, Objects: oneRepoObjects{name: "local"}},
+		repos: repos,
+		ctx:   ctx,
+		log:   log.New(caller),
+	}
+	if _, err := repos.Create(ctx, "local"); err != nil {
+		t.Fatalf("enable local in the tree: %v", err)
+	}
+	syncCtx, stopSync := ctx.WithCancel()
+	defer stopSync()
+	mod.syncing.Set("local", stopSync)
+
+	w := enableRepoRun(t, mod, caller, "indexing.enable_repo?repo=local&disable=true&out=json")
+
+	if out := w.buf.String(); !strings.Contains(out, `"ack"`) {
+		t.Fatalf("disable answered %q; want an ack", out)
+	}
+	subs, err := repos.Sub(ctx)
+	if err != nil {
+		t.Fatalf("read repos: %v", err)
+	}
+	if _, enabled := subs["local"]; enabled {
+		t.Fatal("repository local is still in the tree after disable")
+	}
+	if names := mod.enabledRepos(); len(names) != 0 {
+		t.Fatalf("syncing repositories after disable: %v; want none", names)
+	}
+	if syncCtx.Err() == nil {
+		t.Fatal("the sync of local was not cancelled")
+	}
+}
+
+// TestEnableRepoAnswersAnUnknownRepository: a repository the objects module does
+// not know is answered ErrRepositoryNotFound, and nothing is enabled.
+func TestEnableRepoAnswersAnUnknownRepository(t *testing.T) {
+	caller := astral.GenerateIdentity()
+	repos := newMemNode(nil, "")
+
+	ctx, cancel := astral.NewContext(nil).WithTimeout(30 * time.Second)
+	defer cancel()
+
+	mod := &Module{
+		Deps:  Deps{Auth: grantingAuth{}, Objects: oneRepoObjects{name: "local"}},
+		repos: repos,
+		ctx:   ctx,
+		log:   log.New(caller),
+	}
+
+	w := enableRepoRun(t, mod, caller, "indexing.enable_repo?repo=missing")
+
+	if got := w.refusal(t); got != modindexing.ErrRepositoryNotFound.Error() {
+		t.Fatalf("enable of an unknown repository answered %q; want %q", got, modindexing.ErrRepositoryNotFound)
+	}
+	if subs, _ := repos.Sub(ctx); len(subs) != 0 {
+		t.Fatalf("repositories in the tree after a refusal: %d; want none", len(subs))
+	}
+	if names := mod.enabledRepos(); len(names) != 0 {
+		t.Fatalf("syncing repositories after a refusal: %v; want none", names)
 	}
 }
