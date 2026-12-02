@@ -46,7 +46,7 @@ func requestMembership(t *testing.T, mod *Module, caller *astral.Identity) strin
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	return acceptMembershipRefusal(t, objs)
+	return onlyRefusalText(t, objs)
 }
 
 // TestRequestMembershipRefusesAnUnclaimedNode: a node without an active

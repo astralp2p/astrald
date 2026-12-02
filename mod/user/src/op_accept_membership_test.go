@@ -190,8 +190,9 @@ func acceptMembershipFixture(a *acceptMembershipAuth) *bootstrapFixture {
 	return f
 }
 
-// acceptMembershipRefusal fails unless objs is one error and answers its text.
-func acceptMembershipRefusal(t *testing.T, objs []astral.Object) string {
+// onlyRefusalText fails unless objs is one error and answers its text.
+// note: the accept_membership, request_membership and new_node_contract tests share it.
+func onlyRefusalText(t *testing.T, objs []astral.Object) string {
 	t.Helper()
 	if len(objs) != 1 {
 		t.Fatalf("answered %v; want one error", objs)
@@ -218,7 +219,7 @@ func TestAcceptMembershipRefusesAClaimedNode(t *testing.T) {
 		t.Fatalf("route: %v", err)
 	}
 
-	if got, want := acceptMembershipRefusal(t, objs), user.ErrAlreadyClaimed.Error(); got != want {
+	if got, want := onlyRefusalText(t, objs), user.ErrAlreadyClaimed.Error(); got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 	if ac := mod.ActiveContract(); ac == nil || !ac.Issuer.IsEqual(issuer) {
@@ -263,7 +264,7 @@ func TestAcceptMembershipRejectsAnInvalidContract(t *testing.T) {
 				t.Fatalf("route: %v", err)
 			}
 
-			if got, want := acceptMembershipRefusal(t, objs), auth.ErrInvalidContract.Error(); got != want {
+			if got, want := onlyRefusalText(t, objs), auth.ErrInvalidContract.Error(); got != want {
 				t.Fatalf("answered %q; want %q", got, want)
 			}
 			if ac := f.mod.ActiveContract(); ac != nil {
@@ -290,7 +291,7 @@ func TestAcceptMembershipRefusesTheIssuersBan(t *testing.T) {
 		t.Fatalf("route: %v", err)
 	}
 
-	if got, want := acceptMembershipRefusal(t, objs), user.ErrExpelled.Error(); got != want {
+	if got, want := onlyRefusalText(t, objs), user.ErrExpelled.Error(); got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 	if ac := f.mod.ActiveContract(); ac != nil {
@@ -313,7 +314,7 @@ func TestAcceptMembershipAnswersTheVerifyIssuerError(t *testing.T) {
 
 	// note: the reject_all policy answers user.ErrInvitationDeclined, so the
 	// verification error proves the policy was not asked.
-	if got, want := acceptMembershipRefusal(t, w.objects(t)), verifyErr.Error(); got != want {
+	if got, want := onlyRefusalText(t, w.objects(t)), verifyErr.Error(); got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 	if ac := f.mod.ActiveContract(); ac != nil {
@@ -333,7 +334,7 @@ func TestAcceptMembershipDeclinesUnderRejectAll(t *testing.T) {
 		t.FailNow()
 	}
 
-	if got, want := acceptMembershipRefusal(t, w.objects(t)), user.ErrInvitationDeclined.Error(); got != want {
+	if got, want := onlyRefusalText(t, w.objects(t)), user.ErrInvitationDeclined.Error(); got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 	if ac := f.mod.ActiveContract(); ac != nil {
@@ -355,7 +356,7 @@ func TestAcceptMembershipDeclinesAnUnresolvedDelegate(t *testing.T) {
 		t.FailNow()
 	}
 
-	if got, want := acceptMembershipRefusal(t, w.objects(t)), user.ErrInvitationDeclined.Error(); got != want {
+	if got, want := onlyRefusalText(t, w.objects(t)), user.ErrInvitationDeclined.Error(); got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 	if ac := f.mod.ActiveContract(); ac != nil {
@@ -377,7 +378,7 @@ func TestAcceptMembershipAnswersTheSignSubjectError(t *testing.T) {
 		t.FailNow()
 	}
 
-	if got, want := acceptMembershipRefusal(t, w.objects(t)), signErr.Error(); got != want {
+	if got, want := onlyRefusalText(t, w.objects(t)), signErr.Error(); got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 	if ac := f.mod.ActiveContract(); ac != nil {

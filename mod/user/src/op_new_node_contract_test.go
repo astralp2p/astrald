@@ -159,7 +159,7 @@ func TestNewNodeContractAnswersTheUserResolutionError(t *testing.T) {
 
 	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=x")
 
-	if got := acceptMembershipRefusal(t, objs); got != want.Error() {
+	if got := onlyRefusalText(t, objs); got != want.Error() {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 }
@@ -171,7 +171,7 @@ func TestNewNodeContractRefusesAZeroUser(t *testing.T) {
 
 	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=anyone")
 
-	if got, want := acceptMembershipRefusal(t, objs), "user id missing"; got != want {
+	if got, want := onlyRefusalText(t, objs), "user id missing"; got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 }
@@ -183,7 +183,7 @@ func TestNewNodeContractRefusesAZeroNode(t *testing.T) {
 
 	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?node=y")
 
-	if got, want := acceptMembershipRefusal(t, objs), "node id missing"; got != want {
+	if got, want := onlyRefusalText(t, objs), "node id missing"; got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 }
@@ -198,7 +198,7 @@ func TestNewNodeContractAnswersTheNodeResolutionError(t *testing.T) {
 
 	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?node=y")
 
-	if got := acceptMembershipRefusal(t, objs); got != want.Error() {
+	if got := onlyRefusalText(t, objs); got != want.Error() {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 }
@@ -211,7 +211,7 @@ func TestNewNodeContractRejectsAMalformedDuration(t *testing.T) {
 
 	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=anyone&duration=abc")
 
-	if got := acceptMembershipRefusal(t, objs); got != want.Error() {
+	if got := onlyRefusalText(t, objs); got != want.Error() {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 }
@@ -233,6 +233,9 @@ func TestNewNodeContractAppliesTheDuration(t *testing.T) {
 	}
 	if !contract.Subject.IsEqual(mod.node.Identity()) {
 		t.Fatalf("contract subject %v; want the local node %v", contract.Subject, mod.node.Identity())
+	}
+	if !contract.Issuer.IsEqual(named) {
+		t.Fatalf("contract issuer %v; want the named user %v", contract.Issuer, named)
 	}
 	expires := contract.ExpiresAt.Time()
 	if expires.Before(before.Add(48*time.Hour-time.Second)) || expires.After(after.Add(48*time.Hour+time.Second)) {
