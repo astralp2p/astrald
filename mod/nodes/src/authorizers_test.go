@@ -23,6 +23,7 @@ func TestAuthorizeRelayForGrantsOnlyOwnIdentity(t *testing.T) {
 		{"nil target", self, nil, false},
 		// note: Identity.IsEqual treats two zero identities as equal.
 		// note: auth.Authorize refuses a zero actor before any handler runs (mod/auth/src/authorize.go).
+		// note: a zero-actor refusal added to AuthorizeRelayFor is valid hardening; this case flips then.
 		{"zero actor for nil target", nil, nil, true},
 	}
 
