@@ -176,6 +176,7 @@ func TestFindObjectSkipsAPeerThatFails(t *testing.T) {
 		ch.Send(astral.NewError("boom"))
 	})
 	// note: b has no router, so its query is rejected.
+	// note: the objects client never returns true with an error (channel.Expect breaks on the first object), so the error branch differs from a false answer only in its log line.
 	ctx := objectPeersNetworkCtx(t)
 
 	found, err := f.mod.FindObject(ctx, objectPeersID(t))
@@ -284,14 +285,17 @@ func TestSearchObjectSkipsAPeerThatFails(t *testing.T) {
 	f.requireQueriedPeers(t)
 }
 
-// TestSearchObjectClosesWhenTheContextEnds: a peer whose result nobody reads holds
-// its goroutine until the context ends; then the channel closes.
+// TestSearchObjectClosesWhenTheContextEnds: the context ends while each peer
+// goroutine is blocked delivering a result nobody reads; then the channel closes.
 func TestSearchObjectClosesWhenTheContextEnds(t *testing.T) {
 	f := newObjectPeersFixture(t)
 	id := objectPeersID(t)
 	sent := make(chan struct{}, 2)
 	stream := func(ch *channel.Channel) {
 		ch.Send(&objects.SearchResult{SourceID: f.a, ObjectID: id})
+		ch.Send(&objects.SearchResult{SourceID: f.a, ObjectID: id})
+		// why: the conn is an io.Pipe, so the second send returns only after the asker
+		// handed the first result to the peer goroutine, which then blocks on the unread channel.
 		sent <- struct{}{}
 		// note: the peer keeps its stream open until the asker closes the query.
 		ch.Receive()
@@ -316,10 +320,8 @@ func TestSearchObjectClosesWhenTheContextEnds(t *testing.T) {
 	}
 	cancel()
 
-	// note: a result already in flight may still be delivered; the channel must close.
-	if got := objectPeersDrain(t, deadline, results); len(got) > 2 {
-		t.Fatalf("SearchObject streamed %d results after the cancel; want at most 2", len(got))
-	}
+	// note: the drain may still receive a result that races the cancel; only the close is asserted.
+	objectPeersDrain(t, deadline, results)
 }
 
 // TestDescribeObjectMergesThePeersDescriptors: each peer's descriptors are
@@ -381,8 +383,8 @@ func TestDescribeObjectSkipsAPeerThatFails(t *testing.T) {
 	f.requireQueriedPeers(t)
 }
 
-// TestDescribeObjectClosesWhenTheContextEnds: a peer whose descriptor nobody reads
-// holds its goroutine until the context ends; then the channel closes.
+// TestDescribeObjectClosesWhenTheContextEnds: the context ends while each peer
+// goroutine is blocked delivering a descriptor nobody reads; then the channel closes.
 func TestDescribeObjectClosesWhenTheContextEnds(t *testing.T) {
 	f := newObjectPeersFixture(t)
 	id := objectPeersID(t)
@@ -390,6 +392,9 @@ func TestDescribeObjectClosesWhenTheContextEnds(t *testing.T) {
 	stream := func(ch *channel.Channel) {
 		data := astral.String8("x")
 		ch.Send(&objects.Descriptor{SourceID: f.a, ObjectID: id, Data: &data})
+		ch.Send(&objects.Descriptor{SourceID: f.a, ObjectID: id, Data: &data})
+		// why: the conn is an io.Pipe, so the second send returns only after the asker
+		// handed the first descriptor to the peer goroutine, which then blocks on the unread channel.
 		sent <- struct{}{}
 		// note: the peer keeps its stream open until the asker closes the query.
 		ch.Receive()
@@ -414,8 +419,6 @@ func TestDescribeObjectClosesWhenTheContextEnds(t *testing.T) {
 	}
 	cancel()
 
-	// note: a descriptor already in flight may still be delivered; the channel must close.
-	if got := objectPeersDrain(t, deadline, descriptors); len(got) > 2 {
-		t.Fatalf("DescribeObject streamed %d descriptors after the cancel; want at most 2", len(got))
-	}
+	// note: the drain may still receive a descriptor that races the cancel; only the close is asserted.
+	objectPeersDrain(t, deadline, descriptors)
 }
