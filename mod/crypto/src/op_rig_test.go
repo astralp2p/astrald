@@ -33,7 +33,9 @@ type opRigQuery struct {
 
 // note: opRigOption sets one field of the query startOp launches.
 //
-// why: options are variadic so every existing startOp caller compiles unchanged.
+// why: options are variadic, departing from the rule that 2 options are 2
+// parameters, so every existing startOp caller, including the parallel
+// auth-crypto-1b tests, compiles unchanged.
 type opRigOption func(*opRigQuery)
 
 // note: opRigCaller launches the query as caller.

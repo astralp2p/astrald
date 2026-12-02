@@ -13,8 +13,8 @@ import (
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 )
 
-// note: opSignHash is the hash the hash-signing cases sign.
-var opSignHash = bytes.Repeat([]byte{9}, 32)
+// note: opSignDigest is the hash the hash-signing cases sign.
+var opSignDigest = bytes.Repeat([]byte{9}, 32)
 
 // note: opSignModule returns a Module running as node, with an auth table that grants
 // no sudo until a test adds a pair, and no engine until a test adds one.
@@ -68,17 +68,17 @@ func (rig *opRig) opSignExpectError(t *testing.T, want string) {
 	}
 }
 
-// note: opSignExpectLocal reads one answer and fails the test unless it is the
-// signature localEngine produces.
-func (rig *opRig) opSignExpectLocal(t *testing.T) {
+// note: opSignExpectSigned reads one answer and fails the test unless it is the
+// signature opSignEcho produces over payload.
+func (rig *opRig) opSignExpectSigned(t *testing.T, payload string) {
 	t.Helper()
 
 	answer, ok := rig.receiveOne(t).(*crypto.Signature)
 	if !ok {
 		t.Fatalf("answer is not a signature")
 	}
-	if string(answer.Data) != "local" {
-		t.Fatalf("signature data is %q; want the local engine's", answer.Data)
+	if string(answer.Data) != payload {
+		t.Fatalf("signature is over %q; want %q", answer.Data, payload)
 	}
 }
 
@@ -111,6 +111,32 @@ func (rig *opRig) opSignExpectNilOutcome(t *testing.T) {
 	}
 }
 
+// note: opSignEcho holds one key and signs for it, echoing the signed payload as the
+// signature data so a case reads back what the op signed.
+type opSignEcho struct{ key *crypto.PublicKey }
+
+func (e opSignEcho) NewHashSigner(key *crypto.PublicKey, _ string) (cryptomod.HashSigner, error) {
+	if !bytes.Equal(key.Key, e.key.Key) {
+		return nil, cryptomod.ErrUnsupported
+	}
+	return e, nil
+}
+
+func (e opSignEcho) NewTextSigner(key *crypto.PublicKey, _ string) (cryptomod.TextSigner, error) {
+	if !bytes.Equal(key.Key, e.key.Key) {
+		return nil, cryptomod.ErrUnsupported
+	}
+	return e, nil
+}
+
+func (opSignEcho) SignHash(_ *astral.Context, hash []byte) (*crypto.Signature, error) {
+	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: bytes.Clone(hash)}, nil
+}
+
+func (opSignEcho) SignText(_ *astral.Context, text string) (*crypto.Signature, error) {
+	return &crypto.Signature{Scheme: crypto.SchemeBIP137, Data: []byte(text)}, nil
+}
+
 // note: opSignFailingText stands in for a text signer that fails after being asked.
 type opSignFailingText struct{}
 
@@ -124,7 +150,7 @@ func (opSignFailingText) SignText(*astral.Context, string) (*crypto.Signature, e
 
 func TestOpSignHashRefusesNetworkOrigin(t *testing.T) {
 	mod := opSignModule(astral.GenerateIdentity())
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignHash), mod.OpSignHash,
+	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest), mod.OpSignHash,
 		opRigOrigin(astral.OriginNetwork))
 
 	rig.opSignExpectError(t, astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error())
@@ -142,7 +168,7 @@ func TestOpSignHashRejectsUndecodableHash(t *testing.T) {
 
 func TestOpSignHashRejectsMalformedKey(t *testing.T) {
 	mod := opSignModule(astral.GenerateIdentity())
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignHash)+"&key=not-a-key", mod.OpSignHash)
+	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest)+"&key=not-a-key", mod.OpSignHash)
 
 	rig.opSignExpectError(t, "invalid format")
 	rig.opSignExpectNilOutcome(t)
@@ -153,11 +179,11 @@ func TestOpSignHashRejectsMalformedKey(t *testing.T) {
 func TestOpSignHashSignsUnderTheCallersKey(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
-	mod.AddEngine(&localEngine{key: secp256k1.FromIdentity(caller)})
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignHash), mod.OpSignHash,
+	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
+	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest), mod.OpSignHash,
 		opRigCaller(caller), opRigOrigin(astral.OriginLocal))
 
-	rig.opSignExpectLocal(t)
+	rig.opSignExpectSigned(t, string(opSignDigest))
 	rig.opSignExpectNilOutcome(t)
 }
 
@@ -168,7 +194,7 @@ func TestOpSignHashRefusesAForeignKey(t *testing.T) {
 	mod := opSignModule(astral.GenerateIdentity())
 	engine := &localEngine{key: secp256k1.FromIdentity(other)}
 	mod.AddEngine(engine)
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignHash)+"&key="+opSignKeyArg(t, other), mod.OpSignHash)
+	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest)+"&key="+opSignKeyArg(t, other), mod.OpSignHash)
 
 	rig.opSignExpectError(t, cryptomod.ErrForeignKey.Error())
 	rig.opSignExpectNilOutcome(t)
@@ -184,17 +210,17 @@ func TestOpSignHashSignsUnderASudoKey(t *testing.T) {
 	user := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
 	mod.Auth.(*sudoTable).pairs[[2]string{caller.String(), user.String()}] = true
-	mod.AddEngine(&localEngine{key: secp256k1.FromIdentity(user)})
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignHash)+"&key="+opSignKeyArg(t, user), mod.OpSignHash,
+	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(user)})
+	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest)+"&key="+opSignKeyArg(t, user), mod.OpSignHash,
 		opRigCaller(caller))
 
-	rig.opSignExpectLocal(t)
+	rig.opSignExpectSigned(t, string(opSignDigest))
 	rig.opSignExpectNilOutcome(t)
 }
 
 func TestOpSignHashReportsNoSigner(t *testing.T) {
 	mod := opSignModule(astral.GenerateIdentity())
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignHash), mod.OpSignHash)
+	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest), mod.OpSignHash)
 
 	rig.opSignExpectError(t, cryptomod.ErrUnsupported.Error())
 	rig.opSignExpectNilOutcome(t)
@@ -203,7 +229,7 @@ func TestOpSignHashReportsNoSigner(t *testing.T) {
 func TestOpSignHashReportsSignerFailure(t *testing.T) {
 	mod := opSignModule(astral.GenerateIdentity())
 	mod.AddEngine(&failingHashSigner{})
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignHash), mod.OpSignHash)
+	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest), mod.OpSignHash)
 
 	rig.opSignExpectError(t, "declined on the device")
 	rig.opSignExpectNilOutcome(t)
@@ -216,14 +242,14 @@ func TestOpSignHashReauthorizesAStreamedKey(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	other := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
-	mod.AddEngine(&localEngine{key: secp256k1.FromIdentity(caller)})
+	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
 	foreign := &localEngine{key: secp256k1.FromIdentity(other)}
 	mod.AddEngine(foreign)
 	rig := startOp(t, "crypto.sign_hash", mod.OpSignHash, opRigCaller(caller))
 
-	hash := crypto.Hash(opSignHash)
+	hash := crypto.Hash(opSignDigest)
 	rig.opSignSend(t, &hash)
-	rig.opSignExpectLocal(t)
+	rig.opSignExpectSigned(t, string(opSignDigest))
 
 	rig.opSignSend(t, secp256k1.FromIdentity(other))
 	rig.opSignExpectAck(t)
@@ -279,11 +305,11 @@ func TestOpSignTextRejectsMalformedKey(t *testing.T) {
 func TestOpSignTextSignsUnderTheCallersKey(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
-	mod.AddEngine(&localEngine{key: secp256k1.FromIdentity(caller)})
+	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
 	rig := startOp(t, "crypto.sign_text?text=hello", mod.OpSignText,
 		opRigCaller(caller), opRigOrigin(astral.OriginLocal))
 
-	rig.opSignExpectLocal(t)
+	rig.opSignExpectSigned(t, "hello")
 	rig.opSignExpectNilOutcome(t)
 }
 
@@ -327,14 +353,14 @@ func TestOpSignTextReauthorizesAStreamedKey(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	other := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
-	mod.AddEngine(&localEngine{key: secp256k1.FromIdentity(caller)})
+	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
 	foreign := &localEngine{key: secp256k1.FromIdentity(other)}
 	mod.AddEngine(foreign)
 	rig := startOp(t, "crypto.sign_text", mod.OpSignText, opRigCaller(caller))
 
 	text := astral.String8("x")
 	rig.opSignSend(t, &text)
-	rig.opSignExpectLocal(t)
+	rig.opSignExpectSigned(t, "x")
 
 	rig.opSignSend(t, secp256k1.FromIdentity(other))
 	rig.opSignExpectAck(t)
@@ -351,12 +377,12 @@ func TestOpSignTextReauthorizesAStreamedKey(t *testing.T) {
 func TestOpSignTextSignsStreamedText(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
-	mod.AddEngine(&localEngine{key: secp256k1.FromIdentity(caller)})
+	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
 	rig := startOp(t, "crypto.sign_text", mod.OpSignText, opRigCaller(caller))
 
 	text := astral.String16("hi")
 	rig.opSignSend(t, &text)
-	rig.opSignExpectLocal(t)
+	rig.opSignExpectSigned(t, "hi")
 
 	rig.opSignExpectEnd(t)
 }
