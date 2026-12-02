@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"errors"
 	"io"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
+	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 )
 
 // migrationFixture is a module with one open mux session on oldLink and an
@@ -285,5 +287,146 @@ func TestMigrationResponderIsTheLinkPeer(t *testing.T) {
 		if !got.IsEqual(peer) {
 			t.Fatalf("%v session: responder %v; want the link peer %v", name, got, peer)
 		}
+	}
+}
+
+// TestMigrationResponderAnswersLinkNotFoundForAnUnlinkedSession: a session on
+// no pooled link has no responder.
+func TestMigrationResponderAnswersLinkNotFoundForAnUnlinkedSession(t *testing.T) {
+	f := newMigrationFixture(t)
+	peer := f.oldLink.mux.RemoteIdentity()
+	unlinked := newSession(astral.NewNonce(), peer, peer, "unlinked", true)
+
+	got, err := f.mod.migrationResponder(unlinked)
+	if !errors.Is(err, nodesmod.ErrLinkNotFound) {
+		t.Fatalf("err = %v; want %v", err, nodesmod.ErrLinkNotFound)
+	}
+	if got != nil {
+		t.Fatalf("responder = %v; want nil", got)
+	}
+}
+
+// migrateSessionSilentChannel returns a signalling channel whose peer sends
+// nothing, and the writer that records what the local side sends.
+func migrateSessionSilentChannel() (*channel.Channel, *recordingWriter) {
+	w := newRecordingWriter()
+	return channel.New(channel.Join(eofReader{}, w)), w
+}
+
+// TestInitiateMigrationRefusesASessionNotOpen: a session already migrating
+// fails Begin. initiateMigration returns ErrInvalidSessionState, sends no
+// signal, and leaves the session migrating on the old link.
+func TestInitiateMigrationRefusesASessionNotOpen(t *testing.T) {
+	f := newMigrationFixture(t)
+	f.session.setState(stateMigrating)
+	ch, w := migrateSessionSilentChannel()
+
+	ctx, cancel := astral.NewContext(nil).WithTimeout(effectTimeout)
+	defer cancel()
+	err := f.mod.initiateMigration(ctx, ch, f.session, f.targetLink)
+	if !errors.Is(err, nodesmod.ErrInvalidSessionState) {
+		t.Fatalf("err = %v; want %v", err, nodesmod.ErrInvalidSessionState)
+	}
+	if n := w.written(); n != 0 {
+		t.Errorf("sent %d bytes to the peer; want none", n)
+	}
+	if state := f.session.getState(); state != stateMigrating {
+		t.Errorf("session state %v; want stateMigrating", state)
+	}
+	if _, ok := f.oldLink.mux.sessions.Get(f.session.Nonce); !ok || f.migrated() {
+		t.Error("the session left the old link")
+	}
+}
+
+// TestInitiateMigrationRefusesANonMuxSession: a session whose reader is not a
+// mux session reader cannot migrate. initiateMigration returns
+// ErrMigrationNotSupported before it sends a signal, and the session stays open.
+func TestInitiateMigrationRefusesANonMuxSession(t *testing.T) {
+	f := newMigrationFixture(t)
+	peer := f.oldLink.mux.RemoteIdentity()
+	sess := newSession(astral.NewNonce(), peer, peer, "plain", true)
+	if err := sess.Setup(io.NopCloser(eofReader{}), nopWriteCloser{}); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	sess.setState(stateOpen)
+	ch, w := migrateSessionSilentChannel()
+
+	ctx, cancel := astral.NewContext(nil).WithTimeout(effectTimeout)
+	defer cancel()
+	err := f.mod.initiateMigration(ctx, ch, sess, f.targetLink)
+	if !errors.Is(err, nodesmod.ErrMigrationNotSupported) {
+		t.Fatalf("err = %v; want %v", err, nodesmod.ErrMigrationNotSupported)
+	}
+	if n := w.written(); n != 0 {
+		t.Errorf("sent %d bytes to the peer; want none", n)
+	}
+	if !sess.IsOpen() {
+		t.Error("the session is not open after the refusal")
+	}
+}
+
+// TestInitiateMigrationClosesTheSessionWhenCancelledWhileDraining: the peer
+// answers Switched, then the context ends while the old input buffer is still
+// open. initiateMigration returns context.Canceled and closes the session.
+func TestInitiateMigrationClosesTheSessionWhenCancelledWhileDraining(t *testing.T) {
+	f := newMigrationFixture(t)
+	peerID := f.oldLink.mux.RemoteIdentity()
+	// why not f.session: the fixture closes its old input buffer upfront.
+	sess, ok := f.oldLink.mux.createSession(astral.NewNonce(), peerID, peerID, "draining", true, defaultBufferSize)
+	if !ok {
+		t.Fatal("create session")
+	}
+	sess.setState(stateOpen)
+
+	ch, peer := newMigrationPeer(t)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(effectTimeout)
+	defer cancel()
+
+	peerDone := make(chan struct{})
+	go func() {
+		defer close(peerDone)
+		peer.expect(t, nodes.MigrateSignalReady)
+		peer.send(t, nodes.MigrateSignalSwitched)
+		cancel()
+	}()
+
+	err := f.mod.initiateMigration(ctx, ch, sess, f.targetLink)
+	<-peerDone
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v; want %v", err, context.Canceled)
+	}
+	if state := sess.getState(); state != stateClosed {
+		t.Errorf("session state %v; want stateClosed", state)
+	}
+	if _, onOld := f.oldLink.mux.sessions.Get(sess.Nonce); onOld {
+		t.Error("the closed session is still on the old link")
+	}
+	if _, onTarget := f.targetLink.mux.sessions.Get(sess.Nonce); onTarget {
+		t.Error("the closed session moved to the target link")
+	}
+}
+
+// TestInitiateMigrationClosesTheSessionWhenReadyFails: the signalling channel
+// fails the first send. initiateMigration returns the send error and closes
+// the session it already began to move, off both links.
+func TestInitiateMigrationClosesTheSessionWhenReadyFails(t *testing.T) {
+	f := newMigrationFixture(t)
+	errGone := errors.New("signalling channel gone")
+	toPeerR, toPeerW := io.Pipe()
+	toPeerR.CloseWithError(errGone)
+	ch := channel.New(channel.Join(eofReader{}, toPeerW))
+
+	ctx, cancel := astral.NewContext(nil).WithTimeout(effectTimeout)
+	defer cancel()
+	err := f.mod.initiateMigration(ctx, ch, f.session, f.targetLink)
+	if !errors.Is(err, errGone) {
+		t.Fatalf("err = %v; want %v", err, errGone)
+	}
+	if state := f.session.getState(); state != stateClosed {
+		t.Errorf("session state %v; want stateClosed", state)
+	}
+	if _, onOld := f.oldLink.mux.sessions.Get(f.session.Nonce); onOld || f.migrated() {
+		t.Error("the closed session is still on a link")
 	}
 }
