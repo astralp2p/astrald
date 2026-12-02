@@ -124,12 +124,14 @@ func TestObjectReaderClose(t *testing.T) {
 func TestOpenObjectInvalidID(t *testing.T) {
 	n := nodeSetupRunningNode(t)
 
-	r, err := n.OpenObject("not-an-id", 0)
-	if r != nil || err == nil {
-		t.Fatalf("OpenObject(invalid ID) = (%v, %v), want a parse error", r, err)
+	_, want := astral.ParseID("not-an-id")
+	if want == nil {
+		t.Fatal("ParseID(\"not-an-id\") returned no error")
 	}
-	if errors.Is(err, core.ErrModuleUnavailable{}) {
-		t.Fatalf("OpenObject(invalid ID) error = %v, want a parse error before the module lookup", err)
+
+	r, err := n.OpenObject("not-an-id", 0)
+	if r != nil || err == nil || err.Error() != want.Error() {
+		t.Fatalf("OpenObject(invalid ID) = (%v, %v), want (nil, %v)", r, err, want)
 	}
 }
 
