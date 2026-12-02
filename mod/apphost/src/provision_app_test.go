@@ -29,7 +29,7 @@ func TestSetPolicyDelegateRefusesAnotherModulesPolicy(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not an apphost policy") {
 		t.Fatalf("SetPolicyDelegate(grant_request) = %v; want an error naming no apphost policy", err)
 	}
-	if got := mod.policy.AppRegister.Get(); got != kept {
+	if got := mod.policy.AppRegister.Get(); got == nil || !got.Identity.IsEqual(kept.Identity) || got.Operation != kept.Operation {
 		t.Fatalf("the stored delegate changed to %+v; want %+v", got, kept)
 	}
 }
@@ -52,8 +52,8 @@ func TestSetPolicyDelegateStoresTheAppRegisterDelegate(t *testing.T) {
 
 // note: a nil delegate clears the stored one, so GetRegisterAppPolicy selects
 // the config value again.
-// why accept_all: reject_all answers as a refusing delegate does, so only an
-// admission shows that the config value decided.
+// why: accept_all, because reject_all answers as a refusing delegate does, so
+// only an admission shows that the config value decided.
 func TestSetPolicyDelegateClearsWithNil(t *testing.T) {
 	mod := policySetter(true)
 	mod.config.Policies.AppRegister = policyconf.Setting{Mode: policyconf.AcceptAll}

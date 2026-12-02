@@ -35,9 +35,9 @@ func opTokensDropTable(t *testing.T, mod *Module) {
 	}
 }
 
-// note: opTokensAnswer waits for the op to close the caller's end and returns the
+// note: answeredObject waits for the op to close the caller's end and returns the
 // first object it answered.
-func opTokensAnswer(t *testing.T, w *recordingWriter) astral.Object {
+func answeredObject(t *testing.T, w *recordingWriter) astral.Object {
 	t.Helper()
 
 	select {
@@ -69,7 +69,7 @@ func TestOpDeleteTokenDeletesAnExistingToken(t *testing.T) {
 		t.Fatalf("route: %v", err)
 	}
 
-	if obj := opTokensAnswer(t, w); obj.ObjectType() != (&astral.Ack{}).ObjectType() {
+	if obj := answeredObject(t, w); obj.ObjectType() != (&astral.Ack{}).ObjectType() {
 		t.Fatalf("answered %v; want an ack", obj)
 	}
 	if _, err = mod.AuthenticateToken(string(token.Token)); err == nil {
@@ -129,15 +129,19 @@ func TestOpCreateTokenAnswersTheIssuedToken(t *testing.T) {
 		t.Fatalf("route: %v", err)
 	}
 
-	token, ok := opTokensAnswer(t, w).(*apphost.AccessToken)
+	token, ok := answeredObject(t, w).(*apphost.AccessToken)
+	after := time.Now()
 	if !ok {
 		t.Fatal("apphost.create_token answered no access token")
 	}
 	if !token.Identity.IsEqual(holder) {
 		t.Fatalf("the token was issued for %v; want %v", token.Identity, holder)
 	}
-	if earliest := before.Add(time.Duration(apphostmod.DefaultTokenDuration)); time.Time(token.ExpiresAt).Before(earliest) {
-		t.Fatalf("the token expires at %v; want no earlier than %v", time.Time(token.ExpiresAt), earliest)
+	// note: Round(0) strips the monotonic reading, so both bounds compare wall-clock time.
+	earliest := before.Round(0).Add(time.Duration(apphostmod.DefaultTokenDuration))
+	latest := after.Round(0).Add(time.Duration(apphostmod.DefaultTokenDuration))
+	if expires := time.Time(token.ExpiresAt); expires.Before(earliest) || expires.After(latest) {
+		t.Fatalf("the token expires at %v; want within [%v, %v]", expires, earliest, latest)
 	}
 	if id, err := mod.AuthenticateToken(string(token.Token)); err != nil || !id.IsEqual(holder) {
 		t.Fatalf("the answered token authenticates as %v (%v); want %v", id, err, holder)

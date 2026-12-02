@@ -17,7 +17,7 @@ func TestOpWhoamiAnswersTheCaller(t *testing.T) {
 		t.Fatalf("route: %v", err)
 	}
 
-	id, ok := opTokensAnswer(t, w).(*astral.Identity)
+	id, ok := answeredObject(t, w).(*astral.Identity)
 	if !ok {
 		t.Fatal("apphost.whoami answered no identity")
 	}

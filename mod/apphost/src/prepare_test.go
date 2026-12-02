@@ -100,11 +100,33 @@ func prepareRefuseWrites(t *testing.T, mod *Module, write, token string) {
 	}
 }
 
-// note: a token whose stale row cannot be deleted keeps that row, and Prepare
-// still seeds the next configured token and returns nil.
+// note: prepareLogLines routes mod.log to a synchronous sink and returns a function
+// that drains the lines logged so far.
+func prepareLogLines(mod *Module) func() []string {
+	entries := make(entryChan, 64)
+	mod.log = &log.Logger{}
+	mod.log.AddLogger(entries)
+
+	return func() (lines []string) {
+		for n := len(entries); n > 0; n-- {
+			var line string
+			for _, obj := range (<-entries).Objects {
+				line += astral.Stringify(obj)
+			}
+			lines = append(lines, line)
+		}
+		return lines
+	}
+}
+
+// note: a token whose stale row cannot be deleted keeps that row and is never
+// re-created, and Prepare still seeds the next configured token and returns nil.
 func TestPrepareSkipsATokenItCannotDelete(t *testing.T) {
 	app, stale := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod := testPrepareModule(t, map[string]string{"stuck": "scout", "fresh": "scout"}, map[string]*astral.Identity{"scout": app})
+	mod := testPrepareModule(t,
+		map[string]string{"stuck": "scout", "fresh": "ranger"},
+		map[string]*astral.Identity{"scout": app, "ranger": app})
+	lines := prepareLogLines(mod)
 	if err := mod.db.Create(&dbAccessToken{Identity: stale, Token: "stuck", ExpiresAt: time.Now().UTC().Add(time.Hour)}).Error; err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -119,6 +141,20 @@ func TestPrepareSkipsATokenItCannotDelete(t *testing.T) {
 	}
 	if got, err := mod.AuthenticateToken("fresh"); err != nil || !got.IsEqual(app) {
 		t.Fatalf("AuthenticateToken(fresh) = %v (%v), want %v", got, err, app)
+	}
+	// why: the unique token index also refuses a create after a skipped delete,
+	// so only the log shows that Prepare skipped the create for "stuck".
+	var deleteLogged bool
+	for _, line := range lines() {
+		if strings.Contains(line, "cannot create token for 'scout'") {
+			t.Fatalf("Prepare tried to create the token it could not delete: %q", line)
+		}
+		if strings.Contains(line, "cannot delete token for 'scout'") {
+			deleteLogged = true
+		}
+	}
+	if !deleteLogged {
+		t.Fatal("Prepare logged no delete failure for the stuck token")
 	}
 }
 
