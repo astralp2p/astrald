@@ -17,7 +17,7 @@ func TestPrintVersionWithoutVCSInfo(t *testing.T) {
 	}
 
 	var code int
-	stdout := runCaptureOutput(t, &os.Stdout, func() { code = printVersion() })
+	stdout := captureOutput(t, &os.Stdout, func() { code = printVersion() })
 
 	if code != 0 || stdout != "no version info available\n" {
 		t.Fatalf("printVersion = (%d, %q), want (0, %q)", code, stdout, "no version info available\n")

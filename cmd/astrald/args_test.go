@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// note: argsSetCommandLine gives parseArgs a fresh flag set and os.Args, restored after the test.
+// note: setCommandLine gives parseArgs a fresh flag set and os.Args, restored after the test.
 // why: parseArgs registers its flags on the process-global flag.CommandLine, which panics on a second registration.
-func argsSetCommandLine(t *testing.T, args ...string) {
+func setCommandLine(t *testing.T, args ...string) {
 	t.Helper()
 	prevSet, prevArgs := flag.CommandLine, os.Args
 	t.Cleanup(func() { flag.CommandLine, os.Args = prevSet, prevArgs })
@@ -22,7 +22,7 @@ func argsSetCommandLine(t *testing.T, args ...string) {
 func TestParseArgsRelativeRootJoinsWorkingDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	argsSetCommandLine(t, "-root", "rel")
+	setCommandLine(t, "-root", "rel")
 
 	args, err := parseArgs()
 	if err != nil {
@@ -37,7 +37,7 @@ func TestParseArgsRelativeRootJoinsWorkingDir(t *testing.T) {
 }
 
 func TestParseArgsGhostAndVersion(t *testing.T) {
-	argsSetCommandLine(t, "-g", "-v")
+	setCommandLine(t, "-g", "-v")
 
 	args, err := parseArgs()
 	if err != nil {
@@ -53,7 +53,7 @@ func TestParseArgsRootHomeWithoutHome(t *testing.T) {
 		t.Skip("os.UserHomeDir reads $HOME on Linux")
 	}
 	t.Setenv("HOME", "")
-	argsSetCommandLine(t, "-root", "~/node")
+	setCommandLine(t, "-root", "~/node")
 
 	args, err := parseArgs()
 	if err == nil || !strings.HasPrefix(err.Error(), "-root: ") {
