@@ -2,6 +2,8 @@ package apphost
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/mod/apphost"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -225,5 +228,215 @@ func TestHoldOneAcceptsTheEmptyID(t *testing.T) {
 	if reply := mod.unholdOne(app, &astral.EmptyID); reply.ObjectType() != (&astral.Ack{}).ObjectType() {
 		t.Fatalf("unhold the empty ID: reply %v; want ack", reply)
 	}
+	checkHoldCount(t, mod, app, 0)
+}
+
+// opHoldObjectFullID returns a full object ID whose hash starts with seed, so
+// each seed names a distinct object.
+func opHoldObjectFullID(seed byte) *astral.ObjectID {
+	id := &astral.ObjectID{Size: 64}
+	id.Hash[0] = seed
+	return id
+}
+
+// opHoldObjectNetworkQuery builds a query from caller that arrived over the network.
+func opHoldObjectNetworkQuery(caller *astral.Identity, queryString string) *astral.InFlightQuery {
+	q := astral.Launch(query.New(caller, caller, queryString, nil))
+	q.Extra.Set("origin", astral.OriginNetwork)
+	return q
+}
+
+// opHoldObjectSendBatch routes one batch-mode query from caller to fn, sends
+// each input followed by EOS, and returns once every input is sent.
+func opHoldObjectSendBatch(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser, inputs ...astral.Object) {
+	t.Helper()
+
+	target := routeOpen(t, fn, caller, queryString, w)
+	t.Cleanup(func() { target.Close() })
+
+	sender := channel.NewSender(target)
+	for _, input := range append(inputs, &astral.EOS{}) {
+		if err := sender.Send(input); err != nil {
+			t.Fatalf("send %v: %v", input, err)
+		}
+	}
+}
+
+// opHoldObjectReplies waits for the op to close the caller's connection and
+// decodes every object it answered, in order.
+func opHoldObjectReplies(t *testing.T, w *replyWriter) []astral.Object {
+	t.Helper()
+
+	select {
+	case <-w.closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the op never closed the caller's connection")
+	}
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	receiver := channel.NewReceiver(bytes.NewReader(w.buf.Bytes()))
+	var replies []astral.Object
+	for {
+		object, err := receiver.Receive()
+		if errors.Is(err, io.EOF) {
+			return replies
+		}
+		if err != nil {
+			t.Fatalf("decode reply %d: %v", len(replies), err)
+		}
+		replies = append(replies, object)
+	}
+}
+
+// opHoldObjectCheckType fails the test unless reply has the object type of want.
+func opHoldObjectCheckType(t *testing.T, reply astral.Object, want astral.Object) {
+	t.Helper()
+
+	if reply == nil || reply.ObjectType() != want.ObjectType() {
+		t.Fatalf("reply is %v; want %s", reply, want.ObjectType())
+	}
+}
+
+// TestOpHoldObjectRefusesNetworkOrigin: a query that arrived over the network is
+// refused before authorization is asked, and no hold is stored.
+func TestOpHoldObjectRefusesNetworkOrigin(t *testing.T) {
+	mod := holdModule(t)
+	authority := mod.Auth.(*recordingAuth)
+	app := astral.GenerateIdentity()
+
+	w := newRecordingWriter()
+	q := opHoldObjectNetworkQuery(app, "apphost.hold_object?id="+heldFullID().String())
+	if err := routeQuery(t, mod.OpHoldObject, q, w); err != nil {
+		t.Fatalf("apphost.hold_object: %v", err)
+	}
+
+	if got, want := w.refusal(t), astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error(); got != want {
+		t.Fatalf("refusal %q; want %q", got, want)
+	}
+	if actions := authority.recorded(); len(actions) != 0 {
+		t.Fatalf("apphost.hold_object made %d authorization calls; want 0", len(actions))
+	}
+	checkHoldCount(t, mod, app, 0)
+}
+
+// TestOpHoldObjectRefusesZeroCaller: a query without a caller identity is refused
+// with ErrMissingAppIdentity, authorization is not asked, and no row is written.
+func TestOpHoldObjectRefusesZeroCaller(t *testing.T) {
+	mod := holdModule(t)
+	authority := mod.Auth.(*recordingAuth)
+
+	w := newReplyWriter()
+	if err := route(t, mod.OpHoldObject, &astral.Identity{}, "apphost.hold_object?id="+heldFullID().String(), w); err != nil {
+		t.Fatalf("apphost.hold_object: %v", err)
+	}
+
+	checkErrorReply(t, w.reply(t), apphost.ErrMissingAppIdentity)
+	if actions := authority.recorded(); len(actions) != 0 {
+		t.Fatalf("apphost.hold_object made %d authorization calls; want 0", len(actions))
+	}
+
+	var rows int64
+	if err := mod.db.Model(&dbObjectHold{}).Count(&rows).Error; err != nil {
+		t.Fatalf("count holds: %v", err)
+	}
+	if rows != 0 {
+		t.Fatalf("the hold table has %d rows; want 0", rows)
+	}
+}
+
+// TestOpHoldObjectBatchHoldsEveryID: without an id argument the op reads IDs until
+// EOS, answers one Ack per ID, and stores each hold with the requested expiry.
+func TestOpHoldObjectBatchHoldsEveryID(t *testing.T) {
+	mod := holdModule(t)
+	app := astral.GenerateIdentity()
+	first, second := opHoldObjectFullID(1), opHoldObjectFullID(2)
+
+	before := time.Now().UTC()
+	w := newReplyWriter()
+	opHoldObjectSendBatch(t, mod.OpHoldObject, app, "apphost.hold_object?duration=1h", w, first, second)
+
+	replies := opHoldObjectReplies(t, w)
+	after := time.Now().UTC()
+	if len(replies) != 3 {
+		t.Fatalf("apphost.hold_object answered %d objects; want 2 acks and EOS", len(replies))
+	}
+	opHoldObjectCheckType(t, replies[0], &astral.Ack{})
+	opHoldObjectCheckType(t, replies[1], &astral.Ack{})
+	opHoldObjectCheckType(t, replies[2], &astral.EOS{})
+
+	var rows []*dbObjectHold
+	if err := mod.db.Where("app_id = ?", app).Find(&rows).Error; err != nil {
+		t.Fatalf("list holds: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("app holds %d objects; want 2", len(rows))
+	}
+	for _, row := range rows {
+		if !row.ObjectID.IsEqual(first) && !row.ObjectID.IsEqual(second) {
+			t.Fatalf("app holds %v; want only %v and %v", row.ObjectID, first, second)
+		}
+		if row.HoldUntil == nil {
+			t.Fatalf("hold of %v is permanent; want an expiry 1h ahead", row.ObjectID)
+		}
+		if row.HoldUntil.Before(before.Add(time.Hour)) || row.HoldUntil.After(after.Add(time.Hour)) {
+			t.Fatalf("hold of %v expires at %v; want between %v and %v", row.ObjectID, row.HoldUntil, before.Add(time.Hour), after.Add(time.Hour))
+		}
+	}
+}
+
+// TestOpUnholdObjectRefusesNetworkOrigin: a query that arrived over the network is
+// refused and the caller's hold stays in place.
+func TestOpUnholdObjectRefusesNetworkOrigin(t *testing.T) {
+	mod := holdModule(t)
+	app, full := astral.GenerateIdentity(), heldFullID()
+
+	opHoldObjectCheckType(t, mod.holdOne(app, full, nil), &astral.Ack{})
+
+	w := newRecordingWriter()
+	q := opHoldObjectNetworkQuery(app, "apphost.unhold_object?id="+full.String())
+	if err := routeQuery(t, mod.OpUnholdObject, q, w); err != nil {
+		t.Fatalf("apphost.unhold_object: %v", err)
+	}
+
+	if got, want := w.refusal(t), astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error(); got != want {
+		t.Fatalf("refusal %q; want %q", got, want)
+	}
+	checkHoldCount(t, mod, app, 1)
+}
+
+// TestOpUnholdObjectRefusesZeroCaller: a query without a caller identity is refused
+// with ErrMissingAppIdentity.
+func TestOpUnholdObjectRefusesZeroCaller(t *testing.T) {
+	mod := holdModule(t)
+
+	w := newReplyWriter()
+	if err := route(t, mod.OpUnholdObject, &astral.Identity{}, "apphost.unhold_object?id="+heldFullID().String(), w); err != nil {
+		t.Fatalf("apphost.unhold_object: %v", err)
+	}
+
+	checkErrorReply(t, w.reply(t), apphost.ErrMissingAppIdentity)
+}
+
+// TestOpUnholdObjectBatchAnswersEachID: without an id argument the op reads IDs
+// until EOS and answers each one; a zero ID gets ErrMissingObjectID while the
+// held ID before it is released.
+func TestOpUnholdObjectBatchAnswersEachID(t *testing.T) {
+	mod := holdModule(t)
+	app, full := astral.GenerateIdentity(), heldFullID()
+
+	opHoldObjectCheckType(t, mod.holdOne(app, full, nil), &astral.Ack{})
+
+	w := newReplyWriter()
+	opHoldObjectSendBatch(t, mod.OpUnholdObject, app, "apphost.unhold_object", w, full, &astral.ObjectID{})
+
+	replies := opHoldObjectReplies(t, w)
+	if len(replies) != 3 {
+		t.Fatalf("apphost.unhold_object answered %d objects; want ack, error and EOS", len(replies))
+	}
+	opHoldObjectCheckType(t, replies[0], &astral.Ack{})
+	checkErrorReply(t, replies[1], apphost.ErrMissingObjectID)
+	opHoldObjectCheckType(t, replies[2], &astral.EOS{})
 	checkHoldCount(t, mod, app, 0)
 }
