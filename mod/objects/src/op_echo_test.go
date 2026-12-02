@@ -151,7 +151,7 @@ func TestEcho_RelaysObjectsThenEOF(t *testing.T) {
 	}
 }
 
-// opEchoReceiver scripts a receiver that yields objs in order, then io.EOF.
+// note: opEchoReceiver scripts a receiver that yields objs in order, then io.EOF.
 func opEchoReceiver(objs ...astral.Object) *scriptedReceiver {
 	rcv := &scriptedReceiver{}
 	for _, obj := range objs {
@@ -163,7 +163,7 @@ func opEchoReceiver(objs ...astral.Object) *scriptedReceiver {
 	return rcv
 }
 
-// opEchoSentTypes lists the object types a recordingSender received, in order.
+// note: opEchoSentTypes lists the object types a recordingSender received, in order.
 func opEchoSentTypes(snd *recordingSender) []string {
 	var types []string
 	for _, obj := range snd.sent {
