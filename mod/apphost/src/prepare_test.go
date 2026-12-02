@@ -2,7 +2,9 @@ package apphost
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -69,5 +71,72 @@ func TestPrepareSkipsAnUnresolvableIdentity(t *testing.T) {
 
 	if id, err := mod.AuthenticateToken("bad"); err == nil {
 		t.Fatalf("AuthenticateToken(bad) = %v, want an error", id)
+	}
+}
+
+// note: prepareRefuseWrites installs a trigger that aborts the given write (INSERT or
+// DELETE) of the access-token row named token, so that one row fails and
+// every other row succeeds.
+// note: the pool holds one connection, because every connection to :memory:
+// opens its own database.
+func prepareRefuseWrites(t *testing.T, mod *Module, write, token string) {
+	t.Helper()
+
+	sqlDB, err := mod.db.DB.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+
+	row := "OLD"
+	if write == "INSERT" {
+		row = "NEW"
+	}
+	table := dbAccessToken{}.TableName()
+	trigger := "CREATE TRIGGER refuse_" + strings.ToLower(write) + " BEFORE " + write + " ON " + table +
+		" WHEN " + row + ".token = '" + token + "' BEGIN SELECT RAISE(ABORT, 'refused'); END"
+	if err = mod.db.Exec(trigger).Error; err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+}
+
+// note: a token whose stale row cannot be deleted keeps that row, and Prepare
+// still seeds the next configured token and returns nil.
+func TestPrepareSkipsATokenItCannotDelete(t *testing.T) {
+	app, stale := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := testPrepareModule(t, map[string]string{"stuck": "scout", "fresh": "scout"}, map[string]*astral.Identity{"scout": app})
+	if err := mod.db.Create(&dbAccessToken{Identity: stale, Token: "stuck", ExpiresAt: time.Now().UTC().Add(time.Hour)}).Error; err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	prepareRefuseWrites(t, mod, "DELETE", "stuck")
+
+	if err := mod.Prepare(context.Background()); err != nil {
+		t.Fatalf("Prepare: %v, want nil", err)
+	}
+
+	if got, err := mod.AuthenticateToken("stuck"); err != nil || !got.IsEqual(stale) {
+		t.Fatalf("AuthenticateToken(stuck) = %v (%v), want the stale row's %v", got, err, stale)
+	}
+	if got, err := mod.AuthenticateToken("fresh"); err != nil || !got.IsEqual(app) {
+		t.Fatalf("AuthenticateToken(fresh) = %v (%v), want %v", got, err, app)
+	}
+}
+
+// note: a token whose row cannot be created stays absent, and Prepare still
+// seeds the next configured token and returns nil.
+func TestPrepareSkipsATokenItCannotCreate(t *testing.T) {
+	app := astral.GenerateIdentity()
+	mod := testPrepareModule(t, map[string]string{"bad": "scout", "good": "scout"}, map[string]*astral.Identity{"scout": app})
+	prepareRefuseWrites(t, mod, "INSERT", "bad")
+
+	if err := mod.Prepare(context.Background()); err != nil {
+		t.Fatalf("Prepare: %v, want nil", err)
+	}
+
+	if got, err := mod.AuthenticateToken("bad"); err == nil {
+		t.Fatalf("AuthenticateToken(bad) = %v, want an error", got)
+	}
+	if got, err := mod.AuthenticateToken("good"); err != nil || !got.IsEqual(app) {
+		t.Fatalf("AuthenticateToken(good) = %v (%v), want %v", got, err, app)
 	}
 }
