@@ -5,16 +5,17 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/textproto"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-// controlConnectTimeout bounds every wait on the fake TCP control port.
+// note: controlConnectTimeout bounds every wait on the fake TCP control port and on net.Pipe.
 const controlConnectTimeout = 5 * time.Second
 
-// controlConnectSession is what the fake TCP control port saw on its one connection.
+// note: controlConnectSession holds what the fake TCP control port saw on its one connection.
 type controlConnectSession struct {
 	lines   []string
 	readErr error
@@ -30,7 +31,7 @@ func controlConnectListen(t *testing.T) net.Listener {
 	return ln
 }
 
-// controlConnectClosedAddr returns a 127.0.0.1 address with no listener.
+// note: the closed port is an ephemeral port released just before the dial.
 func controlConnectClosedAddr(t *testing.T) string {
 	t.Helper()
 	ln := controlConnectListen(t)
@@ -39,8 +40,7 @@ func controlConnectClosedAddr(t *testing.T) string {
 	return addr
 }
 
-// controlConnectServe serves one TCP control connection with fakeReply and reports the lines it
-// received and the read error that ended the session.
+// note: controlConnectServe answers each line with fakeReply and reports the read error that ends the session.
 func controlConnectServe(t *testing.T, methods, cookieFile string, cookie []byte) (string, <-chan controlConnectSession) {
 	t.Helper()
 	ln := controlConnectListen(t)
@@ -112,10 +112,39 @@ func TestConnectOpenPort(t *testing.T) {
 	}
 	defer ctl.Close()
 
+	if ctl.ControlAddr != ln.Addr().String() {
+		t.Errorf("Control.ControlAddr = %q; want %q", ctl.ControlAddr, ln.Addr().String())
+	}
+	if ctl.WaitClose() == nil {
+		t.Fatal("WaitClose returned a nil channel")
+	}
 	select {
 	case <-ctl.WaitClose():
 		t.Error("WaitClose is closed on a fresh connection")
 	default:
+	}
+
+	ln.(*net.TCPListener).SetDeadline(time.Now().Add(controlConnectTimeout))
+	server, err := ln.Accept()
+	if err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	server.Close()
+
+	waitErr := make(chan error, 1)
+	go func() { waitErr <- ctl.Wait() }()
+	select {
+	case err = <-waitErr:
+	case <-time.After(controlConnectTimeout):
+		t.Fatal("Wait did not return after the control port closed")
+	}
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("Wait error = %v; want io.EOF", err)
+	}
+	select {
+	case <-ctl.WaitClose():
+	default:
+		t.Error("WaitClose is still open after the control port closed")
 	}
 }
 
@@ -196,6 +225,10 @@ func TestGetConfErrorReply(t *testing.T) {
 	if v != "" {
 		t.Errorf("GetConf on a 552 reply value = %q; want empty", v)
 	}
+	var te *textproto.Error
+	if !errors.As(err, &te) || te.Code != 552 || te.Msg != "Unrecognized key" {
+		t.Errorf("GetConf on a 552 reply error = %v; want textproto.Error 552 %q", err, "Unrecognized key")
+	}
 }
 
 func TestGetInfoNoValue(t *testing.T) {
@@ -211,12 +244,15 @@ func TestGetInfoNoValue(t *testing.T) {
 func TestCloseFailsLaterRequests(t *testing.T) {
 	client, server := net.Pipe()
 	defer server.Close()
+	// why: a Close that leaves the pipe open must fail the test, not block GetInfo's write forever.
+	client.SetDeadline(time.Now().Add(controlConnectTimeout))
 	ctl := New(client)
 
 	if err := ctl.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if v, err := ctl.GetInfo("version"); err == nil {
-		t.Errorf("GetInfo after Close = (%q, nil); want an error", v)
+	v, err := ctl.GetInfo("version")
+	if !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("GetInfo after Close = (%q, %v); want io.ErrClosedPipe", v, err)
 	}
 }
