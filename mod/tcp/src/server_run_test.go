@@ -30,7 +30,7 @@ func newServerRunLog() *serverRunLog {
 	return &serverRunLog{started: make(chan struct{})}
 }
 
-// note: the logger calls LogEntry under its root mutex, so LogEntry never blocks.
+// note: the logger calls LogEntry under its root mutex, so LogEntry must not block.
 func (l *serverRunLog) LogEntry(e *log.Entry) {
 	var parts []string
 	for _, o := range e.Objects {
