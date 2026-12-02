@@ -63,13 +63,20 @@ func opsAuthorizedStream(t *testing.T, objs []astral.Object) (ips []string, ends
 	return ips, false
 }
 
-// opsAuthorizedBrokenWriter is a caller's end whose every write fails.
+// opsAuthorizedBrokenWriter is a caller's end whose every write fails. It
+// counts the write attempts.
 type opsAuthorizedBrokenWriter struct {
 	closed   chan struct{}
 	isClosed atomic.Bool
+	writes   atomic.Uint64
+}
+
+func newOpsAuthorizedBrokenWriter() *opsAuthorizedBrokenWriter {
+	return &opsAuthorizedBrokenWriter{closed: make(chan struct{})}
 }
 
 func (w *opsAuthorizedBrokenWriter) Write([]byte) (int, error) {
+	w.writes.Add(1)
 	return 0, io.ErrClosedPipe
 }
 
@@ -106,12 +113,35 @@ func opsAuthorizedRouteReport(t *testing.T, fn any, caller *astral.Identity, que
 	return
 }
 
+// opsAuthorizedWritesUntilFailure dispatches one query to one op whose every
+// write fails, requires the op to return an error and close the connection,
+// and returns the number of write attempts.
+func opsAuthorizedWritesUntilFailure(t *testing.T, fn any, queryString string) uint64 {
+	t.Helper()
+
+	w := newOpsAuthorizedBrokenWriter()
+	routeErr, opErr := opsAuthorizedRouteReport(t, fn, astral.GenerateIdentity(), queryString, w)
+	if routeErr != nil {
+		t.Fatalf("route: %v", routeErr)
+	}
+	if opErr == nil {
+		t.Error("the op returned nil after every write failed; want an error")
+	}
+	select {
+	case <-w.closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the op never closed the caller's connection")
+	}
+	return w.writes.Load()
+}
+
 // TestOpLocalAddrsStreamsNonLoopbackAddresses: an authorized caller receives
 // every non-loopback interface address in interface order, then EOS.
 func TestOpLocalAddrsStreamsNonLoopbackAddresses(t *testing.T) {
 	stubInterfaceAddrs(t, []net.Addr{
 		cidr(t, "192.168.1.2/24"),
 		cidr(t, "127.0.0.1/8"),
+		cidr(t, "10.0.0.7/8"),
 	}, nil)
 
 	caller := astral.GenerateIdentity()
@@ -123,7 +153,7 @@ func TestOpLocalAddrsStreamsNonLoopbackAddresses(t *testing.T) {
 	}
 
 	ips, eos := opsAuthorizedStream(t, opsAuthorizedAnswers(t, w))
-	if want := []string{"192.168.1.2"}; !slices.Equal(ips, want) {
+	if want := []string{"192.168.1.2", "10.0.0.7"}; !slices.Equal(ips, want) {
 		t.Errorf("streamed %v; want %v", ips, want)
 	}
 	if !eos {
@@ -156,29 +186,28 @@ func TestOpLocalAddrsListingErrorStreamsNoAddress(t *testing.T) {
 	}
 }
 
-// TestOpLocalAddrsWriteFailureEndsOp: a failed write to the caller ends the
-// stream, the op returns an error, and the connection is closed.
+// TestOpLocalAddrsWriteFailureEndsOp: the first failed address write ends
+// the stream, whatever the number of addresses; the op returns an error and
+// the connection is closed.
+//
+// note: the write count is equal for 1 and 5 addresses only when the op stops
+// at the first failed address write.
 func TestOpLocalAddrsWriteFailureEndsOp(t *testing.T) {
-	stubInterfaceAddrs(t, []net.Addr{
-		cidr(t, "192.168.1.2/24"),
-		cidr(t, "10.0.0.7/8"),
-	}, nil)
+	writesFor := func(cidrs ...string) uint64 {
+		addrs := make([]net.Addr, 0, len(cidrs))
+		for _, c := range cidrs {
+			addrs = append(addrs, cidr(t, c))
+		}
+		stubInterfaceAddrs(t, addrs, nil)
 
-	caller := astral.GenerateIdentity()
-	mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}}
-	w := &opsAuthorizedBrokenWriter{closed: make(chan struct{})}
+		mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}}
+		return opsAuthorizedWritesUntilFailure(t, mod.OpLocalAddrs, "ip.local_addrs")
+	}
 
-	routeErr, opErr := opsAuthorizedRouteReport(t, mod.OpLocalAddrs, caller, "ip.local_addrs", w)
-	if routeErr != nil {
-		t.Fatalf("route: %v", routeErr)
-	}
-	if opErr == nil {
-		t.Error("the op returned nil after every write failed; want an error")
-	}
-	select {
-	case <-w.closed:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the op never closed the caller's connection")
+	one := writesFor("192.168.1.2/24")
+	five := writesFor("192.168.1.2/24", "10.0.0.7/8", "172.16.0.3/12", "192.168.2.9/24", "10.1.2.3/8")
+	if one != five {
+		t.Errorf("the op made %d writes for 1 address and %d for 5; want equal counts", one, five)
 	}
 }
 
@@ -212,27 +241,24 @@ func TestOpPublicIPCandidatesStreamsDeduplicatedCandidates(t *testing.T) {
 	}
 }
 
-// TestOpPublicIPCandidatesWriteFailureEndsOp: a failed write to the caller
-// ends the stream, the op returns an error, and the connection is closed.
+// TestOpPublicIPCandidatesWriteFailureEndsOp: the first failed candidate
+// write ends the stream, whatever the number of candidates; the op returns an
+// error and the connection is closed.
+//
+// note: the write count is equal for 1 and 5 candidates only when the op
+// stops at the first failed candidate write.
 func TestOpPublicIPCandidatesWriteFailureEndsOp(t *testing.T) {
-	mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}}
-	if err := mod.AddPublicIPCandidateProvider(&staticCandidates{ips: parseIPs("1.2.3.4", "5.6.7.8")}); err != nil {
-		t.Fatalf("AddPublicIPCandidateProvider: %v", err)
+	writesFor := func(ips ...string) uint64 {
+		mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}}
+		if err := mod.AddPublicIPCandidateProvider(&staticCandidates{ips: parseIPs(ips...)}); err != nil {
+			t.Fatalf("AddPublicIPCandidateProvider: %v", err)
+		}
+		return opsAuthorizedWritesUntilFailure(t, mod.OpPublicIPCandidates, "ip.public_ip_candidates")
 	}
 
-	caller := astral.GenerateIdentity()
-	w := &opsAuthorizedBrokenWriter{closed: make(chan struct{})}
-
-	routeErr, opErr := opsAuthorizedRouteReport(t, mod.OpPublicIPCandidates, caller, "ip.public_ip_candidates", w)
-	if routeErr != nil {
-		t.Fatalf("route: %v", routeErr)
-	}
-	if opErr == nil {
-		t.Error("the op returned nil after every write failed; want an error")
-	}
-	select {
-	case <-w.closed:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the op never closed the caller's connection")
+	one := writesFor("1.2.3.4")
+	five := writesFor("1.2.3.4", "5.6.7.8", "9.10.11.12", "13.14.15.16", "17.18.19.20")
+	if one != five {
+		t.Errorf("the op made %d writes for 1 candidate and %d for 5; want equal counts", one, five)
 	}
 }
