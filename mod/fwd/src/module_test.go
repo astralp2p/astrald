@@ -3,6 +3,7 @@ package fwd
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,8 +14,9 @@ import (
 // note: moduleTestDeadline bounds every blocking wait in this file.
 const moduleTestDeadline = 5 * time.Second
 
-// note: moduleTestNew returns a module with a node identity, a Dir resolving only "alice", a context, a server set and a logger.
-func moduleTestNew(alice *astral.Identity) *Module {
+// note: newTestModule returns a module with a fresh node identity, a Dir resolving only "alice", a context, a server set and a logger.
+// note: log.New starts a pump goroutine that outlives the test; astral-go/log has no way to stop it.
+func newTestModule(alice *astral.Identity) *Module {
 	nodeID := astral.GenerateIdentity()
 	return &Module{
 		Deps:    Deps{Dir: stubDir{names: map[string]*astral.Identity{"alice": alice}}},
@@ -26,7 +28,7 @@ func moduleTestNew(alice *astral.Identity) *Module {
 }
 
 func TestCreateServerRejectsURIWithoutProtocol(t *testing.T) {
-	mod := moduleTestNew(astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 
 	runner, err := mod.createServer("127.0.0.1:80", newRecordingRouter(nil, errors.New("unused")))
 	if err == nil || err.Error() != "missing protocol" {
@@ -38,7 +40,7 @@ func TestCreateServerRejectsURIWithoutProtocol(t *testing.T) {
 }
 
 func TestCreateServerRejectsUnsupportedProtocol(t *testing.T) {
-	mod := moduleTestNew(astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 
 	runner, err := mod.createServer("udp://x", newRecordingRouter(nil, errors.New("unused")))
 	if err == nil || err.Error() != "unsupported protocol" {
@@ -51,7 +53,7 @@ func TestCreateServerRejectsUnsupportedProtocol(t *testing.T) {
 
 func TestCreateServerAstralResolvesIdentity(t *testing.T) {
 	alice := astral.GenerateIdentity()
-	mod := moduleTestNew(alice)
+	mod := newTestModule(alice)
 	router := newRecordingRouter(nil, errors.New("unused"))
 
 	runner, err := mod.createServer("astral://alice@svc", router)
@@ -74,7 +76,7 @@ func TestCreateServerAstralResolvesIdentity(t *testing.T) {
 }
 
 func TestCreateServerAstralUnknownIdentityFails(t *testing.T) {
-	mod := moduleTestNew(astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 
 	runner, err := mod.createServer("astral://ghost@svc", newRecordingRouter(nil, errors.New("unused")))
 	if err == nil {
@@ -86,7 +88,7 @@ func TestCreateServerAstralUnknownIdentityFails(t *testing.T) {
 }
 
 func TestCreateServerTCPBindsAndRejectsHeldAddress(t *testing.T) {
-	mod := moduleTestNew(astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 	router := newRecordingRouter(nil, errors.New("unused"))
 
 	runner, err := mod.createServer("tcp://127.0.0.1:0", router)
@@ -121,7 +123,7 @@ func TestCreateForwardReportsTargetParseErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.target, func(t *testing.T) {
-			mod := moduleTestNew(astral.GenerateIdentity())
+			mod := newTestModule(astral.GenerateIdentity())
 
 			err := mod.CreateForward("astral://svc", tt.target)
 			if err == nil || err.Error() != tt.want {
@@ -138,7 +140,7 @@ func TestCreateForwardReportsTargetParseErrors(t *testing.T) {
 }
 
 func TestCreateForwardReportsServerError(t *testing.T) {
-	mod := moduleTestNew(astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 
 	err := mod.CreateForward("bad", "astral://svc")
 	if err == nil || err.Error() != "cannot create server: missing protocol" {
@@ -153,10 +155,34 @@ func TestCreateForwardReportsServerError(t *testing.T) {
 }
 
 func TestCreateForwardAstralRunnerEndsAndIsRemoved(t *testing.T) {
-	mod := moduleTestNew(astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
+
+	// why: runServer logs the Run error before it deletes the runner, so the count taken at that entry shows the runner was registered.
+	ended := make(chan int, 1)
+	sink := &recordingEntryLogger{onEntry: func(line string) {
+		if strings.Contains(line, "ended with error") {
+			select {
+			case ended <- len(mod.Servers()):
+			default:
+			}
+		}
+	}}
+	mod.log.AddLogger(sink)
 
 	if err := mod.CreateForward("astral://svc", "astral://svc"); err != nil {
 		t.Fatalf("CreateForward: %v", err)
+	}
+
+	select {
+	case n := <-ended:
+		if n != 1 {
+			t.Errorf("servers while the runner logged its end = %d, want 1", n)
+		}
+	case <-time.After(moduleTestDeadline):
+		t.Fatal("the runner did not log its end")
+	}
+	if lines := sink.findLines("astral://svc", "ended with error", "obsolete"); len(lines) != 1 {
+		t.Errorf("end entries with %q = %q, want 1", "obsolete", lines)
 	}
 
 	// why: AstralServer.Run returns "obsolete" at once, so the runner's Done closes without a cancel.
@@ -185,8 +211,10 @@ func TestCreateForwardAstralRunnerEndsAndIsRemoved(t *testing.T) {
 }
 
 func TestModuleRunLogsForwardErrorAndReturnsNil(t *testing.T) {
-	mod := moduleTestNew(astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 	mod.config = Config{Forwards: map[string]string{"udp://x": "astral://svc"}}
+	sink := &recordingEntryLogger{}
+	mod.log.AddLogger(sink)
 	ctx, cancel := astral.NewContext(context.Background()).WithCancel()
 	cancel()
 
@@ -205,5 +233,9 @@ func TestModuleRunLogsForwardErrorAndReturnsNil(t *testing.T) {
 	}
 	if n := len(mod.Servers()); n != 0 {
 		t.Errorf("servers = %d, want 0", n)
+	}
+	// why: Run logs the CreateForward error synchronously before it waits on ctx, so the entry exists once Run returns.
+	if lines := sink.findLines("udp://x", "unsupported protocol"); len(lines) != 1 {
+		t.Errorf("error entries for udp://x = %q, want 1", lines)
 	}
 }
