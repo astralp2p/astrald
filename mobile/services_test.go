@@ -1,27 +1,39 @@
 package mobile
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/core"
 	servicesmod "github.com/astralp2p/astrald/mod/services"
 )
 
 type fakeServices struct {
 	names []string
 	eval  servicesmod.Evaluator
+	reg   *fakeRegistration
+	err   error
 }
 
 func (f *fakeServices) RegisterNative(names []string, e servicesmod.Evaluator) (servicesmod.Registration, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	f.names, f.eval = names, e
-	return fakeRegistration{}, nil
+	f.reg = &fakeRegistration{}
+	return f.reg, nil
 }
 
-type fakeRegistration struct{}
+// note: fakeRegistration counts the calls it receives.
+type fakeRegistration struct {
+	changed int
+	closed  int
+}
 
-func (fakeRegistration) Changed() {}
-func (fakeRegistration) Close()   {}
+func (r *fakeRegistration) Changed() { r.changed++ }
+func (r *fakeRegistration) Close()   { r.closed++ }
 
 type playerEvaluator struct{ offered string }
 
@@ -69,5 +81,54 @@ func TestRegisterServiceRejectsInvalidInput(t *testing.T) {
 func TestGrantServiceDiscoveryIsRemoved(t *testing.T) {
 	if err := NewNode().GrantServiceDiscovery(astral.GenerateIdentity().String(), "contacts-backend"); err == nil {
 		t.Fatal("GrantServiceDiscovery answered no error")
+	}
+}
+
+func TestServiceRegistrationChanged(t *testing.T) {
+	mod := &fakeServices{}
+	reg, err := registerService(mod, "player", playerEvaluator{})
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+
+	reg.Changed()
+
+	if mod.reg.changed != 1 || mod.reg.closed != 0 {
+		t.Fatalf("registration saw %d Changed and %d Close calls, want 1 and 0", mod.reg.changed, mod.reg.closed)
+	}
+}
+
+func TestServiceRegistrationClose(t *testing.T) {
+	mod := &fakeServices{}
+	reg, err := registerService(mod, "player", playerEvaluator{})
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+
+	reg.Close()
+
+	if mod.reg.closed != 1 || mod.reg.changed != 0 {
+		t.Fatalf("registration saw %d Close and %d Changed calls, want 1 and 0", mod.reg.closed, mod.reg.changed)
+	}
+}
+
+func TestRegisterServiceRegisterNativeError(t *testing.T) {
+	errX := errors.New("register failed")
+
+	reg, err := registerService(&fakeServices{err: errX}, "player", playerEvaluator{})
+	if reg != nil || !errors.Is(err, errX) {
+		t.Fatalf("registerService() = (%v, %v), want (nil, %v)", reg, err, errX)
+	}
+}
+
+func TestRegisterServiceModuleUnavailable(t *testing.T) {
+	n := nodeSetupRunningNode(t)
+
+	reg, err := n.RegisterService("player", playerEvaluator{})
+	if reg != nil || !errors.Is(err, core.ErrModuleUnavailable{}) {
+		t.Fatalf("RegisterService() = (%v, %v), want ErrModuleUnavailable", reg, err)
+	}
+	if want := "module services unavailable"; err.Error() != want {
+		t.Fatalf("RegisterService() error = %q, want %q", err, want)
 	}
 }
