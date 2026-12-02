@@ -155,8 +155,8 @@ func TestSetupResourcesCrashLogInDataRoot(t *testing.T) {
 	}
 }
 
-// note: runCaptureOutput redirects *f (os.Stdout or os.Stderr) to a pipe while fn runs and returns what fn wrote.
-func runCaptureOutput(t *testing.T, f **os.File, fn func()) string {
+// note: captureOutput redirects *f (os.Stdout or os.Stderr) to a pipe while fn runs and returns what fn wrote.
+func captureOutput(t *testing.T, f **os.File, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -172,9 +172,14 @@ func runCaptureOutput(t *testing.T, f **os.File, fn func()) string {
 
 	prev := *f
 	*f = w
-	defer func() { *f = prev }()
-	fn()
-	w.Close()
+	func() {
+		// why: *f is restored before w closes, and both happen when fn ends through t.Fatal or a panic
+		defer func() {
+			*f = prev
+			w.Close()
+		}()
+		fn()
+	}()
 
 	select {
 	case b := <-out:
@@ -218,8 +223,8 @@ func TestSetupResourcesRootIsFile(t *testing.T) {
 	res, err := setupResources(&Args{Root: root})
 
 	var pathErr *fs.PathError
-	if !errors.As(err, &pathErr) || !errors.Is(err, syscall.ENOTDIR) || !strings.HasPrefix(pathErr.Path, root) {
-		t.Fatalf("setupResources = (%v, %v), want a *fs.PathError ENOTDIR under %s", res, err, root)
+	if !errors.As(err, &pathErr) || !errors.Is(err, syscall.ENOTDIR) || pathErr.Path != root {
+		t.Fatalf("setupResources = (%v, %v), want a *fs.PathError ENOTDIR naming %s", res, err, root)
 	}
 }
 
@@ -235,7 +240,7 @@ func TestSetupResourcesDataRootIsFile(t *testing.T) {
 	}
 
 	var err error
-	stderr := runCaptureOutput(t, &os.Stderr, func() { _, err = setupResources(&Args{Root: root}) })
+	stderr := captureOutput(t, &os.Stderr, func() { _, err = setupResources(&Args{Root: root}) })
 
 	var pathErr *fs.PathError
 	if !errors.As(err, &pathErr) || pathErr.Path != data {
@@ -270,7 +275,7 @@ func TestSetupResourcesNodeKeyMoveError(t *testing.T) {
 
 	var res resources.Resources
 	var err error
-	stderr := runCaptureOutput(t, &os.Stderr, func() { res, err = setupResources(&Args{Root: root}) })
+	stderr := captureOutput(t, &os.Stderr, func() { res, err = setupResources(&Args{Root: root}) })
 
 	var pathErr *fs.PathError
 	if !errors.As(err, &pathErr) || pathErr.Path != oldKey || errors.Is(err, resources.ErrRootCopyKept) {
