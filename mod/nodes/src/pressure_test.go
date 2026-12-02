@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -133,5 +134,71 @@ func TestNilSafe(t *testing.T) {
 	if s.pressure != nil {
 		s.pressure.OnBytes(1024, time.Now())
 		s.pressure.OnRTT(100*time.Millisecond, time.Now())
+	}
+}
+
+func TestLinkPressureDetectorIsHighFollowsHysteresis(t *testing.T) {
+	var calls int
+	pd := NewLinkPressureDetector(epoch, testCfg(), func() { calls++ })
+	if pd.IsHigh() {
+		t.Fatal("IsHigh() = true before any sample")
+	}
+
+	// note: decay 1 B, add 5001 B: level 5000 B, score 1.0 = Enter.
+	pd.OnBytes(5001, epoch.Add(time.Millisecond))
+	if !pd.IsHigh() || calls != 1 {
+		t.Fatalf("after entry IsHigh() = %v, calls = %d; want true, 1", pd.IsHigh(), calls)
+	}
+
+	// note: decay 2000 B: level 3000 B, score 0.6 sits between Exit and Enter.
+	pd.OnBytes(0, epoch.Add(2*time.Second+time.Millisecond))
+	if !pd.IsHigh() || calls != 1 {
+		t.Fatalf("inside the band IsHigh() = %v, calls = %d; want true, 1", pd.IsHigh(), calls)
+	}
+
+	// note: decay 2000 B: level 1000 B, score 0.2 is below Exit.
+	pd.OnBytes(0, epoch.Add(4*time.Second+time.Millisecond))
+	if pd.IsHigh() || calls != 1 {
+		t.Fatalf("after exit IsHigh() = %v, calls = %d; want false, 1", pd.IsHigh(), calls)
+	}
+}
+
+func TestLinkPressureDetectorScoreClampsBothTerms(t *testing.T) {
+	cfg := testCfg()
+	// why: distinct weights expose a clamp applied to the wrong term.
+	cfg.WLevel, cfg.WRTT = 0.7, 0.2
+	p := &linkPressureDetector{
+		cfg:    cfg,
+		level:  10 * cfg.LevelRef,
+		rttEma: 10 * float64(cfg.RTTRef),
+	}
+
+	// why: Go may fuse the multiply-add on arm64, so the sum compares within a tolerance.
+	want := 3*cfg.WLevel + 3*cfg.WRTT
+	if got := p.score(); math.Abs(got-want) > 1e-9 {
+		t.Errorf("score() = %v; want %v", got, want)
+	}
+}
+
+func TestLinkPressureDetectorOnBytesCapsLevel(t *testing.T) {
+	cfg := testCfg()
+	pd := NewLinkPressureDetector(epoch, cfg, func() {})
+
+	pd.OnBytes(5*int(cfg.Cap), epoch)
+	if got := pd.(*linkPressureDetector).level; got != cfg.Cap {
+		t.Errorf("level = %v; want Cap %v", got, cfg.Cap)
+	}
+}
+
+func TestLinkPressureDetectorOnRTTAppliesEMA(t *testing.T) {
+	pd := NewLinkPressureDetector(epoch, testCfg(), func() {})
+
+	pd.OnRTT(100*time.Millisecond, epoch)
+	pd.OnRTT(300*time.Millisecond, epoch)
+
+	// note: RTTAlpha 0.5: 0.5*300ms + 0.5*100ms.
+	want := float64(200 * time.Millisecond)
+	if got := pd.(*linkPressureDetector).rttEma; got != want {
+		t.Errorf("rttEma = %v; want %v", got, want)
 	}
 }

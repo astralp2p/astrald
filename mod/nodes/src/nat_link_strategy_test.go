@@ -8,6 +8,8 @@ import (
 	"github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astrald/mod/nodes"
 )
 
 // A hole where the active side sits behind a NAT that maps its socket 38826 to
@@ -55,5 +57,22 @@ func TestNewHolePorts_BindsBindPortsAndDialsExternalEndpoints(t *testing.T) {
 					tt.want.localEndpoint.Address(), tt.want.peerEndpoint.Address())
 			}
 		})
+	}
+}
+
+func TestNATLinkStrategyFactoryBuild(t *testing.T) {
+	local, target := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := &Module{log: log.New(local)}
+	f := &NATLinkStrategyFactory{mod: mod}
+
+	s, ok := f.Build(target).(*NATLinkStrategy)
+	if !ok {
+		t.Fatalf("Build() answers %T; want *NATLinkStrategy", f.Build(target))
+	}
+	if s.target != target || s.mod != mod || s.log == nil {
+		t.Errorf("Build() = {target %v, mod %p, log %v}; want {target %v, mod %p, non-nil log}", s.target, s.mod, s.log, target, mod)
+	}
+	if got := s.Name(); got != nodes.StrategyNAT {
+		t.Errorf("Name() = %q; want %q", got, nodes.StrategyNAT)
 	}
 }
