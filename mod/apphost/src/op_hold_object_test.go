@@ -14,8 +14,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/apphost"
 	"gorm.io/gorm"
 )
@@ -440,4 +440,18 @@ func TestOpUnholdObjectBatchAnswersEachID(t *testing.T) {
 	checkErrorReply(t, replies[1], apphost.ErrMissingObjectID)
 	opHoldObjectCheckType(t, replies[2], &astral.EOS{})
 	checkHoldCount(t, mod, app, 0)
+}
+
+// TestOpHoldObjectAndUnholdObjectReportStoreFailure: a failed hold write or
+// release answers an error frame instead of an Ack.
+func TestOpHoldObjectAndUnholdObjectReportStoreFailure(t *testing.T) {
+	mod := holdModuleWithoutTable(t)
+	app, full := astral.GenerateIdentity(), heldFullID()
+
+	if _, ok := mod.holdOne(app, full, nil).(*astral.ErrorMessage); !ok {
+		t.Fatal("holdOne without a hold table did not answer an error message")
+	}
+	if _, ok := mod.unholdOne(app, full).(*astral.ErrorMessage); !ok {
+		t.Fatal("unholdOne without a hold table did not answer an error message")
+	}
 }
