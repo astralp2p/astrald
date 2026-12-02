@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"sync/atomic"
 	"testing"
@@ -131,5 +132,57 @@ func TestPoolReturnsWhenGatewayRejectsNonce(t *testing.T) {
 	// why: the retry delays before the second and third redial rounds are 1s and 2s.
 	if elapsed < 3*time.Second {
 		t.Fatalf("Run returned after %v, want backoff of at least 3s", elapsed)
+	}
+}
+
+// note: idleCount counts only conns neither handed off nor closed.
+func TestPoolIdleCountSkipsReadyAndClosedConns(t *testing.T) {
+	id := astral.GenerateIdentity()
+	logger := log.New(id)
+	pool := &ConnPool{Module: &Module{log: logger}, gatewayID: id}
+
+	conns := make([]*idleConn, 3)
+	for i := range conns {
+		local, remote := net.Pipe()
+		t.Cleanup(func() { local.Close(); remote.Close() })
+		conns[i] = newIdleConn(pipeConn{Conn: local, outbound: true}, roleClient, id, logger)
+		pool.conns.Add(conns[i])
+	}
+	conns[0].markReady()
+	conns[1].Close()
+
+	if n := pool.idleCount(); n != 1 {
+		t.Fatalf("idleCount = %v with one ready, one closed and one idle conn; want 1", n)
+	}
+}
+
+// note: a socket whose far end is gone fails the nonce send; dialSocket returns
+// the error and closes the conn it dialed.
+func TestPoolDialSocketClosesConnWhenNonceSendFails(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	id := astral.GenerateIdentity()
+	clientEnd, gatewayEnd := net.Pipe()
+	defer clientEnd.Close()
+	gatewayEnd.Close()
+
+	pool := &ConnPool{
+		Module: &Module{
+			Deps: Deps{Exonet: &pipeExonet{conn: pipeConn{Conn: clientEnd, outbound: true}}},
+			log:  log.New(id),
+		},
+		ctx:       astral.NewContext(ctx),
+		socket:    gateway.Socket{Nonce: astral.NewNonce()},
+		gatewayID: id,
+	}
+
+	conn, err := pool.dialSocket()
+	if err == nil || conn != nil {
+		t.Fatalf("dialSocket returned (%v, %v); want (nil, the send error)", conn, err)
+	}
+	// note: a pipe end closed locally reads io.ErrClosedPipe; one closed only remotely reads io.EOF.
+	if _, err := clientEnd.Read(make([]byte, 1)); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("read on the dialed conn returned %v; want %v, the conn closed by dialSocket", err, io.ErrClosedPipe)
 	}
 }
