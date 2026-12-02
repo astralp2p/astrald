@@ -192,16 +192,16 @@ func TestClearFolderIDsWithoutDirGenRollsBack(t *testing.T) {
 
 	var clearErr error
 	var notedInTx int64
-	_ = mod.db.inTx(func(tx *DB) error {
+	err := mod.db.inTx(func(tx *DB) error {
 		dbErrorsExec(t, tx, "DELETE FROM vfs__dir_gens")
 		clearErr = tx.clearFolderIDs(folder.ID, 1)
 		notedInTx = dbErrorsNoteCount(t, tx)
 		return clearErr
 	})
-	if !errors.Is(clearErr, errNoDirGen) {
-		t.Fatalf("clearFolderIDs = %v, want %v", clearErr, errNoDirGen)
+	if !errors.Is(clearErr, errNoDirGen) || !errors.Is(err, errNoDirGen) {
+		t.Fatalf("clearFolderIDs = %v, inTx = %v; want both %v", clearErr, err, errNoDirGen)
 	}
-	// note: the note precedes the draw, so the transaction held one note before the rollback.
+	// why: a note exists inside the transaction, so zero notes after the rollback proves the rollback undid it.
 	if notedInTx != 1 {
 		t.Fatalf("notes inside the transaction %d, want 1", notedInTx)
 	}
@@ -225,13 +225,13 @@ func TestClearFolderIDsRollsBackOnNoteError(t *testing.T) {
 	last := dbErrorsLastDirGen(t, mod.db)
 
 	var clearErr error
-	_ = mod.db.inTx(func(tx *DB) error {
+	err := mod.db.inTx(func(tx *DB) error {
 		dbErrorsExec(t, tx, "DROP TABLE vfs__replaced_directories")
 		clearErr = tx.clearFolderIDs(folder.ID, 1)
 		return clearErr
 	})
-	if clearErr == nil || errors.Is(clearErr, errNoDirGen) {
-		t.Fatalf("clearFolderIDs = %v, want the note error", clearErr)
+	if clearErr == nil || errors.Is(clearErr, errNoDirGen) || err == nil {
+		t.Fatalf("clearFolderIDs = %v, inTx = %v; want both to fail with the note error", clearErr, err)
 	}
 
 	row := dbErrorsMustFind(t, mod.db, folder.ID)
@@ -285,6 +285,9 @@ func TestChangeDeleteSubtreeRollsBackOnUsageError(t *testing.T) {
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 	folder := addFolder(t, mod, vol, vol.RootID, "d")
 	file := addFile(t, mod, vol, folder.ID, "a", "abc")
+	// why: a file outside the subtree holds the same content, so dropContent never calls addUsage and only the
+	// row count update can fail.
+	addFile(t, mod, vol, vol.RootID, "b", "abc")
 	before, err := mod.db.measureUsage(vol.Identity)
 	if err != nil {
 		t.Fatalf("measureUsage: %v", err)
