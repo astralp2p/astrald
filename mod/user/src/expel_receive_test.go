@@ -10,16 +10,17 @@ import (
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 )
 
-// expelReceiveNodes records CloseLinks calls and fails them for failFor.
+// expelReceiveNodes records CloseLinks calls and fails the first one.
 type expelReceiveNodes struct {
 	nodesmod.Module
-	failFor *astral.Identity
-	closed  []*astral.Identity
+	closed []*astral.Identity
 }
 
+// why: leaveSwarm walks siblings in map order, so failing the first call
+// whatever its id makes the error precede the close of the other sibling.
 func (n *expelReceiveNodes) CloseLinks(id *astral.Identity) error {
 	n.closed = append(n.closed, id)
-	if id.IsEqual(n.failFor) {
+	if len(n.closed) == 1 {
 		return errors.New("close links failed")
 	}
 	return nil
@@ -137,23 +138,26 @@ func TestLeaveSwarm_StopsEverySibling(t *testing.T) {
 }
 
 // TestLeaveSwarm_ContinuesPastACloseLinksError covers the CloseLinks error
-// branch: a failed close of one sibling neither stops the close of the other
-// nor keeps the active contract.
+// branch: a failed close of the first sibling neither prevents the close of
+// the other sibling nor keeps the active contract.
 func TestLeaveSwarm_ContinuesPastACloseLinksError(t *testing.T) {
 	f := newReceiverFixture(t, astral.GenerateIdentity())
 	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
-	nodes := &expelReceiveNodes{failFor: a}
+	nodes := &expelReceiveNodes{}
 	f.mod.Nodes = nodes
-	expelReceiveSibling(f.mod, a)
+	cancelledA := expelReceiveSibling(f.mod, a)
 	cancelledB := expelReceiveSibling(f.mod, b)
 
 	f.mod.leaveSwarm()
 
-	if !slicesContainsIdentity(nodes.closed, b) {
-		t.Errorf("closed links to %v; want B %v among them", nodes.closed, b)
+	if len(nodes.closed) != 2 || !slicesContainsIdentity(nodes.closed, a) || !slicesContainsIdentity(nodes.closed, b) {
+		t.Errorf("closed links to %v; want A %v and B %v", nodes.closed, a, b)
 	}
-	if !*cancelledB {
-		t.Error("B's link task was not cancelled")
+	if !*cancelledA || !*cancelledB {
+		t.Errorf("cancelled A %v, B %v; want both", *cancelledA, *cancelledB)
+	}
+	if n := len(f.mod.sibs.Values()); n != 0 {
+		t.Errorf("%d siblings registered; want none", n)
 	}
 	if ac := f.mod.ActiveContract(); ac != nil {
 		t.Errorf("ActiveContract() = %v; want nil", ac)
