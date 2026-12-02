@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"bufio"
 	"errors"
 	"io"
 	"strings"
@@ -83,23 +84,46 @@ func (d resolveDir) ResolveIdentity(string) (*astral.Identity, error) { return d
 func openShell(t *testing.T, origin string, as *astral.Identity, script string) (out string, prompt string) {
 	t.Helper()
 
+	shellOp, mod := openShellOp(t)
+	return runShell(t, shellOp, mod, shellSession{origin: origin, as: as, script: script})
+}
+
+// note: openShellOp returns the shell.shell op of a probe module, so a test can
+// set the op's LogFunc before the session runs.
+func openShellOp(t *testing.T) (*routing.Op, *Module) {
+	t.Helper()
+
 	mod := probeModule(t)
 	shellOp, err := routing.NewOp(mod.OpShell)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return shellOp, mod
+}
+
+// note: shellSession names the origin, the as identity and the script of one
+// session that runShell opens.
+type shellSession struct {
+	origin string
+	as     *astral.Identity
+	script string
+}
+
+// note: runShell is openShell over a given op and module.
+func runShell(t *testing.T, shellOp *routing.Op, mod *Module, s shellSession) (out string, prompt string) {
+	t.Helper()
 
 	caller := astral.GenerateIdentity()
 	guest := caller
 	var args map[string]string
-	if as != nil {
-		mod.Deps.Dir = resolveDir{id: as}
-		args = map[string]string{"as": as.String()}
-		guest = as
+	if s.as != nil {
+		mod.Deps.Dir = resolveDir{id: s.as}
+		args = map[string]string{"as": s.as.String()}
+		guest = s.as
 	}
 	q := astral.Launch(query.New(caller, mod.node.Identity(), "shell.shell", args))
-	if origin != "" {
-		q.Extra.Set("origin", origin)
+	if s.origin != "" {
+		q.Extra.Set("origin", s.origin)
 	}
 
 	conn, err := query.RouteInFlight(astral.NewContext(nil), shellOp, q)
@@ -115,7 +139,7 @@ func openShell(t *testing.T, origin string, as *astral.Identity, script string) 
 		b, _ := io.ReadAll(conn)
 		done <- b
 	}()
-	go io.WriteString(conn, script)
+	go io.WriteString(conn, s.script)
 
 	select {
 	case b := <-done:
@@ -220,6 +244,9 @@ func TestOpShellRejectsACallerDeniedTheShellAction(t *testing.T) {
 	if len(authz.actions) != 1 {
 		t.Fatalf("Authorize called %d times, want once for ShellAction", len(authz.actions))
 	}
+	if _, ok := authz.actions[0].(*shell.ShellAction); !ok {
+		t.Fatalf("first action = %T, want *shell.ShellAction", authz.actions[0])
+	}
 	if dir.resolved != 0 {
 		t.Fatalf("ResolveIdentity called %d times after the denial, want 0", dir.resolved)
 	}
@@ -266,12 +293,25 @@ func TestOpShellDeniesASudoTheCallerIsNotGranted(t *testing.T) {
 }
 
 // note: a line longer than the terminal's 64 KiB scanner buffer fails the
-// session with a read error rather than EOF; openShell fails the test unless
-// the session ends and closes the stream.
-func TestOpShellEndsASessionThatFailsToRead(t *testing.T) {
-	out, prompt := openShell(t, "", nil, strings.Repeat("x", 70000)+"\n")
+// session with bufio.ErrTooLong rather than EOF.
+// why: the op's LogFunc is the only observer of the error OpShell returns
+// after it accepted the query.
+func TestOpShellReturnsTheReadErrorOfTheSession(t *testing.T) {
+	shellOp, mod := openShellOp(t)
+	reported := make(chan error, 1)
+	shellOp.LogFunc = func(r *routing.Report) { reported <- r.Err }
+
+	out, prompt := runShell(t, shellOp, mod, shellSession{script: strings.Repeat("x", 70000) + "\n"})
 
 	if !strings.HasPrefix(out, prompt) {
 		t.Fatalf("output = %q, want the prompt %q first", out, prompt)
+	}
+	select {
+	case err := <-reported:
+		if !errors.Is(err, bufio.ErrTooLong) {
+			t.Fatalf("OpShell() = %v, want %v", err, bufio.ErrTooLong)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("OpShell did not return within 2s")
 	}
 }
