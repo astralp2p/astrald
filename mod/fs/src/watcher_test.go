@@ -1,11 +1,14 @@
 package fs
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
 )
 
 // newTimeoutWatcher builds a Watcher for the debounce tests alone.
@@ -87,5 +90,253 @@ func TestWatcher_AddTreeReturnsAddedPaths(t *testing.T) {
 	want := []string{root, filepath.Join(root, "sub")}
 	if !slices.Equal(added, want) {
 		t.Errorf("Add(tree) returned %v; want %v", added, want)
+	}
+}
+
+// watcherEventWait bounds every wait for a watcher callback.
+const watcherEventWait = 5 * time.Second
+
+// watcherPathSink returns a callback that forwards each path to the returned
+// channel without blocking the caller.
+//
+// why non-blocking: the callback runs on the watcher's worker goroutine, and
+// a full channel must not stall event dispatch for the rest of the test.
+func watcherPathSink() (chan string, func(string)) {
+	ch := make(chan string, 16)
+	return ch, func(path string) {
+		select {
+		case ch <- path:
+		default:
+		}
+	}
+}
+
+// watcherRecvPath returns the next path from ch, failing the test when none
+// arrives within watcherEventWait.
+func watcherRecvPath(t *testing.T, ch <-chan string) string {
+	t.Helper()
+	select {
+	case path := <-ch:
+		return path
+	case <-time.After(watcherEventWait):
+		t.Fatalf("no callback within %v", watcherEventWait)
+		return ""
+	}
+}
+
+// watcherWatchTempDir starts a Watcher on a fresh temp dir, applying
+// configure before the dir is added.
+//
+// why configure before Add: fsnotify's Add and its event reader share a lock,
+// so callback fields written before Add are visible to the worker goroutine.
+func watcherWatchTempDir(t *testing.T, configure func(*Watcher)) (*Watcher, string) {
+	t.Helper()
+	root := t.TempDir()
+
+	w, err := NewWatcher()
+	if err != nil {
+		t.Fatalf("NewWatcher: %v", err)
+	}
+	t.Cleanup(func() { w.Close() })
+
+	configure(w)
+
+	if _, err := w.Add(root, false); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	return w, root
+}
+
+// watcherTreeWithSub builds root/sub/deep and returns a Watcher holding the
+// whole tree.
+func watcherTreeWithSub(t *testing.T) (w *Watcher, root, sub, deep string) {
+	t.Helper()
+	root = t.TempDir()
+	sub = filepath.Join(root, "sub")
+	deep = filepath.Join(sub, "deep")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	w, err := NewWatcher()
+	if err != nil {
+		t.Fatalf("NewWatcher: %v", err)
+	}
+	t.Cleanup(func() { w.Close() })
+
+	if _, err := w.Add(root, true); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	return w, root, sub, deep
+}
+
+// TestWatcherRemoveTree: a tree-mode Remove drops the root and every watched
+// path below it.
+func TestWatcherRemoveTree(t *testing.T) {
+	w, root, sub, deep := watcherTreeWithSub(t)
+
+	if err := w.Remove(root, true); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+
+	paths := w.Paths()
+	for _, p := range []string{root, sub, deep} {
+		if slices.Contains(paths, p) {
+			t.Errorf("Paths() = %v; still holds %s after Remove(root, true)", paths, p)
+		}
+	}
+}
+
+// TestWatcherRemoveNonTreeKeepsSubdirs: a non-tree Remove drops the root alone.
+func TestWatcherRemoveNonTreeKeepsSubdirs(t *testing.T) {
+	w, root, sub, deep := watcherTreeWithSub(t)
+
+	if err := w.Remove(root, false); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+
+	paths := w.Paths()
+	slices.Sort(paths)
+	want := []string{sub, deep}
+	if !slices.Equal(paths, want) {
+		t.Errorf("Paths() = %v; want %v", paths, want)
+	}
+}
+
+// TestWatcherRemoveNotWatched: removing a path never added returns the
+// fsnotify error.
+func TestWatcherRemoveNotWatched(t *testing.T) {
+	w, err := NewWatcher()
+	if err != nil {
+		t.Fatalf("NewWatcher: %v", err)
+	}
+	defer w.Close()
+
+	err = w.Remove(t.TempDir(), true)
+	if !errors.Is(err, fsnotify.ErrNonExistentWatch) {
+		t.Errorf("Remove(unwatched) = %v; want %v", err, fsnotify.ErrNonExistentWatch)
+	}
+}
+
+// TestWatcherPathsAfterAdd: a non-tree Add makes the root the only watched path.
+func TestWatcherPathsAfterAdd(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	w, err := NewWatcher()
+	if err != nil {
+		t.Fatalf("NewWatcher: %v", err)
+	}
+	defer w.Close()
+
+	if _, err := w.Add(root, false); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+
+	if paths := w.Paths(); !slices.Equal(paths, []string{root}) {
+		t.Errorf("Paths() = %v; want [%s]", paths, root)
+	}
+}
+
+// TestWatcherOnWriteFiresDoneOnce: one write fires OnWriteDone for its path
+// and leaves no pending timeout behind.
+func TestWatcherOnWriteFiresDoneOnce(t *testing.T) {
+	done, onDone := watcherPathSink()
+	w := newTimeoutWatcher(20*time.Millisecond, onDone)
+
+	w.onWrite("/x")
+
+	if path := watcherRecvPath(t, done); path != "/x" {
+		t.Errorf("OnWriteDone(%q); want /x", path)
+	}
+
+	// note: the callback deletes the entry before it calls OnWriteDone.
+	w.mu.Lock()
+	n := len(w.timeouts)
+	w.mu.Unlock()
+	if n != 0 {
+		t.Errorf("timeouts holds %d entries after OnWriteDone; want 0", n)
+	}
+
+	select {
+	case path := <-done:
+		t.Errorf("OnWriteDone(%q) fired a second time", path)
+	case <-time.After(10 * w.WriteTimeout):
+	}
+}
+
+// TestWatcherOnWriteDebouncesRepeatedWrites: a second write inside the window
+// pushes the deadline out and OnWriteDone fires once.
+func TestWatcherOnWriteDebouncesRepeatedWrites(t *testing.T) {
+	const writeTimeout = 250 * time.Millisecond
+
+	var firedAt time.Time
+	fired := make(chan string, 4)
+	w := newTimeoutWatcher(writeTimeout, func(path string) {
+		firedAt = time.Now()
+		fired <- path
+	})
+
+	first := time.Now()
+	w.onWrite("/x")
+	second := time.Now()
+	w.onWrite("/x")
+	if gap := time.Since(first); gap >= writeTimeout {
+		t.Fatalf("writes were %v apart; the window is %v", gap, writeTimeout)
+	}
+
+	if path := watcherRecvPath(t, fired); path != "/x" {
+		t.Errorf("OnWriteDone(%q); want /x", path)
+	}
+	// note: the channel receive orders the firedAt write before this read.
+	if waited := firedAt.Sub(second); waited < writeTimeout {
+		t.Errorf("OnWriteDone fired %v after the second write; want at least %v", waited, writeTimeout)
+	}
+
+	select {
+	case path := <-fired:
+		t.Errorf("OnWriteDone(%q) fired a second time", path)
+	case <-time.After(2 * writeTimeout):
+	}
+}
+
+// TestWatcherWorkerDispatchesFileCreated: a file created in a watched dir
+// reaches OnFileCreated with its path.
+func TestWatcherWorkerDispatchesFileCreated(t *testing.T) {
+	created, onCreated := watcherPathSink()
+	_, root := watcherWatchTempDir(t, func(w *Watcher) {
+		w.OnFileCreated = onCreated
+		// why: the create also schedules a write timeout; a short one lets
+		// its goroutine finish with the test.
+		w.WriteTimeout = 10 * time.Millisecond
+	})
+
+	file := filepath.Join(root, "f.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	if path := watcherRecvPath(t, created); path != file {
+		t.Errorf("OnFileCreated(%q); want %q", path, file)
+	}
+}
+
+// TestWatcherWorkerDispatchesDirCreated: a directory created in a watched dir
+// reaches OnDirCreated with its path.
+func TestWatcherWorkerDispatchesDirCreated(t *testing.T) {
+	created, onCreated := watcherPathSink()
+	_, root := watcherWatchTempDir(t, func(w *Watcher) {
+		w.OnDirCreated = onCreated
+	})
+
+	dir := filepath.Join(root, "sub")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	if path := watcherRecvPath(t, created); path != dir {
+		t.Errorf("OnDirCreated(%q); want %q", path, dir)
 	}
 }
