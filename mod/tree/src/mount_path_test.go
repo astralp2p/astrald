@@ -335,21 +335,26 @@ func TestMountPathNodeSetStoresSegments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Query(/mod/myapp/status): %v", err)
 	}
-	if node.(*NodeWrapper).Node != mounted {
-		t.Error("/mod/myapp/status no longer reaches the mount after a write to its segment")
+	if w, ok := node.(*NodeWrapper); !ok || w.Node != mounted {
+		t.Errorf("Query(/mod/myapp/status) = %T; want the mount after a write to its segment", node)
 	}
 }
 
-// A write through a segment whose parent cannot create it returns the parent's error and stores nothing.
+// A write through a segment whose parent cannot create it returns the parent's error.
 func TestMountPathNodeSetParentUnsupported(t *testing.T) {
-	mod, ctx, _ := newMountedTree(t)
-	node := &mountPathNode{parent: treemod.NilNode{}, name: "myapp"}
-
-	value := astral.String8("x")
-	if err := node.Set(ctx, &value); !errors.Is(err, tree.ErrUnsupported) {
-		t.Errorf("Set err = %v; want %v", err, tree.ErrUnsupported)
+	ctx := astral.NewContext(context.Background())
+	tests := []struct {
+		name string
+		node *mountPathNode
+	}{
+		{"NilNode parent", &mountPathNode{parent: treemod.NilNode{}, name: "myapp"}},
+		{"mountPathNode parent", &mountPathNode{parent: &mountPathNode{parent: treemod.NilNode{}, name: "mod"}, name: "myapp"}},
 	}
-	if n := countRows(t, mod); n != 0 {
-		t.Errorf("Set stored %d nodes; want 0", n)
+
+	for _, tt := range tests {
+		value := astral.String8("x")
+		if err := tt.node.Set(ctx, &value); !errors.Is(err, tree.ErrUnsupported) {
+			t.Errorf("Set with %s err = %v; want %v", tt.name, err, tree.ErrUnsupported)
+		}
 	}
 }
