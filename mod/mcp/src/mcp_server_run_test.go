@@ -74,7 +74,10 @@ func TestMCPServerRunBindFailureReturnsTheError(t *testing.T) {
 	var logged bool
 	for n := len(entries); n > 0; n-- {
 		e := <-entries
-		if strings.Contains(mcpServerRunLine(e), "bind") {
+		line := mcpServerRunLine(e)
+		if strings.Contains(line, "bind") &&
+			strings.Contains(line, "nope:addr") &&
+			strings.Contains(line, ipc.ErrUnsupportedProtocol.Error()) {
 			logged = true
 			if e.Level != 0 {
 				t.Errorf("the bind failure logged at level %v, want 0", e.Level)

@@ -111,6 +111,13 @@ func TestWaitProgressNotifiesTheNamedToken(t *testing.T) {
 		t.Fatal("no progress notification reached the client")
 	}
 
+	// note: one reported interval yields exactly one notification.
+	select {
+	case p := <-notes:
+		t.Fatalf("a second progress notification reached the client: %+v", p)
+	default:
+	}
+
 	msg.checkCalledAs(t, owner)
 }
 
