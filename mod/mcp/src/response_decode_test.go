@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"math"
 	"testing"
 
 	"github.com/astralp2p/astral-go/astral"
@@ -95,5 +96,27 @@ func TestDecodeObjectsKeepsTheObjectsBeforeACutFrame(t *testing.T) {
 	}
 	if stream.eos {
 		t.Fatal("a cut frame reported eos")
+	}
+}
+
+// note: a NaN float64 is a registered object whose JSON encoding fails; it is
+// dropped, and the objects after it are still decoded.
+func TestDecodeObjectsDropsAnObjectWithNoJSONForm(t *testing.T) {
+	data := responseDecodeFrames(t, astral.NewFloat64(math.NaN()), &astral.Ack{})
+
+	stream := decodeObjects(data, 10)
+
+	if len(stream.objs) != 1 {
+		t.Fatalf("%v objects, want only the ack", len(stream.objs))
+	}
+	obj, ok := stream.objs[0].(map[string]any)
+	if !ok || obj["Type"] != (&astral.Ack{}).ObjectType() {
+		t.Fatalf("decoded %v, want the ack", stream.objs[0])
+	}
+	if !stream.complete {
+		t.Fatal("a fully read stream is not complete")
+	}
+	if stream.eos {
+		t.Fatal("a stream with no EOS frame reported eos")
 	}
 }
