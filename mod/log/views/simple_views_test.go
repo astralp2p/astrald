@@ -6,6 +6,9 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/fmt"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astral-go/astral/log/theme"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 type simpleViewsText string
@@ -24,6 +27,15 @@ func simpleViewsRestoreStringify[T astral.Object](t *testing.T) {
 	})
 }
 
+// note: the default test profile is Ascii, which renders every style as plain text.
+// why: TrueColor makes the style a view picks observable in the raw output.
+func simpleViewsForceTrueColor(t *testing.T) {
+	t.Helper()
+	prev := lipgloss.ColorProfile()
+	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
+	lipgloss.SetColorProfile(termenv.TrueColor)
+}
+
 func TestAckViewRender(t *testing.T) {
 	if got, want := ansi.ReplaceAllString(AckView{}.Render(), ""), "(ack)"; got != want {
 		t.Fatalf("Render() = %q, want %q", got, want)
@@ -31,20 +43,22 @@ func TestAckViewRender(t *testing.T) {
 }
 
 func TestAckViewRegistered(t *testing.T) {
-	if v, ok := fmt.ViewFor(&astral.Ack{}).(*AckView); !ok {
-		t.Fatalf("ViewFor(*astral.Ack) = %T, want *AckView", v)
+	if _, ok := fmt.ViewFor(&astral.Ack{}).(*AckView); !ok {
+		t.Fatalf("ViewFor(*astral.Ack) = %T, want *AckView", fmt.ViewFor(&astral.Ack{}))
 	}
 }
 
 func TestBoolViewRender(t *testing.T) {
+	simpleViewsForceTrueColor(t)
+
 	for _, c := range []struct {
 		in   bool
 		want string
 	}{
-		{true, "true"},
-		{false, "false"},
+		{true, theme.True.Render("true")},
+		{false, theme.False.Render("false")},
 	} {
-		if got := ansi.ReplaceAllString(BoolView{Bool: astral.NewBool(c.in)}.Render(), ""); got != c.want {
+		if got := (BoolView{Bool: astral.NewBool(c.in)}).Render(); got != c.want {
 			t.Errorf("Render(%v) = %q, want %q", c.in, got, c.want)
 		}
 	}
@@ -69,8 +83,8 @@ func TestEOSViewRender(t *testing.T) {
 }
 
 func TestEOSViewRegistered(t *testing.T) {
-	if v, ok := fmt.ViewFor(&astral.EOS{}).(*EOSView); !ok {
-		t.Fatalf("ViewFor(*astral.EOS) = %T, want *EOSView", v)
+	if _, ok := fmt.ViewFor(&astral.EOS{}).(*EOSView); !ok {
+		t.Fatalf("ViewFor(*astral.EOS) = %T, want *EOSView", fmt.ViewFor(&astral.EOS{}))
 	}
 }
 
@@ -98,8 +112,8 @@ func TestNilViewRender(t *testing.T) {
 }
 
 func TestNilViewRegistered(t *testing.T) {
-	if v, ok := fmt.ViewFor(&astral.Nil{}).(*NilView); !ok {
-		t.Fatalf("ViewFor(*astral.Nil) = %T, want *NilView", v)
+	if _, ok := fmt.ViewFor(&astral.Nil{}).(*NilView); !ok {
+		t.Fatalf("ViewFor(*astral.Nil) = %T, want *NilView", fmt.ViewFor(&astral.Nil{}))
 	}
 }
 
@@ -120,22 +134,31 @@ func TestNonceViewRegistered(t *testing.T) {
 }
 
 func TestSizeViewRender(t *testing.T) {
+	simpleViewsForceTrueColor(t)
+
 	for _, c := range []struct {
 		name string
 		in   astral.Size
-		want string
+		num  string
+		unit string
 	}{
-		{"bytes", 512, "512B"},
-		{"binary unit", 1536, "1.5KiB"},
+		{"bytes", 512, "512", "B"},
+		{"binary unit", 1536, "1.5", "KiB"},
 		// why: "0B" is the shortest rendering; the unit check reads its first byte.
-		{"zero", 0, "0B"},
-		// why: HumanReadableBinary switches to KiB only above 1024.
-		{"one KiB stays in bytes", 1024, "1024B"},
+		{"zero", 0, "0", "B"},
+		// note: this case pins the astral-go HumanReadableBinary threshold (KiB only above 1024),
+		// so a failure here can come from an astral-go change, not from SizeView.
+		{"one KiB stays in bytes", 1024, "1024", "B"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := c.in
-			if got := ansi.ReplaceAllString(SizeView{Size: &s}.Render(), ""); got != c.want {
-				t.Fatalf("Render(%d) = %q, want %q", uint64(c.in), got, c.want)
+			got := SizeView{Size: &s}.Render()
+
+			if text, want := ansi.ReplaceAllString(got, ""), c.num+c.unit; text != want {
+				t.Fatalf("Render(%d) text = %q, want %q", uint64(c.in), text, want)
+			}
+			if want := theme.Size.Render(c.num) + theme.Size.Bri(theme.Least).Render(c.unit); got != want {
+				t.Fatalf("Render(%d) = %q, want number %q and unit %q styled apart: %q", uint64(c.in), got, c.num, c.unit, want)
 			}
 		})
 	}
@@ -263,8 +286,14 @@ func TestIdentityViewRenderHighlight(t *testing.T) {
 	setIdentityResolver(t, nil)
 	id := astral.GenerateIdentity()
 
+	simpleViewsForceTrueColor(t)
+	highlighted := IdentityView{Highlight: true, Identity: id}.Render()
+
 	// note: Highlight changes only the style, so the text stays the fingerprint.
-	if got, want := ansi.ReplaceAllString(IdentityView{Highlight: true, Identity: id}.Render(), ""), id.Fingerprint(); got != want {
+	if got, want := ansi.ReplaceAllString(highlighted, ""), id.Fingerprint(); got != want {
 		t.Fatalf("Render() = %q, want the fingerprint %q", got, want)
+	}
+	if plain := (IdentityView{Identity: id}).Render(); highlighted == plain {
+		t.Fatalf("highlighted Render() = %q, want a style different from the plain %q", highlighted, plain)
 	}
 }
