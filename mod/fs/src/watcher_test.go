@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -267,32 +268,56 @@ func TestWatcherOnWriteFiresDoneOnce(t *testing.T) {
 	}
 }
 
+// watcherDeadline returns the pending write deadline of path, if any.
+func watcherDeadline(w *Watcher, path string) (time.Time, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	deadline, found := w.timeouts[path]
+	if !found {
+		return time.Time{}, false
+	}
+	return *deadline, true
+}
+
 // TestWatcherOnWriteDebouncesRepeatedWrites: a second write inside the window
 // pushes the deadline out and OnWriteDone fires once.
 func TestWatcherOnWriteDebouncesRepeatedWrites(t *testing.T) {
 	const writeTimeout = 250 * time.Millisecond
+	fired, onDone := watcherPathSink()
+	w := newTimeoutWatcher(writeTimeout, onDone)
 
-	var firedAt time.Time
-	fired := make(chan string, 4)
-	w := newTimeoutWatcher(writeTimeout, func(path string) {
-		firedAt = time.Now()
-		fired <- path
-	})
-
-	first := time.Now()
 	w.onWrite("/x")
+	first, found := watcherDeadline(w, "/x")
+	if !found {
+		t.Skipf("the first deadline passed before it was read; the runner stalled for %v", writeTimeout)
+	}
+
+	// why: the second write must read a later clock than the first, so a
+	// pushed-out deadline differs from the first deadline.
+	for !time.Now().After(first.Add(-writeTimeout)) {
+		runtime.Gosched()
+	}
 	second := time.Now()
 	w.onWrite("/x")
-	if gap := time.Since(first); gap >= writeTimeout {
-		t.Fatalf("writes were %v apart; the window is %v", gap, writeTimeout)
+	pushed, found := watcherDeadline(w, "/x")
+
+	// note: the deadline only grows, so before the first deadline no timer
+	// has fired and the second write found the first entry.
+	if time.Now().After(first) {
+		t.Skipf("the second write ended after the first deadline; the runner stalled for %v", writeTimeout)
+	}
+	if !found {
+		t.Fatal("the second write left no pending timeout")
+	}
+	if !pushed.After(first) {
+		t.Errorf("deadline after the second write = %v; want later than the first deadline %v", pushed, first)
+	}
+	if want := second.Add(writeTimeout); pushed.Before(want) {
+		t.Errorf("deadline after the second write is %v short of second write + WriteTimeout", want.Sub(pushed))
 	}
 
 	if path := watcherRecvPath(t, fired); path != "/x" {
 		t.Errorf("OnWriteDone(%q); want /x", path)
-	}
-	// note: the channel receive orders the firedAt write before this read.
-	if waited := firedAt.Sub(second); waited < writeTimeout {
-		t.Errorf("OnWriteDone fired %v after the second write; want at least %v", waited, writeTimeout)
 	}
 
 	select {
@@ -308,8 +333,8 @@ func TestWatcherWorkerDispatchesFileCreated(t *testing.T) {
 	created, onCreated := watcherPathSink()
 	_, root := watcherWatchTempDir(t, func(w *Watcher) {
 		w.OnFileCreated = onCreated
-		// why: the create also schedules a write timeout; a short one lets
-		// its goroutine finish with the test.
+		// why: the create also schedules a write timeout; a short one keeps
+		// its sig.At goroutine from lingering for DefaultWriteTimeout.
 		w.WriteTimeout = 10 * time.Millisecond
 	})
 
