@@ -6,8 +6,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/debug"
@@ -149,5 +152,131 @@ func TestSetupResourcesCrashLogInDataRoot(t *testing.T) {
 		if err != nil || len(logs) != want {
 			t.Fatalf("crash logs in %s = (%v, %v), want %d", dir, logs, err, want)
 		}
+	}
+}
+
+// note: runCaptureOutput redirects *f (os.Stdout or os.Stderr) to a pipe while fn runs and returns what fn wrote.
+func runCaptureOutput(t *testing.T, f **os.File, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	out := make(chan []byte, 1)
+	// why: a concurrent reader keeps a write larger than the pipe buffer from blocking fn
+	go func() {
+		b, _ := io.ReadAll(r)
+		out <- b
+	}()
+
+	prev := *f
+	*f = w
+	defer func() { *f = prev }()
+	fn()
+	w.Close()
+
+	select {
+	case b := <-out:
+		return string(b)
+	case <-time.After(10 * time.Second):
+		t.Fatal("captured output not drained within 10s")
+		return ""
+	}
+}
+
+func TestSetupResourcesGhostUsesMemory(t *testing.T) {
+	keepLogDir(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	prevLogDir := debug.LogDir()
+
+	res, err := setupResources(&Args{Ghost: true})
+	if err != nil {
+		t.Fatalf("setupResources: %v", err)
+	}
+	if _, ok := res.(*resources.MemResources); !ok {
+		t.Fatalf("setupResources = %T, want *resources.MemResources", res)
+	}
+	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
+		t.Fatalf("home entries = (%v, %v), want none", entries, err)
+	}
+	if debug.LogDir() != prevLogDir {
+		t.Fatalf("debug.LogDir() = %q, want unchanged %q", debug.LogDir(), prevLogDir)
+	}
+}
+
+func TestSetupResourcesRootIsFile(t *testing.T) {
+	keepLogDir(t)
+	root := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(root, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := setupResources(&Args{Root: root})
+
+	var pathErr *fs.PathError
+	if !errors.As(err, &pathErr) || !errors.Is(err, syscall.ENOTDIR) || !strings.HasPrefix(pathErr.Path, root) {
+		t.Fatalf("setupResources = (%v, %v), want a *fs.PathError ENOTDIR under %s", res, err, root)
+	}
+}
+
+func TestSetupResourcesDataRootIsFile(t *testing.T) {
+	keepLogDir(t)
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "config"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(root, "data")
+	if err := os.WriteFile(data, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var err error
+	stderr := runCaptureOutput(t, &os.Stderr, func() { _, err = setupResources(&Args{Root: root}) })
+
+	var pathErr *fs.PathError
+	if !errors.As(err, &pathErr) || pathErr.Path != data {
+		t.Fatalf("setupResources error = %v, want a *fs.PathError naming %s", err, data)
+	}
+	if !strings.HasPrefix(stderr, "error creating data directory: ") {
+		t.Fatalf("stderr = %q, want the data directory error", stderr)
+	}
+}
+
+func TestSetupResourcesDefaultRootsWithoutAbsoluteHome(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("XDG directories apply on Linux")
+	}
+	keepLogDir(t)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", "rel")
+
+	res, err := setupResources(&Args{})
+	if err == nil || err.Error() != "neither $XDG_CONFIG_HOME nor $HOME is an absolute path" {
+		t.Fatalf("setupResources = (%v, %v), want the $XDG_CONFIG_HOME and $HOME error", res, err)
+	}
+}
+
+func TestSetupResourcesNodeKeyMoveError(t *testing.T) {
+	keepLogDir(t)
+	root := t.TempDir()
+	oldKey := filepath.Join(root, "config", resNodeKey)
+	if err := os.MkdirAll(oldKey, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	var res resources.Resources
+	var err error
+	stderr := runCaptureOutput(t, &os.Stderr, func() { res, err = setupResources(&Args{Root: root}) })
+
+	var pathErr *fs.PathError
+	if !errors.As(err, &pathErr) || pathErr.Path != oldKey || errors.Is(err, resources.ErrRootCopyKept) {
+		t.Fatalf("setupResources = (%v, %v), want the read error naming %s", res, err, oldKey)
+	}
+	if stderr != "" {
+		t.Fatalf("stderr = %q, want empty", stderr)
 	}
 }
