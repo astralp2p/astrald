@@ -32,8 +32,8 @@ func TestNilNodeSubEmpty(t *testing.T) {
 	if err != nil {
 		t.Errorf("Sub err = %v; want nil", err)
 	}
-	if sub != nil {
-		t.Errorf("Sub = %v; want a nil map", sub)
+	if len(sub) != 0 {
+		t.Errorf("Sub = %v; want no subnodes", sub)
 	}
 }
 
