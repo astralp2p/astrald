@@ -32,6 +32,9 @@ func runNewNode(t *testing.T, config string) *Node {
 }
 
 // runWithin runs node and fails the test when Run does not return in time.
+// why no early-return check: core/modules.go:52 documents that Modules.Run
+// blocks until the context ends, while runModules returns once every module
+// returns; the conflict is open on the ticket, so no test pins either side.
 func runWithin(t *testing.T, node *Node) error {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -42,9 +45,6 @@ func runWithin(t *testing.T, node *Node) error {
 
 	select {
 	case err := <-done:
-		if ctx.Err() != nil {
-			t.Fatal("Node.Run returned only after its context ended")
-		}
 		return err
 	case <-time.After(15 * time.Second):
 		t.Fatal("Node.Run did not return")
