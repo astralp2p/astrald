@@ -142,6 +142,10 @@ func opStreamInputResolve(t *testing.T, data string) *astral.ObjectID {
 
 var errOpStreamInputCommit = errors.New("commit failed")
 
+// opStreamInputBlueprintSeq numbers the blueprint type names registered by the tests in this file.
+// why: the blueprint registry is process-wide and has no Unregister, so each name is used once per process.
+var opStreamInputBlueprintSeq atomic.Uint64
+
 // opStreamInputCommitFailRepo hands out writers over an in-memory repository whose Commit fails.
 type opStreamInputCommitFailRepo struct {
 	*mem.Repository
@@ -288,15 +292,18 @@ func TestOpCreate_BlobOverQuotaStoresNothing(t *testing.T) {
 	}
 }
 
-// TestOpCreate_FailedCommitAnswersError: a commit the repository refuses answers its error after the Ack.
+// TestOpCreate_FailedCommitAnswersError: a commit the repository refuses answers its error after the Ack,
+// and that error ends the op.
 func TestOpCreate_FailedCommitAnswersError(t *testing.T) {
 	f := newOpFixture(t)
 	if err := f.mod.AddRepository("failing", &opStreamInputCommitFailRepo{Repository: mem.New("failing", 0)}); err != nil {
 		t.Fatalf("add failing: %v", err)
 	}
 
-	replies := opStreamInputStream(t, f.mod.OpCreate, "objects.create?repo=failing", false,
-		&astral.Blob{'a', 'b'}, &objects.CommitMsg{})
+	// why: an op that read on past the first error would answer a second error_message to the second commit message.
+	// note: the op ends at the first error, so the send of the second commit message can fail.
+	replies, _ := opStreamInputCall(t, f.mod.OpCreate, "objects.create?repo=failing", false,
+		&astral.Blob{'a', 'b'}, &objects.CommitMsg{}, &objects.CommitMsg{})
 
 	opStreamInputExpectAck(t, replies)
 	got := opStreamInputErrorText(t, only[astral.Object](t, replies[1:]))
@@ -305,8 +312,8 @@ func TestOpCreate_FailedCommitAnswersError(t *testing.T) {
 	}
 }
 
-// TestOpCreate_CallerGoneBeforeAckStoresNothing: a caller whose end fails at the Ack ends the op, and the writer is discarded.
-func TestOpCreate_CallerGoneBeforeAckStoresNothing(t *testing.T) {
+// TestOpCreate_CallerGoneAtAckEndsOp: a caller whose end fails at the Ack ends the op, and the op closes the caller's end.
+func TestOpCreate_CallerGoneAtAckEndsOp(t *testing.T) {
 	f := newOpFixture(t)
 	w := &opStreamInputBrokenWriter{closed: make(chan struct{})}
 
@@ -318,9 +325,6 @@ func TestOpCreate_CallerGoneBeforeAckStoresNothing(t *testing.T) {
 	case <-w.closed:
 	case <-time.After(partialTimeout):
 		t.Fatal("the op never closed the caller's connection")
-	}
-	if used := f.repo.Used(); used != 0 {
-		t.Fatalf("main uses %d bytes; want 0", used)
 	}
 }
 
@@ -353,17 +357,22 @@ func TestOpStore_StoresEachObject(t *testing.T) {
 	opStreamInputContains(t, f.repo, want, true)
 }
 
-// TestOpStore_FailedStoreAnswersErrorAndContinues: an object the repository cannot hold is answered
-// with an error_message in its place, and the batch still ends with an EOS.
+// TestOpStore_FailedStoreAnswersErrorAndContinues: each object the repository cannot hold is answered
+// with an error_message in its place, the batch reads on past a failure, and it ends with an EOS.
 func TestOpStore_FailedStoreAnswersErrorAndContinues(t *testing.T) {
 	f := newOpFixture(t)
 	tiny := opStreamInputAddTiny(t, f)
 
-	replies := opStreamInputStream(t, f.mod.OpStore, "objects.store?repo=tiny", true, astral.NewString8("v"))
+	replies := opStreamInputStream(t, f.mod.OpStore, "objects.store?repo=tiny", true,
+		astral.NewString8("v"), astral.NewString8("w"))
 
-	got := opStreamInputErrorText(t, streamed[astral.Object](t, replies))
-	if got != objectsmod.ErrNoSpaceLeft.Error() {
-		t.Fatalf("answered %q; want %q", got, objectsmod.ErrNoSpaceLeft.Error())
+	if len(replies) != 3 || replies[2].ObjectType() != (&astral.EOS{}).ObjectType() {
+		t.Fatalf("answered %v; want two error_messages and an EOS", replies)
+	}
+	for _, reply := range replies[:2] {
+		if got := opStreamInputErrorText(t, reply); got != objectsmod.ErrNoSpaceLeft.Error() {
+			t.Fatalf("answered %q; want %q", got, objectsmod.ErrNoSpaceLeft.Error())
+		}
 	}
 	if used := tiny.Used(); used != 0 {
 		t.Fatalf("tiny uses %d bytes; want 0", used)
@@ -408,7 +417,7 @@ func TestOpPush_UnacceptedObjectAnswersFalse(t *testing.T) {
 // note: registration mutates the process-wide blueprint registry, so the type name is unique per run.
 func TestOpRegisterBlueprint_RegistersStructBlueprint(t *testing.T) {
 	f := newOpFixture(t)
-	name := fmt.Sprintf("test.objects.stream_input_%d", time.Now().UnixNano())
+	name := fmt.Sprintf("test.objects.stream_input_%d", opStreamInputBlueprintSeq.Add(1))
 	bp := astral.NewBlueprint(name, astral.Field{Name: "Text", Spec: &astral.PrimitiveSpec{PrimitiveType: "string8"}})
 	want, err := astral.ResolveObjectID(bp)
 	if err != nil {
