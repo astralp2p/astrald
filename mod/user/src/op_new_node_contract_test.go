@@ -2,6 +2,7 @@ package user
 
 import (
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
@@ -145,5 +146,96 @@ func TestNewNodeContractNamedUserNeedsNoAction(t *testing.T) {
 	}
 	if n := len(authority.recorded()); n != 0 {
 		t.Fatalf("made %d authorization calls; want none", n)
+	}
+}
+
+// TestNewNodeContractAnswersTheUserResolutionError: a named user the directory
+// cannot resolve is answered the resolution error.
+func TestNewNodeContractAnswersTheUserResolutionError(t *testing.T) {
+	mod := newNodeContractModule(t, &recordingAuth{verdict: true}, astral.GenerateIdentity(), nil)
+	dir := &namedDir{}
+	mod.Dir = dir
+	_, want := dir.ResolveIdentity("x")
+
+	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=x")
+
+	if got := acceptMembershipRefusal(t, objs); got != want.Error() {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+}
+
+// TestNewNodeContractRefusesAZeroUser: a named user that resolves to the zero
+// identity is answered that the user id is missing.
+func TestNewNodeContractRefusesAZeroUser(t *testing.T) {
+	mod := newNodeContractModule(t, &recordingAuth{verdict: true}, astral.GenerateIdentity(), &astral.Identity{})
+
+	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=anyone")
+
+	if got, want := acceptMembershipRefusal(t, objs), "user id missing"; got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+}
+
+// TestNewNodeContractRefusesAZeroNode: a named node that resolves to the zero
+// identity is answered that the node id is missing.
+func TestNewNodeContractRefusesAZeroNode(t *testing.T) {
+	mod := newNodeContractModule(t, &recordingAuth{verdict: true}, astral.GenerateIdentity(), &astral.Identity{})
+
+	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?node=y")
+
+	if got, want := acceptMembershipRefusal(t, objs), "node id missing"; got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+}
+
+// TestNewNodeContractAnswersTheNodeResolutionError: a named node the directory
+// cannot resolve is answered the resolution error.
+func TestNewNodeContractAnswersTheNodeResolutionError(t *testing.T) {
+	mod := newNodeContractModule(t, &recordingAuth{verdict: true}, astral.GenerateIdentity(), nil)
+	dir := &namedDir{}
+	mod.Dir = dir
+	_, want := dir.ResolveIdentity("y")
+
+	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?node=y")
+
+	if got := acceptMembershipRefusal(t, objs); got != want.Error() {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+}
+
+// TestNewNodeContractRejectsAMalformedDuration: a duration time.ParseDuration
+// rejects is answered its parse error.
+func TestNewNodeContractRejectsAMalformedDuration(t *testing.T) {
+	mod := newNodeContractModule(t, &recordingAuth{verdict: true}, astral.GenerateIdentity(), astral.GenerateIdentity())
+	_, want := time.ParseDuration("abc")
+
+	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=anyone&duration=abc")
+
+	if got := acceptMembershipRefusal(t, objs); got != want.Error() {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+}
+
+// TestNewNodeContractAppliesTheDuration: a contract for a named user with a
+// duration expires that long after it was built and names the local node as
+// subject.
+func TestNewNodeContractAppliesTheDuration(t *testing.T) {
+	named := astral.GenerateIdentity()
+	mod := newNodeContractModule(t, &recordingAuth{verdict: true}, astral.GenerateIdentity(), named)
+
+	before := time.Now()
+	objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=anyone&duration=48h")
+	after := time.Now()
+
+	contract, ok := objs[0].(*auth.Contract)
+	if !ok {
+		t.Fatalf("answered %v; want a contract", objs[0])
+	}
+	if !contract.Subject.IsEqual(mod.node.Identity()) {
+		t.Fatalf("contract subject %v; want the local node %v", contract.Subject, mod.node.Identity())
+	}
+	expires := contract.ExpiresAt.Time()
+	if expires.Before(before.Add(48*time.Hour-time.Second)) || expires.After(after.Add(48*time.Hour+time.Second)) {
+		t.Fatalf("contract expires at %v; want within a second of %v", expires, before.Add(48*time.Hour))
 	}
 }

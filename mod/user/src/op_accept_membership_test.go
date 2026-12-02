@@ -1,6 +1,7 @@
 package user
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -153,5 +154,236 @@ func TestAcceptMembershipConcurrentInvitationsClaimOnce(t *testing.T) {
 	}
 	if got := len(f.objects.objects()); got != 1 {
 		t.Fatalf("%d contracts stored, want the winner's alone", got)
+	}
+}
+
+// acceptMembershipAuth is the auth module of an invited node whose issuer check
+// fails with verifyErr and whose subject signature fails with signErr, when set.
+// Every other method of the embedded claimAuth panics on its nil module.
+type acceptMembershipAuth struct {
+	*claimAuth
+	verifyErr error
+	signErr   error
+}
+
+func (a *acceptMembershipAuth) VerifyIssuer(sc *auth.SignedContract) error {
+	if a.verifyErr != nil {
+		return a.verifyErr
+	}
+	return secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Issuer), sc.SignableHash(), sc.IssuerSig)
+}
+
+func (a *acceptMembershipAuth) SignSubject(ctx *astral.Context, sc *auth.SignedContract) (*crypto.Signature, error) {
+	if a.signErr != nil {
+		return nil, a.signErr
+	}
+	return a.claimAuth.SignSubject(ctx, sc)
+}
+
+// acceptMembershipFixture is an unclaimed node whose auth module is a and whose
+// invite policy is the zero-value config, reject_all.
+func acceptMembershipFixture(a *acceptMembershipAuth) *bootstrapFixture {
+	f := newBootstrapFixture()
+	a.claimAuth = f.auth
+	f.mod.Auth = a
+	f.mod.log = log.New(nil)
+	return f
+}
+
+// acceptMembershipRefusal fails unless objs is one error and answers its text.
+func acceptMembershipRefusal(t *testing.T, objs []astral.Object) string {
+	t.Helper()
+	if len(objs) != 1 {
+		t.Fatalf("answered %v; want one error", objs)
+	}
+	e, ok := objs[0].(astral.Error)
+	if !ok {
+		t.Fatalf("answered %T; want an error", objs[0])
+	}
+	return e.Error()
+}
+
+// TestAcceptMembershipRefusesAClaimedNode: a node that holds an active contract
+// answers user.ErrAlreadyClaimed before it reads the contract, and keeps its
+// contract.
+func TestAcceptMembershipRefusesAClaimedNode(t *testing.T) {
+	issuer := astral.GenerateIdentity()
+	mod := claimedModule(t, issuer)
+	nodeID := astral.GenerateIdentity()
+	mod.node = &identityNode{id: nodeID}
+
+	// note: no contract is sent; an op that read one would answer the EOF.
+	objs, err := routeOp(t, mod.OpAcceptMembership, query.New(astral.GenerateIdentity(), nodeID, user.OpAcceptMembership, nil), "", nil)
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+
+	if got, want := acceptMembershipRefusal(t, objs), user.ErrAlreadyClaimed.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if ac := mod.ActiveContract(); ac == nil || !ac.Issuer.IsEqual(issuer) {
+		t.Fatalf("the active contract is %v; want the contract of %v", ac, issuer)
+	}
+}
+
+// TestAcceptMembershipRejectsAnInvalidContract: a contract that does not make
+// this node a swarm member for at least MinimalContractLength is answered
+// auth.ErrInvalidContract, and the node stays unclaimed.
+func TestAcceptMembershipRejectsAnInvalidContract(t *testing.T) {
+	cases := []struct {
+		name     string
+		contract func(issuer, nodeID *astral.Identity) (*auth.Contract, error)
+	}{
+		{"zero subject", func(issuer, _ *astral.Identity) (*auth.Contract, error) {
+			return user.NewNodeContract(issuer, nil, false, 24*time.Hour)
+		}},
+		{"subject is another node", func(issuer, _ *astral.Identity) (*auth.Contract, error) {
+			return user.NewNodeContract(issuer, astral.GenerateIdentity(), false, 24*time.Hour)
+		}},
+		{"issuer is the subject", func(_, nodeID *astral.Identity) (*auth.Contract, error) {
+			return user.NewNodeContract(nodeID, nodeID, false, 24*time.Hour)
+		}},
+		{"no swarm membership permit", func(issuer, nodeID *astral.Identity) (*auth.Contract, error) {
+			return &auth.Contract{Issuer: issuer, Subject: nodeID, ExpiresAt: astral.Time(time.Now().Add(24 * time.Hour))}, nil
+		}},
+		{"expires within MinimalContractLength", func(issuer, nodeID *astral.Identity) (*auth.Contract, error) {
+			return user.NewNodeContract(issuer, nodeID, false, 30*time.Minute)
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := acceptMembershipFixture(&acceptMembershipAuth{})
+			contract, err := c.contract(astral.GenerateIdentity(), f.nodeID)
+			if err != nil {
+				t.Fatalf("contract: %v", err)
+			}
+
+			objs, err := routeOp(t, f.mod.OpAcceptMembership, query.New(astral.GenerateIdentity(), f.nodeID, user.OpAcceptMembership, nil), "", contract)
+			if err != nil {
+				t.Fatalf("route: %v", err)
+			}
+
+			if got, want := acceptMembershipRefusal(t, objs), auth.ErrInvalidContract.Error(); got != want {
+				t.Fatalf("answered %q; want %q", got, want)
+			}
+			if ac := f.mod.ActiveContract(); ac != nil {
+				t.Fatalf("the active contract is %v; want none", ac)
+			}
+		})
+	}
+}
+
+// TestAcceptMembershipRefusesTheIssuersBan: a node that holds the issuer's ban
+// on itself answers user.ErrExpelled and sends no subject signature.
+func TestAcceptMembershipRefusesTheIssuersBan(t *testing.T) {
+	f := acceptMembershipFixture(&acceptMembershipAuth{})
+	f.mod.file.Policies.SwarmInvite = policyconf.Setting{Mode: policyconf.AcceptAll}
+	contract, _, issuer := invitation(t, f.nodeID)
+	if err := f.mod.db.StoreExpulsion(sampleSigned(issuer, f.nodeID)); err != nil {
+		t.Fatalf("store ban: %v", err)
+	}
+
+	// why the contract alone: the op refuses before it reads the issuer
+	// signature, so a second write would race the op closing the connection.
+	objs, err := routeOp(t, f.mod.OpAcceptMembership, query.New(issuer, f.nodeID, user.OpAcceptMembership, nil), "", contract)
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+
+	if got, want := acceptMembershipRefusal(t, objs), user.ErrExpelled.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if ac := f.mod.ActiveContract(); ac != nil {
+		t.Fatalf("the active contract is %v; want none", ac)
+	}
+}
+
+// TestAcceptMembershipAnswersTheVerifyIssuerError: an invitation whose issuer
+// signature fails verification is answered that error before the invite
+// policy decides.
+func TestAcceptMembershipAnswersTheVerifyIssuerError(t *testing.T) {
+	verifyErr := errors.New("issuer signature does not verify")
+	f := acceptMembershipFixture(&acceptMembershipAuth{verifyErr: verifyErr})
+	contract, sig, _ := invitation(t, f.nodeID)
+
+	w := routeInvitation(t, f.mod, f.nodeID, contract, sig)
+	if w == nil {
+		t.FailNow()
+	}
+
+	// note: the reject_all policy answers user.ErrInvitationDeclined, so the
+	// verification error proves the policy was not asked.
+	if got, want := acceptMembershipRefusal(t, w.objects(t)), verifyErr.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if ac := f.mod.ActiveContract(); ac != nil {
+		t.Fatalf("the active contract is %v; want none", ac)
+	}
+}
+
+// TestAcceptMembershipDeclinesUnderRejectAll: a valid invitation under the
+// zero-value invite policy is answered user.ErrInvitationDeclined, and the node
+// stays unclaimed.
+func TestAcceptMembershipDeclinesUnderRejectAll(t *testing.T) {
+	f := acceptMembershipFixture(&acceptMembershipAuth{})
+	contract, sig, _ := invitation(t, f.nodeID)
+
+	w := routeInvitation(t, f.mod, f.nodeID, contract, sig)
+	if w == nil {
+		t.FailNow()
+	}
+
+	if got, want := acceptMembershipRefusal(t, w.objects(t)), user.ErrInvitationDeclined.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if ac := f.mod.ActiveContract(); ac != nil {
+		t.Fatalf("the active contract is %v; want none", ac)
+	}
+}
+
+// TestAcceptMembershipDeclinesAnUnresolvedDelegate: an invite policy delegate
+// whose identity the directory cannot resolve decides nothing, so a valid
+// invitation is answered user.ErrInvitationDeclined.
+func TestAcceptMembershipDeclinesAnUnresolvedDelegate(t *testing.T) {
+	f := acceptMembershipFixture(&acceptMembershipAuth{})
+	f.mod.Dir = &namedDir{}
+	f.mod.file.Policies.SwarmInvite = policyconf.Setting{Delegate: &policyconf.DelegateSetting{Identity: "cp", Operation: "cp.approve_invite"}}
+	contract, sig, _ := invitation(t, f.nodeID)
+
+	w := routeInvitation(t, f.mod, f.nodeID, contract, sig)
+	if w == nil {
+		t.FailNow()
+	}
+
+	if got, want := acceptMembershipRefusal(t, w.objects(t)), user.ErrInvitationDeclined.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if ac := f.mod.ActiveContract(); ac != nil {
+		t.Fatalf("the active contract is %v; want none", ac)
+	}
+}
+
+// TestAcceptMembershipAnswersTheSignSubjectError: an accepted invitation the
+// node fails to sign is answered that error; the node stays unclaimed and
+// stores nothing.
+func TestAcceptMembershipAnswersTheSignSubjectError(t *testing.T) {
+	signErr := errors.New("node key unavailable")
+	f := acceptMembershipFixture(&acceptMembershipAuth{signErr: signErr})
+	f.mod.file.Policies.SwarmInvite = policyconf.Setting{Mode: policyconf.AcceptAll}
+	contract, sig, _ := invitation(t, f.nodeID)
+
+	w := routeInvitation(t, f.mod, f.nodeID, contract, sig)
+	if w == nil {
+		t.FailNow()
+	}
+
+	if got, want := acceptMembershipRefusal(t, w.objects(t)), signErr.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if ac := f.mod.ActiveContract(); ac != nil {
+		t.Fatalf("the active contract is %v; want none", ac)
+	}
+	if n := len(f.objects.objects()); n != 0 {
+		t.Fatalf("%d objects stored; want none", n)
 	}
 }
