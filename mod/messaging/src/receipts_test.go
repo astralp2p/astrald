@@ -56,6 +56,9 @@ func receiptsAnswer(t *testing.T, mod *Module, q *astral.InFlightQuery, obj astr
 	t.Helper()
 
 	answers, w := io.Pipe()
+	// why: a second object the module writes fails instead of blocking its
+	// handler on a pipe nobody reads.
+	t.Cleanup(func() { _ = answers.Close() })
 	wc, err := mod.RouteQuery(mod.ctx, q, w)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -116,6 +119,9 @@ func TestSendReceiptTwiceIsRefusedTheSecondTime(t *testing.T) {
 		t.Fatalf("first receipt: %v", err)
 	}
 	first := mustReadOwn(t, far, sender, messageRef{Box: messaging.BoxOutbox, ID: id}).FetchedAt
+	if first == nil {
+		t.Fatal("the first receipt left fetched_at unset")
+	}
 
 	err := near.sendReceipt(recipient, sender, id)
 	if err == nil || !strings.Contains(err.Error(), "receipt answered") {
@@ -201,8 +207,8 @@ func TestAcceptReceiptAnswersNothingToACallerThatWritesNothing(t *testing.T) {
 	id := receiptsSentRow(t, mod, sender, recipient)
 
 	answer, err := receiptsAnswer(t, mod, receiptFrom(recipient, sender), nil)
-	if err == nil {
-		t.Fatalf("a caller that wrote nothing was answered %v", answer)
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("a caller that wrote nothing: got %v, %v, want the conn closed unanswered", answer, err)
 	}
 
 	if got := mustReadOwn(t, mod, sender, messageRef{Box: messaging.BoxOutbox, ID: id}).FetchedAt; got != nil {
@@ -212,18 +218,32 @@ func TestAcceptReceiptAnswersNothingToACallerThatWritesNothing(t *testing.T) {
 
 // note: only handing out an inbox body is a collection; re-reading one's own
 // sent row stamps neither the outbox row nor a receipt owed on an inbox row.
+// why two senders: a hosted sender reaches the fetched_at stamp and an unhosted
+// sender reaches the receipt_due_at mark, so each case guards one branch the
+// box check skips.
 func TestNoteFetchedIgnoresAnOutboxRow(t *testing.T) {
-	mod := testMessagingModule(t)
-	sender, recipient := hostedParticipant(t, mod), hostedParticipant(t, mod)
-	id := receiptsSentRow(t, mod, sender, recipient)
-	mustInsertInbox(t, mod, &messaging.StoredMessage{ID: id, Sender: sender, Recipient: recipient, Content: "hello"})
-
-	mod.noteFetched(mustReadOwn(t, mod, sender, messageRef{Box: messaging.BoxOutbox, ID: id}))
-
-	if got := mustReadOwn(t, mod, sender, messageRef{Box: messaging.BoxOutbox, ID: id}).FetchedAt; got != nil {
-		t.Fatalf("re-reading a sent row stamped fetched_at %v", got)
+	cases := []struct {
+		name   string
+		sender func(t *testing.T, mod *Module) *astral.Identity
+	}{
+		{"hosted sender", hostedParticipant},
+		{"unhosted sender", func(*testing.T, *Module) *astral.Identity { return astral.GenerateIdentity() }},
 	}
-	if got := mustReadOwn(t, mod, recipient, messageRef{Box: messaging.BoxInbox, ID: id}).ReceiptDueAt; got != nil {
-		t.Fatalf("re-reading a sent row marked a receipt due at %v", got)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			mod := testMessagingModule(t)
+			sender, recipient := c.sender(t, mod), hostedParticipant(t, mod)
+			id := receiptsSentRow(t, mod, sender, recipient)
+			mustInsertInbox(t, mod, &messaging.StoredMessage{ID: id, Sender: sender, Recipient: recipient, Content: "hello"})
+
+			mod.noteFetched(mustReadOwn(t, mod, sender, messageRef{Box: messaging.BoxOutbox, ID: id}))
+
+			if got := mustReadOwn(t, mod, sender, messageRef{Box: messaging.BoxOutbox, ID: id}).FetchedAt; got != nil {
+				t.Fatalf("re-reading a sent row stamped fetched_at %v", got)
+			}
+			if got := mustReadOwn(t, mod, recipient, messageRef{Box: messaging.BoxInbox, ID: id}).ReceiptDueAt; got != nil {
+				t.Fatalf("re-reading a sent row marked a receipt due at %v", got)
+			}
+		})
 	}
 }
