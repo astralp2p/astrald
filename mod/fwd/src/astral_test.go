@@ -8,17 +8,9 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// note: astralTestModule returns a module whose node is nodeID and whose Dir resolves only "alice".
-func astralTestModule(nodeID, alice *astral.Identity) *Module {
-	return &Module{
-		Deps: Deps{Dir: stubDir{names: map[string]*astral.Identity{"alice": alice}}},
-		node: stubNode{id: nodeID},
-	}
-}
-
 func TestNewAstralServerPlainServiceUsesNodeIdentity(t *testing.T) {
-	nodeID := astral.GenerateIdentity()
-	mod := astralTestModule(nodeID, astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
+	nodeID := mod.node.Identity()
 	router := newRecordingRouter(nil, errors.New("unused"))
 
 	srv, err := NewAstralServer(mod, "svc", router)
@@ -38,7 +30,7 @@ func TestNewAstralServerPlainServiceUsesNodeIdentity(t *testing.T) {
 
 func TestNewAstralServerIdentityPrefixResolvesThroughDir(t *testing.T) {
 	alice := astral.GenerateIdentity()
-	mod := astralTestModule(astral.GenerateIdentity(), alice)
+	mod := newTestModule(alice)
 
 	srv, err := NewAstralServer(mod, "alice@svc", newRecordingRouter(nil, errors.New("unused")))
 	if err != nil {
@@ -53,7 +45,7 @@ func TestNewAstralServerIdentityPrefixResolvesThroughDir(t *testing.T) {
 }
 
 func TestNewAstralServerUnknownIdentityFails(t *testing.T) {
-	mod := astralTestModule(astral.GenerateIdentity(), astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 
 	srv, err := NewAstralServer(mod, "ghost@svc", newRecordingRouter(nil, errors.New("unused")))
 	if err == nil {
@@ -65,7 +57,7 @@ func TestNewAstralServerUnknownIdentityFails(t *testing.T) {
 }
 
 func TestAstralServerRunReturnsObsolete(t *testing.T) {
-	mod := astralTestModule(astral.GenerateIdentity(), astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 	srv, err := NewAstralServer(mod, "svc", newRecordingRouter(nil, errors.New("unused")))
 	if err != nil {
 		t.Fatalf("NewAstralServer: %v", err)
@@ -80,7 +72,7 @@ func TestAstralServerRunReturnsObsolete(t *testing.T) {
 func TestAstralServerRouteQueryReturnsTargetError(t *testing.T) {
 	errTarget := errors.New("target failed")
 	router := newRecordingRouter(newRecordingWriteCloser(), errTarget)
-	mod := astralTestModule(astral.GenerateIdentity(), astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 	srv, err := NewAstralServer(mod, "svc", router)
 	if err != nil {
 		t.Fatalf("NewAstralServer: %v", err)
@@ -99,7 +91,7 @@ func TestAstralServerRouteQueryReturnsTargetError(t *testing.T) {
 func TestAstralServerRouteQueryPassesThroughToTarget(t *testing.T) {
 	result := newRecordingWriteCloser()
 	router := newRecordingRouter(result, nil)
-	mod := astralTestModule(astral.GenerateIdentity(), astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 	srv, err := NewAstralServer(mod, "svc", router)
 	if err != nil {
 		t.Fatalf("NewAstralServer: %v", err)
@@ -129,7 +121,7 @@ func TestAstralServerRouteQueryPassesThroughToTarget(t *testing.T) {
 
 func TestAstralServerStringAndTarget(t *testing.T) {
 	router := newRecordingRouter(nil, errors.New("unused"))
-	mod := astralTestModule(astral.GenerateIdentity(), astral.GenerateIdentity())
+	mod := newTestModule(astral.GenerateIdentity())
 	srv, err := NewAstralServer(mod, "svc", router)
 	if err != nil {
 		t.Fatalf("NewAstralServer: %v", err)
