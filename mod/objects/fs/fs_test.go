@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -220,5 +221,18 @@ func TestFile_Seek(t *testing.T) {
 				t.Errorf("read after Seek(%d, %d): got %q, want %q", tc.offset, tc.whence, got, tc.wantRest)
 			}
 		})
+	}
+}
+
+func TestFile_SeekUnsupportedReader(t *testing.T) {
+	// note: io.NopCloser hides the io.Seeker of strings.Reader.
+	file := File{ReadCloser: io.NopCloser(strings.NewReader("x"))}
+
+	pos, err := file.Seek(0, io.SeekStart)
+	if !errors.Is(err, errors.ErrUnsupported) {
+		t.Errorf("Seek(0, SeekStart): got error %v, want %v", err, errors.ErrUnsupported)
+	}
+	if pos != -1 {
+		t.Errorf("Seek(0, SeekStart): got position %d, want -1", pos)
 	}
 }
