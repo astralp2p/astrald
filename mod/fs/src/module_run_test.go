@@ -57,6 +57,8 @@ func TestModuleRunReturnsOnCanceledContext(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithCancel()
 	cancel()
 
+	// note: Run starts 4 workers that the test cannot join; on the canceled context each flushes an empty batch, runs no query, and returns.
+
 	if err := mod.Run(ctx); err != nil {
 		t.Fatalf("Run = %v, want nil", err)
 	}
