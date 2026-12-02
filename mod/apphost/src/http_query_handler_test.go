@@ -198,6 +198,8 @@ func TestRoutingStatus(t *testing.T) {
 
 // httpQueryHandlerNode is a node that records every query that reaches routing,
 // and routes none.
+// why: routeRecorder keeps only the query string, and these tests check the
+// target and the caller of the routed query.
 type httpQueryHandlerNode struct {
 	astral.Node
 	id     *astral.Identity
@@ -305,7 +307,8 @@ func TestHTTPQueryHandlerServeHTTPTargetsTheAlias(t *testing.T) {
 }
 
 // TestHTTPQueryHandlerServeHTTPAsksForJSON: a JSON Accept header asks for out=json
-// and a JSON Content-Type for in=json; a request with neither asks for no format.
+// and a JSON Content-Type for in=json; a request with neither, or with a non-JSON
+// header, asks for no format.
 func TestHTTPQueryHandlerServeHTTPAsksForJSON(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -314,6 +317,9 @@ func TestHTTPQueryHandlerServeHTTPAsksForJSON(t *testing.T) {
 		want        map[string]string
 	}{
 		{"no format headers", "", "", map[string]string{}},
+		{"non-json accept", "text/plain", "", map[string]string{}},
+		{"json accept only", "application/json", "", map[string]string{"out": "json"}},
+		{"json content type only", "", "application/json", map[string]string{"in": "json"}},
 		{"json accept and content type", "text/plain, application/json", "application/json; charset=utf-8", map[string]string{"out": "json", "in": "json"}},
 	}
 

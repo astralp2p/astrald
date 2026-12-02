@@ -242,7 +242,7 @@ func TestHTTPServerServeHTTPServesAnObjectToATokenHolder(t *testing.T) {
 
 // TestHTTPServerServeHTTPForwardsAQueryToATokenHolder: a valid token on any other
 // path reaches the query handler, which routes the path as an op of the token
-// holder, and the response carries CORS and the guest identity.
+// holder, and the response carries CORS, the guest and the host identity.
 func TestHTTPServerServeHTTPForwardsAQueryToATokenHolder(t *testing.T) {
 	mod, node := httpQueryHandlerModule(nil)
 	guest := astral.GenerateIdentity()
@@ -252,6 +252,10 @@ func TestHTTPServerServeHTTPForwardsAQueryToATokenHolder(t *testing.T) {
 	rec := httptest.NewRecorder()
 	(&HTTPServer{Module: mod}).ServeHTTP(rec, request)
 
+	// note: the node routes no query, so routing answers 404.
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status %d; want %d", rec.Code, http.StatusNotFound)
+	}
 	routed := node.queries()
 	if len(routed) != 1 {
 		t.Fatalf("routed %v queries; want 1", len(routed))
@@ -267,6 +271,9 @@ func TestHTTPServerServeHTTPForwardsAQueryToATokenHolder(t *testing.T) {
 	}
 	if got := rec.Header().Get("X-Astral-Guest-Identity"); got != guest.String() {
 		t.Errorf("X-Astral-Guest-Identity %q; want %q", got, guest.String())
+	}
+	if got, want := rec.Header().Get("X-Astral-Host-Identity"), mod.node.Identity().String(); got != want {
+		t.Errorf("X-Astral-Host-Identity %q; want %q", got, want)
 	}
 }
 
@@ -367,6 +374,8 @@ func TestHTTPServerServeHTTPClosesAWebSocketWithoutASubprotocol(t *testing.T) {
 
 // TestHTTPServerServeHTTPEndsAWebSocketWithTheModuleContext: the end of the
 // server's context ends an open guest session.
+// note: the test checks only that the session ends; either the watcher in
+// handleWS or the end of guest.Serve on the same context may close the conn.
 func TestHTTPServerServeHTTPEndsAWebSocketWithTheModuleContext(t *testing.T) {
 	mod, _ := gateModule(t, user.StateClaimed)
 	modCtx, cancelMod := astral.NewContext(nil).WithCancel()
