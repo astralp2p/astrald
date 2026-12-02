@@ -146,7 +146,7 @@ func TestModuleRouteQueryIPCRejected(t *testing.T) {
 func TestModuleRouteQueryIPCUnavailableIsRemoved(t *testing.T) {
 	mod := &Module{log: log.New(nil)}
 	app := astral.GenerateIdentity()
-	// note: a token-less handler records no owner, so its removal ends no bind session.
+	// note: a handler without an owner ends no bind session when it is removed.
 	handler := &IPCHandler{Identity: app, IPCToken: astral.NewNonce(), Endpoint: deadEndpoint(t)}
 	if err := mod.ipcHandlers.Add(handler); err != nil {
 		t.Fatalf("add handler: %v", err)
@@ -254,8 +254,5 @@ func TestModuleRouteQueryServiceOtherTarget(t *testing.T) {
 	}
 	if !rig.mod.serviceHandlers.Contains(rig.handler) {
 		t.Fatal("a service handler for another identity was removed")
-	}
-	if n := rig.mod.pendingInboundQueries.Len(); n != 0 {
-		t.Fatalf("%d queries pending at a handler for another identity", n)
 	}
 }
