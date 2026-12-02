@@ -3,10 +3,12 @@ package apphost
 import (
 	"context"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -191,5 +193,154 @@ func TestRoutingStatus(t *testing.T) {
 		if got := routingStatus(tc.err); got != tc.want {
 			t.Errorf("routingStatus(%v) = %v, want %v", tc.err, got, tc.want)
 		}
+	}
+}
+
+// httpQueryHandlerNode is a node that records every query that reaches routing,
+// and routes none.
+type httpQueryHandlerNode struct {
+	astral.Node
+	id     *astral.Identity
+	mu     sync.Mutex
+	routed []*astral.Query
+}
+
+func (n *httpQueryHandlerNode) Identity() *astral.Identity { return n.id }
+
+func (n *httpQueryHandlerNode) RouteQuery(_ *astral.Context, q *astral.InFlightQuery, _ io.WriteCloser) (io.WriteCloser, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.routed = append(n.routed, q.Query)
+	return query.RouteNotFound()
+}
+
+func (n *httpQueryHandlerNode) queries() []*astral.Query {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]*astral.Query(nil), n.routed...)
+}
+
+// httpQueryHandlerModule returns a claimed node's Module whose directory resolves
+// aliases and whose gate admits every op, and the node it routes on.
+func httpQueryHandlerModule(aliases map[string]*astral.Identity) (*Module, *httpQueryHandlerNode) {
+	node := &httpQueryHandlerNode{id: astral.GenerateIdentity()}
+	mod := &Module{Deps: Deps{Dir: &namingDir{aliases: aliases}}, node: node, config: Config{Gate: openGate}}
+	mod.Sys = &stubSys{state: user.StateClaimed}
+	return mod, node
+}
+
+// TestHTTPQueryHandlerServeHTTPRefusesAnInvalidTargetHeader: a target header that
+// names no identity is answered 400 before routing.
+func TestHTTPQueryHandlerServeHTTPRefusesAnInvalidTargetHeader(t *testing.T) {
+	mod, node := httpQueryHandlerModule(nil)
+	request := httptest.NewRequest(http.MethodGet, "/user.info", nil)
+	request.Header.Set(HTTPTargetHeader, "not-an-identity")
+
+	rec := httptest.NewRecorder()
+	NewHTTPQueryHandler(mod, astral.GenerateIdentity()).ServeHTTP(rec, request)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %v; want %v", rec.Code, http.StatusBadRequest)
+	}
+	if routed := node.queries(); len(routed) != 0 {
+		t.Fatalf("routed %v queries; want none", len(routed))
+	}
+}
+
+// TestHTTPQueryHandlerServeHTTPRefusesAnUnusableAlias: an @alias path without an op
+// is answered 400, and an alias the directory does not resolve 404, both before
+// routing.
+func TestHTTPQueryHandlerServeHTTPRefusesAnUnusableAlias(t *testing.T) {
+	cases := []struct {
+		path string
+		code int
+	}{
+		{"/@alice", http.StatusBadRequest},
+		{"/@unknown/op", http.StatusNotFound},
+	}
+
+	for _, c := range cases {
+		t.Run(c.path, func(t *testing.T) {
+			mod, node := httpQueryHandlerModule(map[string]*astral.Identity{"alice": astral.GenerateIdentity()})
+
+			rec := httptest.NewRecorder()
+			NewHTTPQueryHandler(mod, astral.GenerateIdentity()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, c.path, nil))
+
+			if rec.Code != c.code {
+				t.Fatalf("status %v; want %v", rec.Code, c.code)
+			}
+			if routed := node.queries(); len(routed) != 0 {
+				t.Fatalf("routed %v queries; want none", len(routed))
+			}
+		})
+	}
+}
+
+// TestHTTPQueryHandlerServeHTTPTargetsTheAlias: an @alias/op path routes op from
+// the handler identity to the identity the alias resolves to.
+func TestHTTPQueryHandlerServeHTTPTargetsTheAlias(t *testing.T) {
+	alice, caller := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod, node := httpQueryHandlerModule(map[string]*astral.Identity{"alice": alice})
+
+	rec := httptest.NewRecorder()
+	NewHTTPQueryHandler(mod, caller).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/@alice/op", nil))
+
+	// note: the node routes no query, so routing answers 404.
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status %v; want %v", rec.Code, http.StatusNotFound)
+	}
+	routed := node.queries()
+	if len(routed) != 1 {
+		t.Fatalf("routed %v queries; want 1", len(routed))
+	}
+	if !routed[0].Target.IsEqual(alice) {
+		t.Errorf("target %v; want alice %v", routed[0].Target, alice)
+	}
+	if !routed[0].Caller.IsEqual(caller) {
+		t.Errorf("caller %v; want the handler identity %v", routed[0].Caller, caller)
+	}
+	if got := routed[0].QueryString.String(); got != "op" {
+		t.Errorf("query string %q; want %q", got, "op")
+	}
+}
+
+// TestHTTPQueryHandlerServeHTTPAsksForJSON: a JSON Accept header asks for out=json
+// and a JSON Content-Type for in=json; a request with neither asks for no format.
+func TestHTTPQueryHandlerServeHTTPAsksForJSON(t *testing.T) {
+	cases := []struct {
+		name        string
+		accept      string
+		contentType string
+		want        map[string]string
+	}{
+		{"no format headers", "", "", map[string]string{}},
+		{"json accept and content type", "text/plain, application/json", "application/json; charset=utf-8", map[string]string{"out": "json", "in": "json"}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			mod, node := httpQueryHandlerModule(nil)
+			request := httptest.NewRequest(http.MethodGet, "/some.op", nil)
+			if c.accept != "" {
+				request.Header.Set("Accept", c.accept)
+			}
+			if c.contentType != "" {
+				request.Header.Set("Content-Type", c.contentType)
+			}
+
+			NewHTTPQueryHandler(mod, astral.GenerateIdentity()).ServeHTTP(httptest.NewRecorder(), request)
+
+			routed := node.queries()
+			if len(routed) != 1 {
+				t.Fatalf("routed %v queries; want 1", len(routed))
+			}
+			op, params := query.Parse(routed[0].QueryString.String())
+			if op != "some.op" {
+				t.Errorf("op %q; want %q", op, "some.op")
+			}
+			if !maps.Equal(params, c.want) {
+				t.Errorf("params %v; want %v", params, c.want)
+			}
+		})
 	}
 }

@@ -105,3 +105,54 @@ func TestHTTPObjectHandler_MissingObjectIsNotNamed(t *testing.T) {
 		t.Fatalf("Content-Disposition %q for a missing object; want none", got)
 	}
 }
+
+// TestHTTPObjectHandlerServeHTTPRefusesAPathThatIsNoObjectID requests a name that
+// parses as no object ID. The response is 404 and the authority is never asked.
+func TestHTTPObjectHandlerServeHTTPRefusesAPathThatIsNoObjectID(t *testing.T) {
+	mod, _, authority := gatewayModule(t, true)
+
+	rec := httptest.NewRecorder()
+	NewHTTPObjectHandler(mod, astral.GenerateIdentity()).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/not-an-id", nil))
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status %d; want %d", rec.Code, http.StatusNotFound)
+	}
+	if actions := authority.recorded(); len(actions) != 0 {
+		t.Fatalf("Authorize called %d times; want 0", len(actions))
+	}
+}
+
+// TestHTTPObjectHandlerServeHTTPRefusesAnObjectTheAuthorityDenies requests a stored
+// object the authority denies. The response is 403 without the object, and the one
+// action asked names the requested object and the handler identity as its actor.
+func TestHTTPObjectHandlerServeHTTPRefusesAnObjectTheAuthorityDenies(t *testing.T) {
+	mod, full, authority := gatewayModule(t, false)
+	reader := astral.GenerateIdentity()
+
+	rec := httptest.NewRecorder()
+	NewHTTPObjectHandler(mod, reader).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/"+full.String(), nil))
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status %d; want %d", rec.Code, http.StatusForbidden)
+	}
+	if bytes.Contains(rec.Body.Bytes(), gatewayData) {
+		t.Fatalf("body %q carries the denied object", rec.Body.Bytes())
+	}
+
+	actions := authority.recorded()
+	if len(actions) != 1 {
+		t.Fatalf("Authorize called %d times; want 1", len(actions))
+	}
+	action, ok := actions[0].(*auth.SeeObjectsAction)
+	if !ok {
+		t.Fatalf("authorized %T; want *auth.SeeObjectsAction", actions[0])
+	}
+	if !action.ObjectID.IsEqual(full) {
+		t.Fatalf("authorized object %v; want %v", action.ObjectID, full)
+	}
+	if !action.Actor().IsEqual(reader) {
+		t.Fatalf("authorized actor %v; want the handler identity %v", action.Actor(), reader)
+	}
+}
