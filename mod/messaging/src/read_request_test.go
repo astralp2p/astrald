@@ -59,6 +59,10 @@ func TestReadMessagesRefusesAnEmptyRequest(t *testing.T) {
 	mod := testMessagingModule(t)
 	owner := hostedParticipant(t, mod)
 
+	if _, err := readRequestOf(&messaging.ReadMessagesRequest{}); err != nil {
+		t.Fatalf("readRequestOf(empty) err = %v, want nil", err)
+	}
+
 	res, err := mod.ReadMessages(context.Background(), owner, &messaging.ReadMessagesRequest{})
 	if err == nil || err.Error() != "name at least one message to read" {
 		t.Fatalf("err = %v, want %q", err, "name at least one message to read")
@@ -90,7 +94,7 @@ func TestReadMessagesOverAClosedStoreReturnsTheFindError(t *testing.T) {
 		t.Fatalf("err = %v, want the store's closed-database error", err)
 	}
 	if len(res.Messages) != 0 {
-		t.Fatalf("messages = %v, want none", len(res.Messages))
+		t.Fatalf("messages = %v, want none", res.Messages)
 	}
 	// note: a store that cannot answer is not a miss (db_messages.go FindMany).
 	if len(res.NotFound) != 0 {
