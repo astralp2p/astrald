@@ -188,6 +188,7 @@ func TestStoreDirectoryRejectsOtherObjectID(t *testing.T) {
 
 func TestDeleteClaimedDropsNoteOnDeleteError(t *testing.T) {
 	mod := testModule(t)
+	logs := dirErrorsCaptureLog(t, mod)
 	repo := dirErrorsUseDeleteErr(t, mod, errors.New("disk"))
 	id := contentID("listing")
 	note := dirErrorsClaimedNote(t, mod, id, mod.clock.Now().UnixNano())
@@ -198,6 +199,9 @@ func TestDeleteClaimedDropsNoteOnDeleteError(t *testing.T) {
 	}
 	if notes := dirErrorsNotes(t, mod, id); len(notes) != 0 {
 		t.Fatalf("%d notes, want the claimed note gone", len(notes))
+	}
+	if !logs.has("delete replaced directory") {
+		t.Fatal("the failed delete was not logged")
 	}
 }
 
