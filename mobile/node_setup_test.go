@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -316,8 +317,8 @@ func TestSetupResourcesUnmovableNodeKey(t *testing.T) {
 	}
 
 	res, err := setupResources(cfg, data)
-	if res != nil || err == nil || errors.Is(err, resources.ErrRootCopyKept) {
-		t.Fatalf("setupResources() = (%v, %v), want a move error", res, err)
+	if res != nil || !errors.Is(err, syscall.EISDIR) || !strings.Contains(err.Error(), filepath.Join(cfg, "node_key")) {
+		t.Fatalf("setupResources() = (%v, %v), want EISDIR reading %v", res, err, filepath.Join(cfg, "node_key"))
 	}
 	if fi, err := os.Stat(filepath.Join(cfg, "node_key")); err != nil || !fi.IsDir() {
 		t.Fatalf("config root node_key after a failed move: %v", err)
