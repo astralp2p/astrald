@@ -11,16 +11,16 @@ import (
 	"github.com/astralp2p/astrald/mod/dir"
 )
 
-// note: listHolesErrDir fails every identity resolution with err.
-type listHolesErrDir struct {
+// note: resolveErrDir fails every identity resolution with err.
+type resolveErrDir struct {
 	dir.Module
 	err error
 }
 
-func (d *listHolesErrDir) ResolveIdentity(string) (*astral.Identity, error) { return nil, d.err }
+func (d *resolveErrDir) ResolveIdentity(string) (*astral.Identity, error) { return nil, d.err }
 
-// note: listHolesModule is an admitting module whose pool holds holes.
-func listHolesModule(t *testing.T, d dir.Module, holes ...*Hole) *Module {
+// note: newAdmittingModule is an admitting module whose pool holds holes.
+func newAdmittingModule(t *testing.T, d dir.Module, holes ...*Hole) *Module {
 	t.Helper()
 	mod := &Module{
 		Deps: Deps{Auth: &recordingAuth{verdict: true}, Dir: d},
@@ -35,8 +35,8 @@ func listHolesModule(t *testing.T, d dir.Module, holes ...*Hole) *Module {
 	return mod
 }
 
-// note: listHolesAnswers waits for the op to close the connection and decodes its answers.
-func listHolesAnswers(t *testing.T, w *recordingWriter) []astral.Object {
+// note: awaitAnswers waits for the op to close the connection and decodes its answers.
+func awaitAnswers(t *testing.T, w *recordingWriter) []astral.Object {
 	t.Helper()
 	select {
 	case <-w.closed:
@@ -53,7 +53,7 @@ func listHoles(t *testing.T, mod *Module, queryString string) []astral.Object {
 	if err := route(t, mod.OpListHoles, astral.GenerateIdentity(), queryString, w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	return listHolesAnswers(t, w)
+	return awaitAnswers(t, w)
 }
 
 // note: listHolesNonces returns the hole nonces in answer order and requires a final EOS.
@@ -74,7 +74,7 @@ func listHolesNonces(t *testing.T, answers []astral.Object) []astral.Nonce {
 }
 
 func TestOpListHoles_EmptyPoolAnswersOnlyEOS(t *testing.T) {
-	mod := listHolesModule(t, nil)
+	mod := newAdmittingModule(t, nil)
 
 	nonces := listHolesNonces(t, listHoles(t, mod, "nat.list_holes"))
 
@@ -85,7 +85,7 @@ func TestOpListHoles_EmptyPoolAnswersOnlyEOS(t *testing.T) {
 
 func TestOpListHoles_IdentityFiltersByPeer(t *testing.T) {
 	self, p, q := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod := listHolesModule(t, &oneIdentityDir{id: p}, poolHole(1, self, p), poolHole(2, q, self))
+	mod := newAdmittingModule(t, &oneIdentityDir{id: p}, poolHole(1, self, p), poolHole(2, q, self))
 
 	nonces := listHolesNonces(t, listHoles(t, mod, "nat.list_holes?identity=p"))
 
@@ -96,7 +96,7 @@ func TestOpListHoles_IdentityFiltersByPeer(t *testing.T) {
 
 func TestOpListHoles_NoIdentityListsEveryHole(t *testing.T) {
 	self := astral.GenerateIdentity()
-	mod := listHolesModule(t, nil,
+	mod := newAdmittingModule(t, nil,
 		poolHole(1, self, astral.GenerateIdentity()),
 		poolHole(2, astral.GenerateIdentity(), self),
 	)
@@ -116,7 +116,7 @@ func TestOpListHoles_NoIdentityListsEveryHole(t *testing.T) {
 func TestOpListHoles_ResolveErrorAnswersTheError(t *testing.T) {
 	errResolve := errors.New("resolve failed")
 	self := astral.GenerateIdentity()
-	mod := listHolesModule(t, &listHolesErrDir{err: errResolve}, poolHole(1, self, astral.GenerateIdentity()))
+	mod := newAdmittingModule(t, &resolveErrDir{err: errResolve}, poolHole(1, self, astral.GenerateIdentity()))
 
 	answers := listHoles(t, mod, "nat.list_holes?identity=p")
 

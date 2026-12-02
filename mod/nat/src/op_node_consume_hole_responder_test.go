@@ -99,8 +99,8 @@ func consumeResponderCheckSignal(t *testing.T, obj astral.Object, want natapi.Co
 	}
 }
 
-// note: consumeResponderCheckError fails unless obj is an error_message with text want.
-func consumeResponderCheckError(t *testing.T, obj astral.Object, want string) {
+// note: checkErrorMessage fails unless obj is an error_message with text want.
+func checkErrorMessage(t *testing.T, obj astral.Object, want string) {
 	t.Helper()
 	msg, ok := obj.(*astral.ErrorMessage)
 	if !ok || msg.Error() != want {
@@ -109,34 +109,34 @@ func consumeResponderCheckError(t *testing.T, obj astral.Object, want string) {
 }
 
 func TestOpNodeConsumeHole_PairNotInPool(t *testing.T) {
-	mod := listHolesModule(t, nil)
+	mod := newAdmittingModule(t, nil)
 	w := newRecordingWriter()
 
 	if err := route(t, mod.OpNodeConsumeHole, astral.GenerateIdentity(), "nat.node_consume_hole?pair=7", w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	answers := listHolesAnswers(t, w)
+	answers := awaitAnswers(t, w)
 
 	if len(answers) != 1 {
 		t.Fatalf("the op answered %v; want one error_message", answers)
 	}
-	consumeResponderCheckError(t, answers[0], natmod.ErrHoleNotExists.Error())
+	checkErrorMessage(t, answers[0], natmod.ErrHoleNotExists.Error())
 }
 
 func TestOpNodeConsumeHole_ZeroIdentityKeepsHoleInPool(t *testing.T) {
 	hole := consumeResponderHole(t, 7)
-	mod := listHolesModule(t, &oneIdentityDir{id: &astral.Identity{}}, hole)
+	mod := newAdmittingModule(t, &oneIdentityDir{id: &astral.Identity{}}, hole)
 	w := newRecordingWriter()
 
 	if err := route(t, mod.OpNodeConsumeHole, astral.GenerateIdentity(), "nat.node_consume_hole?pair=7&identity=nobody", w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	answers := listHolesAnswers(t, w)
+	answers := awaitAnswers(t, w)
 
 	if len(answers) != 1 {
 		t.Fatalf("the op answered %v; want one error_message", answers)
 	}
-	consumeResponderCheckError(t, answers[0], natmod.ErrUnknownIdentity.Error())
+	checkErrorMessage(t, answers[0], natmod.ErrUnknownIdentity.Error())
 	if h, ok := mod.pool.Get(7); !ok || h != hole || !h.IsIdle() {
 		t.Fatalf("pool holds %v (found %v); want the Idle hole", h, ok)
 	}
@@ -149,7 +149,7 @@ func TestOpNodeConsumeHole_ResponderLocksAndHandsOutHole(t *testing.T) {
 	if err := hole.StartKeepAlive(ctx); err != nil {
 		t.Fatalf("start keepalive: %v", err)
 	}
-	mod := listHolesModule(t, nil, hole)
+	mod := newAdmittingModule(t, nil, hole)
 	w := newRecordingWriter()
 
 	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, "nat.node_consume_hole?pair=7", w)
@@ -157,7 +157,7 @@ func TestOpNodeConsumeHole_ResponderLocksAndHandsOutHole(t *testing.T) {
 		consumeResponderSignal(natapi.ConsumeHoleSignalTypeLock, 7),
 		consumeResponderSignal(natapi.ConsumeHoleSignalTypeTake, 7),
 	)
-	answers := listHolesAnswers(t, w)
+	answers := awaitAnswers(t, w)
 
 	if len(answers) != 3 {
 		t.Fatalf("the op answered %v; want locked, taken and the hole", answers)
@@ -180,12 +180,12 @@ func TestOpNodeConsumeHole_ResponderAnswersBusyHole(t *testing.T) {
 	if !hole.BeginLock() {
 		t.Fatal("BeginLock on a new hole failed")
 	}
-	mod := listHolesModule(t, nil, hole)
+	mod := newAdmittingModule(t, nil, hole)
 	w := newRecordingWriter()
 
 	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, "nat.node_consume_hole?pair=7", w)
 	consumeResponderSend(t, in, consumeResponderSignal(natapi.ConsumeHoleSignalTypeLock, 7))
-	answers := listHolesAnswers(t, w)
+	answers := awaitAnswers(t, w)
 
 	if len(answers) != 2 {
 		t.Fatalf("the op answered %v; want a failed locked signal and an error_message", answers)
@@ -196,22 +196,22 @@ func TestOpNodeConsumeHole_ResponderAnswersBusyHole(t *testing.T) {
 		Ok:     false,
 		Error:  astral.String8(natmod.ErrHoleBusy.Error()),
 	})
-	consumeResponderCheckError(t, answers[1], natmod.ErrHoleBusy.Error())
+	checkErrorMessage(t, answers[1], natmod.ErrHoleBusy.Error())
 }
 
 func TestOpNodeConsumeHole_ResponderTakeBeforeLockReturnsHole(t *testing.T) {
 	hole := consumeResponderHole(t, 7)
-	mod := listHolesModule(t, nil, hole)
+	mod := newAdmittingModule(t, nil, hole)
 	w := newRecordingWriter()
 
 	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, "nat.node_consume_hole?pair=7", w)
 	consumeResponderSend(t, in, consumeResponderSignal(natapi.ConsumeHoleSignalTypeTake, 7))
-	answers := listHolesAnswers(t, w)
+	answers := awaitAnswers(t, w)
 
 	if len(answers) != 1 {
 		t.Fatalf("the op answered %v; want one error_message", answers)
 	}
-	consumeResponderCheckError(t, answers[0], "expected lock, got take")
+	checkErrorMessage(t, answers[0], "expected lock, got take")
 	if h, ok := mod.pool.Get(7); !ok || h != hole || !h.IsIdle() {
 		t.Fatalf("pool holds %v (found %v); want the Idle hole", h, ok)
 	}
@@ -219,17 +219,17 @@ func TestOpNodeConsumeHole_ResponderTakeBeforeLockReturnsHole(t *testing.T) {
 
 func TestOpNodeConsumeHole_ResponderMismatchedPairReturnsHole(t *testing.T) {
 	hole := consumeResponderHole(t, 7)
-	mod := listHolesModule(t, nil, hole)
+	mod := newAdmittingModule(t, nil, hole)
 	w := newRecordingWriter()
 
 	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, "nat.node_consume_hole?pair=7", w)
 	consumeResponderSend(t, in, consumeResponderSignal(natapi.ConsumeHoleSignalTypeLock, 8))
-	answers := listHolesAnswers(t, w)
+	answers := awaitAnswers(t, w)
 
 	if len(answers) != 1 {
 		t.Fatalf("the op answered %v; want one error_message", answers)
 	}
-	consumeResponderCheckError(t, answers[0], fmt.Sprintf("mismatched pair id %v (expected %v)", astral.Nonce(8), astral.Nonce(7)))
+	checkErrorMessage(t, answers[0], fmt.Sprintf("mismatched pair id %v (expected %v)", astral.Nonce(8), astral.Nonce(7)))
 	if h, ok := mod.pool.Get(7); !ok || h != hole || !h.IsIdle() {
 		t.Fatalf("pool holds %v (found %v); want the Idle hole", h, ok)
 	}

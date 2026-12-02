@@ -15,7 +15,7 @@ func opPunchAnswer(t *testing.T, mod *Module) astral.Object {
 	if err := route(t, mod.OpPunch, astral.GenerateIdentity(), "nat.punch?identity=peer", w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	answers := listHolesAnswers(t, w)
+	answers := awaitAnswers(t, w)
 	if len(answers) != 1 {
 		t.Fatalf("the op answered %v; want one object", answers)
 	}
@@ -23,20 +23,22 @@ func opPunchAnswer(t *testing.T, mod *Module) astral.Object {
 }
 
 func TestOpPunch_IPv6OnlyAnswersNoSuitableIP(t *testing.T) {
-	mod := listHolesModule(t, &oneIdentityDir{id: astral.GenerateIdentity()})
+	// note: a resolution answers errResolve, so the ErrNoSuitableIP answer shows the IP check runs first.
+	errResolve := errors.New("resolve ran before the IP check")
+	mod := newAdmittingModule(t, &resolveErrDir{err: errResolve})
 	mod.IP = &fixedIPs{ips: parseIPs("2001:4860:4860::8888")}
 
 	answer := opPunchAnswer(t, mod)
 
-	consumeResponderCheckError(t, answer, natmod.ErrNoSuitableIP.Error())
+	checkErrorMessage(t, answer, natmod.ErrNoSuitableIP.Error())
 }
 
 func TestOpPunch_ResolveErrorAnswersTheError(t *testing.T) {
 	errResolve := errors.New("resolve failed")
-	mod := listHolesModule(t, &listHolesErrDir{err: errResolve})
+	mod := newAdmittingModule(t, &resolveErrDir{err: errResolve})
 	mod.IP = &fixedIPs{ips: parseIPs("8.8.8.8")}
 
 	answer := opPunchAnswer(t, mod)
 
-	consumeResponderCheckError(t, answer, errResolve.Error())
+	checkErrorMessage(t, answer, errResolve.Error())
 }
