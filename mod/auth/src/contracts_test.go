@@ -2,12 +2,14 @@ package auth
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -101,6 +103,62 @@ type acceptAll struct {
 
 func (acceptAll) Verify(*cryptoapi.PublicKey, *cryptoapi.Signature, cryptoapi.SignableTextObject) error {
 	return nil
+}
+
+// signerCrypto stands in for the crypto module: a signature verifies only when
+// its data is the public key it is checked against, so a signature made with
+// any other key fails.
+type signerCrypto struct {
+	cryptomod.Module
+}
+
+func (signerCrypto) Verify(key *cryptoapi.PublicKey, sig *cryptoapi.Signature, _ cryptoapi.SignableTextObject) error {
+	if sig == nil || !bytes.Equal(sig.Data, key.Key) {
+		return errors.New("signature does not match the key")
+	}
+	return nil
+}
+
+// signedBy returns the signature signerCrypto accepts for id.
+func signedBy(id *astral.Identity) *cryptoapi.Signature {
+	return &cryptoapi.Signature{Scheme: "test", Data: secp256k1.FromIdentity(id).Key}
+}
+
+// TestContractWithoutTheSubjectsSignatureGrantsNothing: a contract the issuer
+// signed but its subject did not, or signed with another key, is not indexed
+// and authorizes nothing; signed by both parties, it is indexed and grants the
+// permitted action.
+func TestContractWithoutTheSubjectsSignatureGrantsNothing(t *testing.T) {
+	issuer, subject, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+
+	cases := []struct {
+		name       string
+		subjectSig *cryptoapi.Signature
+		want       bool
+	}{
+		{"no subject signature", nil, false},
+		{"subject signature with a wrong key", signedBy(other), false},
+		{"both signatures valid", signedBy(subject), true},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := astral.NewContext(nil)
+			mod := testModule(t)
+			mod.Deps.Crypto = signerCrypto{}
+			allowRoot(mod, issuer)
+
+			sc := signedContract(issuer, subject, time.Hour, permit(0))
+			sc.IssuerSig, sc.SubjectSig = signedBy(issuer), c.subjectSig
+
+			if err := mod.IndexContract(ctx, sc); (err == nil) != c.want {
+				t.Fatalf("IndexContract err = %v, want indexed %v", err, c.want)
+			}
+			if got := mod.Authorize(ctx, action(subject)); got != c.want {
+				t.Fatalf("Authorize = %v, want %v", got, c.want)
+			}
+		})
+	}
 }
 
 func followModule(t *testing.T, o *followObjects) *Module {
