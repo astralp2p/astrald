@@ -20,7 +20,9 @@ func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err 
 		return user.ErrNoActiveContract
 	}
 
-	var q = query.New(ac.Issuer, nodeID, user.OpInfo, nil)
+	// why: a member does not relay as the user (vision decisions D5, D6); the
+	// peer's SeeSwarm admits this node as a member.
+	var q = query.New(mod.node.Identity(), nodeID, user.OpInfo, nil)
 	ch, err := query.Route(ctx, mod.node, q)
 	if err != nil {
 		return err

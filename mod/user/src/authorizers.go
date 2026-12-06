@@ -16,8 +16,8 @@ import (
 // three reads beside user.info, and those three were unauthorized entirely — so no
 // caller that could read before loses access here, and none gains any.
 //
-// why the whole swarm and not the user alone: a sibling pulling the alias routes
-// user.info as the user (sync.go), and a local caller carrying no
+// why the whole swarm and not the user alone: a sibling pulling the alias asks
+// user.info as itself (sync.go), and a local caller carrying no
 // identity is promoted to this node's identity (core/router.go), which is a
 // member. Narrowing to the issuer would break both.
 func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
