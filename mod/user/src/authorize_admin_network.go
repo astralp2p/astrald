@@ -12,20 +12,21 @@ import (
 // why the user: the six other node-wide actions grant it, and a user who adopts
 // and expels swarm members already reshapes the network more than these ops do.
 // The end-to-end drivers dial links and punch holes under the user's token.
-// why this node: the NAT link strategy and session migration query this node's
-// own nat, kcp and nodes ops through the default client, which calls as this
-// node (core/run.go).
+// why this node: the NAT link strategy and session migration start on this
+// node and query its own nat and nodes ops through the default client, which
+// calls as this node (core/run.go).
 // why before swarm membership: a node links and punches before any user exists,
 // when LocalSwarm is empty and Identity() answers nil.
-// why the swarm's node members: the NAT link strategy creates the ephemeral
-// listener and the endpoint mapping on the peer, and the peer runs this rule.
+// why the swarm's node members: they held this action before
+// nodes.ConnectAction was split out of it, and keep it until it narrows
+// separately; the ops a sibling calls as itself check nodes.ConnectAction.
 // note: a network link or an app registration is not membership. LocalSwarm
 // lists only subjects of the user's unexpelled swarm-membership contracts.
-// why not outsiders: the endpoints this node advertises, and the rows it holds
-// about other nodes, are private to the user's swarm, and nodes.resolve_endpoints
-// answers under this action.
+// why not outsiders: the rows this node holds about links, sessions and other
+// nodes are private to the user's swarm.
 // note: a user-signed contract that delegates this action to an outsider admits
-// it to every network-admin op, not only to endpoint reads.
+// it to every network-admin op, and to the ops that check nodes.ConnectAction
+// (AuthorizeConnectAsNetworkAdmin).
 // note: the outsider paths are in .ai/system/topics/node-exposure.md#endpoint-exchange.
 // note: a local caller carrying no identity also arrives as this node
 // (core/router.go), so that branch is no proof that a call is internal.
