@@ -3,7 +3,9 @@
 
 The oracle repeats the whole story with fresh identities (`driver verify`):
 a provider on node1 advertises echo-local, and an app without a discovery
-permit sees no offering of it.
+permit is told echo-local is not granted and sees no offering. The step has no
+positive control: it holds with the provider absent (README, "What it does not
+judge").
 """
 import os
 import subprocess
@@ -26,4 +28,4 @@ proc = subprocess.run(
 )
 sys.stderr.write(proc.stderr)
 assert proc.returncode == 0, f"oracle story failed: exit {proc.returncode}"
-print("oracle: an app on node1 without a discovery permit sees no offering of a provider app on node1")
+print("oracle: an app on node1 without a discovery permit is told the service is not granted and sees no offering")

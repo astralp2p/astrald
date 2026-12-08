@@ -1,7 +1,6 @@
 // Command driver tells one story on node1: a provider app advertises the
-// echo-local service and serves the echo op; a consumer app registered with a
-// discovery permit for echo-local runs a discovery the driver logs and does
-// not judge; an app without the permit is refused the discovery.
+// echo-local service and serves the echo op; an app without a discovery permit
+// runs a discovery and is told the service is not granted.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -12,8 +11,6 @@ import (
 	"fmt"
 	"os"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -56,20 +53,6 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer provider.stop()
 
-	// the consumer: an app on node1 registered with a discovery permit for
-	// echo-local in its contract
-	consumer, err := registerWith(ctx, n1, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
-	if err != nil {
-		return err
-	}
-	// todo: judge that the consumer finds the provider and calls it once a
-	// contract permit authorizes discovery; the authorization walk ends at the
-	// node, which refuses it (mod/user/src/authorize_service_discovery.go).
-	d := discoverOnce(ctx, consumer, services.ReachLocal, service)
-	fmt.Fprintf(os.Stderr, "note: the consumer's discovery (not judged): providers %v, not granted %v, outcome %+v, err %v\n", d.providers, d.notGranted, d.outcome, d.err)
-
 	// a stranger: an app on node1 with no discovery permit. node1 has no swarm,
 	// so the stranger is no swarm caller and sees nothing, open providers
 	// included; the stream names the service it is not granted.
@@ -77,7 +60,7 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	d = discoverOnce(ctx, stranger, services.ReachLocal, service)
+	d := discoverOnce(ctx, stranger, services.ReachLocal, service)
 	filtered := d.complete() && len(d.providers) == 0 && len(d.notGranted) == 1 && d.notGranted[0] == service
 	if err := step(facts, "stranger_filtered", filtered, "discovery without a permit: providers %v, not granted %v, err %v; want nothing, %q not granted", d.providers, d.notGranted, d.err, service); err != nil {
 		return err
