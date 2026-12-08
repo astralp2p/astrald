@@ -87,19 +87,18 @@ func TestAdminNetworkGrantsThisNodeBeforeAUserExists(t *testing.T) {
 	}
 }
 
-// TestAdminNetworkGrantsThisNodeAndTrustedTiers pins the direct grant on a
-// claimed node: the user, this node, and the user's unexpelled Trusted and
-// Privileged members, and nobody else. A Member is refused.
+// TestAdminNetworkGrantsThisNodeAndPrivilegedMembers pins the direct grant on
+// a claimed node: the user, this node, and the user's unexpelled Privileged
+// members, and nobody else. A Trusted member and a Member are refused.
 //
 // note: the authorizer reads no link table. A linked peer is refused unless it
 // holds a membership, which "a node in another user's swarm" stands for here.
-func TestAdminNetworkGrantsThisNodeAndTrustedTiers(t *testing.T) {
+func TestAdminNetworkGrantsThisNodeAndPrivilegedMembers(t *testing.T) {
 	mod, f := swarmFixture(t)
 
 	for _, c := range f.cases() {
-		// why: Trusted and Privileged keep the member-wide rule; a Member
-		// keeps connectivity only.
-		if c.actor == f.trusted || c.actor == f.privileged {
+		// why: network administration is in the Privileged row alone.
+		if c.actor == f.privileged {
 			c.want = true
 		}
 		if got := mod.AuthorizeAdminNetwork(nil, adminNetworkAction(c.actor)); got != c.want {

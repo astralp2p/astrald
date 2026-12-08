@@ -208,8 +208,9 @@ func (r tierRow) verdict(w *tierWorld, actor *astral.Identity) bool {
 
 func newAction(actor *astral.Identity) auth.Action { return auth.NewAction(actor) }
 
-// tierRows are the matrix rows after phase 1: a Member keeps connectivity and
-// the swarm reads only; Trusted and Privileged keep the member-wide rules.
+// tierRows are the matrix rows after phase 2: a Member keeps connectivity and
+// the swarm reads only; Trusted adds object reads; Privileged keeps the
+// member-wide rules, network administration and service discovery included.
 //
 //	columns: user node privileged trusted member expelled lapsed other stranger
 func tierRows() []tierRow {
@@ -225,7 +226,7 @@ func tierRows() []tierRow {
 		}, nil, "YYYYYNNNN"},
 		{"AdminNetwork", func(_ *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &auth.AdminNetworkAction{Action: newAction(a)}
-		}, nil, "YYYYNNNNN"},
+		}, nil, "YYYNNNNNN"},
 		{"SeeSwarm", func(_ *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &user.SeeSwarmAction{Action: newAction(a)}
 		}, nil, "YYYYYNNNN"},
@@ -245,7 +246,7 @@ func tierRows() []tierRow {
 		// caller is promoted to it.
 		{"ServiceDiscovery on this node", func(w *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &services.ServiceDiscoveryAction{Action: newAction(a), Service: "player", NodeID: w.node}
-		}, nil, "YNYYNNNNN"},
+		}, nil, "YNYNNNNNN"},
 		{"ServiceDiscovery on another node", func(_ *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &services.ServiceDiscoveryAction{Action: newAction(a), Service: "player", NodeID: astral.GenerateIdentity()}
 		}, nil, "YNNNNNNNN"},

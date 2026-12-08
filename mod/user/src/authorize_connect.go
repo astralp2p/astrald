@@ -9,7 +9,7 @@ import (
 )
 
 // networkAuthorizers returns the handlers of the two network actions:
-// AdminNetwork, and ConnectAction with its three rules.
+// AdminNetwork, and ConnectAction with its four rules.
 //
 // why one list: the tests register the same handlers on a real auth module, so
 // a change here reaches them.
@@ -17,15 +17,17 @@ func (mod *Module) networkAuthorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
 		authmod.Func[*auth.AdminNetworkAction](mod.AuthorizeAdminNetwork),
 		authmod.Func[*nodes.ConnectAction](mod.AuthorizeConnect),
+		authmod.NodeLocal(authmod.Func[*nodes.ConnectAction](mod.AuthorizeTrustedConnect)),
 		authmod.NodeLocal(authmod.Func[*nodes.ConnectAction](mod.AuthorizeMemberConnect)),
 		authmod.NodeLocal(authmod.Func[*nodes.ConnectAction](mod.AuthorizeConnectAsNetworkAdmin)),
 	}
 }
 
 // AuthorizeConnect grants connectivity with this node to the user identity, to
-// this node itself, and to Trusted and Privileged members. A contract chain
-// reaches it. AuthorizeMemberConnect adds a Member acting as itself, and
-// AuthorizeConnectAsNetworkAdmin adds every caller AdminNetwork authorizes.
+// this node itself, and to Privileged members. A contract chain reaches it.
+// AuthorizeTrustedConnect and AuthorizeMemberConnect add a Trusted node and a
+// Member acting as itself, and AuthorizeConnectAsNetworkAdmin adds every caller
+// AdminNetwork authorizes.
 //
 // why this rule answers at every hop: an identity it names may delegate
 // ConnectAction with a contract that names mod.nodes.connect_action.
@@ -34,8 +36,8 @@ func (mod *Module) networkAuthorizers() []authmod.TypedHandler {
 // (core/run.go).
 // why before swarm membership: a node links and punches before any user exists,
 // when the swarm is empty and Identity() answers nil.
-// why Trusted and above here: they keep every right of the member-wide rule,
-// including across a contract chain, until phase 2 narrows them.
+// why Privileged here: a Privileged node heads an app's contract chain for the
+// rights of its matrix row, ConnectAction included (operator, 2026-12-08).
 // why not outsiders: the endpoints this node advertises are private to the
 // user's swarm, and nodes.resolve_endpoints answers under this action.
 // why a zero actor is refused first: the user identity is nil on an unclaimed
@@ -51,18 +53,27 @@ func (mod *Module) AuthorizeConnect(ctx *astral.Context, a *nodes.ConnectAction)
 		return true
 	}
 
-	return mod.tierAtLeast(actor, user.TierTrusted)
+	return mod.isPrivileged(actor)
 }
 
-// AuthorizeMemberConnect grants connectivity with this node to a member of any
-// tier acting as itself. networkAuthorizers registers it NodeLocal.
+// AuthorizeTrustedConnect grants connectivity with this node to a Trusted
+// member acting as itself. networkAuthorizers registers it NodeLocal.
 //
-// why every tier: a sibling resolves endpoints, punches, reflects, consumes a
-// hole, migrates a session, and sets up the kcp listener and mapping on this
-// node as itself; a Member keeps connectivity (matrix, operator 2026-12-01).
+// why: every tier keeps connectivity (matrix, operator 2026-12-01); see
+// AuthorizeMemberConnect.
+func (mod *Module) AuthorizeTrustedConnect(ctx *astral.Context, a *nodes.ConnectAction) bool {
+	return mod.hasTier(a.Actor(), user.TierTrusted)
+}
+
+// AuthorizeMemberConnect grants connectivity with this node to a Member acting
+// as itself. networkAuthorizers registers it NodeLocal.
+//
+// why: a sibling resolves endpoints, punches, reflects, consumes a hole,
+// migrates a session, and sets up the kcp listener and mapping on this node as
+// itself; every tier keeps connectivity (matrix, operator 2026-12-01).
 // note: a network link or an app registration is not membership.
 func (mod *Module) AuthorizeMemberConnect(ctx *astral.Context, a *nodes.ConnectAction) bool {
-	return mod.authorizeMember(a.Actor())
+	return mod.hasTier(a.Actor(), user.TierMember)
 }
 
 // AuthorizeConnectAsNetworkAdmin grants ConnectAction to a caller that

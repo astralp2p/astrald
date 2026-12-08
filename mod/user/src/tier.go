@@ -55,6 +55,15 @@ func (mod *Module) tierAtLeast(id *astral.Identity, min user.Tier) bool {
 	return ok && usermod.AtLeast(tier, min)
 }
 
+// hasTier reports whether tier is id's tier, its highest active membership.
+//
+// why exact: each node-local tier clause answers for its own tier only, so
+// every cell of the matrix has one handler that admits it.
+func (mod *Module) hasTier(id *astral.Identity, tier user.Tier) bool {
+	t, ok := mod.TierOf(id)
+	return ok && t == tier
+}
+
 // isPrivileged reports whether id holds a Privileged membership.
 //
 // note: this node itself is Privileged on a claimed node.

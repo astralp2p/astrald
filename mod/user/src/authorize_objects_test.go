@@ -47,21 +47,23 @@ func TestAuthorizeObjectAccessGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 }
 
 // TestSeeObjectsGrantsUserNodeAndTrustedTiers pins the default holders of
-// SeeObjects on a claimed node: the user identity, this node, and Trusted and
-// Privileged members. A Member, an expelled member and a node of another user's
-// swarm are refused.
+// SeeObjects on a claimed node. AuthorizeSeeObjects, which a chain reaches,
+// admits the user identity, this node and Privileged members.
+// AuthorizeTrustedSeeObjects, which answers only for the caller, admits a
+// Trusted member. A Member, an expelled member and a node of another user's
+// swarm are refused by both.
 func TestSeeObjectsGrantsUserNodeAndTrustedTiers(t *testing.T) {
 	mod, f := swarmFixture(t)
 
 	for _, c := range f.cases() {
-		// why: a node shows its objects to the siblings whose tier sees files.
-		if c.actor == f.trusted || c.actor == f.privileged {
-			c.want = true
-		}
+		base := c.want || c.actor == f.privileged
 
 		a := &auth.SeeObjectsAction{Action: auth.NewAction(c.actor)}
-		if got := mod.AuthorizeSeeObjects(nil, a); got != c.want {
-			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
+		if got := mod.AuthorizeSeeObjects(nil, a); got != base {
+			t.Errorf("%s: AuthorizeSeeObjects %v; want %v", c.name, got, base)
+		}
+		if got, want := mod.AuthorizeTrustedSeeObjects(nil, a), c.actor == f.trusted; got != want {
+			t.Errorf("%s: AuthorizeTrustedSeeObjects %v; want %v", c.name, got, want)
 		}
 	}
 }

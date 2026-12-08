@@ -141,17 +141,22 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 // why no RelayFor handler: no node relays with the user as caller, at any tier
 // (matrix, operator 2026-12-01). A node relays for its own identity under the
 // nodes module's rule.
-// why NodeLocal for the Member clauses: a Member's rights answer for the Member
-// itself. Reached from a chain link, they would let a Member hand them to any
-// identity by signing a contract (operator, 2026-12-08).
+// why NodeLocal for the Trusted and Member clauses: a Trusted node's and a
+// Member's rights answer for the node itself. Reached from a chain link, they
+// would let it hand them to any identity by signing a contract (operator,
+// 2026-12-08).
+// why the Privileged clauses are not NodeLocal: a Privileged node heads an
+// app's contract chain for the rights of its matrix row (operator, 2026-12-08).
 func (mod *Module) addAuthorizers() {
 	mod.Auth.Add(
 		authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects),
+		authmod.NodeLocal(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeTrustedSeeObjects)),
 		authmod.Func[*auth.StoreObjectsAction](mod.AuthorizeStoreObjects),
 		authmod.Func[*auth.AdminObjectsAction](mod.AuthorizeAdminObjects),
 		authmod.Func[*auth.ServeObjectsAction](mod.AuthorizeServeObjects),
 		authmod.Func[*services.ServiceDiscoveryAction](mod.AuthorizeServiceDiscovery),
 		authmod.Func[*user.SeeSwarmAction](mod.AuthorizeSeeSwarm),
+		authmod.NodeLocal(authmod.Func[*user.SeeSwarmAction](mod.AuthorizeTrustedSeeSwarm)),
 		authmod.NodeLocal(authmod.Func[*user.SeeSwarmAction](mod.AuthorizeMemberSeeSwarm)),
 		authmod.Func[*user.AdminSwarmAction](mod.AuthorizeAdminSwarm),
 	)

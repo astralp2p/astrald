@@ -46,11 +46,12 @@ func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
 	}
 }
 
-// TestServiceDiscoveryAllowsTrustedTiersOnThisNode: a Trusted or Privileged
-// member may discover every service on this node, so a node can carry an app's
-// discovery to the swarm. It holds nothing for another node. A Member, an
-// expelled member, another user's node and this node itself hold nothing.
-func TestServiceDiscoveryAllowsTrustedTiersOnThisNode(t *testing.T) {
+// TestServiceDiscoveryAllowsPrivilegedMembersOnThisNode: a Privileged member
+// may discover every service on this node, so a node can carry an app's
+// discovery to the swarm. It holds nothing for another node. A Trusted member,
+// a Member, an expelled member, another user's node and this node itself hold
+// nothing.
+func TestServiceDiscoveryAllowsPrivilegedMembersOnThisNode(t *testing.T) {
 	mod, f := swarmFixture(t)
 
 	on := func(actor, node *astral.Identity) *services.ServiceDiscoveryAction {
@@ -65,7 +66,7 @@ func TestServiceDiscoveryAllowsTrustedTiersOnThisNode(t *testing.T) {
 		want   bool
 	}{
 		{"a Privileged member, on this node", on(f.privileged, f.node), true},
-		{"a Trusted member, on this node", on(f.trusted, f.node), true},
+		{"a Trusted member, on this node", on(f.trusted, f.node), false},
 		{"a Member, on this node", on(f.member, f.node), false},
 		{"a Privileged member, on another node", on(f.privileged, other), false},
 		{"a Trusted member, on another node", on(f.trusted, other), false},

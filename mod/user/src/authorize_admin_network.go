@@ -2,12 +2,12 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
 // AuthorizeAdminNetwork grants network administration to the user identity, to
-// this node itself, and to Trusted and Privileged members, and to nobody else.
+// this node itself, and to Privileged members, and to nobody else. A contract
+// chain reaches it.
 //
 // why the user: the six other node-wide actions grant it, and a user who adopts
 // and expels swarm members already reshapes the network more than these ops do.
@@ -17,10 +17,11 @@ import (
 // calls as this node (core/run.go).
 // why before swarm membership: a node links and punches before any user exists,
 // when LocalSwarm is empty and Identity() answers nil.
-// why Trusted and above: they keep the member-wide rule until phase 2 narrows
-// it to Privileged; the ops a sibling calls as itself check nodes.ConnectAction.
-// why no Member: of the ops left after the ConnectAction split, a Member needs
-// none on a sibling (matrix, operator 2026-12-01).
+// why Privileged only: the ops a sibling calls as itself check
+// nodes.ConnectAction, and the ops left here administer this node's network
+// (matrix, operator 2026-12-01).
+// why reachable by a chain: a Privileged node heads an app's contract chain for
+// the rights of its matrix row (operator, 2026-12-08).
 // note: a network link or an app registration is not membership.
 // why not outsiders: the rows this node holds about links, sessions and other
 // nodes are private to the user's swarm.
@@ -43,5 +44,5 @@ func (mod *Module) AuthorizeAdminNetwork(ctx *astral.Context, a *auth.AdminNetwo
 		return true
 	}
 
-	return mod.tierAtLeast(actor, user.TierTrusted)
+	return mod.isPrivileged(actor)
 }

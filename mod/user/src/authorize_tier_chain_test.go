@@ -15,20 +15,20 @@ import (
 // memberWideRows are the matrix rows a member held before the tiers, with the
 // verdict for an app holding a contract from each column (delegation 0).
 //
-// A contract from a Member gives its app nothing, because the Member clauses
-// answer only for the Member itself. Trusted and Privileged contracts carry the
-// rights a chain reaches in phase 1.
+// A contract from a Trusted node or a Member gives its app nothing, because
+// their clauses answer only for the node itself. A Privileged contract carries
+// the rights of the Privileged row (operator, 2026-12-08).
 //
 //	columns: user node privileged trusted member expelled lapsed other stranger
 func memberWideRows() []tierRow {
 	byName := map[string]string{
-		"ConnectAction": "YYYYNNNNN",
-		"AdminNetwork":  "YYYYNNNNN",
-		"SeeSwarm":      "YYYYNNNNN",
-		"SeeObjects":    "YYYYNNNNN",
+		"ConnectAction": "YYYNNNNNN",
+		"AdminNetwork":  "YYYNNNNNN",
+		"SeeSwarm":      "YYYNNNNNN",
+		"SeeObjects":    "YYYNNNNNN",
 		// note: a contract from this node gives its app no discovery, because
 		// this node itself holds none.
-		"ServiceDiscovery on this node": "YNYYNNNNN",
+		"ServiceDiscovery on this node": "YNYNNNNNN",
 	}
 	var rows []tierRow
 	for _, row := range tierRows() {
@@ -123,6 +123,87 @@ func TestAUserSignedContractStillGivesAMemberMore(t *testing.T) {
 	w.grant(w.user, w.member, see, 0)
 	if !w.authorize(see) {
 		t.Fatal("a user-signed SeeObjects contract must authorize the Member")
+	}
+}
+
+// TestATrustedNodeActsAsItself: the node-local Trusted clauses still answer
+// when the Trusted node is the caller.
+func TestATrustedNodeActsAsItself(t *testing.T) {
+	w := newTierWorld(t)
+
+	if !w.authorize(&auth.SeeObjectsAction{Action: auth.NewAction(w.trusted)}) {
+		t.Error("a Trusted node must read objects as itself")
+	}
+	if !w.authorize(&nodes.ConnectAction{Action: auth.NewAction(w.trusted)}) {
+		t.Error("a Trusted node must connect as itself")
+	}
+	if !w.authorize(&user.SeeSwarmAction{Action: auth.NewAction(w.trusted)}) {
+		t.Error("a Trusted node must see the swarm as itself")
+	}
+}
+
+// TestATrustedNodeCannotPassItsRightsOnThroughAChain: a Trusted node that
+// delegates its object reads, Connect and SeeSwarm one hop further gives the
+// far end nothing either.
+func TestATrustedNodeCannotPassItsRightsOnThroughAChain(t *testing.T) {
+	w := newTierWorld(t)
+	mid, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+
+	for _, action := range []auth.ActionObject{
+		&auth.SeeObjectsAction{Action: auth.NewAction(app)},
+		&nodes.ConnectAction{Action: auth.NewAction(app)},
+		&user.SeeSwarmAction{Action: auth.NewAction(app)},
+	} {
+		w.grant(w.trusted, mid, action, 1)
+		w.grant(mid, app, action, 0)
+		if w.authorize(action) {
+			t.Errorf("%s: a Trusted node's chain authorized its far end", action.ObjectType())
+		}
+	}
+}
+
+// TestAUserSignedContractStillGivesATrustedNodeMore: the user widens a Trusted
+// node with a contract it signs; the tier only sets the default.
+func TestAUserSignedContractStillGivesATrustedNodeMore(t *testing.T) {
+	w := newTierWorld(t)
+	admin := &auth.AdminNetworkAction{Action: auth.NewAction(w.trusted)}
+
+	if w.authorize(admin) {
+		t.Fatal("fixture: a Trusted node administers the network without a contract")
+	}
+	w.grant(w.user, w.trusted, admin, 0)
+	if !w.authorize(admin) {
+		t.Fatal("a user-signed AdminNetwork contract must authorize the Trusted node")
+	}
+}
+
+// TestAPrivilegedContractPassesOnItsRowOnly: a contract from a Privileged
+// sibling to an app gives the app exactly the Privileged column of the matrix,
+// one action per contract.
+func TestAPrivilegedContractPassesOnItsRowOnly(t *testing.T) {
+	privileged := -1
+	for i, name := range tierColumns {
+		if name == "privileged" {
+			privileged = i
+		}
+	}
+
+	for _, row := range tierRows() {
+		if row.action == nil {
+			continue
+		}
+		t.Run(row.name, func(t *testing.T) {
+			w := newTierWorld(t)
+			app := astral.GenerateIdentity()
+			action := row.action(w, app)
+
+			w.grant(w.privileged, app, action, 0)
+
+			want := row.want[privileged] == 'Y'
+			if got := w.authorize(action); got != want {
+				t.Fatalf("app authorized %v; want %v", got, want)
+			}
+		})
 	}
 }
 

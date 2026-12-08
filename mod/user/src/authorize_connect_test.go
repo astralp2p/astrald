@@ -23,18 +23,16 @@ func connectAction(actor *astral.Identity) *nodes.ConnectAction {
 	return &nodes.ConnectAction{Action: auth.NewAction(actor)}
 }
 
-// TestConnectGrantsByTier pins the two Connect rules on a claimed node.
+// TestConnectGrantsByTier pins the three Connect rules on a claimed node.
 // AuthorizeConnect, which a chain reaches, admits the user, this node, and
-// Trusted and Privileged members, the identities AdminNetwork admits.
-// AuthorizeMemberConnect, which answers only for the caller, adds a Member.
+// Privileged members, the identities AdminNetwork admits.
+// AuthorizeTrustedConnect and AuthorizeMemberConnect, which answer only for the
+// caller, each admit their own tier.
 func TestConnectGrantsByTier(t *testing.T) {
 	mod, f := swarmFixture(t)
 
 	for _, c := range f.cases() {
-		base := c.want || c.actor == f.trusted || c.actor == f.privileged
-		// note: the claim makes this node a Privileged member.
-		member := c.actor == f.member || c.actor == f.trusted || c.actor == f.privileged ||
-			c.actor == f.node
+		base := c.want || c.actor == f.privileged
 
 		if got := mod.AuthorizeConnect(nil, connectAction(c.actor)); got != base {
 			t.Errorf("%s: AuthorizeConnect %v; want %v", c.name, got, base)
@@ -42,8 +40,11 @@ func TestConnectGrantsByTier(t *testing.T) {
 		if got := mod.AuthorizeAdminNetwork(nil, adminNetworkAction(c.actor)); got != base {
 			t.Errorf("%s: AuthorizeAdminNetwork %v; want %v", c.name, got, base)
 		}
-		if got := mod.AuthorizeMemberConnect(nil, connectAction(c.actor)); got != member {
-			t.Errorf("%s: AuthorizeMemberConnect %v; want %v", c.name, got, member)
+		if got, want := mod.AuthorizeTrustedConnect(nil, connectAction(c.actor)), c.actor == f.trusted; got != want {
+			t.Errorf("%s: AuthorizeTrustedConnect %v; want %v", c.name, got, want)
+		}
+		if got, want := mod.AuthorizeMemberConnect(nil, connectAction(c.actor)), c.actor == f.member; got != want {
+			t.Errorf("%s: AuthorizeMemberConnect %v; want %v", c.name, got, want)
 		}
 	}
 }
@@ -182,9 +183,9 @@ func TestAdminNetworkRefusesAConnectContract(t *testing.T) {
 // TestConnectChainsThroughAdminNetwork pins what the actor is at each hop of
 // a ConnectAction walk. At the caller's level the actor is the caller, and
 // AdminNetwork implies Connect for it. At a contract link the actor is the
-// link's issuer: the user, this node, and Trusted and Privileged members admit
-// Connect there, and AdminNetwork does not, so a holder of an undelegable admin_network permit
-// cannot hand ConnectAction on.
+// link's issuer: the user, this node and Privileged members admit Connect
+// there, and AdminNetwork does not, so a holder of an undelegable admin_network
+// permit cannot hand ConnectAction on.
 func TestConnectChainsThroughAdminNetwork(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 

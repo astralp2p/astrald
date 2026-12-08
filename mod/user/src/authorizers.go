@@ -6,41 +6,43 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// AuthorizeSeeSwarm allows the swarm's user, this node, and Trusted and
-// Privileged members to read the swarm's state. A contract chain reaches it.
+// AuthorizeSeeSwarm allows the swarm's user, this node, and Privileged members
+// to read the swarm's state. A contract chain reaches it.
 //
 // why the user: the policy is AuthorizeInfo's. SeeSwarm covers three reads
 // beside user.info, and those three were unauthorized entirely.
 // why this node: a local caller carrying no identity is promoted to this
 // node's identity (core/router.go), and control-plane and other apps holding a
 // host-to-app SeeSwarm contract read the swarm through it.
-// why Trusted and above: they keep the swarm reads every member held before
-// the tiers, including across a contract chain, until phase 2 narrows them.
-// note: a Member reads the swarm through AuthorizeMemberSeeSwarm, which no
-// chain reaches.
+// why Privileged: a Privileged node heads an app's contract chain for the
+// rights of its matrix row (operator, 2026-12-08).
+// note: a Trusted node and a Member read the swarm through
+// AuthorizeTrustedSeeSwarm and AuthorizeMemberSeeSwarm, which no chain reaches.
 func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
 	actor := a.Actor()
 	ac := mod.ActiveContract()
 	if ac == nil || actor.IsZero() {
 		return false
 	}
-	return actor.IsEqual(ac.Issuer) || actor.IsEqual(mod.node.Identity()) || mod.tierAtLeast(actor, user.TierTrusted)
+	return actor.IsEqual(ac.Issuer) || actor.IsEqual(mod.node.Identity()) || mod.isPrivileged(actor)
 }
 
-// AuthorizeMemberSeeSwarm allows a member of any tier to read the swarm's state
-// as itself. addAuthorizers registers it NodeLocal.
+// AuthorizeTrustedSeeSwarm allows a Trusted member to read the swarm's state as
+// itself. addAuthorizers registers it NodeLocal.
+//
+// why: every tier reads the swarm (matrix, operator 2026-12-08).
+func (mod *Module) AuthorizeTrustedSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
+	return mod.hasTier(a.Actor(), user.TierTrusted)
+}
+
+// AuthorizeMemberSeeSwarm allows a Member to read the swarm's state as itself.
+// addAuthorizers registers it NodeLocal.
 //
 // why: a sibling pulling the alias asks user.info as itself (sync.go), and
 // user.list_expelled and the SwarmState sync ops read the swarm at every tier
 // (matrix, operator 2026-12-08).
 func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
-	return mod.authorizeMember(a.Actor())
-}
-
-// authorizeMember reports whether actor holds a membership of any tier on a
-// claimed node. It is the one predicate of the node-local Member clauses.
-func (mod *Module) authorizeMember(actor *astral.Identity) bool {
-	return !actor.IsZero() && mod.ActiveContract() != nil && mod.tierAtLeast(actor, user.TierMember)
+	return mod.hasTier(a.Actor(), user.TierMember)
 }
 
 // AuthorizeAdminSwarm allows the swarm's user to change what the swarm holds,
@@ -64,19 +66,30 @@ func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAc
 }
 
 // AuthorizeSeeObjects grants object reads to the user identity, to this node
-// itself, and to Trusted and Privileged members. A contract chain reaches it.
+// itself, and to Privileged members. A contract chain reaches it.
 //
-// why Trusted and above: a node shows the objects in its repositories to the
-// siblings whose tier sees files (matrix, operator 2026-12-01). A host
-// authorizes its own caller, then asks its peers as itself, and a peer trusts
-// that decision (mod.auth.see_objects_action spec).
-// why no Member: a Member keeps connectivity only, so it reads no sibling's
-// objects (operator, 2026-12-08).
+// why Privileged: a Privileged node heads an app's contract chain for the
+// rights of its matrix row (operator, 2026-12-08). A host authorizes its own
+// caller, then asks its peers as itself, and a peer trusts that decision
+// (mod.auth.see_objects_action spec).
 // why this node's own identity is granted: a local caller with no identity is
 // promoted to the node (core/router.go), so the node reads back on an unclaimed
 // node the objects it just stored there, before any user or swarm exists.
+// note: a Trusted node reads objects through AuthorizeTrustedSeeObjects, which
+// no chain reaches. A Member reads none (operator, 2026-12-08).
 func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *auth.SeeObjectsAction) bool {
-	return mod.authorizeUserOrNode(a.Actor()) || mod.tierAtLeast(a.Actor(), user.TierTrusted)
+	return mod.authorizeUserOrNode(a.Actor()) || mod.isPrivileged(a.Actor())
+}
+
+// AuthorizeTrustedSeeObjects grants object reads to a Trusted member acting as
+// itself. addAuthorizers registers it NodeLocal.
+//
+// why: a node shows the objects in its repositories to the siblings whose tier
+// sees files (matrix, operator 2026-12-01).
+// note: this covers every object, the user's key and mnemonic stored on a
+// software-key node included. The exposure is known (operator, 2026-12-08).
+func (mod *Module) AuthorizeTrustedSeeObjects(ctx *astral.Context, a *auth.SeeObjectsAction) bool {
+	return mod.hasTier(a.Actor(), user.TierTrusted)
 }
 
 // AuthorizeStoreObjects grants object writes to the user identity and to this
