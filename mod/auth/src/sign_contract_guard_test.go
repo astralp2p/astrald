@@ -119,7 +119,11 @@ func sudoOf(issuer, subject *astral.Identity) *auth.Contract {
 }
 
 func claimOf(issuer, subject *astral.Identity) *auth.Contract {
-	return user.NewMembership(issuer, subject, user.TierPrivilegedMember, usermod.DefaultContractValidity)
+	c, err := user.NewMembership(issuer, subject, user.TierPrivilegedMember, nil, usermod.DefaultContractValidity)
+	if err != nil {
+		panic(err)
+	}
+	return c
 }
 
 // TestAuthorizeContractParties: outside the claim exception, the caller signs
@@ -266,7 +270,9 @@ func TestAuthorizeContractNodeClaimExpiry(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newGuardRig(t)
-			c := user.NewMembership(r.userKey, r.node, user.TierPrivilegedMember, tc.valid)
+			// why: user.NewMembership refuses a validity that is not positive, and the expired row needs one.
+			c := claimOf(r.userKey, r.node)
+			c.ExpiresAt = astral.Time(time.Now().Add(tc.valid))
 			err := r.mod.authorizeContract(r.ctx, r.node, c)
 			if (err == nil) != tc.ok {
 				t.Fatalf("authorizeContract = %v; want ok=%v", err, tc.ok)

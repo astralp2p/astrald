@@ -35,7 +35,7 @@ func signedClaim(t *testing.T, f *bootstrapFixture, forgeSubject bool) (*auth.Si
 
 	userKey := secp256k1.New()
 	userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
-	contract := user.NewMembership(userID, f.nodeID, user.TierPrivilegedMember, 24*time.Hour)
+	contract := membershipOf(userID, f.nodeID, user.TierPrivilegedMember, 24*time.Hour)
 
 	sc := &auth.SignedContract{Contract: contract}
 	var err error

@@ -265,9 +265,12 @@ func (a *acceptanceNode) claim() *astral.Identity {
 		a.t.Fatalf("store the user key: %v", err)
 	}
 
-	contract := userapi.NewMembership(userID, a.nodeID(), userapi.TierMember, 24*time.Hour)
+	contract, err := userapi.NewMembership(userID, a.nodeID(), userapi.TierMember, nil, 24*time.Hour)
+	if err != nil {
+		a.t.Fatalf("new membership: %v", err)
+	}
 	signed := &apiauth.SignedContract{Contract: contract}
-	err := a.auth().SignContract(a.ctx, signed)
+	err = a.auth().SignContract(a.ctx, signed)
 	if err != nil {
 		a.t.Fatalf("sign the node contract: %v", err)
 	}

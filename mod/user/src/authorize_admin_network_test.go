@@ -54,7 +54,17 @@ func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedC
 }
 
 func adminNetworkMembership(issuer, subject *astral.Identity) *auth.SignedContract {
-	return &auth.SignedContract{Contract: user.NewMembership(issuer, subject, user.TierMember, time.Hour)}
+	return &auth.SignedContract{Contract: membershipOf(issuer, subject, user.TierMember, time.Hour)}
+}
+
+// membershipOf is user.NewMembership answering no request.
+// why panic: every caller passes valid parties, tier and validity, so an error is a broken fixture.
+func membershipOf(issuer, subject *astral.Identity, tier user.Tier, validity time.Duration) *auth.Contract {
+	c, err := user.NewMembership(issuer, subject, tier, nil, validity)
+	if err != nil {
+		panic(err)
+	}
+	return c
 }
 
 func adminNetworkAction(actor *astral.Identity) *auth.AdminNetworkAction {

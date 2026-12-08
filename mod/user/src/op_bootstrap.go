@@ -192,7 +192,10 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 func (mod *Module) signClaim(ctx *astral.Context, caller *astral.Identity, key *crypto.PrivateKey) (*auth.SignedContract, error) {
 	userID := secp256k1.Identity(secp256k1.PublicKey(key))
 
-	contract := user.NewMembership(userID, mod.node.Identity(), user.TierPrivilegedMember, usermod.DefaultContractValidity)
+	contract, err := user.NewMembership(userID, mod.node.Identity(), user.TierPrivilegedMember, nil, usermod.DefaultContractValidity)
+	if err != nil {
+		return nil, err
+	}
 
 	if !mod.Auth.IsNodeClaim(ctx, caller, contract) {
 		return nil, errClaimRefused
@@ -200,7 +203,6 @@ func (mod *Module) signClaim(ctx *astral.Context, caller *astral.Identity, key *
 
 	signed := &auth.SignedContract{Contract: contract}
 
-	var err error
 	signed.IssuerSig, err = secp256k1sig.SignASN1(key, contract.SignableHash())
 	if err != nil {
 		return nil, err

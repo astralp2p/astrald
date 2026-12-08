@@ -286,7 +286,10 @@ func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity,
 		return nil, user.ErrExpelled
 	}
 
-	contract := user.NewMembership(ac.Issuer, nodeID, tier, usermod.DefaultContractValidity)
+	contract, err := user.NewMembership(ac.Issuer, nodeID, tier, nil, usermod.DefaultContractValidity)
+	if err != nil {
+		return nil, err
+	}
 	signed = &auth.SignedContract{Contract: contract}
 
 	issuerSig, err := mod.Auth.SignIssuer(ctx, signed)

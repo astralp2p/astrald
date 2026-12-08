@@ -81,5 +81,9 @@ func (mod *Module) OpNewNodeContract(ctx *astral.Context, query *routing.Incomin
 
 	// note: the claim rule of auth.sign_contract (IsNodeClaim) admits only a
 	// user.TierPrivilegedMember membership, so a setup ceremony asks for that tier.
-	return ch.Send(user.NewMembership(userID, nodeID, tier, duration))
+	contract, err := user.NewMembership(userID, nodeID, tier, nil, duration)
+	if err != nil {
+		return ch.Send(astral.Err(err))
+	}
+	return ch.Send(contract)
 }

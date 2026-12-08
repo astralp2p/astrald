@@ -95,7 +95,10 @@ func signNodeContract(w *world, s session, subject string, key *crypto.PrivateKe
 	if err != nil {
 		return nil, err
 	}
-	contract := userapi.NewMembership(userID, subjectID, userapi.TierMember, validity)
+	contract, err := userapi.NewMembership(userID, subjectID, userapi.TierMember, nil, validity)
+	if err != nil {
+		return nil, err
+	}
 	hash := contract.SignableHash()
 	issuerSig, err := cryptoclient.New(w.node1, connect(w.n1.Endpoint, s.Facts.UserToken)).SignHash(w.ctx, hash, nil, "")
 	if err != nil {

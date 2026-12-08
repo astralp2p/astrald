@@ -41,7 +41,7 @@ func invitation(t *testing.T, nodeID *astral.Identity) (*auth.Contract, *crypto.
 
 	userKey := secp256k1.New()
 	userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
-	contract := user.NewMembership(userID, nodeID, user.TierMember, 24*time.Hour)
+	contract := membershipOf(userID, nodeID, user.TierMember, 24*time.Hour)
 	sig, err := secp256k1sig.SignASN1(userKey, (&auth.SignedContract{Contract: contract}).SignableHash())
 	if err != nil {
 		t.Fatalf("issuer sig: %v", err)
