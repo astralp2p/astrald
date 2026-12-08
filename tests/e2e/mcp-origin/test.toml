@@ -1,6 +1,5 @@
 nodes   = ["node1"]
 timeout = 120
 host_listener = "serves node1's external authority, which node1 dials"
-facts   = ["alpha", "answer", "ask", "beta", "control_agents",
-           "control_identity", "exchange", "gamma", "questions", "read_beta",
-           "read_gamma", "refusals", "tools", "unadmitted"]
+facts   = ["alpha", "answer", "ask", "beta", "exchange", "gamma", "questions",
+           "read_beta", "read_gamma", "refusals", "tools", "unadmitted"]

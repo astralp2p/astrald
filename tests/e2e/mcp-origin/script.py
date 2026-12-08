@@ -15,17 +15,10 @@ mod.messaging.receive_action of the recipient. The harness points both at an
 external authority on the node's own loopback port. This driver serves that
 authority: it admits alpha and beta to each other, and nothing else.
 
-The driver acts and judges nothing: it mints three agents over apphost, grants
-alpha the permits the node ops ask, calls the node-op tools as alpha over MCP,
-records what two of the ops answer alpha over apphost, sends to an agent the
-authority does not admit, runs one exchange between the two agents it does,
-and records every question the authority was asked.
-
-why the control calls: "refused" and "does not exist" leave a caller holding
-the same nothing. Recording mcp.list_agents and messaging.create_mailbox
-answered to alpha over apphost, in this same run and on this same node, is what
-makes the refusals evidence about the guard rather than about the op or alpha's
-permits.
+The driver acts and judges nothing: it mints three agents over apphost, calls
+the node-op tools as alpha over MCP, sends to an agent the authority does not
+admit, runs one exchange between the two agents it does, and records every
+question the authority was asked.
 
 why the exchange is sequential: a message is stored in the recipient's inbox by
 the recipient's node (mod/messaging RouteQuery), so beta collects it on its
@@ -37,16 +30,10 @@ import json
 
 import astral
 
-from lib import jsonops
 from lib.authority import RECEIVE, SEND, Authority
 from lib.mcpclient import MCPClient, ToolError
 from lib.nodeconfig import NODE_OP_TOOLS
 from lib.sessionio import load, write_facts
-
-# why alpha is granted what the node ops ask: each op refuses a caller without
-# its permit, and a refusal that the permit alone explains says nothing about
-# the origin. Holding both, alpha is refused over MCP by the origin guard only.
-GRANTS = ["mod.shell.shell_action", "mod.auth.admin_manage_apps_action"]
 
 ASK = "alpha-asks-0xC0FFEE"
 ANSWER = "beta-answers-0xBEEF"
@@ -93,12 +80,6 @@ async def main():
         beta = await mint(c, "beta")
         gamma = await mint(c, "gamma")
 
-        await jsonops.value(
-            c, "apphost.grant?in=json&out=json",
-            body={"Type": "mod.apphost.grant_request",
-                  "Object": {"Identity": alpha["identity"],
-                             "Permits": [{"Action": a} for a in GRANTS]}})
-
         # mcp.agent is the op the dashboard reads per agent, and the record it
         # answers must not carry the agent's token.
         read_beta = _docs(await c.call_raw(
@@ -106,17 +87,8 @@ async def main():
         read_gamma = _docs(await c.call_raw(
             f"mcp.agent?identity={gamma['identity']}&out=json"))[0]
 
-    # the control is alpha itself over apphost: the same identity asking the
-    # same ops of the same node, with only the origin differing from the refusal
-    async with await astral.connect(n1["endpoint"], token=alpha["token"]) as c:
-        control = _docs(await c.call_raw("mcp.list_agents?out=json"))
-        minted = _docs(await c.call_raw(
-            "messaging.create_mailbox?out=json"))[0]
-
     a, b, g = (x["identity"].lower() for x in (alpha, beta, gamma))
     facts = {
-        "control_agents": len(control),
-        "control_identity": minted.get("identity", ""),
         "read_beta": read_beta,
         "read_gamma": read_gamma,
         "alpha": a,

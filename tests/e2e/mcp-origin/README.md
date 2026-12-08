@@ -50,17 +50,37 @@ would refuse the tool with `unknown target`, since no handler and no configured
 authority grants it. `unknown target` does not count as the refusal under
 test, so such a node fails.
 
-## Why the control calls matter
+## Which refusals show the origin guard
 
-A refusal and a missing operation leave the caller holding the same nothing.
-Each node op also refuses a caller without its permit, so alpha is granted
-`mod.shell.shell_action` and `mod.auth.admin_manage_apps_action`, and the driver
-records `mcp.list_agents` and `messaging.create_mailbox` answered to alpha over
-apphost, on the same node in the same run. The oracle checks them first. Only
-the origin differs between those answers and the refusals over MCP.
+Each node op also refuses a caller without its permit, and the test grants
+alpha none: neither `mod.shell.shell_action` nor
+`mod.auth.admin_manage_apps_action`. The ops refuse a missing permit in two
+different ways, and only one of them reads like the guard.
+
+`shell.shell` rejects the query when `mod.shell.shell_action` is not granted,
+the same `query rejected` the origin guard in mod/shell gives. Its refusal over
+MCP is therefore not told apart from a refusal for a missing permit.
+
+`mcp.list_agents` and `messaging.create_mailbox` accept the query and answer an
+error object instead: `not permitted` for a missing
+`mod.auth.admin_manage_apps_action`, or `origin not allowed: mcp` from
+`messaging.create_mailbox`'s own origin check. The driver records an answered
+error object as answered, not refused, so the refusals of these two ops are the
+origin guard's. Without the guard, the oracle reports that `mcp.list_agents`
+answered an agent, and the test fails.
+
+That evidence depends on both ops answering their refusals in-band. If either
+switched to rejecting the query, its refusal would read like the guard's, and
+the evidence that the guard refuses alpha would vanish without the test failing.
+
+Nothing here shows that the two ops answer alpha at all. The guard refuses
+before any scope is reached, so an op that was never mounted reads as refused
+too. The oracle rejects a failure that names a missing route, but that catches
+an unmounted op only when the guard is gone as well.
 
 The oracle also requires each failure to *read* as a refusal. A timeout, a 401
-or a dead listener would otherwise keep this green while the guard was gone.
+or a dead listener would otherwise keep this green while the MCP server
+stopped answering.
 
 ## Why an exchange is in here
 
