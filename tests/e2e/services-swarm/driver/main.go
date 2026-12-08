@@ -7,7 +7,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -40,6 +39,9 @@ type world struct {
 	n1, n2         node
 	node1, node2   *astral.Identity
 	admin1, admin2 *astrald.Client
+	// userToken reaches the User's apphost on node1; empty where the session
+	// holds no user_token fact.
+	userToken string
 }
 
 func main() {
@@ -72,17 +74,11 @@ func main() {
 }
 
 func load(path string) (*world, error) {
-	raw, err := os.ReadFile(path)
+	s, err := loadSession(path)
 	if err != nil {
 		return nil, err
 	}
-	var s struct {
-		Nodes map[string]node `json:"nodes"`
-	}
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return nil, err
-	}
-	w := &world{ctx: astral.NewContext(nil), n1: s.Nodes["node1"], n2: s.Nodes["node2"]}
+	w := &world{ctx: astral.NewContext(nil), n1: s.Nodes["node1"], n2: s.Nodes["node2"], userToken: s.Facts.UserToken}
 	if w.node1, err = astral.ParseIdentity(w.n1.Identity); err != nil {
 		return nil, err
 	}

@@ -5,7 +5,7 @@ The oracle repeats the whole story with fresh identities (`driver verify`):
 a consumer on node1 finds a provider of echo-pair on node1 and one on node2
 with reach=swarm, and each provider answers the one call made to it, and no
 other; an app without a permit following the private service sees neither
-private provider.
+private provider, and the User, discovering it on the same node, sees both.
 """
 import os
 import subprocess
@@ -17,7 +17,7 @@ from lib.sessionio import load
 ROOT = Path(__file__).resolve().parents[3]
 STEPS = ["consumer_found_both", "node1_knows_both_hosts", "each_provider_echoed",
          "each_provider_answered_its_own_call",
-         "follow_starts_without_private_providers"]
+         "follow_starts_without_private_providers", "user_sees_both_private_providers"]
 
 facts = load()["facts"].get("app_two_providers", {})
 missing = [s for s in STEPS if not facts.get(s)]

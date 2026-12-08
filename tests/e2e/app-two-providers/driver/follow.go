@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -11,8 +12,10 @@ import (
 
 // followWithoutPermit opens a swarm follow of privateService for an app
 // without a permit: its initial attempt shows neither the private provider on
-// node1 nor the one on node2, and lists the service as not granted.
-func followWithoutPermit(ctx *astral.Context, n1, n2 node, facts map[string]bool) error {
+// node1 nor the one on node2, and lists the service as not granted. The User
+// then discovers the same service on the same node and sees both providers, so
+// the empty follow means hidden, not absent.
+func followWithoutPermit(ctx *astral.Context, n1, n2 node, userToken string, facts map[string]bool) error {
 	hidNear, err := startProviderOf(ctx, n1, privateService, false)
 	if err != nil {
 		return err
@@ -36,9 +39,22 @@ func followWithoutPermit(ctx *astral.Context, n1, n2 node, facts map[string]bool
 	}
 	before := readInitial(events, 60*time.Second)
 	empty := before.initial && len(before.providers) == 0 && slices.Contains(before.notGranted, privateService)
-	return step(facts, "follow_starts_without_private_providers", empty,
+	if err := step(facts, "follow_starts_without_private_providers", empty,
 		"follow of %v without a permit: initial %v, providers %v, not granted %v; want no provider and %v not granted",
-		privateService, before.initial, before.providers, before.notGranted, privateService)
+		privateService, before.initial, before.providers, before.notGranted, privateService); err != nil {
+		return err
+	}
+
+	// the control: the User is a swarm caller and holds every discovery permit
+	// (mod/user AuthorizeServiceDiscovery), so it sees private providers too
+	if userToken == "" {
+		return errors.New("the session holds no user_token fact: the User control cannot run")
+	}
+	d := discoverOnce(ctx, connect(n1.Endpoint, userToken), services.ReachSwarm, privateService)
+	both := d.complete() && len(d.providers) == 2 && holdsBoth(d.providers, hidNear.id, hidFar.id)
+	return step(facts, "user_sees_both_private_providers", both,
+		"the User's swarm discovery of %v: providers %v, outcome %+v, err %v; want %v and %v",
+		privateService, d.providers, d.outcome, d.err, hidNear.id, hidFar.id)
 }
 
 // followStart is what a follow carried up to its initial outcome.

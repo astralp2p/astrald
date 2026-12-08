@@ -28,7 +28,12 @@ each, and each provider answers its own call alone.
      with `open: false`; a second consumer app on node1, with no permit, opens
      a `services.discover` follow of it with `reach=swarm`, and its initial
      attempt shows no provider and lists the service in
-     `services.not_granted` (`follow_starts_without_private_providers`).
+     `services.not_granted` (`follow_starts_without_private_providers`);
+  8. the control: the User, on node1, runs a one-shot `services.discover` of
+     `echo-pair-private` with `reach=swarm` and finds exactly the two private
+     providers, with a complete initial outcome
+     (`user_sees_both_private_providers`). The driver reads the User's token
+     from the `user_token` fact of `bootstrap-user-software-key`.
 - **oracle** `verify.py` — every step held, plus the whole story again with
   fresh identities (`driver verify`).
 
@@ -54,7 +59,15 @@ observes the providers.
 - `grant_shows_both_without_reopen`: a permit given to the second consumer
   while its follow of `echo-pair-private` is open shows both private
   providers within 2 s, without a reopen. The step needs a permit written
-  after registration, and the node no longer has an op that writes one.
+  after registration, which the node no longer has an op for; it waits for
+  E2E-RESTORE, where `request_contract` writes it.
+
+`follow_starts_without_private_providers` alone cannot tell a hidden provider
+from an absent one: the `not_granted` notice is computed from the names asked
+for (`mod/services/src/visibility.go`), not from the providers. The User
+control pairs it with a caller that sees what the stranger does not. The User
+is a swarm caller and `AuthorizeServiceDiscovery` returns true for it, so it
+sees private bindings on both nodes without a permit.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.

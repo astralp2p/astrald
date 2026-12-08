@@ -2,7 +2,8 @@
 // one on each node, advertise the echo-pair service and serve the echo op; a
 // consumer app on node1 finds both with reach=swarm and calls each, and each
 // provider answers its own call alone. An app without a permit following a
-// private service sees neither private provider.
+// private service sees neither private provider, and the User, asking the same
+// of the same node, sees both.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -42,11 +43,11 @@ func main() {
 }
 
 func story(path string, facts map[string]bool) error {
-	nodes, err := loadNodes(path)
+	sess, err := loadSession(path)
 	if err != nil {
 		return err
 	}
-	n1, n2 := nodes["node1"], nodes["node2"]
+	n1, n2 := sess.Nodes["node1"], sess.Nodes["node2"]
 	ctx := astral.NewContext(nil)
 
 	// the providers: an app on node1 and an app on node2, each advertising echo-pair
@@ -70,7 +71,7 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 
-	d := discoverOnce(ctx, consumer, services.ReachSwarm, service)
+	d := discoverOnce(ctx, consumer.client, services.ReachSwarm, service)
 	both := d.complete() && len(d.providers) == 2 && holdsBoth(d.providers, near.id, far.id)
 	if err := step(facts, "consumer_found_both", both, "swarm discovery: providers %v, outcome %+v, err %v; want %v and %v", d.providers, d.outcome, d.err, near.id, far.id); err != nil {
 		return err
@@ -102,7 +103,7 @@ func story(path string, facts map[string]bool) error {
 	if err := step(facts, "each_provider_answered_its_own_call", own, "node1's provider answered %v, node2's %v; want one call each, from %v", near.answered(), far.answered(), consumer.id); err != nil {
 		return err
 	}
-	return followWithoutPermit(ctx, n1, n2, facts)
+	return followWithoutPermit(ctx, n1, n2, sess.Facts.UserToken, facts)
 }
 
 func startProvider(ctx *astral.Context, n node) (*echoApp, error) {

@@ -13,7 +13,8 @@ from lib.sessionio import load
 
 ROOT = Path(__file__).resolve().parents[3]
 STEPS = [
-    "swarm_filtered_beyond_scope", "local_two_service_binding", "member_evaluates_the_app",
+    "swarm_hides_private_from_app", "user_sees_private_player",
+    "local_two_service_binding", "member_evaluates_the_app",
     "swarm_follow_initial", "change_gives_a_new_view", "silent_provider_incomplete",
     "unregistered_bare_eos",
 ]

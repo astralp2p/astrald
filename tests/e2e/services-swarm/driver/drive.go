@@ -27,11 +27,11 @@ func scenarios(w *world, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	_, c1, err := w.app(w.admin1, w.n1, serveApps)
+	id1, c1, err := w.app(w.admin1, w.n1, serveApps)
 	if err != nil {
 		return err
 	}
-	_, c2, err := w.app(w.admin2, w.n2, serveApps)
+	id2, c2, err := w.app(w.admin2, w.n2, serveApps)
 	if err != nil {
 		return err
 	}
@@ -60,8 +60,21 @@ func scenarios(w *world, facts map[string]bool) error {
 	defer b2.Close()
 
 	r := oneShot(f.DiscoverIn(w.ctx, services.ReachSwarm, []string{"player"}, false))
-	beyond := r.complete() && len(r.providers) == 1 && strings.HasSuffix(r.providers[0], "/player") && keys(r.notGranted...) == "player"
-	if err := step(facts, "swarm_filtered_beyond_scope", expect(beyond, "a swarm discovery of node2's private player: %+v; want node1's player alone, player not granted", r)); err != nil {
+	hidden := r.complete() && len(r.providers) == 1 && strings.HasSuffix(r.providers[0], "/player") && keys(r.notGranted...) == "player"
+	if err := step(facts, "swarm_hides_private_from_app", expect(hidden, "a swarm discovery of node2's private player: %+v; want node1's player alone, player not granted", r)); err != nil {
+		return err
+	}
+
+	// the control: the User is a swarm caller and holds every discovery permit
+	// (mod/user AuthorizeServiceDiscovery), so the same discovery from it finds
+	// node2's private player too, and the app's view above is hidden, not empty.
+	if w.userToken == "" {
+		return fmt.Errorf("the session holds no user_token fact: the User control cannot run")
+	}
+	user := servicescli.New(nil, connect(w.n1.Endpoint, w.userToken))
+	r = oneShot(user.DiscoverIn(w.ctx, services.ReachSwarm, []string{"player"}, false))
+	want := keys(id1.String()+"/player", id2.String()+"/player")
+	if err := step(facts, "user_sees_private_player", expect(r.complete() && keys(r.providers...) == want, "the User's swarm discovery of player: %+v; want node1's player and node2's private one: %v", r, want)); err != nil {
 		return err
 	}
 
@@ -76,8 +89,8 @@ func scenarios(w *world, facts map[string]bool) error {
 
 	// todo: widen the app's scope to player and wallet on any node, and judge
 	// that a swarm discovery finds node2's private player and that the follow
-	// holds it, loses it and shows it again, once a scope can change after
-	// registration and a contract permit authorizes discovery.
+	// holds it, loses it and shows it again, once request_contract grants the
+	// app that discovery (E2E-RESTORE).
 	return follow(w, f, facts, local, p1)
 }
 

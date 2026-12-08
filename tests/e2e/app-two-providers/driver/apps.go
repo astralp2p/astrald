@@ -32,18 +32,25 @@ type node struct {
 
 var serveApps = &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
 
-func loadNodes(path string) (map[string]node, error) {
+// session is what the driver reads of its session view.
+type session struct {
+	Nodes map[string]node `json:"nodes"`
+	Facts struct {
+		// UserToken reaches the User's apphost on the nodes the chain claimed.
+		UserToken string `json:"user_token"`
+	} `json:"facts"`
+}
+
+func loadSession(path string) (*session, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var s struct {
-		Nodes map[string]node `json:"nodes"`
-	}
-	if err := json.Unmarshal(raw, &s); err != nil {
+	s := &session{}
+	if err := json.Unmarshal(raw, s); err != nil {
 		return nil, err
 	}
-	return s.Nodes, nil
+	return s, nil
 }
 
 func connect(ep, token string) *astrald.Client { return astrald.New(apphost.NewRouter(ep, token)) }
@@ -56,7 +63,7 @@ type app struct {
 }
 
 // register mints a fresh app identity on n through the node's admin token,
-// with permits as its grant permits.
+// asking for permits in its contract.
 func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
 	return registerWith(ctx, n, &apphostapi.RegisterRequest{GrantPermits: permits})
 }
@@ -188,8 +195,8 @@ type discovery struct {
 	err       error
 }
 
-func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, service string) discovery {
-	events, err := servicescli.New(nil, a.client).DiscoverIn(ctx, reach, []string{service}, false)
+func discoverOnce(ctx *astral.Context, c *astrald.Client, reach services.Reach, service string) discovery {
+	events, err := servicescli.New(nil, c).DiscoverIn(ctx, reach, []string{service}, false)
 	if err != nil {
 		return discovery{err: err}
 	}

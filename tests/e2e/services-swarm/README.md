@@ -7,7 +7,8 @@ which evaluates its providers for the app.
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go)
   in `drive` mode. The app registers on node1 with a discovery permit for
   `player` and `wallet` on node1 in its contract (`ContractPermits`). The
-  steps: node2's private member provider kept from the app, local reach, a
+  steps: node2's private member provider kept from the app, the same
+  discovery from the User finding it (the control), local reach, a
   two-service binding, node2's evaluation of the app, a swarm follow of
   node1's providers, Change, a silent provider's incomplete outcome, and an
   unregistered service's bare `eos`.
@@ -35,14 +36,24 @@ steps are therefore not judged:
 - `member_provider_returns`: the follow shows it again when node2 advertises
   it again.
 
+The three steps above need a scope that changes after registration, and
+wait for E2E-RESTORE, where `request_contract` writes it.
+
 `swarm_follow_initial` now holds node1's two offerings alone, without node2's
 private `player`.
 
-`swarm_filtered_beyond_scope` holds without any permit: an app that registers
+`swarm_hides_private_from_app` holds without any permit: an app that registers
 with none still sees node1's `player` alone and `player` not granted on node2.
 The step checks only that node2's private provider stays hidden from an app
 without a working permit; it does not judge the permit's node-scoped rule
-(`Nodes` = node1).
+(`Nodes` = node1). Hidden is not absent, so the control follows it:
+`user_sees_private_player` runs the same swarm discovery as the User, with the
+`user_token` fact of `bootstrap-user-software-key`, and finds node1's `player`
+and node2's private one. The User is a swarm caller and
+`AuthorizeServiceDiscovery` returns true for it. The control also gives
+`swarm_follow_initial` its meaning: node2's private provider is advertised and
+reaches node1 earlier in the same run, so the follow's two offerings omit it
+because it is hidden, not because it never arrived.
 
 The flow is in Go because astral-py still speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.
