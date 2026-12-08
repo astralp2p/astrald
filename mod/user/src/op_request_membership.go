@@ -10,7 +10,7 @@ import (
 )
 
 // ErrTierAboveMember answers a join request that asks for a tier above member.
-var ErrTierAboveMember = errors.New("a requester joins only at the member tier")
+var ErrTierAboveMember = errors.New("tier above member refused")
 
 type opRequestMembershipArgs struct {
 	Tier string
