@@ -7,7 +7,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nearby"
-	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -100,17 +99,17 @@ func (mod *Module) readContract(ctx *astral.Context, peer *astral.Identity) (*au
 }
 
 // checkPeerContract checks the contract that peer answered user.contract with:
-// a node contract the current user issued to peer, both signatures valid, not
+// a membership the current user issued to peer, both signatures valid, not
 // expired at now, and peer not expelled.
 func (mod *Module) checkPeerContract(peer *astral.Identity, signed *auth.SignedContract, now time.Time) error {
 	switch {
 	case signed.IsNil() || signed.Issuer.IsZero() || signed.Subject.IsZero():
 		return errors.New("incomplete contract")
 	case slices.Contains(signed.Permits, nil):
-		// why: the answer comes from the network, and IsNodeContract reads every permit.
+		// why: the answer comes from the network, and ContractTier reads every permit.
 		return errors.New("contract holds an empty permit")
-	case !user.IsNodeContract(signed.Contract):
-		return errors.New("not a node contract")
+	case !isMembership(signed.Contract):
+		return errors.New("not a membership")
 	case !signed.Subject.IsEqual(peer):
 		return errors.New("subject is not the peer")
 	}

@@ -23,10 +23,13 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	cryptocli "github.com/astralp2p/astral-go/api/crypto/client"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	usercli "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/ecdsa"
 )
@@ -261,7 +264,7 @@ func run(path string, facts map[string]bool) (string, error) {
 func claimNode(w *world, admin *astrald.Client, userID *astral.Identity, facts map[string]bool) error {
 	users := usercli.New(nil, admin)
 
-	contract, err := users.NewContract(w.ctx, userID.String())
+	contract, err := newClaimContract(w.ctx, admin, userID)
 	if err != nil {
 		return fmt.Errorf("new contract: %w", err)
 	}
@@ -280,6 +283,24 @@ func claimNode(w *world, admin *astrald.Client, userID *astral.Identity, facts m
 	facts["claim_accepted"] = true
 
 	return nil
+}
+
+// newClaimContract asks the node for the claim contract from userID: a
+// Privileged membership, the one tier the claim rule of auth.sign_contract admits.
+//
+// why a raw query: the astral-go client's NewContract sends no tier argument.
+func newClaimContract(ctx *astral.Context, admin *astrald.Client, userID *astral.Identity) (contract *auth.Contract, err error) {
+	ch, err := admin.QueryChannel(ctx, userapi.OpNewNodeContract, query.Args{
+		"user": userID.String(),
+		"tier": string(userapi.TierPrivilegedMember),
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer ch.Close()
+
+	err = ch.Switch(channel.Expect(&contract), channel.PassErrors, channel.WithContext(ctx))
+	return contract, err
 }
 
 func signAsUser(w *world, facts map[string]bool) error {

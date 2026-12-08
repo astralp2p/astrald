@@ -6,7 +6,7 @@ import (
 )
 
 // ContractAcceptPolicy decides whether user.accept_contract activates a fully
-// signed node contract that passed validation. Allow false declines. An error
+// signed membership that passed validation. Allow false declines. An error
 // is a question that could not be decided, and the node declines.
 type ContractAcceptPolicy func(ctx *astral.Context, req *user.ContractAcceptRequest) (*user.ContractAcceptDecision, error)
 

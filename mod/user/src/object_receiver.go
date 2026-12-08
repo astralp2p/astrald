@@ -102,8 +102,8 @@ func (mod *Module) syncAndWait(id *astral.Identity) {
 }
 
 // receiveSignedContract indexes a pushed contract that passes checkPushedContract.
-// A node contract also syncs the subject's endpoints and runs the sibling linker.
-// A node contract that admits a linked node to the local swarm also syncs with it.
+// A membership also syncs the subject's endpoints and runs the sibling linker.
+// A membership that admits a linked node to the local swarm also syncs with it.
 func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.SignedContract) error {
 	if err := mod.checkPushedContract(sender, signed); err != nil {
 		mod.log.Errorv(1, "rejecting pushed contract from %v: %v", sender, err)
@@ -111,7 +111,7 @@ func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.S
 	}
 
 	// note: "newMember", not "fresh": fresh names a node state.
-	newMember := user.IsNodeContract(signed.Contract) &&
+	newMember := isMembership(signed.Contract) &&
 		!signed.Subject.IsEqual(mod.node.Identity()) &&
 		!slices.ContainsFunc(mod.LocalSwarm(), signed.Subject.IsEqual)
 
@@ -121,7 +121,7 @@ func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.S
 		return objects.ErrPushRejected
 	}
 
-	if !user.IsNodeContract(signed.Contract) {
+	if !isMembership(signed.Contract) {
 		return nil
 	}
 
@@ -185,7 +185,7 @@ func (mod *Module) pushContractToSiblings(signed *auth.SignedContract) {
 	wg.Wait()
 }
 
-// checkPushedContract accepts two kinds of contract: a node contract issued by the
+// checkPushedContract accepts two kinds of contract: a membership issued by the
 // current user, and a relay-for contract that passes AdmitRelayContract.
 // Both parties must have signed it and it must not be expired.
 // note: no Auth.Authorize call; a contract is checked by its parties and signatures.
@@ -196,12 +196,12 @@ func (mod *Module) checkPushedContract(sender *astral.Identity, signed *auth.Sig
 
 	var err error
 	switch {
-	case user.IsNodeContract(signed.Contract):
+	case isMembership(signed.Contract):
 		err = mod.checkNodeContract(signed)
 	case isRelayForContract(signed.Contract):
 		err = mod.AdmitRelayContract(sender, signed)
 	default:
-		err = errors.New("neither a node contract nor a relay-for contract")
+		err = errors.New("neither a membership nor a relay-for contract")
 	}
 	if err != nil {
 		return err

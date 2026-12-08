@@ -34,17 +34,14 @@ func (a *racingAuth) VerifyIssuer(sc *auth.SignedContract) error {
 
 func (a *racingAuth) IndexContract(*astral.Context, *auth.SignedContract) error { return nil }
 
-// invitation is a node contract from a fresh user to nodeID with the user's
+// invitation is a membership from a fresh user to nodeID with the user's
 // signature.
 func invitation(t *testing.T, nodeID *astral.Identity) (*auth.Contract, *crypto.Signature, *astral.Identity) {
 	t.Helper()
 
 	userKey := secp256k1.New()
 	userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
-	contract, err := user.NewNodeContract(userID, nodeID, false, 24*time.Hour)
-	if err != nil {
-		t.Fatalf("contract: %v", err)
-	}
+	contract := user.NewMembership(userID, nodeID, user.TierMember, 24*time.Hour)
 	sig, err := secp256k1sig.SignASN1(userKey, (&auth.SignedContract{Contract: contract}).SignableHash())
 	if err != nil {
 		t.Fatalf("issuer sig: %v", err)

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Driver: a management node of the User is expelled, and acts on node1 anyway.
+"""Driver: a Privileged node of the User is expelled, and acts on node1 anyway.
 
 emn1 and emn2 are claimed for one User, from the same new words, so each holds
-a management contract (`user.bootstrap`: admin and see permits, delegation 1).
-emn2 offers its contract to emn1, which indexes it, so emn1's swarm holds
-emn2 as a management node. emn3 is adopted by the User on emn1, a plain member.
+a Privileged membership the User's key signed (`user.bootstrap`). emn2 offers
+its membership to emn1, which indexes it, so emn1's swarm holds emn2 as a
+Privileged member. The User on emn1 adopts emn3, a plain member, after emn1's
+own node token tried the same and was refused: AdminSwarm is the User's alone,
+and a Privileged membership carries no AdminSwarm.
 
-Controls first: with a token minted on emn1 for emn2's identity, the call that
-the report names are allowed while emn2 is a member: `user.list_siblings`,
-`user.list_expelled`, and `user.expel` naming the User, which an authorized
-caller reads as "cannot expel the swarm user".
+Controls first: with a token minted on emn1 for emn2's identity, the calls
+the report names while emn2 is a member: `user.list_siblings` and
+`user.list_expelled`, which every member is allowed, and `user.expel` naming
+the User, which a Privileged member is refused.
 
 Then the User on emn1 expels emn2, and the same three calls are made with the
 same token, plus `user.expel` naming emn3. The token is local to emn1, so no
@@ -100,7 +102,13 @@ async def main():
     await link(n1, n3)
     async with await astral.connect(n1["endpoint"], token=user_token) as u:
         assert await swarm_has(u, n2["identity"]), "emn2 never joined emn1's swarm"
-        await u.user.adopt(n3["identity"])
+        async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
+            node_adopt = await attempt(c.user.adopt(n3["identity"]))
+        node_adopt["after"] = await view(u)
+        # note: an answered node adopt already put emn3 in the roster, and the
+        # oracle names that regression, so the User's adopt is skipped for it.
+        if node_adopt["outcome"] == "refused":
+            await u.user.adopt(n3["identity"])
         baseline = await view(u)
 
         async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
@@ -119,10 +127,11 @@ async def main():
                 r["after"] = await view(u)
                 refusals[name] = r
 
-    write_facts({"user_id": user_id, "controls": controls, "refusals": refusals,
-                 "baseline": baseline, "banned_id": n2["identity"],
+    write_facts({"user_id": user_id, "node_adopt": node_adopt, "controls": controls,
+                 "refusals": refusals, "baseline": baseline, "banned_id": n2["identity"],
                  "member_id": n3["identity"], "expelled": expelled})
-    for name, r in {**{f"control {k}": v for k, v in controls.items()}, **refusals}.items():
+    for name, r in {"emn1 node token adopt": node_adopt,
+                    **{f"control {k}": v for k, v in controls.items()}, **refusals}.items():
         print(f"driver: {name}: {r['outcome']}: {r['detail']}")
 
 

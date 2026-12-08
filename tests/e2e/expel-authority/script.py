@@ -7,15 +7,15 @@ caller that must not expel it tries, and the driver records how each came
 back, with node1's roster and ban list read after each try:
 
 - a token minted for a fresh app identity on node1;
+- node1's node token on node1: the node the User claimed, which holds a
+  Privileged membership and no AdminSwarm, since the User's key alone holds it;
 - node2's node token on node2: a member, calling its own node;
 - the User's identity on node2, which holds no User key: node2 holds the
   contract, so the call is authorized and fails when it signs;
 - the User on node1 naming the User itself.
 
-Last, ea-target is expelled twice on node1: first with node1's own node token,
-which is the swarm's management node and holds the User's key and the
-contract's admin permit, then by the User. The two answers are recorded for the
-oracle, which judges them against node1's stored bans.
+Last, the User on node1 expels ea-target twice. The two answers are recorded
+for the oracle, which judges them against node1's stored bans.
 
 why a token minted for the User on node2: apphost.create_token hands out a
 credential for any identity (astral-py apphost.create_token), and it is how a
@@ -71,6 +71,7 @@ async def main():
 
         callers = {
             "node1_app_token": (n1, app_token, t["identity"]),
+            "node1_node_token": (n1, n1["token"], t["identity"]),
             "node2_node_token": (n2, n2["token"], t["identity"]),
             "user_without_key": (n2, user_on_node2, t["identity"]),
             "user_names_user": (n1, user_token, user_id),
@@ -82,8 +83,7 @@ async def main():
             r["after"] = await view(u)
             refusals[name] = r
 
-        async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
-            first = await c.user.expel(t["identity"])
+        first = await u.user.expel(t["identity"])
         second = await u.user.expel(t["identity"])
 
     def ban(s):

@@ -82,11 +82,7 @@ func memberContract(t testing.TB, issuer, subject *astral.Identity) *auth.Signed
 
 func memberContractFor(t testing.TB, issuer, subject *astral.Identity, validity time.Duration) *auth.SignedContract {
 	t.Helper()
-	c, err := user.NewNodeContract(issuer, subject, false, validity)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &auth.SignedContract{Contract: c}
+	return &auth.SignedContract{Contract: user.NewMembership(issuer, subject, user.TierMember, validity)}
 }
 
 type memberEnv struct {

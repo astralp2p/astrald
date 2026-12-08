@@ -15,19 +15,21 @@ type opNewNodeContractArgs struct {
 	User     string
 	Node     string
 	Duration string
+	Tier     string
 	In       string
 	Out      string
 }
 
-// OpNewNodeContract constructs and returns an unsigned node contract.
-// Defaults to the module's own identity for user and the local node identity for node when omitted.
+// OpNewNodeContract constructs and returns an unsigned membership.
+// Defaults to the module's own identity for user, the local node identity for node,
+// and user.TierMember for tier when omitted.
 // note: the contract is not signed or stored; the caller is responsible for the signing ceremony.
 func (mod *Module) OpNewNodeContract(ctx *astral.Context, query *routing.IncomingQuery, args opNewNodeContractArgs) (err error) {
 	ch := query.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
 	// why: no network caller needs the node to build a contract; a remote peer
-	// builds the same object client-side with user.NewNodeContract.
+	// builds the same object client-side with user.NewMembership.
 	if query.Origin() == astral.OriginNetwork {
 		return ch.Send(astral.NewErrOriginNotAllowed(query.Origin()))
 	}
@@ -72,11 +74,12 @@ func (mod *Module) OpNewNodeContract(ctx *astral.Context, query *routing.Incomin
 		}
 	}
 
-	// the setup ceremony provisions the user's primary node, which manages the swarm
-	contract, err := user.NewNodeContract(userID, nodeID, true, duration)
+	tier, err := parseTier(args.Tier)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
 
-	return ch.Send(contract)
+	// note: the claim rule of auth.sign_contract (IsNodeClaim) admits only a
+	// user.TierPrivilegedMember membership, so a setup ceremony asks for that tier.
+	return ch.Send(user.NewMembership(userID, nodeID, tier, duration))
 }

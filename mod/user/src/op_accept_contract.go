@@ -13,7 +13,7 @@ type opAcceptContractArgs struct {
 	Out string
 }
 
-// OpAcceptContract activates a fully-signed node contract as the node's active
+// OpAcceptContract activates a fully-signed membership as the node's active
 // contract - the local-setup and cold-card counterpart of OpAcceptMembership,
 // which runs the signing handshake instead of taking a pre-signed contract.
 // Refuses with user.ErrAlreadyClaimed if the node already has an active contract. The contract is
