@@ -45,7 +45,8 @@ second row holds because node1 admits no relay with a User as caller, node1's
 own User included, so the query is rejected before an op sees it. The
 sibling's row is `mod/user/src/authorizers.go` for a Member, which keeps
 connectivity and the swarm reads only: SeeSwarm admits every member;
-SeeObjects and AdminNetwork admit Trusted and Privileged siblings;
+SeeObjects admits Trusted and Privileged siblings, and AdminNetwork Privileged
+ones;
 StoreObjects, AdminObjects and AdminSwarm grant the User and node1 only, and
 the apphost and policy setters refuse a network origin.
 

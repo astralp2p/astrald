@@ -39,9 +39,9 @@ POLICIES = ("/mod/user/policy/swarm_join", "/mod/apphost/policy/app_register")
 
 CONTROLS = {"apphost.whoami", "dir.resolve", "shell.spec"}
 SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings"}
-# why apart from the swarm reads: SeeObjects and AdminNetwork admit Trusted
-# and Privileged siblings, and node2 is a Member, which keeps connectivity and
-# the swarm reads only (astrald, the tier matrix).
+# why apart from the swarm reads: SeeObjects admits Trusted and Privileged
+# siblings and AdminNetwork Privileged ones, and node2 is a Member, which keeps
+# connectivity and the swarm reads only (astrald, the tier matrix).
 TIERED_READS = {"objects.read", "objects.contains", "objects.load",
                 "objects.repositories", "nodes.links"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
@@ -56,9 +56,9 @@ PROBES = CONTROLS | SWARM_READS | TIERED_READS | GUARDED
 # admits no relay with a User as caller, its own User's included, so it
 # rejects the query before any op sees it.
 # why the sibling gets the swarm's reads and nothing else: node2 is a Member.
-# SeeSwarm admits every member; SeeObjects and AdminNetwork admit Trusted and
-# Privileged; StoreObjects, AdminObjects, AdminSwarm and the apphost and policy
-# setters admit no sibling (mod/user/src/authorizers.go).
+# SeeSwarm admits every member; SeeObjects admits Trusted and Privileged;
+# AdminNetwork admits Privileged; StoreObjects, AdminObjects, AdminSwarm and the
+# apphost and policy setters admit no sibling (mod/user/src/authorizers.go).
 ALLOWED = {
     "stranger_node": CONTROLS,
     "stranger_user": set(),

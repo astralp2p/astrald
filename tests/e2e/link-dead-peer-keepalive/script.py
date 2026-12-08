@@ -36,7 +36,7 @@ RELINK = 60.0
 # why a follow of a service nobody offers: it stays open with nothing to send,
 # and only the link's end closes it.
 # why as node1: node1 holds the claim, a Privileged membership, and node2
-# admits Trusted and Privileged siblings to discovery on node2. No node relays
+# admits Privileged siblings only to discovery on node2. No node relays
 # with the User as caller (astrald, the tier matrix), so the User's own
 # log.listen on node2 through node1 is rejected.
 FOLLOW = "services.discover?services=link-dead-peer-keepalive&follow=true&out=json"

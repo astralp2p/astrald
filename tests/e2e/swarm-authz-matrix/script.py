@@ -70,7 +70,8 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "user.info": lambda: c.user.info(**t),
         "user.swarm_status": lambda: c.user.swarm_status(**t),
         "user.list_siblings": lambda: c.user.list_siblings(**t),
-        # reads a Trusted or Privileged sibling is granted, and a Member not
+        # reads a Trusted or Privileged sibling is granted (nodes.links a
+        # Privileged one only), and a Member not
         "objects.read": lambda: c.objects.read(bait, **t),
         "objects.contains": lambda: c.objects.contains("local", bait, **t),
         "objects.load": lambda: c.objects.load(bait, repo="local", **t),
