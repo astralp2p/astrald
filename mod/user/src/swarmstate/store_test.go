@@ -21,13 +21,15 @@ import (
 )
 
 // memFiles is an in-memory Files. It counts writes and the writes that hit
-// an existing name; wrongID makes Write answer a different ID.
+// an existing name; wrongID makes Write answer a different ID, and a non-nil
+// failErr makes Write fail with it and store nothing.
 type memFiles struct {
 	mu         sync.Mutex
 	data       map[string][]byte
 	writes     int
 	overwrites int
 	wrongID    bool
+	failErr    error
 }
 
 func newMemFiles() *memFiles { return &memFiles{data: map[string][]byte{}} }
@@ -55,6 +57,9 @@ func (f *memFiles) Read(_ *astral.Context, name string) ([]byte, error) {
 func (f *memFiles) Write(_ *astral.Context, name string, data []byte) (*astral.ObjectID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failErr != nil {
+		return nil, f.failErr
+	}
 	f.writes++
 	if _, ok := f.data[name]; ok {
 		f.overwrites++
@@ -309,6 +314,35 @@ func TestAddRequiresWriteToReturnSameID(t *testing.T) {
 	}
 	if s.Has(mustID(t, sc)) || s.Head() != 0 || hooks.count() != 0 {
 		t.Errorf("entry indexed after a write answered a different id")
+	}
+}
+
+// why: the puller caches a Reject for the session but backs off on any other
+// error, so a Files error must reach it unwrapped and leave nothing behind.
+func TestAddWriteErrorIsNeitherRejectedNorNotYet(t *testing.T) {
+	s, files, hooks := newStore(acceptAll)
+	ctx := astral.NewContext(nil)
+	errFull := errors.New("test: files full")
+	files.failErr = errFull
+	sc := signedContract(t, newKey(), newKey(), 1)
+
+	_, err := s.Add(ctx, sc)
+	if !errors.Is(err, errFull) || errors.Is(err, ErrRejected) || errors.Is(err, ErrNotYet) {
+		t.Errorf("err = %v, want %v and neither %v nor %v", err, errFull, ErrRejected, ErrNotYet)
+	}
+	if s.Has(mustID(t, sc)) {
+		t.Errorf("entry indexed after a failed write")
+	}
+	assertNothingStored(t, s, files, hooks)
+
+	files.failErr = nil
+	id, err := s.Add(ctx, sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Has(id) || s.Head() != 1 || hooks.count() != 1 || files.writes != 1 {
+		t.Errorf("retry: has %v, head %v, hooks %v, writes %v; want true, 1, 1, 1",
+			s.Has(id), s.Head(), hooks.count(), files.writes)
 	}
 }
 

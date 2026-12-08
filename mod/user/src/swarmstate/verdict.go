@@ -1,10 +1,6 @@
 package swarmstate
 
-import (
-	"errors"
-
-	"github.com/astralp2p/astral-go/astral"
-)
+import "github.com/astralp2p/astral-go/astral"
 
 // Verdict is the answer of Admit for one entry.
 type Verdict int
@@ -22,8 +18,3 @@ const (
 // the swarm's user, so its answer can only move from NotYet to Accept and
 // every node ends with the same set whatever order entries arrive in.
 type Admit func(set View, obj astral.Object) Verdict
-
-var (
-	ErrNotYet   = errors.New("entry rests on an entry not in the set yet")
-	ErrRejected = errors.New("entry rejected")
-)

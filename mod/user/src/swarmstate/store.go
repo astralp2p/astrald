@@ -7,7 +7,6 @@ package swarmstate
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"sync"
 
@@ -16,8 +15,6 @@ import (
 
 // MaxEntrySize is the largest canonical encoding of an entry, in bytes.
 const MaxEntrySize = 64 << 10
-
-var ErrWrongID = errors.New("written file has a different id")
 
 // Files is the flat directory that holds the set: one file per entry, named
 // by the entry's ID and holding its canonical encoding.
