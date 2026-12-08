@@ -29,9 +29,9 @@ func (a *SyncNodesTask) String() string {
 // Errors from individual steps are logged but do not abort the remaining steps;
 // Run always returns nil.
 //
-// why the contract first: the alias pull queries the remote node as the user,
-// and the remote node admits it only after it indexed this node's contract
-// (RelayFor).
+// why the contract first: the alias pull asks the remote node as this node,
+// and the remote node admits it as a swarm member (SeeSwarm) only after it
+// indexed this node's contract.
 // why expulsions before siblings: the remote node refuses a banned node's
 // contract only once it holds the ban.
 func (a *SyncNodesTask) Run(ctx *astral.Context) error {
