@@ -39,8 +39,8 @@ import (
 const modules = "apphost, auth, bip137sig, crypto, dir, ether, events, exonet, fs, ip, nearby, nodes, " +
 	"objects, scheduler, secp256k1, shell, sys, tcp, tree, user, vfs"
 
-// Wait bounds each wait of a test node; a link over loopback forms in well under a second.
-const Wait = 20 * time.Second
+// Timeout bounds each wait of a test node; a link over loopback forms in well under a second.
+const Timeout = 20 * time.Second
 
 // listeners numbers the in-memory apphost listeners, which share one namespace in a process.
 var listeners atomic.Uint64
@@ -63,7 +63,7 @@ type Node struct {
 	config Config
 	root   string // note: the config files; the data is in root/data
 	key    *crypto.PrivateKey
-	port   int    // the tcp listen port
+	port   int
 	stop   func() // note: ends the node and waits for it; safe to call twice
 }
 
@@ -131,7 +131,7 @@ func (n *Node) User(caller *astral.Identity) *userClient.Client {
 func (n *Node) Bootstrap(words string) *user.BootstrapResult {
 	n.t.Helper()
 
-	ctx, cancel := astral.NewContext(nil).WithTimeout(Wait)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(Timeout)
 	defer cancel()
 	res, err := n.User(n.Identity()).Bootstrap(ctx, words, "")
 	if err != nil {
@@ -152,6 +152,7 @@ func (n *Node) AddEndpoint(peer *Node) {
 	}
 }
 
+// IsLinked reports whether n holds a link to peer.
 func (n *Node) IsLinked(peer *astral.Identity) bool {
 	return n.Modules().Find("nodes").(nodesmod.Module).IsLinked(peer)
 }
@@ -170,18 +171,18 @@ func (n *Node) StopLinkRetryTicks() {
 	}).SetLinkRetryClock(func(time.Duration) <-chan time.Time { return nil })
 }
 
-// WaitFor polls cond until it holds or Wait passes, and returns how long it took.
+// WaitFor polls cond until it holds or Timeout passes, and returns how long it took.
 func WaitFor(t testing.TB, what string, cond func() bool) time.Duration {
 	t.Helper()
 
 	start := time.Now()
-	for time.Since(start) < Wait {
+	for time.Since(start) < Timeout {
 		if cond() {
 			return time.Since(start)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatalf("%v: not within %v", what, Wait)
+	t.Fatalf("%v: not within %v", what, Timeout)
 	return 0
 }
 
@@ -204,6 +205,10 @@ func (n *Node) start(port int) {
 
 	ctx, cancel := astral.NewContext(nil).WithCancel()
 	done := make(chan error, 1)
+	// fixme: the nodes of one process share astrald.Default(), which core.Node.Run sets with no
+	// lock, so a module call through it leaves through the last-started node, not its own.
+	// note: -race can flag the SetDefault of a starting node against a Default read of a running
+	// one, e.g. resolveRemoteEndpoints in mod/nodes.
 	go func() { done <- node.Run(ctx) }()
 	var once sync.Once
 	stop := func() {
@@ -249,7 +254,7 @@ func freePort(t testing.TB) int {
 func waitRunning(t testing.TB, ctx *astral.Context, endpoint string, done <-chan error) {
 	t.Helper()
 
-	deadline := time.Now().Add(Wait)
+	deadline := time.Now().Add(Timeout)
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-done:

@@ -32,8 +32,6 @@ type lanNode struct {
 	*nodetest.Node
 }
 
-func (n *lanNode) id() *astral.Identity { return n.Identity() }
-
 func (n *lanNode) nearby() *nearbysrc.Module {
 	return n.Modules().Find("nearby").(*nearbysrc.Module)
 }
@@ -66,10 +64,10 @@ func (n *lanNode) deliver(t *testing.T, from *lanNode) *nearby.StatusMessage {
 	t.Helper()
 	s, err := from.nearby().ComposeStatus()
 	if err != nil || s == nil {
-		t.Fatalf("compose the status of %v: %v, %v", from.id(), s, err)
+		t.Fatalf("compose the status of %v: %v, %v", from.Identity(), s, err)
 	}
 	if err := n.nearby().DeliverStatus(loopback, s); err != nil {
-		t.Fatalf("deliver the status of %v: %v", from.id(), err)
+		t.Fatalf("deliver the status of %v: %v", from.Identity(), err)
 	}
 	return s
 }
@@ -87,7 +85,7 @@ func TestSiblingsOnCustomPortsLinkFromOneStealthStatus(t *testing.T) {
 	words := string(a.Bootstrap("").Mnemonic)
 	b.Bootstrap(words)
 
-	if got := b.nodeEndpoints(t, a.id()); len(got) != 0 {
+	if got := b.nodeEndpoints(t, a.Identity()); len(got) != 0 {
 		t.Fatalf("before the status, b resolves %v for a; want none", got)
 	}
 
@@ -103,11 +101,11 @@ func TestSiblingsOnCustomPortsLinkFromOneStealthStatus(t *testing.T) {
 	}
 
 	want := fmt.Sprintf("tcp:127.0.0.1:%d", a.Port())
-	if got := endpoints(t, b.nearby(), a.id()); len(got) != 1 || got[0] != want {
+	if got := endpoints(t, b.nearby(), a.Identity()); len(got) != 1 || got[0] != want {
 		t.Fatalf("b's nearby resolves %v for a; want [%v]", got, want)
 	}
 
-	took := nodetest.WaitFor(t, "b links to a", func() bool { return b.IsLinked(a.id()) })
+	took := nodetest.WaitFor(t, "b links to a", func() bool { return b.IsLinked(a.Identity()) })
 	t.Logf("linked %v after the status", took)
 }
 
@@ -129,18 +127,18 @@ func TestUnclaimedNodeOnACustomPortIsAdoptedThroughNearby(t *testing.T) {
 	}
 
 	want := fmt.Sprintf("tcp:127.0.0.1:%d", fresh.Port())
-	if got := owner.nodeEndpoints(t, fresh.id()); len(got) != 1 || got[0] != want {
+	if got := owner.nodeEndpoints(t, fresh.Identity()); len(got) != 1 || got[0] != want {
 		t.Fatalf("the owner resolves %v for the unclaimed node; want [%v]", got, want)
 	}
 
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Wait)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	signed, err := owner.User(userID).Adopt(ctx, "."+string(profile.NodeAlias))
 	if err != nil {
 		t.Fatalf("user.adopt .%v: %v", profile.NodeAlias, err)
 	}
-	if !signed.Subject.IsEqual(fresh.id()) || !signed.Issuer.IsEqual(userID) {
-		t.Fatalf("adopt signed %v for %v; want %v for %v", signed.Issuer, signed.Subject, userID, fresh.id())
+	if !signed.Subject.IsEqual(fresh.Identity()) || !signed.Issuer.IsEqual(userID) {
+		t.Fatalf("adopt signed %v for %v; want %v for %v", signed.Issuer, signed.Subject, userID, fresh.Identity())
 	}
 	// note: the subject signature comes from user.accept_membership on the unclaimed node,
 	// which the owner reaches only at the endpoint nearby resolved.
@@ -162,7 +160,7 @@ func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 
 	// note: a status before the join is cached by IP only and resolves nothing.
 	fresh.deliver(t, swarm)
-	if got := fresh.nodeEndpoints(t, swarm.id()); len(got) != 0 {
+	if got := fresh.nodeEndpoints(t, swarm.Identity()); len(got) != 0 {
 		t.Fatalf("before the join, the fresh node resolves %v for the swarm node; want none", got)
 	}
 
@@ -174,14 +172,14 @@ func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 	}()
 	defer func() { close(stop); <-done }()
 
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Wait)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	signed, err := fresh.User(fresh.id()).Join(ctx, swarm.id().String())
+	signed, err := fresh.User(fresh.Identity()).Join(ctx, swarm.Identity().String())
 	if err != nil {
-		t.Fatalf("user.join %v: %v", swarm.id(), err)
+		t.Fatalf("user.join %v: %v", swarm.Identity(), err)
 	}
-	if !signed.Issuer.IsEqual(userID) || !signed.Subject.IsEqual(fresh.id()) {
-		t.Fatalf("join signed %v for %v; want %v for %v", signed.Issuer, signed.Subject, userID, fresh.id())
+	if !signed.Issuer.IsEqual(userID) || !signed.Subject.IsEqual(fresh.Identity()) {
+		t.Fatalf("join signed %v for %v; want %v for %v", signed.Issuer, signed.Subject, userID, fresh.Identity())
 	}
 
 	if c := contractOf(t, fresh); !c.Issuer.IsEqual(userID) {
@@ -244,10 +242,10 @@ func TestNodeRestartedOnANewPortIsResolvedAfterItsNextStatus(t *testing.T) {
 
 	oldPort := a.Port()
 	b.deliver(t, a)
-	nodetest.WaitFor(t, "b links to a", func() bool { return b.IsLinked(a.id()) })
-	nodetest.WaitFor(t, "b emits PeerSeen for a", func() bool { return len(seen.of(a.id())) == 1 })
+	nodetest.WaitFor(t, "b links to a", func() bool { return b.IsLinked(a.Identity()) })
+	nodetest.WaitFor(t, "b emits PeerSeen for a", func() bool { return len(seen.of(a.Identity())) == 1 })
 	// note: a restart before b took a into its swarm would leave b without a link task for a.
-	nodetest.WaitFor(t, "a is in b's swarm", func() bool { return b.InSwarm(a.id()) })
+	nodetest.WaitFor(t, "a is in b's swarm", func() bool { return b.InSwarm(a.Identity()) })
 	// why: with b's link-task backoff stopped, a relink can come only from a wake, so the
 	// relink below proves the status woke linking, not a link-task tick.
 	b.StopLinkRetryTicks()
@@ -256,37 +254,37 @@ func TestNodeRestartedOnANewPortIsResolvedAfterItsNextStatus(t *testing.T) {
 	if a.Port() == oldPort {
 		t.Fatalf("a restarted on port %v again", oldPort)
 	}
-	nodetest.WaitFor(t, "b's link to the old a closes", func() bool { return !b.IsLinked(a.id()) })
+	nodetest.WaitFor(t, "b's link to the old a closes", func() bool { return !b.IsLinked(a.Identity()) })
 
 	// note: until a status arrives, nearby still resolves the port a listened on.
-	if got, want := endpoints(t, b.nearby(), a.id()), fmt.Sprintf("tcp:127.0.0.1:%d", oldPort); len(got) != 1 || got[0] != want {
+	if got, want := endpoints(t, b.nearby(), a.Identity()), fmt.Sprintf("tcp:127.0.0.1:%d", oldPort); len(got) != 1 || got[0] != want {
 		t.Fatalf("before the status, b's nearby resolves %v for a; want [%v]", got, want)
 	}
 
 	// note: a tick would have relinked b within linkRetryMin (1 s) of the failed attempt.
 	time.Sleep(1500 * time.Millisecond)
-	if b.IsLinked(a.id()) {
+	if b.IsLinked(a.Identity()) {
 		t.Fatal("b relinked to the restarted a before its status, with link-task ticks stopped")
 	}
 
 	delivered := time.Now()
 	b.deliver(t, a)
 	want := fmt.Sprintf("tcp:127.0.0.1:%d", a.Port())
-	if got := endpoints(t, b.nearby(), a.id()); len(got) != 1 || got[0] != want {
+	if got := endpoints(t, b.nearby(), a.Identity()); len(got) != 1 || got[0] != want {
 		t.Fatalf("after the status, b's nearby resolves %v for a; want [%v]", got, want)
 	}
-	nodetest.WaitFor(t, "b emits PeerSeen for the port change", func() bool { return len(seen.of(a.id())) == 2 })
-	nodetest.WaitFor(t, "b links to the restarted a", func() bool { return b.IsLinked(a.id()) })
+	nodetest.WaitFor(t, "b emits PeerSeen for the port change", func() bool { return len(seen.of(a.Identity())) == 2 })
+	nodetest.WaitFor(t, "b links to the restarted a", func() bool { return b.IsLinked(a.Identity()) })
 	t.Logf("relinked %v after the status", time.Since(delivered))
 
 	// note: PeerSeen is emitted on its own goroutine, so an event the second status wrongly
 	// caused needs a moment to show.
 	b.deliver(t, a)
 	time.Sleep(300 * time.Millisecond)
-	if n := len(seen.of(a.id())); n != 2 {
+	if n := len(seen.of(a.Identity())); n != 2 {
 		t.Fatalf("b emitted %d PeerSeen for a after a second status on the same port; want 2 in all", n)
 	}
-	last := seen.of(a.id())[1]
+	last := seen.of(a.Identity())[1]
 	if !bytes.Equal(last.SourceIP, loopback) {
 		t.Fatalf("the PeerSeen of the port change names %v; want %v", last.SourceIP, loopback)
 	}
@@ -312,9 +310,9 @@ func deliverEvery(n, from *lanNode, stop <-chan struct{}) {
 // contractOf returns the contract user.info shows on n, or an empty one.
 func contractOf(t *testing.T, n *lanNode) *auth.SignedContract {
 	t.Helper()
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Wait)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	info, err := n.User(n.id()).Info(ctx)
+	info, err := n.User(n.Identity()).Info(ctx)
 	if err != nil || info.Contract == nil || info.Contract.Contract == nil {
 		return &auth.SignedContract{Contract: &auth.Contract{}}
 	}

@@ -66,7 +66,7 @@ func TestNodeConfigIsRequired(t *testing.T) {
 func TestAddEndpointLetsAQueryLink(t *testing.T) {
 	a, b := Run(t, config), Run(t, config)
 	info := func() error {
-		ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(Wait)
+		ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(Timeout)
 		defer cancel()
 		_, err := userClient.New(b.Identity(), core.NewClientAs(a.Node, a.Identity())).Info(ctx)
 		return err
