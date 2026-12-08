@@ -1,0 +1,218 @@
+// Package swarmstate keeps SwarmState, the grow-only set of signed entries a
+// swarm shares, as one file per entry named by the entry's ID.
+//
+// note: the package imports only astral-go, so sync and the reactors can
+// depend on it while it depends on neither.
+package swarmstate
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/astralp2p/astral-go/astral"
+)
+
+// MaxEntrySize is the largest canonical encoding of an entry, in bytes.
+const MaxEntrySize = 64 << 10
+
+var ErrWrongID = errors.New("written file has a different id")
+
+// Files is the flat directory that holds the set: one file per entry, named
+// by the entry's ID and holding its canonical encoding.
+type Files interface {
+	// List returns the names of all files.
+	List(ctx *astral.Context) ([]string, error)
+	// Read returns the content of the named file.
+	Read(ctx *astral.Context, name string) ([]byte, error)
+	// Write creates the named file and returns the ID of its content.
+	Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error)
+}
+
+// Verify checks the signatures of an entry. It reads only the entry's own
+// bytes, so every node and every restart admit the same set.
+type Verify func(obj astral.Object) error
+
+// Store is SwarmState. Entries are only added, never overwritten or removed.
+type Store struct {
+	files  Files
+	verify Verify
+	admit  Admit
+
+	// why: Add holds addMu across Admit and the write, so an entry added twice
+	// at once is indexed once, while readers, whom the write path may reach,
+	// take only mu.
+	addMu sync.Mutex
+
+	// why: one lock keeps the insertion order and the index in step.
+	mu      sync.RWMutex
+	entries []entry
+	byID    map[astral.ObjectID]astral.Object
+	hooks   []func(id *astral.ObjectID, obj astral.Object)
+}
+
+type entry struct {
+	id  astral.ObjectID
+	obj astral.Object
+}
+
+var _ View = (*Store)(nil)
+
+func New(files Files, verify Verify, admit Admit) *Store {
+	return &Store{files: files, verify: verify, admit: admit, byID: map[astral.ObjectID]astral.Object{}}
+}
+
+// Add stores obj and returns its ID. Adding an entry the set holds is a no-op.
+// A NotYet verdict returns ErrNotYet; a refusal by the entry's own bytes or by
+// Admit returns ErrRejected; any other error comes from Files.
+func (s *Store) Add(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
+	id, err := astral.ResolveObjectID(obj)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRejected, err)
+	}
+
+	stored, err := s.store(ctx, *id, obj)
+	switch {
+	case err != nil:
+		return nil, err
+	case stored == nil:
+		return id, nil
+	}
+
+	// why: a hook may read the store or add to it, so hooks run after the
+	// locks are released.
+	for _, fn := range s.addedHooks() {
+		fn(id, stored)
+	}
+	return id, nil
+}
+
+// store checks, admits, writes and indexes obj under addMu. It returns the
+// stored copy, or nil when the set already holds id.
+func (s *Store) store(ctx *astral.Context, id astral.ObjectID, obj astral.Object) (astral.Object, error) {
+	s.addMu.Lock()
+	defer s.addMu.Unlock()
+
+	if s.Has(&id) {
+		return nil, nil
+	}
+
+	data, err := astral.EncodeBytes(obj, astral.Canonical())
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRejected, err)
+	}
+	stored, err := s.check(data)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRejected, err)
+	}
+
+	switch s.admit(s, stored) {
+	case Accept:
+	case NotYet:
+		return nil, ErrNotYet
+	default:
+		return nil, ErrRejected
+	}
+
+	written, err := s.files.Write(ctx, id.String(), data)
+	if err != nil {
+		return nil, err
+	}
+	if written == nil || *written != id {
+		// note: the file stays, since nothing is removed; its name does not
+		// match its content, so the entry is not in the set.
+		return nil, fmt.Errorf("%w: %v, want %v", ErrWrongID, written, id)
+	}
+
+	s.index(id, stored)
+	return stored, nil
+}
+
+// check decodes the entry from its canonical encoding and verifies it. The
+// store keeps the decoded copy, so the set holds exactly what was written.
+func (s *Store) check(data []byte) (astral.Object, error) {
+	if len(data) > MaxEntrySize {
+		return nil, fmt.Errorf("entry has %v bytes, more than %v", len(data), MaxEntrySize)
+	}
+
+	// why: decoding needs the type's blueprint, so an entry of an unknown kind,
+	// which no node could read back, is refused here.
+	obj, _, err := astral.Decode(bytes.NewReader(data), astral.Canonical())
+	if err != nil {
+		return nil, err
+	}
+	return obj, s.verify(obj)
+}
+
+func (s *Store) index(id astral.ObjectID, obj astral.Object) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.entries = append(s.entries, entry{id: id, obj: obj})
+	s.byID[id] = obj
+}
+
+func (s *Store) addedHooks() []func(*astral.ObjectID, astral.Object) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.hooks
+}
+
+// OnAdded registers fn to run after Add stores an entry. fn runs outside the
+// locks, may read and add to the store, and must not block.
+func (s *Store) OnAdded(fn func(id *astral.ObjectID, obj astral.Object)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hooks = append(s.hooks, fn)
+}
+
+// Has reports whether the set holds the entry with the ID.
+func (s *Store) Has(id *astral.ObjectID) bool {
+	_, ok := s.Get(id)
+	return ok
+}
+
+// Get returns the entry with the ID. The caller must not modify it.
+func (s *Store) Get(id *astral.ObjectID) (astral.Object, bool) {
+	if id == nil {
+		return nil, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	obj, ok := s.byID[*id]
+	return obj, ok
+}
+
+// IDs returns the IDs of all entries in insertion order.
+func (s *Store) IDs() []*astral.ObjectID {
+	var ids []*astral.ObjectID
+	s.Each(func(id *astral.ObjectID, _ astral.Object) bool {
+		ids = append(ids, id)
+		return true
+	})
+	return ids
+}
+
+// Head returns the number of entries. It only grows.
+func (s *Store) Head() uint64 {
+	return uint64(len(s.snapshot()))
+}
+
+// Each calls fn for every entry present when Each starts, in insertion
+// order, until fn returns false. fn runs outside the locks.
+func (s *Store) Each(fn func(id *astral.ObjectID, obj astral.Object) bool) {
+	for _, e := range s.snapshot() {
+		id := e.id
+		if !fn(&id, e.obj) {
+			return
+		}
+	}
+}
+
+// why: entries only grow by append, so a copy of the slice header is a
+// stable snapshot.
+func (s *Store) snapshot() []entry {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.entries
+}
