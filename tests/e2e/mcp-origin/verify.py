@@ -5,7 +5,11 @@ The judgements run in order, and the order matters. The authority's record
 comes first, because the exchange below proves nothing about reach unless the
 authority admitted the questions that produced it. The record also shows that
 the authority answers mail alone: every question is mod.messaging.send_action
-or mod.messaging.receive_action.
+or mod.messaging.receive_action. Then the controls: if the node token cannot
+reach mcp.list_agents and messaging.create_mailbox over apphost either, they
+are not mounted, and the refusals below say nothing about the guard. Only once
+the ops are known to answer does alpha's refusal over MCP mean the guard
+refused it.
 
 The agent's tool set comes next: exactly the five mail tools and the tools the
 node declares, with no tool that routes whatever query an agent names.
@@ -17,12 +21,25 @@ any failure would stay green if the MCP server stopped answering entirely.
 Last, the exchange: a guard that also closed agent-to-agent would satisfy every
 check above and destroy the product.
 """
+import re
+
 from lib.authority import RECEIVE, SEND, answers
 from lib.nodeconfig import NODE_OP_TOOLS, PEER_TOOLS
 from lib.sessionio import load
 
 MAIL_TOOLS = ("send_message", "list_messages", "read_messages", "wait",
               "archive")
+
+# the ops whose refusal over MCP is the shell guard's: each answers its own
+# refusals in-band, as an error_message, so a query rejected is the guard's
+# alone. shell.shell rejects the query itself when its permit is missing, so
+# its refusal is the guard's or the permit's, and is no evidence of the guard.
+GUARD_OPS = ("mcp.list_agents", "messaging.create_mailbox")
+
+# an op that answered an agent with an object of its own error_message type:
+# the op's own refusal, past the guard
+IN_BAND = re.compile(r'"Type": "error_message"')
+ANSWER_TEXT = re.compile(r'"Object": "([^"]*)"')
 
 # what a refusal reads like at the tool boundary: mod/shell answers ErrRejected,
 # and mod/mcp's tool wraps the routing error in this text.
@@ -89,6 +106,16 @@ def main():
             f"mcp.agent answered {leaked} in {name} — the record a caller "
             "reads about an agent carries its credential")
 
+    assert facts["control_agents"] >= 3, (
+        f"mcp.list_agents named {facts['control_agents']} agents to the node "
+        "token over apphost, not the three the driver minted — the refusals "
+        "below are not evidence about the guard, because the op does not "
+        "answer anyone at all")
+    assert facts["control_identity"], (
+        "messaging.create_mailbox minted nothing for the node token over "
+        "apphost — its refusal below is not evidence about the guard, because "
+        "the op does not answer anyone at all")
+
     served = sorted(MAIL_TOOLS + tuple(NODE_OP_TOOLS.values())
                     + tuple(PEER_TOOLS.values()))
     assert facts["tools"] == served, (
@@ -97,10 +124,20 @@ def main():
         "exercise the tools the node declares, or an agent is served a tool "
         "no deployment declared")
 
+    missing = [op for op in GUARD_OPS if op not in facts["refusals"]]
+    assert not missing, (
+        f"the facts hold no refusal of {missing} — the node declares no tool "
+        "for the ops whose refusals the guard is judged by")
+
     for op, r in facts["refusals"].items():
-        assert r["refused"], (
-            f"{op} answered an agent: {r['detail']} — a node op admitted a "
-            "query carrying MCP origin")
+        if not r["refused"]:
+            assert not IN_BAND.search(r["detail"]), (
+                "the shell guard did not reject the query; the op answered "
+                f"{ANSWER_TEXT.findall(r['detail'])} ({op}) — a refusal of "
+                "its own, but past the guard")
+            raise AssertionError(
+                f"{op} answered an agent: {r['detail']} — a node op admitted "
+                "a query carrying MCP origin")
 
         detail = r["detail"].lower()
         assert not any(m in detail for m in (s.lower() for s in NOT_A_REFUSAL)), (
@@ -135,10 +172,12 @@ def main():
         f"not {x['alpha_asked']!r} — a reply that names nothing is one alpha "
         "has to match by sender and recency")
 
-    ops = ", ".join(facts["refusals"])
-    print(f"oracle: alpha was refused {ops} over MCP, the authority kept "
-          f"gamma out, and alpha and beta exchanged {len(facts['ask'])} B "
-          f"both ways")
+    ops = ", ".join(GUARD_OPS)
+    print(f"oracle: the shell guard rejected alpha's queries for {ops} over "
+          "MCP, while the same ops answer the node token over apphost "
+          "(shell.shell is refused too, by the guard or its permit); the "
+          f"authority kept gamma out, and alpha and beta exchanged "
+          f"{len(facts['ask'])} B both ways")
 
 
 main()

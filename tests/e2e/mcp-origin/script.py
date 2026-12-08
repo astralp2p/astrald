@@ -15,10 +15,19 @@ mod.messaging.receive_action of the recipient. The harness points both at an
 external authority on the node's own loopback port. This driver serves that
 authority: it admits alpha and beta to each other, and nothing else.
 
-The driver acts and judges nothing: it mints three agents over apphost, calls
-the node-op tools as alpha over MCP, sends to an agent the authority does not
-admit, runs one exchange between the two agents it does, and records every
+The driver acts and judges nothing: it mints three agents over apphost, asks
+the node itself for what two of the node ops answer a holder of the node token,
+calls the node-op tools as alpha over MCP, sends to an agent the authority does
+not admit, runs one exchange between the two agents it does, and records every
 question the authority was asked.
+
+why the control calls: "refused" and "does not exist" leave a caller holding
+the same nothing. Recording mcp.list_agents and messaging.create_mailbox
+answered over apphost, in this same run and on this same node, shows the two
+ops are mounted and answer someone, so their refusal over MCP is not an
+unmounted op's. The node token holds mod.auth.admin_manage_apps_action, which
+mcp.create_agent, mcp.list_agents and messaging.create_mailbox all ask; alpha
+holds no permit, and the control does not claim otherwise.
 
 why the exchange is sequential: a message is stored in the recipient's inbox by
 the recipient's node (mod/messaging RouteQuery), so beta collects it on its
@@ -87,8 +96,16 @@ async def main():
         read_gamma = _docs(await c.call_raw(
             f"mcp.agent?identity={gamma['identity']}&out=json"))[0]
 
+        # the control: the same ops, asked of the same node over apphost with
+        # the node token
+        control = _docs(await c.call_raw("mcp.list_agents?out=json"))
+        minted = _docs(await c.call_raw(
+            "messaging.create_mailbox?out=json"))[0]
+
     a, b, g = (x["identity"].lower() for x in (alpha, beta, gamma))
     facts = {
+        "control_agents": len(control),
+        "control_identity": minted.get("identity", ""),
         "read_beta": read_beta,
         "read_gamma": read_gamma,
         "alpha": a,

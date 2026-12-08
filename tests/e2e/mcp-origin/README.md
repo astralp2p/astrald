@@ -14,7 +14,7 @@ it again on its own.
 Every node that serves MCP declares one tool per node operation in
 `lib/nodeconfig.py` `NODE_OP_TOOLS`: `shell.shell`, `mcp.list_agents` and
 `messaging.create_mailbox`, each put to `localnode`. alpha calls each of them
-over MCP.
+over MCP, and the node token asks the last two over apphost as a control.
 
 ## What this proves that the unit tests do not
 
@@ -66,17 +66,23 @@ error object instead: `not permitted` for a missing
 `mod.auth.admin_manage_apps_action`, or `origin not allowed: mcp` from
 `messaging.create_mailbox`'s own origin check. The driver records an answered
 error object as answered, not refused, so the refusals of these two ops are the
-origin guard's. Without the guard, the oracle reports that `mcp.list_agents`
-answered an agent, and the test fails.
+origin guard's. Without the guard, the oracle fails with "the shell guard did
+not reject the query" and names what the op answered: the op's own refusal, past
+the guard. Only these two ops count as evidence of the guard in the oracle's
+verdict; `shell.shell` must be refused too, and is not told apart.
 
 That evidence depends on both ops answering their refusals in-band. If either
 switched to rejecting the query, its refusal would read like the guard's, and
 the evidence that the guard refuses alpha would vanish without the test failing.
 
-Nothing here shows that the two ops answer alpha at all. The guard refuses
-before any scope is reached, so an op that was never mounted reads as refused
-too. The oracle rejects a failure that names a missing route, but that catches
-an unmounted op only when the guard is gone as well.
+The guard refuses before any scope is reached, so an op that was never mounted
+would read as refused too. The driver therefore asks the same two ops over
+apphost, with the node token, in the same run: `mcp.list_agents` must name the
+three agents the driver minted, and `messaging.create_mailbox` must mint an
+identity. The node token holds `mod.auth.admin_manage_apps_action`, which both
+ask. The control is the node token, not alpha, which holds no permit. It shows
+that the ops are mounted and answer; it does not show that a permitted alpha
+would be refused by the origin alone.
 
 The oracle also requires each failure to *read* as a refusal. A timeout, a 401
 or a dead listener would otherwise keep this green while the MCP server
