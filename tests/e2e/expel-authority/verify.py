@@ -6,21 +6,22 @@ Judged from the driver's record and the oracle's own reads:
 
 - the baseline, read before any call: node1's roster is node1, node2 and
   ea-target, and it holds no ban;
-- the four refusals, each with its stable text: two callers that are not
-  the User ("not permitted"), the User's identity on node2, which holds no
-  key ("no signing scheme available"; Expel signs through crypto, so the
-  "sign as issuer" prefix of the auth module does not appear), and the User
-  named as the subject ("cannot expel the swarm user"); node1's roster and
-  bans, read after each, equal the baseline;
-- the duplicate: both expels of ea-target, the first by node1's node token
-  (the management node), the second by the User, answered a ban by the User
-  on ea-target, and node1 stores exactly one, the first one, with its first
+- the five refusals, each with its stable text: three callers that are not
+  the User ("not permitted"), node1's own node token among them, since the
+  claimed node holds a Privileged membership and no AdminSwarm; the User's
+  identity on node2, which holds no key ("no signing scheme available";
+  Expel signs through crypto, so the "sign as issuer" prefix of the auth
+  module does not appear); and the User named as the subject ("cannot expel
+  the swarm user"); node1's roster and bans, read after each, equal the
+  baseline;
+- the duplicate: both expels of ea-target by the User answered a ban by the
+  User on ea-target, and node1 stores exactly one, the first one, with its first
   `expelled_at` (a second call signs a new ban and the store keeps the
   old, `db.go StoreExpulsion` DoNothing);
 - node1 and node2 end with ea-target out of the roster and that one ban,
   and no other ban, so no refusal banned the User or anyone else;
-- the oracle repeats two refusals itself after the ban, so a driver that
-  never called does not pass.
+- the oracle repeats three refusals itself after the ban, node1's node token
+  among them, so a driver that never called does not pass.
 """
 import asyncio
 import time
@@ -35,6 +36,7 @@ POLL = 1.0
 # caller -> the stable text its refusal carries
 WANT = {
     "node1_app_token": "not permitted",
+    "node1_node_token": "not permitted",
     "node2_node_token": "not permitted",
     "user_without_key": "no signing scheme available",
     "user_names_user": "cannot expel the swarm user",
@@ -92,6 +94,9 @@ async def main():
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         text = await refusal(c.user.expel(target))
     assert "not permitted" in text, f"node2's node token expelling: {text!r}"
+    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
+        text = await refusal(c.user.expel(id2))
+    assert "not permitted" in text, f"node1's node token expelling node2: {text!r}"
     async with await astral.connect(n1["endpoint"], token=user_token) as c:
         text = await refusal(c.user.expel(user_id))
     assert "cannot expel the swarm user" in text, f"the User expelling the User: {text!r}"
