@@ -10,14 +10,14 @@ link to a reader at node1 — but only once that reader has pulled the schema.
   reused world (`--keep`, `--target stage:`) does not report its own history
   as a flow failure.
 - **oracle** `verify.py` — through node1, as node1, fail to read it from
-  node2, pull the schema from node2 through a direct User session, read it
-  again across the link, and check the field values.
+  node2, pull the schema from node2, read it again across the link, and check
+  the field values.
 
 node1 reads as itself because it holds the claim, a Privileged membership, and
-node2 shows its objects to Trusted and Privileged siblings. The schema is not
-pulled across the link: `objects.get_blueprint` asks
-`mod.auth.use_blueprints_action`, which only the User and the node itself
-hold, and no node relays with the User as caller.
+node2 shows its objects to Trusted and Privileged siblings. node1 pulls the
+schema across the link as itself too: `objects.get_blueprint` asks
+`mod.auth.use_blueprints_action`, which node2 grants the User, itself and a
+Privileged sibling.
 
 `objects.register_blueprint` adds a runtime type schema to a node and
 `objects.get_blueprint` reads one back. The whole point is that a type the SDK

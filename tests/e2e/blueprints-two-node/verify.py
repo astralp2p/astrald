@@ -13,13 +13,13 @@ the type either time: nothing replicates a blueprint between nodes, and
 nothing needs to — node1 forwards the query and carries the answer back as
 opaque bytes, decoding neither. What has to learn the schema is whoever
 decodes, and here that is this process. It pulls the schema from node2, the
-node that holds it, through a direct User session there.
+node that holds it, through node1 as node1.
 
 why node1 reads as itself: node1 holds the claim, a Privileged membership,
 and node2 shows its objects to Trusted and Privileged siblings.
-why the schema is pulled through a direct session: objects.get_blueprint asks
-mod.auth.use_blueprints_action, which only the User and the node itself hold,
-and no node relays with the User as caller (astrald, the tier matrix).
+why node1 pulls the schema as itself: objects.get_blueprint asks
+mod.auth.use_blueprints_action, which node2 grants the User, itself and a
+Privileged sibling (astrald, the tier matrix).
 """
 import asyncio
 
@@ -50,12 +50,7 @@ async def main():
         "takes the second definition lets any caller redefine a live type's "
         "wire shape")
 
-    # why node2 mints the User token: `user_token` authenticates on node1 only.
-    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
-        user_on_node2 = (await c2.apphost.create_token(facts["user_id"])).token
-
-    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1, \
-            await astral.connect(n2["endpoint"], token=user_on_node2) as u2:
+    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1:
         before = await c1.objects.blueprints()
         assert type_name not in before, (
             f"node1 knows {type_name} before anything was pulled — the schema "
@@ -79,8 +74,8 @@ async def main():
                 f"schema for {type_name} — the blueprint is not what makes the "
                 "type readable")
 
-        # 2. Pull the schema from node2, which holds it.
-        learned = await u2.objects.learn(type_name)
+        # 2. Pull the schema from node2, which holds it, as node1.
+        learned = await c1.objects.learn(type_name, target=n2["identity"])
         shape = tuple((f.name, getattr(f.spec, "primitive_type", ""))
                       for f in learned.fields)
         assert shape == WANT_FIELDS, (

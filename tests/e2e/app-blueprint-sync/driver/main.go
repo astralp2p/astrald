@@ -159,8 +159,8 @@ func drive(path string, facts map[string]any) error {
 	// node2's own token. node1 learns nothing, and the reply decodes anyway:
 	// node1 relays it as bytes.
 	// why node2's token on node2: objects.get_blueprint asks UseBlueprints,
-	// which only the User and the node itself hold, and no node relays with
-	// the User as caller (astrald, the tier matrix).
+	// which node2 grants the User, itself and a Privileged sibling, and no
+	// node relays with the User as caller (astrald, the tier matrix).
 	onNode2 := objectsClient.New(nil, connect(n2.Endpoint, n2.Token))
 	bps := map[string]*astral.Blueprint{}
 	for _, t := range types {

@@ -55,9 +55,9 @@ Measured on this host, not assumed:
   advertisement.
 
 An app of node1 is not permitted to read blueprints on node2
-(`objects.get_blueprint` target node2 answers `not permitted`), so the User
-pulls them, as in `blueprints-two-node`, and the consumer then asks its own
-node for them.
+(`objects.get_blueprint` target node2 answers `not permitted`), so the driver
+pulls them with node2's own token, and the consumer then asks its own node
+for them.
 
 ## Out of scope
 
