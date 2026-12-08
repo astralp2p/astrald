@@ -163,6 +163,51 @@ func TestIndexedNonNodeContractPublishesNothing(t *testing.T) {
 	}
 }
 
+// TestOnContractIndexedStartsSiblingLinker: a membership indexed after Run,
+// on any path, gives its unlinked subject a link task.
+func TestOnContractIndexedStartsSiblingLinker(t *testing.T) {
+	e := newLinkerEnv(t)
+	e.mod.ready = make(chan struct{})
+	close(e.mod.ready)
+	a := astral.GenerateIdentity()
+	e.setSwarm(t, a, e.mod.node.Identity())
+
+	e.mod.onContractIndexed(memberContract(t, e.issuer, a))
+
+	e.requireLinked(t, a)
+}
+
+// TestOnContractIndexedIgnoresOtherContracts: a contract that is not a
+// membership runs no linker, so an unlinked member gets no link task.
+func TestOnContractIndexedIgnoresOtherContracts(t *testing.T) {
+	e := newLinkerEnv(t)
+	e.mod.ready = make(chan struct{})
+	close(e.mod.ready)
+	a := astral.GenerateIdentity()
+	e.setSwarm(t, a, e.mod.node.Identity())
+
+	e.mod.onContractIndexed(&auth.SignedContract{Contract: &auth.Contract{Issuer: e.issuer, Subject: a}})
+
+	if _, ok := e.mod.sibs.Get(a.String()); ok {
+		t.Fatalf("a non-node contract gave %v a link task", a)
+	}
+}
+
+// TestOnContractIndexedBeforeReadyStartsNoLinker: a membership indexed before
+// Run closes ready starts no link task; Run links the swarm itself.
+func TestOnContractIndexedBeforeReadyStartsNoLinker(t *testing.T) {
+	e := newLinkerEnv(t)
+	e.mod.ready = make(chan struct{})
+	a := astral.GenerateIdentity()
+	e.setSwarm(t, a, e.mod.node.Identity())
+
+	e.mod.onContractIndexed(memberContract(t, e.issuer, a))
+
+	if _, ok := e.mod.sibs.Get(a.String()); ok {
+		t.Fatalf("a membership indexed before ready gave %v a link task", a)
+	}
+}
+
 // Before Run records the first set, nothing is published.
 func TestPublishSwarmBeforeRecordEmitsNothing(t *testing.T) {
 	e := newMemberEnv(t)

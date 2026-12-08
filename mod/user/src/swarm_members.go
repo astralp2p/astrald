@@ -109,11 +109,24 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 	return
 }
 
-// onContractIndexed republishes the member set after a membership enters
-// the auth index, on any path that indexes it.
+// onContractIndexed republishes the member set and runs the sibling linker
+// after a membership enters the auth index, on any path that indexes it.
+//
+// why the linker: a membership pulled from SwarmState or issued by an op, not
+// only a pushed one, must give its subject a link task.
+// why not before ready: the auth indexer may index before Run sets the context
+// the linker queries with, and Run runs the linker for the active contract.
+// fixme: a membership indexed between that linker run and ready gets its link
+// task only at the next linker run.
 func (mod *Module) onContractIndexed(signed *auth.SignedContract) {
-	if isMembership(signed.Contract) {
-		mod.publishSwarm()
+	if !isMembership(signed.Contract) {
+		return
+	}
+	mod.publishSwarm()
+	select {
+	case <-mod.ready:
+		mod.runSiblingLinker()
+	default:
 	}
 }
 
