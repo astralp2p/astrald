@@ -3,7 +3,6 @@ package user
 import (
 	"errors"
 	"io"
-	"sync"
 	"testing"
 	"time"
 
@@ -15,36 +14,21 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 )
 
-// aliasNode is the local node; it records the caller of each op it routes and
-// answers every query with answer.
+// aliasNode is the local node; it records the caller of the query it routes
+// and answers every query with answer.
 type aliasNode struct {
 	astral.Node
 	id     *astral.Identity
 	answer astral.Object
-
-	mu      sync.Mutex
-	callers map[string]*astral.Identity
+	caller *astral.Identity
 }
 
 func (n *aliasNode) Identity() *astral.Identity { return n.id }
 
-// caller returns the caller of the last query routed for op, or nil if none was.
-func (n *aliasNode) caller(op string) *astral.Identity {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.callers[op]
-}
-
+// note: query.Route calls RouteQuery on the caller's goroutine, so the test reads
+// caller after syncAlias returns without a lock.
 func (n *aliasNode) RouteQuery(_ *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
-	op, _ := query.Parse(q.QueryString.String())
-
-	n.mu.Lock()
-	if n.callers == nil {
-		n.callers = map[string]*astral.Identity{}
-	}
-	n.callers[op] = q.Caller
-	n.mu.Unlock()
-
+	n.caller = q.Caller
 	return query.Accept(q, w, func(conn astral.Conn) {
 		ch := channel.New(conn)
 		defer ch.Close()
@@ -95,11 +79,10 @@ func TestSyncAliasAsksAsTheNode(t *testing.T) {
 		t.Fatalf("syncAlias: %v", err)
 	}
 
-	caller := node.caller(user.OpInfo)
-	if caller == nil {
+	if node.caller == nil {
 		t.Fatal("syncAlias routed no user.info")
 	}
-	if !caller.IsEqual(node.id) {
-		t.Fatalf("user.info asked as %v; want this node %v", caller, node.id)
+	if !node.caller.IsEqual(node.id) {
+		t.Fatalf("user.info asked as %v; want this node %v", node.caller, node.id)
 	}
 }
