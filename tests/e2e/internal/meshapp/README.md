@@ -22,10 +22,11 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   `ASTRAL_TESTS_APP_STATE` (the state file).
 * The app registers a fresh identity on its node with `ServeApps` and asks
   for a `ServiceDiscovery` permit scoped to `S` in its node contract
-  (`apphost.register`, `ContractPermits`). The node does not yet authorize
+  (`apphost.register`, `ContractPermits`). The node does not authorize
   discovery through that contract: the walk ends at the node, which refuses
-  it. The follow sees the providers that advertise `S` open, as every swarm
-  app does (astral-docs `protocols/services/ops/services.discover.md`,
+  it. A permit that works is one `request_contract` gets the app
+  (E2E-RESTORE). The follow sees the providers that advertise `S` open, as
+  every swarm app does (astral-docs `protocols/services/ops/services.discover.md`,
   Visibility).
 * The app binds its handler at `tcp:<APP_HOST_IP>:0` through astral-go's
   `AppRegistrar`. The registrar re-registers the handler after a node restart.

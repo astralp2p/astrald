@@ -65,10 +65,10 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer f.stop()
 
-	// todo: want the initial outcome as the first event once a contract permit
-	// authorizes discovery; the authorization walk ends at the node, which
-	// refuses it (mod/user/src/authorize_service_discovery.go), so the follow
-	// opens with services.not_granted naming echo-follow.
+	// todo: want the initial outcome as the first event once request_contract
+	// grants the app discovery (E2E-RESTORE); until then a not_granted notice
+	// naming echo-follow comes first, because the consumer's contract permit
+	// authorizes nothing (mod/user/src/authorize_service_discovery.go).
 	ev, err := f.next()
 	if err == nil && slices.Equal(ev.NotGranted, []string{service}) {
 		ev, err = f.next()

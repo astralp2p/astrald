@@ -98,8 +98,8 @@ func load(path string) (*world, error) {
 
 func connect(n node) *astrald.Client { return astrald.New(apphost.NewRouter(n.Endpoint, n.Token)) }
 
-// app registers a fresh app identity through admin, with permits as node-local
-// grants, and returns its services client on n.
+// app registers a fresh app identity through admin, asking for permits in its
+// contract, and returns its services client on n.
 func app(admin *astrald.Client, n node, permits ...*auth.Permit) (*astral.Identity, *servicescli.Client, error) {
 	return appWith(admin, n, &apphostapi.RegisterRequest{GrantPermits: permits})
 }

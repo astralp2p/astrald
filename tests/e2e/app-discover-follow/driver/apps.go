@@ -56,7 +56,7 @@ type app struct {
 }
 
 // register mints a fresh app identity on n through the node's admin token,
-// with permits as its grant permits.
+// asking for permits in its contract.
 func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
 	return registerWith(ctx, n, &apphostapi.RegisterRequest{GrantPermits: permits})
 }

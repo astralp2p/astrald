@@ -67,17 +67,17 @@ func story(path string, facts map[string]bool) error {
 
 	// the consumers: one app on each node, each asking for discovery of every
 	// name in its contract
-	c1, err := register(ctx, n1, discoveryPermit(allNames...))
+	c1, err := registerWithContract(ctx, n1, discoveryPermit(allNames...))
 	if err != nil {
 		return err
 	}
-	c2, err := register(ctx, n2, discoveryPermit(allNames...))
+	c2, err := registerWithContract(ctx, n2, discoveryPermit(allNames...))
 	if err != nil {
 		return err
 	}
 
 	// the honest provider: an app on node2 that advertises sai-main
-	p, err := register(ctx, n2)
+	p, err := registerWithContract(ctx, n2)
 	if err != nil {
 		return err
 	}
@@ -175,7 +175,7 @@ func story(path string, facts map[string]bool) error {
 	// 5. over a link nobody advertises on another node: an app of node1 is
 	// turned away on its way, and node1 itself, which reaches the op, is told
 	// the op does not admit a network origin
-	a1, err := register(ctx, n1)
+	a1, err := registerWithContract(ctx, n1)
 	if err != nil {
 		return err
 	}
@@ -218,7 +218,7 @@ func story(path string, facts map[string]bool) error {
 	}
 
 	// the same name from another app, on either node, is another provider
-	q, err := register(ctx, n1)
+	q, err := registerWithContract(ctx, n1)
 	if err != nil {
 		return err
 	}

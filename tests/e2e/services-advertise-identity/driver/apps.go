@@ -52,10 +52,10 @@ type app struct {
 	n      node
 }
 
-// register mints a fresh app identity on n through the node's admin token,
-// asking for contractPermits in its contract. The node grants it ServeApps, as
-// it does every app it registers.
-func register(ctx *astral.Context, n node, contractPermits ...*auth.Permit) (*app, error) {
+// registerWithContract mints a fresh app identity on n through the node's
+// admin token, asking for contractPermits in its contract. The node grants it
+// ServeApps, as it does every app it registers.
+func registerWithContract(ctx *astral.Context, n node, contractPermits ...*auth.Permit) (*app, error) {
 	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).RegisterWith(ctx, &apphostapi.RegisterRequest{
 		ContractPermits: contractPermits,
 	})
@@ -172,7 +172,7 @@ type rawBinding struct {
 // rawAdvertise registers a fresh app on n and advertises name as it, answering
 // every ask with reply(app id, service asked). The binding closes with cl.
 func rawAdvertise(ctx *astral.Context, n node, cl *closer, name string, reply func(me *astral.Identity, service string) answer) (*rawBinding, error) {
-	a, err := register(ctx, n)
+	a, err := registerWithContract(ctx, n)
 	if err != nil {
 		return nil, err
 	}

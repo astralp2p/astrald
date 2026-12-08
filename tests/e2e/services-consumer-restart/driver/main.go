@@ -59,8 +59,8 @@ func connect(token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token))
 }
 
-// register mints an app identity on the node, with permits as node-local
-// grants, and returns it with a client of its own token.
+// register mints an app identity on the node, asking for permits in its
+// contract, and returns it with a client of its own token.
 func register(ctx *astral.Context, permits ...*auth.Permit) (*astral.Identity, *astrald.Client, error) {
 	return registerWith(ctx, &apphostapi.RegisterRequest{GrantPermits: permits})
 }
