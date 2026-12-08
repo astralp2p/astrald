@@ -1,5 +1,8 @@
 nodes    = ["node1", "node2"]
 timeout  = 180
-after    = "adopt-node"
+# why no `after`: node2 must read node1's objects, which a Member may not, and
+# a claimed node cannot be adopted again at another tier. The driver claims
+# node1 and adopts node2 at the Trusted tier itself, and a root destroyer gets
+# a fresh world, where node2 is unclaimed.
 destroys = true
-facts    = ["expelled_id", "object_id", "transfer"]
+facts    = ["user_id", "user_token", "expelled_id", "object_id", "transfer"]

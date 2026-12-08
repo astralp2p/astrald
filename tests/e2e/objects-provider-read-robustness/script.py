@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Driver: bad object-provider candidates in node1's way.
 
-The driver stores a unique raw blob O1 on node2 alone, as the User on node1,
-then runs driver/ (Go, on tests/e2e/internal/provider) in `drive` mode. The Go
+The driver stores a unique raw blob O1 on node2 alone, as the User on node2
+directly, then runs driver/ (Go, on tests/e2e/internal/provider) in `drive` mode. The Go
 driver prints one JSON line of facts: what node1 answered, how long each call
 took, and what each app was asked. It judges nothing and stops only on a
 wiring fault.
@@ -23,12 +23,16 @@ ROOT = Path(__file__).resolve().parents[3]
 
 async def store_on_node2(doc: dict) -> str:
     """Store a unique raw blob on node2 only and return its id."""
-    n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
+    n2 = doc["nodes"]["node2"]
     blob = b"objects-provider-read-robustness O1 " + os.urandom(16).hex().encode()
     # why create and not store: store canonicalizes a typed object and refuses
     # raw bytes (object-store-peer/script.py).
-    async with await astral.connect(n1["endpoint"], token=doc["facts"]["user_token"]) as c:
-        async with c.objects.create(target=n2["identity"]) as w:
+    # why the User on node2 directly: no node relays with the User as caller,
+    # and StoreObjects admits only the User and the node itself.
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
+        user_on_node2 = (await c.apphost.create_token(doc["facts"]["user_id"])).token
+    async with await astral.connect(n2["endpoint"], token=user_on_node2) as c:
+        async with c.objects.create() as w:
             await w.write(blob)
             return str(await w.commit())
 

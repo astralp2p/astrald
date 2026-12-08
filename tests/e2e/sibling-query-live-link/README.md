@@ -1,8 +1,8 @@
 # sibling-query-live-link
 
 Queries that a node, its User or its sibling send to the sibling's node
-identity over a live link answer, in both directions, across a new link and
-the close of an older one. None answers `route_not_found`. This is M4 of the
+identity over a live link get the sibling's verdict, in both directions,
+across a new link and the close of an older one. None answers `route_not_found`. This is M4 of the
 E2E tests exhibit, the local half of the report "sibling-targeted queries end
 route_not_found over a live link" (tVd1tG8js0, AC1) and of its diagnosis
 ticket 0k6LsRMRBY. The netsim reproduction stays with that ticket.
@@ -26,16 +26,21 @@ ticket 0k6LsRMRBY. The netsim reproduction stays with that ticket.
   - the second link opened, and from round 15 on node1 lists none of the
     older links;
   - before every round both nodes list a link to each other;
-  - 100 of 100 queries answer: `user.info` an `Info` whose node is the queried
-    node, `objects.contains` false;
+  - 100 of 100 queries get a verdict: `user.info` an `Info` whose node is the
+    queried node, `objects.contains` false; the User's query is rejected
+    (code 1), and node2's `objects.contains` on node1 is answered
+    `not permitted`;
   - no query ends `route_not_found`, and each takes at most 2 s.
 
 A link carries queries between its two parties (astral-docs
 `core-definitions/link.md`; `topics/link-mux.md`, Sessions). Route not found
 means no node on the path routes the query (`core-definitions/query.md`,
 Routing outcomes), so a query to a node over a live link never ends with it.
-A sibling and the User reach `user.info` and `objects.contains`
-(`swarm-authz-matrix`, The contract). A link `nodes.new_link` dials to an
+node1 holds the claim, a Privileged membership, and reaches `user.info` and
+`objects.contains` on node2. node2 is a Member and reaches only `user.info` on
+node1. No node relays with the User as caller, so node2 rejects the User's
+query node1 relays. A refusal is still the far node's own verdict over the
+link, so it shows the query was routed (`swarm-authz-matrix`, The contract). A link `nodes.new_link` dials to an
 explicit endpoint skips the strategy settlement, the only step that prunes
 duplicate links (`mod/nodes/src/create_link_task.go`;
 `mod/nodes/src/link_duplicates.go`, `offerStrategyLink`), so both links stay

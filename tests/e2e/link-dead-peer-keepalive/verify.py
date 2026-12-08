@@ -7,7 +7,8 @@ link_idle_ping and link_ping_timeout (test.toml):
 - node1 held a settled link to node2 before the freeze;
 - node1 lists no link to node2 within N + T + 2 s of the freeze;
 - node1 logged each link to node2 closed for `ping timeout`;
-- the `log.listen` stream node1 held open on node2 ended within N + T + 2 s;
+- the `services.discover` follow node1 held open on node2 ended within
+  N + T + 2 s;
 - the query sent to node2 at the freeze ended as unavailable (`QueryRejected`
   with code 7) within N + T + 2 s, not at the 60 s routing deadline;
 - once node2 resumed, both ends hold a link to each other within 60 s.
@@ -51,7 +52,7 @@ assert len(timeouts) >= len(fact["before"]), (
     f"want one per link it held ({fact['before']}): {fact['closed']}")
 
 assert fact["stream_open_before_freeze"], (
-    f"the log.listen stream on node2 ended before the freeze: {fact['stream']}")
+    f"the follow stream on node2 ended before the freeze: {fact['stream']}")
 ended = fact["stream"]["ended_at"]
 assert ended is not None and ended <= limit, (
     f"the stream over the dead link ended {ended} s after the freeze "

@@ -2,15 +2,18 @@
 
 `nodes.migrate_session(start=true)`, started on the serving node, moves a
 live 32 MiB read onto a second link with no byte lost, duplicated or
-reordered. On the serving node the session is relayed for the User: its
-logical peer is the User, and the node across its link is the reader.
+reordered. On the serving node the session is inbound from node1, the reader.
+
+The read used to run as the User, so node2 held a session relayed for the
+User. No node relays with the User as caller any more (the tier matrix), so
+the test no longer exercises a relayed session.
 
 - **after** `adopt-node` (node1 and node2 adopted siblings, one link) ·
   **destroys** `true` — the world ends with a second link and a 32 MiB object
   on node2. It does not use `link-session-migrate`'s state.
-- **driver** `script.py` — as the User on node1: stores a seeded 32 MiB
-  object on node2 (`lib/blobgen.py`), opens a read of it on the one link
-  node1 holds (Ls) with a paced reader held before its first read, opens a
+- **driver** `script.py` — stores a seeded 32 MiB object on node2 with
+  node2's own token (`lib/blobgen.py`); as node1, opens a read of it on the
+  one link node1 holds (Ls) with a paced reader held before its first read, opens a
   second link Lt to node2 at node2's `lan_endpoint`, and releases the reader.
   At 8 MiB the reader holds, so the stream stands still with its session
   open. The
@@ -21,7 +24,7 @@ logical peer is the User, and the node across its link is the reader.
 - **oracle** `verify.py` — first what holds whatever the migrate answered:
   the read did not stall and reached EOF; the bytes match the seed's
   regeneration and the hash in `object_id`, per MiB; before the move node1
-  listed the session outbound to node2 and node2 inbound from the User,
+  listed the session outbound to node2 and node2 inbound from node1,
   both on Ls; right after the answer both list it on one link, Lt after an
   ack and Ls after an error; the answer came within 45 s; within 10 s after
   the read no session of it is listed. Last, the contested claim: the

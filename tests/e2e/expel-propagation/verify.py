@@ -20,7 +20,9 @@ Every check is the oracle's own read, never the driver's `probes`:
   answered ban, which it keeps in memory only); a successful join never does;
 - node1 refuses the User's `user.adopt` of node3 with "identity expelled
   from swarm" (astrald mod/user/src/contracts.go IssueMembership);
-- control: node2 is still a linked member and reads the same bait from node1.
+- control: node2 is still a linked member, and node1 answers its read of the
+  bait with a refusal of its own (node2 is a Member, which reads no sibling's
+  objects), not as unavailable.
 
 note: link state between node2 and node3 is NOT asserted. Suspected astrald
 defect: applyExpulsion (mod/user/src/expel.go:90-100) should sever ties to
@@ -142,9 +144,15 @@ async def main():
     assert id1 in linked(members2), (
         f"control: node2 no longer holds a live link to node1; "
         f"linked: {sorted(linked(members2))}")
-    assert bait_via_node2 is None, (
-        f"control: node2 cannot read the bait from node1 either "
-        f"({bait_via_node2!r}), so node3's refusal below proves nothing")
+    # why a refusal and not the bait: node2 is a Member, which reads no
+    # sibling's objects (astrald, the tier matrix). node1's own answer shows
+    # node1 still answers a sibling over the link, so node3's unavailable
+    # read below is the ban's link refusal, not a node1 that answers nobody.
+    assert (isinstance(bait_via_node2, astral.QueryRejected)
+            and bait_via_node2.code != UNAVAILABLE), (
+        f"control: node2's read of the bait from node1 ended "
+        f"{bait_via_node2!r}, not node1's own refusal of a Member, so node3's "
+        "refusal below proves nothing")
 
     # --- node3: the banned node ------------------------------------------
     async with await astral.connect(n3["endpoint"], token=n3["token"]) as c:

@@ -2,11 +2,9 @@
 """Driver: a swarm sibling asks node1 to mint a token, as the User.
 
 The token ops answer to `mod.auth.admin_manage_apps_action`, which the User
-identity holds. mod/user also authorizes `RelayForAction` for a swarm node
-relaying on behalf of the User, so node2 can send a relay query naming the User
-as its caller. node1 admits the relay and the op sees the User — an identity
-that satisfies the authorization check. The origin refusal is what is under
-test.
+identity holds. node2 sends a relay query naming the User as its caller. No
+node relays with the User as caller, so node1 rejects the relay before any op
+runs; the ops' origin refusal stands behind that rejection.
 
 The driver acts and judges nothing. It mints a User token on node2, asks node1
 for a token and for its token list through that session, and records what came

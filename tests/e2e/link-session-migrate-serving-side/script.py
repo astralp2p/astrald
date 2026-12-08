@@ -2,9 +2,10 @@
 """Driver: move a live 32 MiB read onto a second link, started on the
 serving node.
 
-The world holds node1 and node2, adopted and linked (adopt-node). As the
-User on node1, the driver stores a seeded 32 MiB object on node2
-(lib/blobgen.py), opens a read of it on the one link node1 holds (Ls) with a
+The world holds node1 and node2, adopted and linked (adopt-node). The driver
+stores a seeded 32 MiB object on node2 with node2's own token
+(lib/blobgen.py), and as node1 opens a read of it on the one link node1
+holds (Ls) with a
 paced reader held before its first read (64 KiB reads, 8 ms apart, 15 s
 stall timeout, a sha256 at every MiB), opens a second link to node2 at
 node2's lan_endpoint, and releases the reader.
@@ -12,9 +13,12 @@ node2's lan_endpoint, and releases the reader.
 At 8 MiB the reader holds: the stream back-pressures to a standstill with
 the session still open. The driver records both nodes' session rows for the
 stream (link Ls), then calls nodes.migrate_session(start=true) on node2, with
-node2's own token, onto the other link Lt. On node2 the session is inbound,
-relayed for the User: its logical peer is the User, its link peer node1
-(astrald mod/nodes/src/mux.go handleRelayQuery). Right after the answer it
+node2's own token, onto the other link Lt. On node2 the session is inbound
+from node1, its logical peer and its link peer alike.
+
+note: the read used to run as the User, so node2 held a session relayed for
+the User. No node relays with the User as caller any more (astrald, the tier
+matrix), so this test no longer exercises a relayed session. Right after the answer it
 records both nodes' rows again, releases the reader and reads to EOF. No link
 is closed.
 
@@ -49,7 +53,9 @@ async def main():
             await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
             await astral.connect(n1["endpoint"], token=user_token) as cu:
         # why first: the 32 MiB write rides the existing link, not Lt
-        object_id = await blobgen.write_object(cu, data, target=id2)
+        # why node2's own token: StoreObjects admits only the User and the
+        # node itself, and no node relays with the User as caller.
+        object_id = await blobgen.write_object(c2, data, target=id2)
         facts["object_id"] = object_id
 
         async def stream_rows(c) -> list:
@@ -59,7 +65,9 @@ async def main():
         # why the read before Lt: a query rides the newest healthy link
         # (astrald mod/nodes/src/link_pool.go SelectLinkWith), so a read
         # opened after Lt would ride Lt itself
-        async with cu.objects.open_read(object_id, target=id2) as stream:
+        # why node1 as itself: node1 holds the claim, a Privileged
+        # membership, so node2 shows it its objects.
+        async with c1.objects.open_read(object_id, target=id2) as stream:
             reader = blobgen.PacedReader(stream)
             reader.hold()
             task = asyncio.create_task(reader.run())

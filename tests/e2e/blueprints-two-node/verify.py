@@ -4,15 +4,22 @@
 The oracle is a fresh process, so its blueprint registry starts empty — it has
 never heard of the driver's type. That makes the negative a control it performs
 on itself rather than a claim it inherits: read the object first and fail, pull
-the schema over the link, read it again and succeed. One process, one
-connection, one difference.
+the schema from the node that holds it, read it again and succeed. One
+process, one reading connection, one difference.
 
-Everything is asked through node2 as the User, and node2 is never taught the
-type. Its registry is checked before and after and does not hold the type
-either time: nothing replicates a blueprint between nodes, and nothing needs
-to — node2 forwards the query and carries the answer back as opaque bytes,
-decoding neither. What has to learn the schema is whoever decodes, and here
-that is this process.
+The object is read through node1, as node1, from node2, and node1 is never
+taught the type. Its registry is checked before and after and does not hold
+the type either time: nothing replicates a blueprint between nodes, and
+nothing needs to — node1 forwards the query and carries the answer back as
+opaque bytes, decoding neither. What has to learn the schema is whoever
+decodes, and here that is this process. It pulls the schema from node2, the
+node that holds it, through a direct User session there.
+
+why node1 reads as itself: node1 holds the claim, a Privileged membership,
+and node2 shows its objects to Trusted and Privileged siblings.
+why the schema is pulled through a direct session: objects.get_blueprint asks
+mod.auth.use_blueprints_action, which only the User and the node itself hold,
+and no node relays with the User as caller (astrald, the tier matrix).
 """
 import asyncio
 
@@ -43,18 +50,15 @@ async def main():
         "takes the second definition lets any caller redefine a live type's "
         "wire shape")
 
-    # why a User session on node2 and not node2's own token: a sibling as
-    # itself reads no blueprint on node1 (objects.get_blueprint asks
-    # mod.auth.use_blueprints_action). The User
-    # reads through node2, which relays the query to node1 as the User.
+    # why node2 mints the User token: `user_token` authenticates on node1 only.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
-        sibling_user = await c2.apphost.create_token(facts["user_id"])
+        user_on_node2 = (await c2.apphost.create_token(facts["user_id"])).token
 
-    async with await astral.connect(n2["endpoint"],
-                                    token=sibling_user.token) as c2:
-        before = await c2.objects.blueprints()
+    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1, \
+            await astral.connect(n2["endpoint"], token=user_on_node2) as u2:
+        before = await c1.objects.blueprints()
         assert type_name not in before, (
-            f"node2 knows {type_name} before anything was pulled — the schema "
+            f"node1 knows {type_name} before anything was pulled — the schema "
             "reached it by some route this test does not model")
 
         # 1. No schema, no reading. This is the negative, and it is this
@@ -63,7 +67,7 @@ async def main():
         # genuinely truncated frame raises, so catching it here would swallow a
         # real framing fault as the expected negative.
         try:
-            got = await c2.objects.load(object_id, target=n1["identity"])
+            got = await c1.objects.load(object_id, target=n2["identity"])
         except BlueprintNotFound as e:
             assert type_name in str(e), (
                 f"the decode failed with {e!r}, which does not name "
@@ -75,18 +79,17 @@ async def main():
                 f"schema for {type_name} — the blueprint is not what makes the "
                 "type readable")
 
-        # 2. Pull the schema across the link. node2 has no idea what this type
-        #    is; node1 does, and the query is routed to it.
-        learned = await c2.objects.learn(type_name, target=n1["identity"])
+        # 2. Pull the schema from node2, which holds it.
+        learned = await u2.objects.learn(type_name)
         shape = tuple((f.name, getattr(f.spec, "primitive_type", ""))
                       for f in learned.fields)
         assert shape == WANT_FIELDS, (
             f"the schema pulled for {type_name} is {shape}, not {WANT_FIELDS}")
 
-        # 3. The same read, now that the schema is here.
-        decoded = await c2.objects.load(object_id, target=n1["identity"])
+        # 3. The same read across the link, now that the schema is here.
+        decoded = await c1.objects.load(object_id, target=n2["identity"])
 
-        after = await c2.objects.blueprints()
+        after = await c1.objects.blueprints()
 
     assert decoded.ASTRAL_TYPE == type_name, (
         f"{object_id[:16]}… decoded as {decoded.ASTRAL_TYPE}, not {type_name}")
@@ -98,12 +101,12 @@ async def main():
         f"{facts['probe_serial']}")
 
     assert type_name not in after, (
-        f"node2 learned {type_name} in the course of relaying it — the object "
+        f"node1 learned {type_name} in the course of relaying it — the object "
         "crossed, so the node in the middle was supposed to stay ignorant")
 
-    print(f"oracle: {type_name} was unreadable here, pulled over the link from "
-          f"node1, and then decoded {object_id[:16]}… as "
-          f"{facts['probe_label']!r}/{facts['probe_serial']} — node2 never "
+    print(f"oracle: {type_name} was unreadable here, pulled from node2, and "
+          f"then decoded {object_id[:16]}… across the link as "
+          f"{facts['probe_label']!r}/{facts['probe_serial']} — node1 never "
           "held the type")
 
 

@@ -10,20 +10,19 @@ User does not.
   Record what came back, and what the same three ops do for the User locally on
   node1 in the same run, and how many tokens node1 holds before and after.
 - **oracle** `verify.py` — the control calls answered, each probe was refused
-  and reads as its guard's refusal, and node1 holds the same tokens it held
-  before the probes.
+  and reads `query rejected`, and node1 holds the same tokens it held before
+  the probes.
 
 ## What this proves that the unit tests do not
 
 `apphost.register` and `apphost.register_handler` answer a query off a link
 with `origin not allowed: network`; `services.discover` answers
 `reach=swarm` off a link with an error that says an app asks only its own
-node. The User identity satisfies every authorization check these ops make,
-and `mod/user` authorizes `RelayForAction` for a swarm node relaying on behalf
-of the User, so node2 sends a relay query naming the User as its caller and
-node1 admits it. The origin check is the only thing left between a sibling and
-a provisioned identity, a handler claiming the User's queries, or a swarm-wide
-discovery run in the User's name.
+node. The User identity satisfies every authorization check these ops make. node2
+sends a relay query naming the User as its caller. No node relays with the User as caller (astrald's tier matrix): node1's
+link rejects the relayed query before any op runs, so the caller reads
+`query rejected`. The origin refusal behind it stays in place for any other
+route a relayed query might take; the unit tests hold it.
 
 The unit tests hold each half: an op refuses a query stamped with network
 origin. Neither runs the path between them — a real link, a real relay,
@@ -36,10 +35,10 @@ drives that path.
 and `services-advertise-identity` covers `services.advertise` over a link. This
 test covers the three ops neither reaches.
 
-`services.discover` refuses differently from the two apphost ops, and the
-oracle expects each op's own text. The discovery refusal is an `error_message`
-reading `reach=swarm is accepted only from a local app`; only its head is
-matched. A discovery relayed over a link without `reach=swarm` is not refused:
+`services.discover` refuses differently from the two apphost ops, with an
+`error_message` reading `reach=swarm is accepted only from a local app`. The
+relay rejection comes first for all three, so the oracle expects
+`query rejected` for each. A discovery relayed over a link without `reach=swarm` is not refused:
 the node answers from its own providers.
 
 Since provider visibility (#414), a discovery caller without a permit is no

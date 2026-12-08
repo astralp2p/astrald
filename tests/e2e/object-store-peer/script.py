@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Driver: node1, as the User, stores a payload ON the peer, not locally.
+"""Driver: the User stores a payload ON the peer, node2, not on node1.
 
-Port of the netsim object-store flow with --target node2. The write is routed
-to node2, so the object lands in the peer's repository and node1 only learns
-its id.
+Port of the netsim object-store flow with --target node2. The User connects to
+node2 directly, with a User token node2 mints, so the object lands in the
+peer's repository.
+
+why a direct connection and not a query routed through node1: no node relays
+with the User as caller (astrald, the tier matrix), and StoreObjects admits
+only the User and the node itself, so node1 cannot write on node2 as itself.
+why node2 mints the User token: `user_token` authenticates on node1 only.
+node2's own token holds AdminManageApps on node2 and mints a User token there.
 """
 import asyncio
 from pathlib import Path
@@ -17,14 +23,17 @@ PAYLOAD = Path(__file__).resolve().parent / "payload.txt"
 
 async def main():
     doc = load()
-    n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
-    user_token = doc["facts"]["user_token"]
+    n2 = doc["nodes"]["node2"]
+    user_id = doc["facts"]["user_id"]
     payload = PAYLOAD.read_bytes()
 
     # why: create + write + commit, not objects.store — store canonicalizes a
     # typed object and refuses raw bytes with "empty type".
-    async with await astral.connect(n1["endpoint"], token=user_token) as c:
-        async with c.objects.create(target=n2["identity"]) as w:
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
+        user_on_node2 = (await c.apphost.create_token(user_id)).token
+
+    async with await astral.connect(n2["endpoint"], token=user_on_node2) as c:
+        async with c.objects.create() as w:
             await w.write(payload)
             object_id = str(await w.commit())
 

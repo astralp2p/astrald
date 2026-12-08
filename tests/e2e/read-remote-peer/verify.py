@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Oracle: what node1 reads from the peer is what the peer holds.
 
-Two independent loads: node1 as the User with the query routed to node2, and
+Two independent loads: node1 as itself with the query routed to node2, and
 node2's own repository, pinned local. Ground truth is the peer's copy, so the
 oracle needs no payload file of its own — the object id is a content hash and
 the peer is the only holder object-store-peer wrote to.
@@ -30,8 +30,7 @@ async def main():
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         held = await c.objects.load(object_id, repo="local")
 
-    async with await astral.connect(n1["endpoint"],
-                                    token=doc["facts"]["user_token"]) as c:
+    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
         crossed = await c.objects.load(object_id, target=n2["identity"])
 
     # why as_bytes: object-store-peer's operator may store the payload as a

@@ -27,7 +27,9 @@ itself.
     also accepted, never a success), and node1 holds no link to node3;
   - node1 refuses the User's re-adoption of node3 the same way
     (`mod/user/src/contracts.go`, `IssueMembership`);
-  - control: node2 is still linked to node1 and reads the same bait.
+  - control: node2 is still linked to node1, and node1 answers node2's read
+    of the bait with its own refusal, not as unavailable: node2 is a Member,
+    which reads no sibling's objects.
 
 ## Suspected astrald defect: a sibling re-links to the banned node
 

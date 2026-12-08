@@ -4,9 +4,10 @@ the swarm, as the User.
 
 apphost.register and apphost.register_handler refuse a query off a link, and
 services.discover refuses reach=swarm arriving over one. The User identity
-passes every authorization check these ops make, and mod/user authorizes a swarm
-node to relay as the User, so node2 can send node1 a query naming the User as
-its caller. The origin refusal is what is under test.
+passes every authorization check these ops make. node2 sends node1 a query
+naming the User as its caller; no node relays with the User as caller, so
+node1 rejects the relay before any op runs, and the ops' guards stand behind
+that rejection.
 
 The driver acts and judges nothing. It mints a User token on node2, sends the
 three ops to node1 through that session, and records what came back, plus what

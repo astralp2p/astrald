@@ -63,8 +63,10 @@ async def main():
     assert not stale & {r["id"] for r in now}, (
         f"node1 lists a link to node2's old process again: stale {sorted(stale)}, node1 {now}")
 
-    async with await astral.connect(n1["endpoint"], token=doc["facts"]["user_token"]) as cu:
-        await cu.call("user.info", target=id2, timeout=QUERY)
+    # why node1's own token: no node relays with the User as caller (astrald,
+    # the tier matrix), and node2 lets node1, a member, read user.info.
+    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1:
+        await c1.call("user.info", target=id2, timeout=QUERY)
 
     print(f"oracle: node1 dropped its stale kcp links {gone - f['down']:.2f} s after node2 went "
           f"down, holds {now}, and node2 answered a query from node1")

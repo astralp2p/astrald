@@ -142,12 +142,16 @@ async def info(c, peer: str, clock) -> dict:
 
 
 async def link_over_tor(n1: dict, n2: dict, user_token: str, endpoint: str, clock) -> dict:
-    """node1, as the User, links to node2 at endpoint and asks it for user.info."""
+    """node1, as the User, links to node2 at endpoint; node1 asks it for user.info."""
     async with await astral.connect(n1["endpoint"], token=user_token) as cu, \
+            await astral.connect(n1["endpoint"], token=n1["token"]) as c1, \
             await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
         link = await dial(cu, n2["identity"], endpoint, clock)
         if link["at"] is not None:
-            link["info"] = await info(cu, n2["identity"], clock)
+            # why node1's own token: no node relays with the User as caller
+            # (astrald, the tier matrix), and node2 lets node1, a member,
+            # read user.info.
+            link["info"] = await info(c1, n2["identity"], clock)
             link["node2_ids"] = await tor_links(c2, n1["identity"])
     return link
 

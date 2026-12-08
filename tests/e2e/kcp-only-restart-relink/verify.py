@@ -169,8 +169,7 @@ async def main():
 
     stale = {i for i, _ in before1}
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1, \
-            await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
-            await astral.connect(n1["endpoint"], token=doc["facts"]["user_token"]) as cu:
+            await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
         seen = await watch(c1, c2, id1, id2, stale)
         print(f"oracle: relinked {seen['relinked']} s, dropped {seen['dropped']} s; "
               f"excess rows {seen['excess']}; node1 {seen['links1']}; node2 {seen['links2']}")
@@ -199,7 +198,10 @@ async def main():
         assert all(r["network"] == "kcp" for r in seen["links1"] + seen["links2"]), (
             f"a non-kcp link joined the pair: node1 {seen['links1']}, node2 {seen['links2']}")
 
-        await cu.nodes.links(experimental=True, target=id2, timeout=10)
+        # why node1 as itself: no node relays with the User as caller, and
+        # node1 holds the claim, a Privileged membership, which AdminNetwork
+        # admits on node2.
+        await c1.nodes.links(experimental=True, target=id2, timeout=10)
 
     print(f"oracle: dead kcp dial failed in {dead['elapsed']} s; node2 relinked over kcp "
           f"{took:.2f} s after its link task started; node1 dropped its dead links "

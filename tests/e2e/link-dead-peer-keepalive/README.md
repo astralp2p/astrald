@@ -8,8 +8,11 @@ interval N plus its ping timeout T, and a stream over it ends with it.
   `true` · **local_only** — it signals node2's astrald by its pid
   (`lib/nodeproc.py`).
 - **driver** `script.py` — taps node1's log, waits until node1's links to
-  node2 hold still, and opens `log.listen` on node2 through node1 as the
-  User (`user_token`). It freezes
+  node2 hold still, and opens a `services.discover` follow on node2 as node1,
+  of a service nobody offers, so only the link's end closes it. node1 holds
+  the claim, a Privileged membership, which node2 admits to discovery; no
+  node relays with the User as caller, so the User's `log.listen` through
+  node1 is rejected. It freezes
   node2 with SIGSTOP and at once queries `node2:user.info`; it polls node1's
   links every 0.2 s until none leads to node2, then resumes node2 with
   SIGCONT and polls both ends until they are linked again. It records the

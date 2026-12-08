@@ -1,13 +1,14 @@
 # swarm-authz-matrix — what a linked stranger and a sibling may do to node1
 
 A node the User does not own links to node1 and reaches only the ops every
-linked peer reaches. Its own User reaches nothing. A swarm sibling reaches the
-swarm's reads and none of node1's writes. node1 holds nothing any of them tried
-to write.
+linked peer reaches. Its own User reaches nothing. A Member sibling reaches the
+swarm's reads, no object read, no network admin op and none of node1's writes.
+node1 holds nothing any of them tried to write.
 
 - **env** node · **start** `two-nodes` · **saves** — (an observer: node1 and
-  node2 end as adopt-node left them, plus one bait object)
-- **driver** `script.py` — as the User, store a bait object on node1. Claim
+  node2 end as adopt-node left them, plus one bait object each)
+- **driver** `script.py` — as the User, store a bait object on node1, and as
+  node2 a second bait on node2. Claim
   `stranger` for a second User with a token-less `user.bootstrap`, and link it
   to node1 from the stranger's side. Send 24 probes to node1 over the link
   (`target=node1`) as three askers: the stranger with its node token, the
@@ -18,8 +19,17 @@ to write.
   the User: the bait is present and hashes to its id; the roster is node1 and
   node2; no expulsion exists; the alias `hijack`, the tree path and the
   intruder object do not exist; no token names the stranger; no policy
-  delegate names it. Three probes of its own: the stranger is refused the bait,
-  node2 reads it, and node1 sees the stranger as itself.
+  delegate names it. Four probes of its own: the stranger is refused the bait,
+  node2, a Member, is refused it too, node1 sees the stranger as itself, and
+  node1, which holds the claim's Privileged membership, reads node2's bait
+  over the link. That last read is the control that a sibling whose tier sees
+  objects still reads them.
+
+A refused probe must read as the op's own refusal (`not permitted`, or
+`origin not allowed: network`). `query rejected` counts as a refusal for the
+stranger's User on every probe, and for a node asker on `objects.read` only,
+which rejects a read it may not serve. Any other probe rejected before its op
+ran would say nothing about the op's guard.
 
 ## The contract
 
@@ -27,16 +37,17 @@ to write.
 |-------|---------------|
 | stranger, node token | `apphost.whoami`, `dir.resolve`, `shell.spec` |
 | stranger, its User's token | nothing, the three above included |
-| node2, node token | the three above, `user.info`, `user.swarm_status`, `user.list_siblings`, `objects.read`, `objects.contains`, `objects.load`, `objects.repositories`, `nodes.links` |
+| node2 (a Member), node token | the three above, `user.info`, `user.swarm_status`, `user.list_siblings` |
 
 The stranger's row is astral-docs `topics/node-exposure.md`, "Linked peers": a
 peer with no grant reaches the listed ops and is refused everything else. The
-second row holds because node1 admits a relay only from a swarm node relaying
-for node1's own User (`AuthorizeRelayFor`), so the query is rejected before an
-op sees it. The sibling's row is `mod/user/src/authorizers.go`: SeeSwarm,
-SeeObjects and AdminNetwork grant the local swarm; StoreObjects, AdminObjects
-and AdminSwarm grant the User and node1 only, and the apphost and policy
-setters refuse a network origin.
+second row holds because node1 admits no relay with a User as caller, node1's
+own User included, so the query is rejected before an op sees it. The
+sibling's row is `mod/user/src/authorizers.go` for a Member, which keeps
+connectivity and the swarm reads only: SeeSwarm admits every member;
+SeeObjects and AdminNetwork admit Trusted and Privileged siblings;
+StoreObjects, AdminObjects and AdminSwarm grant the User and node1 only, and
+the apphost and policy setters refuse a network origin.
 
 The guarded probes are `tree.list`, `apphost.list_tokens`, `objects.store`,
 `tree.set`, `dir.set_alias`, `apphost.create_token`, `apphost.hold_object`,

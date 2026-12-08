@@ -3,8 +3,8 @@
 
 The control first: a node that signs nothing would satisfy every refusal. Then
 each local refusal must read as the guard's own, naming the party it refused
-and never as a missing key ("sign as ..."), and the network refusal must read
-as the op's origin refusal rather than a lost route.
+and never as a missing key ("sign as ..."), and the User's query over the link
+must read as node1 rejecting the relay rather than a lost route.
 
 Then the claim cleared from the tree. A stranger's claim must pass the guard
 and fail only at signing, which shows the node reads as unclaimed and the claim
@@ -80,8 +80,10 @@ async def main():
     assert r["refused"], "node1 signed a contract for a query of network origin"
     assert not any(m in detail for m in NOT_A_REFUSAL), (
         f"the user over the link: failed without a verdict: {r['detail']}")
-    assert "origin not allowed: network" in detail, (
-        f"the user over the link: {r['detail']} names no origin refusal")
+    # why query rejected: no node relays with the User as caller (astrald's
+    # tier matrix), so node1 rejects the relay before the op's origin refusal.
+    assert "query rejected" in detail, (
+        f"the user over the link: {r['detail']} is not node1 rejecting the relay")
 
     cleared = guard["cleared"]
     control = cleared["stranger's claim, claim cleared"]

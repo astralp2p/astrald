@@ -6,7 +6,7 @@ every node-env driver. The steps before it took node2 off the LAN, so the only
 mutual transport left is Tor. No step closes node1's tcp link to node2: the
 LAN path black-holes, and only node1's keepalive can close that link.
 
-1. Asks node2 for `user.info` from node1, at once and again after every
+1. Asks node2 for `user.info` as node1, at once and again after every
    failure, until node2 answers, while a watcher polls node1's links to node2
    every second. The first answer is the moment queries reach node2 again
    after the change; queries in the keepalive's detection window may fail
@@ -224,7 +224,10 @@ async def main():
         seen: dict = {}
         watcher = asyncio.create_task(watch(c1, c2, peer, t0, seen))
         try:
-            answer = await first_answer(c, peer, t0)
+            # why node1's own token: no node relays with the User as caller
+            # (astrald, the tier matrix), and node2 lets node1, a member,
+            # read user.info.
+            answer = await first_answer(c1, peer, t0)
             answer["tcp"] = seen
             networks, waited = await hold_tor(c, peer)
         finally:

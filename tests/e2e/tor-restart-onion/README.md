@@ -13,7 +13,8 @@ sibling links to it over Tor.
   first sees node2's `is down: tor control connection closed` line. Once a
   sample after Tor's start holds the tor row again, node1, as the User,
   dials `nodes.new_link(node2, endpoint=tor:<onion>)` every 10 s until it
-  lists a tor link to node2, at most 240 s; then asks node2 for `user.info`
+  lists a tor link to node2, at most 240 s; then node1, with its own token,
+  asks node2 for `user.info`
   and reads both ends' tor links.
 - **oracle** `verify.py`:
   - the tor row was present before the stop;

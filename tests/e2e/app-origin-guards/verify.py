@@ -7,8 +7,8 @@ reach these ops locally either, the refusals say nothing about the guards and
 this test has proven nothing. Then the refusals, checked for being refusals — a
 timeout, a lost route or an unreachable node all leave the caller with no
 result, and a test accepting any failure would stay green if the link simply
-broke. Each refusal must also read as the guard's own: the origin refusal for
-the two apphost ops, the swarm-from-a-link refusal for discovery.
+broke. Each refusal must also read as node1 rejecting the relay, since no node
+relays with the User as caller.
 
 Last, what the node holds. Whether apphost.register was refused and whether an
 identity was nevertheless provisioned are two claims, and the driver is the
@@ -26,22 +26,16 @@ from lib.sessionio import load
 NOT_A_REFUSAL = ("timeout", "timed out", "route_not_found", "routenotfound",
                  "nodeunavailable", "unknown target", "connection refused")
 
-# What the two apphost op pages name as the answer to a query off a link
-# (astral-docs protocols/apphost/ops). The authorization check answers "not
-# permitted" instead, so this text says the origin guard refused the probe, not
-# a check the User passes anyway.
-ORIGIN_REFUSAL = "origin not allowed: network"
-
-# services.discover answers reach=swarm off a link with an error_message, not
-# the origin refusal (mod/services/src/op_discover.go, errSwarmFromLink). Only
-# the stable head of the sentence is matched, and not the bare `reach=swarm`:
-# the client's error echoes the query string, which names it.
-SWARM_REFUSAL = "reach=swarm is accepted only"
+# What node1's link answers a relay naming the User as caller: no node relays
+# with the User as caller (astrald's tier matrix), so the relay is rejected
+# before any op runs. The ops' own guards (the origin refusal of the two
+# apphost ops, errSwarmFromLink of services.discover) stand behind it.
+RELAY_REJECTED = "query rejected"
 
 EXPECTED = {
-    "apphost.register": ORIGIN_REFUSAL,
-    "apphost.register_handler": ORIGIN_REFUSAL,
-    "services.discover": SWARM_REFUSAL,
+    "apphost.register": RELAY_REJECTED,
+    "apphost.register_handler": RELAY_REJECTED,
+    "services.discover": RELAY_REJECTED,
 }
 
 

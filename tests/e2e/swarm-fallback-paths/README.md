@@ -18,9 +18,9 @@ restart; the LAN returns and every query keeps answering.
   - gives each node the other's onion where it holds none, and records it
     (`seeded`): the cut follows the onions' publication by seconds;
   - taps node2's log for the whole flow;
-  - every 1 s per direction, one query at a time, 30 s deadline: node1 as
-    the User asks node2 for `user.info`, and node2 with its node token asks
-    node1; each record holds start, end, outcome class and, after an answer,
+  - every 1 s per direction, one query at a time, 30 s deadline: node1 with
+    its node token asks node2 for `user.info`, and node2 with its node token
+    asks node1; each record holds start, end, outcome class and, after an answer,
     the networks of the caller's links to the peer;
   - every 1 s: both nodes' links to each other, whether node2 resolves a tor
     row for itself, whether node2 holds its 10.77 address; the time it first

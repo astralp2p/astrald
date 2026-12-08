@@ -10,8 +10,9 @@ the links that rode its address.
    sync over the LAN link before the cut, and a cut that came first leaves
    a node no onion to dial. `seeded` records what it gave.
 2. Taps node2's log for the whole flow.
-3. Every QUERY_EVERY s per direction, one query at a time: node1 as the User
-   asks node2 for `user.info`, and node2 with its node token asks node1,
+3. Every QUERY_EVERY s per direction, one query at a time: node1 with its
+   node token asks node2 for `user.info`, and node2 with its node token asks
+   node1,
    each with a QUERY s deadline. Each record holds its start, end, outcome
    and, after an answer, the networks of the caller's links to the peer.
 4. Every WATCH s: both nodes' links to each other, whether node2 resolves a
@@ -196,7 +197,9 @@ async def run(stack: AsyncExitStack, doc: dict, ops: dict) -> dict:
     """The whole flow on open sessions; the fact."""
     n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
     # why four sessions: each loop runs its own queries, one at a time
-    cu = await connect(stack, n1, doc["facts"]["user_token"])
+    # why node1's own token: no node relays with the User as caller (astrald,
+    # the tier matrix), and node2 lets node1, a member, read user.info.
+    cq1 = await connect(stack, n1, n1["token"])
     cq2 = await connect(stack, n2, n2["token"])
     c1, c2 = await connect(stack, n1, n1["token"]), await connect(stack, n2, n2["token"])
     t0 = time.monotonic()
@@ -205,7 +208,7 @@ async def run(stack: AsyncExitStack, doc: dict, ops: dict) -> dict:
             "down_seen": None, "lan_back_at": None, "tcp_both_at": None, "tor_gone_at": None,
             "queries": {"node1_to_node2": [], "node2_to_node1": []}}
     tap = await stack.enter_async_context(LogTap(n2))
-    loops = [asyncio.create_task(ask_loop(cu, n2["identity"], clock, seen["queries"]["node1_to_node2"])),
+    loops = [asyncio.create_task(ask_loop(cq1, n2["identity"], clock, seen["queries"]["node1_to_node2"])),
              asyncio.create_task(ask_loop(cq2, n1["identity"], clock, seen["queries"]["node2_to_node1"]))]
     try:
         await watch(c1, c2, (n1, n2), tap, clock, seen,

@@ -8,18 +8,18 @@ swarm sibling relaying as that same User does not.
   token and for its token list through that session. Record what came back, and
   what the same two ops do for the User locally on node1 in the same run.
 - **oracle** `verify.py` — the control calls answered, both probes were refused,
-  each refusal reads `origin not allowed: network`, and node1 holds no token for
-  the identity the probe named.
+  each refusal reads `query rejected`, and node1 holds no token for the
+  identity the probe named.
 
 ## What this proves that the unit tests do not
 
 The token ops answer to
 `mod.auth.admin_manage_apps_action`, and the User identity holds it. That check
-alone does not keep the ops off the network. `mod/user` authorizes
-`RelayForAction` for a swarm node relaying on behalf of the User, so node2 sends
-a relay query naming the User as its caller, node1 admits the relay, and the op
-sees the User — an identity that satisfies the authorization check. The origin
-refusal is the only thing left between a sibling and a minted token.
+alone does not keep the ops off the network. node2 sends a relay query naming
+the User as its caller. No node relays with the User as caller (astrald's tier matrix): node1's
+link rejects the relayed query before any op runs, so the caller reads
+`query rejected`. The origin refusal behind it stays in place for any other
+route a relayed query might take; the unit tests hold it.
 
 The unit tests hold each half: that an op refuses a query stamped with network
 origin, and that the authority is asked for a local one. Neither runs the path

@@ -7,7 +7,7 @@ descriptor or search result with the provider's own identity.
 
 - **roster** node1, node2 · **after** `adopt-node` · `host_listener`
 - **driver** `script.py` stores a unique raw blob O1 on node2 alone, as the
-  User on node1, then runs `driver/` (Go, on `tests/e2e/internal/provider`) in
+  User on node2 directly (no node relays with the User as caller), then runs `driver/` (Go, on `tests/e2e/internal/provider`) in
   `drive` mode. The Go driver records and stops only on a wiring fault.
   1. The User registers six apps on node1 and the driver makes one identity:
      - F, a finder (ServeObjects, unconstrained) whose claim list is mutable;

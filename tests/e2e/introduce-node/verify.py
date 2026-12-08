@@ -7,8 +7,8 @@ lists itself alone, though the same User claimed it. After it, `member`,
 `sibling` and `replacement` list each other in user.swarm_status, never the
 expelled `banned`, and list `first` unlinked; each lists the alias the others
 give themselves; and `replacement` holds the ban of `banned`. user.info as
-the User answers across the link both ways, each answer the contract of the
-node asked, signed by the User. The refusals read as the gate and the op
+the User answers on `member` and on `replacement` through a direct session,
+each answer the contract of the node asked, signed by the User. The refusals read as the gate and the op
 answer them: AdminSwarm is the User's alone, so `sibling`'s node token and
 `replacement`'s own, though the User claimed it with a Privileged
 membership, are not permitted, and a second introduction as the User is
@@ -103,7 +103,7 @@ def check_answers(f: dict) -> None:
 
 
 def check_cross_info(f: dict, user: str, nodes: dict) -> None:
-    """user.info as the User answered across the link, from each node of the other."""
+    """user.info as the User answered on each node, through a direct session."""
     for key, asked in (("replacement_of_member", "member"), ("member_of_replacement", "replacement")):
         i = f["cross_info"][key]
         assert i["answered"], f"user.info as the User ({key}) was refused: {i['detail']}"
@@ -126,7 +126,7 @@ async def main():
 
     print("oracle: with first stopped, replacement started alone; after user.introduce "
           "member, sibling and replacement list each other with matching aliases, list "
-          "first unlinked, hold the ban, and answer user.info as the User both ways")
+          "first unlinked, hold the ban, and answer user.info as the User on each node")
 
 
 asyncio.run(main())

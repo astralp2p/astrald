@@ -20,9 +20,10 @@ a query with an object of the other; a consumer app on node1 decodes both.
      names node2 as the provider's host;
   3. before anything is learned, the consumer calls the op and fails to
      decode the reply (`reply_before_learning_error`);
-  4. as the User, the driver pulls both blueprints from node2 with
-     `objects.get_blueprint` and registers them in the consumer's process
-     only; node1 holds neither (`node1_held_types_at_reply`), and the reply
+  4. with node2's own token, the driver pulls both blueprints from node2
+     with `objects.get_blueprint` and registers them in the consumer's
+     process only (no node relays with the User as caller, so the User's
+     token on node1 no longer reaches node2); node1 holds neither (`node1_held_types_at_reply`), and the reply
      decodes (`reply_*`);
   5. as the User, the driver registers both on node1 with
      `objects.register_blueprint`; the consumer's `services.discover`

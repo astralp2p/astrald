@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Driver: move a live 32 MiB read onto a second link, started on the reader.
 
-The world holds node1 and node2, adopted and linked (adopt-node). As the
-User on node1, the driver:
+The world holds node1 and node2, adopted and linked (adopt-node). The
+driver:
 
-1. stores a 32 MiB object on node2, generated from a seed (lib/blobgen.py);
-2. opens objects.read of the object on node2, on the one link it holds (Ls),
+1. stores a 32 MiB object on node2 with node2's own token, generated from a
+   seed (lib/blobgen.py);
+2. as node1, opens objects.read of the object on node2, on the one link node1
+   holds (Ls),
    with a paced reader (64 KiB reads, 8 ms apart, 15 s stall timeout, a
    sha256 at every MiB) that holds before its first read;
-3. opens a second link to node2 at node2's lan_endpoint: CreateLinkTask adds
+3. as the User on node1, opens a second link to node2 at node2's
+   lan_endpoint: CreateLinkTask adds
    a new link whatever node1 already holds (astrald
    mod/nodes/src/create_link_task.go); then releases the reader;
 4. at 8 MiB, finds the stream's session in node1's nodes.sessions (link Ls)
@@ -53,7 +56,9 @@ async def main():
         print(f"driver: node1 holds {sorted(linkview.ids(before, id2))} to node2")
 
         # why first: the 32 MiB write rides the existing link, not Lt
-        object_id = await blobgen.write_object(cu, data, target=id2)
+        # why node2's own token: StoreObjects admits only the User and the
+        # node itself, and no node relays with the User as caller.
+        object_id = await blobgen.write_object(c2, data, target=id2)
         facts["object_id"] = object_id
 
         async def stream_rows(c) -> list:
@@ -64,7 +69,9 @@ async def main():
         # why the read before Lt: a query rides the newest healthy link
         # (astrald mod/nodes/src/link_pool.go SelectLinkWith), so a read
         # opened after Lt would ride Lt itself
-        async with cu.objects.open_read(object_id, target=id2) as stream:
+        # why node1 as itself: node1 holds the claim, a Privileged
+        # membership, so node2 shows it its objects.
+        async with c1.objects.open_read(object_id, target=id2) as stream:
             reader = blobgen.PacedReader(stream)
             reader.hold()
             task = asyncio.create_task(reader.run())

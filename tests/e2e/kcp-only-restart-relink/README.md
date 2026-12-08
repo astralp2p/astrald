@@ -26,7 +26,7 @@ nothing behind it fails within seconds.
   `link_idle_ping` 10 s plus `link_ping_timeout` 10 s, plus slack) node1
   lists none of its old links to node2 and no link node2 does not hold;
   node1 lists a link to node2's new process that node2 does not hold for at
-  most 5 s; a query from node1 to node2 as the User is answered, with no
+  most 5 s; a query from node1 to node2 as node1 is answered, with no
   `nodes.close_link`. node2's link task dials both of node1's kcp rows at
   once and closes one as excess; a kcp close carries no end-of-stream, so
   node2 sends a `nodes.frames.close` frame first and node1 closes that link

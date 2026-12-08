@@ -12,17 +12,19 @@ Invariants that hold whatever the migrate answered:
   digests equal the regeneration's, and a mismatch names the first differing
   MiB;
 - before the move both nodes listed the stream's session under one id on
-  link Ls: node1 outbound to node2, node2 inbound for the User, relayed by
-  node1 (the session's logical peer is the User, not the link's peer);
+  link Ls: node1 outbound to node2, node2 inbound from node1;
 - right after the migrate answered, both nodes listed the session on one
   link: Lt after an ack, Ls after an error. A split is red;
 - the migrate answered within 45 s (the op's own 30 s budget and slack);
 - within 10 s after the read, neither node lists a session of it.
 
 The contested claim, judged last: the migrate started on node2 answered an
-ack, and both nodes list the session on Lt. Its failure names the defect:
-the serving node addressed the session's logical peer, the User, instead of
-the node across the link.
+ack, and both nodes list the session on Lt.
+
+note: the read runs as node1, so the session is no longer relayed: no node
+relays with the User as caller (astrald, the tier matrix). The defect this
+test caught, a serving node addressing a relayed session's logical peer
+instead of the node across the link, is no longer reached here.
 """
 import asyncio
 import hashlib
@@ -87,9 +89,8 @@ def judge_views(facts: dict, ids: dict) -> None:
         f"node2 on {r2['link_id']}, not both on {ls}")
     assert r1["outbound"] and r1["remote"] == ids["node2"], (
         f"node1's row is not outbound to node2: {r1}")
-    assert not r2["outbound"] and r2["remote"] == ids["user"], (
-        f"node2's row is not an inbound session of the User: {r2}; the test "
-        "no longer exercises a relayed session")
+    assert not r2["outbound"] and r2["remote"] == ids["node1"], (
+        f"node2's row is not an inbound session of node1: {r2}")
     a1 = one_row(mig["rows1_after"], sid, "node1", "right after the migrate")
     a2 = one_row(mig["rows2_after"], sid, "node2", "right after the migrate")
     want = lt if mig["ok"] else ls
@@ -110,8 +111,7 @@ async def leaked(c, object_id: str) -> list:
 async def main():
     doc = load()
     n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
-    ids = {"node1": n1["identity"], "node2": n2["identity"],
-           "user": doc["facts"]["user_id"]}
+    ids = {"node1": n1["identity"], "node2": n2["identity"]}
     facts = {k: doc["facts"][k] for k in (
         "seed", "object_size", "object_id", "link_new_created", "session_id",
         "link_old", "link_new", "migrate", "stream")}
@@ -141,8 +141,7 @@ async def main():
     assert mig["ok"], (
         f"migrate_session started on node2, the serving node, answered "
         f"{mig.get('error')} after {mig['elapsed']} s: the serving node cannot "
-        "move a relayed session (it addresses the session's logical peer, the "
-        "User, instead of the node across the link)")
+        "move the session onto the new link")
     print(f"oracle: node2 moved the read {facts['link_old']} → "
           f"{facts['link_new']}; {facts['object_size']} B intact; both nodes "
           "agree")

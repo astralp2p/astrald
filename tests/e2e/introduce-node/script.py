@@ -9,8 +9,12 @@ before the introduction. As the User, `replacement` then introduces itself
 to `member`. The driver also asks for the op without a token, from
 `sibling`'s node token, naming `replacement` itself, with `replacement`'s
 own node token, and once more as the User. Last, it asks user.info as the
-User across the link both ways: from `replacement` of `member`, and from
-`member` of `replacement`.
+User on `member` and on `replacement`, each through a direct User session on
+the node asked.
+
+why direct sessions: no node relays with the User as caller (astrald, the
+tier matrix), so a User query routed through one node to the other is
+rejected.
 
 why jsonops: astral-py has no binding for sys.register_manager,
 user.bootstrap or user.introduce, and the ops' JSON form is the node's own.
@@ -29,7 +33,7 @@ MANAGER = {"Type": "mod.sys.register_manager_request", "Object": {"Name": "manag
 # the client's default is 60 s.
 DEADLINE = 30
 # why a window: the sync that makes replacement and member siblings runs after
-# the introduction answers, and RelayFor refuses the User's query until then.
+# the introduction answers; each node's own answer is retried until it holds.
 CONVERGE = 60.0
 POLL = 1.0
 
@@ -67,13 +71,14 @@ async def claim_replacement(replacement: dict, member: dict, words: str) -> dict
                                    {"Type": "string16", "Object": words})
 
 
-async def info_as_user(c, target: str) -> dict:
-    """user.info of target as the session's User, retried while the sync
-    that makes the two nodes siblings runs; the last answer or refusal."""
+async def info_as_user(c) -> dict:
+    """user.info of the session's node as the session's User, retried while
+    the sync that makes the two nodes siblings runs; the last answer or
+    refusal."""
     deadline = time.monotonic() + CONVERGE
     while True:
         try:
-            i = await c.user.info(target=target, timeout=DEADLINE)
+            i = await c.user.info(timeout=DEADLINE)
             sc = i.contract.contract if i.contract is not None else None
             return {"answered": True, "state": i.state,
                     "subject": str(sc.subject) if sc is not None else "",
@@ -86,15 +91,15 @@ async def info_as_user(c, target: str) -> dict:
 
 
 async def cross_info(member: dict, replacement: dict, user: str, user_token: str) -> dict:
-    """user.info as the User across the link, from each node of the other."""
+    """user.info as the User, through a direct User session on each node."""
     # why minted: member joined, so the driver holds no User token for it; a
     # joined member's node token mints one (apphost.create_token).
     async with await connect(member) as c:
         member_user = (await c.apphost.create_token(user)).token
-    async with await connect(replacement, user_token) as u:
-        of_member = await info_as_user(u, member["identity"])
     async with await connect(member, member_user) as u:
-        of_replacement = await info_as_user(u, replacement["identity"])
+        of_member = await info_as_user(u)
+    async with await connect(replacement, user_token) as u:
+        of_replacement = await info_as_user(u)
     return {"replacement_of_member": of_member, "member_of_replacement": of_replacement}
 
 

@@ -12,9 +12,10 @@ A node claimed with the User's words joins the User's swarm through
   endpoint alone. As the User, `replacement` introduces itself to `member`.
   Probes: the op without a token, from `sibling`'s node token, naming
   `replacement` itself, with `replacement`'s own node token, and a second
-  introduction as the User. Last, user.info as the User across the link:
-  from `replacement` of `member`, and from `member` of `replacement` with a
-  User token `member` mints.
+  introduction as the User. Last, user.info as the User through a direct
+  User session on `member`, with a User token `member` mints, and on
+  `replacement`. No node relays with the User as caller, so the User asks
+  each node directly.
 - **oracle** `verify.py` — `first` is not in the session view; before the
   introduction no member lists `replacement` and `replacement` lists itself
   alone; afterwards `member`, `sibling` and `replacement` list each other,

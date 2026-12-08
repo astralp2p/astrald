@@ -7,8 +7,10 @@ Each round sends five queries, each with a 5 s deadline:
 
 - node1's node token: `node2:user.info`, `node2:objects.contains` of an
   absent object;
-- the User's token on node1: `node2:user.info`;
-- node2's node token: `node1:user.info`, `node1:objects.contains`.
+- the User's token on node1: `node2:user.info`, which node2 rejects, since no
+  node relays with the User as caller;
+- node2's node token: `node1:user.info`, `node1:objects.contains`, which node1
+  refuses a Member.
 
 Before round 10 the User on node1 opens a second link to node2's
 `lan_endpoint`; before round 15 node1 closes every link to node2 it held

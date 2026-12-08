@@ -8,9 +8,9 @@ the old link leaves the read whole.
 - **after** `adopt-node` (node1 and node2 adopted siblings, one link) ·
   **destroys** `true` — the world ends with the adopt-node link closed, a
   second link in its place and a 32 MiB object on node2.
-- **driver** `script.py` — as the User on node1: stores a 32 MiB object on
-  node2, generated from a seed (`lib/blobgen.py`); opens `objects.read` of
-  the object on node2 on the one link node1 holds (Ls), with a paced reader
+- **driver** `script.py` — stores a 32 MiB object on node2 with node2's own
+  token, generated from a seed (`lib/blobgen.py`); as node1, opens
+  `objects.read` of the object on node2 on the one link node1 holds (Ls), with a paced reader
   held before its first read (64 KiB reads, 8 ms apart, 15 s stall timeout, a
   sha256 at every MiB); opens a second link Lt to node2 at node2's
   `lan_endpoint`; then releases the reader. At 8 MiB it takes the stream's

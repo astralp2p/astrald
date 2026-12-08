@@ -19,7 +19,7 @@ may sudo to. A query of any origin other than local is answered
 - **oracle** `verify.py` — the control signed as both parties, each local probe
   with a token was refused by the guard naming the party, the anonymous probe
   was refused by apphost with `denied`, the link probe was answered
-  `origin not allowed: network`, the stranger's claim passed the guard and the
+  `query rejected`, the stranger's claim passed the guard and the
   User's claim was signed with the claim cleared, node1 answers as the User's
   node again, and the app still cannot sign a text under the User's key.
 
@@ -29,7 +29,7 @@ The unit tests hold the guard with a stand-in signer rule and a stand-in claim
 state. This drives the real ones: `mod/crypto`'s `AuthorizeSigner` over the
 real sudo chain, the user module's claim state on a claimed node, apphost
 sessions that arrive as the User, as an app and as node1, and a relay query
-that `mod/nodes` stamps with `network` origin.
+naming the User that node1's link rejects.
 
 ## Why the control call matters
 
@@ -46,9 +46,12 @@ does not pass.
 
 ## Why the User over the link
 
-The User signs that same contract on node1 locally, so the origin is the only
+The User signs that same contract on node1 locally, so the route is the only
 difference between the control and the probe. node2 mints its own User token,
-because `user_token` authenticates on node1 only.
+because `user_token` authenticates on node1 only. No node relays with the User
+as caller, so node1's link rejects the probe before the op runs, and the oracle
+expects `query rejected`. The op's origin refusal stands behind that
+rejection.
 
 The op answers a refused origin before it reads a contract, and a contract
 written after that answer can make node2's relay drop it. The driver therefore

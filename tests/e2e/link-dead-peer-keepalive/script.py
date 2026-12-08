@@ -7,8 +7,8 @@ open, so its kernel still acknowledges what node1 sends: only node1's
 keepalive probe can tell the link is dead.
 
 1. Taps node1's log and waits until node1's links to node2 hold still.
-2. Opens a stream over the link: `log.listen` on node2, asked through node1
-   as the User (`user_token`), whom node2 lets see its state.
+2. Opens a stream over the link: a `services.discover` follow on node2,
+   asked as node1, which node2 lets discover its services.
 3. Freezes node2 (SIGSTOP) and at once sends a query to node2
    (`user.info`), which no one answers.
 4. Polls node1's links every 0.2 s until none leads to node2, and records
@@ -33,6 +33,13 @@ POLL = 0.2
 GONE = 30.0      # node1 must drop the links well within this
 QUERY = 90.0     # past the 60 s routing deadline, so a hang shows as one
 RELINK = 60.0
+# why a follow of a service nobody offers: it stays open with nothing to send,
+# and only the link's end closes it.
+# why as node1: node1 holds the claim, a Privileged membership, and node2
+# admits Trusted and Privileged siblings to discovery on node2. No node relays
+# with the User as caller (astrald, the tier matrix), so the User's own
+# log.listen on node2 through node1 is rejected.
+FOLLOW = "services.discover?services=link-dead-peer-keepalive&follow=true&out=json"
 
 
 async def links_to(c, peer: str) -> list:
@@ -99,10 +106,8 @@ async def main():
         fact.update(before=before, settled=settled)
         mark = len(tap.entries)
 
-        cu = await stack.enter_async_context(
-            await astral.connect(n1["endpoint"], token=doc["facts"]["user_token"]))
-        stream = await stack.enter_async_context(cu.stream(
-            "log.listen?out=json", target=id2, raw=True, persistent=True, timeout=None))
+        stream = await stack.enter_async_context(c1.stream(
+            FOLLOW, target=id2, raw=True, persistent=True, timeout=None))
         t0: list = []
         reader = asyncio.create_task(drain(stream, t0))
         await asyncio.sleep(1.0)

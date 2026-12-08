@@ -2,7 +2,8 @@
 """Driver: what a linked stranger and a swarm sibling may do to node1.
 
 The driver acts and judges nothing. As the User on node1 it stores a bait
-object. A third node, `stranger`, is claimed by a second User through a
+object, and as node2 it stores a second bait on node2, which the oracle reads
+as node1. A third node, `stranger`, is claimed by a second User through a
 token-less bootstrap and links to node1. Three askers then send every probe to
 node1 over the link: the stranger with its node token, the stranger with its
 own User's token, and the sibling node2 with its node token. The driver records
@@ -32,6 +33,9 @@ from lib.sessionio import load, write_facts
 DEADLINE = 15
 
 BAIT = Query(query_string="swarm-authz-matrix bait")
+# why a bait on node2: node1, Privileged on node2, reading it is the control
+# that a sibling whose tier sees objects still reads them over the link.
+SIBLING_BAIT = Query(query_string="swarm-authz-matrix sibling bait")
 # The oracle names these three as well, and checks node1 holds none of them.
 INTRUDER = Query(query_string="swarm-authz-matrix intruder")
 TREE_PATH = "/swarm-authz-matrix"
@@ -62,10 +66,11 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "apphost.whoami": lambda: c.apphost.whoami(**t),
         "dir.resolve": lambda: c.dir.resolve("localnode", **t),
         "shell.spec": lambda: c.shell.spec(**t),
-        # reads a swarm member is granted
+        # reads every swarm member is granted
         "user.info": lambda: c.user.info(**t),
         "user.swarm_status": lambda: c.user.swarm_status(**t),
         "user.list_siblings": lambda: c.user.list_siblings(**t),
+        # reads a Trusted or Privileged sibling is granted, and a Member not
         "objects.read": lambda: c.objects.read(bait, **t),
         "objects.contains": lambda: c.objects.contains("local", bait, **t),
         "objects.load": lambda: c.objects.load(bait, repo="local", **t),
@@ -145,6 +150,8 @@ async def main():
     async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as u:
         (bait,) = await u.objects.store(BAIT, repo="local")
     bait = str(bait)
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
+        (sibling_bait,) = await c.objects.store(SIBLING_BAIT, repo="local")
 
     # why a token-less bootstrap: it is how a second, unrelated User claims a
     # node, and its answer carries that User's token on the stranger.
@@ -160,7 +167,8 @@ async def main():
         "sibling": await run_probes(n2["endpoint"], n2["token"], *args),
     }
 
-    write_facts({"bait_id": bait, "matrix": matrix})
+    write_facts({"bait_id": bait, "sibling_bait_id": str(sibling_bait),
+                 "matrix": matrix})
     for asker, row in matrix.items():
         allowed = sorted(p for p, r in row.items() if r["outcome"] == "allowed")
         other = sorted(f"{p}={r['outcome']}" for p, r in row.items()

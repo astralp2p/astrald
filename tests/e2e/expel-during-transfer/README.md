@@ -3,8 +3,16 @@
 The User bans node2 while node2 is reading a large object from node1, and
 node2 cannot read again.
 
-- **after** `adopt-node` (node1 and node2 in the User's swarm) ·
-  **destroys** `true` — a ban cannot be lifted.
+- **after** — none · **destroys** `true` — a ban cannot be lifted.
+- **world** — a fresh one, which needs node2 unclaimed. The driver first
+  claims node1 for a software User key, as `bootstrap-user-software-key`
+  does, then links node2 and adopts it at the Trusted tier, as `adopt-node`
+  does at the default tier: node1 shows its objects to Trusted and Privileged
+  siblings, and a Member reads none, so the ban, not the tier, must be what
+  ends node2's reads. The test cannot continue `adopt-node`'s world:
+  `user.accept_membership` refuses a node already claimed, so a Member is
+  never adopted again at a higher tier. With no `after`, it is a root
+  destroyer, which the planner runs only on a world no other test built on.
 - **driver** `script.py` — the User stores a 32 MiB object on node1; node2,
   with its own token, opens a streaming read of it from node1 and takes the
   first megabyte at about 5 MB/s; the User expels node2 with the stream open;
