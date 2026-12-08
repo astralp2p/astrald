@@ -80,8 +80,8 @@ func (v *callerView) offer(ctx *astral.Context, r *coordinator.Contribution, u *
 	r.Update(u, open, v.sees(ctx, string(u.Name), r.Member(), open))
 }
 
-// isSwarmCaller reports whether caller sees open offerings: an app hosted on a
-// swarm node, the user, or a swarm node of tier Trusted or above.
+// isSwarmCaller reports whether caller sees open offerings: the user, a
+// Privileged swarm node, or an app hosted on this node or on a Privileged one.
 func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) bool {
 	switch {
 	case caller == nil || caller.IsZero():
@@ -91,7 +91,7 @@ func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) b
 		return false
 	case isUser(mod.User.Identity(), caller):
 		return true
-	case mod.isTrustedNode(caller):
+	case mod.isPrivilegedNode(caller):
 		return true
 	}
 	return mod.Apphost.IsSwarmApp(ctx, caller)

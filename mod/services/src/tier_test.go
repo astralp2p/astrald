@@ -14,21 +14,21 @@ import (
 )
 
 // The three gates that read a sibling's standing without asking the auth
-// module follow its tier: a Member carries no discovery without names, sees
-// no open offerings, and loses a carry it holds.
+// module follow its tier: a Trusted node or a Member carries no discovery
+// without names, sees no open offerings, and loses a carry it holds.
 
 // tierUser is the member set both nodes of a visibility swarm share.
 func tierUser(v *visibilitySwarm) *swarmUser { return v.a.User.(*swarmUser) }
 
-// A carry without names is admitted from a Trusted or Privileged sibling and
-// refused from a Member.
-func TestCarryWithoutNamesNeedsATrustedCarrier(t *testing.T) {
+// A carry without names is admitted from a Privileged sibling and refused from
+// a Trusted one and a Member.
+func TestCarryWithoutNamesNeedsAPrivilegedCarrier(t *testing.T) {
 	for _, tc := range []struct {
 		tier  userapi.Tier
 		admit bool
 	}{
 		{userapi.TierPrivilegedMember, true},
-		{userapi.TierTrusted, true},
+		{userapi.TierTrusted, false},
 		{userapi.TierMember, false},
 	} {
 		t.Run(string(tc.tier), func(t *testing.T) {
@@ -53,7 +53,7 @@ func TestCarryWithoutNamesNeedsATrustedCarrier(t *testing.T) {
 	}
 }
 
-// A sibling sees open offerings when its tier is Trusted or above.
+// A sibling sees open offerings when its tier is Privileged.
 func TestIsSwarmCallerFollowsTheTier(t *testing.T) {
 	v := newVisibilitySwarm()
 	nodeB := v.b.node.Identity()
@@ -64,7 +64,7 @@ func TestIsSwarmCallerFollowsTheTier(t *testing.T) {
 		want bool
 	}{
 		{userapi.TierPrivilegedMember, true},
-		{userapi.TierTrusted, true},
+		{userapi.TierTrusted, false},
 		{userapi.TierMember, false},
 	} {
 		tierUser(v).setTier(nodeB, tc.tier)
@@ -76,7 +76,7 @@ func TestIsSwarmCallerFollowsTheTier(t *testing.T) {
 
 // tierAuth is permitAuth whose ServiceDiscovery verdict for a swarm node
 // follows that node's tier, as the user module's AuthorizeServiceDiscovery
-// rules: Trusted and above discover on this node.
+// rules: a Privileged node discovers on this node.
 type tierAuth struct {
 	*permitAuth
 	user *swarmUser
@@ -88,19 +88,19 @@ func (a *tierAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool
 		return a.permitAuth.Authorize(ctx, action)
 	}
 	tier, ok := a.user.TierOf(d.Actor())
-	return ok && usermod.AtLeast(tier, userapi.TierTrusted)
+	return ok && usermod.AtLeast(tier, userapi.TierPrivilegedMember)
 }
 
-// A follow carried for an app closes once its carrier drops to Member, on the
-// authority change that records it: a withdrawn membership, or an indexed one
-// naming the carrier.
-func TestCarryClosesWhenTheCarrierDropsToMember(t *testing.T) {
+// A follow carried for an app closes once its carrier is no longer Privileged,
+// on the authority change that records it: a withdrawn membership, or an
+// indexed one naming the carrier.
+func TestCarryClosesWhenTheCarrierLosesPrivileged(t *testing.T) {
 	for name, change := range map[string]func(v *visibilitySwarm, carrier *astral.Identity){
 		"membership withdrawn": func(v *visibilitySwarm, _ *astral.Identity) {
 			v.auth.withdrawn(astral.GenerateIdentity())
 		},
 		"membership indexed": func(v *visibilitySwarm, carrier *astral.Identity) {
-			v.auth.indexed(&auth.SignedContract{Contract: userapi.NewMembership(astral.GenerateIdentity(), carrier, userapi.TierMember, time.Hour)})
+			v.auth.indexed(&auth.SignedContract{Contract: userapi.NewMembership(astral.GenerateIdentity(), carrier, userapi.TierTrusted, time.Hour)})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -123,7 +123,7 @@ func TestCarryClosesWhenTheCarrierDropsToMember(t *testing.T) {
 				t.Fatalf("offered %v; want the sibling's radio", offered)
 			}
 
-			tierUser(v).setTier(nodeA, userapi.TierMember)
+			tierUser(v).setTier(nodeA, userapi.TierTrusted)
 			change(v, nodeA)
 			expectRemoved(t, c, radio, services.CauseMemberLost)
 		})
@@ -132,12 +132,12 @@ func TestCarryClosesWhenTheCarrierDropsToMember(t *testing.T) {
 
 // A carried follow names its services, so the re-check of a follow never takes
 // carryAllowed's branch without names: the op refuses that follow from a
-// Trusted carrier before the carry is admitted. The branch, kept for a carry
-// without names, still follows the carrier's tier.
+// Privileged carrier before the carry is admitted. The branch, kept for a
+// carry without names, still follows the carrier's tier.
 func TestCarryWithoutNamesIsNeverAFollow(t *testing.T) {
 	v := newVisibilitySwarm()
 	nodeA := v.a.node.Identity()
-	tierUser(v).setTier(nodeA, userapi.TierTrusted)
+	tierUser(v).setTier(nodeA, userapi.TierPrivilegedMember)
 
 	c := open(t, v.b.OpDiscover, nodeA, "services.discover?for="+v.app.String()+"&follow=true", true)
 	msg := expect[*astral.ErrorMessage](t, c)
@@ -152,7 +152,7 @@ func TestCarryWithoutNamesIsNeverAFollow(t *testing.T) {
 		allow bool
 	}{
 		{userapi.TierPrivilegedMember, true},
-		{userapi.TierTrusted, true},
+		{userapi.TierTrusted, false},
 		{userapi.TierMember, false},
 	} {
 		tierUser(v).setTier(nodeA, tc.tier)

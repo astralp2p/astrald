@@ -309,13 +309,13 @@ func (mod *Module) changedNotGranted(ctx *astral.Context, d *discovery) *service
 
 // carryAllowed reports whether the node carrying d to this node may still do
 // so: it holds the relay right for the app, and either discovery of every
-// named service or, without names, a tier of Trusted or above.
+// named service or, without names, the Privileged tier.
 func (mod *Module) carryAllowed(ctx *astral.Context, d *discovery) bool {
 	if !mod.Auth.Authorize(ctx, &nodes.RelayForAction{Action: auth.NewAction(d.carrier), ForID: d.request.Caller}) {
 		return false
 	}
 	if d.request.All {
-		return mod.isTrustedNode(d.carrier)
+		return mod.isPrivilegedNode(d.carrier)
 	}
 	return mod.authorizeDiscovery(ctx, d.carrier, d.request.Names) == nil
 }
