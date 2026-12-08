@@ -23,6 +23,10 @@ const MaxSize = 64 << 10
 // Batch is the number of entries a Puller asks for in one Read.
 const Batch = 64
 
+// maxPending is the number of not-yet entries one pull keeps in memory.
+// why: a peer can list any number of them, and each retry adds every one again.
+const maxPending = 4 * Batch
+
 var (
 	// ErrNotYet marks an Add refusal of an entry whose anchor is not in the set yet.
 	ErrNotYet = errors.New("entry anchor not in the set yet")
@@ -100,7 +104,7 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 type pull struct {
 	p    *Puller
 	peer *astral.Identity
-	// pending holds the entries Add refused as not yet in this pull.
+	// pending holds up to maxPending entries Add refused as not yet in this pull.
 	// why in memory: an anchor later in the stream admits them without a refetch.
 	pending map[astral.ObjectID]astral.Object
 	// tried is the Head at which every pending entry was last added.
@@ -208,22 +212,35 @@ func (s *pull) retry(ctx *astral.Context) error {
 // add adds obj, whose ID is id, and records a refusal. It returns the Add
 // error that is neither ErrNotYet nor ErrRejected, after backing the peer off.
 func (s *pull) add(ctx *astral.Context, id astral.ObjectID, obj astral.Object) error {
+	// why before Add: a Head read after Add may count an anchor that Add did not see.
+	head := s.p.Head()
 	err := s.p.Add(ctx, obj)
 	switch {
 	case errors.Is(err, ErrNotYet):
-		s.pending[id] = obj
+		s.hold(id, obj, head)
 		return nil
-	case err == nil:
-	case errors.Is(err, ErrRejected):
-		_ = s.p.rejected.Add(id)
-	default:
+	case err != nil && !errors.Is(err, ErrRejected):
 		// why: a full store or a failing disk refuses the next entries too.
 		s.p.backoff.Replace(s.peer.String(), s.p.Now().Add(PollInterval))
 		return err
 	}
+	if errors.Is(err, ErrRejected) {
+		_ = s.p.rejected.Add(id)
+	}
 	delete(s.pending, id)
 	s.p.notYet.Delete(id)
 	return nil
+}
+
+// hold keeps obj, which Add refused as not yet at head, for the rest of the
+// pull. Once maxPending entries are held, it records id for a later pull
+// instead, which fetches it again once Head moves.
+func (s *pull) hold(id astral.ObjectID, obj astral.Object, head uint64) {
+	if _, held := s.pending[id]; !held && len(s.pending) >= maxPending {
+		s.p.notYet.Replace(id, head)
+		return
+	}
+	s.pending[id] = obj
 }
 
 // end remembers the entries still pending with the Head they were last

@@ -585,3 +585,94 @@ func TestNotYetEntryRetriedOnlyWhenHeadMoves(t *testing.T) {
 		t.Fatalf("after Head moved the not-yet entry was asked %v times; want 2", n)
 	}
 }
+
+// refuseAsNotYet makes set refuse objs as not yet until anchor is called.
+func refuseAsNotYet(t *testing.T, set *localSet, objs []astral.Object) (anchor func()) {
+	t.Helper()
+	orphans := map[astral.ObjectID]bool{}
+	for _, obj := range objs {
+		orphans[idOf(t, obj)] = true
+	}
+	anchored := false
+	set.refuse = func(id astral.ObjectID) error {
+		if orphans[id] && !anchored {
+			return fmt.Errorf("anchor missing: %w", ErrNotYet)
+		}
+		return nil
+	}
+	return func() {
+		set.mu.Lock()
+		defer set.mu.Unlock()
+		anchored = true
+	}
+}
+
+func TestPullHoldsAtMostMaxPendingNotYetEntries(t *testing.T) {
+	orphans := entries(0, 4*maxPending)
+	set := newLocalSet()
+	anchor := refuseAsNotYet(t, set, orphans)
+	// why: the anchored entries come after every orphan, so each of their
+	// batches moves Head and retries the held orphans.
+	peer := newRemotePeer(t, append(slices.Clone(orphans), entries(4*maxPending, 4*maxPending+10*Batch)...)...)
+	p := newPuller(set, newStepClock(), peer)
+	ctx := newContext(t)
+
+	if err := p.Pull(ctx, peer.identity); err != nil {
+		t.Fatal(err)
+	}
+
+	retried := 0
+	for _, obj := range orphans {
+		if set.addsOf(idOf(t, obj)) > 1 {
+			retried++
+		}
+	}
+	if retried > maxPending {
+		t.Fatalf("%v not-yet entries were added again; want at most %v held", retried, maxPending)
+	}
+	if n, limit := len(set.adds), len(peer.order)+maxPending*len(peer.readSizes()); n > limit {
+		t.Fatalf("Add ran %v times; want at most %v, one per entry plus %v per Read", n, limit, maxPending)
+	}
+
+	anchor()
+	set.put(t, entry(-1))
+	if err := p.Pull(ctx, peer.identity); err != nil {
+		t.Fatal(err)
+	}
+	for _, obj := range orphans {
+		id := idOf(t, obj)
+		if n := peer.asked(id); n != 2 || !set.has(&id) {
+			t.Fatalf("after Head moved a not-yet entry was asked %v times, held %v; want asked twice and held", n, set.has(&id))
+		}
+	}
+}
+
+func TestNotYetEntryOverMaxPendingRetriedOnlyWhenHeadMoves(t *testing.T) {
+	orphans := entries(0, maxPending+1)
+	set := newLocalSet()
+	refuseAsNotYet(t, set, orphans)
+	peer := newRemotePeer(t, orphans...)
+	p := newPuller(set, newStepClock(), peer)
+	ctx := newContext(t)
+
+	for range 2 {
+		if err := p.Pull(ctx, peer.identity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, obj := range orphans {
+		if n := peer.asked(idOf(t, obj)); n != 1 {
+			t.Fatalf("with Head unchanged a not-yet entry was asked %v times; want 1", n)
+		}
+	}
+
+	set.put(t, entry(-1))
+	if err := p.Pull(ctx, peer.identity); err != nil {
+		t.Fatal(err)
+	}
+	for _, obj := range orphans {
+		if n := peer.asked(idOf(t, obj)); n != 2 {
+			t.Fatalf("after Head moved a not-yet entry was asked %v times; want 2", n)
+		}
+	}
+}
