@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -27,7 +26,7 @@ func newActivePusher(self *astral.Identity) *activePusher {
 
 func (p *activePusher) Push(_ *astral.Context, target *astral.Identity, obj astral.Object) error {
 	sc, ok := obj.(*auth.SignedContract)
-	if !ok || !sc.Subject.IsEqual(p.self) || len(sc.HasPermit(user.SwarmMembershipAction{}.ObjectType())) == 0 {
+	if !ok || !sc.Subject.IsEqual(p.self) || !isMembership(sc.Contract) {
 		return nil
 	}
 	p.pushed <- target.String()

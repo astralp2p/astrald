@@ -122,7 +122,7 @@ func (q *indexQuery) Find(*astral.Context) (list []*auth.SignedContract, _ error
 		if q.subject != nil && !sc.Subject.IsEqual(q.subject) {
 			continue
 		}
-		if !q.permitsAll(sc) {
+		if !q.permitsAny(sc) {
 			continue
 		}
 		list = append(list, sc)
@@ -130,13 +130,18 @@ func (q *indexQuery) Find(*astral.Context) (list []*auth.SignedContract, _ error
 	return list, nil
 }
 
-func (q *indexQuery) permitsAll(sc *auth.SignedContract) bool {
+// permitsAny matches a contract that permits any of the queried actions, as
+// the auth index does.
+func (q *indexQuery) permitsAny(sc *auth.SignedContract) bool {
+	if len(q.actions) == 0 {
+		return true
+	}
 	for _, action := range q.actions {
-		if len(sc.HasPermit(action.ObjectType())) == 0 {
-			return false
+		if len(sc.HasPermit(action.ObjectType())) > 0 {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // markerCrypto verifies signature markers for expulsions.
@@ -336,7 +341,7 @@ func contractWith(issuer, subject *astral.Identity, actions ...string) *auth.Sig
 }
 
 func nodeContract(issuer, subject *astral.Identity) *auth.SignedContract {
-	return contractWith(issuer, subject, user.SwarmMembershipAction{}.ObjectType())
+	return contractWith(issuer, subject, user.TierMember.Action())
 }
 
 func relayForContract(issuer, subject *astral.Identity) *auth.SignedContract {

@@ -184,7 +184,7 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 	return mod.Bip137sig.DeriveKey(seed, usermod.UserKeyPath)
 }
 
-// signClaim builds the claim contract from the identity of key to this node,
+// signClaim builds the claim contract, a Privileged membership from the identity of key to this node,
 // and signs it as the user with key in memory and as the node.
 //
 // why IsNodeClaim: the claim rule of auth.sign_contract decides whether this
@@ -192,10 +192,7 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 func (mod *Module) signClaim(ctx *astral.Context, caller *astral.Identity, key *crypto.PrivateKey) (*auth.SignedContract, error) {
 	userID := secp256k1.Identity(secp256k1.PublicKey(key))
 
-	contract, err := user.NewNodeContract(userID, mod.node.Identity(), true, usermod.DefaultContractValidity)
-	if err != nil {
-		return nil, err
-	}
+	contract := user.NewMembership(userID, mod.node.Identity(), user.TierPrivilegedMember, usermod.DefaultContractValidity)
 
 	if !mod.Auth.IsNodeClaim(ctx, caller, contract) {
 		return nil, errClaimRefused
@@ -203,6 +200,7 @@ func (mod *Module) signClaim(ctx *astral.Context, caller *astral.Identity, key *
 
 	signed := &auth.SignedContract{Contract: contract}
 
+	var err error
 	signed.IssuerSig, err = secp256k1sig.SignASN1(key, contract.SignableHash())
 	if err != nil {
 		return nil, err

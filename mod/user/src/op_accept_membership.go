@@ -21,7 +21,7 @@ type opAcceptMembershipArgs struct {
 // OpAcceptMembership handles the node side of the contract signing ceremony.
 // Refuses with user.ErrAlreadyClaimed if an active contract already exists.
 // Validates contract subject, identity match, issuer distinct from subject,
-// minimum remaining validity and the swarm membership permit, then verifies the issuer's signature before applying the invite policy.
+// minimum remaining validity and the single tier permit, then verifies the issuer's signature before applying the invite policy.
 // Self-refuses with user.ErrExpelled if this node holds the issuer's ban on itself.
 // On success, stores the signed contract, sets it as the active contract and
 // indexes it, then sends the subject signature; an invitation that loses the
@@ -55,7 +55,7 @@ func (mod *Module) OpAcceptMembership(ctx *astral.Context, q *routing.IncomingQu
 		return ch.Send(astral.Err(auth.ErrInvalidContract))
 	case contract.Issuer.IsEqual(contract.Subject):
 		return ch.Send(astral.Err(auth.ErrInvalidContract))
-	case !user.IsNodeContract(contract):
+	case !isMembership(contract):
 		return ch.Send(astral.Err(auth.ErrInvalidContract))
 	case contract.ExpiresAt.Time().Before(time.Now().Add(usermod.MinimalContractLength)):
 		return ch.Send(astral.Err(auth.ErrInvalidContract))

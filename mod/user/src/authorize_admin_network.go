@@ -20,7 +20,7 @@ import (
 // why the swarm's node members: the NAT link strategy creates the ephemeral
 // listener and the endpoint mapping on the peer, and the peer runs this rule.
 // note: a network link or an app registration is not membership. LocalSwarm
-// lists only subjects of the user's unexpelled swarm-membership contracts.
+// lists only subjects of the user's unexpelled memberships.
 // why not outsiders: the endpoints this node advertises, and the rows it holds
 // about other nodes, are private to the user's swarm, and nodes.resolve_endpoints
 // answers under this action.

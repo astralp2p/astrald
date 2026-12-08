@@ -109,10 +109,10 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 	return
 }
 
-// onContractIndexed republishes the member set after a node contract enters
+// onContractIndexed republishes the member set after a membership enters
 // the auth index, on any path that indexes it.
 func (mod *Module) onContractIndexed(signed *auth.SignedContract) {
-	if user.IsNodeContract(signed.Contract) {
+	if isMembership(signed.Contract) {
 		mod.publishSwarm()
 	}
 }

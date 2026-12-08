@@ -15,7 +15,7 @@ import (
 
 // validateActiveContract enforces the invariant of the active-contract slot:
 // both signatures valid, this node is the subject and not the issuer, not
-// expired, and it grants swarm membership. Source-independent - the same gate for local setup,
+// expired, and it is a membership. Source-independent - the same gate for local setup,
 // cold-card, and remote membership.
 func (mod *Module) validateActiveContract(signed *auth.SignedContract) error {
 	err := mod.Auth.VerifyContract(signed)
@@ -31,10 +31,32 @@ func (mod *Module) validateActiveContract(signed *auth.SignedContract) error {
 	if signed.ExpiresAt.Time().Before(time.Now()) {
 		return auth.ErrContractExpired
 	}
-	if !user.IsNodeContract(signed.Contract) {
-		return errors.New("contract does not grant swarm membership")
+	if !isMembership(signed.Contract) {
+		return errors.New("contract is not a membership")
 	}
 	return nil
+}
+
+// isMembership reports whether c carries exactly one tier permit.
+func isMembership(c *auth.Contract) bool {
+	_, ok := user.ContractTier(c)
+	return ok
+}
+
+// errInvalidTier answers a tier argument that names no tier.
+var errInvalidTier = errors.New("invalid tier: want member, trusted or privileged_member")
+
+// parseTier reads the tier argument of the ops that add a node. An empty
+// argument is user.TierMember.
+func parseTier(arg string) (user.Tier, error) {
+	if arg == "" {
+		return user.TierMember, nil
+	}
+	tier := user.Tier(arg)
+	if !tier.IsValid() {
+		return "", errInvalidTier
+	}
+	return tier, nil
 }
 
 // SetActiveContract writes the contract to the durable tree store. It validates
@@ -131,10 +153,29 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	mod.runSiblingLinker()
 }
 
-// ActiveNodeContracts returns all active swarm-membership contracts issued by userID,
+// findMemberships returns the active memberships userID issued, of any tier.
+//
+// why the second filter: the index query matches a contract holding any tier
+// permit, and a contract with two tier permits is no membership.
+func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
+	contracts, err := mod.Auth.
+		SignedContracts().
+		WithIssuer(userID).
+		WithAction(&user.MemberAction{}, &user.TrustedAction{}, &user.PrivilegedMemberAction{}).
+		Find(mod.ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(contracts, func(c *auth.SignedContract) bool {
+		return !isMembership(c.Contract)
+	}), nil
+}
+
+// ActiveNodeContracts returns all active memberships issued by userID,
 // excluding contracts whose subject has been expelled.
 func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedContract, error) {
-	contracts, err := mod.Auth.SignedContracts().WithIssuer(userID).WithAction(&user.SwarmMembershipAction{}).Find(mod.ctx)
+	contracts, err := mod.findMemberships(userID)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +193,7 @@ func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedC
 	return filtered, nil
 }
 
-// ActiveNodes returns all nodes with an active swarm-membership contract from the given
+// ActiveNodes returns all nodes with an active membership from the given
 // user, excluding expelled subjects.
 func (mod *Module) ActiveNodes(userID *astral.Identity) (nodes []*astral.Identity) {
 	nodes, _ = mod.activeNodes(userID)
@@ -165,12 +206,7 @@ func (mod *Module) ActiveNodes(userID *astral.Identity) (nodes []*astral.Identit
 // why: an unreadable ban store returns no nodes and the error, and not the
 // unfiltered list, so an expelled node never reads as a member.
 func (mod *Module) activeNodes(userID *astral.Identity) (nodes []*astral.Identity, err error) {
-	contracts, err := mod.Auth.
-		SignedContracts().
-		WithIssuer(userID).
-		WithAction(&user.SwarmMembershipAction{}).
-		Find(mod.ctx)
-
+	contracts, err := mod.findMemberships(userID)
 	if err != nil {
 		mod.log.Error("error getting active nodes: %v", err)
 		return nil, err
@@ -192,7 +228,7 @@ func (mod *Module) activeNodes(userID *astral.Identity) (nodes []*astral.Identit
 	return
 }
 
-// LocalSwarm returns a list of node identities with an active swarm-membership contract with the current user
+// LocalSwarm returns a list of node identities with an active membership issued by the current user
 func (mod *Module) LocalSwarm() (list []*astral.Identity) {
 	list, _ = mod.localSwarm()
 	return
@@ -231,13 +267,16 @@ func (mod *Module) SwarmPeers() []*astral.Identity {
 	return slices.DeleteFunc(mod.LocalSwarm(), mod.node.Identity().IsEqual)
 }
 
-// IssueMembership mints a swarm-membership contract for nodeID, collects the remote node's subject signature, and verifies both before returning.
+// IssueMembership mints a membership at tier for nodeID, collects the remote node's subject signature, and verifies both before returning.
 // Requires an active contract; the user identity becomes the issuer.
-// Refuses nodeID with user.ErrExpelled if the issuer has banned it.
-func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity) (signed *auth.SignedContract, err error) {
+// Refuses an invalid tier, and nodeID with user.ErrExpelled if the issuer has banned it.
+func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity, tier user.Tier) (signed *auth.SignedContract, err error) {
 	ac := mod.ActiveContract()
 	if ac == nil {
 		return nil, user.ErrNoActiveContract
+	}
+	if !tier.IsValid() {
+		return nil, errInvalidTier
 	}
 
 	// why: sole chokepoint for OpAdopt and OpRequestMembership — refusing here
@@ -247,12 +286,7 @@ func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity)
 		return nil, user.ErrExpelled
 	}
 
-	// adopted and requesting nodes join as plain members without management permits
-	contract, err := user.NewNodeContract(ac.Issuer, nodeID, false, usermod.DefaultContractValidity)
-	if err != nil {
-		return nil, err
-	}
-
+	contract := user.NewMembership(ac.Issuer, nodeID, tier, usermod.DefaultContractValidity)
 	signed = &auth.SignedContract{Contract: contract}
 
 	issuerSig, err := mod.Auth.SignIssuer(ctx, signed)

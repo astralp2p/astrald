@@ -25,7 +25,7 @@ const claimExpirySlack = time.Hour
 // over Contract.SignableHash. A stricter rule is bypassed there; a looser one
 // is a second way to spend a key the caller does not hold.
 //
-// why the claim exception: node setup asks for the user→node contract as the
+// why the claim exception: node setup asks for the user→node membership as the
 // node, a caller that is neither the user nor holds sudo for it, and whose own
 // key the signer rule refuses on the self branch. IsNodeClaim admits that one
 // contract and nothing else.
@@ -57,9 +57,8 @@ func (mod *Module) authorizeParties(ctx *astral.Context, caller *astral.Identity
 }
 
 // IsNodeClaim reports whether c is the contract that claims this unclaimed
-// node, asked for by the node's own session: issued by another identity to
-// this node, carrying exactly the management node permits, and expiring within
-// the validity setup gives it.
+// node, asked for by the node's own session: a Privileged membership issued
+// by another identity to this node, expiring within the validity setup gives it.
 //
 // why the caller is the node: every setup caller arrives as the node, an
 // anonymous session rewritten by core.Router or the node's own token.
@@ -77,32 +76,26 @@ func (mod *Module) IsNodeClaim(ctx *astral.Context, caller *astral.Identity, c *
 	return caller.IsEqual(node) &&
 		c.Subject.IsEqual(node) &&
 		!c.Issuer.IsEqual(node) &&
-		isManagementNodeContract(c) &&
+		isPrivilegedMembership(c) &&
 		hasClaimExpiry(c, time.Now()) &&
 		mod.isUnclaimed(ctx)
 }
 
-// isManagementNodeContract reports whether c carries exactly the permits
-// user.new_node_contract writes for a management node: same order, action and
-// delegation, and no constraint.
+// isPrivilegedMembership reports whether c carries exactly the permit
+// user.NewMembership writes for user.TierPrivilegedMember: one permit, its
+// action, no delegation, and no constraint.
 //
 // why exact: any extra or wider permit, such as mod.auth.sudo_action, would be
 // signed in the issuer's name without the issuer's consent.
-func isManagementNodeContract(c *auth.Contract) bool {
-	want, err := user.NewNodeContract(c.Issuer, c.Subject, true, 0)
-	if err != nil || len(c.Permits) != len(want.Permits) {
+func isPrivilegedMembership(c *auth.Contract) bool {
+	if len(c.Permits) != 1 {
 		return false
 	}
-	for i, p := range c.Permits {
-		w := want.Permits[i]
-		if p == nil || p.Action != w.Action || p.Delegation != w.Delegation {
-			return false
-		}
-		if p.Constraints != nil && len(p.Constraints.Objects()) > 0 {
-			return false
-		}
-	}
-	return true
+	p := c.Permits[0]
+	return p != nil &&
+		string(p.Action) == user.TierPrivilegedMember.Action() &&
+		p.Delegation == 0 &&
+		(p.Constraints == nil || len(p.Constraints.Objects()) == 0)
 }
 
 // hasClaimExpiry reports whether c expires later than the shortest validity
@@ -113,7 +106,7 @@ func isManagementNodeContract(c *auth.Contract) bool {
 // issuer's consent, so a claim signed through a misuse of it lapses no later
 // than setup's own claim would.
 //
-// why the floor: user.accept_membership refuses a node contract that expires
+// why the floor: user.accept_membership refuses a membership that expires
 // sooner, and the claim is held to the same bound.
 func hasClaimExpiry(c *auth.Contract, now time.Time) bool {
 	expiresAt := c.ExpiresAt.Time()
