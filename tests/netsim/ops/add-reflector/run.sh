@@ -3,7 +3,7 @@
 #   add-reflector [--reflector <host>] [--vm <peer>]... [--grant]
 #                                                   (default: reflector; peers node1 node2)
 #
-# --grant: the reflector grants each peer mod.auth.admin_network_action, so a peer may call
+# --grant: the reflector grants each peer mod.nodes.connect_action, so a peer may call
 #   nat.reflect_udp there (X06 Step 2). The reflector belongs to no swarm, so nothing else
 #   authorizes a peer on it.
 #
@@ -86,11 +86,11 @@ for ln in sys.stdin:
     if isinstance(v,str) and len(v)>=64: print(v); break
     if isinstance(v,dict) and isinstance(v.get("Identity"),str): print(v["Identity"]); break')
     [ -n "$pid" ] || { echo "add-reflector: could not read $p's identity" >&2; exit 1; }
-    req="{\"Type\":\"mod.apphost.grant_request\",\"Object\":{\"Identity\":\"$pid\",\"Duration\":0,\"Permits\":[{\"Action\":\"mod.auth.admin_network_action\"}]}}"
+    req="{\"Type\":\"mod.apphost.grant_request\",\"Object\":{\"Identity\":\"$pid\",\"Duration\":0,\"Permits\":[{\"Action\":\"mod.nodes.connect_action\"}]}}"
     # shellcheck disable=SC2029
     out=$(netsim ssh "$REFL" -- "echo '$req' | timeout 20 astral-query apphost.grant -in json -out json" 2>&1 || true)
     case "$out" in
-      *'"ack"'*) echo "add-reflector: $REFL grants $p ($pid) mod.auth.admin_network_action" >&2 ;;
+      *'"ack"'*) echo "add-reflector: $REFL grants $p ($pid) mod.nodes.connect_action" >&2 ;;
       *) echo "add-reflector: granting $p on $REFL failed: $out" >&2; exit 1 ;;
     esac
   done

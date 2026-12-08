@@ -19,10 +19,6 @@ type adminNetworkOp struct {
 func adminNetworkOps() []adminNetworkOp {
 	return []adminNetworkOp{
 		{"kcp.list_endpoint_local_mappings", func(m *Module) any { return m.OpListEndpointLocalMappings }, ""},
-		{"kcp.new_ephemeral_listener", func(m *Module) any { return m.OpNewEphemeralListener }, "?port=40000"},
-		{"kcp.close_ephemeral_listener", func(m *Module) any { return m.OpCloseEphemeralListener }, "?port=40000"},
-		{"kcp.set_endpoint_local_port", func(m *Module) any { return m.OpSetEndpointLocalPort }, "?endpoint=192.0.2.1:40000&local_port=40001"},
-		{"kcp.remove_endpoint_local_port", func(m *Module) any { return m.OpRemoveEndpointLocalPort }, "?endpoint=192.0.2.1:40000"},
 	}
 }
 
