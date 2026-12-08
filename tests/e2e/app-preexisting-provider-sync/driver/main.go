@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -108,11 +110,10 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 	}
 	ctx := astral.NewContext(nil)
 
-	consumer, err := register(ctx, user)
+	consumer, err := registerWith(ctx, user, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
+	})
 	if err != nil {
-		return err
-	}
-	if err := grantDiscovery(ctx, consumer, service); err != nil {
 		return err
 	}
 	facts["consumer"] = consumer.id.String()

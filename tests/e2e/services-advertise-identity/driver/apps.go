@@ -52,31 +52,32 @@ type app struct {
 	n      node
 }
 
-// register mints a fresh app identity on n through the node's admin token. The
-// node grants it ServeApps, as it does every app it registers.
-func register(ctx *astral.Context, n node) (*app, error) {
-	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).Register(ctx)
+// register mints a fresh app identity on n through the node's admin token,
+// asking for contractPermits in its contract. The node grants it ServeApps, as
+// it does every app it registers.
+func register(ctx *astral.Context, n node, contractPermits ...*auth.Permit) (*app, error) {
+	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).RegisterWith(ctx, &apphostapi.RegisterRequest{
+		ContractPermits: contractPermits,
+	})
 	if err != nil {
 		return nil, err
 	}
 	return &app{id: tok.Identity, client: connect(n.Endpoint, string(tok.Token)), n: n}, nil
 }
 
-// grantDiscovery lets a discover the named services on any node, granted by
-// the admin of a's node.
-func grantDiscovery(ctx *astral.Context, a *app, names ...string) error {
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
 	rule := &services.DiscoveryRule{}
-	for _, n := range names {
-		rule.Services = append(rule.Services, astral.String8(n))
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
 	}
-	cs := astral.NewBundle()
-	if err := cs.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		return err
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
 	}
-	return apphostcli.New(nil, connect(a.n.Endpoint, a.n.Token)).Grant(ctx, &apphostapi.GrantRequest{
-		Identity: a.id,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}},
-	})
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // closer runs the closers it was given, once each, in reverse order.

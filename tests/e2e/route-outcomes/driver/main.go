@@ -83,8 +83,11 @@ func run(path string) (map[string]any, error) {
 	ctx := astral.NewContext(nil)
 	admin1, admin2 := connect(n1.Endpoint, n1.Token), connect(n2.Endpoint, n2.Token)
 
-	// the calling app on node1
-	app, err := apphostcli.New(nil, admin1).Register(ctx)
+	// the calling app on node1, which asks for discovery of the test's
+	// service in its contract
+	app, err := apphostcli.New(nil, admin1).RegisterWith(ctx, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
+	})
 	if err != nil {
 		return facts, fmt.Errorf("registering the caller on node1: %w", err)
 	}
@@ -130,9 +133,6 @@ func handlerGone(ctx *astral.Context, facts map[string]any, nodes map[string]nod
 	stop, err := serve(ctx, n2, string(provider.Token))
 	if err != nil {
 		return fmt.Errorf("the provider could not serve on node2: %w", err)
-	}
-	if err := grantDiscovery(ctx, admin1, appID); err != nil {
-		return fmt.Errorf("granting discovery: %w", err)
 	}
 	facts["provider_listed"] = listed(ctx, caller, provider.Identity)
 	facts["node1_knows_the_provider"] = waitHost(ctx, admin1, provider.Identity, n2.Identity)
@@ -253,17 +253,19 @@ func serve(ctx *astral.Context, n node, token string) (func(), error) {
 	}
 }
 
-// grantDiscovery grants app discovery of the test's service on any node.
-func grantDiscovery(ctx *astral.Context, admin *astrald.Client, app *astral.Identity) error {
-	cs := astral.NewBundle()
-	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{service}}}}
-	if err := cs.Append(scope); err != nil {
-		return err
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
 	}
-	return apphostcli.New(nil, admin).Grant(ctx, &apphostapi.GrantRequest{
-		Identity: app,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}},
-	})
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // listed reports whether a swarm discovery from the caller shows provider,

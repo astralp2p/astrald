@@ -102,11 +102,17 @@ func load(path string) (*world, error) {
 
 func connect(n node) *astrald.Client { return astrald.New(apphost.NewRouter(n.Endpoint, n.Token)) }
 
-// app registers a fresh app identity through admin and returns its services
-// client on n.
+// app registers a fresh app identity through admin, with permits as node-local
+// grants, and returns its services client on n.
 func app(admin *astrald.Client, n node, permits ...*auth.Permit) (*astral.Identity, *servicescli.Client, error) {
+	return appWith(admin, n, &apphostapi.RegisterRequest{GrantPermits: permits})
+}
+
+// appWith registers a fresh app identity through admin with the whole
+// registration req, and returns its services client on n.
+func appWith(admin *astrald.Client, n node, req *apphostapi.RegisterRequest) (*astral.Identity, *servicescli.Client, error) {
 	ctx := astral.NewContext(nil)
-	tok, err := apphostcli.New(nil, admin).Register(ctx, permits...)
+	tok, err := apphostcli.New(nil, admin).RegisterWith(ctx, req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -117,20 +123,19 @@ func apphostClient(endpoint, token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(endpoint, token))
 }
 
-// grantDiscovery lets app discover names on any node, on node1.
-func (w *world) grantDiscovery(app *astral.Identity, names ...string) error {
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
 	rule := &services.DiscoveryRule{}
-	for _, n := range names {
-		rule.Services = append(rule.Services, astral.String8(n))
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
 	}
-	cs := astral.NewBundle()
-	if err := cs.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		return err
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
 	}
-	return apphostcli.New(nil, w.admin1).Grant(astral.NewContext(nil), &apphostapi.GrantRequest{
-		Identity: app,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}},
-	})
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // outcome is one discovery read to its end: what arrived, in a form the

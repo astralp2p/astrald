@@ -7,7 +7,8 @@ own identity, and nothing lets an app advertise as anyone else.
 - **driver** `script.py` — runs `driver/` (Go, this repository's pinned
   astral-go) in `drive` mode. Every service name starts with `sai-`.
   1. *identity*: an app on node2 advertises `sai-main` with an info string. A
-     consumer app on node1 (granted discovery) finds it with `reach=swarm` as
+     consumer app on node1 (registered with a discovery permit for every
+     `sai-` name, `ContractPermits`) finds it with `reach=swarm` as
      one offering, provided by the app and not by a node, with the info intact;
      a consumer on node2 finds it with local reach; node1's local reach finds
      nothing; the provider evaluated the consumer app and not node1.
@@ -44,6 +45,13 @@ it empty, so only a hand-written binding can name another. Discovery does not
 depend on the provider's relay contract reaching node1, and this test makes no
 call to a provider, so it does not meet the route_not_found race on a first
 connection to a new provider.
+
+The consumers' discovery permit authorizes nothing on master. The node signs
+it into the node→app contract, and the authorization walk then reaches the
+node, which `AuthorizeServiceDiscovery` refuses
+(`mod/user/src/authorize_service_discovery.go`). The consumers find the
+providers because each is an app hosted on a swarm node and every binding in
+this test is open (`isSwarmCaller`, `mod/services/src/visibility.go`).
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.advertise.md`.

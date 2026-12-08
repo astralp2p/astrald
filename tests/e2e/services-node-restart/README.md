@@ -17,8 +17,9 @@ ended, receives the same provider's offering available once more.
     `services-node-restart-echo` (open) on every attach, and the app's state
     file records the attach count, the advertise count and every ask the node
     sent it to evaluate the offering.
-  - `driver follow` on node1: registers a consumer app, which node1's admin
-    grants discovery of the service, and follows it with `reach=swarm`. Every
+  - `driver follow` on node1: registers a consumer app with a discovery permit
+    for the service in its contract (`ContractPermits`), and follows it with
+    `reach=swarm`. Every
     event of the stream (an update, a Removed, the initial outcome, an error)
     goes into the app's state file, in order, with the offerings it holds.
   The driver waits until the follow holds the provider, calls the provider once
@@ -82,8 +83,13 @@ running node, and from `app-node-restart-reconnect`, which proves a caller
 reaches the reconnected provider but never discovers it.
 
 Following the visibility rule of provider visibility for discovery: the
-service is advertised open and the consumer holds a discovery grant from
-node1's admin, so what the follow sees does not depend on the swarm-app rule. A
-caller without a permit would see nothing and read `services.not_granted`; this
-test does not assert that (`app-discover-local` and
-`services-swarm` do).
+service is advertised open, and the consumer asks for a discovery permit for
+it at registration. That permit authorizes nothing on master. The node signs
+it into the node→app contract, and the authorization walk then reaches the
+node, which `AuthorizeServiceDiscovery` refuses
+(`mod/user/src/authorize_service_discovery.go`). What the follow sees
+therefore rests on the swarm-app rule: the consumer is an app hosted on a
+swarm node, and it sees the open offering (`isSwarmCaller`,
+`mod/services/src/visibility.go`). A caller without a permit would see
+nothing of a private offering and read `services.not_granted`; this test does
+not assert that (`app-discover-local` and `services-swarm` do).
