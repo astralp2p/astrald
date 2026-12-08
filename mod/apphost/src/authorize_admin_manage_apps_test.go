@@ -121,10 +121,10 @@ func TestAdminManageAppsKeepsNetworkRefusal(t *testing.T) {
 // router the network reaches, so every token op refuses a query off a link
 // before it asks the authority.
 //
-// why the authority must not be asked: a swarm node may relay for the User
-// identity (mod/user AuthorizeRelayFor), and the User holds AdminManageApps —
-// so a sibling's relayed query passes the authorization check. The origin
-// refusal is the only thing standing between a link and a minted token.
+// why the authority must not be asked: a query relayed with the User as caller
+// passes the authorization check, because the User holds AdminManageApps. No
+// member relays as the User since the tiers (matrix, operator 2026-12-01); the
+// origin refusal still stands between a link and a minted token.
 func TestAdminManageAppsRefusesEveryTokenOpOffALink(t *testing.T) {
 	for _, op := range adminManageAppsOps() {
 		t.Run(op.name, func(t *testing.T) {

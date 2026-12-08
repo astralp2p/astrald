@@ -41,6 +41,7 @@ func (s *stubUser) FetchRelayContractsReport(*astral.Context, *astral.Identity) 
 	return func(func(*astral.Identity, *auth.SignedContract) bool) {}, func() bool { return true }
 }
 func (s *stubUser) IsSwarmMember(*astral.Identity) bool                     { return false }
+func (s *stubUser) TierOf(*astral.Identity) (user.Tier, bool)               { return "", false }
 func (s *stubUser) NewSyncNodesTask(*astral.Identity) usermod.SyncNodesTask { return nil }
 func (s *stubUser) PushToLocalSwarm(*astral.Context, astral.Object)         {}
 func (s *stubUser) PushToSiblings(*astral.Context, astral.Object)           {}

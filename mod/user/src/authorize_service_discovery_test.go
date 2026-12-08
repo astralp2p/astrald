@@ -46,42 +46,34 @@ func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
 	}
 }
 
-// TestServiceDiscoveryAllowsSwarmMembersOnThisNode: a current member may
-// discover every service on this node, so a node can carry an app's discovery
-// to the swarm. It holds nothing for another node, and expelled members and
-// other users' nodes hold nothing.
-func TestServiceDiscoveryAllowsSwarmMembersOnThisNode(t *testing.T) {
-	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
-	outsider := astral.GenerateIdentity()
-
-	mod := banModule(t, userID)
-	mod.node = &identityNode{id: nodeID}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		adminNetworkMembership(userID, nodeID),
-		adminNetworkMembership(userID, member),
-		adminNetworkMembership(userID, expelled),
-		adminNetworkMembership(astral.GenerateIdentity(), outsider),
-	}}
-	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
+// TestServiceDiscoveryAllowsTrustedTiersOnThisNode: a Trusted or Privileged
+// member may discover every service on this node, so a node can carry an app's
+// discovery to the swarm. It holds nothing for another node. A Member, an
+// expelled member, another user's node and this node itself hold nothing.
+func TestServiceDiscoveryAllowsTrustedTiersOnThisNode(t *testing.T) {
+	mod, f := swarmFixture(t)
 
 	on := func(actor, node *astral.Identity) *services.ServiceDiscoveryAction {
 		a := discoveryAction(actor, "player")
 		a.NodeID = node
 		return a
 	}
+	other := astral.GenerateIdentity()
 	cases := []struct {
 		name   string
 		action *services.ServiceDiscoveryAction
 		want   bool
 	}{
-		{"a member, on this node", on(member, nodeID), true},
-		{"a member, on another node", on(member, astral.GenerateIdentity()), false},
-		{"an expelled member", on(expelled, nodeID), false},
-		{"another user's node", on(outsider, nodeID), false},
-		{"this node itself", on(nodeID, nodeID), false},
+		{"a Privileged member, on this node", on(f.privileged, f.node), true},
+		{"a Trusted member, on this node", on(f.trusted, f.node), true},
+		{"a Member, on this node", on(f.member, f.node), false},
+		{"a Privileged member, on another node", on(f.privileged, other), false},
+		{"a Trusted member, on another node", on(f.trusted, other), false},
+		{"an expelled member", on(f.expelled, f.node), false},
+		{"another user's node", on(f.outsider, f.node), false},
+		// note: this node is Privileged on a claimed node, and still refused.
+		{"this node itself", on(f.node, f.node), false},
+		{"the user, on another node", on(f.user, other), true},
 	}
 	for _, c := range cases {
 		if got := mod.AuthorizeServiceDiscovery(nil, c.action); got != c.want {

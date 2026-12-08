@@ -1,19 +1,20 @@
 package user
 
 import (
-	"slices"
-
 	"github.com/astralp2p/astral-go/api/services"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
 // AuthorizeServiceDiscovery allows the user identity to discover every service,
-// and another member of the local swarm to discover every service on this node.
+// and a Trusted or Privileged member to discover every service on this node.
 // It refuses every other identity.
 //
-// why the swarm member rule: a node carries an app's discovery to the swarm in
-// the app's name; what the app may reach is checked against the app's own
-// grant on its node before the discovery is carried.
+// why the member rule: a node carries an app's discovery to the swarm in the
+// app's name; what the app may reach is checked against the app's own grant on
+// its node before the discovery is carried.
+// why Trusted and above: they keep the member-wide rule until phase 2 narrows
+// it to Privileged; a Member keeps connectivity only (operator, 2026-12-08).
 // why this node's own identity is not in the rule, unlike authorizeUserOrNode: a
 // local caller carrying no identity is promoted to it (core/router.go), so
 // granting the node would let any unauthenticated local process discover every
@@ -32,5 +33,5 @@ func (mod *Module) AuthorizeServiceDiscovery(ctx *astral.Context, a *services.Se
 	case actor.IsEqual(mod.node.Identity()):
 		return false
 	}
-	return a.NodeID.IsEqual(mod.node.Identity()) && slices.ContainsFunc(mod.LocalSwarm(), actor.IsEqual)
+	return a.NodeID.IsEqual(mod.node.Identity()) && mod.tierAtLeast(actor, user.TierTrusted)
 }

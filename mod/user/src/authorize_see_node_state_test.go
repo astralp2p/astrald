@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -41,9 +42,10 @@ func TestSeeNodeStateGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 	}
 }
 
-// swarmIDs holds the identities of a claimed node's swarm fixture.
+// swarmIDs holds the identities of a claimed node's swarm fixture. member is a
+// Member, trusted a Trusted and privileged a Privileged member.
 type swarmIDs struct {
-	user, node, member, expelled, outsider *astral.Identity
+	user, node, member, trusted, privileged, expelled, outsider *astral.Identity
 }
 
 type authzCase struct {
@@ -58,6 +60,8 @@ func (f swarmIDs) cases() []authzCase {
 		{"the user identity", f.user, true},
 		{"this node", f.node, true},
 		{"a current swarm member", f.member, false},
+		{"a Trusted member", f.trusted, false},
+		{"a Privileged member", f.privileged, false},
 		{"an expelled member", f.expelled, false},
 		{"a node in another user's swarm", f.outsider, false},
 		{"a stranger", astral.GenerateIdentity(), false},
@@ -67,21 +71,25 @@ func (f swarmIDs) cases() []authzCase {
 	}
 }
 
-// swarmFixture builds a claimed node whose swarm holds a current member, an
-// expelled member, and a node of another user's swarm.
+// swarmFixture builds a claimed node whose swarm holds a member of each tier,
+// an expelled member, and a node of another user's swarm.
 func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 	t.Helper()
 	f := swarmIDs{
 		user: astral.GenerateIdentity(), node: astral.GenerateIdentity(),
-		member: astral.GenerateIdentity(), expelled: astral.GenerateIdentity(),
+		member: astral.GenerateIdentity(), trusted: astral.GenerateIdentity(),
+		privileged: astral.GenerateIdentity(), expelled: astral.GenerateIdentity(),
 		outsider: astral.GenerateIdentity(),
 	}
 
 	mod := banModule(t, f.user)
 	mod.node = &identityNode{id: f.node}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		adminNetworkMembership(f.user, f.node),
+		// note: the claim makes this node Privileged.
+		tieredMembership(f.user, f.node, user.TierPrivilegedMember),
 		adminNetworkMembership(f.user, f.member),
+		tieredMembership(f.user, f.trusted, user.TierTrusted),
+		tieredMembership(f.user, f.privileged, user.TierPrivilegedMember),
 		adminNetworkMembership(f.user, f.expelled),
 		adminNetworkMembership(astral.GenerateIdentity(), f.outsider),
 	}}

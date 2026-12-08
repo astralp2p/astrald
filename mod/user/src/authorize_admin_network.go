@@ -2,12 +2,12 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
 // AuthorizeAdminNetwork grants network administration to the user identity, to
-// this node itself, and to every current node member of this node's swarm, and
-// to nobody else.
+// this node itself, and to Trusted and Privileged members, and to nobody else.
 //
 // why the user: the six other node-wide actions grant it, and a user who adopts
 // and expels swarm members already reshapes the network more than these ops do.
@@ -17,11 +17,11 @@ import (
 // calls as this node (core/run.go).
 // why before swarm membership: a node links and punches before any user exists,
 // when LocalSwarm is empty and Identity() answers nil.
-// why the swarm's node members: they held this action before
-// nodes.ConnectAction was split out of it, and keep it until it narrows
-// separately; the ops a sibling calls as itself check nodes.ConnectAction.
-// note: a network link or an app registration is not membership. LocalSwarm
-// lists only subjects of the user's unexpelled memberships.
+// why Trusted and above: they keep the member-wide rule until phase 2 narrows
+// it to Privileged; the ops a sibling calls as itself check nodes.ConnectAction.
+// why no Member: of the ops left after the ConnectAction split, a Member needs
+// none on a sibling (matrix, operator 2026-12-01).
+// note: a network link or an app registration is not membership.
 // why not outsiders: the rows this node holds about links, sessions and other
 // nodes are private to the user's swarm.
 // note: a user-signed contract that delegates this action to an outsider admits
@@ -43,11 +43,5 @@ func (mod *Module) AuthorizeAdminNetwork(ctx *astral.Context, a *auth.AdminNetwo
 		return true
 	}
 
-	for _, nodeID := range mod.LocalSwarm() {
-		if nodeID.IsEqual(actor) {
-			return true
-		}
-	}
-
-	return false
+	return mod.tierAtLeast(actor, user.TierTrusted)
 }

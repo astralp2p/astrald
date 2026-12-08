@@ -258,3 +258,25 @@ func TestAuthorizeSwarmRefusesOnUnclaimedNode(t *testing.T) {
 		t.Fatal("an unclaimed node has no swarm to administer")
 	}
 }
+
+// TestSeeSwarmGrantsByTier pins the two SeeSwarm rules on a claimed node.
+// AuthorizeSeeSwarm, which a chain reaches, admits the user, this node, and
+// Trusted and Privileged members. AuthorizeMemberSeeSwarm, which answers only
+// for the caller, admits a member of any tier.
+func TestSeeSwarmGrantsByTier(t *testing.T) {
+	mod, f := swarmFixture(t)
+
+	for _, c := range f.cases() {
+		base := c.want || c.actor == f.trusted || c.actor == f.privileged
+		member := c.actor == f.member || c.actor == f.trusted || c.actor == f.privileged ||
+			c.actor == f.node
+
+		a := &user.SeeSwarmAction{Action: auth.NewAction(c.actor)}
+		if got := mod.AuthorizeSeeSwarm(nil, a); got != base {
+			t.Errorf("%s: AuthorizeSeeSwarm %v; want %v", c.name, got, base)
+		}
+		if got := mod.AuthorizeMemberSeeSwarm(nil, a); got != member {
+			t.Errorf("%s: AuthorizeMemberSeeSwarm %v; want %v", c.name, got, member)
+		}
+	}
+}

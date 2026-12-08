@@ -1,0 +1,224 @@
+package user
+
+import (
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/shell"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+)
+
+// memberWideRows are the matrix rows a member held before the tiers, with the
+// verdict for an app holding a contract from each column (delegation 0).
+//
+// A contract from a Member gives its app nothing, because the Member clauses
+// answer only for the Member itself. Trusted and Privileged contracts carry the
+// rights a chain reaches in phase 1.
+//
+//	columns: user node privileged trusted member expelled lapsed other stranger
+func memberWideRows() []tierRow {
+	byName := map[string]string{
+		"ConnectAction": "YYYYNNNNN",
+		"AdminNetwork":  "YYYYNNNNN",
+		"SeeSwarm":      "YYYYNNNNN",
+		"SeeObjects":    "YYYYNNNNN",
+		// note: a contract from this node gives its app no discovery, because
+		// this node itself holds none.
+		"ServiceDiscovery on this node": "YNYYNNNNN",
+	}
+	var rows []tierRow
+	for _, row := range tierRows() {
+		if want, ok := byName[row.name]; ok {
+			row.want = want
+			rows = append(rows, row)
+		}
+	}
+	if len(rows) != len(byName) {
+		panic("memberWideRows names a row tierRows lacks")
+	}
+	return rows
+}
+
+// TestTierChains indexes a contract from each column to an app, one permit per
+// member-wide action, and asks whether the app holds the action.
+func TestTierChains(t *testing.T) {
+	for _, row := range memberWideRows() {
+		for i := range tierColumns {
+			t.Run(row.name+"/from "+tierColumns[i], func(t *testing.T) {
+				w := newTierWorld(t)
+				app := astral.GenerateIdentity()
+				action := row.action(w, app)
+
+				w.grant(w.columns()[i], app, action, 0)
+
+				want := row.want[i] == 'Y'
+				if got := w.authorize(action); got != want {
+					t.Fatalf("app authorized %v; want %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// permitContract is an unexpired issuer→subject contract with one permit for
+// action and signatures the test verifier accepts.
+func permitContract(issuer, subject *astral.Identity, action string) *auth.SignedContract {
+	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
+	return &auth.SignedContract{
+		Contract: &auth.Contract{
+			Issuer:    issuer,
+			Subject:   subject,
+			Permits:   []*auth.Permit{{Action: astral.String8(action)}},
+			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
+		},
+		IssuerSig:  sig,
+		SubjectSig: sig,
+	}
+}
+
+// TestAMemberActsAsItself: the node-local Member clauses still answer when the
+// Member is the caller.
+func TestAMemberActsAsItself(t *testing.T) {
+	w := newTierWorld(t)
+
+	if !w.authorize(&nodes.ConnectAction{Action: auth.NewAction(w.member)}) {
+		t.Error("a Member must connect as itself")
+	}
+	if !w.authorize(&user.SeeSwarmAction{Action: auth.NewAction(w.member)}) {
+		t.Error("a Member must see the swarm as itself")
+	}
+}
+
+// TestAMemberCannotPassItsRightsOnThroughAChain: a Member that delegates its
+// Connect and SeeSwarm one hop further gives the far end nothing either.
+func TestAMemberCannotPassItsRightsOnThroughAChain(t *testing.T) {
+	w := newTierWorld(t)
+	mid, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+
+	for _, action := range []auth.ActionObject{
+		&nodes.ConnectAction{Action: auth.NewAction(app)},
+		&user.SeeSwarmAction{Action: auth.NewAction(app)},
+	} {
+		w.grant(w.member, mid, action, 1)
+		w.grant(mid, app, action, 0)
+		if w.authorize(action) {
+			t.Errorf("%s: a Member's chain authorized its far end", action.ObjectType())
+		}
+	}
+}
+
+// TestAUserSignedContractStillGivesAMemberMore: the user widens a Member with a
+// contract it signs; the tier only sets the default.
+func TestAUserSignedContractStillGivesAMemberMore(t *testing.T) {
+	w := newTierWorld(t)
+	see := &auth.SeeObjectsAction{Action: auth.NewAction(w.member)}
+
+	if w.authorize(see) {
+		t.Fatal("fixture: a Member reads objects without a contract")
+	}
+	w.grant(w.user, w.member, see, 0)
+	if !w.authorize(see) {
+		t.Fatal("a user-signed SeeObjects contract must authorize the Member")
+	}
+}
+
+// forbiddenRows are the actions no tier holds, by the matrix, with what each
+// is asked about.
+func forbiddenRows(w *tierWorld, actor *astral.Identity) []auth.ActionObject {
+	return []auth.ActionObject{
+		&user.AdminSwarmAction{Action: auth.NewAction(actor)},
+		&auth.SudoAction{Action: auth.NewAction(actor), AsID: w.user},
+		&nodes.RelayForAction{Action: auth.NewAction(actor), ForID: w.user},
+		&shell.ShellAction{Action: auth.NewAction(actor)},
+		&auth.ConfigureNodeStateAction{Action: auth.NewAction(actor)},
+		&auth.AdminManageAppsAction{Action: auth.NewAction(actor)},
+	}
+}
+
+// TestTheClaimContractLeadsToNoForbiddenRight: a sibling holding the contract
+// a claim issues holds none of AdminSwarm, Sudo as the user, relaying as the
+// user, Shell, ConfigureNodeState and AdminManageApps, and a contract it signs
+// passes none of them on.
+func TestTheClaimContractLeadsToNoForbiddenRight(t *testing.T) {
+	w := newTierWorld(t)
+
+	for _, action := range forbiddenRows(w, w.privileged) {
+		if w.authorize(action) {
+			t.Errorf("%s: the claimed sibling holds it", action.ObjectType())
+		}
+	}
+
+	app := astral.GenerateIdentity()
+	for _, action := range forbiddenRows(w, app) {
+		w.grant(w.privileged, app, action, 0)
+		if w.authorize(action) {
+			t.Errorf("%s: a contract from the claimed sibling passes it on", action.ObjectType())
+		}
+	}
+}
+
+// TestALegacyManagementContractLeadsToNoForbiddenRightButAdminSwarm: a node
+// holding a legacy management contract, user.NewNodeContract(true), holds none
+// of Sudo as the user, relaying as the user, Shell, ConfigureNodeState and
+// AdminManageApps, and passes none of them on.
+//
+// fixme: the walk still honours the legacy contract's user-signed AdminSwarm
+// permit, delegable one hop, so its holder and an app it signs for hold
+// AdminSwarm. The memberships PR stops issuing it; indexed copies stay live
+// until they expire. Pinned here as a known finding, not fixed in phase 1.
+func TestALegacyManagementContractLeadsToNoForbiddenRightButAdminSwarm(t *testing.T) {
+	w := newTierWorld(t)
+	adminSwarm := user.AdminSwarmAction{}.ObjectType()
+
+	for _, action := range forbiddenRows(w, w.legacy) {
+		want := action.ObjectType() == adminSwarm
+		if got := w.authorize(action); got != want {
+			t.Errorf("%s: the legacy holder authorized %v; want %v", action.ObjectType(), got, want)
+		}
+	}
+
+	app := astral.GenerateIdentity()
+	for _, action := range forbiddenRows(w, app) {
+		w.grant(w.legacy, app, action, 0)
+		want := action.ObjectType() == adminSwarm
+		if got := w.authorize(action); got != want {
+			t.Errorf("%s: a contract from the legacy holder authorized %v; want %v", action.ObjectType(), got, want)
+		}
+	}
+}
+
+// TestKnownIdentityLendingPaths pins the two paths by which a node still lends
+// its whole identity, and with it the node-local clauses, to another one. They
+// are known and not closed in phase 1.
+//
+// note: a Sudo contract whose AsID is its issuer lets the subject act as the
+// issuer (mod/auth AuthorizeSudo answers the issuer at the chain's top).
+// note: a Trusted-to-Member relay-for contract, which AdmitRelayContract admits
+// because it checks only the subject and the sender, lets the Member relay
+// queries whose caller is the Trusted node; the peer runs them as that node.
+func TestKnownIdentityLendingPaths(t *testing.T) {
+	w := newTierWorld(t)
+	app := astral.GenerateIdentity()
+
+	sudo := &auth.SudoAction{Action: auth.NewAction(app), AsID: w.member}
+	w.grant(w.member, app, sudo, 0)
+	if !w.authorize(sudo) {
+		t.Error("a Sudo contract from a Member no longer lets its subject act as the Member")
+	}
+
+	sc := permitContract(w.trusted, w.member, nodes.RelayForAction{}.ObjectType())
+	if err := w.mod.AdmitRelayContract(w.member, sc); err != nil {
+		t.Fatalf("the Trusted-to-Member relay-for contract is not admitted: %v", err)
+	}
+	if err := w.authority.IndexContract(astral.NewContext(nil), sc); err != nil {
+		t.Fatalf("index: %v", err)
+	}
+	relay := &nodes.RelayForAction{Action: auth.NewAction(w.member), ForID: w.trusted}
+	if !w.authorize(relay) {
+		t.Error("a relay-for contract from a Trusted node no longer lets a Member relay as it")
+	}
+}

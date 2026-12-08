@@ -162,21 +162,29 @@ func TestAdoptIssuesTheRequestedTier(t *testing.T) {
 	}
 }
 
-// TestRequestMembershipIssuesTheRequestedTier: user.request_membership has the
-// user key sign a membership for the requester at the requested tier, member
-// by default, and refuses an invalid tier before anything is signed.
-func TestRequestMembershipIssuesTheRequestedTier(t *testing.T) {
+// TestRequestMembershipIssuesMemberOnly: user.request_membership has the user
+// key sign a Member membership for the requester, for an empty or a member tier
+// argument. A higher tier and an invalid tier are refused before anything is
+// signed.
+func TestRequestMembershipIssuesMemberOnly(t *testing.T) {
 	request := func(m *Module) any { return m.OpRequestMembership }
 	userID, requester := astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	for _, tc := range tierArgs {
 		t.Run("tier="+tc.arg, func(t *testing.T) {
 			objs, signed := issueAt(t, request, requester, userID, requester, "user.request_membership?tier="+tc.arg)
+			if tc.tier != user.TierMember {
+				requireRefusal(t, objs, errRequestTierNotMember.Error())
+				if len(signed) != 0 {
+					t.Fatalf("asked the issuer to sign %d contracts; want none", len(signed))
+				}
+				return
+			}
 			requireRefusal(t, objs, errIssuerSignStopped.Error())
 			if len(signed) != 1 {
 				t.Fatalf("asked the issuer to sign %d contracts; want one", len(signed))
 			}
-			requireMembership(t, signed[0], userID, requester, tc.tier)
+			requireMembership(t, signed[0], userID, requester, user.TierMember)
 		})
 	}
 
@@ -188,6 +196,32 @@ func TestRequestMembershipIssuesTheRequestedTier(t *testing.T) {
 				t.Fatalf("asked the issuer to sign %d contracts; want none", len(signed))
 			}
 		})
+	}
+}
+
+// TestRequestMembershipRefusesAHigherTierBeforeThePolicy: under a join policy
+// that declines everyone, a request for a higher tier still answers the tier
+// refusal, so the tier is checked before the policy is asked.
+func TestRequestMembershipRefusesAHigherTierBeforeThePolicy(t *testing.T) {
+	userID, requester := astral.GenerateIdentity(), astral.GenerateIdentity()
+
+	for _, tc := range tierArgs {
+		authority := &issuingAuth{}
+		mod := issuingModule(t, authority, userID, requester)
+		mod.file.Policies.SwarmJoin = policyconf.Setting{Mode: policyconf.RejectAll}
+
+		objs, err := routeOp(t, mod.OpRequestMembership, query.New(requester, requester, "user.request_membership?tier="+tc.arg, nil), "", nil)
+		if err != nil {
+			t.Fatalf("tier=%s: route: %v", tc.arg, err)
+		}
+		want := user.ErrRequestDeclined.Error()
+		if tc.tier != user.TierMember {
+			want = errRequestTierNotMember.Error()
+		}
+		requireRefusal(t, objs, want)
+		if len(authority.contracts()) != 0 {
+			t.Fatalf("tier=%s: asked the issuer to sign; want nothing signed", tc.arg)
+		}
 	}
 }
 

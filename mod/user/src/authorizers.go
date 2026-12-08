@@ -1,39 +1,46 @@
 package user
 
 import (
-	"slices"
-
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// AuthorizeSeeSwarm allows the swarm's user and current swarm members to read
-// the swarm's state.
+// AuthorizeSeeSwarm allows the swarm's user, this node, and Trusted and
+// Privileged members to read the swarm's state. A contract chain reaches it.
 //
-// why: the policy is AuthorizeInfo's, carried over unchanged. SeeSwarm covers
-// three reads beside user.info, and those three were unauthorized entirely — so no
-// caller that could read before loses access here, and none gains any.
-//
-// why the whole swarm and not the user alone: a sibling pulling the alias asks
-// user.info as itself (sync.go), and a local caller carrying no
-// identity is promoted to this node's identity (core/router.go), which is a
-// member. Narrowing to the issuer would break both.
+// why the user: the policy is AuthorizeInfo's. SeeSwarm covers three reads
+// beside user.info, and those three were unauthorized entirely.
+// why this node: a local caller carrying no identity is promoted to this
+// node's identity (core/router.go), and control-plane and other apps holding a
+// host-to-app SeeSwarm contract read the swarm through it.
+// why Trusted and above: they keep the swarm reads every member held before
+// the tiers, including across a contract chain, until phase 2 narrows them.
+// note: a Member reads the swarm through AuthorizeMemberSeeSwarm, which no
+// chain reaches.
 func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
+	actor := a.Actor()
 	ac := mod.ActiveContract()
-	if ac == nil {
+	if ac == nil || actor.IsZero() {
 		return false
 	}
-	if a.Actor().IsEqual(ac.Issuer) {
-		return true
-	}
-	for _, nodeID := range mod.LocalSwarm() {
-		if nodeID.IsEqual(a.Actor()) {
-			return true
-		}
-	}
-	return false
+	return actor.IsEqual(ac.Issuer) || actor.IsEqual(mod.node.Identity()) || mod.tierAtLeast(actor, user.TierTrusted)
+}
+
+// AuthorizeMemberSeeSwarm allows a member of any tier to read the swarm's state
+// as itself. addAuthorizers registers it NodeLocal.
+//
+// why: a sibling pulling the alias asks user.info as itself (sync.go), and
+// user.list_expelled and the SwarmState sync ops read the swarm at every tier
+// (matrix, operator 2026-12-08).
+func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
+	return mod.authorizeMember(a.Actor())
+}
+
+// authorizeMember reports whether actor holds a membership of any tier on a
+// claimed node. It is the one predicate of the node-local Member clauses.
+func (mod *Module) authorizeMember(actor *astral.Identity) bool {
+	return !actor.IsZero() && mod.ActiveContract() != nil && mod.tierAtLeast(actor, user.TierMember)
 }
 
 // AuthorizeAdminSwarm allows the swarm's user to change what the swarm holds,
@@ -56,34 +63,20 @@ func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAc
 	return ac != nil && a.Actor().IsEqual(ac.Issuer)
 }
 
-// AuthorizeRelayFor allows a swarm node to relay queries on behalf of the local user.
-//
-// why: every swarm member relays with the user as caller; swarm members are
-// the user's own nodes (decided 2026-11-06).
-func (mod *Module) AuthorizeRelayFor(ctx *astral.Context, a *nodes.RelayForAction) bool {
-	if !a.ForID.IsEqual(mod.Identity()) {
-		return false
-	}
-	for _, nodeID := range mod.LocalSwarm() {
-		if nodeID.IsEqual(a.Actor()) {
-			return true
-		}
-	}
-	return false
-}
-
 // AuthorizeSeeObjects grants object reads to the user identity, to this node
-// itself, and to every member of the local swarm.
+// itself, and to Trusted and Privileged members. A contract chain reaches it.
 //
-// why the swarm is in the grant: a node shows the objects in its repositories to
-// its swarm peers by default. A host authorizes its own caller, then asks its
-// peers as itself, and a peer trusts that decision (mod.auth.see_objects_action spec).
-//
+// why Trusted and above: a node shows the objects in its repositories to the
+// siblings whose tier sees files (matrix, operator 2026-12-01). A host
+// authorizes its own caller, then asks its peers as itself, and a peer trusts
+// that decision (mod.auth.see_objects_action spec).
+// why no Member: a Member keeps connectivity only, so it reads no sibling's
+// objects (operator, 2026-12-08).
 // why this node's own identity is granted: a local caller with no identity is
 // promoted to the node (core/router.go), so the node reads back on an unclaimed
 // node the objects it just stored there, before any user or swarm exists.
 func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *auth.SeeObjectsAction) bool {
-	return mod.authorizeUserOrNode(a.Actor()) || slices.ContainsFunc(mod.LocalSwarm(), a.Actor().IsEqual)
+	return mod.authorizeUserOrNode(a.Actor()) || mod.tierAtLeast(a.Actor(), user.TierTrusted)
 }
 
 // AuthorizeStoreObjects grants object writes to the user identity and to this

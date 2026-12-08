@@ -245,9 +245,11 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery) error {
 		}
 	}
 
-	// why: an admitted relay delivers the query as its relayed caller; a swarm
-	// member relays as the user, because swarm members are the user's own nodes
-	// (user AuthorizeRelayFor, decided 2026-11-06).
+	// why: an admitted relay delivers the query as its relayed caller; the
+	// relay was admitted because a relay-for chain ends at that caller, such as
+	// an app's relay contract.
+	// note: no member relays as the user (matrix, operator 2026-12-01), so a
+	// relayed query whose caller is the user is answered CodeRejected above.
 	m.handleInboundQuery(
 		relayQuery.Query.Nonce,
 		relayQuery.CallerID,

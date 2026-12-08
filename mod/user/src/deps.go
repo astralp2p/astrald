@@ -4,7 +4,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/bip137sig"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
@@ -102,21 +101,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// refuse a banned identity at every level of a walk instead.
 	mod.Auth.AddVeto(mod.isBanned)
 
-	mod.Auth.Add(authmod.Func[*nodes.RelayForAction](mod.AuthorizeRelayFor))
-	mod.Auth.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
-	mod.Auth.Add(authmod.Func[*auth.StoreObjectsAction](mod.AuthorizeStoreObjects))
-	mod.Auth.Add(authmod.Func[*auth.AdminObjectsAction](mod.AuthorizeAdminObjects))
-	mod.Auth.Add(authmod.Func[*auth.ServeObjectsAction](mod.AuthorizeServeObjects))
-	mod.Auth.Add(authmod.Func[*services.ServiceDiscoveryAction](mod.AuthorizeServiceDiscovery))
-	mod.Auth.Add(authmod.Func[*user.SeeSwarmAction](mod.AuthorizeSeeSwarm))
-	mod.Auth.Add(authmod.Func[*user.AdminSwarmAction](mod.AuthorizeAdminSwarm))
-	mod.Auth.Add(mod.networkAuthorizers()...)
-	mod.Auth.Add(authmod.Func[*auth.AdminManageAppsAction](mod.AuthorizeAdminManageApps))
-	mod.Auth.Add(authmod.Func[*auth.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState))
-	mod.Auth.Add(authmod.Func[*auth.ServeAppsAction](mod.AuthorizeServeApps))
-	mod.Auth.Add(authmod.Func[*auth.SeeNodeStateAction](mod.AuthorizeSeeNodeState))
-	mod.Auth.Add(authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizeUseBlueprints))
-	mod.Auth.Add(authmod.Func[*shell.ShellAction](mod.AuthorizeShell))
+	mod.addAuthorizers()
 
 	// why: localuser as a name, to match localuser as a filter
 	err = mod.Dir.AddResolver(mod)
@@ -146,4 +131,37 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	})
 
 	return
+}
+
+// addAuthorizers registers the module's authorization handlers with the auth
+// module.
+//
+// why one function: the tier tests register the same handlers on a real auth
+// module, so they test what production registers.
+// why no RelayFor handler: no node relays with the user as caller, at any tier
+// (matrix, operator 2026-12-01). A node relays for its own identity under the
+// nodes module's rule.
+// why NodeLocal for the Member clauses: a Member's rights answer for the Member
+// itself. Reached from a chain link, they would let a Member hand them to any
+// identity by signing a contract (operator, 2026-12-08).
+func (mod *Module) addAuthorizers() {
+	mod.Auth.Add(
+		authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects),
+		authmod.Func[*auth.StoreObjectsAction](mod.AuthorizeStoreObjects),
+		authmod.Func[*auth.AdminObjectsAction](mod.AuthorizeAdminObjects),
+		authmod.Func[*auth.ServeObjectsAction](mod.AuthorizeServeObjects),
+		authmod.Func[*services.ServiceDiscoveryAction](mod.AuthorizeServiceDiscovery),
+		authmod.Func[*user.SeeSwarmAction](mod.AuthorizeSeeSwarm),
+		authmod.NodeLocal(authmod.Func[*user.SeeSwarmAction](mod.AuthorizeMemberSeeSwarm)),
+		authmod.Func[*user.AdminSwarmAction](mod.AuthorizeAdminSwarm),
+	)
+	mod.Auth.Add(mod.networkAuthorizers()...)
+	mod.Auth.Add(
+		authmod.Func[*auth.AdminManageAppsAction](mod.AuthorizeAdminManageApps),
+		authmod.Func[*auth.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState),
+		authmod.Func[*auth.ServeAppsAction](mod.AuthorizeServeApps),
+		authmod.Func[*auth.SeeNodeStateAction](mod.AuthorizeSeeNodeState),
+		authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizeUseBlueprints),
+		authmod.Func[*shell.ShellAction](mod.AuthorizeShell),
+	)
 }

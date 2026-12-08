@@ -3,12 +3,13 @@ package user
 import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // networkAuthorizers returns the handlers of the two network actions:
-// AdminNetwork, and ConnectAction with its two rules.
+// AdminNetwork, and ConnectAction with its three rules.
 //
 // why one list: the tests register the same handlers on a real auth module, so
 // a change here reaches them.
@@ -16,32 +17,27 @@ func (mod *Module) networkAuthorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
 		authmod.Func[*auth.AdminNetworkAction](mod.AuthorizeAdminNetwork),
 		authmod.Func[*nodes.ConnectAction](mod.AuthorizeConnect),
+		authmod.NodeLocal(authmod.Func[*nodes.ConnectAction](mod.AuthorizeMemberConnect)),
 		authmod.NodeLocal(authmod.Func[*nodes.ConnectAction](mod.AuthorizeConnectAsNetworkAdmin)),
 	}
 }
 
 // AuthorizeConnect grants connectivity with this node to the user identity, to
-// this node itself, and to every current node member of this node's swarm.
-// AuthorizeConnectAsNetworkAdmin adds every caller AdminNetwork authorizes, so
-// a caller holds ConnectAction wherever it holds AdminNetwork.
+// this node itself, and to Trusted and Privileged members. A contract chain
+// reaches it. AuthorizeMemberConnect adds a Member acting as itself, and
+// AuthorizeConnectAsNetworkAdmin adds every caller AdminNetwork authorizes.
 //
-// why the same identities as AuthorizeAdminNetwork: ConnectAction is split out
-// of AdminNetwork, and this rule keeps every identity it admits; AdminNetwork
-// narrows separately.
 // why this rule answers at every hop: an identity it names may delegate
 // ConnectAction with a contract that names mod.nodes.connect_action.
 // why this node: the NAT link strategy and session migration query this node's
 // own nat and kcp ops through the default client, which calls as this node
 // (core/run.go).
 // why before swarm membership: a node links and punches before any user exists,
-// when LocalSwarm is empty and Identity() answers nil.
-// why the swarm's node members: a sibling resolves endpoints, punches, reflects,
-// consumes a hole, migrates a session, and sets up the kcp listener and mapping
-// on this node as itself.
+// when the swarm is empty and Identity() answers nil.
+// why Trusted and above here: they keep every right of the member-wide rule,
+// including across a contract chain, until phase 2 narrows them.
 // why not outsiders: the endpoints this node advertises are private to the
 // user's swarm, and nodes.resolve_endpoints answers under this action.
-// note: a network link or an app registration is not membership. LocalSwarm
-// lists only subjects of the user's unexpelled swarm-membership contracts.
 // why a zero actor is refused first: the user identity is nil on an unclaimed
 // node, and Identity.IsEqual reports a zero identity equal to nil.
 func (mod *Module) AuthorizeConnect(ctx *astral.Context, a *nodes.ConnectAction) bool {
@@ -55,13 +51,18 @@ func (mod *Module) AuthorizeConnect(ctx *astral.Context, a *nodes.ConnectAction)
 		return true
 	}
 
-	for _, nodeID := range mod.LocalSwarm() {
-		if nodeID.IsEqual(actor) {
-			return true
-		}
-	}
+	return mod.tierAtLeast(actor, user.TierTrusted)
+}
 
-	return false
+// AuthorizeMemberConnect grants connectivity with this node to a member of any
+// tier acting as itself. networkAuthorizers registers it NodeLocal.
+//
+// why every tier: a sibling resolves endpoints, punches, reflects, consumes a
+// hole, migrates a session, and sets up the kcp listener and mapping on this
+// node as itself; a Member keeps connectivity (matrix, operator 2026-12-01).
+// note: a network link or an app registration is not membership.
+func (mod *Module) AuthorizeMemberConnect(ctx *astral.Context, a *nodes.ConnectAction) bool {
+	return mod.authorizeMember(a.Actor())
 }
 
 // AuthorizeConnectAsNetworkAdmin grants ConnectAction to a caller that

@@ -184,6 +184,15 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 	return mod.Bip137sig.DeriveKey(seed, usermod.UserKeyPath)
 }
 
+// newClaimContract builds the claim contract by which userID claims nodeID: a
+// Privileged membership of the default validity.
+//
+// why a function: the tier tests index the contract a claim issues, so a
+// change of its shape reaches them.
+func newClaimContract(userID, nodeID *astral.Identity) *auth.Contract {
+	return user.NewMembership(userID, nodeID, user.TierPrivilegedMember, usermod.DefaultContractValidity)
+}
+
 // signClaim builds the claim contract, a Privileged membership from the identity of key to this node,
 // and signs it as the user with key in memory and as the node.
 //
@@ -192,7 +201,7 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 func (mod *Module) signClaim(ctx *astral.Context, caller *astral.Identity, key *crypto.PrivateKey) (*auth.SignedContract, error) {
 	userID := secp256k1.Identity(secp256k1.PublicKey(key))
 
-	contract := user.NewMembership(userID, mod.node.Identity(), user.TierPrivilegedMember, usermod.DefaultContractValidity)
+	contract := newClaimContract(userID, mod.node.Identity())
 
 	if !mod.Auth.IsNodeClaim(ctx, caller, contract) {
 		return nil, errClaimRefused

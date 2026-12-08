@@ -29,12 +29,12 @@ type opIntroduceArgs struct {
 // (auth.ErrNotPermitted otherwise).
 // Spec: .ai/system/protocols/user/ops/user.introduce.md
 //
-// why no network origin: a swarm member could otherwise relay the query as the
-// user and make this node push to any target, also through an expelled node's
-// delegated authority.
+// why no network origin: a query relayed as the user would otherwise make this
+// node push to any target, also through an expelled node's delegated
+// authority. No member relays as the user (matrix, operator 2026-12-01); the
+// guard still refuses any other route a relayed query might take.
 // note: a shell.shell command carries its session's origin
-// (mod/shell/src/session.go), so a member that relays shell.shell as the user
-// is refused too.
+// (mod/shell/src/session.go), so a relayed shell.shell is refused too.
 func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, args opIntroduceArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()

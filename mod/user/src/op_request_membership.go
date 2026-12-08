@@ -1,11 +1,16 @@
 package user
 
 import (
+	"errors"
+
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 )
+
+// errRequestTierNotMember answers a membership request that names a tier above member.
+var errRequestTierNotMember = errors.New("request_membership issues member only; a higher tier comes only from user.adopt on an unclaimed node")
 
 type opRequestMembershipArgs struct {
 	Tier string
@@ -15,7 +20,7 @@ type opRequestMembershipArgs struct {
 
 // OpRequestMembership allows a caller node to request membership in this node's swarm.
 // Requires an active contract; applies the swarm join-request policy to the caller before issuing membership.
-// The membership has the tier the tier argument names, user.TierMember when it is empty.
+// It issues user.TierMember only. A tier argument naming another tier is refused before the policy runs.
 // Pushes the resulting signed contract to the local swarm asynchronously.
 //
 // why: no named action guards this op; the swarm join policy decides every
@@ -34,9 +39,19 @@ func (mod *Module) OpRequestMembership(ctx *astral.Context, q *routing.IncomingQ
 		return ch.Send(user.ErrNoActiveContract)
 	}
 
+	// why: a requester joins as a Member only (matrix, operator 2026-12-08). A
+	// higher tier is the user's choice through user.adopt, which reaches only an
+	// unclaimed node: user.accept_membership refuses a claimed one, so a node
+	// that joined here stays a Member until its membership expires or it is
+	// expelled. No path promotes a Member today.
+	// why refused and not ignored: a requester asking for a higher tier would
+	// otherwise get a Member membership without being told.
 	tier, err := parseTier(args.Tier)
 	if err != nil {
 		return ch.Send(astral.Err(err))
+	}
+	if tier != user.TierMember {
+		return ch.Send(astral.Err(errRequestTierNotMember))
 	}
 
 	target := q.Caller()
@@ -47,7 +62,7 @@ func (mod *Module) OpRequestMembership(ctx *astral.Context, q *routing.IncomingQ
 	defer stop()
 
 	// note: the policy decides on the requester alone; user.SwarmJoinRequest
-	// carries no tier, so an admitted requester gets the tier it asked for.
+	// carries no tier, because a requester gets user.TierMember only.
 	dec, err := mod.GetSwarmJoinPolicy()(policyCtx, &user.SwarmJoinRequest{Requester: target})
 	switch {
 	case err != nil:
