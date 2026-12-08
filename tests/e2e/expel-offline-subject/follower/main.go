@@ -3,8 +3,8 @@
 //
 //	follower <session.json>
 //
-// It registers an app on node3, grants it discovery of the service on node3,
-// and follows the service with reach swarm, reopening the follow whenever the
+// It registers an app on node3 with a discovery permit for the service, and
+// follows the service with reach swarm, reopening the follow whenever the
 // stream ends (WithReconnect). It writes its state to the JSON file named by
 // ASTRAL_TESTS_APP_STATE: the app identity and how many follows reached their
 // boundary, with the time of the last one. It runs until signalled.
@@ -110,32 +110,37 @@ func run(path string) error {
 	}
 }
 
-// follow registers an app on n, grants it discovery of service on n, and
+// follow registers an app on n with the discovery permit for service, and
 // follows service with reach swarm, reopening after every end.
 func follow(ctx *astral.Context, n provider.Node) (*servicescli.Watcher, *astral.Identity, error) {
-	admin := n.Admin()
-	app, err := provider.Register(ctx, admin, n)
-	if err != nil {
-		return nil, nil, err
-	}
-	scope := astral.NewBundle()
-	rule := &services.DiscoveryRule{Services: []astral.String8{service}}
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		return nil, nil, err
-	}
-	err = apphostcli.New(nil, admin).Grant(ctx, &apphostapi.GrantRequest{
-		Identity: app.ID,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}},
+	tok, err := apphostcli.New(nil, n.Admin()).RegisterWith(ctx, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("grant discovery on %v: %w", n.Identity, err)
+		return nil, nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
+	app := provider.Connect(n.Endpoint, string(tok.Token))
 	// why a short backoff: the follow reopens within 2 s of node3's restart,
 	// so a carry restarted on a node that still believes it is a member shows.
-	watch, err := servicescli.New(nil, app.Client).WatchIn(ctx, services.ReachSwarm, []string{service},
+	watch, err := servicescli.New(nil, app).WatchIn(ctx, services.ReachSwarm, []string{service},
 		servicescli.WithReconnect(time.Second, 2*time.Second))
 	if err != nil {
 		return nil, nil, fmt.Errorf("follow on %v: %w", n.Identity, err)
 	}
-	return watch, app.ID, nil
+	return watch, tok.Identity, nil
+}
+
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
+	}
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
