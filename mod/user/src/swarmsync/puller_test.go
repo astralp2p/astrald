@@ -1,0 +1,587 @@
+package swarmsync
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/astral"
+)
+
+// testTimeout bounds every wait of a test for an effect.
+const testTimeout = 5 * time.Second
+
+var (
+	errFull  = errors.New("store full")
+	errQuota = errors.New("vfs quota exceeded")
+)
+
+// entry returns the n-th test entry; distinct n give distinct IDs.
+func entry(n int) astral.Object {
+	s := astral.String8(fmt.Sprintf("entry %d", n))
+	return &s
+}
+
+// entries returns the test entries from first up to, not including, last.
+func entries(first, last int) (objs []astral.Object) {
+	for n := first; n < last; n++ {
+		objs = append(objs, entry(n))
+	}
+	return objs
+}
+
+func idOf(t *testing.T, obj astral.Object) astral.ObjectID {
+	t.Helper()
+	id, err := astral.ResolveObjectID(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *id
+}
+
+// localSet is the local set. Add stores an entry unless refuse returns an
+// error for it; refuse runs under mu and may read held.
+type localSet struct {
+	mu     sync.Mutex
+	held   map[astral.ObjectID]bool
+	adds   []astral.ObjectID
+	refuse func(id astral.ObjectID) error
+}
+
+func newLocalSet() *localSet {
+	return &localSet{held: map[astral.ObjectID]bool{}}
+}
+
+func (l *localSet) has(id *astral.ObjectID) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.held[*id]
+}
+
+func (l *localSet) add(_ *astral.Context, obj astral.Object) error {
+	id, err := astral.ResolveObjectID(obj)
+	if err != nil {
+		return err
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.adds = append(l.adds, *id)
+	if l.refuse != nil {
+		if err := l.refuse(*id); err != nil {
+			return err
+		}
+	}
+	l.held[*id] = true
+	return nil
+}
+
+func (l *localSet) head() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return uint64(len(l.held))
+}
+
+// put stores objs as a write outside the puller does.
+func (l *localSet) put(t *testing.T, objs ...astral.Object) {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, obj := range objs {
+		l.held[idOf(t, obj)] = true
+	}
+}
+
+// addsOf returns how many times Add was called with id.
+func (l *localSet) addsOf(id astral.ObjectID) (n int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, a := range l.adds {
+		if a == id {
+			n++
+		}
+	}
+	return n
+}
+
+// remotePeer serves its snapshot over Follow and its entries over Read, and
+// records what it is asked. With stream set, Follow returns stream instead.
+type remotePeer struct {
+	identity *astral.Identity
+	order    []*astral.ObjectID
+	objs     map[astral.ObjectID]astral.Object
+	stream   chan *astral.ObjectID
+	// serve replaces the lookup of the asked entries in objs.
+	serve func(ids []*astral.ObjectID, got func(astral.Object))
+
+	mu        sync.Mutex
+	follows   int
+	followCtx *astral.Context
+	reads     [][]*astral.ObjectID
+}
+
+func newRemotePeer(t *testing.T, objs ...astral.Object) *remotePeer {
+	t.Helper()
+	r := &remotePeer{identity: astral.GenerateIdentity(), objs: map[astral.ObjectID]astral.Object{}}
+	for _, obj := range objs {
+		id := idOf(t, obj)
+		r.order = append(r.order, &id)
+		r.objs[id] = obj
+	}
+	return r
+}
+
+func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.follows++
+	r.followCtx = ctx
+	if r.stream != nil {
+		return r.stream, nil
+	}
+
+	ch := make(chan *astral.ObjectID, len(r.order)+1)
+	for _, id := range r.order {
+		ch <- id
+	}
+	ch <- nil
+	close(ch)
+	return ch, nil
+}
+
+func (r *remotePeer) read(ctx *astral.Context, ids []*astral.ObjectID, got func(astral.Object)) error {
+	r.mu.Lock()
+	r.reads = append(r.reads, slices.Clone(ids))
+	r.mu.Unlock()
+
+	if r.serve != nil {
+		r.serve(ids, got)
+		return nil
+	}
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if obj, ok := r.objs[*id]; ok {
+			got(obj)
+		}
+	}
+	return nil
+}
+
+// asked returns how many times a Read asked for id.
+func (r *remotePeer) asked(id astral.ObjectID) (n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, batch := range r.reads {
+		for _, a := range batch {
+			if *a == id {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// readSizes returns the number of IDs each Read asked for.
+func (r *remotePeer) readSizes() (sizes []int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, batch := range r.reads {
+		sizes = append(sizes, len(batch))
+	}
+	return sizes
+}
+
+func (r *remotePeer) followCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.follows
+}
+
+// stepClock is the clock the test moves: after records each wait and ends it
+// on step, and now moves only on advance.
+// note: the pattern of mod/user/src/push_siblings_retry_test.go.
+type stepClock struct {
+	waits chan time.Duration
+	fire  chan time.Time
+
+	mu sync.Mutex
+	t  time.Time
+}
+
+func newStepClock() *stepClock {
+	return &stepClock{waits: make(chan time.Duration, 16), fire: make(chan time.Time), t: time.Unix(0, 0)}
+}
+
+func (c *stepClock) after(d time.Duration) <-chan time.Time {
+	c.waits <- d
+	return c.fire
+}
+
+// wait returns the next wait the caller started.
+func (c *stepClock) wait(t *testing.T) time.Duration {
+	t.Helper()
+	select {
+	case d := <-c.waits:
+		return d
+	case <-time.After(testTimeout):
+		t.Fatal("no wait started")
+		return 0
+	}
+}
+
+// step ends the current wait.
+func (c *stepClock) step(t *testing.T) {
+	t.Helper()
+	select {
+	case c.fire <- time.Time{}:
+	case <-time.After(testTimeout):
+		t.Fatal("nothing waits")
+	}
+}
+
+func (c *stepClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *stepClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+// newPuller returns a Puller over set, clock and peers.
+func newPuller(set *localSet, clock *stepClock, peers ...*remotePeer) *Puller {
+	find := func(identity *astral.Identity) *remotePeer {
+		i := slices.IndexFunc(peers, func(r *remotePeer) bool { return r.identity.IsEqual(identity) })
+		return peers[i]
+	}
+	return &Puller{
+		Has:  set.has,
+		Add:  set.add,
+		Head: set.head,
+		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, error) {
+			return find(peer).follow(ctx)
+		},
+		Read: func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
+			return find(peer).read(ctx, ids, got)
+		},
+		Now: clock.now,
+	}
+}
+
+func newContext(t *testing.T) *astral.Context {
+	ctx, cancel := astral.NewContext(context.Background()).WithCancel()
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func TestPullFetchesOnlyMissingInBatchesOf64(t *testing.T) {
+	objs := entries(0, 130)
+	set := newLocalSet()
+	set.put(t, objs[:10]...)
+	peer := newRemotePeer(t, objs...)
+	oversize := &astral.ObjectID{Size: MaxSize + 1, Hash: [32]byte{1}}
+	peer.order = append(peer.order, oversize)
+
+	if err := newPuller(set, newStepClock(), peer).Pull(newContext(t), peer.identity); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := peer.readSizes(); !slices.Equal(got, []int{64, 56}) {
+		t.Fatalf("Read batch sizes = %v; want [64 56]", got)
+	}
+	for _, obj := range objs[:10] {
+		if n := peer.asked(idOf(t, obj)); n != 0 {
+			t.Fatalf("an entry the local set holds was asked %v times", n)
+		}
+	}
+	if n := peer.asked(*oversize); n != 0 {
+		t.Fatalf("an entry over MaxSize was asked %v times", n)
+	}
+	for _, obj := range objs {
+		if id := idOf(t, obj); !set.has(&id) {
+			t.Fatalf("entry %v missing after the pull", obj)
+		}
+	}
+}
+
+func TestPullRetriesNotYetAfterEachBatch(t *testing.T) {
+	early, anchor, last := entry(0), entry(1), entry(2)
+	earlyID, anchorID, lastID := idOf(t, early), idOf(t, anchor), idOf(t, last)
+	var earlyHeldAtLast bool
+	set := newLocalSet()
+	set.refuse = func(id astral.ObjectID) error {
+		switch {
+		case id == earlyID && !set.held[anchorID]:
+			return fmt.Errorf("anchor missing: %w", ErrNotYet)
+		case id == lastID:
+			earlyHeldAtLast = set.held[earlyID]
+		}
+		return nil
+	}
+	// why: early opens batch 1, anchor opens batch 2, last is batch 3.
+	objs := []astral.Object{early}
+	objs = append(objs, entries(100, 163)...)
+	objs = append(objs, anchor)
+	objs = append(objs, entries(200, 263)...)
+	objs = append(objs, last)
+	peer := newRemotePeer(t, objs...)
+
+	if err := newPuller(set, newStepClock(), peer).Pull(newContext(t), peer.identity); err != nil {
+		t.Fatal(err)
+	}
+
+	if !set.has(&earlyID) {
+		t.Fatal("the not-yet entry was not added once its anchor was")
+	}
+	if n := peer.asked(earlyID); n != 1 {
+		t.Fatalf("the not-yet entry was asked %v times; want 1", n)
+	}
+	if !earlyHeldAtLast {
+		t.Fatal("the not-yet entry was not added before batch 3; want it retried after batch 2")
+	}
+}
+
+func TestPullDoesNotRefetchRejectedID(t *testing.T) {
+	bad := entry(0)
+	badID := idOf(t, bad)
+	set := newLocalSet()
+	set.refuse = func(id astral.ObjectID) error {
+		if id == badID {
+			return fmt.Errorf("bad signature: %w", ErrRejected)
+		}
+		return nil
+	}
+	first, second := newRemotePeer(t, bad), newRemotePeer(t, bad)
+	p := newPuller(set, newStepClock(), first, second)
+	ctx := newContext(t)
+
+	if err := p.Pull(ctx, first.identity); err != nil {
+		t.Fatal(err)
+	}
+	set.put(t, entry(1))
+	if err := p.Pull(ctx, first.identity); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Pull(ctx, second.identity); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := first.asked(badID) + second.asked(badID); n != 1 {
+		t.Fatalf("the rejected entry was asked %v times; want 1", n)
+	}
+}
+
+func TestPullRecomputesIDAndDropsUnrequested(t *testing.T) {
+	asked, swapped := entry(0), entry(1)
+	stray, forged := entry(2), entry(3)
+	set := newLocalSet()
+	peer := newRemotePeer(t, asked, swapped)
+	peer.serve = func(_ []*astral.ObjectID, got func(astral.Object)) {
+		got(stray)
+		got(asked)
+		got(asked)
+		got(forged) // in place of swapped
+	}
+
+	if err := newPuller(set, newStepClock(), peer).Pull(newContext(t), peer.identity); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []astral.ObjectID{idOf(t, asked)}; !slices.Equal(set.adds, want) {
+		t.Fatalf("added %v; want only the asked entry once, %v", set.adds, want)
+	}
+}
+
+func TestPollWatcherFiresAfterIntervalWithJitter(t *testing.T) {
+	clock := newStepClock()
+	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
+	changed := make(chan *astral.Identity, 2)
+	ctx := newContext(t)
+	ctx, cancel := ctx.WithCancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Poll(ctx, clock.after, func() []*astral.Identity { return []*astral.Identity{a, b} }, func(n *astral.Identity) { changed <- n })
+	}()
+
+	waits := map[time.Duration]bool{}
+	for range 10 {
+		d := clock.wait(t)
+		if d < PollInterval || d >= PollInterval+PollInterval/10 {
+			t.Fatalf("waited %v; want from %v up to 10 %% more", d, PollInterval)
+		}
+		waits[d] = true
+		select {
+		case n := <-changed:
+			t.Fatalf("changed %v before the wait ended", n)
+		default:
+		}
+
+		clock.step(t)
+		for _, want := range []*astral.Identity{a, b} {
+			select {
+			case n := <-changed:
+				if !n.IsEqual(want) {
+					t.Fatalf("changed %v; want %v", n, want)
+				}
+			case <-time.After(testTimeout):
+				t.Fatal("changed was not called after the wait")
+			}
+		}
+	}
+	if len(waits) < 2 {
+		t.Fatal("every wait was the same; want jitter")
+	}
+
+	clock.wait(t)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(testTimeout):
+		t.Fatal("Poll did not return after ctx ended")
+	}
+}
+
+func TestPullStopsOnCtx(t *testing.T) {
+	early, live := entry(0), entry(1)
+	set := newLocalSet()
+	peer := newRemotePeer(t, early, live)
+	earlyID, liveID := idOf(t, early), idOf(t, live)
+	peer.stream = make(chan *astral.ObjectID, 3)
+	peer.stream <- &earlyID
+	peer.stream <- nil
+	peer.stream <- &liveID
+	ctx, cancel := newContext(t).WithCancel()
+	result := make(chan error, 1)
+	go func() { result <- newPuller(set, newStepClock(), peer).Pull(ctx, peer.identity) }()
+
+	for deadline := time.Now().Add(testTimeout); !set.has(&liveID); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the live entry was not added")
+		}
+	}
+	cancel()
+
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Pull returned %v; want context.Canceled", err)
+		}
+	case <-time.After(testTimeout):
+		t.Fatal("Pull did not return after ctx ended")
+	}
+	if peer.followCtx.Err() == nil {
+		t.Fatal("the peer's stream is still open")
+	}
+}
+
+func TestPullDoesNotRefetchIDsRefusedForQuotaWithinInterval(t *testing.T) {
+	obj := entry(0)
+	id := idOf(t, obj)
+	full := true
+	set := newLocalSet()
+	set.refuse = func(astral.ObjectID) error {
+		if full {
+			return errQuota
+		}
+		return nil
+	}
+	clock := newStepClock()
+	peer := newRemotePeer(t, obj)
+	p := newPuller(set, clock, peer)
+	ctx := newContext(t)
+
+	if err := p.Pull(ctx, peer.identity); !errors.Is(err, errQuota) {
+		t.Fatalf("Pull returned %v; want the Add error", err)
+	}
+	clock.advance(PollInterval - time.Second)
+	if err := p.Pull(ctx, peer.identity); !errors.Is(err, ErrBackedOff) {
+		t.Fatalf("Pull within the interval returned %v; want ErrBackedOff", err)
+	}
+	if n := peer.asked(id); n != 1 {
+		t.Fatalf("the refused entry was asked %v times within the interval; want 1", n)
+	}
+
+	set.mu.Lock()
+	full = false
+	set.mu.Unlock()
+	clock.advance(2 * time.Second)
+	if err := p.Pull(ctx, peer.identity); err != nil {
+		t.Fatal(err)
+	}
+	if n := peer.asked(id); n != 2 || !set.has(&id) {
+		t.Fatalf("after the interval the entry was asked %v times, held %v; want asked again and held", n, set.has(&id))
+	}
+}
+
+func TestPullBacksOffWhenStoreIsFull(t *testing.T) {
+	set := newLocalSet()
+	set.refuse = func(astral.ObjectID) error { return errFull }
+	clock := newStepClock()
+	objs := entries(0, 130)
+	full, other := newRemotePeer(t, objs...), newRemotePeer(t, objs...)
+	p := newPuller(set, clock, full, other)
+	ctx := newContext(t)
+
+	if err := p.Pull(ctx, full.identity); !errors.Is(err, errFull) {
+		t.Fatalf("Pull returned %v; want errFull", err)
+	}
+	if got := full.readSizes(); len(got) != 1 || len(set.adds) != 1 {
+		t.Fatalf("after a full store: %v Reads and %v Adds; want the pull to stop at the first Add", len(got), len(set.adds))
+	}
+	if full.followCtx.Err() == nil {
+		t.Fatal("the peer's stream is still open after the pull stopped")
+	}
+
+	clock.advance(PollInterval - time.Second)
+	if err := p.Pull(ctx, full.identity); !errors.Is(err, ErrBackedOff) {
+		t.Fatalf("Pull within the interval returned %v; want ErrBackedOff", err)
+	}
+	if n := full.followCount(); n != 1 {
+		t.Fatalf("the backed-off peer was followed %v times; want 1", n)
+	}
+	if err := p.Pull(ctx, other.identity); !errors.Is(err, errFull) {
+		t.Fatalf("Pull from another peer returned %v; want errFull, not a backoff", err)
+	}
+}
+
+func TestNotYetEntryRetriedOnlyWhenHeadMoves(t *testing.T) {
+	orphan := entry(0)
+	orphanID := idOf(t, orphan)
+	set := newLocalSet()
+	set.refuse = func(id astral.ObjectID) error {
+		if id == orphanID {
+			return fmt.Errorf("anchor missing: %w", ErrNotYet)
+		}
+		return nil
+	}
+	peer := newRemotePeer(t, orphan)
+	p := newPuller(set, newStepClock(), peer)
+	ctx := newContext(t)
+
+	for range 2 {
+		if err := p.Pull(ctx, peer.identity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := peer.asked(orphanID); n != 1 {
+		t.Fatalf("with Head unchanged the not-yet entry was asked %v times; want 1", n)
+	}
+
+	set.put(t, entry(1))
+	if err := p.Pull(ctx, peer.identity); err != nil {
+		t.Fatal(err)
+	}
+	if n := peer.asked(orphanID); n != 2 {
+		t.Fatalf("after Head moved the not-yet entry was asked %v times; want 2", n)
+	}
+}

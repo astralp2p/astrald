@@ -1,0 +1,235 @@
+// Package swarmsync copies SwarmState entries from peers into the local set.
+// A node pulls: it fetches from a peer the entries the peer lists and the
+// local set lacks. Nothing is pushed.
+//
+// The package reads the local set and the peer only through the func fields
+// of Puller, so it imports neither the store nor the ops.
+//
+// Design: https://wiki.satforge.dev/doc/sync-swarmstate-between-members-by-pulling-what-is-missing-Pj9gdsrdC0
+package swarmsync
+
+import (
+	"errors"
+	"time"
+
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
+)
+
+// MaxSize is the size of the largest entry a Puller fetches.
+// why: the store admits no larger entry, so fetching one only wastes the link.
+const MaxSize = 64 << 10
+
+// Batch is the number of entries a Puller asks for in one Read.
+const Batch = 64
+
+var (
+	// ErrNotYet marks an Add refusal of an entry whose anchor is not in the set yet.
+	ErrNotYet = errors.New("entry anchor not in the set yet")
+	// ErrRejected marks an Add refusal that the entry's own bytes decide.
+	ErrRejected = errors.New("entry rejected")
+	// ErrBackedOff refuses a pull from a peer within PollInterval of an Add
+	// error that was neither ErrNotYet nor ErrRejected.
+	ErrBackedOff = errors.New("peer backed off")
+)
+
+// Puller copies into the local set the entries a peer lists that the local
+// set lacks. Every func field must be set. One Puller serves every peer, and
+// its refusal memory lasts as long as the Puller.
+type Puller struct {
+	// Has reports whether the local set holds id.
+	Has func(id *astral.ObjectID) bool
+	// Add admits obj into the local set and returns nil when obj is stored or
+	// already present. Its error wraps ErrNotYet or ErrRejected for an
+	// admission refusal; any other error, such as a full store, can pass later.
+	Add func(ctx *astral.Context, obj astral.Object) error
+	// Head returns the number of entries in the local set.
+	Head func() uint64
+	// Follow streams the IDs of peer's set (user.follow_swarm_state). A nil
+	// ID ends the snapshot; live IDs may follow until the channel closes.
+	Follow func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, error)
+	// Read fetches the entries of ids from peer (user.read_swarm_state_entry)
+	// and calls got for each entry that arrives, one at a time, before it
+	// returns.
+	// note: an entry of a kind this node does not know must reach got
+	// unparsed, so Add rejects it once and the Puller stops fetching it.
+	Read func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error
+	// Now is the clock of the peer backoff.
+	Now func() time.Time
+
+	// rejected holds the entries Add rejected; they are never fetched again.
+	rejected sig.Set[astral.ObjectID]
+	// notYet maps an entry Add refused as not yet to the Head it was refused
+	// at; it is fetched again only once Head moves.
+	notYet sig.Map[astral.ObjectID, uint64]
+	// backoff maps a peer to the end of its backoff.
+	backoff sig.Map[string, time.Time]
+}
+
+// Pull fetches from peer the entries its stream lists that the local set
+// lacks, in batches of Batch, and adds them, until the stream or ctx ends.
+// It returns at once with ErrBackedOff while peer is backed off.
+func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
+	if until, ok := p.backoff.Get(peer.String()); ok && p.Now().Before(until) {
+		return ErrBackedOff
+	}
+
+	// why: returning ends the peer's stream and any Read in flight.
+	ctx, cancel := ctx.WithCancel()
+	defer cancel()
+
+	ids, err := p.Follow(ctx, peer)
+	if err != nil {
+		return err
+	}
+
+	s := &pull{p: p, peer: peer, pending: map[astral.ObjectID]astral.Object{}, tried: p.Head()}
+	defer s.end()
+	for {
+		batch, open, err := s.collect(ctx, ids)
+		if err == nil {
+			err = s.fetch(ctx, batch)
+		}
+		if err != nil || !open {
+			return err
+		}
+	}
+}
+
+// pull is the state of one Pull from one peer.
+type pull struct {
+	p    *Puller
+	peer *astral.Identity
+	// pending holds the entries Add refused as not yet in this pull.
+	// why in memory: an anchor later in the stream admits them without a refetch.
+	pending map[astral.ObjectID]astral.Object
+	// tried is the Head at which every pending entry was last added.
+	tried uint64
+	// live is set once the snapshot has ended.
+	live bool
+}
+
+// collect reads IDs until it holds Batch wanted ones, the snapshot ends, the
+// stream ends, or, past the snapshot, no further ID is queued. It reports
+// false when the stream has ended.
+func (s *pull) collect(ctx *astral.Context, ids <-chan *astral.ObjectID) (batch []*astral.ObjectID, open bool, err error) {
+	for len(batch) < Batch {
+		var id *astral.ObjectID
+		var ok bool
+		if s.live && len(batch) > 0 {
+			select {
+			case id, ok = <-ids:
+			default:
+				return batch, true, nil
+			}
+		} else {
+			select {
+			case <-ctx.Done():
+				return nil, false, ctx.Err()
+			case id, ok = <-ids:
+			}
+		}
+
+		switch {
+		case !ok:
+			return batch, false, nil
+		case id == nil:
+			s.live = true
+			return batch, true, nil
+		case s.wanted(id):
+			batch = append(batch, id)
+		}
+	}
+	return batch, true, nil
+}
+
+// wanted reports whether the pull fetches id.
+func (s *pull) wanted(id *astral.ObjectID) bool {
+	if id.Size > MaxSize || s.p.rejected.Contains(*id) || s.p.Has(id) {
+		return false
+	}
+	if _, ok := s.pending[*id]; ok {
+		return false
+	}
+	head, ok := s.p.notYet.Get(*id)
+	return !ok || head != s.p.Head()
+}
+
+// fetch reads batch from the peer and adds each entry asked for, then adds
+// the pending entries again.
+func (s *pull) fetch(ctx *astral.Context, batch []*astral.ObjectID) error {
+	if len(batch) > 0 {
+		asked := make(map[astral.ObjectID]bool, len(batch))
+		for _, id := range batch {
+			asked[*id] = true
+		}
+
+		// why: after a failed Add the rest of the batch is not worth receiving.
+		ctx, cancel := ctx.WithCancel()
+		defer cancel()
+
+		var addErr error
+		err := s.p.Read(ctx, s.peer, batch, func(obj astral.Object) {
+			// why: the ID is computed here, since a peer can send any object.
+			id, err := astral.ResolveObjectID(obj)
+			if addErr != nil || err != nil || !asked[*id] {
+				return
+			}
+			delete(asked, *id)
+			if addErr = s.add(ctx, *id, obj); addErr != nil {
+				cancel()
+			}
+		})
+		if addErr != nil {
+			return addErr
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return s.retry(ctx)
+}
+
+// retry adds the pending entries again while the local set grows.
+// why only then: admission reads only the entry and the set, so an unchanged
+// set refuses a pending entry again.
+func (s *pull) retry(ctx *astral.Context) error {
+	for head := s.p.Head(); len(s.pending) > 0 && head != s.tried; head = s.p.Head() {
+		s.tried = head
+		for id, obj := range s.pending {
+			if err := s.add(ctx, id, obj); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// add adds obj, whose ID is id, and records a refusal. It returns the Add
+// error that is neither ErrNotYet nor ErrRejected, after backing the peer off.
+func (s *pull) add(ctx *astral.Context, id astral.ObjectID, obj astral.Object) error {
+	err := s.p.Add(ctx, obj)
+	switch {
+	case errors.Is(err, ErrNotYet):
+		s.pending[id] = obj
+		return nil
+	case err == nil:
+	case errors.Is(err, ErrRejected):
+		_ = s.p.rejected.Add(id)
+	default:
+		// why: a full store or a failing disk refuses the next entries too.
+		s.p.backoff.Replace(s.peer.String(), s.p.Now().Add(PollInterval))
+		return err
+	}
+	delete(s.pending, id)
+	s.p.notYet.Delete(id)
+	return nil
+}
+
+// end remembers the entries still pending with the Head they were last
+// added at, so later pulls skip them until the local set grows.
+func (s *pull) end() {
+	for id := range s.pending {
+		s.p.notYet.Replace(id, s.tried)
+	}
+}
