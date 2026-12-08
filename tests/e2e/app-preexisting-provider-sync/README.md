@@ -21,9 +21,10 @@ callable, from an app on the User's node once the node is adopted.
   4. only then, astral-py links the two nodes at their `lan_endpoint`s and the
      User adopts `ppsyncjoiner` (the `adopt-node` steps); the joiner reports
      `claimed` (`joiner_state_after`);
-  5. the Go `consumer` mode registers an app on `ppsyncuser`, has the node's
-     admin grant it discovery of `ppsync-echo`, and runs `services.discover`
-     with `reach=swarm` for up to 30 s until the provider shows
+  5. the Go `consumer` mode registers an app on `ppsyncuser` with a discovery
+     permit for `ppsync-echo` in its contract (`ContractPermits`), and runs
+     `services.discover` with `reach=swarm` for up to 30 s until the provider
+     shows
      (`discovered_after_adoption`: the provider alone, outcome complete);
   6. the consumer calls `ppsync_echo` with `msg=hello` and gets `hello` back
      (`provider_echoed`); `apphost.hosts` on `ppsyncuser` names `ppsyncjoiner`
@@ -53,6 +54,13 @@ The consumer calls once straight after discovery. If that call fails with
 `first_call_error`, waits until `apphost.hosts` on `ppsyncuser` names the
 joiner, and retries once. The oracle does not judge the fact; a run of this
 host records it as `false`, so the retry is a guard only.
+
+The consumer's discovery permit authorizes nothing on master. The node signs
+it into the node→app contract, and the authorization walk then reaches the
+node, which `AuthorizeServiceDiscovery` refuses
+(`mod/user/src/authorize_service_discovery.go`). The consumer finds the
+provider because it is an app hosted on a swarm node and the provider's
+binding is open (`isSwarmCaller`, `mod/services/src/visibility.go`).
 
 The flow runs services calls in Go because astral-py speaks the pre-v1
 Services wire. Spec: `.ai/system/protocols/services/ops/services.discover.md`.

@@ -1,7 +1,7 @@
 // Command driver tells one story across node1 and node2: a provider app on
 // node2 advertises the echo-swarm service and serves the echo op; a consumer
-// app on node1 granted discovery of echo-swarm finds the provider with
-// reach=swarm and calls it on node2.
+// app on node1, registered with a discovery permit for echo-swarm, finds the
+// provider with reach=swarm and calls it on node2.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"os"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -58,12 +60,12 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer provider.stop()
 
-	// the consumer: an app on node1 that node1's admin grants discovery of echo-swarm
-	consumer, err := register(ctx, n1)
+	// the consumer: an app on node1 that asks for discovery of echo-swarm in
+	// its contract
+	consumer, err := registerWith(ctx, n1, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
+	})
 	if err != nil {
-		return err
-	}
-	if err := grantDiscovery(ctx, consumer, service); err != nil {
 		return err
 	}
 

@@ -55,27 +55,35 @@ type app struct {
 	n      node
 }
 
-// register mints a fresh app identity on n through the node's admin token.
+// register mints a fresh app identity on n through the node's admin token,
+// asking for permits as node-local grants.
 func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
-	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).Register(ctx, permits...)
+	return registerWith(ctx, n, &apphostapi.RegisterRequest{GrantPermits: permits})
+}
+
+// registerWith mints a fresh app identity on n through the node's admin token,
+// with the whole registration req.
+func registerWith(ctx *astral.Context, n node, req *apphostapi.RegisterRequest) (*app, error) {
+	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).RegisterWith(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 	return &app{id: tok.Identity, client: connect(n.Endpoint, string(tok.Token)), n: n}, nil
 }
 
-// grantDiscovery lets a discover the named service on any node, granted by
-// the admin of a's node.
-func grantDiscovery(ctx *astral.Context, a *app, service string) error {
-	cs := astral.NewBundle()
-	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{astral.String8(service)}}}}
-	if err := cs.Append(scope); err != nil {
-		return err
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
 	}
-	return apphostcli.New(nil, connect(a.n.Endpoint, a.n.Token)).Grant(ctx, &apphostapi.GrantRequest{
-		Identity: a.id,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}},
-	})
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // echoApp is a running provider app: it advertises one service and serves

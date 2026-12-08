@@ -19,7 +19,8 @@ budget.
   3. both send node2 a discovery `for` the User, tagged, the form a hosting
      node sends when it carries a swarm discovery;
   4. the stranger asks node1 for `reach=swarm`;
-  5. an app on node1, granted discovery of the three names, discovers with
+  5. an app on node1, registered with a discovery permit for the three names
+     in its contract (`ContractPermits`), discovers with
      `reach=swarm`: `ssor-open` alone; `ssor-open` with `ssor-slow`;
      `ssor-open` with `ssor-gone`.
   Every binding closes before the driver ends.
@@ -60,6 +61,15 @@ node may relay for the User (`AuthorizeRelayFor`), and the sending node needs
 discovery permission for each requested service (`authorizeDiscovery`). Either
 refuses the stranger with a message that begins "not permitted", so the test
 pins the prefix and the refusal, not which layer spoke.
+
+The app's discovery permit authorizes nothing on master. The node signs it
+into the node→app contract, and the authorization walk then reaches the node,
+which `AuthorizeServiceDiscovery` refuses
+(`mod/user/src/authorize_service_discovery.go`). The app sees node2's
+offerings because it is an app hosted on a swarm node and node2's bindings are
+open (`isSwarmCaller`, `mod/services/src/visibility.go`). Its swarm outcomes
+also carry `services.not_granted` entries for the names it asked; the oracle
+does not judge `not_granted` in those outcomes.
 
 ## Why `incomplete` names two services for a silent member
 

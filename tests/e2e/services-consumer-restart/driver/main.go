@@ -5,9 +5,9 @@
 //	                 reconnecting Watcher (astral-go servicescli.WithReconnect)
 //
 // Each reads the node it acts on from APP_NODE_ENDPOINT and APP_NODE_TOKEN (the
-// node's admin token: the apps register themselves and the consumer grants
-// itself discovery) and writes what it sees to the JSON file named by
-// ASTRAL_TESTS_APP_STATE.
+// node's admin token: the apps register themselves, the consumer with a
+// discovery permit for the service) and writes what it sees to the JSON file
+// named by ASTRAL_TESTS_APP_STATE.
 package main
 
 import (
@@ -59,28 +59,35 @@ func connect(token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token))
 }
 
-// register mints an app identity on the node, with permits, and returns it with
-// a client of its own token.
+// register mints an app identity on the node, with permits as node-local
+// grants, and returns it with a client of its own token.
 func register(ctx *astral.Context, permits ...*auth.Permit) (*astral.Identity, *astrald.Client, error) {
-	token, err := apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).Register(ctx, permits...)
+	return registerWith(ctx, &apphostapi.RegisterRequest{GrantPermits: permits})
+}
+
+// registerWith mints an app identity on the node with the whole registration
+// req, and returns it with a client of its own token.
+func registerWith(ctx *astral.Context, req *apphostapi.RegisterRequest) (*astral.Identity, *astrald.Client, error) {
+	token, err := apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).RegisterWith(ctx, req)
 	if err != nil {
 		return nil, nil, fmt.Errorf("registering: %w", err)
 	}
 	return token.Identity, connect(string(token.Token)), nil
 }
 
-// grantDiscovery lets app discover service, granted by the node's admin, so
-// what the follow sees does not depend on the swarm-app rule.
-func grantDiscovery(ctx *astral.Context, app *astral.Identity) error {
-	cs := astral.NewBundle()
-	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{service}}}}
-	if err := cs.Append(scope); err != nil {
-		return err
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
 	}
-	return apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).Grant(ctx, &apphostapi.GrantRequest{
-		Identity: app,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}},
-	})
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // stateFile rewrites its whole JSON file, by rename, after every update, on a
@@ -185,16 +192,16 @@ type watcherState struct {
 	At        int64    `json:"at"`      // unix milliseconds of the last change
 }
 
-// watch registers a consumer app, grants it discovery, and follows the service
-// with reach=swarm and the SDK's default reconnect backoff until signalled.
+// watch registers a consumer app with a discovery permit for the service, and
+// follows the service with reach=swarm and the SDK's default reconnect backoff
+// until signalled.
 func watch() error {
 	ctx := astral.NewContext(nil)
-	id, cli, err := register(ctx)
+	id, cli, err := registerWith(ctx, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
+	})
 	if err != nil {
 		return err
-	}
-	if err := grantDiscovery(ctx, id); err != nil {
-		return fmt.Errorf("granting discovery: %w", err)
 	}
 	ws := &watcherState{Identity: id.String(), Pid: os.Getpid(), Offerings: []string{}}
 	st, err := newStateFile(ws)

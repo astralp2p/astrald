@@ -6,9 +6,9 @@
 //	driver discover [s]        a fresh app runs a one-shot swarm discovery, retrying
 //
 // Each reads the node it acts on from APP_NODE_ENDPOINT and APP_NODE_TOKEN (the
-// node's admin token: the apps register themselves and the consumers grant
-// themselves discovery). provide binds its handler at APP_HOST_IP, the node's
-// host_ip. provide and follow write what they see to the JSON file
+// node's admin token: the apps register themselves, the consumers with a
+// discovery permit for the service). provide binds its handler at APP_HOST_IP,
+// the node's host_ip. provide and follow write what they see to the JSON file
 // named by ASTRAL_TESTS_APP_STATE; call and discover print one JSON line.
 package main
 
@@ -76,41 +76,43 @@ func connect(token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token))
 }
 
-// register mints an app identity on the node, with permits, and returns it with
-// a client of its own token.
+// register mints an app identity on the node, with permits as node-local
+// grants, and returns it with a client of its own token.
 func register(ctx *astral.Context, permits ...*auth.Permit) (*astral.Identity, *astrald.Client, error) {
-	token, err := apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).Register(ctx, permits...)
+	return registerWith(ctx, &apphostapi.RegisterRequest{GrantPermits: permits})
+}
+
+// registerWith mints an app identity on the node with the whole registration
+// req, and returns it with a client of its own token.
+func registerWith(ctx *astral.Context, req *apphostapi.RegisterRequest) (*astral.Identity, *astrald.Client, error) {
+	token, err := apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).RegisterWith(ctx, req)
 	if err != nil {
 		return nil, nil, fmt.Errorf("registering: %w", err)
 	}
 	return token.Identity, connect(string(token.Token)), nil
 }
 
-// grantDiscovery lets app discover service on any node, granted by the node's
-// admin: a caller with no permit sees nothing of a private offering and is not
-// refused, and the grant keeps the test off the swarm-app rule.
-func grantDiscovery(ctx *astral.Context, app *astral.Identity) error {
-	cs := astral.NewBundle()
-	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{service}}}}
-	if err := cs.Append(scope); err != nil {
-		return err
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
 	}
-	return apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).Grant(ctx, &apphostapi.GrantRequest{
-		Identity: app,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}},
-	})
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
-// registerConsumer is register plus the discovery grant.
+// registerConsumer mints a consumer app that asks, in its contract, for
+// discovery of service on any node.
 func registerConsumer(ctx *astral.Context) (*astral.Identity, *astrald.Client, error) {
-	id, cli, err := register(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := grantDiscovery(ctx, id); err != nil {
-		return nil, nil, fmt.Errorf("granting discovery: %w", err)
-	}
-	return id, cli, nil
+	return registerWith(ctx, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
+	})
 }
 
 // stateFile rewrites its whole JSON file, by rename, after every update: the
@@ -283,8 +285,9 @@ type event struct {
 	At       int64  `json:"at"`               // unix milliseconds
 }
 
-// follow registers a consumer app, grants it discovery, and follows the service
-// with reach=swarm on its own node until signalled, recording every event.
+// follow registers a consumer app with a discovery permit for the service, and
+// follows it with reach=swarm on its own node until signalled, recording every
+// event.
 func follow() error {
 	ctx := astral.NewContext(nil)
 	id, cli, err := registerConsumer(ctx)

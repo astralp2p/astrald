@@ -6,11 +6,13 @@ cause calls for.
 
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go).
-  node1 registers a caller app, and the driver waits until node2 holds its relay
-  contract (`apphost.hosts` on node2 names node1), so node2 admits relays for
-  it. The caller then queries, recording the outcome, the time node1 took to
-  answer the route request (the apphost session is connected and authenticated
-  before the clock starts) and `apphost.IsRetryable`:
+  node1 registers a caller app, with a discovery permit for
+  `route-outcomes-echo` in its contract (`ContractPermits`), and the driver
+  waits until node2 holds its relay contract (`apphost.hosts` on node2 names
+  node1), so node2 admits relays for it. The caller then queries, recording the
+  outcome, the time node1 took to answer the route request (the apphost session
+  is connected and authenticated before the clock starts) and
+  `apphost.IsRetryable`:
   - `unknown_identity`: a freshly generated identity no node knows;
   - `no_such_op`: `node2:no.such.op` over the live link;
   - `refused`: `node2:shell.shell`, which node2 refuses for the app;
@@ -36,5 +38,12 @@ node1's relay loop answers a relay's code 1 as the refusal it is
 (`mod/nodes/src/query_router.go`, `route`). `filtered`
 never leaves node1: `core.Router` returns the directory filter's
 `ErrTargetNotAllowed` as it is (`core/router.go`).
+
+The caller's discovery permit authorizes nothing on master. The node signs it
+into the node→app contract, and the authorization walk then reaches the node,
+which `AuthorizeServiceDiscovery` refuses
+(`mod/user/src/authorize_service_discovery.go`). Discovery lists the provider
+in `handler_gone` because the caller is an app hosted on a swarm node and the
+provider's binding is open (`isSwarmCaller`, `mod/services/src/visibility.go`).
 
 Spec: astral-docs `core-definitions/query.md`, Routing outcomes.

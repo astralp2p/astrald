@@ -65,19 +65,15 @@ func story(path string, facts map[string]bool) error {
 	var bindings closer
 	defer bindings.closeAll()
 
-	// the consumers: one app on each node, each granted discovery of every name
-	c1, err := register(ctx, n1)
+	// the consumers: one app on each node, each asking for discovery of every
+	// name in its contract
+	c1, err := register(ctx, n1, discoveryPermit(allNames...))
 	if err != nil {
 		return err
 	}
-	c2, err := register(ctx, n2)
+	c2, err := register(ctx, n2, discoveryPermit(allNames...))
 	if err != nil {
 		return err
-	}
-	for _, c := range []*app{c1, c2} {
-		if err := grantDiscovery(ctx, c, allNames...); err != nil {
-			return err
-		}
 	}
 
 	// the honest provider: an app on node2 that advertises sai-main
