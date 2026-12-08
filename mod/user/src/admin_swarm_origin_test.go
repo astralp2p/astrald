@@ -14,7 +14,7 @@ import (
 // authorizations it is asked for.
 type grantingIndexAuth struct {
 	*indexAuth
-	asked atomic.Int32
+	asked atomic.Uint64
 }
 
 func (a *grantingIndexAuth) Authorize(*astral.Context, auth.ActionObject) bool {
