@@ -42,11 +42,8 @@ func membershipSteps(path string, facts map[string]bool) error {
 	}
 	const name = "latejoin"
 
-	app, f, err := w.app(w.admin1, w.n1)
+	_, f, err := w.consumer(discoveryPermit(nil, name))
 	if err != nil {
-		return err
-	}
-	if err := w.grant(app, []string{name}); err != nil {
 		return err
 	}
 	providerID, cl, err := w.app(connect(late.Endpoint, late.Token), late, serveApps)

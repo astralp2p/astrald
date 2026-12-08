@@ -7,10 +7,11 @@ calls it; the provider stops, and the follow removes it.
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's pinned
   astral-go) in `drive` mode:
-  1. the consumer app registers on node1, node1's admin grants it discovery
-     of `echo-follow`, and the consumer opens a `services.discover` follow of
-     `echo-follow` with `reach=swarm`; the first event is a complete initial
-     outcome with no offering (`follow_starts_empty`);
+  1. the consumer app registers on node1 with a discovery permit for
+     `echo-follow` in its contract (`ContractPermits`) and opens a
+     `services.discover` follow of `echo-follow` with `reach=swarm`; past a
+     `services.not_granted` naming `echo-follow`, the first event is a
+     complete initial outcome with no offering (`follow_starts_empty`);
   2. the provider app registers on node2 with ServeApps and serves itself
      through `apps.ServeWith` with its own client: it answers the `echo` op
      with the `msg` it receives and advertises `echo-follow`; the next follow
@@ -40,6 +41,18 @@ Each follow event has 60 s to arrive. `services-swarm` covers a follow and a
 member provider's loss without calling the provider; here the consumer calls
 the provider the follow showed. The service name is unique to this test, so
 no other test in the world observes the provider.
+
+## What it does not judge
+
+The consumer's discovery permit authorizes nothing: `apphost.register` signs
+it into the node→app contract, and the authorization walk then reaches the
+node, which `AuthorizeServiceDiscovery` refuses
+(`mod/user/src/authorize_service_discovery.go`). The follow therefore opens
+with `services.not_granted` naming `echo-follow`, and
+`follow_starts_empty` reads past it: the step no longer judges that the
+initial outcome is the follow's first event. The consumer still sees the
+provider, because the consumer is an app on a swarm node and the provider's
+binding is open.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.

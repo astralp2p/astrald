@@ -104,20 +104,32 @@ func (w *world) app(admin *astrald.Client, n node, permits ...*auth.Permit) (*as
 	return tok.Identity, servicescli.New(nil, connect(n.Endpoint, string(tok.Token))), nil
 }
 
-// grant writes app's discovery scope on node1: names on nodes (any node when empty).
-func (w *world) grant(app *astral.Identity, names []string, nodes ...*astral.Identity) error {
-	rule := &services.DiscoveryRule{Nodes: nodes}
-	for _, n := range names {
-		rule.Services = append(rule.Services, astral.String8(n))
-	}
-	cs := astral.NewBundle()
-	if err := cs.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		return err
-	}
-	return apphostcli.New(nil, w.admin1).Grant(w.ctx, &apphostapi.GrantRequest{
-		Identity: app,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}},
+// consumer registers a fresh app identity on node1 with permit in its
+// contract and returns its services client.
+func (w *world) consumer(permit *auth.Permit) (*astral.Identity, *servicescli.Client, error) {
+	tok, err := apphostcli.New(nil, w.admin1).RegisterWith(w.ctx, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{permit},
 	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return tok.Identity, servicescli.New(nil, connect(w.n1.Endpoint, string(tok.Token))), nil
+}
+
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names on nodes
+// (any node when nodes is empty).
+func discoveryPermit(nodes []*astral.Identity, names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{Nodes: nodes}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
+	}
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // evaluated records the callers a provider evaluated.

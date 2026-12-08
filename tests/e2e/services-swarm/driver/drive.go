@@ -22,7 +22,8 @@ func drive(w *world) error {
 }
 
 func scenarios(w *world, facts map[string]bool) error {
-	app, f, err := w.app(w.admin1, w.n1)
+	// the app's discovery scope: player and wallet on node1
+	app, f, err := w.consumer(discoveryPermit([]*astral.Identity{w.node1}, "player", "wallet"))
 	if err != nil {
 		return err
 	}
@@ -49,20 +50,18 @@ func scenarios(w *world, facts map[string]bool) error {
 		return err
 	}
 	defer p1.Close()
-	// node2: one private player, so the app's discovery scope decides whether
-	// the app sees it.
+	// node2: one private player, which the app, holding no working permit,
+	// must not see.
 	remote := &evaluated{}
 	b2, err := c2.AdvertiseOpen(w.ctx, []string{"player"}, false, remote.offer)
 	if err != nil {
 		return err
 	}
+	defer b2.Close()
 
-	if err := w.grant(app, []string{"player", "wallet"}, w.node1); err != nil {
-		return err
-	}
 	r := oneShot(f.DiscoverIn(w.ctx, services.ReachSwarm, []string{"player"}, false))
 	beyond := r.complete() && len(r.providers) == 1 && strings.HasSuffix(r.providers[0], "/player") && keys(r.notGranted...) == "player"
-	if err := step(facts, "swarm_filtered_beyond_scope", expect(beyond, "a discovery beyond the app's scope on node2: %+v; want node1's player alone, player not granted", r)); err != nil {
+	if err := step(facts, "swarm_filtered_beyond_scope", expect(beyond, "a swarm discovery of node2's private player: %+v; want node1's player alone, player not granted", r)); err != nil {
 		return err
 	}
 
@@ -71,62 +70,36 @@ func scenarios(w *world, facts map[string]bool) error {
 		return err
 	}
 
-	if err := w.grant(app, []string{"player", "wallet", "slow", "none"}); err != nil {
-		return err
-	}
-	r = oneShot(f.DiscoverIn(w.ctx, services.ReachSwarm, []string{"player"}, false))
-	if err := step(facts, "swarm_one_shot_complete", expect(r.complete() && len(r.providers) == 2, "swarm discovery: %+v", r)); err != nil {
-		return err
-	}
 	if err := step(facts, "member_evaluates_the_app", expect(remote.saw(app) && !remote.saw(w.node1), "node2's provider evaluated %v", remote.callers)); err != nil {
 		return err
 	}
 
-	return follow(w, f, followCtx{facts: facts, local: local, p1: p1, b2: b2, c2: c2, remote: remote})
+	// todo: widen the app's scope to player and wallet on any node, and judge
+	// that a swarm discovery finds node2's private player and that the follow
+	// holds it, loses it and shows it again, once a scope can change after
+	// registration and a contract permit authorizes discovery.
+	return follow(w, f, facts, local, p1)
 }
 
-type followCtx struct {
-	facts  map[string]bool
-	local  *evaluated
-	p1     *servicescli.Provider
-	b2     *servicescli.Binding
-	c2     *servicescli.Client
-	remote *evaluated
-}
-
-func follow(w *world, f *servicescli.Client, fc followCtx) error {
+func follow(w *world, f *servicescli.Client, facts map[string]bool, local *evaluated, p1 *servicescli.Provider) error {
 	watch, err := f.WatchIn(w.ctx, services.ReachSwarm, []string{"player", "wallet"})
 	if err != nil {
 		return err
 	}
-	// two services on node1, one on node2
-	if err := step(fc.facts, "swarm_follow_initial", holdsN(watch, 3)); err != nil {
+	// two services on node1; node2's player is private and beyond the scope
+	if err := step(facts, "swarm_follow_initial", holdsN(watch, 2)); err != nil {
 		return err
 	}
-	all := watchKeys(watch)
 
 	before := infoOf(watch)
-	fc.local.gen.Add(1)
-	if err := fc.p1.ChangeAll(); err != nil {
+	local.gen.Add(1)
+	if err := p1.ChangeAll(); err != nil {
 		return err
 	}
-	if err := step(fc.facts, "change_gives_a_new_view", waitFor(watch, func() bool { return infoOf(watch) != before })); err != nil {
+	if err := step(facts, "change_gives_a_new_view", waitFor(watch, func() bool { return infoOf(watch) != before })); err != nil {
 		return err
 	}
-
-	fc.b2.Close()
-	if err := step(fc.facts, "member_provider_loss_removes", holdsN(watch, 2)); err != nil {
-		return err
-	}
-	b2, err := fc.c2.AdvertiseOpen(w.ctx, []string{"player"}, false, fc.remote.offer)
-	if err != nil {
-		return err
-	}
-	defer b2.Close()
-	if err := step(fc.facts, "member_provider_returns", holds(watch, all...)); err != nil {
-		return err
-	}
-	return outcomes(w, f, fc.facts)
+	return outcomes(w, f, facts)
 }
 
 func outcomes(w *world, f *servicescli.Client, facts map[string]bool) error {

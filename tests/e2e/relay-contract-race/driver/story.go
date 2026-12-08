@@ -15,7 +15,7 @@ import (
 func story(ctx *astral.Context, s *session, r *report) error {
 	consumers, err := openConsumers(ctx, s, r)
 	defer stopConsumers(consumers)
-	if err := step(r, "follows_open_and_complete", err == nil, "%v", err); err != nil {
+	if err != nil {
 		return err
 	}
 

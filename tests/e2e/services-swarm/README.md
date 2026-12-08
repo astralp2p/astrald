@@ -5,11 +5,44 @@ which evaluates its providers for the app.
 
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go)
-  in `drive` mode: a private member provider filtered beyond the app's scope, local reach, a two-service binding, swarm
-  one-shot and follow, Change, a member provider's loss and return, a silent
-  provider's incomplete outcome, and an unregistered service's bare `eos`.
+  in `drive` mode. The app registers on node1 with a discovery permit for
+  `player` and `wallet` on node1 in its contract (`ContractPermits`). The
+  steps: node2's private member provider kept from the app, local reach, a
+  two-service binding, node2's evaluation of the app, a swarm follow of
+  node1's providers, Change, a silent provider's incomplete outcome, and an
+  unregistered service's bare `eos`.
 - **oracle** `verify.py` — every step held, plus one independent swarm round
-  trip with fresh identities (`driver verify`).
+  trip with fresh identities (`driver verify`): an app registered with a
+  discovery permit for `oracle-check` finds node2's open provider from node1
+  with `reach=swarm` alone, and node2's provider evaluates the app.
+
+## What it does not judge
+
+The app's discovery permit authorizes nothing: `apphost.register` signs it
+into the node→app contract, and the authorization walk then reaches the node,
+which `AuthorizeServiceDiscovery` refuses
+(`mod/user/src/authorize_service_discovery.go`). The app sees node1's
+providers and the oracle's provider on node2 because it is an app on a swarm
+node and those bindings are open. node2's `player` is private, so the app
+never sees it, and the driver no longer widens the app's scope to it. These
+steps are therefore not judged:
+
+- `swarm_one_shot_complete`: with the scope widened to `player`, `wallet`,
+  `slow` and `none` on any node, a one-shot swarm discovery of `player` finds
+  node1's provider and node2's private one;
+- `member_provider_loss_removes`: the follow removes node2's private `player`
+  when its binding closes;
+- `member_provider_returns`: the follow shows it again when node2 advertises
+  it again.
+
+`swarm_follow_initial` now holds node1's two offerings alone, without node2's
+private `player`.
+
+`swarm_filtered_beyond_scope` holds without any permit: an app that registers
+with none still sees node1's `player` alone and `player` not granted on node2.
+The step checks only that node2's private provider stays hidden from an app
+without a working permit; it does not judge the permit's node-scoped rule
+(`Nodes` = node1).
 
 The flow is in Go because astral-py still speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.
