@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
@@ -84,24 +85,36 @@ func serve(f serveFlags) error {
 	return err
 }
 
-// registerApp mints the app on its node with a discovery grant for service.
+// registerApp mints the app on its node with ServeApps and asks for the
+// discovery permit for service in its node contract.
 func registerApp(ctx *astral.Context, e env, service string) (*provider.App, error) {
-	n := provider.Node{Endpoint: e.endpoint, HostIP: e.hostIP}
-	admin := provider.Connect(e.endpoint, e.token)
-	app, err := provider.Register(ctx, admin, n, serveApps)
+	tok, err := apphostcli.New(nil, provider.Connect(e.endpoint, e.token)).RegisterWith(ctx, &apphostapi.RegisterRequest{
+		GrantPermits:    []*auth.Permit{serveApps},
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("apphost.register: %w", err)
+	}
+	return &provider.App{
+		ID:       tok.Identity,
+		Token:    string(tok.Token),
+		Endpoint: e.endpoint,
+		HostIP:   e.hostIP,
+		Client:   provider.Connect(e.endpoint, string(tok.Token)),
+	}, nil
+}
+
+// discoveryPermit is a ServiceDiscovery permit scoped to names on any node.
+func discoveryPermit(names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{}
+	for _, n := range names {
+		rule.Services = append(rule.Services, astral.String8(n))
 	}
 	scope := astral.NewBundle()
-	rule := &services.DiscoveryRule{Services: []astral.String8{astral.String8(service)}}
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		return nil, err
-	}
-	discover := &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
-	if err := provider.Grant(ctx, admin, app.ID, discover); err != nil {
-		return nil, fmt.Errorf("granting discovery of %v: %w", service, err)
-	}
-	return app, nil
+	// why: Append fails on a duplicate or an object that does not encode, and a
+	// fresh bundle holding one DiscoveryScope has neither
+	_ = scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}})
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // run serves, advertises, follows and calls until ctx ends or serving fails.
