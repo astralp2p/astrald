@@ -86,7 +86,7 @@ func defaultConfig() Config {
 		//
 		// why nodes.resolve_endpoints before the claim: the manager shows the
 		// node's endpoints so that another device claims the node by address. The
-		// op asks for admin_network itself.
+		// op checks nodes.ConnectAction itself.
 		Gate: Gate{
 			Tokenless: []string{
 				".spec",

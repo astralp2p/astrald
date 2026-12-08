@@ -34,8 +34,9 @@ from astral.errors import AstralError
 from lib import jsonops, nearby
 from lib.sessionio import load, write_facts
 
-# why admin_network: nodes.resolve_endpoints asks for that grant
-# (manager-setup appoints its manager the same way).
+# why admin_network: nodes.resolve_endpoints checks mod.nodes.connect_action,
+# which every holder of admin_network holds too (manager-setup appoints its
+# manager the same way).
 MANAGER = {"Type": "mod.sys.register_manager_request",
            "Object": {"Name": "manager",
                       "GrantPermits": [{"Action": "mod.auth.admin_network_action"}]}}

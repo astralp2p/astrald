@@ -38,7 +38,7 @@ def main():
         f"the manager serving on the unclaimed node: {s['detail']}; want {node_id}")
 
     # why "not permitted" and not "Denied": the gate admits the op on the
-    # unclaimed node, and the op's own admin_network check refuses the app.
+    # unclaimed node, and the op's own connect_action check refuses the app.
     e = f["endpoints"]
     assert not e["refused"] and e["answer"], (
         f"the manager's nodes.resolve_endpoints on the unclaimed node: {e['detail']}, "
