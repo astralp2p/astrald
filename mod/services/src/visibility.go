@@ -1,7 +1,6 @@
 package services
 
 import (
-	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -82,7 +81,7 @@ func (v *callerView) offer(ctx *astral.Context, r *coordinator.Contribution, u *
 }
 
 // isSwarmCaller reports whether caller sees open offerings: an app hosted on a
-// swarm node, the user, or a swarm node.
+// swarm node, the user, or a swarm node of tier Trusted or above.
 func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) bool {
 	switch {
 	case caller == nil || caller.IsZero():
@@ -92,7 +91,7 @@ func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) b
 		return false
 	case isUser(mod.User.Identity(), caller):
 		return true
-	case slices.ContainsFunc(mod.User.LocalSwarm(), caller.IsEqual):
+	case mod.isTrustedNode(caller):
 		return true
 	}
 	return mod.Apphost.IsSwarmApp(ctx, caller)

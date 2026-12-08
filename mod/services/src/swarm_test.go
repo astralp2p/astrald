@@ -57,6 +57,31 @@ type swarmUser struct {
 	mu    sync.Mutex
 	swarm []*astral.Identity
 	user  *astral.Identity // nil: the node has no user
+	tiers map[string]userapi.Tier
+}
+
+// TierOf answers the tier setTier set, else Privileged for a swarm member, the
+// tier a claim issues.
+func (u *swarmUser) TierOf(id *astral.Identity) (userapi.Tier, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if !slices.ContainsFunc(u.swarm, id.IsEqual) {
+		return "", false
+	}
+	if tier, ok := u.tiers[id.String()]; ok {
+		return tier, true
+	}
+	return userapi.TierPrivilegedMember, true
+}
+
+// setTier sets the tier TierOf answers for a swarm member id.
+func (u *swarmUser) setTier(id *astral.Identity, tier userapi.Tier) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.tiers == nil {
+		u.tiers = map[string]userapi.Tier{}
+	}
+	u.tiers[id.String()] = tier
 }
 
 // swarmApps is an apphost module whose swarm apps a test sets.

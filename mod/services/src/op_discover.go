@@ -3,16 +3,17 @@ package services
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/mod/services/src/coordinator"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 type opDiscoverArgs struct {
@@ -193,8 +194,8 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 	req := coordinator.Request{Caller: app, Names: names, Follow: args.Follow, Tagged: args.Tagged}
 	if len(names) == 0 {
 		// why: without names there is no service to authorize; the sending
-		// node's swarm membership grants discovery of every service here.
-		if !slices.ContainsFunc(mod.swarmMembers(), q.Caller().IsEqual) {
+		// node's tier grants discovery of every service here.
+		if !mod.isTrustedNode(q.Caller()) {
 			return nil, errRelayForRefused
 		}
 		req.All = true
@@ -227,6 +228,21 @@ func notGranted(names []string) *services.NotGranted {
 		ng.Services = append(ng.Services, astral.String8(name))
 	}
 	return ng
+}
+
+// isTrustedNode reports whether id is another node of the local swarm whose
+// tier is Trusted or above.
+//
+// why Trusted and above: a Member keeps connectivity only, so it carries no
+// discovery here and sees no open offerings (matrix, operator 2026-12-08).
+// why not this node: this node is Privileged on a claimed node, and the router
+// runs a caller-less local query as this node.
+func (mod *Module) isTrustedNode(id *astral.Identity) bool {
+	if id == nil || id.IsZero() || id.IsEqual(mod.node.Identity()) {
+		return false
+	}
+	tier, ok := mod.User.TierOf(id)
+	return ok && usermod.AtLeast(tier, user.TierTrusted)
 }
 
 // swarmMembers are the other members of this node's local swarm.

@@ -136,7 +136,9 @@ func (mod *Module) carryOnce(ctx *astral.Context, c memberCarry) (bool, error) {
 
 // pushRelayContract shows the member that this node represents app, by pushing
 // the relay contract app signed with this node. It does nothing when there is
-// none, as for the user identity, which members relay for by default.
+// none.
+// note: the user identity signs no relay contract, and no member relays as the
+// user, so a sibling refuses a carry for the user (operator, 2026-12-01).
 func (mod *Module) pushRelayContract(ctx *astral.Context, app, member *astral.Identity) {
 	contracts, err := mod.Auth.SignedContracts().
 		WithIssuer(app).
