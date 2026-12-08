@@ -3,7 +3,6 @@ package provider
 import (
 	"fmt"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/objects"
@@ -84,10 +83,4 @@ func RegisterRole(ctx *astral.Context, cli *objectscli.Client, role astral.Strin
 		return cli.RegisterSearcher(ctx, lease)
 	}
 	return nil, fmt.Errorf("no register op for role %q", role)
-}
-
-// Grant gives id permits on the node of admin, a client that may manage apps
-// there.
-func Grant(ctx *astral.Context, admin *astrald.Client, id *astral.Identity, permits ...*auth.Permit) error {
-	return apphostcli.New(nil, admin).Grant(ctx, &apphostapi.GrantRequest{Identity: id, Permits: permits})
 }
