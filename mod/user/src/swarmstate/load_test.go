@@ -332,6 +332,28 @@ func TestRescanForgetsFileRemovedFromDisk(t *testing.T) {
 	}
 }
 
+// TestRescanWithNothingGoneKeepsEntries fails if a Rescan that forgets nothing
+// replaces the entry slice.
+func TestRescanWithNothingGoneKeepsEntries(t *testing.T) {
+	files := newMemFiles()
+	for range 3 {
+		putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
+	}
+	s, _ := loadStore(t, files, acceptAll)
+	before := s.snapshot()
+
+	if err := s.Rescan(astral.NewContext(nil)); err != nil {
+		t.Fatal(err)
+	}
+	after := s.snapshot()
+	if len(before) != 3 || len(after) != 3 {
+		t.Fatalf("entries %v before and %v after Rescan, want 3", len(before), len(after))
+	}
+	if &after[0] != &before[0] {
+		t.Error("Rescan with nothing gone replaced the entry slice")
+	}
+}
+
 // racingFiles runs during once, inside List, after it takes the listing.
 type racingFiles struct {
 	*memFiles

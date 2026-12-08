@@ -71,7 +71,7 @@ func (s *Store) reindex(ctx *astral.Context) ([]entry, error) {
 }
 
 // forget drops the entries whose files are not in names and returns the names
-// of the entries it keeps.
+// of the entries it keeps. The entries stay untouched when no file is gone.
 func (s *Store) forget(names []string) map[string]bool {
 	listed := make(map[string]bool, len(names))
 	for _, name := range names {
@@ -81,14 +81,27 @@ func (s *Store) forget(names []string) map[string]bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	kept := make(map[string]bool, len(s.entries))
-	var entries []entry
+	dropped := 0
 	for _, e := range s.entries {
 		name := e.id.String()
 		if !listed[name] {
-			delete(s.byID, e.id)
+			dropped++
 			continue
 		}
 		kept[name] = true
+	}
+	if dropped == 0 {
+		return kept
+	}
+
+	// why: a snapshot Each is iterating shares the old slice, so the kept
+	// entries go into a new one instead of being moved in place.
+	entries := make([]entry, 0, len(s.entries)-dropped)
+	for _, e := range s.entries {
+		if !kept[e.id.String()] {
+			delete(s.byID, e.id)
+			continue
+		}
 		entries = append(entries, e)
 	}
 	s.entries = entries
