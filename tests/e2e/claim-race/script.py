@@ -35,6 +35,7 @@ from astral.api.crypto import public_key_to_identity
 from astral.errors import AstralError, QueryTimeout, RemoteError
 from astral.primitives import String16
 
+from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
 
 BOOTSTRAP, ACCEPT = "user.bootstrap", "user.accept_contract"
@@ -77,7 +78,7 @@ async def new_user(c, op: str) -> User:
     # why store the key: auth.sign_contract signs as the issuer with a key the
     # node holds (import-user-software-key does the same).
     await c.objects.store(key)
-    contract = await c.user.new_node_contract(user=uid)
+    contract = await new_claim_contract(c, user=uid)
     signed = await c.auth.sign_contract(contract)
     return User(uid, op, signed)
 
