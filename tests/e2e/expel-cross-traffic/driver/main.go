@@ -183,32 +183,37 @@ func (w *world) advertise(n provider.Node) (*astral.Identity, error) {
 	return app.ID, nil
 }
 
-// follow opens a swarm follow of service as a fresh app on n, granted on n,
-// and waits until it holds want.
+// follow opens a swarm follow of service as a fresh app on n, registered on n
+// with the discovery permit for service, and waits until it holds want.
 func (w *world) follow(n provider.Node, want string) (*astral.Identity, error) {
-	admin := n.Admin()
-	app, err := provider.Register(w.ctx, admin, n)
-	if err != nil {
-		return nil, err
-	}
-	scope := astral.NewBundle()
-	rule := &services.DiscoveryRule{Services: []astral.String8{service}}
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		return nil, err
-	}
-	err = apphostcli.New(nil, admin).Grant(w.ctx, &apphostapi.GrantRequest{
-		Identity: app.ID,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}},
+	tok, err := apphostcli.New(nil, n.Admin()).RegisterWith(w.ctx, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("grant discovery on %v: %w", n.Identity, err)
+		return nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
-	watch, err := servicescli.New(nil, app.Client).WatchIn(w.ctx, services.ReachSwarm, []string{service})
+	app := provider.Connect(n.Endpoint, string(tok.Token))
+	watch, err := servicescli.New(nil, app).WatchIn(w.ctx, services.ReachSwarm, []string{service})
 	if err != nil {
 		return nil, fmt.Errorf("follow on %v: %w", n.Identity, err)
 	}
 	w.follows = append(w.follows, watch)
-	return app.ID, holds(watch, want)
+	return tok.Identity, holds(watch, want)
+}
+
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
+	}
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // holds waits until the watcher holds want among its offerings.
