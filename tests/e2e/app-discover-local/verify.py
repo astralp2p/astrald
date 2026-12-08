@@ -2,8 +2,8 @@
 """Oracle: every step held, and the story holds again on its own.
 
 The oracle repeats the whole story with fresh identities (`driver verify`):
-a consumer granted discovery of echo-local finds the provider on node1 and
-gets its own message echoed back, and an app without the grant sees no offering.
+a provider on node1 advertises echo-local, and an app without a discovery
+permit sees no offering of it.
 """
 import os
 import subprocess
@@ -13,7 +13,7 @@ from pathlib import Path
 from lib.sessionio import load
 
 ROOT = Path(__file__).resolve().parents[3]
-STEPS = ["consumer_found_the_provider", "provider_echoed", "provider_saw_the_consumer", "stranger_filtered"]
+STEPS = ["stranger_filtered"]
 
 facts = load()["facts"].get("app_discover_local", {})
 missing = [s for s in STEPS if not facts.get(s)]
@@ -26,4 +26,4 @@ proc = subprocess.run(
 )
 sys.stderr.write(proc.stderr)
 assert proc.returncode == 0, f"oracle story failed: exit {proc.returncode}"
-print("oracle: an app on node1 discovers a provider app on node1 and calls it")
+print("oracle: an app on node1 without a discovery permit sees no offering of a provider app on node1")

@@ -10,15 +10,12 @@ import (
 // never used: a provider on node2 is found from node1 only with reach=swarm,
 // and evaluates the asking app.
 func verify(w *world) error {
-	app, f, err := w.app(w.admin1, w.n1)
+	app, f, err := w.consumer(discoveryPermit(nil, "oracle-check"))
 	if err != nil {
 		return err
 	}
 	provider, c2, err := w.app(w.admin2, w.n2, serveApps)
 	if err != nil {
-		return err
-	}
-	if err := w.grant(app, []string{"oracle-check"}); err != nil {
 		return err
 	}
 	seen := &evaluated{}

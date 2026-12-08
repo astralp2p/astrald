@@ -11,8 +11,8 @@ each, and each provider answers its own call alone.
      ServeApps; each serves itself through `apps.ServeWith` with its own
      client, answers the `echo` op with the `msg` it receives, and
      advertises the `echo-pair` service;
-  2. the consumer app registers on node1, and node1's admin grants it
-     discovery of `echo-pair`;
+  2. the consumer app registers on node1 with a discovery permit for
+     `echo-pair` in its contract (`ContractPermits`);
   3. the consumer runs a one-shot `services.discover` of `echo-pair` with
      `reach=swarm` and finds exactly the two providers, with a complete
      initial outcome (`consumer_found_both`);
@@ -28,12 +28,7 @@ each, and each provider answers its own call alone.
      with `open: false`; a second consumer app on node1, with no permit, opens
      a `services.discover` follow of it with `reach=swarm`, and its initial
      attempt shows no provider and lists the service in
-     `services.not_granted` (`follow_starts_without_private_providers`);
-  8. node1's admin grants that consumer discovery of `echo-pair-private`;
-     within 2 s the same follow shows both private providers, without a
-     reopen (`grant_shows_both_without_reopen`). The grant re-checks the
-     open follow: node1 evaluates its own provider again and restarts the
-     carry to node2.
+     `services.not_granted` (`follow_starts_without_private_providers`).
 - **oracle** `verify.py` — every step held, plus the whole story again with
   fresh identities (`driver verify`).
 
@@ -47,6 +42,19 @@ each provider, exactly once.
 
 The service name is unique to this test, so no other test in the world
 observes the providers.
+
+## What it does not judge
+
+- The consumer's discovery permit. `apphost.register` signs it into the
+  node→app contract, and the authorization walk then reaches the node, which
+  `AuthorizeServiceDiscovery` refuses
+  (`mod/user/src/authorize_service_discovery.go`), so the permit authorizes
+  nothing. The consumer finds both providers because it is an app on a swarm
+  node and both `echo-pair` bindings are open.
+- `grant_shows_both_without_reopen`: a permit given to the second consumer
+  while its follow of `echo-pair-private` is open shows both private
+  providers within 2 s, without a reopen. The step needs a permit written
+  after registration, and the node no longer has an op that writes one.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.

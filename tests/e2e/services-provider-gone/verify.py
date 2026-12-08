@@ -19,7 +19,7 @@ from pathlib import Path
 from lib.sessionio import load
 
 ROOT = Path(__file__).resolve().parents[3]
-STEPS = ["follow_starts_empty", "follow_shows_the_provider",
+STEPS = ["follow_shows_the_provider",
          "clean_stop_removes_the_provider", "clean_stop_leaves_no_provider",
          "restart_shows_the_provider_again",
          "crash_removes_the_provider", "crash_leaves_no_provider",

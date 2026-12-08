@@ -103,11 +103,8 @@ func rejoinSteps(path string, f *rejoinFacts) error {
 // follow serves the provider on sfml_member and opens the follow of a fresh
 // app on node1, without reconnect: the flow judges one follow throughout.
 func (r *rejoinRun) follow() (stop func(), err error) {
-	app, fc, err := r.w.app(r.w.admin1, r.w.n1)
+	_, fc, err := r.w.consumer(discoveryPermit(nil, rejoinService))
 	if err != nil {
-		return nil, err
-	}
-	if err := r.w.grant(app, []string{rejoinService}); err != nil {
 		return nil, err
 	}
 	providerID, cl, err := r.w.app(r.memberAdmin, r.s.Nodes["sfml_member"], serveApps)

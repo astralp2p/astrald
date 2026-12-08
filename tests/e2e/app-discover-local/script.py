@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver: an app finds a provider app on its own node and calls it.
+"""Driver: apps on node1 discover a provider app on their own node.
 
 astral-py speaks the pre-v1 Services wire, so the flow runs in a Go program
 (driver/) built from this repository's pinned astral-go. It prints one JSON
@@ -26,4 +26,4 @@ if lines:
     write_facts(json.loads(lines[-1]))
 if proc.returncode != 0:
     sys.exit(f"driver: exit {proc.returncode}")
-print("driver: local discovery and call ran")
+print("driver: local discovery ran")

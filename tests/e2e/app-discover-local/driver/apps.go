@@ -14,11 +14,9 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/apps"
 	"github.com/astralp2p/astral-go/lib/astrald"
-	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
@@ -55,37 +53,42 @@ type app struct {
 	n      node
 }
 
-// register mints a fresh app identity on n through the node's admin token.
+// register mints a fresh app identity on n through the node's admin token,
+// with permits as its grant permits.
 func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
-	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).Register(ctx, permits...)
+	return registerWith(ctx, n, &apphostapi.RegisterRequest{GrantPermits: permits})
+}
+
+// registerWith mints a fresh app identity on n through the node's admin token,
+// with the whole registration req.
+func registerWith(ctx *astral.Context, n node, req *apphostapi.RegisterRequest) (*app, error) {
+	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).RegisterWith(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 	return &app{id: tok.Identity, client: connect(n.Endpoint, string(tok.Token)), n: n}, nil
 }
 
-// grantDiscovery lets a discover the named service on any node, granted by
-// the admin of a's node.
-func grantDiscovery(ctx *astral.Context, a *app, service string) error {
-	cs := astral.NewBundle()
-	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{astral.String8(service)}}}}
-	if err := cs.Append(scope); err != nil {
-		return err
+// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
+func discoveryPermit(names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
 	}
-	return apphostcli.New(nil, connect(a.n.Endpoint, a.n.Token)).Grant(ctx, &apphostapi.GrantRequest{
-		Identity: a.id,
-		Permits:  []*auth.Permit{{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}},
-	})
+	scope := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // echoApp is a running provider app: it advertises one service and serves
-// the echo op, which answers msg back and remembers who asked.
+// the echo op, which answers msg back.
 type echoApp struct {
 	*app
 	stop func()
-
-	mu      sync.Mutex
-	callers []string
 }
 
 // startEcho serves a as an echo provider of service, through apps.ServeWith
@@ -148,32 +151,9 @@ type echoArgs struct {
 }
 
 func (e *echoApp) echo(_ *astral.Context, q *routing.IncomingQuery, args echoArgs) error {
-	e.mu.Lock()
-	e.callers = append(e.callers, q.Caller().String())
-	e.mu.Unlock()
 	ch := q.Accept()
 	defer ch.Close()
 	return ch.Send(astral.NewString8(args.Msg))
-}
-
-// servedOnlyBy reports whether every echo call this app answered came from id,
-// and there was at least one.
-func (e *echoApp) servedOnlyBy(id *astral.Identity) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for _, c := range e.callers {
-		if c != id.String() {
-			return false
-		}
-	}
-	return len(e.callers) > 0
-}
-
-// served lists the callers of every echo call this app answered.
-func (e *echoApp) served() []string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return append([]string(nil), e.callers...)
 }
 
 // discovery is a one-shot discovery read to its end.
@@ -206,22 +186,6 @@ func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, service str
 }
 
 func (d discovery) complete() bool { return d.err == nil && d.outcome != nil && d.outcome.Complete }
-
-// call queries provider:echo as caller with msg and returns the answer.
-func call(ctx *astral.Context, caller *app, provider *astral.Identity, msg string) (string, error) {
-	cctx, cancel := ctx.IncludeZone(astral.ZoneNetwork).WithTimeout(15 * time.Second)
-	defer cancel()
-	ch, err := caller.client.WithTarget(provider).QueryChannel(cctx, "echo", query.Args{"msg": msg})
-	if err != nil {
-		return "", err
-	}
-	defer ch.Close()
-	var answer *astral.String8
-	if err := ch.Switch(channel.Expect(&answer), channel.PassErrors, channel.WithContext(cctx), channel.FailOnEOF()); err != nil {
-		return "", err
-	}
-	return answer.String(), nil
-}
 
 func step(facts map[string]bool, name string, ok bool, format string, args ...any) error {
 	facts[name] = ok

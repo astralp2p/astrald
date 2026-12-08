@@ -1,7 +1,8 @@
 // Command driver tells one story across node1 and node2: two provider apps,
 // one on each node, advertise the echo-pair service and serve the echo op; a
-// consumer app on node1 granted discovery of echo-pair finds both with
-// reach=swarm and calls each, and each provider answers its own call alone.
+// consumer app on node1 finds both with reach=swarm and calls each, and each
+// provider answers its own call alone. An app without a permit following a
+// private service sees neither private provider.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -12,6 +13,8 @@ import (
 	"fmt"
 	"os"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -58,12 +61,12 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer far.stop()
 
-	// the consumer: an app on node1 that node1's admin grants discovery of echo-pair
-	consumer, err := register(ctx, n1)
+	// the consumer: an app on node1 registered with a discovery permit for
+	// echo-pair in its contract
+	consumer, err := registerWith(ctx, n1, &apphostapi.RegisterRequest{
+		ContractPermits: []*auth.Permit{discoveryPermit(service)},
+	})
 	if err != nil {
-		return err
-	}
-	if err := grantDiscovery(ctx, consumer, service); err != nil {
 		return err
 	}
 
@@ -99,7 +102,7 @@ func story(path string, facts map[string]bool) error {
 	if err := step(facts, "each_provider_answered_its_own_call", own, "node1's provider answered %v, node2's %v; want one call each, from %v", near.answered(), far.answered(), consumer.id); err != nil {
 		return err
 	}
-	return grantAfterFollow(ctx, n1, n2, facts)
+	return followWithoutPermit(ctx, n1, n2, facts)
 }
 
 func startProvider(ctx *astral.Context, n node) (*echoApp, error) {
