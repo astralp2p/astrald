@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // requestMembershipOp selects user.request_membership for issueAt.
@@ -39,7 +40,7 @@ func TestRequestMembershipRefusesTierAboveMember(t *testing.T) {
 		}
 	}
 	for _, arg := range invalidTierArgs {
-		cases[arg] = errInvalidTier
+		cases[arg] = usermod.ErrInvalidTier
 	}
 
 	for arg, want := range cases {

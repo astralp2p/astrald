@@ -14,6 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/lib/policyconf"
 	authmod "github.com/astralp2p/astrald/mod/auth"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // tierArgs pairs each tier argument the ops that add a node accept with the
@@ -127,8 +128,8 @@ func TestParseTier(t *testing.T) {
 		}
 	}
 	for _, arg := range invalidTierArgs {
-		if got, err := parseTier(arg); !errors.Is(err, errInvalidTier) {
-			t.Errorf("parseTier(%q) = %q, %v; want errInvalidTier", arg, got, err)
+		if got, err := parseTier(arg); !errors.Is(err, usermod.ErrInvalidTier) {
+			t.Errorf("parseTier(%q) = %q, %v; want usermod.ErrInvalidTier", arg, got, err)
 		}
 	}
 }
@@ -154,7 +155,7 @@ func TestAdoptIssuesTheRequestedTier(t *testing.T) {
 	for _, arg := range invalidTierArgs {
 		t.Run("invalid "+arg, func(t *testing.T) {
 			objs, signed := issueAt(t, adopt, userID, userID, nodeID, "user.adopt?identity=node&tier="+arg)
-			requireRefusal(t, objs, errInvalidTier.Error())
+			requireRefusal(t, objs, usermod.ErrInvalidTier.Error())
 			if len(signed) != 0 {
 				t.Fatalf("asked the issuer to sign %d contracts; want none", len(signed))
 			}
@@ -185,7 +186,7 @@ func TestNewNodeContractBuildsTheRequestedTier(t *testing.T) {
 		t.Run("invalid "+arg, func(t *testing.T) {
 			mod := newNodeContractModule(t, &recordingAuth{verdict: true}, userID, userID)
 			objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=u&tier="+arg)
-			requireRefusal(t, objs, errInvalidTier.Error())
+			requireRefusal(t, objs, usermod.ErrInvalidTier.Error())
 		})
 	}
 }
@@ -197,8 +198,8 @@ func TestIssueMembershipRefusesAnInvalidTier(t *testing.T) {
 	mod := issuingModule(t, authority, astral.GenerateIdentity(), astral.GenerateIdentity())
 
 	_, err := mod.IssueMembership(astral.NewContext(nil), astral.GenerateIdentity(), "owner")
-	if !errors.Is(err, errInvalidTier) {
-		t.Fatalf("IssueMembership = %v; want errInvalidTier", err)
+	if !errors.Is(err, usermod.ErrInvalidTier) {
+		t.Fatalf("IssueMembership = %v; want usermod.ErrInvalidTier", err)
 	}
 	if n := len(authority.contracts()); n != 0 {
 		t.Fatalf("asked the issuer to sign %d contracts; want none", n)

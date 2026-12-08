@@ -44,9 +44,6 @@ func isMembership(c *auth.Contract) bool {
 	return ok
 }
 
-// errInvalidTier answers a tier argument that names no tier.
-var errInvalidTier = errors.New("invalid tier: want member, trusted or privileged_member")
-
 // parseTier reads the tier argument of the ops that add a node. An empty
 // argument is user.TierMember.
 func parseTier(arg string) (user.Tier, error) {
@@ -55,7 +52,7 @@ func parseTier(arg string) (user.Tier, error) {
 	}
 	tier := user.Tier(arg)
 	if !tier.IsValid() {
-		return "", errInvalidTier
+		return "", usermod.ErrInvalidTier
 	}
 	return tier, nil
 }
@@ -301,7 +298,7 @@ func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity,
 		return nil, user.ErrNoActiveContract
 	}
 	if !tier.IsValid() {
-		return nil, errInvalidTier
+		return nil, usermod.ErrInvalidTier
 	}
 
 	// why: sole chokepoint for OpAdopt and OpRequestMembership — refusing here
