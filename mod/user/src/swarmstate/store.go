@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -31,11 +32,15 @@ type Files interface {
 // bytes, so every node and every restart admit the same set.
 type Verify func(obj astral.Object) error
 
-// Store is SwarmState. Entries are only added, never overwritten or removed.
+// Store is SwarmState. Entries are only added, never overwritten or removed,
+// except that Rescan forgets an entry whose file is gone.
 type Store struct {
 	files  Files
 	verify Verify
 	admit  Admit
+
+	loaded     chan struct{}
+	loadedOnce atomic.Bool
 
 	// why: Add holds addMu across Admit and the write, so an entry added twice
 	// at once is indexed once, while readers, whom the write path may reach,
@@ -57,7 +62,13 @@ type entry struct {
 var _ View = (*Store)(nil)
 
 func New(files Files, verify Verify, admit Admit) *Store {
-	return &Store{files: files, verify: verify, admit: admit, byID: map[astral.ObjectID]astral.Object{}}
+	return &Store{
+		files:  files,
+		verify: verify,
+		admit:  admit,
+		loaded: make(chan struct{}),
+		byID:   map[astral.ObjectID]astral.Object{},
+	}
 }
 
 // Add stores obj and returns its ID. Adding an entry the set holds is a no-op.
@@ -190,7 +201,8 @@ func (s *Store) IDs() []*astral.ObjectID {
 	return ids
 }
 
-// Head returns the number of entries. It only grows.
+// Head returns the number of entries. It only grows, except when Rescan
+// forgets an entry whose file was removed.
 func (s *Store) Head() uint64 {
 	return uint64(len(s.snapshot()))
 }
@@ -206,8 +218,8 @@ func (s *Store) Each(fn func(id *astral.ObjectID, obj astral.Object) bool) {
 	}
 }
 
-// why: entries only grow by append, so a copy of the slice header is a
-// stable snapshot.
+// why: entries grow by append and forget replaces the slice, so a copy of the
+// slice header is a stable snapshot.
 func (s *Store) snapshot() []entry {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
