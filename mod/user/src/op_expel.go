@@ -19,9 +19,16 @@ type opExpelArgs struct {
 // Requires an active contract; the caller must be authorized for
 // user.AdminSwarmAction (auth.ErrNotPermitted otherwise) - the user always is, other
 // identities via authorizers.
+//
+// why no network origin: a swarm member could otherwise relay the query as the
+// user and expel any node.
 func (mod *Module) OpExpel(ctx *astral.Context, q *routing.IncomingQuery, args opExpelArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
+
+	if q.Origin() == astral.OriginNetwork {
+		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
+	}
 
 	if mod.ActiveContract() == nil {
 		return ch.Send(user.ErrNoActiveContract)

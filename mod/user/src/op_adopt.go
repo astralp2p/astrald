@@ -22,9 +22,16 @@ type opAdoptArgs struct {
 // user.AdminSwarmAction (auth.ErrNotPermitted otherwise) - the user always is, other
 // identities via authorizers.
 // Pushes the signed contract to the local swarm asynchronously after indexing.
+//
+// why no network origin: a swarm member could otherwise relay the query as the
+// user and add any node to the swarm.
 func (mod *Module) OpAdopt(ctx *astral.Context, q *routing.IncomingQuery, args opAdoptArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
+
+	if q.Origin() == astral.OriginNetwork {
+		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
+	}
 
 	if mod.ActiveContract() == nil {
 		return ch.Send(user.ErrNoActiveContract)
