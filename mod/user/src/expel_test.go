@@ -63,7 +63,7 @@ func TestIssueMembership_RefusesExpelled(t *testing.T) {
 	}
 
 	// nil ctx is safe: the guard returns before ctx is read.
-	_, err := mod.IssueMembership(nil, banned)
+	_, err := mod.IssueMembership(nil, banned, user.TierMember)
 	if !errors.Is(err, user.ErrExpelled) {
 		t.Fatalf("expected ErrExpelled, got %v", err)
 	}
@@ -75,7 +75,7 @@ func TestIssueMembership_UnheldIssuerKey(t *testing.T) {
 	mod := banModule(t, astral.GenerateIdentity())
 	mod.Auth = &authsrc.Module{Deps: authsrc.Deps{Crypto: &cryptosrc.Module{}}}
 
-	_, err := mod.IssueMembership(astral.NewContext(nil), astral.GenerateIdentity())
+	_, err := mod.IssueMembership(astral.NewContext(nil), astral.GenerateIdentity(), user.TierMember)
 	if err == nil {
 		t.Fatal("IssueMembership signed with an issuer key the node does not hold")
 	}

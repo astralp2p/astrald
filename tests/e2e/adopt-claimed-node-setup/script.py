@@ -13,6 +13,7 @@ import asyncio
 import astral
 from astral.api.crypto import public_key_to_identity
 
+from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
 
 
@@ -28,7 +29,7 @@ async def main():
         await c.objects.store(privkey)
         user_pub = await c.crypto.public_key(privkey)
         user_id = str(public_key_to_identity(user_pub))
-        contract = await c.user.new_node_contract(user=user_id)
+        contract = await new_claim_contract(c, user=user_id)
         signed = await c.auth.sign_contract(contract)
         await c.user.accept_contract(signed)
         user_token = (await c.apphost.create_token(user_id)).token

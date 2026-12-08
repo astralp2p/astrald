@@ -34,6 +34,7 @@ from astral.api.auth import SignedContract
 from astral.api.crypto import Signature, public_key_to_identity
 from astral.errors import AstralError, QueryTimeout, RemoteError
 
+from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
 
 # why these words: the BIP-39 test vector with entropy zero, valid and not the
@@ -144,7 +145,7 @@ async def rival(c) -> tuple[str, bytes]:
 
 async def probes(c, rival_id: str, secret: bytes) -> dict:
     """Every claiming op, once, as the session c."""
-    contract = await c.user.new_node_contract(user=rival_id)
+    contract = await new_claim_contract(c, user=rival_id)
     issuer_sig = sign_asn1(secret, contract.signable_hash())
     # why the issuer's signature twice: node1 will not sign as the subject, so
     # no fully signed contract for B exists; accept_contract refuses first.

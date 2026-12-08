@@ -2,8 +2,10 @@ package user
 
 import (
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -22,8 +24,8 @@ func (a *adminNetworkContracts) SignedContracts() authmod.ContractQueryBuilder {
 
 // adminNetworkContractQuery filters by issuer alone.
 //
-// note: every staged contract is a swarm-membership contract, so WithAction
-// narrows nothing here.
+// note: every staged contract is a membership, so WithAction narrows nothing
+// here.
 type adminNetworkContractQuery struct {
 	all    []*auth.SignedContract
 	issuer *astral.Identity
@@ -52,7 +54,7 @@ func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedC
 }
 
 func adminNetworkMembership(issuer, subject *astral.Identity) *auth.SignedContract {
-	return &auth.SignedContract{Contract: &auth.Contract{Issuer: issuer, Subject: subject}}
+	return &auth.SignedContract{Contract: user.NewMembership(issuer, subject, user.TierMember, time.Hour)}
 }
 
 func adminNetworkAction(actor *astral.Identity) *auth.AdminNetworkAction {

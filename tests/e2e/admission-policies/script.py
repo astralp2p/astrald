@@ -30,6 +30,7 @@ from astral.api.crypto import public_key_to_identity
 from astral.errors import AstralError, RemoteError
 
 from lib import jsonops
+from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
 
 # why the secp256k1 generator: a valid public key no node in any world holds,
@@ -138,7 +139,7 @@ async def claim_contract(c):
     key = await c.bip137sig.derive_key(seed, path="m/1791'/0'/0'/0/0")
     await c.objects.store(key)
     uid = str(public_key_to_identity(await c.crypto.public_key(key)))
-    signed = await c.auth.sign_contract(await c.user.new_node_contract(user=uid))
+    signed = await c.auth.sign_contract(await new_claim_contract(c, user=uid))
     return uid, signed
 
 

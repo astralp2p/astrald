@@ -15,7 +15,7 @@ import (
 // active contract's issuer) may expel, and the ban cannot be undone. The signed
 // ban is stored, pushed to the local swarm, and the node is disconnected.
 //
-// Expelling does not revoke the node's underlying swarm-membership contract;
+// Expelling does not revoke the node's underlying membership;
 // the authorizers refuse the node whatever the contract permits (isBanned).
 func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.SignedExpulsion, error) {
 	ac := mod.ActiveContract()

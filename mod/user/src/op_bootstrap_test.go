@@ -255,8 +255,9 @@ func onlyResult(t *testing.T, objs []astral.Object) *user.BootstrapResult {
 	return result
 }
 
-// checkClaimed fails unless the active contract names userID as issuer and the
-// node as subject, and the node stored and indexed the user's key.
+// checkClaimed fails unless the active contract is a Privileged membership
+// from userID to the node, signed by both, and the node stored and indexed the
+// user's key.
 func checkClaimed(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 	t.Helper()
 
@@ -269,6 +270,12 @@ func checkClaimed(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 	}
 	if err := f.auth.VerifyContract(ac); err != nil {
 		t.Fatalf("active contract signatures: %v", err)
+	}
+	if len(ac.Permits) != 1 {
+		t.Fatalf("active contract carries %d permits; want exactly the tier permit", len(ac.Permits))
+	}
+	if tier, ok := user.ContractTier(ac.Contract); !ok || tier != user.TierPrivilegedMember {
+		t.Fatalf("active contract tier %q (%v); want %q", tier, ok, user.TierPrivilegedMember)
 	}
 	if !holdsKeyOf(f.keys.objects(), userID) {
 		t.Fatal("the user's private key is not indexed")

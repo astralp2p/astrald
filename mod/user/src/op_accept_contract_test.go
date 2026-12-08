@@ -27,7 +27,7 @@ func newContractFixture(answer astral.Object) (*bootstrapFixture, *swarmDelegate
 	return f, node
 }
 
-// signedClaim is a node contract from a fresh user to the fixture's node,
+// signedClaim is a Privileged membership from a fresh user to the fixture's node,
 // signed by both. forgeSubject signs as subject with a key other than the
 // node's, which fails validation.
 func signedClaim(t *testing.T, f *bootstrapFixture, forgeSubject bool) (*auth.SignedContract, *astral.Identity) {
@@ -35,12 +35,10 @@ func signedClaim(t *testing.T, f *bootstrapFixture, forgeSubject bool) (*auth.Si
 
 	userKey := secp256k1.New()
 	userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
-	contract, err := user.NewNodeContract(userID, f.nodeID, true, 24*time.Hour)
-	if err != nil {
-		t.Fatalf("contract: %v", err)
-	}
+	contract := user.NewMembership(userID, f.nodeID, user.TierPrivilegedMember, 24*time.Hour)
 
 	sc := &auth.SignedContract{Contract: contract}
+	var err error
 	if sc.IssuerSig, err = secp256k1sig.SignASN1(userKey, sc.SignableHash()); err != nil {
 		t.Fatalf("issuer sig: %v", err)
 	}

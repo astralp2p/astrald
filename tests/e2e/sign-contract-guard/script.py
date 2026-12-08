@@ -30,6 +30,7 @@ from astral.errors import AstralError, ProtocolError, QueryTimeout
 from astral.object import Nil
 from astral.types import Identity, Time
 
+from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
 
 # why a deadline: a query that is never routed hangs rather than answering, and
@@ -124,7 +125,7 @@ async def cleared_claim(n1, claim) -> dict:
         await n.tree.set(active_path, Nil())
         try:
             await settle(n, False)
-            stranger = await n.user.new_node_contract(user=STRANGER)
+            stranger = await new_claim_contract(n, user=STRANGER)
             probes = {
                 "stranger's claim, claim cleared": await attempt(n.auth.sign_contract(stranger)),
                 "user's claim, claim cleared": await attempt(n.auth.sign_contract(claim)),
@@ -146,7 +147,7 @@ async def main():
     probes = {}
     async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as u:
         app = await u.apphost.register()
-        claim = await u.user.new_node_contract(user=str(user))
+        claim = await new_claim_contract(u, user=str(user))
         control = await attempt(u.auth.sign_contract(contract(user, user, SEE)))
         probes["user names the app as subject"] = await attempt(
             u.auth.sign_contract(contract(user, app.identity, SEE)))

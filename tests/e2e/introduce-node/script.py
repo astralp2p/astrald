@@ -7,10 +7,10 @@ appoints a manager on the fresh `replacement`, claims it with the same words
 as the manager, and records what `member`, `sibling` and `replacement` list
 before the introduction. As the User, `replacement` then introduces itself
 to `member`. The driver also asks for the op without a token, from
-`sibling`'s node token, naming `replacement` itself, and once more with
-`replacement`'s node token. Last, it asks user.info as the User across the
-link both ways: from `replacement` of `member`, and from `member` of
-`replacement`.
+`sibling`'s node token, naming `replacement` itself, with `replacement`'s
+own node token, and once more as the User. Last, it asks user.info as the
+User across the link both ways: from `replacement` of `member`, and from
+`member` of `replacement`.
 
 why jsonops: astral-py has no binding for sys.register_manager,
 user.bootstrap or user.introduce, and the ops' JSON form is the node's own.
@@ -111,13 +111,16 @@ async def main():
         probes["tokenless"] = await introduce(c, member["identity"])
     async with await connect(sibling) as c:
         probes["joined_node"] = await introduce(c, member["identity"])
+    # why the claimed node's own token: user.bootstrap gives replacement a
+    # Privileged membership, which carries no AdminSwarm; the User's key alone
+    # holds it, so the node's token is refused.
+    async with await connect(replacement) as c:
+        probes["claimed_node"] = await introduce(c, member["identity"])
     async with await connect(replacement, replaced["Token"]) as u:
         probes["self"] = await introduce(u, replacement["identity"])
         introduced = await introduce(u, member["identity"])
-    # why the node token: a node user.bootstrap claimed holds AdminSwarm by
-    # delegation, and a second introduction to the same node is answered too.
-    async with await connect(replacement) as c:
-        probes["again"] = await introduce(c, member["identity"])
+        # a second introduction to the same node is answered too
+        probes["again"] = await introduce(u, member["identity"])
 
     cross = await cross_info(member, replacement, swarm["user"], replaced["Token"])
 

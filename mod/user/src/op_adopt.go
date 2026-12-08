@@ -11,11 +11,13 @@ import (
 
 type opAdoptArgs struct {
 	Identity string `query:"required"`
+	Tier     string
 	In       string
 	Out      string
 }
 
 // OpAdopt adopts the named node into the active contract and indexes the signed result.
+// The membership has the tier the tier argument names, user.TierMember when it is empty.
 // Requires an active contract; the caller must be authorized for
 // user.AdminSwarmAction (auth.ErrNotPermitted otherwise) - the user always is, other
 // identities via authorizers.
@@ -26,6 +28,11 @@ func (mod *Module) OpAdopt(ctx *astral.Context, q *routing.IncomingQuery, args o
 
 	if mod.ActiveContract() == nil {
 		return ch.Send(user.ErrNoActiveContract)
+	}
+
+	tier, err := parseTier(args.Tier)
+	if err != nil {
+		return ch.Send(astral.Err(err))
 	}
 
 	// why: the action carries the node, so resolution runs before authorization.
@@ -46,8 +53,7 @@ func (mod *Module) OpAdopt(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
-	// issue a membership contract for the node
-	signed, err := mod.IssueMembership(ctx, nodeID)
+	signed, err := mod.IssueMembership(ctx, nodeID, tier)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

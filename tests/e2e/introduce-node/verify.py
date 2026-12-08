@@ -9,7 +9,10 @@ expelled `banned`, and list `first` unlinked; each lists the alias the others
 give themselves; and `replacement` holds the ban of `banned`. user.info as
 the User answers across the link both ways, each answer the contract of the
 node asked, signed by the User. The refusals read as the gate and the op
-answer them.
+answer them: AdminSwarm is the User's alone, so `sibling`'s node token and
+`replacement`'s own, though the User claimed it with a Privileged
+membership, are not permitted, and a second introduction as the User is
+answered.
 """
 import asyncio
 import time
@@ -90,10 +93,13 @@ def check_answers(f: dict) -> None:
         f"token-less user.introduce answered {p['tokenless']} — want denied by the gate")
     assert p["joined_node"]["refused"] and "not permitted" in p["joined_node"]["detail"], (
         f"user.introduce from a joined node's token answered {p['joined_node']} — want not permitted")
+    assert p["claimed_node"]["refused"] and "not permitted" in p["claimed_node"]["detail"], (
+        f"user.introduce from the claimed node's own token answered {p['claimed_node']} — want "
+        "not permitted: a Privileged membership carries no AdminSwarm")
     assert p["self"]["refused"] and "cannot introduce to self" in p["self"]["detail"], (
         f"user.introduce naming the node itself answered {p['self']}")
     assert not p["again"]["refused"] and p["again"]["types"] == ["ack"], (
-        f"a second user.introduce from the claimed node's token answered {p['again']}")
+        f"a second user.introduce as the User answered {p['again']}")
 
 
 def check_cross_info(f: dict, user: str, nodes: dict) -> None:
