@@ -6,10 +6,10 @@ again after its keeper advertises again) take about 5 minutes, so the oracle
 checks them from the driver's facts and does not repeat them.
 
 The oracle repeats the whole story with fresh identities (`driver verify`):
-a consumer on node1 follows spg-echo with reach=swarm; a provider process on
-node2 is shown, stopped cleanly (removed), restarted (shown again), killed
-(removed) and restarted (shown again), and each time it is gone a one-shot
-swarm discovery names no provider.
+a consumer on node1 follows spg-echo with reach=swarm and the follow starts
+empty; a provider process on node2 is shown, stopped cleanly (removed),
+restarted (shown again), killed (removed) and restarted (shown again), and
+each time it is gone a one-shot swarm discovery names no provider.
 """
 import os
 import subprocess
@@ -19,7 +19,7 @@ from pathlib import Path
 from lib.sessionio import load
 
 ROOT = Path(__file__).resolve().parents[3]
-STEPS = ["follow_shows_the_provider",
+STEPS = ["follow_starts_empty", "follow_shows_the_provider",
          "clean_stop_removes_the_provider", "clean_stop_leaves_no_provider",
          "restart_shows_the_provider_again",
          "crash_removes_the_provider", "crash_leaves_no_provider",

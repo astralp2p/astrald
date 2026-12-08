@@ -56,7 +56,7 @@ type app struct {
 }
 
 // register mints a fresh app identity on n through the node's admin token,
-// with permits as its grant permits.
+// asking for permits in its contract.
 func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
 	return registerWith(ctx, n, &apphostapi.RegisterRequest{GrantPermits: permits})
 }
@@ -220,19 +220,6 @@ func follow(ctx *astral.Context, a *app, reach services.Reach, service string) (
 // within 60 seconds or the follow ends.
 func (f *follower) next() (servicescli.Event, error) {
 	return f.nextWithin(60 * time.Second)
-}
-
-// awaitInitial reads the follow up to its initial outcome.
-func (f *follower) awaitInitial() error {
-	for {
-		ev, err := f.next()
-		if err != nil {
-			return err
-		}
-		if ev.Initial != nil {
-			return nil
-		}
-	}
 }
 
 // nextWithin is next with a deadline of d.

@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -177,13 +178,17 @@ func story(path string, facts map[string]bool, liveness bool) error {
 	}
 	defer f.stop()
 
-	// todo: judge that the follow starts with a complete initial outcome and
-	// no offering once a contract permit authorizes discovery; the
-	// authorization walk ends at the node, which refuses it
-	// (mod/user/src/authorize_service_discovery.go), so the follow opens with
-	// services.not_granted naming spg-echo.
-	if err := f.awaitInitial(); err != nil {
-		return fmt.Errorf("the follow's initial outcome: %v", err)
+	// todo: want the initial outcome as the first event once request_contract
+	// grants the app discovery (E2E-RESTORE); until then a not_granted notice
+	// naming spg-echo comes first, because the consumer's contract permit
+	// authorizes nothing (mod/user/src/authorize_service_discovery.go).
+	ev, err := f.next()
+	if err == nil && slices.Equal(ev.NotGranted, []string{service}) {
+		ev, err = f.next()
+	}
+	empty := err == nil && ev.Initial != nil && ev.Initial.Complete
+	if err := step(facts, "follow_starts_empty", empty, "first follow event past a not_granted of %v: %+v, err %v; want a complete initial outcome with no offering", service, ev, err); err != nil {
+		return err
 	}
 
 	// the provider: one app identity on node2, served by a process of its own
@@ -197,7 +202,7 @@ func story(path string, facts map[string]bool, liveness bool) error {
 		return err
 	}
 	defer c.kill()
-	ev, err := f.next()
+	ev, err = f.next()
 	if err := step(facts, "follow_shows_the_provider", shows(ev, err, prov.id), "follow event %+v, err %v; want %v offering %v", ev, err, prov.id, service); err != nil {
 		return err
 	}

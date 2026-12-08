@@ -12,8 +12,9 @@ shows it again each time it comes back.
   node2 and hands to each incarnation by token:
   1. a consumer app on node1, registered with a discovery permit for
      `spg-echo` in its contract (`ContractPermits`), opens a
-     `services.discover` follow with `reach=swarm`, and the driver reads it up
-     to its initial outcome;
+     `services.discover` follow with `reach=swarm`; past a
+     `services.not_granted` naming `spg-echo`, the first event is a complete
+     initial outcome with no offering (`follow_starts_empty`);
   2. the provider process starts; the follow shows its available offering of
      `spg-echo` (`follow_shows_the_provider`);
   3. the provider gets SIGTERM and closes its advertisement; the follow removes
@@ -56,15 +57,16 @@ unique to this test, and no provider or binding is left behind.
 Not covered: a second advertisement of a name already in use (`ErrOwned`) and
 reaching the provider after its loss.
 
-Not judged: `follow_starts_empty`, that the follow's first event is a
-complete initial outcome with no offering. The consumer's discovery permit
-authorizes nothing: `apphost.register` signs it into the node→app contract,
-and the authorization walk then reaches the node, which
-`AuthorizeServiceDiscovery` refuses
+Not judged: that the initial outcome is the follow's first event. The
+consumer's discovery permit authorizes nothing: `apphost.register` signs it
+into the node→app contract, and the authorization walk then reaches the node,
+which `AuthorizeServiceDiscovery` refuses
 (`mod/user/src/authorize_service_discovery.go`), so the follow opens with
-`services.not_granted` naming `spg-echo`. The consumer still sees the
-provider, because it is an app on a swarm node and the provider's binding is
-open.
+`services.not_granted` naming `spg-echo`, and `follow_starts_empty` reads past
+it. An offering shown before the initial outcome still fails the step. The
+consumer still sees the provider, because it is an app on a swarm node and the
+provider's binding is open. Once `request_contract` grants the app discovery
+(E2E-RESTORE), the step can refuse the notice.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`,

@@ -53,11 +53,12 @@ func openConsumer(ctx *astral.Context, name string, n node) (*consumer, error) {
 // awaitInitial reads the follow up to its initial outcome, which must be
 // complete.
 //
-// todo: refuse services.not_granted once a contract permit authorizes
-// discovery; the authorization walk ends at the node, which refuses it
-// (mod/user/src/authorize_service_discovery.go), so the follow opens with
-// services.not_granted naming the service. The consumer still sees every
-// provider: it is an app on a swarm node, and each binding is open.
+// todo: refuse services.not_granted once request_contract grants the app
+// discovery (E2E-RESTORE); until then the follow opens with
+// services.not_granted naming the service, because the consumer's contract
+// permit authorizes nothing (mod/user/src/authorize_service_discovery.go). The
+// consumer still sees every provider: it is an app on a swarm node, and each
+// binding is open.
 func (c *consumer) awaitInitial() error {
 	timeout := time.After(converge)
 	for {

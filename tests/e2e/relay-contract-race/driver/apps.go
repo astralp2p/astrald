@@ -29,7 +29,7 @@ type app struct {
 }
 
 // register mints a fresh app identity on n through the node's admin token,
-// with permits as its grant permits.
+// asking for permits in its contract.
 //
 // note: skip_sibling_push holds on every node of this world, so the app's
 // relay contract stays on n.

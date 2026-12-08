@@ -20,7 +20,7 @@ contract by the routing-time pull.
   - on every node, a consumer app registered with a discovery permit for
     `relay-race` in its contract (`ContractPermits`) opens a
     `services.discover` follow with `reach=swarm`, whose initial outcome is
-    complete;
+    complete (`follows_open_and_complete`);
   - on every node, one after another, a provider app registers, serves `echo`
     and advertises `relay-race`;
   - each consumer, on the first available update for each provider on
@@ -59,8 +59,10 @@ it into the node→app contract, and the authorization walk then reaches the
 node, which `AuthorizeServiceDiscovery` refuses
 (`mod/user/src/authorize_service_discovery.go`). Each follow therefore opens
 with `services.not_granted` naming `relay-race`, and the driver reads past
-it to the initial outcome. The step `follows_open_and_complete`, which
-refused that notice, is gone; a follow that does not reach a complete initial
-outcome still fails the driver. Each consumer sees every provider because it
-is an app on a swarm node and each provider's binding is open, so the 12
-first calls, the pull on miss and the served callers are judged as before.
+it to the initial outcome: `follows_open_and_complete` holds when every
+follow reaches a complete initial outcome, and fails on any other
+`not_granted`. It does not refuse the notice for `relay-race`; that waits for
+E2E-RESTORE, where `request_contract` grants the consumers discovery. Each
+consumer sees every provider because it is an app on a swarm node and each
+provider's binding is open, so the 12 first calls, the pull on miss and the
+served callers are judged as before.
