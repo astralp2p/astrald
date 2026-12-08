@@ -23,7 +23,14 @@ func (mod *Module) OpMigrateSession(ctx *astral.Context, q *routing.IncomingQuer
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.AdminNetworkAction{Action: auth.NewAction(q.Caller())}) {
+	// why: the responder path is what the node across a session's link calls on
+	// this node to keep connectivity; Start is this node's own self-call and
+	// stays network administration.
+	var action auth.ActionObject = &nodes.ConnectAction{Action: auth.NewAction(q.Caller())}
+	if args.Start {
+		action = &auth.AdminNetworkAction{Action: auth.NewAction(q.Caller())}
+	}
+	if !mod.Auth.Authorize(ctx, action) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
@@ -35,8 +42,8 @@ func (mod *Module) OpMigrateSession(ctx *astral.Context, q *routing.IncomingQuer
 	if link == nil {
 		return ch.Send(astral.Err(nodesmod.ErrLinkNotFound))
 	}
-	// why: AdminNetwork admits every swarm node, and any swarm node may start moving any session;
-	// the responder runs only for the node across the session's link.
+	// why: ConnectAction admits every swarm node; the responder runs only for the node across
+	// the session's link.
 	if !bool(args.Start) && !q.Caller().IsEqual(link.mux.RemoteIdentity()) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

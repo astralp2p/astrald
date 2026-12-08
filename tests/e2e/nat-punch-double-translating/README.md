@@ -25,5 +25,5 @@ its own probes open the mapping the other side's probes need.
 
 The punch signals ride Tor (as in `nat-punch`): neither node reaches the
 other before the punch. `--grant` makes the reflector grant both nodes
-`mod.auth.admin_network_action`, the action `nat.reflect_udp` answers to; the
+`mod.nodes.connect_action`, the action `nat.reflect_udp` answers to; the
 reflector belongs to no swarm.
