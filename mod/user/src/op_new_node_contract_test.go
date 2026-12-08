@@ -147,3 +147,21 @@ func TestNewNodeContractNamedUserNeedsNoAction(t *testing.T) {
 		t.Fatalf("made %d authorization calls; want none", n)
 	}
 }
+
+// TestNewNodeContractRefusesNonPositiveDuration: user.NewMembership refuses a
+// validity that is not positive, so the op answers an error instead of a
+// membership that has already expired.
+func TestNewNodeContractRefusesNonPositiveDuration(t *testing.T) {
+	userID := astral.GenerateIdentity()
+
+	for _, duration := range []string{"0s", "-1h"} {
+		t.Run("duration="+duration, func(t *testing.T) {
+			mod := newNodeContractModule(t, &recordingAuth{verdict: true}, userID, userID)
+			objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=u&duration="+duration)
+
+			if _, ok := objs[0].(astral.Error); !ok {
+				t.Fatalf("answered %v; want an error", objs[0])
+			}
+		})
+	}
+}
