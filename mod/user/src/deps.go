@@ -24,6 +24,7 @@ import (
 	sysmod "github.com/astralp2p/astrald/mod/sys"
 	tcpmod "github.com/astralp2p/astrald/mod/tcp"
 	"github.com/astralp2p/astrald/mod/tree"
+	"github.com/astralp2p/astrald/mod/vfs"
 )
 
 type Deps struct {
@@ -39,6 +40,9 @@ type Deps struct {
 	Sys       sysmod.Module
 	Nearby    nearby.Module
 	Tree      tree.Module
+	// why required: SwarmState lives in the node's own VFS; a module list
+	// without vfs stops the node at load.
+	VFS vfs.Module
 }
 
 // keyDeriver is the part of the bip137sig module user.bootstrap reads.

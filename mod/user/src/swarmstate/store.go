@@ -24,7 +24,8 @@ type Files interface {
 	List(ctx *astral.Context) ([]string, error)
 	// Read returns the content of the named file.
 	Read(ctx *astral.Context, name string) ([]byte, error)
-	// Write creates the named file and returns the ID of its content.
+	// Write creates the named file and returns the ID of its content. It
+	// returns ErrFull when the files have no room left.
 	Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error)
 }
 

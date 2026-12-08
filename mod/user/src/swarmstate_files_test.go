@@ -1,0 +1,283 @@
+package user
+
+import (
+	"bytes"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astral-go/sig"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
+)
+
+// fakeVFS is a node that serves vfs.ls, vfs.read and vfs.write of its own VFS to
+// itself only, as the vfs module answers them, over files keyed by path. A write
+// of a new file past maxFiles is cut off with vfsapi.ErrQuotaExceeded, as the vfs
+// module cuts off a stream over the byte limit.
+type fakeVFS struct {
+	*routing.OpRouter
+	id       *astral.Identity
+	files    sig.Map[string, []byte]
+	maxFiles int
+}
+
+type fakeVFSArgs struct {
+	Path  string
+	Limit uint64
+}
+
+func newFakeVFS(t *testing.T, maxFiles int) *fakeVFS {
+	t.Helper()
+
+	f := &fakeVFS{OpRouter: routing.NewOpRouter(), id: astral.GenerateIdentity(), maxFiles: maxFiles}
+	ops := map[string]any{vfsapi.MethodLs: f.ls, vfsapi.MethodRead: f.read, vfsapi.MethodWrite: f.write}
+	for name, fn := range ops {
+		op, err := routing.NewOp(fn)
+		if err != nil {
+			t.Fatalf("new op %v: %v", name, err)
+		}
+		if err = f.AddOp(name, op); err != nil {
+			t.Fatalf("add op %v: %v", name, err)
+		}
+	}
+	return f
+}
+
+func (f *fakeVFS) Identity() *astral.Identity { return f.id }
+
+func (f *fakeVFS) ls(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSArgs) error {
+	if !q.Caller().IsEqual(f.id) {
+		return q.Reject()
+	}
+	ch := q.Accept()
+	defer ch.Close()
+
+	entries := map[string]*vfsapi.Entry{}
+	for file := range f.files.Clone() {
+		rest, ok := strings.CutPrefix(file, args.Path+"/")
+		if !ok {
+			continue
+		}
+		name, _, nested := strings.Cut(rest, "/")
+		entries[name] = &vfsapi.Entry{Name: astral.String8(name)}
+		if nested {
+			entries[name].Flags = vfsapi.FlagFolder
+		}
+	}
+	if len(entries) == 0 {
+		return ch.Send(astral.Err(vfsapi.ErrNotFound))
+	}
+	for _, name := range slices.Sorted(maps.Keys(entries)) {
+		if err := ch.Send(entries[name]); err != nil {
+			return err
+		}
+	}
+	return ch.Send(&astral.EOS{})
+}
+
+func (f *fakeVFS) read(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSArgs) error {
+	data, ok := f.files.Get(args.Path)
+	if !ok || !q.Caller().IsEqual(f.id) {
+		return q.Reject()
+	}
+	if args.Limit > 0 && uint64(len(data)) > args.Limit {
+		data = data[:args.Limit]
+	}
+	conn := q.AcceptRaw()
+	defer conn.Close()
+	_, err := conn.Write(data)
+	return err
+}
+
+func (f *fakeVFS) write(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSArgs) error {
+	if !q.Caller().IsEqual(f.id) {
+		return q.Reject()
+	}
+	ch := q.Accept()
+	defer ch.Close()
+	if err := ch.Send(&astral.Ack{}); err != nil {
+		return err
+	}
+
+	_, replaced := f.files.Get(args.Path)
+	full := !replaced && f.files.Len() >= f.maxFiles
+	var data []byte
+	err := ch.Switch(
+		func(b *astral.Blob) error {
+			if full {
+				return vfsapi.ErrQuotaExceeded
+			}
+			data = append(data, *b...)
+			return nil
+		},
+		func(*objectsapi.CommitMsg) error { return channel.ErrBreak },
+	)
+	if err != nil {
+		return ch.Send(astral.Err(err))
+	}
+
+	id, err := astral.Resolve(bytes.NewReader(data))
+	if err != nil {
+		return ch.Send(astral.Err(err))
+	}
+	f.files.Replace(args.Path, data)
+	return ch.Send(&vfsapi.Entry{Name: astral.String8(path.Base(args.Path)), ID: *id})
+}
+
+func TestFilesWriteReturnsContentID(t *testing.T) {
+	vfs := newFakeVFS(t, 10)
+	files := swarmFiles{node: vfs}
+	ctx := astral.NewContext(nil)
+	data := []byte("an entry")
+
+	id, err := files.Write(ctx, "name", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := astral.Resolve(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *id != *want {
+		t.Errorf("Write = %v, want %v", id, want)
+	}
+	if stored, _ := vfs.files.Get("/swarmstate/name"); !bytes.Equal(stored, data) {
+		t.Errorf("/swarmstate/name holds %q, want %q", stored, data)
+	}
+	if read, err := files.Read(ctx, "name"); err != nil || !bytes.Equal(read, data) {
+		t.Errorf("Read = %q, %v; want %q", read, err, data)
+	}
+}
+
+func TestFilesListIsFlatDir(t *testing.T) {
+	vfs := newFakeVFS(t, 10)
+	files := swarmFiles{node: vfs}
+	ctx := astral.NewContext(nil)
+
+	names, err := files.List(ctx)
+	if err != nil || len(names) != 0 {
+		t.Fatalf("List of a VFS with no folder = %v, %v; want none", names, err)
+	}
+
+	for _, file := range []string{"/swarmstate/b", "/swarmstate/a", "/swarmstate/sub/c", "/other/d"} {
+		vfs.files.Set(file, []byte(file))
+	}
+	names, err = files.List(ctx)
+	if want := []string{"a", "b"}; err != nil || !slices.Equal(names, want) {
+		t.Errorf("List = %v, %v; want %v", names, err, want)
+	}
+}
+
+func TestFilesReadStopsPastMaxEntrySize(t *testing.T) {
+	vfs := newFakeVFS(t, 10)
+	vfs.files.Set("/swarmstate/big", make([]byte, 2*swarmstate.MaxEntrySize))
+
+	data, err := swarmFiles{node: vfs}.Read(astral.NewContext(nil), "big")
+	if err != nil || len(data) != swarmstate.MaxEntrySize+1 {
+		t.Errorf("Read = %v bytes, %v; want %v bytes", len(data), err, swarmstate.MaxEntrySize+1)
+	}
+}
+
+// why a store over the adapter: the refusal must reach Add as ErrFull, the
+// error the puller backs off on.
+func TestFilesQuotaRefusalIsErrFull(t *testing.T) {
+	vfs := newFakeVFS(t, 2)
+	store := swarmstate.New(swarmFiles{node: vfs},
+		func(astral.Object) error { return nil },
+		func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept })
+	ctx := astral.NewContext(nil)
+
+	for i, s := range []string{"one", "two", "three"} {
+		entry := astral.String8(s)
+		added := make(chan error, 1)
+		go func() {
+			_, err := store.Add(ctx, &entry)
+			added <- err
+		}()
+
+		var err error
+		select {
+		case err = <-added:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("Add %v did not return", s)
+		}
+		if i < 2 && err != nil {
+			t.Fatalf("Add %v: %v", s, err)
+		}
+		if i == 2 && (!errors.Is(err, swarmstate.ErrFull) || !errors.Is(err, vfsapi.ErrQuotaExceeded)) {
+			t.Errorf("Add %v = %v, want %v and %v", s, err, swarmstate.ErrFull, vfsapi.ErrQuotaExceeded)
+		}
+	}
+	if store.Head() != 2 || vfs.files.Len() != 2 {
+		t.Errorf("head %v, files %v; want 2, 2", store.Head(), vfs.files.Len())
+	}
+}
+
+// inProcessRigs names the module-list constant of each rig that runs whole nodes
+// in one process, by the file that holds it, relative to this package.
+var inProcessRigs = map[string]string{
+	"../../../core/nodetest/node.go":        "modules",
+	"listen_ports_node_test.go":             "listenPortsModules",
+	"../../vfs/src/acceptance_node_test.go": "acceptanceModules",
+}
+
+// why: the user module requires vfs, and a node that loads user without it
+// stops at load.
+func TestEveryInProcessRigThatLoadsUserLoadsVfs(t *testing.T) {
+	for file, name := range inProcessRigs {
+		list := strings.NewReplacer(",", " ", "[", " ", "]", " ").Replace(readStringConst(t, file, name))
+		modules := strings.Fields(list)
+		if slices.Contains(modules, "user") && !slices.Contains(modules, "vfs") {
+			t.Errorf("%v: %v loads user without vfs", file, name)
+		}
+	}
+}
+
+// readStringConst returns the value of the constant name declared in a Go file
+// as string literals joined by +.
+func readStringConst(t *testing.T, file, name string) string {
+	t.Helper()
+
+	f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+	if err != nil {
+		t.Fatalf("parse %v: %v", file, err)
+	}
+
+	var value strings.Builder
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		spec, ok := n.(*ast.ValueSpec)
+		if !ok || len(spec.Names) != 1 || spec.Names[0].Name != name || len(spec.Values) != 1 {
+			return !found
+		}
+		found = true
+		ast.Inspect(spec.Values[0], func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				s, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatalf("%v in %v: %v", name, file, err)
+				}
+				value.WriteString(s)
+			}
+			return true
+		})
+		return false
+	})
+	if !found {
+		t.Fatalf("no constant %v in %v", name, file)
+	}
+	return value.String()
+}
