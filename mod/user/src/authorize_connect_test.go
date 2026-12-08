@@ -2,12 +2,14 @@ package user
 
 import (
 	"os"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core/assets"
@@ -23,9 +25,9 @@ func connectAction(actor *astral.Identity) *nodes.ConnectAction {
 	return &nodes.ConnectAction{Action: auth.NewAction(actor)}
 }
 
-// TestConnectAdmitsWhomAdminNetworkAdmits pins the split: ConnectAction admits
-// exactly the identities AdminNetwork admits, so moving an op between the two
-// changes no caller's rights.
+// TestConnectAdmitsWhomAdminNetworkAdmits pins the split: the user-or-node rule
+// and the member rule together admit exactly the callers AdminNetwork admits,
+// so moving an op between the two actions changes no caller's rights.
 func TestConnectAdmitsWhomAdminNetworkAdmits(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -59,7 +61,8 @@ func TestConnectAdmitsWhomAdminNetworkAdmits(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		connect := mod.AuthorizeConnect(nil, connectAction(c.actor))
+		connect := mod.AuthorizeConnect(nil, connectAction(c.actor)) ||
+			mod.AuthorizeMemberConnect(nil, connectAction(c.actor))
 		admin := mod.AuthorizeAdminNetwork(nil, adminNetworkAction(c.actor))
 
 		if connect != c.want {
@@ -205,9 +208,9 @@ func TestAdminNetworkRefusesAConnectContract(t *testing.T) {
 // TestConnectChainsThroughAdminNetwork pins what the actor is at each hop of
 // a ConnectAction walk. At the caller's level the actor is the caller, and
 // AdminNetwork implies Connect for it. At a contract link the actor is the
-// link's issuer: the user, this node and the members admit Connect there, and
-// AdminNetwork does not, so a holder of an undelegable admin_network permit
-// cannot hand ConnectAction on.
+// link's issuer: the user and this node admit Connect there, and neither a
+// member nor AdminNetwork does, so a holder of an undelegable admin_network
+// permit cannot hand ConnectAction on.
 func TestConnectChainsThroughAdminNetwork(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 
@@ -316,5 +319,28 @@ func TestAdminNetworkNeverAsksConnect(t *testing.T) {
 
 	for _, actor := range []*astral.Identity{userID, nodeID, astral.GenerateIdentity()} {
 		mod.AuthorizeAdminNetwork(nil, adminNetworkAction(actor))
+	}
+}
+
+// TestConnectActionDelegatedByMemberIsRefused: a member connects as itself,
+// and a mod.nodes.connect_action contract it signs gives its subject nothing
+// here, because the member clause answers only for the caller.
+func TestConnectActionDelegatedByMemberIsRefused(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	ctx := astral.NewContext(nil)
+
+	indexPermit(t, authority, userID, member, user.TierMember.Action(), 0)
+	indexPermit(t, authority, member, outsider, connectType, 0)
+
+	if !slices.ContainsFunc(mod.LocalSwarm(), member.IsEqual) {
+		t.Fatal("the member is not in the local swarm")
+	}
+	if !authority.Authorize(ctx, connectAction(member)) {
+		t.Fatal("a member acting as itself must hold ConnectAction")
+	}
+	if authority.Authorize(ctx, connectAction(outsider)) {
+		t.Fatal("a connect_action contract signed by a member must not cover its subject")
 	}
 }
