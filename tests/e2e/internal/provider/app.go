@@ -91,8 +91,3 @@ func RegisterRole(ctx *astral.Context, cli *objectscli.Client, role astral.Strin
 func Grant(ctx *astral.Context, admin *astrald.Client, id *astral.Identity, permits ...*auth.Permit) error {
 	return apphostcli.New(nil, admin).Grant(ctx, &apphostapi.GrantRequest{Identity: id, Permits: permits})
 }
-
-// Revoke removes every grant of action from id on the node of admin.
-func Revoke(ctx *astral.Context, admin *astrald.Client, id *astral.Identity, action string) error {
-	return apphostcli.New(nil, admin).RevokeAction(ctx, id, action)
-}
