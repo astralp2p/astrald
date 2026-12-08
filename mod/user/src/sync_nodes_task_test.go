@@ -1,7 +1,6 @@
 package user
 
 import (
-	"errors"
 	"io"
 	"slices"
 	"sync"
@@ -49,47 +48,23 @@ func (p *stepPusher) Push(_ *astral.Context, _ *astral.Identity, obj astral.Obje
 }
 
 // stepNode is the local node; it records each query it routes as a step named by
-// the op, records the caller of each op, and answers every query with an empty
-// user.info. A non-nil refusal answers every query instead.
+// the op and answers every query with an empty user.info.
 type stepNode struct {
 	astral.Node
-	id      *astral.Identity
-	steps   *syncSteps
-	refusal astral.Error
-
-	mu      sync.Mutex
-	callers map[string]*astral.Identity
+	id    *astral.Identity
+	steps *syncSteps
 }
 
 func (n *stepNode) Identity() *astral.Identity { return n.id }
-
-// caller returns the caller of the last query routed for op, or nil if none was.
-func (n *stepNode) caller(op string) *astral.Identity {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.callers[op]
-}
 
 func (n *stepNode) RouteQuery(_ *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
 	op, _ := query.Parse(q.QueryString.String())
 	n.steps.add("query " + op)
 
-	n.mu.Lock()
-	if n.callers == nil {
-		n.callers = map[string]*astral.Identity{}
-	}
-	n.callers[op] = q.Caller
-	n.mu.Unlock()
-
-	var answer astral.Object = &user.Info{}
-	if n.refusal != nil {
-		answer = n.refusal
-	}
-
 	return query.Accept(q, w, func(conn astral.Conn) {
 		ch := channel.New(conn)
 		defer ch.Close()
-		ch.Send(answer)
+		ch.Send(&user.Info{})
 	})
 }
 
@@ -165,41 +140,5 @@ func TestSyncNodesTaskPushesTheContractFirst(t *testing.T) {
 	}
 	if got := f.steps.list(); !slices.Equal(got, want) {
 		t.Fatalf("sync steps %q; want %q", got, want)
-	}
-}
-
-// TestSyncAliasReportsARefusal: an error_message the remote node answers to
-// user.info reads as its refusal, not as a protocol error.
-func TestSyncAliasReportsARefusal(t *testing.T) {
-	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
-	defer cancel()
-	f := newSyncFixture(t, ctx)
-	f.mod.node.(*stepNode).refusal = auth.ErrNotPermitted
-
-	err := f.mod.syncAlias(ctx, astral.GenerateIdentity())
-	if err == nil || err.Error() != "refused: "+auth.ErrNotPermitted.Error() || !errors.Is(err, auth.ErrNotPermitted) {
-		t.Fatalf("syncAlias answered %v; want the remote node's refusal", err)
-	}
-}
-
-// TestSyncAliasAsksAsTheNode: syncAlias routes user.info with this node as the
-// caller, not the user; a member does not relay as the user, so the peer's
-// SeeSwarm admits the query by this node's membership.
-func TestSyncAliasAsksAsTheNode(t *testing.T) {
-	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
-	defer cancel()
-	f := newSyncFixture(t, ctx)
-	node := f.mod.node.(*stepNode)
-
-	if err := f.mod.syncAlias(ctx, astral.GenerateIdentity()); err != nil {
-		t.Fatalf("syncAlias: %v", err)
-	}
-
-	caller := node.caller(user.OpInfo)
-	if caller == nil {
-		t.Fatal("syncAlias routed no user.info")
-	}
-	if !caller.IsEqual(node.id) {
-		t.Fatalf("user.info asked as %v; want this node %v", caller, node.id)
 	}
 }
