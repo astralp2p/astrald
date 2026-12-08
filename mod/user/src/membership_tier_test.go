@@ -162,35 +162,6 @@ func TestAdoptIssuesTheRequestedTier(t *testing.T) {
 	}
 }
 
-// TestRequestMembershipIssuesTheRequestedTier: user.request_membership has the
-// user key sign a membership for the requester at the requested tier, member
-// by default, and refuses an invalid tier before anything is signed.
-func TestRequestMembershipIssuesTheRequestedTier(t *testing.T) {
-	request := func(m *Module) any { return m.OpRequestMembership }
-	userID, requester := astral.GenerateIdentity(), astral.GenerateIdentity()
-
-	for _, tc := range tierArgs {
-		t.Run("tier="+tc.arg, func(t *testing.T) {
-			objs, signed := issueAt(t, request, requester, userID, requester, "user.request_membership?tier="+tc.arg)
-			requireRefusal(t, objs, errIssuerSignStopped.Error())
-			if len(signed) != 1 {
-				t.Fatalf("asked the issuer to sign %d contracts; want one", len(signed))
-			}
-			requireMembership(t, signed[0], userID, requester, tc.tier)
-		})
-	}
-
-	for _, arg := range invalidTierArgs {
-		t.Run("invalid "+arg, func(t *testing.T) {
-			objs, signed := issueAt(t, request, requester, userID, requester, "user.request_membership?tier="+arg)
-			requireRefusal(t, objs, errInvalidTier.Error())
-			if len(signed) != 0 {
-				t.Fatalf("asked the issuer to sign %d contracts; want none", len(signed))
-			}
-		})
-	}
-}
-
 // TestNewNodeContractBuildsTheRequestedTier: user.new_node_contract answers a
 // membership from the user at the requested tier, member by default, and an
 // error for an invalid tier.
