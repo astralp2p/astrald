@@ -45,6 +45,7 @@ import time
 import astral
 
 from lib.sessionio import load
+from lib.swarm import admit
 
 # why a window: the ban reaches node2 and node3 by an asynchronous push
 # (expel.go Expel: PushToLocalSwarm, Objects.Push), so a read the instant
@@ -181,7 +182,7 @@ async def main():
             f"refused as expelled: {join!r}")
 
     async with await astral.connect(n1["endpoint"], token=user_token) as c:
-        readopt = await refusal(c.user.adopt(id3))
+        readopt = await refusal(admit(n1, id3, user_token))
         assert EXPELLED in str(readopt), (
             f"node1 did not refuse to re-adopt node3: {readopt!r}")
         r1 = roster(await c.user.swarm_status())

@@ -15,6 +15,7 @@ from astral.api.crypto import public_key_to_identity
 
 from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 
 async def main():
@@ -45,7 +46,7 @@ async def main():
         await c.nodes.new_link(b2["identity"], endpoint=b2["lan_endpoint"],
                                strategies="basic", experimental=True,
                                timeout=60.0)
-        await c.user.adopt(b2["identity"])
+        await admit(b1, b2, user_token)
 
     async with await astral.connect(b2["endpoint"], token=b2["token"]) as c:
         contract_id = str((await c.user.info()).contract_id)

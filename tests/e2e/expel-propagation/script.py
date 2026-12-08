@@ -18,6 +18,7 @@ import astral
 from astral.object import Query
 
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 LEAVE = 30.0       # how long node3 may take to read the ban that reaches it
 
@@ -73,8 +74,7 @@ async def main():
         probes["join_node1"] = await outcome(c.user.join(id1))
         probes["own_repositories"] = await outcome(c.objects.repositories())
 
-    async with await astral.connect(n1["endpoint"], token=user_token) as c:
-        probes["readopt_node3"] = await outcome(c.user.adopt(id3))
+    probes["readopt_node3"] = await outcome(admit(n1, id3, user_token))
 
     write_facts({"expelled_id": expelled, "bait_id": bait, "probes": probes})
     for k, v in probes.items():

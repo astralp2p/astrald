@@ -32,6 +32,7 @@ from astral.errors import AstralError, RemoteError
 from lib import jsonops
 from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 # why the secp256k1 generator: a valid public key no node in any world holds,
 # so a delegate named by it resolves and is never reached.
@@ -117,11 +118,11 @@ async def admitter_flow(admitter, applicant, invitee, refusals, controls, facts)
         controls["clear_join_delegate"] = await attempt(u.user.set_swarm_join_policy())
 
         refusals["adopt_invitee"] = await attempt(
-            u.user.adopt(invitee["identity"], timeout=DEADLINE))
+            admit(admitter, invitee, claimed.token, timeout=DEADLINE))
         # why adopt succeeds where join was refused: adoption asks the
         # invited node's invite policy, never this node's join policy.
         controls["adopt_applicant"] = await attempt(
-            u.user.adopt(applicant["identity"], timeout=DEADLINE))
+            admit(admitter, applicant, claimed.token, timeout=DEADLINE))
 
         controls["set_register_delegate"] = await attempt(u.apphost.set_app_register_policy(
             invitee["identity"], WRONG_OP, timeout=DELEGATE_TIMEOUT))

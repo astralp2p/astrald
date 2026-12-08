@@ -29,6 +29,7 @@ from astral.errors import AstralError
 
 from lib import jsonops, nearby
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 # why: node2 answers a scan at once, and sends its status every 85-95 s
 # anyway; past both, node1 does not hear it
@@ -87,13 +88,12 @@ async def main():
             facts["endpoints"] = failure(e)
 
     if alias:
-        async with await astral.connect(n1["endpoint"], token=user["token"]) as c:
-            try:
-                signed = await c.user.adopt("." + alias)
-                facts["adopted"] = {"issuer": str(signed.contract.issuer),
-                                    "subject": str(signed.contract.subject)}
-            except AstralError as e:
-                facts["adopted"] = failure(e)
+        try:
+            signed = await admit(n1, "." + alias, user["token"])
+            facts["adopted"] = {"issuer": signed["Contract"]["Issuer"],
+                                "subject": signed["Contract"]["Subject"]}
+        except AstralError as e:
+            facts["adopted"] = failure(e)
 
     write_facts({"nearby_user": user, "nearby_adopt": facts})
     print(f"driver: node1 claimed for {user['identity'][:16]}…; node2 "

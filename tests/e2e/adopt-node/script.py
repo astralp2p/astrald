@@ -10,6 +10,7 @@ import asyncio
 import astral
 
 from lib.sessionio import load
+from lib.swarm import admit
 
 
 async def main():
@@ -34,7 +35,7 @@ async def main():
         await c.nodes.new_link(n2["identity"], endpoint=ep2,
                                strategies="basic", experimental=True,
                                timeout=60.0)
-        await c.user.adopt(n2["identity"])
+        await admit(n1, n2, user_token)
         await c.dir.set_alias(n1["identity"], "node1")
         await c.dir.set_alias(n2["identity"], "node2")
 

@@ -17,6 +17,7 @@ import astral
 
 from lib import meshapps
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 NAMES = ["node1", "node2", "node3", "node4", "node5"]
 PREFIX = "f3"
@@ -31,8 +32,7 @@ async def adopt(doc: dict) -> float:
         await c.nodes.add_endpoint(n5["identity"], n5["lan_endpoint"], experimental=True)
     async with await astral.connect(n5["endpoint"], token=n5["token"]) as c:
         await c.nodes.add_endpoint(n1["identity"], n1["lan_endpoint"], experimental=True)
-    async with await astral.connect(n1["endpoint"], token=doc["facts"]["user_token"]) as cu:
-        await cu.user.adopt(n5["identity"])
+    await admit(n1, n5, doc["facts"]["user_token"])
     return time.time()
 
 

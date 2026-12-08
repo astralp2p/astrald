@@ -18,8 +18,8 @@ import contextlib
 import time
 
 import astral
-from astral.objectid import object_id
 
+from lib import jsonops, swarm
 from lib.sessionio import load, write_facts
 
 ADOPTERS = ("cadu1", "cadu2", "cadu3", "cadu4")
@@ -45,12 +45,25 @@ async def claim(node: dict) -> dict:
     return {"user_id": str(boot.identity), "user_token": str(boot.token)}
 
 
+async def contract_id(c, signed: dict) -> str:
+    """The object ID of the signed contract, as the node computes it.
+
+    why the node: the JSON form carries no ID, and a typed read of the contract
+    needs astral-py's declaration to match astrald's. objects.store is
+    idempotent, and the adopting node stored this very object when it answered.
+    """
+    body = {"Type": "mod.auth.signed_contract", "Object": signed}
+    (stored,) = await jsonops.stream(c, "objects.store?in=json&out=json",
+                                     body=body, eos=True)
+    return stored["Object"]
+
+
 async def adopt(c, prize: str, t0: float) -> dict:
     """One User's adopt of the prize: the answer and when it started and ended."""
     start = time.monotonic() - t0
     try:
-        signed = await c.user.adopt(prize, timeout=ADOPT_TIMEOUT)
-        answer = {"outcome": "answered", "message": str(object_id(signed))}
+        signed = await swarm.adopt(c, prize, timeout=ADOPT_TIMEOUT)
+        answer = {"outcome": "answered", "message": await contract_id(c, signed)}
     except astral.errors.RemoteError as e:
         answer = {"outcome": "refused", "message": e.message}
     except Exception as e:  # noqa: BLE001 — recorded, the oracle rejects it

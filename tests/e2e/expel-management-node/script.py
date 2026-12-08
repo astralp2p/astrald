@@ -30,6 +30,7 @@ import astral
 from astral.api.bip137sig import mnemonic_local, new_entropy_local
 
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 DEADLINE = 20
 
@@ -102,13 +103,12 @@ async def main():
     await link(n1, n3)
     async with await astral.connect(n1["endpoint"], token=user_token) as u:
         assert await swarm_has(u, n2["identity"]), "emn2 never joined emn1's swarm"
-        async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
-            node_adopt = await attempt(c.user.adopt(n3["identity"]))
+        node_adopt = await attempt(admit(n1, n3, n1["token"]))
         node_adopt["after"] = await view(u)
         # note: an answered node adopt already put emn3 in the roster, and the
         # oracle names that regression, so the User's adopt is skipped for it.
         if node_adopt["outcome"] == "refused":
-            await u.user.adopt(n3["identity"])
+            await admit(n1, n3, user_token)
         baseline = await view(u)
 
         async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:

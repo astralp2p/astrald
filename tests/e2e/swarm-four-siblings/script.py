@@ -21,6 +21,7 @@ import astral
 
 from lib import linkview
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 NAMES = ["node1", "node2", "node3", "node4"]
 POLL = 0.5
@@ -79,19 +80,18 @@ def full(rosters: dict, ids: dict) -> bool:
 async def main():
     doc = load()
     nodes = doc["nodes"]
+    n1, user_token = nodes["node1"], doc["facts"]["user_token"]
     ids = {n: nodes[n]["identity"] for n in NAMES}
     facts = {}
     async with AsyncExitStack() as stack:
         clients = {n: await stack.enter_async_context(
             await astral.connect(nodes[n]["endpoint"], token=nodes[n]["token"]))
             for n in NAMES}
-        cu = await stack.enter_async_context(
-            await astral.connect(nodes["node1"]["endpoint"], token=doc["facts"]["user_token"]))
         await meet(clients["node1"], nodes["node1"], clients, nodes)
 
-        await cu.user.adopt(ids["node3"])
+        await admit(n1, nodes["node3"], user_token)
         facts["adopted_node3_at"] = time.time()
-        await cu.user.adopt(ids["node4"])
+        await admit(n1, nodes["node4"], user_token)
         facts["adopted_at"] = time.time()
 
         facts["mesh_at"] = None

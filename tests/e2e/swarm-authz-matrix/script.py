@@ -25,6 +25,7 @@ import astral
 from astral.errors import ProtocolError
 from astral.object import Query
 
+from lib import swarm
 from lib.sessionio import load, write_facts
 
 # why a deadline: a query that is never routed hangs rather than answering, and
@@ -79,7 +80,7 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "dir.set_alias": lambda: c.dir.set_alias(stranger, ALIAS, **t),
         "apphost.create_token": lambda: c.apphost.create_token(stranger, **t),
         "apphost.hold_object": lambda: c.apphost.hold_object(bait, **t),
-        "user.adopt": lambda: c.user.adopt(stranger, **t),
+        "user.adopt": lambda: swarm.adopt(c, stranger, **t),
         "user.expel": lambda: c.user.expel(stranger, **t),
         "user.set_swarm_join_policy": lambda: c.user.set_swarm_join_policy(
             stranger, POLICY_OP, **t),

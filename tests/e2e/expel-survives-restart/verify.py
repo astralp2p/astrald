@@ -33,6 +33,7 @@ import time
 import astral
 
 from lib.sessionio import load
+from lib.swarm import admit
 
 # why a window: every link died with its process; node1 and node2 re-link
 # through their maintain-link tasks (backoff from 1 s) once each has read its
@@ -146,12 +147,10 @@ async def main():
             f"node3's user.join after the restart was neither refused as "
             f"expelled nor ended unavailable by node1's link refusal: {join!r}")
 
-    async with await astral.connect(nodes["node1"]["endpoint"],
-                                    token=user_token) as c:
-        readopt = await refusal(c.user.adopt(id3))
-        assert EXPELLED in str(readopt), (
-            f"node1 did not refuse to re-adopt node3 after the restart: "
-            f"{readopt!r}")
+    readopt = await refusal(admit(nodes["node1"], id3, user_token))
+    assert EXPELLED in str(readopt), (
+        f"node1 did not refuse to re-adopt node3 after the restart: "
+        f"{readopt!r}")
 
     # --- after the attempts: nothing changed -------------------------------
     for name, token in (("node1", user_token), ("node2", nodes["node2"]["token"])):

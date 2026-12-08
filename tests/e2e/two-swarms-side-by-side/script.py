@@ -18,7 +18,9 @@ import asyncio
 
 import astral
 
+from lib import jsonops
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 DEADLINE = 30.0
 
@@ -34,12 +36,19 @@ async def link(a: dict, b: dict) -> None:
         await c.nodes.add_endpoint(a["identity"], a["lan_endpoint"], experimental=True)
 
 
-async def push(pusher: dict, target: dict, contract) -> bool:
-    """The pusher's node offers the contract to the target; whether it was accepted."""
+async def push(pusher: dict, target: dict, contract: dict) -> bool:
+    """The pusher's node offers the signed contract, as the node's JSON, to the
+    target; whether it was accepted.
+
+    why JSON: the contract comes from `admit` as the node wrote it, and a typed
+    push would send it back through astral-py's declaration of the contract.
+    """
+    body = {"Type": "mod.auth.signed_contract", "Object": contract}
     async with await astral.connect(pusher["endpoint"], token=pusher["token"]) as c:
         (accepted,) = await asyncio.wait_for(
-            c.objects.push(contract, target=target["identity"]), DEADLINE)
-    return accepted
+            jsonops.stream(c, "objects.push?in=json&out=json", body=body,
+                           eos=True, target=target["identity"]), DEADLINE)
+    return accepted["Object"]
 
 
 async def main():
@@ -53,8 +62,7 @@ async def main():
     b_id, b_token = str(boot.identity), str(boot.token)
 
     await link(b1, b2)
-    async with await astral.connect(b1["endpoint"], token=b_token) as c:
-        b2_contract = await c.user.adopt(b2["identity"])
+    b2_contract = await admit(b1, b2, b_token)
 
     # the one link between the swarms, dialled by node2
     await link(n2, b1)
@@ -63,7 +71,8 @@ async def main():
     # by node1, a linked sibling), tssb2's for B (what adopt returned)
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
         a2_contract = await asyncio.wait_for(
-            c.user.contract(target=n2["identity"]), DEADLINE)
+            jsonops.value(c, "user.contract?out=json", target=n2["identity"]),
+            DEADLINE)
 
     pushes = {
         # into the other swarm: each must be refused

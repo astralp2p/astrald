@@ -17,6 +17,7 @@ import astral
 from astral.objectid import object_id
 
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 # why: adopt on an unknown name is answered by the directory lookup, on the
 # zero identity by the op, so each is its own case; the zero identity is
@@ -29,14 +30,14 @@ ZERO_HEX = "0" * 66
 SETTLE = 3.0
 
 
-async def adopt_outcome(c, node) -> dict:
+async def adopt_outcome(carrier: dict, user_token: str, node) -> dict:
     try:
-        signed = await c.user.adopt(node, timeout=30.0)
+        signed = await admit(carrier, node, user_token, timeout=30.0)
     except astral.errors.RemoteError as e:
         return {"outcome": "refused", "message": e.message}
     except Exception as e:  # noqa: BLE001 — recorded, the oracle rejects it
         return {"outcome": "failed", "message": f"{type(e).__name__}: {e}"}
-    return {"outcome": "answered", "message": str(object_id(signed))}
+    return {"outcome": "answered", "message": f"contract for {signed['Contract']['Subject']}"}
 
 
 async def main():
@@ -55,11 +56,10 @@ async def main():
         k2 = str(object_id(await c.user.contract(target=n2["identity"])))
 
     answers = {}
-    async with await astral.connect(n1["endpoint"], token=user_token) as c:
-        answers["unknown"] = await adopt_outcome(c, UNKNOWN)
-        answers["zero_name"] = await adopt_outcome(c, "anyone")
-        answers["zero_hex"] = await adopt_outcome(c, ZERO_HEX)
-        answers["readopt"] = await adopt_outcome(c, n2["identity"])
+    answers["unknown"] = await adopt_outcome(n1, user_token, UNKNOWN)
+    answers["zero_name"] = await adopt_outcome(n1, user_token, "anyone")
+    answers["zero_hex"] = await adopt_outcome(n1, user_token, ZERO_HEX)
+    answers["readopt"] = await adopt_outcome(n1, user_token, n2)
     await asyncio.sleep(SETTLE)
 
     write_facts({"roster_before": {"node1": r1, "node2": r2},

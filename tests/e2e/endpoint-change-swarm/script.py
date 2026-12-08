@@ -28,6 +28,7 @@ import astral
 
 from lib import addrmove
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 POLL = 1.0
 WAIT = 180.0
@@ -61,8 +62,8 @@ async def adopt(n: dict, user_token: str) -> dict:
         async with await astral.connect(b["endpoint"], token=user_token) as u:
             await u.nodes.new_link(c["identity"], endpoint=c["lan_endpoint"],
                                    strategies="basic", experimental=True, timeout=60.0)
-            signed = await u.user.adopt(c["identity"])
-            return {"issuer": str(signed.contract.issuer), "subject": str(signed.contract.subject)}
+            signed = await admit(b, c, user_token)
+            return {"issuer": signed["Contract"]["Issuer"], "subject": signed["Contract"]["Subject"]}
     except Exception as e:  # noqa: BLE001 — every outcome is recorded
         return {"error": f"{type(e).__name__}: {e}"}
 

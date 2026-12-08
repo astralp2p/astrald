@@ -13,6 +13,7 @@ import astral
 from astral.errors import AstralError
 
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 
 async def main():
@@ -30,11 +31,11 @@ async def main():
                                strategies="basic", experimental=True,
                                timeout=60.0)
         try:
-            signed = await c.user.adopt(b2["identity"], timeout=60.0)
+            signed = await admit(n1, b2, user_token, timeout=60.0)
         except AstralError as e:
             outcome = f"refused: {type(e).__name__}: {e}"
         else:
-            outcome = f"answered: contract issued by {signed.contract.issuer}"
+            outcome = f"answered: contract issued by {signed['Contract']['Issuer']}"
 
     write_facts({"acn_adopt_outcome": outcome})
     print(f"driver: the first User's adopt of acn-b2: {outcome}")

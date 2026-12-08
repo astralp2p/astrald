@@ -27,6 +27,7 @@ import astral
 from astral.api.crypto import public_key_to_identity
 
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 DEADLINE = 20
 
@@ -58,7 +59,7 @@ async def main():
     async with await astral.connect(t["endpoint"], token=t["token"]) as c:
         await c.nodes.add_endpoint(n1["identity"], n1["lan_endpoint"], experimental=True)
     async with await astral.connect(n1["endpoint"], token=user_token) as u:
-        await u.user.adopt(t["identity"])
+        await admit(n1, t, user_token)
         baseline = await view(u)
 
         # a fresh app identity, and a User token on node2 that holds no key
