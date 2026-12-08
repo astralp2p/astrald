@@ -13,7 +13,9 @@ import (
 // Any non-zero identity is accepted, the node's included. The zero identity is refused with
 // vfsapi.ErrNotPermitted.
 //
-// note: operator decision 2026-11-13: the node's identity is accepted; no automatic path creates a VFS for the node.
+// note: operator decision 2026-11-13: the node's identity is accepted.
+// note: mod/user creates the VFS of the node at start, because SwarmState lives there. The decision is recorded in
+// https://wiki.satforge.dev/doc/keep-swarmstate-in-moduser-stored-in-the-nodes-own-vfs-DQgEzBmGb6
 func (mod *Module) CreateVFS(id *astral.Identity) error {
 	if id.IsZero() {
 		return vfsapi.ErrNotPermitted
