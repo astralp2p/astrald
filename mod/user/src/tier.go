@@ -14,7 +14,8 @@ import (
 // why the highest: the auth walk honours every active contract at once, and
 // each tier holds the powers of the tiers below it.
 // note: a node is demoted only by expel or by expiry of its higher membership.
-// note: on a claimed node, this node's own tier is the tier of its claim.
+// note: this node's own tier is the highest of its memberships, its claim
+// included.
 func (mod *Module) TierOf(id *astral.Identity) (tier user.Tier, ok bool) {
 	ac := mod.ActiveContract()
 	if ac == nil || id.IsZero() {
@@ -36,9 +37,9 @@ func (mod *Module) TierOf(id *astral.Identity) (tier user.Tier, ok bool) {
 	return tier, tier != ""
 }
 
-// AtLeast reports whether TierOf(id) ranks at min or above, in the order of
-// user.Tiers. It reports false for a min that is no tier.
-func (mod *Module) AtLeast(id *astral.Identity, min user.Tier) bool {
+// AtLeast reports whether TierOf(id) ranks at floor or above, in the order of
+// user.Tiers. It reports false for a floor that is no tier.
+func (mod *Module) AtLeast(id *astral.Identity, floor user.Tier) bool {
 	tier, ok := mod.TierOf(id)
-	return ok && min.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, min)
+	return ok && floor.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, floor)
 }

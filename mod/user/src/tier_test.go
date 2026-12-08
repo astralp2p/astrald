@@ -27,8 +27,9 @@ func indexMembership(t *testing.T, authority *authsrc.Module, issuer, subject *a
 	}
 }
 
-// requireTier fails unless TierOf(id) answers want, where "" means no tier.
-func requireTier(t *testing.T, mod *Module, name string, id *astral.Identity, want user.Tier) {
+// checkTier marks the test failed unless TierOf(id) answers want, where ""
+// means no tier.
+func checkTier(t *testing.T, mod *Module, name string, id *astral.Identity, want user.Tier) {
 	t.Helper()
 
 	got, ok := mod.TierOf(id)
@@ -61,17 +62,17 @@ func TestTierOfHighestActive(t *testing.T) {
 		t.Fatalf("index a contract with two tier permits: %v", err)
 	}
 
-	requireTier(t, mod, "a member", member, user.TierMember)
-	requireTier(t, mod, "a trusted node", trusted, user.TierTrusted)
-	requireTier(t, mod, "a privileged node", privileged, user.TierPrivilegedMember)
-	requireTier(t, mod, "a node of another issuer", foreign, "")
-	requireTier(t, mod, "a contract with two tier permits", twoPermits, "")
-	requireTier(t, mod, "a stranger", stranger, "")
-	requireTier(t, mod, "the zero identity", &astral.Identity{}, "")
-	requireTier(t, mod, "nil", nil, "")
+	checkTier(t, mod, "a member", member, user.TierMember)
+	checkTier(t, mod, "a trusted node", trusted, user.TierTrusted)
+	checkTier(t, mod, "a privileged node", privileged, user.TierPrivilegedMember)
+	checkTier(t, mod, "a node of another issuer", foreign, "")
+	checkTier(t, mod, "a contract with two tier permits", twoPermits, "")
+	checkTier(t, mod, "a stranger", stranger, "")
+	checkTier(t, mod, "the zero identity", &astral.Identity{}, "")
+	checkTier(t, mod, "nil", nil, "")
 
 	unclaimed := &Module{Deps: Deps{Auth: authority}}
-	requireTier(t, unclaimed, "a privileged node on an unclaimed node", privileged, "")
+	checkTier(t, unclaimed, "a privileged node on an unclaimed node", privileged, "")
 }
 
 // TestTierOfIgnoresExpiredAndExpelled: an expired membership counts for
@@ -92,10 +93,10 @@ func TestTierOfIgnoresExpiredAndExpelled(t *testing.T) {
 		t.Fatalf("store expulsion: %v", err)
 	}
 
-	requireTier(t, mod, "a node whose privileged membership expired", demoted, user.TierMember)
-	requireTier(t, mod, "a node whose only membership expired", lapsed, "")
-	requireTier(t, mod, "an expelled node", expelled, "")
-	requireTier(t, mod, "a sibling", sibling, user.TierTrusted)
+	checkTier(t, mod, "a node whose privileged membership expired", demoted, user.TierMember)
+	checkTier(t, mod, "a node whose only membership expired", lapsed, "")
+	checkTier(t, mod, "an expelled node", expelled, "")
+	checkTier(t, mod, "a sibling", sibling, user.TierTrusted)
 
 	sqlDB, err := mod.db.DB.DB()
 	if err != nil {
@@ -105,8 +106,8 @@ func TestTierOfIgnoresExpiredAndExpelled(t *testing.T) {
 		t.Fatalf("close db: %v", err)
 	}
 
-	requireTier(t, mod, "an expelled node while the ban store cannot be read", expelled, "")
-	requireTier(t, mod, "a sibling while the ban store cannot be read", sibling, "")
+	checkTier(t, mod, "an expelled node while the ban store cannot be read", expelled, "")
+	checkTier(t, mod, "a sibling while the ban store cannot be read", sibling, "")
 }
 
 // TestAtLeastOrder: the tiers rank Member below Trusted below Privileged, and
@@ -130,9 +131,9 @@ func TestAtLeastOrder(t *testing.T) {
 		{"a privileged node", privileged, map[user.Tier]bool{user.TierMember: true, user.TierTrusted: true, user.TierPrivilegedMember: true}},
 		{"a stranger", astral.GenerateIdentity(), map[user.Tier]bool{}},
 	} {
-		for _, min := range []user.Tier{user.TierMember, user.TierTrusted, user.TierPrivilegedMember, "", "owner"} {
-			if got := mod.AtLeast(c.id, min); got != c.want[min] {
-				t.Errorf("%s: AtLeast(%q) = %v, want %v", c.name, min, got, c.want[min])
+		for _, floor := range []user.Tier{user.TierMember, user.TierTrusted, user.TierPrivilegedMember, "", "owner"} {
+			if got := mod.AtLeast(c.id, floor); got != c.want[floor] {
+				t.Errorf("%s: AtLeast(%q) = %v, want %v", c.name, floor, got, c.want[floor])
 			}
 		}
 	}
