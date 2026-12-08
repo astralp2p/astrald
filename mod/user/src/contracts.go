@@ -175,23 +175,24 @@ func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContr
 
 // ActiveNodeContracts returns all active memberships issued by userID,
 // excluding contracts whose subject has been expelled.
+//
+// why: an unreadable ban store returns no contracts and the error, and not the
+// unfiltered list, so an expelled node never reads as a member.
 func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedContract, error) {
 	contracts, err := mod.findMemberships(userID)
 	if err != nil {
 		return nil, err
 	}
 
-	expelled := mod.expelledSet(userID)
-
-	filtered := make([]*auth.SignedContract, 0, len(contracts))
-	for _, c := range contracts {
-		if _, banned := expelled[c.Subject.String()]; banned {
-			continue
-		}
-		filtered = append(filtered, c)
+	expelled, err := mod.readExpelledSet(userID)
+	if err != nil {
+		return nil, err
 	}
 
-	return filtered, nil
+	return slices.DeleteFunc(contracts, func(c *auth.SignedContract) bool {
+		_, banned := expelled[c.Subject.String()]
+		return banned
+	}), nil
 }
 
 // ActiveNodes returns all nodes with an active membership from the given
@@ -201,28 +202,15 @@ func (mod *Module) ActiveNodes(userID *astral.Identity) (nodes []*astral.Identit
 	return
 }
 
-// activeNodes is ActiveNodes with the error of the contract query or of the
-// ban store read.
-//
-// why: an unreadable ban store returns no nodes and the error, and not the
-// unfiltered list, so an expelled node never reads as a member.
+// activeNodes is ActiveNodes with the error of ActiveNodeContracts.
 func (mod *Module) activeNodes(userID *astral.Identity) (nodes []*astral.Identity, err error) {
-	contracts, err := mod.findMemberships(userID)
+	contracts, err := mod.ActiveNodeContracts(userID)
 	if err != nil {
 		mod.log.Error("error getting active nodes: %v", err)
 		return nil, err
 	}
 
-	expelled, err := mod.readExpelledSet(userID)
-	if err != nil {
-		mod.log.Error("error reading expulsions: %v", err)
-		return nil, err
-	}
-
 	for _, c := range contracts {
-		if _, banned := expelled[c.Subject.String()]; banned {
-			continue
-		}
 		nodes = append(nodes, c.Subject)
 	}
 
