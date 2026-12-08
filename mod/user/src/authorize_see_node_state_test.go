@@ -12,9 +12,10 @@ func seeNodeStateAction(actor *astral.Identity) *auth.SeeNodeStateAction {
 	return &auth.SeeNodeStateAction{Action: auth.NewAction(actor)}
 }
 
-// TestSeeNodeStateGrantsUserAndNodeOnly pins the default holders of
-// SeeNodeState on a claimed node: the user identity and this node, and nobody
-// else. A current swarm member is refused.
+// TestSeeNodeStateGrantsUserAndNodeOnly pins the holders of AuthorizeSeeNodeState
+// on a claimed node: the user identity and this node, and nobody else. A
+// Privileged sibling is refused here; AuthorizePrivilegedSeeNodeState admits
+// it, and the composite verdict is TestTierMatrix's.
 //
 // note: the contract fixtures are the AdminNetwork table's, shared in-package.
 func TestSeeNodeStateGrantsUserAndNodeOnly(t *testing.T) {

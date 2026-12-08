@@ -12,15 +12,16 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// memberWideRows are the matrix rows a member held before the tiers, with the
-// verdict for an app holding a contract from each column (delegation 0).
+// chainRows are the matrix rows a member held before the tiers, and the rows
+// phase 3 adds to the Privileged row, with the verdict for an app holding a
+// contract from each column (delegation 0).
 //
 // A contract from a Trusted node or a Member gives its app nothing, because
 // their clauses answer only for the node itself. A Privileged contract carries
 // the rights of the Privileged row (operator, 2026-12-08).
 //
 //	columns: user node privileged trusted member expelled lapsed other stranger
-func memberWideRows() []tierRow {
+func chainRows() []tierRow {
 	byName := map[string]string{
 		"ConnectAction": "YYYNNNNNN",
 		"AdminNetwork":  "YYYNNNNNN",
@@ -29,6 +30,10 @@ func memberWideRows() []tierRow {
 		// note: a contract from this node gives its app no discovery, because
 		// this node itself holds none.
 		"ServiceDiscovery on this node": "YNYNNNNNN",
+		"SeeNodeState":                  "YYYNNNNNN",
+		"UseBlueprints":                 "YYYNNNNNN",
+		"VFS read":                      "YYYNNNNNN",
+		"VFS write":                     "YYYNNNNNN",
 	}
 	var rows []tierRow
 	for _, row := range tierRows() {
@@ -38,15 +43,15 @@ func memberWideRows() []tierRow {
 		}
 	}
 	if len(rows) != len(byName) {
-		panic("memberWideRows names a row tierRows lacks")
+		panic("chainRows names a row tierRows lacks")
 	}
 	return rows
 }
 
 // TestTierChains indexes a contract from each column to an app, one permit per
-// member-wide action, and asks whether the app holds the action.
+// action of chainRows, and asks whether the app holds the action.
 func TestTierChains(t *testing.T) {
-	for _, row := range memberWideRows() {
+	for _, row := range chainRows() {
 		for i := range tierColumns {
 			t.Run(row.name+"/from "+tierColumns[i], func(t *testing.T) {
 				w := newTierWorld(t)
@@ -204,6 +209,71 @@ func TestAPrivilegedContractPassesOnItsRowOnly(t *testing.T) {
 				t.Fatalf("app authorized %v; want %v", got, want)
 			}
 		})
+	}
+}
+
+// TestAPrivilegedChainThroughAHostingNode walks the chain shape user →
+// Privileged node → hosting node → app, with a Member as the host. A
+// Privileged contract delegable one hop carries the Privileged row to the app;
+// one that is not delegable, or the host's contract alone, carries nothing.
+func TestAPrivilegedChainThroughAHostingNode(t *testing.T) {
+	privileged := -1
+	for i, name := range tierColumns {
+		if name == "privileged" {
+			privileged = i
+		}
+	}
+
+	cases := []struct {
+		name    string
+		chain   func(w *tierWorld, app *astral.Identity, action auth.ActionObject)
+		fromRow bool
+	}{
+		{"delegable one hop", func(w *tierWorld, app *astral.Identity, action auth.ActionObject) {
+			w.grant(w.privileged, w.member, action, 1)
+			w.grant(w.member, app, action, 0)
+		}, true},
+		{"not delegable", func(w *tierWorld, app *astral.Identity, action auth.ActionObject) {
+			w.grant(w.privileged, w.member, action, 0)
+			w.grant(w.member, app, action, 0)
+		}, false},
+		{"the host's contract alone", func(w *tierWorld, app *astral.Identity, action auth.ActionObject) {
+			w.grant(w.member, app, action, 0)
+		}, false},
+	}
+
+	for _, row := range tierRows() {
+		if row.action == nil {
+			continue
+		}
+		for _, c := range cases {
+			t.Run(row.name+"/"+c.name, func(t *testing.T) {
+				w := newTierWorld(t)
+				app := astral.GenerateIdentity()
+				action := row.action(w, app)
+
+				c.chain(w, app, action)
+
+				want := c.fromRow && row.want[privileged] == 'Y'
+				if got := w.authorize(action); got != want {
+					t.Fatalf("app authorized %v; want %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// TestTheClaimContractCarriesNoManagementPermit: the claim bootstrap issues is
+// a Privileged membership and nothing else, so the rights of a claimed sibling
+// come from the tier clauses alone.
+func TestTheClaimContractCarriesNoManagementPermit(t *testing.T) {
+	c := newClaimContract(astral.GenerateIdentity(), astral.GenerateIdentity())
+
+	if len(c.Permits) != 1 || string(c.Permits[0].Action) != user.TierPrivilegedMember.Action() {
+		t.Fatalf("claim permits %v; want the Privileged membership permit alone", c.Permits)
+	}
+	if tier, ok := user.ContractTier(c); !ok || tier != user.TierPrivilegedMember {
+		t.Fatalf("claim tier %q, %v; want %q", tier, ok, user.TierPrivilegedMember)
 	}
 }
 

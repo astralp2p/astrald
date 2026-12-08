@@ -7,9 +7,11 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// TestUseBlueprintsGrantsUserAndNodeOnly pins the default holders of
-// UseBlueprints on a claimed node: the user identity and this node, and nobody
-// else. A current swarm member is refused.
+// TestUseBlueprintsGrantsUserAndNodeOnly pins the holders of
+// AuthorizeUseBlueprints on a claimed node: the user identity and this node,
+// and nobody else. A Privileged sibling is refused here;
+// AuthorizePrivilegedUseBlueprints admits it, and the composite verdict is
+// TestTierMatrix's.
 func TestUseBlueprintsGrantsUserAndNodeOnly(t *testing.T) {
 	mod, f := swarmFixture(t)
 

@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
@@ -147,6 +148,10 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 // 2026-12-08).
 // why the Privileged clauses are not NodeLocal: a Privileged node heads an
 // app's contract chain for the rights of its matrix row (operator, 2026-12-08).
+// why SeeNodeState, UseBlueprints and the VFS reads and writes have Privileged
+// handlers of their own: authorizeUserOrNode is shared by the actions no tier
+// holds, Shell, ConfigureNodeState and AdminManageApps among them (matrix,
+// operator 2026-12-01).
 func (mod *Module) addAuthorizers() {
 	mod.Auth.Add(
 		authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects),
@@ -166,7 +171,11 @@ func (mod *Module) addAuthorizers() {
 		authmod.Func[*auth.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState),
 		authmod.Func[*auth.ServeAppsAction](mod.AuthorizeServeApps),
 		authmod.Func[*auth.SeeNodeStateAction](mod.AuthorizeSeeNodeState),
+		authmod.Func[*auth.SeeNodeStateAction](mod.AuthorizePrivilegedSeeNodeState),
 		authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizeUseBlueprints),
+		authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizePrivilegedUseBlueprints),
+		authmod.Func[*vfsapi.ReadAction](mod.AuthorizePrivilegedVFSRead),
+		authmod.Func[*vfsapi.WriteAction](mod.AuthorizePrivilegedVFSWrite),
 		authmod.Func[*shell.ShellAction](mod.AuthorizeShell),
 	)
 }

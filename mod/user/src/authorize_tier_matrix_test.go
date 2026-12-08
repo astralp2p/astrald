@@ -127,7 +127,7 @@ func newTierWorld(t *testing.T) *tierWorld {
 // addAuthorizers does: none NodeLocal.
 //
 // why the real module: the VFS rows' user and this-node cells are its root
-// caller rule, and a later phase flips the tier cells of those rows.
+// caller rule, and its handlers answer beside the Privileged VFS clauses.
 // why registered here: addAuthorizers is unexported in mod/vfs/src.
 func (w *tierWorld) addVFSHandlers(l *log.Logger) {
 	w.t.Helper()
@@ -165,18 +165,27 @@ func (w *tierWorld) index(c *auth.Contract) {
 
 // grant indexes an issuer→subject contract with one permit for action,
 // delegable delegation hops further. A ServiceDiscovery permit carries the
-// scope of the action's service, since an unconstrained one covers nothing.
+// scope of the action's service, and a VFS read or write permit the action's
+// VFS, since an unconstrained one covers nothing.
 func (w *tierWorld) grant(issuer, subject *astral.Identity, action astral.Object, delegation uint8) {
 	w.t.Helper()
 
 	sc := permitContract(issuer, subject, action.ObjectType())
 	permit := sc.Permits[0]
 	permit.Delegation = astral.Uint8(delegation)
-	if sd, ok := action.(*services.ServiceDiscoveryAction); ok {
+	var constraint astral.Object
+	switch a := action.(type) {
+	case *services.ServiceDiscoveryAction:
+		constraint = &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{a.Service}}}}
+	case *vfsapi.ReadAction:
+		constraint = a.VFSID
+	case *vfsapi.WriteAction:
+		constraint = a.VFSID
+	}
+	if constraint != nil {
 		permit.Constraints = astral.NewBundle()
-		scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{sd.Service}}}}
-		if err := permit.Constraints.Append(scope); err != nil {
-			w.t.Fatalf("append scope: %v", err)
+		if err := permit.Constraints.Append(constraint); err != nil {
+			w.t.Fatalf("append constraint: %v", err)
 		}
 	}
 	if err := w.authority.IndexContract(astral.NewContext(nil), sc); err != nil {
@@ -208,9 +217,10 @@ func (r tierRow) verdict(w *tierWorld, actor *astral.Identity) bool {
 
 func newAction(actor *astral.Identity) auth.Action { return auth.NewAction(actor) }
 
-// tierRows are the matrix rows after phase 2: a Member keeps connectivity and
+// tierRows are the matrix rows after phase 3: a Member keeps connectivity and
 // the swarm reads only; Trusted adds object reads; Privileged keeps the
-// member-wide rules, network administration and service discovery included.
+// member-wide rules, network administration and service discovery included,
+// and adds this node's state, its blueprints, and VFS reads and writes.
 //
 //	columns: user node privileged trusted member expelled lapsed other stranger
 func tierRows() []tierRow {
@@ -255,10 +265,10 @@ func tierRows() []tierRow {
 		}, nil, "YNNNNNNNN"},
 		{"SeeNodeState", func(_ *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &auth.SeeNodeStateAction{Action: newAction(a)}
-		}, nil, "YYNNNNNNN"},
+		}, nil, "YYYNNNNNN"},
 		{"UseBlueprints", func(_ *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &auth.UseBlueprintsAction{Action: newAction(a)}
-		}, nil, "YYNNNNNNN"},
+		}, nil, "YYYNNNNNN"},
 		{"AdminManageApps", func(_ *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &auth.AdminManageAppsAction{Action: newAction(a)}
 		}, nil, "YYNNNNNNN"},
@@ -271,14 +281,15 @@ func tierRows() []tierRow {
 		{"Shell", func(_ *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &shell.ShellAction{Action: newAction(a)}
 		}, nil, "YYNNNNNNN"},
-		// note: the user and this node are vfs's root callers; no tier reads,
-		// writes or manages a VFS of this node (matrix, operator 2026-12-08).
+		// note: the user and this node are vfs's root callers; Privileged alone
+		// reads and writes a VFS of this node, and no tier manages one (matrix,
+		// operator 2026-12-08).
 		{"VFS read", func(w *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &vfsapi.ReadAction{Action: newAction(a), VFSID: w.vfs}
-		}, nil, "YYNNNNNNN"},
+		}, nil, "YYYNNNNNN"},
 		{"VFS write", func(w *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &vfsapi.WriteAction{Action: newAction(a), VFSID: w.vfs}
-		}, nil, "YYNNNNNNN"},
+		}, nil, "YYYNNNNNN"},
 		{"VFS manage", func(_ *tierWorld, a *astral.Identity) auth.ActionObject {
 			return &vfsapi.ManageAction{Action: newAction(a)}
 		}, nil, "YYNNNNNNN"},

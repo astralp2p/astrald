@@ -6,11 +6,13 @@ import (
 )
 
 // AuthorizeUseBlueprints grants reading and registering this node's blueprints
-// to the user identity and to this node itself, and to nobody else.
+// to the user identity and to this node itself.
+// AuthorizePrivilegedUseBlueprints adds a Privileged sibling.
 //
-// why the swarm is not in the grant: the action registers a blueprint, which
-// fixes a type's wire shape for every caller of this node. A sibling reaches
-// the blueprint ops through a signed contract.
+// why no other tier is in the grant: the action registers a blueprint, which
+// fixes a type's wire shape for every caller of this node, and UseBlueprints is
+// in the Privileged row alone (matrix, operator 2026-12-01). Any other sibling
+// reaches the blueprint ops through a signed contract.
 func (mod *Module) AuthorizeUseBlueprints(ctx *astral.Context, a *auth.UseBlueprintsAction) bool {
 	return mod.authorizeUserOrNode(a.Actor())
 }
