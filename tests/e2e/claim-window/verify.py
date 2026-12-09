@@ -1,48 +1,43 @@
 #!/usr/bin/env python3
-"""Oracle: the window admits the claim contract, from a stranger's key and from
-an identity node1 minted, refuses its near misses, and node1 is still
-unclaimed.
+"""Oracle: the guard refused the claim contract and its near misses to every
+caller, and node1 is still unclaimed.
 
-The control first: the claim contract must pass the guard and fail only at
-signing, since node1 holds no key for its issuer. Without that the refusals
-could be a closed window rather than a narrow one.
+Each refusal must read as the guard's own, naming the party it refused, and
+never as a missing key ("sign as ..."): a contract the guard admitted would fail
+at signing, since node1 holds no key for the stranger's issuer.
 """
 from lib.sessionio import load
 
 FOREIGN = "cannot sign with another identity's key"
+ISSUER = f"authorize issuer: {FOREIGN}"
 
 GUARD = {
+    "claim, stranger issuer": ISSUER,
     "claim issued by the node": "authorize issuer: cannot sign with the node's key",
-    "claim carrying a sudo permit": f"authorize issuer: {FOREIGN}",
-    "claim valid for a century": f"authorize issuer: {FOREIGN}",
-    "claim asked by an app as itself": f"authorize issuer: {FOREIGN}",
+    "claim issued by an app": ISSUER,
+    "claim carrying a sudo permit": ISSUER,
+    "claim valid for a century": ISSUER,
+    "claim asked by an app as itself": ISSUER,
 }
 
 
 def main():
     window = load()["facts"]["claim_window"]
     probes = window["probes"]
-
-    control = probes["claim, stranger issuer"]
-    assert control["refused"] and "authorize" not in control["detail"] \
-        and "sign as issuer: no signing scheme available for key" in control["detail"], (
-            f"the claim contract answered {control['detail']} — the guard did "
-            "not admit it, so the refusals below do not show a narrow window")
+    assert set(probes) == set(GUARD), f"probes ran: {sorted(probes)}"
 
     for name, text in GUARD.items():
         r = probes[name]
-        assert r["refused"] and text in r["detail"], f"{name}: {r['detail']}"
-
-    r = probes["claim issued by an app"]
-    assert not r["refused"], (
-        f"claim issued by an app: {r['detail']} — the guard refused an issuer "
-        "node1 minted")
+        assert r["refused"], f"{name}: node1 signed a contract of the claim shape"
+        assert text in r["detail"], f"{name}: refused with {r['detail']!r}, not the guard's {text!r}"
+        assert "sign as" not in r["detail"], (
+            f"{name}: {r['detail']!r} reads as a missing key, so the guard admitted it")
 
     u = window["unclaimed_after"]
     assert u != "claimed", f"user.info answered state {u} — a probe claimed node1"
 
-    print(f"oracle: the claim contract passed the guard, an app's claim signed; "
-          f"{len(GUARD)} near misses refused by it; node1 is unclaimed")
+    print(f"oracle: the guard refused {len(GUARD)} claim-shaped contracts by "
+          "party; node1 is unclaimed")
 
 
 main()

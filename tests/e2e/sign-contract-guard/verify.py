@@ -6,12 +6,7 @@ each local refusal must read as the guard's own, naming the party it refused
 and never as a missing key ("sign as ..."), and the network refusal must read
 as the op's origin refusal rather than a lost route.
 
-Then the claim cleared from the tree. A stranger's claim must pass the guard
-and fail only at signing, which shows the node reads as unclaimed and the claim
-exception is open. The User's claim must be signed: a former user re-claims its
-node. node1 must answer as the User's node afterwards.
-
-Last, what the app holds. Whether the forged sudo contract was refused and
+Then what the app holds. Whether the forged sudo contract was refused and
 whether the app nevertheless acts as the User are two claims, and the driver is
 the wrong party for the second. The oracle asks node1 to sign a text under the
 User's key as the app: a sudo contract from the User to the app, signed and
@@ -21,7 +16,6 @@ import asyncio
 
 import astral
 from astral.errors import AstralError
-from astral.types import Identity
 
 from lib.sessionio import load
 
@@ -83,20 +77,6 @@ async def main():
     assert "origin not allowed: network" in detail, (
         f"a sibling over the link: {r['detail']} names no origin refusal")
 
-    cleared = guard["cleared"]
-    control = cleared["stranger's claim, claim cleared"]
-    assert control["refused"] and "authorize" not in control["detail"] \
-        and "sign as issuer: no signing scheme available for key" in control["detail"], (
-            f"the stranger's claim answered {control['detail']} with the claim "
-            "cleared — the exception is closed, so the signature below proves nothing")
-    r = cleared["user's claim, claim cleared"]
-    assert not r["refused"], (
-        f"the User's claim, claim cleared: {r['detail']!r} — node1 refused a "
-        "former user its claim")
-    user = str(Identity.from_json(facts["user_id"]))
-    assert cleared["restored"] == user, (
-        f"node1 answers as {cleared['restored']}, not the User {user}")
-
     async with await astral.connect(n1["endpoint"], token=guard["app_token"]) as a:
         try:
             await a.crypto.sign_text("probe", key=facts["user_id"])
@@ -108,8 +88,7 @@ async def main():
 
     print(f"oracle: node1 signed the User's own contract, refused "
           f"{len(EXPECTED)} forged parties by name and the network origin, "
-          "signed the User's claim with the claim cleared from the tree, and "
-          "the app still cannot act as the User")
+          "and the app still cannot act as the User")
 
 
 asyncio.run(main())

@@ -49,8 +49,7 @@ CARRIER = "race-carrier"
 # The claim op of each contender, per round. A round of bootstraps races their
 # claims against each other in claim(). A mixed round adds the join of a node
 # to the swarm of the carrier's User: its claim arrives when that User's answer
-# has travelled, and the bootstraps still deriving then fail the claim rule in
-# signClaim before claim().
+# has travelled, and the bootstraps still deriving then lose in claim().
 ROUNDS = {
     "race1": [BOOTSTRAP] * CONTENDERS,
     "race2": [BOOTSTRAP] * CONTENDERS,

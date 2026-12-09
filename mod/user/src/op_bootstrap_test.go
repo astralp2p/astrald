@@ -1,7 +1,9 @@
 package user
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -36,17 +38,12 @@ const bootstrapWords = "horse soldier imitate stool square buyer verb party enjo
 // vector 1, and the m/44' identity tests/e2e/import-user-software-key pins.
 const bootstrapUser = "02564ba75b0fc5869e12c0c89e56a9c4fbec9d23ed01e6d240aac80532fcb10af1"
 
-// claimAuth is the auth module user.bootstrap reaches: the claim rule answers
-// claimable, the node signs as subject with nodeKey, a contract verifies by
-// its two signatures, and the contract index is in memory.
+// claimAuth is the auth module user.bootstrap reaches: the node signs as
+// subject with nodeKey, a contract verifies by its two signatures, and the
+// contract index is in memory.
 type claimAuth struct {
 	*indexAuth
-	nodeKey   *crypto.PrivateKey
-	claimable bool
-}
-
-func (a *claimAuth) IsNodeClaim(*astral.Context, *astral.Identity, *auth.Contract) bool {
-	return a.claimable
+	nodeKey *crypto.PrivateKey
 }
 
 func (a *claimAuth) SignSubject(_ *astral.Context, sc *auth.SignedContract) (*crypto.Signature, error) {
@@ -165,7 +162,7 @@ func newBootstrapFixture() *bootstrapFixture {
 	nodeKey := secp256k1.New()
 	f := &bootstrapFixture{
 		nodeID:  secp256k1.Identity(secp256k1.PublicKey(nodeKey)),
-		auth:    &claimAuth{indexAuth: &indexAuth{}, nodeKey: nodeKey, claimable: true},
+		auth:    &claimAuth{indexAuth: &indexAuth{}, nodeKey: nodeKey},
 		objects: &memObjects{},
 		keys:    &keyIndex{},
 		apphost: &tokenIssuer{},
@@ -243,6 +240,40 @@ func routeOp(t *testing.T, fn any, aq *astral.Query, origin string, input astral
 		t.Fatal("the op never returned")
 	}
 	return w.objects(t), nil
+}
+
+// answerWriter is the caller's end of the connection; it keeps every byte the
+// op wrote.
+type answerWriter struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (w *answerWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.Write(p)
+}
+
+func (w *answerWriter) Close() error { return nil }
+
+func (w *answerWriter) objects(t *testing.T) []astral.Object {
+	t.Helper()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	var objs []astral.Object
+	recv := channel.NewReceiver(bytes.NewReader(w.buf.Bytes()))
+	for {
+		obj, err := recv.Receive()
+		if errors.Is(err, io.EOF) {
+			return objs
+		}
+		if err != nil {
+			t.Fatalf("decode answer: %v", err)
+		}
+		objs = append(objs, obj)
+	}
 }
 
 // onlyResult fails unless the op answered exactly one BootstrapResult.
@@ -486,7 +517,6 @@ func TestBootstrapRefusesWithoutChange(t *testing.T) {
 	}{
 		{"invalid checksum", func(*bootstrapFixture) {}, strings.Repeat("horse ", 18), bip137sig.ErrInvalidMnemonic.Error()},
 		{"wrong word count", func(*bootstrapFixture) {}, "horse soldier", bip137sig.ErrInvalidMnemonicWordCount.Error()},
-		{"claim rule refuses the user", func(f *bootstrapFixture) { f.auth.claimable = false }, bootstrapWords, errClaimRefused.Error()},
 		{"no bip137sig module", func(f *bootstrapFixture) { f.mod.Bip137sig = nil }, bootstrapWords, errNoKeyDeriver.Error()},
 	}
 
@@ -517,7 +547,7 @@ func TestBootstrapRetryCompletesClaim(t *testing.T) {
 	f.objects.failType = auth.SignedContract{}.ObjectType()
 
 	words := strings.Fields(bootstrapWords)
-	_, err := f.mod.bootstrap(nil, f.nodeID, words, "")
+	_, err := f.mod.bootstrap(nil, words, "")
 	if !errors.Is(err, errStoreFailed) {
 		t.Fatalf("first call: %v; want the injected store failure", err)
 	}
@@ -526,7 +556,7 @@ func TestBootstrapRetryCompletesClaim(t *testing.T) {
 	}
 
 	f.objects.failType = ""
-	userID, err := f.mod.bootstrap(nil, f.nodeID, words, "")
+	userID, err := f.mod.bootstrap(nil, words, "")
 	if err != nil {
 		t.Fatalf("second call: %v", err)
 	}
@@ -611,8 +641,7 @@ func TestConcurrentClaimsCommitOnce(t *testing.T) {
 }
 
 // TestBootstrapAdmitsTheManager: the appointed manager claims the node with
-// its App identity, receives the User token, and the claim contract is signed
-// with the node as claim caller.
+// its App identity and receives the User token.
 func TestBootstrapAdmitsTheManager(t *testing.T) {
 	f := newBootstrapFixture()
 	manager := astral.GenerateIdentity()
@@ -627,6 +656,32 @@ func TestBootstrapAdmitsTheManager(t *testing.T) {
 	if result.Token == "" {
 		t.Fatal("the manager received no User token")
 	}
+}
+
+// TestBootstrapStillClaimsUnclaimedNode: user.bootstrap is the claim path that
+// survives the deletion of the contract-based claim ops and of the claim
+// exception of auth.sign_contract. The node's own session claims an unclaimed
+// node, the claim contract lands in SwarmState, and a second call with other
+// words leaves the first user in place.
+func TestBootstrapStillClaimsUnclaimedNode(t *testing.T) {
+	f := newBootstrapFixture()
+
+	objs, err := routeBootstrap(t, f, f.nodeID, "", "user.bootstrap", astral.NewString16(bootstrapWords))
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	result := onlyResult(t, objs)
+	checkClaimed(t, f, result.Identity)
+	if !f.mod.swarmState.Has(mustID(t, f.mod.ActiveContract())) {
+		t.Fatal("the claim contract is not in SwarmState")
+	}
+
+	objs, err = routeBootstrap(t, f, f.nodeID, "", "user.bootstrap?generate=true", nil)
+	if err != nil {
+		t.Fatalf("second route: %v", err)
+	}
+	requireRefusal(t, objs, user.ErrAlreadyClaimed.Error())
+	checkClaimed(t, f, result.Identity)
 }
 
 // TestBootstrapRefusesAnAppThatIsNotTheManager: another App identity is not

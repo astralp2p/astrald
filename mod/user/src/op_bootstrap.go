@@ -17,9 +17,6 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// errClaimRefused answers a user the claim rule of auth.sign_contract refuses.
-var errClaimRefused = errors.New("claim refused: the claim rule of auth.sign_contract refuses this user")
-
 // errNoKeyDeriver answers user.bootstrap and user.derive_identity on a node
 // without the bip137sig module.
 var errNoKeyDeriver = errors.New("user key derivation requires the bip137sig module")
@@ -37,8 +34,8 @@ type opBootstrapArgs struct {
 // them in the reply.
 // Spec: .ai/system/protocols/user/ops/user.bootstrap.md
 //
-// why the origin gate of auth.sign_contract: the op signs the contract that op
-// signs for node setup, so it admits the same origins.
+// why local origin only: the op claims this node, and a peer has no business
+// on it.
 // why the manager besides the node: the manager claims the node with its App
 // token (operator decision, 2026-11-03).
 // why: no named action guards this op; only the node itself or the manager may
@@ -66,9 +63,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(astral.Err(err))
 	}
 
-	// why the node as claim caller: isNodeOrManager admitted the caller, and
-	// the claim rule of auth.sign_contract admits the node alone.
-	userID, err := mod.bootstrap(ctx, mod.node.Identity(), words, args.Passphrase)
+	userID, err := mod.bootstrap(ctx, words, args.Passphrase)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -120,13 +115,13 @@ func receiveWords(ch *channel.Channel, generate bool) ([]string, error) {
 // why the key is stored before the claim: a repeat call with the same words
 // completes a claim that failed after the store, while a claimed node without
 // the user's key cannot answer user.answer_request.
-func (mod *Module) bootstrap(ctx *astral.Context, caller *astral.Identity, words []string, passphrase string) (*astral.Identity, error) {
+func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase string) (*astral.Identity, error) {
 	key, err := mod.deriveUserKey(words, passphrase)
 	if err != nil {
 		return nil, err
 	}
 
-	signed, err := mod.signClaim(ctx, caller, &key)
+	signed, err := mod.signClaim(ctx, &key)
 	if err != nil {
 		return nil, err
 	}
@@ -187,18 +182,14 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 // signClaim builds the claim contract, a Privileged membership from the identity of key to this node,
 // and signs it as the user with key in memory and as the node.
 //
-// why IsNodeClaim: the claim rule of auth.sign_contract decides whether this
-// node may be claimed, and this op signs without passing through that op.
-func (mod *Module) signClaim(ctx *astral.Context, caller *astral.Identity, key *crypto.PrivateKey) (*auth.SignedContract, error) {
+// why not auth.sign_contract: the op holds the user's key in memory and signs
+// as the node itself, so no signer rule is asked.
+func (mod *Module) signClaim(ctx *astral.Context, key *crypto.PrivateKey) (*auth.SignedContract, error) {
 	userID := secp256k1.Identity(secp256k1.PublicKey(key))
 
 	contract, err := user.NewMembership(userID, mod.node.Identity(), user.TierPrivilegedMember, nil, usermod.DefaultContractValidity)
 	if err != nil {
 		return nil, err
-	}
-
-	if !mod.Auth.IsNodeClaim(ctx, caller, contract) {
-		return nil, errClaimRefused
 	}
 
 	signed := &auth.SignedContract{Contract: contract}

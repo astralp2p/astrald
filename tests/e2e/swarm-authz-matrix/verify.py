@@ -158,7 +158,7 @@ async def bound_path(u, path: str):
 
     why: astral-go tree.Query stays at the parent when another module creates
     the same node first, so a module that loses that startup race binds
-    /user/... rather than /mod/user/... (sign-contract-guard's driver).
+    /user/... rather than /mod/user/....
     """
     for candidate in (path, path.removeprefix("/mod")):
         try:

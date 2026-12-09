@@ -35,22 +35,19 @@ holds each node to one owner.
   `user.bootstrap`; the oracle's own `user.bootstrap` is refused as
   `node already claimed` and leaves the active contract as it was. Then from the
   facts: exactly one contender won and it is that issuer; the eleven others
-  were refused with `the node has an active contract`, `node already claimed`
-  or `claim refused: the claim rule of auth.sign_contract refuses this user`,
-  none hung and none broke; both late claims were refused before the op read
-  their body.
+  were refused with `the node has an active contract` or `node already
+  claimed`, none hung and none broke; both late claims were refused before the
+  op read their body.
 
 ## Why the rounds differ
 
 A claim by bootstrap derives its key and signs the claim before it reaches
-`claim()`, so the bootstraps of one round arrive spread over the derivation,
-and a bootstrap still deriving when another claim won fails the claim rule in
-`signClaim` before `claim()`. `race1` and `race2` therefore race bootstraps
-alone, so their eleven losers reach `claim()` and lose there. A join reaches
-`claim()` when the carrier hands over the membership the User signed, after the
-answer; `race3` and `race4` race it against the bootstraps. A node joins once,
-so a round holds one join: a second call through the same carrier reattaches to
-the same request.
+`claim()`, so the bootstraps of one round arrive spread over the derivation.
+`race1` and `race2` race bootstraps alone. A join reaches `claim()` when the
+carrier hands over the membership the User signed, after the answer; `race3`
+and `race4` race it against the bootstraps. A node joins once, so a round holds
+one join: a second call through the same carrier reattaches to the same
+request.
 
 ## What it catches
 

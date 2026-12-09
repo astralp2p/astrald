@@ -11,10 +11,8 @@ from lib import claim, jsonops
 USER = "03" + "aa" * 32
 NODE = "02" + "bb" * 32
 HOUR = 3600
-# astrald mod/user/module.go: MinimalContractLength, DefaultContractValidity
-# and mod/auth/src/sign_contract_guard.go: claimExpirySlack.
-FLOOR = HOUR
-CEILING = 365 * 24 * HOUR + HOUR
+# astrald mod/user/module.go: DefaultContractValidity.
+DEFAULT = 365 * 24 * HOUR
 
 
 class FakeStream:
@@ -58,13 +56,12 @@ class TestClaimContract(unittest.TestCase):
                          [("mod.user.privileged_member_action", 0, None)])
         self.assertIsNone(c.request_id)
 
-    def test_the_default_expiry_is_inside_the_window_the_claim_rule_signs(self):
-        left = expires_in(claim.claim_contract(USER, NODE))
-        self.assertGreater(left, FLOOR)
-        self.assertLessEqual(left, CEILING)
+    def test_the_default_expiry_is_the_default_validity_of_a_membership(self):
+        self.assertAlmostEqual(expires_in(claim.claim_contract(USER, NODE)), DEFAULT, delta=HOUR)
 
-    def test_a_century_is_past_the_window(self):
-        self.assertGreater(expires_in(claim.claim_contract(USER, NODE, hours=876000)), CEILING)
+    def test_hours_set_the_expiry(self):
+        self.assertAlmostEqual(expires_in(claim.claim_contract(USER, NODE, hours=876000)),
+                               876000 * HOUR, delta=HOUR)
 
 
 class TestBootstrap(unittest.IsolatedAsyncioTestCase):

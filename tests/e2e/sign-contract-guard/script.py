@@ -14,20 +14,12 @@ issuer and as subject, the claim contract asked by node1's own token on the
 claimed node, and one in node1's own name asked by node1's token and by an
 anonymous session. Over the link it asks node1 for the User's own contract from
 node2, with node2's own token.
-
-Last, as node1's token, it clears node1's claim from the tree, asks for a
-stranger's claim (the control) and the User's claim, and puts the claim back.
-
-why the claim is put back: expel-node runs on this two-nodes state next. The
-driver restores the tree value and waits until node1 answers as the User's node
-again.
 """
 import asyncio
 
 import astral
 from astral.api.auth import Contract, Permit, SignedContract
 from astral.errors import AstralError, ProtocolError, QueryTimeout
-from astral.object import Nil
 from astral.types import Identity, Time
 
 from lib.claim import claim_contract
@@ -41,9 +33,6 @@ DEADLINE = 15
 QUIET = 2
 SEE = "mod.user.see_swarm_action"
 SUDO = "mod.auth.sudo_action"
-ACTIVE = "/mod/user/config/active_contract"
-# why the generator point: a valid identity whose private key (1) no node stores.
-STRANGER = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
 
 
 def contract(issuer, subject, action) -> Contract:
@@ -83,58 +72,6 @@ async def sign_if_read(c, body: Contract, **kw) -> SignedContract:
     if not isinstance(answer, SignedContract):
         raise ProtocolError(f"auth.sign_contract: answered {answer!r}")
     return answer
-
-
-async def claimed(c) -> bool:
-    """Whether user.info reports node1 claimed."""
-    return (await c.user.info()).state == "claimed"
-
-
-async def settle(c, want: bool) -> None:
-    for _ in range(50):
-        if await claimed(c) == want:
-            return
-        await asyncio.sleep(0.1)
-    raise SystemExit(f"driver: node1 claimed={not want} 5 s after the tree write")
-
-
-async def bound_path(c, path: str) -> str:
-    """The path a module's value is bound at: `path`, or `path` without /mod.
-
-    why: astral-go tree.Query (api/tree/node.go, the ErrAlreadyExists case)
-    stays at the parent when another module creates the same node first, so a
-    module that loses that race at startup binds /user/config and not
-    /mod/user/config.
-    """
-    for candidate in (path, path.removeprefix("/mod")):
-        try:
-            await c.tree.get(candidate)
-        except AstralError as e:
-            if "not found" not in str(e):
-                raise
-            continue
-        return candidate
-    raise SystemExit(f"driver: node1 binds {path} neither under /mod nor at the root")
-
-
-async def cleared_claim(n1, claim) -> dict:
-    """Clear node1's claim from the tree, ask for two claims, put it back."""
-    async with await astral.connect(n1["endpoint"], token=n1["token"]) as n:
-        active_path = await bound_path(n, ACTIVE)
-        active = await n.tree.get(active_path)
-        await n.tree.set(active_path, Nil())
-        try:
-            await settle(n, False)
-            stranger = claim_contract(STRANGER, n1["identity"])
-            probes = {
-                "stranger's claim, claim cleared": await attempt(n.auth.sign_contract(stranger)),
-                "user's claim, claim cleared": await attempt(n.auth.sign_contract(claim)),
-            }
-        finally:
-            await n.tree.set(active_path, active)
-            await settle(n, True)
-        probes["restored"] = str((await n.user.info()).contract.contract.issuer)
-    return probes
 
 
 async def main():
@@ -179,15 +116,11 @@ async def main():
         probes["a sibling over the link"] = await attempt(sign_if_read(
             c2, contract(user, user, SEE), target=n1["identity"], timeout=DEADLINE))
 
-    cleared = await cleared_claim(n1, claim)
-
     write_facts({"sign_guard": {"control": control, "probes": probes,
-                                "cleared": cleared, "app_token": str(app.token)}})
+                                "app_token": str(app.token)}})
     shape = ", ".join(f"{k}: {'refused' if v['refused'] else 'SIGNED'}"
                       for k, v in probes.items())
-    print(f"driver: control {control['detail']}; {shape}; claim cleared: "
-          + ", ".join(f"{k}: {v['detail'][:60]}" for k, v in cleared.items()
-                      if k != "restored"))
+    print(f"driver: control {control['detail']}; {shape}")
 
 
 asyncio.run(main())

@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
-"""Driver: on an unclaimed node, auth.sign_contract admits the claim contract
-and refuses its near misses.
+"""Driver: on an unclaimed node, auth.sign_contract refuses the claim contract
+and its near misses to the node's own session.
 
 A session with node1's token arrives as node1. The signer rule refuses it both
-parties of the user→node contract, and the claim exception admits that one
-contract while node1 is unclaimed. The driver asks for the claim contract, the
-same contract issued by an app node1 minted, and four near misses. It claims
-nothing: auth.sign_contract signs a contract and does not accept it.
+parties of the user→node contract, and no claim exception admits that one
+contract while node1 is unclaimed: user.bootstrap and user.join claim a node,
+and neither asks this op. The driver asks for the claim contract of a
+stranger's key, the same contract issued by an app node1 minted, and four
+variants. It claims nothing.
 
-why an issuer whose key node1 does not hold: the guard and the signing that
-follows are separate steps. Admitted, such a contract fails at signing
-("sign as issuer: no signing scheme available for key …"); refused, it fails at
-the guard naming the party. The control reads the first, the probes the
+why an issuer whose key node1 does not hold for the stranger: the guard and the
+signing that follows are separate steps. A contract the guard admitted would
+fail at signing ("sign as issuer: no signing scheme available for key …"); a
+refused one fails at the guard naming the party. Every probe must read the
 second.
 
-why the driver checks the claim state first: the window exists only on an
-unclaimed node, and the runner's states name no such state. A selection that
-pulls in a two-node prereq runs this test after the claim, where every probe
-would read as a broken guard. The driver fails instead, so the run reports the
-order and not astrald.
+why the driver checks the claim state first: the window the exception used to
+open existed only on an unclaimed node, and the runner's states name no such
+state. A selection that pulls in a two-node prereq runs this test after the
+claim, where the node reads as claimed. The driver fails instead, so the run
+reports the order and not astrald.
 
 why node1's token: the step-by-step setup ops run with the node's token
 (.ai/system/topics/node-setup.md).
@@ -64,7 +65,7 @@ async def main():
         before = await state(node)
         if before == "claimed":
             sys.exit(f"driver: user.info answered state {before!r}, so node1 "
-                     "is not unclaimed and the claim window is closed — run "
+                     "is not unclaimed and the probes judge a claimed node — run "
                      "claim-window alone or in main.suite order, before "
                      "bootstrap-user-software-key")
 

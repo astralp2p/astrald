@@ -16,9 +16,9 @@ removed when the node is expelled. The follow is never reopened.
 The scenario used to admit a second node, `ssm_expiry`, with a membership
 that expires after 90 seconds, and to judge that the follow shows its offering
 until the expiry and drops it within 15 seconds after it. A join gives every
-membership the same validity, a year (`DefaultContractValidity`), and
-`user.accept_contract` and the pushed contract that carried a short one are
-gone. These steps are therefore not judged:
+membership the same validity, a year (`DefaultContractValidity`), and the
+op that took a pre-signed membership of any validity and the pushed contract
+that carried a short one are gone. These steps are therefore not judged:
 
 - `short_member_reaches_open_follow`: the follow shows the offering of a member
   whose membership expires within minutes;

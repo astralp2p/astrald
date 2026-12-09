@@ -17,16 +17,10 @@ const DBPrefix = "users__"
 // software (operator decision, 2026-10-21).
 const UserKeyPath = "m/1791'/0'/0'/0/0"
 
-const (
-	// MinimalContractLength is the shortest remaining validity of a claim
-	// contract that auth.sign_contract signs under its claim exception.
-	MinimalContractLength = time.Hour
-
-	// DefaultContractValidity is the validity of a membership that
-	// user.new_node_contract builds without a duration, and of the
-	// membership that answers a join request, counted from its FiledAt.
-	DefaultContractValidity = 365 * 24 * time.Hour
-)
+// DefaultContractValidity is the validity of the claim membership that
+// user.bootstrap signs, and of the membership that answers a join request,
+// counted from its FiledAt.
+const DefaultContractValidity = 365 * 24 * time.Hour
 
 type Module interface {
 	// Ready returns a channel that is closed once the module has applied the

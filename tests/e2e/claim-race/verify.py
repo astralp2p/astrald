@@ -32,13 +32,10 @@ ACTIVE = "/mod/user/config/active_contract"
 ALREADY_CLAIMED = "node already claimed"
 # The texts a claim that lost answers, in mod/user/src:
 # - op_bootstrap.go, op_join.go: the op's own check, before it reads;
-# - contracts.go errClaimed: claim() found the contract another claim set;
-# - op_bootstrap.go errClaimRefused: signClaim, after the claim of another,
-#   finds the claim rule of auth.sign_contract closed.
+# - contracts.go errClaimed: claim() found the contract another claim set.
 LOST = (
     ALREADY_CLAIMED,
     "the node has an active contract",
-    "claim refused: the claim rule of auth.sign_contract refuses this user",
 )
 HELLO = "] hello, "
 ANSI = re.compile(r"\x1b\[[0-9;]*m")

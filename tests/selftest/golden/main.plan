@@ -23,7 +23,6 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            → read-swarm → discover-swarm → adopt-claimed-node-setup
            → adopt-claimed-node → route-outcomes-dead-peer
            config managed.apphost.register_self_approve = true
-           config node1.apphost.gate = {"tokenless": ["apphost.register", "user.info", "user.derive_identity", "user.bootstrap", "user.join"], "states": {"fresh": ["*"], "unclaimed": ["*"]}}
            config node1.apphost.register_self_approve = true
            config node1.kcp.link_idle_ping = "300s"
            config node1.objects.external_registration_sweep_interval = "1s"

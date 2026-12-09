@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -25,25 +24,6 @@ var tierArgs = []struct {
 
 // invalidTierArgs name no tier.
 var invalidTierArgs = []string{"owner", "Member", "privileged", "swarm_membership"}
-
-// requireMembership fails unless c is a membership from issuer to subject that
-// carries exactly one permit, the non-delegable permit of tier.
-func requireMembership(t *testing.T, c *auth.Contract, issuer, subject *astral.Identity, tier user.Tier) {
-	t.Helper()
-
-	if !c.Issuer.IsEqual(issuer) || !c.Subject.IsEqual(subject) {
-		t.Fatalf("membership %v -> %v; want %v -> %v", c.Issuer, c.Subject, issuer, subject)
-	}
-	if len(c.Permits) != 1 || c.Permits[0] == nil {
-		t.Fatalf("membership carries %d permits; want exactly one", len(c.Permits))
-	}
-	if c.Permits[0].Delegation != 0 {
-		t.Fatalf("tier permit delegation %v; want 0", c.Permits[0].Delegation)
-	}
-	if got, ok := user.ContractTier(c); !ok || got != tier {
-		t.Fatalf("membership tier %q (%v); want %q", got, ok, tier)
-	}
-}
 
 // requireRefusal fails unless objs is one error that reads want.
 func requireRefusal(t *testing.T, objs []astral.Object, want string) {
@@ -69,34 +49,6 @@ func TestParseTier(t *testing.T) {
 		if got, err := parseTier(arg); !errors.Is(err, usermod.ErrInvalidTier) {
 			t.Errorf("parseTier(%q) = %q, %v; want usermod.ErrInvalidTier", arg, got, err)
 		}
-	}
-}
-
-// TestNewNodeContractBuildsTheRequestedTier: user.new_node_contract answers a
-// membership from the user at the requested tier, member by default, and an
-// error for an invalid tier.
-func TestNewNodeContractBuildsTheRequestedTier(t *testing.T) {
-	userID := astral.GenerateIdentity()
-
-	for _, tc := range tierArgs {
-		t.Run("tier="+tc.arg, func(t *testing.T) {
-			mod := newNodeContractModule(t, &recordingAuth{verdict: true}, userID, userID)
-			objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=u&tier="+tc.arg)
-
-			contract, ok := objs[0].(*auth.Contract)
-			if !ok {
-				t.Fatalf("answered %v; want a contract", objs[0])
-			}
-			requireMembership(t, contract, userID, mod.node.Identity(), tc.tier)
-		})
-	}
-
-	for _, arg := range invalidTierArgs {
-		t.Run("invalid "+arg, func(t *testing.T) {
-			mod := newNodeContractModule(t, &recordingAuth{verdict: true}, userID, userID)
-			objs := askNewNodeContract(t, mod, astral.GenerateIdentity(), "", "user.new_node_contract?user=u&tier="+arg)
-			requireRefusal(t, objs, usermod.ErrInvalidTier.Error())
-		})
 	}
 }
 

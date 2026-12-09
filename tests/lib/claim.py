@@ -4,12 +4,12 @@ A node is claimed by `user.bootstrap`, which makes the node's own User, or by
 `user.join`, which makes it a member of a swarm (lib/swarm.py `admit`).
 `bootstrap` is the one call a driver makes for the first.
 
-The claim contract is a Privileged membership from a user to the node: the one
-contract the claim rule of `auth.sign_contract` (astrald
-`mod/auth/src/sign_contract_guard.go`, `IsNodeClaim`) signs for an unclaimed
-node. `claim-window` and `sign-contract-guard` probe that rule, so they build
-the contract the way a remote peer does, with the one permit of the tier
-(astral-go `user.NewMembership`), and ask the node to sign it.
+The claim contract is a Privileged membership from a user to the node, the
+contract `user.bootstrap` signs. `auth.sign_contract` has no exception for it
+(astrald `mod/auth/src/sign_contract_guard.go`): `claim-window` and
+`sign-contract-guard` build it the way a remote peer does, with the one permit
+of the tier (astral-go `user.NewMembership`), and ask the node to sign it, to
+see the signer rule refuse it.
 """
 from astral.api.auth import Contract, Permit
 from astral.types import Identity, Time
@@ -18,8 +18,7 @@ from lib import jsonops
 
 PRIVILEGED = "mod.user.privileged_member_action"
 # The validity a membership gets by default (astrald `mod/user/module.go`,
-# DefaultContractValidity). The rule signs a claim that expires within it and
-# an hour more, for a client clock that runs ahead.
+# DefaultContractValidity).
 DEFAULT_HOURS = 365 * 24
 HOUR = 3600 * 10**9
 
