@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // note: these tests run whole nodes in one process (core/nodetest). The caller
@@ -26,7 +27,7 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	store := swarmStoreOf(t, a)
 	want := sortedIDs(store)
 
-	ids, errp := userClient.New(a.Identity(), core.NewClientAs(b.Node, b.Identity())).FollowSwarmState(ctx, true)
+	ids, errp := clientTo(b, a).FollowSwarmState(ctx, true)
 
 	var got []string
 	eos := false
@@ -72,27 +73,27 @@ func TestReadEntryBatchOverRealLink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ids := append(store.IDs(), unknown)
+	known := store.IDs()
+	ids := append(slices.Clone(known), unknown)
 	var want []string
-	for _, id := range ids[:len(ids)-1] {
+	for _, id := range known {
 		want = append(want, id.String())
 	}
 	want = append(want, usersrc.ErrEntryNotFound.Error())
 
 	var got []string
-	err = userClient.New(a.Identity(), core.NewClientAs(b.Node, b.Identity())).
-		ReadSwarmStateEntries(ctx, ids, func(entry astral.Object, err error) {
-			if err != nil {
-				got = append(got, err.Error())
-				return
-			}
-			id, err := astral.ResolveObjectID(entry)
-			if err != nil {
-				t.Errorf("resolve the ID of a %v: %v", entry.ObjectType(), err)
-				return
-			}
-			got = append(got, id.String())
-		})
+	err = clientTo(b, a).ReadSwarmStateEntries(ctx, ids, func(entry astral.Object, err error) {
+		if err != nil {
+			got = append(got, err.Error())
+			return
+		}
+		id, err := astral.ResolveObjectID(entry)
+		if err != nil {
+			t.Errorf("resolve the ID of a %v: %v", entry.ObjectType(), err)
+			return
+		}
+		got = append(got, id.String())
+	})
 	if err != nil {
 		t.Fatalf("read the entries: %v", err)
 	}
@@ -105,12 +106,12 @@ func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	a.Bootstrap("")
 	store := swarmStoreOf(t, a)
-	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() == 1 })
+	waitActiveContract(t, store)
 	outsider := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	outsider.AddEndpoint(a)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	client := userClient.New(a.Identity(), core.NewClientAs(outsider.Node, outsider.Identity()))
+	client := clientTo(outsider, a)
 
 	ids, errp := client.FollowSwarmState(ctx, false)
 	for id := range ids {
@@ -143,7 +144,7 @@ func runMember(t *testing.T, a *nodetest.Node, words string) *nodetest.Node {
 	t.Helper()
 
 	store := swarmStoreOf(t, a)
-	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() == 1 })
+	waitActiveContract(t, store)
 
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.Bootstrap(words)
@@ -154,4 +155,18 @@ func runMember(t *testing.T, a *nodetest.Node, words string) *nodetest.Node {
 	}
 	n.AddEndpoint(a)
 	return n
+}
+
+// clientTo returns a user client that queries the node to as the node from.
+// The query goes out through the router of from, so it travels a real link.
+func clientTo(from, to *nodetest.Node) *userClient.Client {
+	return userClient.New(to.Identity(), core.NewClientAs(from.Node, from.Identity()))
+}
+
+// waitActiveContract waits until the active contract of the node that holds
+// store is its first SwarmState entry.
+func waitActiveContract(t *testing.T, store *swarmstate.Store) {
+	t.Helper()
+
+	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() == 1 })
 }
