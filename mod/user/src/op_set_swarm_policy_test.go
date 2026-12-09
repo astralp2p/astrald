@@ -142,7 +142,7 @@ func TestSetSwarmPolicyRefusesTheNodeItself(t *testing.T) {
 	mod := swarmPolicySetter(true, nil)
 	mod.Dir = &resolvingDir{id: mod.node.Identity()}
 
-	w, err := setSwarmPolicyOp(t, mod.OpSetSwarmJoinPolicy, "user.set_swarm_join_policy?identity=self&operation=user.request_membership")
+	w, err := setSwarmPolicyOp(t, mod.OpSetSwarmJoinPolicy, "user.set_swarm_join_policy?identity=self&operation=control.decide_swarm")
 	if err != nil {
 		t.Fatalf("set: %v", err)
 	}

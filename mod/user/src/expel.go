@@ -283,26 +283,6 @@ func (mod *Module) isExpelled(issuer, subject *astral.Identity) bool {
 	return !mod.bansBuilt() || mod.banOf(issuer, subject) != nil
 }
 
-// checkNotExpelled returns user.ErrExpelled when issuer has banned subject.
-// Before Run has built the ban set it waits until the module is ready.
-// Expulsion is irreversible, so IssueMembership refuses a banned subject
-// rather than minting a fresh contract the membership filter would only hide
-// post-hoc.
-//
-// why wait: Run builds the ban set before ready, and an op asked at the start
-// must neither refuse a subject that is not banned nor admit a banned one.
-func (mod *Module) checkNotExpelled(ctx *astral.Context, issuer, subject *astral.Identity) astral.Error {
-	if !mod.bansBuilt() {
-		if err := mod.waitReady(ctx); err != nil {
-			return astral.Err(err)
-		}
-	}
-	if mod.isExpelled(issuer, subject) {
-		return user.ErrExpelled
-	}
-	return nil
-}
-
 // verifyExpulsion checks that the issuer signature is present and valid.
 func (mod *Module) verifyExpulsion(signed *user.SignedExpulsion) error {
 	if signed.IssuerSig == nil {

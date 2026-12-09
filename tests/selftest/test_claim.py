@@ -114,7 +114,7 @@ class TestShipped(unittest.TestCase):
         # why: a node is claimed by user.bootstrap or user.join; the ops that
         # claim with a contract the caller signed are deleted from the node,
         # and a scenario that names one dies there.
-        going = re.compile(r"accept_contract|new_node_contract|accept_membership"
+        going = re.compile(r"accept_(contract|membership)|new_node_contract"
                            r"|AcceptContract|NewNodeContract|AcceptMembership")
         e2e = Path(__file__).resolve().parents[1] / "e2e"
         self.assertEqual([s for s in self.CLAIMING if not (e2e / s / "test.toml").is_file()], [])

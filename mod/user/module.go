@@ -18,8 +18,8 @@ const DBPrefix = "users__"
 const UserKeyPath = "m/1791'/0'/0'/0/0"
 
 const (
-	// MinimalContractLength is the shortest remaining validity of a
-	// membership that user.accept_membership accepts.
+	// MinimalContractLength is the shortest remaining validity of a claim
+	// contract that auth.sign_contract signs under its claim exception.
 	MinimalContractLength = time.Hour
 
 	// DefaultContractValidity is the validity of a membership that

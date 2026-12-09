@@ -250,8 +250,8 @@ func (mod *Module) checkNodeContract(signed *auth.SignedContract) error {
 	}
 
 	// why: refuse to re-index a contract for a subject the user has expelled —
-	// mirrors the IssueMembership guard so a push cannot re-seat a banned node,
-	// with the ban filter of ActiveNodeContracts only hiding it.
+	// so a push cannot re-seat a banned node, with the ban filter of
+	// ActiveNodeContracts only hiding it.
 	switch {
 	case !mod.bansBuilt():
 		return errBansUnknown

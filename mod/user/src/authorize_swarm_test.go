@@ -43,9 +43,9 @@ func (a *recordingAuth) recorded() []auth.ActionObject {
 	return append([]auth.ActionObject(nil), a.actions...)
 }
 
-// resolvingDir resolves every name to one identity. user.adopt and user.expel
-// resolve their target before authorizing, so the refusal table needs a
-// directory that answers; every other method panics.
+// resolvingDir resolves every name to one identity. user.expel resolves its
+// target before authorizing, so the refusal table needs a directory that
+// answers; every other method panics.
 type resolvingDir struct {
 	dir.Module
 	id *astral.Identity
@@ -138,8 +138,8 @@ func swarmModule(t *testing.T, authority authmod.Module, userID *astral.Identity
 // is expected to declare.
 //
 // wantSubj asserts the action names the node the call targeted. Every row that
-// sets it targets the same identity: user.adopt and user.expel resolve their
-// argument through resolvingDir, so each arrives at userID.
+// sets it targets the same identity: user.expel resolves its argument through
+// resolvingDir, so it arrives at userID.
 type swarmOp struct {
 	name     string
 	op       func(*Module) any
@@ -158,7 +158,6 @@ func swarmOps() []swarmOp {
 		{name: "user.follow_swarm_state", op: func(m *Module) any { return m.OpFollowSwarmState }},
 		{name: "user.swarm_requests", op: func(m *Module) any { return m.OpSwarmRequests }},
 
-		{name: "user.adopt", op: func(m *Module) any { return m.OpAdopt }, args: "?identity=anything", admin: true, wantSubj: true},
 		{name: "user.expel", op: func(m *Module) any { return m.OpExpel }, args: "?identity=anything", admin: true, wantSubj: true},
 	}
 }
@@ -233,9 +232,9 @@ func TestAuthorizeSwarmAllowsTheUser(t *testing.T) {
 }
 
 // TestAuthorizeAdminSwarmRefusesEveryoneElse is the property that keeps
-// user.adopt and user.expel where they were: a caller carrying no identity is
-// promoted to this node's identity, so admitting anything but the issuer would
-// let an unauthenticated local caller adopt and expel.
+// user.expel where it was: a caller carrying no identity is promoted to this
+// node's identity, so admitting anything but the issuer would let an
+// unauthenticated local caller expel.
 func TestAuthorizeAdminSwarmRefusesEveryoneElse(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	mod := claimedModule(t, userID)

@@ -135,11 +135,14 @@ func TestSiblingsOnCustomPortsLinkFromOneStealthStatus(t *testing.T) {
 }
 
 // Ticket g6pAQZTYlY criterion 8: an unclaimed node, in the default Visible mode on a custom
-// tcp port, is adopted by its nearby alias without a typed address; the adopter dials the
-// port the status carries.
-func TestUnclaimedNodeOnACustomPortIsAdoptedThroughNearby(t *testing.T) {
+// tcp port, is resolved through nearby without a typed address: its status carries the port,
+// and the owner resolves the endpoint with it.
+//
+// note: the unclaimed node joins through the owner, so the owner never dials it; the join
+// that finds a node by its status is TestJoinFindsAStealthSwarmNodeOnTheLAN.
+func TestUnclaimedNodeOnACustomPortIsResolvedThroughNearby(t *testing.T) {
 	owner, fresh := runLanNode(t), runLanNode(t)
-	userID := owner.Bootstrap("").Identity
+	owner.Bootstrap("")
 
 	s := owner.deliver(t, fresh)
 	profile, ok := attachment[*nearby.PublicProfile](s)
@@ -155,24 +158,6 @@ func TestUnclaimedNodeOnACustomPortIsAdoptedThroughNearby(t *testing.T) {
 	if got := owner.nodeEndpoints(t, fresh.Identity()); len(got) != 1 || got[0] != want {
 		t.Fatalf("the owner resolves %v for the unclaimed node; want [%v]", got, want)
 	}
-
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
-	defer cancel()
-	signed, err := owner.User(userID).Adopt(ctx, "."+string(profile.NodeAlias))
-	if err != nil {
-		t.Fatalf("user.adopt .%v: %v", profile.NodeAlias, err)
-	}
-	if !signed.Subject.IsEqual(fresh.Identity()) || !signed.Issuer.IsEqual(userID) {
-		t.Fatalf("adopt signed %v for %v; want %v for %v", signed.Issuer, signed.Subject, userID, fresh.Identity())
-	}
-	// note: the subject signature comes from user.accept_membership on the unclaimed node,
-	// which the owner reaches only at the endpoint nearby resolved.
-	if signed.SubjectSig == nil {
-		t.Fatal("the adopted node did not sign the contract")
-	}
-	nodetest.WaitFor(t, "the adopted node holds the user's contract", func() bool {
-		return contractOf(t, fresh).Issuer.IsEqual(userID)
-	})
 }
 
 // Ticket 98SVlhAVHt criterion 5: a fresh node runs user.join toward an owned Stealth node on

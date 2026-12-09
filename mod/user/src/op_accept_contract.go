@@ -14,8 +14,8 @@ type opAcceptContractArgs struct {
 }
 
 // OpAcceptContract activates a fully-signed membership as the node's active
-// contract - the local-setup and cold-card counterpart of OpAcceptMembership,
-// which runs the signing handshake instead of taking a pre-signed contract.
+// contract - the local-setup and cold-card path, which takes a pre-signed
+// contract.
 // Refuses with user.ErrAlreadyClaimed if the node already has an active contract. The contract is
 // validated (signatures, subject == node, not expired, grants membership),
 // then decided by the contract accept policy, before anything is stored or
@@ -29,8 +29,8 @@ type opAcceptContractArgs struct {
 // is the artifact: validateActiveContract requires a subject signature made by
 // this node's own key. Revisit when the claim window admits an identity.
 //
-// why a policy and not an action: admission is the node's own decision, as for
-// user.accept_membership. GetContractAcceptPolicy decides: the stored delegate;
+// why a policy and not an action: admission is the node's own decision.
+// GetContractAcceptPolicy decides: the stored delegate;
 // else the policies.contract_accept config value, whose code default is
 // reject_all.
 func (mod *Module) OpAcceptContract(ctx *astral.Context, q *routing.IncomingQuery, args opAcceptContractArgs) (err error) {

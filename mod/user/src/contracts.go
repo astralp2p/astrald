@@ -9,7 +9,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
-	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -291,56 +290,6 @@ func (mod *Module) IsSwarmMember(id *astral.Identity) bool {
 // SwarmPeers returns the members of the local swarm other than this node.
 func (mod *Module) SwarmPeers() []*astral.Identity {
 	return slices.DeleteFunc(mod.LocalSwarm(), mod.node.Identity().IsEqual)
-}
-
-// IssueMembership mints a membership at tier for nodeID, collects the remote node's subject signature, and verifies both before returning.
-// It adds the signed membership to SwarmState; this covers user.adopt and user.request_membership.
-// Requires an active contract; the user identity becomes the issuer.
-// Refuses an invalid tier, and nodeID with user.ErrExpelled if the issuer has
-// banned it; the ban check waits until the module is ready.
-func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity, tier user.Tier) (signed *auth.SignedContract, err error) {
-	ac := mod.ActiveContract()
-	if ac == nil {
-		return nil, user.ErrNoActiveContract
-	}
-	if !tier.IsValid() {
-		return nil, usermod.ErrInvalidTier
-	}
-
-	// why: sole chokepoint for OpAdopt and OpRequestMembership — refusing here
-	// blocks re-admission of a banned node before any signing or network handshake,
-	// rather than letting the membership filter hide a freshly minted contract.
-	if err := mod.checkNotExpelled(ctx, ac.Issuer, nodeID); err != nil {
-		return nil, err
-	}
-
-	contract, err := user.NewMembership(ac.Issuer, nodeID, tier, nil, usermod.DefaultContractValidity)
-	if err != nil {
-		return nil, err
-	}
-	signed = &auth.SignedContract{Contract: contract}
-
-	issuerSig, err := mod.Auth.SignIssuer(ctx, signed)
-	if err != nil {
-		return nil, err
-	}
-
-	subjectSig, err := userClient.New(nodeID, nil).AcceptMembership(ctx, contract, issuerSig)
-	if err != nil {
-		return nil, err
-	}
-
-	signed.IssuerSig = issuerSig
-	signed.SubjectSig = subjectSig
-
-	if err = mod.Auth.VerifySubject(signed); err != nil {
-		return nil, fmt.Errorf("subject sig verification: %w", err)
-	}
-
-	// why here: the subject has signed and may already hold the membership, so
-	// a failed add does not fail the issue.
-	mod.addSwarmEntry(signed)
-	return signed, nil
 }
 
 // WasOwned reports whether a user contract has been active on this node,

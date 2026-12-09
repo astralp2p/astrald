@@ -170,23 +170,6 @@ func TestNonMemberRefusedByBothOps(t *testing.T) {
 	requireSwarmOpsRefused(t, a, outsider)
 }
 
-// TestLegacyAdoptedMembersAppearInEveryStore: an owner adopts two nodes with
-// user.adopt, the legacy path, and the swarm state of each of the three holds
-// the same three memberships (settleAdoption).
-func TestLegacyAdoptedMembersAppearInEveryStore(t *testing.T) {
-	owner, first := runAdoptPair(t)
-	userID := owner.Bootstrap("").Identity
-	adopt(t, owner, first, userID)
-	// why: user.adopt asks the node it adopts through astrald.Default(), the
-	// node started last, so second runs once the adoption of first settled.
-	settleAdoption(t, owner, first)
-
-	second := nodetest.Run(t, nodetest.Config{"user": "policies:\n  swarm_invite: accept_all\n", "apphost": ""})
-	adopt(t, owner, second, userID)
-
-	settleAdoption(t, owner, first, second)
-}
-
 // TestRelayForOfRegisteredAppReachesSiblingStore: an app registered on node a
 // by the legacy path enters the swarm state of a through the mirror of its
 // host. Node b pulls its relay-for contract into its swarm state and its auth

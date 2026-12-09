@@ -2,7 +2,6 @@ package user
 
 import (
 	"testing"
-	"time"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -117,40 +116,5 @@ func TestIsBannedFailsClosedUntilTheBansAreBuilt(t *testing.T) {
 	mod.refreshBans()
 	if mod.isBanned(other) {
 		t.Error("an unbanned identity after the bans are built: want not banned")
-	}
-}
-
-// TestCheckNotExpelledWaitsForTheBans: before Run builds the ban set, the ban
-// check of an op waits for ready, then answers from the built set; a context
-// that ends first ends the wait with an error.
-func TestCheckNotExpelledWaitsForTheBans(t *testing.T) {
-	issuer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod := bannedModule(t, issuer)
-	mod.bans.Store(nil)
-	mod.ready = make(chan struct{})
-
-	ctx, cancel := astral.NewContext(nil).WithCancel()
-	cancel()
-	if err := mod.checkNotExpelled(ctx, issuer, subject); err == nil {
-		t.Fatal("an ended context: want an error")
-	}
-
-	done := make(chan error, 1)
-	go func() { done <- mod.checkNotExpelled(astral.NewContext(nil), issuer, subject) }()
-	select {
-	case err := <-done:
-		t.Fatalf("answered %v before ready; want a wait", err)
-	case <-time.After(50 * time.Millisecond):
-	}
-
-	mod.refreshBans()
-	close(mod.ready)
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("an unbanned subject after ready: %v; want nil", err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("the check did not return after ready")
 	}
 }

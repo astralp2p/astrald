@@ -66,7 +66,7 @@ func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarm
 //
 // why this node's own identity is not in the grant, unlike objectsAuthorizer:
 // a local caller carrying no identity is promoted to it, so including it would
-// let any unauthenticated local caller adopt and expel. Managing the swarm from
+// let any unauthenticated local caller expel. Managing the swarm from
 // the command line requires the user's identity, which is what it required
 // before this change.
 func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAction) bool {

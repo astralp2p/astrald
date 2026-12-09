@@ -18,39 +18,17 @@ read `.message` and name its class. `jsonops.OpError` is none of that, so the
 helper raises what the client raised. A transport or routing fault still
 raises the astral-py exception it always did.
 
-why `adopt` stays: `user.adopt` is still an op of the node and the selftests
-pin the query `adopt` sends; no scenario sends it since concurrent-adoption
-races joins.
-
 why `link`: a loopback world has no discovery, so a node learns a peer's
 endpoint from the driver before it joins through that peer.
 """
-from urllib.parse import urlencode
-
 import astral
 from astral.errors import RemoteError
 
 from lib import joinreq, jsonops
 
-OP = "user.adopt"
 # why: a join waits for the User's answer, and the answer waits for the joiner
 # to sign; a minute is the join scenarios' own deadline (join-pending-setup).
 JOIN_WINDOW = 60.0
-
-
-async def adopt(client, joiner: dict | str, tier: str = "member", **kw) -> dict:
-    """`user.adopt` on the node `client` is connected to; the signed contract.
-
-    `joiner` is a session-view node, or the name the node resolves: an alias,
-    `.alias`, or an identity. `kw` go to the query: `timeout`, `target`. A
-    refusal raises `RemoteError` with the node's own text.
-    """
-    name = joiner["identity"] if isinstance(joiner, dict) else joiner
-    qs = f"{OP}?" + urlencode({"identity": name, "tier": tier, "out": "json"})
-    try:
-        return await jsonops.value(client, qs, **kw)
-    except jsonops.OpError as e:
-        raise RemoteError(str(e), query=qs) from None
 
 
 async def link(x: dict, y: dict) -> None:

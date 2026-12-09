@@ -25,8 +25,8 @@ BAKE_TOKENLESS = {"sys.register_manager", "user.info"}
 # e2e/internal/swarm JoinAndAnswer); the adopt and accept ops, and the clients
 # of astral-go that call them, are the ones the join replaced
 REMOVED_JOIN_OPS = re.compile(
-    r"user\.adopt|\.Adopt\(|accept_contract|AcceptContract|accept_membership"
-    r"|AcceptMembership|request_membership|RequestMembership|new_node_contract")
+    r"user\.adopt|\.Adopt\(|accept_contract|AcceptContract|(accept|request)_membership"
+    r"|AcceptMembership|RequestMembership|new_node_contract")
 # the scenarios migrated off them whose code names none of them
 JOINED_SCENARIOS = (
     "introduce-node", "introduce-node-setup", "join-via-member", "services-swarm",

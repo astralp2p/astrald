@@ -22,9 +22,12 @@ type policyConfig struct {
 	ContractAccept tree.Value[*policy.Delegate]
 }
 
-// GetSwarmJoinPolicy returns the policy user.request_membership applies: the
-// delegate the tree names; else the policies.swarm_join config value, whose
-// code default is reject_all.
+// GetSwarmJoinPolicy returns the swarm join policy: the delegate the tree
+// names; else the policies.swarm_join config value, whose code default is
+// reject_all.
+//
+// todo: no op applies the swarm join policy since user.carry_join took over
+// the join; delete it with the swarm_join and swarm_invite settings.
 //
 // why derived on each call: the tree value is the only state, so a setter
 // writes it and nothing else, and a reload selects the same policy.
@@ -49,9 +52,12 @@ func (mod *Module) GetSwarmJoinPolicy() usermod.SwarmJoinPolicy {
 	return usermod.RejectAllJoins
 }
 
-// GetSwarmInvitePolicy returns the policy user.accept_membership applies: the
-// delegate the tree names; else the policies.swarm_invite config value, whose
-// code default is reject_all.
+// GetSwarmInvitePolicy returns the swarm invite policy: the delegate the tree
+// names; else the policies.swarm_invite config value, whose code default is
+// reject_all.
+//
+// todo: no op applies the swarm invite policy since invitations were removed;
+// delete it with the swarm_join and swarm_invite settings.
 func (mod *Module) GetSwarmInvitePolicy() usermod.SwarmInvitePolicy {
 	if d := mod.policy.SwarmInvite.Get(); !d.IsZero() {
 		return mod.SwarmInvitePolicyDelegated(d)

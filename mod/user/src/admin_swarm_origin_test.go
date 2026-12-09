@@ -69,22 +69,6 @@ func (f *expelFixture) bans(t *testing.T) []*user.SignedExpulsion {
 	return f.mod.expulsionsBy(f.userID)
 }
 
-// adoptWithOrigin routes user.adopt from userID with origin to a node claimed
-// by userID that resolves every name to nodeID. It answers what the op sent and
-// every contract the issuer was asked to sign.
-func adoptWithOrigin(t *testing.T, userID, nodeID *astral.Identity, origin string) ([]astral.Object, []*auth.Contract) {
-	t.Helper()
-
-	authority := &issuingAuth{}
-	mod := issuingModule(t, authority, userID, nodeID)
-	q := query.New(userID, userID, user.OpAdopt+"?identity=node", nil)
-	objs, err := routeOp(t, mod.OpAdopt, q, origin, nil)
-	if err != nil {
-		t.Fatalf("route: %v", err)
-	}
-	return objs, authority.contracts()
-}
-
 // TestExpelRefusesNetworkOrigin: user.expel that a member relays as the user
 // arrives with the network origin and is refused before authorization; no ban
 // is stored and nothing is pushed.
@@ -106,26 +90,11 @@ func TestExpelRefusesNetworkOrigin(t *testing.T) {
 	requireSteps(t, f.steps)
 }
 
-// TestAdoptRefusesNetworkOrigin: user.adopt that a member relays as the user
-// arrives with the network origin and is refused before the issuer is asked to
-// sign a membership.
-func TestAdoptRefusesNetworkOrigin(t *testing.T) {
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-
-	objs, signed := adoptWithOrigin(t, userID, nodeID, astral.OriginNetwork)
-
-	requireRefusal(t, objs, astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error())
-	if len(signed) != 0 {
-		t.Fatalf("asked the issuer to sign %d contracts; want none", len(signed))
-	}
-}
-
-// TestExpelAndAdoptLocalOriginStillWork: every origin but network passes.
-// user.expel answers the ban, stores it and pushes it to the peer; user.adopt
-// reaches the issuer signature, where the test stops it.
-func TestExpelAndAdoptLocalOriginStillWork(t *testing.T) {
+// TestExpelLocalOriginStillWorks: every origin but network passes. user.expel
+// answers the ban, stores it and pushes it to the peer.
+func TestExpelLocalOriginStillWorks(t *testing.T) {
 	for _, origin := range []string{"", astral.OriginLocal, astral.OriginMCP} {
-		t.Run("user.expel origin="+origin, func(t *testing.T) {
+		t.Run("origin="+origin, func(t *testing.T) {
 			f := newExpelFixture(t)
 
 			objs := f.expel(t, origin)
@@ -140,18 +109,6 @@ func TestExpelAndAdoptLocalOriginStillWork(t *testing.T) {
 				t.Fatalf("stored %v; want the ban of %v", bans, f.peerID)
 			}
 			requireSteps(t, f.steps, "close", "push", "enforce")
-		})
-
-		t.Run("user.adopt origin="+origin, func(t *testing.T) {
-			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-
-			objs, signed := adoptWithOrigin(t, userID, nodeID, origin)
-
-			requireRefusal(t, objs, errIssuerSignStopped.Error())
-			if len(signed) != 1 {
-				t.Fatalf("asked the issuer to sign %d contracts; want one", len(signed))
-			}
-			requireMembership(t, signed[0], userID, nodeID, user.TierMember)
 		})
 	}
 }

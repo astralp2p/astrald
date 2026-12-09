@@ -5,15 +5,14 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// SwarmJoinPolicy decides whether user.request_membership admits an
-// unsolicited join request into this node's swarm. Allow false declines. An
+// SwarmJoinPolicy decides whether an unsolicited join request is admitted into
+// this node's swarm. Allow false declines. An
 // error is a question that could not be decided, and the node declines.
 type SwarmJoinPolicy func(ctx *astral.Context, req *user.SwarmJoinRequest) (*user.SwarmJoinDecision, error)
 
-// SwarmInvitePolicy decides whether user.accept_membership accepts an
-// incoming invitation and the membership contract it offers. Allow false
-// declines. An error is a question that could not be decided, and the node
-// declines.
+// SwarmInvitePolicy decides whether this node accepts an incoming invitation
+// and the membership contract it offers. Allow false declines. An error is a
+// question that could not be decided, and the node declines.
 type SwarmInvitePolicy func(ctx *astral.Context, req *user.SwarmInviteRequest) (*user.SwarmInviteDecision, error)
 
 // AcceptAllJoins is the accept_all join policy: every requester is admitted.

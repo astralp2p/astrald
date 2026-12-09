@@ -555,6 +555,61 @@ func TestClaimRefusesSecondClaim(t *testing.T) {
 	}
 }
 
+// TestConcurrentClaimsCommitOnce: of claims that race for one node, exactly
+// one commits and becomes the active contract and its only stored object; every
+// other is refused with errClaimed.
+func TestConcurrentClaimsCommitOnce(t *testing.T) {
+	const n = 8
+
+	f := newBootstrapFixture()
+	claims := make([]*auth.SignedContract, n)
+	for i := range claims {
+		userKey := secp256k1.New()
+		userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
+		sc := &auth.SignedContract{Contract: membershipOf(t, userID, f.nodeID, user.TierMember, 24*time.Hour)}
+		var err error
+		if sc.IssuerSig, err = secp256k1sig.SignASN1(userKey, sc.SignableHash()); err != nil {
+			t.Fatalf("issuer sig: %v", err)
+		}
+		if _, err = f.auth.SignSubject(nil, sc); err != nil {
+			t.Fatalf("subject sig: %v", err)
+		}
+		claims[i] = sc
+	}
+
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = f.mod.claim(nil, claims[i])
+		}()
+	}
+	wg.Wait()
+
+	winner := -1
+	for i, err := range errs {
+		switch {
+		case err == nil && winner < 0:
+			winner = i
+		case err == nil:
+			t.Fatalf("claims %d and %d both committed", winner, i)
+		case !errors.Is(err, errClaimed):
+			t.Fatalf("claim %d: %v; want errClaimed", i, err)
+		}
+	}
+	if winner < 0 {
+		t.Fatal("no claim committed")
+	}
+	if ac := f.mod.ActiveContract(); ac == nil || !ac.Issuer.IsEqual(claims[winner].Issuer) {
+		t.Fatalf("the active contract is %v; want the claim of %v", ac, claims[winner].Issuer)
+	}
+	if got := len(f.objects.objects()); got != 1 {
+		t.Fatalf("%d objects stored; want the winner's claim alone", got)
+	}
+}
+
 // TestBootstrapAdmitsTheManager: the appointed manager claims the node with
 // its App identity, receives the User token, and the claim contract is signed
 // with the node as claim caller.
