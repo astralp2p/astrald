@@ -3,14 +3,15 @@
 
 Before the join the reflector was unclaimed with a manager and resolved no
 endpoint for node1, and node1 stores no nearby mode other than Stealth. The
-manager's user.join toward node1 answered a contract the User issued to the
-reflector, and the reflector is claimed by the User.
+manager's user.join through node1, which the User answered, returned a
+contract the User issued to the reflector, and the reflector is claimed by
+the User.
 """
 from lib import nearby
 from lib.sessionio import load
 
 # why: the route wait is 3 s (mod/user/src/op_join.go joinWait); the rest is
-# one link and the admission round trip on a LAN
+# one link, the carry and the User's answer on a LAN
 JOIN_BOUND = 30.0
 
 

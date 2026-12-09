@@ -139,7 +139,7 @@ external_registration_sweep_interval = "1s"
     `[config.nomcp1.mcp] bind_mcp = ""`. A test with `ops` may set
     `tcp.listen_port` and `kcp.listen_port` (1 to 65535): it runs only in a
     VM world, where no lease holds them, and the node's `tcp_port` and
-    `lan_endpoint` follow the override. `nearby-adopt-ports` moves `node2`
+    `lan_endpoint` follow the override. `nearby-adopt-ports` moves `node1`
     to `tcp 1800`.
   - A world writes each module's config as JSON, which astrald's YAML
     loader reads; a file it cannot parse, or a key the module does not

@@ -1,33 +1,37 @@
 # nearby-adopt-ports
 
-An unowned node that listens off the default ports is adopted through nearby
-alone: its Visible status carries its listen ports, and nothing gives the
-adopting node an endpoint or an alias.
+An unowned node joins a User's node that listens off the default ports through
+nearby alone: the User's node broadcasts Stealth, its status carries its listen
+ports sealed under its identity, and nothing gives the joining node an
+endpoint.
+
+**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and
+E2E-MIG-5 migrated it from the User's adoption to the join the User answers
+(`user.join`, `user.answer_request`) without running it. It moved the custom
+ports from `node2` to `node1`, because the node that joins now dials the node
+it joins. Expect red until the operator runs the nearby suite.
 
 - **roster** `node1`, `node2` · a VM world (`ops = ["noop"]`): nearby needs a
-  LAN, and a local world has none. `node2` listens on `tcp 1800` and
-  `kcp 1810` (`[config.node2.tcp]`, `[config.node2.kcp]`); `node1` listens
+  LAN, and a local world has none. `node1` listens on `tcp 1800` and
+  `kcp 1810` (`[config.node1.tcp]`, `[config.node1.kcp]`); `node2` listens
   on the defaults. Both ports move, so a dial to a default port reaches
   nothing.
-- **driver** `script.py`: claims `node1` for a User with generated words,
-  scans from `node1`, and waits for `node1`'s `nearby.list` to carry a status
-  of `node2` newer than the scan. It reads `node2`'s alias from that status's
-  public profile, resolves `.<alias>` and `node2`'s endpoints on `node1`,
-  lists `node1`'s links to `node2`, adopts `.<alias>` as the User, and lists
-  the links again.
-- **oracle** `verify.py`: the status names `node2` and no user, carries the
-  `adoptable` flag, one `mod.nearby.listen_ports` of `tcp 1800` and
-  `kcp 1810` after the profile, no stealth hint and no sealed ports, and ends
-  with its proof; `.<alias>` resolved to `node2`; the endpoints `node1` found
-  for `node2` are exactly `tcp :1800` and `kcp :1810` at `node2`'s LAN
-  address; `node1` held no link to `node2` before the adoption, and right
-  after it every such link is one `node1` dialed at those endpoints; the
-  adoption contract is the User's and names `node2`, `node2` holds it, and
-  each node lists the other linked.
+- **driver** `script.py`: claims `node1` for a User with generated words.
+  `node2` then calls `user.join` through `node1` and the User answers the
+  request on `node1` (`lib.swarm.admit`). The driver lists `node2`'s links to
+  `node1` right after the join.
+- **oracle** `verify.py`: the membership the join returned is the User's and
+  names `node2`; right after it `node2` held at least one link it dialed to
+  `node1`, and every such link ends at `node1`'s LAN address on `tcp 1800` or
+  `kcp 1810`; `node2` holds the contract, and each node lists the other
+  linked.
 
-The links right after the adoption are all `node1`'s: `node2` is unowned and
-`node1` broadcasts Stealth, so `node2` cannot identify `node1` and has no
-endpoint for it.
+`node2` may also hold `node1`'s Visible status from before the claim, which
+carries the same ports plain. Either way every link it dials reaches `node1`
+at a carried port, because `node1` listens nowhere else.
+
+The listing of an unowned node and its alias are `nearby-adopt`'s. The sealed
+ports of two sibling nodes are `nearby-stealth-meet-ports`'s.
 
 Ticket: [Carry listen ports in nearby statuses, sealed in Stealth mode](https://wiki.satforge.dev/doc/carry-listen-ports-in-nearby-statuses-sealed-in-stealth-mode-g6pAQZTYlY),
 acceptance criterion 8.

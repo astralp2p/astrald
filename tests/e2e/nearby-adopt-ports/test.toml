@@ -6,12 +6,12 @@ timeout = 240
 ops     = ["noop"]
 facts   = ["nearby_ports_adopt"]
 
-# why node2 off both defaults: with kcp left on 1792, a dial to nearby's
-# default kcp port could adopt node2 although node1 ignored the ports in its
-# status; with both moved, every link node1 dials proves the carried ports.
-# script.py and verify.py read the ports from these tables.
-[config.node2.tcp]
+# why node1 off both defaults: with kcp left on 1792, a dial to nearby's
+# default kcp port could reach node1 although node2 ignored the ports in
+# node1's status; with both moved, every link node2 dials proves the carried
+# ports. script.py and verify.py read the ports from these tables.
+[config.node1.tcp]
 listen_port = 1800
 
-[config.node2.kcp]
+[config.node1.kcp]
 listen_port = 1810

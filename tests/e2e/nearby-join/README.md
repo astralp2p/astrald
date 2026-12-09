@@ -2,7 +2,12 @@
 
 A fresh node with a manager joins a User's swarm with `user.join -node <swarm
 node>` alone: the swarm node broadcasts in Stealth on the same LAN, nothing
-gives the new node an endpoint, and nothing runs on the swarm node.
+gives the new node an endpoint, and the only call on the swarm node is the
+User's answer to the join request.
+
+**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and
+E2E-MIG-5 migrated it to the join the User answers (`user.answer_request`)
+without running it. Expect red until the operator runs the nearby suite.
 
 - **start** `nearby-adopt`: `node1` holds the User's key and a contract, and
   broadcasts in Stealth; the reflector is fresh. **roster** `node1`,
@@ -19,14 +24,16 @@ gives the new node an endpoint, and nothing runs on the swarm node.
   and makes the reflector drop `node1`'s Stealth statuses from the same source
   (astral-docs `protocols/nearby/README.md`, steps 4 and 7). The first netsim
   pass (2026-11-23) met this: `nearby-adopt`'s VM restarts brought the
-  reflector up before `node1` was claimed. As the manager it calls `user.join` with
-  `node1`'s identity and records the answer and how long it took. It then
-  reads the reflector's `user.info` and `node1`'s stored nearby mode.
+  reflector up before `node1` was claimed. The manager then calls `user.join`
+  through `node1` while the User answers the request on `node1`
+  (`lib.swarm.admit`), and the driver records the membership and how long it
+  took. It then reads the reflector's `user.info` and `node1`'s stored nearby
+  mode.
 - **oracle** `verify.py`: before the join the reflector was `unclaimed` and
   resolved no endpoint for `node1`, and `node1` stores no mode other than
-  Stealth; the join answered a contract the User issued to the reflector,
-  within the 3 s route wait plus the admission; the reflector is `claimed` by
-  the User.
+  Stealth; the join returned a contract the User issued to the reflector,
+  within the 3 s route wait plus the carry and the answer; the reflector is
+  `claimed` by the User.
 
 What makes the join possible: while `user.join` runs on a node without a
 user, the user module recognises the stealth hint of the requested node by

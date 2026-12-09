@@ -4,13 +4,14 @@
 The driver acts and judges nothing. It appoints a manager on the fresh
 reflector with an admin_network grant, so the manager may read the endpoints
 the reflector resolves for node1. It reads the reflector's state and those
-endpoints, then as the manager calls user.join with node1's identity and
-records the answer and how long it took. Afterwards it reads the reflector's
-user.info and node1's stored nearby mode.
+endpoints, then has the manager call user.join through node1 while the User
+answers the request on node1 (lib.swarm.admit), and records the membership
+and how long it took. Afterwards it reads the reflector's user.info and
+node1's stored nearby mode.
 
-why nothing on node1 but a read: what is under test is that the join needs
-no manual step on the swarm node; node1 broadcasts in Stealth, as an owned
-node does by default.
+why nothing on node1 but the User's answer: what is under test is that the join
+needs no manual step on the swarm node but the User's own answer; node1
+broadcasts in Stealth, as an owned node does by default.
 
 why the endpoints before the join: they show that the reflector had no route
 to node1 of its own, so a successful join found node1 through nearby during
@@ -33,6 +34,7 @@ from astral.errors import AstralError
 
 from lib import jsonops, nearby
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
 # why admin_network: nodes.resolve_endpoints checks mod.nodes.connect_action,
 # which every holder of admin_network holds too (manager-setup appoints its
@@ -40,8 +42,8 @@ from lib.sessionio import load, write_facts
 MANAGER = {"Type": "mod.sys.register_manager_request",
            "Object": {"Name": "manager",
                       "GrantPermits": [{"Action": "mod.auth.admin_network_action"}]}}
-# why: the route wait is 3 s, and the admission is a round trip to node1 and
-# back to the reflector's user.accept_membership
+# why: the route wait is 3 s, and the join then waits for the User's answer on
+# node1 and for node1 to hand the membership over
 JOIN_TIMEOUT = 60
 # why 310 s: a nearby entry lives 5 min (mod/nearby/src/module.go statusTTL),
 # plus slack for a TTL counted in whole seconds and a guest stall
@@ -84,8 +86,9 @@ async def endpoints_without_stale(c, node: str) -> dict:
 
 
 async def main():
-    n = load()["nodes"]
-    n1, r = n["node1"], n["reflector"]
+    doc = load()
+    n1, r = doc["nodes"]["node1"], doc["nodes"]["reflector"]
+    user = doc["facts"]["nearby_user"]
     facts = {}
 
     async with await astral.connect(r["endpoint"], token=r["token"]) as c:
@@ -98,14 +101,15 @@ async def main():
         facts["endpoints_before"] = seen["before"]
         facts["endpoints_stale"] = seen["stale"]
         facts["stale_wait_seconds"] = seen["waited"]
-        t0 = time.monotonic()
-        try:
-            signed = await m.user.join(n1["identity"], timeout=JOIN_TIMEOUT)
-            facts["joined"] = {"issuer": str(signed.contract.issuer),
-                               "subject": str(signed.contract.subject)}
-        except AstralError as e:
-            facts["joined"] = failure(e)
-        facts["join_seconds"] = round(time.monotonic() - t0, 2)
+
+    t0 = time.monotonic()
+    try:
+        signed = await admit(n1, {**r, "token": manager["Token"]}, user["token"], timeout=JOIN_TIMEOUT)
+        facts["joined"] = {"issuer": signed["Contract"]["Issuer"],
+                           "subject": signed["Contract"]["Subject"]}
+    except (AstralError, TimeoutError) as e:
+        facts["joined"] = failure(e)
+    facts["join_seconds"] = round(time.monotonic() - t0, 2)
 
     async with await astral.connect(r["endpoint"], token=r["token"]) as c:
         info = await c.user.info()

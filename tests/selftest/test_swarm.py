@@ -242,6 +242,19 @@ class TestShipped(unittest.TestCase):
                  if removed.search(line)]
         self.assertEqual(calls, [])
 
+    def test_no_nearby_scenario_names_a_removed_membership_op(self):
+        # why: the nearby scenarios run only in the VM lab, which no local run
+        # reaches, so a call to an op the node dropped would turn red only
+        # there. The three that join have the User answer instead.
+        removed = re.compile(r"user\.(adopt|request_membership|accept_membership"
+                             r"|accept_contract|new_node_contract)\b")
+        e2e = Path(__file__).resolve().parents[1] / "e2e"
+        named = [f"{path.relative_to(e2e)}:{n}"
+                 for path in sorted(e2e.glob("nearby-*/*")) if path.is_file()
+                 for n, line in enumerate(path.read_text().splitlines(), 1)
+                 if removed.search(line)]
+        self.assertEqual(named, [])
+
 
 if __name__ == "__main__":
     unittest.main()
