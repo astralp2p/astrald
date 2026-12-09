@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
@@ -26,7 +27,8 @@ var ErrTooManyOpenRequests = errors.New("too many open contract requests")
 // this node holds at most: for one app, and for all its apps together.
 //
 // why caps: SwarmState is grow-only and every node of the swarm keeps every
-// request (held decision S6, proposed numbers).
+// request; rate-limiting at the node that files is the v1 defence (decided
+// 2026-11-25; numbers proposed).
 // why one cap per app as well: with a cap for this node alone, one app could
 // block the requests of every other app it hosts for the request hour.
 const (
@@ -59,6 +61,10 @@ type opRequestContractArgs struct {
 // note: the live link is read from the auth index; the walk decides at use
 // what it authorizes.
 func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.IncomingQuery, args opRequestContractArgs) error {
+	// why: read the web origin before accepting - EnRouteQueryExtras only
+	// resolves while the query is en route, and Accept removes that entry.
+	webOrigin, _ := mod.EnRouteQueryExtras(query.Nonce())[apphost.ExtraOriginWeb].(string)
+
 	conn := query.AcceptRaw()
 	ch := channel.New(conn, channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -67,6 +73,13 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	// that relays for its caller, such as another host of the same app.
 	if query.Origin() == astral.OriginNetwork {
 		return ch.Send(astral.NewErrOriginNotAllowed(query.Origin()))
+	}
+	// why: any page the browser loads reaches the loopback WebSocket, and a
+	// ContractRequest records no origin, so its approver cannot tell a page
+	// from the app; registration refuses the same caller any grant permit
+	// (validateGrantPermits).
+	if webOrigin != "" {
+		return ch.Send(astral.NewErrOriginNotAllowed(webOrigin))
 	}
 	app := query.Caller()
 	if !mod.isHostedApp(ctx, app) {
@@ -127,6 +140,14 @@ func receivePermits(ch *channel.Channel) ([]*auth.Permit, error) {
 
 // liveChain returns an active contract from this node to app that names a
 // request, holds each permit of asked, and has a live parent link, or nil.
+//
+// fixme: a link whose only parent is this node's own membership, the shorter
+// chain user → Privileged host → app, is never reported live: no contract
+// to this node from the user or a swarm member names its request. Each call
+// for those permits then files a request, until the per-app cap refuses the
+// app with ErrTooManyOpenRequests for the request hour while it holds a valid
+// link. Accepting a host whose own membership from the user is Privileged
+// needs a tier lookup on usermod.Module, which it lacks.
 func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) *auth.SignedContract {
 	links, err := mod.Auth.SignedContracts().
 		WithIssuer(mod.node.Identity()).

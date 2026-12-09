@@ -21,6 +21,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
@@ -418,9 +419,10 @@ func withConstraints(p *auth.Permit) *auth.Permit {
 	return &c
 }
 
-// TestRequestContractRefusalRows: the op refuses a query off a link, a caller
-// this node does not host, a call on an unclaimed node and a call that asks
-// for no permit, and reads and writes no SwarmState entry.
+// TestRequestContractRefusalRows: the op refuses a query off a link, a query
+// from a web origin, a caller this node does not host, a call on an unclaimed
+// node and a call that asks for no permit, and reads and writes no SwarmState
+// entry.
 func TestRequestContractRefusalRows(t *testing.T) {
 	asked := permits(seeObjectsType)
 	for name, tc := range map[string]struct {
@@ -432,6 +434,12 @@ func TestRequestContractRefusalRows(t *testing.T) {
 			q.Extra.Set("origin", astral.OriginNetwork)
 			return requestContractQuery(t, h.mod, q, asked)
 		}, astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error()},
+		"from a web origin": {func(t *testing.T, h *contractHost) []astral.Object {
+			q := astral.Launch(query.New(h.app, h.app, "apphost.request_contract", nil))
+			q.Extra.Set(apphostmod.ExtraOriginWeb, "https://player.example")
+			h.mod.enRoute.Set(q.Nonce, &queryEnRoute{query: q, cancel: func(error) {}})
+			return requestContractQuery(t, h.mod, q, asked)
+		}, astral.NewErrOriginNotAllowed("https://player.example").Error()},
 		"a caller this node does not host": {func(t *testing.T, h *contractHost) []astral.Object {
 			return requestContract(t, h.mod, astral.GenerateIdentity(), asked)
 		}, auth.ErrNotPermitted.Error()},
