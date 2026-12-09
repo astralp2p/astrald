@@ -65,15 +65,14 @@ func defaultConfig() Config {
 		Workers:  32,
 		// why so few: a fresh node only appoints a manager, and an unclaimed node
 		// only claims, registers apps and lets them serve; a claimed node leaves the
-		// decision to authorization and policies.
+		// decision to authorization.
 		//
 		// why .spec in every list: it lists the node's ops and changes nothing, so
 		// a client or agent discovers what it may call before it holds a token.
 		//
 		// why apphost.bind, apphost.register_handler and apphost.cancel before the
-		// claim: the manager answers the policies delegated to it, an invitation
-		// from the owner's other device among them, and an app answers only through
-		// a registered handler.
+		// claim: an app, the manager among them, answers only through a registered
+		// handler.
 		//
 		// why nodes.resolve_endpoints before the claim: the manager shows the
 		// node's endpoints so that another device claims the node by address. The

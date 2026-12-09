@@ -50,7 +50,7 @@ var loopback = ip.IP(net.IPv4(127, 0, 0, 1).To4())
 // Config maps a module name to the yaml lines of its config file, <module>.yaml.
 //
 // note: the user and apphost entries are required, even when empty: nodetest has no default for
-// either, so a test states the admission policies it relies on.
+// either, so a test states the config it relies on.
 // note: nodetest writes its own lines ahead of the given ones: the module list in node.yaml,
 // listen and bind_http in apphost.yaml, listen in ether.yaml and listen_port in tcp.yaml.
 type Config map[string]string

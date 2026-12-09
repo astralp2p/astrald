@@ -19,7 +19,7 @@ than guessing.
   fresh node many stay `denied` until the node is claimed.
 * Claiming a node and joining or adopting nodes into a swarm:
   `astral-docs/topics/node-setup.md` and `astral-docs/topics/user-and-swarm.md`.
-* What a session may do without a token, the gate and the admission policies:
+* What a session may do without a token, and the gate:
   `astral-docs/topics/node-policies.md`.
 * One file per operation: `astral-docs/protocols/<protocol>/ops/<op>.md`.
 * With a token, `.spec` lists every op the node really serves; the docs say

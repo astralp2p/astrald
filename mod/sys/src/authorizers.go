@@ -9,10 +9,10 @@ import (
 // AuthorizeConfigureNodeState grants changes to this node's tree, its mounts
 // and its alias table to the appointed manager, in every node state.
 //
-// why the manager: it answers the policies it was appointed with, and a
-// policy is a tree value; see .ai/system/protocols/sys/README.md#manager.
+// why the manager: it configures the node it manages; see
+// .ai/system/protocols/sys/README.md#manager.
 // why after the claim too: a claim keeps the manager, and the manager keeps
-// changing the policies it answers.
+// configuring the node.
 func (mod *Module) AuthorizeConfigureNodeState(_ *astral.Context, a *auth.ConfigureNodeStateAction) bool {
 	return mod.isManager(a.Actor())
 }
