@@ -156,6 +156,7 @@ func swarmOps() []swarmOp {
 		{name: "user.list_expelled", op: func(m *Module) any { return m.OpListExpelled }},
 		{name: "user.read_swarm_state_entry", op: func(m *Module) any { return m.OpReadSwarmStateEntry }},
 		{name: "user.follow_swarm_state", op: func(m *Module) any { return m.OpFollowSwarmState }},
+		{name: "user.swarm_requests", op: func(m *Module) any { return m.OpSwarmRequests }},
 
 		{name: "user.adopt", op: func(m *Module) any { return m.OpAdopt }, args: "?identity=anything", admin: true, wantSubj: true},
 		{name: "user.expel", op: func(m *Module) any { return m.OpExpel }, args: "?identity=anything", admin: true, wantSubj: true},
