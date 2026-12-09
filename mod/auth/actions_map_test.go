@@ -92,3 +92,30 @@ func TestNodeLocalMarksAndDelegates(t *testing.T) {
 		t.Fatalf("wrapped func called %d times after another action type, want 1", *calls)
 	}
 }
+
+func TestChainIssuerMarksAndDelegates(t *testing.T) {
+	f, calls := countingSudo(true)
+
+	issuer := ChainIssuer(f)
+	if _, ok := issuer.(interface{ ChainIssuer() }); !ok {
+		t.Fatal("ChainIssuer(f) does not carry the ChainIssuer marker")
+	}
+	if _, ok := issuer.(interface{ NodeLocal() }); ok {
+		t.Fatal("ChainIssuer(f) carries the NodeLocal marker")
+	}
+	if _, ok := NodeLocal(f).(interface{ ChainIssuer() }); ok {
+		t.Fatal("NodeLocal(f) carries the ChainIssuer marker")
+	}
+
+	if got, want := issuer.ActionType(), f.ActionType(); got != want {
+		t.Fatalf("ChainIssuer(f).ActionType() = %q, want %q", got, want)
+	}
+
+	id := astral.GenerateIdentity()
+	if !issuer.Authorize(astral.NewContext(nil), &auth.SudoAction{Action: auth.NewAction(id), AsID: id}) {
+		t.Fatal("ChainIssuer(f).Authorize(SudoAction) = false, want the wrapped func's true")
+	}
+	if *calls != 1 {
+		t.Fatalf("wrapped func called %d times, want 1", *calls)
+	}
+}

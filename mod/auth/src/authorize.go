@@ -3,11 +3,16 @@ package auth
 import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // nodeLocal is a handler whose authority answers for this node alone. The auth
 // module marks one with NodeLocal.
 type nodeLocal interface{ NodeLocal() }
+
+// chainIssuer is a handler whose authority answers for a contract's issuer
+// alone. The auth module marks one with ChainIssuer.
+type chainIssuer interface{ ChainIssuer() }
 
 // Authorize checks whether the action is permitted: directly by a registered
 // handler, or through a chain of contracts delegating the action from an
@@ -16,8 +21,9 @@ type nodeLocal interface{ NodeLocal() }
 // (the link closest to the actor needs none) and whose constraints pass, so
 // authority attenuates and its flow is bounded by every issuer on the path.
 // A handler the auth module marks NodeLocal answers for the caller alone, so no
-// chain ends at one. A veto (AddVeto) refuses an identity at every level it
-// names, before anything else is asked.
+// chain ends at one. A handler marked ChainIssuer answers for a contract's
+// issuer alone, so it never admits the caller. A veto (AddVeto) refuses an
+// identity at every level it names, before anything else is asked.
 func (mod *Module) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
 	// why: the anonymous identity is not a party, so nothing grants it an action.
 	// note: a contract lookup for a zero subject drops its subject filter.
@@ -115,21 +121,32 @@ func (mod *Module) authorize(ctx *astral.Context, action auth.ActionObject, hops
 	return false
 }
 
-// authorizeHandlers asks the handlers registered for the action's type.
-// hopsBelow is the number of chain links between the action's current actor and
+// authorizeHandlers asks the handlers registered for the action's type that
+// answer at hopsBelow, the number of chain links between the action's current
+// actor and the original caller.
+func (mod *Module) authorizeHandlers(ctx *astral.Context, action auth.ActionObject, hopsBelow int) bool {
+	for _, h := range mod.get(action.ObjectType()) {
+		if answersAt(h, hopsBelow) && h.Authorize(ctx, action) {
+			return true
+		}
+	}
+	return false
+}
+
+// answersAt reports whether h answers for an actor hopsBelow chain links above
 // the original caller.
 //
 // why: a node-local handler answers only at hopsBelow 0. Its authority is a
 // record this node keeps and no other node reads, so the holder has nothing to
 // hand on; letting a chain link reach it would extend that record a hop.
-func (mod *Module) authorizeHandlers(ctx *astral.Context, action auth.ActionObject, hopsBelow int) bool {
-	for _, h := range mod.get(action.ObjectType()) {
-		if _, local := h.(nodeLocal); local && hopsBelow > 0 {
-			continue
-		}
-		if h.Authorize(ctx, action) {
-			return true
-		}
+// note: a chain-issuer handler answers only above hopsBelow 0. ChainIssuer in
+// mod/auth says why.
+func answersAt(h authmod.Handler, hopsBelow int) bool {
+	switch h.(type) {
+	case nodeLocal:
+		return hopsBelow == 0
+	case chainIssuer:
+		return hopsBelow > 0
 	}
-	return false
+	return true
 }

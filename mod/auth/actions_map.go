@@ -53,3 +53,20 @@ func NodeLocal(h TypedHandler) TypedHandler {
 type nodeLocal struct{ TypedHandler }
 
 func (nodeLocal) NodeLocal() {}
+
+// ChainIssuer marks a handler whose authority answers for a contract's issuer
+// alone, so that Authorize consults it at a chain link and never for the
+// caller. It is the inverse of NodeLocal.
+//
+// why: an identity can hold authority that is safe to hand on and unsafe to
+// use. This node's own identity is one: it issues the node→app contract of a
+// registration, and a local caller carrying no identity is promoted to it
+// (core/router.go). A clause for this node that also answered for the caller
+// would admit every such caller.
+func ChainIssuer(h TypedHandler) TypedHandler {
+	return chainIssuer{h}
+}
+
+type chainIssuer struct{ TypedHandler }
+
+func (chainIssuer) ChainIssuer() {}
