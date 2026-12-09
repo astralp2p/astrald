@@ -12,11 +12,15 @@ itself.
   node1's swarm, and to list its own repositories; the User tries to adopt
   node3 again. The outcomes are the `probes` fact, for the report only.
 - **oracle** `verify.py`, by its own reads —
-  - node1: `user.list_expelled` holds node3 issued by the User; the roster
-    keeps node1 and node2 and drops node3; the bait is in node1's `local`;
-  - node2, with its own token (`list_expelled` authorizes SeeSwarm, which
-    admits members; no User token needs minting): the same ban, node3 gone
-    from its roster, within 30 s;
+  - node1: its SwarmState (`lib/swarmstate.py`) holds exactly one expulsion
+    of node3, issued by the User, and `user.list_expelled`, which reads the
+    store, lists it; the roster keeps node1 and node2 and drops node3; the
+    bait is in node1's `local`;
+  - node2, with its own token (`list_expelled` and the SwarmState reads
+    authorize SeeSwarm, which admits members; no User token needs minting):
+    the same SwarmState entry and the same listed ban, node3 gone from its
+    roster, within 30 s. A member refuses a pushed ban that does not name it,
+    so the entry reached node2 by the SwarmState sync;
   - node3: `unclaimed`, never `fresh` (astral-docs `user-and-swarm.md`,
     Losing the owner); its gate denies `objects.repositories`;
   - node1 refuses node3's links once node3 answered its ban (astral-docs

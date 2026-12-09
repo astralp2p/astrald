@@ -88,9 +88,7 @@ w29 local: bootstrap-user-software-key* → adopt-node*
            → route-outcomes-expelled-host
 w30 local: bootstrap-user-software-key* → adopt-node*
            → relay-contract-reindex-after-expel
-w31 local: bootstrap-user-software-key* → adopt-node* → expel-sweep-redelivers
-           config node1.user.reconcile_interval = "5s"
-w32 local: bootstrap-user-software-key* → adopt-node*
+w31 local: bootstrap-user-software-key* → adopt-node*
            → membership-resync-volume
            config node1.user.reconcile_interval = "10s"
            config node10.user.reconcile_interval = "10s"
@@ -102,14 +100,14 @@ w32 local: bootstrap-user-software-key* → adopt-node*
            config node7.user.reconcile_interval = "10s"
            config node8.user.reconcile_interval = "10s"
            config node9.user.reconcile_interval = "10s"
-w33 local: bootstrap-user-software-key* → adopt-node* → join-via-member
-w34 local: bootstrap-user-software-key* → adopt-node*
+w32 local: bootstrap-user-software-key* → adopt-node* → join-via-member
+w33 local: bootstrap-user-software-key* → adopt-node*
            → basic-strategy-dead-rows
            config node2.kcp.listen = false
-w35 local: bootstrap-user-software-key* → adopt-node*
+w34 local: bootstrap-user-software-key* → adopt-node*
            → basic-strategy-excess-link-pruning
-w36 local: bootstrap-user-software-key* → adopt-node*
+w35 local: bootstrap-user-software-key* → adopt-node*
            → basic-strategy-stalled-endpoint-released
-w37 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w38 local: bootstrap-user-software-key* → indexer-cursor
-w39 local: introduce-node-setup → introduce-node
+w36 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
+w37 local: bootstrap-user-software-key* → indexer-cursor
+w38 local: introduce-node-setup → introduce-node

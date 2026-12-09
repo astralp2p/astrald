@@ -3,7 +3,7 @@
 
 The contracts stay in node1's repository; only the rows of the auth index
 (`auth__contracts`, `auth__contract_permits` in `data/astrald.db`) go. The
-expulsion of node2 (`users__expulsions`) stays. The database file and its
+expulsion of node2 stays in node1's SwarmState. The database file and its
 write-ahead log are read through lib/nodefs.py, changed with sqlite3 in a
 scratch copy, and the merged file is written back in place of both.
 """

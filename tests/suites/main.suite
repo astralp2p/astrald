@@ -107,7 +107,6 @@ expel-offline-subject
 expel-push-subject
 expel-push-subject-offline
 expel-survives-restart
-expel-sweep-redelivers
 membership-resync-volume
 swarm-member-restart
 link-self-heal

@@ -16,8 +16,9 @@ A link-event window also holds the sweeps that fall in it; its own share is
 and 8 sibling contracts).
 
 Counted lines (astrald log, verbosity 1): `syncing with` (one SyncNodesTask
-run), `received mod.user.signed_expulsion` and `received mod.auth.signed_contract`
-(one accepted push each, on the receiving node).
+run), `received` or `rejected mod.user.signed_expulsion` (one pushed ban, on
+the receiving node, which refuses every ban but its own and pulls the others
+from SwarmState) and `received mod.auth.signed_contract` (one accepted push).
 """
 import asyncio
 import re
@@ -40,7 +41,7 @@ POLL = 1.0
 
 COUNTED = {
     "sync_runs": re.compile(r"syncing with "),
-    "ban_pushes": re.compile(r"received mod\.user\.signed_expulsion "),
+    "ban_pushes": re.compile(r"(?:received|rejected) mod\.user\.signed_expulsion "),
     "contract_pushes": re.compile(r"received mod\.auth\.signed_contract "),
 }
 

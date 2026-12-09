@@ -24,15 +24,17 @@ tapped):
 - links: node1 logged node3's answer to its ban within the window, since the
   expelling node pushes the ban to node3 once (astral-docs
   protocols/user/README.md:142-152; astrald mod/user/src/expel.go Expel,
-  pushBan). On node1, and on node2 when it logged the answer,
+  pushOwnExpulsion). On node1, and on node2 when it logged the answer,
   from GRACE after the answer the node logs no new link with node3, and at
   the end of the 30 s window it lists no link to node3 (the same section: a
   node admits an expelled node's links until that node answers a push of its
   own ban from this node; astrald mod/user/src/link_admitter.go
-  onBanAnswered closes them). node2 pushes the ban to node3 only on a new
-  link or in its hourly sweep (mod/user/src/sync.go syncExpulsions,
-  reconcile_task.go), so a node2 that logged no answer is judged on pushes
-  and discovery alone: the spec admits its links.
+  onBanAnswered closes them). node2 pushes the ban to node3 only when the
+  ban enters its SwarmState while it is linked with node3
+  (mod/user/src/swarm_store.go onExpulsionAdded), on a new link or in its
+  hourly sweep (mod/user/src/sync.go syncExpulsions, reconcile_task.go), so
+  a node2 that logged no answer is judged on pushes and discovery alone: the
+  spec admits its links.
 """
 from lib.sessionio import load
 
@@ -116,7 +118,7 @@ def judge_links(log: dict, id3: str) -> list:
         answered = first(log[node], id3 + BAN_ANSWERED)
         # why node1 must answer: the expelling node pushes the ban to node3
         # once (protocols/user/README.md:142-152;
-        # mod/user/src/expel.go Expel, pushBan, onBanAnswered)
+        # mod/user/src/expel.go Expel, pushOwnExpulsion, onBanAnswered)
         assert answered is not None or node != "node1", (
             "node1, the expelling node, logged no answer of node3 to its ban "
             "within the window, so its links to node3 were never refused")

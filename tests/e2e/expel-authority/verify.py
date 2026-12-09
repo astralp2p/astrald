@@ -15,9 +15,10 @@ Judged from the driver's record and the oracle's own reads:
   the swarm user"); node1's roster and bans, read after each, equal the
   baseline;
 - the duplicate: both expels of ea-target by the User answered a ban by the
-  User on ea-target, and node1 stores exactly one, the first one, with its first
-  `expelled_at` (a second call signs a new ban and the store keeps the
-  old, `db.go StoreExpulsion` DoNothing);
+  User on ea-target, and node1 lists exactly one, the first one, with its first
+  `expelled_at` (a second call signs a new ban, which SwarmState keeps beside
+  the first, and user.list_expelled lists the first of a pair, expel.go
+  expulsionsOf);
 - node1 and node2 end with ea-target out of the roster and that one ban,
   and no other ban, so no refusal banned the User or anyone else;
 - the oracle repeats three refusals itself after the ban, node1's node token
@@ -30,7 +31,7 @@ import astral
 
 from lib.sessionio import load
 
-CONVERGE = 30.0     # the ban reaches node2 by an asynchronous push
+CONVERGE = 30.0     # the ban reaches node2 by the SwarmState sync
 POLL = 1.0
 
 # caller -> the stable text its refusal carries

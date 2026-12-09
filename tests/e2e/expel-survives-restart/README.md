@@ -11,12 +11,16 @@ back in, and the two remaining members form the swarm again.
 - **driver** `script.py` — changes nothing. It waits until the ban has
   settled (node1 and node2 hold the User's ban on node3 and list only node1
   and node2; node3 reads `unclaimed`), then records the remaining members and
-  each node's restart count.
+  each node's restart count, and the ID of the ban's SwarmState entry on
+  node1.
 - **runner** — restarts the three nodes between driver and oracle.
 - **oracle** `verify.py`, by its own reads —
   - each node was restarted exactly once;
-  - node1 (User token) and node2 (own token): `user.list_expelled` is exactly
-    the User's ban on node3; within 60 s `user.swarm_status` lists exactly
+  - node1 (User token) and node2 (own token): the SwarmState
+    (`lib/swarmstate.py`) holds exactly one expulsion, the entry of the
+    User's ban on node3 the driver recorded on node1, and
+    `user.list_expelled`, which reads the store, is exactly that ban; within
+    60 s `user.swarm_status` lists exactly
     node1 and node2, each marks the other linked, and `user.list_siblings`
     lists exactly the other one;
   - node3: `user.info` answers `unclaimed` — not `claimed` (its cleared
@@ -32,9 +36,10 @@ back in, and the two remaining members form the swarm again.
     swarm"; afterwards neither roster has node3 and node3 is still
     `unclaimed`.
 
-Bans are stored in the user module's database (`dbExpulsion`), and
-`expel-propagation` already proves they reach node2 and node3; this test is
-the part that a restart could lose: a ban read only from memory, an active
+A ban is an entry of SwarmState, and every node rebuilds its ban set from the
+store when it starts (`mod/user/src/swarm_store.go` loadSwarmState);
+`expel-propagation` already proves the ban reaches node2 and node3. This test
+is the part that a restart could lose: a ban read only from memory, an active
 contract that returns, or a roster that re-admits the banned node.
 
 ## Place in the plan

@@ -11,7 +11,8 @@ banned" compares against a ban that had landed:
 - node3 reads itself `unclaimed` (it left the swarm when the ban reached it).
 
 It records `members_before`, the sorted identities of the two remaining
-members, and `restarts_before`, each node's restart count so far.
+members, `restarts_before`, each node's restart count so far, and
+`ban_entry`, the ID of the SwarmState entry of the ban on node1.
 """
 import asyncio
 import time
@@ -19,6 +20,7 @@ import time
 import astral
 
 from lib.sessionio import load, write_facts
+from lib.swarmstate import expulsions
 
 CONVERGE = 30.0
 POLL = 1.0
@@ -74,10 +76,16 @@ async def main():
         f"node1 bans {v['bans1']}, node2 bans {v['bans2']}, rosters "
         f"{sorted(v['roster1'])} / {sorted(v['roster2'])}, node3 {v['state3']!r}")
 
+    async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as c:
+        entries = [i for i, e in (await expulsions(c)).items() if e["Subject"] == id3]
+    assert len(entries) == 1, (
+        f"node1's SwarmState holds the expulsions {entries} of node3; want one")
+
     write_facts({
         "restarts_before": {n: doc["nodes"][n].get("restarts") or 0
                             for n in ("node1", "node2", "node3")},
         "members_before": sorted(remaining),
+        "ban_entry": entries[0],
     })
     print("driver: node3 banned by the User on node1 and node2, out of both "
           "rosters and unclaimed; restarting all three")

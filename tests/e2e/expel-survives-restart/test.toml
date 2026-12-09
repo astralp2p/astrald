@@ -3,4 +3,4 @@ timeout    = 180
 after      = "expel-propagation"
 restart    = ["node1", "node2", "node3"]
 destroys   = true
-facts      = ["restarts_before", "members_before"]
+facts      = ["restarts_before", "members_before", "ban_entry"]

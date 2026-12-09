@@ -9,7 +9,7 @@ the app contract of a host the User expelled.
   its host; node1 registers an app of its own; the User expels node2 on node1.
 - **while_down** `while_down.py` — with node1 stopped, empties node1's auth
   index (`auth__contracts`, `auth__contract_permits` in `data/astrald.db`); the
-  contracts stay in node1's repository and the expulsion in its user tables.
+  contracts stay in node1's repository and the expulsion in its SwarmState.
 - **oracle** `verify.py` — within 30 s of the start: `apphost.hosts` on node1
   names node1 for node1's own app, and names no host for node2's app.
 
@@ -20,7 +20,11 @@ admitter is `AdmitRelayContract` (`mod/user/src/relay_admission.go`): a relay
 contract's subject must be the node itself or a member of its local swarm, and
 the local swarm leaves out expelled nodes (astral-docs
 `topics/app-routing.md`, Reach). Before the change the indexer checked
-signatures only and re-indexed node2's contract.
+signatures only and re-indexed node2's contract. The ban set is built from
+SwarmState when the user module starts, after the indexer has started, so
+until then the admitter refuses every relay contract of another node; the
+user module then indexes the relay contracts its SwarmState holds
+(`mod/user/src/swarm_store.go` loadSwarmState).
 
 The driver records what `apphost.hosts` on node1 answered for node2's app
 after the expulsion and before the wipe. The index row outlives the

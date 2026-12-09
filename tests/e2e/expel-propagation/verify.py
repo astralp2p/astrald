@@ -3,10 +3,12 @@
 
 Every check is the oracle's own read, never the driver's `probes`:
 
-- node1 lists node3 as expelled by the User; its roster keeps node1 and node2
-  and drops node3;
-- node2, asked with its own token, holds the same ban and drops node3 from
-  its roster: the ban propagated to a sibling;
+- node1's SwarmState holds exactly one expulsion of node3, issued by the
+  User, and node1 lists it (user.list_expelled reads the store); its roster
+  keeps node1 and node2 and drops node3;
+- node2, asked with its own token, holds the same SwarmState entry, lists the
+  ban and drops node3 from its roster: the ban reached a sibling by the
+  SwarmState sync (a member refuses a pushed ban that does not name it);
 - node3 is `unclaimed`, never `fresh` (astral-docs user-and-swarm.md, Losing
   the owner): it lost its contract and kept its manager;
 - node3's own gate now denies `objects.repositories`;
@@ -46,6 +48,7 @@ import astral
 
 from lib.sessionio import load
 from lib.swarm import admit
+from lib.swarmstate import expulsions
 
 # why a window: the ban reaches node2 by the SwarmState sync and node3 by an
 # asynchronous push (expel.go Expel), so a read the instant expel returns asks
@@ -72,6 +75,12 @@ def bans(expelled) -> dict:
     return {str(e.expulsion.subject): str(e.expulsion.issuer)
             for e in expelled
             if e.expulsion is not None and e.expulsion.subject is not None}
+
+
+async def stored_bans(c, subject: str) -> dict:
+    """The expulsions of subject in the SwarmState c reads: entry ID -> issuer."""
+    return {i: e["Issuer"] for i, e in (await expulsions(c)).items()
+            if e["Subject"] == subject}
 
 
 def roster(members) -> set:
@@ -106,9 +115,14 @@ async def main():
 
     # --- node1: the issuer's side ---------------------------------------
     async with await astral.connect(n1["endpoint"], token=user_token) as c:
+        s1 = await stored_bans(c, id3)
         b1 = bans(await c.user.list_expelled())
         r1 = roster(await c.user.swarm_status())
         held = await c.objects.contains("local", bait)
+    assert list(s1.values()) == [user_id], (
+        f"node1's SwarmState holds the expulsions {s1} of node3; want one, "
+        f"issued by the User {user_id}")
+    (entry,) = s1
     assert b1.get(id3) == user_id, (
         f"node1 holds no ban on node3 issued by the User {user_id}: {b1}")
     assert held, f"node1's local repo does not hold the bait {bait}"
@@ -124,9 +138,9 @@ async def main():
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         async def view2():
             return (bans(await c.user.list_expelled()),
-                    await c.user.swarm_status())
-        b2, members2 = await until(
-            view2, lambda v: v[0].get(id3) == user_id
+                    await c.user.swarm_status(), await stored_bans(c, id3))
+        b2, members2, s2 = await until(
+            view2, lambda v: v[0].get(id3) == user_id and entry in v[2]
             and id3 not in roster(v[1]) and id1 in linked(v[1]))
         bait_via_node2 = await refusal(c.objects.read(bait, target=id1))
         # reported, never judged: see the note on the re-link race above
@@ -134,6 +148,9 @@ async def main():
                     if str(l.remote_identity) == id3)
     print(f"oracle: note: node2 holds {stale} link(s) to expelled node3")
     r2 = roster(members2)
+    assert s2.get(entry) == user_id, (
+        f"node2's SwarmState does not hold node1's ban {entry} of node3 "
+        f"within {CONVERGE:.0f} s: {s2}")
     assert b2.get(id3) == user_id, (
         f"node2 never received the User's ban on node3 within "
         f"{CONVERGE:.0f} s: node2's list_expelled {b2}")

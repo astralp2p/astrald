@@ -7,8 +7,10 @@ is the oracle's own read, on the node's own token (the question is what that
 node itself believes) or on the User's token for node1:
 
 - each node was restarted exactly once since the driver ran;
-- node1 and node2 still hold exactly one ban, the User's on node3
-  (`user.list_expelled`): bans live in the database, not in memory;
+- node1 and node2 still hold exactly one ban, the User's on node3: the
+  SwarmState entry the driver recorded is the one expulsion each store
+  holds, and `user.list_expelled`, which reads the store, lists exactly it.
+  A ban lives in SwarmState, and the ban set is rebuilt from it at start;
 - each remaining member's `user.swarm_status` lists exactly node1 and node2,
   and, within a window, `user.list_siblings` lists exactly the other one and
   the roster marks it linked: the two members re-form the swarm without node3;
@@ -34,6 +36,7 @@ import astral
 
 from lib.sessionio import load
 from lib.swarm import admit
+from lib.swarmstate import expulsions
 
 # why a window: every link died with its process; node1 and node2 re-link
 # through their maintain-link tasks (backoff from 1 s) once each has read its
@@ -101,6 +104,12 @@ async def main():
         other = ({id1, id2} - {ids[name]})
         async with await astral.connect(nodes[name]["endpoint"],
                                         token=token) as c:
+            stored = {i: (e["Subject"], e["Issuer"])
+                      for i, e in (await expulsions(c)).items()}
+            assert stored == {facts["ban_entry"]: (id3, user_id)}, (
+                f"{name}'s SwarmState holds the expulsions {stored} after the "
+                f"restart, not exactly the User's ban {facts['ban_entry']} on "
+                f"node3 {id3}")
             b = bans(await c.user.list_expelled())
             assert b == {id3: user_id}, (
                 f"{name} holds bans {b} after the restart, not exactly the "

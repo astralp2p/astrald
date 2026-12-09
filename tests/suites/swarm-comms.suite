@@ -104,7 +104,6 @@ expel-survives-restart
 expel-offline-subject
 route-outcomes-expelled-host
 relay-contract-reindex-after-expel
-expel-sweep-redelivers
 membership-resync-volume
 
 # F6 forms and finds, local half (the VM form is in the companion)

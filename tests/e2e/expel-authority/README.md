@@ -26,9 +26,9 @@ Who may call `user.expel`, what it refuses, and what a ban made twice does.
   - the User as subject reads `cannot expel the swarm user` (`Expel`);
   - after each, node1's roster and ban list equal the baseline;
   - the duplicate answers cleanly: the second call returns a signed ban, and
-    node1 stores exactly one, the first (`StoreExpulsion` is
-    `OnConflict DoNothing`), so the stored `expelled_at` is the first
-    call's; node2 receives the same single ban and drops `ea-target`;
+    node1 lists exactly one, the first (SwarmState keeps both expulsions, and
+    `expulsionsOf` keeps the first of a pair), so the listed `expelled_at` is
+    the first call's; node2 lists the same single ban and drops `ea-target`;
   - the oracle repeats three refusals itself, node1's node token among them.
 
 Not tested: expelling the node the caller is on (self-expel), an open

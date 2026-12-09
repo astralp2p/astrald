@@ -11,8 +11,10 @@ pushes of the expulsion sweep per period.
   driver counts the log lines of all ten nodes per link event. Then a quiet
   window of three sweep periods is counted. Counted lines, verbosity 1:
   `syncing with` (one SyncNodesTask run, `mod/user/src/sync_nodes_task.go`),
-  `received mod.user.signed_expulsion` and `received mod.auth.signed_contract`
-  (one accepted push each, `mod/objects/src/op_push.go`).
+  `received` or `rejected mod.user.signed_expulsion` (one pushed ban: a member
+  refuses every ban but its own, `mod/user/src/expel.go` receiveExpulsion,
+  and pulls the others from SwarmState) and `received
+  mod.auth.signed_contract` (one accepted push, `mod/objects/src/op_push.go`).
 - **oracle** `verify.py`: every node holds the five bans; every link event
   re-linked and ran at least one SyncNodesTask; the quiet window pushed at
   least 5 bans to each of 9 siblings. The other counts are reported in
