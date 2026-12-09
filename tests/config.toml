@@ -9,11 +9,11 @@ spans = 13              # spans from base: 13 concurrent runs, 20800-24699
 
 [astral_py]
 path = "~/work/astralp2p/astral-py/master"
-# The oldest astral-py commit these tests run against. 5822654 decodes
+# The oldest astral-py commit these tests run against. 831071c decodes
 # Contract.request_id and Expulsion.request_id, the last fields of the
 # contracts and expulsions this node writes; a checkout without it is
 # refused before the first query.
-requires = "5822654a45036baae68c0672f93551a0955a382d"
+requires = "831071c40bd123af44e6690cbba8f4c5ee08a50a"
 
 [build]
 package = "./cmd/astrald"

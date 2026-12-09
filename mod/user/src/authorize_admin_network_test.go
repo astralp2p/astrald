@@ -53,16 +53,23 @@ func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedC
 	return found, nil
 }
 
+// why: it panics, since its callers build contract lists with no testing.TB
+// at hand; an error is a broken fixture.
 func adminNetworkMembership(issuer, subject *astral.Identity) *auth.SignedContract {
-	return &auth.SignedContract{Contract: membershipOf(issuer, subject, user.TierMember, time.Hour)}
-}
-
-// membershipOf is user.NewMembership answering no request.
-// why panic: every caller passes valid parties, tier and validity, so an error is a broken fixture.
-func membershipOf(issuer, subject *astral.Identity, tier user.Tier, validity time.Duration) *auth.Contract {
-	c, err := user.NewMembership(issuer, subject, tier, nil, validity)
+	c, err := user.NewMembership(issuer, subject, user.TierMember, nil, time.Hour)
 	if err != nil {
 		panic(err)
+	}
+	return &auth.SignedContract{Contract: c}
+}
+
+// membershipOf is user.NewMembership answering no request. An error fails t
+// as a broken fixture.
+func membershipOf(t testing.TB, issuer, subject *astral.Identity, tier user.Tier, validity time.Duration) *auth.Contract {
+	t.Helper()
+	c, err := user.NewMembership(issuer, subject, tier, nil, validity)
+	if err != nil {
+		t.Fatalf("new membership: %v", err)
 	}
 	return c
 }
