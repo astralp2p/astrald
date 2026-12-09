@@ -113,6 +113,8 @@ expel-request
 expel-survives-restart
 membership-resync-volume
 swarm-member-restart
+swarm-answers-diverge
+swarm-admission-drop
 link-self-heal
 link-idle-keepalive
 link-dead-peer-keepalive

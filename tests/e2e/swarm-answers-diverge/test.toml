@@ -1,0 +1,5 @@
+nodes    = ["node1", "node2", "node3"]
+timeout  = 300
+after    = "adopt-node"
+destroys = true
+facts    = ["answers_diverge"]

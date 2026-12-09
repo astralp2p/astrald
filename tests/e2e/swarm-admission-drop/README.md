@@ -1,0 +1,58 @@
+# swarm-admission-drop
+
+A swarm state admits an entry only when its anchor is the user or a member. An
+entry anchored to neither is dropped and never passed on. An entry whose
+issuer lost its power stays in every set and no node acts on it.
+
+- **after** `swarm-answers-diverge` (node1, node2 and node3 in the User's swarm,
+  node3 Privileged) · **restart** `node2` · **destroys** `true` — the scene
+  holds an expulsion.
+- **driver** `script.py` with the Go program `driver/` — plants the scene into
+  node2's `/swarmstate` folder with `vfs.write`, as the holder of node2's
+  token, and prints the IDs of the entries. The planted entries never enter the
+  set of a running node: a node reads its files when it starts (there is no
+  rescan op).
+- **runner** — restarts node2 between driver and oracle, so its set loads and
+  re-checks every file.
+- **oracle** `verify.py` with the same program — within 90 s the three nodes
+  hold every kept entry and the contract of the powered approver, and none
+  holds the foreign entry or a contract of the expelled approver. node2 lists
+  every planted file in its folder, the foreign one included. After 5 s the
+  sets are read again.
+
+## The scene
+
+The entries are signed by four throwaway keys and by the User. The program signs
+for the User with the User's token on node1, which holds its key. No node key
+signs: a node refuses its own key to a caller that is the node
+(`mod/crypto/src/sign_guard.go`), and the holder of a node token is no one
+else.
+
+| entry | signed by | anchor | result |
+|-------|-----------|--------|--------|
+| three memberships: a Member filer, two Privileged approvers | the User and the key | the User | kept |
+| a request for `sudo`, filed by the filer | the filer | a member | kept |
+| an expulsion of the first approver | the User | the User | kept |
+| a Decline of the request | the User | the User | kept (the control that spreads) |
+| each approver's Approval, proposal and issuer signature, and the filer's signature on its link | the approver, the filer | a member | kept |
+| a Decline of the request by a fourth key | that key | none | dropped |
+
+`sudo` is an action no request may ask for, so no node answers the request, and
+the set holds only what the scene plants.
+
+## What each half shows
+
+- **Dropped.** node2 reads the foreign Decline at its start and refuses it, so
+  its set never holds it and `user.read_swarm_state_entry` answers `swarm state
+  entry not found`. Its file stays, since nothing removes a file. node1 and
+  node3 follow node2, hold the kept Decline of the User, which proves the
+  entries reach them, and never receive the foreign one.
+- **Stays, not acted on.** Both approvers' batches enter every set, the
+  expelled one's too. Every node builds the contract of the approver the User
+  did not expel and none builds one for the expelled approver, whose signatures
+  are in the set: an entry's power is decided when a node reads it, not when it
+  admits it.
+
+The in-process twin of the second half is
+`TestDepoweredEntryStaysInSetAndIsNotActedOn`, and of the plant
+`tests/e2e/internal/swarmplant` `TestPlantedSceneIsAdmittedOrDroppedWhenTheNodeStarts`.

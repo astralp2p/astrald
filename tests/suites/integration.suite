@@ -97,6 +97,8 @@ authorizers-persist
 app-register-reattach
 indexer-cursor
 swarm-member-restart
+swarm-answers-diverge
+swarm-admission-drop
 expel-survives-restart
 membership-resync-volume
 adopt-claimed-node-setup

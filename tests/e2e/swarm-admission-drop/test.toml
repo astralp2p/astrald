@@ -1,0 +1,6 @@
+nodes    = ["node1", "node2", "node3"]
+timeout  = 300
+after    = "swarm-answers-diverge"
+restart  = ["node2"]
+destroys = true
+facts    = ["admission_drop"]

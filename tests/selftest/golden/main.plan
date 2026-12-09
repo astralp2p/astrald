@@ -97,7 +97,9 @@ w25 local: bootstrap-user-software-key* → adopt-node*
            config node7.user.reconcile_interval = "10s"
            config node8.user.reconcile_interval = "10s"
            config node9.user.reconcile_interval = "10s"
-w26 local: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
+w26 local: bootstrap-user-software-key* → adopt-node* → swarm-answers-diverge
+           → swarm-admission-drop
+w27 local: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
            → link-dead-peer-keepalive
            config node1.kcp.link_idle_ping = "2s"
            config node1.kcp.link_ping_timeout = "2s"
@@ -109,29 +111,29 @@ w26 local: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
            config node2.nodes.log_pings = true
            config node2.tcp.link_idle_ping = "2s"
            config node2.tcp.link_ping_timeout = "2s"
-w27 local: bootstrap-user-software-key* → adopt-node* → two-swarms-side-by-side
-w28 local: bootstrap-user-software-key* → adopt-node* → join-via-member
-w29 local: bootstrap-user-software-key* → adopt-node*
+w28 local: bootstrap-user-software-key* → adopt-node* → two-swarms-side-by-side
+w29 local: bootstrap-user-software-key* → adopt-node* → join-via-member
+w30 local: bootstrap-user-software-key* → adopt-node*
            → app-node-restart-reconnect
-w30 local: bootstrap-user-software-key* → adopt-node* → services-node-restart
-w31 local: bootstrap-user-software-key* → adopt-node*
+w31 local: bootstrap-user-software-key* → adopt-node* → services-node-restart
+w32 local: bootstrap-user-software-key* → adopt-node*
            → services-consumer-restart
-w32 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings
+w33 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings
            → app-chain-reach → app-chain-moved
-w33 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
-           → swarm-apps-talk
 w34 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
-           → swarm-apps-matrix-kcp
+           → swarm-apps-talk
 w35 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
-           → swarm-everyone-reaches-everyone
+           → swarm-apps-matrix-kcp
 w36 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
+           → swarm-everyone-reaches-everyone
+w37 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-churn-setup → swarm-churn-restart → swarm-churn-join
            → swarm-churn-late-app → swarm-churn-leave → swarm-survives-churn
-w37 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
+w38 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-expel-clean
-w38 local: bootstrap-user-software-key* → adopt-node*
+w39 local: bootstrap-user-software-key* → adopt-node*
            → app-contract-late-sibling
-w39 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
+w40 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
            config node1.kcp.link_idle_ping = "4s"
            config node1.kcp.link_ping_timeout = "10s"
            config node1.tcp.link_idle_ping = "4s"
@@ -140,26 +142,26 @@ w39 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
            config node2.kcp.link_ping_timeout = "10s"
            config node2.tcp.link_idle_ping = "4s"
            config node2.tcp.link_ping_timeout = "10s"
-w40 local: bootstrap-user-software-key* → adopt-node*
+w41 local: bootstrap-user-software-key* → adopt-node*
            → services-carry-eos-retry
-w41 local: bootstrap-user-software-key* → repo-removal-sticks
-w42 local: bootstrap-user-software-key* → fs-watch-restart-restore
-w43 local: bootstrap-user-software-key* → fs-index-restart-reconcile
-w44 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w45 local: bootstrap-user-software-key* → hold-isolation
+w42 local: bootstrap-user-software-key* → repo-removal-sticks
+w43 local: bootstrap-user-software-key* → fs-watch-restart-restore
+w44 local: bootstrap-user-software-key* → fs-index-restart-reconcile
+w45 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
+w46 local: bootstrap-user-software-key* → hold-isolation
            config node1.objects.purge_floor = "0s"
-w46 local: bootstrap-user-software-key* → indexer-cursor
-w47 local: bootstrap-user-software-key* → indexing-fs-watch-feed
-w48 local: bootstrap-user-software-key* → blueprint-survives-restart
-w49 local: distribution-gate-setup
+w47 local: bootstrap-user-software-key* → indexer-cursor
+w48 local: bootstrap-user-software-key* → indexing-fs-watch-feed
+w49 local: bootstrap-user-software-key* → blueprint-survives-restart
+w50 local: distribution-gate-setup
            config node1.apphost.gate = {}
            config node1.apphost.policies = {}
-w50 local: import-user-software-key
-w51 local: bootstrap-user-op
-w52 local: bootstrap-passphrase
-w53 local: claim-race
-w54 local: introduce-node-setup → introduce-node
-w55 local: join-pending-setup → join-restart-carrier → join-restart-joiner
+w51 local: import-user-software-key
+w52 local: bootstrap-user-op
+w53 local: bootstrap-passphrase
+w54 local: claim-race
+w55 local: introduce-node-setup → introduce-node
+w56 local: join-pending-setup → join-restart-carrier → join-restart-joiner
            → join-complete
-w56 local: expel-management-node
-w57 local: concurrent-adoption
+w57 local: expel-management-node
+w58 local: concurrent-adoption

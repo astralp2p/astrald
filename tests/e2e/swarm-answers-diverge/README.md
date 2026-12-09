@@ -1,0 +1,53 @@
+# swarm-answers-diverge
+
+Two Privileged nodes answer one request differently, and both answers reach
+every node, with the contract that follows the Approval.
+
+- **after** `adopt-node` (node1 the User's, node2 a Member) · **destroys**
+  `true` — node3 joins as a Privileged node, a tier of its own, so no test may
+  adopt node3 as a Member in this world afterwards. `swarm-admission-drop`
+  continues the world.
+- **roster** node1, node2 and node3. node1 holds the Privileged membership of
+  the claim, node3 a Privileged one the User gives it, node2 a Member one.
+- **driver** `script.py` with the Go program `driver/` — the User on node1
+  adopts node3 with `tier=privileged_member`, and the script waits until the
+  three nodes list each other and link. The program registers an app on node2
+  (`apphost.register`), which files an `ApphostRegisterIdentityRequest` and
+  waits for its result. node1 approves it on its own, node2, a Member that may
+  not approve its own registration, mints the app on that Approval, and the
+  register call returns. The program then has node3 decline the request through
+  `user.answer_request`, and records the entry IDs of the request and of the
+  Decline.
+- **oracle** `verify.py` with the same program — within 90 s every one of the
+  three nodes holds, in its own set of entries: the request of node2; an
+  Approval of it by node1; the Decline by node3; exactly one signed contract
+  that names the request and has node2 as its subject, the app's result, with
+  both signatures; and node3's Privileged membership. Each node reports the
+  request `fulfilled`. After 5 s the oracle reads the sets again, so an answer
+  or a second contract that arrives late fails it.
+
+## Why a registration and not a contract request
+
+A ContractRequest has no op that files it until `apphost.request_contract`, so
+the scenario uses the other request that a Privileged node answers on its own.
+It has the same shape: Approval, Decline, and a contract that names the
+request. Once `request_contract` is in, the program can file a ContractRequest
+for a permit both approvers hold, and the oracle then reads two proposals and
+two contracts instead of one.
+
+## Why the Decline may stand beside an Approval
+
+node3 is Privileged, so its reactor approves a registration on its own as soon
+as the request reaches it, and it may do so before the Decline. The Decline is
+a different entry and stays beside the Approval of the same node. The oracle
+claims what holds in both orders: every node holds the Approval of node1, the
+Decline of node3 and the contract, and the answers never move the status. It
+does not require node3 to have written no Approval.
+
+## What it does not judge
+
+- That the contract is indexed in each node's auth index. A set admits a
+  contract only after it checks both signatures, so a contract in every set is
+  one every node verified.
+- That node2 refuses a Member's own approval of its registration. The in-process
+  test `TestAnswerRequestOnMemberHostSwitchOffReportsNoPower` holds it.
