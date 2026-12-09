@@ -97,7 +97,8 @@ func infoOn(from, target *nodetest.Node) error {
 }
 
 // privilegedProbes holds one op per action of the Privileged row that
-// TestPrivilegedLinkRootsAChainBetweenRealNodes pins.
+// TestPrivilegedLinkRootsAChainBetweenRealNodes pins. A Member that calls them as itself is
+// refused each but user.info, the one op it passes, since every tier reads the swarm as itself.
 var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
 	"nodes.links":          linksOn,
 	"dir.alias_map":        aliasMapOn,
@@ -176,12 +177,14 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 		if err := probe(p, a); err != nil {
 			t.Errorf("%v for the Privileged p on a: %v; want an answer", op, err)
 		}
-		want := auth.ErrNotPermitted
+		err := probe(m, a)
 		if op == "user.info" {
-			want = nil
-		}
-		if err := probe(m, a); !errors.Is(err, want) {
-			t.Errorf("%v for the Member m on a: %v; want %v", op, err, want)
+			// why: every tier reads the swarm as itself (AuthorizeMemberSeeSwarm).
+			if err != nil {
+				t.Errorf("%v for the Member m on a: %v; want an answer", op, err)
+			}
+		} else if !errors.Is(err, auth.ErrNotPermitted) {
+			t.Errorf("%v for the Member m on a: %v; want %v", op, err, auth.ErrNotPermitted)
 		}
 	}
 
