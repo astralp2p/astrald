@@ -1,0 +1,178 @@
+package apphost
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
+)
+
+// answerView is a SwarmView over fixed entries that expels the identities in
+// expelled.
+type answerView struct {
+	entries  []astral.Object
+	expelled []*astral.Identity
+}
+
+func (v *answerView) Each(fn func(id *astral.ObjectID, obj astral.Object) bool) {
+	for _, obj := range v.entries {
+		id, _ := astral.ResolveObjectID(obj)
+		if !fn(id, obj) {
+			return
+		}
+	}
+}
+
+func (v *answerView) Get(id *astral.ObjectID) (found astral.Object, ok bool) {
+	v.Each(func(eid *astral.ObjectID, obj astral.Object) bool {
+		if eid.IsEqual(id) {
+			found = obj
+		}
+		return found == nil
+	})
+	return found, found != nil
+}
+
+func (v *answerView) Expelled(id *astral.Identity) bool {
+	return slices.ContainsFunc(v.expelled, id.IsEqual)
+}
+
+// answeringUser answers as AnswerAs in mod/user does for an app
+// registration: it approves with this node's Approval when the host clause of
+// host or the Privileged identity privileged allows the actor, and answers
+// ErrNoPower otherwise. It records the requests it is asked about.
+type answeringUser struct {
+	*requestsUser
+	host       *Module
+	privileged *astral.Identity
+	asked      []*astral.ObjectID
+}
+
+func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, _ bool) ([]astral.Object, error) {
+	u.asked = append(u.asked, id)
+	action := &user.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
+	if !actor.IsEqual(u.privileged) && !u.host.AuthorizeApproveAppRegistration(ctx, action) {
+		return nil, usermod.ErrNoPower
+	}
+	return []astral.Object{&user.SignedApproval{Approval: user.NewApproval(u.host.node.Identity(), id)}}, nil
+}
+
+// autoAnswerHost returns the module of node self with register_self_approve
+// set to on, whose SwarmState is v, and whose user module approves for the
+// Privileged identity privileged too.
+func autoAnswerHost(t *testing.T, self *astral.Identity, on bool, privileged *astral.Identity, v *answerView) (*Module, *answeringUser) {
+	t.Helper()
+	mod := hostModule(t, self, on, v.entries...)
+	u := &answeringUser{requestsUser: mod.User.(*requestsUser), host: mod, privileged: privileged}
+	mod.User = u
+	return mod, u
+}
+
+// autoAnswers runs the reactor of mod over v once and returns what it writes.
+func autoAnswers(t *testing.T, mod *Module, v *answerView) []astral.Object {
+	t.Helper()
+	out, err := usermod.ReactOn(mod.autoAnswer).React(astral.NewContext(nil), v)
+	if err != nil {
+		t.Fatalf("react: %v", err)
+	}
+	return out
+}
+
+// requireApprovals fails unless out holds exactly an Approval by issuer of
+// each request in want, in order.
+func requireApprovals(t *testing.T, out []astral.Object, issuer *astral.Identity, want ...*astral.ObjectID) {
+	t.Helper()
+	var got []*astral.ObjectID
+	for _, obj := range out {
+		a, ok := obj.(*user.SignedApproval)
+		if !ok || a.IsNil() || !a.Issuer.IsEqual(issuer) {
+			t.Fatalf("wrote %v; want only Approvals by %v", obj, issuer)
+		}
+		got = append(got, a.RequestID)
+	}
+	if !slices.EqualFunc(got, want, (*astral.ObjectID).IsEqual) {
+		t.Fatalf("approved %v; want %v", got, want)
+	}
+}
+
+// TestAutoAnswerPrivilegedNodeApprovesForeignRegistration: a Privileged node
+// with the switch off approves the open registration another host filed, and
+// leaves an expired one without asking.
+func TestAutoAnswerPrivilegedNodeApprovesForeignRegistration(t *testing.T) {
+	self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
+	open, expired := registrationFiledBy(host), registrationFiledBy(host)
+	expired.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
+	expired.Timeout = user.RequestDeadline(expired.FiledAt)
+	v := &answerView{entries: []astral.Object{expired, open}}
+	mod, u := autoAnswerHost(t, self, false, self, v)
+
+	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, open))
+	if !slices.EqualFunc(u.asked, []*astral.ObjectID{entryID(t, open)}, (*astral.ObjectID).IsEqual) {
+		t.Fatalf("asked AnswerAs about %v; want only the open request", u.asked)
+	}
+}
+
+// TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn: a host that is not
+// Privileged approves, with the switch on, the registration it filed, and not
+// the registration of another host.
+func TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn(t *testing.T) {
+	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	foreign, own := registrationFiledBy(other), registrationFiledBy(self)
+	v := &answerView{entries: []astral.Object{foreign, own}}
+	mod, _ := autoAnswerHost(t, self, true, nil, v)
+
+	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, own))
+}
+
+// TestAutoAnswerMemberWithSwitchOffWritesNothing: a host that is not
+// Privileged, with the switch off, approves no registration, its own
+// included, and reports no error: no power is not a fault.
+func TestAutoAnswerMemberWithSwitchOffWritesNothing(t *testing.T) {
+	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	foreign, own := registrationFiledBy(other), registrationFiledBy(self)
+	v := &answerView{entries: []astral.Object{foreign, own}}
+	mod, u := autoAnswerHost(t, self, false, nil, v)
+
+	requireApprovals(t, autoAnswers(t, mod, v), self)
+	if len(u.asked) != 2 {
+		t.Fatalf("asked AnswerAs about %v; want both requests, since auth decides", u.asked)
+	}
+}
+
+// TestAutoAnswerSkipsRequestOfExpelledFiler: a Privileged node answers no
+// registration whose filer is expelled, and asks nothing about it.
+func TestAutoAnswerSkipsRequestOfExpelledFiler(t *testing.T) {
+	self, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
+	v := &answerView{entries: []astral.Object{registrationFiledBy(expelled)}, expelled: []*astral.Identity{expelled}}
+	mod, u := autoAnswerHost(t, self, true, self, v)
+
+	requireApprovals(t, autoAnswers(t, mod, v), self)
+	if len(u.asked) != 0 {
+		t.Fatalf("asked AnswerAs about %v; want nothing", u.asked)
+	}
+}
+
+// TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode: a Privileged node
+// writes nothing for a registration it approved or declined, and still
+// approves one that only another node answered.
+func TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode(t *testing.T) {
+	self, other, host := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	approved, declined, foreign := registrationFiledBy(host), registrationFiledBy(host), registrationFiledBy(host)
+	declined.Name, foreign.Name = "declined", "foreign"
+	v := &answerView{entries: []astral.Object{
+		approved, declined, foreign,
+		&user.SignedApproval{Approval: user.NewApproval(self, entryID(t, approved))},
+		&user.SignedDecline{Decline: user.NewDecline(self, entryID(t, declined))},
+		&user.SignedApproval{Approval: user.NewApproval(other, entryID(t, foreign))},
+	}}
+	mod, u := autoAnswerHost(t, self, true, self, v)
+
+	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, foreign))
+	if len(u.asked) != 1 {
+		t.Fatalf("asked AnswerAs about %v; want only the request another node answered", u.asked)
+	}
+}

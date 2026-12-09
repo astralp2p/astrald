@@ -1,0 +1,61 @@
+package apphost
+
+import (
+	"errors"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
+)
+
+// autoAnswer is the AutoAnswer reactor: it approves, as this node, an open app
+// registration whose filer is not expelled and that this node has not
+// answered, through AnswerAs. Auth decides whether this node may: a refusal
+// writes nothing.
+//
+// why no check of its own: power comes only from the handlers of
+// ApproveAppRegistrationAction, so register_self_approve decides the host's
+// approval of its own app, and the tier decides a Privileged node's.
+// why any answer of this node ends the rule: a Decline written through
+// user.answer_request is this node's answer, and a stored Approval ends the
+// rule across restarts.
+//
+// note: the design is https://wiki.satforge.dev/doc/answer-actions-request-status-and-the-answer-op-5-8-vKOhxbyO0n
+func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *user.SignedApphostRegisterIdentityRequest) ([]astral.Object, error) {
+	// why the timeout first: an expired request stays in the set, and every
+	// pass reads every request.
+	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) {
+		return nil, nil
+	}
+	id, err := astral.ResolveObjectID(req)
+	if err != nil {
+		return nil, err
+	}
+	self := mod.node.Identity()
+	if answeredBy(v, self, id) {
+		return nil, nil
+	}
+
+	out, err := mod.User.AnswerAs(ctx, self, id, true)
+	if errors.Is(err, usermod.ErrNoPower) || errors.Is(err, usermod.ErrRequestExpired) {
+		return nil, nil
+	}
+	return out, err
+}
+
+// answeredBy reports whether v holds an Approval or a Decline of the request
+// id that issuer signed.
+func answeredBy(v usermod.SwarmView, issuer *astral.Identity, id *astral.ObjectID) bool {
+	found := false
+	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		switch a := obj.(type) {
+		case *user.SignedApproval:
+			found = !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID.IsEqual(id)
+		case *user.SignedDecline:
+			found = !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID.IsEqual(id)
+		}
+		return !found
+	})
+	return found
+}

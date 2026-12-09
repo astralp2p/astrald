@@ -4,6 +4,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/tree"
+	"github.com/astralp2p/astrald/mod/user"
 )
 
 func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
@@ -22,5 +23,8 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 
 	// optional — apphost can run without user module
 	core.Inject(mod.node, &mod.OptionalDeps)
+	if mod.User != nil {
+		mod.User.AddSwarmReactor("auto_answer", user.ReactOn(mod.autoAnswer))
+	}
 	return
 }
