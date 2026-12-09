@@ -1,8 +1,6 @@
 package user
 
 import (
-	"slices"
-
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
@@ -56,10 +54,15 @@ func (mod *Module) AuthorizeConnect(ctx *astral.Context, a *nodes.ConnectAction)
 // operator 2026-12-08). Asked at every hop, it would let any member sign
 // mod.nodes.connect_action to any identity, and that subject would reach
 // nodes.resolve_endpoints and the other connectivity ops here.
+// note: NodeLocal ends only a member's connect_action delegation. A
+// member-signed mod.auth.admin_network_action contract still reaches
+// ConnectAction through AuthorizeConnectAsNetworkAdmin, because
+// AuthorizeAdminNetwork admits members and is not node-local. That path closes
+// when AdminNetwork narrows (authorizers ticket, AUTH-P1A).
 // note: a network link or an app registration is not membership. LocalSwarm
 // lists only subjects of the user's unexpelled swarm-membership contracts.
 func (mod *Module) AuthorizeMemberConnect(ctx *astral.Context, a *nodes.ConnectAction) bool {
-	return slices.ContainsFunc(mod.LocalSwarm(), a.Actor().IsEqual)
+	return mod.IsSwarmMember(a.Actor())
 }
 
 // AuthorizeConnectAsNetworkAdmin grants ConnectAction to a caller that

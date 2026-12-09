@@ -2,7 +2,6 @@ package user
 
 import (
 	"os"
-	"slices"
 	"testing"
 	"time"
 
@@ -334,7 +333,7 @@ func TestConnectActionDelegatedByMemberIsRefused(t *testing.T) {
 	indexPermit(t, authority, userID, member, user.TierMember.Action(), 0)
 	indexPermit(t, authority, member, outsider, connectType, 0)
 
-	if !slices.ContainsFunc(mod.LocalSwarm(), member.IsEqual) {
+	if !mod.IsSwarmMember(member) {
 		t.Fatal("the member is not in the local swarm")
 	}
 	if !authority.Authorize(ctx, connectAction(member)) {
