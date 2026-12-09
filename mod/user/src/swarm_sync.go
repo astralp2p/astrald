@@ -73,9 +73,9 @@ func (mod *Module) followPeer(peer *astral.Identity) {
 // has a user, and peer is linked and not banned.
 //
 // why any linked peer and not only the members: a node that has just claimed
-// or been introduced knows no member yet. The peer's SeeSwarm check refuses a
-// caller that is not a member, and admission by anchor keeps out every entry
-// that rests on neither the user nor a member.
+// knows no member yet. The peer's SeeSwarm check refuses a caller that is not
+// a member, and admission by anchor keeps out every entry that rests on neither
+// the user nor a member.
 func (mod *Module) shouldFollow(peer *astral.Identity) bool {
 	return mod.ActiveContract() != nil && mod.Nodes.IsLinked(peer) && !mod.isBanned(peer)
 }
@@ -86,7 +86,7 @@ func (mod *Module) shouldFollow(peer *astral.Identity) bool {
 // another swarm would be asked again on every backoff; the next link-up or
 // member join asks it again.
 // why a member's refusal reopens: a member refuses until it learns the
-// membership of this node, as on user.introduce, which no event here reports.
+// membership of this node, which no event here reports.
 // why a rejected query reopens: the router rejects with a code for a next hop
 // it cannot reach and for a remote timeout too, and the backoff keeps a peer
 // that rejects every follow to one query a minute.

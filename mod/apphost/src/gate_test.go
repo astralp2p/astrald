@@ -94,13 +94,13 @@ func TestGateAdmitsDefaults(t *testing.T) {
 		{user.StateClaimed, false, true, "app.anything", true},
 		{user.StateClaimed, false, false, "nodes.resolve_endpoints?identity=localnode", true},
 
-		// note: user.introduce runs on a claimed node with a token alone.
-		{user.StateFresh, false, false, "user.introduce?identity=peer", false},
-		{user.StateFresh, true, false, "user.introduce?identity=peer", false},
-		{user.StateUnclaimed, false, false, "user.introduce?identity=peer", false},
-		{user.StateUnclaimed, true, false, "user.introduce?identity=peer", false},
-		{user.StateClaimed, false, false, "user.introduce?identity=peer", true},
-		{user.StateClaimed, true, false, "user.introduce?identity=peer", false},
+		// note: user.swarm_status, listed in no state, runs on a claimed node with a token alone.
+		{user.StateFresh, false, false, "user.swarm_status", false},
+		{user.StateFresh, true, false, "user.swarm_status", false},
+		{user.StateUnclaimed, false, false, "user.swarm_status", false},
+		{user.StateUnclaimed, true, false, "user.swarm_status", false},
+		{user.StateClaimed, false, false, "user.swarm_status", true},
+		{user.StateClaimed, true, false, "user.swarm_status", false},
 	}
 
 	for _, c := range cases {

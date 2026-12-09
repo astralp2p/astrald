@@ -26,9 +26,9 @@ func (mod *Module) AdmitLink(remote *astral.Identity) error {
 }
 
 // isBanned reports whether id is a subject the active user banned. It is the
-// veto the auth module runs at every level of a walk, AdmitLink's ban test,
-// OpIntroduce's refusal of a banned caller and the auth index's refusal of an
-// expelled host (admitToIndex), so the four agree.
+// veto the auth module runs at every level of a walk, AdmitLink's ban test
+// and the auth index's refusal of an expelled host (admitToIndex), so the
+// three agree.
 //
 // It is false with no active contract, for the user, and for this node. why this
 // node: it stores its own ban before leaveSwarm clears the contract, and in

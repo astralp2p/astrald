@@ -54,11 +54,10 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 				drop.Accept(false)
 			}
 		case *user.SwarmMemberJoined:
-			// why: a member learned while linked, as on user.introduce, gets no
-			// link-up of its own.
+			// why: a member learned while linked gets no link-up of its own.
 			mod.swarmChanged(e.NodeID)
 		case *nearby.PeerSeen:
-			// why: contact queries the peer, which must not hold up the receivers.
+			// why: onPeerSeen waits for the module to be ready, which must not hold up the receivers.
 			go mod.onPeerSeen(e)
 		case *nodes.EndpointsUpdatedEvent:
 			mod.wakeSibling(e.Identity)

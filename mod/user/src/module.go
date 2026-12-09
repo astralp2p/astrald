@@ -69,11 +69,7 @@ type Module struct {
 	// why kept here: nodes.Module lists no linked peers.
 	linkedPeers sig.Map[string, *astral.Identity]
 
-	// dials limits the nearby contact attempts per node; see onPeerSeen.
-	dials *dialMap
-	// readPeerContract reads a nearby peer's contract; see contactPeer.
-	readPeerContract peerContractReader
-	// now is the clock of the nearby contact policy and of the member expiry timer.
+	// now is the clock of the member expiry timer and of the swarm state puller.
 	now func() time.Time
 	// after is the clock of the periodic sibling sync, the swarm state follow
 	// backoff and the swarm state rescan poll.

@@ -28,8 +28,8 @@ func (n routedNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w i
 	return n.router.RouteQuery(ctx, q, w)
 }
 
-// opProbe refuses the network origin the way node ops do (apphost.cancel,
-// user.introduce) and acks every other origin.
+// opProbe refuses the network origin the way node ops do (apphost.cancel) and
+// acks every other origin.
 func opProbe(ctx *astral.Context, q *routing.IncomingQuery) error {
 	ch := q.Accept(channel.WithOutputFormat(channel.Text))
 	defer ch.Close()

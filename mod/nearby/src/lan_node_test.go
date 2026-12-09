@@ -18,13 +18,14 @@ import (
 	"github.com/astralp2p/astrald/core/nodetest"
 	nearbysrc "github.com/astralp2p/astrald/mod/nearby/src"
 	"github.com/astralp2p/astrald/mod/objects"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // note: these tests run whole nodes in one process (core/nodetest), with tcp listening on custom
 // ports. Ether drops the datagrams of its own host, so a test carries each status from one
 // node's nearby to another's (export_test.go) with the loopback address as its source IP.
 // Everything after the receive checks is the nodes' own: recognition, the port unseal, the
-// endpoint resolver, PeerSeen, the user module's contact, the tcp dial and the link.
+// endpoint resolver, PeerSeen, the user module's link wake, the tcp dial and the link.
 
 var loopback = ip.IP(net.IPv4(127, 0, 0, 1).To4())
 
@@ -77,6 +78,28 @@ func attachment[T astral.Object](s *nearby.StatusMessage) (T, bool) {
 	return astral.First[T](s.Attachments.Objects())
 }
 
+// holdEachOther gives a and b the membership of each other, as a SwarmState sync leaves two
+// nodes of one User: both are claimed from the same words, so the user key anchors the entry
+// each adds.
+// why: no push carries a contract to a node that holds none of the sender's, so such nodes
+// stay apart, and a PeerSeen only wakes the link task of a swarm member (peer_seen.go of
+// mod/user).
+func holdEachOther(t *testing.T, a, b *lanNode) {
+	t.Helper()
+	for _, pair := range [][2]*lanNode{{a, b}, {b, a}} {
+		holder, held := pair[0], pair[1]
+		ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+		_, err := holder.Modules().Find("user").(usermod.Module).SwarmAdd(ctx, contractOf(t, held))
+		cancel()
+		if err != nil {
+			t.Fatalf("%v adds the membership of %v: %v", holder.Identity(), held.Identity(), err)
+		}
+		nodetest.WaitFor(t, "the held node is in the swarm of the holder", func() bool {
+			return holder.InSwarm(held.Identity())
+		})
+	}
+}
+
 // Ticket g6pAQZTYlY criterion 7: two nodes of one User, both claimed with user.bootstrap on
 // fresh nodes and so in the owned default Stealth mode, each on a custom tcp port and with no
 // endpoint of the other, link from one status of the first: the receiver recognises it,
@@ -85,6 +108,7 @@ func TestSiblingsOnCustomPortsLinkFromOneStealthStatus(t *testing.T) {
 	a, b := runLanNode(t), runLanNode(t)
 	words := string(a.Bootstrap("").Mnemonic)
 	b.Bootstrap(words)
+	holdEachOther(t, a, b)
 
 	if got := b.nodeEndpoints(t, a.Identity()); len(got) != 0 {
 		t.Fatalf("before the status, b resolves %v for a; want none", got)
@@ -258,6 +282,7 @@ func TestNodeRestartedOnANewPortIsResolvedAfterItsNextStatus(t *testing.T) {
 	a, b := runListenOnlyLanNode(t), runLanNode(t)
 	words := string(a.Bootstrap("").Mnemonic)
 	b.Bootstrap(words)
+	holdEachOther(t, a, b)
 	seen := b.logPeersSeen(t)
 
 	oldPort := a.Port()

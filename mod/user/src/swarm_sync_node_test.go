@@ -14,9 +14,9 @@ import (
 )
 
 // TestFollowOfMemberThatDidNotKnowThisNodeReopens: node a knows node b as a
-// member, b does not know a, as after user.introduce. b refuses the first
-// follow of a; a follows b again once b has learned a from its own follow of
-// a, so an entry added on b reaches a.
+// member, b does not know a. b refuses the first follow of a; a follows b
+// again once b has learned a from its own follow of a, so an entry added on b
+// reaches a.
 //
 // why not a membership as the entry: the legacy sync carries memberships, and
 // it must not carry the entry this test waits for.
