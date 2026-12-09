@@ -70,14 +70,17 @@ func clientOn(n, target *nodetest.Node, caller *astral.Identity) *astrald.Client
 func requireRejected(t *testing.T, what string, err error) {
 	t.Helper()
 
-	if !errors.Is(err, &astral.ErrRejected{}) {
-		t.Fatalf("%v, relayed as the user: %v; want the query rejected", what, err)
+	// why: ErrRejected.Is matches every code, and an unreachable peer reads as CodeUnavailable.
+	// Only CodeRejected shows that the peer refused the relay.
+	var rejected *astral.ErrRejected
+	if !errors.As(err, &rejected) || rejected.Code != astral.CodeRejected {
+		t.Fatalf("%v, relayed as the user: %v; want the query rejected with code %v", what, err, astral.CodeRejected)
 	}
 }
 
 // TestMemberCannotRelayAsUser: a sibling relays no query whose caller is the user, at any tier
-// (V2sGP1bkpl, relay as the user ends). The same sibling asking as itself is answered, so the
-// link and the membership hold.
+// (relay as the user ends, decided 2026-12-01). The same sibling asking as itself is answered,
+// so the link and the membership hold.
 func TestMemberCannotRelayAsUser(t *testing.T) {
 	a, b, userID := siblings(t)
 	ctx, cancel := netContext()
@@ -116,7 +119,7 @@ const storePath = "/swarmstate/entry"
 // TestMemberCannotWriteOrDeleteVFSOnPeerThroughRelayAsUser: the user is a VFS root caller
 // (mod/vfs/src/authorize.go isRootCaller), so a sibling relaying as the user would replace or
 // delete any file of a's own VFS. The relay is refused before the VFS answers, and a keeps
-// the file it wrote.
+// the file it wrote. b asking a as itself is answered, so the link holds.
 func TestMemberCannotWriteOrDeleteVFSOnPeerThroughRelayAsUser(t *testing.T) {
 	a, b, userID := siblings(t)
 	ctx, cancel := netContext()
@@ -128,6 +131,10 @@ func TestMemberCannotWriteOrDeleteVFSOnPeerThroughRelayAsUser(t *testing.T) {
 	local := clientOn(a, a, a.Identity())
 	if err := writeFile(ctx, local, a.Identity(), []byte("entry")); err != nil {
 		t.Fatalf("vfs.write on a as a: %v", err)
+	}
+
+	if _, err := userOn(b, a, b.Identity()).Info(ctx); err != nil {
+		t.Fatalf("user.info on a as b: %v; want a's answer", err)
 	}
 
 	relayed := clientOn(b, a, userID)
