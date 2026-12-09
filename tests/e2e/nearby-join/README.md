@@ -15,7 +15,7 @@ without running it. Expect red until the operator runs the nearby suite.
   world has none. The test claims the reflector, which `nearby-stealth-meet`
   needs unowned, so it runs in a world of its own.
 - **driver** `script.py`: appoints a manager on the reflector, with an
-  `admin_network` grant, which also admits the manager to
+  `admin_network` contract permit, which also admits the manager to
   `mod.nodes.connect_action`, the action `nodes.resolve_endpoints` checks. It
   reads the reflector's state and the endpoints the reflector resolves for
   `node1`. When the reflector still holds a Visible

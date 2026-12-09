@@ -9,8 +9,10 @@ an ack that names the delivered repository and version
 indexer subscribes; any other caller is answered `index not found`.
 
 The flow, as the User and two apps I and J, each registered with an
-unconstrained `mod.auth.serve_objects_action` grant, which covers the indexer
-role (`register_indexer` and `subscribe` both require it):
+unconstrained `mod.auth.serve_objects_action` permit, which covers the indexer
+role (`register_indexer` and `subscribe` both require it). Each app asks its
+host for the permit with `apphost.request_contract`, and the User answers
+(lib/permits.py):
 
 1. I registers an indexer, and the User enables `local` with
    `indexing.enable_repo`. I drains the snapshot of what `local` already
@@ -33,6 +35,7 @@ import os
 import astral
 from astral.object import Query
 
+from lib import permits
 from lib.sessionio import load, write_facts
 from lib.indexing import (INDEX, UNINDEX, Subscription, answer, change,
                           drain, drain_until, register_indexer)
@@ -105,9 +108,10 @@ async def main():
     tag = os.urandom(8).hex()
 
     async with await astral.connect(endpoint, token=user) as u:
-        tokens = {k: await u.apphost.register(name=f"indexer-cursor-{k.lower()}",
-                                              grant_permits=[SERVE])
+        tokens = {k: await u.apphost.register(name=f"indexer-cursor-{k.lower()}")
                   for k in "IJ"}
+    for t in tokens.values():
+        await permits.grant(endpoint, t.token, str(t.identity), user, [SERVE])
     apps = {k: {"identity": str(t.identity), "token": t.token}
             for k, t in tokens.items()}
 

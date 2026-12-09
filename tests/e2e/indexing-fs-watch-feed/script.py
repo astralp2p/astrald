@@ -3,7 +3,9 @@
 fsnotify events.
 
 The flow, as the User and one app I with an unconstrained
-`mod.auth.serve_objects_action` grant (it covers the indexer role):
+`mod.auth.serve_objects_action` permit (it covers the indexer role), which I
+asks its host for with `apphost.request_contract` and the User answers
+(lib/permits.py):
 
 1. Write seed.txt (c1) into W, then attach W with `fs.new_watch`, persisted,
    and wait until the repository contains c1.
@@ -33,7 +35,7 @@ from pathlib import Path
 
 import astral
 
-from lib import fsfixture, nodefs
+from lib import fsfixture, nodefs, permits
 from lib.indexing import (INDEX, UNINDEX, Subscription, answer, change,
                           register_indexer)
 from lib.sessionio import load, write_facts
@@ -173,8 +175,8 @@ async def main():
         # and the oracle reports it as a missing Index c1
         seed_missing = await fsfixture.wait_contains(u, REPO, {c1},
                                                      INDEX_DEADLINE)
-        token = await u.apphost.register(name=f"{REPO}-i",
-                                         grant_permits=[SERVE])
+        token = await u.apphost.register(name=f"{REPO}-i")
+    await permits.grant(endpoint, token.token, str(token.identity), user, [SERVE])
     app = {"identity": str(token.identity), "token": token.token}
 
     async with await astral.connect(endpoint, token=app["token"]) as i, \

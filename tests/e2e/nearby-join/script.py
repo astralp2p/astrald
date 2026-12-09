@@ -2,7 +2,7 @@
 """Driver: a fresh reflector with a manager joins node1's swarm with user.join alone.
 
 The driver acts and judges nothing. It appoints a manager on the fresh
-reflector with an admin_network grant, so the manager may read the endpoints
+reflector with an admin_network contract permit, so the manager may read the endpoints
 the reflector resolves for node1. It reads the reflector's state and those
 endpoints, then has the manager call user.join through node1 while the User
 answers the request on node1 (lib.swarm.admit), and records the membership
@@ -41,7 +41,7 @@ from lib.swarm import admit
 # manager the same way).
 MANAGER = {"Type": "mod.sys.register_manager_request",
            "Object": {"Name": "manager",
-                      "GrantPermits": [{"Action": "mod.auth.admin_network_action"}]}}
+                      "ContractPermits": [{"Action": "mod.auth.admin_network_action"}]}}
 # why: the route wait is 3 s, and the join then waits for the User's answer on
 # node1 and for node1 to hand the membership over
 JOIN_TIMEOUT = 60

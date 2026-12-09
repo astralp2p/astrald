@@ -7,8 +7,9 @@ some app still holds.
 - **after** `bootstrap-user-software-key` · **destroys** true (it purges
   node1's `local` repository) · **roster** node1
 - **driver** `script.py`: as the User, store four typed objects X, Y, Z and W,
-  and register apps A and B with `mod.auth.store_objects_action` and app N
-  with no permits. Then:
+  and register apps A, B and N. A and B ask their host for
+  `mod.auth.store_objects_action` with `apphost.request_contract` and the User
+  answers; N asks for nothing. Then:
   - A and B hold X, then A unholds X.
   - A holds Y for 2 s.
   - A holds Z indefinitely, then again for 1 s.

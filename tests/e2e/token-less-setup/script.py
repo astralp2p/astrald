@@ -20,7 +20,6 @@ from astral.errors import AstralError
 from lib import joinreq, jsonops, swarm
 from lib.sessionio import load, write_facts
 
-ADMIN = "mod.auth.admin_manage_apps_action"
 # The step-by-step setup ops; they run with the node's token.
 STEP_BY_STEP = ("bip137sig.new_entropy", "bip137sig.seed", "bip137sig.derive_key",
                 "crypto.public_key", "objects.store", "auth.sign_contract")
@@ -78,17 +77,18 @@ async def probe_claimed(c) -> dict:
     }
 
 
-async def register_admin(c, endpoint: str) -> dict:
-    """Register an app asking for admin rights; list tokens and ask whoami with
-    no caller, as the app."""
+async def register_app(c, endpoint: str) -> dict:
+    """Register an app, which holds no admin right; list tokens and ask whoami
+    with no caller, as the app."""
     app = await jsonops.value(
         c, "apphost.register?in=json&out=json",
         body={"Type": "mod.apphost.register_request",
-              "Object": {"GrantPermits": [{"Action": ADMIN}]}})
+              "Object": {"Name": "token-less-setup"}})
     async with await astral.connect(endpoint, token=app["Token"]) as a:
         tokens = await attempt(a.apphost.list_tokens())
         who = await a.apphost.whoami(caller=None)
-    return {"app": app["Identity"], "list_tokens": tokens["detail"], "whoami": str(who)}
+    return {"app": app["Identity"], "list_tokens": tokens["detail"],
+            "list_tokens_refused": tokens["refused"], "whoami": str(who)}
 
 
 async def join(joiner: dict, claimer: dict, user_token: str) -> dict:
@@ -124,7 +124,7 @@ async def main():
         unclaimed = await probe_unclaimed(c)
         claimed = await claim(c)
         probes = await probe_claimed(c)
-        admin = await register_admin(c, claimer["endpoint"])
+        app = await register_app(c, claimer["endpoint"])
     async with await astral.connect(claimer["endpoint"], token=claimed["token"]) as u:
         claimed["token_whoami"] = str(await u.apphost.whoami())
 
@@ -134,7 +134,7 @@ async def main():
     for r in list(probes.values()) + list(unclaimed.values()):
         r.pop("answer", None)
     write_facts({"token_less_setup": {"unclaimed": unclaimed, "claim": claimed, "probes": probes,
-                                      "admin": admin, "join": joined}})
+                                      "app": app, "join": joined}})
     print(f"driver: claimed {claimed['claimed']}; joiner joined: "
           f"{joined['joined']['detail']}; second join: {joined['again']['detail']}")
 

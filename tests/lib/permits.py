@@ -1,0 +1,116 @@
+"""How a driver gives an app permits: the app asks its host, the User answers.
+
+An app registers with no permits (`apphost.register`). It asks its host for
+them with `apphost.request_contract`: the host files a contract request in its
+SwarmState and waits, and the call ends with the contract once a node that may
+answer has approved the request. `grant` runs the two sides together, the app's
+call and the User's `user.answer_request` on the node that holds the User's
+key, which is the host itself when the host is that node.
+
+why raw queries: astral-py binds neither `apphost.request_contract`,
+`user.swarm_requests` nor `user.answer_request`, and the node's own JSON form
+(lib/jsonops.py) carries every object whole. A contract request is
+`{"ContractRequest": {"FiledBy", "Identity", "Permits", "FiledAt", "Timeout"},
+"FiledBySig"}`, and a permit is `{"Action", "Delegation", "Constraints"}`.
+
+why the answer polls: the request of an app on a Member host reaches the node
+of the User's key through the sync, and a host that already holds a live chain
+for the permits files no request at all.
+"""
+import asyncio
+import time
+
+import astral
+
+from lib import joinreq, jsonops
+
+CONTRACT_REQUEST = "mod.user.signed_contract_request"
+CONTRACT = joinreq.CONTRACT
+PERMIT = "mod.auth.permit"
+
+# why a minute: the request waits for the sync and for the answer, and a
+# minute is the join scenarios' own deadline (lib/swarm.py).
+WINDOW = 60.0
+POLL = 0.5
+
+
+def permit(action: str) -> dict:
+    """The envelope of an unconstrained permit for `action`."""
+    return {"Type": PERMIT, "Object": {"Action": action}}
+
+
+async def request_contract(endpoint: str, token: str, actions: list[str]) -> dict:
+    """`apphost.request_contract` as the app that holds `token` on the node at
+    `endpoint`: the signed contract the host answers.
+
+    An error_message the host sent, or an answer with no contract, raises
+    `jsonops.OpError`.
+    """
+    async with await astral.connect(endpoint, token=token) as c:
+        docs = await jsonops.call(c, "apphost.request_contract?in=json&out=json",
+                                  [permit(a) for a in actions], eos=True)
+    for doc in docs:
+        if doc["Type"] == "error_message":
+            raise jsonops.OpError(doc["Object"])
+    contracts = [doc["Object"] for doc in docs if doc["Type"] == CONTRACT]
+    if not contracts:
+        raise jsonops.OpError("apphost.request_contract answered no contract")
+    return contracts[-1]
+
+
+async def open_requests(c, app: str) -> list:
+    """The entry IDs of the open contract requests for `app` that the node `c`
+    is connected to lists."""
+    docs = await jsonops.stream(c, "user.swarm_requests?out=json")
+    out = []
+    for i in range(0, len(docs) - 2, 3):
+        id_, status, request = docs[i:i + 3]
+        if (request["Type"] == CONTRACT_REQUEST and status["Object"] == joinreq.OPEN
+                and request["Object"]["ContractRequest"]["Identity"] == app):
+            out.append(id_["Object"])
+    return out
+
+
+async def answer(endpoint: str, user_token: str, app: str, window: float = WINDOW) -> dict:
+    """The User approves the open contract request for `app` on the node at
+    `endpoint`, and the answer the node wrote.
+
+    It waits up to `window` seconds for a request it can approve.
+    """
+    deadline = time.monotonic() + window
+    refusal = None
+    async with await astral.connect(endpoint, token=user_token) as c:
+        while time.monotonic() < deadline:
+            for id_ in await open_requests(c, app):
+                try:
+                    return await jsonops.value(c, f"user.answer_request?id={id_}&answer=approve&out=json")
+                except jsonops.OpError as e:
+                    refusal = e
+            await asyncio.sleep(POLL)
+    raise TimeoutError(f"no contract request for {app} was approved within {window:.0f} s"
+                       + (f"; the last answer was refused: {refusal}" if refusal else ""))
+
+
+async def grant(endpoint: str, token: str, app: str, user_token: str, actions: list[str],
+                key_endpoint: str | None = None, window: float = WINDOW) -> dict:
+    """The app `app`, which holds `token` on the node at `endpoint`, asks its
+    host for permits for `actions` while the User answers on `key_endpoint`,
+    the node that holds the User's key (the host by default); the contract.
+
+    why both calls end with this one: a request that failed has nothing for
+    the answer to approve, and an answer that was refused leaves the request
+    waiting for a contract that never comes.
+    """
+    # why the ask waits longer: when no answer comes, the answer's own timeout
+    # says why, and the ask's says nothing.
+    ask = asyncio.ensure_future(asyncio.wait_for(request_contract(endpoint, token, actions), window + 5))
+    reply = asyncio.ensure_future(answer(key_endpoint or endpoint, user_token, app, window))
+    try:
+        done, _ = await asyncio.wait({ask, reply}, return_when=asyncio.FIRST_COMPLETED)
+        if reply in done and reply.exception() is not None:
+            raise reply.exception()
+        return await ask
+    finally:
+        ask.cancel()
+        reply.cancel()
+        await asyncio.gather(ask, reply, return_exceptions=True)

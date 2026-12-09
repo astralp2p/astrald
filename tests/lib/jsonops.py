@@ -19,15 +19,17 @@ class OpError(Exception):
     """The op accepted the query and answered an error_message."""
 
 
-async def call(client, qs: str, body: dict | None = None, eos: bool = False,
+async def call(client, qs: str, body: dict | list | None = None, eos: bool = False,
                **kw) -> list:
     """Every envelope an op answered, in order, `eos` included.
 
-    `body` is sent as one envelope after the query is accepted. `eos` follows
-    it for a batch op, which reads its input to one.
+    `body` is sent as one envelope after the query is accepted, or as one
+    envelope per item when it is a list. `eos` follows it for a batch op, which
+    reads its input to one.
     """
+    docs = body if isinstance(body, list) else [] if body is None else [body]
     async with client.stream(qs, raw=True, **kw) as s:
-        for doc in ([body] if body is not None else []) + ([EOS] if eos else []):
+        for doc in docs + ([EOS] if eos else []):
             await s.send_bytes((json.dumps(doc) + "\n").encode())
         raw = await s.read_bytes()
     return [json.loads(line) for line in raw.decode().splitlines()

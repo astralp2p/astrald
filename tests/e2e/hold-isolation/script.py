@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Driver: three apps hold four objects, then the User purges the repo.
 
-The User stores X, Y, Z and W, registers apps A and B with
-`mod.auth.store_objects_action` as a grant and app N with nothing, and then:
+The User stores X, Y, Z and W, registers apps A, B and N, gives A and B
+`mod.auth.store_objects_action` (each asks its host with
+`apphost.request_contract` and the User answers, lib/permits.py) and N nothing,
+and then:
 
 - A and B hold X; A unholds X. Only B's hold should remain.
 - A holds Y for EXPIRY. The hold should lapse before the purge.
@@ -29,6 +31,7 @@ import astral
 from astral.errors import AstralError
 from astral.object import Query
 
+from lib import permits
 from lib.sessionio import load, write_facts
 
 STORE = "mod.auth.store_objects_action"
@@ -68,10 +71,13 @@ async def main():
         assert len(set(ids)) == 4, f"the four payloads collided: {ids}"
         X, Y, Z, W = ids
         tokens = {
-            "A": await u.apphost.register(name="hold-isolation-a", grant_permits=[STORE]),
-            "B": await u.apphost.register(name="hold-isolation-b", grant_permits=[STORE]),
+            "A": await u.apphost.register(name="hold-isolation-a"),
+            "B": await u.apphost.register(name="hold-isolation-b"),
             "N": await u.apphost.register(name="hold-isolation-n"),
         }
+    for k in "AB":
+        await permits.grant(endpoint, tokens[k].token, str(tokens[k].identity),
+                            doc["facts"]["user_token"], [STORE])
 
     apps = {k: {"identity": str(t.identity), "token": t.token} for k, t in tokens.items()}
     lists = {}

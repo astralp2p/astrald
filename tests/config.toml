@@ -9,11 +9,12 @@ spans = 13              # spans from base: 13 concurrent runs, 20800-24699
 
 [astral_py]
 path = "~/work/astralp2p/astral-py/master"
-# The oldest astral-py commit these tests run against. 831071c decodes
-# Contract.request_id and Expulsion.request_id, the last fields of the
-# contracts and expulsions this node writes; a checkout without it is
-# refused before the first query.
-requires = "831071c40bd123af44e6690cbba8f4c5ee08a50a"
+# The oldest astral-py commit these tests run against. 4e621f8 sends the
+# registrant nonce and no permit lists in apphost.register, and builds
+# mod.sys.register_manager_request with one permit list, the shape this node
+# reads; a checkout without it is refused before the first query. It also
+# decodes Contract.request_id and Expulsion.request_id (831071c).
+requires = "4e621f8f528639e20fcc4d865ee7568f31fe002d"
 
 [build]
 package = "./cmd/astrald"

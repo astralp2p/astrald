@@ -9,9 +9,8 @@ the node, or joins a swarm from the new node; after the claim it reaches the
 - **driver** `script.py` — on `claimer`, with no token: the step-by-step setup
   ops and `user.info`, then `user.derive_identity -generate`, then `user.bootstrap` with the returned words; authenticate with
   the token the claim returned; probe the claimed node with ops on and off the
-  claimed list; register an app asking for `mod.auth.admin_manage_apps_action`
-  and list tokens with it; ask `apphost.whoami` with the app token and no
-  caller. On `joiner`, after both nodes learn each other's endpoint: with no
+  claimed list; register an app and list tokens with it; ask `apphost.whoami`
+  with the app token and no caller. On `joiner`, after both nodes learn each other's endpoint: with no
   token, `user.join -node <claimer>` while the User answers the request on
   claimer (`user.answer_request`, with the token the claim returned), then
   `user.info` and a second `user.join`; with joiner's token, a third
@@ -21,9 +20,9 @@ the node, or joins a swarm from the new node; after the claim it reaches the
   identity is the claimed one, the
   token authenticates as the User, the claimed node answers `user.info`,
   `apphost.register` and `user.derive_identity` and refuses the rest with
-  `denied`, the registered app
-  holds what it asked for, an empty caller from the app's session reads as the
-  app, and `joiner` holds a contract from the same User, after which a
+  `denied`, the registered
+  app is refused `apphost.list_tokens`, an empty caller from the app's session
+  reads as the app, and `joiner` holds a contract from the same User, after which a
   join with or without a token answers `node already claimed`.
 
 ## What this proves that the unit tests do not

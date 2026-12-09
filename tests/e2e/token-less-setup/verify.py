@@ -42,10 +42,10 @@ def main():
         assert r["refused"] and r["detail"].startswith("Denied"), (
             f"token-less {op} on the claimed node: {r['detail']} — want denied")
 
-    a = facts["admin"]
-    assert a["list_tokens"] == "answered", (
-        f"the app registered for {a['app']} without a token cannot list tokens: "
-        f"{a['list_tokens']} — the asked permit was not written")
+    a = facts["app"]
+    assert a["list_tokens_refused"], (
+        f"the app registered for {a['app']} without a token listed tokens: "
+        f"{a['list_tokens']} — an app holds no admin right")
     assert a["whoami"] == a["app"], (
         f"an empty caller from the app's session reads as {a['whoami']}, not the app {a['app']}")
     assert a["whoami"] != claimer["identity"], "an empty caller with a token acts as the node"
