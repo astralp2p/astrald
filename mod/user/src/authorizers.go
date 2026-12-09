@@ -57,8 +57,8 @@ func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarm
 // AuthorizeAdminSwarm allows the swarm's user to change what the swarm holds,
 // and nobody else.
 //
-// why: the policy is AuthorizeAdopt's and AuthorizeExpel's, carried over
-// unchanged — the active contract's issuer alone.
+// why: the policy of every op that changes the swarm is the active contract's
+// issuer alone, carried over from the per-op authorizers.
 //
 // why narrower than SeeSwarm, which grants the whole local swarm: membership is
 // granted on request today, so granting the swarm here would let a node it
