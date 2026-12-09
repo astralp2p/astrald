@@ -2,3 +2,9 @@ nodes      = ["ppsyncuser", "ppsyncjoiner"]
 timeout    = 300
 host_listener = "serves its provider app on a test-host port that the joiner dials"
 facts      = ["app_preexisting_provider_sync"]
+
+# why: the provider registers while ppsyncjoiner is unclaimed, and an unclaimed
+# node registers an app only while register_self_approve is on (held decision
+# S2). The harness leaves it off, as a released node does (lib/nodeconfig.py).
+[config.ppsyncjoiner.apphost]
+register_self_approve = true

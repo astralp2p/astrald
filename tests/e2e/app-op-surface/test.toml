@@ -2,3 +2,9 @@ nodes   = ["node1"]
 timeout = 300
 host_listener = "serves its app on test-host ports that node1 dials"
 facts   = ["app_op_surface"]
+
+# why: node1 is unclaimed here, and an unclaimed node registers an app only
+# while register_self_approve is on (held decision S2). The harness leaves it
+# off, as a released node does (lib/nodeconfig.py).
+[config.node1.apphost]
+register_self_approve = true

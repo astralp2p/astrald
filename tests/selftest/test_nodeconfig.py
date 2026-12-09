@@ -148,6 +148,21 @@ class TestNodeConfig(unittest.TestCase):
         self.assertEqual(cfg["tokens"], {"sekrit": "localnode"})
         self.assertEqual(rendered()["apphost"]["gate"], E2E_GATE)
 
+    def test_harness_config_has_no_self_approve_by_default(self):
+        # why: a node registers an app with no approver only while
+        # register_self_approve is on (held decision S7). Every world starts
+        # its nodes from harness_configs, so the key there would turn it on for
+        # every test, and no test would wait for an approval.
+        self.assertNotIn("register_self_approve",
+                         nodeconfig.harness_configs([], "t")["apphost"])
+        self.assertNotIn("register_self_approve", rendered()["apphost"])
+        # an opt-in is a test's own, for the node it names alone
+        shipped = load_all(Path(nodeconfig.__file__).parent.parent / "e2e")
+        config = shipped["app-register-unclaimed"].config
+        self.assertIs(rendered(config["selfapprove-on"])["apphost"]
+                      ["register_self_approve"], True)
+        self.assertNotIn("selfapprove-off", config)
+
     def test_lease_ports_skips_a_leased_span(self):
         first = lease_ports(LEASE_BASE, span=10, spans=3)
         second = lease_ports(LEASE_BASE, span=10, spans=3)

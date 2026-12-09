@@ -2,3 +2,9 @@ nodes   = ["managed"]
 timeout = 120
 host_listener = "serves an op as the manager, which the node dials"
 facts   = ["manager_setup"]
+
+# why: the ordinary app registers while managed is unclaimed, and an unclaimed
+# node registers an app only while register_self_approve is on (held decision
+# S2). The harness leaves it off, as a released node does (lib/nodeconfig.py).
+[config.managed.apphost]
+register_self_approve = true

@@ -9,3 +9,9 @@ facts   = ["node", "serves_mcp", "mcp_probe", "ask", "answer", "after",
 # server is off, so the node's world starts it with no bind
 [config.nomcp1.mcp]
 bind_mcp = ""
+
+# why: nomcp1 is never claimed, and an unclaimed node registers an app only
+# while register_self_approve is on (held decision S2). The harness leaves it
+# off, as a released node does (lib/nodeconfig.py).
+[config.nomcp1.apphost]
+register_self_approve = true

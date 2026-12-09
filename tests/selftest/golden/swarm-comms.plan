@@ -7,6 +7,8 @@ w0 local:  app-preexisting-provider-sync → app-handler-unroute
            → sibling-query-live-link → app-call-remote → app-ping-pong
            → swarm-authz-matrix → route-outcomes → services-provider-gone
            → swarm-roster-sync → link-self-heal
+           config node1.apphost.register_self_approve = true
+           config ppsyncjoiner.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
            → swarm-member-restart
 w2 local:  bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*

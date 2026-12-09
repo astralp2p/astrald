@@ -1,3 +1,9 @@
 nodes   = ["signer1"]
 timeout = 300
 facts   = ["signer_app", "signer_app_user"]
+
+# why: signer1 registers the signer app before its claim, and an unclaimed node
+# registers an app only while register_self_approve is on (held decision S2).
+# The harness leaves it off, as a released node does (lib/nodeconfig.py).
+[config.signer1.apphost]
+register_self_approve = true
