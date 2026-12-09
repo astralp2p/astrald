@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/objects"
+	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -22,27 +23,10 @@ import (
 // Expelling does not revoke the node's underlying membership;
 // the authorizers refuse the node whatever the contract permits (isBanned).
 func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.SignedExpulsion, error) {
-	ac := mod.ActiveContract()
-	if ac == nil {
-		return nil, user.ErrNoActiveContract
-	}
-
-	if nodeID.IsEqual(ac.Issuer) {
-		return nil, errors.New("cannot expel the swarm user")
-	}
-
-	expulsion := &user.Expulsion{
-		Issuer:     ac.Issuer,
-		Subject:    nodeID,
-		ExpelledAt: astral.Time(time.Now()),
-	}
-
-	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(ac.Issuer), expulsion)
+	signed, err := mod.signExpulsion(ctx, nodeID, nil)
 	if err != nil {
 		return nil, err
 	}
-
-	signed := &user.SignedExpulsion{Expulsion: expulsion, IssuerSig: sig}
 
 	if _, err = mod.swarmState.Add(ctx, signed); err != nil {
 		return nil, err
@@ -56,6 +40,31 @@ func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.Si
 
 	mod.log.Info("expelled %v from swarm", nodeID)
 	return signed, nil
+}
+
+// signExpulsion returns the active contract's user's ban of subject, signed by
+// the user key. requestID names the expel request the ban answers, or nil for
+// none. It refuses a ban of the user.
+func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, requestID *astral.ObjectID) (*user.SignedExpulsion, error) {
+	ac := mod.ActiveContract()
+	switch {
+	case ac == nil:
+		return nil, user.ErrNoActiveContract
+	case subject.IsEqual(ac.Issuer):
+		return nil, usermod.ErrExpelSwarmUser
+	}
+
+	e := &user.Expulsion{
+		Issuer:     ac.Issuer,
+		Subject:    subject,
+		ExpelledAt: astral.Time(time.Now()),
+		RequestID:  requestID,
+	}
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(ac.Issuer), e)
+	if err != nil {
+		return nil, err
+	}
+	return &user.SignedExpulsion{Expulsion: e, IssuerSig: sig}, nil
 }
 
 // pushOwnExpulsion pushes e to its subject once from this node, and closes the

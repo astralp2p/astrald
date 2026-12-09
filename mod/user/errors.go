@@ -44,3 +44,7 @@ var ErrNoJoinProposal = errors.New("no proposal of the membership that answers t
 // ErrJoinerNotSigned answers an approval of a join request whose joiner has
 // not signed the proposal of its membership.
 var ErrJoinerNotSigned = errors.New("joiner has not signed its membership")
+
+// ErrExpelSwarmUser answers an expel of the swarm's user, and a request or
+// an approval of one.
+var ErrExpelSwarmUser = errors.New("cannot expel the swarm user")
