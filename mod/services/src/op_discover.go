@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -194,18 +195,27 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 		return nil, err
 	}
 	req := coordinator.Request{Caller: app, Names: names, Follow: args.Follow, Tagged: args.Tagged}
+	if len(names) == 0 {
+		req.All = true
+		req.Names = mod.coord.Names()
+	}
 	return &discovery{request: req, carrier: q.Caller()}, nil
 }
 
 // authorizeDiscovery checks the actor may discover every named service on this
-// node. One refusal refuses the request, and an empty list is refused.
+// node. One refusal refuses the request. An empty list asks for every service
+// here, which only a Privileged node of this node's swarm may discover.
 //
-// why an empty list is refused: it asks for every service here, and no
-// sibling holds that; a Member keeps connectivity only (authorizers matrix,
-// operator 2026-12-01).
-// todo: admit a Privileged carrier without names (authorizers phase 3).
+// why the tier for an empty list: no service is named to ask ServiceDiscovery
+// about, and its Privileged clause admits a Privileged node for every service
+// on this node (authorizers matrix, operator 2026-12-01).
+// why not this node: ServiceDiscovery refuses it, though it is Privileged on a
+// claimed node.
 func (mod *Module) authorizeDiscovery(ctx *astral.Context, actor *astral.Identity, names []string) error {
 	if len(names) == 0 {
+		if !actor.IsEqual(mod.node.Identity()) && mod.User.AtLeast(actor, user.TierPrivilegedMember) {
+			return nil
+		}
 		return errCarryWithoutNames
 	}
 	for _, name := range names {

@@ -68,9 +68,25 @@ func (n *swarmNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w i
 
 type swarmUser struct {
 	user.Module
-	mu    sync.Mutex
-	swarm []*astral.Identity
-	user  *astral.Identity // nil: the node has no user
+	mu         sync.Mutex
+	swarm      []*astral.Identity
+	user       *astral.Identity   // nil: the node has no user
+	privileged []*astral.Identity // the nodes AtLeast reports at every floor
+}
+
+// AtLeast reports the nodes the test made Privileged at or above every floor,
+// and every other identity below every floor.
+func (u *swarmUser) AtLeast(id *astral.Identity, _ userapi.Tier) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.ContainsFunc(u.privileged, id.IsEqual)
+}
+
+// setPrivileged makes nodes the Privileged nodes of the swarm.
+func (u *swarmUser) setPrivileged(nodes ...*astral.Identity) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.privileged = nodes
 }
 
 // swarmApps is an apphost module whose swarm apps a test sets.
@@ -283,10 +299,10 @@ func TestSwarmHostFiltersWhatItCarries(t *testing.T) {
 
 // TestMemberDiscoveryReachSwarmEmpty: an app on node A discovers with
 // reach=swarm, and B refuses A the discovery of its services, as it refuses
-// every node of its swarm. B contributes nothing, with names or without, and
-// its providers are never asked; the app still sees A's own provider. A
-// asking B directly is no swarm caller there, so B's open provider stays
-// hidden from it.
+// every node of its swarm below Privileged. B contributes nothing, with names
+// or without, and its providers are never asked; the app still sees A's own
+// provider. A asking B directly is no swarm caller there, so B's open provider
+// stays hidden from it.
 func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
 	s := newSwarm()
 	s.authB.refuse[services.ServiceDiscoveryAction{}.ObjectType()] = true
@@ -318,6 +334,37 @@ func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
 	c := open(t, s.b.OpDiscover, s.nodeA.id, "services.discover?services=player", true)
 	expect[*services.NotGranted](t, c)
 	expect[*astral.EOS](t, c)
+}
+
+// TestPrivilegedCarrierDiscoversWithoutNames: an app on node A discovers every
+// service with reach=swarm. B refuses the carry while A is below Privileged in
+// B's swarm, though B's auth admits A to the discovery of every named service,
+// and admits it once A is Privileged: no service is named to authorize, so the
+// carry without names reads the tier.
+func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
+	s := newSwarm()
+	_, localP := advertise(t, s.a, "player", available)
+	_, playerP := advertise(t, s.b, "player", available)
+	_, radioP := advertise(t, s.b, "radio", available)
+	app := astral.GenerateIdentity()
+	const query = "services.discover?reach=swarm"
+
+	providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
+	if len(providers) != 1 || !providers[0].IsEqual(localP) || !incomplete {
+		t.Fatalf("A below Privileged: offered %v, incomplete %v; want A's provider %v alone, incomplete", providers, incomplete, localP)
+	}
+
+	s.a.User.(*swarmUser).setPrivileged(s.nodeA.id)
+
+	providers, incomplete = discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
+	for _, want := range []*astral.Identity{localP, playerP, radioP} {
+		if !slices.ContainsFunc(providers, want.IsEqual) {
+			t.Errorf("A Privileged: offered %v; want %v among them", providers, want)
+		}
+	}
+	if len(providers) != 3 || incomplete {
+		t.Fatalf("A Privileged: offered %v, incomplete %v; want three providers, complete", providers, incomplete)
+	}
 }
 
 // discoverUntilEOS reads a discovery until its eos, and returns the providers

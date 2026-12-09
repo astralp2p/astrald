@@ -58,6 +58,11 @@ type Module interface {
 	// IsSwarmMember reports whether id is a current member of the local swarm.
 	// It reports false on an unclaimed node and when the swarm cannot be read.
 	IsSwarmMember(id *astral.Identity) bool
+	// AtLeast reports whether the highest tier among the active memberships
+	// the local user issued to id ranks at floor or above. It reports false on
+	// an unclaimed node, for an expelled id, for a floor that is no tier, and
+	// when the memberships cannot be read.
+	AtLeast(id *astral.Identity, floor user.Tier) bool
 	NewSyncNodesTask(remoteIdentity *astral.Identity) SyncNodesTask
 	// PushToLocalSwarm broadcasts obj to every local swarm member except the
 	// node itself using ctx; delivery is best-effort and failures are silently ignored.

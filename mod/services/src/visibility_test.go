@@ -210,23 +210,28 @@ func TestPrivateProviderNeedsAPermit(t *testing.T) {
 // A discovery without names returns exactly what the caller may see: open
 // providers for a swarm app, plus the private ones it holds permits for.
 //
-// note: reach=local, because no member carries a discovery without names
-// (TestMemberDiscoveryReachSwarmEmpty).
+// note: A is Privileged in B's swarm, because only a Privileged node carries
+// a discovery without names (TestPrivilegedCarrierDiscoversWithoutNames). B
+// sends A every offering, and A filters them for its caller.
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
+	v.a.User.(*swarmUser).setPrivileged(v.a.node.Identity())
 	advertise(t, v.a, "player", available)
 	advertise(t, v.a, "wallet&open=false", available)
 	advertise(t, v.a, "secret&open=false", available)
+	advertise(t, v.b, "radio", available)
+	advertise(t, v.b, "vault&open=false", available)
 	v.auth.grant(v.app, "wallet", v.a.node.Identity())
+	v.auth.grant(v.app, "vault", v.b.node.Identity())
 
-	offered, ng := collect(t, open(t, v.a.OpDiscover, v.app, "services.discover", false))
-	if !equal(offered, "player", "wallet") || ng != nil {
-		t.Fatalf("offered %v, not granted %v; want player, wallet and no report", offered, ng)
+	offered, ng := collect(t, open(t, v.a.OpDiscover, v.app, "services.discover?reach=swarm", false))
+	if !equal(offered, "player", "radio", "vault", "wallet") || ng != nil {
+		t.Fatalf("offered %v, not granted %v; want player, radio, vault, wallet and no report", offered, ng)
 	}
 
 	friend := astral.GenerateIdentity()
 	v.auth.grant(friend, "secret", v.a.node.Identity())
-	offered, _ = collect(t, open(t, v.a.OpDiscover, friend, "services.discover", false))
+	offered, _ = collect(t, open(t, v.a.OpDiscover, friend, "services.discover?reach=swarm", false))
 	if !equal(offered, "secret") {
 		t.Fatalf("a caller outside the swarm was offered %v; want only its permitted secret", offered)
 	}
