@@ -18,7 +18,7 @@ needs no ExpelRequest.
     token through `user.follow_swarm_state`;
   - node3 reads itself `unclaimed` within 60 s of the oracle's start, and its
     log holds `leaving the swarm: this node is expelled` (`leaveSwarm`). The
-    ban reaches node3 by the expulsion sync at its first link with a holder;
+    ban reaches node3 by the push of a holder at its first link with it;
     node3 pulls no entry from a holder, since a holder refuses a banned
     node's SeeSwarm.
 

@@ -11,7 +11,7 @@ still holding its contract. Claims:
   User, and node2's SwarmState holds the same entry, read with node2's own
   token through `user.follow_swarm_state`;
 - node3 reads itself `unclaimed` within LEAVE seconds of the oracle's start
-  (the ban reaches it by the expulsion sync at its first link with a holder),
+  (the ban reaches it by the push of a holder at its first link with it),
   and its log holds the leave (`mod/user/src/expel.go`, leaveSwarm).
 """
 import asyncio

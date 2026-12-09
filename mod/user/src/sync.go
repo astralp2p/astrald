@@ -90,26 +90,6 @@ func (mod *Module) pullAlias(node *astral.Identity) {
 	}
 }
 
-// syncExpulsions pushes every ban in SwarmState issued by the active user to
-// the remote node. The remote node's own ban is the subject's trigger to leave
-// the swarm, and the subject's answer to it closes this node's links with the
-// subject (AdmitLink).
-// note: a member refuses every pushed ban but its own; it pulls the others
-// from SwarmState.
-func (mod *Module) syncExpulsions(ctx *astral.Context, with *astral.Identity) {
-	ac := mod.ActiveContract()
-	if ac == nil {
-		return
-	}
-
-	for _, signed := range mod.expulsionsBy(ac.Issuer) {
-		err := mod.Objects.Push(ctx, with, signed)
-		if signed.Subject.IsEqual(with) && isBanAnswer(err) {
-			mod.onBanAnswered(with)
-		}
-	}
-}
-
 // siblingPushTimeout bounds one push to a linked sibling.
 const siblingPushTimeout = 15 * time.Second
 

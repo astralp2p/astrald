@@ -66,18 +66,18 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 }
 
 // onLinkCreated records peer in linkedPeers and follows its SwarmState. A
-// banned subject also gets its expulsions.
+// banned subject also gets its own expulsion.
 // why every link, not only the first: a report while a follow is open folds
 // into a rerun, which reopens the follow over the new link once the stream of
 // the old one ends.
-// note: the push to a banned subject is an interim re-sync; see reconcile_task.go.
 func (mod *Module) onLinkCreated(peer *astral.Identity) {
 	mod.linkedPeers.Replace(peer.String(), peer)
 	mod.swarmChanged(peer)
-	if mod.banOn(peer) != nil {
-		// why: a banned subject is not followed, and its own ban is the only
-		// thing it still needs from this node.
-		go mod.reconcileWith(mod.ctx, peer)
+	// why: a banned subject is not followed, and its own ban is the only
+	// thing it still needs from this node; a subject that was offline when
+	// the ban entered SwarmState gets it here.
+	if ban := mod.banOn(peer); ban != nil {
+		mod.pushOwnExpulsion(ban)
 	}
 }
 

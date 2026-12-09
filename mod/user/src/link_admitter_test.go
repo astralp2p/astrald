@@ -159,8 +159,8 @@ func TestExpelClosesTheSubjectsLinksAfterItAnswers(t *testing.T) {
 }
 
 // TestExpelKeepsAdmittingASubjectThatNeverAnswers: a subject the one push does
-// not reach is not pushed again and stays admitted, so a later link can still
-// carry its ban.
+// not reach stays admitted, so a later link can still carry its ban
+// (TestFailedExpulsionPushRepeatsAtTheNextLinkUp).
 func TestExpelKeepsAdmittingASubjectThatNeverAnswers(t *testing.T) {
 	subject := astral.GenerateIdentity()
 	f, steps := orderedFixture(t, subject, errUnreachable)

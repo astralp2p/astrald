@@ -34,8 +34,8 @@ follows that used those paths stay live through it.
   - on node1, and on node2 when it logged the answer, from 1 s after the
     answer the node logs no `added …-link with <id3>`, and at the end of the
     30 s window it lists no link to node3. node2 pushes the ban to node3 only
-    when the ban enters its SwarmState while it is linked with node3, on a
-    new link or in its hourly sweep, so a node2 that logged no answer is
+    when the ban enters its SwarmState while it is linked with node3, or at
+    node3's next link with it, so a node2 that logged no answer is
     judged on pushes and discovery alone: a node admits an expelled node's
     links until that node answers a push of its own ban from it
     (`.ai/system/protocols/user/README.md`, link admission). A link node2

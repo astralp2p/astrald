@@ -764,12 +764,12 @@ func TestReceiveRelayForContractForwardedByMember(t *testing.T) {
 	}
 }
 
-// TestReceiveAcceptsOnlyOwnExpulsion: a pushed ban that names this node,
+// TestReceiverAcceptsOnlyOwnExpulsion: a pushed ban that names this node,
 // issued by the current user and signed by the user, enters SwarmState and
 // makes the node leave the swarm. A ban of another node, a ban from another
 // identity, a forged ban and a ban the node gets without a user change
 // nothing: a member gets the bans of the others from SwarmState.
-func TestReceiveAcceptsOnlyOwnExpulsion(t *testing.T) {
+func TestReceiverAcceptsOnlyOwnExpulsion(t *testing.T) {
 	t.Run("this node's own, from the current user", func(t *testing.T) {
 		f := newReceiverFixture(t, astral.GenerateIdentity())
 		ban := sampleSignedValid(f.userID, f.nodeID)

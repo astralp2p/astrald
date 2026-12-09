@@ -31,10 +31,10 @@ tapped):
   own ban from this node; astrald mod/user/src/link_admitter.go
   onBanAnswered closes them). node2 pushes the ban to node3 only when the
   ban enters its SwarmState while it is linked with node3
-  (mod/user/src/swarm_store.go onExpulsionAdded), on a new link or in its
-  hourly sweep (mod/user/src/sync.go syncExpulsions, reconcile_task.go), so
-  a node2 that logged no answer is judged on pushes and discovery alone: the
-  spec admits its links.
+  (mod/user/src/swarm_store.go onExpulsionAdded) or when node3 links with it
+  later (mod/user/src/object_receiver.go onLinkCreated), so a node2 that
+  logged no answer is judged on pushes and discovery alone: the spec admits
+  its links.
 """
 from lib.sessionio import load
 

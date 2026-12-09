@@ -10,8 +10,8 @@ and node3 started again, still holding its contract. Claims:
 - node3 was restarted exactly once; node1 and node2 hold the ban on node3,
   issued by the User;
 - node3 reads itself `unclaimed` within LEAVE seconds of the oracle's start
-  (the ban reaches it at its first link with a holder: the expulsion sync at
-  that link, the issuer's retried push, or the sweep), and its log holds the
+  (the ban reaches it at its first link with a holder, which pushes it the
+  ban there), and its log holds the
   leave (`mod/user/src/expel.go`, leaveSwarm);
 - from GRACE after node3 reads unclaimed, for HOLD seconds, node1 and node2
   log no services.discover with node3 and reject no contract pushed by node3,

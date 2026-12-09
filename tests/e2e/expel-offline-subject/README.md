@@ -27,9 +27,9 @@ node1 or node2 after the leave.
     while the follower still runs.
 
 When node3 comes back it still holds its contract and links node1 and node2.
-The ban reaches it at the first of these: the expulsion sync at a link with a
-holder of the ban (`mod/user/src/object_receiver.go`), node1's retried push, or
-the sweep (`mod/user/src/reconcile_task.go`). The receipt runs leaveSwarm, the
+The ban reaches it when it links with a node that holds the ban: that node
+pushes it the ban at the link (`mod/user/src/object_receiver.go`
+`onLinkCreated`, `pushOwnExpulsion`). The receipt runs leaveSwarm, the
 active contract is cleared, the user module emits `SwarmMemberLeft` for each
 former member, and the services module drops their carries
 (`mod/services/src/swarm.go` ReceiveObject, refreshMembers).

@@ -73,18 +73,18 @@ func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, 
 // why: the push is the expelled node's trigger to leave the swarm
 // (leaveSwarm), and its answer closes the links with it (AdmitLink).
 // why once: on the issuing node both Expel and the store's hook push it.
-// note: a push that does not reach the subject is not repeated; the expulsion
-// sync at the subject's next link with a holder of the ban and the sweep
-// (reconcile_task.go) deliver it later.
+// why a push with no answer leaves the set: nothing repeats it but the next
+// link with the subject (onLinkCreated), which pushes the ban again.
 func (mod *Module) pushOwnExpulsion(e *user.SignedExpulsion) {
-	if mod.expulsionPushes.Add(e.Subject.String()) != nil {
+	subject := e.Subject.String()
+	if mod.expulsionPushes.Add(subject) != nil {
 		return
 	}
 
 	go func() {
-		err := mod.pushOnce(mod.ctx, e.Subject, e)
-		if err != nil && !isPushRejected(err) {
+		if err := mod.pushOnce(mod.ctx, e.Subject, e); !isBanAnswer(err) {
 			mod.log.Logv(1, "push ban to %v: %v", e.Subject, err)
+			_ = mod.expulsionPushes.Remove(subject)
 			return
 		}
 		mod.onBanAnswered(e.Subject)
