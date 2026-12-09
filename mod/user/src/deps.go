@@ -76,6 +76,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.swarmPuller = mod.newSwarmPuller(mod.swarmState)
 	signer := &subjectSigner{node: mod.node.Identity(), swarmUser: mod.Identity, sign: mod.signHeld}
 	mod.AddSwarmReactor("subject_signer", usermod.ReactOn(signer.react))
+	mod.AddSwarmReactor("assembler", assembler{})
 
 	// why optional: core.Inject fails on a missing module, and only
 	// user.bootstrap needs bip137sig.

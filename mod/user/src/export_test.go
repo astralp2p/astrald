@@ -11,3 +11,6 @@ func (mod *Module) SwarmFilesForTest() swarmstate.Files {
 func (mod *Module) SwarmStoreForTest() *swarmstate.Store {
 	return mod.swarmState
 }
+
+// AbsenceWindowForTest is absenceWindow for the node tests.
+const AbsenceWindowForTest = absenceWindow
