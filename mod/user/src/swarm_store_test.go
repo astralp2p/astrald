@@ -1,0 +1,380 @@
+package user
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"sync"
+	"testing"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/mod/nearby"
+	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
+)
+
+// memFiles is swarmstate.Files in memory.
+type memFiles struct {
+	mu   sync.Mutex
+	data map[string][]byte
+}
+
+func newMemFiles() *memFiles { return &memFiles{data: map[string][]byte{}} }
+
+func (f *memFiles) List(*astral.Context) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var names []string
+	for name := range f.data {
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+func (f *memFiles) Read(_ *astral.Context, name string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	data, ok := f.data[name]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	return data, nil
+}
+
+func (f *memFiles) Write(_ *astral.Context, name string, data []byte) (*astral.ObjectID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.data[name] = data
+	return astral.Resolve(bytes.NewReader(data))
+}
+
+func (f *memFiles) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.data)
+}
+
+// put writes obj as Add writes it, but runs no hook: the state a crash after
+// the write leaves.
+func (f *memFiles) put(t *testing.T, obj astral.Object) *astral.ObjectID {
+	t.Helper()
+	data, err := astral.EncodeBytes(obj, astral.Canonical())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := mustID(t, obj)
+	if _, err := f.Write(nil, id.String(), data); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func mustID(t *testing.T, obj astral.Object) *astral.ObjectID {
+	t.Helper()
+	id, err := astral.ResolveObjectID(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// idleNearby broadcasts nothing.
+type idleNearby struct {
+	nearby.Module
+}
+
+func (idleNearby) Broadcast() error { return nil }
+
+// storeFixture is a receiverFixture whose module keeps its SwarmState in
+// memory files. A claimed fixture holds a membership of its node as the
+// active contract, and the files hold nothing.
+type storeFixture struct {
+	*receiverFixture
+	files *memFiles
+}
+
+func newStoreFixture(t *testing.T, claimed bool) *storeFixture {
+	t.Helper()
+
+	var userID *astral.Identity
+	if claimed {
+		userID = astral.GenerateIdentity()
+	}
+	f := &storeFixture{receiverFixture: newReceiverFixture(t, userID), files: newMemFiles()}
+	f.mod.Nearby = idleNearby{}
+	if claimed {
+		if err := f.mod.config.ActiveContract.Set(nil, nodeContract(userID, f.nodeID)); err != nil {
+			t.Fatalf("set the active contract: %v", err)
+		}
+	}
+	f.mod.swarmState = f.mod.newSwarmState(f.files)
+	return f
+}
+
+// indexedIDs returns the IDs of the contracts the auth index received.
+func (f *storeFixture) indexedIDs(t *testing.T) []string {
+	t.Helper()
+	var ids []string
+	for _, sc := range f.auth.received() {
+		ids = append(ids, mustID(t, sc).String())
+	}
+	return ids
+}
+
+func TestAddedContractIsIndexed(t *testing.T) {
+	f := newStoreFixture(t, true)
+	sc := nodeContract(f.userID, astral.GenerateIdentity())
+
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, sc); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+
+	got := f.indexedIDs(t)
+	if want := mustID(t, sc).String(); len(got) != 1 || got[0] != want {
+		t.Errorf("auth index received %v, want [%v]", got, want)
+	}
+}
+
+// TestAddedExpulsionBansSubject checks that an added expulsion enters the ban
+// table and the ban set, and closes the links with its subject.
+func TestAddedExpulsionBansSubject(t *testing.T) {
+	f := newStoreFixture(t, true)
+	subject := f.addSibling()
+
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, subject)); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+
+	if _, err := f.mod.db.ExpulsionFor(f.userID, subject); err != nil {
+		t.Errorf("the ban table lacks the ban: %v", err)
+	}
+	if !f.mod.isBanned(subject) {
+		t.Error("the subject is not banned")
+	}
+	select {
+	case id := <-f.nodes.closed:
+		if !id.IsEqual(subject) {
+			t.Errorf("closed the links with %v, want %v", id, subject)
+		}
+	default:
+		t.Error("the links with the subject stay open")
+	}
+}
+
+// TestActiveContractReAddedAtLoad covers a crash after a claim set the active
+// contract and before the store held it: the start that follows adds it.
+func TestActiveContractReAddedAtLoad(t *testing.T) {
+	f := newStoreFixture(t, true)
+	active := f.mod.ActiveContract()
+
+	// note: Run loads the store, then passes the first value of Follow, the
+	// stored active contract, to onActiveContractChanged.
+	f.mod.loadSwarmState()
+	f.mod.onActiveContractChanged(active)
+
+	id := mustID(t, active)
+	if !f.mod.swarmState.Has(id) {
+		t.Error("the store lacks the active contract")
+	}
+	if _, err := f.files.Read(nil, id.String()); err != nil {
+		t.Errorf("the files lack the active contract: %v", err)
+	}
+}
+
+// TestUnclaimedNodeStoreInert checks that a node without a user admits no
+// entry, from Add or from its files, and applies none.
+func TestUnclaimedNodeStoreInert(t *testing.T) {
+	f := newStoreFixture(t, false)
+	userID := astral.GenerateIdentity()
+	f.files.put(t, nodeContract(userID, astral.GenerateIdentity()))
+
+	f.mod.loadSwarmState()
+	_, err := f.mod.swarmState.Add(f.mod.ctx, nodeContract(userID, astral.GenerateIdentity()))
+
+	if !errors.Is(err, swarmstate.ErrNotYet) {
+		t.Errorf("Add = %v, want %v", err, swarmstate.ErrNotYet)
+	}
+	if head := f.mod.swarmState.Head(); head != 0 {
+		t.Errorf("Head = %v, want 0", head)
+	}
+	if n := f.files.count(); n != 1 {
+		t.Errorf("the files hold %v entries, want the 1 put there", n)
+	}
+	if got := f.indexedIDs(t); len(got) != 0 {
+		t.Errorf("auth index received %v, want none", got)
+	}
+}
+
+// probeAuth runs probe before each contract it indexes.
+type probeAuth struct {
+	*indexAuth
+	probe func(sc *auth.SignedContract)
+}
+
+func (a probeAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
+	a.probe(sc)
+	return a.indexAuth.IndexContract(ctx, sc)
+}
+
+// probeNodes runs probe at each CloseLinks call.
+type probeNodes struct {
+	nodesmod.Module
+	probe func(id *astral.Identity)
+}
+
+func (n probeNodes) CloseLinks(id *astral.Identity) error {
+	n.probe(id)
+	return nil
+}
+
+// TestStoreHookOrderIndexThenEffects checks that the store holds an entry
+// before its hook runs, and that the hook records a ban before it acts on it.
+func TestStoreHookOrderIndexThenEffects(t *testing.T) {
+	f := newStoreFixture(t, true)
+	subject := f.addSibling()
+	sc := nodeContract(f.userID, astral.GenerateIdentity())
+	ban := sampleSignedValid(f.userID, subject)
+
+	var storedAtIndex, bannedAtClose []bool
+	f.mod.Auth = probeAuth{indexAuth: f.auth, probe: func(*auth.SignedContract) {
+		storedAtIndex = append(storedAtIndex, f.mod.swarmState.Has(mustID(t, sc)))
+	}}
+	f.mod.Nodes = probeNodes{probe: func(*astral.Identity) {
+		_, err := f.mod.db.ExpulsionFor(f.userID, subject)
+		ok := f.mod.swarmState.Has(mustID(t, ban)) && err == nil && f.mod.isBanned(subject)
+		bannedAtClose = append(bannedAtClose, ok)
+	}}
+
+	for _, obj := range []astral.Object{sc, ban} {
+		if _, err := f.mod.swarmState.Add(f.mod.ctx, obj); err != nil {
+			t.Fatalf("Add %v: %v", obj.ObjectType(), err)
+		}
+	}
+
+	if len(storedAtIndex) != 1 || !storedAtIndex[0] {
+		t.Errorf("store held the contract at IndexContract: %v, want [true]", storedAtIndex)
+	}
+	if len(bannedAtClose) != 1 || !bannedAtClose[0] {
+		t.Errorf("store, table and set held the ban at CloseLinks: %v, want [true]", bannedAtClose)
+	}
+}
+
+func TestLoadIndexesStoredContractMissingFromAuthIndex(t *testing.T) {
+	f := newStoreFixture(t, true)
+	id := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
+
+	f.mod.loadSwarmState()
+
+	if got := f.indexedIDs(t); len(got) != 1 || got[0] != id.String() {
+		t.Errorf("auth index received %v, want [%v]", got, id)
+	}
+}
+
+func TestLoadAppliesStoredExpulsionOfThisNode(t *testing.T) {
+	f := newStoreFixture(t, true)
+	f.files.put(t, sampleSignedValid(f.userID, f.nodeID))
+
+	f.mod.loadSwarmState()
+
+	if _, err := f.mod.db.ExpulsionFor(f.userID, f.nodeID); err != nil {
+		t.Errorf("the ban table lacks the ban: %v", err)
+	}
+	if ac := f.mod.ActiveContract(); ac != nil {
+		t.Error("the node expelled from its swarm keeps its active contract")
+	}
+}
+
+// dedupAuth is indexAuth that skips a contract it holds, as contractExists
+// makes the auth module do.
+type dedupAuth struct {
+	*indexAuth
+}
+
+func (a dedupAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
+	id, err := astral.ResolveObjectID(sc)
+	if err != nil {
+		return err
+	}
+	for _, held := range a.received() {
+		if heldID, _ := astral.ResolveObjectID(held); heldID != nil && *heldID == *id {
+			return nil
+		}
+	}
+	return a.indexAuth.IndexContract(ctx, sc)
+}
+
+// settledState is what one settle pass leaves behind.
+type settledState struct {
+	indexed int
+	bans    int
+	banned  bool
+	active  bool
+}
+
+// TestSettlePassIsIdempotent checks that a second settle pass changes nothing,
+// and that a stored expulsion of another node leaves its links alone at load.
+func TestSettlePassIsIdempotent(t *testing.T) {
+	f := newStoreFixture(t, true)
+	f.mod.Auth = dedupAuth{indexAuth: f.auth}
+	member := astral.GenerateIdentity()
+	f.files.put(t, nodeContract(f.userID, member))
+	f.files.put(t, sampleSignedValid(f.userID, member))
+
+	settle := func() settledState {
+		f.mod.loadSwarmState()
+		bans, err := f.mod.db.ExpelledSubjects(f.userID)
+		if err != nil {
+			t.Fatalf("read the ban table: %v", err)
+		}
+		return settledState{
+			indexed: len(f.auth.received()),
+			bans:    len(bans),
+			banned:  f.mod.isBanned(member),
+			active:  f.mod.ActiveContract() != nil,
+		}
+	}
+
+	first := settle()
+	second := settle()
+
+	if want := (settledState{indexed: 1, bans: 1, banned: true, active: true}); first != want {
+		t.Errorf("first pass left %+v, want %+v", first, want)
+	}
+	if second != first {
+		t.Errorf("second pass left %+v, want %+v", second, first)
+	}
+	select {
+	case id := <-f.nodes.closed:
+		t.Errorf("closed the links with %v at load", id)
+	default:
+	}
+}
+
+// why: an entry comes from the network, and the auth and crypto checks read
+// the key of each party, so an entry without one is refused before them.
+func TestVerifySwarmEntryRefusesMissingPartyAndUnknownKind(t *testing.T) {
+	f := newStoreFixture(t, true)
+	id := astral.GenerateIdentity()
+	noIssuer := nodeContract(nil, id)
+	noSubject := nodeContract(id, nil)
+	noBody := sampleSignedValid(id, id)
+	noBody.Expulsion = nil
+	text := astral.String8("not an entry")
+
+	cases := map[string]struct {
+		obj  astral.Object
+		want error
+	}{
+		"contract without an issuer":   {noIssuer, errEntryWithoutParty},
+		"contract without a subject":   {noSubject, errEntryWithoutParty},
+		"signed contract without body": {&auth.SignedContract{IssuerSig: validSig()}, errEntryWithoutParty},
+		"expulsion without body":       {noBody, errEntryWithoutParty},
+		"object of another kind":       {&text, errUnknownEntryKind},
+	}
+	for name, c := range cases {
+		if err := f.mod.verifySwarmEntry(c.obj); !errors.Is(err, c.want) {
+			t.Errorf("%v: verify = %v, want %v", name, err, c.want)
+		}
+	}
+}

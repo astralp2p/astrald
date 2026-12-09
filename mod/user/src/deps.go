@@ -72,6 +72,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	if err != nil {
 		return
 	}
+	mod.swarmState = mod.newSwarmState(swarmFiles{node: mod.node, repos: mod.Objects})
 
 	// why optional: core.Inject fails on a missing module, and only
 	// user.bootstrap needs bip137sig.

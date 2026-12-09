@@ -148,6 +148,7 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	if err != nil {
 		mod.log.Error("error indexing active contract: %v", err)
 	}
+	mod.addActiveContract(signed)
 
 	mod.Nearby.Broadcast()
 	mod.runSiblingLinker()

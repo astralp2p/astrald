@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 var _ user.Module = &Module{}
@@ -34,6 +35,9 @@ type Module struct {
 
 	// swarm is the member set publishSwarm last emitted events for.
 	swarm memberSet
+
+	// swarmState is SwarmState, the set of signed entries the swarm shares.
+	swarmState *swarmstate.Store
 
 	// policy persists the admission delegates; an unset value selects the
 	// policies.* config value, whose code default is reject_all.
@@ -82,6 +86,9 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	}
 	<-mod.Scheduler.Ready()
 
+	// why before Follow: the first value of Follow adds the active contract to
+	// a store that holds the entries on disk, so the add finds a stored copy.
+	mod.loadSwarmState()
 	activeContractFollow := mod.config.ActiveContract.Follow(ctx)
 	mod.onActiveContractChanged(<-activeContractFollow)
 	mod.recordSwarm()
