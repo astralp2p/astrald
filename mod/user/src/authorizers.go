@@ -83,6 +83,9 @@ func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAc
 // why this node's own identity is granted: a local caller with no identity is
 // promoted to the node (core/router.go), so the node reads back on an unclaimed
 // node the objects it just stored there, before any user or swarm exists.
+//
+// note: a Trusted or Privileged node also reads objects as itself through
+// AuthorizeTrustedSeeObjects, which no chain reaches.
 func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *auth.SeeObjectsAction) bool {
 	return mod.authorizeUserOrNode(a.Actor()) || slices.ContainsFunc(mod.LocalSwarm(), a.Actor().IsEqual)
 }
