@@ -19,7 +19,7 @@ helper raises what the client raised. A transport or routing fault still
 raises the astral-py exception it always did.
 
 why `adopt` stays: `user.adopt` is still an op of the node, and the one
-scenario that probes it (swarm-authz-matrix) sends it through `adopt`.
+scenario that races it (concurrent-adoption) sends it through `adopt`.
 
 why `link`: a loopback world has no discovery, so a node learns a peer's
 endpoint from the driver before it joins through that peer.

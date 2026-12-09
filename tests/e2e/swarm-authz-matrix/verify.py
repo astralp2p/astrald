@@ -50,7 +50,7 @@ OBJECT_READS = {"objects.read", "objects.contains", "objects.load",
 NETWORK_ADMIN = {"nodes.links"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "dir.set_alias", "apphost.create_token", "apphost.hold_object",
-          "user.adopt", "user.expel", "user.set_swarm_join_policy",
+          "user.answer_request", "user.expel", "user.set_swarm_join_policy",
           "apphost.set_app_register_policy", "crypto.sign_text",
           "objects.delete"}
 PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED

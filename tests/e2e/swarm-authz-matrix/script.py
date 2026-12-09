@@ -12,9 +12,12 @@ back: allowed, refused, or reset.
 why every probe names node1 as its target: the asker's node relays the query
 over its link, so node1 sees a network caller, which is the case
 astral-docs topics/node-exposure.md "Linked peers" describes.
-why harmful writes aim at the stranger: user.adopt and user.expel name the
-stranger, so a guard that broke would change only the stranger's standing,
-never node2's, and the oracle still sees it.
+why harmful writes aim at the stranger: user.expel names the stranger, so a
+guard that broke would change only the stranger's standing, never node2's, and
+the oracle still sees it. user.answer_request names the bait, which is no
+request: the op refuses a network origin before it reads the request, so the
+refusal is the origin guard's, and a guard that broke would answer that no
+such request exists, which no refusal mark reads as one.
 why node2 as the User probes last: node1 rejects a relay as the User, and if it
 ever admitted one, the writes it then ran (objects.delete of the bait among
 them) must not change what the other askers read.
@@ -29,7 +32,7 @@ import astral
 from astral.errors import ProtocolError
 from astral.object import Query
 
-from lib import policy, swarm
+from lib import jsonops, policy
 from lib.sessionio import load, write_facts
 
 # why a deadline: a query that is never routed hangs rather than answering, and
@@ -88,7 +91,9 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "dir.set_alias": lambda: c.dir.set_alias(stranger, ALIAS, **t),
         "apphost.create_token": lambda: c.apphost.create_token(stranger, **t),
         "apphost.hold_object": lambda: c.apphost.hold_object(bait, **t),
-        "user.adopt": lambda: swarm.adopt(c, stranger, **t),
+        # why a raw query: astral-py binds no `user.answer_request`
+        "user.answer_request": lambda: jsonops.value(
+            c, f"user.answer_request?id={bait}&answer=approve&out=json", **t),
         "user.expel": lambda: c.user.expel(stranger, **t),
         "user.set_swarm_join_policy": lambda: policy.set_swarm_join_policy(
             c, stranger, POLICY_OP, **t),

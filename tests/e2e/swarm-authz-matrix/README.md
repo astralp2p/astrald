@@ -53,10 +53,13 @@ the User from them.
 
 The guarded probes are `tree.list`, `apphost.list_tokens`, `objects.store`,
 `tree.set`, `dir.set_alias`, `apphost.create_token`, `apphost.hold_object`,
-`user.adopt`, `user.expel`, `user.set_swarm_join_policy`,
+`user.answer_request`, `user.expel`, `user.set_swarm_join_policy`,
 `apphost.set_app_register_policy`, `crypto.sign_text` and `objects.delete`.
 Every write names the stranger or the bait, so a guard that broke changes only
-what the oracle reads back.
+what the oracle reads back. `user.answer_request` approves the bait, which is
+no request: the op refuses a network origin before it reads the request, so a
+broken guard would answer that no such request exists, which no refusal mark
+reads as one.
 
 ## Why the allowed set must be exact
 
