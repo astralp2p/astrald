@@ -74,13 +74,12 @@ func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral
 }
 
 // hasResult reports whether v holds the result of the request id: a contract
-// that names it, with subject as its subject.
+// that names it, with host as its subject.
 //
-// note: only the node that holds the key of subject signs as the subject, so
-// no other node completes it.
-func hasResult(v usermod.SwarmView, id *astral.ObjectID, subject *astral.Identity) bool {
+// note: only host signs as the subject, so no other node completes it.
+func hasResult(v usermod.SwarmView, id *astral.ObjectID, host *astral.Identity) bool {
 	return holds(v, func(sc *auth.SignedContract) bool {
-		return !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) && sc.Subject.IsEqual(subject)
+		return !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) && sc.Subject.IsEqual(host)
 	})
 }
 

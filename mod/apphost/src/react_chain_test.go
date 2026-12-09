@@ -172,6 +172,18 @@ func TestHostLinkSignedOncePerRequest(t *testing.T) {
 	requireLinks(t, links(t, mod, v), f.self, other)
 }
 
+// TestAppLinkNotEndedByAnotherIssuer: a contract from another member to the
+// app that names the request, which this node signs as the app, is no app
+// link, so the host still signs its own once the host link is in.
+func TestAppLinkNotEndedByAnotherIssuer(t *testing.T) {
+	f := newLinkFixture()
+	member := astral.GenerateIdentity()
+	v := &answerView{entries: []astral.Object{
+		f.req, hostLinkFor(t, member, f.app, f.req), hostLinkFor(t, f.issuer, f.self, f.req),
+	}}
+	requireLinks(t, links(t, f.module(), v), f.self, f.req)
+}
+
 // TestAppLinkDelegationZeroHostLinkOne: the host link carries each permit of
 // the request delegable one hop, and the app link carries each of them, with
 // its constraints, at delegation 0. The app link expires with the host link
