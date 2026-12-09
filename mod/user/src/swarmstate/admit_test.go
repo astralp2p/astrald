@@ -1,0 +1,236 @@
+package swarmstate
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+)
+
+var (
+	memberAction   = user.TierMember.Action()
+	relayForAction = nodes.RelayForAction{}.ObjectType()
+	otherAction    = "mod.test.action"
+)
+
+// signContract signs c by issuer and by subject.
+func signContract(t *testing.T, c *auth.Contract, issuer, subject key) *auth.SignedContract {
+	t.Helper()
+	sc := &auth.SignedContract{Contract: c}
+	var err error
+	if sc.IssuerSig, err = secp256k1sig.SignASN1(issuer.priv, sc.SignableHash()); err != nil {
+		t.Fatal(err)
+	}
+	if sc.SubjectSig, err = secp256k1sig.SignASN1(subject.priv, sc.SignableHash()); err != nil {
+		t.Fatal(err)
+	}
+	return sc
+}
+
+// contract returns a contract from issuer to subject with one permit for
+// action, expiring at expiresAt.
+func contract(t *testing.T, issuer, subject key, action string, expiresAt time.Time) *auth.SignedContract {
+	t.Helper()
+	c := &auth.Contract{
+		Issuer:    issuer.id,
+		Subject:   subject.id,
+		Permits:   []*auth.Permit{{Action: astral.String8(action)}},
+		ExpiresAt: astral.Time(expiresAt),
+	}
+	return signContract(t, c, issuer, subject)
+}
+
+// membership returns the member-tier membership issuer gives subject.
+func membership(t *testing.T, issuer, subject key) *auth.SignedContract {
+	t.Helper()
+	c, err := user.NewMembership(issuer.id, subject.id, user.TierMember, nil, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signContract(t, c, issuer, subject)
+}
+
+// expulsion returns the expulsion of subject that issuer signs.
+func expulsion(t *testing.T, issuer key, subject *astral.Identity) *user.SignedExpulsion {
+	t.Helper()
+	e := &user.Expulsion{Issuer: issuer.id, Subject: subject, ExpelledAt: astral.Time(time.Now())}
+	sig, err := secp256k1sig.SignASN1(issuer.priv, e.SignableHash())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &user.SignedExpulsion{Expulsion: e, IssuerSig: sig}
+}
+
+// verifyEntry checks the signatures of a contract or an expulsion.
+func verifyEntry(obj astral.Object) error {
+	if e, ok := obj.(*user.SignedExpulsion); ok {
+		return secp256k1sig.VerifyASN1(secp256k1.FromIdentity(e.Issuer), e.SignableHash(), e.IssuerSig)
+	}
+	return verifyContract(obj)
+}
+
+// setOf returns a set that holds objs, each admitted without an anchor.
+func setOf(t *testing.T, objs ...astral.Object) *Store {
+	t.Helper()
+	s := New(newMemFiles(), verifyEntry, acceptAll)
+	for _, obj := range objs {
+		if _, err := s.Add(astral.NewContext(nil), obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s
+}
+
+func TestAnchorsByKind(t *testing.T) {
+	u, m, x, y := newKey(), newKey(), newKey(), newKey()
+	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+	memberM := membership(t, u, m)
+
+	tests := []struct {
+		name  string
+		set   []astral.Object
+		entry astral.Object
+		want  Verdict
+	}{
+		{"MembershipAnchoredOnUser", nil, membership(t, u, m), Accept},
+		{"MembershipOfMemberRejected", []astral.Object{memberM}, membership(t, m, x), Reject},
+		{"ContractIssuedByUser", nil, contract(t, u, x, otherAction, later), Accept},
+		{"ContractIssuedToUser", nil, contract(t, x, u, otherAction, later), Accept},
+		{"ContractIssuedByMember", []astral.Object{memberM}, contract(t, m, x, otherAction, later), Accept},
+		{"ContractIssuedToMember", []astral.Object{memberM}, contract(t, x, m, otherAction, later), Accept},
+		// why NotYet: a membership of either key may still arrive, so the
+		// store drops the contract now and a later pull may admit it.
+		{"ForeignKeyContractRejected", []astral.Object{memberM}, contract(t, x, y, otherAction, later), NotYet},
+		{"ContractOfMemberWithExpiredMembership",
+			[]astral.Object{contract(t, u, m, memberAction, earlier)},
+			contract(t, m, x, otherAction, later), Accept},
+		{"RelayForSubjectMustBeMemberHost", []astral.Object{memberM}, contract(t, x, m, relayForAction, later), Accept},
+		{"RelayForOfMemberToNonMember", []astral.Object{memberM}, contract(t, m, x, relayForAction, later), NotYet},
+		{"RelayForOfUserToNonMember", nil, contract(t, u, x, relayForAction, later), NotYet},
+		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
+		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},
+		{"ExpulsionOfUserRejected", nil, expulsion(t, u, u.id), Reject},
+		{"UnsignedContractRejected", nil, memberM.Contract, Reject},
+		{"ContractWithoutSubjectRejected", nil,
+			&auth.SignedContract{Contract: &auth.Contract{Issuer: u.id}}, Reject},
+	}
+
+	admit := AdmitAnchored(u.id)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := admit(setOf(t, tt.set...), tt.entry); got != tt.want {
+				t.Errorf("verdict %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContractNotYetUntilMembershipArrivesThenAccept(t *testing.T) {
+	u, m := newKey(), newKey()
+	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id))
+	ctx := astral.NewContext(nil)
+	sc := contract(t, m, newKey(), otherAction, time.Now().Add(time.Hour))
+
+	if _, err := s.Add(ctx, sc); !errors.Is(err, ErrNotYet) {
+		t.Fatalf("Add before the membership: %v, want ErrNotYet", err)
+	}
+	if s.Head() != 0 {
+		t.Fatalf("head %v, want 0", s.Head())
+	}
+
+	if _, err := s.Add(ctx, membership(t, u, m)); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.Add(ctx, sc)
+	if err != nil {
+		t.Fatalf("Add after the membership: %v", err)
+	}
+	if !s.Has(id) {
+		t.Error("contract not in the set")
+	}
+}
+
+func TestExpelledMemberEntriesStillAdmitted(t *testing.T) {
+	u, m := newKey(), newKey()
+	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id))
+	ctx := astral.NewContext(nil)
+
+	// note: the expulsion enters before the membership it voids, as a pull
+	// may deliver them.
+	for _, obj := range []astral.Object{expulsion(t, u, m.id), membership(t, u, m)} {
+		if _, err := s.Add(ctx, obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := s.Add(ctx, contract(t, m, newKey(), otherAction, time.Now().Add(time.Hour)))
+	if err != nil {
+		t.Fatalf("Add of an expelled member's contract: %v", err)
+	}
+	if !s.Has(id) || !Expelled(s, m.id) {
+		t.Errorf("contract in the set %v, member expelled %v; want true, true", s.Has(id), Expelled(s, m.id))
+	}
+}
+
+func TestNothingAnchoredWithoutUser(t *testing.T) {
+	u, m := newKey(), newKey()
+	admit := AdmitAnchored(nil)
+	for _, obj := range []astral.Object{membership(t, u, m), expulsion(t, u, m.id)} {
+		if got := admit(setOf(t), obj); got != NotYet {
+			t.Errorf("%T: verdict %v, want NotYet", obj, got)
+		}
+	}
+}
+
+// TestAdmitterSignatureTakesOnlyEntryAndView fails to compile when the
+// anchor rules take any input but the user, the set and the entry.
+func TestAdmitterSignatureTakesOnlyEntryAndView(t *testing.T) {
+	var anchored func(swarmUser *astral.Identity) Admit = AdmitAnchored
+	var admit func(set View, obj astral.Object) Verdict = anchored(newKey().id)
+	var members func(set View, swarmUser *astral.Identity) []*astral.Identity = Members
+	var expelled func(set View, id *astral.Identity) bool = Expelled
+	if admit == nil || members == nil || expelled == nil {
+		t.Fatal("nil rule")
+	}
+}
+
+func TestExpelledReportsSubjectOfExpulsionEntry(t *testing.T) {
+	u, m, x := newKey(), newKey(), newKey()
+	set := setOf(t, membership(t, u, m), membership(t, u, x), expulsion(t, u, m.id))
+
+	if !Expelled(set, m.id) {
+		t.Error("subject of the expulsion not expelled")
+	}
+	if Expelled(set, x.id) || Expelled(set, u.id) {
+		t.Error("identity with no expulsion reported expelled")
+	}
+	if Expelled(setOf(t), m.id) {
+		t.Error("empty set reports an expulsion")
+	}
+}
+
+func TestMembersIgnoreExpiryAndExpulsions(t *testing.T) {
+	u, m, x, y, z := newKey(), newKey(), newKey(), newKey(), newKey()
+	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+	set := setOf(t,
+		membership(t, u, m),
+		contract(t, u, m, user.TierTrusted.Action(), later),
+		contract(t, u, x, memberAction, earlier),
+		expulsion(t, u, x.id),
+		// note: setOf admits any entry; AdmitAnchored rejects the next one.
+		membership(t, m, y),
+		contract(t, u, z, otherAction, later),
+	)
+
+	got := Members(set, u.id)
+	want := []*astral.Identity{m.id, x.id}
+	if !slices.EqualFunc(got, want, (*astral.Identity).IsEqual) {
+		t.Errorf("Members = %v, want %v", got, want)
+	}
+}

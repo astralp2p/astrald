@@ -1,0 +1,79 @@
+package swarmstate
+
+import (
+	"slices"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+)
+
+// AdmitAnchored returns the Admit of the swarm of swarmUser. It accepts an
+// entry once the set holds its anchor, the user or a member the rule of the
+// entry's kind names, and rejects a kind that has no rule.
+//
+// note: admission never reads expiry or expulsions; readers decide the power
+// of an entry, so every node keeps the same set.
+func AdmitAnchored(swarmUser *astral.Identity) Admit {
+	return func(set View, obj astral.Object) Verdict {
+		// why: an unclaimed node has no user and anchors nothing; NotYet, not
+		// Reject, so no puller keeps a refusal that a claim lifts.
+		if swarmUser.IsZero() {
+			return NotYet
+		}
+
+		switch e := obj.(type) {
+		case *auth.SignedContract:
+			return admitContract(set, swarmUser, e)
+		case *user.SignedExpulsion:
+			return admitExpulsion(swarmUser, e)
+		}
+		return Reject
+	}
+}
+
+// Members returns the subjects of the memberships in the set that swarmUser
+// issued, each once, in the order the set holds them.
+//
+// note: a member stays one after its membership expires or it is expelled.
+func Members(set View, swarmUser *astral.Identity) []*astral.Identity {
+	var members []*astral.Identity
+	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		sc, ok := obj.(*auth.SignedContract)
+		if ok && isMembership(sc) && sc.Issuer.IsEqual(swarmUser) &&
+			!slices.ContainsFunc(members, sc.Subject.IsEqual) {
+			members = append(members, sc.Subject)
+		}
+		return true
+	})
+	return members
+}
+
+// Expelled reports whether the set holds an expulsion of id.
+//
+// note: admission keeps only the expulsions the swarm's user issued, so any
+// expulsion in the set counts.
+func Expelled(set View, id *astral.Identity) bool {
+	expelled := false
+	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		e, ok := obj.(*user.SignedExpulsion)
+		expelled = ok && !e.IsNil() && e.Subject.IsEqual(id)
+		return !expelled
+	})
+	return expelled
+}
+
+// isMembership reports whether sc carries exactly one tier permit.
+func isMembership(sc *auth.SignedContract) bool {
+	_, ok := user.ContractTier(sc.Contract)
+	return ok
+}
+
+// anchoredIf answers Accept when the anchor is in the set and NotYet when it
+// may still arrive.
+func anchoredIf(inSet bool) Verdict {
+	if inSet {
+		return Accept
+	}
+	return NotYet
+}
