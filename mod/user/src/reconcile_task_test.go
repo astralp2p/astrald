@@ -90,8 +90,7 @@ func localLinkEvent(f *receiverFixture, remote *astral.Identity, linkCount int) 
 }
 
 // TestLinkCreatedEventSendsABannedSubjectItsBan: a link from the subject of a
-// stored ban pushes the user's bans to it, its own included, under a deadline,
-// and schedules no sibling sync.
+// stored ban pushes the user's bans to it, its own included, under a deadline.
 func TestLinkCreatedEventSendsABannedSubjectItsBan(t *testing.T) {
 	for _, linkCount := range []int{1, 2} {
 		f := newReceiverFixture(t, astral.GenerateIdentity())
@@ -120,9 +119,6 @@ func TestLinkCreatedEventSendsABannedSubjectItsBan(t *testing.T) {
 			if p.deadline.IsZero() {
 				t.Fatal("a ban push has no deadline")
 			}
-		}
-		if syncs := f.scheduledSyncs(); len(syncs) != 0 {
-			t.Fatalf("LinkCount %d scheduled syncs with %v; want none for a banned subject", linkCount, syncs)
 		}
 	}
 }

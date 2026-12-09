@@ -1,16 +1,11 @@
 package user
 
 import (
-	"slices"
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/log"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
-	"github.com/astralp2p/astrald/mod/scheduler"
 )
 
 // forwardPusher delivers every push to member's node to member's receiver, as
@@ -88,16 +83,14 @@ const (
 
 // TestResyncVolumeTenNodesFiveBans (eZAbta4YIt AC5) counts the work of the
 // interim re-sync on one node of a 10-node swarm with 5 bans:
-//   - a link event from a member schedules no SyncNodesTask, at any LinkCount;
-//   - each link event from a banned subject schedules none and pushes the 5
-//     bans to it (25 pushes); each subject's answer to its own ban enforces the
-//     link policy once (5 passes), after which its links close;
+//   - a link event from a member pushes nothing, at any LinkCount;
+//   - each link event from a banned subject pushes the 5 bans to it (25
+//     pushes); each subject's answer to its own ban enforces the link policy
+//     once (5 passes), after which its links close;
 //   - one sweep tick pushes the 5 bans to each of the 9 linked members
-//     (45 pushes) and to no subject, since the answered subjects are unlinked;
-//   - one SyncNodesTask run pushes the 5 bans, and no contract.
+//     (45 pushes) and to no subject, since the answered subjects are unlinked.
 func TestResyncVolumeTenNodesFiveBans(t *testing.T) {
 	f := newReceiverFixture(t, astral.GenerateIdentity())
-	f.scheduler.tasks = make(chan scheduler.Task, 64)
 	pusher := &banPusher{pushed: make(chan banPush, 256)}
 	f.mod.Deps.Objects = pusher
 
@@ -117,9 +110,7 @@ func TestResyncVolumeTenNodesFiveBans(t *testing.T) {
 			}
 		}
 	}
-	if runs := len(f.scheduledSyncs()); runs != 0 {
-		t.Fatalf("member link events scheduled %d SyncNodesTask runs; want none", runs)
-	}
+	collectBanPushes(t, pusher, 0, quiet)
 
 	for _, s := range subjects {
 		if err := f.mod.ReceiveObject(localLinkEvent(f, s, 1)); err != nil {
@@ -132,9 +123,6 @@ func TestResyncVolumeTenNodesFiveBans(t *testing.T) {
 		if perTarget[s.String()] != volumeBans {
 			t.Fatalf("pushed %d bans to subject %v; want %d", perTarget[s.String()], s, volumeBans)
 		}
-	}
-	if runs := len(f.scheduledSyncs()); runs != 0 {
-		t.Fatalf("subject link events scheduled %d SyncNodesTask runs; want none", runs)
 	}
 	if passes := f.nodes.enforced.Load(); passes != volumeBans {
 		t.Fatalf("subject answers ran %d enforcement passes; want %d", passes, volumeBans)
@@ -152,64 +140,4 @@ func TestResyncVolumeTenNodesFiveBans(t *testing.T) {
 			t.Fatalf("the sweep pushed %d bans to member %v; want %d", perTarget[m.String()], m, volumeBans)
 		}
 	}
-
-	if got := syncRunPushes(t); !slices.Equal(got, []int{0, volumeBans, 0}) {
-		t.Fatalf("one SyncNodesTask run pushed [active contract, bans, member contracts] = %v; want [0 %d 0]",
-			got, volumeBans)
-	}
-}
-
-// syncRunPushes runs one SyncNodesTask from a node of a 10-node swarm with 5
-// bans toward one member and counts its pushes of the active contract, of bans
-// and of other members' contracts.
-func syncRunPushes(t *testing.T) []int {
-	t.Helper()
-	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
-	defer cancel()
-
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	active := nodeContract(userID, nodeID)
-	index := &indexAuth{}
-	index.seed(active)
-	var members []*astral.Identity
-	for range volumeMembers {
-		m := astral.GenerateIdentity()
-		members = append(members, m)
-		index.seed(nodeContract(userID, m))
-	}
-
-	steps := &syncSteps{}
-	kind := func(obj astral.Object) string {
-		switch o := obj.(type) {
-		case *user.SignedExpulsion:
-			return "ban"
-		case *auth.SignedContract:
-			if o.Subject.IsEqual(nodeID) {
-				return "active"
-			}
-			return "member"
-		}
-		return obj.ObjectType()
-	}
-	mod := &Module{
-		Deps: Deps{Auth: index, Objects: &stepPusher{steps: steps, kind: kind}},
-		ctx:  ctx,
-		node: &stepNode{id: nodeID, steps: steps},
-		log:  log.New(nodeID),
-	}
-	if err := mod.config.ActiveContract.Set(nil, active); err != nil {
-		t.Fatalf("seed active contract: %v", err)
-	}
-	for range volumeBans {
-		seedBans(t, mod, sampleSigned(userID, astral.GenerateIdentity()))
-	}
-
-	if err := mod.NewSyncNodesTask(members[0]).Run(ctx); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	counts := map[string]int{}
-	for _, s := range steps.list() {
-		counts[s]++
-	}
-	return []int{counts["push active"], counts["push ban"], counts["push member"]}
 }

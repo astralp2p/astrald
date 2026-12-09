@@ -324,7 +324,7 @@ func TestFollowsEveryLinkedNonBannedPeer(t *testing.T) {
 
 // TestLinkCreatedTriggersSwarmChangedOnly: every new link to a member, not only
 // the first, follows the member's SwarmState and starts nothing else: it
-// schedules no sibling sync and pushes no contract or expulsion.
+// pushes no contract or expulsion.
 func TestLinkCreatedTriggersSwarmChangedOnly(t *testing.T) {
 	for _, linkCount := range []int{1, 2, 3} {
 		f := newSwarmSyncFixture(t)
@@ -340,9 +340,6 @@ func TestLinkCreatedTriggersSwarmChangedOnly(t *testing.T) {
 
 		member.requireOpened(t)
 		time.Sleep(absenceWindow)
-		if syncs := f.scheduledSyncs(); len(syncs) != 0 {
-			t.Fatalf("LinkCount %d scheduled syncs with %v; want none", linkCount, syncs)
-		}
 		if targets := pusher.pushed(); len(targets) != 0 {
 			t.Fatalf("LinkCount %d pushed to %v; want no push", linkCount, targets)
 		}

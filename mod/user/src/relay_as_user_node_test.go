@@ -28,10 +28,19 @@ import (
 func siblings(t *testing.T) (a, b *nodetest.Node, userID *astral.Identity) {
 	t.Helper()
 
+	return siblingsWith(t, func(a, b *nodetest.Node) {})
+}
+
+// siblingsWith is siblings, and calls setup with the claimed nodes before either learns the
+// membership of the other.
+func siblingsWith(t *testing.T, setup func(a, b *nodetest.Node)) (a, b *nodetest.Node, userID *astral.Identity) {
+	t.Helper()
+
 	config := nodetest.Config{"user": "", "apphost": ""}
 	a, b = nodetest.Run(t, config), nodetest.Run(t, config)
 	claim := a.Bootstrap("")
 	b.Bootstrap(string(claim.Mnemonic))
+	setup(a, b)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	nodetest.WaitFor(t, "the active contracts in the swarm states", func() bool {
 		return storeA.Head() == 1 && storeB.Head() == 1
@@ -102,19 +111,18 @@ func TestMemberCannotRelayAsUser(t *testing.T) {
 }
 
 // TestSyncAliasStillWorks: the alias pull asks the sibling's user.info as this node (#657), so
-// it keeps working once no node relays as the user.
+// it keeps working once no node relays as the user. b pulls the alias of a when it learns the
+// membership of a.
 func TestSyncAliasStillWorks(t *testing.T) {
-	a, b, _ := siblings(t)
 	const alias = "relay-a"
-	if err := a.Modules().Find("dir").(dir.Module).SetAlias(a.Identity(), alias); err != nil {
-		t.Fatalf("set a's alias: %v", err)
-	}
+	a, b, _ := siblingsWith(t, func(a, _ *nodetest.Node) {
+		if err := a.Modules().Find("dir").(dir.Module).SetAlias(a.Identity(), alias); err != nil {
+			t.Fatalf("set a's alias: %v", err)
+		}
+	})
 
 	names := b.Modules().Find("dir").(dir.Module)
 	nodetest.WaitFor(t, "b pulls a's alias", func() bool {
-		ctx, cancel := netContext()
-		defer cancel()
-		_ = usersOf(b).NewSyncNodesTask(a.Identity()).Run(ctx)
 		got, _ := names.GetAlias(a.Identity())
 		return got == alias
 	})

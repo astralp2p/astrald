@@ -44,10 +44,6 @@ type Module interface {
 	// an unclaimed node, for an expelled id, for a floor that is no tier, and
 	// when the memberships cannot be read.
 	AtLeast(id *astral.Identity, floor user.Tier) bool
-	NewSyncNodesTask(remoteIdentity *astral.Identity) SyncNodesTask
-	// PushToLocalSwarm broadcasts obj to every local swarm member except the
-	// node itself using ctx; delivery is best-effort and failures are silently ignored.
-	PushToLocalSwarm(ctx *astral.Context, obj astral.Object)
 	// PushToSiblings sends obj to every linked sibling, each push on its own
 	// and bounded; delivery is best-effort.
 	PushToSiblings(ctx *astral.Context, obj astral.Object)

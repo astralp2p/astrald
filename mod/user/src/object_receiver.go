@@ -19,8 +19,7 @@ var _ objects.Receiver = &Module{}
 
 // ReceiveObject handles pushed objects: indexes a signed node or relay-for contract,
 // adds to SwarmState the expulsion of this node, follows the SwarmState of the peer of a
-// local LinkCreatedEvent (onLinkCreated), syncs with a member a local
-// LinkClosedEvent leaves links to, forgets a peer a local LinkClosedEvent
+// local LinkCreatedEvent (onLinkCreated), forgets a peer a local LinkClosedEvent
 // leaves without a link, follows the SwarmState of the node of a local
 // SwarmMemberJoined and pulls its alias, contacts a peer of a local nearby
 // PeerSeen, and wakes the link task of a sibling named by a local
@@ -49,9 +48,6 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 			mod.onLinkCreated(e.RemoteIdentity)
 		case *nodes.LinkClosedEvent:
 			mod.forgetUnlinkedPeer(e.RemoteIdentity)
-			if mod.onPartialLinkClose(e) {
-				drop.Accept(false)
-			}
 		case *user.SwarmMemberJoined:
 			// why: a member learned while linked gets no link-up of its own.
 			mod.swarmChanged(e.NodeID)
@@ -86,37 +82,8 @@ func (mod *Module) onLinkCreated(peer *astral.Identity) {
 	}
 }
 
-// onPartialLinkClose syncs with a local swarm member when one of its links
-// closed and others remain, and reports whether it did.
-// why: the pool emits the event after it removed the closed link, so the sync
-// goes over a survivor.
-func (mod *Module) onPartialLinkClose(e *nodes.LinkClosedEvent) bool {
-	if e.LinkCount == 0 || !slices.ContainsFunc(mod.LocalSwarm(), e.RemoteIdentity.IsEqual) {
-		return false
-	}
-
-	id := e.RemoteIdentity
-	mod.syncGate.Run(id, func() { mod.syncAndWait(id) })
-	return true
-}
-
-// syncAndWait schedules a SyncNodesTask with id and waits until it ends.
-func (mod *Module) syncAndWait(id *astral.Identity) {
-	task, err := mod.Scheduler.Schedule(mod.NewSyncNodesTask(id))
-	if err != nil {
-		mod.log.Error("scheduling a sync with %v failed: %v", id, err)
-		return
-	}
-
-	select {
-	case <-task.Done():
-	case <-mod.ctx.Done():
-	}
-}
-
 // receiveSignedContract indexes a pushed contract that passes checkPushedContract.
 // A membership also enters SwarmState, syncs the subject's endpoints and runs the sibling linker.
-// A membership that admits a linked node to the local swarm also syncs with it.
 func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.SignedContract) error {
 	if err := mod.checkPushedContract(sender, signed); err != nil {
 		mod.log.Errorv(1, "rejecting pushed contract from %v: %v", sender, err)
@@ -140,13 +107,6 @@ func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.S
 	// note: a pushed relay-for contract enters the set through the mirror of
 	// its host (onContractIndexed), not here.
 	mod.addSwarmEntry(signed)
-
-	// why: no link event syncs with a node that is not a member yet, so a node
-	// linked before its contract arrived, as on user.introduce, is synced once
-	// the contract admits it.
-	if newMember && mod.Nodes.IsLinked(signed.Subject) {
-		mod.Scheduler.Schedule(mod.NewSyncNodesTask(signed.Subject))
-	}
 
 	go func() {
 		mod.pullSubjectEndpoints(sender, signed, newMember)

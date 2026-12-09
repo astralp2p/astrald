@@ -128,14 +128,3 @@ func (mod *Module) PushToSiblings(ctx *astral.Context, obj astral.Object) {
 		}()
 	}
 }
-
-// PushToLocalSwarm broadcasts obj to every member of the local swarm except the node itself.
-func (mod *Module) PushToLocalSwarm(ctx *astral.Context, obj astral.Object) {
-	for _, sib := range mod.LocalSwarm() {
-		if sib.IsEqual(mod.node.Identity()) {
-			continue
-		}
-		sib := sib
-		mod.Objects.Push(ctx, sib, obj)
-	}
-}

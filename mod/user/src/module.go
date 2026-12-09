@@ -57,8 +57,6 @@ type Module struct {
 	// step; see openExpelRequest.
 	expelRequestMu sync.Mutex
 
-	// syncGate runs one sync per sibling at a time after a partial link close.
-	syncGate syncGate
 	// swarmGate runs one SwarmState sync per node at a time; see swarmChanged.
 	swarmGate syncGate
 	// swarmPuller copies the entries of peers into swarmState; see followPeer.
