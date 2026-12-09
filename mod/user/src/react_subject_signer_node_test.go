@@ -23,10 +23,9 @@ import (
 func TestHostSignsProposalOfItsRequestAsItsApp(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
-	b := runMember(t, a, string(claim.Mnemonic))
-	a.AddEndpoint(b)
+	b := runClaimed(t, string(claim.Mnemonic))
+	admitMember(t, a, b)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
-	waitActiveContract(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 

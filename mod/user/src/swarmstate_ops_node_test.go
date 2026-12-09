@@ -20,7 +20,8 @@ import (
 func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
-	b := runMember(t, a, string(claim.Mnemonic))
+	b := runClaimed(t, string(claim.Mnemonic))
+	admitMember(t, a, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	store := swarmStoreOf(t, a)
@@ -60,7 +61,8 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 func TestReadEntryBatchOverRealLink(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
-	b := runMember(t, a, string(claim.Mnemonic))
+	b := runClaimed(t, string(claim.Mnemonic))
+	admitMember(t, a, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	store := swarmStoreOf(t, a)
@@ -140,29 +142,6 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 	if !from.IsLinked(to.Identity()) {
 		t.Errorf("%v was refused without a link to %v", from.Identity(), to.Identity())
 	}
-}
-
-// runMember runs a node claimed with the words of the user of a, adds its
-// active contract to the SwarmState of a, and gives it the tcp endpoint of a.
-//
-// why the add: a holds the contract of a sibling only after a sync, and the
-// add puts it in the set of a at once, as a sync of SwarmState would; a then
-// answers the node as a member.
-func runMember(t *testing.T, a *nodetest.Node, words string) *nodetest.Node {
-	t.Helper()
-
-	store := swarmStoreOf(t, a)
-	waitActiveContract(t, a)
-
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	n.Bootstrap(words)
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
-	defer cancel()
-	if _, err := store.Add(ctx, n.Modules().Find("user").(*usersrc.Module).ActiveContract()); err != nil {
-		t.Fatalf("add the active contract of %v: %v", n.Identity(), err)
-	}
-	n.AddEndpoint(a)
-	return n
 }
 
 // clientTo returns a user client that queries the node to as the node from.

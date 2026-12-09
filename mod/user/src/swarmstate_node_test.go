@@ -3,7 +3,6 @@ package user_test
 import (
 	"errors"
 	"slices"
-	"sync"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -11,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -132,15 +132,7 @@ func TestFetchOnlyMissing(t *testing.T) {
 	claim := a.Bootstrap("")
 	waitActiveContract(t, a)
 	c := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	var mu sync.Mutex
-	var read []string
-	c.Modules().Find("user").(*usersrc.Module).ObserveSwarmReadsForTest(func(_ *astral.Identity, ids []*astral.ObjectID) {
-		mu.Lock()
-		defer mu.Unlock()
-		for _, id := range ids {
-			read = append(read, id.String())
-		}
-	})
+	read := observeSwarmReads(c)
 	c.Bootstrap(string(claim.Mnemonic))
 	waitActiveContract(t, c)
 	storeA, storeC := swarmStoreOf(t, a), swarmStoreOf(t, c)
@@ -160,12 +152,11 @@ func TestFetchOnlyMissing(t *testing.T) {
 	nodetest.WaitFor(t, "c holds every entry of a", func() bool {
 		return slices.Equal(sortedIDs(storeC), sortedIDs(storeA))
 	})
-	mu.Lock()
-	defer mu.Unlock()
-	slices.Sort(read)
+	got := read.Clone()
+	slices.Sort(got)
 	slices.Sort(lacked)
-	if !slices.Equal(read, lacked) {
-		t.Errorf("c read %v; want only the entries it lacked, %v", read, lacked)
+	if !slices.Equal(got, lacked) {
+		t.Errorf("c read %v; want only the entries it lacked, %v", got, lacked)
 	}
 }
 
@@ -233,21 +224,30 @@ func TestRelayForOfRegisteredAppReachesSiblingStore(t *testing.T) {
 
 // TestForeignAnchorEntryDroppedAndNotServed: a request filed by a key that is
 // neither the user nor a member is refused by Add on node a, and skipped when
-// it is written straight into the files of a. a does not serve it, and node
-// b, which follows a, never receives it, while it receives the request a
-// files as a member after it. A request whose signature is not its filer's is
-// refused too.
+// it is written straight into the files of a. To the puller of node b, a
+// lists and serves the request, as a lying peer would, and b refuses it too.
+// Neither a nor b serves the request, and node c, which follows b, never
+// receives it, while b and c receive the request a files as a member after
+// it. A request whose signature is not its filer's is refused too.
 func TestForeignAnchorEntryDroppedAndNotServed(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	claim := a.Bootstrap("")
-	b := runMember(t, a, string(claim.Mnemonic))
-	a.AddEndpoint(b)
-	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
+	words := string(a.Bootstrap("").Mnemonic)
+	outsider := secp256k1.New()
+	foreign := filedRequest(t, secp256k1.Identity(secp256k1.PublicKey(outsider)), outsider)
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	asked := observeSwarmReads(b)
+	if err := b.Modules().Find("user").(*usersrc.Module).FeedSwarmPullerForTest(a.Identity(), foreign); err != nil {
+		t.Fatalf("feed the puller of b: %v", err)
+	}
+	b.Bootstrap(words)
+	waitActiveContract(t, b)
+	c := runClaimed(t, words)
+	admitMember(t, a, b)
+	admitMember(t, b, c)
+	storeA, storeB, storeC := swarmStoreOf(t, a), swarmStoreOf(t, b), swarmStoreOf(t, c)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	outsider := secp256k1.New()
-	foreign := filedRequest(t, secp256k1.Identity(secp256k1.PublicKey(outsider)), outsider)
 	if _, err := storeA.Add(ctx, foreign); !errors.Is(err, swarmstate.ErrNotYet) {
 		t.Fatalf("Add a request of an outsider: %v; want %v", err, swarmstate.ErrNotYet)
 	}
@@ -260,26 +260,49 @@ func TestForeignAnchorEntryDroppedAndNotServed(t *testing.T) {
 		t.Errorf("Add a request a did not sign: %v; want %v", err, swarmstate.ErrRejected)
 	}
 
-	memberID, err := storeA.Add(ctx, requestOfNode(t, ctx, a))
-	if err != nil {
-		t.Fatalf("Add the request of a: %v", err)
+	memberID := addEntry(t, ctx, storeA, requestOfNode(t, ctx, a))
+	// note: the feed hands b the request before the read that asks for it, so
+	// b has refused the request once the read is seen.
+	nodetest.WaitFor(t, "a serves b the request of an outsider", func() bool { return asked.Contains(foreignID.String()) })
+	nodetest.WaitFor(t, "b and c hold the request of a", func() bool { return storeB.Has(memberID) && storeC.Has(memberID) })
+	if storeB.Has(foreignID) || storeC.Has(foreignID) {
+		t.Errorf("the request of an outsider is held by b: %v, by c: %v", storeB.Has(foreignID), storeC.Has(foreignID))
 	}
-	nodetest.WaitFor(t, "b holds the request of a", func() bool { return storeB.Has(memberID) })
-	if storeB.Has(foreignID) {
-		t.Error("b holds the request of an outsider")
-	}
+	requireEntryNotServed(t, b, a, foreignID)
+	requireEntryNotServed(t, c, b, foreignID)
+}
 
+// observeSwarmReads returns the set of the IDs the puller of the unclaimed
+// node n reads (ObserveSwarmReadsForTest).
+// note: the set records which entries the puller reads, not how often.
+func observeSwarmReads(n *nodetest.Node) *sig.Set[string] {
+	read := new(sig.Set[string])
+	n.Modules().Find("user").(*usersrc.Module).ObserveSwarmReadsForTest(func(_ *astral.Identity, ids []*astral.ObjectID) {
+		for _, id := range ids {
+			_ = read.Add(id.String())
+		}
+	})
+	return read
+}
+
+// requireEntryNotServed fails the test unless the node to answers the read of
+// id by the node from with ErrEntryNotFound and no entry.
+func requireEntryNotServed(t *testing.T, from, to *nodetest.Node, id *astral.ObjectID) {
+	t.Helper()
+
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
 	var answers []string
-	err = clientTo(b, a).ReadSwarmStateEntries(ctx, []*astral.ObjectID{foreignID}, func(entry astral.Object, err error) {
+	err := clientTo(from, to).ReadSwarmStateEntries(ctx, []*astral.ObjectID{id}, func(entry astral.Object, err error) {
 		if entry != nil {
-			t.Errorf("a served the request of an outsider as a %v", entry.ObjectType())
+			t.Errorf("%v served %v as a %v", to.Identity(), id, entry.ObjectType())
 		}
 		if err != nil {
 			answers = append(answers, err.Error())
 		}
 	})
 	if err != nil || len(answers) != 1 || answers[0] != usersrc.ErrEntryNotFound.Error() {
-		t.Errorf("read the request of an outsider = %v, %v; want [%v]", answers, err, usersrc.ErrEntryNotFound)
+		t.Errorf("read %v on %v = %v, %v; want [%v]", id, to.Identity(), answers, err, usersrc.ErrEntryNotFound)
 	}
 }
 
@@ -290,11 +313,11 @@ func filedRequest(t *testing.T, filer *astral.Identity, key *crypto.PrivateKey) 
 
 	r := user.NewContractRequest(filer, astral.GenerateIdentity(),
 		[]*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}})
-	sig, err := secp256k1sig.SignASN1(key, r.SignableHash())
+	filedBySig, err := secp256k1sig.SignASN1(key, r.SignableHash())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sig}
+	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: filedBySig}
 }
 
 // requestOfNode returns a request that the node n files and signs with its
@@ -345,18 +368,29 @@ func runClaimed(t *testing.T, words string) *nodetest.Node {
 	return n
 }
 
-// admitMember gives host and the claimed node n the tcp endpoint of each
-// other, then adds the active contract of n to the SwarmState of host, so host
-// links to n at once and answers it as a member.
+// admitMember gives the claimed nodes host and n the tcp endpoint of each
+// other, then adds the active contract of n to the SwarmState of host, as a
+// sync would, so host links to n at once and answers it as a member. It
+// returns once the two link.
 //
+// why the contract wait: the active contract of host enters its set on its
+// own after the claim, and a test that reads the set after the admission sees
+// no later change but its own.
 // why the endpoints first: the contract starts the link task of host for n,
 // and a task that dials before it knows an endpoint waits out a backoff.
+// why the link wait: a query of n that dials host while the link task of host
+// dials n opens a second link, and the two nodes close one link as excess,
+// with every query on it.
 func admitMember(t *testing.T, host, n *nodetest.Node) {
 	t.Helper()
 
+	waitActiveContract(t, host)
 	host.AddEndpoint(n)
 	n.AddEndpoint(host)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	addEntry(t, ctx, swarmStoreOf(t, host), activeContractOf(n))
+	nodetest.WaitFor(t, "the host and the member link", func() bool {
+		return host.IsLinked(n.Identity()) && n.IsLinked(host.Identity())
+	})
 }
