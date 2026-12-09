@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // identityNode is an astral.Node that only answers Identity. Every other method
@@ -19,13 +20,13 @@ type identityNode struct {
 
 func (n *identityNode) Identity() *astral.Identity { return n.id }
 
-// authorizeObjects asks objectsAuthorizer, registered for each object action as
-// LoadDependencies registers it, for actor's SeeObjects, StoreObjects and
-// AdminObjects, and returns each answer by action.
+// authorizeObjects asks the handlers LoadDependencies registers plain for the
+// three object actions, AuthorizeSeeObjects and objectsAuthorizer, for actor's
+// SeeObjects, StoreObjects and AdminObjects, and returns each answer by action.
 func authorizeObjects(mod *Module, actor *astral.Identity) map[string]bool {
 	a := auth.NewAction(actor)
 	return map[string]bool{
-		"SeeObjects":   objectsAuthorizer[*auth.SeeObjectsAction](mod)(nil, &auth.SeeObjectsAction{Action: a}),
+		"SeeObjects":   mod.AuthorizeSeeObjects(nil, &auth.SeeObjectsAction{Action: a}),
 		"StoreObjects": objectsAuthorizer[*auth.StoreObjectsAction](mod)(nil, &auth.StoreObjectsAction{Action: a}),
 		"AdminObjects": objectsAuthorizer[*auth.AdminObjectsAction](mod)(nil, &auth.AdminObjectsAction{Action: a}),
 	}
@@ -54,15 +55,24 @@ func TestAuthorizeObjectAccessGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 	}
 }
 
-// TestObjectsGrantUserAndNodeOnly pins the default holders of the three object
-// actions on a claimed node: the user identity and this node. A current swarm
-// member, an expelled member and a node of another user's swarm are refused.
-func TestObjectsGrantUserAndNodeOnly(t *testing.T) {
+// TestObjectsGrantUserNodeAndPrivilegedReads pins the plain holders of the
+// three object actions on a claimed node: the user identity and this node, and
+// for SeeObjects a Privileged node too. A Trusted node, a current swarm
+// member, an expelled Privileged node and a node of another user's swarm are
+// refused.
+//
+// note: a Trusted node reads objects as itself through the NodeLocal clause
+// that TestTrustedSeesObjectsOnThisNodeOnly pins.
+func TestObjectsGrantUserNodeAndPrivilegedReads(t *testing.T) {
 	mod, f := swarmFixture(t)
 
-	for _, c := range f.cases(false) {
-		for action, got := range authorizeObjects(mod, c.actor) {
-			if got != c.want {
+	for action, admitsPrivileged := range map[string]bool{
+		"SeeObjects":   true,
+		"StoreObjects": false,
+		"AdminObjects": false,
+	} {
+		for _, c := range f.cases(admitsPrivileged) {
+			if got := authorizeObjects(mod, c.actor)[action]; got != c.want {
 				t.Errorf("%v for %s: authorized %v; want %v", action, c.name, got, c.want)
 			}
 		}
@@ -97,7 +107,7 @@ func TestAuthorizeObjectAccessRefusesZeroActorOnUnclaimedNode(t *testing.T) {
 func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(objectsAuthorizer[*auth.SeeObjectsAction](mod), mod.trustedSeeObjectsAuthorizer())
+	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects), mod.trustedSeeObjectsAuthorizer())
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
 	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)

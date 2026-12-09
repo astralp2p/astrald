@@ -9,7 +9,10 @@ import (
 	dirClient "github.com/astralp2p/astral-go/api/dir/client"
 	objectsClient "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/api/user"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 )
@@ -32,34 +35,88 @@ func blueprintsOn(from, target *nodetest.Node) error {
 	return err
 }
 
+// repositoriesOn asks target's objects.repositories, an op that checks SeeObjects, as from
+// itself, through from's links.
+func repositoriesOn(from, target *nodetest.Node) error {
+	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	_, err := objectsClient.New(target.Identity(), core.NewClientAs(from.Node, from.Identity())).Repositories(ctx)
+	return err
+}
+
+// vfsOn asks target's op, a vfs op that takes a path and answers an entry or an ack, on
+// target's own VFS at path, as from itself, through from's links. It returns the error the op
+// sends, or nil.
+func vfsOn(from, target *nodetest.Node, op, path string) error {
+	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	client := core.NewClientAs(from.Node, from.Identity()).WithTarget(target.Identity())
+	ch, err := client.QueryChannel(ctx, op, query.Args{"vfs": target.Identity(), "path": path})
+	if err != nil {
+		return err
+	}
+	defer ch.Close()
+	return ch.Switch(
+		func(*vfsapi.Entry) error { return channel.ErrBreak },
+		channel.ExpectAck,
+		channel.PassErrors,
+		channel.FailOnEOF(),
+		channel.WithContext(ctx),
+	)
+}
+
 // privilegedProbes holds one op per action of the Privileged row that
 // TestPrivilegedLinkRootsAChainBetweenRealNodes pins.
 var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
-	"nodes.links":        linksOn,
-	"dir.alias_map":      aliasMapOn,
-	"objects.blueprints": blueprintsOn,
+	"nodes.links":          linksOn,
+	"dir.alias_map":        aliasMapOn,
+	"objects.blueprints":   blueprintsOn,
+	"objects.repositories": repositoriesOn,
+	"vfs.stat": func(from, target *nodetest.Node) error {
+		return vfsOn(from, target, vfsapi.MethodStat, "/")
+	},
+	"vfs.mkdir": func(from, target *nodetest.Node) error {
+		return vfsOn(from, target, vfsapi.MethodMkdir, "/probe")
+	},
 }
 
 // privilegedLink is a contract from issuer to subject that permits AdminNetwork,
-// SeeNodeState and UseBlueprints, each delegable delegation hops further.
-func privilegedLink(issuer, subject *astral.Identity, delegation uint8) *auth.Contract {
+// SeeNodeState, UseBlueprints and SeeObjects, and VFS read and write of the VFS of vfsID,
+// each delegable delegation hops further.
+//
+// why it panics: its callers pass it to indexSigned with no error at hand; an error is a
+// broken fixture.
+func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *auth.Contract {
+	vfses := astral.NewBundle()
+	if err := vfses.Append(vfsID); err != nil {
+		panic(err)
+	}
 	c := &auth.Contract{Issuer: issuer, Subject: subject, ExpiresAt: astral.Time(time.Now().Add(time.Hour))}
-	for _, action := range []string{
-		auth.AdminNetworkAction{}.ObjectType(),
-		auth.SeeNodeStateAction{}.ObjectType(),
-		auth.UseBlueprintsAction{}.ObjectType(),
+	for action, constraints := range map[string]*astral.Bundle{
+		auth.AdminNetworkAction{}.ObjectType():  nil,
+		auth.SeeNodeStateAction{}.ObjectType():  nil,
+		auth.UseBlueprintsAction{}.ObjectType(): nil,
+		auth.SeeObjectsAction{}.ObjectType():    nil,
+		vfsapi.ReadAction{}.ObjectType():        vfses,
+		vfsapi.WriteAction{}.ObjectType():       vfses,
 	} {
-		c.Permits = append(c.Permits, &auth.Permit{Action: astral.String8(action), Delegation: astral.Uint8(delegation)})
+		c.Permits = append(c.Permits, &auth.Permit{
+			Action:      astral.String8(action),
+			Constraints: constraints,
+			Delegation:  astral.Uint8(delegation),
+		})
 	}
 	return c
 }
 
 // TestPrivilegedLinkRootsAChainBetweenRealNodes: on a, a sibling p that the user made
-// Privileged calls nodes.links, dir.alias_map and objects.blueprints as itself, and a sibling
-// m that the user made a Member is refused all three. A node app that holds a contract from m
-// for the three actions is refused them on a, a third node to that link. Once p signs m a
-// delegable contract for the same actions, app calls all three through the chain p→m→app, so
-// the right comes from the Privileged link.
+// Privileged calls every op of privilegedProbes as itself, and a sibling m that the user made a
+// Member is refused each. A node app that holds a contract from m for the actions of those ops
+// is refused them on a, a third node to that link. Once p signs m a delegable contract for the
+// same actions, app calls every op through the chain p→m→app, so the right comes from the
+// Privileged link.
+//
+// note: the VFS ops act on a's own VFS, which mod/user creates at start.
 func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	a := nodetest.Run(t, connectConfig)
 	p, m, app := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
@@ -85,14 +142,14 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 		}
 	}
 
-	indexSigned(t, privilegedLink(m.Identity(), app.Identity(), 0), m, app, a)
+	indexSigned(t, privilegedLink(m.Identity(), app.Identity(), a.Identity(), 0), m, app, a)
 	for op, probe := range privilegedProbes {
 		if err := probe(app, a); !errors.Is(err, auth.ErrNotPermitted) {
 			t.Errorf("%v for app with m's contract alone on a: %v; want %v", op, err, auth.ErrNotPermitted)
 		}
 	}
 
-	indexSigned(t, privilegedLink(p.Identity(), m.Identity(), 1), p, m, a)
+	indexSigned(t, privilegedLink(p.Identity(), m.Identity(), a.Identity(), 1), p, m, a)
 	for op, probe := range privilegedProbes {
 		if err := probe(app, a); err != nil {
 			t.Errorf("%v for app through p→m→app on a: %v; want an answer", op, err)

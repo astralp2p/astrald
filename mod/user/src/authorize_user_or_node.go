@@ -21,7 +21,8 @@ import (
 // why no Privileged clause here: Shell, ConfigureNodeState and AdminManageApps
 // share this rule, and no tier holds them. An action whose matrix row admits
 // Privileged nodes calls authorizeUserNodeOrPrivileged from its own handler
-// (AuthorizeAdminNetwork, AuthorizeSeeNodeState, AuthorizeUseBlueprints).
+// (AuthorizeAdminNetwork, AuthorizeSeeNodeState, AuthorizeUseBlueprints,
+// AuthorizeSeeObjects).
 func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 	if actor.IsZero() {
 		return false
@@ -32,9 +33,9 @@ func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 // authorizeUserNodeOrPrivileged allows the user identity, this node's own
 // identity and every Privileged node of this node's swarm, and nobody else.
 //
-// why a rule of its own: the node-wide actions whose matrix row is Privileged
-// alone share it, and the actions of authorizeUserOrNode stay without the
-// Privileged clause.
+// why a rule of its own: the node-wide actions whose matrix row admits
+// Privileged nodes share it, and the actions of authorizeUserOrNode stay
+// without the Privileged clause.
 // note: the handlers that call it are registered without NodeLocal, so a
 // Privileged node heads an app's contract chain for these actions (operator,
 // 2026-12-08). A Trusted node and a Member are refused.

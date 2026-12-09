@@ -71,23 +71,20 @@ func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAc
 	return ac != nil && a.Actor().IsEqual(ac.Issuer)
 }
 
-// objectsAuthorizer authorizes T, one of the object actions SeeObjects,
-// StoreObjects and AdminObjects, for the user identity and this node itself,
-// and for nobody else. LoadDependencies registers it for each of the three.
+// objectsAuthorizer authorizes T, one of the object actions StoreObjects and
+// AdminObjects, for the user identity and this node itself, and for nobody
+// else. LoadDependencies registers it for each of the two.
 //
-// why no node of the swarm: a Member keeps connectivity only, and object
-// writes and destructive calls belong to the user and this node (authorizers
-// matrix, operator 2026-12-01). A sibling writes through a signed contract, or
-// pushes with objects.push, which asks no action (mod/objects/src/op_push.go).
+// why no node of the swarm: object writes and destructive calls belong to the
+// user and this node (authorizers matrix, operator 2026-12-01). A sibling
+// writes through a signed contract, or pushes with objects.push, which asks no
+// action (mod/objects/src/op_push.go).
 // why this node's own identity: a session with the node's token acts as it,
 // and a local caller carrying no identity is promoted to it (core/router.go).
 // That is how the CLI and apphost reach these ops, and how the
 // user-provisioning ceremony stores the derived user key on an unclaimed node
-// and reads it back before any user or swarm exists.
-// note: a Trusted or Privileged node also reads objects as itself through
-// AuthorizeTrustedSeeObjects, which no chain reaches.
-// note: the user's key and words are ordinary objects on a software-key node
-// (op_bootstrap.go), so no Member reads them through this rule.
+// before any user or swarm exists.
+// note: AuthorizeSeeObjects answers the object reads.
 // note: widening StoreObjects or AdminObjects to siblings is a decision the
 // node's operator makes, not a default (operator, 2026-12-08).
 func objectsAuthorizer[T auth.ActionObject](mod *Module) authmod.Func[T] {

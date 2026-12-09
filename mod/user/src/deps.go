@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
@@ -108,7 +109,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// refuse a banned identity at every level of a walk instead.
 	mod.Auth.AddVeto(mod.isBanned)
 
-	mod.Auth.Add(objectsAuthorizer[*auth.SeeObjectsAction](mod))
+	mod.Auth.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	mod.Auth.Add(mod.trustedSeeObjectsAuthorizer())
 	mod.Auth.Add(objectsAuthorizer[*auth.StoreObjectsAction](mod))
 	mod.Auth.Add(objectsAuthorizer[*auth.AdminObjectsAction](mod))
@@ -122,6 +123,8 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.Auth.Add(authmod.Func[*auth.ServeAppsAction](mod.AuthorizeServeApps))
 	mod.Auth.Add(authmod.Func[*auth.SeeNodeStateAction](mod.AuthorizeSeeNodeState))
 	mod.Auth.Add(authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizeUseBlueprints))
+	mod.Auth.Add(authmod.Func[*vfsapi.ReadAction](mod.AuthorizeVFSRead))
+	mod.Auth.Add(authmod.Func[*vfsapi.WriteAction](mod.AuthorizeVFSWrite))
 	mod.Auth.Add(authmod.Func[*shell.ShellAction](mod.AuthorizeShell))
 	mod.Auth.Add(mod.answerAuthorizers()...)
 
