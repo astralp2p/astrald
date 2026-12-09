@@ -42,12 +42,8 @@ func siblings(t *testing.T) (a, b *nodetest.Node, userID *astral.Identity) {
 	// why: nodes claimed apart learn each other's membership only through SwarmState, and a
 	// peer's SeeSwarm admits a node by the membership it holds, so each is given the other's
 	// active contract before the link.
-	if _, err := storeA.Add(ctx, activeContractOf(b)); err != nil {
-		t.Fatalf("add the active contract of b on a: %v", err)
-	}
-	if _, err := storeB.Add(ctx, activeContractOf(a)); err != nil {
-		t.Fatalf("add the active contract of a on b: %v", err)
-	}
+	addEntry(t, ctx, storeA, activeContractOf(b))
+	addEntry(t, ctx, storeB, activeContractOf(a))
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)
 	nodetest.WaitFor(t, "a and b count each other as swarm members", func() bool {
