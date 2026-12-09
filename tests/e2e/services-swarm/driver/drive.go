@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -65,16 +66,7 @@ func scenarios(w *world, facts map[string]bool) error {
 		return err
 	}
 
-	// the control: the User is a swarm caller and holds every discovery permit
-	// (mod/user AuthorizeServiceDiscovery), so the same discovery from it finds
-	// node2's private player too, and the app's view above is hidden, not empty.
-	if w.userToken == "" {
-		return fmt.Errorf("the session holds no user_token fact: the User control cannot run")
-	}
-	user := servicescli.New(nil, connect(w.n1.Endpoint, w.userToken))
-	r = oneShot(user.DiscoverIn(w.ctx, services.ReachSwarm, []string{"player"}, false))
-	want := keys(id1.String()+"/player", id2.String()+"/player")
-	if err := step(facts, "user_sees_private_player", expect(r.complete() && keys(r.providers...) == want, "the User's swarm discovery of player: %+v; want node1's player and node2's private one: %v", r, want)); err != nil {
+	if err := userSeesPrivate(w, id1, id2, facts); err != nil {
 		return err
 	}
 
@@ -92,6 +84,20 @@ func scenarios(w *world, facts map[string]bool) error {
 	// holds it, loses it and shows it again, once request_contract grants the
 	// app that discovery (E2E-RESTORE).
 	return follow(w, f, facts, local, p1)
+}
+
+// userSeesPrivate is the control of swarm_hides_private_from_app: the User is a
+// swarm caller and holds every discovery permit (mod/user
+// AuthorizeServiceDiscovery), so the same discovery from it finds node2's
+// private player too, and the app's view is hidden, not empty.
+func userSeesPrivate(w *world, id1, id2 *astral.Identity, facts map[string]bool) error {
+	if w.userToken == "" {
+		return errors.New("the session holds no user_token fact: the User control cannot run")
+	}
+	user := servicescli.New(nil, connect(w.n1.Endpoint, w.userToken))
+	r := oneShot(user.DiscoverIn(w.ctx, services.ReachSwarm, []string{"player"}, false))
+	want := keys(id1.String()+"/player", id2.String()+"/player")
+	return step(facts, "user_sees_private_player", expect(r.complete() && keys(r.providers...) == want, "the User's swarm discovery of player: %+v; want node1's player and node2's private one: %v", r, want))
 }
 
 func follow(w *world, f *servicescli.Client, facts map[string]bool, local *evaluated, p1 *servicescli.Provider) error {

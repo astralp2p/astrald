@@ -21,8 +21,6 @@ any failure would stay green if the MCP server stopped answering entirely.
 Last, the exchange: a guard that also closed agent-to-agent would satisfy every
 check above and destroy the product.
 """
-import re
-
 from lib.authority import RECEIVE, SEND, answers
 from lib.nodeconfig import NODE_OP_TOOLS, PEER_TOOLS
 from lib.sessionio import load
@@ -35,11 +33,6 @@ MAIL_TOOLS = ("send_message", "list_messages", "read_messages", "wait",
 # alone. shell.shell rejects the query itself when its permit is missing, so
 # its refusal is the guard's or the permit's, and is no evidence of the guard.
 GUARD_OPS = ("mcp.list_agents", "messaging.create_mailbox")
-
-# an op that answered an agent with an object of its own error_message type:
-# the op's own refusal, past the guard
-IN_BAND = re.compile(r'"Type": "error_message"')
-ANSWER_TEXT = re.compile(r'"Object": "([^"]*)"')
 
 # what a refusal reads like at the tool boundary: mod/shell answers ErrRejected,
 # and mod/mcp's tool wraps the routing error in this text.
@@ -131,10 +124,10 @@ def main():
 
     for op, r in facts["refusals"].items():
         if not r["refused"]:
-            assert not IN_BAND.search(r["detail"]), (
+            assert not r["answered_error"], (
                 "the shell guard did not reject the query; the op answered "
-                f"{ANSWER_TEXT.findall(r['detail'])} ({op}) — a refusal of "
-                "its own, but past the guard")
+                f"{r['answered_error']} ({op}) — a refusal of its own, but "
+                "past the guard")
             raise AssertionError(
                 f"{op} answered an agent: {r['detail']} — a node op admitted "
                 "a query carrying MCP origin")

@@ -65,11 +65,12 @@ MCP is therefore not told apart from a refusal for a missing permit.
 error object instead: `not permitted` for a missing
 `mod.auth.admin_manage_apps_action`, or `origin not allowed: mcp` from
 `messaging.create_mailbox`'s own origin check. The driver records an answered
-error object as answered, not refused, so the refusals of these two ops are the
-origin guard's. Without the guard, the oracle fails with "the shell guard did
-not reject the query" and names what the op answered: the op's own refusal, past
-the guard. Only these two ops count as evidence of the guard in the oracle's
-verdict; `shell.shell` must be refused too, and is not told apart.
+error object as answered, not refused, and keeps the texts of its
+`error_message` objects as `answered_error`, so the refusals of these two ops
+are the origin guard's. Without the guard, the oracle fails with "the shell
+guard did not reject the query" and names `answered_error`: the op's own
+refusal, past the guard. Only these two ops count as evidence of the guard in
+the oracle's verdict; `shell.shell` must be refused too, and is not told apart.
 
 That evidence depends on both ops answering their refusals in-band. If either
 switched to rejecting the query, its refusal would read like the guard's, and

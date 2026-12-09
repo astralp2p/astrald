@@ -62,8 +62,5 @@ func story(path string, facts map[string]bool) error {
 	}
 	d := discoverOnce(ctx, stranger, services.ReachLocal, service)
 	filtered := d.complete() && len(d.providers) == 0 && len(d.notGranted) == 1 && d.notGranted[0] == service
-	if err := step(facts, "stranger_filtered", filtered, "discovery without a permit: providers %v, not granted %v, err %v; want nothing, %q not granted", d.providers, d.notGranted, d.err, service); err != nil {
-		return err
-	}
-	return nil
+	return step(facts, "stranger_filtered", filtered, "discovery without a permit: providers %v, not granted %v, err %v; want nothing, %q not granted", d.providers, d.notGranted, d.err, service)
 }

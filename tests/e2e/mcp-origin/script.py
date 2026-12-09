@@ -147,9 +147,12 @@ async def exercise(n1, alpha, beta, gamma, facts):
             try:
                 out = agent_alpha.call_tool(tool, {})
                 # answered: record it, so the oracle reports an open guard
-                # rather than a missing assertion
+                # rather than a missing assertion. answered_error holds the
+                # texts of the error_message objects the op answered, the
+                # refusals it gives in-band, past the guard.
                 facts["refusals"][op] = {"refused": False,
-                                         "detail": json.dumps(out)[:400]}
+                                         "detail": json.dumps(out)[:400],
+                                         "answered_error": _error_texts(out)}
             except ToolError as e:
                 facts["refusals"][op] = {"refused": True, "detail": str(e)[:400]}
 
@@ -216,6 +219,13 @@ def _structured(result: dict) -> dict:
             except (ValueError, KeyError):
                 continue
     return {}
+
+
+def _error_texts(result: dict) -> list:
+    """The texts of the error_message objects a tool answered."""
+    objects = _structured(result).get("objects") or []
+    return [o.get("Object") for o in objects
+            if isinstance(o, dict) and o.get("Type") == "error_message"]
 
 
 asyncio.run(main())

@@ -103,7 +103,7 @@ func story(path string, facts map[string]bool) error {
 	if err := step(facts, "each_provider_answered_its_own_call", own, "node1's provider answered %v, node2's %v; want one call each, from %v", near.answered(), far.answered(), consumer.id); err != nil {
 		return err
 	}
-	return followWithoutPermit(ctx, n1, n2, sess.Facts.UserToken, facts)
+	return followWithoutPermit(ctx, sess, facts)
 }
 
 func startProvider(ctx *astral.Context, n node) (*echoApp, error) {
