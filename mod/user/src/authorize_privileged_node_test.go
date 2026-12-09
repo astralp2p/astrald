@@ -7,6 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	dirClient "github.com/astralp2p/astral-go/api/dir/client"
+	"github.com/astralp2p/astral-go/api/nodes"
 	objectsClient "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/user"
@@ -195,6 +196,56 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	for op, probe := range privilegedProbes {
 		if err := probe(app, a); err != nil {
 			t.Errorf("%v for app through p→m→app on a: %v; want an answer", op, err)
+		}
+	}
+}
+
+// phase3Actions holds the nine actions that a Privileged node hands on along a contract chain
+// once phase 3 of the authorizers ticket is in, each asked of actor on node as the ops on node
+// ask it.
+//
+// note: ConnectAction has no permit of its own in privilegedLink. A caller holds it wherever it
+// holds AdminNetwork (AuthorizeConnectAsNetworkAdmin).
+func phase3Actions(actor, node *astral.Identity) []auth.ActionObject {
+	return []auth.ActionObject{
+		&auth.AdminNetworkAction{Action: auth.NewAction(actor)},
+		&nodes.ConnectAction{Action: auth.NewAction(actor)},
+		&auth.SeeNodeStateAction{Action: auth.NewAction(actor)},
+		&auth.UseBlueprintsAction{Action: auth.NewAction(actor)},
+		&auth.SeeObjectsAction{Action: auth.NewAction(actor)},
+		&vfsapi.ReadAction{Action: auth.NewAction(actor), VFSID: node},
+		&vfsapi.WriteAction{Action: auth.NewAction(actor), VFSID: node},
+		&services.ServiceDiscoveryAction{Action: auth.NewAction(actor), Service: probeService, NodeID: node},
+		&user.SeeSwarmAction{Action: auth.NewAction(actor)},
+	}
+}
+
+// TestPhase3ActionsHavePrivilegedHandlers is the completeness check of phase 3 of the
+// authorizers ticket: for each of its nine actions, a booted node registers a handler that
+// admits a Privileged node at a chain link. On a, the subject s of a contract from a sibling p
+// is refused each action while p is a Member, and holds each once the user also makes p
+// Privileged.
+//
+// why a booted node: LoadDependencies registers the handlers, so an action whose Privileged
+// handler is missing there, or registered NodeLocal, fails here.
+func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
+	a, p, s := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
+	userID := a.Bootstrap("").Identity
+	indexSigned(t, privilegedLink(p.Identity(), s.Identity(), a.Identity(), 0), p, s, a)
+	ctx := astral.NewContext(nil)
+
+	for _, tier := range []user.Tier{user.TierMember, user.TierPrivilegedMember} {
+		membership, err := user.NewMembership(userID, p.Identity(), tier, nil, time.Hour)
+		if err != nil {
+			t.Fatalf("new %v membership: %v", tier, err)
+		}
+		indexSigned(t, membership, a, p, a)
+
+		want := tier == user.TierPrivilegedMember
+		for _, action := range phase3Actions(s.Identity(), a.Identity()) {
+			if got := authOf(a).Authorize(ctx, action); got != want {
+				t.Errorf("%v for s through a contract of p, %v on a: authorized %v; want %v", action.ObjectType(), tier, got, want)
+			}
 		}
 	}
 }
