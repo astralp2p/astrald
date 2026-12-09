@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 type opCarryJoinArgs struct {
@@ -19,11 +20,11 @@ type opCarryJoinArgs struct {
 }
 
 // OpCarryJoin starts the join of the caller, a node linked to this claimed
-// node, to the swarm at tier. It sends this node's membership first. It then sends the
-// caller's membership when SwarmState holds one in force; else it sends the
-// open join request this node carries for the caller and the proposal of the
-// membership that answers it, and files each of the two that the set lacks.
-// EOS ends the stream.
+// node, to the swarm at tier. It sends this node's membership first. It then
+// sends the caller's membership when SwarmState holds one in force; else it
+// sends the open join request this node carries for the caller and the
+// proposal of the membership that answers it, and files each of the two that
+// the set lacks. EOS ends the stream.
 //
 // why: no named action guards this op; it is the network entry of a join. It
 // refuses members and expelled nodes, and files nothing the user does not
@@ -50,9 +51,9 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return err
 	}
 
-	carrier := mod.ActiveContract()
+	membership := mod.ActiveContract()
 	switch {
-	case carrier == nil:
+	case membership == nil:
 		return ch.Send(user.ErrNoActiveContract)
 	case mod.isBanned(joiner):
 		return ch.Send(user.ErrExpelled)
@@ -60,14 +61,14 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 
 	objs, err := mod.carryJoin(ctx, joiner, tier)
 	switch {
-	case errors.Is(err, ErrAlreadyMember), errors.Is(err, ErrTooManyJoinRequests):
+	case errors.Is(err, usermod.ErrAlreadyMember), errors.Is(err, usermod.ErrTooManyJoinRequests):
 		return ch.Send(astral.Err(err))
 	case err != nil:
 		mod.log.Error("carry the join of %v: %v", joiner, err)
 		return ch.Send(astral.Err(err))
 	}
 
-	for _, obj := range slices.Concat([]astral.Object{carrier}, objs, []astral.Object{&astral.EOS{}}) {
+	for _, obj := range slices.Concat([]astral.Object{membership}, objs, []astral.Object{&astral.EOS{}}) {
 		if err := ch.Send(obj); err != nil {
 			return err
 		}
@@ -89,7 +90,7 @@ func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, tier 
 		return []astral.Object{m}, nil
 	}
 	if mod.IsSwarmMember(joiner) {
-		return nil, ErrAlreadyMember
+		return nil, usermod.ErrAlreadyMember
 	}
 
 	mod.carryMu.Lock()

@@ -25,3 +25,11 @@ var ErrNotAnswerable = errors.New("request kind not answerable")
 // why the bare words: Control Plane reads "no power" as the refusal of an
 // approval.
 var ErrNoPower = errors.New("no power")
+
+// ErrAlreadyMember answers user.carry_join for a caller that is a member of
+// the swarm and whose membership SwarmState does not hold.
+var ErrAlreadyMember = errors.New("caller is already a swarm member")
+
+// ErrTooManyJoinRequests answers user.carry_join when a new join request
+// would pass a cap on the open join requests the carrier carries.
+var ErrTooManyJoinRequests = errors.New("too many open join requests")

@@ -1,7 +1,6 @@
 package user
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -13,28 +12,24 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// The caps on the open join requests in SwarmState, which a carrier checks
+// The caps on the open join requests this node carries, which it checks
 // before it files one.
 //
 // why: user.carry_join needs only a link, and every entry a carrier files
 // stays in the set of every member, so the carrier rate-limits what it files
 // (decision 2026-11-25).
+// why only the requests this node carries: a member may file a join request
+// for any joiner, and such requests must not refuse the joiner here.
 // note: an expired request stays in the set and counts toward no cap.
 const (
-	// maxOpenJoinRequestsPerCaller caps the open requests of one joiner, by
-	// any carrier.
+	// maxOpenJoinRequestsPerCaller caps the open requests this node carries
+	// for one joiner.
+	//
+	// note: reuse keeps one open request per tier, so this cap trips only
+	// when reuse is bypassed.
 	maxOpenJoinRequestsPerCaller = 4
 	// maxOpenJoinRequestsPerCarrier caps the open requests this node carries.
 	maxOpenJoinRequestsPerCarrier = 64
-)
-
-var (
-	// ErrAlreadyMember answers user.carry_join for a caller that is a member
-	// of the swarm and whose membership SwarmState does not hold.
-	ErrAlreadyMember = errors.New("caller is already a swarm member")
-	// ErrTooManyJoinRequests answers user.carry_join when a new join request
-	// would pass a cap on the open join requests.
-	ErrTooManyJoinRequests = errors.New("too many open join requests")
 )
 
 // openJoinRequest returns the open join request this node carries for joiner
@@ -48,16 +43,13 @@ func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 	perCaller, perCarrier := 0, 0
 	swarmstate.EachRequest(mod.swarmState, time.Now(), func(_ *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
 		r, ok := obj.(*user.SignedJoinRequest)
-		if !ok || status != user.RequestOpen {
+		if !ok || status != user.RequestOpen || !r.Carrier.IsEqual(carrier) {
 			return true
 		}
-		ours := r.Carrier.IsEqual(carrier)
-		if ours {
-			perCarrier++
-		}
+		perCarrier++
 		if r.Joiner.IsEqual(joiner) {
 			perCaller++
-			if ours && r.Tier == tier && found == nil {
+			if r.Tier == tier && found == nil {
 				found = r
 			}
 		}
@@ -68,7 +60,7 @@ func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 	case found != nil:
 		return found, nil
 	case perCaller >= maxOpenJoinRequestsPerCaller, perCarrier >= maxOpenJoinRequestsPerCarrier:
-		return nil, ErrTooManyJoinRequests
+		return nil, usermod.ErrTooManyJoinRequests
 	}
 	return mod.fileJoinRequest(ctx, joiner, tier)
 }

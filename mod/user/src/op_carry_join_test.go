@@ -1,11 +1,14 @@
 package user
 
 import (
+	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -235,7 +238,7 @@ func TestCarryJoinRefusesMemberAndExpelled(t *testing.T) {
 		{"a member whose membership the set lacks", func(_ *testing.T, f *carryFixture) *astral.Identity {
 			f.auth.seed(nodeContract(f.userID, f.joiner))
 			return f.joiner
-		}, ErrAlreadyMember},
+		}, usermod.ErrAlreadyMember},
 		{"an expelled caller", func(t *testing.T, f *carryFixture) *astral.Identity {
 			expel(t, f)
 			return f.joiner
@@ -308,26 +311,38 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	}
 }
 
-// TestCarryJoinCapPerCallerAndPerCarrier: a new request is refused when the
-// caller has maxOpenJoinRequestsPerCaller open requests, by any carrier, or
-// this node carries maxOpenJoinRequestsPerCarrier open requests. An expired
-// request counts toward no cap, and an open request is still reused.
+// TestCarryJoinCapPerCallerAndPerCarrier: a new request is refused when this
+// node carries maxOpenJoinRequestsPerCaller open requests for the caller, or
+// maxOpenJoinRequestsPerCarrier open requests in all. A request of another
+// carrier and an expired request count toward no cap, and an open request is
+// still reused.
 func TestCarryJoinCapPerCallerAndPerCarrier(t *testing.T) {
-	t.Run("the open requests of the caller", func(t *testing.T) {
+	// note: reuse answers an open request at the asked tier, so the requests
+	// that fill the per-caller cap are at another tier.
+	openAt := func(i int) time.Time { return time.Now().Add(-time.Duration(i) * time.Second) }
+	t.Run("the open requests this node carries for the caller", func(t *testing.T) {
+		f := newCarryFixture(t)
+		for i := range maxOpenJoinRequestsPerCaller {
+			f.add(t, joinRequestAt(f.nodeID, f.joiner, user.TierTrusted, openAt(i)))
+		}
+		before := f.mod.swarmState.IDs()
+
+		requireRefusal(t, f.carry(t, f.joiner, user.TierMember), usermod.ErrTooManyJoinRequests.Error())
+		f.requireUnchanged(t, before)
+	})
+	t.Run("the open requests of other carriers", func(t *testing.T) {
 		f := newCarryFixture(t)
 		for range maxOpenJoinRequestsPerCaller {
 			f.add(t, joinRequestAt(f.member(t), f.joiner, user.TierMember, time.Now()))
 		}
-		before := f.mod.swarmState.IDs()
 
-		requireRefusal(t, f.carry(t, f.joiner, user.TierMember), ErrTooManyJoinRequests.Error())
-		f.requireUnchanged(t, before)
+		f.requireFiled(t, f.carry(t, f.joiner, user.TierMember), f.joiner, user.TierMember)
 	})
 	t.Run("an expired request of the caller", func(t *testing.T) {
 		f := newCarryFixture(t)
-		f.add(t, joinRequestAt(f.member(t), f.joiner, user.TierMember, expiredAt()))
-		for range maxOpenJoinRequestsPerCaller - 1 {
-			f.add(t, joinRequestAt(f.member(t), f.joiner, user.TierMember, time.Now()))
+		f.add(t, joinRequestAt(f.nodeID, f.joiner, user.TierTrusted, expiredAt()))
+		for i := range maxOpenJoinRequestsPerCaller - 1 {
+			f.add(t, joinRequestAt(f.nodeID, f.joiner, user.TierTrusted, openAt(i)))
 		}
 
 		f.requireFiled(t, f.carry(t, f.joiner, user.TierMember), f.joiner, user.TierMember)
@@ -343,12 +358,97 @@ func TestCarryJoinCapPerCallerAndPerCarrier(t *testing.T) {
 		f.nodes.linked = append(f.nodes.linked, newcomer)
 		before := f.mod.swarmState.IDs()
 
-		requireRefusal(t, f.carry(t, newcomer, user.TierMember), ErrTooManyJoinRequests.Error())
+		requireRefusal(t, f.carry(t, newcomer, user.TierMember), usermod.ErrTooManyJoinRequests.Error())
 		f.requireUnchanged(t, before)
 
 		r, _ := f.requireFiled(t, f.carry(t, f.joiner, user.TierMember), f.joiner, user.TierMember)
 		if !mustID(t, r).IsEqual(own) {
 			t.Fatalf("answered the request %v; want the open one %v", mustID(t, r), own)
+		}
+	})
+}
+
+// slowCrypto signs with the marker signature after a pause, so calls that
+// run at once all look the set up before the first of them files.
+type slowCrypto struct{ signingCrypto }
+
+func (c slowCrypto) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
+	time.Sleep(20 * time.Millisecond)
+	return c.signingCrypto.Sign(ctx, key, obj)
+}
+
+// carryAtOnce runs carryJoin at tier for each of joiners at once, with
+// slowCrypto, and returns what each call returned, in the order of joiners.
+//
+// why carryJoin: t.Fatal, which the op route calls, runs on the test
+// goroutine alone; carryJoin holds the lock.
+func (f *carryFixture) carryAtOnce(joiners []*astral.Identity, tier user.Tier) ([][]astral.Object, []error) {
+	f.mod.Crypto = slowCrypto{}
+	objs := make([][]astral.Object, len(joiners))
+	errs := make([]error, len(joiners))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, joiner := range joiners {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			objs[i], errs[i] = f.mod.carryJoin(f.mod.ctx, joiner, tier)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	return objs, errs
+}
+
+// TestCarryJoinFilesOnceForCallsAtOnce: calls that run at once file what one
+// call files. Calls for one joiner answer one request and one proposal, and
+// calls for new joiners one request below the carrier cap file one request.
+func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
+	const calls = 8
+	t.Run("one joiner", func(t *testing.T) {
+		f := newCarryFixture(t)
+		before := len(f.mod.swarmState.IDs())
+
+		objs, errs := f.carryAtOnce(slices.Repeat([]*astral.Identity{f.joiner}, calls), user.TierMember)
+
+		for i := range calls {
+			if errs[i] != nil || !slices.EqualFunc(objs[i], objs[0], func(a, b astral.Object) bool {
+				return mustID(t, a).IsEqual(mustID(t, b))
+			}) {
+				t.Fatalf("call %d returned another request or proposal than the first call, or %v", i, errs[i])
+			}
+		}
+		answer := slices.Concat([]astral.Object{f.mod.ActiveContract()}, objs[0], []astral.Object{&astral.EOS{}})
+		f.requireFiled(t, answer, f.joiner, user.TierMember)
+		if n := len(f.mod.swarmState.IDs()) - before; n != 2 {
+			t.Fatalf("the set grew by %d entries; want one request and one proposal", n)
+		}
+	})
+	t.Run("new joiners at the carrier cap", func(t *testing.T) {
+		f := newCarryFixture(t)
+		for range maxOpenJoinRequestsPerCarrier - 1 {
+			f.add(t, joinRequestAt(f.nodeID, astral.GenerateIdentity(), user.TierMember, time.Now()))
+		}
+		joiners := make([]*astral.Identity, calls)
+		for i := range joiners {
+			joiners[i] = astral.GenerateIdentity()
+		}
+		before := len(f.mod.swarmState.IDs())
+
+		_, errs := f.carryAtOnce(joiners, user.TierMember)
+
+		filed := 0
+		for i, err := range errs {
+			switch {
+			case err == nil:
+				filed++
+			case !errors.Is(err, usermod.ErrTooManyJoinRequests):
+				t.Fatalf("call %d returned %v; want a request or %v", i, err, usermod.ErrTooManyJoinRequests)
+			}
+		}
+		if n := len(f.mod.swarmState.IDs()) - before; filed != 1 || n != 2 {
+			t.Fatalf("%d calls filed and the set grew by %d entries; want one request and its proposal", filed, n)
 		}
 	})
 }
