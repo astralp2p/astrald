@@ -1,7 +1,8 @@
-// Command driver claims a node with a User key only this process holds, through
-// an app holding a crypto.register_signer binding, and probes the binding's rules.
+// Command driver binds the key of the User a node belongs to, which only this
+// process holds, to an app with a crypto.register_signer binding, has the User
+// sign through it, and probes the binding's rules.
 //
-//	driver <session.json>   prints facts as JSON
+//	SIGNER_APP_USER_KEY=<hex> driver <session.json>   prints facts as JSON
 package main
 
 import (
@@ -9,6 +10,7 @@ import (
 	stdecdsa "crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,13 +25,9 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	cryptocli "github.com/astralp2p/astral-go/api/crypto/client"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	userapi "github.com/astralp2p/astral-go/api/user"
-	usercli "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
-	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/ecdsa"
 )
@@ -207,7 +205,10 @@ func run(path string, facts map[string]bool) (string, error) {
 		return "", err
 	}
 
-	userPrivate := secp256k1.New()
+	userPrivate, err := userKey()
+	if err != nil {
+		return "", err
+	}
 	w := &world{
 		ctx:      ctx,
 		endpoint: n.Endpoint,
@@ -228,10 +229,6 @@ func run(path string, facts map[string]bool) (string, error) {
 		return userID.String(), fmt.Errorf("bind: %w", err)
 	}
 	facts["bound"] = true
-
-	if err = claimNode(w, admin, userID, facts); err != nil {
-		return userID.String(), err
-	}
 
 	token, err := w.apps.CreateToken(ctx, userID, 0)
 	if err != nil {
@@ -260,47 +257,15 @@ func run(path string, facts map[string]bool) (string, error) {
 	return userID.String(), probeClose(w, binding, userID, connect(n.Endpoint, string(token.Token)), facts)
 }
 
-// claimNode claims the node with the User key, which only the app can sign for.
-func claimNode(w *world, admin *astrald.Client, userID *astral.Identity, facts map[string]bool) error {
-	users := usercli.New(nil, admin)
-
-	contract, err := newClaimContract(w.ctx, admin, userID)
-	if err != nil {
-		return fmt.Errorf("new contract: %w", err)
+// userKey is the private key of the User the node belongs to, which the driver
+// holds and the node does not: the script made the User on another node and
+// passes its key in hex.
+func userKey() (*crypto.PrivateKey, error) {
+	raw, err := hex.DecodeString(os.Getenv("SIGNER_APP_USER_KEY"))
+	if err != nil || len(raw) == 0 {
+		return nil, fmt.Errorf("SIGNER_APP_USER_KEY is not the User's key in hex: %v", err)
 	}
-
-	signed, err := authcli.New(nil, admin).SignContract(w.ctx, contract)
-	if err != nil {
-		return fmt.Errorf("sign contract: %w", err)
-	}
-	facts["claim_signed"] = true
-	facts["claim_issuer_is_bip137"] = signed.IssuerSig != nil && signed.IssuerSig.Scheme == crypto.SchemeBIP137
-	facts["claim_subject_is_asn1"] = signed.SubjectSig != nil && signed.SubjectSig.Scheme == crypto.SchemeASN1
-
-	if err = users.AcceptContract(w.ctx, signed); err != nil {
-		return fmt.Errorf("accept contract: %w", err)
-	}
-	facts["claim_accepted"] = true
-
-	return nil
-}
-
-// newClaimContract asks the node for the claim contract from userID: a
-// Privileged membership, the one tier the claim rule of auth.sign_contract admits.
-//
-// why a raw query: the astral-go client's NewContract sends no tier argument.
-func newClaimContract(ctx *astral.Context, admin *astrald.Client, userID *astral.Identity) (contract *auth.Contract, err error) {
-	ch, err := admin.QueryChannel(ctx, userapi.OpNewNodeContract, query.Args{
-		"user": userID.String(),
-		"tier": string(userapi.TierPrivilegedMember),
-	})
-	if err != nil {
-		return nil, err
-	}
-	defer ch.Close()
-
-	err = ch.Switch(channel.Expect(&contract), channel.PassErrors, channel.WithContext(ctx))
-	return contract, err
+	return &crypto.PrivateKey{Type: secp256k1.KeyType, Key: raw}, nil
 }
 
 func signAsUser(w *world, facts map[string]bool) error {
@@ -323,9 +288,9 @@ func signAsUser(w *world, facts map[string]bool) error {
 // signHashAsUser binds the User key for asn1 on a second binding, has the User
 // sign a hash through it, and ends that binding.
 //
-// why a binding of its own, opened after the claim: a live asn1 pair takes
+// why a binding of its own, closed after the hash: a live asn1 pair takes
 // precedence over bip137 when the node signs an object as the User (Sign in
-// mod/crypto/src/module.go), so the claim above signs under bip137 alone.
+// mod/crypto/src/module.go), so the rest of the run signs under bip137 alone.
 func signHashAsUser(w *world, facts map[string]bool) error {
 	keys := []*crypto.SignerKey{{Key: w.userKey, Scheme: crypto.SchemeASN1}}
 	binding, err := cryptocli.New(nil, w.signerApp).RegisterSigner(w.ctx, keys, w.signer)

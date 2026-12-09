@@ -1,4 +1,4 @@
-nodes   = ["signer1"]
+nodes   = ["signer1", "signer-key"]
 timeout = 300
 facts   = ["signer_app", "signer_app_user"]
 

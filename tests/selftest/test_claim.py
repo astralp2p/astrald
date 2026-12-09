@@ -2,8 +2,10 @@
 bootstrap call."""
 import asyncio
 import json
+import re
 import time
 import unittest
+from pathlib import Path
 
 from lib import claim, jsonops
 
@@ -99,6 +101,30 @@ class TestBootstrap(unittest.IsolatedAsyncioTestCase):
         c = FakeClient([{"Type": "error_message", "Object": "node already claimed"}])
         with self.assertRaises(jsonops.OpError):
             await claim.bootstrap(c)
+
+
+class TestShipped(unittest.TestCase):
+    # The scenarios that claim a node, or probe the claim of one.
+    CLAIMING = ("claim-race", "claim-window", "token-less-setup", "bootstrap-passphrase",
+                "bootstrap-user-op", "import-user-software-key", "claimed-node-keeps-owner",
+                "manager-setup", "distribution-gate-setup", "join-via-member", "signer-app",
+                "sign-contract-guard")
+
+    def test_no_claiming_scenario_names_a_claim_op_that_is_going_away(self):
+        # why: a node is claimed by user.bootstrap or user.join; the ops that
+        # claim with a contract the caller signed are deleted from the node,
+        # and a scenario that names one dies there.
+        going = re.compile(r"accept_contract|new_node_contract|accept_membership"
+                           r"|AcceptContract|NewNodeContract|AcceptMembership")
+        e2e = Path(__file__).resolve().parents[1] / "e2e"
+        self.assertEqual([s for s in self.CLAIMING if not (e2e / s / "test.toml").is_file()], [])
+        named = [f"{path.relative_to(e2e)}:{n}"
+                 for scenario in self.CLAIMING
+                 for path in sorted((e2e / scenario).rglob("*"))
+                 if path.suffix in (".py", ".go", ".md", ".toml")
+                 for n, line in enumerate(path.read_text().splitlines(), 1)
+                 if going.search(line)]
+        self.assertEqual(named, [])
 
 
 if __name__ == "__main__":
