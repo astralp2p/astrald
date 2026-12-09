@@ -36,7 +36,7 @@ func TestRequestMembershipRefusesTierAboveMember(t *testing.T) {
 	cases := map[string]error{}
 	for _, tier := range user.Tiers {
 		if tier != user.TierMember {
-			cases[string(tier)] = ErrTierAboveMember
+			cases[string(tier)] = usermod.ErrTierAboveMember
 		}
 	}
 	for _, arg := range invalidTierArgs {

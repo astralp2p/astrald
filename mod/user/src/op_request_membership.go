@@ -1,16 +1,12 @@
 package user
 
 import (
-	"errors"
-
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
-
-// ErrTierAboveMember answers a join request that asks for a tier above member.
-var ErrTierAboveMember = errors.New("tier above member refused")
 
 type opRequestMembershipArgs struct {
 	Tier string
@@ -47,7 +43,7 @@ func (mod *Module) OpRequestMembership(ctx *astral.Context, q *routing.IncomingQ
 	case err != nil:
 		return ch.Send(astral.Err(err))
 	case tier != user.TierMember:
-		return ch.Send(astral.Err(ErrTierAboveMember))
+		return ch.Send(astral.Err(usermod.ErrTierAboveMember))
 	}
 
 	target := q.Caller()
