@@ -1,0 +1,141 @@
+package user_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/core/nodetest"
+	usersrc "github.com/astralp2p/astrald/mod/user/src"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
+)
+
+// TestHostSignsLinkOnlyAfterPrivilegedContract: Member host b files a
+// ContractRequest for an app it hosts, and the reactors of Privileged node a
+// and of b build the host link a → b. Only then does b sign the app link
+// b → app, once: in the set of b, which keeps the order b added its entries
+// in, no contract of b that names the request sits before the host link, and
+// exactly one sits after it. The host link carries the permit delegable one
+// hop, the app link carries it at delegation 0, and the app link expires no
+// later than the host link.
+func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
+	a, b := runAdoptPair(t)
+	adopt(t, a, b, a.Bootstrap("").Identity)
+	settleAdoption(t, a, b)
+	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
+
+	app := provisionApp(t, b)
+	requestID := fileContractRequest(t, b, app, auth.SeeObjectsAction{}.ObjectType())
+	awaitAppLink(t, requestID, app, storeA, storeB)
+
+	// why the wait: a second app link would follow the first by a pass.
+	time.Sleep(usersrc.AbsenceWindowForTest)
+	var hostLink *auth.SignedContract
+	var appLinks []*auth.SignedContract
+	storeB.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		sc, ok := obj.(*auth.SignedContract)
+		if !ok || sc.RequestID == nil || !sc.RequestID.IsEqual(requestID) {
+			return true
+		}
+		switch {
+		case sc.Issuer.IsEqual(a.Identity()) && sc.Subject.IsEqual(b.Identity()):
+			hostLink = sc
+		case sc.Issuer.IsEqual(b.Identity()) && hostLink == nil:
+			t.Errorf("b signed %v → %v for the request before the host link", sc.Issuer, sc.Subject)
+		case sc.Issuer.IsEqual(b.Identity()):
+			appLinks = append(appLinks, sc)
+		}
+		return true
+	})
+
+	if hostLink == nil || len(appLinks) != 1 {
+		t.Fatalf("b holds the host link %v and %d app links; want the host link and one app link", hostLink, len(appLinks))
+	}
+	link := appLinks[0]
+	if !link.Subject.IsEqual(app) {
+		t.Fatalf("b signed its link to %v; want to the app %v", link.Subject, app)
+	}
+	if len(hostLink.Permits) != 1 || hostLink.Permits[0].Delegation != 1 || len(link.Permits) != 1 || link.Permits[0].Delegation != 0 {
+		t.Fatalf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Permits, link.Permits)
+	}
+	if link.ExpiresAt.Time().After(hostLink.ExpiresAt.Time()) {
+		t.Errorf("the app link expires at %v, after the host link at %v", link.ExpiresAt, hostLink.ExpiresAt)
+	}
+}
+
+// TestChainWithoutHostLinkRefused: on Privileged node a, an app of Member host
+// b that holds b's link to it alone is refused SeeObjects, since b's Member
+// rights head no chain. Once a's host link to b and b's app link, both for a
+// request of the app, are in, a allows the app.
+func TestChainWithoutHostLinkRefused(t *testing.T) {
+	a, b := runAdoptPair(t)
+	adopt(t, a, b, a.Bootstrap("").Identity)
+	settleAdoption(t, a, b)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	app := provisionApp(t, b)
+	alone := &auth.SignedContract{Contract: &auth.Contract{
+		Issuer:    b.Identity(),
+		Subject:   app,
+		Permits:   []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}},
+		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
+	}}
+	if err := authOf(b).SignContract(ctx, alone); err != nil {
+		t.Fatalf("sign the app link as b and the app: %v", err)
+	}
+	if err := authOf(a).IndexContract(ctx, alone); err != nil {
+		t.Fatalf("index the app link on a: %v", err)
+	}
+
+	see := &auth.SeeObjectsAction{Action: auth.NewAction(app)}
+	if authOf(a).Authorize(ctx, see) {
+		t.Fatal("a allows the app SeeObjects through b's link alone; want a refusal")
+	}
+
+	requestID := fileContractRequest(t, b, app, auth.SeeObjectsAction{}.ObjectType())
+	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b))
+	if !authOf(a).Authorize(ctx, see) {
+		t.Fatal("a refuses the app SeeObjects through a → b → app; want it allowed")
+	}
+}
+
+// fileContractRequest adds to the set of host a ContractRequest that host
+// signs, for app and one permit per action, and returns its ID.
+func fileContractRequest(t *testing.T, host *nodetest.Node, app *astral.Identity, actions ...string) *astral.ObjectID {
+	t.Helper()
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	permits := make([]*auth.Permit, len(actions))
+	for i, action := range actions {
+		permits[i] = &auth.Permit{Action: astral.String8(action)}
+	}
+	r := user.NewContractRequest(host.Identity(), app, permits)
+	return addEntry(t, ctx, swarmStoreOf(t, host), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, host, r)})
+}
+
+// awaitAppLink waits until every store holds an app link of the request
+// requestID: a contract that names it, with app as its subject.
+//
+// why every store: the app link ends the flow, and a sync still running when
+// the test ends can reach the nodes of the next test.
+func awaitAppLink(t *testing.T, requestID *astral.ObjectID, app *astral.Identity, stores ...*swarmstate.Store) {
+	t.Helper()
+	nodetest.WaitFor(t, "every node holds the app link of "+requestID.String(), func() bool {
+		for _, store := range stores {
+			found := false
+			store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+				sc, ok := obj.(*auth.SignedContract)
+				found = ok && sc.RequestID != nil && sc.RequestID.IsEqual(requestID) && sc.Subject.IsEqual(app)
+				return !found
+			})
+			if !found {
+				return false
+			}
+		}
+		return true
+	})
+}

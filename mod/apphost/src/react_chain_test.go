@@ -1,0 +1,246 @@
+package apphost
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/user"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	usermod "github.com/astralp2p/astrald/mod/user"
+)
+
+// linkAuth allows ApproveContractRequestAction to every identity in approvers,
+// and signs every contract as both parties with a signature no key made.
+type linkAuth struct {
+	authmod.Module
+	approvers []*astral.Identity
+}
+
+func (a linkAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	approve, ok := action.(*user.ApproveContractRequestAction)
+	return ok && slices.ContainsFunc(a.approvers, approve.Actor().IsEqual)
+}
+
+func (linkAuth) SignContract(_ *astral.Context, sc *auth.SignedContract) error {
+	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("test")}
+	sc.IssuerSig, sc.SubjectSig = sig, sig
+	return nil
+}
+
+// linkKeys holds the private keys of the identities in held.
+type linkKeys struct {
+	cryptomod.Module
+	held []*astral.Identity
+}
+
+func (k linkKeys) PrivateKeyID(key *crypto.PublicKey) (*astral.ObjectID, error) {
+	if !slices.ContainsFunc(k.held, secp256k1.Identity(key).IsEqual) {
+		return nil, errors.New("key not held")
+	}
+	return &astral.ObjectID{}, nil
+}
+
+// linkFixture is a host self that filed req for app, whose set holds req and
+// the host link from issuer to linked that names req. Auth lets approvers
+// approve, the crypto index holds the keys of held, and the set expels
+// expelled.
+type linkFixture struct {
+	self, app, issuer, linked *astral.Identity
+	req                       *user.SignedContractRequest
+	approvers, held, expelled []*astral.Identity
+}
+
+// newLinkFixture returns a fixture whose host link a Privileged node signed
+// for a request of an app the host holds the key of.
+func newLinkFixture() *linkFixture {
+	self, app, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	return &linkFixture{
+		self: self, app: app, issuer: privileged, linked: self,
+		req:       permitRequest(self, app, auth.SeeObjectsAction{}.ObjectType()),
+		approvers: []*astral.Identity{privileged},
+		held:      []*astral.Identity{app},
+	}
+}
+
+// links runs the reactor once over the set of f and returns the links it
+// signs.
+func (f *linkFixture) links(t *testing.T) []*auth.SignedContract {
+	t.Helper()
+	v := &answerView{entries: []astral.Object{f.req, hostLinkFor(t, f.issuer, f.linked, f.req)}, expelled: f.expelled}
+	return links(t, f.module(), v)
+}
+
+// module returns the module of the host of f.
+func (f *linkFixture) module() *Module {
+	return &Module{
+		node: &serveAppsNode{id: f.self},
+		Deps: Deps{Auth: linkAuth{approvers: f.approvers}, Crypto: linkKeys{held: f.held}},
+	}
+}
+
+// permitRequest returns a stored ContractRequest that host filed for app,
+// asking for one permit per action.
+func permitRequest(host, app *astral.Identity, actions ...string) *user.SignedContractRequest {
+	permits := make([]*auth.Permit, len(actions))
+	for i, action := range actions {
+		permits[i] = &auth.Permit{Action: astral.String8(action)}
+	}
+	return &user.SignedContractRequest{ContractRequest: user.NewContractRequest(host, app, permits)}
+}
+
+// hostLinkFor returns the stored contract from issuer to subject that answers
+// req: each permit of req delegable one hop, until an hour from now.
+func hostLinkFor(t *testing.T, issuer, subject *astral.Identity, req *user.SignedContractRequest) *auth.SignedContract {
+	t.Helper()
+	permits := make([]*auth.Permit, len(req.Permits))
+	for i, p := range req.Permits {
+		permits[i] = &auth.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: 1}
+	}
+	return &auth.SignedContract{Contract: &auth.Contract{
+		Issuer:    issuer,
+		Subject:   subject,
+		Permits:   permits,
+		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
+		RequestID: entryID(t, req),
+	}}
+}
+
+// links runs the reactor of mod over v once and returns the contracts it
+// writes.
+func links(t *testing.T, mod *Module, v *answerView) []*auth.SignedContract {
+	t.Helper()
+	out, err := usermod.ReactOn(mod.linkApp).React(astral.NewContext(nil), v)
+	if err != nil {
+		t.Fatalf("react: %v", err)
+	}
+	var signed []*auth.SignedContract
+	for _, obj := range out {
+		sc, ok := obj.(*auth.SignedContract)
+		if !ok {
+			t.Fatalf("wrote %v; want only contracts", obj)
+		}
+		signed = append(signed, sc)
+	}
+	return signed
+}
+
+// requireLinks fails unless got holds exactly one link per request in want,
+// in order, each from host to the app of its request and naming it.
+func requireLinks(t *testing.T, got []*auth.SignedContract, host *astral.Identity, want ...*user.SignedContractRequest) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("signed %d app links; want %d", len(got), len(want))
+	}
+	for i, sc := range got {
+		id := entryID(t, want[i])
+		if !sc.Issuer.IsEqual(host) || !sc.Subject.IsEqual(want[i].Identity) || sc.RequestID == nil || !sc.RequestID.IsEqual(id) {
+			t.Fatalf("signed %v → %v for %v; want %v → %v for %v", sc.Issuer, sc.Subject, sc.RequestID, host, want[i].Identity, id)
+		}
+	}
+}
+
+// TestHostLinkSignedOncePerRequest: the host signs one link to the app for a
+// request it filed, though two Privileged nodes each signed a host link for
+// it, and a pass over the set that holds the app link signs no other. Another
+// request of the same app gets an app link of its own once its host link is
+// in.
+func TestHostLinkSignedOncePerRequest(t *testing.T) {
+	f := newLinkFixture()
+	second := astral.GenerateIdentity()
+	f.approvers = append(f.approvers, second)
+	other := permitRequest(f.self, f.app, auth.AdminNetworkAction{}.ObjectType())
+	v := &answerView{entries: []astral.Object{
+		f.req, other, hostLinkFor(t, f.issuer, f.self, f.req), hostLinkFor(t, second, f.self, f.req),
+	}}
+	mod := f.module()
+
+	signed := links(t, mod, v)
+	requireLinks(t, signed, f.self, f.req)
+
+	v.entries = append(v.entries, signed[0])
+	requireLinks(t, links(t, mod, v), f.self)
+
+	v.entries = append(v.entries, hostLinkFor(t, second, f.self, other))
+	requireLinks(t, links(t, mod, v), f.self, other)
+}
+
+// TestAppLinkDelegationZeroHostLinkOne: the host link carries each permit of
+// the request delegable one hop, and the app link carries each of them, with
+// its constraints, at delegation 0. The app link expires with the host link
+// when that ends before the request's own validity, both parties sign it, and
+// the host link is left as it was.
+func TestAppLinkDelegationZeroHostLinkOne(t *testing.T) {
+	f := newLinkFixture()
+	vfses := astral.NewBundle()
+	if err := vfses.Append(f.self); err != nil {
+		t.Fatal(err)
+	}
+	f.req.Permits = append(f.req.Permits, &auth.Permit{Action: astral.String8(vfsapi.ReadAction{}.ObjectType()), Constraints: vfses})
+	parent := hostLinkFor(t, f.issuer, f.self, f.req)
+	v := &answerView{entries: []astral.Object{f.req, parent}}
+
+	signed := links(t, f.module(), v)
+	requireLinks(t, signed, f.self, f.req)
+	link := signed[0]
+
+	if len(link.Permits) != len(parent.Permits) {
+		t.Fatalf("the app link carries %d permits; want the %d of the host link", len(link.Permits), len(parent.Permits))
+	}
+	for i, p := range link.Permits {
+		hp := parent.Permits[i]
+		if hp.Delegation != 1 || p.Delegation != 0 || p.Action != hp.Action || p.Constraints != hp.Constraints {
+			t.Errorf("permit %d: host link %v at %v, app link %v at %v; want one action and its constraints at 1 and 0",
+				i, hp.Action, hp.Delegation, p.Action, p.Delegation)
+		}
+	}
+	if !link.ExpiresAt.Time().Equal(parent.ExpiresAt.Time()) {
+		t.Errorf("the app link expires at %v; want the expiry of the host link, %v", link.ExpiresAt, parent.ExpiresAt)
+	}
+	if link.IssuerSig == nil || link.SubjectSig == nil {
+		t.Error("the app link lacks a signature; want the host's and the app's")
+	}
+}
+
+// TestAppLinkLeavesRequestsItMayNotLink: the host signs no app link for a
+// request another node filed, a request for itself, an expired request, a
+// request for an identity whose key it does not hold, a host link of another
+// node, and a host link whose issuer auth refuses or the set expels. The
+// fixture as it is gets its link.
+func TestAppLinkLeavesRequestsItMayNotLink(t *testing.T) {
+	cases := map[string]struct {
+		change func(f *linkFixture)
+		want   int
+	}{
+		"the fixture":                    {func(*linkFixture) {}, 1},
+		"a request of another node":      {func(f *linkFixture) { f.req.FiledBy = astral.GenerateIdentity() }, 0},
+		"a request for this node":        {func(f *linkFixture) { f.req.Identity, f.held = f.self, []*astral.Identity{f.self} }, 0},
+		"an expired request":             {expire, 0},
+		"an app key this node lacks":     {func(f *linkFixture) { f.held = nil }, 0},
+		"a host link of another node":    {func(f *linkFixture) { f.linked = astral.GenerateIdentity() }, 0},
+		"an issuer auth refuses":         {func(f *linkFixture) { f.approvers = nil }, 0},
+		"an issuer the set has expelled": {func(f *linkFixture) { f.expelled = []*astral.Identity{f.issuer} }, 0},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newLinkFixture()
+			c.change(f)
+			if got := f.links(t); len(got) != c.want {
+				t.Fatalf("signed %d app links; want %d", len(got), c.want)
+			}
+		})
+	}
+}
+
+// expire moves the request of f two request lifetimes into the past.
+func expire(f *linkFixture) {
+	f.req.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
+	f.req.Timeout = user.RequestDeadline(f.req.FiledAt)
+}

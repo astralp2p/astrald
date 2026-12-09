@@ -1,0 +1,97 @@
+package apphost
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
+	usermod "github.com/astralp2p/astrald/mod/user"
+)
+
+// linkApp is the LinkApp reactor: once the set holds the host link of an open
+// ContractRequest this node filed for an app whose key it holds, it signs the
+// app link and returns it. The host link is a contract that names the
+// request, with this node as subject, from an issuer auth allows to approve
+// the request. The app link is the contract from this node to the app that
+// carries each permit of the host link at delegation 0, names the request, and
+// expires at authmod.PermitExpiry of the request, bound by the host link. The
+// app link is the request's result.
+//
+// why this node signs as the app too: it holds the key of every app it hosts,
+// so it signs both sides and adds the link with no proposal (S12).
+// why the issuer is authorized at read: the subject signer signs the proposal
+// of any member, so without the check the link of a member that may not
+// approve would take the one app link of the request.
+// why the permits of the host link: the app link passes on what its parent
+// carries and nothing the request asks beyond it.
+// why one app link per request, and not per host link: two approvers may
+// each link this node for one request, and the stored result ends the rule,
+// across restarts too.
+// why not a request for this node: its host link is its result.
+// why an expired request is left: a wait on it ends at its Timeout, and every
+// pass reads every request.
+//
+// note: a host link assembled after the Timeout links no app; the app files
+// a fresh request.
+// note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
+func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *user.SignedContractRequest) ([]astral.Object, error) {
+	self := mod.node.Identity()
+	if req.IsNil() || !req.FiledBy.IsEqual(self) || req.Identity.IsZero() || req.Identity.IsEqual(self) ||
+		!time.Now().Before(req.Timeout.Time()) {
+		return nil, nil
+	}
+	id, err := astral.ResolveObjectID(req)
+	if err != nil {
+		return nil, err
+	}
+	if hasResult(v, id, req.Identity) || !mod.holdsKey(req.Identity) {
+		return nil, nil
+	}
+	parent := mod.hostLink(ctx, v, id)
+	if parent == nil {
+		return nil, nil
+	}
+
+	link := &auth.SignedContract{Contract: &auth.Contract{
+		Issuer:    self,
+		Subject:   req.Identity,
+		Permits:   undelegable(parent.Permits),
+		ExpiresAt: authmod.PermitExpiry(req.ContractRequest, authmod.PermitValidity, parent.ExpiresAt),
+		RequestID: id,
+	}}
+	if err = mod.Auth.SignContract(ctx, link); err != nil {
+		return nil, fmt.Errorf("sign the app link of request %v: %w", id, err)
+	}
+	return []astral.Object{link}, nil
+}
+
+// hostLink returns the first contract in v that names the request id, with
+// this node as subject, from an issuer the set does not expel and auth allows
+// to approve the request now, or nil.
+func (mod *Module) hostLink(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) (found *auth.SignedContract) {
+	self := mod.node.Identity()
+	holds(v, func(sc *auth.SignedContract) bool {
+		if sc.IsNil() || sc.RequestID == nil || !sc.RequestID.IsEqual(id) || !sc.Subject.IsEqual(self) || v.Expelled(sc.Issuer) {
+			return false
+		}
+		if mod.Auth.Authorize(ctx, &user.ApproveContractRequestAction{Action: auth.NewAction(sc.Issuer), RequestID: id}) {
+			found = sc
+		}
+		return found != nil
+	})
+	return found
+}
+
+// holdsKey reports whether the crypto index of this node holds the private
+// key of id.
+//
+// why the index only: a key that only a signer binding holds signs through an
+// app, maybe after a person confirms, and no reactor pass waits on one.
+func (mod *Module) holdsKey(id *astral.Identity) bool {
+	_, err := mod.Crypto.PrivateKeyID(secp256k1.FromIdentity(id))
+	return err == nil
+}
