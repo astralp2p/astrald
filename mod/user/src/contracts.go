@@ -146,7 +146,6 @@ func (mod *Module) Identity() *astral.Identity {
 // or a stray write) is scrubbed so it never stays live.
 func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	defer mod.publishSwarm()
-	defer mod.refreshBans()
 	if signed.IsNil() {
 		mod.log.Info("this node runs without a user")
 		// why linkerMu: a linker run that read the old swarm before the clear
@@ -210,23 +209,14 @@ func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContr
 
 // ActiveNodeContracts returns all active memberships issued by userID,
 // excluding contracts whose subject has been expelled.
-//
-// why: an unreadable ban store returns no contracts and the error, and not the
-// unfiltered list, so an expelled node never reads as a member.
 func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedContract, error) {
 	contracts, err := mod.findMemberships(userID)
 	if err != nil {
 		return nil, err
 	}
 
-	expelled, err := mod.readExpelledSet(userID)
-	if err != nil {
-		return nil, err
-	}
-
 	return slices.DeleteFunc(contracts, func(c *auth.SignedContract) bool {
-		_, banned := expelled[c.Subject.String()]
-		return banned
+		return mod.isExpelled(userID, c.Subject)
 	}), nil
 }
 
@@ -271,8 +261,8 @@ func (mod *Module) localSwarm() ([]*astral.Identity, error) {
 
 // IsSwarmMember reports whether id is a current member of the local swarm.
 //
-// why: a fault in the contract lookup or the ban store read reports no
-// member (fail closed); a lookup fault must not read as membership.
+// why: a fault in the contract lookup reports no member (fail closed); a
+// lookup fault must not read as membership.
 //
 // note: each call reads the auth index; BenchmarkIsSwarmMember measures it.
 func (mod *Module) IsSwarmMember(id *astral.Identity) bool {

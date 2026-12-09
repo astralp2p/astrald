@@ -22,10 +22,12 @@ func (signingCrypto) Sign(*astral.Context, *crypto.PublicKey, crypto.SignableTex
 	return validSig(), nil
 }
 
-// orderedNodes records CloseLinks and EnforceLinkPolicy calls on a shared log.
+// orderedNodes records CloseLinks and EnforceLinkPolicy calls on a shared log,
+// and reports every node linked unless unlinked is set.
 type orderedNodes struct {
 	nodesmod.Module
-	steps chan string
+	steps    chan string
+	unlinked bool
 }
 
 func (n *orderedNodes) CloseLinks(*astral.Identity) error {
@@ -37,7 +39,7 @@ func (n *orderedNodes) EnforceLinkPolicy() {
 	n.steps <- "enforce"
 }
 
-func (n *orderedNodes) IsLinked(*astral.Identity) bool { return true }
+func (n *orderedNodes) IsLinked(*astral.Identity) bool { return !n.unlinked }
 
 // orderedPusher answers each push of subject's own ban with the next of
 // results (nil after the last) and records it on the shared log.
@@ -171,11 +173,12 @@ func TestExpelKeepsAdmittingASubjectThatNeverAnswers(t *testing.T) {
 	requireAdmitted(t, f.mod, subject)
 }
 
-// TestMemberRefusesTheSubjectAfterItAnswersOnANewLink: a member that receives
-// a ban closes its links with the subject once, as before; the subject's next
-// link is admitted and carries the subject its ban, and the subject's answer
-// closes that link and refuses later ones. A push that does not reach the
-// subject leaves it admitted.
+// TestMemberRefusesTheSubjectAfterItAnswersOnANewLink: a member that gets a
+// ban from SwarmState, as the sync adds it, while it holds no link with the
+// subject closes its links with the subject once and pushes nothing; the
+// subject's next link is admitted and carries the subject its ban, and the
+// subject's answer closes that link and refuses later ones. A push that does
+// not reach the subject leaves it admitted.
 func TestMemberRefusesTheSubjectAfterItAnswersOnANewLink(t *testing.T) {
 	cases := []struct {
 		answer error
@@ -190,10 +193,10 @@ func TestMemberRefusesTheSubjectAfterItAnswersOnANewLink(t *testing.T) {
 		t.Run(fmt.Sprint(c.answer), func(t *testing.T) {
 			subject := astral.GenerateIdentity()
 			f, steps := orderedFixture(t, subject, c.answer)
+			f.mod.Deps.Nodes.(*orderedNodes).unlinked = true
 
-			drop := &recordingDrop{sender: astral.GenerateIdentity(), object: sampleSignedValid(f.userID, subject)}
-			if err := f.mod.ReceiveObject(drop); err != nil {
-				t.Fatalf("ReceiveObject(ban): %v", err)
+			if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, subject)); err != nil {
+				t.Fatalf("Add the ban: %v", err)
 			}
 			requireSteps(t, steps, "close")
 			requireAdmitted(t, f.mod, subject)
@@ -219,19 +222,22 @@ func sampleSignedValid(issuer, subject *astral.Identity) *user.SignedExpulsion {
 }
 
 // BenchmarkAdmitLink: AdmitLink over 1000 answered bans reads memory only; the
-// module has no database, so any database access panics.
+// module has no database and no SwarmState once the ban set is built, so any
+// read of either panics.
 func BenchmarkAdmitLink(b *testing.B) {
-	id := astral.GenerateIdentity()
-	mod := &Module{node: &identityNode{id: id}, log: log.New(id)}
-	set := map[string]struct{}{}
+	id, issuer := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := banModule(b, issuer)
+	mod.node, mod.log = &identityNode{id: id}, log.New(id)
 	var subjects []*astral.Identity
+	var bans []*user.SignedExpulsion
 	for range 1000 {
 		s := astral.GenerateIdentity()
-		set[s.String()] = struct{}{}
+		bans = append(bans, sampleSigned(issuer, s))
 		_ = mod.banAnswers.Add(s.String())
 		subjects = append(subjects, s)
 	}
-	mod.banned.Store(&set)
+	seedBans(b, mod, bans...)
+	mod.db, mod.swarmState = nil, nil
 	stranger := astral.GenerateIdentity()
 
 	b.ResetTimer()

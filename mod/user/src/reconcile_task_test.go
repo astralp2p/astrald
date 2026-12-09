@@ -39,13 +39,12 @@ func (f *receiverFixture) withBanPusher() *banPusher {
 	return p
 }
 
-// ban stores a ban of the current user on a new node and returns the node.
+// ban puts a ban of the current user on a new node into SwarmState and
+// returns the node.
 func (f *receiverFixture) ban(t *testing.T) *astral.Identity {
 	t.Helper()
 	subject := astral.GenerateIdentity()
-	if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, subject)); err != nil {
-		t.Fatalf("store ban: %v", err)
-	}
+	f.seedBan(subject)
 	return subject
 }
 
@@ -265,5 +264,32 @@ func TestReconcileInterval_DefaultsToOneHour(t *testing.T) {
 		if got := mod.reconcileInterval(); got != c.want {
 			t.Errorf("reconcile_interval %v: got %v, want %v", c.set, got, c.want)
 		}
+	}
+}
+
+// TestSyncExpulsionsReadsStore: the expulsion sync pushes the bans in
+// SwarmState to the peer, each subject's first ban once; the subject's answer
+// to its own ban enforces the link policy.
+func TestSyncExpulsionsReadsStore(t *testing.T) {
+	f := newReceiverFixture(t, astral.GenerateIdentity())
+	pusher := f.withBanPusher()
+	subject, other := f.ban(t), f.ban(t)
+	again := laterBan(f.userID, subject)
+	again.IssuerSig = validSig()
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, again); err != nil {
+		t.Fatalf("Add a second ban of the subject: %v", err)
+	}
+
+	f.mod.syncExpulsions(f.mod.ctx, subject)
+
+	pushes := collectBanPushes(t, pusher, 2, quiet)
+	_, pairs := countPushes(pushes)
+	for _, banned := range []*astral.Identity{subject, other} {
+		if pairs[[2]string{subject.String(), banned.String()}] != 1 {
+			t.Fatalf("pushes %v; want the ban of %v pushed to the subject once", pushes, banned)
+		}
+	}
+	if got := f.nodes.enforced.Load(); got != 1 {
+		t.Fatalf("EnforceLinkPolicy ran %d times; want once, at the subject's answer", got)
 	}
 }

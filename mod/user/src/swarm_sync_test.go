@@ -241,13 +241,10 @@ func (f *swarmSyncFixture) requireNoWait(t *testing.T) {
 	}
 }
 
-// ban records a ban of id by the user and loads it into the ban set.
+// ban puts a ban of id by the user into SwarmState and the ban set.
 func (f *swarmSyncFixture) ban(t *testing.T, id *astral.Identity) {
 	t.Helper()
-	if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, id)); err != nil {
-		t.Fatalf("store the ban: %v", err)
-	}
-	f.mod.refreshBans()
+	f.seedBan(id)
 }
 
 // fullFiles refuses every write, as the VFS over its quota does.

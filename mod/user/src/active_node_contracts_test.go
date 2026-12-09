@@ -6,7 +6,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/log"
 )
 
 func TestActiveNodeContractsAndNodes(t *testing.T) {
@@ -26,12 +25,10 @@ func TestActiveNodeContractsAndNodes(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			mod := &Module{db: testDB(t)}
+			mod := &Module{}
 			mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{c1, c2, foreign}}
 			for _, id := range c.expel {
-				if err := mod.db.StoreExpulsion(sampleSigned(userID, id)); err != nil {
-					t.Fatalf("store expulsion: %v", err)
-				}
+				seedBans(t, mod, sampleSigned(userID, id))
 			}
 
 			contracts, err := mod.ActiveNodeContracts(userID)
@@ -47,30 +44,6 @@ func TestActiveNodeContractsAndNodes(t *testing.T) {
 				t.Errorf("ActiveNodes = %v, want %v", nodes, c.wantNodes)
 			}
 		})
-	}
-}
-
-// TestActiveNodeContractsFailsClosedOnBanStoreFault: an unreadable ban store
-// returns the error and no contracts, so an expelled node is never listed.
-func TestActiveNodeContractsFailsClosedOnBanStoreFault(t *testing.T) {
-	userID, banned := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod := &Module{db: testDB(t), log: log.New(nil)}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{adminNetworkMembership(userID, banned)}}
-	if err := mod.db.StoreExpulsion(sampleSigned(userID, banned)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
-
-	sqlDB, err := mod.db.DB.DB()
-	if err != nil {
-		t.Fatalf("sql db: %v", err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		t.Fatalf("close db: %v", err)
-	}
-
-	contracts, err := mod.ActiveNodeContracts(userID)
-	if err == nil || len(contracts) != 0 {
-		t.Fatalf("ActiveNodeContracts = %v, %v while the ban store cannot be read; want none and an error", subjects(contracts), err)
 	}
 }
 

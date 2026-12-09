@@ -9,7 +9,8 @@ import (
 // answered a push of its own ban from this node; it admits every other node
 // (astral-docs protocols/user/README.md, link admission of expelled nodes).
 // why the answer: until it, this node links with the subject to carry its ban
-// to it: Expel's push, the expulsion sync at a new link and the sweep.
+// to it: the push when the ban enters SwarmState (pushOwnExpulsion), the
+// expulsion sync at a new link and the sweep.
 // note: on the issuing node the store's hook (onSwarmEntryAdded) closes the
 // subject's links before Expel pushes, so Expel's push dials a new link.
 // note: the nodes module calls it on every inbound handshake, so it reads only
@@ -33,53 +34,15 @@ func (mod *Module) AdmitLink(remote *astral.Identity) error {
 // that window it must not refuse its own identity, which every local call is
 // promoted to; if the clear fails the window would never close.
 //
-// note: it reads the set refreshBans keeps, in memory. A set not loaded yet,
-// before Run loads it, is read here from the database. A set that cannot be
-// read leaves the identity unbanned, as AdmitLink does, and the next question
-// reads again.
+// note: it reads the ban set, in memory (banOf).
+// fixme: a ban holds from the first authorization only once Run has loaded
+// SwarmState; until then the set holds no ban and a banned node passes.
 func (mod *Module) isBanned(id *astral.Identity) bool {
 	ac := mod.ActiveContract()
 	if ac == nil || id.IsEqual(ac.Issuer) || id.IsEqual(mod.node.Identity()) {
 		return false
 	}
-
-	banned := mod.banned.Load()
-	if banned == nil {
-		if banned = mod.loadBans(ac.Issuer); banned == nil {
-			return false
-		}
-	}
-	_, ok := (*banned)[id.String()]
-	return ok
-}
-
-// loadBans fills the ban set on its first use; nil if it cannot be read.
-// why CompareAndSwap: a refreshBans that ran meanwhile stored a set at least as
-// new as this read, so this one never replaces it.
-func (mod *Module) loadBans(issuer *astral.Identity) *map[string]struct{} {
-	read, err := mod.readExpelledSet(issuer)
-	if err != nil {
-		mod.log.Error("loading bans: %v", err)
-		return nil
-	}
-	mod.banned.CompareAndSwap(nil, &read)
-	return mod.banned.Load()
-}
-
-// refreshBans loads the subjects the active user banned into the set isBanned
-// reads; with no active contract the set is empty.
-// note: a failed read keeps the previous set.
-func (mod *Module) refreshBans() {
-	set := map[string]struct{}{}
-	if ac := mod.ActiveContract(); ac != nil {
-		read, err := mod.readExpelledSet(ac.Issuer)
-		if err != nil {
-			mod.log.Error("loading bans: %v", err)
-			return
-		}
-		set = read
-	}
-	mod.banned.Store(&set)
+	return mod.banOf(ac.Issuer, id) != nil
 }
 
 // onBanAnswered records that subject answered the push of its own ban and

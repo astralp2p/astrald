@@ -12,8 +12,8 @@ type opListExpelledArgs struct {
 	Out string
 }
 
-// OpListExpelled authorizes the caller under SeeSwarm, then streams the signed
-// bans issued by the active swarm user, terminated by EOS.
+// OpListExpelled authorizes the caller under SeeSwarm, then streams the bans in
+// SwarmState issued by the active swarm user, terminated by EOS.
 func (mod *Module) OpListExpelled(ctx *astral.Context, q *routing.IncomingQuery, args opListExpelledArgs) (err error) {
 	ch := q.Accept(channel.WithOutputFormat(args.Out))
 	defer ch.Close()
@@ -27,12 +27,7 @@ func (mod *Module) OpListExpelled(ctx *astral.Context, q *routing.IncomingQuery,
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
-	expulsions, err := mod.db.Expulsions(ac.Issuer)
-	if err != nil {
-		return ch.Send(astral.NewError(err.Error()))
-	}
-
-	for _, se := range expulsions {
+	for _, se := range mod.expulsionsBy(ac.Issuer) {
 		err = ch.Send(se)
 		if err != nil {
 			return ch.Send(astral.NewError(err.Error()))

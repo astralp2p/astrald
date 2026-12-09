@@ -82,23 +82,19 @@ func (mod *Module) syncSiblings(ctx *astral.Context, with *astral.Identity) {
 
 }
 
-// syncExpulsions pushes every ban issued by the active user to the remote node,
-// so a peer that was offline during an expel still learns the ban on next link.
-// The remote node's own ban is pushed too: it is the subject's trigger to leave the swarm,
-// and the subject's answer to it closes this node's links with the subject (AdmitLink).
+// syncExpulsions pushes every ban in SwarmState issued by the active user to
+// the remote node. The remote node's own ban is the subject's trigger to leave
+// the swarm, and the subject's answer to it closes this node's links with the
+// subject (AdmitLink).
+// note: a member refuses every pushed ban but its own; it pulls the others
+// from SwarmState.
 func (mod *Module) syncExpulsions(ctx *astral.Context, with *astral.Identity) {
 	ac := mod.ActiveContract()
 	if ac == nil {
 		return
 	}
 
-	expulsions, err := mod.db.Expulsions(ac.Issuer)
-	if err != nil {
-		mod.log.Error("syncExpulsions: error getting expulsions: %v", err)
-		return
-	}
-
-	for _, signed := range expulsions {
+	for _, signed := range mod.expulsionsBy(ac.Issuer) {
 		err := mod.Objects.Push(ctx, with, signed)
 		if signed.Subject.IsEqual(with) && isBanAnswer(err) {
 			mod.onBanAnswered(with)

@@ -24,15 +24,7 @@ func TestIsBannedReadsTheActiveUsersBans(t *testing.T) {
 	issuer := astral.GenerateIdentity()
 	banned, allowed, foreign := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod := bannedModule(t, issuer)
-	for _, signed := range []struct{ issuer, subject *astral.Identity }{
-		{issuer, banned},
-		{astral.GenerateIdentity(), foreign},
-	} {
-		if err := mod.db.StoreExpulsion(sampleSigned(signed.issuer, signed.subject)); err != nil {
-			t.Fatalf("store: %v", err)
-		}
-	}
-	mod.refreshBans()
+	seedBans(t, mod, sampleSigned(issuer, banned), sampleSigned(astral.GenerateIdentity(), foreign))
 
 	if !mod.isBanned(banned) {
 		t.Error("banned subject: want banned")
@@ -51,12 +43,7 @@ func TestIsBannedReadsTheActiveUsersBans(t *testing.T) {
 func TestIsBannedExemptsTheNodeAndTheUser(t *testing.T) {
 	issuer := astral.GenerateIdentity()
 	mod := bannedModule(t, issuer)
-	for _, subject := range []*astral.Identity{mod.node.Identity(), issuer} {
-		if err := mod.db.StoreExpulsion(sampleSigned(issuer, subject)); err != nil {
-			t.Fatalf("store: %v", err)
-		}
-	}
-	mod.refreshBans()
+	seedBans(t, mod, sampleSigned(issuer, mod.node.Identity()), sampleSigned(issuer, issuer))
 
 	if mod.isBanned(mod.node.Identity()) {
 		t.Error("this node: want not banned despite its stored ban")
@@ -66,16 +53,13 @@ func TestIsBannedExemptsTheNodeAndTheUser(t *testing.T) {
 	}
 }
 
-// TestIsBannedIsFalseWithoutAnActiveContract: with no user there is no ban set
-// to consult, whatever the database holds and whatever was loaded before.
+// TestIsBannedIsFalseWithoutAnActiveContract: with no user nobody is banned,
+// whatever SwarmState holds and whatever was loaded before.
 func TestIsBannedIsFalseWithoutAnActiveContract(t *testing.T) {
 	issuer := astral.GenerateIdentity()
 	banned := astral.GenerateIdentity()
 	mod := bannedModule(t, issuer)
-	if err := mod.db.StoreExpulsion(sampleSigned(issuer, banned)); err != nil {
-		t.Fatalf("store: %v", err)
-	}
-	mod.refreshBans()
+	seedBans(t, mod, sampleSigned(issuer, banned))
 	if !mod.isBanned(banned) {
 		t.Fatal("banned subject: want banned while the contract is active")
 	}
@@ -92,56 +76,23 @@ func TestIsBannedIsFalseWithoutAnActiveContract(t *testing.T) {
 	}
 }
 
-// TestIsBannedLoadsTheSetOnFirstUse: before Run has loaded the set, the first
-// question loads it instead of answering from nothing, so a ban stored before
-// the start holds from the first authorization.
-func TestIsBannedLoadsTheSetOnFirstUse(t *testing.T) {
+// TestIsBannedAnswersFromMemory: once the ban set is built, isBanned answers
+// from it alone; the module has no SwarmState left, so any read of the store
+// panics.
+func TestIsBannedAnswersFromMemory(t *testing.T) {
 	issuer := astral.GenerateIdentity()
 	banned, allowed := astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod := bannedModule(t, issuer)
-	if err := mod.db.StoreExpulsion(sampleSigned(issuer, banned)); err != nil {
-		t.Fatalf("store: %v", err)
-	}
-	if mod.banned.Load() != nil {
-		t.Fatal("the set was loaded before the first question")
-	}
+	seedBans(t, mod, sampleSigned(issuer, banned))
+	mod.swarmState = nil
 
-	if mod.isBanned(allowed) {
-		t.Error("unbanned identity: want not banned")
-	}
-	if mod.banned.Load() == nil {
-		t.Fatal("the first question did not load the set")
-	}
 	if !mod.isBanned(banned) {
 		t.Error("banned subject: want banned")
 	}
-}
-
-// TestIsBannedFailsOpenWhenTheSetCannotBeRead: a ban store that cannot be read
-// leaves every identity unbanned, as AdmitLink does, and the next question
-// reads again.
-func TestIsBannedFailsOpenWhenTheSetCannotBeRead(t *testing.T) {
-	issuer := astral.GenerateIdentity()
-	banned := astral.GenerateIdentity()
-	mod := bannedModule(t, issuer)
-	if err := mod.db.StoreExpulsion(sampleSigned(issuer, banned)); err != nil {
-		t.Fatalf("store: %v", err)
+	if mod.isBanned(allowed) {
+		t.Error("unbanned identity: want not banned")
 	}
-	if err := mod.db.Migrator().RenameTable(&dbExpulsion{}, "unreadable"); err != nil {
-		t.Fatalf("hide the ban table: %v", err)
-	}
-
-	if mod.isBanned(banned) {
-		t.Error("unreadable ban store: want not banned")
-	}
-	if mod.banned.Load() != nil {
-		t.Error("a failed read stored a set")
-	}
-
-	if err := mod.db.Migrator().RenameTable("unreadable", &dbExpulsion{}); err != nil {
-		t.Fatalf("restore the ban table: %v", err)
-	}
-	if !mod.isBanned(banned) {
-		t.Error("readable again: want banned")
+	if !mod.isExpelled(issuer, banned) || mod.banOn(banned) == nil {
+		t.Error("isExpelled and banOn disagree with isBanned")
 	}
 }

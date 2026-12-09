@@ -16,11 +16,12 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// banModule builds a Module backed by an in-memory ban store, with issuer set as
-// the active contract's issuer so IssueMembership's expelled guard can run.
+// banModule builds a Module with a bare SwarmState to hold bans, with issuer
+// set as the active contract's issuer so IssueMembership's expelled guard can
+// run.
 func banModule(t testing.TB, issuer *astral.Identity) *Module {
 	t.Helper()
-	mod := &Module{db: testDB(t)}
+	mod := &Module{db: testDB(t), swarmState: bareStore()}
 	// seed the active-contract store directly; the tree.Value is unbound in tests,
 	// so Set updates its local cache and ActiveContract() reads it back.
 	err := mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: issuer}})
@@ -38,9 +39,7 @@ func TestModule_isExpelled(t *testing.T) {
 	allowed := astral.GenerateIdentity()
 
 	mod := banModule(t, issuer)
-	if err := mod.db.StoreExpulsion(sampleSigned(issuer, banned)); err != nil {
-		t.Fatalf("store: %v", err)
-	}
+	seedBans(t, mod, sampleSigned(issuer, banned))
 
 	if !mod.isExpelled(issuer, banned) {
 		t.Error("banned subject not reported as expelled")
@@ -62,9 +61,7 @@ func TestIssueMembership_RefusesExpelled(t *testing.T) {
 	banned := astral.GenerateIdentity()
 
 	mod := banModule(t, issuer)
-	if err := mod.db.StoreExpulsion(sampleSigned(issuer, banned)); err != nil {
-		t.Fatalf("store: %v", err)
-	}
+	seedBans(t, mod, sampleSigned(issuer, banned))
 
 	// nil ctx is safe: the guard returns before ctx is read.
 	_, err := mod.IssueMembership(nil, banned, user.TierMember)
@@ -136,9 +133,8 @@ func TestExpelAddsExpulsionToStore(t *testing.T) {
 	if head := f.mod.swarmState.Head(); head != 1 {
 		t.Fatalf("the swarm state holds %d entries; want the ban alone", head)
 	}
-	bans, err := f.mod.db.Expulsions(f.userID)
-	if err != nil || len(bans) != 1 || !bans[0].Subject.IsEqual(subject) {
-		t.Fatalf("the ban table holds %v, %v; want the ban of %v", bans, err, subject)
+	if bans := expulsionsOf(f.mod.swarmState); len(bans) != 1 || bans[0] != stored {
+		t.Fatalf("the swarm state lists the bans %v; want the ban of %v", bans, subject)
 	}
 	if !f.mod.isBanned(subject) {
 		t.Fatal("the subject is not banned")
@@ -190,8 +186,64 @@ func TestExpelStopsWhenTheStoreRefuses(t *testing.T) {
 	if head := f.mod.swarmState.Head(); head != 0 {
 		t.Fatalf("the swarm state holds %d entries; want none", head)
 	}
-	if n := expulsionRowCount(t, f.mod.db); n != 0 {
-		t.Fatalf("expulsion rows = %d, want 0", n)
+	if f.mod.isBanned(subject) {
+		t.Fatal("a refused ban entered the ban set")
 	}
 	requireSteps(t, steps)
+}
+
+// TestNonIssuerLinkedToSubjectPushesExpulsionOnAdded: a member that holds a
+// link with the subject when the subject's ban enters its SwarmState, as the
+// sync adds it, closes its links with the subject, pushes the ban to it once,
+// and refuses the subject once it answered. A member with no link with the
+// subject pushes nothing (TestMemberRefusesTheSubjectAfterItAnswersOnANewLink).
+func TestNonIssuerLinkedToSubjectPushesExpulsionOnAdded(t *testing.T) {
+	subject := astral.GenerateIdentity()
+	f, steps := orderedFixture(t, subject)
+
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, subject)); err != nil {
+		t.Fatalf("Add the ban: %v", err)
+	}
+
+	requireSteps(t, steps, "close", "push", "enforce")
+	requireRefused(t, f.mod, subject)
+}
+
+// TestPushToSubjectOnlyOncePerLink: on the issuing node, linked with the
+// subject, the store's hook and Expel push the ban once between them, and a
+// second expel of the subject and a second add of the first ban push nothing
+// more.
+func TestPushToSubjectOnlyOncePerLink(t *testing.T) {
+	f := newReceiverFixture(t, astral.GenerateIdentity())
+	pusher := &targetPusher{pushes: make(chan pushed, testPushBuffer)}
+	f.mod.Deps.Objects = pusher
+	f.mod.Deps.Crypto = signingCrypto{}
+	subject := f.addSibling()
+	f.nodes.linked = []*astral.Identity{subject}
+	ctx := astral.NewContext(nil)
+
+	first, err := f.mod.Expel(ctx, subject)
+	if err != nil {
+		t.Fatalf("Expel: %v", err)
+	}
+	select {
+	case p := <-pusher.pushes:
+		if !p.target.IsEqual(subject) || *mustID(t, p.obj) != *mustID(t, first) {
+			t.Fatalf("pushed %v to %v; want the ban to the subject %v", p.obj, p.target, subject)
+		}
+	case <-time.After(effectTimeout):
+		t.Fatal("the ban was not pushed to the subject")
+	}
+
+	if _, err = f.mod.Expel(ctx, subject); err != nil {
+		t.Fatalf("Expel again: %v", err)
+	}
+	if _, err = f.mod.swarmState.Add(ctx, first); err != nil {
+		t.Fatalf("Add the first ban again: %v", err)
+	}
+	select {
+	case p := <-pusher.pushes:
+		t.Fatalf("pushed %v to %v; want one push in all", p.obj, p.target)
+	case <-time.After(quiet):
+	}
 }

@@ -10,6 +10,10 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
+// errBansUnknown refuses a relay-for contract whose parties need the swarm's
+// bans before Run has loaded them.
+var errBansUnknown = errors.New("the swarm's bans are not loaded yet")
+
 // AdmitRelayContract is the one rule for every path that indexes a relay-for
 // contract (astral-docs topics/app-routing.md, Reach). A relay-for contract is
 // any contract with a relay-for permit, alone or beside other permits. It
@@ -35,10 +39,18 @@ func (mod *Module) AdmitRelayContract(sender *astral.Identity, sc *auth.SignedCo
 		return errors.New("incomplete contract")
 	}
 
+	self := sc.Subject.IsEqual(mod.node.Identity())
+	// why: the bans live in SwarmState, which Run loads after the auth indexer
+	// starts, and a contract the index takes outlives the start; the load
+	// indexes the relay-for contracts SwarmState holds once the bans are known.
+	if mod.bans.Load() == nil && (!self || sender != nil) {
+		return errBansUnknown
+	}
+
 	// note: LocalSwarm leaves out expelled nodes, and is empty when its query fails.
 	swarm := mod.LocalSwarm()
 
-	if !sc.Subject.IsEqual(mod.node.Identity()) && !slices.ContainsFunc(swarm, sc.Subject.IsEqual) {
+	if !self && !slices.ContainsFunc(swarm, sc.Subject.IsEqual) {
 		return errors.New("subject is not a swarm member")
 	}
 

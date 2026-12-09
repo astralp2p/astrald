@@ -80,11 +80,17 @@ type Module struct {
 	// runs. See recognizeJoinTarget.
 	joinTarget atomic.Pointer[astral.Identity]
 
-	// banned holds the subjects the active user banned; see isBanned.
-	banned atomic.Pointer[map[string]struct{}]
+	// bans holds the bans in SwarmState; nil until Run loads SwarmState. See
+	// refreshBans.
+	bans atomic.Pointer[banSet]
+	// bansMu orders the rebuilds of bans; see refreshBans.
+	bansMu sync.Mutex
 	// banAnswers holds the banned subjects that answered their own ban pushed
 	// from this node; see AdmitLink.
 	banAnswers sig.Set[string]
+	// expulsionPushes holds the subjects this node pushed their own ban to;
+	// see pushOwnExpulsion.
+	expulsionPushes sig.Set[string]
 }
 
 func (mod *Module) Run(ctx *astral.Context) error {

@@ -63,15 +63,10 @@ func (f *expelFixture) expel(t *testing.T, origin string) []astral.Object {
 	return objs
 }
 
-// bans answers every ban the user issued that this node stored.
+// bans answers every ban the user issued that this node's SwarmState holds.
 func (f *expelFixture) bans(t *testing.T) []*user.SignedExpulsion {
 	t.Helper()
-
-	list, err := f.mod.db.Expulsions(f.userID)
-	if err != nil {
-		t.Fatalf("expulsions: %v", err)
-	}
-	return list
+	return f.mod.expulsionsBy(f.userID)
 }
 
 // adoptWithOrigin routes user.adopt from userID with origin to a node claimed

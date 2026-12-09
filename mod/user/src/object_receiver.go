@@ -18,7 +18,7 @@ import (
 var _ objects.Receiver = &Module{}
 
 // ReceiveObject handles pushed objects: indexes a signed node or relay-for contract,
-// stores and applies a signed expulsion, syncs with the peer of a local
+// adds to SwarmState the expulsion of this node, syncs with the peer of a local
 // LinkCreatedEvent (onLinkCreated) and with a member a local LinkClosedEvent
 // leaves links to, forgets a peer a local LinkClosedEvent leaves without a
 // link, syncs the SwarmState of the node of a local
@@ -252,7 +252,7 @@ func (mod *Module) checkNodeContract(signed *auth.SignedContract) error {
 
 	// why: refuse to re-index a contract for a subject the user has expelled —
 	// mirrors the IssueMembership guard so a push cannot re-seat a banned node,
-	// with the expelledSet filter only hiding it.
+	// with the ban filter of ActiveNodeContracts only hiding it.
 	if mod.isExpelled(ac.Issuer, signed.Subject) {
 		return user.ErrExpelled
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 
@@ -88,12 +89,11 @@ type idleNearby struct {
 
 func (idleNearby) Broadcast() error { return nil }
 
-// storeFixture is a receiverFixture whose module keeps its SwarmState in
-// memory files. A claimed fixture holds a membership of its node as the
-// active contract, and the files and the ban set hold nothing.
+// storeFixture is a receiverFixture with a nearby module. A claimed fixture
+// holds a membership of its node as the active contract, and the files and the
+// ban set hold nothing.
 type storeFixture struct {
 	*receiverFixture
-	files *memFiles
 }
 
 func newStoreFixture(t *testing.T, claimed bool) *storeFixture {
@@ -103,17 +103,13 @@ func newStoreFixture(t *testing.T, claimed bool) *storeFixture {
 	if claimed {
 		userID = astral.GenerateIdentity()
 	}
-	f := &storeFixture{receiverFixture: newReceiverFixture(t, userID), files: newMemFiles()}
+	f := &storeFixture{receiverFixture: newReceiverFixture(t, userID)}
 	f.mod.Nearby = idleNearby{}
 	if claimed {
 		if err := f.mod.config.ActiveContract.Set(nil, nodeContract(userID, f.nodeID)); err != nil {
 			t.Fatalf("set the active contract: %v", err)
 		}
 	}
-	f.mod.swarmState = f.mod.newSwarmState(f.files)
-	// why: with a ban set loaded, isBanned reads the set the code under test
-	// refreshes, not the ban table.
-	f.mod.refreshBans()
 	return f
 }
 
@@ -170,7 +166,7 @@ func TestAddedContractIsIndexed(t *testing.T) {
 }
 
 // TestAddedExpulsionBansSubject checks that an added expulsion enters the ban
-// table and the ban set, and closes the links with its subject.
+// set, and closes the links with its subject.
 func TestAddedExpulsionBansSubject(t *testing.T) {
 	f := newStoreFixture(t, true)
 	subject := f.addSibling()
@@ -179,9 +175,6 @@ func TestAddedExpulsionBansSubject(t *testing.T) {
 		t.Fatalf("Add: %v", err)
 	}
 
-	if _, err := f.mod.db.ExpulsionFor(f.userID, subject); err != nil {
-		t.Errorf("the ban table lacks the ban: %v", err)
-	}
 	if !f.mod.isBanned(subject) {
 		t.Error("the subject is not banned")
 	}
@@ -261,8 +254,11 @@ func (n probeNodes) CloseLinks(id *astral.Identity) error {
 	return nil
 }
 
+func (probeNodes) IsLinked(*astral.Identity) bool { return false }
+
 // TestStoreHookOrderIndexThenEffects checks that the store holds an entry
-// before its hook runs, and that the hook records a ban before it acts on it.
+// before its hook runs, and that the hook bans the subject before it acts on
+// the ban.
 func TestStoreHookOrderIndexThenEffects(t *testing.T) {
 	f := newStoreFixture(t, true)
 	subject := f.addSibling()
@@ -274,8 +270,7 @@ func TestStoreHookOrderIndexThenEffects(t *testing.T) {
 		storedAtIndex = append(storedAtIndex, f.mod.swarmState.Has(mustID(t, sc)))
 	}}
 	f.mod.Nodes = probeNodes{probe: func(*astral.Identity) {
-		_, err := f.mod.db.ExpulsionFor(f.userID, subject)
-		ok := f.mod.swarmState.Has(mustID(t, ban)) && err == nil && f.mod.isBanned(subject)
+		ok := f.mod.swarmState.Has(mustID(t, ban)) && f.mod.isBanned(subject)
 		bannedAtClose = append(bannedAtClose, ok)
 	}}
 
@@ -289,7 +284,7 @@ func TestStoreHookOrderIndexThenEffects(t *testing.T) {
 		t.Errorf("store held the contract at IndexContract: %v, want [true]", storedAtIndex)
 	}
 	if len(bannedAtClose) != 1 || !bannedAtClose[0] {
-		t.Errorf("store, table and set held the ban at CloseLinks: %v, want [true]", bannedAtClose)
+		t.Errorf("store and set held the ban at CloseLinks: %v, want [true]", bannedAtClose)
 	}
 }
 
@@ -310,8 +305,8 @@ func TestLoadAppliesStoredExpulsionOfThisNode(t *testing.T) {
 
 	f.mod.loadSwarmState()
 
-	if _, err := f.mod.db.ExpulsionFor(f.userID, f.nodeID); err != nil {
-		t.Errorf("the ban table lacks the ban: %v", err)
+	if f.mod.banOf(f.userID, f.nodeID) == nil {
+		t.Error("the ban set lacks the ban")
 	}
 	if ac := f.mod.ActiveContract(); ac != nil {
 		t.Error("the node expelled from its swarm keeps its active contract")
@@ -336,13 +331,9 @@ func TestSettlePassIsIdempotent(t *testing.T) {
 
 	settle := func() settledState {
 		f.mod.loadSwarmState()
-		bans, err := f.mod.db.ExpelledSubjects(f.userID)
-		if err != nil {
-			t.Fatalf("read the ban table: %v", err)
-		}
 		return settledState{
 			indexed: len(f.auth.received()),
-			bans:    len(bans),
+			bans:    len(f.mod.expulsionsBy(f.userID)),
 			banned:  f.mod.isBanned(member),
 			active:  f.mod.ActiveContract() != nil,
 		}
@@ -460,5 +451,110 @@ func TestSwarmStateVerifiesContractSignatureWithCrypto(t *testing.T) {
 	}
 	if _, err := f.mod.swarmState.Add(f.mod.ctx, signature(validSig())); err != nil {
 		t.Errorf("Add a valid signature: %v", err)
+	}
+}
+
+// TestBansDerivedFromStoreAfterRestart: a node that restarts on the files of
+// its earlier run, and on nothing else, bans the subjects of the expulsions in
+// them once it loads SwarmState: the subject is banned, listed and no member.
+func TestBansDerivedFromStoreAfterRestart(t *testing.T) {
+	first := newStoreFixture(t, true)
+	subject := first.addSibling()
+	if _, err := first.mod.swarmState.Add(first.mod.ctx, sampleSignedValid(first.userID, subject)); err != nil {
+		t.Fatalf("Add the ban: %v", err)
+	}
+
+	restarted := newReceiverFixture(t, first.userID)
+	restarted.mod.Nearby = idleNearby{}
+	restarted.auth.seed(nodeContract(first.userID, subject))
+	restarted.mod.swarmState = restarted.mod.newSwarmState(first.files)
+	if err := restarted.mod.config.ActiveContract.Set(nil, first.mod.ActiveContract()); err != nil {
+		t.Fatalf("set the active contract: %v", err)
+	}
+	restarted.mod.loadSwarmState()
+
+	if !restarted.mod.isBanned(subject) {
+		t.Error("the restarted node does not ban the subject")
+	}
+	if bans := restarted.mod.expulsionsBy(first.userID); len(bans) != 1 || !bans[0].Subject.IsEqual(subject) {
+		t.Errorf("the restarted node lists the bans %v; want the ban of %v", bans, subject)
+	}
+	if restarted.mod.IsSwarmMember(subject) {
+		t.Error("the restarted node counts the expelled subject a member")
+	}
+}
+
+// TestExpelledMemberEntriesStayInSetAndAreIgnored: the entries of an expelled
+// member stay in SwarmState, a request it files after its ban included, since
+// admission reads no expulsion; the readers ignore them: its membership makes
+// it no member and gives it no tier.
+func TestExpelledMemberEntriesStayInSetAndAreIgnored(t *testing.T) {
+	f := newStoreFixture(t, true)
+	member := astral.GenerateIdentity()
+	request := &user.SignedExpelRequest{
+		ExpelRequest: user.NewExpelRequest(member, astral.GenerateIdentity()),
+		FiledBySig:   validSig(),
+	}
+	entries := []astral.Object{nodeContract(f.userID, member), sampleSignedValid(f.userID, member), request}
+	for _, e := range entries {
+		if _, err := f.mod.swarmState.Add(f.mod.ctx, e); err != nil {
+			t.Fatalf("Add %v: %v", e.ObjectType(), err)
+		}
+	}
+
+	for _, e := range entries {
+		if !f.mod.swarmState.Has(mustID(t, e)) {
+			t.Errorf("the swarm state lacks the %v", e.ObjectType())
+		}
+	}
+	if !f.mod.isBanned(member) {
+		t.Error("the member is not banned")
+	}
+	if f.mod.IsSwarmMember(member) {
+		t.Error("the expelled member counts as a member")
+	}
+	if tier, ok := f.mod.TierOf(member); ok {
+		t.Errorf("the expelled member holds the tier %v", tier)
+	}
+}
+
+// admittingAuth runs admit before it indexes a contract, as the auth module
+// runs its admitters.
+type admittingAuth struct {
+	*indexAuth
+	admit func(sc *auth.SignedContract) error
+}
+
+func (a admittingAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
+	if err := a.admit(sc); err != nil {
+		return err
+	}
+	return a.indexAuth.IndexContract(ctx, sc)
+}
+
+// TestLoadIndexesRelayContractsWithTheBansKnown: the load builds the ban set
+// before it indexes the stored contracts, so the relay admission admits the
+// app contract of a member's host and refuses the one of an expelled host.
+func TestLoadIndexesRelayContractsWithTheBansKnown(t *testing.T) {
+	f := newStoreFixture(t, true)
+	f.mod.Auth = admittingAuth{indexAuth: f.auth, admit: func(sc *auth.SignedContract) error {
+		return f.mod.AdmitRelayContract(nil, sc)
+	}}
+	host, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
+	hosted, banned := relayForContract(astral.GenerateIdentity(), host), relayForContract(astral.GenerateIdentity(), expelled)
+	for _, e := range []astral.Object{nodeContract(f.userID, host), nodeContract(f.userID, expelled),
+		hosted, banned, sampleSignedValid(f.userID, expelled)} {
+		f.files.put(t, e)
+	}
+	f.mod.bans.Store(nil)
+
+	f.mod.loadSwarmState()
+
+	indexed := f.indexedIDs(t)
+	if !slices.Contains(indexed, mustID(t, hosted).String()) {
+		t.Error("the load did not index the app contract of a member's host")
+	}
+	if slices.Contains(indexed, mustID(t, banned).String()) {
+		t.Error("the load indexed the app contract of an expelled host")
 	}
 }

@@ -257,7 +257,9 @@ func (d *recordingDrop) accepted() []bool {
 	return append([]bool(nil), d.accepts...)
 }
 
-// receiverFixture is a user module whose dependencies record every effect of ReceiveObject.
+// receiverFixture is a user module whose dependencies record every effect of
+// ReceiveObject. Its SwarmState keeps files in memory, and its ban set is
+// built from it.
 type receiverFixture struct {
 	mod       *Module
 	nodeID    *astral.Identity
@@ -265,6 +267,7 @@ type receiverFixture struct {
 	auth      *indexAuth
 	nodes     *recordingNodes
 	scheduler *recordingScheduler
+	files     *memFiles
 }
 
 // newReceiverFixture builds a module on nodeID. A non-nil userID becomes the current user.
@@ -281,6 +284,7 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 			closed:    make(chan *astral.Identity, 8),
 		},
 		scheduler: &recordingScheduler{tasks: make(chan scheduler.Task, 8)},
+		files:     newMemFiles(),
 	}
 
 	db := testDB(t)
@@ -308,9 +312,35 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 			t.Fatalf("seed active contract: %v", err)
 		}
 	}
-	f.mod.swarmState = f.mod.newSwarmState(newMemFiles())
+	f.mod.swarmState = f.mod.newSwarmState(f.files)
+	f.mod.refreshBans()
 
 	return f
+}
+
+// seedBan puts the current user's ban on subject into the fixture's
+// SwarmState as a start loads it, so no hook runs, and rebuilds the ban set.
+func (f *receiverFixture) seedBan(subject *astral.Identity) *user.SignedExpulsion {
+	ban := sampleSignedValid(f.userID, subject)
+	data, err := astral.EncodeBytes(ban, astral.Canonical())
+	if err != nil {
+		panic(err)
+	}
+	id, err := astral.ResolveObjectID(ban)
+	if err != nil {
+		panic(err)
+	}
+	if _, err = f.files.Write(nil, id.String(), data); err != nil {
+		panic(err)
+	}
+	if err = f.mod.swarmState.Load(f.mod.ctx); err != nil {
+		panic(err)
+	}
+	if !f.mod.swarmState.Has(id) {
+		panic("the swarm state refused the ban")
+	}
+	f.mod.refreshBans()
+	return ban
 }
 
 // addSibling indexes a node contract from the current user for a new node and returns the node.
@@ -404,9 +434,7 @@ func TestReceiveSignedContractRejects(t *testing.T) {
 		}},
 		{"node contract for an expelled subject", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
 			subject := astral.GenerateIdentity()
-			if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, subject)); err != nil {
-				panic(err)
-			}
+			f.seedBan(subject)
 			return nodeContract(f.userID, subject)
 		}},
 		{"node contract without a subject", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
@@ -784,59 +812,71 @@ func TestReceiveRelayForContractForwardedByMember(t *testing.T) {
 	}
 }
 
-// TestReceiveExpulsion keeps signed-expulsion receipt: a ban signed by the current
-// user is stored, applied and saved, and a ban from anyone else changes nothing.
-func TestReceiveExpulsion(t *testing.T) {
-	t.Run("from the current user", func(t *testing.T) {
-		userID := astral.GenerateIdentity()
-		f := newReceiverFixture(t, userID)
+// TestReceiveAcceptsOnlyOwnExpulsion: a pushed ban that names this node,
+// issued by the current user and signed by the user, enters SwarmState and
+// makes the node leave the swarm. A ban of another node, a ban from another
+// identity, a forged ban and a ban the node gets without a user change
+// nothing: a member gets the bans of the others from SwarmState.
+func TestReceiveAcceptsOnlyOwnExpulsion(t *testing.T) {
+	t.Run("this node's own, from the current user", func(t *testing.T) {
+		f := newReceiverFixture(t, astral.GenerateIdentity())
+		ban := sampleSignedValid(f.userID, f.nodeID)
 
-		banned := astral.GenerateIdentity()
-		signed := sampleSigned(userID, banned)
-		signed.IssuerSig = validSig()
-
-		drop := &recordingDrop{sender: astral.GenerateIdentity(), object: signed}
+		drop := &recordingDrop{sender: astral.GenerateIdentity(), object: ban}
 		if err := f.mod.ReceiveObject(drop); err != nil {
 			t.Fatalf("ReceiveObject: %v", err)
-		}
-
-		if !f.mod.isExpelled(userID, banned) {
-			t.Fatal("the ban was not stored")
 		}
 
 		if a := drop.accepted(); len(a) != 1 || !a[0] {
 			t.Fatalf("Accept calls %v; want one Accept(true)", a)
 		}
-
-		select {
-		case id := <-f.nodes.closed:
-			if !id.IsEqual(banned) {
-				t.Fatalf("closed links to %v; want the banned node %v", id, banned)
-			}
-		default:
-			t.Fatal("links to the banned node were not closed")
+		if !f.mod.swarmState.Has(mustID(t, ban)) {
+			t.Fatal("the swarm state lacks the pushed ban")
+		}
+		if f.mod.ActiveContract() != nil {
+			t.Fatal("the expelled node keeps its active contract")
 		}
 	})
 
-	t.Run("from another identity", func(t *testing.T) {
-		userID := astral.GenerateIdentity()
-		f := newReceiverFixture(t, userID)
+	refused := map[string]func(f *receiverFixture) *user.SignedExpulsion{
+		"another node's, from the current user": func(f *receiverFixture) *user.SignedExpulsion {
+			return sampleSignedValid(f.userID, astral.GenerateIdentity())
+		},
+		"this node's own, from another identity": func(f *receiverFixture) *user.SignedExpulsion {
+			return sampleSignedValid(astral.GenerateIdentity(), f.nodeID)
+		},
+		"this node's own, with a forged signature": func(f *receiverFixture) *user.SignedExpulsion {
+			return sampleSigned(f.userID, f.nodeID)
+		},
+	}
+	for name, ban := range refused {
+		t.Run(name, func(t *testing.T) {
+			f := newReceiverFixture(t, astral.GenerateIdentity())
+			requireRefusedBan(t, f, ban(f))
+		})
+	}
 
-		banned := astral.GenerateIdentity()
-		signed := sampleSigned(astral.GenerateIdentity(), banned)
-		signed.IssuerSig = validSig()
-
-		drop := &recordingDrop{sender: astral.GenerateIdentity(), object: signed}
-		if err := f.mod.ReceiveObject(drop); err != nil {
-			t.Fatalf("ReceiveObject: %v", err)
-		}
-
-		if f.mod.isExpelled(userID, banned) || f.mod.isExpelled(signed.Issuer, banned) {
-			t.Fatal("a ban from another identity was stored")
-		}
-
-		f.requireNoEffect(t, drop)
+	t.Run("this node's own, without a user", func(t *testing.T) {
+		f := newReceiverFixture(t, nil)
+		requireRefusedBan(t, f, sampleSignedValid(astral.GenerateIdentity(), f.nodeID))
 	})
+}
+
+// requireRefusedBan pushes ban to the fixture and fails unless the receiver
+// refused it with no effect and kept it out of SwarmState.
+func requireRefusedBan(t *testing.T, f *receiverFixture, ban *user.SignedExpulsion) {
+	t.Helper()
+	drop := &recordingDrop{sender: astral.GenerateIdentity(), object: ban}
+	if err := f.mod.ReceiveObject(drop); err != nil {
+		t.Fatalf("ReceiveObject: %v", err)
+	}
+	f.requireNoEffect(t, drop)
+	if head := f.mod.swarmState.Head(); head != 0 {
+		t.Fatalf("the swarm state holds %d entries; want none", head)
+	}
+	if f.mod.isExpelled(ban.Issuer, ban.Subject) {
+		t.Fatal("a refused ban entered the ban set")
+	}
 }
 
 // TestReceiveLinkCreatedEventRequiresLocalSender covers the event branch: a link
@@ -1019,9 +1059,7 @@ var skippedSyncs = []skippedSync{
 	{name: "this node", subject: func(f *receiverFixture) (*astral.Identity, bool) { return f.nodeID, true }},
 	{name: "an expelled node", subject: func(f *receiverFixture) (*astral.Identity, bool) {
 		subject := astral.GenerateIdentity()
-		if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, subject)); err != nil {
-			panic(err)
-		}
+		f.seedBan(subject)
 		return subject, true
 	}},
 	{name: "an expired contract", subject: linkedNewNode, modify: func(sc *auth.SignedContract) {

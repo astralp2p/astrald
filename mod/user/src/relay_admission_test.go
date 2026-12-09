@@ -116,8 +116,36 @@ func TestAdmitRelayContractExpiredIsErrContractExpired(t *testing.T) {
 // expelSibling makes a node a member, then expels it, and returns the node.
 func (f *receiverFixture) expelSibling() *astral.Identity {
 	node := f.addSibling()
-	if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, node)); err != nil {
-		panic(err)
-	}
+	f.seedBan(node)
 	return node
+}
+
+// TestRelayContractOfAnotherNodeWaitsForTheBans: until the ban set is built
+// from SwarmState, a relay-for contract whose subject or sender must be a
+// member is refused, and one of this node's apps from a local path is
+// admitted; once the set holds the subject's ban, the contract is refused as
+// the subject's.
+// why: the auth indexer starts before Run loads SwarmState, and an indexed
+// contract of an expelled host would outlive the start.
+func TestRelayContractOfAnotherNodeWaitsForTheBans(t *testing.T) {
+	f := newReceiverFixture(t, astral.GenerateIdentity())
+	host := f.addSibling()
+	hosted := relayForContract(astral.GenerateIdentity(), host)
+	own := relayForContract(astral.GenerateIdentity(), f.nodeID)
+	f.mod.bans.Store(nil)
+
+	if err := f.mod.AdmitRelayContract(nil, hosted); !errors.Is(err, errBansUnknown) {
+		t.Errorf("a member's contract before the load: %v; want %v", err, errBansUnknown)
+	}
+	if err := f.mod.AdmitRelayContract(host, own); !errors.Is(err, errBansUnknown) {
+		t.Errorf("this node's contract from a sender before the load: %v; want %v", err, errBansUnknown)
+	}
+	if err := f.mod.AdmitRelayContract(nil, own); err != nil {
+		t.Errorf("this node's contract from a local path before the load: %v; want admitted", err)
+	}
+
+	f.seedBan(host)
+	if err := f.mod.AdmitRelayContract(nil, hosted); err == nil || errors.Is(err, errBansUnknown) {
+		t.Errorf("an expelled host's contract after the load: %v; want refused as no member", err)
+	}
 }

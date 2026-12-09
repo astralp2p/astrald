@@ -77,12 +77,13 @@ func syncModule(t *testing.T, ctx *astral.Context, userID, nodeID *astral.Identi
 	sqlDB.SetMaxOpenConns(1)
 
 	mod := &Module{
-		Deps:  Deps{Auth: index, Objects: objects, Nodes: &linkedNodes{linked: linked}},
-		ctx:   ctx,
-		node:  &stepNode{id: nodeID, steps: &syncSteps{}},
-		log:   log.New(nodeID),
-		db:    db,
-		after: clock.after,
+		Deps:       Deps{Auth: index, Objects: objects, Nodes: &linkedNodes{linked: linked}},
+		ctx:        ctx,
+		node:       &stepNode{id: nodeID, steps: &syncSteps{}},
+		log:        log.New(nodeID),
+		db:         db,
+		swarmState: bareStore(),
+		after:      clock.after,
 	}
 	if err := mod.config.ActiveContract.Set(nil, nodeContract(userID, nodeID)); err != nil {
 		t.Fatalf("seed active contract: %v", err)

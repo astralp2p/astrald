@@ -85,9 +85,7 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 		adminNetworkMembership(f.user, f.expelled),
 		adminNetworkMembership(astral.GenerateIdentity(), f.outsider),
 	}}
-	if err := mod.db.StoreExpulsion(sampleSigned(f.user, f.expelled)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
+	seedBans(t, mod, sampleSigned(f.user, f.expelled))
 
 	// note: the fixture is live only if the member is in the swarm.
 	if !slicesContainsIdentity(mod.LocalSwarm(), f.member) {

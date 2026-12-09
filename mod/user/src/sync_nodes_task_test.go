@@ -110,9 +110,7 @@ func newSyncFixture(t *testing.T, ctx *astral.Context) *syncFixture {
 	if err := f.mod.config.ActiveContract.Set(nil, active); err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
-	if err := f.mod.db.StoreExpulsion(sampleSigned(userID, astral.GenerateIdentity())); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
+	seedBans(t, f.mod, sampleSigned(userID, astral.GenerateIdentity()))
 	return f
 }
 

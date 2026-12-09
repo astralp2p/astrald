@@ -45,50 +45,38 @@ func runTicks(t *testing.T, f *receiverFixture) chan<- time.Time {
 	return tick
 }
 
-// holdsBan reports whether f stored the user's ban on subject.
+// holdsBan reports whether f holds the user's ban on subject.
 func holdsBan(f *receiverFixture, subject *astral.Identity) bool {
-	_, err := f.mod.db.ExpulsionFor(f.userID, subject)
-	return err == nil
+	return f.mod.banOf(f.userID, subject) != nil
 }
 
-// TestSweepRepairsAMemberThatMissedABanOverAStableLink (eZAbta4YIt AC4): a
-// member that missed a ban keeps one link to the issuer up, so no
-// LinkCreatedEvent fires; the member does not hold the ban until the issuer's
+// TestSweepRepairsASubjectThatMissedItsBanOverAStableLink (eZAbta4YIt AC4): a
+// subject that missed its ban keeps one link to the issuer up, so no
+// LinkCreatedEvent fires; the subject does not hold its ban until the issuer's
 // sweep ticks once (the tick stands in for the 1 h ticker), and then holds it
-// and closes its links with the subject.
-func TestSweepRepairsAMemberThatMissedABanOverAStableLink(t *testing.T) {
+// and leaves the swarm.
+// note: a member refuses a pushed ban of another node and pulls it from
+// SwarmState, so the sweep repairs only a subject.
+func TestSweepRepairsASubjectThatMissedItsBanOverAStableLink(t *testing.T) {
 	userID := astral.GenerateIdentity()
-	issuer, member := newReceiverFixture(t, userID), newReceiverFixture(t, userID)
-	issuer.auth.seed(nodeContract(userID, member.nodeID))
-	issuer.nodes.linked = []*astral.Identity{member.nodeID}
-	issuer.mod.Deps.Objects = &forwardPusher{sender: issuer.nodeID, member: member}
-
-	subject := astral.GenerateIdentity()
-	if err := issuer.mod.db.StoreExpulsion(sampleSignedValid(userID, subject)); err != nil {
-		t.Fatalf("store ban: %v", err)
-	}
+	issuer, subject := newReceiverFixture(t, userID), newReceiverFixture(t, userID)
+	issuer.nodes.linked = []*astral.Identity{subject.nodeID}
+	issuer.mod.Deps.Objects = &forwardPusher{sender: issuer.nodeID, member: subject}
+	issuer.seedBan(subject.nodeID)
 
 	tick := runTicks(t, issuer)
 	time.Sleep(quiet)
-	if holdsBan(member, subject) {
-		t.Fatal("the member holds the ban before the sweep")
+	if holdsBan(subject, subject.nodeID) {
+		t.Fatal("the subject holds its ban before the sweep")
 	}
 
 	tick <- time.Now()
 	deadline := time.Now().Add(effectTimeout)
-	for !holdsBan(member, subject) {
+	for !holdsBan(subject, subject.nodeID) || subject.mod.ActiveContract() != nil {
 		if time.Now().After(deadline) {
-			t.Fatal("the member does not hold the ban one sweep after it was missed")
+			t.Fatal("the subject did not take its ban and leave one sweep after it was missed")
 		}
 		time.Sleep(10 * time.Millisecond)
-	}
-	select {
-	case closed := <-member.nodes.closed:
-		if !closed.IsEqual(subject) {
-			t.Fatalf("the member closed links with %v; want the subject", closed)
-		}
-	case <-time.After(effectTimeout):
-		t.Fatal("the member did not close its links with the subject")
 	}
 }
 
@@ -210,15 +198,12 @@ func syncRunPushes(t *testing.T) []int {
 		ctx:  ctx,
 		node: &stepNode{id: nodeID, steps: steps},
 		log:  log.New(nodeID),
-		db:   testDB(t),
 	}
 	if err := mod.config.ActiveContract.Set(nil, active); err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
 	for range volumeBans {
-		if err := mod.db.StoreExpulsion(sampleSigned(userID, astral.GenerateIdentity())); err != nil {
-			t.Fatalf("store ban: %v", err)
-		}
+		seedBans(t, mod, sampleSigned(userID, astral.GenerateIdentity()))
 	}
 
 	if err := mod.NewSyncNodesTask(members[0]).Run(ctx); err != nil {

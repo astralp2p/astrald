@@ -60,17 +60,11 @@ func (mod *Module) reconcileTargets() []*astral.Identity {
 		return targets
 	}
 
-	subjects, err := mod.db.ExpelledSubjects(ac.Issuer)
-	if err != nil {
-		mod.log.Errorv(1, "reading expelled subjects: %v", err)
-		return targets
-	}
-
-	for _, subject := range subjects {
-		if subject.IsEqual(mod.node.Identity()) || !mod.Nodes.IsLinked(subject) {
+	for _, ban := range mod.expulsionsBy(ac.Issuer) {
+		if ban.Subject.IsEqual(mod.node.Identity()) || !mod.Nodes.IsLinked(ban.Subject) {
 			continue
 		}
-		targets = append(targets, subject)
+		targets = append(targets, ban.Subject)
 	}
 	return targets
 }

@@ -139,9 +139,7 @@ func TestPublishSwarmEmitsOneEventPerChange(t *testing.T) {
 		t.Fatalf("an unchanged set emitted %v", got)
 	}
 
-	if err := e.mod.db.StoreExpulsion(sampleSigned(e.issuer, b)); err != nil {
-		t.Fatal(err)
-	}
+	seedBans(t, e.mod, sampleSigned(e.issuer, b))
 	e.mod.publishSwarm()
 	got = e.events.take()
 	if len(got) != 1 {

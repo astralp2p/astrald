@@ -158,10 +158,7 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 	for _, a := range answerActions() {
 		indexPermit(t, authority, userID, expelled, a.name, 0)
 	}
-	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
-	mod.refreshBans()
+	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	for _, a := range answerActions() {
 		checkAnswer(t, authority, a, "an expelled Privileged node", expelled, false)

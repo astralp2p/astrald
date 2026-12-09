@@ -74,37 +74,52 @@ func (mod *Module) admitSwarmEntry(set swarmstate.View, obj astral.Object) swarm
 }
 
 // onSwarmEntryAdded applies an entry the store has just indexed: a contract
-// enters the auth index, and an expulsion enters the ban table, the ban set
-// and the member set, and is enforced on its subject.
+// enters the auth index, and an expulsion enters the ban set and the member
+// set, and is enforced on its subject.
 func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
 		mod.indexSwarmContract(e)
 	case *user.SignedExpulsion:
-		if mod.storeBan(e) {
-			mod.refreshBans()
-			mod.publishSwarm()
-			mod.applyExpulsion(e.Subject)
-		}
+		mod.onExpulsionAdded(e)
 	}
 }
 
-// loadSwarmState indexes the stored entries, then applies each one.
+// onExpulsionAdded bans the subject of an added expulsion and enforces the
+// ban, then pushes it to the subject when this node was linked with it.
+//
+// why every linked node pushes: the subject can no longer read SwarmState, and
+// a subject linked only with a node other than the issuer would learn its ban
+// from nobody.
+// why linked is read first: applyExpulsion closes the links with the subject,
+// so the push dials a new link.
+func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
+	linked := mod.Nodes.IsLinked(e.Subject)
+	mod.refreshBans()
+	mod.publishSwarm()
+	mod.applyExpulsion(e.Subject)
+	if linked {
+		mod.pushOwnExpulsion(e)
+	}
+}
+
+// loadSwarmState indexes the stored entries, builds the ban set, then applies
+// each entry.
 //
 // why: Load fires no hooks, and a crash between the write of an entry and its
 // hook leaves an entry that was never applied; every effect here is
 // idempotent, so applying each entry at every start closes that window.
-// why one refresh: the store only grows, so a refresh per expulsion would read
-// the ban table once per stored ban at every start.
+// why the ban set first: indexing a relay-for contract reads the bans
+// (AdmitRelayContract), and it is built once, not once per stored ban.
 func (mod *Module) loadSwarmState() {
 	if err := mod.swarmState.Load(mod.ctx); err != nil {
 		mod.log.Error("load the swarm state: %v", err)
 	}
+	mod.refreshBans()
 	mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		mod.settleSwarmEntry(obj)
 		return true
 	})
-	mod.refreshBans()
 }
 
 // settleSwarmEntry applies a loaded entry. An expulsion is enforced only when
@@ -113,14 +128,12 @@ func (mod *Module) loadSwarmState() {
 // why: a starting node has no sibling task yet, and the ban set and the
 // member filter already refuse a banned peer, while this node's own ban must
 // clear its active contract.
-// note: the caller refreshes the ban set after the pass; leaveSwarm does not
-// read it, and isBanned never refuses this node.
 func (mod *Module) settleSwarmEntry(obj astral.Object) {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
 		mod.indexSwarmContract(e)
 	case *user.SignedExpulsion:
-		if mod.storeBan(e) && e.Subject.IsEqual(mod.node.Identity()) {
+		if e.Subject.IsEqual(mod.node.Identity()) {
 			mod.leaveSwarm()
 		}
 	}
@@ -153,14 +166,4 @@ func (mod *Module) indexSwarmContract(sc *auth.SignedContract) {
 	if err := mod.Auth.IndexContract(mod.ctx, sc); err != nil {
 		mod.log.Errorv(1, "index the swarm state contract of %v: %v", sc.Subject, err)
 	}
-}
-
-// storeBan records the ban in the ban table, which keeps the first ban of a
-// pair. It reports whether the table holds the ban.
-func (mod *Module) storeBan(e *user.SignedExpulsion) bool {
-	if err := mod.db.StoreExpulsion(e); err != nil {
-		mod.log.Error("store the ban on %v: %v", e.Subject, err)
-		return false
-	}
-	return true
 }

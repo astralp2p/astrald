@@ -175,6 +175,7 @@ func newContactFixture(t *testing.T) *contactFixture {
 		node:             &identityNode{id: f.nodeID},
 		log:              log.New(f.nodeID),
 		db:               singleConnDB(t),
+		swarmState:       bareStore(),
 		dials:            newDialMap(),
 		now:              func() time.Time { return f.now },
 		readPeerContract: f.readContract,
@@ -279,9 +280,7 @@ func TestPeerSeenIgnores(t *testing.T) {
 		{"this node", func(_ *testing.T, f *contactFixture) *nearby.PeerSeen { return f.seen(f.nodeID, f.userID) }},
 		{"zero node", func(_ *testing.T, f *contactFixture) *nearby.PeerSeen { return f.seen(&astral.Identity{}, f.userID) }},
 		{"expelled node", func(t *testing.T, f *contactFixture) *nearby.PeerSeen {
-			if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, f.peerID)); err != nil {
-				t.Fatalf("store expulsion: %v", err)
-			}
+			seedBans(t, f.mod, sampleSigned(f.userID, f.peerID))
 			return f.seen(f.peerID, f.userID)
 		}},
 		{"linked sibling", func(t *testing.T, f *contactFixture) *nearby.PeerSeen {
@@ -431,9 +430,10 @@ func badContractAnswers() map[string]func(f *contactFixture) (*auth.SignedContra
 			return c, nil
 		},
 		"subject expelled meanwhile": func(f *contactFixture) (*auth.SignedContract, error) {
-			if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, f.peerID)); err != nil {
+			if _, err := f.mod.swarmState.Add(nil, sampleSigned(f.userID, f.peerID)); err != nil {
 				return nil, err
 			}
+			f.mod.refreshBans()
 			return nodeContract(f.userID, f.peerID), nil
 		},
 		"empty permit": func(f *contactFixture) (*auth.SignedContract, error) {

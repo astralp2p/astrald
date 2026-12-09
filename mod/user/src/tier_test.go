@@ -81,9 +81,8 @@ func TestTierOfHighestActive(t *testing.T) {
 }
 
 // TestTierOfIgnoresExpiredAndExpelled: an expired membership counts for
-// nothing, so a node falls back to its highest active tier; an expelled node
-// has no tier at any tier it holds; and an unreadable ban store gives no node a
-// tier (fail closed).
+// nothing, so a node falls back to its highest active tier, and an expelled
+// node has no tier at any tier it holds.
 func TestTierOfIgnoresExpiredAndExpelled(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
@@ -94,25 +93,12 @@ func TestTierOfIgnoresExpiredAndExpelled(t *testing.T) {
 	indexMembership(t, authority, userID, lapsed, user.TierTrusted, -time.Minute)
 	indexMembership(t, authority, userID, expelled, user.TierPrivilegedMember, time.Hour)
 	indexMembership(t, authority, userID, sibling, user.TierTrusted, time.Hour)
-	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
+	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	checkTier(t, mod, "a node whose privileged membership expired", demoted, user.TierMember)
 	checkTier(t, mod, "a node whose only membership expired", lapsed, "")
 	checkTier(t, mod, "an expelled node", expelled, "")
 	checkTier(t, mod, "a sibling", sibling, user.TierTrusted)
-
-	sqlDB, err := mod.db.DB.DB()
-	if err != nil {
-		t.Fatalf("sql db: %v", err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		t.Fatalf("close db: %v", err)
-	}
-
-	checkTier(t, mod, "an expelled node while the ban store cannot be read", expelled, "")
-	checkTier(t, mod, "a sibling while the ban store cannot be read", sibling, "")
 }
 
 // TestAtLeastOrder: the tiers rank Member below Trusted below Privileged, and

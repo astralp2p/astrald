@@ -45,9 +45,7 @@ func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 		adminNetworkMembership(userID, expelled),
 		adminNetworkMembership(astral.GenerateIdentity(), outsider),
 	}}
-	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
+	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	cases := []struct {
 		name           string
@@ -289,13 +287,44 @@ func TestConnectRefusesABannedAdminNetworkHolder(t *testing.T) {
 		t.Fatal("an admin_network permit must cover ConnectAction before the ban")
 	}
 
-	if err := mod.db.StoreExpulsion(sampleSigned(userID, manager)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
-	mod.refreshBans()
+	seedBans(t, mod, sampleSigned(userID, manager))
 
 	if authority.Authorize(ctx, connectAction(manager)) {
 		t.Fatal("a banned admin_network holder must not hold ConnectAction")
+	}
+}
+
+// TestExpelledMembersContractGrantsNothing: the ban veto, fed from SwarmState,
+// refuses an expelled member at every hop of a walk: the member acting as
+// itself, and the subject of a contract the member signed under a delegable
+// permit from the user. A subject whose chain skips the member keeps its
+// grant.
+func TestExpelledMembersContractGrantsNothing(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	member, viaMember, direct := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	ctx := astral.NewContext(nil)
+
+	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
+	indexPermit(t, authority, userID, member, adminNetworkType, 1)
+	indexPermit(t, authority, member, viaMember, adminNetworkType, 0)
+	indexPermit(t, authority, userID, direct, adminNetworkType, 0)
+	for name, id := range map[string]*astral.Identity{"the member": member, "its subject": viaMember, "a direct subject": direct} {
+		if !authority.Authorize(ctx, adminNetworkAction(id)) {
+			t.Fatalf("%s lacks AdminNetwork before the ban", name)
+		}
+	}
+
+	seedBans(t, mod, sampleSigned(userID, member))
+
+	if authority.Authorize(ctx, adminNetworkAction(member)) {
+		t.Error("the expelled member holds AdminNetwork as itself")
+	}
+	if authority.Authorize(ctx, adminNetworkAction(viaMember)) {
+		t.Error("a contract the expelled member signed still grants AdminNetwork")
+	}
+	if !authority.Authorize(ctx, adminNetworkAction(direct)) {
+		t.Error("the ban of the member refuses a subject whose chain skips it")
 	}
 }
 

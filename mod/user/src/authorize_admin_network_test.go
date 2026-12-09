@@ -120,9 +120,7 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 		{Contract: membershipOf(t, userID, privileged, user.TierPrivilegedMember, time.Hour)},
 		{Contract: membershipOf(t, userID, expelled, user.TierPrivilegedMember, time.Hour)},
 	}}
-	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
+	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	cases := []struct {
 		name  string

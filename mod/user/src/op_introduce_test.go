@@ -121,9 +121,7 @@ func (f *introduceFixture) setActiveContract(t *testing.T, signed *auth.SignedCo
 
 func (f *introduceFixture) expel(t *testing.T, subject *astral.Identity) {
 	t.Helper()
-	if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, subject)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
+	seedBans(t, f.mod, sampleSigned(f.userID, subject))
 }
 
 // introduceQuery is one user.introduce query: its caller, its origin, and the

@@ -2,6 +2,7 @@ package user
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
@@ -9,7 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/objects"
-	"gorm.io/gorm"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // Expel permanently bans nodeID from the active swarm. Only the swarm's user (the
@@ -47,28 +48,38 @@ func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.Si
 		return nil, err
 	}
 
-	// why: the push is the expelled node's trigger to leave the swarm
-	// (leaveSwarm), and its answer closes the links with it (AdmitLink).
 	// why after Add: the hook has closed the links with the node, so the push
 	// reaches it over a new link and never rides one closed under it.
-	// why no retry: the expulsion sync at the node's next link with a holder of
-	// the ban and the sweep (reconcile_task.go) deliver it later.
-	go mod.pushBan(nodeID, signed)
+	// why also here: the hook pushes only to a linked subject, and the issuer
+	// dials one that is not.
+	mod.pushOwnExpulsion(signed)
 
 	mod.log.Info("expelled %v from swarm", nodeID)
 	return signed, nil
 }
 
-// pushBan pushes the ban to its subject once, and closes the links with the
-// subject when it answers: accepted the ban or refused it.
-func (mod *Module) pushBan(subject *astral.Identity, signed *user.SignedExpulsion) {
-	err := mod.pushOnce(mod.ctx, subject, signed)
-	if err != nil && !isPushRejected(err) {
-		mod.log.Logv(1, "push ban to %v: %v", subject, err)
+// pushOwnExpulsion pushes e to its subject once from this node, and closes the
+// links with the subject when it answers: accepted the ban or refused it.
+//
+// why: the push is the expelled node's trigger to leave the swarm
+// (leaveSwarm), and its answer closes the links with it (AdmitLink).
+// why once: on the issuing node both Expel and the store's hook push it.
+// note: a push that does not reach the subject is not repeated; the expulsion
+// sync at the subject's next link with a holder of the ban and the sweep
+// (reconcile_task.go) deliver it later.
+func (mod *Module) pushOwnExpulsion(e *user.SignedExpulsion) {
+	if mod.expulsionPushes.Add(e.Subject.String()) != nil {
 		return
 	}
 
-	mod.onBanAnswered(subject)
+	go func() {
+		err := mod.pushOnce(mod.ctx, e.Subject, e)
+		if err != nil && !isPushRejected(err) {
+			mod.log.Logv(1, "push ban to %v: %v", e.Subject, err)
+			return
+		}
+		mod.onBanAnswered(e.Subject)
+	}()
 }
 
 // pushOnce pushes obj to target, bounded by siblingPushTimeout.
@@ -86,32 +97,26 @@ func isPushRejected(err error) bool {
 	return errors.Is(err, objectsapi.ErrPushRejected) || errors.Is(err, objects.ErrPushRejected)
 }
 
-// receiveExpulsion handles an inbound signed ban. It is accepted only when issued
-// by the active swarm user and carrying a valid issuer signature, then stored and
-// enforced by disconnecting the subject.
+// receiveExpulsion accepts a pushed ban only when it names this node and the
+// active contract's user issued it, and adds it to SwarmState, whose hook
+// enforces it (leaveSwarm). The store checks the issuer signature.
+//
+// why only this node's own: a member gets every other ban from SwarmState; the
+// push is how an expelled node, which can no longer read SwarmState, learns
+// its own.
 func (mod *Module) receiveExpulsion(signed *user.SignedExpulsion) error {
-	if signed.IsNil() {
-		return objects.ErrPushRejected
-	}
-
 	ac := mod.ActiveContract()
-	if ac == nil || !signed.Issuer.IsEqual(ac.Issuer) {
+	switch {
+	case signed.IsNil(), ac == nil:
+		return objects.ErrPushRejected
+	case !signed.Issuer.IsEqual(ac.Issuer), !signed.Subject.IsEqual(mod.node.Identity()):
 		return objects.ErrPushRejected
 	}
 
-	if err := mod.verifyExpulsion(signed); err != nil {
-		mod.log.Errorv(1, "invalid expulsion: %v", err)
+	if _, err := mod.swarmState.Add(mod.ctx, signed); err != nil {
+		mod.log.Errorv(1, "add the pushed ban to the swarm state: %v", err)
 		return objects.ErrPushRejected
 	}
-
-	if err := mod.db.StoreExpulsion(signed); err != nil {
-		mod.log.Errorv(1, "storing expulsion failed: %v", err)
-		return objects.ErrPushRejected
-	}
-	mod.refreshBans()
-	mod.publishSwarm()
-
-	mod.applyExpulsion(signed.Subject)
 	return nil
 }
 
@@ -151,6 +156,72 @@ func (mod *Module) leaveSwarm() {
 	}
 }
 
+// expulsionsOf returns the expulsions in set, in set order, each issuer and
+// subject pair once: the first expulsion of the pair.
+//
+// why the first: a second expel of a node signs a new expulsion, which the set
+// keeps beside the first, and a ban, once made, stays the first one.
+func expulsionsOf(set swarmstate.View) []*user.SignedExpulsion {
+	var list []*user.SignedExpulsion
+	seen := map[[2]string]bool{}
+	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		e, ok := obj.(*user.SignedExpulsion)
+		if !ok || e.IsNil() {
+			return true
+		}
+		pair := [2]string{e.Issuer.String(), e.Subject.String()}
+		if !seen[pair] {
+			seen[pair] = true
+			list = append(list, e)
+		}
+		return true
+	})
+	return list
+}
+
+// expulsionsBy returns the expulsions in SwarmState that issuer signed, as
+// expulsionsOf lists them.
+func (mod *Module) expulsionsBy(issuer *astral.Identity) []*user.SignedExpulsion {
+	return slices.DeleteFunc(expulsionsOf(mod.swarmState), func(e *user.SignedExpulsion) bool {
+		return !e.Issuer.IsEqual(issuer)
+	})
+}
+
+// banSet maps the subject of each ban in SwarmState to its bans, one per
+// issuer.
+type banSet map[string][]*user.SignedExpulsion
+
+// refreshBans rebuilds the ban set from SwarmState.
+//
+// why bansMu: hooks run concurrently, and a rebuild that read the set earlier
+// must not store its set over a newer one.
+func (mod *Module) refreshBans() {
+	mod.bansMu.Lock()
+	defer mod.bansMu.Unlock()
+
+	set := banSet{}
+	for _, e := range expulsionsOf(mod.swarmState) {
+		subject := e.Subject.String()
+		set[subject] = append(set[subject], e)
+	}
+	mod.bans.Store(&set)
+}
+
+// banOf returns the ban issuer issued on subject, or nil. It reads the ban
+// set, in memory; before Run builds it, it holds no ban.
+func (mod *Module) banOf(issuer, subject *astral.Identity) *user.SignedExpulsion {
+	set := mod.bans.Load()
+	if set == nil {
+		return nil
+	}
+	for _, e := range (*set)[subject.String()] {
+		if e.Issuer.IsEqual(issuer) {
+			return e
+		}
+	}
+	return nil
+}
+
 // banOn returns the ban the active contract's issuer issued on subject, or nil
 // when there is no active contract or no such ban.
 func (mod *Module) banOn(subject *astral.Identity) *user.SignedExpulsion {
@@ -158,48 +229,14 @@ func (mod *Module) banOn(subject *astral.Identity) *user.SignedExpulsion {
 	if ac == nil {
 		return nil
 	}
-
-	ban, err := mod.db.ExpulsionFor(ac.Issuer, subject)
-	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			mod.log.Errorv(1, "reading the ban on %v: %v", subject, err)
-		}
-		return nil
-	}
-	return ban
+	return mod.banOf(ac.Issuer, subject)
 }
 
 // isExpelled reports whether issuer has banned subject. Expulsion is irreversible,
 // so IssueMembership refuses a banned subject rather than minting a fresh contract
 // the membership filter would only hide post-hoc.
 func (mod *Module) isExpelled(issuer, subject *astral.Identity) bool {
-	_, banned := mod.expelledSet(issuer)[subject.String()]
-	return banned
-}
-
-// expelledSet returns the subjects banned by issuer, keyed by identity string for
-// O(1) membership filtering.
-func (mod *Module) expelledSet(issuer *astral.Identity) map[string]struct{} {
-	set, err := mod.readExpelledSet(issuer)
-	if err != nil {
-		mod.log.Errorv(1, "error reading expulsions: %v", err)
-		return nil
-	}
-	return set
-}
-
-// readExpelledSet is expelledSet with the error of the ban store read.
-func (mod *Module) readExpelledSet(issuer *astral.Identity) (map[string]struct{}, error) {
-	subjects, err := mod.db.ExpelledSubjects(issuer)
-	if err != nil {
-		return nil, err
-	}
-
-	set := make(map[string]struct{}, len(subjects))
-	for _, s := range subjects {
-		set[s.String()] = struct{}{}
-	}
-	return set, nil
+	return mod.banOf(issuer, subject) != nil
 }
 
 // verifyExpulsion checks that the issuer signature is present and valid.
