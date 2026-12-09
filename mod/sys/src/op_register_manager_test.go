@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/policy"
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/mod/sys"
 )
 
 var errProvisionRefused = errors.New("provision refused")
@@ -22,43 +22,27 @@ func registerManager(t *testing.T, mod *Module, req *sysapi.RegisterManagerReque
 	return routeSending(t, mod.OpRegisterManager, localQuery(sysapi.MethodRegisterManager), req)
 }
 
-// TestRegisterManagerAppoints: a fresh node provisions the manager, stores a
-// delegate naming the manager for each binding, clears every other delegate,
-// records the appointment and answers the manager's token.
-func TestRegisterManagerAppoints(t *testing.T) {
-	mod, apps, u := freshModule()
+// TestRegisterManagerProvisionsWithoutBindings: a fresh node provisions the
+// manager from a request that binds no policy, records the appointment and
+// answers the manager's token.
+func TestRegisterManagerProvisionsWithoutBindings(t *testing.T) {
+	mod, apps, _ := freshModule()
 	ctx := astral.NewContext(nil)
 
-	w := registerManager(t, mod, &sysapi.RegisterManagerRequest{
-		Name: "control-plane",
-		Policies: []*sysapi.PolicyBinding{
-			{Policy: sysapi.PolicyAppRegister, Operation: "cp.approve_app"},
-			{Policy: sysapi.PolicySwarmJoin, Operation: "cp.approve_join"},
-		},
-	})
+	w := registerManager(t, mod, &sysapi.RegisterManagerRequest{Name: "control-plane"})
 
 	token, ok := w.answer(t).(*apphost.AccessToken)
 	if !ok {
 		t.Fatal("answer is not an access token")
 	}
-	manager := mod.Manager()
-	if !manager.IsEqual(token.Identity) {
+	if manager := mod.Manager(); !manager.IsEqual(token.Identity) {
 		t.Fatalf("manager = %v; want the token's identity %v", manager, token.Identity)
 	}
 	if got := mod.NodeState(ctx); got != user.StateUnclaimed {
 		t.Fatalf("state = %v; want unclaimed", got)
 	}
-
-	if d := apps.policies[sysapi.PolicyAppRegister]; d.IsZero() || !d.Identity.IsEqual(manager) || d.Operation != "cp.approve_app" {
-		t.Fatalf("app_register delegate = %+v; want the manager's cp.approve_app", d)
-	}
-	if j := u.policies[sysapi.PolicySwarmJoin]; j.IsZero() || !j.Identity.IsEqual(manager) || j.Operation != "cp.approve_join" {
-		t.Fatalf("swarm_join delegate = %+v; want the manager's cp.approve_join", j)
-	}
-	for _, name := range []string{sysapi.PolicySwarmInvite, sysapi.PolicyContractAccept} {
-		if d, set := u.policies[name]; !set || d != nil {
-			t.Fatalf("%v delegate = %+v, written %v; want cleared", name, d, set)
-		}
+	if n := apps.issued(); n != 1 {
+		t.Fatalf("issued %d tokens; want one", n)
 	}
 }
 
@@ -129,41 +113,34 @@ func TestRegisterManagerAppointsOnce(t *testing.T) {
 	}
 }
 
-// TestRegisterManagerRefusesInvalidBindings: a refused request writes nothing.
-func TestRegisterManagerRefusesInvalidBindings(t *testing.T) {
-	for name, b := range map[string][]*sysapi.PolicyBinding{
-		"unknown policy": {{Policy: "approve_everything", Operation: "x.y"}},
-		"no operation":   {{Policy: sysapi.PolicyAppRegister}},
-		"bound twice": {
-			{Policy: sysapi.PolicyAppRegister, Operation: "x.a"},
-			{Policy: sysapi.PolicyAppRegister, Operation: "x.b"},
+// TestRegisterManagerRefusesPolicies: a request that names any policy binding
+// answers sys.ErrPoliciesRemoved and writes nothing, with or without the user
+// module.
+func TestRegisterManagerRefusesPolicies(t *testing.T) {
+	for name, c := range map[string]struct {
+		bindings []*sysapi.PolicyBinding
+		noUser   bool
+	}{
+		"app_register": {bindings: []*sysapi.PolicyBinding{{Policy: sysapi.PolicyAppRegister, Operation: "cp.approve_app"}}},
+		"swarm_join":   {bindings: []*sysapi.PolicyBinding{{Policy: sysapi.PolicySwarmJoin, Operation: "cp.approve_join"}}},
+		"unknown":      {bindings: []*sysapi.PolicyBinding{{Policy: "approve_everything", Operation: "x.y"}}},
+		"no operation": {bindings: []*sysapi.PolicyBinding{{Policy: sysapi.PolicyAppRegister}}},
+		"without the user module": {
+			bindings: []*sysapi.PolicyBinding{{Policy: sysapi.PolicySwarmJoin, Operation: "x.y"}},
+			noUser:   true,
 		},
-		"timeout above the bound": {{Policy: sysapi.PolicyAppRegister, Operation: "x.y", Timeout: astral.Duration(2 * policy.MaxTimeout)}},
 	} {
 		mod, apps, _ := freshModule()
-		w := registerManager(t, mod, &sysapi.RegisterManagerRequest{Policies: b})
-		if got := w.refusal(t); got == "" {
-			t.Fatalf("%v: answered no refusal", name)
+		if c.noUser {
+			mod.User = nil
+		}
+		w := registerManager(t, mod, &sysapi.RegisterManagerRequest{Policies: c.bindings})
+		if got := w.refusal(t); got != sys.ErrPoliciesRemoved.Error() {
+			t.Fatalf("%v: refusal %q; want %q", name, got, sys.ErrPoliciesRemoved)
 		}
 		if !mod.Manager().IsZero() || apps.issued() != 0 {
 			t.Fatalf("%v: a refused request appointed or issued a token", name)
 		}
-	}
-}
-
-// TestRegisterManagerRefusesAUserPolicyWithoutTheUserModule: a node without
-// the user module refuses a user policy binding.
-func TestRegisterManagerRefusesAUserPolicyWithoutTheUserModule(t *testing.T) {
-	mod, apps, _ := freshModule()
-	mod.User = nil
-	w := registerManager(t, mod, &sysapi.RegisterManagerRequest{Policies: []*sysapi.PolicyBinding{
-		{Policy: sysapi.PolicySwarmJoin, Operation: "x.y"},
-	}})
-	if got := w.refusal(t); !strings.Contains(got, "user module is not loaded") {
-		t.Fatalf("refusal %q; want the user module refusal", got)
-	}
-	if apps.issued() != 0 {
-		t.Fatal("a refused request issued a token")
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/policy"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -19,31 +18,20 @@ import (
 )
 
 // stubUser is the user module of the sys tests. It overrides only Ready,
-// Identity, WasOwned and SetPolicyDelegate; any other method panics.
+// Identity and WasOwned; any other method panics.
 //
 // why the embedded interface: the user module interface grows and shrinks,
 // and the sys tests read none of the rest.
 type stubUser struct {
 	usermod.Module
-	mu       sync.Mutex
-	id       *astral.Identity
-	ready    chan struct{}
-	owned    bool
-	policies map[string]*policy.Delegate
+	id    *astral.Identity
+	ready chan struct{}
+	owned bool
 }
 
 func (s *stubUser) Ready() <-chan struct{}     { return s.ready }
 func (s *stubUser) Identity() *astral.Identity { return s.id }
 func (s *stubUser) WasOwned() bool             { return s.owned }
-func (s *stubUser) SetPolicyDelegate(_ *astral.Context, name string, d *policy.Delegate) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.policies == nil {
-		s.policies = map[string]*policy.Delegate{}
-	}
-	s.policies[name] = d
-	return nil
-}
 
 func closedChan() chan struct{} {
 	c := make(chan struct{})
@@ -51,13 +39,12 @@ func closedChan() chan struct{} {
 	return c
 }
 
-// fakeApphost provisions App identities and stores the apphost policy
-// delegates in memory. A non-nil err fails ProvisionApp.
+// fakeApphost provisions App identities in memory. A non-nil err fails
+// ProvisionApp.
 type fakeApphost struct {
-	mu       sync.Mutex
-	err      error
-	tokens   []*apphost.AccessToken
-	policies map[string]*policy.Delegate
+	mu     sync.Mutex
+	err    error
+	tokens []*apphost.AccessToken
 }
 
 func (f *fakeApphost) ProvisionApp(_ *astral.Context, _, _ []*auth.Permit, _ bool) (*apphost.AccessToken, error) {
@@ -71,16 +58,6 @@ func (f *fakeApphost) ProvisionApp(_ *astral.Context, _, _ []*auth.Permit, _ boo
 	return t, nil
 }
 
-func (f *fakeApphost) SetPolicyDelegate(_ *astral.Context, name string, d *policy.Delegate) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.policies == nil {
-		f.policies = map[string]*policy.Delegate{}
-	}
-	f.policies[name] = d
-	return nil
-}
-
 func (f *fakeApphost) issued() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -91,7 +68,7 @@ func (f *fakeApphost) issued() int {
 func freshModule() (*Module, *fakeApphost, *stubUser) {
 	apps := &fakeApphost{}
 	u := &stubUser{ready: closedChan()}
-	mod := &Module{log: log.New(nil), apps: apps, apphostPolicies: apps}
+	mod := &Module{log: log.New(nil), apps: apps}
 	mod.User = u
 	return mod, apps, u
 }

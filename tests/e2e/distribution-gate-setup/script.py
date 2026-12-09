@@ -27,7 +27,7 @@ from lib.sessionio import load, write_facts
 WORDS = " ".join(["abandon"] * 23 + ["art"])
 REGISTER_MANAGER = {"Type": "mod.sys.register_manager_request",
                     "Object": {"Name": "gate-setup", "GrantPermits": [],
-                               "ContractPermits": [], "Policies": []}}
+                               "ContractPermits": []}}
 # why a deadline: a query that is never routed hangs rather than answering, and
 # the client's default is 60 s.
 DEADLINE = 30

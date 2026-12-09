@@ -1,8 +1,16 @@
 package sys
 
-import "github.com/astralp2p/astral-go/astral"
+import (
+	"errors"
+
+	"github.com/astralp2p/astral-go/astral"
+)
 
 const ModuleName = "sys"
+
+// ErrPoliciesRemoved is the answer sys.register_manager sends to a request
+// that names Policies: the node binds no policy delegate to the manager.
+var ErrPoliciesRemoved = errors.New("policies are removed: send no Policies")
 
 // Module is the public API surface of the sys module: the node's state and
 // its manager. See .ai/system/protocols/sys/README.md.
