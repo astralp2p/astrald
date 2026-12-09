@@ -6,13 +6,14 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -148,18 +149,20 @@ func waitLogQuiet(path string, quiet, limit time.Duration) (time.Duration, error
 }
 
 // findPid finds the astrald process that runs with root.
+// why ps: Darwin has no /proc, and ps prints these columns the same way there
+// and on Linux.
+// why a suffix: ps joins the args with spaces, so only the line's end bounds
+// the root; tests/lib/localnode.py puts -root <root> last.
 func findPid(root string) (int, error) {
-	want := []byte("-root\x00" + root + "\x00")
-	entries, err := filepath.Glob("/proc/[0-9]*/cmdline")
+	out, err := exec.Command("ps", "-A", "-ww", "-o", "pid=,args=").Output()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("listing processes: %w", err)
 	}
-	for _, e := range entries {
-		cmd, err := os.ReadFile(e)
-		if err != nil || !bytes.Contains(cmd, want) {
-			continue
+	for line := range strings.Lines(string(out)) {
+		line = strings.TrimSpace(line)
+		if strings.HasSuffix(line, " -root "+root) {
+			return strconv.Atoi(strings.Fields(line)[0])
 		}
-		return strconv.Atoi(filepath.Base(filepath.Dir(e)))
 	}
 	return 0, fmt.Errorf("no astrald process runs with root %v", root)
 }

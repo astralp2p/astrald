@@ -7,18 +7,22 @@ test host, so a test that signals a node is `local_only`.
 """
 import os
 import signal
-from pathlib import Path
+import subprocess
 
 
 def find_pid(root: str) -> int:
     """The pid of the astrald process that runs with `-root root`."""
-    want = b"-root\x00" + root.encode() + b"\x00"
-    for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
-        try:
-            if want in cmdline.read_bytes():
-                return int(cmdline.parent.name)
-        except OSError:
-            continue
+    # why ps: Darwin has no /proc, and ps prints these columns the same way
+    # there and on Linux.
+    # why a suffix: ps joins the args with spaces, so only the line's end
+    # bounds the root; lib/localnode.py puts `-root root` last.
+    out = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,args="],
+                         capture_output=True, text=True, errors="replace",
+                         check=True).stdout
+    for line in out.splitlines():
+        line = line.strip()
+        if line.endswith(" -root " + root):
+            return int(line.split()[0])
     raise LookupError(f"no astrald process runs with -root {root}")
 
 
