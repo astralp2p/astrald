@@ -142,6 +142,11 @@ func (mod *Module) addSwarmEntry(obj astral.Object) {
 	}
 }
 
+// SwarmGet returns the SwarmState entry with the ID if the set holds it.
+func (mod *Module) SwarmGet(id *astral.ObjectID) (astral.Object, bool) {
+	return mod.swarmState.Get(id)
+}
+
 // indexSwarmContract adds a contract of the store to the auth index, which
 // skips a contract it holds.
 func (mod *Module) indexSwarmContract(sc *auth.SignedContract) {

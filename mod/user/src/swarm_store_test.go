@@ -137,6 +137,24 @@ func (f *storeFixture) addMember(t *testing.T) *astral.ObjectID {
 	return id
 }
 
+// TestSwarmGetReturnsAddedEntry: SwarmGet answers an entry the set holds, and
+// nothing for an ID the set lacks or for no ID.
+func TestSwarmGetReturnsAddedEntry(t *testing.T) {
+	f := newStoreFixture(t, true)
+	id := f.addMember(t)
+
+	obj, ok := f.mod.SwarmGet(id)
+	if !ok || mustID(t, obj).String() != id.String() {
+		t.Fatalf("SwarmGet(%v) = %v, %v; want the added entry", id, obj, ok)
+	}
+	if _, ok := f.mod.SwarmGet(mustID(t, nodeContract(f.userID, astral.GenerateIdentity()))); ok {
+		t.Error("SwarmGet answered an entry the set lacks")
+	}
+	if _, ok := f.mod.SwarmGet(nil); ok {
+		t.Error("SwarmGet answered an entry for no ID")
+	}
+}
+
 func TestAddedContractIsIndexed(t *testing.T) {
 	f := newStoreFixture(t, true)
 	sc := nodeContract(f.userID, astral.GenerateIdentity())

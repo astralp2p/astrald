@@ -10,6 +10,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	if err = core.Inject(mod.node, &mod.Deps); err != nil {
 		return
 	}
+	mod.Auth.Add(mod.approveAppRegistrationAuthorizer())
 
 	// why NoLocal: a failed save must fail the setter, not fall back to memory.
 	mod.policy.AppRegister.NoLocal = true

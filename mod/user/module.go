@@ -100,4 +100,9 @@ type Module interface {
 	//
 	// note: a Decline does not end the wait.
 	SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progress func(answer astral.Object)) (astral.Object, error)
+	// SwarmGet returns the SwarmState entry with the ID if the set holds it.
+	// The caller must not modify it.
+	// why public: the hosting node's approval clause in mod/apphost reads who
+	// filed a registration request.
+	SwarmGet(id *astral.ObjectID) (astral.Object, bool)
 }

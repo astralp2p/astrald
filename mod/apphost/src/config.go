@@ -27,6 +27,13 @@ type Config struct {
 	// why configurable: an E2E test (relay-pull-on-miss) drops the push, so a
 	// sibling obtains the contract only by the routing-time pull.
 	SkipSiblingPush bool `yaml:"skip_sibling_push,omitempty"`
+
+	// RegisterSelfApprove lets this node approve the registration of an app it
+	// hosts. Off, a registration waits for the user or a Privileged node.
+	// why off by default: a token-less local caller reaches apphost.register,
+	// so a host that approves itself turns any local process into an app
+	// (held decision S7 of the SwarmState plan).
+	RegisterSelfApprove bool `yaml:"register_self_approve,omitempty"`
 }
 
 // Gate lists the ops a session may call, IPC, WebSocket and HTTP alike. An
