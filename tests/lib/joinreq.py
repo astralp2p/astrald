@@ -130,9 +130,20 @@ async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "ap
 async def admit(key: dict, user_token: str, joiner: dict, seconds: float, tier: str = "member"):
     """`joiner` joins through `key` while the User answers on `key`; the
     membership the join answers.
+
+    why both calls end with this one: a join that failed has nothing for the
+    answer to approve, and an answer that was refused leaves the join waiting
+    for a membership that never comes. The call that is left would go on
+    polling, and could approve the next request the joiner files.
     """
-    joined, _ = await asyncio.gather(join_until(joiner, key, seconds, tier),
-                                     answer_join(key, user_token, joiner["identity"]))
+    join = asyncio.ensure_future(join_until(joiner, key, seconds, tier))
+    answer = asyncio.ensure_future(answer_join(key, user_token, joiner["identity"], window=seconds))
+    try:
+        joined, _ = await asyncio.gather(join, answer)
+    finally:
+        join.cancel()
+        answer.cancel()
+        await asyncio.gather(join, answer, return_exceptions=True)
     if joined is None:
         raise TimeoutError(f"{joiner['identity']} did not join through {key['identity']} within {seconds:.0f} s")
     return joined

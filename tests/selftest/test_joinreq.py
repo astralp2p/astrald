@@ -208,6 +208,34 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
         with connecting(FakeClient(script)), self.assertRaises(TimeoutError):
             await joinreq.admit(NODE, "t", {**NODE, "identity": JOINER}, 0.05)
 
+    async def test_admit_stops_answering_when_the_join_is_refused(self):
+        # why: an answer that goes on polling after the join failed would
+        # approve the next request the joiner files.
+        def script(qs):
+            if qs.startswith("user.join"):
+                return [envelope("error_message", "join request declined")]
+            return listing()
+
+        with connecting(FakeClient(script)), mock.patch.object(joinreq, "POLL", 0.01):
+            with self.assertRaises(jsonops.OpError) as caught:
+                await joinreq.admit(NODE, "t", {**NODE, "identity": JOINER}, 5)
+            self.assertEqual(str(caught.exception), "join request declined")
+            self.assertEqual(len(asyncio.all_tasks()), 1, "the answer is still running")
+
+    async def test_admit_leaves_the_join_when_the_answer_is_refused(self):
+        def script(qs):
+            if qs.startswith("user.swarm_requests"):
+                return listing((REQ1, "open", join_request(JOINER)))
+            return [envelope("error_message", "no power")] if qs.startswith("user.answer") else None
+
+        c = FakeClient(script)
+        with connecting(c), mock.patch.object(joinreq, "POLL", 0):
+            with self.assertRaises(jsonops.OpError) as caught:
+                await joinreq.admit(NODE, "t", {**NODE, "identity": JOINER}, 5)
+            self.assertEqual(str(caught.exception), "no power")
+            self.assertEqual(len(asyncio.all_tasks()), 1, "the join is still waiting")
+        self.assertTrue(c.closed)
+
 
 if __name__ == "__main__":
     unittest.main()
