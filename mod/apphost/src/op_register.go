@@ -44,9 +44,10 @@ type opRegisterArgs struct {
 // The op reads one mod.apphost.register_request after accept. Its Name and the
 // caller's web origin are display fields of the request for the approver, and
 // the node verifies neither. Its GrantPermits are signed into a node→app
-// contract once the app exists, and its ContractPermits are ignored. Its Vfs
-// and Evaluator, both on when omitted, are asks of the request: a VFS of the
-// app, and the app as the evaluator of that VFS.
+// contract once the app exists, a call from a web origin may ask for none, and
+// its ContractPermits are ignored. Its Vfs and Evaluator, both on when
+// omitted, are asks of the request: a VFS of the app, and the app as the
+// evaluator of that VFS.
 //
 // The optional nonce argument binds the call to its request, which holds the
 // SHA-256 of the nonce. A later call that presents the same nonce while the
@@ -57,6 +58,11 @@ type opRegisterArgs struct {
 // allows decides the registration (decided 2026-12-08).
 // todo: an unclaimed node approves a registration locally while
 // register_self_approve is on.
+// fixme: the node signs only the permits an approver saw. The request shows no
+// GrantPermits, yet the node signs those of the call into the node→app
+// contract once the request has a result, and a call that re-attaches signs
+// its own. The gap closes when GrantPermits leave the register request; until
+// then a call from a web origin may ask for none (validateGrantPermits).
 func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery, args opRegisterArgs) (err error) {
 	// why: read the registering web origin before accepting - EnRouteQueryExtras
 	// only resolves while the query is en route, and Accept removes that entry.
@@ -78,8 +84,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	grant := withHostingPermits(req.GrantPermits)
-	if err = validateGrantPermits(grant); err != nil {
+	if err = validateGrantPermits(origin, req.GrantPermits); err != nil {
 		mod.log.Logv(1, "registration refused: %v", err)
 		return ch.Send(apphostapi.ErrRegistrationDeclined)
 	}
@@ -98,7 +103,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 		return ch.Send(astral.Err(err))
 	}
 
-	token, err := mod.issueApp(ctx, app, grant, nil)
+	token, err := mod.issueApp(ctx, app, withHostingPermits(req.GrantPermits), nil)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -117,11 +122,7 @@ func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest
 	if mod.User == nil || mod.User.Identity() == nil {
 		return nil, nil, errUnclaimed
 	}
-	filed, err := mod.registrationRequest(ctx, req, origin, registrantHash(nonce))
-	if err != nil {
-		return nil, nil, err
-	}
-	id, err := astral.ResolveObjectID(filed)
+	filed, id, err := mod.registrationRequest(ctx, req, origin, registrantHash(nonce))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -158,44 +159,44 @@ func registrantHash(nonce string) astral.Bytes8 {
 }
 
 // registrationRequest returns the open registration request this node filed
-// whose RegistrantHash is hash, or files one for req with origin and hash. An
-// empty hash matches no request.
+// whose RegistrantHash is hash, or files one for req with origin and hash, and
+// the entry ID of the request. An empty hash matches no request.
 //
 // why mu: two calls with one nonce would each find no request and file one.
 // why no registry of waiting callers: the hash in the request is the binding,
 // and it survives a restart.
-func (mod *Module) registrationRequest(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*user.SignedApphostRegisterIdentityRequest, error) {
+func (mod *Module) registrationRequest(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*user.SignedApphostRegisterIdentityRequest, *astral.ObjectID, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
-	open, err := mod.openRegistration(ctx, hash)
+	open, id, err := mod.openRegistration(ctx, hash)
 	if err != nil || open != nil {
-		return open, err
+		return open, id, err
 	}
 	return mod.fileRegistration(ctx, req, origin, hash)
 }
 
 // openRegistration returns the registration request this node filed whose
-// RegistrantHash is hash and whose Timeout has not passed, or nil. An empty
-// hash matches no request.
-func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (open *user.SignedApphostRegisterIdentityRequest, err error) {
+// RegistrantHash is hash and whose Timeout has not passed, and its entry ID,
+// or nil. An empty hash matches no request.
+func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (open *user.SignedApphostRegisterIdentityRequest, openID *astral.ObjectID, err error) {
 	if len(hash) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	self, now := mod.node.Identity(), time.Now()
-	err = mod.User.SwarmEach(ctx, func(_ *astral.ObjectID, obj astral.Object) bool {
+	err = mod.User.SwarmEach(ctx, func(id *astral.ObjectID, obj astral.Object) bool {
 		r, ok := obj.(*user.SignedApphostRegisterIdentityRequest)
 		if ok && !r.IsNil() && r.FiledBy.IsEqual(self) && now.Before(r.Timeout.Time()) && bytes.Equal(r.RegistrantHash, hash) {
-			open = r
+			open, openID = r, id
 		}
 		return open == nil
 	})
-	return open, err
+	return open, openID, err
 }
 
 // fileRegistration signs, as this node, the registration request of req with
-// origin and hash, and adds it to SwarmState.
-func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*user.SignedApphostRegisterIdentityRequest, error) {
+// origin and hash, adds it to SwarmState, and returns it and its entry ID.
+func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*user.SignedApphostRegisterIdentityRequest, *astral.ObjectID, error) {
 	self, now := mod.node.Identity(), astral.Now()
 	body := &user.ApphostRegisterIdentityRequest{
 		FiledBy:           self,
@@ -209,20 +210,25 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 	}
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(self), body)
 	if err != nil {
-		return nil, fmt.Errorf("sign the registration request: %w", err)
+		return nil, nil, fmt.Errorf("sign the registration request: %w", err)
 	}
 
 	signed := &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: body, FiledBySig: sig}
-	if _, err = mod.User.SwarmAdd(ctx, signed); err != nil {
-		return nil, fmt.Errorf("file the registration request: %w", err)
+	id, err := mod.User.SwarmAdd(ctx, signed)
+	if err != nil {
+		return nil, nil, fmt.Errorf("file the registration request: %w", err)
 	}
-	return signed, nil
+	return signed, id, nil
 }
 
 // validateGrantPermits returns the first reason the node cannot sign the grant
-// permits of an apphost.register into the node→app contract: a permit for
-// mod.auth.sudo_action or mod.nodes.relay_for_action.
+// permits asked of an apphost.register into the node→app contract: any permit
+// asked from a web origin, or a permit for mod.auth.sudo_action or
+// mod.nodes.relay_for_action. The hosting permits are signed regardless.
 //
+// why a web origin asks for none: any page the browser loads reaches the
+// loopback WebSocket, and the approver does not see the grant permits (fixme
+// on OpRegister).
 // why sudo_action: the node signs every permit of the contract as issuer, and
 // a node-signed mod.auth.sudo_action lets the app act and sign as the node
 // (decided 2026-11-06).
@@ -231,9 +237,12 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 // (astral-docs topics/app-routing.md, Reach); refusing here writes nothing.
 // why not in provisionApp: sys.register_manager shares it through ProvisionApp,
 // and the manager may hold any permit it asks for.
-func validateGrantPermits(permits []*auth.Permit) error {
+func validateGrantPermits(origin string, asked []*auth.Permit) error {
+	if origin != "" && len(asked) > 0 {
+		return fmt.Errorf("register request: web origin %v asks for grant permits", origin)
+	}
 	refused := []string{auth.SudoAction{}.ObjectType(), nodes.RelayForAction{}.ObjectType()}
-	for _, p := range permits {
+	for _, p := range asked {
 		if p != nil && slices.Contains(refused, string(p.Action)) {
 			return fmt.Errorf("register request: a grant permit names %v", p.Action)
 		}

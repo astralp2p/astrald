@@ -190,7 +190,8 @@ func TestRegisterLeavesNoKeyWhenTheRelayContractFails(t *testing.T) {
 // registrarUser is the SwarmState of a claimed node in which an approver
 // approves every registration request at once: SwarmAwait mints the app of a
 // request as the MintApp reactor does, once, and returns its contract. While
-// expire is set, every request expires with no result instead.
+// expire is set, every request expires with no result instead. SwarmEach lists
+// the seeded entries, then the requests filed through SwarmAdd.
 //
 // note: the embedded nil interface panics on any other method.
 type registrarUser struct {
@@ -198,6 +199,7 @@ type registrarUser struct {
 	owner  *astral.Identity
 	host   *Module
 	expire bool
+	seeded []*user.SignedApphostRegisterIdentityRequest
 
 	mu       sync.Mutex
 	requests []*user.SignedApphostRegisterIdentityRequest
@@ -211,7 +213,7 @@ func newRegistrarUser(host *Module) *registrarUser {
 func (u *registrarUser) Identity() *astral.Identity { return u.owner }
 
 func (u *registrarUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {
-	for _, r := range u.filed() {
+	for _, r := range slices.Concat(u.seeded, u.filed()) {
 		id, err := astral.ResolveObjectID(r)
 		if err != nil {
 			return err
@@ -367,6 +369,101 @@ func TestCallWithOtherNonceFilesOwnRequestAndNeverGetsTheToken(t *testing.T) {
 	}
 	if !again.Identity.IsEqual(owner.Identity) {
 		t.Fatalf("the first nonce re-attached to %v; want its app %v", again.Identity, owner.Identity)
+	}
+}
+
+// TestRegisterReattachesOnlyToAnOpenRequestOfThisNode: a call files a request
+// of its own when the request that holds the hash of its nonce has timed out,
+// or was filed by another node, and that request gets no result.
+func TestRegisterReattachesOnlyToAnOpenRequestOfThisNode(t *testing.T) {
+	const nonce = "k7m2q5x9"
+	for name, seed := range map[string]func(self *astral.Identity) *user.SignedApphostRegisterIdentityRequest{
+		"timed out": func(self *astral.Identity) *user.SignedApphostRegisterIdentityRequest {
+			r := registrationFiledBy(self)
+			r.FiledAt = astral.Time(time.Now().Add(-2 * time.Hour))
+			r.Timeout = user.RequestDeadline(r.FiledAt)
+			return r
+		},
+		"filed by another node": func(*astral.Identity) *user.SignedApphostRegisterIdentityRequest {
+			return registrationFiledBy(astral.GenerateIdentity())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mod := serveAppsRegistrar(t)
+			u := registrarOf(mod)
+			seeded := seed(mod.node.Identity())
+			hash := sha256.Sum256([]byte(nonce))
+			seeded.RegistrantHash = hash[:]
+			u.seeded = []*user.SignedApphostRegisterIdentityRequest{seeded}
+
+			registerToken(t, mod, "apphost.register?nonce="+nonce, &apphost.RegisterRequest{})
+
+			if n := len(u.filed()); n != 1 {
+				t.Fatalf("filed %d requests; want a request of its own", n)
+			}
+			if u.resultOf(entryID(t, seeded)) != nil {
+				t.Fatal("the call re-attached to the request that holds the hash of its nonce")
+			}
+		})
+	}
+}
+
+// gatedUser is registrarUser whose SwarmEach reports each call on entered and
+// lists nothing until release is closed.
+type gatedUser struct {
+	*registrarUser
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (u *gatedUser) SwarmEach(ctx *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {
+	u.entered <- struct{}{}
+	<-u.release
+	return u.registrarUser.SwarmEach(ctx, fn)
+}
+
+// TestTwoCallsWithOneNonceFileOneRequest: of two calls with one nonce that
+// run at once, the second waits until the first has filed its request and
+// re-attaches to it, so both receive a token of one app.
+func TestTwoCallsWithOneNonceFileOneRequest(t *testing.T) {
+	mod := serveAppsRegistrar(t)
+	u := &gatedUser{registrarUser: registrarOf(mod), entered: make(chan struct{}, 2), release: make(chan struct{})}
+	mod.User = u
+	entered := func(wait time.Duration) bool {
+		select {
+		case <-u.entered:
+			return true
+		case <-time.After(wait):
+			return false
+		}
+	}
+
+	const q = "apphost.register?nonce=k7m2q5x9"
+	first, second := newRecordingWriter(), newRecordingWriter()
+	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), q, &apphost.RegisterRequest{}, first); err != nil {
+		t.Fatalf("route the first call: %v", err)
+	}
+	if !entered(10 * time.Second) {
+		t.Fatal("the first call never looked for an open request")
+	}
+	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), q, &apphost.RegisterRequest{}, second); err != nil {
+		t.Fatalf("route the second call: %v", err)
+	}
+	// why the wait: a second call that is not held back looks for an open
+	// request while the first has filed none.
+	entered(500 * time.Millisecond)
+	close(u.release)
+
+	a, okA := answerOf(t, first).(*apphost.AccessToken)
+	b, okB := answerOf(t, second).(*apphost.AccessToken)
+	if !okA || !okB {
+		t.Fatal("a call answered no access token")
+	}
+	if n := len(u.filed()); n != 1 {
+		t.Fatalf("two calls with one nonce at once filed %d requests; want 1", n)
+	}
+	if !a.Identity.IsEqual(b.Identity) {
+		t.Fatalf("the calls received tokens of %v and %v; want one app", a.Identity, b.Identity)
 	}
 }
 
@@ -577,6 +674,35 @@ func TestRegisterRefusesANodePermitAsGrant(t *testing.T) {
 				t.Fatalf("a refused registration took steps %q", got)
 			}
 		})
+	}
+}
+
+// TestRegisterRefusesGrantPermitsFromAWebOrigin: the approver does not see
+// the grant permits, so a call from a web origin that asks for one is
+// declined before a request is filed or anything is written.
+func TestRegisterRefusesGrantPermitsFromAWebOrigin(t *testing.T) {
+	steps := &registerSteps{}
+	mod := serveAppsRegistrar(t)
+	mod.Auth = registerAuth{steps: steps}
+	caller := astral.GenerateIdentity()
+	q := astral.Launch(query.New(caller, caller, "apphost.register", nil))
+	q.Extra.Set(apphostmod.ExtraOriginWeb, "https://player.example")
+	mod.enRoute.Set(q.Nonce, &queryEnRoute{query: q, cancel: func(error) {}})
+	w := newRecordingWriter()
+
+	req := &apphost.RegisterRequest{GrantPermits: permits("mod.user.see_swarm_action")}
+	if err := routeQuerySending(t, mod.OpRegister, q, req, w); err != nil {
+		t.Fatalf("route: %v", err)
+	}
+
+	if got, want := w.refusal(t), apphost.ErrRegistrationDeclined.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if n := len(registrarOf(mod).filed()); n != 0 {
+		t.Fatalf("a refused registration filed %d requests", n)
+	}
+	if got := steps.taken(); len(got) != 0 {
+		t.Fatalf("a refused registration took steps %q", got)
 	}
 }
 
