@@ -17,7 +17,8 @@ for one.
   the app's relay contracts it holds (topics/app-routing.md:33-35,
   Resolving the host);
 - every consumer finished a first call to each remote provider; 12 of 12
-  answered `ok`, each within 4 s;
+  answered `ok`, each within 1.5 s, a relayed round trip as in
+  `relay-contract-race`;
 - each consumer called each remote provider once, and each provider served
   each remote consumer exactly once and called no app: a call pushes the
   caller's contract to the callee's node (topics/app-routing.md:128-129),
@@ -30,7 +31,7 @@ from lib import meshapps
 from lib.sessionio import load
 
 NAMES = ["node1", "node2", "node3", "node4"]
-BOUND_MS = 4000
+BOUND_MS = 1500
 
 
 def check_links(f: dict) -> None:

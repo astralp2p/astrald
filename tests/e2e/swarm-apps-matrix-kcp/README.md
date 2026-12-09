@@ -33,7 +33,7 @@ routing and the kcp resolver (faKZf4rCzt, related) carried by kcp links.
     kcp;
   - the providers became ready, and no app opened a follow;
   - every node held each remote provider's relay contract within 30 s;
-  - 12 of 12 first calls answered `ok`, each within 4 s;
+  - 12 of 12 first calls answered `ok`, each within 1.5 s;
   - each consumer called each remote provider once, and each provider served
     each remote consumer exactly once and called no app;
   - no consumer node logged an ask for a remote provider app's relay
@@ -54,7 +54,8 @@ every node follows the swarm state of each node it is linked to (astrald
 through the subjects of the app's relay contracts it holds (astral-docs
 `topics/app-routing.md`, Resolving the host), so a consumer's node that holds
 the contract asks no sibling for it. The ask line is
-`mod/nodes/src/pull_relays.go`'s.
+`mod/nodes/src/pull_relays.go`'s. The 1.5 s bound is a relayed round trip,
+`relay-contract-race`'s call budget: no first call waits for a contract.
 
 The consumers call their targets at start, not on a discovery update as in
 `relay-contract-race`, whose providers never follow.
