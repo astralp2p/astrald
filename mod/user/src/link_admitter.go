@@ -8,8 +8,10 @@ import (
 // AdmitLink refuses a link with a node the active user banned once that node
 // answered a push of its own ban from this node; it admits every other node
 // (astral-docs protocols/user/README.md, link admission of expelled nodes).
-// why the answer: until it, the subject's links carry its ban to it (Expel's
-// push, the expulsion sync at a new link and the sweep).
+// why the answer: until it, this node links with the subject to carry its ban
+// to it: Expel's push, the expulsion sync at a new link and the sweep.
+// note: on the issuing node the store's hook (onSwarmEntryAdded) closes the
+// subject's links before Expel pushes, so Expel's push dials a new link.
 // note: the nodes module calls it on every inbound handshake, so it reads only
 // memory.
 func (mod *Module) AdmitLink(remote *astral.Identity) error {
