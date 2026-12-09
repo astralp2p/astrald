@@ -1,0 +1,157 @@
+package user_test
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	userClient "github.com/astralp2p/astral-go/api/user/client"
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/core"
+	"github.com/astralp2p/astrald/core/nodetest"
+	usersrc "github.com/astralp2p/astrald/mod/user/src"
+)
+
+// note: these tests run whole nodes in one process (core/nodetest). The caller
+// dials the serving node at the tcp endpoint AddEndpoint gives it, so each op
+// answers over a real link, as it answers a syncing peer.
+
+func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	claim := a.Bootstrap("")
+	b := runMember(t, a, string(claim.Mnemonic))
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	store := swarmStoreOf(t, a)
+	want := sortedIDs(store)
+
+	ids, errp := userClient.New(a.Identity(), core.NewClientAs(b.Node, b.Identity())).FollowSwarmState(ctx, true)
+
+	var got []string
+	eos := false
+	for id := range ids {
+		if id == nil {
+			eos = true
+			break
+		}
+		got = append(got, id.String())
+	}
+	if !eos {
+		t.Fatalf("the stream ended before eos: %v", *errp)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("IDs before eos = %v; want %v", got, want)
+	}
+	if !b.IsLinked(a.Identity()) {
+		t.Fatal("b follows a without a link to it")
+	}
+
+	added, err := store.Add(ctx, membershipFrom(t, ctx, a, claim.Identity))
+	if err != nil {
+		t.Fatalf("Add a membership: %v", err)
+	}
+	if id, ok := <-ids; !ok || !id.IsEqual(added) {
+		t.Fatalf("the live ID = %v (open %v); want %v", id, ok, added)
+	}
+}
+
+func TestReadEntryBatchOverRealLink(t *testing.T) {
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	claim := a.Bootstrap("")
+	b := runMember(t, a, string(claim.Mnemonic))
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	store := swarmStoreOf(t, a)
+	if _, err := store.Add(ctx, membershipFrom(t, ctx, a, claim.Identity)); err != nil {
+		t.Fatalf("Add a membership: %v", err)
+	}
+	unknown, err := astral.ResolveObjectID(astral.NewString8("not an entry"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ids := append(store.IDs(), unknown)
+	var want []string
+	for _, id := range ids[:len(ids)-1] {
+		want = append(want, id.String())
+	}
+	want = append(want, usersrc.ErrEntryNotFound.Error())
+
+	var got []string
+	err = userClient.New(a.Identity(), core.NewClientAs(b.Node, b.Identity())).
+		ReadSwarmStateEntries(ctx, ids, func(entry astral.Object, err error) {
+			if err != nil {
+				got = append(got, err.Error())
+				return
+			}
+			id, err := astral.ResolveObjectID(entry)
+			if err != nil {
+				t.Errorf("resolve the ID of a %v: %v", entry.ObjectType(), err)
+				return
+			}
+			got = append(got, id.String())
+		})
+	if err != nil {
+		t.Fatalf("read the entries: %v", err)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("answers = %v; want %v", got, want)
+	}
+}
+
+func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	a.Bootstrap("")
+	store := swarmStoreOf(t, a)
+	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() == 1 })
+	outsider := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	outsider.AddEndpoint(a)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	client := userClient.New(a.Identity(), core.NewClientAs(outsider.Node, outsider.Identity()))
+
+	ids, errp := client.FollowSwarmState(ctx, false)
+	for id := range ids {
+		t.Errorf("follow sent the outsider %v", id)
+	}
+	if !errors.Is(*errp, auth.ErrNotPermitted) {
+		t.Errorf("follow = %v; want %v", *errp, auth.ErrNotPermitted)
+	}
+
+	err := client.ReadSwarmStateEntries(ctx, store.IDs(), func(entry astral.Object, _ error) {
+		if entry != nil {
+			t.Errorf("read sent the outsider a %v", entry.ObjectType())
+		}
+	})
+	if !errors.Is(err, auth.ErrNotPermitted) {
+		t.Errorf("read = %v; want %v", err, auth.ErrNotPermitted)
+	}
+	if !outsider.IsLinked(a.Identity()) {
+		t.Error("the outsider was refused without a link to a")
+	}
+}
+
+// runMember runs a node claimed with the words of the user of a, adds its
+// active contract to the SwarmState of a, and gives it the tcp endpoint of a.
+//
+// why the add: a holds the contract of a sibling only after a sync, and the
+// add puts it in the set of a at once, as a sync of SwarmState would; a then
+// answers the node as a member.
+func runMember(t *testing.T, a *nodetest.Node, words string) *nodetest.Node {
+	t.Helper()
+
+	store := swarmStoreOf(t, a)
+	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() == 1 })
+
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	n.Bootstrap(words)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	if _, err := store.Add(ctx, n.Modules().Find("user").(*usersrc.Module).ActiveContract()); err != nil {
+		t.Fatalf("add the active contract of %v: %v", n.Identity(), err)
+	}
+	n.AddEndpoint(a)
+	return n
+}
