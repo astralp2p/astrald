@@ -23,6 +23,7 @@ import (
 	sysmod "github.com/astralp2p/astrald/mod/sys"
 	tcpmod "github.com/astralp2p/astrald/mod/tcp"
 	"github.com/astralp2p/astrald/mod/tree"
+	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/vfs"
 )
 
@@ -73,6 +74,8 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	}
 	mod.swarmState = mod.newSwarmState(swarmFiles{node: mod.node, repos: mod.Objects})
 	mod.swarmPuller = mod.newSwarmPuller(mod.swarmState)
+	signer := &subjectSigner{node: mod.node.Identity(), swarmUser: mod.Identity, sign: mod.signHeld}
+	mod.AddSwarmReactor("subject_signer", usermod.ReactOn(signer.react))
 
 	// why optional: core.Inject fails on a missing module, and only
 	// user.bootstrap needs bip137sig.
