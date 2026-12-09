@@ -88,7 +88,7 @@ func (idleNearby) Broadcast() error { return nil }
 
 // storeFixture is a receiverFixture whose module keeps its SwarmState in
 // memory files. A claimed fixture holds a membership of its node as the
-// active contract, and the files hold nothing.
+// active contract, and the files and the ban set hold nothing.
 type storeFixture struct {
 	*receiverFixture
 	files *memFiles
@@ -109,6 +109,9 @@ func newStoreFixture(t *testing.T, claimed bool) *storeFixture {
 		}
 	}
 	f.mod.swarmState = f.mod.newSwarmState(f.files)
+	// why: with a ban set loaded, isBanned reads the set the code under test
+	// refreshes, not the ban table.
+	f.mod.refreshBans()
 	return f
 }
 

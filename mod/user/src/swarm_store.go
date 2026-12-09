@@ -63,6 +63,7 @@ func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 		mod.indexSwarmContract(e)
 	case *user.SignedExpulsion:
 		if mod.storeBan(e) {
+			mod.refreshBans()
 			mod.publishSwarm()
 			mod.applyExpulsion(e.Subject)
 		}
@@ -74,6 +75,8 @@ func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 // why: Load fires no hooks, and a crash between the write of an entry and its
 // hook leaves an entry that was never applied; every effect here is
 // idempotent, so applying each entry at every start closes that window.
+// why one refresh: the store only grows, so a refresh per expulsion would read
+// the ban table once per stored ban at every start.
 func (mod *Module) loadSwarmState() {
 	if err := mod.swarmState.Load(mod.ctx); err != nil {
 		mod.log.Error("load the swarm state: %v", err)
@@ -82,6 +85,7 @@ func (mod *Module) loadSwarmState() {
 		mod.settleSwarmEntry(obj)
 		return true
 	})
+	mod.refreshBans()
 }
 
 // settleSwarmEntry applies a loaded entry. An expulsion is enforced only when
@@ -90,6 +94,8 @@ func (mod *Module) loadSwarmState() {
 // why: a starting node has no sibling task yet, and the ban set and the
 // member filter already refuse a banned peer, while this node's own ban must
 // clear its active contract.
+// note: the caller refreshes the ban set after the pass; leaveSwarm does not
+// read it, and isBanned never refuses this node.
 func (mod *Module) settleSwarmEntry(obj astral.Object) {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
@@ -120,12 +126,11 @@ func (mod *Module) indexSwarmContract(sc *auth.SignedContract) {
 }
 
 // storeBan records the ban in the ban table, which keeps the first ban of a
-// pair, and reloads the ban set. It reports whether the table holds the ban.
+// pair. It reports whether the table holds the ban.
 func (mod *Module) storeBan(e *user.SignedExpulsion) bool {
 	if err := mod.db.StoreExpulsion(e); err != nil {
 		mod.log.Error("store the ban on %v: %v", e.Subject, err)
 		return false
 	}
-	mod.refreshBans()
 	return true
 }
