@@ -10,19 +10,22 @@ holds each node to one owner.
 
 - **env** node · **start** `null` · **saves** — · **destroys** its world: it
   claims every node of its roster
-- **roster** `race1` … `race4`, one race per node, all under the harness's E2E
-  gate
-- **driver** `script.py` — per node, with the node's token: makes twelve Users
-  from new BIP-39 words. A contender claims with `user.bootstrap` (words in the
-  body) or with `user.accept_contract` (a claim contract the node signed in
-  advance through `auth.sign_contract`, with the User's key stored). `race1`
-  and `race2` race twelve bootstraps, `race3` twelve accept_contracts, `race4`
-  six of each. Every claim query is opened first, so each op has passed its own
-  `node already claimed` check and waits for its body; half a second later the
-  bodies go out together, and every claim reaches `claim()` on an unclaimed
+- **roster** `race1` … `race4`, one race per node, and `race-carrier`, claimed
+  by `user.bootstrap` before the first round, whose User answers the joins. All
+  under the harness's E2E gate
+- **driver** `script.py` — per node, with the node's token: makes twelve
+  claims. A bootstrap contender is a User made from new BIP-39 words, claiming
+  with `user.bootstrap` (words in the body). The join contender is the node
+  joining the swarm of the carrier's User with `user.join`: it carries no body
+  and waits for the User's answer, which `user.answer_request` on the carrier
+  gives. `race1` and `race2` race twelve bootstraps, `race3` and `race4` one
+  join and eleven bootstraps. Every claim query is opened first, so each op has
+  passed its own `node already claimed` check and waits; the join's joiner has
+  signed the carrier's proposal. Half a second later the bootstrap bodies go out
+  together with the answer, and every claim reaches `claim()` on an unclaimed
   node. Each answer is recorded: won, refused with the node's text, a hang past
-  30 s, or a transport error. Then a late User claims through each op; the
-  driver reads the answer before it sends the body.
+  30 s, or a transport error. Then a late claim reaches each node through each
+  op; the driver reads the answer before it sends the body.
 - **oracle** `verify.py` — per node, first from the node: the active contract
   in the tree store (`/mod/user/config/active_contract`) is a contender's, with
   the node as subject; the node's log announces exactly one activation
@@ -39,16 +42,21 @@ holds each node to one owner.
 
 ## Why the rounds differ
 
-In a mixed round one claim wins, most often an accept_contract, signed in
-advance (1 bootstrap win in 15 mixed rounds measured), and the bootstraps still
-deriving their key then fail the claim rule in `signClaim` before `claim()`.
-`race1` and `race2` therefore race bootstraps alone, so their eleven losers
-reach `claim()` and lose there; `race3` races accept_contracts alone; `race4`
-races the two ops against each other.
+A claim by bootstrap derives its key and signs the claim before it reaches
+`claim()`, so the bootstraps of one round arrive spread over the derivation,
+and a bootstrap still deriving when another claim won fails the claim rule in
+`signClaim` before `claim()`. `race1` and `race2` therefore race bootstraps
+alone, so their eleven losers reach `claim()` and lose there. A join reaches
+`claim()` when the carrier hands over the membership the User signed, after the
+answer; `race3` and `race4` race it against the bootstraps. A node joins once,
+so a round holds one join: a second call through the same carrier reattaches to
+the same request.
 
 ## What it catches
 
-Measured at `9f647ff1` on a Raspberry Pi host under load from other runs:
+Measured at `9f647ff1` on a Raspberry Pi host under load from other runs, with
+rounds that raced another claim op, since removed, into the same `claim()` the
+bootstraps and the join reach; the rounds have not been measured again:
 
 | mutation of `claim()` | runs failed | rounds with more than one winner |
 |-----------------------|-------------|----------------------------------|
@@ -63,7 +71,7 @@ contracts, want one`.
 A losing bootstrap stores and indexes its User's key before `claim()` refuses
 it (`mod/user/src/op_bootstrap.go`, `bootstrap`, by design: a repeat call with
 the same words completes a claim that failed after the store). The oracle does
-not count a loser's key as partial state. The accept_contract contenders' keys
-are stored by the driver itself.
+not count a loser's key as partial state. A join that lost leaves its request
+fulfilled on the carrier, a membership of a node that refused it.
 
 Run it alone: `./tests/run claim-race`.

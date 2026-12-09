@@ -30,8 +30,8 @@ ROSTER = ["race1", "race2", "race3", "race4"]
 CONTENDERS = 12
 ACTIVE = "/mod/user/config/active_contract"
 ALREADY_CLAIMED = "node already claimed"
-# The texts a claim that lost answers, in mod/user/src at 9f647ff1:
-# - op_bootstrap.go, op_accept_contract.go: the op's own check, before it reads;
+# The texts a claim that lost answers, in mod/user/src:
+# - op_bootstrap.go, op_join.go: the op's own check, before it reads;
 # - contracts.go errClaimed: claim() found the contract another claim set;
 # - op_bootstrap.go errClaimRefused: signClaim, after the claim of another,
 #   finds the claim rule of auth.sign_contract closed.
