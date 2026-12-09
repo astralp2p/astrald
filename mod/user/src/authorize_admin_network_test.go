@@ -99,29 +99,26 @@ func TestAdminNetworkGrantsThisNodeBeforeAUserExists(t *testing.T) {
 }
 
 // TestAdminNetworkGrantsThisNodeAndPrivilegedNodes pins the direct grant on a
-// claimed node: the user, this node and the user's unexpelled Privileged nodes,
-// and nobody else.
+// claimed node for the cells TestMatrixTable leaves out: this node, an expelled
+// Privileged node, and the zero and nil actors.
 //
-// note: the authorizer reads no link table. A linked peer is refused unless the
-// user made it Privileged, which "a node in another user's swarm" stands for
-// here.
+// note: TestMatrixTable carries the tier cells and the user through a walk
+// that asks this handler for AdminNetwork.
+// why the expelled and zero cells here: the walk refuses them before it asks
+// any handler, so only a direct call reaches this handler with them.
+// note: the Privileged node is the control for the expelled one.
+// note: this node holds a Member membership, so its cell shows that the node
+// clause does not read the tier.
 func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	expelled, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	signed := func(issuer, subject *astral.Identity, tier user.Tier) *auth.SignedContract {
-		return &auth.SignedContract{Contract: membershipOf(t, issuer, subject, tier, time.Hour)}
-	}
+	privileged, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		signed(userID, nodeID, user.TierPrivilegedMember),
-		signed(userID, privileged, user.TierPrivilegedMember),
-		signed(userID, trusted, user.TierTrusted),
-		signed(userID, member, user.TierMember),
-		signed(userID, expelled, user.TierPrivilegedMember),
-		signed(astral.GenerateIdentity(), outsider, user.TierPrivilegedMember),
+		adminNetworkMembership(userID, nodeID),
+		{Contract: membershipOf(t, userID, privileged, user.TierPrivilegedMember, time.Hour)},
+		{Contract: membershipOf(t, userID, expelled, user.TierPrivilegedMember, time.Hour)},
 	}}
 	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
 		t.Fatalf("store expulsion: %v", err)
@@ -134,14 +131,7 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 	}{
 		{"this node", nodeID, true},
 		{"a Privileged node", privileged, true},
-		{"a Trusted node", trusted, false},
-		{"a Member", member, false},
 		{"an expelled Privileged node", expelled, false},
-		{"a node in another user's swarm", outsider, false},
-		{"a stranger", astral.GenerateIdentity(), false},
-		// note: the user administers the network directly, as it does for the
-		// other node-wide actions.
-		{"the user identity", userID, true},
 		// note: a zero actor must not match the nil identity an unclaimed node answers.
 		{"a zero actor", &astral.Identity{}, false},
 		{"a nil actor", nil, false},
@@ -158,40 +148,41 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 // real auth walk: each cell is one caller acting as itself. A Member keeps
 // ConnectAction only, and AdminNetwork admits the user and Privileged nodes.
 //
+// note: the user administers the network directly, as it does for the other
+// node-wide actions.
 // note: the outsider holds a Privileged membership from another user, so its
-// row shows that only this swarm's tiers count.
+// cells show that only this swarm's tiers count.
+// note: the authorizers read no link table, so a linked peer holds only what
+// its tier in this swarm gives it.
 func TestMatrixTable(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := connectWalk(t, userID, nodeID)
-	callers := []struct {
-		name string
-		id   *astral.Identity
-	}{
-		{"Privileged", astral.GenerateIdentity()},
-		{"Trusted", astral.GenerateIdentity()},
-		{"Member", astral.GenerateIdentity()},
-		{"outsider", astral.GenerateIdentity()},
-		{"user", userID},
-	}
-	indexMembership(t, authority, userID, callers[0].id, user.TierPrivilegedMember, time.Hour)
-	indexMembership(t, authority, userID, callers[1].id, user.TierTrusted, time.Hour)
-	indexMembership(t, authority, userID, callers[2].id, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), callers[3].id, user.TierPrivilegedMember, time.Hour)
+	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
+	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
+	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
+	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
 
-	rows := []struct {
-		action func(*astral.Identity) auth.ActionObject
-		cells  []bool // in the order of callers
+	cells := []struct {
+		caller                string
+		id                    *astral.Identity
+		adminNetwork, connect bool
 	}{
-		{func(id *astral.Identity) auth.ActionObject { return adminNetworkAction(id) }, []bool{true, false, false, false, true}},
-		{func(id *astral.Identity) auth.ActionObject { return connectAction(id) }, []bool{true, true, true, false, true}},
+		{"Privileged", privileged, true, true},
+		{"Trusted", trusted, false, true},
+		{"Member", member, false, true},
+		{"outsider", outsider, false, false},
+		{"user", userID, true, true},
 	}
 
-	for _, row := range rows {
-		for i, caller := range callers {
-			action := row.action(caller.id)
-			if got := authority.Authorize(astral.NewContext(nil), action); got != row.cells[i] {
-				t.Errorf("%v for %s: authorized %v; want %v", action.ObjectType(), caller.name, got, row.cells[i])
-			}
+	ctx := astral.NewContext(nil)
+	for _, c := range cells {
+		if got := authority.Authorize(ctx, adminNetworkAction(c.id)); got != c.adminNetwork {
+			t.Errorf("AdminNetwork for %s: authorized %v; want %v", c.caller, got, c.adminNetwork)
+		}
+		if got := authority.Authorize(ctx, connectAction(c.id)); got != c.connect {
+			t.Errorf("ConnectAction for %s: authorized %v; want %v", c.caller, got, c.connect)
 		}
 	}
 }

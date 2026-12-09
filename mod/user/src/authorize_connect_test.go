@@ -27,6 +27,10 @@ func connectAction(actor *astral.Identity) *nodes.ConnectAction {
 // TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers pins the split once
 // AdminNetwork narrowed: the user-or-node rule and the member rule admit every
 // caller AdminNetwork admits, and also a Member, which AdminNetwork refuses.
+//
+// why the tier cells of TestMatrixTable again: the walk there also asks
+// AuthorizeConnectAsNetworkAdmin, which admits whom AdminNetwork admits. This
+// test asks the two direct rules alone.
 func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	privileged, member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
