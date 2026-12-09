@@ -23,13 +23,14 @@ import (
 // the private one. An app hosted on a runs the same discovery and lists the open provider alone:
 // b answers its carry too, and a hides the private provider from the app.
 func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
-	a, b, userID := siblings(t)
+	s := siblings(t)
+	a, b := s.a, s.b
 	private, open := advertiseOn(t, b, false), advertiseOn(t, b, true)
 	// why: no node discovers on a sibling as itself until the Privileged clause (authorizers
 	// phase 3), so a contract the user signs grants a the discovery of player on b.
-	indexSigned(t, discoveryContract(userID, a.Identity(), b.Identity()), b, a, b)
+	indexSigned(t, discoveryContract(s.user, a.Identity(), b.Identity()), b, a, b)
 
-	if got := discoverOn(t, a, userID); !sameIDs(got, private, open) {
+	if got := discoverOn(t, a, s.user); !sameIDs(got, private, open) {
 		t.Fatalf("the user's swarm discovery on a lists %v; want b's private %v and open %v", got, private, open)
 	}
 
@@ -44,13 +45,19 @@ func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
 	}
 }
 
+// swarmPair is two nodes of one user that count each other as swarm members.
+type swarmPair struct {
+	a, b *nodetest.Node
+	user *astral.Identity
+}
+
 // siblings runs two nodes claimed from the same words, links b to a and waits until each counts
-// the other as a swarm member. It returns the nodes and the user identity.
-func siblings(t *testing.T) (a, b *nodetest.Node, userID *astral.Identity) {
+// the other as a swarm member.
+func siblings(t *testing.T) swarmPair {
 	t.Helper()
 
 	config := nodetest.Config{"user": "", "apphost": ""}
-	a, b = nodetest.Run(t, config), nodetest.Run(t, config)
+	a, b := nodetest.Run(t, config), nodetest.Run(t, config)
 	claim := a.Bootstrap("")
 	b.Bootstrap(string(claim.Mnemonic))
 	b.AddEndpoint(a)
@@ -63,7 +70,7 @@ func siblings(t *testing.T) (a, b *nodetest.Node, userID *astral.Identity) {
 	nodetest.WaitFor(t, "a and b count each other as swarm members", func() bool {
 		return a.InSwarm(b.Identity()) && b.InSwarm(a.Identity())
 	})
-	return a, b, claim.Identity
+	return swarmPair{a: a, b: b, user: claim.Identity}
 }
 
 // netContext returns a context that reaches other nodes, bounded by nodetest.Timeout.

@@ -243,9 +243,14 @@ func (mod *Module) recheck(ctx *astral.Context, id *astral.Identity) {
 		}
 		mod.recheckFollow(ctx, od)
 	}
-	// why: a carried follow is registered under its app, but the carrying
-	// node's own relay right and discovery permission also decide it.
+	// why: a carried follow is registered under its app, or under the carrying
+	// node for the user, but the carrying node's own relay right and discovery
+	// permission also decide it.
 	for _, od := range mod.authority.carriedBy(id) {
+		// note: a user carry is registered under id and was re-checked above.
+		if od.d.request.Caller.IsEqual(id) {
+			continue
+		}
 		mod.recheckCarry(ctx, od)
 	}
 	bindings := mod.authority.bindingsOf(id)

@@ -360,6 +360,27 @@ func TestChangeForTheCarrierClosesItsCarry(t *testing.T) {
 	expectRemoved(t, c, player, services.CauseMemberLost)
 }
 
+// The user's carry names the carrying node in for, so the member registers it
+// under that node: a change recorded for the node closes it once the node lost
+// discovery here, and the user sees the offering removed.
+func TestChangeForTheCarrierClosesTheUserCarry(t *testing.T) {
+	v := newRecheckSwarm(t)
+	nodeA, userID := v.a.node.Identity(), astral.GenerateIdentity()
+	members := v.a.User.(*swarmUser)
+	members.set(members.LocalSwarm(), userID)
+	_, player := advertise(t, v.b, "player", available)
+
+	c := open(t, v.a.OpDiscover, userID, "services.discover?services=player&reach=swarm&follow=true", false)
+	offered, _ := collect(t, c)
+	if !equal(offered, "player") {
+		t.Fatalf("offered %v; want the member's player", offered)
+	}
+
+	v.auth.refuse(services.ServiceDiscoveryAction{}.ObjectType())
+	v.auth.indexed(contractFor(nodeA))
+	expectRemoved(t, c, player, services.CauseMemberLost)
+}
+
 // contractFor is a contract naming id as its subject: the authority change
 // that schedules id's re-check.
 func contractFor(id *astral.Identity) *auth.SignedContract {
