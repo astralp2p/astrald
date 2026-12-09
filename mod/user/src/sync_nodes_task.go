@@ -5,8 +5,8 @@ import (
 	"github.com/astralp2p/astrald/mod/user"
 )
 
-// SyncNodesTask performs a full sync sequence with a single remote node:
-// active contract, expulsions, sibling contracts, and alias.
+// SyncNodesTask performs a sync sequence with a single remote node:
+// expulsions and alias.
 type SyncNodesTask struct {
 	remoteIdentity *astral.Identity
 	mod            *Module
@@ -24,15 +24,13 @@ func (a *SyncNodesTask) String() string {
 }
 
 // Run executes the sync sequence against the remote identity in network zone order:
-// active contract push, expulsion push, sibling contract push, alias pull.
+// expulsion push, alias pull.
 // Errors from individual steps are logged but do not abort the remaining steps;
 // Run always returns nil.
 //
-// why the contract first: the alias pull asks the remote node as this node,
-// and the remote node admits it as a swarm member (SeeSwarm) only after it
-// indexed this node's contract.
-// why expulsions before siblings: the remote node refuses a banned node's
-// contract only once it holds the ban.
+// note: no contract is pushed. A contract reaches the remote node through
+// SwarmState, and the remote node admits this node (SeeSwarm) only once it
+// holds this node's membership, so the alias pull may be refused.
 func (a *SyncNodesTask) Run(ctx *astral.Context) error {
 	ctx = ctx.IncludeZone(astral.ZoneNetwork)
 
@@ -40,9 +38,7 @@ func (a *SyncNodesTask) Run(ctx *astral.Context) error {
 	// note: one line per run, so link flapping shows as a run count in the log.
 	a.mod.log.Logv(1, "syncing with %v", remoteIdentity)
 
-	a.mod.pushActiveContract(ctx, remoteIdentity)
 	a.mod.syncExpulsions(ctx, remoteIdentity)
-	a.mod.syncSiblings(ctx, remoteIdentity)
 
 	err := a.mod.syncAlias(ctx, remoteIdentity)
 	if err != nil {

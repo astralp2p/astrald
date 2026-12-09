@@ -32,13 +32,24 @@ func siblings(t *testing.T) (a, b *nodetest.Node, userID *astral.Identity) {
 	a, b = nodetest.Run(t, config), nodetest.Run(t, config)
 	claim := a.Bootstrap("")
 	b.Bootstrap(string(claim.Mnemonic))
-	b.AddEndpoint(a)
+	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
+	nodetest.WaitFor(t, "the active contracts in the swarm states", func() bool {
+		return storeA.Head() == 1 && storeB.Head() == 1
+	})
 
 	ctx, cancel := netContext()
 	defer cancel()
-	// why: nodes claimed apart learn each other's membership only from a push. b's sync links
-	// to a and pushes b's contract, and a syncs back once it admitted b.
-	_ = usersOf(b).NewSyncNodesTask(a.Identity()).Run(ctx)
+	// why: nodes claimed apart learn each other's membership only through SwarmState, and a
+	// peer's SeeSwarm admits a node by the membership it holds, so each is given the other's
+	// active contract before the link.
+	if _, err := storeA.Add(ctx, activeContractOf(b)); err != nil {
+		t.Fatalf("add the active contract of b on a: %v", err)
+	}
+	if _, err := storeB.Add(ctx, activeContractOf(a)); err != nil {
+		t.Fatalf("add the active contract of a on b: %v", err)
+	}
+	a.AddEndpoint(b)
+	b.AddEndpoint(a)
 	nodetest.WaitFor(t, "a and b count each other as swarm members", func() bool {
 		return a.InSwarm(b.Identity()) && b.InSwarm(a.Identity())
 	})

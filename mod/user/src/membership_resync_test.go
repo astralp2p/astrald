@@ -94,8 +94,7 @@ const (
 //     link policy once (5 passes), after which its links close;
 //   - one sweep tick pushes the 5 bans to each of the 9 linked members
 //     (45 pushes) and to no subject, since the answered subjects are unlinked;
-//   - one SyncNodesTask run pushes 1 active contract, the 5 bans and the 8
-//     other members' contracts (14 pushes).
+//   - one SyncNodesTask run pushes the 5 bans, and no contract.
 func TestResyncVolumeTenNodesFiveBans(t *testing.T) {
 	f := newReceiverFixture(t, astral.GenerateIdentity())
 	f.scheduler.tasks = make(chan scheduler.Task, 64)
@@ -154,9 +153,9 @@ func TestResyncVolumeTenNodesFiveBans(t *testing.T) {
 		}
 	}
 
-	if got := syncRunPushes(t); !slices.Equal(got, []int{1, volumeBans, volumeMembers - 1}) {
-		t.Fatalf("one SyncNodesTask run pushed [active contract, bans, member contracts] = %v; want [1 %d %d]",
-			got, volumeBans, volumeMembers-1)
+	if got := syncRunPushes(t); !slices.Equal(got, []int{0, volumeBans, 0}) {
+		t.Fatalf("one SyncNodesTask run pushed [active contract, bans, member contracts] = %v; want [0 %d 0]",
+			got, volumeBans)
 	}
 }
 

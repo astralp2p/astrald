@@ -90,32 +90,6 @@ func (mod *Module) pullAlias(node *astral.Identity) {
 	}
 }
 
-func (mod *Module) syncSiblings(ctx *astral.Context, with *astral.Identity) {
-	ac := mod.ActiveContract()
-	if ac == nil {
-		return
-	}
-
-	contracts, err := mod.ActiveNodeContracts(ac.Issuer)
-	if err != nil {
-		mod.log.Error("syncSiblings: error getting active contracts: %v", err)
-		return
-	}
-
-	for _, contract := range contracts {
-		if contract.Subject.IsEqual(mod.node.Identity()) {
-			continue
-		}
-
-		if contract.Subject.IsEqual(with) {
-			continue
-		}
-
-		mod.Objects.Push(ctx, with, contract)
-	}
-
-}
-
 // syncExpulsions pushes every ban in SwarmState issued by the active user to
 // the remote node. The remote node's own ban is the subject's trigger to leave
 // the swarm, and the subject's answer to it closes this node's links with the
@@ -134,15 +108,6 @@ func (mod *Module) syncExpulsions(ctx *astral.Context, with *astral.Identity) {
 			mod.onBanAnswered(with)
 		}
 	}
-}
-
-func (mod *Module) pushActiveContract(ctx *astral.Context, remoteIdentity *astral.Identity) {
-	contract := mod.ActiveContract()
-	if contract == nil {
-		return
-	}
-
-	mod.Objects.Push(ctx, remoteIdentity, contract)
 }
 
 // siblingPushTimeout bounds one push to a linked sibling.

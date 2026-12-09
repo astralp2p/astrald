@@ -89,8 +89,7 @@ func (mod *Module) onLinkCreated(peer *astral.Identity) {
 // onPartialLinkClose syncs with a local swarm member when one of its links
 // closed and others remain, and reports whether it did.
 // why: the pool emits the event after it removed the closed link, so the sync
-// goes over a survivor; the sync the replacement's LinkCreatedEvent started may
-// have been routed into the dead link before it closed.
+// goes over a survivor.
 func (mod *Module) onPartialLinkClose(e *nodes.LinkClosedEvent) bool {
 	if e.LinkCount == 0 || !slices.ContainsFunc(mod.LocalSwarm(), e.RemoteIdentity.IsEqual) {
 		return false
@@ -142,8 +141,9 @@ func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.S
 	// its host (onContractIndexed), not here.
 	mod.addSwarmEntry(signed)
 
-	// why: the LinkCreatedEvent sync skipped a node linked before its contract
-	// arrived, as on user.introduce, so the sync runs once the contract admits it.
+	// why: no link event syncs with a node that is not a member yet, so a node
+	// linked before its contract arrived, as on user.introduce, is synced once
+	// the contract admits it.
 	if newMember && mod.Nodes.IsLinked(signed.Subject) {
 		mod.Scheduler.Schedule(mod.NewSyncNodesTask(signed.Subject))
 	}
