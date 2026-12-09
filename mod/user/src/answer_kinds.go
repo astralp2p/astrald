@@ -2,6 +2,7 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -22,5 +23,7 @@ type answerKind struct {
 //
 // why one map: each kind adds one entry here and its approve function in a
 // file of its own.
-// todo: add the app registration, join, expel and contract request kinds.
-var answerKinds = map[string]answerKind{}
+// todo: add the join, expel and contract request kinds.
+var answerKinds = map[string]answerKind{
+	user.SignedApphostRegisterIdentityRequest{}.ObjectType(): appRegistrationKind,
+}
