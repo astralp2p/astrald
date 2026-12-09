@@ -10,10 +10,11 @@ of the other swarm reads nothing of the swarm.
   `true` — see below. Roster: `node1`, `node2`, `tssb1`, `tssb2`; the `tssb`
   prefix is this test's own.
 - **driver** `script.py` — `tssb1` is claimed for User B by a token-less
-  `user.bootstrap`; B adopts `tssb2` (explicit endpoints, `new_link`,
-  `user.adopt`, as adopt-node does); node2 learns tssb1's address and links
-  to it. The driver then offers four contracts with `objects.push` from a
-  node's own token: node2's contract for A pushed to tssb1 and tssb2's
+  `user.bootstrap`; `tssb2` joins B's swarm through `tssb1` and B answers
+  there (explicit endpoints, `new_link`, `user.join` and `user.answer_request`
+  through `lib.swarm.admit`, as adopt-node does); node2 learns tssb1's address
+  and links to it. The driver then offers four contracts with `objects.push`
+  from a node's own token: node2's contract for A pushed to tssb1 and tssb2's
   contract for B pushed to node2 (across), and the same two pushed to a node of
   their own swarm, node2's from node1 to node2 and tssb2's from tssb1 to tssb2
   (controls). It records each node's answer as a fact (`pushes`).

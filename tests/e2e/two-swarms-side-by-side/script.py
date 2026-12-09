@@ -2,11 +2,12 @@
 """Driver: a second User's swarm beside the first, one link between them.
 
 adopt-node left User A's swarm: node1 and node2. This driver claims `tssb1`
-for a second User B with a token-less bootstrap, adopts `tssb2` into B's swarm
-as B, and links node2 to `tssb1` from node2's side. Then it offers each swarm's
-node contracts to a node of the other swarm over that link, and the same
-contracts to a node of their own swarm as a control. It records what each node
-answered; the oracle judges, and polls the live swarms itself.
+for a second User B with a token-less bootstrap, has `tssb2` join B's swarm
+through `tssb1` while B answers there, and links node2 to `tssb1` from node2's
+side. Then it offers each swarm's node contracts to a node of the other swarm
+over that link, and the same contracts to a node of their own swarm as a
+control. It records what each node answered; the oracle judges, and polls the
+live swarms itself.
 
 why a push: nothing in a healthy node sends a contract of one User to another
 User's node, and an accepted foreign contract changes no sibling list (every
@@ -56,7 +57,7 @@ async def main():
     n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
     b1, b2 = doc["nodes"]["tssb1"], doc["nodes"]["tssb2"]
 
-    # User B: claimed on tssb1, then tssb2 adopted as B (adopt-node's steps)
+    # User B: claimed on tssb1, then tssb2 joins through it (adopt-node's steps)
     async with await astral.connect(b1["endpoint"]) as anon:
         boot = await anon.user.bootstrap(None)
     b_id, b_token = str(boot.identity), str(boot.token)
@@ -68,7 +69,7 @@ async def main():
     await link(n2, b1)
 
     # node contracts as their issuers' nodes hold them: node2's for A (read
-    # by node1, a linked sibling), tssb2's for B (what adopt returned)
+    # by node1, a linked sibling), tssb2's for B (what its join answered)
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
         a2_contract = await asyncio.wait_for(
             jsonops.value(c, "user.contract?out=json", target=n2["identity"]),
