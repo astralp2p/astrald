@@ -3,9 +3,11 @@
 Node setup asks `auth.sign_contract` for the user→node contract as node1, a
 caller the signer rule refuses on both parties. While node1 is unclaimed the
 guard admits that one contract: issued to node1 by an identity other than
-node1, carrying exactly the permits `user.new_node_contract` writes, expiring
-no later than its default validity allows, asked by node1's own session. An
-identity node1 minted is admitted as issuer.
+node1, carrying exactly the one permit of the Privileged tier that
+`user.NewMembership` writes, expiring no later than the default validity of a
+membership allows, asked by node1's own session. An identity node1 minted is
+admitted as issuer. The driver builds the contract itself (`lib/claim.py`), as
+a remote peer does.
 
 - **env** node · **start** `null` · **saves** —
 - **driver** `script.py` — confirm node1 is unclaimed, register an app, then
@@ -27,9 +29,9 @@ node1's identity.
 
 ## Why node1's token and not an anonymous session
 
-The step-by-step setup ops, `auth.sign_contract` and `user.new_node_contract`
-among them, run with the node's token (`.ai/system/topics/node-setup.md`). A
-session without a token reaches only the ops of the gate's `tokenless` list.
+The step-by-step setup ops, `auth.sign_contract` among them, run with the
+node's token (`.ai/system/topics/node-setup.md`). A session without a token
+reaches only the ops of the gate's `tokenless` list.
 
 ## Why the issuer is a stranger
 

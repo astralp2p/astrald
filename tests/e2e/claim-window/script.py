@@ -30,7 +30,7 @@ import astral
 from astral.api.auth import Contract, Permit
 from astral.errors import AstralError
 
-from lib.claim import new_claim_contract
+from lib.claim import claim_contract
 from lib.sessionio import load, write_facts
 
 SUDO = "mod.auth.sudo_action"
@@ -69,17 +69,17 @@ async def main():
                      "bootstrap-user-software-key")
 
         app = await node.apphost.register()
-        claim = await new_claim_contract(node, user=STRANGER)
+        claim = claim_contract(STRANGER, n1["identity"])
         probes = {
             "claim, stranger issuer": await attempt(node.auth.sign_contract(claim)),
             "claim issued by the node": await attempt(node.auth.sign_contract(
-                await new_claim_contract(node, user=n1["identity"]))),
+                claim_contract(n1["identity"], n1["identity"]))),
             "claim issued by an app": await attempt(node.auth.sign_contract(
-                await new_claim_contract(node, user=str(app.identity)))),
+                claim_contract(app.identity, n1["identity"]))),
             "claim carrying a sudo permit": await attempt(
                 node.auth.sign_contract(with_sudo(claim))),
             "claim valid for a century": await attempt(node.auth.sign_contract(
-                await new_claim_contract(node, user=STRANGER, duration="876000h"))),
+                claim_contract(STRANGER, n1["identity"], hours=876000))),
         }
 
     async with await astral.connect(n1["endpoint"], token=str(app.token)) as a:
