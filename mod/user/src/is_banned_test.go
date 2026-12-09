@@ -2,6 +2,7 @@ package user
 
 import (
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -94,5 +95,62 @@ func TestIsBannedAnswersFromMemory(t *testing.T) {
 	}
 	if !mod.isExpelled(issuer, banned) || mod.banOn(banned) == nil {
 		t.Error("isExpelled and banOn disagree with isBanned")
+	}
+}
+
+// TestIsBannedFailsClosedUntilTheBansAreBuilt: before Run builds the ban set,
+// every identity but this node and the user is banned; once the set is built
+// from a SwarmState without bans, an identity is not.
+func TestIsBannedFailsClosedUntilTheBansAreBuilt(t *testing.T) {
+	issuer := astral.GenerateIdentity()
+	other := astral.GenerateIdentity()
+	mod := bannedModule(t, issuer)
+	mod.bans.Store(nil)
+
+	if !mod.isBanned(other) {
+		t.Error("an identity before the bans are built: want banned")
+	}
+	if mod.isBanned(mod.node.Identity()) || mod.isBanned(issuer) {
+		t.Error("this node and the user before the bans are built: want not banned")
+	}
+
+	mod.refreshBans()
+	if mod.isBanned(other) {
+		t.Error("an unbanned identity after the bans are built: want not banned")
+	}
+}
+
+// TestCheckNotExpelledWaitsForTheBans: before Run builds the ban set, the ban
+// check of an op waits for ready, then answers from the built set; a context
+// that ends first ends the wait with an error.
+func TestCheckNotExpelledWaitsForTheBans(t *testing.T) {
+	issuer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := bannedModule(t, issuer)
+	mod.bans.Store(nil)
+	mod.ready = make(chan struct{})
+
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	cancel()
+	if err := mod.checkNotExpelled(ctx, issuer, subject); err == nil {
+		t.Fatal("an ended context: want an error")
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- mod.checkNotExpelled(astral.NewContext(nil), issuer, subject) }()
+	select {
+	case err := <-done:
+		t.Fatalf("answered %v before ready; want a wait", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	mod.refreshBans()
+	close(mod.ready)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("an unbanned subject after ready: %v; want nil", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the check did not return after ready")
 	}
 }

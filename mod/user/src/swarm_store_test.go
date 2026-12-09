@@ -558,3 +558,59 @@ func TestLoadIndexesRelayContractsWithTheBansKnown(t *testing.T) {
 		t.Error("the load indexed the app contract of an expelled host")
 	}
 }
+
+// TestExpulsionAddedBeforeTheLoadLeavesTheBansUnknown: an expulsion added
+// before Run loads SwarmState does not build the ban set from the entries
+// added so far, which would pass the bans still on disk; the load builds the
+// set with both bans.
+func TestExpulsionAddedBeforeTheLoadLeavesTheBansUnknown(t *testing.T) {
+	f := newStoreFixture(t, true)
+	stored, added, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	f.files.put(t, sampleSignedValid(f.userID, stored))
+	f.mod.bans.Store(nil)
+
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, added)); err != nil {
+		t.Fatalf("Add the ban: %v", err)
+	}
+	if f.mod.bans.Load() != nil {
+		t.Fatal("an expulsion added before the load built the ban set")
+	}
+
+	f.mod.loadSwarmState()
+	if !f.mod.isBanned(stored) || !f.mod.isBanned(added) {
+		t.Error("after the load: want the stored and the added ban")
+	}
+	if f.mod.isBanned(other) {
+		t.Error("after the load: want an unbanned identity not banned")
+	}
+}
+
+// TestRestartedExpelledNodeHoldsNoBan: an expelled node holds its own ban
+// until it restarts. The restart finds the active contract cleared, its
+// SwarmState admits nothing without a user, and its ban set is empty, so the
+// node no longer refuses a membership from the user itself.
+func TestRestartedExpelledNodeHoldsNoBan(t *testing.T) {
+	first := newStoreFixture(t, true)
+	first.files.put(t, sampleSignedValid(first.userID, first.nodeID))
+	first.mod.loadSwarmState()
+	if first.mod.ActiveContract() != nil {
+		t.Fatal("the expelled node keeps its active contract")
+	}
+	if !first.mod.isExpelled(first.userID, first.nodeID) {
+		t.Fatal("before the restart: want the node's own ban held")
+	}
+
+	restarted := newReceiverFixture(t, nil)
+	restarted.mod.Nearby = idleNearby{}
+	restarted.mod.node = &identityNode{id: first.nodeID}
+	restarted.mod.swarmState = restarted.mod.newSwarmState(first.files)
+	restarted.mod.bans.Store(nil)
+	restarted.mod.loadSwarmState()
+
+	if restarted.mod.ActiveContract() != nil {
+		t.Error("after the restart: want the active contract still cleared")
+	}
+	if restarted.mod.isExpelled(first.userID, first.nodeID) {
+		t.Error("after the restart: want no ban held on the node itself")
+	}
+}

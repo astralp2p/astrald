@@ -28,7 +28,7 @@ func banModule(t testing.TB, issuer *astral.Identity) *Module {
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
-	return mod
+	return withoutBans(mod)
 }
 
 // TestModule_isExpelled covers the guard's decision: a subject reads as expelled

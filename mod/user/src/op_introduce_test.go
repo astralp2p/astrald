@@ -91,7 +91,7 @@ func newIntroduceFixture(t *testing.T) *introduceFixture {
 	f.objects = &introducePusher{pushed: make(chan introducePush, 1)}
 	f.scheduler = &recordingScheduler{tasks: make(chan scheduler.Task, 1)}
 
-	f.mod = &Module{
+	f.mod = withoutBans(&Module{
 		Deps: Deps{
 			Auth:      f.auth,
 			Objects:   f.objects,
@@ -106,7 +106,7 @@ func newIntroduceFixture(t *testing.T) *introduceFixture {
 		node: &identityNode{id: f.nodeID},
 		log:  log.New(f.nodeID),
 		db:   testDB(t),
-	}
+	})
 	f.setActiveContract(t, nodeContract(f.userID, f.nodeID))
 
 	return f

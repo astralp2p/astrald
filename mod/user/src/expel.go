@@ -187,6 +187,10 @@ func (mod *Module) expulsionsBy(issuer *astral.Identity) []*user.SignedExpulsion
 	})
 }
 
+// errBansUnknown answers a question that needs the swarm's bans before Run
+// has built the ban set from SwarmState.
+var errBansUnknown = errors.New("the swarm's bans are not loaded yet")
+
 // banSet maps the subject of each ban in SwarmState to its bans, one per
 // issuer.
 type banSet map[string][]*user.SignedExpulsion
@@ -199,16 +203,44 @@ func (mod *Module) refreshBans() {
 	mod.bansMu.Lock()
 	defer mod.bansMu.Unlock()
 
+	mod.bans.Store(mod.readBans())
+}
+
+// refreshBuiltBans is refreshBans once Run has built the ban set, and does
+// nothing before.
+//
+// why: before the load SwarmState holds only the entries added since the
+// start, and a set built from them would pass the bans still on disk.
+// why the check under bansMu: an entry added before the check is in the store
+// that the load reads after it, and a load that read the store before the
+// add has stored its set before the check.
+func (mod *Module) refreshBuiltBans() {
+	mod.bansMu.Lock()
+	defer mod.bansMu.Unlock()
+
+	if mod.bansBuilt() {
+		mod.bans.Store(mod.readBans())
+	}
+}
+
+// readBans returns the ban set of the expulsions in SwarmState.
+func (mod *Module) readBans() *banSet {
 	set := banSet{}
 	for _, e := range expulsionsOf(mod.swarmState) {
 		subject := e.Subject.String()
 		set[subject] = append(set[subject], e)
 	}
-	mod.bans.Store(&set)
+	return &set
+}
+
+// bansBuilt reports whether Run has built the ban set from SwarmState.
+func (mod *Module) bansBuilt() bool {
+	return mod.bans.Load() != nil
 }
 
 // banOf returns the ban issuer issued on subject, or nil. It reads the ban
-// set, in memory; before Run builds it, it holds no ban.
+// set, in memory, and returns nil before Run builds it; isExpelled reads that
+// as a ban.
 func (mod *Module) banOf(issuer, subject *astral.Identity) *user.SignedExpulsion {
 	set := mod.bans.Load()
 	if set == nil {
@@ -223,7 +255,8 @@ func (mod *Module) banOf(issuer, subject *astral.Identity) *user.SignedExpulsion
 }
 
 // banOn returns the ban the active contract's issuer issued on subject, or nil
-// when there is no active contract or no such ban.
+// when there is no active contract or no such ban, and before Run builds the
+// ban set.
 func (mod *Module) banOn(subject *astral.Identity) *user.SignedExpulsion {
 	ac := mod.ActiveContract()
 	if ac == nil {
@@ -232,11 +265,33 @@ func (mod *Module) banOn(subject *astral.Identity) *user.SignedExpulsion {
 	return mod.banOf(ac.Issuer, subject)
 }
 
-// isExpelled reports whether issuer has banned subject. Expulsion is irreversible,
-// so IssueMembership refuses a banned subject rather than minting a fresh contract
-// the membership filter would only hide post-hoc.
+// isExpelled reports whether issuer has banned subject. Before Run has built
+// the ban set it reports true.
+//
+// why true: a ban not loaded yet still holds, so every check fails closed in
+// the window between the start of the node and the load of SwarmState.
 func (mod *Module) isExpelled(issuer, subject *astral.Identity) bool {
-	return mod.banOf(issuer, subject) != nil
+	return !mod.bansBuilt() || mod.banOf(issuer, subject) != nil
+}
+
+// checkNotExpelled returns user.ErrExpelled when issuer has banned subject.
+// Before Run has built the ban set it waits until the module is ready.
+// Expulsion is irreversible, so IssueMembership refuses a banned subject
+// rather than minting a fresh contract the membership filter would only hide
+// post-hoc.
+//
+// why wait: Run builds the ban set before ready, and an op asked at the start
+// must neither refuse a subject that is not banned nor admit a banned one.
+func (mod *Module) checkNotExpelled(ctx *astral.Context, issuer, subject *astral.Identity) astral.Error {
+	if !mod.bansBuilt() {
+		if err := mod.waitReady(ctx); err != nil {
+			return astral.Err(err)
+		}
+	}
+	if mod.isExpelled(issuer, subject) {
+		return user.ErrExpelled
+	}
+	return nil
 }
 
 // verifyExpulsion checks that the issuer signature is present and valid.

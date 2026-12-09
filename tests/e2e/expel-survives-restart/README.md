@@ -42,6 +42,12 @@ store when it starts (`mod/user/src/swarm_store.go` loadSwarmState);
 is the part that a restart could lose: a ban read only from memory, an active
 contract that returns, or a roster that re-admits the banned node.
 
+node3 does not keep its own ban across the restart. Its active contract is
+cleared, and the SwarmState of a node without a user admits no entry
+(`admitSwarmEntry`), so its ban set is empty after the restart. The refusal
+of a new membership therefore rests on node1 and node2, and the oracle does
+not ask node3 to refuse one (`OpAcceptMembership`).
+
 ## Place in the plan
 
 `expel-propagation` continues `swarm-roster-sync`'s world, and this test

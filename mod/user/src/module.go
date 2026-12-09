@@ -80,8 +80,8 @@ type Module struct {
 	// runs. See recognizeJoinTarget.
 	joinTarget atomic.Pointer[astral.Identity]
 
-	// bans holds the bans in SwarmState; nil until Run loads SwarmState. See
-	// refreshBans.
+	// bans holds the bans in SwarmState; nil until Run loads SwarmState, which
+	// isExpelled reads as a ban. See refreshBans.
 	bans atomic.Pointer[banSet]
 	// bansMu orders the rebuilds of bans; see refreshBans.
 	bansMu sync.Mutex

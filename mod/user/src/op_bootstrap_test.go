@@ -178,6 +178,7 @@ func newBootstrapFixture() *bootstrapFixture {
 	}
 	f.mod.db = memDB()
 	f.mod.swarmState = f.mod.newSwarmState(newMemFiles())
+	f.mod.refreshBans()
 	return f
 }
 

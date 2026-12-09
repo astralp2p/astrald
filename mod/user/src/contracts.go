@@ -208,8 +208,16 @@ func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContr
 }
 
 // ActiveNodeContracts returns all active memberships issued by userID,
-// excluding contracts whose subject has been expelled.
+// excluding contracts whose subject has been expelled. It returns
+// errBansUnknown before Run has built the ban set.
+//
+// why the error: no membership is known to be unbanned yet, and each caller
+// reads a failed lookup as no member (IsSwarmMember).
 func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedContract, error) {
+	if !mod.bansBuilt() {
+		return nil, errBansUnknown
+	}
+
 	contracts, err := mod.findMemberships(userID)
 	if err != nil {
 		return nil, err
@@ -230,7 +238,11 @@ func (mod *Module) ActiveNodes(userID *astral.Identity) (nodes []*astral.Identit
 // activeNodes is ActiveNodes with the error of ActiveNodeContracts.
 func (mod *Module) activeNodes(userID *astral.Identity) (nodes []*astral.Identity, err error) {
 	contracts, err := mod.ActiveNodeContracts(userID)
-	if err != nil {
+	switch {
+	case errors.Is(err, errBansUnknown):
+		// note: expected while the node starts; the caller reads it as no member.
+		return nil, err
+	case err != nil:
 		mod.log.Error("error getting active nodes: %v", err)
 		return nil, err
 	}
@@ -284,7 +296,8 @@ func (mod *Module) SwarmPeers() []*astral.Identity {
 // IssueMembership mints a membership at tier for nodeID, collects the remote node's subject signature, and verifies both before returning.
 // It adds the signed membership to SwarmState; this covers user.adopt and user.request_membership.
 // Requires an active contract; the user identity becomes the issuer.
-// Refuses an invalid tier, and nodeID with user.ErrExpelled if the issuer has banned it.
+// Refuses an invalid tier, and nodeID with user.ErrExpelled if the issuer has
+// banned it; the ban check waits until the module is ready.
 func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity, tier user.Tier) (signed *auth.SignedContract, err error) {
 	ac := mod.ActiveContract()
 	if ac == nil {
@@ -297,8 +310,8 @@ func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity,
 	// why: sole chokepoint for OpAdopt and OpRequestMembership — refusing here
 	// blocks re-admission of a banned node before any signing or network handshake,
 	// rather than letting the membership filter hide a freshly minted contract.
-	if mod.isExpelled(ac.Issuer, nodeID) {
-		return nil, user.ErrExpelled
+	if err := mod.checkNotExpelled(ctx, ac.Issuer, nodeID); err != nil {
+		return nil, err
 	}
 
 	contract, err := user.NewMembership(ac.Issuer, nodeID, tier, nil, usermod.DefaultContractValidity)

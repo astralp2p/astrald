@@ -95,7 +95,7 @@ func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 // so the push dials a new link.
 func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 	linked := mod.Nodes.IsLinked(e.Subject)
-	mod.refreshBans()
+	mod.refreshBuiltBans()
 	mod.publishSwarm()
 	mod.applyExpulsion(e.Subject)
 	if linked {

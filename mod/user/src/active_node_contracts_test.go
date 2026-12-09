@@ -1,6 +1,7 @@
 package user
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -25,7 +26,7 @@ func TestActiveNodeContractsAndNodes(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			mod := &Module{}
+			mod := withoutBans(&Module{})
 			mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{c1, c2, foreign}}
 			for _, id := range c.expel {
 				seedBans(t, mod, sampleSigned(userID, id))
@@ -52,4 +53,31 @@ func subjects(contracts []*auth.SignedContract) (list []*astral.Identity) {
 		list = append(list, c.Subject)
 	}
 	return
+}
+
+// TestActiveNodeContractsWaitForTheBans: before Run builds the ban set no
+// membership counts, so the swarm is empty and nobody is a member or has a
+// tier; once the set is built, the members count.
+func TestActiveNodeContractsWaitForTheBans(t *testing.T) {
+	f := newReceiverFixture(t, astral.GenerateIdentity())
+	sibling := f.addSibling()
+	f.mod.bans.Store(nil)
+
+	if _, err := f.mod.ActiveNodeContracts(f.userID); !errors.Is(err, errBansUnknown) {
+		t.Fatalf("ActiveNodeContracts before the bans: %v; want errBansUnknown", err)
+	}
+	if swarm := f.mod.LocalSwarm(); len(swarm) != 0 {
+		t.Errorf("LocalSwarm before the bans = %v; want empty", swarm)
+	}
+	if f.mod.IsSwarmMember(sibling) {
+		t.Error("a member before the bans: want no member")
+	}
+	if _, ok := f.mod.TierOf(sibling); ok {
+		t.Error("a member before the bans: want no tier")
+	}
+
+	f.mod.refreshBans()
+	if !f.mod.IsSwarmMember(sibling) {
+		t.Error("a member after the bans: want a member")
+	}
 }

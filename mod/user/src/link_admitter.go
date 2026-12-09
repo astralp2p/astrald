@@ -34,15 +34,16 @@ func (mod *Module) AdmitLink(remote *astral.Identity) error {
 // that window it must not refuse its own identity, which every local call is
 // promoted to; if the clear fails the window would never close.
 //
+// Before Run has built the ban set it is true for every other identity
+// (isExpelled).
+//
 // note: it reads the ban set, in memory (banOf).
-// fixme: a ban holds from the first authorization only once Run has loaded
-// SwarmState; until then the set holds no ban and a banned node passes.
 func (mod *Module) isBanned(id *astral.Identity) bool {
 	ac := mod.ActiveContract()
 	if ac == nil || id.IsEqual(ac.Issuer) || id.IsEqual(mod.node.Identity()) {
 		return false
 	}
-	return mod.banOf(ac.Issuer, id) != nil
+	return mod.isExpelled(ac.Issuer, id)
 }
 
 // onBanAnswered records that subject answered the push of its own ban and

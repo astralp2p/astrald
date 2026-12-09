@@ -293,3 +293,24 @@ func TestSyncExpulsionsReadsStore(t *testing.T) {
 		t.Fatalf("EnforceLinkPolicy ran %d times; want once, at the subject's answer", got)
 	}
 }
+
+// TestLinkCreatedBeforeTheBansSyncsNothing: a link with a member that comes up
+// before Run builds the ban set schedules no sibling sync, since the member may
+// be banned; the same link after the build syncs.
+func TestLinkCreatedBeforeTheBansSyncsNothing(t *testing.T) {
+	f := newReceiverFixture(t, astral.GenerateIdentity())
+	sibling := f.addSibling()
+	f.mod.bans.Store(nil)
+
+	if f.mod.onLinkCreated(sibling) {
+		t.Fatal("a link before the bans: want no sibling sync")
+	}
+	if syncs := f.scheduledSyncs(); len(syncs) != 0 {
+		t.Fatalf("a link before the bans scheduled syncs with %v; want none", syncs)
+	}
+
+	f.mod.refreshBans()
+	if !f.mod.onLinkCreated(sibling) {
+		t.Fatal("a link after the bans: want a sibling sync")
+	}
+}

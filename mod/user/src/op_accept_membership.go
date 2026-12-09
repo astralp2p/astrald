@@ -22,7 +22,9 @@ type opAcceptMembershipArgs struct {
 // Refuses with user.ErrAlreadyClaimed if an active contract already exists.
 // Validates contract subject, identity match, issuer distinct from subject,
 // minimum remaining validity and the single tier permit, then verifies the issuer's signature before applying the invite policy.
-// Self-refuses with user.ErrExpelled if this node holds the issuer's ban on itself.
+// Self-refuses with user.ErrExpelled if this node holds the issuer's ban on
+// itself, from the moment the ban reaches it until the node restarts; the ban
+// check waits until the module is ready.
 // On success, stores the signed contract, sets it as the active contract and
 // indexes it, then sends the subject signature; an invitation that loses the
 // claim to a concurrent one is refused with user.ErrAlreadyClaimed.
@@ -64,8 +66,11 @@ func (mod *Module) OpAcceptMembership(ctx *astral.Context, q *routing.IncomingQu
 	// why: self-refuse re-entry if this node already holds the issuer's ban on
 	// itself — symmetry with IssueMembership, so a buggy or hostile issuer cannot
 	// re-seat an expelled node. Effective only once the ban has propagated here.
-	if mod.isExpelled(contract.Issuer, contract.Subject) {
-		return ch.Send(user.ErrExpelled)
+	// note: the ban is lost at a restart. The node left the swarm, its
+	// SwarmState admits nothing without a user (admitSwarmEntry), and its ban
+	// set is empty; the members and the user's IssueMembership still refuse it.
+	if err := mod.checkNotExpelled(ctx, contract.Issuer, contract.Subject); err != nil {
+		return ch.Send(err)
 	}
 
 	// why the signature before the policy: the client sends contract and

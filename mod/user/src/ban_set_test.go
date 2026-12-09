@@ -48,6 +48,16 @@ func bareStore() *swarmstate.Store {
 	return swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, accept)
 }
 
+// withoutBans gives mod the empty ban set that Run builds from an empty
+// SwarmState.
+//
+// note: a module without a ban set models one Run has not loaded yet, and
+// every ban check fails closed in it.
+func withoutBans(mod *Module) *Module {
+	mod.bans.Store(&banSet{})
+	return mod
+}
+
 // seedBans adds bans to the SwarmState of mod, a bare one when mod has none,
 // and rebuilds the ban set.
 //

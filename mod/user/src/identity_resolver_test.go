@@ -15,7 +15,7 @@ import (
 func claimedModule(t *testing.T, issuer *astral.Identity) *Module {
 	t.Helper()
 
-	mod := &Module{}
+	mod := withoutBans(&Module{})
 	if issuer == nil {
 		return mod
 	}

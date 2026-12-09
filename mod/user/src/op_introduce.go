@@ -82,8 +82,8 @@ func (mod *Module) introduce(ctx *astral.Context, ac *auth.SignedContract, nodeI
 	if ac.ExpiresAt.Time().Before(time.Now()) {
 		return astral.Err(auth.ErrContractExpired)
 	}
-	if mod.isExpelled(ac.Issuer, nodeID) {
-		return user.ErrExpelled
+	if err := mod.checkNotExpelled(ctx, ac.Issuer, nodeID); err != nil {
+		return err
 	}
 
 	// why: the push is this node's own query, and a session without a token
