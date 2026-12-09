@@ -70,7 +70,7 @@ func expulsion(t *testing.T, issuer key, subject *astral.Identity) *user.SignedE
 }
 
 // verifyEntry checks the signatures an entry carries by its own bytes, as the
-// user module does: a contract, an expulsion, or the one signature SignedOf
+// user module does: a contract, an expulsion, or the one signature SigningOf
 // names. A ContractSignature has none of its own.
 func verifyEntry(obj astral.Object) error {
 	if e, ok := obj.(*user.SignedExpulsion); ok {
@@ -79,7 +79,7 @@ func verifyEntry(obj astral.Object) error {
 	if _, ok := obj.(*user.ContractSignature); ok {
 		return nil
 	}
-	if s, ok := SignedOf(obj); ok {
+	if s, ok := SigningOf(obj); ok {
 		if s.Signer.IsZero() {
 			return errors.New("no signer")
 		}

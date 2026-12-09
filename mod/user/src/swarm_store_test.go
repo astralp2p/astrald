@@ -374,7 +374,7 @@ func TestVerifySwarmEntryRefusesMissingPartyAndUnknownKind(t *testing.T) {
 	}
 }
 
-// signedEntries returns one entry of each kind SignedOf names, each signed by
+// signedEntries returns one entry of each kind SigningOf names, each signed by
 // signer with sig.
 func signedEntries(signer *astral.Identity, sig *crypto.Signature) []astral.Object {
 	return []astral.Object{

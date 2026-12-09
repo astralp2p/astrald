@@ -111,7 +111,16 @@ func requestCases(t *testing.T, u, m key) []anchorCase {
 		{"RequestOpenPastRequestTimeoutRejected", inSet, requestOpenFor(t, m, 2*user.RequestTimeout), Reject},
 		{"RequestTimingOutBeforeFilingRejected", inSet, requestOpenFor(t, m, -time.Minute), Reject},
 		{"RequestWithoutBodyRejected", inSet, &user.SignedExpelRequest{}, Reject},
+		{"RequestWithNilPermitRejected", inSet, requestWithNilPermit(t, m), Reject},
 	}
+}
+
+// requestWithNilPermit returns a contract request filer files and signs with
+// a nil entry among its permits.
+func requestWithNilPermit(t *testing.T, filer key) *user.SignedContractRequest {
+	t.Helper()
+	r := user.NewContractRequest(filer.id, newKey().id, []*auth.Permit{{Action: astral.String8(otherAction)}, nil})
+	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
 }
 
 // answerCases cover Approval and Decline, which rest on the user or a member,
@@ -253,7 +262,7 @@ func TestApprovalFromNonMemberDropped(t *testing.T) {
 	}
 }
 
-// TestEntrySignedByAnotherKeyRejected checks that SignedOf pairs each kind
+// TestEntrySignedByAnotherKeyRejected checks that SigningOf pairs each kind
 // with the key whose signature it carries: the same entry signed by another
 // key, a JoinRequest's joiner included, fails the store's checks.
 func TestEntrySignedByAnotherKeyRejected(t *testing.T) {
@@ -279,7 +288,7 @@ func TestEntrySignedByAnotherKeyRejected(t *testing.T) {
 // body in place of its own.
 func signedBy(t *testing.T, obj astral.Object, k key) astral.Object {
 	t.Helper()
-	s, _ := SignedOf(obj)
+	s, _ := SigningOf(obj)
 	sig := sign(t, k, s.Body)
 	switch e := obj.(type) {
 	case *user.SignedContractRequest:

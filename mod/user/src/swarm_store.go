@@ -49,7 +49,7 @@ func (mod *Module) verifySwarmEntry(obj astral.Object) error {
 		return nil
 	}
 
-	s, ok := swarmstate.SignedOf(obj)
+	s, ok := swarmstate.SigningOf(obj)
 	switch {
 	case !ok:
 		return fmt.Errorf("%w: %v", errUnknownEntryKind, obj.ObjectType())
