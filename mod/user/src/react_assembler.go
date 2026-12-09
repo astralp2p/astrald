@@ -29,7 +29,9 @@ func (assembler) React(_ *astral.Context, v usermod.SwarmView) ([]astral.Object,
 		obj, _ := v.Get(&proposalID)
 		p, _ := obj.(*user.SignedContractProposal)
 		sc := user.AssembleContract(p, sigs)
-		if sc == nil || v.Expelled(sc.Issuer) || v.Expelled(sc.Subject) || holds(v, sc) {
+		// why holds before Expelled: Expelled scans the set, and most
+		// proposals of a pass are already assembled.
+		if sc == nil || holds(v, sc) || v.Expelled(sc.Issuer) || v.Expelled(sc.Subject) {
 			continue
 		}
 		out = append(out, sc)
