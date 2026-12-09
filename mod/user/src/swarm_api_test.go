@@ -183,3 +183,39 @@ func TestSwarmAwaitExpiredReturnsErrRequestExpired(t *testing.T) {
 		t.Errorf("SwarmAwait = %v, %v; want nil, %v", result, err, usermod.ErrRequestExpired)
 	}
 }
+
+// TestSwarmEachListsEntriesOnceReady checks that SwarmEach lists nothing
+// before the module is ready and returns when ctx ends, and once ready
+// lists the entries in insertion order until fn stops it.
+func TestSwarmEachListsEntriesOnceReady(t *testing.T) {
+	waiting := newStoreFixture(t, true)
+	waiting.mod.ready = make(chan struct{})
+	ctx, cancel := waiting.mod.ctx.WithTimeout(quiet)
+	defer cancel()
+	if err := waiting.mod.SwarmEach(ctx, func(*astral.ObjectID, astral.Object) bool { return true }); !errors.Is(err, ctx.Err()) {
+		t.Errorf("SwarmEach before ready = %v, want %v", err, ctx.Err())
+	}
+
+	f, member := newReadyStoreFixture(t)
+	req, err := f.mod.SwarmAdd(f.mod.ctx, contractRequest(member, astral.GenerateIdentity()))
+	if err != nil {
+		t.Fatalf("add the request: %v", err)
+	}
+	var listed []*astral.ObjectID
+	err = f.mod.SwarmEach(f.mod.ctx, func(id *astral.ObjectID, _ astral.Object) bool {
+		listed = append(listed, id)
+		return true
+	})
+	if err != nil || len(listed) != 2 || !listed[1].IsEqual(req) {
+		t.Errorf("SwarmEach = %v, listed %v; want nil, the membership and then %v", err, listed, req)
+	}
+
+	listed = nil
+	_ = f.mod.SwarmEach(f.mod.ctx, func(id *astral.ObjectID, _ astral.Object) bool {
+		listed = append(listed, id)
+		return false
+	})
+	if len(listed) != 1 {
+		t.Errorf("SwarmEach went on to %d entries after fn returned false, want 1", len(listed))
+	}
+}

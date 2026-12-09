@@ -34,6 +34,15 @@ func (mod *Module) SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progres
 	return out.Result, nil
 }
 
+// SwarmEach calls fn for every entry of SwarmState once the module is ready.
+func (mod *Module) SwarmEach(ctx *astral.Context, fn func(id *astral.ObjectID, obj astral.Object) bool) error {
+	if err := mod.waitReady(ctx); err != nil {
+		return err
+	}
+	mod.swarmState.Each(fn)
+	return nil
+}
+
 // waitReady blocks until the module is ready or ctx ends.
 //
 // why: Run loads the set and adds the active contract before ready, so

@@ -94,6 +94,12 @@ type Module interface {
 	//
 	// note: a Decline does not end the wait.
 	SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progress func(answer astral.Object)) (astral.Object, error)
+	// SwarmEach calls fn for every SwarmState entry in insertion order until
+	// fn returns false. It blocks until Ready or ctx ends. fn must not modify
+	// an entry.
+	// why public: apphost.register finds the open registration request that a
+	// repeated call re-attaches to.
+	SwarmEach(ctx *astral.Context, fn func(id *astral.ObjectID, obj astral.Object) bool) error
 	// SwarmGet returns the SwarmState entry with the ID if the set holds it.
 	// The caller must not modify it.
 	// why public: the hosting node's approval clause in mod/apphost reads who
