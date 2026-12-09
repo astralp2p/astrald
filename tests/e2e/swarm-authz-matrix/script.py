@@ -75,6 +75,8 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "objects.contains": lambda: c.objects.contains("local", bait, **t),
         "objects.load": lambda: c.objects.load(bait, repo="local", **t),
         "objects.repositories": lambda: c.objects.repositories(**t),
+        # network administration, which a Privileged sibling is granted and a
+        # Member not
         "nodes.links": lambda: c.nodes.links(experimental=True, **t),
         # reads and writes no network caller is granted
         "tree.list": lambda: c.tree.list("/", **t),

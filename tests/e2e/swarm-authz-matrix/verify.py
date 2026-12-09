@@ -40,22 +40,28 @@ POLICIES = ("/mod/user/policy/swarm_join", "/mod/apphost/policy/app_register")
 CONTROLS = {"apphost.whoami", "dir.resolve", "shell.spec"}
 SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings",
                "objects.read", "objects.contains", "objects.load",
-               "objects.repositories", "nodes.links"}
+               "objects.repositories"}
+# why apart from the swarm reads: AdminNetwork admits Privileged siblings only,
+# and node2 is a Member, which keeps connectivity and not network
+# administration (astrald, the tier matrix).
+NETWORK_ADMIN = {"nodes.links"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "dir.set_alias", "apphost.create_token", "apphost.hold_object",
           "user.adopt", "user.expel", "user.set_swarm_join_policy",
           "apphost.set_app_register_policy", "crypto.sign_text",
           "objects.delete"}
-PROBES = CONTROLS | SWARM_READS | GUARDED
+PROBES = CONTROLS | SWARM_READS | NETWORK_ADMIN | GUARDED
 
 # The contract under test: what node1 answers each asker over the link.
 # why a User is granted nothing over the link, the controls included: node1
 # admits no relay whose caller is a User. The stranger is no swarm member, and
 # no member relays as the User at any tier (mod/nodes/src/mux.go
 # handleRelayQuery), so node1 rejects the query before any op sees it.
-# why the sibling gets the swarm's reads and no write: SeeSwarm, SeeObjects and
-# AdminNetwork grant the local swarm; StoreObjects, AdminObjects, AdminSwarm
-# and the apphost and policy setters do not (mod/user/src/authorizers.go).
+# why the sibling gets the swarm's reads and no write: SeeSwarm and SeeObjects
+# grant the local swarm; AdminNetwork grants Privileged siblings, and node2 is a
+# Member; StoreObjects, AdminObjects, AdminSwarm and the apphost and policy
+# setters grant no sibling (mod/user/src/authorizers.go,
+# mod/user/src/authorize_admin_network.go).
 ALLOWED = {
     "stranger_node": CONTROLS,
     "stranger_user": set(),
