@@ -48,13 +48,17 @@ func isValidSig(sig *crypto.Signature) bool {
 }
 
 // indexAuth is an auth module holding an in-memory contract index. VerifyContract
-// checks signature markers; IndexContract appends to the index.
+// checks signature markers; IndexContract appends to the index and skips a
+// contract it received before, as contractExists makes the auth module do.
 type indexAuth struct {
 	authmod.Module
 
 	mu      sync.Mutex
 	index   []*auth.SignedContract
 	indexed []*auth.SignedContract
+	// onIndexed runs after each contract new to the index, as an
+	// OnContractIndexed callback does; nil runs nothing.
+	onIndexed func(*auth.SignedContract)
 }
 
 func (a *indexAuth) VerifyContract(sc *auth.SignedContract) error {
@@ -65,11 +69,26 @@ func (a *indexAuth) VerifyContract(sc *auth.SignedContract) error {
 }
 
 func (a *indexAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) error {
+	if !a.add(sc) || a.onIndexed == nil {
+		return nil
+	}
+	a.onIndexed(sc)
+	return nil
+}
+
+// add appends sc to the index and reports whether it was new.
+func (a *indexAuth) add(sc *auth.SignedContract) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	id, _ := astral.ResolveObjectID(sc)
+	for _, held := range a.indexed {
+		if heldID, _ := astral.ResolveObjectID(held); id != nil && heldID != nil && *heldID == *id {
+			return false
+		}
+	}
 	a.index = append(a.index, sc)
 	a.indexed = append(a.indexed, sc)
-	return nil
+	return true
 }
 
 // seed adds a contract to the index without recording it as received.
@@ -293,6 +312,7 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 			t.Fatalf("seed active contract: %v", err)
 		}
 	}
+	f.mod.swarmState = f.mod.newSwarmState(newMemFiles())
 
 	return f
 }

@@ -298,25 +298,6 @@ func TestLoadAppliesStoredExpulsionOfThisNode(t *testing.T) {
 	}
 }
 
-// dedupAuth is indexAuth that skips a contract it holds, as contractExists
-// makes the auth module do.
-type dedupAuth struct {
-	*indexAuth
-}
-
-func (a dedupAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
-	id, err := astral.ResolveObjectID(sc)
-	if err != nil {
-		return err
-	}
-	for _, held := range a.received() {
-		if heldID, _ := astral.ResolveObjectID(held); heldID != nil && *heldID == *id {
-			return nil
-		}
-	}
-	return a.indexAuth.IndexContract(ctx, sc)
-}
-
 // settledState is what one settle pass leaves behind.
 type settledState struct {
 	indexed int
@@ -329,7 +310,6 @@ type settledState struct {
 // and that a stored expulsion of another node leaves its links alone at load.
 func TestSettlePassIsIdempotent(t *testing.T) {
 	f := newStoreFixture(t, true)
-	f.mod.Auth = dedupAuth{indexAuth: f.auth}
 	member := astral.GenerateIdentity()
 	f.files.put(t, nodeContract(f.userID, member))
 	f.files.put(t, sampleSignedValid(f.userID, member))

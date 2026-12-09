@@ -107,13 +107,19 @@ func (mod *Module) settleSwarmEntry(obj astral.Object) {
 	}
 }
 
-// addActiveContract adds the active contract to the store.
+// addSwarmEntry adds an entry this node produced or received to the store. A
+// second add is a no-op.
 //
-// why: claim sets the active contract before the store holds it, so each load
-// and each change adds it; a second add is a no-op.
-func (mod *Module) addActiveContract(signed *auth.SignedContract) {
-	if _, err := mod.swarmState.Add(mod.ctx, signed); err != nil {
-		mod.log.Error("add the active contract to the swarm state: %v", err)
+// why NotYet is verbose: an unclaimed node anchors nothing, so each app it
+// registers before a claim answers NotYet; the claim adds them.
+func (mod *Module) addSwarmEntry(obj astral.Object) {
+	_, err := mod.swarmState.Add(mod.ctx, obj)
+	switch {
+	case err == nil:
+	case errors.Is(err, swarmstate.ErrNotYet):
+		mod.log.Logv(1, "add %v to the swarm state: %v", obj.ObjectType(), err)
+	default:
+		mod.log.Error("add %v to the swarm state: %v", obj.ObjectType(), err)
 	}
 }
 

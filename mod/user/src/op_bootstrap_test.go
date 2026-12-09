@@ -15,10 +15,10 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 	bip137src "github.com/astralp2p/astrald/mod/bip137sig/src"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -37,10 +37,10 @@ const bootstrapWords = "horse soldier imitate stool square buyer verb party enjo
 const bootstrapUser = "02564ba75b0fc5869e12c0c89e56a9c4fbec9d23ed01e6d240aac80532fcb10af1"
 
 // claimAuth is the auth module user.bootstrap reaches: the claim rule answers
-// claimable, the node signs as subject with nodeKey, and a contract verifies
-// by its two signatures.
+// claimable, the node signs as subject with nodeKey, a contract verifies by
+// its two signatures, and the contract index is in memory.
 type claimAuth struct {
-	authmod.Module
+	*indexAuth
 	nodeKey   *crypto.PrivateKey
 	claimable bool
 }
@@ -165,7 +165,7 @@ func newBootstrapFixture() *bootstrapFixture {
 	nodeKey := secp256k1.New()
 	f := &bootstrapFixture{
 		nodeID:  secp256k1.Identity(secp256k1.PublicKey(nodeKey)),
-		auth:    &claimAuth{nodeKey: nodeKey, claimable: true},
+		auth:    &claimAuth{indexAuth: &indexAuth{}, nodeKey: nodeKey, claimable: true},
 		objects: &memObjects{},
 		keys:    &keyIndex{},
 		apphost: &tokenIssuer{},
@@ -174,8 +174,10 @@ func newBootstrapFixture() *bootstrapFixture {
 		Deps:         Deps{Apphost: f.apphost, Sys: f.apphost, Auth: f.auth, Objects: f.objects, Crypto: f.keys},
 		OptionalDeps: OptionalDeps{Bip137sig: &bip137src.Module{}},
 		node:         &identityNode{id: f.nodeID},
+		log:          log.New(nil),
 	}
 	f.mod.db = memDB()
+	f.mod.swarmState = f.mod.newSwarmState(newMemFiles())
 	return f
 }
 

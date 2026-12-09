@@ -102,7 +102,7 @@ func (mod *Module) syncAndWait(id *astral.Identity) {
 }
 
 // receiveSignedContract indexes a pushed contract that passes checkPushedContract.
-// A membership also syncs the subject's endpoints and runs the sibling linker.
+// A membership also enters SwarmState, syncs the subject's endpoints and runs the sibling linker.
 // A membership that admits a linked node to the local swarm also syncs with it.
 func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.SignedContract) error {
 	if err := mod.checkPushedContract(sender, signed); err != nil {
@@ -124,6 +124,9 @@ func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.S
 	if !isMembership(signed.Contract) {
 		return nil
 	}
+	// note: a pushed relay-for contract enters the set through the mirror of
+	// its host (onContractIndexed), not here.
+	mod.addSwarmEntry(signed)
 
 	// why: the LinkCreatedEvent sync skipped a node linked before its contract
 	// arrived, as on user.introduce, so the sync runs once the contract admits it.

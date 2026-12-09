@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -75,7 +76,7 @@ func (mod *Module) SetActiveContract(signed *auth.SignedContract) error {
 var errClaimed = errors.New("the node has an active contract")
 
 // claim stores signed and sets it as the active contract, unless the node has
-// one already.
+// one already, then backfills SwarmState.
 //
 // why mu: the check and the set are one transition; two claims would each pass
 // an unlocked check, and the second set would replace the first.
@@ -92,7 +93,39 @@ func (mod *Module) claim(ctx *astral.Context, signed *auth.SignedContract) error
 		return err
 	}
 
-	return mod.SetActiveContract(signed)
+	if err = mod.SetActiveContract(signed); err != nil {
+		return err
+	}
+	mod.backfillSwarmState(signed)
+	return nil
+}
+
+// backfillSwarmState adds the claim membership to the store, then every
+// indexed membership of its user and every indexed relay-for contract the
+// store admits.
+//
+// why: an unclaimed node's store admits nothing, while the node registers and
+// indexes the apps it hosts; the claim anchors them.
+// why the claim and the memberships first: a relay-for contract rests on the
+// membership of its host.
+// note: only at a claim, never at a load; a node claimed since the store
+// exists has fed it from its claim on.
+// fixme: a crash between the set of the active contract and this pass leaves
+// the earlier contracts out of the store; a load adds only the active contract.
+func (mod *Module) backfillSwarmState(claim *auth.SignedContract) {
+	mod.addSwarmEntry(claim)
+
+	memberships, err := mod.findMemberships(claim.Issuer)
+	if err != nil {
+		mod.log.Error("find the memberships to add to the swarm state: %v", err)
+	}
+	relays, err := mod.Auth.SignedContracts().WithAction(&nodes.RelayForAction{}).Find(mod.ctx)
+	if err != nil {
+		mod.log.Error("find the relay-for contracts to add to the swarm state: %v", err)
+	}
+	for _, sc := range slices.Concat(memberships, relays) {
+		mod.addSwarmEntry(sc)
+	}
 }
 
 // ActiveContract returns the active contract from the tree store - the single
@@ -148,7 +181,9 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	if err != nil {
 		mod.log.Error("error indexing active contract: %v", err)
 	}
-	mod.addActiveContract(signed)
+	// why: a crash after a claim set the active contract and before the claim
+	// added it leaves it out of the store, so each load and each change adds it.
+	mod.addSwarmEntry(signed)
 
 	mod.Nearby.Broadcast()
 	mod.runSiblingLinker()
@@ -257,6 +292,7 @@ func (mod *Module) SwarmPeers() []*astral.Identity {
 }
 
 // IssueMembership mints a membership at tier for nodeID, collects the remote node's subject signature, and verifies both before returning.
+// It adds the signed membership to SwarmState; this covers user.adopt and user.request_membership.
 // Requires an active contract; the user identity becomes the issuer.
 // Refuses an invalid tier, and nodeID with user.ErrExpelled if the issuer has banned it.
 func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity, tier user.Tier) (signed *auth.SignedContract, err error) {
@@ -297,6 +333,10 @@ func (mod *Module) IssueMembership(ctx *astral.Context, nodeID *astral.Identity,
 	if err = mod.Auth.VerifySubject(signed); err != nil {
 		return nil, fmt.Errorf("subject sig verification: %w", err)
 	}
+
+	// why here: the subject has signed and may already hold the membership, so
+	// a failed add does not fail the issue.
+	mod.addSwarmEntry(signed)
 	return signed, nil
 }
 
