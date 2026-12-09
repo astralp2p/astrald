@@ -17,6 +17,11 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Reject
 	}
 
+	// why: the entry comes from the network, and HasPermit reads every permit.
+	if slices.Contains(sc.Permits, nil) {
+		return Reject
+	}
+
 	if isMembership(sc) {
 		// why: the user is fixed for the swarm, so a membership of another
 		// issuer is never anchored.
@@ -26,15 +31,14 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Accept
 	}
 
-	members := Members(set, swarmUser)
-	isMember := func(id *astral.Identity) bool { return slices.ContainsFunc(members, id.IsEqual) }
-
 	// why: routing finds an app's host by the subject of its relay-for
 	// contract, so only a member hosts an app.
 	if len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) > 0 {
-		return anchoredIf(isMember(sc.Subject))
+		return anchoredIf(isMember(set, swarmUser, sc.Subject))
 	}
 
-	return anchoredIf(sc.Issuer.IsEqual(swarmUser) || sc.Subject.IsEqual(swarmUser) ||
-		isMember(sc.Issuer) || isMember(sc.Subject))
+	if sc.Issuer.IsEqual(swarmUser) || sc.Subject.IsEqual(swarmUser) {
+		return Accept
+	}
+	return anchoredIf(isMember(set, swarmUser, sc.Issuer) || isMember(set, swarmUser, sc.Subject))
 }

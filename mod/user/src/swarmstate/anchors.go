@@ -39,14 +39,35 @@ func AdmitAnchored(swarmUser *astral.Identity) Admit {
 func Members(set View, swarmUser *astral.Identity) []*astral.Identity {
 	var members []*astral.Identity
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		sc, ok := obj.(*auth.SignedContract)
-		if ok && isMembership(sc) && sc.Issuer.IsEqual(swarmUser) &&
-			!slices.ContainsFunc(members, sc.Subject.IsEqual) {
-			members = append(members, sc.Subject)
+		subject, ok := memberOf(obj, swarmUser)
+		if ok && !slices.ContainsFunc(members, subject.IsEqual) {
+			members = append(members, subject)
 		}
 		return true
 	})
 	return members
+}
+
+// isMember reports whether the set holds a membership swarmUser issued to id.
+// It stops at the first one.
+func isMember(set View, swarmUser, id *astral.Identity) bool {
+	found := false
+	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		subject, ok := memberOf(obj, swarmUser)
+		found = ok && subject.IsEqual(id)
+		return !found
+	})
+	return found
+}
+
+// memberOf returns the subject of obj when obj is a membership swarmUser
+// issued.
+func memberOf(obj astral.Object, swarmUser *astral.Identity) (*astral.Identity, bool) {
+	sc, ok := obj.(*auth.SignedContract)
+	if !ok || !isMembership(sc) || !sc.Issuer.IsEqual(swarmUser) {
+		return nil, false
+	}
+	return sc.Subject, true
 }
 
 // Expelled reports whether the set holds an expulsion of id.

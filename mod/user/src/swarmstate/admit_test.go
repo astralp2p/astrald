@@ -107,7 +107,7 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ContractIssuedToMember", []astral.Object{memberM}, contract(t, x, m, otherAction, later), Accept},
 		// why NotYet: a membership of either key may still arrive, so the
 		// store drops the contract now and a later pull may admit it.
-		{"ForeignKeyContractRejected", []astral.Object{memberM}, contract(t, x, y, otherAction, later), NotYet},
+		{"ForeignKeyContractNotYet", []astral.Object{memberM}, contract(t, x, y, otherAction, later), NotYet},
 		{"ContractOfMemberWithExpiredMembership",
 			[]astral.Object{contract(t, u, m, memberAction, earlier)},
 			contract(t, m, x, otherAction, later), Accept},
@@ -117,9 +117,13 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
 		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},
 		{"ExpulsionOfUserRejected", nil, expulsion(t, u, u.id), Reject},
-		{"UnsignedContractRejected", nil, memberM.Contract, Reject},
+		{"KindWithoutRuleRejected", nil, memberM.Contract, Reject},
 		{"ContractWithoutSubjectRejected", nil,
 			&auth.SignedContract{Contract: &auth.Contract{Issuer: u.id}}, Reject},
+		{"ContractWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
+			Issuer: m.id, Subject: x.id, Permits: []*auth.Permit{nil}}}, Reject},
+		{"MembershipWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
+			Issuer: u.id, Subject: m.id, Permits: append([]*auth.Permit{nil}, memberM.Permits...)}}, Reject},
 	}
 
 	admit := AdmitAnchored(u.id)
