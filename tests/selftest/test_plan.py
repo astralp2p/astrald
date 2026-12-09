@@ -373,7 +373,8 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "distribution-gate-setup"),
              ("local", "expel-management-node"),
              ("local", "import-user-software-key"),
-             ("local", "introduce-node"), ("vm", "nearby-join"),
+             ("local", "introduce-node"), ("local", "join-complete"),
+             ("vm", "nearby-join"),
              ("vm", "nearby-relink"), ("vm", "nearby-adopt-ports"),
              ("vm", "nearby-stealth-meet-ports"),
              ("vm", "swarm-forms-and-finds")])

@@ -1,0 +1,7 @@
+nodes    = ["key", "carrier", "joiner"]
+timeout  = 240
+after    = "join-restart-carrier"
+restart  = ["joiner"]
+# why destroys: joiner restarts, and the chain's last step continues its world
+destroys = true
+facts    = ["join_joiner_restart"]

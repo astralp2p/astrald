@@ -54,6 +54,10 @@ expel-request
 import-user-software-key
 introduce-node-setup
 introduce-node
+join-pending-setup
+join-restart-carrier
+join-restart-joiner
+join-complete
 app-call-local
 app-routing-two-apps
 app-op-surface

@@ -1,0 +1,7 @@
+nodes    = ["key", "carrier", "joiner"]
+timeout  = 240
+after    = "join-restart-joiner"
+# why destroys: it claims joiner and makes it a member, so no other test may
+# continue this world.
+destroys = true
+facts    = []

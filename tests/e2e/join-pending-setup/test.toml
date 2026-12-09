@@ -1,0 +1,6 @@
+nodes    = ["key", "carrier", "joiner"]
+timeout  = 240
+# why destroys: the world is the chain's own. The steps after this one
+# restart its nodes and finish the join, so no other test may share it.
+destroys = true
+facts    = ["join_pending"]

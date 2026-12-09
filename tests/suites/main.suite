@@ -26,6 +26,10 @@ adopt-node
 adopt-refusals
 introduce-node-setup
 introduce-node
+join-pending-setup
+join-restart-carrier
+join-restart-joiner
+join-complete
 fs-watch
 fs-index-live
 repo-removal-sticks

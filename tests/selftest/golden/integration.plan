@@ -150,10 +150,12 @@ w47 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
 w48 local: bootstrap-user-op
 w49 local: import-user-software-key
 w50 local: introduce-node-setup → introduce-node
-w51 local: distribution-gate-setup
+w51 local: join-pending-setup → join-restart-carrier → join-restart-joiner
+           → join-complete
+w52 local: distribution-gate-setup
            config node1.apphost.gate = {}
            config node1.apphost.policies = {}
-w52 local: bootstrap-passphrase
-w53 local: claim-race
-w54 local: expel-management-node
-w55 local: concurrent-adoption
+w53 local: bootstrap-passphrase
+w54 local: claim-race
+w55 local: expel-management-node
+w56 local: concurrent-adoption

@@ -159,5 +159,7 @@ w51 local: bootstrap-user-op
 w52 local: bootstrap-passphrase
 w53 local: claim-race
 w54 local: introduce-node-setup → introduce-node
-w55 local: expel-management-node
-w56 local: concurrent-adoption
+w55 local: join-pending-setup → join-restart-carrier → join-restart-joiner
+           → join-complete
+w56 local: expel-management-node
+w57 local: concurrent-adoption

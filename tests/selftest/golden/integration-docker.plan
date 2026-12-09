@@ -153,10 +153,12 @@ w47 docker: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
 w48 docker: bootstrap-user-op
 w49 docker: import-user-software-key
 w50 docker: introduce-node-setup → introduce-node
-w51 docker: distribution-gate-setup
+w51 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
+            → join-complete
+w52 docker: distribution-gate-setup
             config node1.apphost.gate = {}
             config node1.apphost.policies = {}
-w52 docker: bootstrap-passphrase
-w53 docker: claim-race
-w54 docker: expel-management-node
-w55 docker: concurrent-adoption
+w53 docker: bootstrap-passphrase
+w54 docker: claim-race
+w55 docker: expel-management-node
+w56 docker: concurrent-adoption
