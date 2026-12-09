@@ -154,18 +154,21 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 func indexPermit(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
 	t.Helper()
 
-	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
-	sc := &auth.SignedContract{
-		Contract: &auth.Contract{
-			Issuer:    issuer,
-			Subject:   subject,
-			Permits:   []*auth.Permit{{Action: astral.String8(action), Delegation: astral.Uint8(delegation)}},
-			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
-		},
-		IssuerSig:  sig,
-		SubjectSig: sig,
-	}
+	indexUnchecked(t, authority, &auth.Contract{
+		Issuer:    issuer,
+		Subject:   subject,
+		Permits:   []*auth.Permit{{Action: astral.String8(action), Delegation: astral.Uint8(delegation)}},
+		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
+	})
+}
 
+// indexUnchecked indexes c with signatures that connectVerifier accepts
+// unchecked.
+func indexUnchecked(t *testing.T, authority *authsrc.Module, c *auth.Contract) {
+	t.Helper()
+
+	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
+	sc := &auth.SignedContract{Contract: c, IssuerSig: sig, SubjectSig: sig}
 	if err := authority.IndexContract(astral.NewContext(nil), sc); err != nil {
 		t.Fatalf("index contract: %v", err)
 	}

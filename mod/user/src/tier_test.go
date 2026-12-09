@@ -4,8 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
@@ -20,16 +18,7 @@ func indexMembership(t *testing.T, authority *authsrc.Module, issuer, subject *a
 	// expired row needs one.
 	c := membershipOf(t, issuer, subject, tier, time.Hour)
 	c.ExpiresAt = astral.Time(time.Now().Add(validity))
-
-	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
-	sc := &auth.SignedContract{
-		Contract:   c,
-		IssuerSig:  sig,
-		SubjectSig: sig,
-	}
-	if err := authority.IndexContract(astral.NewContext(nil), sc); err != nil {
-		t.Fatalf("index %v membership: %v", tier, err)
-	}
+	indexUnchecked(t, authority, c)
 }
 
 // checkTier marks the test failed unless TierOf(id) answers want, where ""
