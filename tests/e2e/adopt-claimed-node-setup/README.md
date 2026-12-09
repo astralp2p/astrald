@@ -9,10 +9,12 @@ beside the first User's.
   because a second non-destroying producer under `adopt-node` would fork a
   world, which `selftest/test_plan.py` allows only for a destroyer.
 - **roster** `acn-b1`, `acn-b2` (fresh nodes no other test uses).
-- **driver** `script.py` — on `acn-b1`, a software key becomes User B
-  (the `bootstrap-user-software-key` chain); the two nodes learn each other's
-  endpoint, B links to `acn-b2` and adopts it. Facts: B's identity and
-  token, and the id of the contract `acn-b2` holds.
+- **driver** `script.py` — `acn-b1` makes User B with one `user.bootstrap`
+  (`generate=true`, as `bootstrap-user-software-key` does); the two nodes learn
+  each other's endpoint, `acn-b2` joins through `acn-b1` with `user.join`, and
+  B answers the request there with `user.answer_request`
+  (`lib.swarm.admit`). Facts: B's identity and token, and the id of the
+  contract `acn-b2` holds.
 - **oracle** `verify.py` — both nodes are `claimed` under B, not the first
   User; `acn-b2` holds the recorded contract; each lists the other linked;
   node1's swarm lists neither.

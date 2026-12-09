@@ -3,7 +3,7 @@
 
 - acn-b1 and acn-b2 are `claimed`, both under User B, and not under the first
   User; acn-b2's contract is the one the driver recorded;
-- each lists the other as a linked sibling (the adoption's sync and link are
+- each lists the other as a linked sibling (the join's sync and link are
   asynchronous, so within a window);
 - node1, the first User's node, lists neither.
 """
