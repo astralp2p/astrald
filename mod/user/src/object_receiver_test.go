@@ -2,7 +2,6 @@ package user
 
 import (
 	"errors"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -558,16 +557,23 @@ func TestReceiveNodeContractAdmitsUnknownSubject(t *testing.T) {
 }
 
 // TestReceiveNodeContractFromSubjectRefreshesFirstHand (EP5 criterion 1, the
-// user half): a node contract pushed by its own subject, as user.introduce does
-// before the subject is a member, refreshes the subject's endpoints first-hand
-// once, through RefreshMemberEndpoints, which forwards the notice to the linked
-// siblings (mod/nodes TestRefreshMemberEndpointsForwardsToLinkedSiblings). The
-// contract starts no pull through the sender.
+// user half): a node contract pushed by its own subject refreshes the subject's
+// endpoints first-hand once, through RefreshMemberEndpoints, which forwards the
+// notice to the linked siblings (mod/nodes
+// TestRefreshMemberEndpointsForwardsToLinkedSiblings). The contract starts no
+// pull through the sender and is not pushed to the siblings, which get it
+// through SwarmState.
 func TestReceiveNodeContractFromSubjectRefreshesFirstHand(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	f := newReceiverFixture(t, userID)
 
+	sibling := f.addSibling()
 	subject := astral.GenerateIdentity()
+	f.nodes.linked = []*astral.Identity{sibling, subject}
+
+	pusher := &swarmPusher{sender: f.nodeID, members: map[string]*receiverFixture{}}
+	f.mod.Objects = pusher
+
 	drop := &recordingDrop{sender: subject, object: nodeContract(userID, subject)}
 	if err := f.mod.ReceiveObject(drop); err != nil {
 		t.Fatalf("ReceiveObject: %v", err)
@@ -582,13 +588,15 @@ func TestReceiveNodeContractFromSubjectRefreshesFirstHand(t *testing.T) {
 		t.Fatal("the subject's endpoints were never refreshed first-hand")
 	}
 
-	select {
-	case task := <-f.scheduler.tasks:
-		if link, ok := task.(*linkTask); !ok || !link.Target.IsEqual(subject) {
-			t.Fatalf("scheduled %v; want a link maintained to the subject %v", task, subject)
+	// note: the sibling linker also schedules the link of the seeded sibling.
+	for linked := false; !linked; {
+		select {
+		case task := <-f.scheduler.tasks:
+			link, ok := task.(*linkTask)
+			linked = ok && link.Target.IsEqual(subject)
+		case <-time.After(effectTimeout):
+			t.Fatal("the sibling linker scheduled nothing for the new subject")
 		}
-	case <-time.After(effectTimeout):
-		t.Fatal("the sibling linker scheduled nothing for the new subject")
 	}
 
 	time.Sleep(absenceWindow)
@@ -598,6 +606,9 @@ func TestReceiveNodeContractFromSubjectRefreshesFirstHand(t *testing.T) {
 	case id := <-f.nodes.refreshes:
 		t.Fatalf("refreshed endpoints of %v twice; want once", id)
 	default:
+	}
+	if n := len(pusher.pushed()); n != 0 {
+		t.Fatalf("pushed %d objects to the siblings; want none", n)
 	}
 }
 
@@ -630,75 +641,10 @@ func (p *swarmPusher) pushed() []*astral.Identity {
 	return append([]*astral.Identity(nil), p.targets...)
 }
 
-// holdsContractFor reports whether f indexed a node contract for subject.
-func (f *receiverFixture) holdsContractFor(subject *astral.Identity) bool {
-	return slices.ContainsFunc(f.auth.received(), func(sc *auth.SignedContract) bool {
-		return sc.Subject.IsEqual(subject)
-	})
-}
-
-// TestReceiveNewMemberContractReachesSiblingsBeforeTheNotice (EP5, introduce
-// path): a new member's own contract is pushed to the linked siblings before
-// the first-hand notice is forwarded. A sibling accepts the notice only for a
-// member it lists (mod/nodes acceptsEndpointsChanged), and without this push it
-// holds no contract for the new member when the notice arrives. The new member
-// itself, which the notice never goes to, is not sent its own contract.
-func TestReceiveNewMemberContractReachesSiblingsBeforeTheNotice(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	a := newReceiverFixture(t, userID)
-	b := newReceiverFixture(t, userID)
-	c := newReceiverFixture(t, userID)
-	subject := astral.GenerateIdentity()
-
-	a.auth.seed(nodeContract(userID, b.nodeID))
-	a.auth.seed(nodeContract(userID, c.nodeID))
-	a.nodes.linked = []*astral.Identity{b.nodeID, c.nodeID, subject}
-
-	pusher := &swarmPusher{
-		sender: a.nodeID,
-		members: map[string]*receiverFixture{
-			b.nodeID.String(): b,
-			c.nodeID.String(): c,
-		},
-	}
-	a.mod.Objects = pusher
-
-	drop := &recordingDrop{sender: subject, object: nodeContract(userID, subject)}
-	if err := a.mod.ReceiveObject(drop); err != nil {
-		t.Fatalf("ReceiveObject: %v", err)
-	}
-
-	select {
-	case id := <-a.nodes.refreshes:
-		if !id.IsEqual(subject) {
-			t.Fatalf("refreshed endpoints of %v; want the subject %v", id, subject)
-		}
-	case <-time.After(effectTimeout):
-		t.Fatal("the subject's endpoints were never refreshed first-hand")
-	}
-
-	// note: the refresh forwards the notice, so every sibling must hold the contract by now.
-	for name, sib := range map[string]*receiverFixture{"b": b, "c": c} {
-		if !sib.holdsContractFor(subject) {
-			t.Errorf("sibling %s holds no contract for the new member when the notice is forwarded; it would reject the notice", name)
-		}
-	}
-
-	for _, target := range pusher.pushed() {
-		if target.IsEqual(subject) {
-			t.Errorf("pushed the new member its own contract")
-		}
-	}
-	if n := len(pusher.pushed()); n != 2 {
-		t.Errorf("pushed the contract %d times; want once per linked sibling (2)", n)
-	}
-}
-
 // TestReceiveHeldNodeContractFromSubjectForwardsNothing (EP5, nit): a node
 // contract from its subject that the node already holds, as a link-time contract
-// push repeats, is not a join. It pulls the
-// subject's endpoints as before and neither pushes the contract to the siblings
-// nor forwards a notice.
+// push repeats, is not a join. It pulls the subject's endpoints as before and
+// neither pushes the contract to the siblings nor forwards a notice.
 func TestReceiveHeldNodeContractFromSubjectForwardsNothing(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	a := newReceiverFixture(t, userID)
