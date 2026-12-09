@@ -23,12 +23,19 @@ var (
 	relayForType      = nodes.RelayForAction{}.ObjectType()
 )
 
+// newServeApps builds the ServeApps action of actor.
+func newServeApps(actor *astral.Identity) *auth.ServeAppsAction {
+	return &auth.ServeAppsAction{Action: auth.NewAction(actor)}
+}
+
+// newUseBlueprints builds the UseBlueprints action of actor.
+func newUseBlueprints(actor *astral.Identity) *auth.UseBlueprintsAction {
+	return &auth.UseBlueprintsAction{Action: auth.NewAction(actor)}
+}
+
 // hostingActions builds each hosting action for actor.
 func hostingActions(actor *astral.Identity) []auth.ActionObject {
-	return []auth.ActionObject{
-		&auth.ServeAppsAction{Action: auth.NewAction(actor)},
-		&auth.UseBlueprintsAction{Action: auth.NewAction(actor)},
-	}
+	return []auth.ActionObject{newServeApps(actor), newUseBlueprints(actor)}
 }
 
 // hostingVerifier accepts every signature. Signature checks are the auth
@@ -133,7 +140,7 @@ func TestHostedAppMayServeApps(t *testing.T) {
 	if _, err := authority.WithdrawContracts(app, &nodes.RelayForAction{}); err != nil {
 		t.Fatalf("withdraw the relay contract: %v", err)
 	}
-	if authority.Authorize(astral.NewContext(nil), hostingActions(app)[0]) {
+	if authority.Authorize(astral.NewContext(nil), newServeApps(app)) {
 		t.Fatal("an app whose relay contract was withdrawn still holds ServeApps")
 	}
 }
@@ -147,10 +154,10 @@ func TestHostedAppMayUseBlueprints(t *testing.T) {
 	indexContract(t, authority, app, self, relayForType)
 	ctx := astral.NewContext(nil)
 
-	if !authority.Authorize(ctx, hostingActions(app)[1]) {
+	if !authority.Authorize(ctx, newUseBlueprints(app)) {
 		t.Fatal("an app hosted on this node was refused UseBlueprints")
 	}
-	if authority.Authorize(ctx, hostingActions(astral.GenerateIdentity())[1]) {
+	if authority.Authorize(ctx, newUseBlueprints(astral.GenerateIdentity())) {
 		t.Fatal("an identity this node does not host was allowed UseBlueprints")
 	}
 }
