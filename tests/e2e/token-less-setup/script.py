@@ -5,8 +5,9 @@ The driver acts and judges nothing. On claimer it first probes the
 step-by-step setup ops, then previews the User with
 user.derive_identity -generate, claims the node with user.bootstrap and the
 same words, and probes what a token-less session reaches afterwards. On joiner
-it joins claimer's swarm with user.join, then asks to join again without a
-token and with joiner's own.
+it joins claimer's swarm with user.join from a session without a token, while
+the User answers the request on claimer with the token the claim returned, then
+asks to join again without a token and with joiner's own.
 
 why jsonops: astral-py has no binding for user.derive_identity, user.bootstrap
 or user.join, and the ops' JSON form is the node's own.
@@ -16,24 +17,26 @@ import asyncio
 import astral
 from astral.errors import AstralError
 
-from lib import jsonops
+from lib import joinreq, jsonops, swarm
 from lib.sessionio import load, write_facts
 
 ADMIN = "mod.auth.admin_manage_apps_action"
 # The step-by-step setup ops; they run with the node's token.
 STEP_BY_STEP = ("bip137sig.new_entropy", "bip137sig.seed", "bip137sig.derive_key",
-                "crypto.public_key", "objects.store", "user.new_node_contract",
-                "auth.sign_contract", "user.accept_contract")
+                "crypto.public_key", "objects.store", "auth.sign_contract")
 # why a deadline: a query that is never routed hangs rather than answering, and
 # the client's default is 60 s.
 DEADLINE = 30
+# why a minute: the join waits for the User's answer, which waits for the
+# joiner's signature on the carrier's proposal.
+JOIN_WINDOW = 60
 
 
 async def attempt(coro) -> dict:
     """Run one probe; report whether it was refused, and how it read."""
     try:
         answer = await coro
-    except (AstralError, jsonops.OpError) as e:
+    except (AstralError, jsonops.OpError, TimeoutError) as e:
         return {"refused": True, "detail": f"{type(e).__name__}: {e}"}
     return {"refused": False, "detail": "answered", "answer": answer}
 
@@ -88,18 +91,13 @@ async def register_admin(c, endpoint: str) -> dict:
     return {"app": app["Identity"], "list_tokens": tokens["detail"], "whoami": str(who)}
 
 
-async def link(n1: dict, n2: dict) -> None:
-    """Each node learns the other's endpoint, with its own token."""
-    for a, b in ((n1, n2), (n2, n1)):
-        async with await astral.connect(a["endpoint"], token=a["token"]) as c:
-            await c.nodes.add_endpoint(b["identity"], b["lan_endpoint"], experimental=True)
-
-
-async def join(joiner: dict, claimer: dict) -> dict:
+async def join(joiner: dict, claimer: dict, user_token: str) -> dict:
     async with await astral.connect(joiner["endpoint"]) as c:      # anonymous
         before = await state(c)
-        joined = await attempt(jsonops.value(
-            c, f"user.join?node={claimer['identity']}&out=json", timeout=DEADLINE))
+        # why joinreq.admit with no token: the joiner is the session without
+        # one, and the User answers on claimer, which carries the join.
+        joined = await attempt(joinreq.admit(
+            claimer, user_token, {**joiner, "token": None}, JOIN_WINDOW))
         after = await attempt(c.user.info())
         again_anon = await attempt(jsonops.value(
             c, f"user.join?node={claimer['identity']}&out=json", timeout=DEADLINE))
@@ -130,8 +128,8 @@ async def main():
     async with await astral.connect(claimer["endpoint"], token=claimed["token"]) as u:
         claimed["token_whoami"] = str(await u.apphost.whoami())
 
-    await link(claimer, joiner)
-    joined = await join(joiner, claimer)
+    await swarm.link(claimer, joiner)
+    joined = await join(joiner, claimer, claimed["token"])
 
     for r in list(probes.values()) + list(unclaimed.values()):
         r.pop("answer", None)

@@ -12,9 +12,10 @@ the node, or joins a swarm from the new node; after the claim it reaches the
   claimed list; register an app asking for `mod.auth.admin_manage_apps_action`
   and list tokens with it; ask `apphost.whoami` with the app token and no
   caller. On `joiner`, after both nodes learn each other's endpoint: with no
-  token, `user.join -node <claimer>`, then `user.info` and a second
-  `user.join`; with joiner's token, a third `user.join`. Record what came
-  back.
+  token, `user.join -node <claimer>` while the User answers the request on
+  claimer (`user.answer_request`, with the token the claim returned), then
+  `user.info` and a second `user.join`; with joiner's token, a third
+  `user.join`. Record what came back.
 - **oracle** `verify.py` — the unclaimed node refused every step-by-step op
   with `denied` and answered `user.info` with state `fresh`, the previewed
   identity is the claimed one, the
@@ -30,8 +31,9 @@ the node, or joins a swarm from the new node; after the claim it reaches the
 The unit tests hold each op and the gate with stand-ins. This drives a real
 apphost session that presents no token through the gate to the ops, a real
 token minted by `user.bootstrap`, and a real `user.join`: the request over a
-link, the swarm node's join policy, and its `user.accept_membership` call back
-into the joining node.
+link, the joiner's signature on the membership the carrier proposes, the User's
+answer on the carrier, and the claim of the joining node from the membership
+handed over.
 
 ## Why its own nodes
 

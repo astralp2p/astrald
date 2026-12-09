@@ -5,8 +5,7 @@ from lib.sessionio import load
 
 # The step-by-step setup ops; the tokenless list refuses them with denied.
 STEP_BY_STEP = ("bip137sig.new_entropy", "bip137sig.seed", "bip137sig.derive_key",
-                "crypto.public_key", "objects.store", "user.new_node_contract",
-                "auth.sign_contract", "user.accept_contract")
+                "crypto.public_key", "objects.store", "auth.sign_contract")
 
 # Ops the E2E tokenless list admits on the claimed node, and ops it refuses
 # with denied.
