@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Driver: link node2 over loopback with explicit endpoints, adopt it, alias both.
+"""Driver: link node2 over loopback with explicit endpoints, admit it, alias both.
 
 netsim's version rode LAN discovery (nearby); loopback has none, so this is
 the playbook's explicit-endpoint path: add_endpoint both ways, new_link with
-a direct endpoint, then user.adopt as the User.
+a direct endpoint, then node2 joins through node1 and the User answers there
+(lib.swarm.admit).
 """
 import asyncio
 
@@ -29,7 +30,7 @@ async def main():
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         await c.nodes.add_endpoint(n1["identity"], ep1, experimental=True)
 
-    # as the User on node1: explicit link, then adopt. new_link is RR and can
+    # as the User on node1: explicit link, then admit. new_link is RR and can
     # be slow — the caller's own timeout bounds it, so set one explicitly.
     async with await astral.connect(n1["endpoint"], token=user_token) as c:
         await c.nodes.new_link(n2["identity"], endpoint=ep2,
@@ -43,7 +44,7 @@ async def main():
         await c.dir.set_alias(n1["identity"], "node1")
         await c.dir.set_alias(n2["identity"], "node2")
 
-    print("driver: node2 linked and adopted, aliases set on both nodes")
+    print("driver: node2 linked and admitted, aliases set on both nodes")
 
 
 asyncio.run(main())

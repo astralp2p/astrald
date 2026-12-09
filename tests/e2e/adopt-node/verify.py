@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Oracle: symmetric swarm — port of netsim adopt-node/verify.py assertions.
 
-Both-ends check: same User issued both contracts; each node counts the other
-among its linked siblings; node2 holds a live link back to node1.
+Both-ends check: same User issued both contracts; node2's contract names
+node2 and grants the member tier alone; each node counts the other among its
+linked siblings; node2 holds a live link back to node1; neither node holds an
+expulsion.
+
+why facts and not ops: the oracle reads what each node answers about itself
+(its contract, its roster, its bans), so it holds for any way a node joined.
 
 why membership rather than "the linked sibling": this asked for the FIRST
 linked member and compared it to the peer, which is only the same question in
@@ -28,6 +33,10 @@ from lib.sessionio import load
 CONVERGE = 30.0
 POLL = 1.0
 
+# why one permit: a membership carries exactly its tier's permit
+# (api/user/membership.go), so the tier is the action of the one permit.
+MEMBER = "mod.user.member_action"
+
 
 def linked_siblings(members) -> set:
     """Every sibling this node holds a live link to."""
@@ -45,6 +54,11 @@ async def await_sibling(c, peer: str) -> set:
     return sibs
 
 
+def tier_actions(info) -> list:
+    """The actions the node's active contract permits."""
+    return [p.action for p in info.contract.contract.permits]
+
+
 async def main():
     doc = load()
     n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
@@ -58,23 +72,31 @@ async def main():
         assert n2["identity"] in sibs1, (
             f"node1 has no live link to node2 {n2['identity']}; "
             f"linked siblings: {sorted(sibs1) or 'none'}")
+        bans1 = await c.user.list_expelled()
+        assert not bans1, f"node1 holds {len(bans1)} expulsions after the join"
 
     # why node2's token: a session without a token on a claimed node reaches
     # user.info and apphost.register only.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         i2 = await c.user.info()
-        assert str(i2.user_id) == user_id, "node2 adopted under a different User"
+        assert str(i2.user_id) == user_id, "node2 joined under a different User"
+        assert str(i2.node_id) == n2["identity"], (
+            f"node2's contract names {i2.node_id}, not node2")
+        assert tier_actions(i2) == [MEMBER], (
+            f"node2's contract permits {tier_actions(i2)}, not the member tier alone")
         sibs2 = await await_sibling(c, n1["identity"])
         assert n1["identity"] in sibs2, (
             f"node2 has no live link to node1 {n1['identity']}; "
             f"linked siblings: {sorted(sibs2) or 'none'} "
             "(symmetric-roster regression)")
+        bans2 = await c.user.list_expelled()
+        assert not bans2, f"node2 holds {len(bans2)} expulsions after the join"
         links = await c.nodes.links(experimental=True)
         remotes = {str(l.remote_identity) for l in links
                    if l.remote_identity is not None}
         assert n1["identity"] in remotes, f"no link back to node1 in {remotes}"
 
-    print("oracle: symmetric roster, same issuer, linkback present")
+    print("oracle: symmetric roster, same issuer, member tier, no expulsion, linkback present")
 
 
 asyncio.run(main())
