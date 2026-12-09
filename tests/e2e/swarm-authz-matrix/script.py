@@ -97,8 +97,6 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "user.expel": lambda: c.user.expel(stranger, **t),
         "user.set_swarm_join_policy": lambda: policy.set_swarm_join_policy(
             c, stranger, POLICY_OP, **t),
-        "apphost.set_app_register_policy": lambda: policy.set_app_register_policy(
-            c, stranger, POLICY_OP, **t),
         "crypto.sign_text": lambda: c.crypto.sign_text("swarm-authz-matrix", **t),
         # last, so a broken guard leaves the reads above a bait to read
         "objects.delete": lambda: c.objects.delete("local", bait, **t),

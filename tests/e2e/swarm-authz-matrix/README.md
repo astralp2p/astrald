@@ -46,15 +46,15 @@ siblings only (`authorize_trusted_see_objects.go`); AdminNetwork, which
 `nodes.links` checks, grants Privileged siblings only; adopt-node makes node2
 a Member;
 StoreObjects, AdminObjects, AdminSwarm and ConfigureNodeState, which the policy
-setters and `dir.set_alias` check, grant the User and node1 only, and the
-apphost token ops refuse a network origin. The policy setters and `dir.set_alias` have no origin
+setter and `dir.set_alias` check, grant the User and node1 only, and the
+apphost token ops refuse a network origin. The policy setter and `dir.set_alias` have no origin
 guard, so only the relay refusal the fourth row reads keeps a sibling acting as
 the User from them.
 
 The guarded probes are `tree.list`, `apphost.list_tokens`, `objects.store`,
 `tree.set`, `dir.set_alias`, `apphost.create_token`, `apphost.hold_object`,
 `user.answer_request`, `user.expel`, `user.set_swarm_join_policy`,
-`apphost.set_app_register_policy`, `crypto.sign_text` and `objects.delete`.
+`crypto.sign_text` and `objects.delete`.
 Every write names the stranger or the bait, so a guard that broke changes only
 what the oracle reads back. `user.answer_request` approves the bait, which is
 no request: the op refuses a network origin before it reads the request, so a

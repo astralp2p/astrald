@@ -155,7 +155,6 @@ w48 local: bootstrap-user-software-key* → indexing-fs-watch-feed
 w49 local: bootstrap-user-software-key* → blueprint-survives-restart
 w50 local: distribution-gate-setup
            config node1.apphost.gate = {}
-           config node1.apphost.policies = {}
 w51 local: import-user-software-key
 w52 local: bootstrap-user-op
 w53 local: bootstrap-passphrase

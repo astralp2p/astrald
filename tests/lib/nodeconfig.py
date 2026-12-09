@@ -72,15 +72,14 @@ PEER_TOOLS = {
 # most tests live, so an expired external registration would still be in memory
 # when the oracle looked. Only the removal and its log line are hurried — the
 # fan-out skips an expired registration whatever this is set to.
-# why the gate and policies: a fresh test node claims without a manager, and
-# every admission policy accepts, so tests reach `claimed` with no bootstrap
-# mode (the node bootstrap vision's E2E overrides). Omitted keys keep the code
-# defaults.
+# why the gate and the user policies: a fresh test node claims without a
+# manager, and every user admission policy accepts, so tests reach `claimed`
+# with no bootstrap mode (the node bootstrap vision's E2E overrides). Omitted
+# keys keep the code defaults.
 E2E_GATE = {"tokenless": ["apphost.register", "user.info",
                           "user.derive_identity", "user.bootstrap",
                           "user.join"],
             "states": {"fresh": ["*"]}}
-E2E_APPHOST_POLICIES = {"app_register": "accept_all"}
 # why no register_self_approve: a released node runs with it off (held decision
 # S7), and a harness that turned it on would hide the registration approval
 # every other node waits for. A test whose node registers an app while
@@ -94,7 +93,7 @@ E2E_USER = {"policies": {"swarm_join": "accept_all",
 def harness_configs(listen: list, token: str) -> dict:
     """module -> the config every harness node starts with, local or VM:
     apphost on every address in `listen` with `token` as the node's own, the
-    E2E gate and policies, and the user policies.
+    E2E gate, and the user policies.
 
     why one function: a local world and a VM world must start nodes the same
     way, or a test passing locally says nothing about the lab.
@@ -105,8 +104,7 @@ def harness_configs(listen: list, token: str) -> dict:
                     # why: the value beside a token is the identity it
                     # authenticates as, and `localnode` is the node itself
                     "tokens": {token: "localnode"},
-                    "gate": copy.deepcopy(E2E_GATE),
-                    "policies": dict(E2E_APPHOST_POLICIES)},
+                    "gate": copy.deepcopy(E2E_GATE)},
         "user": copy.deepcopy(E2E_USER),
     }
 

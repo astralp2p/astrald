@@ -35,7 +35,7 @@ INTRUDER = Query(query_string="swarm-authz-matrix intruder")
 TREE_PATH = "/swarm-authz-matrix"
 ALIAS = "hijack"
 POLICY_OP = "swarm_authz_matrix.decide"
-POLICIES = ("/mod/user/policy/swarm_join", "/mod/apphost/policy/app_register")
+POLICIES = ("/mod/user/policy/swarm_join",)
 
 CONTROLS = {"apphost.whoami", "dir.resolve", "shell.spec"}
 SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings"}
@@ -51,8 +51,7 @@ NETWORK_ADMIN = {"nodes.links"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "dir.set_alias", "apphost.create_token", "apphost.hold_object",
           "user.answer_request", "user.expel", "user.set_swarm_join_policy",
-          "apphost.set_app_register_policy", "crypto.sign_text",
-          "objects.delete"}
+          "crypto.sign_text", "objects.delete"}
 PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
 
 # The contract under test: what node1 answers each asker over the link.

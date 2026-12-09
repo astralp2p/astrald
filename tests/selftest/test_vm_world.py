@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from lib import runner
-from lib.nodeconfig import E2E_APPHOST_POLICIES, E2E_GATE, E2E_USER
+from lib.nodeconfig import E2E_GATE, E2E_USER
 from lib.worlds import NODE_FIELDS, WorldError
 from lib.worlds import vm
 from lib.worlds.vm import VmWorld, recipe_hash
@@ -883,7 +883,7 @@ class TestConfigPush(Lab):
             "listen": [f"tcp:127.0.0.1:{vm.APPHOST_PORT}",
                        "unix:/var/lib/astrald/apphost.sock"], "bind_http": "",
             "tokens": {world._nodes["node1"]["token"]: "localnode"},
-            "gate": E2E_GATE, "policies": E2E_APPHOST_POLICIES,
+            "gate": E2E_GATE,
             "allow_anonymous": False})
         # a VM node starts with the same user policies as a local one
         self.assertEqual(pushed_files(fake, "node1")[0]["user.yaml"], E2E_USER)

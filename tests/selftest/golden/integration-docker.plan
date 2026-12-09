@@ -159,7 +159,6 @@ w52 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
             → join-complete
 w53 docker: distribution-gate-setup
             config node1.apphost.gate = {}
-            config node1.apphost.policies = {}
 w54 docker: bootstrap-passphrase
 w55 docker: claim-race
 w56 docker: expel-management-node

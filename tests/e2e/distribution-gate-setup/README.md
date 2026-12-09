@@ -2,8 +2,7 @@
 
 Every other claim test runs under the harness's E2E gate, which opens a `fresh`
 node to every op and lets a session without a token claim. This test starts
-node1 under the gate and the app register policy a released astrald ships, and
-sets the node up as `node-setup.md` describes: a session with no token appoints
+node1 under the gate a released astrald ships, and sets the node up as `node-setup.md` describes: a session with no token appoints
 the manager, and the manager, with its own token, claims the node for a User
 from pinned words. The gate's lists run end to end for the first time.
 
@@ -43,12 +42,11 @@ session, and the sequence the docs tell a person to follow reaches `claimed`.
 
 ## How the shipped gate is started
 
-`test.toml` overrides `apphost.gate` and `apphost.policies` with empty tables.
-The harness writes the E2E gate and `app_register: accept_all` under those keys,
-and an empty table replaces them with nothing. astrald loads a config over the
-defaults in `mod/apphost/src/config.go` (`defaultConfig`), so the lists are the
-code's, not a copy in the test; `selftest/test_nodeconfig.py` holds the
-override's shape. The harness's token stays: the oracle and the readiness check
+`test.toml` overrides `apphost.gate` with an empty table. The harness writes the
+E2E gate under that key, and an empty table replaces it with nothing. astrald
+loads a config over the defaults in `mod/apphost/src/config.go`
+(`defaultConfig`), so the lists are the code's, not a copy in the test;
+`selftest/test_nodeconfig.py` holds the override's shape. The harness's token stays: the oracle and the readiness check
 reach the node with it. Readiness asks `.spec`, which every state's list
 admits, and not `shell.spec`, which only a claimed node's does
 (`lib/localnode.py`, `READY_QUERY`).

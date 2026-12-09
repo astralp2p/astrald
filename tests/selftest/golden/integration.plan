@@ -156,7 +156,6 @@ w52 local: join-pending-setup → join-restart-carrier → join-restart-joiner
            → join-complete
 w53 local: distribution-gate-setup
            config node1.apphost.gate = {}
-           config node1.apphost.policies = {}
 w54 local: bootstrap-passphrase
 w55 local: claim-race
 w56 local: expel-management-node
