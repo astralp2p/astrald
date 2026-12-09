@@ -11,8 +11,8 @@ import (
 // why the answer: until it, this node links with the subject to carry its ban
 // to it: the push when the ban enters SwarmState (pushOwnExpulsion), the
 // expulsion sync at a new link and the sweep.
-// note: on the issuing node the store's hook (onSwarmEntryAdded) closes the
-// subject's links before Expel pushes, so Expel's push dials a new link.
+// note: the store's hook (onExpulsionAdded) closes the subject's links before
+// this node pushes the ban, so the push dials a new link.
 // note: the nodes module calls it on every inbound handshake, so it reads only
 // memory.
 func (mod *Module) AdmitLink(remote *astral.Identity) error {
