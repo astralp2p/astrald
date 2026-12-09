@@ -12,24 +12,24 @@ may sudo to. A query of any origin other than local is answered
   sudo contract in the User's name as issuer and one naming the User as
   subject. As node1's token, ask for the claim contract on the claimed node
   and for a contract in node1's own name. As an anonymous session, ask for a
-  contract in node1's own name. As the User
-  on node2, ask node1 over the link for the User's own contract. As node1's
-  token, clear node1's claim from the tree, ask for a stranger's claim and the
-  User's claim, and put the claim back. Record what came back.
+  contract in node1's own name. As node2, with node2's own token, ask node1
+  over the link for the User's own contract. As node1's token, clear node1's
+  claim from the tree, ask for a stranger's claim and the User's claim, and put
+  the claim back. Record what came back.
 - **oracle** `verify.py` — the control signed as both parties, each local probe
   with a token was refused by the guard naming the party, the anonymous probe
-  was refused by apphost with `denied`, the link probe was answered
-  `origin not allowed: network`, the stranger's claim passed the guard and the
-  User's claim was signed with the claim cleared, node1 answers as the User's
-  node again, and the app still cannot sign a text under the User's key.
+  was refused by apphost with `denied`, the probe from node2 over the link was
+  answered `origin not allowed: network`, the stranger's claim passed the guard
+  and the User's claim was signed with the claim cleared, node1 answers as the
+  User's node again, and the app still cannot sign a text under the User's key.
 
 ## What this proves that the unit tests do not
 
 The unit tests hold the guard with a stand-in signer rule and a stand-in claim
 state. This drives the real ones: `mod/crypto`'s `AuthorizeSigner` over the
 real sudo chain, the user module's claim state on a claimed node, apphost
-sessions that arrive as the User, as an app and as node1, and a relay query
-that `mod/nodes` stamps with `network` origin.
+sessions that arrive as the User, as an app and as node1, and a query from a
+sibling that `mod/nodes` stamps with `network` origin.
 
 ## Why the control call matters
 
@@ -44,11 +44,14 @@ key reads `sign as issuer:`, which setup clients retry. The oracle requires the
 first and rejects the second, so a probe that reached a key and failed there
 does not pass.
 
-## Why the User over the link
+## Why a sibling over the link
 
-The User signs that same contract on node1 locally, so the origin is the only
-difference between the control and the probe. node2 mints its own User token,
-because `user_token` authenticates on node1 only.
+Changed assertion: the probe used to be the User over the link, from a User
+token node2 minted. Relaying as the User ends for every tier, and once it has
+ended node1 rejects that query before the op answers its origin. The probe is
+node2 asking as itself, with its own token, and it asks for the contract the
+User signs on node1 locally (the control), so the caller and its origin are the
+only difference. The oracle still requires `origin not allowed: network`.
 
 The op answers a refused origin before it reads a contract, and a contract
 written after that answer can make node2's relay drop it. The driver therefore

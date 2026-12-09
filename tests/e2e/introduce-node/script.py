@@ -8,9 +8,9 @@ as the manager, and records what `member`, `sibling` and `replacement` list
 before the introduction. As the User, `replacement` then introduces itself
 to `member`. The driver also asks for the op without a token, from
 `sibling`'s node token, naming `replacement` itself, with `replacement`'s
-own node token, and once more as the User. Last, it asks user.info as the
-User across the link both ways: from `replacement` of `member`, and from
-`member` of `replacement`.
+own node token, and once more as the User. Last, it asks user.info across the
+link both ways with each node's own token: from `replacement` of `member`, and
+from `member` of `replacement`.
 
 why jsonops: astral-py has no binding for sys.register_manager,
 user.bootstrap or user.introduce, and the ops' JSON form is the node's own.
@@ -29,7 +29,7 @@ MANAGER = {"Type": "mod.sys.register_manager_request", "Object": {"Name": "manag
 # the client's default is 60 s.
 DEADLINE = 30
 # why a window: the sync that makes replacement and member siblings runs after
-# the introduction answers, and RelayFor refuses the User's query until then.
+# the introduction answers, and SeeSwarm refuses the asking node until then.
 CONVERGE = 60.0
 POLL = 1.0
 
@@ -67,8 +67,8 @@ async def claim_replacement(replacement: dict, member: dict, words: str) -> dict
                                    {"Type": "string16", "Object": words})
 
 
-async def info_as_user(c, target: str) -> dict:
-    """user.info of target as the session's User, retried while the sync
+async def info_of(c, target: str) -> dict:
+    """user.info of target as the session's node, retried while the sync
     that makes the two nodes siblings runs; the last answer or refusal."""
     deadline = time.monotonic() + CONVERGE
     while True:
@@ -85,16 +85,17 @@ async def info_as_user(c, target: str) -> dict:
         await asyncio.sleep(POLL)
 
 
-async def cross_info(member: dict, replacement: dict, user: str, user_token: str) -> dict:
-    """user.info as the User across the link, from each node of the other."""
-    # why minted: member joined, so the driver holds no User token for it; a
-    # joined member's node token mints one (apphost.create_token).
+async def cross_info(member: dict, replacement: dict) -> dict:
+    """user.info across the link, from each node of the other, as the asking node.
+
+    why each node's own token and not a User token: relaying as the User ends
+    for every tier, so a User session on one node does not reach the other, and
+    SeeSwarm admits the asking node once it is a member of the swarm.
+    """
+    async with await connect(replacement) as c:
+        of_member = await info_of(c, member["identity"])
     async with await connect(member) as c:
-        member_user = (await c.apphost.create_token(user)).token
-    async with await connect(replacement, user_token) as u:
-        of_member = await info_as_user(u, member["identity"])
-    async with await connect(member, member_user) as u:
-        of_replacement = await info_as_user(u, replacement["identity"])
+        of_replacement = await info_of(c, replacement["identity"])
     return {"replacement_of_member": of_member, "member_of_replacement": of_replacement}
 
 
@@ -122,7 +123,7 @@ async def main():
         # a second introduction to the same node is answered too
         probes["again"] = await introduce(u, member["identity"])
 
-    cross = await cross_info(member, replacement, swarm["user"], replaced["Token"])
+    cross = await cross_info(member, replacement)
 
     write_facts({"introduce_node": {
         "replacement_user": replaced["Identity"], "before": before,

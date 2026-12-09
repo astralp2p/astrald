@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Oracle: the User reaches register, register_handler and swarm discovery on
-node1, and a sibling relaying as that User does not.
+node1, and a sibling asking as itself does not.
 
 Three judgements, and the order matters. The controls first: if the User cannot
 reach these ops locally either, the refusals say nothing about the guards and
@@ -29,7 +29,7 @@ NOT_A_REFUSAL = ("timeout", "timed out", "route_not_found", "routenotfound",
 # What the two apphost op pages name as the answer to a query off a link
 # (astral-docs protocols/apphost/ops). The authorization check answers "not
 # permitted" instead, so this text says the origin guard refused the probe, not
-# a check the User passes anyway.
+# an authorization check that came after it.
 ORIGIN_REFUSAL = "origin not allowed: network"
 
 # services.discover answers reach=swarm off a link with an error_message, not
@@ -67,7 +67,7 @@ async def main():
         f"the driver probed {sorted(facts['refusals'])}, want {sorted(EXPECTED)}")
     for op, r in facts["refusals"].items():
         assert r["refused"], (
-            f"{op} answered a sibling relaying as the User: {r['detail']} — "
+            f"{op} answered a sibling asking as itself: {r['detail']} — "
             "the op is reachable from the network")
 
         detail = r["detail"].lower()
@@ -96,8 +96,7 @@ async def main():
 
     ops = ", ".join(facts["refusals"])
     print(f"oracle: node1 answers the User locally and refused {ops} to a "
-          f"sibling relaying as that same User; its {len(tokens)} tokens did "
-          "not change")
+          f"sibling asking as itself; its {len(tokens)} tokens did not change")
 
 
 asyncio.run(main())

@@ -12,8 +12,8 @@ User and asks for seven contracts: the User's own (the control), one naming
 the app as subject for the User, two the app asks in the User's name as
 issuer and as subject, the claim contract asked by node1's own token on the
 claimed node, and one in node1's own name asked by node1's token and by an
-anonymous session. Over the link it asks node1 for the User's own contract as
-the User, from node2.
+anonymous session. Over the link it asks node1 for the User's own contract from
+node2, with node2's own token.
 
 Last, as node1's token, it clears node1's claim from the tree, asks for a
 stranger's claim (the control) and the User's claim, and puts the claim back.
@@ -170,13 +170,13 @@ async def main():
         probes["anonymous asks the node key"] = await attempt(
             anon.auth.sign_contract(contract(node1, app.identity, SUDO)))
 
-    # why the User over the link: the User signs this very contract on node1
-    # (the control), so the origin is the only difference.
-    # why node2 mints its own User token: user_token authenticates on node1 only.
+    # why a sibling over the link: the User signs this very contract on node1
+    # (the control), so the caller and its origin are the only difference.
+    # why node2's own token and not a User token minted on node2: relaying as the
+    # User ends for every tier, and then node1 rejects that query before the op
+    # answers its origin.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
-        sibling_user = await c2.apphost.create_token(facts["user_id"])
-    async with await astral.connect(n2["endpoint"], token=sibling_user.token) as c2:
-        probes["the user over the link"] = await attempt(sign_if_read(
+        probes["a sibling over the link"] = await attempt(sign_if_read(
             c2, contract(user, user, SEE), target=n1["identity"], timeout=DEADLINE))
 
     cleared = await cleared_claim(n1, claim)

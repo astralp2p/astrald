@@ -1,10 +1,13 @@
 # object-store-peer
 
-Story 0007. node1, acting as the User, stores a payload **on the peer**. The
-write is routed to node2, so the object lands in node2's repository.
+Story 0007. node2, with its own token, stores a payload in its own
+repository. read-remote-peer reads it from node1 next.
 
 - **env** node · **start** `two-nodes` · **saves** `two-nodes-data-peer`
-- **driver** `script.py` — `objects.create(target=node2)` on node1.
+- **driver** `script.py` — `objects.create` on node2, with node2's token.
+  node1 holds no credential that writes on node2: StoreObjects admits the
+  User and the node itself, and relaying as the User ends for every tier, so
+  the earlier `objects.create(target=node2)` on node1 as the User is gone.
 - **oracle** `verify.py` — node2, queried directly with its own token, must
   contain the object in its `local` repository and return `payload.txt`
   byte for byte.

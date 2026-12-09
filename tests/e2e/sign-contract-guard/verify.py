@@ -57,7 +57,7 @@ async def main():
         "— the op signs for no one, so the refusals below prove nothing")
 
     probes = guard["probes"]
-    assert set(probes) == set(EXPECTED) | set(DENIED) | {"the user over the link"}, (
+    assert set(probes) == set(EXPECTED) | set(DENIED) | {"a sibling over the link"}, (
         f"probes ran: {sorted(probes)}")
 
     for name in DENIED:
@@ -75,13 +75,13 @@ async def main():
             f"{name}: {r['detail']!r} reads as a missing key, which setup "
             "clients retry")
 
-    r = probes["the user over the link"]
+    r = probes["a sibling over the link"]
     detail = r["detail"].lower()
     assert r["refused"], "node1 signed a contract for a query of network origin"
     assert not any(m in detail for m in NOT_A_REFUSAL), (
-        f"the user over the link: failed without a verdict: {r['detail']}")
+        f"a sibling over the link: failed without a verdict: {r['detail']}")
     assert "origin not allowed: network" in detail, (
-        f"the user over the link: {r['detail']} names no origin refusal")
+        f"a sibling over the link: {r['detail']} names no origin refusal")
 
     cleared = guard["cleared"]
     control = cleared["stranger's claim, claim cleared"]
