@@ -393,10 +393,12 @@ func TestPrivateListChangeOnAMemberRetagsItsFollow(t *testing.T) {
 	}
 }
 
-// Who sees open offerings: a swarm app and the user; never a swarm node, the
-// node itself, the zero identity, or an identity outside the swarm.
+// Who sees open offerings: a swarm app and the user; never a swarm node, a
+// Privileged one included, the node itself, the zero identity, or an identity
+// outside the swarm.
 func TestIsSwarmCaller(t *testing.T) {
 	v := newVisibilitySwarm()
+	v.a.User.(*swarmUser).setPrivileged(v.b.node.Identity())
 	usr := astral.GenerateIdentity()
 	v.a.User.(*swarmUser).user = usr
 	ctx := astral.NewContext(nil)
@@ -407,7 +409,7 @@ func TestIsSwarmCaller(t *testing.T) {
 	}{
 		{"swarm app", v.app, true},
 		{"user", usr, true},
-		{"swarm node", v.b.node.Identity(), false},
+		{"Privileged swarm node", v.b.node.Identity(), false},
 		{"this node", v.a.node.Identity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

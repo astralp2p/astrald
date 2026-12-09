@@ -80,13 +80,13 @@ func (v *callerView) offer(ctx *astral.Context, r *coordinator.Contribution, u *
 	r.Update(u, open, v.sees(ctx, string(u.Name), r.Member(), open))
 }
 
-// isSwarmCaller reports whether caller sees open offerings: an app hosted on a
-// swarm node, or the user.
+// isSwarmCaller reports whether caller sees open offerings: an app hosted on
+// this node or on a Privileged node of the swarm, or the user.
 //
-// why no swarm node: a Member keeps connectivity only, and discovery is
-// Privileged only in the authorizers matrix (operator, 2026-12-01). A node
-// sees what its discovery permits allow.
-// todo: admit Privileged nodes (authorizers phase 3).
+// why no node: a node sees what ServiceDiscovery allows it. A node asks over a
+// link, so it reaches this node's offerings alone, and the Privileged clause
+// of ServiceDiscovery admits a Privileged node to every one of them, open or
+// private (authorizers matrix, operator 2026-12-01).
 func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) bool {
 	switch {
 	case caller == nil || caller.IsZero():

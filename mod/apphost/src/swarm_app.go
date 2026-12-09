@@ -4,17 +4,20 @@ import (
 	"slices"
 
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// IsSwarmApp reports whether app is hosted on a node of the local swarm. A
-// host is the subject of an active relay-for contract the app issued, the same
-// lookup OpHosts answers.
+// IsSwarmApp reports whether app is hosted on this node or on a Privileged
+// node of the local swarm. A host is the subject of an active relay-for
+// contract the app issued, the same lookup OpHosts answers.
 //
 // why: a contract is indexed only when issuer and subject both signed it, so
 // only a swarm node can be the subject of an app's contract naming it.
-// fixme: an app hosted on a Member sees open offerings on a sibling it queries
-// directly; the host's tier is not read (authorizers phase 3).
+// why this node or a Privileged host: an app sees open offerings through its
+// host's standing, and service discovery is in the Privileged row of the
+// authorizers matrix alone (operator, 2026-12-01). An app hosted here keeps its
+// view whatever this node's tier.
 func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	if app == nil || app.IsZero() || mod.User == nil {
 		return false
@@ -33,7 +36,11 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 		return false
 	}
 	for _, c := range contracts {
-		if c.Subject != nil && slices.ContainsFunc(swarm, c.Subject.IsEqual) {
+		host := c.Subject
+		if host == nil || !slices.ContainsFunc(swarm, host.IsEqual) {
+			continue
+		}
+		if host.IsEqual(mod.node.Identity()) || mod.User.AtLeast(host, user.TierPrivilegedMember) {
 			return true
 		}
 	}
