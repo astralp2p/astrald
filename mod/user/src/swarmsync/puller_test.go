@@ -115,6 +115,8 @@ type remotePeer struct {
 	order    []*astral.ObjectID
 	objs     map[astral.ObjectID]astral.Object
 	stream   chan *astral.ObjectID
+	// endErr is the error the snapshot stream ends with.
+	endErr error
 	// serve replaces the lookup of the asked entries in objs.
 	serve func(ids []*astral.ObjectID, got func(astral.Object))
 
@@ -135,13 +137,13 @@ func newRemotePeer(t *testing.T, objs ...astral.Object) *remotePeer {
 	return r
 }
 
-func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, error) {
+func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.follows++
 	r.followCtx = ctx
 	if r.stream != nil {
-		return r.stream, nil
+		return r.stream, new(error)
 	}
 
 	ch := make(chan *astral.ObjectID, len(r.order)+1)
@@ -150,7 +152,8 @@ func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, error
 	}
 	ch <- nil
 	close(ch)
-	return ch, nil
+	endErr := r.endErr
+	return ch, &endErr
 }
 
 func (r *remotePeer) read(ctx *astral.Context, ids []*astral.ObjectID, got func(astral.Object)) error {
@@ -267,7 +270,7 @@ func newPuller(set *localSet, clock *stepClock, peers ...*remotePeer) *Puller {
 		Has:  set.has,
 		Add:  set.add,
 		Head: set.head,
-		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, error) {
+		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
 			return find(peer).follow(ctx)
 		},
 		Read: func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
@@ -674,5 +677,36 @@ func TestNotYetEntryOverMaxPendingRetriedOnlyWhenHeadMoves(t *testing.T) {
 		if n := peer.asked(idOf(t, obj)); n != 2 {
 			t.Fatalf("after Head moved a not-yet entry was asked %v times; want 2", n)
 		}
+	}
+}
+
+// TestPullReturnsTheErrorTheStreamEndedWith: a caller decides on a reopen by
+// why the stream ended, so Pull returns that error after it has added what
+// the stream listed, and a refusal sent as the only answer fetches nothing.
+func TestPullReturnsTheErrorTheStreamEndedWith(t *testing.T) {
+	errRefused := errors.New("not permitted")
+	objs := entries(0, 3)
+	set := newLocalSet()
+	listing := newRemotePeer(t, objs...)
+	listing.endErr = errRefused
+	refusing := newRemotePeer(t)
+	refusing.endErr = errRefused
+	p := newPuller(set, newStepClock(), listing, refusing)
+	ctx := newContext(t)
+
+	if err := p.Pull(ctx, listing.identity); !errors.Is(err, errRefused) {
+		t.Fatalf("Pull of a stream cut after its snapshot returned %v; want %v", err, errRefused)
+	}
+	for _, obj := range objs {
+		if id := idOf(t, obj); !set.has(&id) {
+			t.Fatalf("entry %v the stream listed is missing", obj)
+		}
+	}
+
+	if err := p.Pull(ctx, refusing.identity); !errors.Is(err, errRefused) {
+		t.Fatalf("Pull of a refused stream returned %v; want %v", err, errRefused)
+	}
+	if n := len(refusing.readSizes()); n != 0 {
+		t.Fatalf("a refused stream led to %v reads; want none", n)
 	}
 }

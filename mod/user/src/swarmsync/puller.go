@@ -50,8 +50,11 @@ type Puller struct {
 	// Head returns the number of entries in the local set.
 	Head func() uint64
 	// Follow streams the IDs of peer's set (user.follow_swarm_state). A nil
-	// ID ends the snapshot; live IDs may follow until the channel closes.
-	Follow func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, error)
+	// ID ends the snapshot; live IDs may follow until the channel closes. The
+	// error is set once the channel closes: why the stream ended, or nil.
+	// note: the shape of the astral-go client, whose failed query yields a
+	// closed channel with the error set.
+	Follow func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error)
 	// Read fetches the entries of ids from peer (user.read_swarm_state_entry)
 	// and calls got for each entry that arrives, one at a time, before it
 	// returns.
@@ -72,7 +75,9 @@ type Puller struct {
 
 // Pull fetches from peer the entries its stream lists that the local set
 // lacks, in batches of Batch, and adds them, until the stream or ctx ends.
-// It returns at once with ErrBackedOff while peer is backed off.
+// Once the stream ends it returns the error the stream ended with, so a
+// caller tells a refusal from a cut stream. It returns at once with
+// ErrBackedOff while peer is backed off.
 func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 	if until, ok := p.backoff.Get(peer.String()); ok && p.Now().Before(until) {
 		return ErrBackedOff
@@ -82,10 +87,7 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 	ctx, cancel := ctx.WithCancel()
 	defer cancel()
 
-	ids, err := p.Follow(ctx, peer)
-	if err != nil {
-		return err
-	}
+	ids, streamErr := p.Follow(ctx, peer)
 
 	s := &pull{p: p, peer: peer, pending: map[astral.ObjectID]astral.Object{}, tried: p.Head()}
 	defer s.end()
@@ -94,8 +96,11 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 		if err == nil {
 			err = s.fetch(ctx, batch)
 		}
-		if err != nil || !open {
+		switch {
+		case err != nil:
 			return err
+		case !open:
+			return *streamErr
 		}
 	}
 }
