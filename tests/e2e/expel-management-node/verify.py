@@ -4,10 +4,12 @@ and node1's roster and bans stay as the expulsion left them.
 
 Judged from the driver's record and the oracle's own reads:
 
-- emn1's own node token, the node the User claimed, was refused
-  `user.adopt` of emn3 with "not permitted", and emn3 stayed out of emn1's
-  roster: a Privileged membership carries no AdminSwarm, which the User's key
-  alone holds;
+- emn2's membership, the answer of its join, permits the Privileged tier
+  alone;
+- emn1's own node token, the node the User claimed, was refused the answer of
+  emn3's join with "no power", and emn3 stayed out of emn1's roster: the right
+  to answer a join is the User's alone, so a node's own token signs no
+  membership;
 - the baseline, read before any call: emn1's roster is emn1, emn2 and emn3,
   and it holds no ban;
 - the controls, made with a token for emn2's identity while emn2 was a member:
@@ -28,10 +30,13 @@ import asyncio
 
 import astral
 
+from lib.claim import PRIVILEGED
 from lib.sessionio import load
 
 CALLS = ("list_expelled", "list_siblings", "expel_user")
 DENIED = "not permitted"
+# mod/user errors.go ErrNoPower: AnswerAs refuses an answer auth does not allow
+NO_POWER = "no power"
 
 
 async def refusal(coro) -> str:
@@ -51,12 +56,16 @@ async def main():
     assert (f["banned_id"], f["member_id"]) == (id2, id3)
 
     # --- the record: node token, baseline, controls, expulsion, refusals -
-    na = f["node_adopt"]
-    assert na["outcome"] == "refused" and DENIED in na["detail"], (
-        f"emn1's node token adopting emn3: {na['outcome']}: {na['detail']}; wanted "
-        f"{DENIED!r}, since AdminSwarm is the User's alone")
+    # why one permit: a membership carries exactly its tier's permit
+    assert f["member_permits"] == [PRIVILEGED], (
+        f"emn2 joined with {f['member_permits']}, not the Privileged tier alone")
+
+    na = f["node_answer"]
+    assert na["outcome"] == "refused" and NO_POWER in na["detail"], (
+        f"emn1's node token answering emn3's join: {na['outcome']}: {na['detail']}; "
+        f"wanted {NO_POWER!r}, since only the User answers a join")
     assert id3 not in na["after"]["roster"] and na["after"]["bans"] == [], (
-        f"emn1 reads {na['after']} after its node token's adopt; emn3 joined")
+        f"emn1 reads {na['after']} after its node token's answer; emn3 joined")
 
     base = f["baseline"]
     assert set(base["roster"]) == {id1, id2, id3} and base["bans"] == [], (
@@ -111,10 +120,10 @@ async def main():
     assert roster == {id1, id3}, f"emn1's roster is {sorted(roster)}, not emn1 and emn3"
     assert bans == [id2], f"emn1 holds bans on {bans}, not on emn2 alone"
 
-    print("oracle: emn1's node token was refused adopt and expel; the expelled "
-          f"Privileged node read each swarm call as {DENIED!r} on emn1 after its "
-          "reads were answered before the ban; emn1's roster and bans stayed as "
-          "the expulsion left them")
+    print("oracle: emn1's node token was refused the join's answer and expel; "
+          f"the expelled Privileged node read each swarm call as {DENIED!r} on "
+          "emn1 after its reads were answered before the ban; emn1's roster and "
+          "bans stayed as the expulsion left them")
 
 
 asyncio.run(main())

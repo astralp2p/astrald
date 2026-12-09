@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Driver: a Privileged node of the User is expelled, and acts on node1 anyway.
 
-emn1 and emn2 are claimed for one User, from the same new words, so each holds
-a Privileged membership the User's key signed (`user.bootstrap`). emn2 offers
-its membership to emn1, which indexes it, so emn1's swarm holds emn2 as a
-Privileged member. The User on emn1 adopts emn3, a plain member, after emn1's
-own node token tried the same and was refused: AdminSwarm is the User's alone,
-and a Privileged membership carries no AdminSwarm.
+emn1 claims itself for a User made from new words (`user.bootstrap`), so it
+holds the User's key. emn2 joins through emn1 at the Privileged tier, and emn3
+at the Member tier, the User answering on emn1 each time (lib/swarm.py
+`admit`): emn2 holds a Privileged membership the User's key signed, which
+carries its tier permit and no AdminSwarm. Before the User answers emn3's join,
+emn1's own node token tries to answer it and is refused: the right to answer a
+join is the User's alone, as AdminSwarm is.
 
 Controls first: with a token minted on emn1 for emn2's identity, the calls
 the report names while emn2 is a member: `user.list_siblings` and
@@ -30,9 +31,10 @@ import astral
 from astral.api.bip137sig import mnemonic_local, new_entropy_local
 
 from lib.sessionio import load, write_facts
-from lib.swarm import admit
+from lib.swarm import admit, link
 
 DEADLINE = 20
+TIER = "privileged_member"
 
 
 async def attempt(coro) -> dict:
@@ -51,15 +53,9 @@ async def view(u) -> dict:
                            for e in await u.user.list_expelled())}
 
 
-async def link(a: dict, b: dict) -> None:
-    """a learns b's address and dials it, as itself; b learns a's too."""
-    async with await astral.connect(a["endpoint"], token=a["token"]) as c:
-        await c.nodes.add_endpoint(b["identity"], b["lan_endpoint"], experimental=True)
-        await c.nodes.new_link(b["identity"], endpoint=b["lan_endpoint"],
-                               strategies="basic", experimental=True,
-                               timeout=60.0)
-    async with await astral.connect(b["endpoint"], token=b["token"]) as c:
-        await c.nodes.add_endpoint(a["identity"], a["lan_endpoint"], experimental=True)
+def permits(membership: dict) -> list:
+    """The actions a membership the User signed permits: its tier."""
+    return [p["Action"] for p in membership["Contract"]["Permits"]]
 
 
 async def swarm_has(u, identity: str, tries: int = 30) -> bool:
@@ -85,30 +81,21 @@ async def main():
 
     words = mnemonic_local(new_entropy_local(128))
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
-        boot1 = await c.user.bootstrap(words)
-    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
-        boot2 = await c.user.bootstrap(words)
-    user_id, user_token = str(boot1.identity), str(boot1.token)
-    assert str(boot2.identity) == user_id, "the same words made two Users"
+        boot = await c.user.bootstrap(words)
+    user_id, user_token = str(boot.identity), str(boot.token)
 
-    # emn1 <-> emn2: emn1 reads emn2's contract over the link, emn2 offers it
     await link(n1, n2)
-    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
-        contract = await c.user.contract(target=n2["identity"])
-    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
-        (accepted,) = await asyncio.wait_for(
-            c.objects.push(contract, target=n1["identity"]), DEADLINE)
-    assert accepted, "emn1 refused emn2's contract"
-
     await link(n1, n3)
+    joined = await admit(n1, n2, user_token, tier=TIER)
     async with await astral.connect(n1["endpoint"], token=user_token) as u:
         assert await swarm_has(u, n2["identity"]), "emn2 never joined emn1's swarm"
-        node_adopt = await attempt(admit(n1, n3, n1["token"]))
-        node_adopt["after"] = await view(u)
-        # note: an answered node adopt already put emn3 in the roster, and the
-        # oracle names that regression, so the User's adopt is skipped for it.
-        if node_adopt["outcome"] == "refused":
+        node_answer = await attempt(admit(n1, n3, n1["token"]))
+        node_answer["after"] = await view(u)
+        # note: an answered join already put emn3 in the roster, and the
+        # oracle names that regression, so the User's answer is skipped for it.
+        if node_answer["outcome"] == "refused":
             await admit(n1, n3, user_token)
+        assert await swarm_has(u, n3["identity"]), "emn3 never joined emn1's swarm"
         baseline = await view(u)
 
         async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
@@ -127,10 +114,11 @@ async def main():
                 r["after"] = await view(u)
                 refusals[name] = r
 
-    write_facts({"user_id": user_id, "node_adopt": node_adopt, "controls": controls,
+    write_facts({"user_id": user_id, "member_permits": permits(joined),
+                 "node_answer": node_answer, "controls": controls,
                  "refusals": refusals, "baseline": baseline, "banned_id": n2["identity"],
                  "member_id": n3["identity"], "expelled": expelled})
-    for name, r in {"emn1 node token adopt": node_adopt,
+    for name, r in {"emn1 node token answers a join": node_answer,
                     **{f"control {k}": v for k, v in controls.items()}, **refusals}.items():
         print(f"driver: {name}: {r['outcome']}: {r['detail']}")
 
