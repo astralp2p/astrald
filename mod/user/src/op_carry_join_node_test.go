@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -26,7 +25,8 @@ import (
 // join request the carrier signed and the proposal of its membership, which
 // the carrier holds in its set; its reply to the proposal enters the set as
 // its signature. A second call gets the same request and no proposal, and
-// ends with the membership the carrier assembles once the user signs.
+// ends with the membership the carrier assembles once the user approves the
+// request on the carrier, which holds the user's key.
 func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 	carrier, userID, joiner := runCarrierAndJoiner(t)
 	store := swarmStoreOf(t, carrier)
@@ -59,9 +59,7 @@ func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 
 	again, err := carryJoinOn(ctx, joiner, carrier, func(obj astral.Object) (astral.Object, error) {
 		if s, ok := obj.(*user.ContractSignature); ok && s.Signer.IsEqual(joiner.Identity()) {
-			addEntry(t, ctx, store, &user.ContractSignature{
-				ProposalID: resolveID(t, p), Signer: userID, Sig: signAsUser(t, ctx, carrier, userID, p.Contract),
-			})
+			approveAsUser(t, ctx, carrier, userID, resolveID(t, r))
 		}
 		return nil, nil
 	})
@@ -77,15 +75,20 @@ func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 	}
 }
 
-// signAsUser signs obj as userID on n, which holds the user's key.
-func signAsUser(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, obj crypto.SignableTextObject) *crypto.Signature {
+// approveAsUser approves the request id on n, which holds the user's key, as
+// user.answer_request does for userID: it adds the entries AnswerAs returns.
+func approveAsUser(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, id *astral.ObjectID) {
 	t.Helper()
 
-	sig, err := n.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(userID), obj)
+	entries, err := usersOf(n).AnswerAs(ctx, userID, id, true)
 	if err != nil {
-		t.Fatalf("sign as the user %v: %v", userID, err)
+		t.Fatalf("approve %v as the user %v: %v", id, userID, err)
 	}
-	return sig
+	for _, e := range entries {
+		if _, err := usersOf(n).SwarmAdd(ctx, e); err != nil {
+			t.Fatalf("add a %v: %v", e.ObjectType(), err)
+		}
+	}
 }
 
 // isProposal reports whether obj is a proposal.

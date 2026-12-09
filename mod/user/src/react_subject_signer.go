@@ -105,11 +105,18 @@ func asksFor(r *user.ContractRequest, permits []*auth.Permit) bool {
 // signedBy reports whether v holds a signature of signer on the proposal
 // proposalID.
 func signedBy(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Identity) bool {
-	found := false
+	return signatureOf(v, proposalID, signer) != nil
+}
+
+// signatureOf returns the first signature of signer on the proposal
+// proposalID that v holds, or nil.
+func signatureOf(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Identity) (found *user.ContractSignature) {
 	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		s, ok := obj.(*user.ContractSignature)
-		found = ok && s.ProposalID.IsEqual(proposalID) && s.Signer.IsEqual(signer)
-		return !found
+		if ok && s.ProposalID.IsEqual(proposalID) && s.Signer.IsEqual(signer) {
+			found = s
+		}
+		return found == nil
 	})
 	return found
 }

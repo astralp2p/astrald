@@ -24,7 +24,8 @@ type answerKind struct {
 //
 // why one map: each kind adds one entry here and its approve function in a
 // file of its own.
-// todo: add the join, expel and contract request kinds.
+// todo: add the expel and contract request kinds.
 var answerKinds = map[string]answerKind{
 	user.SignedApphostRegisterIdentityRequest{}.ObjectType(): appRegistrationKind,
+	user.SignedJoinRequest{}.ObjectType():                    joinKind,
 }

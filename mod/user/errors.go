@@ -33,3 +33,14 @@ var ErrAlreadyMember = errors.New("caller is already a swarm member")
 // ErrTooManyJoinRequests answers user.carry_join when a new join request
 // would pass a cap on the open join requests the carrier carries.
 var ErrTooManyJoinRequests = errors.New("too many open join requests")
+
+// ErrRequestFromFuture answers an approval of a request filed later than now.
+var ErrRequestFromFuture = errors.New("request filed in the future")
+
+// ErrNoJoinProposal answers an approval of a join request when SwarmState
+// holds no proposal of the one membership that answers it.
+var ErrNoJoinProposal = errors.New("no proposal of the membership that answers the join request")
+
+// ErrJoinerNotSigned answers an approval of a join request whose joiner has
+// not signed the proposal of its membership.
+var ErrJoinerNotSigned = errors.New("joiner has not signed its membership")
