@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astrald/core/nodetest"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
+	dirmod "github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -29,6 +30,7 @@ func TestIssueMembershipAddsToStore(t *testing.T) {
 	if !swarmStoreOf(t, owner).Has(id) {
 		t.Error("the adopter's swarm state lacks the membership it issued")
 	}
+	settleAdoption(t, owner, fresh)
 }
 
 // TestLegacyAdoptedStoresConvergeAndHostMirrorsItsApp checks that a node
@@ -40,15 +42,10 @@ func TestLegacyAdoptedStoresConvergeAndHostMirrorsItsApp(t *testing.T) {
 	owner, fresh := runAdoptPair(t)
 	userID := owner.Bootstrap("").Identity
 	adopt(t, owner, fresh, userID)
-	ownerStore, freshStore := swarmStoreOf(t, owner), swarmStoreOf(t, fresh)
-
-	nodetest.WaitFor(t, "both swarm states hold the same two memberships", func() bool {
-		a, b := membershipIDs(ownerStore), membershipIDs(freshStore)
-		return len(a) == 2 && slices.Equal(a, b)
-	})
+	settleAdoption(t, owner, fresh)
 
 	app := provisionApp(t, owner)
-	if !holdsRelayFor(ownerStore, app) {
+	if !holdsRelayFor(swarmStoreOf(t, owner), app) {
 		t.Error("the host's swarm state lacks the relay-for contract of its app")
 	}
 	nodetest.WaitFor(t, "the sibling indexes the relay-for contract of the app", func() bool {
@@ -96,6 +93,41 @@ func adopt(t *testing.T, owner, fresh *nodetest.Node, userID *astral.Identity) *
 		t.Fatalf("user.adopt %v: %v", fresh.Identity(), err)
 	}
 	return signed
+}
+
+// settleAdoption waits until both swarm states hold the same two memberships
+// and the work user.adopt starts on owner and fresh has run its course: the
+// owner pushes the membership and syncs with fresh, and fresh, once it holds
+// the owner's membership, syncs back.
+//
+// why: a node test that ends while a sync or a pushed-contract pull still runs
+// stops the nodes under it, and the pull, which leaves through
+// astrald.Default(), can reach the node of the next test while that one starts
+// (see the fixme in core/nodetest).
+// why the aliases: the alias pull is the last step of a sync whose effect a
+// test can see; it follows the push of the active contract, which starts the
+// receiver's pull of the subject's endpoints.
+// why the links: a sync also runs on each LinkCreatedEvent between members.
+// note: a side that syncs twice, from user.adopt and from the link, shows the
+// alias after the first sync; the wait does not see the second.
+func settleAdoption(t *testing.T, owner, fresh *nodetest.Node) {
+	t.Helper()
+
+	ownerStore, freshStore := swarmStoreOf(t, owner), swarmStoreOf(t, fresh)
+	nodetest.WaitFor(t, "both swarm states hold the same two memberships", func() bool {
+		a, b := membershipIDs(ownerStore), membershipIDs(freshStore)
+		return len(a) == 2 && slices.Equal(a, b)
+	})
+	nodetest.WaitFor(t, "the nodes link and each holds the alias of the other", func() bool {
+		return owner.IsLinked(fresh.Identity()) && fresh.IsLinked(owner.Identity()) &&
+			holdsAlias(owner, fresh.Identity()) && holdsAlias(fresh, owner.Identity())
+	})
+}
+
+// holdsAlias reports whether n holds an alias for id.
+func holdsAlias(n *nodetest.Node, id *astral.Identity) bool {
+	alias, err := n.Modules().Find("dir").(dirmod.Module).GetAlias(id)
+	return err == nil && alias != ""
 }
 
 // provisionApp registers an app on n as apphost.register does and returns
