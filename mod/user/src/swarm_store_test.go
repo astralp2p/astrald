@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/nearby"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
@@ -369,5 +371,76 @@ func TestVerifySwarmEntryRefusesMissingPartyAndUnknownKind(t *testing.T) {
 		if err := f.mod.verifySwarmEntry(c.obj); !errors.Is(err, c.want) {
 			t.Errorf("%v: verify = %v, want %v", name, err, c.want)
 		}
+	}
+}
+
+// signedEntries returns one entry of each kind SignedOf names, each signed by
+// signer with sig.
+func signedEntries(signer *astral.Identity, sig *crypto.Signature) []astral.Object {
+	return []astral.Object{
+		&user.SignedContractRequest{ContractRequest: user.NewContractRequest(signer, signer, nil), FiledBySig: sig},
+		&user.SignedExpelRequest{ExpelRequest: user.NewExpelRequest(signer, signer), FiledBySig: sig},
+		&user.SignedApphostRegisterIdentityRequest{
+			ApphostRegisterIdentityRequest: &user.ApphostRegisterIdentityRequest{FiledBy: signer}, FiledBySig: sig},
+		&user.SignedJoinRequest{JoinRequest: &user.JoinRequest{Carrier: signer}, CarrierSig: sig},
+		&user.SignedApproval{Approval: user.NewApproval(signer, nil), IssuerSig: sig},
+		&user.SignedDecline{Decline: user.NewDecline(signer, nil), IssuerSig: sig},
+		&user.SignedContractProposal{ContractProposal: &user.ContractProposal{ProposedBy: signer}, ProposedBySig: sig},
+	}
+}
+
+// TestVerifySwarmEntryChecksTheSignatureOfEachKind checks that a request, an
+// answer and a proposal pass with the signature crypto accepts, and fail with
+// another one or without a signer; a JoinRequest names its carrier as signer.
+func TestVerifySwarmEntryChecksTheSignatureOfEachKind(t *testing.T) {
+	f := newStoreFixture(t, true)
+	signer := astral.GenerateIdentity()
+
+	valid, forged := signedEntries(signer, validSig()), signedEntries(signer, forgedSig())
+	for i := range valid {
+		if err := f.mod.verifySwarmEntry(valid[i]); err != nil {
+			t.Errorf("%v: verify = %v, want nil", valid[i].ObjectType(), err)
+		}
+		if err := f.mod.verifySwarmEntry(forged[i]); err == nil {
+			t.Errorf("%v with a forged signature: verify = nil", forged[i].ObjectType())
+		}
+	}
+
+	joinedByMember := &user.SignedJoinRequest{JoinRequest: &user.JoinRequest{Joiner: signer}, CarrierSig: validSig()}
+	for _, obj := range []astral.Object{&user.SignedContractRequest{}, joinedByMember} {
+		if err := f.mod.verifySwarmEntry(obj); !errors.Is(err, errEntryWithoutParty) {
+			t.Errorf("%v without a signer: verify = %v, want %v", obj.ObjectType(), err, errEntryWithoutParty)
+		}
+	}
+	if err := f.mod.verifySwarmEntry(&user.ContractSignature{}); err != nil {
+		t.Errorf("contract signature: verify = %v, want nil; admission checks it", err)
+	}
+}
+
+// TestSwarmStateVerifiesContractSignatureWithCrypto checks that the store of
+// the module admits a party's signature on a proposal only when crypto accepts
+// it.
+func TestSwarmStateVerifiesContractSignatureWithCrypto(t *testing.T) {
+	f := newStoreFixture(t, true)
+	member := astral.GenerateIdentity()
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, nodeContract(f.userID, member)); err != nil {
+		t.Fatalf("Add the membership: %v", err)
+	}
+	p := &user.SignedContractProposal{ContractProposal: &user.ContractProposal{
+		Contract:   contractWith(member, astral.GenerateIdentity(), "mod.test.action").Contract,
+		ProposedBy: member,
+	}, ProposedBySig: validSig()}
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, p); err != nil {
+		t.Fatalf("Add the proposal: %v", err)
+	}
+	signature := func(sig *crypto.Signature) *user.ContractSignature {
+		return &user.ContractSignature{ProposalID: mustID(t, p), Signer: member, Sig: sig}
+	}
+
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, signature(forgedSig())); !errors.Is(err, swarmstate.ErrRejected) {
+		t.Errorf("Add a forged signature: %v, want %v", err, swarmstate.ErrRejected)
+	}
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, signature(validSig())); err != nil {
+		t.Errorf("Add a valid signature: %v", err)
 	}
 }

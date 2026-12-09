@@ -14,7 +14,8 @@ const (
 	Reject
 )
 
-// Admit decides whether obj enters the set. It reads only obj, the set and
-// the swarm's user, so its answer can only move from NotYet to Accept and
-// every node ends with the same set whatever order entries arrive in.
+// Admit decides whether obj enters the set. It reads only obj, the set, the
+// swarm's user and the signatures obj carries, so its answer can only move
+// from NotYet to Accept or Reject and every node ends with the same set
+// whatever order entries arrive in.
 type Admit func(set View, obj astral.Object) Verdict

@@ -10,11 +10,13 @@ import (
 
 // AdmitAnchored returns the Admit of the swarm of swarmUser. It accepts an
 // entry once the set holds its anchor, the user or a member the rule of the
-// entry's kind names, and rejects a kind that has no rule.
+// entry's kind names, or the proposal a signature signs, and rejects a kind
+// that has no rule. verify checks the signature of a ContractSignature, the
+// one signature that only the set can check.
 //
-// note: admission never reads expiry or expulsions; readers decide the power
-// of an entry, so every node keeps the same set.
-func AdmitAnchored(swarmUser *astral.Identity) Admit {
+// note: admission never reads the clock, expulsions or who may answer;
+// readers decide the power of an entry, so every node keeps the same set.
+func AdmitAnchored(swarmUser *astral.Identity, verify VerifySig) Admit {
 	return func(set View, obj astral.Object) Verdict {
 		// why: an unclaimed node has no user and anchors nothing; NotYet, not
 		// Reject, so no puller keeps a refusal that a claim lifts.
@@ -27,6 +29,15 @@ func AdmitAnchored(swarmUser *astral.Identity) Admit {
 			return admitContract(set, swarmUser, e)
 		case *user.SignedExpulsion:
 			return admitExpulsion(swarmUser, e)
+		case *user.SignedContractRequest, *user.SignedExpelRequest,
+			*user.SignedApphostRegisterIdentityRequest, *user.SignedJoinRequest:
+			return admitRequest(set, swarmUser, obj)
+		case *user.SignedApproval, *user.SignedDecline:
+			return admitAnswer(set, swarmUser, obj)
+		case *user.SignedContractProposal:
+			return admitProposal(set, swarmUser, e)
+		case *user.ContractSignature:
+			return admitSignature(set, verify, e)
 		}
 		return Reject
 	}

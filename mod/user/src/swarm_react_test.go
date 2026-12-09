@@ -263,7 +263,7 @@ func TestReactorSeesFakeViewOnly(t *testing.T) {
 // TestSwarmViewHidesAdd checks that the view of the store a reactor reads
 // does not reach the store's Add.
 func TestSwarmViewHidesAdd(t *testing.T) {
-	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(astral.GenerateIdentity()))
+	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(astral.GenerateIdentity(), nil))
 	var v usermod.SwarmView = swarmView{store}
 
 	if _, ok := v.(interface {
@@ -278,7 +278,7 @@ func TestSwarmViewHidesAdd(t *testing.T) {
 // expelled member, which stays in the set.
 func TestReactorSkipsEntryOfExpelledActor(t *testing.T) {
 	userID := astral.GenerateIdentity()
-	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(userID))
+	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(userID, nil))
 	expelled := nodeContract(userID, astral.GenerateIdentity())
 	kept := nodeContract(userID, astral.GenerateIdentity())
 	for _, obj := range []astral.Object{expelled, kept, sampleSignedValid(userID, expelled.Subject)} {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
@@ -68,12 +69,28 @@ func expulsion(t *testing.T, issuer key, subject *astral.Identity) *user.SignedE
 	return &user.SignedExpulsion{Expulsion: e, IssuerSig: sig}
 }
 
-// verifyEntry checks the signatures of a contract or an expulsion.
+// verifyEntry checks the signatures an entry carries by its own bytes, as the
+// user module does: a contract, an expulsion, or the one signature SignedOf
+// names. A ContractSignature has none of its own.
 func verifyEntry(obj astral.Object) error {
 	if e, ok := obj.(*user.SignedExpulsion); ok {
 		return secp256k1sig.VerifyASN1(secp256k1.FromIdentity(e.Issuer), e.SignableHash(), e.IssuerSig)
 	}
+	if _, ok := obj.(*user.ContractSignature); ok {
+		return nil
+	}
+	if s, ok := SignedOf(obj); ok {
+		if s.Signer.IsZero() {
+			return errors.New("no signer")
+		}
+		return verifySig(s.Signer, s.Sig, s.Body)
+	}
 	return verifyContract(obj)
+}
+
+// verifySig checks a hash signature of signer on obj.
+func verifySig(signer *astral.Identity, sig *crypto.Signature, obj crypto.SignableTextObject) error {
+	return secp256k1sig.VerifyASN1(secp256k1.FromIdentity(signer), obj.SignableHash(), sig)
 }
 
 // setOf returns a set that holds objs, each admitted without an anchor.
@@ -88,17 +105,20 @@ func setOf(t *testing.T, objs ...astral.Object) *Store {
 	return s
 }
 
+// anchorCase is the verdict Admit gives entry over a set that holds set.
+type anchorCase struct {
+	name  string
+	set   []astral.Object
+	entry astral.Object
+	want  Verdict
+}
+
 func TestAnchorsByKind(t *testing.T) {
 	u, m, x, y := newKey(), newKey(), newKey(), newKey()
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	memberM := membership(t, u, m)
 
-	tests := []struct {
-		name  string
-		set   []astral.Object
-		entry astral.Object
-		want  Verdict
-	}{
+	tests := []anchorCase{
 		{"MembershipAnchoredOnUser", nil, membership(t, u, m), Accept},
 		{"MembershipOfMemberRejected", []astral.Object{memberM}, membership(t, m, x), Reject},
 		{"ContractIssuedByUser", nil, contract(t, u, x, otherAction, later), Accept},
@@ -125,8 +145,11 @@ func TestAnchorsByKind(t *testing.T) {
 		{"MembershipWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
 			Issuer: u.id, Subject: m.id, Permits: append([]*auth.Permit{nil}, memberM.Permits...)}}, Reject},
 	}
+	tests = append(tests, requestCases(t, u, m)...)
+	tests = append(tests, answerCases(t, u, m)...)
+	tests = append(tests, signatureCases(t, u, m)...)
 
-	admit := AdmitAnchored(u.id)
+	admit := AdmitAnchored(u.id, verifySig)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := admit(setOf(t, tt.set...), tt.entry); got != tt.want {
@@ -138,7 +161,7 @@ func TestAnchorsByKind(t *testing.T) {
 
 func TestContractNotYetUntilMembershipArrivesThenAccept(t *testing.T) {
 	u, m := newKey(), newKey()
-	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id))
+	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id, verifySig))
 	ctx := astral.NewContext(nil)
 	sc := contract(t, m, newKey(), otherAction, time.Now().Add(time.Hour))
 
@@ -163,7 +186,7 @@ func TestContractNotYetUntilMembershipArrivesThenAccept(t *testing.T) {
 
 func TestExpelledMemberEntriesStillAdmitted(t *testing.T) {
 	u, m := newKey(), newKey()
-	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id))
+	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id, verifySig))
 	ctx := astral.NewContext(nil)
 
 	// note: the expulsion enters before the membership it voids, as a pull
@@ -184,8 +207,8 @@ func TestExpelledMemberEntriesStillAdmitted(t *testing.T) {
 
 func TestNothingAnchoredWithoutUser(t *testing.T) {
 	u, m := newKey(), newKey()
-	admit := AdmitAnchored(nil)
-	for _, obj := range []astral.Object{membership(t, u, m), expulsion(t, u, m.id)} {
+	admit := AdmitAnchored(nil, verifySig)
+	for _, obj := range []astral.Object{membership(t, u, m), expulsion(t, u, m.id), contractRequest(t, m)} {
 		if got := admit(setOf(t), obj); got != NotYet {
 			t.Errorf("%T: verdict %v, want NotYet", obj, got)
 		}
@@ -193,10 +216,12 @@ func TestNothingAnchoredWithoutUser(t *testing.T) {
 }
 
 // TestAdmitterSignatureTakesOnlyEntryAndView fails to compile when the
-// anchor rules take any input but the user, the set and the entry.
+// anchor rules take any input but the user, a signature check, the set and
+// the entry.
 func TestAdmitterSignatureTakesOnlyEntryAndView(t *testing.T) {
-	var anchored func(swarmUser *astral.Identity) Admit = AdmitAnchored
-	var admit func(set View, obj astral.Object) Verdict = anchored(newKey().id)
+	var anchored func(swarmUser *astral.Identity, verify VerifySig) Admit = AdmitAnchored
+	var verify func(*astral.Identity, *crypto.Signature, crypto.SignableTextObject) error = verifySig
+	var admit func(set View, obj astral.Object) Verdict = anchored(newKey().id, verify)
 	var members func(set View, swarmUser *astral.Identity) []*astral.Identity = Members
 	var expelled func(set View, id *astral.Identity) bool = Expelled
 	if admit == nil || members == nil || expelled == nil {

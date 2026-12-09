@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
@@ -41,8 +43,25 @@ func (mod *Module) verifySwarmEntry(obj astral.Object) error {
 			return errEntryWithoutParty
 		}
 		return mod.verifyExpulsion(e)
+	case *user.ContractSignature:
+		// why: Sig signs the contract of a proposal in the set, so admission
+		// checks it.
+		return nil
 	}
-	return fmt.Errorf("%w: %v", errUnknownEntryKind, obj.ObjectType())
+
+	s, ok := swarmstate.SignedOf(obj)
+	switch {
+	case !ok:
+		return fmt.Errorf("%w: %v", errUnknownEntryKind, obj.ObjectType())
+	case s.Signer.IsZero():
+		return errEntryWithoutParty
+	}
+	return mod.verifySignature(s.Signer, s.Sig, s.Body)
+}
+
+// verifySignature checks that sig is the signature of signer on obj.
+func (mod *Module) verifySignature(signer *astral.Identity, sig *cryptoapi.Signature, obj cryptoapi.SignableTextObject) error {
+	return mod.Crypto.Verify(secp256k1.FromIdentity(signer), sig, obj)
 }
 
 // admitSwarmEntry admits an entry into the swarm of the active contract's
@@ -51,7 +70,7 @@ func (mod *Module) verifySwarmEntry(obj astral.Object) error {
 // note: an unclaimed node has no user, so its store admits nothing and stays
 // empty until a claim.
 func (mod *Module) admitSwarmEntry(set swarmstate.View, obj astral.Object) swarmstate.Verdict {
-	return swarmstate.AdmitAnchored(mod.Identity())(set, obj)
+	return swarmstate.AdmitAnchored(mod.Identity(), mod.verifySignature)(set, obj)
 }
 
 // onSwarmEntryAdded applies an entry the store has just indexed: a contract
