@@ -13,6 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	nearbysrc "github.com/astralp2p/astrald/mod/nearby/src"
@@ -152,8 +153,9 @@ func TestUnclaimedNodeOnACustomPortIsAdoptedThroughNearby(t *testing.T) {
 
 // Ticket 98SVlhAVHt criterion 5: a fresh node runs user.join toward an owned Stealth node on
 // the same LAN, with default modes and no endpoint of it; the swarm node's statuses arrive
-// while the join waits, the join recognises them with the target's ID, and the reply is a
-// signed contract after which user.info names the user.
+// while the join waits, the join recognises them with the target's ID, and the join blocks
+// until the user, whose key the swarm node holds, approves the request. The reply is the
+// membership, after which user.info names the user.
 func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 	swarm, fresh := runLanNode(t), runLanNode(t)
 	userID := swarm.Bootstrap("").Identity
@@ -174,12 +176,30 @@ func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	signed, err := fresh.User(fresh.Identity()).Join(ctx, swarm.Identity().String())
-	if err != nil {
-		t.Fatalf("user.join %v: %v", swarm.Identity(), err)
+	type joined struct {
+		signed *auth.SignedContract
+		err    error
 	}
-	if !signed.Issuer.IsEqual(userID) || !signed.Subject.IsEqual(fresh.Identity()) {
-		t.Fatalf("join signed %v for %v; want %v for %v", signed.Issuer, signed.Subject, userID, fresh.Identity())
+	result := make(chan joined, 1)
+	go func() {
+		signed, err := fresh.User(fresh.Identity()).Join(ctx, swarm.Identity().String(), user.TierMember)
+		result <- joined{signed, err}
+	}()
+
+	answer, ok := swarm.AnswerAsUser(userID, fresh.Identity(), true).(*user.ContractSignature)
+	if !ok {
+		t.Fatalf("the user answered %v; want a signature", answer)
+	}
+	r := <-result
+	if r.err != nil {
+		t.Fatalf("user.join %v: %v", swarm.Identity(), r.err)
+	}
+	if !r.signed.Issuer.IsEqual(userID) || !r.signed.Subject.IsEqual(fresh.Identity()) {
+		t.Fatalf("join signed %v for %v; want %v for %v", r.signed.Issuer, r.signed.Subject, userID, fresh.Identity())
+	}
+	// why: the membership carries the user's answer, so the join waited for it.
+	if r.signed.IssuerSig == nil || !bytes.Equal(r.signed.IssuerSig.Data, answer.Sig.Data) {
+		t.Fatal("the membership does not carry the signature the user answered with")
 	}
 
 	if c := contractOf(t, fresh); !c.Issuer.IsEqual(userID) {

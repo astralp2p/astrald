@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/core"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // joinWait bounds the wait of user.join for a route to the swarm node.
@@ -24,47 +25,41 @@ const joinPoll = 250 * time.Millisecond
 
 type opJoinArgs struct {
 	Node string `query:"required"`
+	Tier string
 	In   string
 	Out  string
 }
 
-// OpJoin makes this unclaimed node request membership from Node, a node of a
-// swarm. The swarm node's join policy decides the request; on admission the
-// swarm node sends the contract to this node's user.accept_membership, which
-// activates it. The reply is the signed contract.
+// OpJoin makes this unclaimed node join the swarm of Node, a member of it, at
+// Tier, user.TierMember when empty. It asks Node to carry the join
+// (user.carry_join), signs the proposal of its membership with the node key,
+// and claims this node with the membership Node hands over once the user
+// signed it. The op waits while the caller stays connected, and a later call
+// re-attaches to the same request. The reply is the membership.
 // Spec: .ai/system/protocols/user/ops/user.join.md
 //
 // why the origin and caller gates of user.bootstrap: the op claims this node,
 // so it admits the same queries; see isNodeOrManager.
 // why: no named action guards this op; only the node itself or the manager may
 // claim an unclaimed node (isNodeOrManager).
+// why the wait ends with the connection: the join keeps no state, and a call
+// after the user signed collects the membership from any member.
+// note: the claim follows the SwarmState of Node, which is linked
+// (followLinkedPeers).
+//
+// Design: https://wiki.satforge.dev/doc/join-nodes-through-a-carrier-and-the-user-key-claim-carry_join-and-answer_request-waqi5XhEp9
 func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args opJoinArgs) error {
-	ch := q.Accept(channel.WithFormats(args.In, args.Out))
+	conn := q.AcceptRaw()
+	ch := channel.New(conn, channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	switch q.Origin() {
-	case "", astral.OriginLocal:
-	default:
-		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
-	}
-
-	if mod.ActiveContract() != nil {
-		return ch.Send(user.ErrAlreadyClaimed)
-	}
-
-	if !mod.isNodeOrManager(q.Caller()) {
-		return ch.Send(auth.ErrNotPermitted)
-	}
-
-	nodeID, err := mod.Dir.ResolveIdentity(args.Node)
+	nodeID, err := mod.admitJoin(q, args.Node)
 	if err != nil {
-		return ch.Send(dir.ErrUnknownIdentity)
+		return ch.Send(astral.Err(err))
 	}
-	if nodeID.IsZero() {
-		return ch.Send(astral.ErrZeroIdentity)
-	}
-	if nodeID.IsEqual(mod.node.Identity()) {
-		return ch.Send(user.ErrJoinSelf)
+	tier, err := parseTier(args.Tier)
+	if err != nil {
+		return ch.Send(astral.Err(err))
 	}
 
 	// why: the request is this node's own query, and a session without a token
@@ -77,13 +72,64 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	defer mod.joinTarget.CompareAndSwap(nodeID, nil)
 	mod.findRoute(ctx, nodeID)
 
-	node := core.NewClientAs(mod.node, mod.node.Identity())
-	signed, err := userClient.New(nodeID, node).RequestMembership(ctx)
+	// why: the caller sends nothing more, and only the conn tells the join
+	// that nobody waits for its outcome.
+	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
+	defer stop()
+
+	m, err := mod.joinThrough(waitCtx, nodeID, tier)
+	if err == nil {
+		err = mod.claim(ctx, m)
+	}
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
+	return ch.Send(m)
+}
 
-	return ch.Send(signed)
+// admitJoin returns the node a user.join query from q names, or the refusal
+// of the query.
+func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Identity, error) {
+	switch q.Origin() {
+	case "", astral.OriginLocal:
+	default:
+		return nil, astral.NewErrOriginNotAllowed(q.Origin())
+	}
+	switch {
+	case mod.ActiveContract() != nil:
+		return nil, user.ErrAlreadyClaimed
+	case !mod.isNodeOrManager(q.Caller()):
+		return nil, auth.ErrNotPermitted
+	}
+
+	nodeID, err := mod.Dir.ResolveIdentity(node)
+	switch {
+	case err != nil:
+		return nil, dir.ErrUnknownIdentity
+	case nodeID.IsZero():
+		return nil, astral.ErrZeroIdentity
+	case nodeID.IsEqual(mod.node.Identity()):
+		return nil, user.ErrJoinSelf
+	}
+	return nodeID, nil
+}
+
+// joinThrough asks carrier, as this node, to carry this node into its swarm
+// at tier, and returns the membership carrier hands over once the user signed
+// it. Each object carrier sends goes through a joinSession.
+func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, tier user.Tier) (*auth.SignedContract, error) {
+	s := &joinSession{mod: mod, carrier: carrier, tier: tier}
+	client := userClient.New(carrier, core.NewClientAs(mod.node, mod.node.Identity()))
+	err := client.CarryJoin(ctx, tier, func(obj astral.Object) (astral.Object, error) {
+		return s.receive(ctx, obj)
+	})
+	switch {
+	case err != nil:
+		return nil, err
+	case s.membership == nil:
+		return nil, usermod.ErrNoMembershipHandedOver
+	}
+	return s.membership, nil
 }
 
 // findRoute gives user.join a route to nodeID on the local network. Unless the

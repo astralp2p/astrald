@@ -52,3 +52,16 @@ var ErrExpelSwarmUser = errors.New("cannot expel the swarm user")
 // ErrTooManyExpelRequests answers user.file_expel_request when a new expel
 // request would pass the cap on the open expel requests this node filed.
 var ErrTooManyExpelRequests = errors.New("too many open expel requests")
+
+// ErrCarrierNotMember answers user.join when the carrier's own membership,
+// the first object of user.carry_join, is no membership of the carrier that
+// both parties signed.
+var ErrCarrierNotMember = errors.New("carrier shows no membership of its own")
+
+// ErrMembershipMismatch answers user.join when the carrier proposes or hands
+// over a membership other than the one the join asks for.
+var ErrMembershipMismatch = errors.New("membership does not match the join")
+
+// ErrNoMembershipHandedOver answers user.join when user.carry_join ends
+// without the joiner's membership.
+var ErrNoMembershipHandedOver = errors.New("carrier ended the join without a membership")

@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -23,6 +25,7 @@ import (
 	dirmod "github.com/astralp2p/astrald/mod/dir"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // swarmNode is the unclaimed node user.join runs on. Every query it routes
@@ -200,14 +203,13 @@ func routeJoin(t *testing.T, f *joinFixture, caller *astral.Identity, origin, qu
 	return w.objects(t), nil
 }
 
-// TestJoinRequestsMembershipAsTheNode: user.join sends user.request_membership
-// to the named node, as this node and with the Network zone, and answers the
-// contract the swarm node returns.
-func TestJoinRequestsMembershipAsTheNode(t *testing.T) {
-	signed := &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}}
-	f := newJoinFixture(t, signed)
+// TestJoinAsksTheNodeToCarryIt: user.join sends user.carry_join at the tier
+// it names to the named node, as this node and with the Network zone, and
+// answers what ends the carry, here the swarm node's refusal.
+func TestJoinAsksTheNodeToCarryIt(t *testing.T) {
+	f := newJoinFixture(t, user.ErrRequestDeclined)
 
-	objs, err := routeJoin(t, f, f.node.id, astral.OriginLocal, "user.join?node=swarm")
+	objs, err := routeJoin(t, f, f.node.id, astral.OriginLocal, "user.join?node=swarm&tier=trusted")
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -219,19 +221,24 @@ func TestJoinRequestsMembershipAsTheNode(t *testing.T) {
 	if !routed.query.Caller.IsEqual(f.node.id) {
 		t.Fatalf("request sent as %v; want the node %v", routed.query.Caller, f.node.id)
 	}
-	if op, _ := query.Parse(routed.query.QueryString.String()); op != user.OpRequestMembership {
-		t.Fatalf("request %q; want %v", routed.query.QueryString, user.OpRequestMembership)
+	op, params := query.Parse(routed.query.QueryString.String())
+	if op != user.OpCarryJoin || params["tier"] != user.TierTrusted.String() {
+		t.Fatalf("request %q; want %v at the tier %v", routed.query.QueryString, user.OpCarryJoin, user.TierTrusted)
 	}
 	if !routed.zone.Is(astral.ZoneNetwork) {
 		t.Fatalf("request routed in zone %v; want the Network zone", routed.zone)
 	}
+	requireErrorContaining(t, objs, "request declined")
+}
 
-	if len(objs) != 1 {
-		t.Fatalf("the op answered %d objects (%v); want one contract", len(objs), objs)
+// requireErrorContaining fails unless objs is one error_message that contains text.
+func requireErrorContaining(t *testing.T, objs []astral.Object, text string) {
+	t.Helper()
+	if len(objs) != 1 || objs[0].ObjectType() != "error_message" {
+		t.Fatalf("the op answered %v; want one error_message", objs)
 	}
-	got, ok := objs[0].(*auth.SignedContract)
-	if !ok || !got.Issuer.IsEqual(signed.Issuer) {
-		t.Fatalf("the op answered %v; want the swarm node's contract", objs[0])
+	if got := objs[0].(astral.Error).Error(); !strings.Contains(got, text) {
+		t.Fatalf("error %q; want %q", got, text)
 	}
 }
 
@@ -244,12 +251,7 @@ func TestJoinAnswersTheSwarmNodesRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	if len(objs) != 1 || objs[0].ObjectType() != "error_message" {
-		t.Fatalf("the op answered %v; want one error_message", objs)
-	}
-	if got := objs[0].(astral.Error).Error(); !strings.Contains(got, "request declined") {
-		t.Fatalf("error %q; want the swarm node's refusal", got)
-	}
+	requireErrorContaining(t, objs, "request declined")
 }
 
 // TestJoinRejects: every refused query is answered with a single
@@ -268,6 +270,7 @@ func TestJoinRejects(t *testing.T) {
 		{"unknown node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "nobody", dir.ErrUnknownIdentity},
 		{"anonymous node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "anyone", astral.ErrZeroIdentity},
 		{"this node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "self", user.ErrJoinSelf},
+		{"invalid tier", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm&tier=owner", astral.Err(usermod.ErrInvalidTier)},
 	}
 
 	for _, c := range cases {
@@ -319,8 +322,7 @@ func TestJoinRefusesAClaimedNode(t *testing.T) {
 // TestJoinAdmitsTheManager: the appointed manager asks with its App identity,
 // and the request still goes to the swarm node as this node.
 func TestJoinAdmitsTheManager(t *testing.T) {
-	signed := &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}}
-	f := newJoinFixture(t, signed)
+	f := newJoinFixture(t, user.ErrRequestDeclined)
 	manager := astral.GenerateIdentity()
 	f.mod.Apphost = &tokenIssuer{state: user.StateUnclaimed, manager: manager}
 	f.mod.Sys = f.mod.Apphost.(*tokenIssuer)
@@ -333,12 +335,7 @@ func TestJoinAdmitsTheManager(t *testing.T) {
 	if !routed.query.Caller.IsEqual(f.node.id) {
 		t.Fatalf("request sent as %v; want the node %v", routed.query.Caller, f.node.id)
 	}
-	if len(objs) != 1 {
-		t.Fatalf("the op answered %v; want one contract", objs)
-	}
-	if _, ok := objs[0].(*auth.SignedContract); !ok {
-		t.Fatalf("the op answered %v; want the swarm node's contract", objs[0])
-	}
+	requireErrorContaining(t, objs, "request declined")
 }
 
 // TestJoinFindsTheSwarmNodeNearby: with no route to the swarm node, user.join
@@ -346,8 +343,7 @@ func TestJoinAdmitsTheManager(t *testing.T) {
 // hint is recognized; the request leaves once the swarm node resolves, 500 ms
 // after the scan, and the target is cleared on return.
 func TestJoinFindsTheSwarmNodeNearby(t *testing.T) {
-	signed := &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}}
-	f := newJoinFixture(t, signed)
+	f := newJoinFixture(t, user.ErrRequestDeclined)
 	f.unroute(500 * time.Millisecond)
 
 	objs, err := routeJoin(t, f, f.node.id, "", "user.join?node=swarm")
@@ -366,12 +362,7 @@ func TestJoinFindsTheSwarmNodeNearby(t *testing.T) {
 	if at := f.routes.routeAt.Load(); at == nil || routed.at.Before(*at) {
 		t.Fatalf("request sent at %v, before the swarm node resolved at %v", routed.at, at)
 	}
-	if len(objs) != 1 {
-		t.Fatalf("the op answered %v; want one contract", objs)
-	}
-	if _, ok := objs[0].(*auth.SignedContract); !ok {
-		t.Fatalf("the op answered %v; want the swarm node's contract", objs[0])
-	}
+	requireErrorContaining(t, objs, "request declined")
 	if target := f.mod.joinTarget.Load(); target != nil {
 		t.Fatalf("the join target is %v after the join; want none", target)
 	}
@@ -393,12 +384,7 @@ func TestJoinWithoutARouteFailsAfterTheWait(t *testing.T) {
 	if waited := routed.at.Sub(start); waited < joinWait || waited > joinWait+time.Second {
 		t.Fatalf("request sent after %v; want after the %v wait", waited, joinWait)
 	}
-	if len(objs) != 1 || objs[0].ObjectType() != "error_message" {
-		t.Fatalf("the op answered %v; want one error_message", objs)
-	}
-	if got := objs[0].(astral.Error).Error(); !strings.Contains(got, "route not found") {
-		t.Fatalf("error %q; want route not found", got)
-	}
+	requireErrorContaining(t, objs, "route not found")
 	if target := f.mod.joinTarget.Load(); target != nil {
 		t.Fatalf("the join target is %v after the join; want none", target)
 	}
@@ -407,7 +393,7 @@ func TestJoinWithoutARouteFailsAfterTheWait(t *testing.T) {
 // TestJoinWithARouteDoesNotScan: a swarm node that already resolves is joined
 // at once, with no scan.
 func TestJoinWithARouteDoesNotScan(t *testing.T) {
-	f := newJoinFixture(t, &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}})
+	f := newJoinFixture(t, user.ErrRequestDeclined)
 
 	if _, err := routeJoin(t, f, f.node.id, "", "user.join?node=swarm"); err != nil {
 		t.Fatalf("route: %v", err)
@@ -415,5 +401,266 @@ func TestJoinWithARouteDoesNotScan(t *testing.T) {
 	<-f.node.routed
 	if n := f.nearby.scans.Load(); n != 0 {
 		t.Fatalf("scanned %d times; want none", n)
+	}
+}
+
+// sessionFixture is the joinSession of an unclaimed node that asks carrier,
+// a member of the swarm of userID, to carry it in at tier. Its crypto signs
+// as anyone and records each call, and its auth accepts the marker
+// signature alone.
+type sessionFixture struct {
+	s       *joinSession
+	crypto  *recordingCrypto
+	nodeID  *astral.Identity
+	carrier *astral.Identity
+	userID  *astral.Identity
+}
+
+func newSessionFixture(tier user.Tier) *sessionFixture {
+	f := &sessionFixture{
+		crypto:  &recordingCrypto{},
+		nodeID:  astral.GenerateIdentity(),
+		carrier: astral.GenerateIdentity(),
+		userID:  astral.GenerateIdentity(),
+	}
+	mod := &Module{Deps: Deps{Auth: &indexAuth{}, Crypto: f.crypto}, node: &identityNode{id: f.nodeID}, log: log.New(f.nodeID)}
+	f.s = &joinSession{mod: mod, carrier: f.carrier, tier: tier}
+	return f
+}
+
+// membership returns a membership that issuer signed for subject at tier,
+// for the request rid, in force for an hour.
+func membership(t *testing.T, issuer, subject *astral.Identity, tier user.Tier, rid *astral.ObjectID) *auth.SignedContract {
+	t.Helper()
+	c, err := user.NewMembership(issuer, subject, tier, rid, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &auth.SignedContract{Contract: c, IssuerSig: validSig(), SubjectSig: validSig()}
+}
+
+// proposal returns the carrier's proposal of the contract of m.
+func (f *sessionFixture) proposal(m *auth.SignedContract) *user.SignedContractProposal {
+	return &user.SignedContractProposal{
+		ContractProposal: &user.ContractProposal{Contract: m.Contract, ProposedBy: f.carrier},
+		ProposedBySig:    validSig(),
+	}
+}
+
+// receive passes obj to the session as the next object of the stream.
+func (f *sessionFixture) receive(t *testing.T, obj astral.Object) (astral.Object, error) {
+	t.Helper()
+	return f.s.receive(astral.NewContext(nil), obj)
+}
+
+// start passes the session the carrier's membership and a join request the
+// carrier carries for the node at tier, as user.carry_join sends them first,
+// and returns the ID of the request.
+func (f *sessionFixture) start(t *testing.T, tier user.Tier) *astral.ObjectID {
+	t.Helper()
+	r := joinRequestAt(f.carrier, f.nodeID, tier, time.Now())
+	for _, obj := range []astral.Object{membership(t, f.userID, f.carrier, user.TierMember, nil), r} {
+		if _, err := f.receive(t, obj); err != nil {
+			t.Fatalf("receive a %v: %v", obj.ObjectType(), err)
+		}
+	}
+	return mustID(t, r)
+}
+
+// TestJoinRefusesProposalWithWrongIssuerOrTier: the joiner signs only the
+// proposal of the membership its join asks for, issued by the issuer of the
+// carrier's membership, to the joiner, at the tier asked and nothing else,
+// for the request the carrier sent. It refuses every other proposal and
+// signs nothing for it.
+func TestJoinRefusesProposalWithWrongIssuerOrTier(t *testing.T) {
+	cases := []struct {
+		name     string
+		proposal func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract
+	}{
+		{"another issuer", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
+			return membership(t, astral.GenerateIdentity(), f.nodeID, user.TierTrusted, rid)
+		}},
+		{"another tier", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
+			return membership(t, f.userID, f.nodeID, user.TierPrivilegedMember, rid)
+		}},
+		{"a delegable tier", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
+			m := membership(t, f.userID, f.nodeID, user.TierTrusted, rid)
+			m.Permits[0].Delegation = 1
+			return m
+		}},
+		{"another subject", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
+			return membership(t, f.userID, astral.GenerateIdentity(), user.TierTrusted, rid)
+		}},
+		{"another request", func(t *testing.T, f *sessionFixture, _ *astral.ObjectID) *auth.SignedContract {
+			return membership(t, f.userID, f.nodeID, user.TierTrusted, mustID(t, joinRequestAt(f.carrier, f.nodeID, user.TierTrusted, time.Now())))
+		}},
+		{"no request", func(t *testing.T, f *sessionFixture, _ *astral.ObjectID) *auth.SignedContract {
+			return membership(t, f.userID, f.nodeID, user.TierTrusted, nil)
+		}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSessionFixture(user.TierTrusted)
+			rid := f.start(t, user.TierTrusted)
+
+			reply, err := f.receive(t, f.proposal(c.proposal(t, f, rid)))
+			if !errors.Is(err, usermod.ErrMembershipMismatch) || reply != nil {
+				t.Fatalf("receive = %v, %v; want %v", reply, err, usermod.ErrMembershipMismatch)
+			}
+			if len(f.crypto.calls) != 0 {
+				t.Fatalf("signed %d times; want none", len(f.crypto.calls))
+			}
+		})
+	}
+
+	t.Run("before the carrier's membership", func(t *testing.T) {
+		f := newSessionFixture(user.TierTrusted)
+		r := joinRequestAt(f.carrier, f.nodeID, user.TierTrusted, time.Now())
+		if _, err := f.receive(t, r); err != nil {
+			t.Fatal(err)
+		}
+		_, err := f.receive(t, f.proposal(membership(t, f.userID, f.nodeID, user.TierTrusted, mustID(t, r))))
+		if !errors.Is(err, usermod.ErrMembershipMismatch) || len(f.crypto.calls) != 0 {
+			t.Fatalf("receive = %v after %d signatures; want %v and none", err, len(f.crypto.calls), usermod.ErrMembershipMismatch)
+		}
+	})
+}
+
+// TestJoinSignsOnce: the joiner signs the contract of the proposal it asked
+// for once, with its node key, and replies with that signature; a second
+// proposal in the stream is refused and signs nothing.
+func TestJoinSignsOnce(t *testing.T) {
+	f := newSessionFixture(user.TierTrusted)
+	rid := f.start(t, user.TierTrusted)
+	p := f.proposal(membership(t, f.userID, f.nodeID, user.TierTrusted, rid))
+
+	reply, err := f.receive(t, p)
+	if err != nil {
+		t.Fatalf("receive the proposal: %v", err)
+	}
+	if sig, ok := reply.(*crypto.Signature); !ok || !isValidSig(sig) {
+		t.Fatalf("replied %v; want the node's signature", reply)
+	}
+	if len(f.crypto.calls) != 1 {
+		t.Fatalf("signed %d times; want once", len(f.crypto.calls))
+	}
+	call := f.crypto.calls[0]
+	if !secp256k1.Identity(call.key).IsEqual(f.nodeID) || call.obj != p.Contract {
+		t.Fatalf("signed %v with %v; want the proposed contract with the node key", call.obj, call.key)
+	}
+
+	reply, err = f.receive(t, p)
+	var unexpected *astral.ErrUnexpectedObject
+	if !errors.As(err, &unexpected) || reply != nil {
+		t.Fatalf("a second proposal: %v, %v; want an unexpected object", reply, err)
+	}
+	if len(f.crypto.calls) != 1 {
+		t.Fatalf("signed %d times; want once", len(f.crypto.calls))
+	}
+}
+
+// TestJoinVerifiesHandedOverMembership: the joiner takes the membership the
+// carrier hands over only when the issuer of the carrier's membership issued
+// it to the joiner at the tier asked; a membership of an older request is
+// taken at that tier alone. The carrier's own membership must be a membership
+// of the carrier that both parties signed.
+func TestJoinVerifiesHandedOverMembership(t *testing.T) {
+	older := mustID(t, joinRequestAt(astral.GenerateIdentity(), astral.GenerateIdentity(), user.TierMember, time.Now()))
+
+	t.Run("the tier asked", func(t *testing.T) {
+		f := newSessionFixture(user.TierMember)
+		f.start(t, user.TierMember)
+		m := membership(t, f.userID, f.nodeID, user.TierMember, older)
+		if _, err := f.receive(t, m); err != nil || f.s.membership != m {
+			t.Fatalf("receive = %v, took %v; want the membership taken", err, f.s.membership)
+		}
+	})
+
+	cases := []struct {
+		name       string
+		membership func(t *testing.T, f *sessionFixture) *auth.SignedContract
+	}{
+		{"another tier", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			return membership(t, f.userID, f.nodeID, user.TierMember, older)
+		}},
+		{"another issuer", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			return membership(t, astral.GenerateIdentity(), f.nodeID, user.TierTrusted, older)
+		}},
+		{"another subject", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			return membership(t, f.userID, astral.GenerateIdentity(), user.TierTrusted, older)
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSessionFixture(user.TierTrusted)
+			f.start(t, user.TierTrusted)
+			_, err := f.receive(t, c.membership(t, f))
+			if !errors.Is(err, usermod.ErrMembershipMismatch) || f.s.membership != nil {
+				t.Fatalf("receive = %v, took %v; want %v and nothing taken", err, f.s.membership, usermod.ErrMembershipMismatch)
+			}
+		})
+	}
+}
+
+// TestJoinRefusesCarrierWithoutItsOwnMembership: a carrier whose first
+// object is a membership of another node, a contract that is no membership,
+// or a membership with a forged signature ends the join.
+func TestJoinRefusesCarrierWithoutItsOwnMembership(t *testing.T) {
+	cases := []struct {
+		name       string
+		membership func(t *testing.T, f *sessionFixture) *auth.SignedContract
+	}{
+		{"another node's", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			return membership(t, f.userID, astral.GenerateIdentity(), user.TierMember, nil)
+		}},
+		{"no membership", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			return relayForContract(f.userID, f.carrier)
+		}},
+		{"forged", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			m := membership(t, f.userID, f.carrier, user.TierMember, nil)
+			m.IssuerSig = forgedSig()
+			return m
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSessionFixture(user.TierMember)
+			if _, err := f.receive(t, c.membership(t, f)); !errors.Is(err, usermod.ErrCarrierNotMember) {
+				t.Fatalf("receive = %v; want %v", err, usermod.ErrCarrierNotMember)
+			}
+		})
+	}
+}
+
+// TestJoinCrashBetweenClaimAndAddRecovered: a joiner that set the membership
+// a join handed over as its active contract, and crashed before its store
+// held it, adds it at the next start, though its store never held the
+// request the membership answers.
+func TestJoinCrashBetweenClaimAndAddRecovered(t *testing.T) {
+	f := newStoreFixture(t, false)
+	userID := astral.GenerateIdentity()
+	rid := mustID(t, joinRequestAt(astral.GenerateIdentity(), f.nodeID, user.TierTrusted, time.Now()))
+	m := membership(t, userID, f.nodeID, user.TierTrusted, rid)
+	// note: the set claim makes before it adds m to the store.
+	if err := f.mod.config.ActiveContract.Set(nil, m); err != nil {
+		t.Fatalf("set the active contract: %v", err)
+	}
+
+	// note: the start that follows loads the store, then passes the stored
+	// active contract to onActiveContractChanged.
+	f.mod.swarmState = f.mod.newSwarmState(f.files)
+	f.mod.loadSwarmState()
+	f.mod.onActiveContractChanged(f.mod.ActiveContract())
+
+	id := mustID(t, m)
+	if !f.mod.swarmState.Has(id) {
+		t.Error("the store lacks the membership")
+	}
+	if _, err := f.files.Read(nil, id.String()); err != nil {
+		t.Errorf("the files lack the membership: %v", err)
+	}
+	if f.mod.swarmState.Has(rid) {
+		t.Error("the store holds the request; want the membership alone")
 	}
 }

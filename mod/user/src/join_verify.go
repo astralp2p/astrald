@@ -1,0 +1,132 @@
+package user
+
+import (
+	"fmt"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
+)
+
+// joinSession is the joiner's side of one user.carry_join stream: the join it
+// asks for and what the carrier has sent so far.
+//
+// why no state beyond the stream: the carrier's set records whether this node
+// signed, and a later call starts a new session.
+type joinSession struct {
+	mod     *Module
+	carrier *astral.Identity
+	tier    user.Tier
+	// issuer is the issuer of the carrier's membership, nil until it arrives.
+	issuer *astral.Identity
+	// request is the ID of the join request the carrier sent, nil until then.
+	request *astral.ObjectID
+	// signed reports whether this session signed a proposal.
+	signed bool
+	// membership is the joiner's membership the carrier handed over.
+	membership *auth.SignedContract
+}
+
+// receive reads obj, the next object of the stream, and returns the reply to
+// it: the node's signature for a proposal, else nil. The carrier's membership
+// comes first; a later membership is the joiner's.
+//
+// note: an answer to the request, such as a Decline, changes nothing here,
+// and the wait goes on.
+func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Object, error) {
+	switch o := obj.(type) {
+	case *auth.SignedContract:
+		if s.issuer == nil {
+			return nil, s.readCarrierMembership(o)
+		}
+		return nil, s.readMembership(o)
+	case *user.SignedJoinRequest:
+		id, err := astral.ResolveObjectID(o)
+		s.request = id
+		return nil, err
+	case *user.SignedContractProposal:
+		return s.sign(ctx, o)
+	}
+	return nil, nil
+}
+
+// readCarrierMembership records the issuer of mc, the carrier's membership.
+//
+// why the signatures: the joiner checks every membership it signs or claims
+// against this issuer, so a carrier must not name one it holds no membership
+// of.
+func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
+	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !isMembership(mc.Contract) {
+		return usermod.ErrCarrierNotMember
+	}
+	if err := s.mod.Auth.VerifyContract(mc); err != nil {
+		return fmt.Errorf("%w: %w", usermod.ErrCarrierNotMember, err)
+	}
+	s.issuer = mc.Issuer
+	return nil
+}
+
+// sign returns the signature of this node on the membership p proposes, once
+// it is the membership the join asks for and answers the request the carrier
+// sent.
+//
+// why once: the carrier sends a proposal only while its set lacks this node's
+// signature, so a second one in a stream is not the carrier's protocol.
+func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) (astral.Object, error) {
+	switch {
+	case s.signed:
+		return nil, astral.NewErrUnexpectedObject(p)
+	case p.IsNil():
+		return nil, usermod.ErrMembershipMismatch
+	}
+	if err := s.check(p.Contract); err != nil {
+		return nil, err
+	}
+	if rid := p.Contract.RequestID; s.request == nil || rid == nil || *rid != *s.request {
+		return nil, fmt.Errorf("%w: the proposal answers no request the carrier sent", usermod.ErrMembershipMismatch)
+	}
+
+	sig, err := s.mod.Crypto.Sign(ctx, secp256k1.FromIdentity(s.mod.node.Identity()), p.Contract)
+	if err != nil {
+		return nil, fmt.Errorf("sign the membership: %w", err)
+	}
+	s.signed = true
+	return sig, nil
+}
+
+// readMembership records m, the joiner's membership, once it is the
+// membership the join asks for.
+//
+// why no request check: the carrier hands over a membership in force first,
+// which may answer an older request, such as one the user approved while this
+// node was offline.
+// note: claim verifies both signatures and the expiry.
+func (s *joinSession) readMembership(m *auth.SignedContract) error {
+	if m.IsNil() {
+		return usermod.ErrMembershipMismatch
+	}
+	if err := s.check(m.Contract); err != nil {
+		return err
+	}
+	s.membership = m
+	return nil
+}
+
+// check reports whether c is the membership the join asks for: the issuer of
+// the carrier's membership admits this node at the tier asked, and grants
+// nothing else.
+func (s *joinSession) check(c *auth.Contract) error {
+	switch {
+	case c == nil:
+		return usermod.ErrMembershipMismatch
+	case s.issuer == nil || !c.Issuer.IsEqual(s.issuer):
+		return fmt.Errorf("%w: issued by %v, want %v", usermod.ErrMembershipMismatch, c.Issuer, s.issuer)
+	case !c.Subject.IsEqual(s.mod.node.Identity()):
+		return fmt.Errorf("%w: issued to %v", usermod.ErrMembershipMismatch, c.Subject)
+	case !user.TierOnly(c, s.tier):
+		return fmt.Errorf("%w: want %v alone", usermod.ErrMembershipMismatch, s.tier)
+	}
+	return nil
+}
