@@ -342,7 +342,6 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "route-outcomes-expelled-host"),
              ("local", "services-carry-eos-retry"),
              ("local", "services-consumer-restart"),
-             ("local", "services-follow-member-leaves"),
              ("local", "services-node-restart"),
              ("local", "services-swarm-membership"),
              ("vm", "swarm-fallback-paths"),

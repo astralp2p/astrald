@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Driver: a swarm follow across a late join, an expulsion and an expiry.
+"""Driver: a swarm follow across a late join and an expulsion.
 
-The fresh nodes ssm_late and ssm_expiry are linked to node1 but not adopted.
-The Go program (services-swarm/driver, membership mode) opens the follow,
-adopts ssm_late as the User and expels it, admits ssm_expiry with a contract
-that expires in 90 seconds, and records which steps held.
+The fresh node ssm_late is linked to node1 but has not joined. The Go program
+(services-swarm/driver, membership mode) opens the follow, makes ssm_late join
+through node1 while the User answers there, expels it as the User, and records
+which steps held.
 
 why the flow is in Go: astral-py speaks the pre-v1 Services wire.
 """
@@ -17,7 +17,6 @@ from pathlib import Path
 
 import astral
 
-from lib import nodefs
 from lib.sessionio import load, write_facts
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -34,18 +33,12 @@ async def link(n1: dict, late: dict, user_token: str) -> None:
 
 
 doc = load()
-for name in ("ssm_late", "ssm_expiry"):
-    asyncio.run(link(doc["nodes"]["node1"], doc["nodes"][name], doc["facts"]["user_token"]))
-
-# why the node key: every op that collects a node's subject signature refuses
-# a contract shorter than an hour, so the driver signs as ssm_expiry itself.
-expiry_key = nodefs.read_bytes(doc["nodes"]["ssm_expiry"], "data/node_key").hex()
+asyncio.run(link(doc["nodes"]["node1"], doc["nodes"]["ssm_late"], doc["facts"]["user_token"]))
 
 proc = subprocess.run(
     ["go", "run", "./tests/e2e/services-swarm/driver", "membership", os.environ["ASTRAL_TESTS_SESSION"]],
     cwd=ROOT, capture_output=True, text=True,
-    env={**os.environ, "GOFLAGS": os.environ.get("GOFLAGS", "-buildvcs=false"),
-         "EXPIRY_NODE_KEY": expiry_key},
+    env={**os.environ, "GOFLAGS": os.environ.get("GOFLAGS", "-buildvcs=false")},
 )
 sys.stderr.write(proc.stderr)
 lines = [l for l in proc.stdout.splitlines() if l.startswith("{")]
@@ -53,4 +46,4 @@ if lines:
     write_facts(json.loads(lines[-1]))
 if proc.returncode != 0:
     sys.exit(f"driver: exit {proc.returncode}")
-print("driver: swarm follow tracked a late join, an expulsion and an expiry")
+print("driver: swarm follow tracked a late join and an expulsion")

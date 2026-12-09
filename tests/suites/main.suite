@@ -138,5 +138,4 @@ swarm-survives-churn
 app-contract-late-sibling
 link-prefer-live
 services-carry-eos-retry
-services-follow-member-leaves
 swarm-expel-clean

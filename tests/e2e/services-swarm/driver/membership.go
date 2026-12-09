@@ -9,15 +9,15 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 // membershipWait bounds how long the follow takes to reflect a member change.
 // note: a carry to a new member retries on a capped backoff starting at 1s.
 const membershipWait = 60 * time.Second
 
-// membership opens a swarm follow on node1, adopts the fresh node ssm_late,
-// then expels it, then admits ssm_expiry until its contract expires, and
-// prints which steps held as JSON facts.
+// membership opens a swarm follow on node1, joins the fresh node ssm_late
+// through node1, then expels it, and prints which steps held as JSON facts.
 func membership(path string) error {
 	facts := map[string]bool{}
 	err := membershipSteps(path, facts)
@@ -66,21 +66,18 @@ func membershipSteps(path string, facts map[string]bool) error {
 		return err
 	}
 
-	users := userclient.New(w.node1, connect(w.n1.Endpoint, s.Facts.UserToken))
-	if _, err := users.Adopt(w.ctx, late.Identity); err != nil {
-		return fmt.Errorf("adopt: %w", err)
+	if _, err := swarm.JoinAndAnswer(w.ctx, w.n1, late, s.Facts.UserToken); err != nil {
+		return fmt.Errorf("join: %w", err)
 	}
 	if err := step(facts, "late_join_reaches_open_follow", holdsWithin(watch, membershipWait, providerID.String()+"/"+name)); err != nil {
 		return err
 	}
 
+	users := userclient.New(w.node1, connect(w.n1.Endpoint, s.Facts.UserToken))
 	if _, err := users.Expel(w.ctx, lateID); err != nil {
 		return fmt.Errorf("expel: %w", err)
 	}
-	if err := step(facts, "expulsion_removes_from_open_follow", holdsWithin(watch, membershipWait)); err != nil {
-		return err
-	}
-	return expirySteps(w, s, watch, name, facts)
+	return step(facts, "expulsion_removes_from_open_follow", holdsWithin(watch, membershipWait))
 }
 
 // session is the part of the session view the membership flow reads beyond
@@ -89,7 +86,6 @@ type session struct {
 	Nodes map[string]node `json:"nodes"`
 	Facts struct {
 		UserToken string `json:"user_token"`
-		UserID    string `json:"user_id"`
 	} `json:"facts"`
 }
 

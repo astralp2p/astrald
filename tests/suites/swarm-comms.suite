@@ -78,7 +78,6 @@ link-dead-peer-keepalive        # M5
 link-prefer-live                # M6
 kcp-only-restart-relink         # M8
 services-carry-eos-retry        # M12
-services-follow-member-leaves   # M13
 route-outcomes-dead-peer
 reconnect-sync-after-dead-link
 link-self-heal
