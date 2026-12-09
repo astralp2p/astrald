@@ -5,8 +5,9 @@ the alternative path to `bootstrap-user-software-key`, which mints a fresh
 key.
 
 - **env** node · **start** `null` · **saves** nothing
-- **driver** `script.py` — `bip137sig.seed` on the fixed mnemonic, then the
-  same contract flow bootstrap runs.
+- **driver** `script.py` — one `user.bootstrap` with the fixed mnemonic in the
+  body: the same claim `bootstrap-user-software-key` makes, with words given
+  instead of generated.
 - **oracle** `verify.py` — the derived identity must equal the pinned
   `EXPECTED_USER_ID`, and the node must answer as that User with an active
   contract.
