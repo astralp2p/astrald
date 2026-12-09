@@ -60,7 +60,7 @@ type fakeApphost struct {
 	policies map[string]*policy.Delegate
 }
 
-func (f *fakeApphost) ProvisionApp(_ *astral.Context, _, _ []*auth.Permit) (*apphost.AccessToken, error) {
+func (f *fakeApphost) ProvisionApp(_ *astral.Context, _, _ []*auth.Permit, _ bool) (*apphost.AccessToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

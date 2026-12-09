@@ -836,8 +836,8 @@ func TestUndelegableZeroesTheHopCount(t *testing.T) {
 }
 
 // TestProvisionAppSignsASudoContractPermit: sys.register_manager provisions the
-// manager through ProvisionApp, which asks no register policy, so a
-// mod.auth.sudo_action contract permit is signed into its node->app contract.
+// manager through ProvisionApp with sudo allowed, so a mod.auth.sudo_action
+// contract permit is signed into its node->app contract.
 func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	steps := &registerSteps{}
 	mod := serveAppsRegistrar(t)
@@ -845,7 +845,7 @@ func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
 
-	token, err := mod.ProvisionApp(astral.NewContext(nil), nil, []*auth.Permit{sudoPermit()})
+	token, err := mod.ProvisionApp(astral.NewContext(nil), nil, []*auth.Permit{sudoPermit()}, true)
 	if err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}

@@ -21,7 +21,7 @@ func TestBootedNodeLetsHostedAppHost(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	token, err := host.ProvisionApp(ctx, nil, nil)
+	token, err := host.ProvisionApp(ctx, nil, nil, false)
 	if err != nil {
 		t.Fatalf("provision an app: %v", err)
 	}

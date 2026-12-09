@@ -345,7 +345,7 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 // node, so the auth index refuses it (mod/user relay_admission.go); refusing
 // here writes nothing.
 // why not in provisionApp: sys.register_manager shares it through ProvisionApp,
-// and the manager may hold any permit it asks for.
+// which applies the deny-list of RequestablePermit (mod/auth) instead.
 func validateGrantPermits(origin string, asked []*auth.Permit) error {
 	if origin != "" && len(asked) > 0 {
 		return fmt.Errorf("register request: web origin %v asks for grant permits", origin)

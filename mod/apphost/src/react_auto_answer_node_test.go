@@ -121,7 +121,7 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	defer cancel()
 
 	grant := []*auth.Permit{{Action: astral.String8(user.ApproveAppRegistrationAction{}.ObjectType())}}
-	token, err := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module).ProvisionApp(ctx, grant, nil)
+	token, err := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module).ProvisionApp(ctx, grant, nil, false)
 	if err != nil {
 		t.Fatalf("provision the manager: %v", err)
 	}

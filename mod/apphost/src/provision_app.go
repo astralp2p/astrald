@@ -1,13 +1,16 @@
 package apphost
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/policy"
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // ProvisionApp mints an App identity with no registration request; see
@@ -16,8 +19,27 @@ import (
 // why the grant permits stay a separate list: writeAppAuthority signs them
 // with Delegation zero, as for apphost.register, so the manager cannot pass on
 // what it asked to hold on this node only.
-func (mod *Module) ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit) (*apphostapi.AccessToken, error) {
+func (mod *Module) ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit, allowSudo bool) (*apphostapi.AccessToken, error) {
+	for _, p := range slices.Concat(grantPermits, contractPermits) {
+		if err := provisionablePermit(p, allowSudo); err != nil {
+			return nil, err
+		}
+	}
 	return mod.provisionApp(ctx, withHostingPermits(grantPermits), contractPermits)
+}
+
+// provisionablePermit returns why ProvisionApp refuses p: the refusal of
+// authmod.RequestablePermit, lifted for mod.auth.sudo_action when allowSudo
+// is set.
+//
+// note: a sudo permit with constraints stays refused, since sudo ignores
+// constraints and RequestablePermit refuses it as invalid, not as denied.
+func provisionablePermit(p *auth.Permit, allowSudo bool) error {
+	err := authmod.RequestablePermit(p)
+	if allowSudo && errors.Is(err, authmod.ErrNotRequestable) && string(p.Action) == (auth.SudoAction{}).ObjectType() {
+		return nil
+	}
+	return err
 }
 
 // withHostingPermits returns unconstrained ServeApps and UseBlueprints

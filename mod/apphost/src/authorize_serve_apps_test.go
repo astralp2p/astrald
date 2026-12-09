@@ -434,8 +434,8 @@ func TestProvisionAppSignsGrantPermitsUndelegable(t *testing.T) {
 	mod.Auth = signer
 
 	grant := &auth.Permit{Action: "mod.user.see_swarm_action", Delegation: 2}
-	contract := &auth.Permit{Action: "mod.user.shell_action", Delegation: 2}
-	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Permit{grant}, []*auth.Permit{contract}); err != nil {
+	contract := &auth.Permit{Action: "mod.auth.admin_network_action", Delegation: 2}
+	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Permit{grant}, []*auth.Permit{contract}, false); err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 	if len(signer.signed) != 1 {

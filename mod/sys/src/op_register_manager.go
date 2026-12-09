@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/policy"
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/api/user"
@@ -34,7 +33,7 @@ type opRegisterManagerArgs struct {
 // replaces the delegates the failed attempt wrote.
 // why: no named action guards this op, by decision (2026-11-06); only a fresh
 // node answers, and its first caller becomes the manager with the permits it
-// asks for.
+// asks for, within the deny-list of ProvisionApp.
 func (mod *Module) OpRegisterManager(ctx *astral.Context, query *routing.IncomingQuery, args opRegisterManagerArgs) error {
 	ch := channel.New(query.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -72,7 +71,9 @@ func (mod *Module) appointManager(ctx *astral.Context, req *sysapi.RegisterManag
 		return nil, sysapi.ErrNotFresh
 	}
 
-	token, err := mod.apps.ProvisionApp(ctx, req.GrantPermits, req.ContractPermits)
+	// why allowSudo: the manager keeps mod.auth.sudo_action (chain decision 4,
+	// proposed); every other action of the deny-list is refused to it.
+	token, err := mod.apps.ProvisionApp(ctx, req.GrantPermits, req.ContractPermits, true)
 	if err != nil {
 		return nil, err
 	}
@@ -87,16 +88,13 @@ func (mod *Module) appointManager(ctx *astral.Context, req *sysapi.RegisterManag
 	return token, nil
 }
 
-// validateManagerRequest refuses an invalid permit, an unknown or repeated
-// policy name, a binding without an operation, a timeout above
-// policy.MaxTimeout, and a user policy on a node without the user module.
+// validateManagerRequest refuses an unknown or repeated policy name, a binding
+// without an operation, a timeout above policy.MaxTimeout, and a user policy
+// on a node without the user module.
+//
+// note: ProvisionApp refuses an invalid or denied permit before it writes
+// anything.
 func (mod *Module) validateManagerRequest(req *sysapi.RegisterManagerRequest) error {
-	for _, p := range slices.Concat(req.GrantPermits, req.ContractPermits) {
-		if err := auth.ValidatePermit(p); err != nil {
-			return err
-		}
-	}
-
 	var seen []string
 	for _, b := range req.Policies {
 		name := b.Policy.String()

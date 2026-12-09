@@ -1,0 +1,94 @@
+package auth
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/shell"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/astral"
+)
+
+// ErrNotRequestable refuses a permit for an action that no request may ask
+// for (RequestablePermit).
+var ErrNotRequestable = errors.New("action not requestable")
+
+// PermitValidity is the validity of a contract that answers a request for
+// permits, before the issuer's own expiry bounds it (PermitExpiry).
+//
+// why 10 years: no link is renewed yet and expelling is the only stop, so a
+// link lasts as long as an app registration (chain decision 3, proposed).
+const PermitValidity = 10 * 365 * 24 * time.Hour
+
+// notRequestable lists the actions RequestablePermit refuses.
+//
+// why sudo: the permit acts and signs as its issuer.
+// why relay_for and the tiers: they make an identity an app or a swarm member.
+// why swarm administration, join and expel: only the user adds and removes
+// nodes (2026-12-01).
+// why shell, node configuration, app and VFS management: they administer the
+// node that signs the permit.
+var notRequestable = []string{
+	auth.SudoAction{}.ObjectType(),
+	nodes.RelayForAction{}.ObjectType(),
+	user.MemberAction{}.ObjectType(),
+	user.TrustedAction{}.ObjectType(),
+	user.PrivilegedMemberAction{}.ObjectType(),
+	user.AdminSwarmAction{}.ObjectType(),
+	user.ApproveJoinAction{}.ObjectType(),
+	user.ApproveExpelAction{}.ObjectType(),
+	shell.ShellAction{}.ObjectType(),
+	auth.ConfigureNodeStateAction{}.ObjectType(),
+	auth.AdminManageAppsAction{}.ObjectType(),
+	vfs.ManageAction{}.ObjectType(),
+}
+
+// RequestablePermit returns the first reason no request may ask for p, or
+// nil. A permit that auth.ValidatePermit refuses, and a permit with
+// constraints for an action that is not auth.Constrainable, wrap
+// auth.ErrInvalidPermit. A permit for an action of the deny-list wraps
+// ErrNotRequestable.
+//
+// why the constraint rule: the walk ignores the constraints of an action that
+// does not evaluate them, so such a permit would be honoured in full, wider
+// than the request shows (finding 6, 2026-12-08).
+func RequestablePermit(p *auth.Permit) error {
+	if err := auth.ValidatePermit(p); err != nil {
+		return err
+	}
+	action := string(p.Action)
+	_, constrainable := astral.New(action).(auth.Constrainable)
+	if !constrainable && p.Constraints != nil && len(p.Constraints.Objects()) > 0 {
+		return fmt.Errorf("%w: %v: constraints the action ignores", auth.ErrInvalidPermit, action)
+	}
+	if slices.Contains(notRequestable, action) {
+		return fmt.Errorf("%w: %v", ErrNotRequestable, action)
+	}
+	return nil
+}
+
+// PermitExpiry returns the expiry of a contract that answers req: req.FiledAt
+// plus validity, but no later than issuerExpiry, the expiry of the link the
+// issuer holds its authority by. A zero issuerExpiry sets no bound.
+//
+// Both links of a request take their expiry from it. The Privileged node →
+// host link passes the expiry of the Privileged node's membership, and the
+// host → app link passes the expiry of the Privileged node → host link, so a
+// link never outlives its parent (chain decision 9, proposed). The result is
+// a function of its arguments alone, so every node that builds or checks a
+// link of req builds the same body.
+func PermitExpiry(req *user.ContractRequest, validity time.Duration, issuerExpiry astral.Time) astral.Time {
+	if req == nil {
+		return astral.Time{}
+	}
+	expires := req.FiledAt.Time().Add(validity)
+	if bound := issuerExpiry.Time(); !bound.IsZero() && bound.Before(expires) {
+		expires = bound
+	}
+	return astral.Time(expires)
+}

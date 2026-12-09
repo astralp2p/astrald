@@ -29,7 +29,7 @@ type OptionalDeps struct {
 // appProvisioner mints an App identity: a key pair, a signed app contract
 // and an access token.
 type appProvisioner interface {
-	ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit) (*apphost.AccessToken, error)
+	ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit, allowSudo bool) (*apphost.AccessToken, error)
 }
 
 // policyStore stores or clears the delegate of one named policy.

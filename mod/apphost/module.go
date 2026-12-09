@@ -38,8 +38,10 @@ type Module interface {
 	// ProvisionApp mints an App identity with no registration request: a key
 	// pair, a signed app contract, a node→app contract holding the permits
 	// every app holds, grantPermits with Delegation zero, and contractPermits,
-	// and an access token.
-	ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit) (*apphost.AccessToken, error)
+	// and an access token. Before it writes anything, it refuses a permit of
+	// either list that RequestablePermit (mod/auth) refuses; allowSudo lifts the
+	// refusal of mod.auth.sudo_action alone.
+	ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit, allowSudo bool) (*apphost.AccessToken, error)
 
 	// SetPolicyDelegate stores d as the delegate of the named apphost policy
 	// (app_register), or clears it when d is nil. Another name is an error.
