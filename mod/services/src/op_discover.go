@@ -31,7 +31,7 @@ var (
 	errForIsLocal         = errors.New("a discovery for an app is not carried further")
 	errSwarmFromLink      = errors.New("reach=swarm is accepted only from a local app")
 	errRelayForRefused    = errors.New("not permitted to discover for this app")
-	errCarryWithoutNames  = errors.New("a discovery for an app requires services")
+	errCarryWithoutNames  = errors.New("a discovery for an app without services requires a Privileged node")
 	errFollowWithoutNames = errors.New("follow requires services")
 	errTaggedWithoutFor   = errors.New("tagged is accepted only with for")
 )
@@ -211,6 +211,8 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 // on this node (authorizers matrix, operator 2026-12-01).
 // why not this node: ServiceDiscovery refuses it, though it is Privileged on a
 // claimed node.
+// note: this node arrives as a carrier from a remote HTTP client that holds a
+// token issued to it; a link never connects a node to itself.
 func (mod *Module) authorizeDiscovery(ctx *astral.Context, actor *astral.Identity, names []string) error {
 	if len(names) == 0 {
 		if !actor.IsEqual(mod.node.Identity()) && mod.User.AtLeast(actor, user.TierPrivilegedMember) {

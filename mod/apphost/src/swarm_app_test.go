@@ -9,38 +9,47 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// swarmUser is a user module whose local swarm and Privileged nodes are fixed.
+// swarmUser is a user module whose local swarm and node tiers are fixed.
 type swarmUser struct {
 	usermod.Module
-	swarm, privileged []*astral.Identity
+	swarm []*astral.Identity
+	tiers map[string]user.Tier // node identity → the tier the test set
 }
 
 func (u *swarmUser) LocalSwarm() []*astral.Identity { return u.swarm }
 
-// AtLeast reports the nodes the test made Privileged at or above every floor,
-// and every other identity below every floor.
-func (u *swarmUser) AtLeast(id *astral.Identity, _ user.Tier) bool {
-	return slices.ContainsFunc(u.privileged, id.IsEqual)
+// AtLeast ranks the tier the test set for id against floor in the order of
+// user.Tiers, as the user module does. An identity without a tier is below
+// every floor.
+func (u *swarmUser) AtLeast(id *astral.Identity, floor user.Tier) bool {
+	tier, ok := u.tiers[id.String()]
+	return ok && floor.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, floor)
 }
 
 // TestIsSwarmApp: an app hosted on this node or on a Privileged sibling is a
-// swarm app, and an app hosted on a sibling below Privileged is not. This node
-// holds no Privileged tier here, so an app hosted on it counts whatever its
-// host's tier.
+// swarm app, and an app hosted on a Trusted or Member sibling is not. This node
+// is a Member here, so an app hosted on it counts whatever its host's tier.
 func TestIsSwarmApp(t *testing.T) {
-	self, privileged, friend := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	member, onPrivileged, onMember := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	member, friend := astral.GenerateIdentity(), astral.GenerateIdentity()
+	onPrivileged, onTrusted, onMember := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	local, foreign, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod, _ := hostsModule(self,
 		relayContract(local, self),
 		relayContract(onPrivileged, privileged),
+		relayContract(onTrusted, trusted),
 		relayContract(onMember, member),
 		relayContract(foreign, friend),
 		contractFor(other, self, "mod.auth.serve_apps_action"),
 	)
 	mod.User = &swarmUser{
-		swarm:      []*astral.Identity{self, privileged, member},
-		privileged: []*astral.Identity{privileged},
+		swarm: []*astral.Identity{self, privileged, trusted, member},
+		tiers: map[string]user.Tier{
+			self.String():       user.TierMember,
+			privileged.String(): user.TierPrivilegedMember,
+			trusted.String():    user.TierTrusted,
+			member.String():     user.TierMember,
+		},
 	}
 	ctx := astral.NewContext(nil)
 
@@ -51,7 +60,8 @@ func TestIsSwarmApp(t *testing.T) {
 	}{
 		{"hosted on this node", local, true},
 		{"hosted on a Privileged sibling", onPrivileged, true},
-		{"hosted on a sibling below Privileged", onMember, false},
+		{"hosted on a Trusted sibling", onTrusted, false},
+		{"hosted on a Member sibling", onMember, false},
 		{"hosted on a friend's node", foreign, false},
 		{"no relay contract", other, false},
 		{"unknown", astral.GenerateIdentity(), false},
