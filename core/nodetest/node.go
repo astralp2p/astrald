@@ -91,8 +91,13 @@ func Run(t testing.TB, config Config) *Node {
 	return n
 }
 
-// Restart stops n and runs its node again, with the same key, config and data, on a free tcp
-// port other than its old one.
+// Stop ends the node of n and waits for it. Restart runs it again.
+func (n *Node) Stop() {
+	n.stop()
+}
+
+// Restart stops n, unless Stop has, and runs its node again, with the same key, config and
+// data, on a free tcp port other than its old one.
 func (n *Node) Restart() {
 	n.t.Helper()
 
