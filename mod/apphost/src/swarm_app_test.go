@@ -54,4 +54,3 @@ func TestIsSwarmApp(t *testing.T) {
 		t.Error("a node without a swarm has a swarm app")
 	}
 }
-
