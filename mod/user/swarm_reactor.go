@@ -35,12 +35,12 @@ type SwarmReactor interface {
 // in the view, in insertion order. It returns the entries of every call and
 // the errors of the calls joined; an error stops no other call.
 func ReactOn[T astral.Object](fn func(ctx *astral.Context, v SwarmView, entry T) ([]astral.Object, error)) SwarmReactor {
-	return reactOn[T](fn)
+	return entryReactor[T](fn)
 }
 
-type reactOn[T astral.Object] func(ctx *astral.Context, v SwarmView, entry T) ([]astral.Object, error)
+type entryReactor[T astral.Object] func(ctx *astral.Context, v SwarmView, entry T) ([]astral.Object, error)
 
-func (fn reactOn[T]) React(ctx *astral.Context, v SwarmView) ([]astral.Object, error) {
+func (fn entryReactor[T]) React(ctx *astral.Context, v SwarmView) ([]astral.Object, error) {
 	var out []astral.Object
 	var errs []error
 	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
