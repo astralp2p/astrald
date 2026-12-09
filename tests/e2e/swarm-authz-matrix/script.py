@@ -29,7 +29,7 @@ import astral
 from astral.errors import ProtocolError
 from astral.object import Query
 
-from lib import swarm
+from lib import policy, swarm
 from lib.sessionio import load, write_facts
 
 # why a deadline: a query that is never routed hangs rather than answering, and
@@ -90,10 +90,10 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "apphost.hold_object": lambda: c.apphost.hold_object(bait, **t),
         "user.adopt": lambda: swarm.adopt(c, stranger, **t),
         "user.expel": lambda: c.user.expel(stranger, **t),
-        "user.set_swarm_join_policy": lambda: c.user.set_swarm_join_policy(
-            stranger, POLICY_OP, **t),
-        "apphost.set_app_register_policy": lambda: c.apphost.set_app_register_policy(
-            stranger, POLICY_OP, **t),
+        "user.set_swarm_join_policy": lambda: policy.set_swarm_join_policy(
+            c, stranger, POLICY_OP, **t),
+        "apphost.set_app_register_policy": lambda: policy.set_app_register_policy(
+            c, stranger, POLICY_OP, **t),
         "crypto.sign_text": lambda: c.crypto.sign_text("swarm-authz-matrix", **t),
         # last, so a broken guard leaves the reads above a bait to read
         "objects.delete": lambda: c.objects.delete("local", bait, **t),
@@ -110,8 +110,8 @@ def answer_text(v) -> str:
 async def attempt(thunk) -> dict:
     """Run one probe and record its outcome class and how it read.
 
-    why the deadline is wait_for and not the client's timeout: two setters take
-    `timeout=` as their delegate's timeout, not the query's.
+    why the deadline is wait_for and not each call's timeout: one bound covers
+    every probe, whatever keywords its call takes.
     """
     try:
         v = await asyncio.wait_for(thunk(), DEADLINE)

@@ -27,7 +27,7 @@ import astral
 from astral.api.crypto import public_key_to_identity
 from astral.errors import AstralError, RemoteError
 
-from lib import jsonops
+from lib import policy
 from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
 from lib.swarm import admit
@@ -51,7 +51,7 @@ async def attempt(coro) -> dict:
     t0 = time.monotonic()
     try:
         await coro
-    except (AstralError, jsonops.OpError) as e:
+    except AstralError as e:
         text = e.message if isinstance(e, RemoteError) else str(e)
         return {"refused": True, "error": type(e).__name__, "text": text,
                 "seconds": round(time.monotonic() - t0, 3)}
@@ -92,20 +92,20 @@ async def admitter_flow(admitter, applicant, invitee, refusals, controls, facts)
     refusals["join_config"] = await join(applicant, admitter)
 
     async with await connect(admitter, claimed.token) as u:
-        controls["set_join_wrong_object"] = await attempt(u.user.set_swarm_join_policy(
-            invitee["identity"], WRONG_OP, timeout=DELEGATE_TIMEOUT))
+        controls["set_join_wrong_object"] = await attempt(policy.set_swarm_join_policy(
+            u, invitee["identity"], WRONG_OP, delegate_timeout=DELEGATE_TIMEOUT))
     refusals["join_delegate_wrong_object"] = await join(applicant, admitter)
 
     async with await connect(admitter, claimed.token) as u:
-        controls["set_join_unreachable"] = await attempt(u.user.set_swarm_join_policy(
-            STRANGER, "x.decide", timeout=DELEGATE_TIMEOUT))
+        controls["set_join_unreachable"] = await attempt(policy.set_swarm_join_policy(
+            u, STRANGER, "x.decide", delegate_timeout=DELEGATE_TIMEOUT))
     refusals["join_delegate_unreachable"] = await join(applicant, admitter)
     facts["applicant_after_joins"] = await state(applicant)
 
     async with await connect(admitter, claimed.token) as u:
-        refusals["delegate_self"] = await attempt(u.user.set_swarm_join_policy(
-            admitter["identity"], WRONG_OP, timeout=DELEGATE_TIMEOUT))
-        controls["clear_join_delegate"] = await attempt(u.user.set_swarm_join_policy())
+        refusals["delegate_self"] = await attempt(policy.set_swarm_join_policy(
+            u, admitter["identity"], WRONG_OP, delegate_timeout=DELEGATE_TIMEOUT))
+        controls["clear_join_delegate"] = await attempt(policy.set_swarm_join_policy(u))
 
         refusals["adopt_invitee"] = await attempt(
             admit(admitter, invitee, claimed.token, timeout=DEADLINE))
@@ -130,13 +130,13 @@ async def claim_contract(c):
 async def acceptor_flow(acceptor, invitee, refusals, controls, facts):
     """The contract accept policy by delegate."""
     async with await connect(acceptor) as c:
-        controls["set_contract_delegate"] = await attempt(c.user.set_contract_accept_policy(
-            invitee["identity"], WRONG_OP, timeout=DELEGATE_TIMEOUT))
+        controls["set_contract_delegate"] = await attempt(policy.set_contract_accept_policy(
+            c, invitee["identity"], WRONG_OP, delegate_timeout=DELEGATE_TIMEOUT))
         uid, signed = await claim_contract(c)
         refusals["accept_contract_delegate"] = await attempt(
             c.user.accept_contract(signed, timeout=DEADLINE))
         facts["acceptor_after_decline"] = (await c.user.info()).state
-        controls["clear_contract_delegate"] = await attempt(c.user.set_contract_accept_policy())
+        controls["clear_contract_delegate"] = await attempt(policy.set_contract_accept_policy(c))
         controls["accept_contract_cleared"] = await attempt(
             c.user.accept_contract(signed, timeout=DEADLINE))
     facts["acceptor_user"] = uid
