@@ -10,20 +10,28 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
+	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // swarmStateDir is the folder of the node's own VFS that holds SwarmState.
 const swarmStateDir = "/swarmstate"
 
-// swarmFiles is swarmstate.Files over the node's own VFS: vfs.ls, vfs.read and
-// vfs.write sent to the node, as the node.
+// swarmFiles is swarmstate.Files over the node's own VFS: vfs.ls, vfs.stat and
+// vfs.write sent to the node, as the node, and the content of a file read from
+// the local repository.
 //
 // why: the vfs module has no Go API for files, only its ops (mod/vfs/module.go).
 // note: the node is a root caller of its VFS, and so is its user, who can
 // write the folder without the store.
 type swarmFiles struct {
-	node astral.Node
+	node  astral.Node
+	repos repoFinder
+}
+
+// repoFinder is the part of the objects module swarmFiles reads content from.
+type repoFinder interface {
+	GetRepository(name string) objectsmod.Repository
 }
 
 var _ swarmstate.Files = swarmFiles{}
@@ -58,19 +66,49 @@ func (f swarmFiles) List(ctx *astral.Context) ([]string, error) {
 }
 
 // Read returns the content of the named file, cut after swarmstate.MaxEntrySize+1
-// bytes.
+// bytes. It reads the content vfs.stat names from the local repository, as
+// vfs.read does, with the housekeeping mark.
 //
 // why the cut: a root caller can put a file of any size in the folder, and the
 // store refuses one longer than swarmstate.MaxEntrySize without reading the rest.
+// why not vfs.read: the store reads every entry at each start, a read that must
+// leave the read times of the content unchanged (VFS 6, section 11), and an op
+// runs on a detached context, which drops the housekeeping mark.
 func (f swarmFiles) Read(ctx *astral.Context, name string) ([]byte, error) {
-	args := query.Args{"path": swarmStateDir + "/" + name, "limit": swarmstate.MaxEntrySize + 1}
-	conn, err := f.route(ctx, vfsapi.MethodRead, args)
+	id, err := f.stat(ctx, name)
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
+	repo := f.repos.GetRepository(objectsapi.RepoLocal)
+	if repo == nil {
+		return nil, fmt.Errorf("repository %v not found", objectsapi.RepoLocal)
+	}
 
-	return io.ReadAll(conn)
+	readCtx := objectsmod.WithHousekeeping(ctx.LimitZone(astral.ZoneDevice))
+	r, err := repo.Read(readCtx, id, 0, swarmstate.MaxEntrySize+1)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+
+	return io.ReadAll(r)
+}
+
+// stat returns the ID of the content of the named file.
+func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, error) {
+	conn, err := f.route(ctx, vfsapi.MethodStat, query.Args{"path": swarmStateDir + "/" + name})
+	if err != nil {
+		return nil, err
+	}
+	ch := channel.New(conn)
+	defer ch.Close()
+
+	var entry *vfsapi.Entry
+	err = ch.Switch(channel.Expect(&entry), channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return &entry.ID, nil
 }
 
 // Write creates the named file and returns the ID of its content. A refusal by

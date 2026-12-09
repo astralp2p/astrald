@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,18 +21,23 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
+	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// fakeVFS is a node that serves vfs.ls, vfs.read and vfs.write of its own VFS to
+// fakeVFS is a node that serves vfs.ls, vfs.stat and vfs.write of its own VFS to
 // itself only, as the vfs module answers them, over files keyed by path. A write
 // of a new file past maxFiles is cut off with vfsapi.ErrQuotaExceeded, as the vfs
-// module cuts off a stream over the byte limit.
+// module cuts off a stream over the byte limit. Its local repository holds the
+// content of its files.
 type fakeVFS struct {
 	*routing.OpRouter
 	id       *astral.Identity
 	files    sig.Map[string, []byte]
 	maxFiles int
+	// unmarkedReads counts the reads of the local repository without the
+	// housekeeping mark.
+	unmarkedReads atomic.Int32
 }
 
 type fakeVFSArgs struct {
@@ -43,7 +49,7 @@ func newFakeVFS(t *testing.T, maxFiles int) *fakeVFS {
 	t.Helper()
 
 	f := &fakeVFS{OpRouter: routing.NewOpRouter(), id: astral.GenerateIdentity(), maxFiles: maxFiles}
-	ops := map[string]any{vfsapi.MethodLs: f.ls, vfsapi.MethodRead: f.read, vfsapi.MethodWrite: f.write}
+	ops := map[string]any{vfsapi.MethodLs: f.ls, vfsapi.MethodStat: f.stat, vfsapi.MethodWrite: f.write}
 	for name, fn := range ops {
 		op, err := routing.NewOp(fn)
 		if err != nil {
@@ -88,19 +94,58 @@ func (f *fakeVFS) ls(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSAr
 	return ch.Send(&astral.EOS{})
 }
 
-func (f *fakeVFS) read(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSArgs) error {
+func (f *fakeVFS) stat(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSArgs) error {
 	data, ok := f.files.Get(args.Path)
 	if !ok || !q.Caller().IsEqual(f.id) {
 		return q.Reject()
 	}
-	if args.Limit > 0 && uint64(len(data)) > args.Limit {
-		data = data[:args.Limit]
+	ch := q.Accept()
+	defer ch.Close()
+
+	id, err := astral.Resolve(bytes.NewReader(data))
+	if err != nil {
+		return ch.Send(astral.Err(err))
 	}
-	conn := q.AcceptRaw()
-	defer conn.Close()
-	_, err := conn.Write(data)
-	return err
+	return ch.Send(&vfsapi.Entry{Name: astral.String8(path.Base(args.Path)), ID: *id})
 }
+
+func (f *fakeVFS) GetRepository(name string) objectsmod.Repository {
+	if name != objectsapi.RepoLocal {
+		return nil
+	}
+	return fakeLocal{vfs: f}
+}
+
+// fakeLocal is the local repository of a fakeVFS.
+type fakeLocal struct {
+	objectsmod.Repository
+	vfs *fakeVFS
+}
+
+func (r fakeLocal) Read(ctx *astral.Context, id *astral.ObjectID, offset, limit int64) (objectsmod.Reader, error) {
+	if !objectsmod.IsHousekeeping(ctx) {
+		r.vfs.unmarkedReads.Add(1)
+	}
+	for _, data := range r.vfs.files.Clone() {
+		if content, _ := astral.Resolve(bytes.NewReader(data)); *content != *id {
+			continue
+		}
+		data = data[offset:]
+		if limit > 0 && int64(len(data)) > limit {
+			data = data[:limit]
+		}
+		return fakeReader{data: bytes.NewReader(data)}, nil
+	}
+	return nil, objectsmod.ErrNotFound
+}
+
+type fakeReader struct {
+	objectsmod.Reader
+	data *bytes.Reader
+}
+
+func (r fakeReader) Read(p []byte) (int, error) { return r.data.Read(p) }
+func (fakeReader) Close() error                 { return nil }
 
 func (f *fakeVFS) write(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSArgs) error {
 	if !q.Caller().IsEqual(f.id) {
@@ -139,7 +184,7 @@ func (f *fakeVFS) write(_ *astral.Context, q *routing.IncomingQuery, args fakeVF
 
 func TestFilesWriteReturnsContentID(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
-	files := swarmFiles{node: vfs}
+	files := swarmFiles{node: vfs, repos: vfs}
 	ctx := astral.NewContext(nil)
 	data := []byte("an entry")
 
@@ -164,7 +209,7 @@ func TestFilesWriteReturnsContentID(t *testing.T) {
 
 func TestFilesListIsFlatDir(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
-	files := swarmFiles{node: vfs}
+	files := swarmFiles{node: vfs, repos: vfs}
 	ctx := astral.NewContext(nil)
 
 	names, err := files.List(ctx)
@@ -185,9 +230,24 @@ func TestFilesReadStopsPastMaxEntrySize(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
 	vfs.files.Set("/swarmstate/big", make([]byte, 2*swarmstate.MaxEntrySize))
 
-	data, err := swarmFiles{node: vfs}.Read(astral.NewContext(nil), "big")
+	data, err := swarmFiles{node: vfs, repos: vfs}.Read(astral.NewContext(nil), "big")
 	if err != nil || len(data) != swarmstate.MaxEntrySize+1 {
 		t.Errorf("Read = %v bytes, %v; want %v bytes", len(data), err, swarmstate.MaxEntrySize+1)
+	}
+}
+
+// why: the store reads every entry at each start, which must leave the read
+// times of the content unchanged.
+func TestFilesReadIsHousekeeping(t *testing.T) {
+	vfs := newFakeVFS(t, 10)
+	vfs.files.Set("/swarmstate/name", []byte("an entry"))
+
+	data, err := swarmFiles{node: vfs, repos: vfs}.Read(astral.NewContext(nil), "name")
+	if err != nil || string(data) != "an entry" {
+		t.Fatalf("Read = %q, %v; want %q", data, err, "an entry")
+	}
+	if n := vfs.unmarkedReads.Load(); n != 0 {
+		t.Errorf("read the content %v times without the housekeeping mark, want 0", n)
 	}
 }
 
@@ -195,7 +255,7 @@ func TestFilesReadStopsPastMaxEntrySize(t *testing.T) {
 // error the puller backs off on.
 func TestFilesQuotaRefusalIsErrFull(t *testing.T) {
 	vfs := newFakeVFS(t, 2)
-	store := swarmstate.New(swarmFiles{node: vfs},
+	store := swarmstate.New(swarmFiles{node: vfs, repos: vfs},
 		func(astral.Object) error { return nil },
 		func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept })
 	ctx := astral.NewContext(nil)
