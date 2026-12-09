@@ -10,11 +10,44 @@ import (
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 )
 
+// answerAction is one answer action this module has a handler for.
+type answerAction struct {
+	name   string
+	action func(actor *astral.Identity) auth.ActionObject
+}
+
+// why named vars: a test picks its action by name, so reordering a list
+// cannot change which action it checks.
 var (
-	approveAppRegistrationType = user.ApproveAppRegistrationAction{}.ObjectType()
-	approveJoinType            = user.ApproveJoinAction{}.ObjectType()
-	approveExpelType           = user.ApproveExpelAction{}.ObjectType()
+	approveRegistration = answerAction{
+		name: user.ApproveAppRegistrationAction{}.ObjectType(),
+		action: func(id *astral.Identity) auth.ActionObject {
+			return &user.ApproveAppRegistrationAction{Action: auth.NewAction(id)}
+		},
+	}
+	approveJoin = answerAction{
+		name: user.ApproveJoinAction{}.ObjectType(),
+		action: func(id *astral.Identity) auth.ActionObject {
+			return &user.ApproveJoinAction{Action: auth.NewAction(id)}
+		},
+	}
+	approveExpel = answerAction{
+		name: user.ApproveExpelAction{}.ObjectType(),
+		action: func(id *astral.Identity) auth.ActionObject {
+			return &user.ApproveExpelAction{Action: auth.NewAction(id)}
+		},
+	}
 )
+
+// answerActions are the answer actions this module has a handler for.
+func answerActions() []answerAction {
+	return []answerAction{approveRegistration, approveJoin, approveExpel}
+}
+
+// userOnlyActions are the answer actions only the user may perform.
+func userOnlyActions() []answerAction {
+	return []answerAction{approveJoin, approveExpel}
+}
 
 // answerWalk is connectWalk with the answer handlers this module registers.
 func answerWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *Module) {
@@ -22,31 +55,6 @@ func answerWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module,
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(mod.answerAuthorizers()...)
 	return authority, mod
-}
-
-// answerAction is one answer action this module has a handler for.
-type answerAction struct {
-	name   string
-	action func(actor *astral.Identity) auth.ActionObject
-}
-
-func answerActions() []answerAction {
-	return []answerAction{
-		{approveAppRegistrationType, func(id *astral.Identity) auth.ActionObject {
-			return &user.ApproveAppRegistrationAction{Action: auth.NewAction(id)}
-		}},
-		{approveJoinType, func(id *astral.Identity) auth.ActionObject {
-			return &user.ApproveJoinAction{Action: auth.NewAction(id)}
-		}},
-		{approveExpelType, func(id *astral.Identity) auth.ActionObject {
-			return &user.ApproveExpelAction{Action: auth.NewAction(id)}
-		}},
-	}
-}
-
-// userOnlyActions are the answer actions only the user may perform.
-func userOnlyActions() []answerAction {
-	return answerActions()[1:]
 }
 
 // checkAnswer marks the test failed unless the walk answers want for actor.
@@ -62,12 +70,11 @@ func checkAnswer(t *testing.T, authority *authsrc.Module, a answerAction, who st
 func TestUserMayApprove(t *testing.T) {
 	userID, nodeID, manager := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
-	registration := answerActions()[0]
 
-	indexPermit(t, authority, userID, manager, approveAppRegistrationType, 0)
+	indexPermit(t, authority, userID, manager, approveRegistration.name, 0)
 
-	checkAnswer(t, authority, registration, "the user", userID, true)
-	checkAnswer(t, authority, registration, "the subject of a user contract", manager, true)
+	checkAnswer(t, authority, approveRegistration, "the user", userID, true)
+	checkAnswer(t, authority, approveRegistration, "the subject of a user contract", manager, true)
 }
 
 // TestPrivilegedMayApprove: a Privileged node approves an app's registration
@@ -76,13 +83,12 @@ func TestPrivilegedMayApprove(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	privileged, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
-	registration := answerActions()[0]
 
 	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
-	indexPermit(t, authority, privileged, app, approveAppRegistrationType, 0)
+	indexPermit(t, authority, privileged, app, approveRegistration.name, 0)
 
-	checkAnswer(t, authority, registration, "a Privileged node", privileged, true)
-	checkAnswer(t, authority, registration, "the subject of a Privileged node's contract", app, true)
+	checkAnswer(t, authority, approveRegistration, "a Privileged node", privileged, true)
+	checkAnswer(t, authority, approveRegistration, "the subject of a Privileged node's contract", app, true)
 }
 
 // TestMemberAndTrustedMayNot: a Member or Trusted node approves no app's
@@ -91,7 +97,6 @@ func TestPrivilegedMayApprove(t *testing.T) {
 func TestMemberAndTrustedMayNot(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
-	registration := answerActions()[0]
 
 	for _, c := range []struct {
 		name string
@@ -102,16 +107,16 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	} {
 		node, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 		indexMembership(t, authority, userID, node, c.tier, time.Hour)
-		indexPermit(t, authority, node, app, approveAppRegistrationType, 0)
+		indexPermit(t, authority, node, app, approveRegistration.name, 0)
 
-		checkAnswer(t, authority, registration, c.name, node, false)
-		checkAnswer(t, authority, registration, "the subject of a contract by "+c.name, app, false)
+		checkAnswer(t, authority, approveRegistration, c.name, node, false)
+		checkAnswer(t, authority, approveRegistration, "the subject of a contract by "+c.name, app, false)
 	}
 
 	lapsed := astral.GenerateIdentity()
 	indexMembership(t, authority, userID, lapsed, user.TierPrivilegedMember, -time.Minute)
 	indexMembership(t, authority, userID, lapsed, user.TierMember, time.Hour)
-	checkAnswer(t, authority, registration, "a Member whose Privileged membership expired", lapsed, false)
+	checkAnswer(t, authority, approveRegistration, "a Member whose Privileged membership expired", lapsed, false)
 }
 
 // TestOnlyUserMayApproveJoinAndExpel: the user alone approves a join or an
@@ -163,14 +168,14 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 	}
 }
 
-// TestAnswerActionsRefusalTable asks the registered handlers themselves, with
+// TestRefusalTableRow asks the registered handlers themselves, with
 // no walk: on a claimed and on an unclaimed node, no handler allows the zero
 // or nil identity, an outsider, or this node without a tier.
 //
 // why without the walk: Authorize refuses a zero actor before any handler, and
 // a handler must still refuse it, since the user identity is nil on an
 // unclaimed node and a zero identity equals nil.
-func TestAnswerActionsRefusalTable(t *testing.T) {
+func TestRefusalTableRow(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	_, claimed := answerWalk(t, userID, nodeID)
 	unclaimed := &Module{node: &identityNode{id: nodeID}}
