@@ -15,4 +15,4 @@ A User's swarm loses the node that generated the User's words.
   `banned`, and each holds the ban.
 
 `introduce-node` continues this world: it claims a replacement with the
-same words and introduces it.
+same words and shows that no push takes the replacement into the swarm.

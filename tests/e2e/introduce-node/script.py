@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Driver: bring a node claimed with the User's words into the swarm with user.introduce.
+"""Driver: claim a node with the User's words after `first` is gone, and ask the swarm to take it.
 
 The driver acts and judges nothing. It continues introduce-node-setup's
 world, where `first`, the node that generated the words, is stopped. It
 appoints a manager on the fresh `replacement`, claims it with the same words
 as the manager, and records what `member`, `sibling` and `replacement` list
-before the introduction. As the User, `replacement` then introduces itself
-to `member`. The driver also asks for the op without a token, from
-`sibling`'s node token, naming `replacement` itself, with `replacement`'s
-own node token, and once more as the User. Last, it asks user.info across the
-link both ways with each node's own token: from `replacement` of `member`, and
-from `member` of `replacement`.
+right after. It asks for user.introduce as the User on `replacement`, then
+user.info across the link both ways with each node's own token: from
+`replacement` of `member`, and from `member` of `replacement`. Last, it waits
+a window in which a push of the contract of `replacement` would have reached
+`member`.
 
-why jsonops: astral-py has no binding for sys.register_manager,
-user.bootstrap or user.introduce, and the ops' JSON form is the node's own.
+why jsonops: astral-py has no binding for sys.register_manager or
+user.bootstrap, and the ops' JSON form is the node's own. user.introduce is
+asked by name: the node has no such op, and the query must be refused.
 """
 import asyncio
 import time
@@ -28,10 +28,14 @@ MANAGER = {"Type": "mod.sys.register_manager_request", "Object": {"Name": "manag
 # why a deadline: a query that is never routed hangs rather than answering, and
 # the client's default is 60 s.
 DEADLINE = 30
-# why a window: the sync that makes replacement and member siblings runs after
-# the introduction answers, and SeeSwarm refuses the asking node until then.
+# why a window: the first query across a link dials it, and a dial that fails
+# for any other reason than the refusal is asked again.
 CONVERGE = 60.0
 POLL = 1.0
+# why a hold: the push of a contract and the sync after it took seconds, so a
+# swarm that still lists nothing of `replacement` after the hold has been given
+# no contract of it.
+HOLD = 20.0
 
 
 def connect(node: dict, token: str | None = "node"):
@@ -44,7 +48,7 @@ async def members(node: dict) -> set:
         return {str(m.identity) for m in await c.user.swarm_status() if m.identity is not None}
 
 
-async def introduce(c, node: str) -> dict:
+async def ask_introduce(c, node: str) -> dict:
     """What user.introduce naming node answered, or how the query was refused."""
     try:
         docs = await jsonops.call(c, f"user.introduce?identity={node}&out=json", timeout=DEADLINE)
@@ -68,19 +72,22 @@ async def claim_replacement(replacement: dict, member: dict, words: str) -> dict
 
 
 async def info_of(c, target: str) -> dict:
-    """user.info of target as the session's node, retried while the sync
-    that makes the two nodes siblings runs; the last answer or refusal."""
+    """user.info of target as the session's node: the answer, or the refusal.
+
+    A refusal that is not `not permitted` is asked again until the window ends,
+    since a dial that failed says nothing about SeeSwarm; the last answer or
+    refusal.
+    """
     deadline = time.monotonic() + CONVERGE
     while True:
         try:
             i = await c.user.info(target=target, timeout=DEADLINE)
             sc = i.contract.contract if i.contract is not None else None
             return {"answered": True, "state": i.state,
-                    "subject": str(sc.subject) if sc is not None else "",
-                    "issuer": str(sc.issuer) if sc is not None else ""}
+                    "subject": str(sc.subject) if sc is not None else ""}
         except AstralError as e:
             last = {"answered": False, "detail": f"{type(e).__name__}: {e}"}
-        if time.monotonic() >= deadline:
+        if "not permitted" in last["detail"] or time.monotonic() >= deadline:
             return last
         await asyncio.sleep(POLL)
 
@@ -88,9 +95,9 @@ async def info_of(c, target: str) -> dict:
 async def cross_info(member: dict, replacement: dict) -> dict:
     """user.info across the link, from each node of the other, as the asking node.
 
-    why each node's own token and not a User token: relaying as the User ends
-    for every tier, so a User session on one node does not reach the other, and
-    SeeSwarm admits the asking node once it is a member of the swarm.
+    why each node's own token: relaying as the User ends for every tier, and
+    SeeSwarm admits the asking node only once it is a member of the swarm
+    asked, which neither is of the other's.
     """
     async with await connect(replacement) as c:
         of_member = await info_of(c, member["identity"])
@@ -107,29 +114,16 @@ async def main():
     replaced = await claim_replacement(replacement, member, swarm["words"])
     before = {k: sorted(await members(n[k])) for k in ("member", "sibling", "replacement")}
 
-    probes = {}
-    async with await connect(replacement, None) as c:                # anonymous
-        probes["tokenless"] = await introduce(c, member["identity"])
-    async with await connect(sibling) as c:
-        probes["joined_node"] = await introduce(c, member["identity"])
-    # why the claimed node's own token: user.bootstrap gives replacement a
-    # Privileged membership, which carries no AdminSwarm; the User's key alone
-    # holds it, so the node's token is refused.
-    async with await connect(replacement) as c:
-        probes["claimed_node"] = await introduce(c, member["identity"])
     async with await connect(replacement, replaced["Token"]) as u:
-        probes["self"] = await introduce(u, replacement["identity"])
-        introduced = await introduce(u, member["identity"])
-        # a second introduction to the same node is answered too
-        probes["again"] = await introduce(u, member["identity"])
-
+        introduce = await ask_introduce(u, member["identity"])
     cross = await cross_info(member, replacement)
+    await asyncio.sleep(HOLD)
 
     write_facts({"introduce_node": {
         "replacement_user": replaced["Identity"], "before": before,
-        "introduced": introduced, "probes": probes, "cross_info": cross}})
+        "introduce": introduce, "cross_info": cross}})
     print(f"driver: replacement claimed for {replaced['Identity']}; "
-          f"introduce answered {introduced.get('types') or introduced.get('detail')}")
+          f"user.introduce answered {introduce.get('types') or introduce.get('detail')}")
 
 
 asyncio.run(main())
