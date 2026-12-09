@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
@@ -56,6 +57,11 @@ type Store struct {
 	hooks   []func(id *astral.ObjectID, obj astral.Object)
 	// added is the queue element the next indexed ID fills; see Scan.
 	added *sig.Queue[*astral.ObjectID]
+
+	// at returns a channel that receives once the clock passes t.
+	//
+	// why a field: tests of Await move the clock by hand.
+	at func(t time.Time) <-chan time.Time
 }
 
 type entry struct {
@@ -73,6 +79,7 @@ func New(files Files, verify Verify, admit Admit) *Store {
 		loaded: make(chan struct{}),
 		byID:   map[astral.ObjectID]astral.Object{},
 		added:  &sig.Queue[*astral.ObjectID]{},
+		at:     afterTime,
 	}
 }
 
