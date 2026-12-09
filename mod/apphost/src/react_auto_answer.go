@@ -48,15 +48,9 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *use
 // answeredBy reports whether v holds an Approval or a Decline of the request
 // id that issuer signed.
 func answeredBy(v usermod.SwarmView, issuer *astral.Identity, id *astral.ObjectID) bool {
-	found := false
-	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		switch a := obj.(type) {
-		case *user.SignedApproval:
-			found = !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID.IsEqual(id)
-		case *user.SignedDecline:
-			found = !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID.IsEqual(id)
-		}
-		return !found
+	return holds(v, func(a *user.SignedApproval) bool {
+		return !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID.IsEqual(id)
+	}) || holds(v, func(d *user.SignedDecline) bool {
+		return !d.IsNil() && d.Issuer.IsEqual(issuer) && d.RequestID.IsEqual(id)
 	})
-	return found
 }

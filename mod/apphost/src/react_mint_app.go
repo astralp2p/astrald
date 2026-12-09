@@ -27,6 +27,9 @@ import (
 //
 // todo: apphost.register files no request yet; once it does, it reads the
 // app's identity from the result and issues the app's token.
+// fixme: the result is visible before the app's key is held (storeAppContract),
+// and the stored result ends the rule, so an app whose key a crash or a write
+// error lost is never minted again.
 // note: the design is https://wiki.satforge.dev/doc/app-registration-and-the-permit-api-13-fJCWm9LKtX
 func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *user.SignedApphostRegisterIdentityRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
@@ -41,8 +44,7 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *user.S
 		return nil, nil
 	}
 
-	key := secp256k1.New()
-	signed, err := mod.storeAppContract(ctx, key, secp256k1.Identity(secp256k1.PublicKey(key)), id)
+	signed, err := mod.storeAppContract(ctx, secp256k1.New(), id)
 	if err != nil {
 		return nil, fmt.Errorf("mint the app of request %v: %w", id, err)
 	}
@@ -54,24 +56,28 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *user.S
 //
 // why the view as well as the ban veto of auth: an entry whose actor the set
 // expels is not acted on, and the set is what the reactor reads.
-func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) (found bool) {
-	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		a, ok := obj.(*user.SignedApproval)
-		found = ok && !a.IsNil() && a.RequestID != nil && a.RequestID.IsEqual(id) && !v.Expelled(a.Issuer) &&
+func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) bool {
+	return holds(v, func(a *user.SignedApproval) bool {
+		return !a.IsNil() && a.RequestID != nil && a.RequestID.IsEqual(id) && !v.Expelled(a.Issuer) &&
 			mod.Auth.Authorize(ctx, &user.ApproveAppRegistrationAction{Action: auth.NewAction(a.Issuer), RequestID: id})
-		return !found
 	})
-	return found
 }
 
 // hasResult reports whether v holds the result of the request id: a contract
 // that names it, with host as its subject.
 //
 // note: only host signs as the subject, so no other node completes it.
-func hasResult(v usermod.SwarmView, id *astral.ObjectID, host *astral.Identity) (found bool) {
+func hasResult(v usermod.SwarmView, id *astral.ObjectID, host *astral.Identity) bool {
+	return holds(v, func(sc *auth.SignedContract) bool {
+		return !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) && sc.Subject.IsEqual(host)
+	})
+}
+
+// holds reports whether v holds an entry of type T that match accepts.
+func holds[T astral.Object](v usermod.SwarmView, match func(T) bool) (found bool) {
 	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		sc, ok := obj.(*auth.SignedContract)
-		found = ok && !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) && sc.Subject.IsEqual(host)
+		entry, ok := obj.(T)
+		found = ok && match(entry)
 		return !found
 	})
 	return found

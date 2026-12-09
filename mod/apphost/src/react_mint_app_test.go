@@ -115,7 +115,7 @@ func TestStoreAppContractRelayFor(t *testing.T) {
 	guestID := secp256k1.Identity(secp256k1.PublicKey(key))
 	requestID := entryID(t, registrationFiledBy(mod.node.Identity()))
 
-	sc, err := mod.storeAppContract(astral.NewContext(nil), key, guestID, requestID)
+	sc, err := mod.storeAppContract(astral.NewContext(nil), key, requestID)
 	if err != nil {
 		t.Fatalf("storeAppContract: %v", err)
 	}
@@ -149,6 +149,24 @@ func TestOnlyOwnRequestsAreAnswered(t *testing.T) {
 	mod, _ := minter(t, self, v, privileged)
 
 	requireMinted(t, mints(t, mod, v), own)
+}
+
+// TestApprovalOfOneRequestMintsOnlyIt: of two registrations this node filed,
+// an Approval of one mints the app of that one alone. The app's contract is
+// the result of its own request only: once the other request is approved, a
+// pass mints the app of the other request, and no second app of the first.
+func TestApprovalOfOneRequestMintsOnlyIt(t *testing.T) {
+	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	approved, other := registrationFiledBy(self), registrationFiledBy(self)
+	other.Name = "other app"
+	v := &answerView{entries: []astral.Object{approved, other, approvalBy(t, privileged, approved)}}
+	mod, _ := minter(t, self, v, privileged)
+
+	minted := mints(t, mod, v)
+	requireMinted(t, minted, approved)
+
+	v.entries = append(v.entries, minted[0], approvalBy(t, privileged, other))
+	requireMinted(t, mints(t, mod, v), other)
 }
 
 // TestApprovalByUnauthorizedMemberIsStoredAndIgnored: an Approval whose issuer

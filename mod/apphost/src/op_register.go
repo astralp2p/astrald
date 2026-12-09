@@ -126,14 +126,13 @@ func validateRegisterDecision(dec *apphostapi.AppRegisterDecision) error {
 // an identity holding less than the policy allowed is a registration the app
 // cannot detect went wrong.
 func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegisterDecision) (*apphostapi.AccessToken, error) {
-	key := secp256k1.New()
-	guestID := secp256k1.Identity(secp256k1.PublicKey(key))
-
 	// why: every app receives the relay contract, whatever the policy decided;
 	// the contract is part of registration (decided 2026-11-06).
-	if _, err := mod.storeAppContract(ctx, key, guestID, nil); err != nil {
+	relay, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
+	if err != nil {
 		return nil, err
 	}
+	guestID := relay.Issuer
 
 	if err := mod.writeAppAuthority(ctx, guestID, dec); err != nil {
 		return nil, err
@@ -152,12 +151,17 @@ func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegister
 	return token, nil
 }
 
-// storeAppContract signs the relay contract between guestID and the node as
-// both parties, with requestID as its RequestID, indexes it, and stores it and
-// key. It returns the signed contract.
+// storeAppContract signs the relay contract between the identity of key and
+// the node as both parties, with requestID as its RequestID, indexes it, and
+// stores it and key. It returns the signed contract.
 // note: a sibling learns the contract through the swarm state (user.onContractIndexed).
-func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, guestID *astral.Identity, requestID *astral.ObjectID) (*auth.SignedContract, error) {
-	contract, err := apphost.NewAppContract(guestID, mod.node.Identity(), RegisterDuration)
+// why the contract before the key: a failed index leaves no key behind.
+// fixme: the contract is visible before its key is held. Indexing adds it to
+// the swarm state, where it is the result of requestID, so a crash or a write
+// error before the key is stored and indexed leaves an app whose key this
+// node does not hold.
+func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID) (*auth.SignedContract, error) {
+	contract, err := apphost.NewAppContract(secp256k1.Identity(secp256k1.PublicKey(key)), mod.node.Identity(), RegisterDuration)
 	if err != nil {
 		return nil, err
 	}
