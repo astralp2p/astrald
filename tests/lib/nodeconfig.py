@@ -72,10 +72,9 @@ PEER_TOOLS = {
 # most tests live, so an expired external registration would still be in memory
 # when the oracle looked. Only the removal and its log line are hurried — the
 # fan-out skips an expired registration whatever this is set to.
-# why the gate and the user policies: a fresh test node claims without a
-# manager, and every user admission policy accepts, so tests reach `claimed`
-# with no bootstrap mode (the node bootstrap vision's E2E overrides). Omitted
-# keys keep the code defaults.
+# why the gate: a fresh test node claims without a manager, so tests reach
+# `claimed` with no bootstrap mode (the node bootstrap vision's E2E overrides).
+# Omitted keys keep the code defaults.
 E2E_GATE = {"tokenless": ["apphost.register", "user.info",
                           "user.derive_identity", "user.bootstrap",
                           "user.join"],
@@ -85,14 +84,15 @@ E2E_GATE = {"tokenless": ["apphost.register", "user.info",
 # every other node waits for. A test whose node registers an app while
 # unclaimed, or as a Member that no Privileged node answers, turns it on for
 # that node in its own test.toml.
-E2E_USER = {"policies": {"swarm_join": "accept_all",
-                         "swarm_invite": "accept_all"}}
+# why empty: the user module takes no admission policy; a join runs over
+# SwarmState.
+E2E_USER = {}
 
 
 def harness_configs(listen: list, token: str) -> dict:
     """module -> the config every harness node starts with, local or VM:
     apphost on every address in `listen` with `token` as the node's own, the
-    E2E gate, and the user policies.
+    E2E gate, and the user config.
 
     why one function: a local world and a VM world must start nodes the same
     way, or a test passing locally says nothing about the lab.

@@ -30,19 +30,26 @@ func loadUserConfig(t *testing.T, config string) error {
 	return err
 }
 
-// TestNodeStartsWithoutContractAcceptKey: the contract_accept policy is gone,
-// so a user.yaml that still sets it is refused by the strict decode and names
-// the key, while one without it starts.
-func TestNodeStartsWithoutContractAcceptKey(t *testing.T) {
-	if err := loadUserConfig(t, "policies:\n  swarm_join: accept_all\n"); err != nil {
-		t.Fatalf("a user.yaml without policies.contract_accept was refused: %v", err)
+// TestNodeStartsWithoutUserPoliciesKey: the user module has no admission
+// policy left, so a user.yaml that still sets any of the policies is refused
+// by the strict decode and names the key, while one without it starts.
+func TestNodeStartsWithoutUserPoliciesKey(t *testing.T) {
+	for name, config := range map[string]string{
+		"no file":  "",
+		"settings": "reconcile_interval: 1h\n",
+	} {
+		if err := loadUserConfig(t, config); err != nil {
+			t.Fatalf("%v: a user.yaml without policies was refused: %v", name, err)
+		}
 	}
 
-	err := loadUserConfig(t, "policies:\n  contract_accept: accept_all\n")
-	if err == nil {
-		t.Fatal("a user.yaml with policies.contract_accept loaded")
-	}
-	if !strings.Contains(err.Error(), "contract_accept") {
-		t.Fatalf("the refusal %q does not name contract_accept", err)
+	for _, key := range []string{"swarm_join", "swarm_invite", "contract_accept"} {
+		err := loadUserConfig(t, "policies:\n  "+key+": accept_all\n")
+		if err == nil {
+			t.Fatalf("a user.yaml with policies.%v loaded", key)
+		}
+		if !strings.Contains(err.Error(), "policies") {
+			t.Fatalf("the refusal %q does not name policies", err)
+		}
 	}
 }

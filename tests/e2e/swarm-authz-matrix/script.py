@@ -32,7 +32,7 @@ import astral
 from astral.errors import ProtocolError
 from astral.object import Query
 
-from lib import jsonops, policy
+from lib import jsonops
 from lib.sessionio import load, write_facts
 
 # why a deadline: a query that is never routed hangs rather than answering, and
@@ -44,7 +44,6 @@ BAIT = Query(query_string="swarm-authz-matrix bait")
 INTRUDER = Query(query_string="swarm-authz-matrix intruder")
 TREE_PATH = "/swarm-authz-matrix"
 ALIAS = "hijack"
-POLICY_OP = "swarm_authz_matrix.decide"
 
 # note: a write that carries a body and is refused over a link does not read as
 # "not permitted". node1 answers the refusal and closes the stream before it
@@ -95,8 +94,6 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "user.answer_request": lambda: jsonops.value(
             c, f"user.answer_request?id={bait}&answer=approve&out=json", **t),
         "user.expel": lambda: c.user.expel(stranger, **t),
-        "user.set_swarm_join_policy": lambda: policy.set_swarm_join_policy(
-            c, stranger, POLICY_OP, **t),
         "crypto.sign_text": lambda: c.crypto.sign_text("swarm-authz-matrix", **t),
         # last, so a broken guard leaves the reads above a bait to read
         "objects.delete": lambda: c.objects.delete("local", bait, **t),
@@ -113,8 +110,8 @@ def answer_text(v) -> str:
 async def attempt(thunk) -> dict:
     """Run one probe and record its outcome class and how it read.
 
-    why the deadline is wait_for and not each call's timeout: one bound covers
-    every probe, whatever keywords its call takes.
+    why the deadline is wait_for and not the client's timeout: it bounds the
+    whole probe, whatever arguments the op gives `timeout=`.
     """
     try:
         v = await asyncio.wait_for(thunk(), DEADLINE)

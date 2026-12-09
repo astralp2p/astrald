@@ -94,13 +94,8 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 		return err
 	}
 
-	// why NoLocal: a failed save must fail the setter, not fall back to memory.
-	mod.policy.SwarmJoin.NoLocal = true
-	mod.policy.SwarmInvite.NoLocal = true
+	// why NoLocal: a failed save of the ownership history must fail, not fall back to memory.
 	mod.config.Owned.NoLocal = true
-	if err = tree.BindPath(ctx, &mod.policy, mod.Tree.Root(), policyPath, true); err != nil {
-		return err
-	}
 
 	mod.Nodes.AddLinkAdmitter(mod)
 	mod.Auth.OnContractIndexed(mod.onContractIndexed)

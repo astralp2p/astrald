@@ -885,7 +885,7 @@ class TestConfigPush(Lab):
             "tokens": {world._nodes["node1"]["token"]: "localnode"},
             "gate": E2E_GATE,
             "allow_anonymous": False})
-        # a VM node starts with the same user policies as a local one
+        # a VM node starts with the same user config as a local one
         self.assertEqual(pushed_files(fake, "node1")[0]["user.yaml"], E2E_USER)
         self.assertNotIn("allow_anonymous",
                          pushed_files(fake, "node2")[0]["apphost.yaml"])

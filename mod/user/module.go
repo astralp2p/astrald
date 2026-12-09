@@ -3,7 +3,6 @@ package user
 import (
 	"time"
 
-	"github.com/astralp2p/astral-go/api/policy"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -47,10 +46,6 @@ type Module interface {
 	// WasOwned reports whether a user contract has been active on this node,
 	// including one that has since expired or been expelled.
 	WasOwned() bool
-	// SetPolicyDelegate stores d as the delegate of the named user policy
-	// (swarm_join or swarm_invite), or clears it when d is nil. Another name
-	// is an error.
-	SetPolicyDelegate(ctx *astral.Context, name string, d *policy.Delegate) error
 	// AddSwarmReactor attaches r under name to the loop that runs every
 	// reactor over SwarmState. The module that owns the domain of r attaches
 	// it in its LoadDependencies. A name already attached keeps its first

@@ -43,7 +43,7 @@ Until a manager is appointed, any local program or browser page can appoint itse
 
 ### Appoint the manager
 
-The request takes on no policy, so swarm joins and swarm invitations keep refusing. Without a token, or with the node's token when `apphost.yaml` sets one:
+Without a token, or with the node's token when `apphost.yaml` sets one:
 
 ```shellsession
 $ echo '{"Type":"mod.sys.register_manager_request","Object":{"Name":"cli-setup","ContractPermits":[],"Policies":[]}}' \

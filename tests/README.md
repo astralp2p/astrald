@@ -126,8 +126,8 @@ external_registration_sweep_interval = "1s"
   table alone. A local world builds a config for every module
   `lib/nodeconfig.py` names; a VM world builds apphost's and user's alone
   (`harness_configs`: the listener, the token, the E2E gate and the accepting
-  policies, the same as a local node's), and a Docker world those two, mcp's
-  (the server and the declared tools) and auth's (the authority at
+  app register policy, the same as a local node's), and a Docker world those
+  two, mcp's (the server and the declared tools) and auth's (the authority at
   `authority_url`), so there every other module gets the table alone. The config follows the world,
   not the test: the planner merges the overrides of every test in a world,
   a test that sets a key otherwise than its world forks into one of its

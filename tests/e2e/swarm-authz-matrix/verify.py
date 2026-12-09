@@ -11,8 +11,8 @@ never as a timeout or a lost route.
 Then node1's state, measured by the oracle as the User and never taken from the
 driver. Every write a probe attempted is absent: the bait is still there and
 still the bait, the roster and the expulsion list are as adopt-node left them,
-the alias, the tree path and the intruder object do not exist, no token names
-the stranger, and no policy delegate names it. This is the only verdict for the
+the alias, the tree path and the intruder object do not exist, and no token
+names the stranger. This is the only verdict for the
 three body-carrying writes that come back as a reset (see RESET_OK).
 
 Last, three probes of the oracle's own, so a driver that probed nothing, or
@@ -34,8 +34,6 @@ DEADLINE = 15
 INTRUDER = Query(query_string="swarm-authz-matrix intruder")
 TREE_PATH = "/swarm-authz-matrix"
 ALIAS = "hijack"
-POLICY_OP = "swarm_authz_matrix.decide"
-POLICIES = ("/mod/user/policy/swarm_join",)
 
 CONTROLS = {"apphost.whoami", "dir.resolve", "shell.spec"}
 SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings"}
@@ -50,8 +48,8 @@ OBJECT_READS = {"objects.read", "objects.contains", "objects.load",
 NETWORK_ADMIN = {"nodes.links"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "dir.set_alias", "apphost.create_token", "apphost.hold_object",
-          "user.answer_request", "user.expel", "user.set_swarm_join_policy",
-          "crypto.sign_text", "objects.delete"}
+          "user.answer_request", "user.expel", "crypto.sign_text",
+          "objects.delete"}
 PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
 
 # The contract under test: what node1 answers each asker over the link.
@@ -62,7 +60,7 @@ PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
 # why the sibling gets the swarm's roster reads and nothing else: SeeSwarm
 # grants the local swarm; SeeObjects grants Trusted and Privileged siblings and
 # AdminNetwork Privileged ones, and node2 is a Member; StoreObjects,
-# AdminObjects, AdminSwarm and the apphost and policy setters grant no sibling
+# AdminObjects, AdminSwarm and the apphost ops grant no sibling
 # (mod/user/src/authorizers.go, mod/user/src/authorize_trusted_see_objects.go,
 # mod/user/src/authorize_admin_network.go).
 ALLOWED = {
@@ -153,22 +151,6 @@ async def absent(coro, mark: str) -> str:
     raise AssertionError(f"exists: {v!r}")
 
 
-async def bound_path(u, path: str):
-    """The value at `path` or at `path` without /mod; `None` when neither binds.
-
-    why: astral-go tree.Query stays at the parent when another module creates
-    the same node first, so a module that loses that startup race binds
-    /user/... rather than /mod/user/....
-    """
-    for candidate in (path, path.removeprefix("/mod")):
-        try:
-            return await u.tree.get(candidate)
-        except AstralError as e:
-            if "not found" not in str(e):
-                raise
-    return None
-
-
 async def check_state(u, bait: str, ids: dict) -> None:
     held = await u.objects.read(bait, repo="local")
     assert str(object_id_of_bytes(bytes(held))) == bait, (
@@ -190,16 +172,6 @@ async def check_state(u, bait: str, ids: dict) -> None:
     tokens = await u.apphost.list_tokens()
     named = [t for t in tokens if str(t.identity) == ids["stranger"]]
     assert not named, f"node1 holds {len(named)} token(s) for the stranger"
-
-    # why "names the stranger" and not "is unset": the harm the probes
-    # attempted is a delegate naming the stranger's op, and a delegate another
-    # test of the shared world sets is not this test's to judge.
-    for path in POLICIES:
-        d = await bound_path(u, path)
-        who = str(getattr(d, "identity", None))
-        op = str(getattr(d, "operation", ""))
-        assert who != ids["stranger"] and op != POLICY_OP, (
-            f"{path} delegates to {who}:{op} — a probe set node1's policy")
 
 
 async def refused_bait(c, bait: str, t: dict, asker: str) -> None:

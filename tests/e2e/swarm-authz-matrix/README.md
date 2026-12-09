@@ -10,7 +10,7 @@ node1 holds nothing any of them tried to write.
   node2 end as adopt-node left them, plus one bait object)
 - **driver** `script.py` — as the User, store a bait object on node1. Claim
   `stranger` for a second User with a token-less `user.bootstrap`, and link it
-  to node1 from the stranger's side. Send 24 probes to node1 over the link
+  to node1 from the stranger's side. Send 23 probes to node1 over the link
   (`target=node1`) as four askers: the stranger with its node token, the
   stranger with its User's token, node2 with its node token, and node2 with a
   token of this swarm's User that node2 mints. Record each outcome as
@@ -19,9 +19,9 @@ node1 holds nothing any of them tried to write.
   below, and every other probe reads as a refusal. node1's state, measured as
   the User: the bait is present and hashes to its id; the roster is node1 and
   node2; no expulsion exists; the alias `hijack`, the tree path and the
-  intruder object do not exist; no token names the stranger; no policy
-  delegate names it. Three probes of its own: the stranger and node2 are
-  refused the bait, and node1 sees the stranger as itself.
+  intruder object do not exist; no token names the stranger. Three probes of
+  its own: the stranger and node2 are refused the bait, and node1 sees the
+  stranger as itself.
 
 ## The contract
 
@@ -45,16 +45,14 @@ grants the local swarm; SeeObjects, which `objects.read`, `objects.contains`,
 siblings only (`authorize_trusted_see_objects.go`); AdminNetwork, which
 `nodes.links` checks, grants Privileged siblings only; adopt-node makes node2
 a Member;
-StoreObjects, AdminObjects, AdminSwarm and ConfigureNodeState, which the policy
-setter and `dir.set_alias` check, grant the User and node1 only, and the
-apphost token ops refuse a network origin. The policy setter and `dir.set_alias` have no origin
-guard, so only the relay refusal the fourth row reads keeps a sibling acting as
-the User from them.
+StoreObjects, AdminObjects, AdminSwarm and ConfigureNodeState, which
+`dir.set_alias` checks, grant the User and node1 only, and the apphost token
+ops refuse a network origin. `dir.set_alias` has no origin guard, so only the
+relay refusal the fourth row reads keeps a sibling acting as the User from it.
 
 The guarded probes are `tree.list`, `apphost.list_tokens`, `objects.store`,
 `tree.set`, `dir.set_alias`, `apphost.create_token`, `apphost.hold_object`,
-`user.answer_request`, `user.expel`, `user.set_swarm_join_policy`,
-`crypto.sign_text` and `objects.delete`.
+`user.answer_request`, `user.expel`, `crypto.sign_text` and `objects.delete`.
 Every write names the stranger or the bait, so a guard that broke changes only
 what the oracle reads back. `user.answer_request` approves the bait, which is
 no request: the op refuses a network origin before it reads the request, so a
@@ -88,10 +86,7 @@ like an astrald defect and is filed separately.
 
 The driver reports refusals; whether anything was written regardless is a
 separate claim, and the driver is the wrong party to make it. The oracle reads
-node1 as the User for every write a probe attempted. It checks the policy
-delegates for one naming the stranger rather than for none: the harm a probe
-attempted is a delegate naming the stranger's op, and a delegate another test
-of the shared world sets is not this test's to judge.
+node1 as the User for every write a probe attempted.
 
 ## Why the stranger stays linked
 

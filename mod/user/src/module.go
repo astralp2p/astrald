@@ -42,11 +42,6 @@ type Module struct {
 	// reactors runs the reactors attached with AddSwarmReactor over swarmState.
 	reactors *swarmReactors
 
-	// policy persists the admission delegates; an unset value selects the
-	// policies.* config value, whose code default is reject_all.
-	// GetSwarmJoinPolicy and GetSwarmInvitePolicy read it on every decision.
-	policy policyConfig
-
 	// mu makes the claim check and the claim one transition; see claim.
 	mu sync.Mutex
 	// linkerMu makes the sibling linker's check, schedule and register one step; see runSiblingLinker.
