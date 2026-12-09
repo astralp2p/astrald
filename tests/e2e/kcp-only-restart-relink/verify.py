@@ -61,8 +61,8 @@ POLL = 0.25
 TCP_SETTINGS = ("/mod/tcp/settings/dial", "/mod/tcp/settings/listen")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 STAMP = r"(\d\d):(\d\d):(\d\d)\.(\d{3})"
-START = re.compile(rf"{STAMP} \[user\] starting to maintain link to (\S+)\s*$")
-LINKED = re.compile(rf"{STAMP} \[user\] link to (\S+) (?:established|restored after \d+ attempts)\s*$")
+START = re.compile(rf"{STAMP} \[nodes\] starting to maintain link to (\S+)\s*$")
+LINKED = re.compile(rf"{STAMP} \[nodes\] link to (\S+) (?:established|restored after \d+ attempts)\s*$")
 
 
 def seconds(m: re.Match) -> float:
