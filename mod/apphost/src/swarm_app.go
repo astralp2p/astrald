@@ -13,10 +13,8 @@ import (
 //
 // why: a contract is indexed only when issuer and subject both signed it, so
 // only a swarm node can be the subject of an app's contract naming it.
-// why a host of any tier: this is the app's standing, not its host's, and the
-// tier matrix narrows only what a node may do as itself (authorizers ticket).
-// todo: read the host's tier. An app hosted on a Member still sees a sibling's
-// open offerings when it asks that sibling directly.
+// fixme: an app hosted on a Member sees open offerings on a sibling it queries
+// directly; the host's tier is not read (authorizers phase 3).
 func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	if app == nil || app.IsZero() || mod.User == nil {
 		return false

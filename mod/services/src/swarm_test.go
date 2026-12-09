@@ -353,6 +353,7 @@ func TestDiscoverReachAndForAdmission(t *testing.T) {
 		"unknown reach":           {"services.discover?services=player&reach=network", false},
 		"for from a local caller": {"services.discover?services=player&for=" + app, false},
 		"for carried further":     {"services.discover?services=player&reach=swarm&for=" + app, true},
+		"for without services":    {"services.discover?for=" + app, true},
 		"swarm reach over a link": {"services.discover?services=player&reach=swarm", true},
 		"invalid for":             {"services.discover?services=player&for=nobody", true},
 	} {

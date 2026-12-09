@@ -30,6 +30,7 @@ var (
 	errForIsLocal         = errors.New("a discovery for an app is not carried further")
 	errSwarmFromLink      = errors.New("reach=swarm is accepted only from a local app")
 	errRelayForRefused    = errors.New("not permitted to discover for this app")
+	errCarryWithoutNames  = errors.New("a discovery for an app requires services")
 	errFollowWithoutNames = errors.New("follow requires services")
 	errTaggedWithoutFor   = errors.New("tagged is accepted only with for")
 )
@@ -189,13 +190,6 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 		return nil, errRelayForRefused
 	}
 
-	// why names are required: a carry without names asks for every service
-	// here, and no sibling holds that; a Member keeps connectivity only
-	// (authorizers matrix, operator 2026-12-01).
-	// todo: admit a Privileged carrier without names (authorizers phase 3).
-	if len(names) == 0 {
-		return nil, errRelayForRefused
-	}
 	if err := mod.authorizeDiscovery(ctx, q.Caller(), names); err != nil {
 		return nil, err
 	}
@@ -204,8 +198,16 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 }
 
 // authorizeDiscovery checks the actor may discover every named service on this
-// node. One refusal refuses the request.
+// node. One refusal refuses the request, and an empty list is refused.
+//
+// why an empty list is refused: it asks for every service here, and no
+// sibling holds that; a Member keeps connectivity only (authorizers matrix,
+// operator 2026-12-01).
+// todo: admit a Privileged carrier without names (authorizers phase 3).
 func (mod *Module) authorizeDiscovery(ctx *astral.Context, actor *astral.Identity, names []string) error {
+	if len(names) == 0 {
+		return errCarryWithoutNames
+	}
 	for _, name := range names {
 		action := &services.ServiceDiscoveryAction{
 			Action:  auth.NewAction(actor),
