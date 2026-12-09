@@ -8,8 +8,10 @@ import (
 )
 
 // secretArgs names the query arguments whose value is a credential.
-// note: apphost.delete_token and apphost.register_handler take a token, and bip137sig.seed takes a passphrase.
-var secretArgs = map[string]bool{"token": true, "passphrase": true}
+// note: apphost.delete_token and apphost.register_handler take a token, bip137sig.seed takes a passphrase, and
+// apphost.register takes a nonce, with which a caller takes the token of an open registration.
+// note: the nonce argument of an indexing op is redacted too, as redaction matches an argument by its name alone.
+var secretArgs = map[string]bool{"token": true, "passphrase": true, "nonce": true}
 
 // redactedValue stands in a logged query for the value of a secret argument.
 const redactedValue = "<redacted>"

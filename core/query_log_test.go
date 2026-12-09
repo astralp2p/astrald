@@ -145,14 +145,15 @@ func TestRouteQueryLogsNoSecretArgument(t *testing.T) {
 	}
 }
 
-// TestRedactQueryString: the value of every argument an op reads as token or
-// passphrase is replaced, however its name is escaped, and the rest of the
-// query string stays byte for byte.
+// TestRedactQueryString: the value of every argument an op reads as token,
+// passphrase or nonce is replaced, however its name is escaped, and the rest
+// of the query string stays byte for byte.
 func TestRedactQueryString(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"apphost.delete_token?token=k7m2q5x9", "apphost.delete_token?token=<redacted>"},
 		{"apphost.register_handler?endpoint=tcp:127.0.0.1:1&token=56aaffaa&out=json", "apphost.register_handler?endpoint=tcp:127.0.0.1:1&token=<redacted>&out=json"},
 		{"bip137sig.seed?passphrase=two%20words&in=json", "bip137sig.seed?passphrase=<redacted>&in=json"},
+		{"apphost.register?nonce=k7m2q5x9&out=json", "apphost.register?nonce=<redacted>&out=json"},
 		{"apphost.delete_token?tok%65n=k7m2q5x9", "apphost.delete_token?tok%65n=<redacted>"},
 		{"op?token=a&token=b", "op?token=<redacted>&token=<redacted>"},
 		{"op?token=", "op?token=<redacted>"},
