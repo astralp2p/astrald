@@ -25,10 +25,9 @@ fails on the actor.
 
 ## Why it is its own test
 
-The assignments are the only coverage of authorizer persistence. `policy-delegate`
-held them beside the app registration policy it drove; the policy stops being
-asked when the registration moves to the swarm state, and the persistence
-check must outlive it.
+The assignments are the only coverage of authorizer persistence. They were
+once checked beside the app registration policy, which `apphost.register` no
+longer asks; the persistence check outlives that policy.
 
-The test runs where `policy-delegate` does, before `adopt-node` in `main.suite`,
-so the restart never drops a link another test stands on.
+The test runs before `adopt-node` in `main.suite`, so the restart never drops
+a link another test stands on.

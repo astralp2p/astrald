@@ -86,9 +86,9 @@ like an astrald defect and is filed separately.
 The driver reports refusals; whether anything was written regardless is a
 separate claim, and the driver is the wrong party to make it. The oracle reads
 node1 as the User for every write a probe attempted. It checks the policy
-delegates for one naming the stranger rather than for none, because
-policy-delegate runs earlier in the shared world and may leave its own
-`app_register` delegate.
+delegates for one naming the stranger rather than for none: the harm a probe
+attempted is a delegate naming the stranger's op, and a delegate another test
+of the shared world sets is not this test's to judge.
 
 ## Why the stranger stays linked
 

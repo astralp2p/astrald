@@ -192,10 +192,9 @@ async def check_state(u, bait: str, ids: dict) -> None:
     named = [t for t in tokens if str(t.identity) == ids["stranger"]]
     assert not named, f"node1 holds {len(named)} token(s) for the stranger"
 
-    # why "names the stranger" and not "is unset": policy-delegate runs before
-    # adopt-node in the shared world and may leave its own app_register
-    # delegate, so unset is not the state this test found. The harm the probes
-    # attempted is a delegate naming the stranger's op.
+    # why "names the stranger" and not "is unset": the harm the probes
+    # attempted is a delegate naming the stranger's op, and a delegate another
+    # test of the shared world sets is not this test's to judge.
     for path in POLICIES:
         d = await bound_path(u, path)
         who = str(getattr(d, "identity", None))

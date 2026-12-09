@@ -22,26 +22,22 @@ from lib.sessionio import load
 # The refusal texts node-policies.md's table names for each policy, and the
 # setter's refusal of the node as its own delegate
 # (mod/user/src/op_set_swarm_policy.go).
-REGISTRATION = "registration declined"
 REQUEST = "request declined"
 INVITATION = "invitation declined"
 CONTRACT = "contract declined"
 SELF_DELEGATE = "the node cannot be its own delegate"
 
 REFUSALS = {
-    "register_config": REGISTRATION,
     "join_config": REQUEST,
     "join_delegate_wrong_object": REQUEST,
     "join_delegate_unreachable": REQUEST,
     "delegate_self": SELF_DELEGATE,
     "adopt_invitee": INVITATION,
-    "register_delegate": REGISTRATION,
     "accept_contract_delegate": CONTRACT,
     "accept_contract_config": CONTRACT,
 }
-CONTROLS = ("register_applicant", "set_join_wrong_object", "set_join_unreachable",
-            "clear_join_delegate", "adopt_applicant", "set_register_delegate",
-            "clear_register_delegate", "set_contract_delegate",
+CONTROLS = ("set_join_wrong_object", "set_join_unreachable",
+            "clear_join_delegate", "adopt_applicant", "set_contract_delegate",
             "clear_contract_delegate", "accept_contract_cleared")
 DEADLINE = 15
 
@@ -95,19 +91,9 @@ async def check_admitter(nodes: dict, f: dict) -> str:
         assert roster == want, (
             f"admitter's swarm is {sorted(roster)}; want admitter and applicant alone "
             f"{sorted(want)} — a refused node is a member, or the adopted one is not")
-        for path in ("/mod/user/policy/swarm_join", "/mod/apphost/policy/app_register"):
-            stored = await c.tree.get(path)
-            assert isinstance(stored, Nil), f"{path} holds {stored!r} after the clear"
-        tokens = len(await c.apphost.list_tokens())
-
-    # why again, by the oracle: the cleared delegate leaves the config's
-    # reject_all deciding, and a declined registration must mint no token.
-    async with await connect(admitter, None) as c:
-        text = await refusal(c.apphost.register(timeout=DEADLINE))
-    assert text == REGISTRATION, f"a token-less register on admitter: {text!r}"
-    async with await connect(admitter) as c:
-        after = len(await c.apphost.list_tokens())
-    assert after == tokens, f"a declined registration left {after - tokens} new token(s)"
+        path = "/mod/user/policy/swarm_join"
+        stored = await c.tree.get(path)
+        assert isinstance(stored, Nil), f"{path} holds {stored!r} after the clear"
 
     async with await connect(applicant) as c:
         info = await c.user.info()

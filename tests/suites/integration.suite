@@ -90,7 +90,6 @@ messaging-two-node
 basic-strategy-stalled-endpoint-released
 manager-setup
 authorizers-persist
-policy-delegate
 indexer-cursor
 swarm-member-restart
 expel-survives-restart

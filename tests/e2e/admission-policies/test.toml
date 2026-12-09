@@ -8,11 +8,5 @@ facts   = ["admission"]
 [config.admitter.user]
 policies = { swarm_join = "reject_all", swarm_invite = "accept_all", contract_accept = "accept_all" }
 
-[config.admitter.apphost]
-policies = { app_register = "reject_all" }
-
 [config.invitee.user]
 policies = { swarm_join = "accept_all", swarm_invite = "reject_all", contract_accept = "reject_all" }
-
-[config.acceptor.apphost]
-policies = { app_register = "accept_all" }

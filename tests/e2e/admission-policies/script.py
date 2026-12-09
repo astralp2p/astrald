@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
-"""Driver: each of the four admission policies refuses, and its control admits.
+"""Driver: each of the three admission policies refuses, and its control admits.
 
 The driver acts and judges nothing. On `admitter`, whose config rejects every
-swarm join and every app registration, it claims the node without a token,
-then asks it for a registration and a membership by config and through
-delegates that cannot decide; it adopts `invitee`, whose invite policy rejects,
-and `applicant`, whose policy accepts. On `acceptor` it claims step by step
-under a contract accept delegate that cannot decide, then without one. On
-`invitee`, whose contract accept policy
-rejects, it asks `user.accept_contract` by config.
+swarm join, it claims the node without a token, then asks it for a membership
+by config and through delegates that cannot decide; it adopts `invitee`, whose
+invite policy rejects, and `applicant`, whose policy accepts. On `acceptor` it
+claims step by step under a contract accept delegate that cannot decide, then
+without one. On `invitee`, whose contract accept policy rejects, it asks
+`user.accept_contract` by config.
 Every answer goes into the `admission` fact; the oracle judges.
 
 why the controls beside every refusal: a refusal and a broken op leave the
-caller holding the same nothing. A register answered on `applicant`, an
-adoption answered for `applicant` and a contract accepted once the delegate
-is cleared show the op works in this world,
-so the refusal is the policy's.
+caller holding the same nothing. An adoption answered for `applicant` and a
+contract accepted once the delegate is cleared show the op works in this
+world, so the refusal is the policy's.
 
 why delegates that cannot decide: a delegate that answers the wrong object,
 and one that is never reached, are the two faults a delegated policy meets
@@ -84,20 +82,12 @@ async def join(applicant: dict, admitter: dict) -> dict:
         return await attempt(c.user.join(admitter["identity"], timeout=DEADLINE))
 
 
-async def register_tokenless(node: dict) -> dict:
-    async with await connect(node, None) as c:
-        return await attempt(c.apphost.register(timeout=DEADLINE))
-
-
 async def admitter_flow(admitter, applicant, invitee, refusals, controls, facts):
-    """The app register, swarm join and swarm invite policies."""
+    """The swarm join and swarm invite policies."""
     async with await connect(admitter, None) as c:
         claimed = await c.user.bootstrap(None, timeout=DEADLINE)
     facts["user"] = str(claimed.identity)
     facts["user_token"] = claimed.token
-
-    refusals["register_config"] = await register_tokenless(admitter)
-    controls["register_applicant"] = await register_tokenless(applicant)
 
     refusals["join_config"] = await join(applicant, admitter)
 
@@ -123,13 +113,6 @@ async def admitter_flow(admitter, applicant, invitee, refusals, controls, facts)
         # invited node's invite policy, never this node's join policy.
         controls["adopt_applicant"] = await attempt(
             admit(admitter, applicant, claimed.token, timeout=DEADLINE))
-
-        controls["set_register_delegate"] = await attempt(u.apphost.set_app_register_policy(
-            invitee["identity"], WRONG_OP, timeout=DELEGATE_TIMEOUT))
-    refusals["register_delegate"] = await register_tokenless(admitter)
-    async with await connect(admitter, claimed.token) as u:
-        controls["clear_register_delegate"] = await attempt(
-            u.apphost.set_app_register_policy())
     facts["invitee_after_adopt"] = await state(invitee)
 
 
