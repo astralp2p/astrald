@@ -19,6 +19,8 @@ type dbContract struct {
 	// why a mark and not a delete: the indexer and a sibling's push index a
 	// contract again, and the row is what makes IndexContract skip it.
 	WithdrawnAt *time.Time
+	// RequestID is the contract's RequestID, NULL when it answers no stored request.
+	RequestID *astral.ObjectID
 }
 
 func (dbContract) TableName() string { return auth.DBPrefix + "contracts" }

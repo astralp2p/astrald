@@ -47,36 +47,48 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*auth.SignedContract, error
 			return nil, err
 		}
 
-		var permits []*auth.Permit
-		for _, permit := range dbPermits {
-			permit, err := toPermit(permit)
-			if err != nil {
-				return nil, err
-			}
-			permits = append(permits, permit)
-		}
-
-		issuerSig, err := astral.DecodeAs[*crypto.Signature](row.IssuerSig)
+		sc, err := toSignedContract(row, dbPermits)
 		if err != nil {
-			return nil, fmt.Errorf("decode issuer signature: %w", err)
+			return nil, err
 		}
-
-		subjectSig, err := astral.DecodeAs[*crypto.Signature](row.SubjectSig)
-		if err != nil {
-			return nil, fmt.Errorf("decode subject signature: %w", err)
-		}
-
-		result = append(result, &auth.SignedContract{
-			Contract: &auth.Contract{
-				Issuer:    row.IssuerID,
-				Subject:   row.SubjectID,
-				ExpiresAt: astral.Time(row.ExpiresAt),
-				Permits:   permits,
-			},
-			IssuerSig:  issuerSig,
-			SubjectSig: subjectSig,
-		})
+		result = append(result, sc)
 	}
 
 	return result, nil
+}
+
+// toSignedContract rebuilds the signed contract that row and its permit rows index.
+// note: a contract field the row drops changes the rebuilt object ID, and
+// VerifyContract then fails on both signatures.
+func toSignedContract(row *dbContract, dbPermits []*dbContractPermit) (*auth.SignedContract, error) {
+	var permits []*auth.Permit
+	for _, permit := range dbPermits {
+		permit, err := toPermit(permit)
+		if err != nil {
+			return nil, err
+		}
+		permits = append(permits, permit)
+	}
+
+	issuerSig, err := astral.DecodeAs[*crypto.Signature](row.IssuerSig)
+	if err != nil {
+		return nil, fmt.Errorf("decode issuer signature: %w", err)
+	}
+
+	subjectSig, err := astral.DecodeAs[*crypto.Signature](row.SubjectSig)
+	if err != nil {
+		return nil, fmt.Errorf("decode subject signature: %w", err)
+	}
+
+	return &auth.SignedContract{
+		Contract: &auth.Contract{
+			Issuer:    row.IssuerID,
+			Subject:   row.SubjectID,
+			ExpiresAt: astral.Time(row.ExpiresAt),
+			Permits:   permits,
+			RequestID: row.RequestID,
+		},
+		IssuerSig:  issuerSig,
+		SubjectSig: subjectSig,
+	}, nil
 }
