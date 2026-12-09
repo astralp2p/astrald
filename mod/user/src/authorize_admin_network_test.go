@@ -185,33 +185,68 @@ func TestMatrixTable(t *testing.T) {
 	}
 }
 
-// TestAdminNetworkDelegatedByTier: a mod.auth.admin_network_action contract
-// that a node of this swarm signs gives its subject AdminNetwork, and with it
-// ConnectAction, only when the signer is Privileged. A Trusted node or a Member
-// hands neither on.
-func TestAdminNetworkDelegatedByTier(t *testing.T) {
-	for _, c := range []struct {
-		tier user.Tier
-		want bool
-	}{
-		{user.TierPrivilegedMember, true},
-		{user.TierTrusted, false},
-		{user.TierMember, false},
-	} {
-		t.Run(string(c.tier), func(t *testing.T) {
+// TestPrivilegedAdminNetworkClauseRootsChain: a Privileged node heads an
+// AdminNetwork chain on this node. Its mod.auth.admin_network_action permit
+// gives its subject AdminNetwork and, with it, ConnectAction. A host→app link
+// from a Member host gives the app neither, and a delegable permit from the
+// Privileged node to that host carries both on to the app, so the right comes
+// from the Privileged link.
+func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := connectWalk(t, userID, nodeID)
+	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
+	indexPermit(t, authority, privileged, subject, adminNetworkType, 0)
+	indexPermit(t, authority, host, app, adminNetworkType, 0)
+	ctx := astral.NewContext(nil)
+
+	if !authority.Authorize(ctx, adminNetworkAction(subject)) || !authority.Authorize(ctx, connectAction(subject)) {
+		t.Fatal("the subject of a Privileged node's permit must hold AdminNetwork and ConnectAction")
+	}
+	if authority.Authorize(ctx, adminNetworkAction(app)) || authority.Authorize(ctx, connectAction(app)) {
+		t.Fatal("a host→app link from a Member must give the app nothing here")
+	}
+
+	indexPermit(t, authority, privileged, host, adminNetworkType, 1)
+
+	if !authority.Authorize(ctx, adminNetworkAction(app)) || !authority.Authorize(ctx, connectAction(app)) {
+		t.Fatal("the app must hold AdminNetwork and ConnectAction through the Privileged link")
+	}
+}
+
+// TestMemberTrustedAdminNetworkNodeLocal: a Trusted node and a Member hold no
+// AdminNetwork, and hold ConnectAction as themselves alone. A delegable
+// mod.auth.admin_network_action permit either signs gives its subject neither
+// action, and a delegable mod.nodes.connect_action permit gives its subject no
+// ConnectAction.
+func TestMemberTrustedAdminNetworkNodeLocal(t *testing.T) {
+	for _, tier := range []user.Tier{user.TierTrusted, user.TierMember} {
+		t.Run(string(tier), func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 			authority, _ := connectWalk(t, userID, nodeID)
 			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+			connectSubject := astral.GenerateIdentity()
+			indexMembership(t, authority, userID, signer, tier, time.Hour)
+			indexPermit(t, authority, signer, subject, adminNetworkType, 1)
+			indexPermit(t, authority, signer, connectSubject, connectType, 1)
 			ctx := astral.NewContext(nil)
 
-			indexMembership(t, authority, userID, signer, c.tier, time.Hour)
-			indexPermit(t, authority, signer, subject, adminNetworkType, 0)
-
-			if got := authority.Authorize(ctx, adminNetworkAction(subject)); got != c.want {
-				t.Errorf("AdminNetwork for the subject: authorized %v; want %v", got, c.want)
+			if authority.Authorize(ctx, adminNetworkAction(signer)) {
+				t.Error("the signer holds AdminNetwork as itself")
 			}
-			if got := authority.Authorize(ctx, connectAction(subject)); got != c.want {
-				t.Errorf("ConnectAction for the subject: authorized %v; want %v", got, c.want)
+			if !authority.Authorize(ctx, connectAction(signer)) {
+				t.Error("the signer is refused ConnectAction as itself")
+			}
+			if authority.Authorize(ctx, adminNetworkAction(subject)) {
+				t.Error("the subject holds AdminNetwork through the signer's permit")
+			}
+			if authority.Authorize(ctx, connectAction(subject)) {
+				t.Error("the subject holds ConnectAction through the signer's permit")
+			}
+			if authority.Authorize(ctx, connectAction(connectSubject)) {
+				t.Error("the subject of the signer's connect_action permit holds ConnectAction")
 			}
 		})
 	}

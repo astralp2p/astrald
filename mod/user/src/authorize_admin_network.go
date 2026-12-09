@@ -33,18 +33,6 @@ import (
 // note: the outsider paths are in .ai/system/topics/node-exposure.md#endpoint-exchange.
 // note: a local caller carrying no identity also arrives as this node
 // (core/router.go), so that branch is no proof that a call is internal.
-// why a zero actor is refused first: the user identity is nil on an unclaimed
-// node, and Identity.IsEqual reports a zero identity equal to nil.
 func (mod *Module) AuthorizeAdminNetwork(ctx *astral.Context, a *auth.AdminNetworkAction) bool {
-	actor := a.Actor()
-
-	if actor.IsZero() {
-		return false
-	}
-
-	if actor.IsEqual(mod.Identity()) || actor.IsEqual(mod.node.Identity()) {
-		return true
-	}
-
-	return mod.AtLeast(actor, user.TierPrivilegedMember)
+	return mod.authorizeUserOrNode(a.Actor()) || mod.AtLeast(a.Actor(), user.TierPrivilegedMember)
 }
