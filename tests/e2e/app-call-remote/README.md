@@ -9,11 +9,10 @@ has its own identity, token and client.
   `drive` mode:
   - node2 registers the greeter (`apphost.register`), and the greeter serves
     `hello` through `apps.ServeWith` on a client of its own token on node2;
+  - `apphost.hosts` on node1 names node2 as the greeter's host within 30 s;
   - node1 registers the visitor, and the visitor queries `hello` with the
-    greeter's app identity as target, once, right after the greeter
-    registered; the greeter answers `hello, <caller>` with the caller node2
-    delivered;
-  - after the call, `apphost.hosts` on node1 names node2 as the greeter's host.
+    greeter's app identity as target, once; the greeter answers
+    `hello, <caller>` with the caller node2 delivered.
 - **oracle** `verify.py` — every step held, plus the same story with fresh
   identities (`driver verify`).
 
@@ -21,13 +20,10 @@ node1 routes a query for the greeter through the greeter's relay contract
 (`mod/apphost/src/query_preprocessor.go`). node2 adds that contract to its
 swarm state when `apphost.register` indexes it, and node1 follows node2's
 swarm state (`mod/user/src/swarm_members.go` `onContractIndexed`,
-`mod/user/src/swarm_sync.go` `followPeer`), so the call, made as soon as the
-greeter registers, can race the sync. When
-node1 holds no contract for the greeter at the call, its router asks node2 for
-it with `user.relay_contracts` (`mod/nodes/src/pull_relays.go`; astral-docs
-`topics/app-routing.md`, Resolving the host) and routes through node2. The
-driver therefore calls once, with no wait and no retry
-(https://wiki.satforge.dev/doc/tyUYbuZqVI).
+`mod/user/src/swarm_sync.go` `followPeer`). The sync is the only path of the
+contract to node1, so a call made before it arrives fails with
+`route_not_found`. The driver waits, within 30 s, until `apphost.hosts` on
+node1 names node2 for the greeter, and then calls once, with no retry.
 
 node2 sees the visitor as the caller because node1 attaches the visitor's own
 relay contract to the query (`query_preprocessor.go`).
