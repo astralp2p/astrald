@@ -10,9 +10,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// TestAdmitRelayContract covers the one rule for relay-for contracts on every
-// path: a delivering sender (push, forward, pull) and a local path (nil sender:
-// app registration, the auth indexer).
+// TestAdmitRelayContract covers the rule for a relay-for contract a peer
+// delivers, with a delivering sender (push, forward, pull) and without one.
 func TestAdmitRelayContract(t *testing.T) {
 	cases := []struct {
 		name   string

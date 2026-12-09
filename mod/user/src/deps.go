@@ -103,10 +103,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 
 	mod.Nodes.AddLinkAdmitter(mod)
 	mod.Auth.OnContractIndexed(mod.onContractIndexed)
-	// why: every path into the auth index, the indexer included, passes the one relay rule.
-	mod.Auth.AddAdmitter(func(sc *auth.SignedContract) error {
-		return mod.AdmitRelayContract(nil, sc)
-	})
+	mod.Auth.AddAdmitter(mod.admitToIndex)
 	// why: expulsion leaves the node's contracts in force, so the authorizers
 	// refuse a banned identity at every level of a walk instead.
 	mod.Auth.AddVeto(mod.isBanned)

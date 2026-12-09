@@ -341,9 +341,9 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 // why sudo_action: the node signs every permit of the contract as issuer, and
 // a node-signed mod.auth.sudo_action lets the app act and sign as the node
 // (decided 2026-11-06).
-// why relay_for_action: the node→app contract names the app as subject, which
-// is no swarm member, so the relay admission rule refuses to index it
-// (astral-docs topics/app-routing.md, Reach); refusing here writes nothing.
+// why relay_for_action: the node→app contract would let the app relay as the
+// node, so the auth index refuses it (mod/user relay_admission.go); refusing
+// here writes nothing.
 // why not in provisionApp: sys.register_manager shares it through ProvisionApp,
 // and the manager may hold any permit it asks for.
 func validateGrantPermits(origin string, asked []*auth.Permit) error {

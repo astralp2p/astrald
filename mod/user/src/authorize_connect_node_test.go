@@ -46,6 +46,27 @@ func authOf(n *nodetest.Node) authmod.Module {
 func indexSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodetest.Node) {
 	t.Helper()
 
+	sc := signedBy(t, c, issuer, subject)
+	if err := authOf(target).IndexContract(astral.NewContext(nil), sc); err != nil {
+		t.Fatalf("%v indexes the contract: %v", target.Identity(), err)
+	}
+}
+
+// storeSigned has issuer sign c as its issuer and subject as its subject, and
+// adds it to the swarm state of target, which indexes it.
+func storeSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodetest.Node) {
+	t.Helper()
+
+	sc := signedBy(t, c, issuer, subject)
+	if _, err := swarmStoreOf(t, target).Add(astral.NewContext(nil), sc); err != nil {
+		t.Fatalf("%v adds the contract to its swarm state: %v", target.Identity(), err)
+	}
+}
+
+// signedBy has issuer sign c as its issuer and subject as its subject.
+func signedBy(t *testing.T, c *auth.Contract, issuer, subject *nodetest.Node) *auth.SignedContract {
+	t.Helper()
+
 	ctx := astral.NewContext(nil)
 	sc := &auth.SignedContract{Contract: c}
 	if _, err := authOf(issuer).SignIssuer(ctx, sc); err != nil {
@@ -54,9 +75,7 @@ func indexSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodete
 	if _, err := authOf(subject).SignSubject(ctx, sc); err != nil {
 		t.Fatalf("%v signs as the subject: %v", subject.Identity(), err)
 	}
-	if err := authOf(target).IndexContract(ctx, sc); err != nil {
-		t.Fatalf("%v indexes the contract: %v", target.Identity(), err)
-	}
+	return sc
 }
 
 // permitTo is a contract from issuer to subject with one permit for action.
@@ -83,11 +102,12 @@ func TestMemberKeepsConnectivityBetweenRealNodes(t *testing.T) {
 
 	// why a membership signed here: a sibling claimed from the same words holds the claim's
 	// Privileged membership. a holds the user's key after its claim and signs as the user.
+	// why the swarm state: a indexes a contract m issued only once m's membership is in a's set.
 	membership, err := user.NewMembership(userID, m.Identity(), user.TierMember, nil, time.Hour)
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}
-	indexSigned(t, membership, a, m, a)
+	storeSigned(t, membership, a, m, a)
 	if !a.InSwarm(m.Identity()) {
 		t.Fatal("m is not in a's swarm")
 	}

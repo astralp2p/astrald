@@ -14,8 +14,8 @@ import (
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
-// TestRelayAdmissionStillGuardsIndex: AdmitRelayContract guards the auth
-// index of a running node. A claimed node indexes the relay-for contract of
+// TestRelayAdmissionStillGuardsIndex: admitToIndex guards the auth index of
+// a running node. A claimed node indexes the relay-for contract of
 // an app it hosts, and refuses the relay-for contract of an app hosted by a
 // node outside its swarm.
 func TestRelayAdmissionStillGuardsIndex(t *testing.T) {

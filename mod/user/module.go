@@ -38,7 +38,7 @@ type Module interface {
 	// LocalSwarm returns the identities of swarm members reachable on this
 	// device, excluding remote-only members.
 	LocalSwarm() (list []*astral.Identity)
-	// AdmitRelayContract is the one admission rule of a relay-for contract:
+	// AdmitRelayContract is the rule for a relay-for contract a peer delivers:
 	// its subject is this node or a local swarm member, both signatures
 	// verify, and it has not expired. A non-nil sender, the node that
 	// delivered it, must be a member too. It answers nil for any other kind.
