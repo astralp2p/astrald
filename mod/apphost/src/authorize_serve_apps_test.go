@@ -15,7 +15,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
-	"github.com/astralp2p/astrald/lib/policyconf"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -182,9 +181,9 @@ func TestServeAppsRegisterHandlerInstallsForTheCaller(t *testing.T) {
 	}
 }
 
-// TestHostingPermitsLeadTheRequest covers what the register policy is handed:
-// ServeApps and UseBlueprints lead the grant permits whether or not the app
-// asked for anything, and the app's own ask follows them unchanged.
+// TestHostingPermitsLeadTheRequest covers the grant permits apphost.register
+// signs: ServeApps and UseBlueprints lead them whether or not the app asked for
+// anything, and the app's own ask follows them unchanged.
 func TestHostingPermitsLeadTheRequest(t *testing.T) {
 	defaults := []string{auth.ServeAppsAction{}.ObjectType(), auth.UseBlueprintsAction{}.ObjectType()}
 
@@ -193,7 +192,7 @@ func TestHostingPermitsLeadTheRequest(t *testing.T) {
 		want := append(append([]string{}, defaults...), asked...)
 
 		if got := actions(requested); !slices.Equal(got, want) {
-			t.Fatalf("asked %q: the policy is handed %v; want %v", asked, got, want)
+			t.Fatalf("asked %q: the grant permits are %v; want %v", asked, got, want)
 		}
 
 		for _, p := range requested[:len(defaults)] {
@@ -314,10 +313,15 @@ func (serveAppsSigner) SignSubject(*astral.Context, *auth.SignedContract) (*cryp
 }
 func (serveAppsSigner) IndexContract(*astral.Context, *auth.SignedContract) error { return nil }
 
-// serveAppsKeys accepts every key into the index.
+// serveAppsKeys accepts every key into the index, and signs every object with
+// a signature that no key made.
 type serveAppsKeys struct{ cryptomod.Module }
 
 func (serveAppsKeys) AddToIndex(astral.Object) error { return nil }
+
+func (serveAppsKeys) Sign(*astral.Context, *crypto.PublicKey, crypto.SignableTextObject) (*crypto.Signature, error) {
+	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("test")}, nil
+}
 
 // serveAppsStore stores every object and keeps none of them.
 type serveAppsStore struct{ objectsmod.Module }
@@ -337,7 +341,8 @@ type serveAppsNode struct {
 func (n *serveAppsNode) Identity() *astral.Identity { return n.id }
 
 // serveAppsRegistrar is a module that completes apphost.register: tokens
-// live in an in-memory database, and signing and storing succeed.
+// live in an in-memory database, signing and storing succeed, and an approver
+// approves every registration request at once (registrarUser).
 func serveAppsRegistrar(t *testing.T) *Module {
 	t.Helper()
 
@@ -359,17 +364,15 @@ func serveAppsRegistrar(t *testing.T) *Module {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	// why accept_all: a registrar under the default reject_all writes nothing.
-	config := defaultConfig()
-	config.Policies.AppRegister = policyconf.Setting{Mode: policyconf.AcceptAll}
-
-	return &Module{
+	mod := &Module{
 		Deps:   Deps{Auth: serveAppsSigner{}, Crypto: serveAppsKeys{}, Objects: serveAppsStore{}, VFS: &recordingVFS{}},
-		config: config,
+		config: defaultConfig(),
 		node:   &serveAppsNode{id: astral.GenerateIdentity()},
 		log:    log.New(nil),
 		db:     db,
 	}
+	mod.User = newRegistrarUser(mod)
+	return mod
 }
 
 // permitSigner records every contract SignContract signs: the node→app
@@ -385,9 +388,9 @@ func (s permitSigner) SignContract(_ *astral.Context, sc *auth.SignedContract) e
 }
 
 // TestServeAppsRegistrationSignsTheHostingPermits is the operator's decision
-// end to end: under the accept_all register policy, an app that asks for
-// nothing leaves apphost.register holding a node→app contract of ServeApps
-// and UseBlueprints.
+// end to end: once its request is approved, an app that asks for nothing
+// leaves apphost.register holding a node→app contract of ServeApps and
+// UseBlueprints.
 func TestServeAppsRegistrationSignsTheHostingPermits(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	signer := permitSigner{signed: make(chan *auth.Contract, 4)}

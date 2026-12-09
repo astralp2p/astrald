@@ -133,12 +133,14 @@ func (a *acceptanceNode) restart() {
 
 // writeConfig writes the config files of the node.
 // note: the daily purge task is off, so only the purges a test runs delete objects.
+// why register_self_approve: a claim makes the node a Member, which approves the registration of its own app
+// only with the switch on.
 func (a *acceptanceNode) writeConfig() {
 	a.t.Helper()
 
 	configs := map[string]string{
 		"node.yaml":    "modules: " + acceptanceModules + "\n",
-		"apphost.yaml": fmt.Sprintf("listen: [%q]\nbind_http: %q\npolicies:\n  app_register: accept_all\n", a.endpoint, a.httpAddr),
+		"apphost.yaml": fmt.Sprintf("listen: [%q]\nbind_http: %q\npolicies:\n  app_register: accept_all\nregister_self_approve: true\n", a.endpoint, a.httpAddr),
 		"objects.yaml": "purge_untouched: 0\n",
 	}
 	if a.vfsYAML != "" {
@@ -255,7 +257,10 @@ type acceptanceUsers interface {
 }
 
 // claim makes a new user the owner of the node, as user.claim does: the user's key is stored in local and indexed,
-// and the node contract signed by both is the active contract. It returns once the user module names the user.
+// and the node contract signed by both is the active contract. It returns once the user module names the user and
+// SwarmState holds the node contract.
+// why SwarmState: apphost.register files a request that rests on the node contract, and the user module adds it to
+// the set after it names the user.
 func (a *acceptanceNode) claim() *astral.Identity {
 	a.t.Helper()
 
@@ -283,6 +288,11 @@ func (a *acceptanceNode) claim() *astral.Identity {
 		a.t.Fatalf("set the active contract: %v", err)
 	}
 	a.eventually("the user module names the user", func() bool { return userID.IsEqual(users.Identity()) })
+	contractID, err := astral.ResolveObjectID(signed)
+	if err != nil {
+		a.t.Fatalf("resolve the node contract ID: %v", err)
+	}
+	a.eventually("SwarmState holds the node contract", func() bool { _, ok := users.SwarmGet(contractID); return ok })
 
 	return userID
 }

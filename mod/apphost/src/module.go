@@ -55,6 +55,11 @@ type Module struct {
 	enRoute               sig.Map[astral.Nonce, *queryEnRoute]
 	pendingInboundQueries sig.Map[astral.Nonce, *pendingInboundQuery]
 
+	// mu serializes the steps of a registration that read or write the
+	// requests this node filed: apphost.register finding or filing its
+	// request, and the MintApp reactor minting an app.
+	mu sync.Mutex
+
 	// policy persists the registration delegate. An unset delegate selects
 	// the policies.app_register config value. GetRegisterAppPolicy reads it on
 	// every decision.

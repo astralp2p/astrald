@@ -35,10 +35,10 @@ type Module interface {
 	// expired ones included. An identity holding none is not an error.
 	DeleteAccessTokens(identity *astral.Identity) error
 
-	// ProvisionApp mints an App identity as apphost.register does, without
-	// asking the app register policy: a key pair, a signed app contract, a
-	// node→app contract holding the permits every app holds, grantPermits with
-	// Delegation zero, and contractPermits, and an access token.
+	// ProvisionApp mints an App identity with no registration request: a key
+	// pair, a signed app contract, a node→app contract holding the permits
+	// every app holds, grantPermits with Delegation zero, and contractPermits,
+	// and an access token.
 	ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit) (*apphost.AccessToken, error)
 
 	// SetPolicyDelegate stores d as the delegate of the named apphost policy

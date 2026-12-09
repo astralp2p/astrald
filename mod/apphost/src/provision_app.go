@@ -10,18 +10,14 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// ProvisionApp mints an App identity without asking the app register policy;
-// see apphost.Module. sys.register_manager provisions the manager with it.
+// ProvisionApp mints an App identity with no registration request; see
+// apphost.Module. sys.register_manager provisions the manager with it.
 //
 // why the grant permits stay a separate list: writeAppAuthority signs them
 // with Delegation zero, as for apphost.register, so the manager cannot pass on
 // what it asked to hold on this node only.
 func (mod *Module) ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit) (*apphostapi.AccessToken, error) {
-	return mod.provisionApp(ctx, &apphostapi.AppRegisterDecision{
-		Allow:           true,
-		GrantPermits:    withHostingPermits(grantPermits),
-		ContractPermits: contractPermits,
-	})
+	return mod.provisionApp(ctx, withHostingPermits(grantPermits), contractPermits)
 }
 
 // withHostingPermits returns unconstrained ServeApps and UseBlueprints
@@ -31,8 +27,6 @@ func (mod *Module) ProvisionApp(ctx *astral.Context, grantPermits, contractPermi
 // why: a registered app is served from this node and syncs the blueprints of
 // its types (apps.WithBlueprintSync), so every registration asks for hosting
 // and for blueprints.
-// note: the register policy decides whether they are written, as it decides
-// for every other permit in the request.
 func withHostingPermits(asked []*auth.Permit) []*auth.Permit {
 	serveApps := &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
 	useBlueprints := &auth.Permit{Action: astral.String8(auth.UseBlueprintsAction{}.ObjectType())}

@@ -25,8 +25,6 @@ import (
 // why an expired request is left: a wait on it ends at its Timeout, so nobody
 // would receive the app's token.
 //
-// todo: apphost.register files no request yet; once it does, it reads the
-// app's identity from the result and issues the app's token.
 // fixme: the result is visible before the app's key is held (storeAppContract),
 // and the stored result ends the rule, so an app whose key a crash or a write
 // error lost is never minted again.
@@ -44,11 +42,23 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *user.S
 		return nil, nil
 	}
 
-	signed, err := mod.storeAppContract(ctx, secp256k1.New(), id)
+	signed, err := mod.mint(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("mint the app of request %v: %w", id, err)
 	}
 	return []astral.Object{signed}, nil
+}
+
+// mint mints an app's key and stores its RelayFor contract, which names the
+// request id, while it holds mu.
+//
+// why mu: indexing the contract adds the result of the request to SwarmState
+// before the key is held, and apphost.register takes mu after the result
+// before it signs as the app (awaitApp).
+func (mod *Module) mint(ctx *astral.Context, id *astral.ObjectID) (*auth.SignedContract, error) {
+	mod.mu.Lock()
+	defer mod.mu.Unlock()
+	return mod.storeAppContract(ctx, secp256k1.New(), id)
 }
 
 // approved reports whether v holds an Approval of the request id whose issuer

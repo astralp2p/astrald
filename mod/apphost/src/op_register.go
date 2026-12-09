@@ -1,6 +1,9 @@
 package apphost
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -17,37 +21,49 @@ import (
 	"github.com/astralp2p/astrald/mod/apphost"
 	"github.com/astralp2p/astrald/mod/log/views"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 const RegisterDuration = 10 * 365 * 24 * time.Hour
 
+// errUnclaimed refuses a registration on a node that no user has claimed: its
+// SwarmState admits no request.
+var errUnclaimed = errors.New("this node is unclaimed")
+
 type opRegisterArgs struct {
-	In  string
-	Out string
+	In    string
+	Out   string
+	Nonce string
 }
 
-// OpRegister provisions a brand-new identity: generates a key pair, issues a signed app contract, and returns an access token.
-// The caller receives a ready-to-use guest identity without providing any pre-existing credentials.
+// OpRegister registers an app on this node: it files an
+// ApphostRegisterIdentityRequest that this node signs, waits for the result of
+// the request, the app's RelayFor contract that the MintApp reactor signs once
+// an approver auth allows approves, and answers an access token of the app.
 //
-// The op reads one mod.apphost.register_request after accept. Its Name is the
-// name the app gives itself, shown to a delegated policy and not verified by
-// the node. Its GrantPermits and ContractPermits ask the node to record a
-// signed node→app contract: portable evidence another node verifies, durable
-// until it expires. Both lists carry their constraints. Asking is not
-// receiving: the node's policy decides which permits are written. Its Vfs and Evaluator, both on when omitted,
-// ask for a VFS of the app and for the app to be the evaluator of that VFS;
-// the policy does not see them.
+// The op reads one mod.apphost.register_request after accept. Its Name and the
+// caller's web origin are display fields of the request for the approver, and
+// the node verifies neither. Its GrantPermits are signed into a node→app
+// contract once the app exists, and its ContractPermits are ignored. Its Vfs
+// and Evaluator, both on when omitted, are asks of the request: a VFS of the
+// app, and the app as the evaluator of that VFS.
 //
-// why: no named action guards this op; the app register policy decides every
-// registration, and the bundled policy accepts every one until a delegate is
-// set (decided 2026-10-28).
+// The optional nonce argument binds the call to its request, which holds the
+// SHA-256 of the nonce. A later call that presents the same nonce while the
+// request is open re-attaches to it and receives a token of the same app. A
+// call without a nonce, or with another one, files a request of its own.
+//
+// why: no named action guards this op; an Approval of the request that auth
+// allows decides the registration (decided 2026-12-08).
+// todo: an unclaimed node approves a registration locally while
+// register_self_approve is on.
 func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery, args opRegisterArgs) (err error) {
 	// why: read the registering web origin before accepting - EnRouteQueryExtras
 	// only resolves while the query is en route, and Accept removes that entry.
 	extras := mod.EnRouteQueryExtras(query.Nonce())
 	origin, _ := extras[apphost.ExtraOriginWeb].(string)
 
-	// why accept before deciding: a delegate may wait on a person, and a query
+	// why accept before waiting: an approval may wait on a person, and a query
 	// still en route is bounded by the router's timeout.
 	conn := query.AcceptRaw()
 	ch := channel.New(conn, channel.WithFormats(args.In, args.Out))
@@ -62,84 +78,196 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
+	grant := withHostingPermits(req.GrantPermits)
+	if err = validateGrantPermits(grant); err != nil {
+		mod.log.Logv(1, "registration refused: %v", err)
+		return ch.Send(apphostapi.ErrRegistrationDeclined)
+	}
 
 	// why: an op runs on a context detached from the requester's, and only the
-	// conn tells a waiting decision that nobody waits for its answer.
-	policyCtx, stop := routing.UntilDisconnect(ctx, conn)
+	// conn tells a waiting registration that nobody waits for its answer.
+	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	dec, err := mod.GetRegisterAppPolicy()(policyCtx, appRegisterRequest(req, origin))
+	filed, app, err := mod.awaitApp(waitCtx, req, origin, args.Nonce)
 	switch {
+	case errors.Is(err, errUnclaimed), errors.Is(err, usermod.ErrRequestExpired):
+		mod.log.Logv(1, "registration refused: %v", err)
+		return ch.Send(apphostapi.ErrRegistrationDeclined)
 	case err != nil:
-		mod.log.Logv(1, "registration refused: %v", err)
-		return ch.Send(apphostapi.ErrRegistrationDeclined)
-	case !bool(dec.Allow):
-		mod.log.Logv(1, "registration from origin %v refused by policy", origin)
-		return ch.Send(apphostapi.ErrRegistrationDeclined)
-	}
-	if err = validateRegisterDecision(dec); err != nil {
-		mod.log.Logv(1, "registration refused: %v", err)
-		return ch.Send(apphostapi.ErrRegistrationDeclined)
-	}
-
-	token, err := mod.provisionApp(ctx, dec)
-	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
 
-	if err = mod.provisionAppVFS(req, token.Identity); err != nil {
+	token, err := mod.issueApp(ctx, app, grant, nil)
+	if err != nil {
+		return ch.Send(astral.Err(err))
+	}
+	if err = mod.provisionAppVFS(filed, app); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 	return ch.Send(token)
 }
 
-// validateRegisterDecision returns the first reason the node cannot apply dec
-// to an apphost.register: an invalid authorizer assignment, or a grant or
-// contract permit for mod.auth.sudo_action or mod.nodes.relay_for_action.
+// awaitApp waits for the result of the registration request of req: the open
+// request this node filed for nonce, or a new one. It returns the request and
+// the app its result names.
 //
-// why sudo_action: the node signs every permit of the decision as issuer, and a
-// node-signed mod.auth.sudo_action lets the app act and sign as the node
+// note: a Decline does not end the wait; the request's Timeout does.
+func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest, origin, nonce string) (*user.ApphostRegisterIdentityRequest, *astral.Identity, error) {
+	if mod.User == nil || mod.User.Identity() == nil {
+		return nil, nil, errUnclaimed
+	}
+	filed, err := mod.registrationRequest(ctx, req, origin, registrantHash(nonce))
+	if err != nil {
+		return nil, nil, err
+	}
+	id, err := astral.ResolveObjectID(filed)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	res, err := mod.User.SwarmAwait(ctx, id, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	mod.awaitMint()
+	sc, ok := res.(*auth.SignedContract)
+	if !ok || sc.IsNil() {
+		return nil, nil, astral.NewErrUnexpectedObject(res)
+	}
+	return filed.ApphostRegisterIdentityRequest, sc.Issuer, nil
+}
+
+// awaitMint returns once no app is being minted.
+//
+// why: the result of a request is in SwarmState before its app's key is held
+// (mint), and issueApp signs a contract as the app.
+func (mod *Module) awaitMint() {
+	mod.mu.Lock()
+	defer mod.mu.Unlock()
+}
+
+// registrantHash is the RegistrantHash of a request filed for nonce: its
+// SHA-256, or empty for no nonce.
+func registrantHash(nonce string) astral.Bytes8 {
+	if nonce == "" {
+		return nil
+	}
+	sum := sha256.Sum256([]byte(nonce))
+	return sum[:]
+}
+
+// registrationRequest returns the open registration request this node filed
+// whose RegistrantHash is hash, or files one for req with origin and hash. An
+// empty hash matches no request.
+//
+// why mu: two calls with one nonce would each find no request and file one.
+// why no registry of waiting callers: the hash in the request is the binding,
+// and it survives a restart.
+func (mod *Module) registrationRequest(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*user.SignedApphostRegisterIdentityRequest, error) {
+	mod.mu.Lock()
+	defer mod.mu.Unlock()
+
+	open, err := mod.openRegistration(ctx, hash)
+	if err != nil || open != nil {
+		return open, err
+	}
+	return mod.fileRegistration(ctx, req, origin, hash)
+}
+
+// openRegistration returns the registration request this node filed whose
+// RegistrantHash is hash and whose Timeout has not passed, or nil. An empty
+// hash matches no request.
+func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (open *user.SignedApphostRegisterIdentityRequest, err error) {
+	if len(hash) == 0 {
+		return nil, nil
+	}
+	self, now := mod.node.Identity(), time.Now()
+	err = mod.User.SwarmEach(ctx, func(_ *astral.ObjectID, obj astral.Object) bool {
+		r, ok := obj.(*user.SignedApphostRegisterIdentityRequest)
+		if ok && !r.IsNil() && r.FiledBy.IsEqual(self) && now.Before(r.Timeout.Time()) && bytes.Equal(r.RegistrantHash, hash) {
+			open = r
+		}
+		return open == nil
+	})
+	return open, err
+}
+
+// fileRegistration signs, as this node, the registration request of req with
+// origin and hash, and adds it to SwarmState.
+func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*user.SignedApphostRegisterIdentityRequest, error) {
+	self, now := mod.node.Identity(), astral.Now()
+	body := &user.ApphostRegisterIdentityRequest{
+		FiledBy:           self,
+		Name:              req.Name,
+		Origin:            astral.String8(origin),
+		RegistrantHash:    hash,
+		RequestsVFS:       astral.Bool(req.RequestsVFS()),
+		RequestsEvaluator: astral.Bool(req.RequestsEvaluator()),
+		FiledAt:           now,
+		Timeout:           user.RequestDeadline(now),
+	}
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(self), body)
+	if err != nil {
+		return nil, fmt.Errorf("sign the registration request: %w", err)
+	}
+
+	signed := &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: body, FiledBySig: sig}
+	if _, err = mod.User.SwarmAdd(ctx, signed); err != nil {
+		return nil, fmt.Errorf("file the registration request: %w", err)
+	}
+	return signed, nil
+}
+
+// validateGrantPermits returns the first reason the node cannot sign the grant
+// permits of an apphost.register into the node→app contract: a permit for
+// mod.auth.sudo_action or mod.nodes.relay_for_action.
+//
+// why sudo_action: the node signs every permit of the contract as issuer, and
+// a node-signed mod.auth.sudo_action lets the app act and sign as the node
 // (decided 2026-11-06).
 // why relay_for_action: the node→app contract names the app as subject, which
 // is no swarm member, so the relay admission rule refuses to index it
 // (astral-docs topics/app-routing.md, Reach); refusing here writes nothing.
 // why not in provisionApp: sys.register_manager shares it through ProvisionApp,
 // and the manager may hold any permit it asks for.
-func validateRegisterDecision(dec *apphostapi.AppRegisterDecision) error {
-	if err := dec.Validate(); err != nil {
-		return err
-	}
+func validateGrantPermits(permits []*auth.Permit) error {
 	refused := []string{auth.SudoAction{}.ObjectType(), nodes.RelayForAction{}.ObjectType()}
-	for _, p := range slices.Concat(dec.GrantPermits, dec.ContractPermits) {
+	for _, p := range permits {
 		if p != nil && slices.Contains(refused, string(p.Action)) {
-			return fmt.Errorf("app register decision: a permit names %v", p.Action)
+			return fmt.Errorf("register request: a grant permit names %v", p.Action)
 		}
 	}
 	return nil
 }
 
-// provisionApp creates an App identity: a key pair, a signed app contract and
-// the permits and authorizers dec lists. It returns the access token of the
-// new identity.
-//
-// A write failure returns the error rather than a token, because a token for
-// an identity holding less than the policy allowed is a registration the app
-// cannot detect went wrong.
-func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegisterDecision) (*apphostapi.AccessToken, error) {
-	// why: every app receives the relay contract, whatever the policy decided;
-	// the contract is part of registration (decided 2026-11-06).
+// provisionApp creates an App identity with no registration request: a key
+// pair, a signed app contract, and the node→app contract and the token of
+// issueApp.
+func (mod *Module) provisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit) (*apphostapi.AccessToken, error) {
+	// why: every app receives the relay contract; the contract is part of
+	// registration (decided 2026-11-06).
 	relay, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
 	if err != nil {
 		return nil, err
 	}
-	guestID := relay.Issuer
+	return mod.issueApp(ctx, relay.Issuer, grantPermits, contractPermits)
+}
 
-	if err := mod.writeAppAuthority(ctx, guestID, dec); err != nil {
+// issueApp signs the grant and contract permits into one node→app contract of
+// app, and returns an access token of app.
+//
+// A write failure returns the error rather than a token, because a token for
+// an identity holding less than it was given is a registration the app cannot
+// detect went wrong.
+// note: a call that re-attaches to a request with a result issues another
+// token and another node→app contract of the same app.
+func (mod *Module) issueApp(ctx *astral.Context, app *astral.Identity, grantPermits, contractPermits []*auth.Permit) (*apphostapi.AccessToken, error) {
+	if err := mod.writeAppAuthority(ctx, app, grantPermits, contractPermits); err != nil {
 		return nil, err
 	}
 
-	// generate an access token for the guest
-	token, err := mod.CreateAccessToken(guestID, astral.Duration(RegisterDuration))
+	token, err := mod.CreateAccessToken(app, astral.Duration(RegisterDuration))
 	if err != nil {
 		return nil, err
 	}
@@ -189,34 +317,19 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 	return signed, nil
 }
 
-// writeAppAuthority renders the grant and contract permits of dec as one
-// node→app contract, and records its authorizer assignments with guestID as
-// actor.
+// writeAppAuthority signs the grant and contract permits as one node→app
+// contract of guestID.
 //
 // why the grant permits go into the contract: the node keeps no node-local
 // grants; an app's permits come from its contract chain.
 // why the contract expires with the registration: an identity's authority
 // ages with the token that reaches it.
-// why the authorizers last, before the token: a token for an identity whose
-// authorizer is not in place is a registration the app cannot detect went
-// wrong.
-func (mod *Module) writeAppAuthority(ctx *astral.Context, guestID *astral.Identity, dec *apphostapi.AppRegisterDecision) error {
-	expiresAt := time.Now().UTC().Add(RegisterDuration)
-
-	if permits := slices.Concat(undelegable(dec.GrantPermits), dec.ContractPermits); len(permits) > 0 {
-		if err := mod.storePermitContract(ctx, guestID, permits, expiresAt); err != nil {
-			return err
-		}
+func (mod *Module) writeAppAuthority(ctx *astral.Context, guestID *astral.Identity, grantPermits, contractPermits []*auth.Permit) error {
+	permits := slices.Concat(undelegable(grantPermits), contractPermits)
+	if len(permits) == 0 {
+		return nil
 	}
-
-	for _, a := range dec.Authorizers {
-		assignment := *a
-		assignment.Actor = guestID
-		if err := mod.Auth.SetAuthorizer(ctx, &assignment); err != nil {
-			return err
-		}
-	}
-	return nil
+	return mod.storePermitContract(ctx, guestID, permits, time.Now().UTC().Add(RegisterDuration))
 }
 
 // undelegable returns a copy of each permit with Delegation zero.
@@ -259,7 +372,7 @@ func (mod *Module) storePermitContract(ctx *astral.Context, guestID *astral.Iden
 
 // receiveRegisterRequest refuses a removed argument in queryString and reads
 // one mod.apphost.register_request from ch. A request with an invalid permit
-// is refused before any policy is asked.
+// is refused before a request is filed.
 func receiveRegisterRequest(ch *channel.Channel, queryString string) (*apphostapi.RegisterRequest, error) {
 	if err := refuseRemovedArgs(queryString, "name", "grant_permits", "contract_permits"); err != nil {
 		return nil, err
@@ -279,37 +392,28 @@ func receiveRegisterRequest(ch *channel.Channel, queryString string) (*apphostap
 	return req, nil
 }
 
-// appRegisterRequest is the question the register policy decides for req,
-// with the origin the node read.
-func appRegisterRequest(req *apphostapi.RegisterRequest, origin string) *apphostapi.AppRegisterRequest {
-	return &apphostapi.AppRegisterRequest{
-		Origin:          astral.String8(origin),
-		Name:            req.Name,
-		GrantPermits:    withHostingPermits(req.GrantPermits),
-		ContractPermits: req.ContractPermits,
-	}
-}
-
-// provisionAppVFS creates the VFS of a new app when req asks for one, and
-// names the app the evaluator of it when req asks for that too.
+// provisionAppVFS creates the VFS of a new app when the request r asks for
+// one, and names the app the evaluator of it when r asks for that too.
 //
 // why here: sys.register_manager shares provisionApp through ProvisionApp,
 // and the manager app gets no VFS (decided 2026-11-12).
 // why a direct call: the VFS belongs to the identity just made, and the
 // call is not an authorized query (VFS 6, section 11).
+// why the request and not the call: the approver approved the asks of the
+// request, and a call that re-attaches may ask for others.
 // why no rollback: a failure after this step leaves an empty VFS, and a
 // repeated registration is harmless because creating a VFS that exists
 // succeeds.
 // note: removing an app must remove its VFS; astrald has no way to remove
 // an app yet.
-func (mod *Module) provisionAppVFS(req *apphostapi.RegisterRequest, app *astral.Identity) error {
-	if !req.RequestsVFS() {
+func (mod *Module) provisionAppVFS(r *user.ApphostRegisterIdentityRequest, app *astral.Identity) error {
+	if !r.RequestsVFS {
 		return nil
 	}
 	if err := mod.VFS.CreateVFS(app); err != nil {
 		return err
 	}
-	if !req.RequestsEvaluator() {
+	if !r.RequestsEvaluator {
 		return nil
 	}
 
