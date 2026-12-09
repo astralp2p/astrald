@@ -66,8 +66,8 @@ func run(path string) (map[string]any, error) {
 		return facts, err
 	}
 	var s struct {
-		Nodes map[string]node  `json:"nodes"`
-		Facts map[string]any   `json:"facts"`
+		Nodes map[string]node `json:"nodes"`
+		Facts map[string]any  `json:"facts"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return facts, err
