@@ -5,8 +5,8 @@ delivered every provider's relay contract.
 
 lib/kcponly.py turns tcp dial and listen off on every node, gives each node
 the others' kcp rows, closes every link that is not kcp and links each pair
-over kcp. The driver then taps every node's log (lib/nodelog.py) and starts
-two mesh apps on each node (lib/meshapps.py, `period=0`, no follow):
+over kcp. The driver then starts two mesh apps on each node (lib/meshapps.py,
+`period=0`, no follow):
 
 - a provider (`m14p-<node>`), which registers, serves `hello` and advertises
   `m14`; once all four are ready and `apphost.hosts` on every node names
@@ -26,36 +26,27 @@ carries a provider's contract either: sync alone delivers it to the
 consumers' nodes.
 
 The driver records the `apps_matrix_kcp` fact: {join, providers_ready,
-unsynced, complete, providers, consumers, links_end, asks, taps}, where
-unsynced lists each "c->p" for which node c held no relay contract of the
-provider on node p in time, providers and consumers are the apps' last
-states by node name, and asks holds, per consumer node and remote provider
-node, the node's asks for the provider app's relay contracts. It judges
-nothing.
+unsynced, complete, providers, consumers, links_end}, where unsynced lists
+each "c->p" for which node c held no relay contract of the provider on node p
+in time, and providers and consumers are the apps' last states by node name.
+It judges nothing.
 """
 import asyncio
 import time
-from contextlib import AsyncExitStack
 
 import astral
 
 from lib import jsonops, kcponly, linkview, meshapps
-from lib.nodelog import LogTap
 from lib.sessionio import load, write_facts
 
 SERVICE = "m14"
 PROVIDERS = "m14p"
 CONSUMERS = "m14c"
 NAMES = ["node1", "node2", "node3", "node4"]
-# the line a node logs when it asks its siblings for an app's relay contracts
-# on a route miss (mod/nodes/src/pull_relays.go)
-ASK = "asking linked siblings for the relay contracts of "
 READY = 30.0
 SYNC = 30.0
 FIRST_CALLS = 60.0
 POLL = 0.5
-# why: the call may return before its node's log line reaches the tap
-SETTLE = 1.0
 
 
 def first(consumers: dict, providers: dict, c: str, p: str) -> dict | None:
@@ -69,13 +60,6 @@ def all_first(consumers: dict, providers: dict) -> bool:
     if any(not s.get("app") for s in (*consumers.values(), *providers.values())):
         return False
     return all(first(consumers, providers, c, p) is not None for c, p in meshapps.pairs(NAMES))
-
-
-def asks(taps: dict, app: dict) -> dict:
-    """{consumer node: {provider node: [ask]}} from the taps."""
-    return {c: {p: [e["text"] for e in taps[c].find(ASK + app[p])]
-                for p in NAMES if p != c}
-            for c in NAMES}
 
 
 async def until(done, timeout: float) -> bool:
@@ -131,25 +115,20 @@ async def start(nodes: dict, spawned: list) -> dict:
 
 
 async def run_apps(nodes: dict) -> dict:
-    """The apps' run under the log taps."""
-    async with AsyncExitStack() as stack:
-        taps = {n: await stack.enter_async_context(LogTap(nodes[n])) for n in NAMES}
-        spawned = []
-        try:
-            started = await start(nodes, spawned)
-            if CONSUMERS in spawned:
-                await until(lambda: all_first(meshapps.states(CONSUMERS, NAMES),
-                                              meshapps.states(PROVIDERS, NAMES)), FIRST_CALLS)
-                await asyncio.sleep(SETTLE)
-        finally:
-            for prefix in reversed(spawned):
-                meshapps.stop(prefix, NAMES)
-        providers = meshapps.states(PROVIDERS, NAMES)
-        consumers = meshapps.states(CONSUMERS, NAMES)
-        return {**started, "providers": providers, "consumers": consumers,
-                "complete": all_first(consumers, providers),
-                "asks": asks(taps, meshapps.ids(providers)),
-                "taps": {n: taps[n].state() for n in NAMES}}
+    """The apps' run."""
+    spawned = []
+    try:
+        started = await start(nodes, spawned)
+        if CONSUMERS in spawned:
+            await until(lambda: all_first(meshapps.states(CONSUMERS, NAMES),
+                                          meshapps.states(PROVIDERS, NAMES)), FIRST_CALLS)
+    finally:
+        for prefix in reversed(spawned):
+            meshapps.stop(prefix, NAMES)
+    providers = meshapps.states(PROVIDERS, NAMES)
+    consumers = meshapps.states(CONSUMERS, NAMES)
+    return {**started, "providers": providers, "consumers": consumers,
+            "complete": all_first(consumers, providers)}
 
 
 async def links_now(nodes: dict) -> dict:

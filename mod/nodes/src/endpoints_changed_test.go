@@ -17,7 +17,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
-	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -49,19 +48,6 @@ func (l *pushLog) list() []push {
 	return append([]push(nil), l.pushes...)
 }
 
-// swarmUser is a user module with a fixed local swarm that records PushToSiblings calls.
-type swarmUser struct {
-	usermod.Module
-	swarm    []*astral.Identity
-	siblings pushLog
-}
-
-func (u *swarmUser) LocalSwarm() []*astral.Identity { return u.swarm }
-
-func (u *swarmUser) PushToSiblings(_ *astral.Context, obj astral.Object) {
-	u.siblings.add(push{object: obj})
-}
-
 // pushObjects is an objects module that records every push.
 type pushObjects struct {
 	objectsmod.Module
@@ -79,15 +65,17 @@ type pull struct {
 	identity *astral.Identity
 }
 
-// exchangeFixture is a nodes module with a database, a fixed local swarm, fake
+// exchangeFixture is a nodes module with a database, a local swarm, fake
 // pushes and a fake remote resolver.
 type exchangeFixture struct {
-	mod     *Module
-	self    *astral.Identity
-	user    *swarmUser
-	objects *pushObjects
-	events  *recordingEvents
-	pulls   chan pull
+	mod  *Module
+	self *astral.Identity
+	// swarm is the local swarm; siblings records what is pushed to it.
+	swarm    []*astral.Identity
+	siblings pushLog
+	objects  *pushObjects
+	events   *recordingEvents
+	pulls    chan pull
 	// answer is what the fake remote resolver returns.
 	answer []*nodes.EndpointWithTTL
 	// own is the resolver that answers for this node's own endpoint set.
@@ -125,10 +113,13 @@ func newExchangeFixture(t *testing.T) *exchangeFixture {
 		pulls:   make(chan pull, 16),
 		own:     &ownResolver{},
 	}
-	f.user = &swarmUser{swarm: []*astral.Identity{f.self}}
+	f.swarm = []*astral.Identity{f.self}
 
 	f.mod = &Module{
-		Deps:          Deps{Events: f.events, User: f.user, Objects: f.objects},
+		Deps: Deps{Events: f.events, Objects: f.objects, User: swarmFake{
+			localSwarm: func() []*astral.Identity { return f.swarm },
+			push:       func(_ *astral.Context, obj astral.Object) { f.siblings.add(push{object: obj}) },
+		}},
 		node:          &identityNode{id: f.self},
 		log:           log.New(f.self),
 		ctx:           ctx,
@@ -165,7 +156,7 @@ func testEndpointDB(t *testing.T) *DB {
 // member adds a local swarm member, linked when linked is set.
 func (f *exchangeFixture) member(linked bool) *astral.Identity {
 	id := astral.GenerateIdentity()
-	f.user.swarm = append(f.user.swarm, id)
+	f.swarm = append(f.swarm, id)
 	if linked {
 		link := &Link{id: astral.NewNonce(), conn: &identityConn{remote: id}}
 		f.mod.linkPool.links.Add(link)
@@ -269,12 +260,12 @@ func TestAnnounceEndpointsDebounced(t *testing.T) {
 				time.Sleep(testAnnounceDelay / 10)
 			}
 
-			if n := len(f.user.siblings.list()); n != 0 {
+			if n := len(f.siblings.list()); n != 0 {
 				t.Fatalf("pushed %v announcements before the wait ended; want none", n)
 			}
 
 			time.Sleep(testAnnounceDelay + absenceWindow)
-			pushes := f.user.siblings.list()
+			pushes := f.siblings.list()
 			if len(pushes) != tc.pushes {
 				t.Fatalf("pushed %v announcements; want %v", len(pushes), tc.pushes)
 			}
@@ -299,12 +290,12 @@ func TestAnnounceEndpointsAfterWaitStartsAnew(t *testing.T) {
 		if err := f.mod.ReceiveObject(&recordingDrop{sender: f.self, object: addressChanged(f.self)}); err != nil {
 			t.Fatalf("ReceiveObject: %v", err)
 		}
-		eventually(t, "announcement", func() bool { return len(f.user.siblings.list()) == i })
+		eventually(t, "announcement", func() bool { return len(f.siblings.list()) == i })
 	}
 }
 
 // announced returns how many announcements this node pushed to its siblings.
-func (f *exchangeFixture) announced() int { return len(f.user.siblings.list()) }
+func (f *exchangeFixture) announced() int { return len(f.siblings.list()) }
 
 // baseline runs the first check, which announces once whatever the set holds,
 // and returns the set it announced.
@@ -352,7 +343,7 @@ func TestAnnounceOnGatewayAddedLinkCreated(t *testing.T) {
 	eventually(t, "announcement", func() bool { return f.announced() == 2 })
 	time.Sleep(absenceWindow)
 
-	pushes := f.user.siblings.list()
+	pushes := f.siblings.list()
 	if len(pushes) != 2 {
 		t.Fatalf("pushed %v announcements; want 2 (first check, gateway added)", len(pushes))
 	}

@@ -69,8 +69,6 @@ type Module struct {
 	mu         sync.Mutex
 	privateKey *crypto.PrivateKey
 
-	pull relayPull
-
 	// retrieve replaces the link pool's retrieval of a link to a query's target
 	// or relay; nil is linkPool.RetrieveLink with the Basic and Tor strategies.
 	// why: a field, so tests block or count a retrieval without a link strategy.

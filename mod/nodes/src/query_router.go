@@ -20,10 +20,12 @@ import (
 // An existing link to the target wins. When q.Extra lists relays, the query goes
 // through them at once and never retrieves a link to the target; when none of
 // them accepts, the answer follows relayAnswers.result. When q.Extra lists no
-// relay, the target link is retrieved first, then the linked siblings are asked
-// for the target's relay contracts once (pullRelays), and the relays that finds
-// are tried. Caller proof is sent to a relay first when the caller differs from
-// the context identity.
+// relay, a link to the target is retrieved, and when none is, the answer
+// follows unrelayed. Caller proof is sent to a relay first when the caller
+// differs from the context identity.
+//
+// why no ask for a missing relay contract: the swarm state sync delivers relay
+// contracts, so a query routed before it delivered one stays a missing route.
 //
 // why relays first: an app identity has no endpoints of its own, and the
 // preprocessors name its relays from the index, so retrieval of a link to it
@@ -73,12 +75,7 @@ func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io
 		return result.Link.RouteQuery(ctx, q, w)
 	}
 
-	relayList := mod.pullRelays(ctx, q.Target)
-	if len(relayList) == 0 {
-		return mod.unrelayed(ctx, q.Target)
-	}
-
-	return mod.routeRelayed(ctx, q, w, relayList)
+	return mod.unrelayed(ctx, q.Target)
 }
 
 const (

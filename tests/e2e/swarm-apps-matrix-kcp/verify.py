@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Oracle: on four siblings joined by kcp links only, with no relay contract
 pushed, each of the 12 first calls answers through the provider's node once
-sync delivered the provider's relay contract, and no node asks its siblings
-for one.
+sync delivered the provider's relay contract.
 
 - the kcp join settled, and every link each node listed after the join and
   after the calls is kcp;
@@ -18,10 +17,7 @@ for one.
 - each consumer called each remote provider once, and each provider served
   each remote consumer exactly once and called no app: a call pushes the
   caller's contract to the callee's node (topics/app-routing.md:128-129),
-  so no call carried a provider's contract;
-- no consumer node logged an ask for a remote provider app's relay
-  contracts: each call routed by the contract the node held;
-- every log tap is whole.
+  so no call carried a provider's contract.
 """
 from lib import meshapps
 from lib.sessionio import load
@@ -72,14 +68,6 @@ def check_calls(f: dict) -> list:
     return ms
 
 
-def check_asks(f: dict) -> None:
-    broken = {n: t for n, t in f["taps"].items() if t["refused"] or t["broken"]}
-    assert not broken, f"log taps incomplete: {broken}"
-    asked = {f"{c}->{p}": lines for c, by_provider in f["asks"].items()
-             for p, lines in by_provider.items() if lines}
-    assert not asked, f"nodes that asked their siblings for a provider's relay contracts: {asked}"
-
-
 def main():
     f = load()["facts"]["apps_matrix_kcp"]
     check_links(f)
@@ -88,9 +76,8 @@ def main():
         f"nodes that held no relay contract of a remote provider within 30 s: {f['unsynced']}")
     assert f["complete"], "not every first call finished within the driver's 60 s"
     ms = sorted(check_calls(f))
-    check_asks(f)
     print(f"oracle: 12/12 first calls answered over kcp links alone once sync delivered "
-          f"the relay contracts, with no ask, {ms[0]:.0f}-{ms[-1]:.0f} ms")
+          f"the relay contracts, {ms[0]:.0f}-{ms[-1]:.0f} ms")
 
 
 main()

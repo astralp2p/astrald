@@ -47,7 +47,7 @@ func newWakeFixture(t *testing.T) *wakeFixture {
 	localID := astral.GenerateIdentity()
 	events := &recordingEvents{}
 	mod := &Module{
-		Deps:          Deps{Events: events, User: &countingUser{}},
+		Deps:          Deps{Events: events, User: swarmFake{localSwarm: func() []*astral.Identity { return nil }}},
 		node:          &identityNode{id: localID},
 		log:           log.New(localID),
 		ctx:           ctx,

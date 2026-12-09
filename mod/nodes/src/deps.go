@@ -12,18 +12,31 @@ import (
 	ipmod "github.com/astralp2p/astrald/mod/ip"
 	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/scheduler"
-	"github.com/astralp2p/astrald/mod/user"
 )
 
 type Deps struct {
 	Auth      auth.Module
 	Crypto    crypto.Module
 	Dir       dir.Module
-	User      user.Module
+	User      swarmView
 	Exonet    exonet.Module
 	Objects   objects.Module
 	Scheduler scheduler.Module
 	Events    events.Module
+}
+
+// swarmView is the part of the user module this module reads: who the user is,
+// who is in the local swarm, and how to hand an object to the siblings.
+//
+// why declared here and not mod/user's Module: this module calls four of its
+// methods, so its tests answer them with closures. core.Inject matches the
+// "user" module by field name and assignability, so the narrow interface
+// injects as well.
+type swarmView interface {
+	Identity() *astral.Identity
+	LocalSwarm() []*astral.Identity
+	IsSwarmMember(id *astral.Identity) bool
+	PushToSiblings(ctx *astral.Context, obj astral.Object)
 }
 
 // LoadDependencies injects deps and registers the "linked" directory filter and

@@ -1,52 +1,53 @@
 package nodes
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// A query to an app whose relay contract has not reached this node: the
-// routing-time ask fetches it from a linked member when one holds it; when no
-// member holds it, RouteQuery's tail (pullRelays, then unrelayed) answers a
-// missing route, never unavailable. A node identity this node holds an
-// endpoint for stays unavailable.
-func TestAnAppWithoutAContractAnywhereIsAMissingRoute(t *testing.T) {
-	f := newPullFixture(t)
-	f.mod.db = testEndpointDB(t)
-
-	app, node := astral.GenerateIdentity(), astral.GenerateIdentity()
-	if err := f.mod.db.AddEndpoint(node, "tcp", "203.0.113.7:1791", nil); err != nil {
-		t.Fatalf("add endpoint: %v", err)
-	}
-
+// A query whose q.Extra lists no relay, to a target with no link: a link is
+// retrieved to the target once and, when that fails, the query answers at
+// once and nothing reaches the linked sibling. An app this node holds no relay
+// contract for is a missing route; a node identity this node holds an
+// endpoint for is unavailable, since a later attempt may link to it.
+func TestRouteMissWithoutRelayFailsFast(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		target    *astral.Identity
-		wantCode7 bool
+		name     string
+		endpoint bool
+		assert   func(t *testing.T, err error)
 	}{
-		{"app with no contract held anywhere", app, false},
-		{"node with a stored endpoint", node, true},
+		{"an app without a relay contract", false, assertRouteNotFound},
+		{"a node with a stored endpoint", true, func(t *testing.T, err error) {
+			assertRejectedWith(t, err, astral.CodeUnavailable)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := networkCtx()
-			if relays := f.mod.pullRelays(ctx, tc.target); len(relays) != 0 {
-				t.Fatalf("pullRelays gave %v; want no relay", relays)
+			f := newRoutingFixture(t)
+			target, sibling := astral.GenerateIdentity(), astral.GenerateIdentity()
+			if tc.endpoint {
+				if err := f.mod.db.AddEndpoint(target, "tcp", "203.0.113.7:1791", nil); err != nil {
+					t.Fatalf("add endpoint: %v", err)
+				}
 			}
-			_, err := f.mod.unrelayed(ctx, tc.target)
+			router := &hostRouter{}
+			f.link(t, sibling, router)
+			retrieval := f.probe(0)
 
-			var rejected *astral.ErrRejected
-			isCode7 := errors.As(err, &rejected) && rejected.Code == astral.CodeUnavailable
-			switch {
-			case tc.wantCode7 && !isCode7:
-				t.Fatalf("answered %v; want rejected %d", err, astral.CodeUnavailable)
-			case !tc.wantCode7 && !errors.Is(err, &astral.ErrRouteNotFound{}):
-				t.Fatalf("answered %v; want route not found", err)
+			ctx, cancel := f.callerCtx()
+			defer cancel()
+			r := f.routeVia(ctx, target)
+
+			tc.assert(t, r.err)
+			if r.took >= relaysFirstBudget {
+				t.Fatalf("the miss took %v; want under %v", r.took, relaysFirstBudget)
+			}
+			if got := retrieval.retrieved(); len(got) != 1 || !got[0].IsEqual(target) {
+				t.Fatalf("links were retrieved to %v; want the target once", got)
+			}
+			if got := router.received(); len(got) != 0 {
+				t.Fatalf("the linked sibling routed %v; want nothing", got)
 			}
 		})
-	}
-	if n := f.user.fetches.Load(); n != 2 {
-		t.Errorf("asked the members %d times; want once per target", n)
 	}
 }

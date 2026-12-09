@@ -11,7 +11,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
-	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // swarmAnnounceDelay replaces the 5 s announcement wait in the swarm tests.
@@ -60,7 +59,7 @@ func (s *testSwarm) newNode(t *testing.T) *swarmNode {
 	n.mod = &Module{
 		Deps: Deps{
 			Events:  n.events,
-			User:    &swarmNodeUser{node: n},
+			User:    n.userSwarm(),
 			Objects: &swarmNodeObjects{node: n},
 		},
 		node:          &identityNode{id: n.id},
@@ -106,21 +105,19 @@ func (s *testSwarm) deliver(sender *swarmNode, target *astral.Identity, obj astr
 	return to.mod.ReceiveObject(&recordingDrop{sender: sender.id, object: obj})
 }
 
-// swarmNodeUser is the user module of a swarm node: the local swarm is every
-// node, and PushToSiblings reaches every linked one.
-type swarmNodeUser struct {
-	usermod.Module
-	node *swarmNode
-}
-
-func (u *swarmNodeUser) LocalSwarm() []*astral.Identity { return u.node.swarm.members() }
-
-func (u *swarmNodeUser) PushToSiblings(_ *astral.Context, obj astral.Object) {
-	u.node.announced.add(push{object: obj})
-	for _, id := range u.node.swarm.members() {
-		if !id.IsEqual(u.node.id) {
-			_ = u.node.swarm.deliver(u.node, id, obj)
-		}
+// userSwarm is the swarm as the node sees it: the local swarm is every node,
+// and a push to the siblings reaches every linked one.
+func (n *swarmNode) userSwarm() swarmFake {
+	return swarmFake{
+		localSwarm: n.swarm.members,
+		push: func(_ *astral.Context, obj astral.Object) {
+			n.announced.add(push{object: obj})
+			for _, id := range n.swarm.members() {
+				if !id.IsEqual(n.id) {
+					_ = n.swarm.deliver(n, id, obj)
+				}
+			}
+		},
 	}
 }
 

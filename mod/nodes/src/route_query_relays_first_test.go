@@ -4,45 +4,124 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	apinodes "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/mod/nodes"
 )
 
+// routingFixture is a nodes module on nodeID that routes queries: a link pool
+// with no link strategies, so a link to an app is never produced, and an
+// endpoint DB without endpoints.
+type routingFixture struct {
+	mod    *Module
+	nodeID *astral.Identity
+}
+
+func newRoutingFixture(t *testing.T) *routingFixture {
+	t.Helper()
+	nodeID := astral.GenerateIdentity()
+	f := &routingFixture{
+		nodeID: nodeID,
+		mod: &Module{
+			node: &identityNode{id: nodeID},
+			log:  log.New(nodeID),
+			ctx:  astral.NewContext(nil),
+			db:   testEndpointDB(t),
+		},
+	}
+	// note: the pool is never closed; its links are bare muxes whose pipes the test closes.
+	f.mod.linkPool = NewLinkPool(f.mod)
+	return f
+}
+
+// routedQuery is one query a host's router received over a link.
+type routedQuery struct {
+	caller, target *astral.Identity
+}
+
+// hostRouter is the router of a host node: it records each query it receives
+// for an app it hosts and answers it with reply.
+type hostRouter struct {
+	reply  string
+	mu     sync.Mutex
+	routed []routedQuery
+}
+
+func (r *hostRouter) RouteQuery(_ *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
+	r.record(q)
+	go func() {
+		w.Write([]byte(r.reply))
+		w.Close()
+	}()
+	return nopWriteCloser{}, nil
+}
+
+func (r *hostRouter) record(q *astral.InFlightQuery) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.routed = append(r.routed, routedQuery{caller: q.Caller, target: q.Target})
+}
+
+func (r *hostRouter) received() []routedQuery {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]routedQuery(nil), r.routed...)
+}
+
+// link adds a live link from the fixture's node to host, whose end of the
+// link hands every query to router.
+func (f *routingFixture) link(t *testing.T, host *astral.Identity, router astral.Router) {
+	t.Helper()
+	a, b := net.Pipe()
+	t.Cleanup(func() {
+		a.Close()
+		b.Close()
+	})
+	local := testMux(t, a, f.nodeID, host)
+	remote := testMux(t, b, host, f.nodeID)
+	remote.SetRouter(router)
+	link := &Link{id: astral.NewNonce(), conn: &identityConn{remote: host}, mux: local}
+	if err := f.mod.linkPool.links.Add(link); err != nil {
+		t.Fatalf("add link: %v", err)
+	}
+}
+
+// routeResult is what the caller of one routed query got.
+type routeResult struct {
+	answer string        // what the caller read
+	err    error         // the routing error, or the answer's timeout
+	took   time.Duration // how long RouteQuery took
+}
+
+func networkCtx() *astral.Context {
+	return astral.NewContext(nil).IncludeZone(astral.ZoneNetwork)
+}
+
+func relayContractOf(issuer, subject *astral.Identity) *auth.SignedContract {
+	return &auth.SignedContract{Contract: &auth.Contract{
+		Issuer:  issuer,
+		Subject: subject,
+		Permits: []*auth.Permit{{Action: astral.String8(apinodes.RelayForAction{}.ObjectType())}},
+	}}
+}
+
 // retrievalProbe replaces the module's link retrieval (Module.retrieve): it
-// records each retrieval, in order, in events and answers it with err after
-// hold, or when the retrieval's context ends. A retrieval is a "retrieve" event
-// naming its target; the deadline of its context is kept.
+// records the target and the context deadline of each retrieval and answers it
+// with err after hold, or when the retrieval's context ends.
 type retrievalProbe struct {
 	hold time.Duration
 	err  error
-	log  *eventLog
 
 	mu        sync.Mutex
 	targets   []*astral.Identity
 	deadlines []time.Time
-}
-
-// eventLog is an ordered record of what a routed query did.
-type eventLog struct {
-	mu     sync.Mutex
-	events []string
-}
-
-func (l *eventLog) add(event string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.events = append(l.events, event)
-}
-
-func (l *eventLog) all() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]string(nil), l.events...)
 }
 
 func (p *retrievalProbe) retrieve(ctx *astral.Context, target *astral.Identity) <-chan LinkResult {
@@ -51,10 +130,6 @@ func (p *retrievalProbe) retrieve(ctx *astral.Context, target *astral.Identity) 
 	p.targets = append(p.targets, target)
 	p.deadlines = append(p.deadlines, deadline)
 	p.mu.Unlock()
-	if p.log != nil {
-		p.log.add("retrieve")
-	}
-
 	err := p.err
 	if err == nil {
 		err = errors.New("no endpoint answered")
@@ -89,7 +164,7 @@ func (p *retrievalProbe) retrievedFor(id *astral.Identity) bool {
 }
 
 // probe installs a retrievalProbe on the fixture's module.
-func (f *pullFixture) probe(hold time.Duration) *retrievalProbe {
+func (f *routingFixture) probe(hold time.Duration) *retrievalProbe {
 	p := &retrievalProbe{hold: hold}
 	f.mod.retrieve = p.retrieve
 	return p
@@ -97,7 +172,7 @@ func (f *pullFixture) probe(hold time.Duration) *retrievalProbe {
 
 // routeVia routes one query from the fixture's node to target with relays in
 // q.Extra, under ctx.
-func (f *pullFixture) routeVia(ctx *astral.Context, target *astral.Identity, relays ...*astral.Identity) (r routeResult) {
+func (f *routingFixture) routeVia(ctx *astral.Context, target *astral.Identity, relays ...*astral.Identity) (r routeResult) {
 	q := astral.Launch(&astral.Query{
 		Nonce:       astral.NewNonce(),
 		Caller:      f.nodeID,
@@ -129,7 +204,7 @@ func (f *pullFixture) routeVia(ctx *astral.Context, target *astral.Identity, rel
 	return r
 }
 
-func (f *pullFixture) callerCtx() (*astral.Context, context.CancelFunc) {
+func (f *routingFixture) callerCtx() (*astral.Context, context.CancelFunc) {
 	return networkCtx().WithIdentity(f.nodeID).WithTimeout(effectTimeout)
 }
 
@@ -170,9 +245,6 @@ func TestRouteQueryRelaysFirstSkipsStaleRetrieve(t *testing.T) {
 	if retrieval.retrievedFor(app) {
 		t.Fatal("a link was retrieved to the app; want the relay tried first")
 	}
-	if n := f.user.fetches.Load(); n != 0 {
-		t.Fatalf("asked the siblings %d times; want 0 (the index named the relay)", n)
-	}
 }
 
 // An app target holds no endpoints, so retrieving a link to it fails at once.
@@ -204,43 +276,8 @@ func TestRouteQueryRelaysFirstNoEndpoints(t *testing.T) {
 	}
 }
 
-// q.Extra lists no relay: a link is retrieved to the target first, then the
-// linked siblings are asked for the target's relay contracts, then the relay
-// they name routes the query.
-// Covers RC-C acceptance criterion 3.
-func TestRouteQueryEmptyExtraRetrievesThenPulls(t *testing.T) {
-	f := newRoutingFixture(t)
-	app, host := astral.GenerateIdentity(), astral.GenerateIdentity()
-	f.user.swarm = []*astral.Identity{f.nodeID, host}
-	router := &hostRouter{reply: "hello"}
-	f.link(t, host, router)
-
-	events := &eventLog{}
-	retrieval := f.probe(0)
-	retrieval.log = events
-	answer := answering(host, relayContractOf(app, host))
-	f.user.fetch = func(ctx *astral.Context, issuer *astral.Identity, yield func(*astral.Identity, *auth.SignedContract) bool) {
-		events.add("pull")
-		answer(ctx, issuer, yield)
-	}
-
-	ctx, cancel := f.callerCtx()
-	defer cancel()
-	r := f.routeVia(ctx, app)
-
-	if r.err != nil || r.answer != "hello" {
-		t.Fatalf("the query answered %q, %v; want the app's answer through the pulled relay", r.answer, r.err)
-	}
-	if got := events.all(); len(got) != 2 || got[0] != "retrieve" || got[1] != "pull" {
-		t.Fatalf("the router did %v; want the retrieval, then the pull", got)
-	}
-	if got := retrieval.retrieved(); len(got) != 1 || !got[0].IsEqual(app) {
-		t.Fatalf("a link was retrieved to %v; want the app once", got)
-	}
-}
-
 // A link to the target exists and q.Extra lists a relay: the link routes the
-// query; the relay, the retrieval and the siblings are untouched.
+// query; the relay and the retrieval are untouched.
 // Covers RC-C acceptance criterion 4.
 func TestRouteQueryExistingLinkBeatsRelays(t *testing.T) {
 	f := newRoutingFixture(t)
@@ -263,9 +300,6 @@ func TestRouteQueryExistingLinkBeatsRelays(t *testing.T) {
 	if got := retrieval.retrieved(); len(got) != 0 {
 		t.Fatalf("links were retrieved to %v; want none", got)
 	}
-	if n := f.user.fetches.Load(); n != 0 {
-		t.Fatalf("asked the siblings %d times; want 0", n)
-	}
 }
 
 // Every relay in q.Extra fails: the answer is the first refusal, else
@@ -275,12 +309,12 @@ func TestRouteQueryExistingLinkBeatsRelays(t *testing.T) {
 func TestRouteQueryAllRelaysFailAnswers(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		setup  func(t *testing.T, f *pullFixture, relays []*astral.Identity)
+		setup  func(t *testing.T, f *routingFixture, relays []*astral.Identity)
 		assert func(t *testing.T, err error)
 	}{
 		{
 			name: "a refusal outranks an unreachable relay",
-			setup: func(t *testing.T, f *pullFixture, relays []*astral.Identity) {
+			setup: func(t *testing.T, f *routingFixture, relays []*astral.Identity) {
 				// relays[0] is not linked, and retrieval to it fails.
 				f.link(t, relays[1], &failingRouter{err: rejectedWith(5)})
 				f.link(t, relays[2], &failingRouter{err: rejectedWith(6)})
@@ -289,14 +323,14 @@ func TestRouteQueryAllRelaysFailAnswers(t *testing.T) {
 		},
 		{
 			name: "unreachable relays answer unavailable",
-			setup: func(t *testing.T, f *pullFixture, relays []*astral.Identity) {
+			setup: func(t *testing.T, f *routingFixture, relays []*astral.Identity) {
 				f.link(t, relays[1], &failingRouter{err: routeNotFound()})
 			},
 			assert: func(t *testing.T, err error) { assertRejectedWith(t, err, astral.CodeUnavailable) },
 		},
 		{
 			name: "relays with no route answer route not found",
-			setup: func(t *testing.T, f *pullFixture, relays []*astral.Identity) {
+			setup: func(t *testing.T, f *routingFixture, relays []*astral.Identity) {
 				for _, relay := range relays {
 					f.link(t, relay, &failingRouter{err: routeNotFound()})
 				}
@@ -318,9 +352,6 @@ func TestRouteQueryAllRelaysFailAnswers(t *testing.T) {
 			tc.assert(t, r.err)
 			if retrieval.retrievedFor(app) {
 				t.Fatal("a link was retrieved to the app after the relays failed; want no fallback")
-			}
-			if n := f.user.fetches.Load(); n != 0 {
-				t.Fatalf("asked the siblings %d times; want 0", n)
 			}
 		})
 	}

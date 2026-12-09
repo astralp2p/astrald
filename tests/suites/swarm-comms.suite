@@ -51,8 +51,6 @@ app-discover-follow
 app-two-providers
 services-swarm-outcome-rules
 services-advertise-identity
-relay-pull-on-miss
-relay-pull-absent
 relay-contract-forwarding
 messaging-two-node
 

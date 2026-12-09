@@ -131,13 +131,13 @@ func (o *proofObjects) last() proofPush {
 // proofFixture is a routing fixture whose node pushes through proofObjects and
 // whose links lead to hosts that admit a relay for an app only after a push.
 type proofFixture struct {
-	*pullFixture
+	*routingFixture
 	objects *proofObjects
 }
 
 func newProofFixture(t *testing.T) *proofFixture {
 	t.Helper()
-	f := &proofFixture{pullFixture: newRoutingFixture(t), objects: &proofObjects{holders: map[string]*contractHolder{}}}
+	f := &proofFixture{routingFixture: newRoutingFixture(t), objects: &proofObjects{holders: map[string]*contractHolder{}}}
 	f.mod.Objects = f.objects
 	return f
 }
@@ -167,7 +167,7 @@ func (f *proofFixture) host(t *testing.T, pooled bool) *proofHost {
 	// node is a member of its swarm.
 	remote := &Mux{
 		mod: &Module{
-			Deps: Deps{Auth: h.holder, User: &claimUser{user: astral.GenerateIdentity(), members: []*astral.Identity{f.nodeID}}},
+			Deps: Deps{Auth: h.holder, User: claimedBy(astral.GenerateIdentity(), f.nodeID)},
 			node: &identityNode{id: h.id},
 			log:  log.New(h.id),
 		},

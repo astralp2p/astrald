@@ -1,8 +1,0 @@
-nodes   = ["node1", "node2"]
-timeout = 300
-after   = "adopt-node"
-# why destroys: the world is left whole, but the test keeps the world of its
-# own (tests/selftest/golden/main.plan w4), so the suites' plans do not change
-destroys = true
-host_listener = "serves its greeter app on a test-host port that node2 dials"
-facts   = ["relay_pull_on_miss"]

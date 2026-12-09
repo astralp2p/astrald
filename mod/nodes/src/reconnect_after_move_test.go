@@ -60,8 +60,13 @@ func newMoveFixture(t *testing.T) *moveFixture {
 
 	self := astral.GenerateIdentity()
 	f := &moveFixture{peer: astral.GenerateIdentity(), events: &loopbackEvents{}, pulls: make(chan routedPull, 16)}
+	swarm := []*astral.Identity{self, f.peer}
 	f.mod = &Module{
-		Deps: Deps{Events: f.events, User: &swarmUser{swarm: []*astral.Identity{self, f.peer}}},
+		// note: a link event schedules an announcement, which these tests ignore.
+		Deps: Deps{Events: f.events, User: swarmFake{
+			localSwarm: func() []*astral.Identity { return swarm },
+			push:       func(*astral.Context, astral.Object) {},
+		}},
 		node: &identityNode{id: self},
 		log:  log.New(self),
 		ctx:  ctx,

@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"net"
-	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,7 +12,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
-	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // refusingAuth counts Authorize calls and refuses every action, so a relay
@@ -28,24 +26,10 @@ func (a *refusingAuth) Authorize(*astral.Context, authapi.ActionObject) bool {
 	return false
 }
 
-// claimUser is a user module of a node claimed by user whose local swarm is
-// members; a nil user is an unclaimed node.
-type claimUser struct {
-	usermod.Module
-	user    *astral.Identity
-	members []*astral.Identity
-}
-
-func (u *claimUser) Identity() *astral.Identity { return u.user }
-
-func (u *claimUser) IsSwarmMember(id *astral.Identity) bool {
-	return u.user != nil && slices.ContainsFunc(u.members, id.IsEqual)
-}
-
 // relayVerdict sends one RelayQuery frame for caller from the remote end of a
 // mux on a node with user, and returns the response code and the number of
 // Authorize calls the node made.
-func relayVerdict(t *testing.T, user usermod.Module, localID, remoteID, caller *astral.Identity) (astral.Uint8, int32) {
+func relayVerdict(t *testing.T, user swarmView, localID, remoteID, caller *astral.Identity) (astral.Uint8, int32) {
 	t.Helper()
 	a, b := net.Pipe()
 	t.Cleanup(func() { a.Close(); b.Close() })
@@ -104,7 +88,7 @@ func relayVerdict(t *testing.T, user usermod.Module, localID, remoteID, caller *
 // Authorizing the relay).
 func TestRelayFromAFormerMemberIsRefusedBeforeTheChainWalk(t *testing.T) {
 	self, former, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	user := &claimUser{user: astral.GenerateIdentity(), members: []*astral.Identity{self}}
+	user := claimedBy(astral.GenerateIdentity(), self)
 
 	code, calls := relayVerdict(t, user, self, former, app)
 	if code != astral.Uint8(frames.CodeRejected) {
@@ -120,9 +104,9 @@ func TestRelayFromAFormerMemberIsRefusedBeforeTheChainWalk(t *testing.T) {
 func TestRelayFromAMemberOrToAnUnclaimedNodeReachesTheChainWalk(t *testing.T) {
 	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	for name, user := range map[string]usermod.Module{
-		"member on a claimed node": &claimUser{user: astral.GenerateIdentity(), members: []*astral.Identity{self, relayer}},
-		"unclaimed node":           &claimUser{},
+	for name, user := range map[string]swarmView{
+		"member on a claimed node": claimedBy(astral.GenerateIdentity(), self, relayer),
+		"unclaimed node":           claimedBy(nil),
 		"no user module":           nil,
 	} {
 		code, calls := relayVerdict(t, user, self, relayer, app)
@@ -140,7 +124,7 @@ func TestRelayFromAMemberOrToAnUnclaimedNodeReachesTheChainWalk(t *testing.T) {
 // is routed.
 func TestRelayAsItselfSkipsTheMembershipCheck(t *testing.T) {
 	self, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
-	user := &claimUser{user: astral.GenerateIdentity(), members: []*astral.Identity{self}}
+	user := claimedBy(astral.GenerateIdentity(), self)
 
 	code, calls := relayVerdict(t, user, self, stranger, stranger)
 	if code != 0 {

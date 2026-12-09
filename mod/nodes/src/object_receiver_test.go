@@ -16,7 +16,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	eventsmod "github.com/astralp2p/astrald/mod/events"
-	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // effectTimeout bounds the wait for an effect the receiver starts in a goroutine.
@@ -62,17 +61,6 @@ func (e *recordingEvents) recorded() []astral.Object {
 	return append([]astral.Object(nil), e.emitted...)
 }
 
-// countingUser counts LocalSwarm calls and reports an empty swarm.
-type countingUser struct {
-	usermod.Module
-	calls atomic.Int32
-}
-
-func (u *countingUser) LocalSwarm() []*astral.Identity {
-	u.calls.Add(1)
-	return nil
-}
-
 // recordingDrop is an objects.Drop that records its Accept calls.
 type recordingDrop struct {
 	sender *astral.Identity
@@ -102,7 +90,8 @@ type receiverFixture struct {
 	mod    *Module
 	nodeID *astral.Identity
 	events *recordingEvents
-	user   *countingUser
+	// swarmCalls counts the LocalSwarm calls; the swarm is empty.
+	swarmCalls atomic.Int32
 }
 
 func newReceiverFixture(t *testing.T) *receiverFixture {
@@ -114,11 +103,13 @@ func newReceiverFixture(t *testing.T) *receiverFixture {
 	f := &receiverFixture{
 		nodeID: astral.GenerateIdentity(),
 		events: &recordingEvents{},
-		user:   &countingUser{},
 	}
 
 	f.mod = &Module{
-		Deps: Deps{Events: f.events, User: f.user},
+		Deps: Deps{Events: f.events, User: swarmFake{localSwarm: func() []*astral.Identity {
+			f.swarmCalls.Add(1)
+			return nil
+		}}},
 		node: &identityNode{id: f.nodeID},
 		log:  log.New(f.nodeID),
 		ctx:  ctx,
@@ -245,7 +236,7 @@ func TestReceiveLinkCreatedEventRequiresLocalSender(t *testing.T) {
 				t.Fatalf("ReceiveObject: %v", err)
 			}
 
-			if n := f.user.calls.Load(); n != tc.swarmCalls {
+			if n := f.swarmCalls.Load(); n != tc.swarmCalls {
 				t.Fatalf("consulted the swarm %d times; want %d", n, tc.swarmCalls)
 			}
 			if a := drop.accepted(); len(a) != 0 {
