@@ -696,7 +696,7 @@ func TestReceiveNewMemberContractReachesSiblingsBeforeTheNotice(t *testing.T) {
 
 // TestReceiveHeldNodeContractFromSubjectForwardsNothing (EP5, nit): a node
 // contract from its subject that the node already holds, as a link-time contract
-// push and the periodic sibling sync repeat, is not a join. It pulls the
+// push repeats, is not a join. It pulls the
 // subject's endpoints as before and neither pushes the contract to the siblings
 // nor forwards a notice.
 func TestReceiveHeldNodeContractFromSubjectForwardsNothing(t *testing.T) {
@@ -886,7 +886,7 @@ func requireRefusedBan(t *testing.T, f *receiverFixture, ban *user.SignedExpulsi
 }
 
 // TestReceiveLinkCreatedEventRequiresLocalSender covers the event branch: a link
-// event to a sibling schedules a sibling sync only when this node sent it.
+// event to a sibling is recorded in linkedPeers only when this node sent it.
 func TestReceiveLinkCreatedEventRequiresLocalSender(t *testing.T) {
 	linkEvent := func(remote *astral.Identity) *events.Event {
 		return &events.Event{
@@ -920,17 +920,8 @@ func TestReceiveLinkCreatedEventRequiresLocalSender(t *testing.T) {
 			t.Fatalf("ReceiveObject: %v", err)
 		}
 
-		select {
-		case task := <-f.scheduler.tasks:
-			if _, ok := task.(*SyncNodesTask); !ok {
-				t.Fatalf("scheduled %v; want a sibling sync", task)
-			}
-		default:
-			t.Fatal("a local link event to a sibling scheduled no sync")
-		}
-
-		if a := drop.accepted(); len(a) != 1 || a[0] {
-			t.Fatalf("Accept calls %v; want one Accept(false)", a)
+		if _, ok := f.mod.linkedPeers.Get(sibling.String()); !ok {
+			t.Fatal("a local link event to a sibling did not record the link")
 		}
 	})
 }

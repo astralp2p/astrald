@@ -88,8 +88,7 @@ const (
 
 // TestResyncVolumeTenNodesFiveBans (eZAbta4YIt AC5) counts the work of the
 // interim re-sync on one node of a 10-node swarm with 5 bans:
-//   - each link event from a member schedules exactly 1 SyncNodesTask, at any
-//     LinkCount (2 events per member: 18 runs);
+//   - a link event from a member schedules no SyncNodesTask, at any LinkCount;
 //   - each link event from a banned subject schedules none and pushes the 5
 //     bans to it (25 pushes); each subject's answer to its own ban enforces the
 //     link policy once (5 passes), after which its links close;
@@ -119,8 +118,8 @@ func TestResyncVolumeTenNodesFiveBans(t *testing.T) {
 			}
 		}
 	}
-	if runs := len(f.scheduledSyncs()); runs != 2*volumeMembers {
-		t.Fatalf("member link events scheduled %d SyncNodesTask runs; want %d", runs, 2*volumeMembers)
+	if runs := len(f.scheduledSyncs()); runs != 0 {
+		t.Fatalf("member link events scheduled %d SyncNodesTask runs; want none", runs)
 	}
 
 	for _, s := range subjects {

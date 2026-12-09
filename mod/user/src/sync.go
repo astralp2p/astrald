@@ -1,6 +1,7 @@
 package user
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -54,6 +55,39 @@ func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err 
 	mod.log.Info("syncAlias: updating %v alias %v", nodeID, info.NodeAlias)
 
 	return mod.Dir.SetAlias(nodeID, string(info.NodeAlias))
+}
+
+// aliasPulls bounds the pulls of the alias of one member.
+// note: provisional, like followRetryMax.
+const aliasPulls = 5
+
+// pullAlias pulls the alias of node, a member the swarm has just gained, and
+// pulls again after a backoff that doubles from followRetryFirst while the
+// pull fails, up to aliasPulls pulls.
+//
+// why again: node refuses user.info until it holds the membership of this
+// node, which reaches it by its own follow of this node, and nothing reports
+// when that happens.
+func (mod *Module) pullAlias(node *astral.Identity) {
+	delay := followRetryFirst
+	for pull := 1; ; pull++ {
+		err := mod.syncAlias(mod.ctx, node)
+		if err == nil {
+			return
+		}
+		if pull == aliasPulls || errors.Is(err, user.ErrNoActiveContract) {
+			mod.log.Error("pull the alias of %v: %v", node, err)
+			return
+		}
+		mod.log.Logv(1, "pull the alias of %v: %v", node, err)
+
+		select {
+		case <-mod.ctx.Done():
+			return
+		case <-mod.after(delay):
+		}
+		delay *= 2
+	}
 }
 
 func (mod *Module) syncSiblings(ctx *astral.Context, with *astral.Identity) {

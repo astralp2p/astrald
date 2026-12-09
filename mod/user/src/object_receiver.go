@@ -18,12 +18,13 @@ import (
 var _ objects.Receiver = &Module{}
 
 // ReceiveObject handles pushed objects: indexes a signed node or relay-for contract,
-// adds to SwarmState the expulsion of this node, syncs with the peer of a local
-// LinkCreatedEvent (onLinkCreated) and with a member a local LinkClosedEvent
-// leaves links to, forgets a peer a local LinkClosedEvent leaves without a
-// link, syncs the SwarmState of the node of a local
-// SwarmMemberJoined, contacts a peer of a local nearby PeerSeen, and wakes the
-// link task of a sibling named by a local EndpointsUpdatedEvent.
+// adds to SwarmState the expulsion of this node, follows the SwarmState of the peer of a
+// local LinkCreatedEvent (onLinkCreated), syncs with a member a local
+// LinkClosedEvent leaves links to, forgets a peer a local LinkClosedEvent
+// leaves without a link, follows the SwarmState of the node of a local
+// SwarmMemberJoined and pulls its alias, contacts a peer of a local nearby
+// PeerSeen, and wakes the link task of a sibling named by a local
+// EndpointsUpdatedEvent.
 // Every object is checked before any effect; a rejected object is not accepted.
 func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 	switch o := drop.Object().(type) {
@@ -45,9 +46,7 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 
 		switch e := o.Data.(type) {
 		case *nodes.LinkCreatedEvent:
-			if mod.onLinkCreated(e.RemoteIdentity) {
-				drop.Accept(false)
-			}
+			mod.onLinkCreated(e.RemoteIdentity)
 		case *nodes.LinkClosedEvent:
 			mod.forgetUnlinkedPeer(e.RemoteIdentity)
 			if mod.onPartialLinkClose(e) {
@@ -56,6 +55,10 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 		case *user.SwarmMemberJoined:
 			// why: a member learned while linked gets no link-up of its own.
 			mod.swarmChanged(e.NodeID)
+			// why: the pull queries the peer, which must not hold up the receivers.
+			if !e.NodeID.IsEqual(mod.node.Identity()) {
+				go mod.pullAlias(e.NodeID)
+			}
 		case *nearby.PeerSeen:
 			// why: onPeerSeen waits for the module to be ready, which must not hold up the receivers.
 			go mod.onPeerSeen(e)
@@ -67,25 +70,20 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 	return nil
 }
 
-// onLinkCreated records peer in linkedPeers, follows its SwarmState and runs
-// the legacy sync with it: the expulsions with a banned subject, or a sibling
-// sync with a member. It reports whether it scheduled a sibling sync.
-// note: the legacy sync is an interim re-sync; see reconcile_task.go.
-func (mod *Module) onLinkCreated(peer *astral.Identity) bool {
+// onLinkCreated records peer in linkedPeers and follows its SwarmState. A
+// banned subject also gets its expulsions.
+// why every link, not only the first: a report while a follow is open folds
+// into a rerun, which reopens the follow over the new link once the stream of
+// the old one ends.
+// note: the push to a banned subject is an interim re-sync; see reconcile_task.go.
+func (mod *Module) onLinkCreated(peer *astral.Identity) {
 	mod.linkedPeers.Replace(peer.String(), peer)
 	mod.swarmChanged(peer)
-	switch {
-	case mod.banOn(peer) != nil:
-		// why: a banned subject is not in LocalSwarm, and its own ban is the only
+	if mod.banOn(peer) != nil {
+		// why: a banned subject is not followed, and its own ban is the only
 		// thing it still needs from this node.
 		go mod.reconcileWith(mod.ctx, peer)
-	case slices.ContainsFunc(mod.LocalSwarm(), peer.IsEqual):
-		// why: every link, not only the first, so a member that gains a link while
-		// another one stays up still syncs.
-		mod.Scheduler.Schedule(mod.NewSyncNodesTask(peer))
-		return true
 	}
-	return false
 }
 
 // onPartialLinkClose syncs with a local swarm member when one of its links

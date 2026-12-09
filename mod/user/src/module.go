@@ -70,8 +70,8 @@ type Module struct {
 
 	// now is the clock of the member expiry timer and of the swarm state puller.
 	now func() time.Time
-	// after is the clock of the periodic sibling sync, the swarm state follow
-	// backoff and the swarm state rescan poll.
+	// after is the clock of the swarm state follow backoff, the swarm state
+	// rescan poll and the alias pull backoff.
 	after func(time.Duration) <-chan time.Time
 
 	// joinTarget is the node a running user.join is joining; nil while no join
@@ -107,7 +107,6 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	mod.recordSwarm()
 	close(mod.ready)
 	go mod.runReconcile(mod.ctx)
-	go mod.runPeriodicSiblingSync(mod.ctx)
 	go mod.runSwarmReactors(mod.ctx)
 	// why: the poll only catches files written outside Add; a peer's entries
 	// arrive over its follow stream.

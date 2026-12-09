@@ -160,6 +160,8 @@ func newSwarmSyncFixture(t *testing.T) *swarmSyncFixture {
 		peers:        map[string]*swarmPeer{},
 	}
 	f.mod.Nodes = f.links
+	// why: a member joined event also pulls the alias, which routes user.info.
+	f.mod.node = &aliasNode{id: f.nodeID, answer: &user.Info{}}
 	f.mod.after = f.clock.after
 	f.mod.now = func() time.Time { return time.Unix(0, 0) }
 	f.mod.ready = make(chan struct{})
@@ -317,6 +319,36 @@ func TestFollowsEveryLinkedNonBannedPeer(t *testing.T) {
 	}
 	for _, p := range []*swarmPeer{banned, unlinked} {
 		p.requireNotOpened(t)
+	}
+}
+
+// TestLinkCreatedTriggersSwarmChangedOnly: every new link to a member, not only
+// the first, follows the member's SwarmState and starts nothing else: it
+// schedules no sibling sync and pushes no contract or expulsion.
+func TestLinkCreatedTriggersSwarmChangedOnly(t *testing.T) {
+	for _, linkCount := range []int{1, 2, 3} {
+		f := newSwarmSyncFixture(t)
+		pusher := &swarmPusher{}
+		f.mod.Deps.Objects = pusher
+		member := f.linkedPeer(t)
+		f.auth.seed(nodeContract(f.userID, member.identity))
+
+		drop := localLinkEvent(f.receiverFixture, member.identity, linkCount)
+		if err := f.mod.ReceiveObject(drop); err != nil {
+			t.Fatalf("ReceiveObject: %v", err)
+		}
+
+		member.requireOpened(t)
+		time.Sleep(absenceWindow)
+		if syncs := f.scheduledSyncs(); len(syncs) != 0 {
+			t.Fatalf("LinkCount %d scheduled syncs with %v; want none", linkCount, syncs)
+		}
+		if targets := pusher.pushed(); len(targets) != 0 {
+			t.Fatalf("LinkCount %d pushed to %v; want no push", linkCount, targets)
+		}
+		if a := drop.accepted(); len(a) != 0 {
+			t.Fatalf("LinkCount %d: Accept calls %v; want none", linkCount, a)
+		}
 	}
 }
 

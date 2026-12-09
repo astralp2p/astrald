@@ -6,9 +6,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// note: this sweep, the expulsion sync with a banned subject and the sibling sync
-// on every link (object_receiver.go) are an interim repair of missed membership
-// pushes; Universal Object Delivery supersedes them
+// note: this sweep and the expulsion sync with a banned subject are an interim
+// repair of missed membership pushes; Universal Object Delivery supersedes them
 // (https://wiki.satforge.dev/doc/universal-object-delivery-Qo2EsUffMl).
 
 // defaultReconcileInterval is the sweep period when user.yaml sets none.

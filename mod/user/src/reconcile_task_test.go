@@ -89,30 +89,6 @@ func localLinkEvent(f *receiverFixture, remote *astral.Identity, linkCount int) 
 	return &recordingDrop{sender: f.nodeID, object: event}
 }
 
-// TestLinkCreatedEventSyncsAMemberOnEveryLink: every new link to a member, not
-// only the first, schedules one sibling sync.
-func TestLinkCreatedEventSyncsAMemberOnEveryLink(t *testing.T) {
-	for _, linkCount := range []int{1, 2, 3} {
-		f := newReceiverFixture(t, astral.GenerateIdentity())
-		pusher := f.withBanPusher()
-		sibling := f.addSibling()
-
-		drop := localLinkEvent(f, sibling, linkCount)
-		if err := f.mod.ReceiveObject(drop); err != nil {
-			t.Fatalf("ReceiveObject: %v", err)
-		}
-
-		syncs := f.scheduledSyncs()
-		if len(syncs) != 1 || !syncs[0].IsEqual(sibling) {
-			t.Fatalf("LinkCount %d scheduled syncs with %v; want one with the sibling %v", linkCount, syncs, sibling)
-		}
-		if a := drop.accepted(); len(a) != 1 || a[0] {
-			t.Fatalf("LinkCount %d: Accept calls %v; want one Accept(false)", linkCount, a)
-		}
-		collectBanPushes(t, pusher, 0, 50*time.Millisecond)
-	}
-}
-
 // TestLinkCreatedEventSendsABannedSubjectItsBan: a link from the subject of a
 // stored ban pushes the user's bans to it, its own included, under a deadline,
 // and schedules no sibling sync.
@@ -291,26 +267,5 @@ func TestSyncExpulsionsReadsStore(t *testing.T) {
 	}
 	if got := f.nodes.enforced.Load(); got != 1 {
 		t.Fatalf("EnforceLinkPolicy ran %d times; want once, at the subject's answer", got)
-	}
-}
-
-// TestLinkCreatedBeforeTheBansSyncsNothing: a link with a member that comes up
-// before Run builds the ban set schedules no sibling sync, since the member may
-// be banned; the same link after the build syncs.
-func TestLinkCreatedBeforeTheBansSyncsNothing(t *testing.T) {
-	f := newReceiverFixture(t, astral.GenerateIdentity())
-	sibling := f.addSibling()
-	f.mod.bans.Store(nil)
-
-	if f.mod.onLinkCreated(sibling) {
-		t.Fatal("a link before the bans: want no sibling sync")
-	}
-	if syncs := f.scheduledSyncs(); len(syncs) != 0 {
-		t.Fatalf("a link before the bans scheduled syncs with %v; want none", syncs)
-	}
-
-	f.mod.refreshBans()
-	if !f.mod.onLinkCreated(sibling) {
-		t.Fatal("a link after the bans: want a sibling sync")
 	}
 }
