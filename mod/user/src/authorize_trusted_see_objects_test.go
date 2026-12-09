@@ -23,8 +23,8 @@ func seeObjectsAction(actor *astral.Identity) *auth.SeeObjectsAction {
 // see_objects contract that a Trusted or Privileged node signs gives its
 // subject nothing, because the clause answers only for the caller.
 //
-// note: the ban cache is not refreshed, so the clause itself refuses the
-// expelled node.
+// note: the ban set is loaded before the expulsion is stored, so the walk's
+// ban veto does not refuse the expelled node and the clause itself must.
 func TestTrustedSeesObjectsOnThisNodeOnly(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
@@ -37,8 +37,12 @@ func TestTrustedSeesObjectsOnThisNodeOnly(t *testing.T) {
 	indexMembership(t, authority, userID, expelled, user.TierTrusted, time.Hour)
 	indexMembership(t, authority, userID, lapsed, user.TierTrusted, -time.Minute)
 	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
+	mod.refreshBans()
 	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
 		t.Fatalf("store expulsion: %v", err)
+	}
+	if mod.isBanned(expelled) {
+		t.Fatal("the ban veto refuses the expelled node, so its cell does not reach the clause")
 	}
 
 	ctx := astral.NewContext(nil)
