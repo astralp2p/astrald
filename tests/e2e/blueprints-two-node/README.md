@@ -46,8 +46,8 @@ schema across the link with `objects.learn(target=node1)` as the User, which
 node1 admitted as a swarm node relaying for the User. Relaying as the User ends
 for every tier, and a query that rides that path is then rejected before any op
 answers. Nothing else reads a blueprint on node1 over the link: `UseBlueprints`
-admits the User and the node itself and no sibling, because a registration fixes
-a type's wire shape for every caller of the node. So the oracle learns the
+admits the User, the node itself and a Privileged sibling, and adopt-node makes
+node2 a Member. So the oracle learns the
 schema from node1 as the User there, and reads the object through node2 with
 node2's own token, as a swarm member asking for itself. The negative, the
 shape check, the decode and node2 never holding the type are unchanged; the one

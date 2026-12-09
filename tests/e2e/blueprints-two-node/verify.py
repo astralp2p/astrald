@@ -14,8 +14,8 @@ type either time: nothing replicates a blueprint between nodes, and nothing
 needs to — node2 forwards the query and carries the answer back as opaque
 bytes, decoding neither. What has to learn the schema is whoever decodes, and
 here that is this process. It learns the schema from node1, as the User there:
-UseBlueprints admits the User and the node itself and no sibling, so no query
-over the link reads a blueprint on node1.
+UseBlueprints admits the User, the node itself and a Privileged sibling, and
+node2 is a Member, so no query over the link reads a blueprint on node1.
 """
 import asyncio
 
@@ -48,10 +48,10 @@ async def main():
 
     # why node2's own token for the read: node1 answers node2 as a swarm member
     # asking for itself (objects.read asks mod.auth.see_objects_action).
-    # why the User on node1 for the schema: a sibling as itself reads no
-    # blueprint on node1 (objects.get_blueprint asks
-    # mod.auth.use_blueprints_action), and relaying as the User ends for every
-    # tier.
+    # why the User on node1 for the schema: node2, a Member, reads no
+    # blueprint on node1 as itself (objects.get_blueprint asks
+    # mod.auth.use_blueprints_action, which a Privileged sibling holds), and
+    # relaying as the User ends for every tier.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
             await astral.connect(n1["endpoint"],
                                  token=facts["user_token"]) as c1:
