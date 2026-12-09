@@ -5,11 +5,12 @@ Before the watch, W holds a baseline: d0.txt, e0.txt, f0.txt, k.txt,
 sub/s1.txt and sub/s2.txt. The driver attaches W with
 `fs.new_watch ... temporary=true`, waits until node1 holds every baseline id,
 and sleeps 2.1 s so every later write lands on a newer mtime tick. Then, in
-about two seconds:
+about three seconds:
 
 - a1: create W/a1.txt empty, sleep 1.5 s, write it;
 - a2: write W/a2.txt in one go (node1 on Linux only, see README);
-- a3: mkdir W/newdir, sleep 1.5 s, write W/newdir/n1.txt;
+- a3: mkdir W/newdir, sleep 1.5 s, create W/newdir/n1.txt empty, sleep
+  1.5 s, write it;
 - d: overwrite W/d0.txt in place with bytes of the same length;
 - e: rewrite W/e0.txt with a different length;
 - f: unlink W/f0.txt;
@@ -95,6 +96,8 @@ def mutate(n1: dict, w: str, out: str, stamp: str, base: dict) -> dict:
     cases["a1"] = entry(n1, a1, a1_data, "present")
 
     n1_file = f"{w}/newdir/n1.txt"
+    nodefs.write_bytes(n1, n1_file, b"")
+    time.sleep(PACE)
     n1_data = payload(stamp, "a3")
     nodefs.write_bytes(n1, n1_file, n1_data)
     cases["a3"] = entry(n1, n1_file, n1_data, "present")

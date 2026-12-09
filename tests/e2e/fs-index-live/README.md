@@ -19,7 +19,7 @@ refuses bad paths and registers none of them.
      |------|--------|
      | a1 | create `a1.txt` empty, sleep 1.5 s, write it |
      | a2 | write `a2.txt` in one go (node1 on Linux only) |
-     | a3 | `mkdir newdir`, sleep 1.5 s, write `newdir/n1.txt` |
+     | a3 | `mkdir newdir`, sleep 1.5 s, create `newdir/n1.txt` empty, sleep 1.5 s, write it |
      | d | overwrite `d0.txt` in place, same length |
      | e | rewrite `e0.txt`, different length |
      | f | unlink `f0.txt` |
@@ -61,10 +61,11 @@ refuses bad paths and registers none of them.
 
 Linux inotify is authoritative. On macOS kqueue a file created and written in
 one go can report only its Create before the per-file watch exists, and a
-Create does nothing here. So a1 and a3 create first and write 1.5 s later,
-and the driver skips a2 when node1 runs off Linux. The platform is node1's
-machine's (`nodefs.platform`), not the test host's: a Docker node is Linux on
-any host. The oracle prints it.
+Create does nothing here. So a1 and a3 create their file empty and write it
+1.5 s later, a3 waits 1.5 s after `mkdir newdir` so the new directory is
+watched before its file appears, and the driver skips a2 when node1 runs off
+Linux. The platform is node1's machine's (`nodefs.platform`), not the test
+host's: a Docker node is Linux on any host. The oracle prints it.
 
 ## Out of scope
 
