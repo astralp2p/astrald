@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	nodesClient "github.com/astralp2p/astral-go/api/nodes/client"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -27,59 +28,84 @@ func resolveOn(from, target *nodetest.Node) error {
 	return err
 }
 
+// linksOn asks target's nodes.links, an op that checks AdminNetwork, as from itself, through
+// from's links.
+func linksOn(from, target *nodetest.Node) error {
+	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	client := nodesClient.New(target.Identity(), core.NewClientAs(from.Node, from.Identity()))
+	_, err := client.Links(ctx)
+	return err
+}
+
 func authOf(n *nodetest.Node) authmod.Module {
 	return n.Modules().Find("auth").(authmod.Module)
 }
 
-// TestMemberReachesSiblingConnectivityOpButOutsiderDoesNot: on b, its sibling a reaches
-// nodes.resolve_endpoints as itself. An outsider is refused, and stays refused once it holds a
-// mod.nodes.connect_action contract that a signed and b indexed, because the member rule answers
-// only for the member acting as itself.
-func TestMemberReachesSiblingConnectivityOpButOutsiderDoesNot(t *testing.T) {
-	outsider := nodetest.Run(t, connectConfig)
-	a, b := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
-	b.Bootstrap(string(a.Bootstrap("").Mnemonic))
-	a.AddEndpoint(b)
-	outsider.AddEndpoint(b)
+// indexSigned has issuer sign c as its issuer and subject as its subject, and target index it.
+func indexSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodetest.Node) {
+	t.Helper()
 
 	ctx := astral.NewContext(nil)
-	// why: b learns of a sibling claimed apart from it through nearby or an introduction, and
-	// either ends with b indexing the sibling's membership.
-	info, err := a.User(a.Identity()).Info(ctx)
-	if err != nil {
-		t.Fatalf("user.info on a: %v", err)
+	sc := &auth.SignedContract{Contract: c}
+	if _, err := authOf(issuer).SignIssuer(ctx, sc); err != nil {
+		t.Fatalf("%v signs as the issuer: %v", issuer.Identity(), err)
 	}
-	if err := authOf(b).IndexContract(ctx, info.Contract); err != nil {
-		t.Fatalf("b indexes a's membership: %v", err)
+	if _, err := authOf(subject).SignSubject(ctx, sc); err != nil {
+		t.Fatalf("%v signs as the subject: %v", subject.Identity(), err)
 	}
-	if !b.InSwarm(a.Identity()) {
-		t.Fatal("a is not in b's swarm")
+	if err := authOf(target).IndexContract(ctx, sc); err != nil {
+		t.Fatalf("%v indexes the contract: %v", target.Identity(), err)
 	}
+}
 
-	if err := resolveOn(a, b); err != nil {
-		t.Fatalf("the member a on b: %v; want endpoints", err)
-	}
-	if err := resolveOn(outsider, b); !errors.Is(err, auth.ErrNotPermitted) {
-		t.Fatalf("the outsider on b: %v; want %v", err, auth.ErrNotPermitted)
-	}
-
-	sc := &auth.SignedContract{Contract: &auth.Contract{
-		Issuer:    a.Identity(),
-		Subject:   outsider.Identity(),
-		Permits:   []*auth.Permit{{Action: astral.String8(nodes.ConnectAction{}.ObjectType())}},
+// permitTo is a contract from issuer to subject with one permit for action.
+func permitTo(issuer, subject *astral.Identity, action string) *auth.Contract {
+	return &auth.Contract{
+		Issuer:    issuer,
+		Subject:   subject,
+		Permits:   []*auth.Permit{{Action: astral.String8(action)}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
-	}}
-	if _, err := authOf(a).SignIssuer(ctx, sc); err != nil {
-		t.Fatalf("a signs as the issuer: %v", err)
 	}
-	if _, err := authOf(outsider).SignSubject(ctx, sc); err != nil {
-		t.Fatalf("the outsider signs as the subject: %v", err)
+}
+
+// TestMemberKeepsConnectivityBetweenRealNodes: on a, a sibling m that the user made a Member
+// reaches nodes.resolve_endpoints, which checks ConnectAction, as itself, and is refused
+// nodes.links, which checks AdminNetwork. An outsider is refused resolve_endpoints, and stays
+// refused once it holds a mod.nodes.connect_action or a mod.auth.admin_network_action contract
+// that m signed and a indexed, because a Member's rights answer only for the Member itself.
+func TestMemberKeepsConnectivityBetweenRealNodes(t *testing.T) {
+	a := nodetest.Run(t, connectConfig)
+	m, outsider := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
+	userID := a.Bootstrap("").Identity
+	m.AddEndpoint(a)
+	outsider.AddEndpoint(a)
+
+	// why a membership signed here: a sibling claimed from the same words holds the claim's
+	// Privileged membership. a holds the user's key after its claim and signs as the user.
+	membership, err := user.NewMembership(userID, m.Identity(), user.TierMember, nil, time.Hour)
+	if err != nil {
+		t.Fatalf("new membership: %v", err)
 	}
-	if err := authOf(b).IndexContract(ctx, sc); err != nil {
-		t.Fatalf("b indexes the contract a signed: %v", err)
+	indexSigned(t, membership, a, m, a)
+	if !a.InSwarm(m.Identity()) {
+		t.Fatal("m is not in a's swarm")
 	}
 
-	if err := resolveOn(outsider, b); !errors.Is(err, auth.ErrNotPermitted) {
-		t.Fatalf("the outsider holding a's connect_action contract on b: %v; want %v", err, auth.ErrNotPermitted)
+	if err := resolveOn(m, a); err != nil {
+		t.Fatalf("the Member m on a: %v; want endpoints", err)
+	}
+	if err := linksOn(m, a); !errors.Is(err, auth.ErrNotPermitted) {
+		t.Fatalf("nodes.links for the Member m on a: %v; want %v", err, auth.ErrNotPermitted)
+	}
+	if err := resolveOn(outsider, a); !errors.Is(err, auth.ErrNotPermitted) {
+		t.Fatalf("the outsider on a: %v; want %v", err, auth.ErrNotPermitted)
+	}
+
+	for _, action := range []string{nodes.ConnectAction{}.ObjectType(), auth.AdminNetworkAction{}.ObjectType()} {
+		indexSigned(t, permitTo(m.Identity(), outsider.Identity(), action), m, outsider, a)
+		if err := resolveOn(outsider, a); !errors.Is(err, auth.ErrNotPermitted) {
+			t.Fatalf("the outsider holding m's %v contract on a: %v; want %v", action, err, auth.ErrNotPermitted)
+		}
 	}
 }

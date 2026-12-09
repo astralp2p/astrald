@@ -27,9 +27,9 @@ func (mod *Module) networkAuthorizers() []authmod.TypedHandler {
 // AuthorizeConnectAsNetworkAdmin adds every caller AdminNetwork authorizes, so
 // a caller holds ConnectAction wherever it holds AdminNetwork.
 //
-// why the same identities as AuthorizeAdminNetwork: ConnectAction is split out
-// of AdminNetwork, and the three rules together keep every caller AdminNetwork
-// admits; AdminNetwork narrows separately.
+// why the user and this node: ConnectAction is split out of AdminNetwork, and
+// the three rules together admit every caller AdminNetwork admits, and every
+// member acting as itself.
 // why this rule answers at every hop: the user and this node may delegate
 // ConnectAction with a contract that names mod.nodes.connect_action.
 // why this node: the NAT link strategy and session migration query this node's
@@ -54,11 +54,9 @@ func (mod *Module) AuthorizeConnect(ctx *astral.Context, a *nodes.ConnectAction)
 // operator 2026-12-08). Asked at every hop, it would let any member sign
 // mod.nodes.connect_action to any identity, and that subject would reach
 // nodes.resolve_endpoints and the other connectivity ops here.
-// note: NodeLocal ends only a member's connect_action delegation. A
-// member-signed mod.auth.admin_network_action contract still reaches
-// ConnectAction through AuthorizeConnectAsNetworkAdmin, because
-// AuthorizeAdminNetwork admits members and is not node-local. That path closes
-// when AdminNetwork narrows (authorizers ticket, AUTH-P1A).
+// note: a mod.auth.admin_network_action contract that a Member or a Trusted
+// node signs gives its subject no ConnectAction either, because
+// AuthorizeAdminNetwork admits Privileged nodes only.
 // note: a network link or an app registration is not membership. LocalSwarm
 // lists only subjects of the user's unexpelled swarm-membership contracts.
 func (mod *Module) AuthorizeMemberConnect(ctx *astral.Context, a *nodes.ConnectAction) bool {

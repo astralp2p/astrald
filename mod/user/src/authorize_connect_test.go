@@ -24,18 +24,19 @@ func connectAction(actor *astral.Identity) *nodes.ConnectAction {
 	return &nodes.ConnectAction{Action: auth.NewAction(actor)}
 }
 
-// TestConnectAdmitsWhomAdminNetworkAdmits pins the split: the user-or-node rule
-// and the member rule together admit exactly the callers AdminNetwork admits,
-// so moving an op between the two actions changes no caller's rights.
-func TestConnectAdmitsWhomAdminNetworkAdmits(t *testing.T) {
+// TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers pins the split once
+// AdminNetwork narrowed: the user-or-node rule and the member rule admit every
+// caller AdminNetwork admits, and also a Member, which AdminNetwork refuses.
+func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
+	privileged, member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	outsider := astral.GenerateIdentity()
 
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(userID, nodeID),
+		{Contract: membershipOf(t, userID, privileged, user.TierPrivilegedMember, time.Hour)},
 		adminNetworkMembership(userID, member),
 		adminNetworkMembership(userID, expelled),
 		adminNetworkMembership(astral.GenerateIdentity(), outsider),
@@ -45,18 +46,19 @@ func TestConnectAdmitsWhomAdminNetworkAdmits(t *testing.T) {
 	}
 
 	cases := []struct {
-		name  string
-		actor *astral.Identity
-		want  bool
+		name           string
+		actor          *astral.Identity
+		connect, admin bool
 	}{
-		{"the user identity", userID, true},
-		{"this node", nodeID, true},
-		{"a current swarm member", member, true},
-		{"an expelled member", expelled, false},
-		{"a node in another user's swarm", outsider, false},
-		{"a stranger", astral.GenerateIdentity(), false},
-		{"a zero actor", &astral.Identity{}, false},
-		{"a nil actor", nil, false},
+		{"the user identity", userID, true, true},
+		{"this node", nodeID, true, true},
+		{"a Privileged node", privileged, true, true},
+		{"a Member", member, true, false},
+		{"an expelled member", expelled, false, false},
+		{"a node in another user's swarm", outsider, false, false},
+		{"a stranger", astral.GenerateIdentity(), false, false},
+		{"a zero actor", &astral.Identity{}, false, false},
+		{"a nil actor", nil, false, false},
 	}
 
 	for _, c := range cases {
@@ -64,11 +66,11 @@ func TestConnectAdmitsWhomAdminNetworkAdmits(t *testing.T) {
 			mod.AuthorizeMemberConnect(nil, connectAction(c.actor))
 		admin := mod.AuthorizeAdminNetwork(nil, adminNetworkAction(c.actor))
 
-		if connect != c.want {
-			t.Errorf("%s: Connect authorized %v; want %v", c.name, connect, c.want)
+		if connect != c.connect {
+			t.Errorf("%s: Connect authorized %v; want %v", c.name, connect, c.connect)
 		}
-		if connect != admin {
-			t.Errorf("%s: Connect authorized %v; AdminNetwork authorized %v", c.name, connect, admin)
+		if admin != c.admin {
+			t.Errorf("%s: AdminNetwork authorized %v; want %v", c.name, admin, c.admin)
 		}
 	}
 }

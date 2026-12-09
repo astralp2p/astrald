@@ -98,24 +98,30 @@ func TestAdminNetworkGrantsThisNodeBeforeAUserExists(t *testing.T) {
 	}
 }
 
-// TestAdminNetworkGrantsThisNodeAndCurrentSwarmMembers pins the direct grant on
-// a claimed node: this node and the user's unexpelled member nodes, and nobody
-// else.
+// TestAdminNetworkGrantsThisNodeAndPrivilegedNodes pins the direct grant on a
+// claimed node: the user, this node and the user's unexpelled Privileged nodes,
+// and nobody else.
 //
-// note: the authorizer reads no link table. A linked peer is refused unless it
-// is in LocalSwarm, which "a node in another user's swarm" stands for here.
-func TestAdminNetworkGrantsThisNodeAndCurrentSwarmMembers(t *testing.T) {
+// note: the authorizer reads no link table. A linked peer is refused unless the
+// user made it Privileged, which "a node in another user's swarm" stands for
+// here.
+func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
-	outsider := astral.GenerateIdentity()
+	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	expelled, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
+	signed := func(issuer, subject *astral.Identity, tier user.Tier) *auth.SignedContract {
+		return &auth.SignedContract{Contract: membershipOf(t, issuer, subject, tier, time.Hour)}
+	}
 
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		adminNetworkMembership(userID, nodeID),
-		adminNetworkMembership(userID, member),
-		adminNetworkMembership(userID, expelled),
-		adminNetworkMembership(astral.GenerateIdentity(), outsider),
+		signed(userID, nodeID, user.TierPrivilegedMember),
+		signed(userID, privileged, user.TierPrivilegedMember),
+		signed(userID, trusted, user.TierTrusted),
+		signed(userID, member, user.TierMember),
+		signed(userID, expelled, user.TierPrivilegedMember),
+		signed(astral.GenerateIdentity(), outsider, user.TierPrivilegedMember),
 	}}
 	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
 		t.Fatalf("store expulsion: %v", err)
@@ -127,8 +133,10 @@ func TestAdminNetworkGrantsThisNodeAndCurrentSwarmMembers(t *testing.T) {
 		want  bool
 	}{
 		{"this node", nodeID, true},
-		{"a current swarm member", member, true},
-		{"an expelled member", expelled, false},
+		{"a Privileged node", privileged, true},
+		{"a Trusted node", trusted, false},
+		{"a Member", member, false},
+		{"an expelled Privileged node", expelled, false},
 		{"a node in another user's swarm", outsider, false},
 		{"a stranger", astral.GenerateIdentity(), false},
 		// note: the user administers the network directly, as it does for the
@@ -143,5 +151,79 @@ func TestAdminNetworkGrantsThisNodeAndCurrentSwarmMembers(t *testing.T) {
 		if got := mod.AuthorizeAdminNetwork(nil, adminNetworkAction(c.actor)); got != c.want {
 			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// TestMatrixTable pins the network rows of the authorizers matrix through the
+// real auth walk: each cell is one caller acting as itself. A Member keeps
+// ConnectAction only, and AdminNetwork admits the user and Privileged nodes.
+//
+// note: the outsider holds a Privileged membership from another user, so its
+// row shows that only this swarm's tiers count.
+func TestMatrixTable(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := connectWalk(t, userID, nodeID)
+	callers := []struct {
+		name string
+		id   *astral.Identity
+	}{
+		{"Privileged", astral.GenerateIdentity()},
+		{"Trusted", astral.GenerateIdentity()},
+		{"Member", astral.GenerateIdentity()},
+		{"outsider", astral.GenerateIdentity()},
+		{"user", userID},
+	}
+	indexMembership(t, authority, userID, callers[0].id, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, callers[1].id, user.TierTrusted, time.Hour)
+	indexMembership(t, authority, userID, callers[2].id, user.TierMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), callers[3].id, user.TierPrivilegedMember, time.Hour)
+
+	rows := []struct {
+		action func(*astral.Identity) auth.ActionObject
+		cells  []bool // in the order of callers
+	}{
+		{func(id *astral.Identity) auth.ActionObject { return adminNetworkAction(id) }, []bool{true, false, false, false, true}},
+		{func(id *astral.Identity) auth.ActionObject { return connectAction(id) }, []bool{true, true, true, false, true}},
+	}
+
+	for _, row := range rows {
+		for i, caller := range callers {
+			action := row.action(caller.id)
+			if got := authority.Authorize(astral.NewContext(nil), action); got != row.cells[i] {
+				t.Errorf("%v for %s: authorized %v; want %v", action.ObjectType(), caller.name, got, row.cells[i])
+			}
+		}
+	}
+}
+
+// TestAdminNetworkDelegatedByTier: a mod.auth.admin_network_action contract
+// that a node of this swarm signs gives its subject AdminNetwork, and with it
+// ConnectAction, only when the signer is Privileged. A Trusted node or a Member
+// hands neither on.
+func TestAdminNetworkDelegatedByTier(t *testing.T) {
+	for _, c := range []struct {
+		tier user.Tier
+		want bool
+	}{
+		{user.TierPrivilegedMember, true},
+		{user.TierTrusted, false},
+		{user.TierMember, false},
+	} {
+		t.Run(string(c.tier), func(t *testing.T) {
+			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+			authority, _ := connectWalk(t, userID, nodeID)
+			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+			ctx := astral.NewContext(nil)
+
+			indexMembership(t, authority, userID, signer, c.tier, time.Hour)
+			indexPermit(t, authority, signer, subject, adminNetworkType, 0)
+
+			if got := authority.Authorize(ctx, adminNetworkAction(subject)); got != c.want {
+				t.Errorf("AdminNetwork for the subject: authorized %v; want %v", got, c.want)
+			}
+			if got := authority.Authorize(ctx, connectAction(subject)); got != c.want {
+				t.Errorf("ConnectAction for the subject: authorized %v; want %v", got, c.want)
+			}
+		})
 	}
 }
