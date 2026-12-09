@@ -2,7 +2,6 @@ package apphost
 
 import (
 	"github.com/astralp2p/astrald/lib/paths"
-	"github.com/astralp2p/astrald/lib/policyconf"
 )
 
 type Config struct {
@@ -18,9 +17,6 @@ type Config struct {
 
 	// Gate selects the ops a session may call by token presence and node state.
 	Gate Gate `yaml:"gate,omitempty"`
-
-	// Policies selects the admission policies apphost applies.
-	Policies Policies `yaml:"policies,omitempty"`
 
 	// RegisterSelfApprove lets this node approve the registration of an app it
 	// hosts. Off, a registration waits for the user or a Privileged node.
@@ -45,12 +41,6 @@ type GateStates struct {
 	Fresh     []string `yaml:"fresh,omitempty"`
 	Unclaimed []string `yaml:"unclaimed,omitempty"`
 	Claimed   []string `yaml:"claimed,omitempty"`
-}
-
-// Policies holds the config value of each apphost admission policy. A stored
-// delegate outranks the value; see GetRegisterAppPolicy.
-type Policies struct {
-	AppRegister policyconf.Setting `yaml:"app_register,omitempty"`
 }
 
 // defaultConfig returns the config a load starts from.
@@ -115,9 +105,6 @@ func defaultConfig() Config {
 				},
 				Claimed: []string{gateAny},
 			},
-		},
-		Policies: Policies{
-			AppRegister: policyconf.Setting{Mode: policyconf.RejectAll},
 		},
 	}
 }

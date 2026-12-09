@@ -2,13 +2,10 @@ package apphost
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/policy"
-	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -55,14 +52,4 @@ func withHostingPermits(asked []*auth.Permit) []*auth.Permit {
 	serveApps := &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
 	useBlueprints := &auth.Permit{Action: astral.String8(auth.UseBlueprintsAction{}.ObjectType())}
 	return append([]*auth.Permit{serveApps, useBlueprints}, asked...)
-}
-
-// SetPolicyDelegate stores d as the delegate of an apphost policy, or clears
-// it when d is nil; see apphost.Module.
-func (mod *Module) SetPolicyDelegate(ctx *astral.Context, name string, d *policy.Delegate) error {
-	switch name {
-	case sysapi.PolicyAppRegister:
-		return writePolicyDelegate(ctx, d, &mod.policy.AppRegister)
-	}
-	return fmt.Errorf("not an apphost policy: %v", name)
 }

@@ -22,6 +22,14 @@ func permits(actions ...string) (list []*auth.Permit) {
 	return
 }
 
+// actions returns the action names of permits.
+func actions(permits []*auth.Permit) (out []string) {
+	for _, p := range permits {
+		out = append(out, string(p.Action))
+	}
+	return
+}
+
 // discoveryPermit returns a discovery permit whose one scope names the services.
 func discoveryPermit(names ...astral.String8) *auth.Permit {
 	cs := astral.NewBundle()

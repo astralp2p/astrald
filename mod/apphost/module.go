@@ -6,7 +6,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/policy"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -42,10 +41,6 @@ type Module interface {
 	// either list that RequestablePermit (mod/auth) refuses; allowSudo lifts the
 	// refusal of mod.auth.sudo_action alone.
 	ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit, allowSudo bool) (*apphost.AccessToken, error)
-
-	// SetPolicyDelegate stores d as the delegate of the named apphost policy
-	// (app_register), or clears it when d is nil. Another name is an error.
-	SetPolicyDelegate(ctx *astral.Context, name string, d *policy.Delegate) error
 
 	// IsSwarmApp reports whether app is an app hosted on this node or on a
 	// Privileged node of the local swarm: the issuer of an active relay-for

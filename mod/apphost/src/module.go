@@ -15,7 +15,6 @@ import (
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/sys"
-	"github.com/astralp2p/astrald/mod/tree"
 	"github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/vfs"
 )
@@ -28,7 +27,6 @@ type Deps struct {
 	Dir     dir.Module
 	Objects objects.Module
 	Sys     sys.Module
-	Tree    tree.Module
 	VFS     vfs.Module
 }
 
@@ -59,11 +57,6 @@ type Module struct {
 	// requests this node filed: apphost.register finding or filing its
 	// request, and the MintApp reactor minting an app.
 	mu sync.Mutex
-
-	// policy persists the registration delegate. An unset delegate selects
-	// the policies.app_register config value. GetRegisterAppPolicy reads it on
-	// every decision.
-	policy policyConfig
 }
 
 func (mod *Module) Run(ctx *astral.Context) error {

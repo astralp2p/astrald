@@ -39,8 +39,8 @@ func (mod *Module) AuthorizeUseBlueprints(ctx *astral.Context, a *auth.UseBluepr
 // isHostedApp reports whether actor is hosted on this node: the issuer of an
 // active relay-for contract whose subject is this node.
 //
-// why the relay contract: every registration signs it, whatever the register
-// policy decides, and only this node signs as its subject.
+// why the relay contract: every registration signs it, and only this node signs
+// as its subject.
 // note: a messaging participant holds the same contract, so it is hosted too.
 func (mod *Module) isHostedApp(ctx *astral.Context, actor *astral.Identity) bool {
 	// why: a lookup with a zero issuer drops its issuer filter.

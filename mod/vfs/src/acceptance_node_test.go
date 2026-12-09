@@ -140,7 +140,7 @@ func (a *acceptanceNode) writeConfig() {
 
 	configs := map[string]string{
 		"node.yaml":    "modules: " + acceptanceModules + "\n",
-		"apphost.yaml": fmt.Sprintf("listen: [%q]\nbind_http: %q\npolicies:\n  app_register: accept_all\nregister_self_approve: true\n", a.endpoint, a.httpAddr),
+		"apphost.yaml": fmt.Sprintf("listen: [%q]\nbind_http: %q\nregister_self_approve: true\n", a.endpoint, a.httpAddr),
 		"objects.yaml": "purge_untouched: 0\n",
 	}
 	if a.vfsYAML != "" {
