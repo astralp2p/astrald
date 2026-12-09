@@ -345,6 +345,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "services-node-restart"),
              ("local", "services-swarm-membership"),
              ("vm", "swarm-fallback-paths"),
+             ("local", "app-chain-moved"),
              ("local", "swarm-apps-matrix-kcp"), ("local", "swarm-apps-talk"),
              ("local", "swarm-survives-churn"),
              ("local", "swarm-everyone-reaches-everyone"),

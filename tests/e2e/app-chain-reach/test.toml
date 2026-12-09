@@ -1,0 +1,7 @@
+nodes    = ["node1", "node2", "node3"]
+timeout  = 360
+after    = "swarm-four-siblings"
+# why destroys: the apps it registers and the contracts it requests stay in
+# every set, and app-chain-moved continues the world
+destroys = true
+facts    = ["app_chain_reach"]

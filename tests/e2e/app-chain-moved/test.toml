@@ -1,0 +1,6 @@
+nodes    = ["node1", "node2", "node3", "node4"]
+timeout  = 420
+after    = "app-chain-reach"
+# why destroys: it moves an app between two hosts, and its chains stay in every set
+destroys = true
+facts    = ["app_chain_moved"]

@@ -129,6 +129,8 @@ link-session-migrate
 link-session-migrate-serving-side
 concurrent-adoption
 swarm-four-siblings
+app-chain-reach
+app-chain-moved
 swarm-apps-talk
 swarm-apps-matrix-kcp
 swarm-everyone-reaches-everyone

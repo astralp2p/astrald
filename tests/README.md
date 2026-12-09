@@ -351,6 +351,13 @@ it with reach=swarm and calls every provider it reports. `lib/meshapps.py`
 starts the apps and reads what they recorded. `e2e/internal/meshapp/README.md`
 lists the commands, the state file and the call log.
 
+`e2e/internal/appchain` is the Go helper of the app-chain drivers: an app that
+asks its host for SeeObjects through `apphost.request_contract`, the read of
+another node's object that the right allows or refuses, and the check of the
+request's contracts in a node's swarm state. `lib/godriver.py` runs a Go
+driver's `drive` and `verify` for a scenario whose flow needs an astral-go
+client. `e2e/internal/appchain/README.md` lists the calls.
+
 ## Long-lived apps
 
 A driver's own processes end with it, and a manifest's `restart` restarts
