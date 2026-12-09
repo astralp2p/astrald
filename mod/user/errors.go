@@ -48,3 +48,7 @@ var ErrJoinerNotSigned = errors.New("joiner has not signed its membership")
 // ErrExpelSwarmUser answers an expel of the swarm's user, and a request or
 // an approval of one.
 var ErrExpelSwarmUser = errors.New("cannot expel the swarm user")
+
+// ErrTooManyExpelRequests answers user.file_expel_request when a new expel
+// request would pass the cap on the open expel requests this node filed.
+var ErrTooManyExpelRequests = errors.New("too many open expel requests")

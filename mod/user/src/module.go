@@ -54,6 +54,9 @@ type Module struct {
 	linkerMu sync.Mutex
 	// carryMu makes the lookup and the filing of a join request one step; see carryJoin.
 	carryMu sync.Mutex
+	// expelRequestMu makes the lookup and the filing of an expel request one
+	// step; see openExpelRequest.
+	expelRequestMu sync.Mutex
 
 	// syncGate runs one sync per sibling at a time after a partial link close.
 	syncGate syncGate
