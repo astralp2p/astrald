@@ -7,7 +7,7 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
 | file | holds |
 |------|-------|
 | `main.go` | the `serve` and `call` commands, their flags and environment |
-| `serve.go` | app registration with a discovery permit, the `hello` handler, the advertise hook |
+| `serve.go` | app registration, the `hello` handler, the advertise hook |
 | `follow.go` | the `reach=swarm` follow and its events |
 | `calls.go` | the call loop per peer, one call, the outcome classes |
 | `state.go` | the state record, the state file writer, the call log |
@@ -20,14 +20,13 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
 * The environment names the node: `APP_NODE_ENDPOINT`, `APP_NODE_TOKEN` (the
   node's admin token), `APP_HOST_IP` (the node's `host_ip`) and
   `ASTRAL_TESTS_APP_STATE` (the state file).
-* The app registers a fresh identity on its node with `ServeApps` and asks
-  for a `ServiceDiscovery` permit scoped to `S` in its node contract
-  (`apphost.register`, `ContractPermits`). The node does not authorize
-  discovery through that contract: the walk ends at the node, which refuses
-  it. A permit that works is one `request_contract` gets the app
-  (E2E-RESTORE). The follow sees the providers that advertise `S` open, as
-  every swarm app does (astral-docs `protocols/services/ops/services.discover.md`,
-  Visibility).
+* The app registers a fresh identity on its node with `ServeApps`
+  (`apphost.register`). It asks for no `ServiceDiscovery` permit: a permit in
+  the node contract never authorized discovery, since the walk ends at the
+  node, which refuses it. A permit that works is one `request_contract` gets
+  the app (E2E-RESTORE). The follow sees the providers that advertise `S`
+  open, as every swarm app does (astral-docs
+  `protocols/services/ops/services.discover.md`, Visibility).
 * The app binds its handler at `tcp:<APP_HOST_IP>:0` through astral-go's
   `AppRegistrar`. The registrar re-registers the handler after a node restart.
 * The `hello` op answers `hello, <caller>` and counts each caller.
