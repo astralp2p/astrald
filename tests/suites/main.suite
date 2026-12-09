@@ -109,6 +109,7 @@ expel-offline-subject
 expel-push-subject
 expel-push-subject-offline
 expel-request
+swarm-state-sync
 expel-survives-restart
 swarm-member-restart
 swarm-answers-diverge

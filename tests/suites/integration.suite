@@ -50,6 +50,7 @@ expel-offline-subject
 expel-push-subject
 expel-push-subject-offline
 expel-request
+swarm-state-sync
 import-user-software-key
 introduce-node-setup
 introduce-node

@@ -8,6 +8,9 @@ USER = "02" + "ab" * 32
 NODE = "03" + "cd" * 32
 BAN = {"Issuer": USER, "Subject": NODE, "ExpelledAt": "2026-12-09T00:00:00Z",
        "RequestID": None}
+REQ = {"FiledBy": NODE, "Subject": USER, "FiledAt": "2026-12-09T00:00:00Z",
+       "Timeout": "2026-12-09T01:00:00Z"}
+SIGNED_REQ = {"ExpelRequest": REQ, "FiledBySig": "sig"}
 LIST = "user.follow_swarm_state?out=json"
 
 
@@ -48,6 +51,63 @@ class FakeClient:
         return FakeStream(self.replies[qs])
 
 
+class TestEntries(unittest.IsolatedAsyncioTestCase):
+    async def test_every_entry_is_answered_by_its_id_as_the_envelope_read(self):
+        contract = {"Contract": {"Issuer": USER}}
+        c = FakeClient({
+            LIST: envelopes(("object_id.sha256", "id-contract"),
+                            ("object_id.sha256", "id-ban"),
+                            ("eos", None)),
+            read("id-contract"): envelopes(
+                ("mod.auth.signed_contract", contract)),
+            read("id-ban"): envelopes(
+                (swarmstate.EXPULSION, {"Expulsion": BAN, "IssuerSig": "sig"})),
+        })
+        self.assertEqual(await swarmstate.entries(c), {
+            "id-contract": {"Type": "mod.auth.signed_contract",
+                            "Object": contract},
+            "id-ban": {"Type": swarmstate.EXPULSION,
+                       "Object": {"Expulsion": BAN, "IssuerSig": "sig"}}})
+
+    async def test_a_refused_read_raises(self):
+        c = FakeClient({
+            LIST: envelopes(("object_id.sha256", "gone"), ("eos", None)),
+            read("gone"): envelopes(("error_message", "not found")),
+        })
+        with self.assertRaises(jsonops.OpError):
+            await swarmstate.entries(c)
+
+
+class TestFiledExpelRequests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_the_requests_of_the_filer_for_the_subject_are_answered(self):
+        other = {**REQ, "Subject": NODE}
+        c = FakeClient({
+            LIST: envelopes(("object_id.sha256", "id-mine"),
+                            ("object_id.sha256", "id-other-subject"),
+                            ("object_id.sha256", "id-other-filer"),
+                            ("object_id.sha256", "id-ban"),
+                            ("eos", None)),
+            read("id-mine"): envelopes((swarmstate.EXPEL_REQUEST, SIGNED_REQ)),
+            read("id-other-subject"): envelopes(
+                (swarmstate.EXPEL_REQUEST,
+                 {"ExpelRequest": other, "FiledBySig": "sig"})),
+            read("id-other-filer"): envelopes(
+                (swarmstate.EXPEL_REQUEST,
+                 {"ExpelRequest": {**REQ, "FiledBy": USER},
+                  "FiledBySig": "sig"})),
+            read("id-ban"): envelopes(
+                (swarmstate.EXPULSION, {"Expulsion": BAN, "IssuerSig": "sig"})),
+        })
+        self.assertEqual(
+            await swarmstate.filed_expel_requests(c, NODE, USER),
+            {"id-mine": SIGNED_REQ})
+
+    async def test_an_empty_set_holds_none(self):
+        c = FakeClient({LIST: envelopes(("eos", None))})
+        self.assertEqual(
+            await swarmstate.filed_expel_requests(c, NODE, USER), {})
+
+
 class TestExpulsions(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_expulsions_are_answered_by_their_entry_ids(self):
         c = FakeClient({
@@ -81,10 +141,6 @@ class TestExpulsions(unittest.IsolatedAsyncioTestCase):
         c = FakeClient({LIST: envelopes(("error_message", "not permitted"))})
         with self.assertRaises(jsonops.OpError):
             await swarmstate.expulsions(c)
-
-
-REQ = {"FiledBy": NODE, "Subject": USER, "FiledAt": "2026-12-09T00:00:00Z",
-       "Timeout": "2026-12-09T01:00:00Z"}
 
 
 class TestExpelRequests(unittest.IsolatedAsyncioTestCase):

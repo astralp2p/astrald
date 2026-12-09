@@ -20,9 +20,9 @@ EXPEL_REQUEST = "mod.user.signed_expel_request"
 REQUESTS = "user.swarm_requests?out=json"
 
 
-async def expulsions(client) -> dict:
-    """The expulsions in the SwarmState of the node `client` is connected to:
-    entry ID -> the `Expulsion` of the signed entry. An error_message raises
+async def entries(client) -> dict:
+    """The SwarmState of the node `client` is connected to: entry ID -> the
+    envelope `{Type, Object}` of the signed entry. An error_message raises
     `jsonops.OpError`.
     """
     ids = [d["Object"] for d in
@@ -33,9 +33,28 @@ async def expulsions(client) -> dict:
         (doc,) = await jsonops.call(client, qs)
         if doc["Type"] == "error_message":
             raise jsonops.OpError(f"{qs}: {doc['Object']}")
-        if doc["Type"] == EXPULSION:
-            out[id_] = doc["Object"]["Expulsion"]
+        out[id_] = doc
     return out
+
+
+async def expulsions(client) -> dict:
+    """The expulsions in the SwarmState of the node `client` is connected to:
+    entry ID -> the `Expulsion` of the signed entry. An error_message raises
+    `jsonops.OpError`.
+    """
+    return {id_: doc["Object"]["Expulsion"]
+            for id_, doc in (await entries(client)).items()
+            if doc["Type"] == EXPULSION}
+
+
+async def filed_expel_requests(client, filer: str, subject: str) -> dict:
+    """The expel requests `filer` filed for `subject` in the SwarmState of the
+    node `client` is connected to: entry ID -> the signed entry, read from the
+    entries themselves, whatever their status."""
+    return {id_: doc["Object"] for id_, doc in (await entries(client)).items()
+            if doc["Type"] == EXPEL_REQUEST
+            and doc["Object"]["ExpelRequest"]["FiledBy"] == filer
+            and doc["Object"]["ExpelRequest"]["Subject"] == subject}
 
 
 async def expel_requests(client) -> dict:

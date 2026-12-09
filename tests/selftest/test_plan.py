@@ -357,6 +357,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "expel-push-subject-offline"),
              ("local", "expel-request"),
              ("local", "link-self-heal"), ("local", "swarm-member-restart"),
+             ("local", "swarm-state-sync"),
              ("vm", "tor-link"), ("vm", "tor-restart-onion"),
              ("local", "two-swarms-side-by-side"),
              ("local", "basic-strategy-stalled-negotiation"),
