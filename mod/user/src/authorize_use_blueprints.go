@@ -2,7 +2,6 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -18,5 +17,5 @@ import (
 // note: an app this node hosts holds the action as itself through apphost's
 // own handler.
 func (mod *Module) AuthorizeUseBlueprints(ctx *astral.Context, a *auth.UseBlueprintsAction) bool {
-	return mod.authorizeUserOrNode(a.Actor()) || mod.AtLeast(a.Actor(), user.TierPrivilegedMember)
+	return mod.authorizeUserNodeOrPrivileged(a.Actor())
 }

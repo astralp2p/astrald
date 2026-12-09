@@ -21,10 +21,9 @@ func seeNodeStateAction(actor *astral.Identity) *auth.SeeNodeStateAction {
 func TestSeeNodeStateGrantsUserNodeAndPrivileged(t *testing.T) {
 	mod, f := swarmFixture(t)
 
-	for _, c := range f.cases() {
-		want := c.want || c.actor == f.privileged
-		if got := mod.AuthorizeSeeNodeState(nil, seeNodeStateAction(c.actor)); got != want {
-			t.Errorf("%s: authorized %v; want %v", c.name, got, want)
+	for _, c := range f.cases(true) {
+		if got := mod.AuthorizeSeeNodeState(nil, seeNodeStateAction(c.actor)); got != c.want {
+			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
 		}
 	}
 }
@@ -55,12 +54,14 @@ type authzCase struct {
 	want  bool
 }
 
-// cases lists every actor kind and the default rule user + this node expects.
-func (f swarmIDs) cases() []authzCase {
+// cases lists every actor kind and the verdict of the default rule user + this
+// node. admitsPrivileged is the verdict for a Privileged node of this swarm, so
+// it is set for the actions whose matrix row admits Privileged nodes.
+func (f swarmIDs) cases(admitsPrivileged bool) []authzCase {
 	return []authzCase{
 		{"the user identity", f.user, true},
 		{"this node", f.node, true},
-		{"a Privileged node", f.privileged, false},
+		{"a Privileged node", f.privileged, admitsPrivileged},
 		{"a Trusted node", f.trusted, false},
 		{"a current swarm member", f.member, false},
 		{"an expelled Privileged node", f.expelled, false},

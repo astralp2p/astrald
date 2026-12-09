@@ -1,6 +1,9 @@
 package user
 
-import "github.com/astralp2p/astral-go/astral"
+import (
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+)
 
 // authorizeUserOrNode allows the user identity and this node's own identity, and
 // nobody else.
@@ -17,11 +20,24 @@ import "github.com/astralp2p/astral-go/astral"
 //
 // why no Privileged clause here: Shell, ConfigureNodeState and AdminManageApps
 // share this rule, and no tier holds them. An action whose matrix row admits
-// Privileged nodes adds the clause in its own handler (AuthorizeAdminNetwork,
-// AuthorizeSeeNodeState, AuthorizeUseBlueprints).
+// Privileged nodes calls authorizeUserNodeOrPrivileged from its own handler
+// (AuthorizeAdminNetwork, AuthorizeSeeNodeState, AuthorizeUseBlueprints).
 func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 	if actor.IsZero() {
 		return false
 	}
 	return actor.IsEqual(mod.Identity()) || actor.IsEqual(mod.node.Identity())
+}
+
+// authorizeUserNodeOrPrivileged allows the user identity, this node's own
+// identity and every Privileged node of this node's swarm, and nobody else.
+//
+// why a rule of its own: the node-wide actions whose matrix row is Privileged
+// alone share it, and the actions of authorizeUserOrNode stay without the
+// Privileged clause.
+// note: the handlers that call it are registered without NodeLocal, so a
+// Privileged node heads an app's contract chain for these actions (operator,
+// 2026-12-08). A Trusted node and a Member are refused.
+func (mod *Module) authorizeUserNodeOrPrivileged(actor *astral.Identity) bool {
+	return mod.authorizeUserOrNode(actor) || mod.AtLeast(actor, user.TierPrivilegedMember)
 }

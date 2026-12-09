@@ -60,7 +60,7 @@ func TestAuthorizeObjectAccessGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 func TestObjectsGrantUserAndNodeOnly(t *testing.T) {
 	mod, f := swarmFixture(t)
 
-	for _, c := range f.cases() {
+	for _, c := range f.cases(false) {
 		for action, got := range authorizeObjects(mod, c.actor) {
 			if got != c.want {
 				t.Errorf("%v for %s: authorized %v; want %v", action, c.name, got, c.want)

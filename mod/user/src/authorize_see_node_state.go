@@ -2,7 +2,6 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -22,5 +21,5 @@ import (
 // node reads that token too; a holder of SeeNodeState reads it by decision
 // (operator, 2026-10-19).
 func (mod *Module) AuthorizeSeeNodeState(ctx *astral.Context, a *auth.SeeNodeStateAction) bool {
-	return mod.authorizeUserOrNode(a.Actor()) || mod.AtLeast(a.Actor(), user.TierPrivilegedMember)
+	return mod.authorizeUserNodeOrPrivileged(a.Actor())
 }

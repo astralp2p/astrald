@@ -13,11 +13,10 @@ import (
 func TestUseBlueprintsGrantsUserNodeAndPrivileged(t *testing.T) {
 	mod, f := swarmFixture(t)
 
-	for _, c := range f.cases() {
-		want := c.want || c.actor == f.privileged
+	for _, c := range f.cases(true) {
 		action := &auth.UseBlueprintsAction{Action: auth.NewAction(c.actor)}
-		if got := mod.AuthorizeUseBlueprints(nil, action); got != want {
-			t.Errorf("%s: authorized %v; want %v", c.name, got, want)
+		if got := mod.AuthorizeUseBlueprints(nil, action); got != c.want {
+			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
 		}
 	}
 }
