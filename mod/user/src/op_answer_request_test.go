@@ -186,6 +186,25 @@ func TestAnswerRefusesNetworkOrigin(t *testing.T) {
 	}
 }
 
+// TestAnswerRefusesInvalidAnswer: an answer other than approve or decline is
+// refused before any check, and writes nothing.
+func TestAnswerRefusesInvalidAnswer(t *testing.T) {
+	calls := 0
+	req := answerRequests()[1]
+	withAnswerKinds(t, map[string]answerKind{req.ObjectType(): stubKind(&calls)})
+	f := newAnswerFixture(t, true, req)
+	before := f.mod.swarmState.IDs()
+
+	for _, word := range []string{"Approve", "yes"} {
+		objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), word, "")
+		requireRefusal(t, objs, usermod.ErrInvalidAnswer.Error())
+	}
+	f.requireUnchanged(t, before)
+	if actions := f.auth.recorded(); len(actions) != 0 || calls != 0 {
+		t.Fatalf("asked auth for %v and approved %d times; want neither", actions, calls)
+	}
+}
+
 // TestAnswerRefusesExpired: a request whose Timeout has passed at the call is
 // refused for either answer, even when the set holds its result, and nothing
 // is written.
@@ -324,8 +343,8 @@ func TestApproveUnregisteredKindReportsNotAnswerable(t *testing.T) {
 // why the marker signature: an ASN.1 signature is randomized, and two nodes
 // with one key must sign alike for their entries to compare.
 func TestAnswerAsIsTheOnlyAnswerPath(t *testing.T) {
-	for _, approve := range []bool{false, true} {
-		word := map[bool]string{false: "decline", true: "approve"}[approve]
+	for _, word := range []string{"decline", "approve"} {
+		approve := word == "approve"
 		t.Run(word, func(t *testing.T) {
 			req := answerRequests()[1]
 			id := mustID(t, req)

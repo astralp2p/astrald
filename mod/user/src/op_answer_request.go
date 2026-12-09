@@ -33,8 +33,12 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	approve, ok := map[string]bool{"approve": true, "decline": false}[args.Answer]
-	if !ok {
+	var approve bool
+	switch args.Answer {
+	case "approve":
+		approve = true
+	case "decline":
+	default:
 		return ch.Send(astral.Err(usermod.ErrInvalidAnswer))
 	}
 
