@@ -24,23 +24,18 @@ import (
 // to a whose caller is the user reaches a as a relay by b for the user.
 
 // siblings runs two nodes of one user, links b to a and waits until each counts the other as a
-// swarm member. It returns the nodes and the user identity.
-func siblings(t *testing.T) (a, b *nodetest.Node, userID *astral.Identity) {
-	t.Helper()
-
-	return siblingsWith(t, func(a, b *nodetest.Node) {})
-}
-
-// siblingsWith is siblings, and calls setup with the claimed nodes before either learns the
-// membership of the other.
-func siblingsWith(t *testing.T, setup func(a, b *nodetest.Node)) (a, b *nodetest.Node, userID *astral.Identity) {
+// swarm member. It returns the nodes and the user identity. It calls each setup with the claimed
+// nodes before either learns the membership of the other.
+func siblings(t *testing.T, setup ...func(a, b *nodetest.Node)) (a, b *nodetest.Node, userID *astral.Identity) {
 	t.Helper()
 
 	config := nodetest.Config{"user": "", "apphost": ""}
 	a, b = nodetest.Run(t, config), nodetest.Run(t, config)
 	claim := a.Bootstrap("")
 	b.Bootstrap(string(claim.Mnemonic))
-	setup(a, b)
+	for _, f := range setup {
+		f(a, b)
+	}
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	nodetest.WaitFor(t, "the active contracts in the swarm states", func() bool {
 		return storeA.Head() == 1 && storeB.Head() == 1
@@ -115,7 +110,7 @@ func TestMemberCannotRelayAsUser(t *testing.T) {
 // membership of a.
 func TestSyncAliasStillWorks(t *testing.T) {
 	const alias = "relay-a"
-	a, b, _ := siblingsWith(t, func(a, _ *nodetest.Node) {
+	a, b, _ := siblings(t, func(a, _ *nodetest.Node) {
 		if err := a.Modules().Find("dir").(dir.Module).SetAlias(a.Identity(), alias); err != nil {
 			t.Fatalf("set a's alias: %v", err)
 		}
