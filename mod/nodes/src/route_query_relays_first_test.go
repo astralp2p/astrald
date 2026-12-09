@@ -208,9 +208,9 @@ func (f *routingFixture) callerCtx() (*astral.Context, context.CancelFunc) {
 	return networkCtx().WithIdentity(f.nodeID).WithTimeout(effectTimeout)
 }
 
-// relaysFirstBudget is how long a query through a linked relay may take: the
-// retrieval of a link to the target takes far longer, so it must not run first.
-const relaysFirstBudget = 200 * time.Millisecond
+// routeBudget is the longest an immediate answer or a routed query may take;
+// a link retrieval takes far longer.
+const routeBudget = 200 * time.Millisecond
 
 // An app target holds stale endpoints, so retrieving a link to it blocks for
 // 60 s. q.Extra lists a linked relay: the query routes through the relay in
@@ -236,8 +236,8 @@ func TestRouteQueryRelaysFirstSkipsStaleRetrieve(t *testing.T) {
 	if r.answer != "hello" {
 		t.Fatalf("caller read %q; want the app's answer", r.answer)
 	}
-	if r.took >= relaysFirstBudget {
-		t.Fatalf("the query took %v; want under %v", r.took, relaysFirstBudget)
+	if r.took >= routeBudget {
+		t.Fatalf("the query took %v; want under %v", r.took, routeBudget)
 	}
 	if routed := router.received(); len(routed) != 1 || !routed[0].target.IsEqual(app) {
 		t.Fatalf("the relay routed %v; want one query to the app", routed)
@@ -265,8 +265,8 @@ func TestRouteQueryRelaysFirstNoEndpoints(t *testing.T) {
 	if r.err != nil || r.answer != "hello" {
 		t.Fatalf("the query answered %q, %v; want the app's answer through the relay", r.answer, r.err)
 	}
-	if r.took >= relaysFirstBudget {
-		t.Fatalf("the query took %v; want under %v", r.took, relaysFirstBudget)
+	if r.took >= routeBudget {
+		t.Fatalf("the query took %v; want under %v", r.took, routeBudget)
 	}
 	if len(router.received()) != 1 {
 		t.Fatalf("the relay routed %d queries; want 1", len(router.received()))

@@ -39,8 +39,8 @@ func TestRouteMissWithoutRelayFailsFast(t *testing.T) {
 			r := f.routeVia(ctx, target)
 
 			tc.assert(t, r.err)
-			if r.took >= relaysFirstBudget {
-				t.Fatalf("the miss took %v; want under %v", r.took, relaysFirstBudget)
+			if r.took >= routeBudget {
+				t.Fatalf("the miss took %v; want under %v", r.took, routeBudget)
 			}
 			if got := retrieval.retrieved(); len(got) != 1 || !got[0].IsEqual(target) {
 				t.Fatalf("links were retrieved to %v; want the target once", got)
