@@ -86,6 +86,15 @@ func discoverOn(from, target *nodetest.Node) error {
 	return nil
 }
 
+// infoOn asks target's user.info, an op that checks SeeSwarm on a claimed node, as from itself,
+// through from's links.
+func infoOn(from, target *nodetest.Node) error {
+	ctx, cancel := netContext()
+	defer cancel()
+	_, err := userOn(from, target, from.Identity()).Info(ctx)
+	return err
+}
+
 // privilegedProbes holds one op per action of the Privileged row that
 // TestPrivilegedLinkRootsAChainBetweenRealNodes pins.
 var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
@@ -100,11 +109,12 @@ var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
 		return vfsOn(from, target, vfsapi.MethodMkdir, "/probe")
 	},
 	"services.discover": discoverOn,
+	"user.info":         infoOn,
 }
 
 // privilegedLink is a contract from issuer to subject that permits AdminNetwork,
-// SeeNodeState, UseBlueprints and SeeObjects, VFS read and write of the VFS of vfsID, and the
-// discovery of probeService, each delegable delegation hops further.
+// SeeNodeState, UseBlueprints and SeeObjects, VFS read and write of the VFS of vfsID, the
+// discovery of probeService, and SeeSwarm, each delegable delegation hops further.
 //
 // why it panics: its callers pass it to indexSigned with no error at hand; an error is a
 // broken fixture.
@@ -126,6 +136,7 @@ func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *
 		vfsapi.ReadAction{}.ObjectType():               vfses,
 		vfsapi.WriteAction{}.ObjectType():              vfses,
 		services.ServiceDiscoveryAction{}.ObjectType(): scope,
+		user.SeeSwarmAction{}.ObjectType():             nil,
 	} {
 		c.Permits = append(c.Permits, &auth.Permit{
 			Action:      astral.String8(action),
@@ -138,10 +149,10 @@ func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *
 
 // TestPrivilegedLinkRootsAChainBetweenRealNodes: on a, a sibling p that the user made
 // Privileged calls every op of privilegedProbes as itself, and a sibling m that the user made a
-// Member is refused each. A node app that holds a contract from m for the actions of those ops
-// is refused them on a, a third node to that link. Once p signs m a delegable contract for the
-// same actions, app calls every op through the chain p→m→app, so the right comes from the
-// Privileged link.
+// Member is refused each but user.info, since every tier reads the swarm as itself. A node app
+// that holds a contract from m for the actions of those ops is refused them on a, a third node
+// to that link. Once p signs m a delegable contract for the same actions, app calls every op
+// through the chain p→m→app, so the right comes from the Privileged link.
 //
 // note: the VFS ops act on a's own VFS, which mod/user creates at start.
 func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
@@ -164,8 +175,12 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 		if err := probe(p, a); err != nil {
 			t.Errorf("%v for the Privileged p on a: %v; want an answer", op, err)
 		}
-		if err := probe(m, a); !errors.Is(err, auth.ErrNotPermitted) {
-			t.Errorf("%v for the Member m on a: %v; want %v", op, err, auth.ErrNotPermitted)
+		want := auth.ErrNotPermitted
+		if op == "user.info" {
+			want = nil
+		}
+		if err := probe(m, a); !errors.Is(err, want) {
+			t.Errorf("%v for the Member m on a: %v; want %v", op, err, want)
 		}
 	}
 

@@ -22,7 +22,7 @@ import (
 // share this rule, and no tier holds them. An action whose matrix row admits
 // Privileged nodes calls authorizeUserNodeOrPrivileged from its own handler
 // (AuthorizeAdminNetwork, AuthorizeSeeNodeState, AuthorizeUseBlueprints,
-// AuthorizeSeeObjects).
+// AuthorizeSeeObjects, AuthorizeSeeSwarm).
 func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 	if actor.IsZero() {
 		return false

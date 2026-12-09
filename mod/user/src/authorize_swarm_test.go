@@ -274,13 +274,12 @@ func seeSwarmAction(actor *astral.Identity) *user.SeeSwarmAction {
 
 // TestMemberSeeSwarmNodeLocal pins the SeeSwarm row of the authorizers matrix
 // through the real auth walk: a node of every tier reads the swarm as itself,
-// and a mod.user.see_swarm_action contract it signs gives its subject nothing.
-// The user and this node read the swarm and hand the read on.
+// and a mod.user.see_swarm_action contract that a Trusted node or a Member
+// signs gives its subject nothing. The user, this node and a Privileged node
+// read the swarm and hand the read on.
 //
 // note: the outsider holds a Privileged membership from another user, so its
 // cells show that only this swarm's tiers count.
-// note: a Privileged node hands nothing on until its phase 3 clause (the todo
-// on AuthorizeSeeSwarm).
 func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
@@ -297,7 +296,7 @@ func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 		id                *astral.Identity
 		asItself, handsOn bool
 	}{
-		{"Privileged", privileged, true, false},
+		{"Privileged", privileged, true, true},
 		{"Trusted", trusted, true, false},
 		{"Member", member, true, false},
 		{"outsider", outsider, false, false},
@@ -343,5 +342,61 @@ func TestMemberSeeSwarmNotPassedInChain(t *testing.T) {
 	}
 	if !authority.Authorize(ctx, seeSwarmAction(localApp)) {
 		t.Fatal("an app this node hosts must read the swarm through its host→app link")
+	}
+}
+
+// TestPrivilegedSeeSwarmClauseRootsChain: a Privileged node heads a SeeSwarm
+// chain on this node. Its mod.user.see_swarm_action permit lets its subject
+// read the swarm here. A host→app link from a Member host gives the app
+// nothing, and a delegable permit from the Privileged node to that host
+// carries the read on to the app, so the right comes from the Privileged
+// link.
+func TestPrivilegedSeeSwarmClauseRootsChain(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	authority.Add(mod.seeSwarmAuthorizers()...)
+	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
+	indexPermit(t, authority, privileged, subject, seeSwarmType, 0)
+	indexPermit(t, authority, host, app, seeSwarmType, 0)
+	ctx := astral.NewContext(nil)
+
+	if !authority.Authorize(ctx, seeSwarmAction(subject)) {
+		t.Fatal("the subject of a Privileged node's permit must read the swarm")
+	}
+	if authority.Authorize(ctx, seeSwarmAction(app)) {
+		t.Fatal("a host→app link from a Member must give the app nothing here")
+	}
+
+	indexPermit(t, authority, privileged, host, seeSwarmType, 1)
+
+	if !authority.Authorize(ctx, seeSwarmAction(app)) {
+		t.Fatal("the app must read the swarm through the Privileged link")
+	}
+}
+
+// TestMemberTrustedSeeSwarmNodeLocal: a Trusted node and a Member read the
+// swarm on this node as themselves, and a delegable mod.user.see_swarm_action
+// permit either signs gives its subject nothing.
+func TestMemberTrustedSeeSwarmNodeLocal(t *testing.T) {
+	for _, tier := range []user.Tier{user.TierTrusted, user.TierMember} {
+		t.Run(string(tier), func(t *testing.T) {
+			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+			authority, mod := connectWalk(t, userID, nodeID)
+			authority.Add(mod.seeSwarmAuthorizers()...)
+			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+			indexMembership(t, authority, userID, signer, tier, time.Hour)
+			indexPermit(t, authority, signer, subject, seeSwarmType, 1)
+			ctx := astral.NewContext(nil)
+
+			if !authority.Authorize(ctx, seeSwarmAction(signer)) {
+				t.Error("the signer is refused the swarm as itself")
+			}
+			if authority.Authorize(ctx, seeSwarmAction(subject)) {
+				t.Error("the subject reads the swarm through the signer's permit")
+			}
+		})
 	}
 }

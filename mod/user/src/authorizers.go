@@ -18,20 +18,23 @@ func (mod *Module) seeSwarmAuthorizers() []authmod.TypedHandler {
 	}
 }
 
-// AuthorizeSeeSwarm allows the swarm's user and this node to read the swarm's
-// state. A contract chain reaches it. AuthorizeMemberSeeSwarm adds every
-// current member of this node's swarm acting as itself.
+// AuthorizeSeeSwarm allows the swarm's user, this node and every Privileged
+// node of this node's swarm to read the swarm's state. A contract chain
+// reaches it. AuthorizeMemberSeeSwarm adds every current member of this node's
+// swarm acting as itself.
 //
 // why the user: the policy is AuthorizeInfo's. SeeSwarm covers three reads
 // beside user.info, and those three were unauthorized entirely.
 // why this node: an app reads the swarm on its host through the node→app
 // contract its registration wrote, control-plane included, and a local caller
 // carrying no identity is promoted to this node's identity (core/router.go).
+// why a chain reaches the Privileged clause: SeeSwarm is in the row of every
+// tier (operator, 2026-12-08), and a Privileged node heads an app's contract
+// chain for the rights of its matrix row (operator, 2026-12-08). A Trusted node
+// and a Member read the swarm as themselves alone.
 // why only on a claimed node: an unclaimed node has no swarm to read.
-// todo: a Privileged clause that a chain reaches, so a Privileged node heads
-// an app's SeeSwarm chain (authorizers ticket, phase 3).
 func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
-	return mod.ActiveContract() != nil && mod.authorizeUserOrNode(a.Actor())
+	return mod.ActiveContract() != nil && mod.authorizeUserNodeOrPrivileged(a.Actor())
 }
 
 // AuthorizeMemberSeeSwarm allows every current member of this node's swarm, of
