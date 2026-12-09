@@ -51,7 +51,14 @@ func contract(t *testing.T, issuer, subject key, action string, expiresAt time.T
 // membership returns the member-tier membership issuer gives subject.
 func membership(t *testing.T, issuer, subject key) *auth.SignedContract {
 	t.Helper()
-	c, err := user.NewMembership(issuer.id, subject.id, user.TierMember, nil, time.Hour)
+	return membershipFor(t, issuer, subject, nil)
+}
+
+// membershipFor returns the member-tier membership issuer gives subject for
+// the request req, or for no request when req is nil.
+func membershipFor(t *testing.T, issuer, subject key, req *astral.ObjectID) *auth.SignedContract {
+	t.Helper()
+	c, err := user.NewMembership(issuer.id, subject.id, user.TierMember, req, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,12 +68,15 @@ func membership(t *testing.T, issuer, subject key) *auth.SignedContract {
 // expulsion returns the expulsion of subject that issuer signs.
 func expulsion(t *testing.T, issuer key, subject *astral.Identity) *user.SignedExpulsion {
 	t.Helper()
-	e := &user.Expulsion{Issuer: issuer.id, Subject: subject, ExpelledAt: astral.Time(time.Now())}
-	sig, err := secp256k1sig.SignASN1(issuer.priv, e.SignableHash())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &user.SignedExpulsion{Expulsion: e, IssuerSig: sig}
+	return expulsionFor(t, issuer, subject, nil)
+}
+
+// expulsionFor returns the expulsion of subject that issuer signs for the
+// request req, or for no request when req is nil.
+func expulsionFor(t *testing.T, issuer key, subject *astral.Identity, req *astral.ObjectID) *user.SignedExpulsion {
+	t.Helper()
+	e := &user.Expulsion{Issuer: issuer.id, Subject: subject, ExpelledAt: astral.Now(), RequestID: req}
+	return &user.SignedExpulsion{Expulsion: e, IssuerSig: sign(t, issuer, e)}
 }
 
 // verifyEntry checks the signatures an entry carries by its own bytes, as the

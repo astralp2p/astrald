@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -120,7 +121,7 @@ func newAwaitFixture(t *testing.T) *awaitFixture {
 		clock: newStepClock(), progress: newProgressLog(), background: astral.NewContext(nil),
 	}
 	f.s.at = f.clock.at
-	f.req = f.add(t, requestFor(t, m, app))
+	f.req = f.add(t, requestOpenFor(t, m, app.id, user.RequestTimeout))
 	return f
 }
 
@@ -137,13 +138,6 @@ func (f *awaitFixture) add(t *testing.T, objs ...astral.Object) *astral.ObjectID
 	return id
 }
 
-// requestFor returns the contract request filer files and signs for identity.
-func requestFor(t *testing.T, filer, identity key) *user.SignedContractRequest {
-	t.Helper()
-	r := user.NewContractRequest(filer.id, identity.id, []*auth.Permit{{Action: astral.String8(otherAction)}})
-	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
-}
-
 // contractFor returns a contract from issuer to subject for action that names
 // req as RequestID, signed by both.
 func contractFor(t *testing.T, issuer, subject key, action string, req *astral.ObjectID) *auth.SignedContract {
@@ -151,23 +145,6 @@ func contractFor(t *testing.T, issuer, subject key, action string, req *astral.O
 	c := proposedContract(issuer, subject)
 	c.Permits[0].Action = astral.String8(action)
 	c.RequestID = req
-	return signContract(t, c, issuer, subject)
-}
-
-// expulsionFor returns the expulsion of subject that issuer signs for req.
-func expulsionFor(t *testing.T, issuer key, subject *astral.Identity, req *astral.ObjectID) *user.SignedExpulsion {
-	t.Helper()
-	e := &user.Expulsion{Issuer: issuer.id, Subject: subject, ExpelledAt: astral.Now(), RequestID: req}
-	return &user.SignedExpulsion{Expulsion: e, IssuerSig: sign(t, issuer, e)}
-}
-
-// membershipFor returns the membership issuer gives subject for req.
-func membershipFor(t *testing.T, issuer, subject key, req *astral.ObjectID) *auth.SignedContract {
-	t.Helper()
-	c, err := user.NewMembership(issuer.id, subject.id, user.TierMember, req, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
 	return signContract(t, c, issuer, subject)
 }
 
@@ -203,7 +180,9 @@ func TestAwaitReturnsExistingResult(t *testing.T) {
 		result  func(t *testing.T, f *awaitFixture, req *astral.ObjectID) astral.Object
 	}{
 		{"ContractRequest",
-			func(t *testing.T, f *awaitFixture) astral.Object { return requestFor(t, f.m, x) },
+			func(t *testing.T, f *awaitFixture) astral.Object {
+				return requestOpenFor(t, f.m, x.id, user.RequestTimeout)
+			},
 			func(t *testing.T, f *awaitFixture, req *astral.ObjectID) astral.Object {
 				return contractFor(t, f.m, x, otherAction, req)
 			}},
@@ -274,7 +253,7 @@ func TestAwaitStreamsProgressInOrder(t *testing.T) {
 	done := awaitAsync(f.background, f.s, f.req, f.progress)
 	f.clock.wait(t)
 
-	other := f.add(t, requestFor(t, f.m, newKey()))
+	other := f.add(t, contractRequest(t, f.m))
 	c := proposedContract(f.m, f.app)
 	c.RequestID = f.req
 	p := proposal(t, f.m, c)
@@ -385,10 +364,121 @@ func TestAwaitResultNamesRequestSubject(t *testing.T) {
 func TestAwaitRefusesUnknownRequest(t *testing.T) {
 	f := newAwaitFixture(t)
 	answer := f.add(t, approval(t, f.u, f.req))
-	unknown := mustID(t, requestFor(t, f.m, f.app))
+	unknown := mustID(t, contractRequest(t, f.m))
 	for _, req := range []*astral.ObjectID{nil, unknown, answer} {
 		if _, err := f.s.Await(f.background, req, f.progress.report); !errors.Is(err, ErrNoRequest) {
 			t.Errorf("Await(%v): %v, want %v", req, err, ErrNoRequest)
 		}
+	}
+}
+
+// heldHook holds the OnAdded hook of the entry id until release closes, then
+// records that the hook finished.
+type heldHook struct {
+	id       astral.ObjectID
+	entered  chan struct{}
+	release  chan struct{}
+	finished atomic.Bool
+}
+
+func newHeldHook(t *testing.T, obj astral.Object) *heldHook {
+	return &heldHook{id: *mustID(t, obj), entered: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (h *heldHook) hook(id *astral.ObjectID, _ astral.Object) {
+	if *id != h.id {
+		return
+	}
+	close(h.entered)
+	<-h.release
+	h.finished.Store(true)
+}
+
+// TestAwaitReturnsResultAfterItsHooks checks that a result returns only once
+// the OnAdded hooks of the result have run: when it is added during the wait,
+// and when it is in the set with its hooks still running as Await reads.
+func TestAwaitReturnsResultAfterItsHooks(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		during bool
+	}{{"AddedDuringWait", true}, {"HooksRunningAtRead", false}} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAwaitFixture(t)
+			result := contractFor(t, f.m, f.app, otherAction, f.req)
+			held := newHeldHook(t, result)
+			f.s.OnAdded(held.hook)
+
+			var done <-chan awaited
+			if tt.during {
+				done = awaitAsync(f.background, f.s, f.req, f.progress)
+				f.clock.wait(t)
+			}
+			addErr := make(chan error, 1)
+			go func() {
+				_, err := f.s.Add(f.background, result)
+				addErr <- err
+			}()
+			select {
+			case <-held.entered:
+			case err := <-addErr:
+				t.Fatalf("Add: %v; want it held in the hook", err)
+			case <-time.After(awaitTimeout):
+				t.Fatal("Add ran no hook")
+			}
+			if !tt.during {
+				done = awaitAsync(f.background, f.s, f.req, f.progress)
+			}
+
+			// note: a wrong Await returns at once, while the hook is held.
+			select {
+			case a := <-done:
+				t.Fatalf("Await = %+v, %v before the hooks of its result ran", a.out, a.err)
+			case <-time.After(50 * time.Millisecond):
+			}
+			close(held.release)
+			assertResult(t, receive(t, done), result)
+			if !held.finished.Load() {
+				t.Error("Await returned before the hooks of its result ran")
+			}
+			if err := <-addErr; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// TestAwaitReturnsResultLoadOrRescanIndexed checks that a result written
+// outside Add returns: Load fires no hooks, and Rescan fires them, so neither
+// leaves the result waiting on hooks.
+func TestAwaitReturnsResultLoadOrRescanIndexed(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		rescan bool
+	}{{"Load", false}, {"Rescan", true}} {
+		t.Run(tt.name, func(t *testing.T) {
+			u, m, app := newKey(), newKey(), newKey()
+			files := newMemFiles()
+			putEntry(t, files, membership(t, u, m))
+			req := putEntry(t, files, requestOpenFor(t, m, app.id, user.RequestTimeout))
+			result := contractFor(t, m, app, otherAction, req)
+			if !tt.rescan {
+				putEntry(t, files, result)
+			}
+			s := New(files, verifyEntry, AdmitAnchored(u.id, verifySig))
+			ctx, cancel := astral.NewContext(nil).WithTimeout(awaitTimeout)
+			defer cancel()
+			if err := s.Load(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if tt.rescan {
+				putEntry(t, files, result)
+				if err := s.Rescan(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			out, err := s.Await(ctx, req, func(astral.Object) {})
+			assertResult(t, awaited{out, err}, result)
+		})
 	}
 }

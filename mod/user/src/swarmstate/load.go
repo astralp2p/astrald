@@ -15,7 +15,12 @@ const loadPasses = 3
 // named by its entry's ID, or is not accepted by Admit within three passes.
 // Load fails only when the listing fails or ctx ends; Loaded stays open then.
 func (s *Store) Load(ctx *astral.Context) error {
-	if _, err := s.reindex(ctx); err != nil {
+	added, err := s.reindex(ctx)
+	// why: Load fires no hooks, so Await need not wait on its entries.
+	for _, e := range added {
+		s.applied(e.id)
+	}
+	if err != nil {
 		return err
 	}
 	if s.loadedOnce.CompareAndSwap(false, true) {
@@ -39,6 +44,7 @@ func (s *Store) Rescan(ctx *astral.Context) error {
 		for _, fn := range s.addedHooks() {
 			fn(&id, e.obj)
 		}
+		s.applied(e.id)
 	}
 	return err
 }

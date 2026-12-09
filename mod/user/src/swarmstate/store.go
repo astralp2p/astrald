@@ -57,6 +57,9 @@ type Store struct {
 	hooks   []func(id *astral.ObjectID, obj astral.Object)
 	// added is the queue element the next indexed ID fills; see Scan.
 	added *sig.Queue[*astral.ObjectID]
+	// applying holds, for each indexed entry whose OnAdded hooks have not
+	// finished, a channel that closes when they finish; see Await.
+	applying map[astral.ObjectID]chan struct{}
 
 	// at returns a channel that receives once the clock passes t.
 	//
@@ -73,13 +76,14 @@ var _ View = (*Store)(nil)
 
 func New(files Files, verify Verify, admit Admit) *Store {
 	return &Store{
-		files:  files,
-		verify: verify,
-		admit:  admit,
-		loaded: make(chan struct{}),
-		byID:   map[astral.ObjectID]astral.Object{},
-		added:  &sig.Queue[*astral.ObjectID]{},
-		at:     afterTime,
+		files:    files,
+		verify:   verify,
+		admit:    admit,
+		loaded:   make(chan struct{}),
+		byID:     map[astral.ObjectID]astral.Object{},
+		added:    &sig.Queue[*astral.ObjectID]{},
+		applying: map[astral.ObjectID]chan struct{}{},
+		at:       afterTime,
 	}
 }
 
@@ -105,6 +109,7 @@ func (s *Store) Add(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, e
 	for _, fn := range s.addedHooks() {
 		fn(id, stored)
 	}
+	s.applied(*id)
 	return id, nil
 }
 
@@ -165,12 +170,29 @@ func (s *Store) check(data []byte) (astral.Object, error) {
 	return obj, s.verify(obj)
 }
 
+// index adds the entry to the set and marks it applying until its caller
+// calls applied.
 func (s *Store) index(id astral.ObjectID, obj astral.Object) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.entries = append(s.entries, entry{id: id, obj: obj})
 	s.byID[id] = obj
 	s.added = s.added.Push(&id)
+	// note: an entry Rescan forgot and indexes again while the hooks of its
+	// first Add still run keeps the first channel, so no waiter is left on it.
+	if s.applying[id] == nil {
+		s.applying[id] = make(chan struct{})
+	}
+}
+
+// applied marks the OnAdded hooks of the entry id as finished.
+func (s *Store) applied(id astral.ObjectID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ch := s.applying[id]; ch != nil {
+		close(ch)
+		delete(s.applying, id)
+	}
 }
 
 func (s *Store) addedHooks() []func(*astral.ObjectID, astral.Object) {

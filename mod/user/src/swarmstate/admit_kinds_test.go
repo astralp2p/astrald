@@ -24,17 +24,18 @@ func sign(t *testing.T, k key, body crypto.SignableObject) *crypto.Signature {
 	return sig
 }
 
-// requestOpenFor returns a contract request filer files and signs, open for d.
-func requestOpenFor(t *testing.T, filer key, d time.Duration) *user.SignedContractRequest {
+// requestOpenFor returns a contract request filer files and signs for
+// identity, open for d.
+func requestOpenFor(t *testing.T, filer key, identity *astral.Identity, d time.Duration) *user.SignedContractRequest {
 	t.Helper()
-	r := user.NewContractRequest(filer.id, newKey().id, []*auth.Permit{{Action: astral.String8(otherAction)}})
+	r := user.NewContractRequest(filer.id, identity, []*auth.Permit{{Action: astral.String8(otherAction)}})
 	r.Timeout = astral.Time(r.FiledAt.Time().Add(d))
 	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
 }
 
 func contractRequest(t *testing.T, filer key) *user.SignedContractRequest {
 	t.Helper()
-	return requestOpenFor(t, filer, user.RequestTimeout)
+	return requestOpenFor(t, filer, newKey().id, user.RequestTimeout)
 }
 
 func expelRequest(t *testing.T, filer key, subject *astral.Identity) *user.SignedExpelRequest {
@@ -108,8 +109,8 @@ func requestCases(t *testing.T, u, m key) []anchorCase {
 		// why: the joiner is named and does not sign, so a member as joiner
 		// anchors nothing.
 		{"JoinRequestOfMemberCarriedByNonMemberNotYet", inSet, joinRequest(t, x, m.id), NotYet},
-		{"RequestOpenPastRequestTimeoutRejected", inSet, requestOpenFor(t, m, 2*user.RequestTimeout), Reject},
-		{"RequestTimingOutBeforeFilingRejected", inSet, requestOpenFor(t, m, -time.Minute), Reject},
+		{"RequestOpenPastRequestTimeoutRejected", inSet, requestOpenFor(t, m, newKey().id, 2*user.RequestTimeout), Reject},
+		{"RequestTimingOutBeforeFilingRejected", inSet, requestOpenFor(t, m, newKey().id, -time.Minute), Reject},
 		{"RequestWithoutBodyRejected", inSet, &user.SignedExpelRequest{}, Reject},
 		{"RequestWithNilPermitRejected", inSet, requestWithNilPermit(t, m), Reject},
 	}

@@ -23,12 +23,20 @@ type Outcome struct {
 // contract for req, and a party's signature on such a proposal. progress runs
 // outside the locks and may read and add to the store.
 //
+// Await returns a result only after the OnAdded hooks of the result have
+// run, so their effects, such as the contract in the auth index or the ban
+// of an expulsion, are applied. An answer reaches progress once it is
+// indexed, before its hooks run. A result that Load indexed returns at once,
+// since Load fires no hooks.
+//
 // Await returns ErrNoRequest when the set holds no request with the ID req.
 // A call after another one ended re-attaches and reports the same answers
 // again.
 //
 // note: answers are information, not a lock: a Decline does not end the
 // wait, and a result added after it still returns.
+// note: an OnAdded hook must not call Await, since the result may be the
+// entry whose hooks it runs in.
 func (s *Store) Await(ctx *astral.Context, req *astral.ObjectID, progress func(answer astral.Object)) (Outcome, error) {
 	if req == nil {
 		return Outcome{}, ErrNoRequest
@@ -45,7 +53,7 @@ func (s *Store) Await(ctx *astral.Context, req *astral.ObjectID, progress func(a
 	}
 	for _, e := range entries {
 		if s.settle(r, e.obj, progress) {
-			return Outcome{Result: e.obj}, nil
+			return s.resultOf(ctx, &e.id, e.obj)
 		}
 	}
 
@@ -58,12 +66,34 @@ func (s *Store) Await(ctx *astral.Context, req *astral.ObjectID, progress func(a
 		case <-ctx.Done():
 			return Outcome{}, ctx.Err()
 		}
-		obj, ok := s.Get(added.Data())
+		id := added.Data()
+		obj, ok := s.Get(id)
 		added = added.Next()
 		if ok && s.settle(r, obj, progress) {
-			return Outcome{Result: obj}, nil
+			return s.resultOf(ctx, id, obj)
 		}
 	}
+}
+
+// resultOf returns the outcome with result, the entry id, once the OnAdded
+// hooks of the entry have run.
+//
+// why: Add indexes an entry before it runs the hooks, and the reader of a
+// result, such as the chain read after a relay contract, reads what the
+// hooks apply.
+func (s *Store) resultOf(ctx *astral.Context, id *astral.ObjectID, result astral.Object) (Outcome, error) {
+	s.mu.RLock()
+	applying := s.applying[*id]
+	s.mu.RUnlock()
+
+	if applying != nil {
+		select {
+		case <-applying:
+		case <-ctx.Done():
+			return Outcome{}, ctx.Err()
+		}
+	}
+	return Outcome{Result: result}, nil
 }
 
 // settle reports whether obj is the result of r, and passes obj to progress
