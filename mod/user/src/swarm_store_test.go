@@ -125,6 +125,16 @@ func (f *storeFixture) indexedIDs(t *testing.T) []string {
 	return ids
 }
 
+// addMember adds a membership of a new node to the store and returns its ID.
+func (f *storeFixture) addMember(t *testing.T) *astral.ObjectID {
+	t.Helper()
+	id, err := f.mod.swarmState.Add(f.mod.ctx, nodeContract(f.userID, astral.GenerateIdentity()))
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	return id
+}
+
 func TestAddedContractIsIndexed(t *testing.T) {
 	f := newStoreFixture(t, true)
 	sc := nodeContract(f.userID, astral.GenerateIdentity())

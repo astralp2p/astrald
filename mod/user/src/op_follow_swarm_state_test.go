@@ -117,16 +117,6 @@ func newFollowFixture(t *testing.T) *storeFixture {
 	return f
 }
 
-// addMember adds a membership of a new node to the store and returns its ID.
-func (f *storeFixture) addMember(t *testing.T) *astral.ObjectID {
-	t.Helper()
-	id, err := f.mod.swarmState.Add(f.mod.ctx, nodeContract(f.userID, astral.GenerateIdentity()))
-	if err != nil {
-		t.Fatalf("Add: %v", err)
-	}
-	return id
-}
-
 func TestFollowStreamsAdmittedThenEosThenLive(t *testing.T) {
 	f := newFollowFixture(t)
 	stored := []*astral.ObjectID{f.addMember(t), f.addMember(t)}
