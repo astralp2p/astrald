@@ -59,7 +59,8 @@ var ErrTooManyExpelRequests = errors.New("too many open expel requests")
 var ErrCarrierNotMember = errors.New("carrier shows no membership of its own")
 
 // ErrMembershipMismatch answers user.join when the carrier proposes or hands
-// over a membership other than the one the join asks for.
+// over a membership other than the one the join asks for, or hands over one
+// that is forged or expired.
 var ErrMembershipMismatch = errors.New("membership does not match the join")
 
 // ErrNoMembershipHandedOver answers user.join when user.carry_join ends

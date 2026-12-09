@@ -70,7 +70,7 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node)
 	}()
 
 	userID := activeContractOf(keyNode).Issuer
-	answer, ok := keyNode.AnswerAsUser(userID, joiner.Identity(), true).(*user.ContractSignature)
+	answer, ok := keyNode.AnswerAsUser(userID, joiner.Identity(), user.TierTrusted, true).(*user.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}

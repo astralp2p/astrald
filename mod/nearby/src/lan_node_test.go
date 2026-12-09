@@ -186,7 +186,7 @@ func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 		result <- joined{signed, err}
 	}()
 
-	answer, ok := swarm.AnswerAsUser(userID, fresh.Identity(), true).(*user.ContractSignature)
+	answer, ok := swarm.AnswerAsUser(userID, fresh.Identity(), user.TierMember, true).(*user.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}

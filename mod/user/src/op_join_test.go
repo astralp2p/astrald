@@ -562,9 +562,8 @@ func TestJoinSignsOnce(t *testing.T) {
 
 // TestJoinVerifiesHandedOverMembership: the joiner takes the membership the
 // carrier hands over only when the issuer of the carrier's membership issued
-// it to the joiner at the tier asked; a membership of an older request is
-// taken at that tier alone. The carrier's own membership must be a membership
-// of the carrier that both parties signed.
+// it to the joiner at the tier asked, both parties signed it, and it is in
+// force; a membership of an older request is taken at that tier alone.
 func TestJoinVerifiesHandedOverMembership(t *testing.T) {
 	older := mustID(t, joinRequestAt(astral.GenerateIdentity(), astral.GenerateIdentity(), user.TierMember, time.Now()))
 
@@ -589,6 +588,21 @@ func TestJoinVerifiesHandedOverMembership(t *testing.T) {
 		}},
 		{"another subject", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
 			return membership(t, f.userID, astral.GenerateIdentity(), user.TierTrusted, older)
+		}},
+		{"a forged issuer signature", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			m := membership(t, f.userID, f.nodeID, user.TierTrusted, older)
+			m.IssuerSig = forgedSig()
+			return m
+		}},
+		{"a forged subject signature", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			m := membership(t, f.userID, f.nodeID, user.TierTrusted, older)
+			m.SubjectSig = forgedSig()
+			return m
+		}},
+		{"expired", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+			m := membership(t, f.userID, f.nodeID, user.TierTrusted, older)
+			m.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
+			return m
 		}},
 	}
 	for _, c := range cases {

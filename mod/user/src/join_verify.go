@@ -97,18 +97,22 @@ func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) 
 }
 
 // readMembership records m, the joiner's membership, once it is the
-// membership the join asks for.
+// membership the join asks for, signed by both parties and in force.
 //
 // why no request check: the carrier hands over a membership in force first,
 // which may answer an older request, such as one the user approved while this
 // node was offline.
-// note: claim verifies both signatures and the expiry.
+// why the signatures and the expiry here: claim stores the membership before
+// it validates it, so a forged or expired one must end the join first.
 func (s *joinSession) readMembership(m *auth.SignedContract) error {
 	if m.IsNil() {
 		return usermod.ErrMembershipMismatch
 	}
 	if err := s.check(m.Contract); err != nil {
 		return err
+	}
+	if err := s.mod.validateActiveContract(m); err != nil {
+		return fmt.Errorf("%w: %w", usermod.ErrMembershipMismatch, err)
 	}
 	s.membership = m
 	return nil
