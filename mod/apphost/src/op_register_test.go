@@ -507,19 +507,9 @@ func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	rec := &recordingVFS{}
 	mod.VFS = rec
-	caller := astral.GenerateIdentity()
-	q := astral.Launch(query.New(caller, caller, "apphost.register", nil))
-	q.Extra.Set(apphostmod.ExtraOriginWeb, "https://player.example")
-	mod.enRoute.Set(q.Nonce, &queryEnRoute{query: q, cancel: func(error) {}})
-	w := newRecordingWriter()
 
 	req := &apphost.RegisterRequest{Name: "Player", Evaluator: astral.NewBool(false)}
-	if err := routeQuerySending(t, mod.OpRegister, q, req, w); err != nil {
-		t.Fatalf("route: %v", err)
-	}
-	if _, ok := answerOf(t, w).(*apphost.AccessToken); !ok {
-		t.Fatal("apphost.register answered no access token")
-	}
+	wantToken(t, registerFrom(t, mod, "https://player.example", req))
 
 	filed := registrarOf(mod).filed()
 	if len(filed) != 1 {
@@ -819,20 +809,10 @@ func TestRegisterRefusesGrantPermitsFromAWebOrigin(t *testing.T) {
 	steps := &registerSteps{}
 	mod := serveAppsRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
-	caller := astral.GenerateIdentity()
-	q := astral.Launch(query.New(caller, caller, "apphost.register", nil))
-	q.Extra.Set(apphostmod.ExtraOriginWeb, "https://player.example")
-	mod.enRoute.Set(q.Nonce, &queryEnRoute{query: q, cancel: func(error) {}})
-	w := newRecordingWriter()
 
 	req := &apphost.RegisterRequest{GrantPermits: permits("mod.user.see_swarm_action")}
-	if err := routeQuerySending(t, mod.OpRegister, q, req, w); err != nil {
-		t.Fatalf("route: %v", err)
-	}
+	wantDeclined(t, registerFrom(t, mod, "https://player.example", req), apphost.ErrRegistrationDeclined)
 
-	if got, want := w.refusal(t), apphost.ErrRegistrationDeclined.Error(); got != want {
-		t.Fatalf("answered %q; want %q", got, want)
-	}
 	if n := len(registrarOf(mod).filed()); n != 0 {
 		t.Fatalf("a refused registration filed %d requests", n)
 	}
