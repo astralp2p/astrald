@@ -104,6 +104,8 @@ relay-contract-race
 expel-propagation
 expel-cross-traffic
 expel-offline-subject
+expel-push-subject
+expel-push-subject-offline
 expel-survives-restart
 expel-sweep-redelivers
 membership-resync-volume

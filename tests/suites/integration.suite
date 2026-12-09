@@ -46,6 +46,8 @@ relay-contract-race
 expel-propagation
 expel-cross-traffic
 expel-offline-subject
+expel-push-subject
+expel-push-subject-offline
 import-user-software-key
 introduce-node-setup
 introduce-node
