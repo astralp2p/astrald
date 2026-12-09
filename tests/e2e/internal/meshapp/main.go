@@ -165,7 +165,7 @@ func runCall(args []string) error {
 	ctx := astral.NewContext(nil)
 	token := e.token
 	if *asApp {
-		app, err := provider.Register(ctx, provider.Connect(e.endpoint, e.token), provider.Node{Endpoint: e.endpoint}, serveApps)
+		app, err := provider.Register(ctx, provider.Connect(e.endpoint, e.token), provider.Node{Endpoint: e.endpoint})
 		if err != nil {
 			return err
 		}

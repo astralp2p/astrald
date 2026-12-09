@@ -3,23 +3,8 @@ package apphost
 import (
 	"fmt"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/lib/query"
 )
-
-// validatePermits runs auth.ValidatePermit on every permit and returns the
-// first failure, which wraps auth.ErrInvalidPermit and names the action.
-//
-// why: an op calls it before any request is filed or any row written, so a
-// permit that can never authorize is refused at once.
-func validatePermits(permits []*auth.Permit) error {
-	for _, p := range permits {
-		if err := auth.ValidatePermit(p); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 // refuseRemovedArgs returns an error wrapping query.ErrUnknownArgument when
 // queryString names one of the removed arguments.

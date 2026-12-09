@@ -13,8 +13,6 @@ import (
 	"os"
 	"slices"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -53,9 +51,7 @@ func story(path string, facts map[string]bool) error {
 
 	// the consumer: an app on node1 registered with a discovery permit for
 	// echo-follow in its contract
-	consumer, err := registerWith(ctx, n1, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	consumer, err := register(ctx, n1)
 	if err != nil {
 		return err
 	}
@@ -79,7 +75,7 @@ func story(path string, facts map[string]bool) error {
 	}
 
 	// the provider: an app on node2 that starts after the follow and serves echo
-	a, err := register(ctx, n2, serveApps)
+	a, err := register(ctx, n2)
 	if err != nil {
 		return err
 	}

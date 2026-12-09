@@ -618,3 +618,16 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 		}
 	}
 }
+
+// TestUndelegableZeroesTheHopCount: a requested permit enters the app's link
+// with Delegation zero, and the permit the app sent is left as it was.
+func TestUndelegableZeroesTheHopCount(t *testing.T) {
+	asked := &auth.Permit{Action: "mod.user.see_swarm_action", Delegation: 2}
+	got := undelegable([]*auth.Permit{asked, nil})
+	if len(got) != 1 || got[0].Delegation != 0 || got[0].Action != asked.Action {
+		t.Fatalf("undelegable answered %+v; want one permit with Delegation 0", got)
+	}
+	if asked.Delegation != 2 {
+		t.Fatal("undelegable changed the app's permit")
+	}
+}

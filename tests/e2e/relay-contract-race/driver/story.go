@@ -77,7 +77,7 @@ func stopConsumers(consumers []*consumer) {
 func startProviders(ctx *astral.Context, s *session, dir *directory, r *report) (map[string]*echoApp, error) {
 	providers := map[string]*echoApp{}
 	for _, name := range names {
-		a, err := register(ctx, s.Nodes[name], serveApps)
+		a, err := register(ctx, s.Nodes[name])
 		if err != nil {
 			return providers, fmt.Errorf("registering the provider on %s: %w", name, err)
 		}

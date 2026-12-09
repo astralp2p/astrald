@@ -26,6 +26,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/apps"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // lease is the finder registration the app asks for. It outlasts the flow and
@@ -88,7 +89,7 @@ func run(path string, facts map[string]bool) error {
 		return err
 	}
 
-	notes, stop, err := startNotes(ctx, apps2, n2)
+	notes, stop, err := startNotes(ctx, apps2, n2, connect(n1.Endpoint, s.Facts.UserToken))
 	if err != nil {
 		return err
 	}
@@ -140,10 +141,14 @@ func refuseWithoutGrant(ctx *astral.Context, apps2 *apphostcli.Client, endpoint 
 	return nil
 }
 
-// startNotes registers the notes app with serve_objects, gives it one note,
-// and serves it until the returned stop runs.
-func startNotes(ctx *astral.Context, apps2 *apphostcli.Client, n2 node) (*notes, func(), error) {
-	token, err := apps2.Register(ctx, serveObjects)
+// startNotes registers the notes app, which asks for serve_objects and gets it
+// from the User on node1, gives it one note, and serves it until the returned
+// stop runs.
+func startNotes(ctx *astral.Context, apps2 *apphostcli.Client, n2 node, user *astrald.Client) (*notes, func(), error) {
+	token, err := apps2.Register(ctx)
+	if err == nil {
+		err = provider.RequestPermits(ctx, connect(n2.Endpoint, string(token.Token)), user, serveObjects)
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("register the notes app: %w", err)
 	}

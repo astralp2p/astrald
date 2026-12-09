@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -36,13 +34,11 @@ type observation struct {
 // before it returns, so the next run can advertise the same names.
 func observe(w *world) (*observation, error) {
 	ctx := astral.NewContext(nil)
-	consumer, f, err := appWith(w.admin1, w.n1, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(open, slow, gone)},
-	})
+	consumer, f, err := app(w.admin1, w.n1)
 	if err != nil {
 		return nil, err
 	}
-	provider, c2, err := app(w.admin2, w.n2, serveApps)
+	provider, c2, err := app(w.admin2, w.n2)
 	if err != nil {
 		return nil, err
 	}

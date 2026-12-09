@@ -2,7 +2,6 @@ package apphost
 
 import (
 	"errors"
-	"slices"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
@@ -13,18 +12,15 @@ import (
 // ProvisionApp mints an App identity with no registration request; see
 // apphost.Module. sys.register_manager provisions the manager with it.
 //
-// why the grant permits stay a separate list: writeAppAuthority signs them
-// with Delegation zero, as for apphost.register, so the manager cannot pass on
-// what it asked to hold on this node only.
 // note: sys.register_manager is the only caller and passes allowSudo; a new
 // caller passes false unless it provisions the manager.
-func (mod *Module) ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit, allowSudo bool) (*apphostapi.AccessToken, error) {
-	for _, p := range slices.Concat(grantPermits, contractPermits) {
+func (mod *Module) ProvisionApp(ctx *astral.Context, permits []*auth.Permit, allowSudo bool) (*apphostapi.AccessToken, error) {
+	for _, p := range permits {
 		if err := provisionablePermit(p, allowSudo); err != nil {
 			return nil, err
 		}
 	}
-	return mod.provisionApp(ctx, withHostingPermits(grantPermits), contractPermits)
+	return mod.provisionApp(ctx, permits)
 }
 
 // provisionablePermit returns why ProvisionApp refuses p: the refusal of
@@ -39,17 +35,4 @@ func provisionablePermit(p *auth.Permit, allowSudo bool) error {
 		return nil
 	}
 	return err
-}
-
-// withHostingPermits returns unconstrained ServeApps and UseBlueprints
-// permits, followed by the permits the app asked for, as sent, constraints
-// included.
-//
-// why: a registered app is served from this node and syncs the blueprints of
-// its types (apps.WithBlueprintSync), so every registration asks for hosting
-// and for blueprints.
-func withHostingPermits(asked []*auth.Permit) []*auth.Permit {
-	serveApps := &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
-	useBlueprints := &auth.Permit{Action: astral.String8(auth.UseBlueprintsAction{}.ObjectType())}
-	return append([]*auth.Permit{serveApps, useBlueprints}, asked...)
 }

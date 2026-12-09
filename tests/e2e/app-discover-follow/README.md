@@ -7,8 +7,7 @@ calls it; the provider stops, and the follow removes it.
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's pinned
   astral-go) in `drive` mode:
-  1. the consumer app registers on node1 with a discovery permit for
-     `echo-follow` in its contract (`ContractPermits`) and opens a
+  1. the consumer app registers on node1 and opens a
      `services.discover` follow of `echo-follow` with `reach=swarm`; past a
      `services.not_granted` naming `echo-follow`, the first event is a
      complete initial outcome with no offering (`follow_starts_empty`);
@@ -44,11 +43,9 @@ no other test in the world observes the provider.
 
 ## What it does not judge
 
-The consumer's discovery permit authorizes nothing: `apphost.register` signs
-it into the node→app contract, and the authorization walk then reaches the
-node, which `AuthorizeServiceDiscovery` refuses
-(`mod/user/src/authorize_service_discovery.go`). The follow therefore opens
-with `services.not_granted` naming `echo-follow`, and
+The consumer holds no discovery permit: `apphost.register` asks for none, and
+the permit steps wait for E2E-RESTORE. The follow therefore opens with
+`services.not_granted` naming `echo-follow`, and
 `follow_starts_empty` reads past it: the step no longer judges that the
 initial outcome is the follow's first event. The consumer still sees the
 provider, because the consumer is an app on a swarm node and the provider's

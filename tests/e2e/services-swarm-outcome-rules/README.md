@@ -17,8 +17,7 @@ budget.
   1. node1's node token asks node2 for `ssor-open`: the member's view;
   2. the stranger's node token asks node2 for the same: the stranger's view;
   3. the stranger asks node1 for `reach=swarm`;
-  4. an app on node1, registered with a discovery permit for the three names
-     in its contract (`ContractPermits`), discovers with
+  4. an app on node1 discovers with
      `reach=swarm`: `ssor-open` alone; `ssor-open` with `ssor-slow`;
      `ssor-open` with `ssor-gone`;
   5. after the app's first swarm discovery, node1's node token and the
@@ -72,10 +71,8 @@ after the app's first swarm discovery, because node1 shows node2 the app's relay
 contract only when it carries that discovery. The member's tagged offering and
 the stranger's refusal read the same.
 
-The app's discovery permit authorizes nothing on master. The node signs it
-into the node→app contract, and the authorization walk then reaches the node,
-which `AuthorizeServiceDiscovery` refuses
-(`mod/user/src/authorize_service_discovery.go`). The app sees node2's
+The app holds no discovery permit: `apphost.register` asks for none, and the
+permit steps wait for E2E-RESTORE. The app sees node2's
 offerings because it is an app hosted on a swarm node and node2's bindings are
 open (`isSwarmCaller`, `mod/services/src/visibility.go`). Its swarm outcomes
 also carry `services.not_granted` entries for the names it asked; the oracle

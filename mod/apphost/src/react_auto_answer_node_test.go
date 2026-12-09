@@ -121,7 +121,7 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	token, err := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module).ProvisionApp(ctx, nil, nil, false)
+	token, err := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module).ProvisionApp(ctx, nil, false)
 	if err != nil {
 		t.Fatalf("provision the manager: %v", err)
 	}

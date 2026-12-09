@@ -13,9 +13,7 @@ import (
 	"os"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -69,7 +67,7 @@ func run(path string) (map[string]bool, error) {
 	admin1 := connect(n1.Endpoint, n1.Token)
 
 	// the provider app on node2, serving one stand-in player op
-	provider, err := apphostcli.New(nil, connect(n2.Endpoint, n2.Token)).Register(ctx, &auth.Permit{Action: "mod.auth.serve_apps_action"})
+	provider, err := apphostcli.New(nil, connect(n2.Endpoint, n2.Token)).Register(ctx)
 	if err != nil {
 		return facts, err
 	}
@@ -79,11 +77,8 @@ func run(path string) (map[string]bool, error) {
 	}
 	defer stop()
 
-	// the front-end app on node1, which asks for player discovery on any node
-	// in its contract
-	front, err := apphostcli.New(nil, admin1).RegisterWith(ctx, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit("player")},
-	})
+	// the front-end app on node1
+	front, err := apphostcli.New(nil, admin1).Register(ctx)
 	if err != nil {
 		return facts, err
 	}
@@ -176,21 +171,6 @@ func serveProvider(ctx *astral.Context, n2 node, token string) (func(), error) {
 	sctx, cancel := ctx.WithCancel()
 	go apps.Serve(sctx, ops, at, apps.WithServices(p))
 	return cancel, nil
-}
-
-// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
-func discoveryPermit(names ...string) *auth.Permit {
-	rule := &services.DiscoveryRule{}
-	for _, name := range names {
-		rule.Services = append(rule.Services, astral.String8(name))
-	}
-	scope := astral.NewBundle()
-	// why panic: Append into an empty bundle fails only on an object that
-	// cannot encode, and a DiscoveryScope always encodes.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // discovered waits until a swarm discovery from the front-end shows provider.

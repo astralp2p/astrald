@@ -22,9 +22,7 @@ import (
 	"syscall"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -110,12 +108,10 @@ func run(path string) error {
 	}
 }
 
-// follow registers an app on n with the discovery permit for service, and
-// follows service with reach swarm, reopening after every end.
+// follow registers an app on n and follows service with reach swarm, reopening
+// after every end.
 func follow(ctx *astral.Context, n provider.Node) (*servicescli.Watcher, *astral.Identity, error) {
-	tok, err := apphostcli.New(nil, n.Admin()).RegisterWith(ctx, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	tok, err := apphostcli.New(nil, n.Admin()).Register(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
@@ -128,19 +124,4 @@ func follow(ctx *astral.Context, n provider.Node) (*servicescli.Watcher, *astral
 		return nil, nil, fmt.Errorf("follow on %v: %w", n.Identity, err)
 	}
 	return watch, tok.Identity, nil
-}
-
-// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
-func discoveryPermit(names ...string) *auth.Permit {
-	rule := &services.DiscoveryRule{}
-	for _, name := range names {
-		rule.Services = append(rule.Services, astral.String8(name))
-	}
-	scope := astral.NewBundle()
-	// why panic: Append into an empty bundle fails only on an object that
-	// cannot encode, and a DiscoveryScope always encodes.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }

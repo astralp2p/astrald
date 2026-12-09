@@ -8,7 +8,6 @@ import (
 	"os"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -23,8 +22,6 @@ type node struct {
 	Identity string `json:"identity"`
 	HostIP   string `json:"host_ip"`
 }
-
-var serveApps = &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
 
 func loadNodes(path string) (map[string]node, error) {
 	nodes, _, err := loadSession(path)
@@ -59,8 +56,8 @@ type app struct {
 }
 
 // register mints a fresh app identity on n through the node's admin token.
-func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
-	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).Register(ctx, permits...)
+func register(ctx *astral.Context, n node) (*app, error) {
+	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).Register(ctx)
 	if err != nil {
 		return nil, err
 	}

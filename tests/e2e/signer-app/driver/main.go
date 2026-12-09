@@ -28,6 +28,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/ecdsa"
 )
@@ -164,6 +165,7 @@ type world struct {
 	ctx        *astral.Context
 	endpoint   string
 	apps       *apphostcli.Client
+	answerer   *astrald.Client // the User's power on signer-key
 	userKey    *crypto.PublicKey
 	nodeKey    *crypto.PublicKey
 	signer     *recordingSigner
@@ -171,13 +173,20 @@ type world struct {
 	userCrypto *cryptocli.Client
 }
 
-// appClient registers one app holding permits and returns its session and identity.
+// appClient registers one app, which asks its host for permits and gets them
+// from the User on signer-key, and returns its session and identity.
 func (w *world) appClient(permits ...*auth.Permit) (*astrald.Client, *astral.Identity, error) {
-	token, err := w.apps.Register(w.ctx, permits...)
+	token, err := w.apps.Register(w.ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("register: %w", err)
 	}
-	return connect(w.endpoint, string(token.Token)), token.Identity, nil
+	client := connect(w.endpoint, string(token.Token))
+	if len(permits) > 0 {
+		if err = provider.RequestPermits(w.ctx, client, w.answerer, permits...); err != nil {
+			return nil, nil, err
+		}
+	}
+	return client, token.Identity, nil
 }
 
 func (w *world) bindUserKey() (*cryptocli.SignerBinding, error) {
@@ -196,7 +205,7 @@ func run(path string, facts map[string]bool) (string, error) {
 	if err = json.Unmarshal(raw, &s); err != nil {
 		return "", err
 	}
-	n := s.Nodes["signer1"]
+	n, keyNode := s.Nodes["signer1"], s.Nodes["signer-key"]
 	ctx := astral.NewContext(nil)
 	admin := connect(n.Endpoint, n.Token)
 
@@ -218,6 +227,14 @@ func run(path string, facts map[string]bool) (string, error) {
 		signer:   &recordingSigner{key: userPrivate, forger: secp256k1.New()},
 	}
 	userID := secp256k1.Identity(w.userKey)
+
+	// why a token for the User on signer-key: the node of the User's key
+	// answers the requests that signer1 files, which reach it through the sync.
+	answerToken, err := apphostcli.New(nil, connect(keyNode.Endpoint, keyNode.Token)).CreateToken(ctx, userID, 0)
+	if err != nil {
+		return userID.String(), fmt.Errorf("user token on signer-key: %w", err)
+	}
+	w.answerer = connect(keyNode.Endpoint, string(answerToken.Token))
 
 	w.signerApp, _, err = w.appClient(registerSigner)
 	if err != nil {

@@ -35,7 +35,7 @@ func TestManagerKeepsSudo(t *testing.T) {
 		{"mod.user.shell_action", auth.ErrInvalidPermit},
 	} {
 		permit := &auth.Permit{Action: astral.String8(c.action)}
-		token, err := client.RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "manager", GrantPermits: []*auth.Permit{permit}})
+		token, err := client.RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "manager", ContractPermits: []*auth.Permit{permit}})
 		if err == nil || !strings.Contains(err.Error(), c.want.Error()) {
 			t.Fatalf("a manager asking for %v: token %v, error %v; want %q", c.action, token, err, c.want)
 		}

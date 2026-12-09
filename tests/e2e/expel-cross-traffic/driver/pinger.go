@@ -41,7 +41,7 @@ func (w *world) servePinger(n provider.Node) (*pinger, error) {
 	if n.HostIP == "" {
 		return nil, fmt.Errorf("node %v has no host_ip", n.Identity)
 	}
-	app, err := provider.Register(w.ctx, n.Admin(), n, serveApps)
+	app, err := provider.Register(w.ctx, n.Admin(), n)
 	if err != nil {
 		return nil, err
 	}

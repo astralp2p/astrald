@@ -14,8 +14,6 @@ import (
 	"fmt"
 	"os"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -64,9 +62,7 @@ func story(path string, facts map[string]bool) error {
 
 	// the consumer: an app on node1 registered with a discovery permit for
 	// echo-pair in its contract
-	consumer, err := registerWith(ctx, n1, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	consumer, err := register(ctx, n1)
 	if err != nil {
 		return err
 	}
@@ -111,7 +107,7 @@ func startProvider(ctx *astral.Context, n node) (*echoApp, error) {
 }
 
 func startProviderOf(ctx *astral.Context, n node, name string, open bool) (*echoApp, error) {
-	a, err := register(ctx, n, serveApps)
+	a, err := register(ctx, n)
 	if err != nil {
 		return nil, err
 	}

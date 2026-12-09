@@ -50,20 +50,28 @@ type App struct {
 }
 
 // Register mints a fresh app on node n through registrar, a client that may
-// register apps there (the User or the node), and grants it permits. The node
-// adds ServeApps and UseBlueprints to every registration.
+// register apps there. When permits are named, the app then asks its host for
+// them with apphost.request_contract, and registrar, which must hold the
+// User's power, answers the request (RequestPermits). The node hosts every app
+// it registers, with ServeApps and UseBlueprints, without a permit.
 func Register(ctx *astral.Context, registrar *astrald.Client, n Node, permits ...*auth.Permit) (*App, error) {
-	tok, err := apphostcli.New(nil, registrar).Register(ctx, permits...)
+	tok, err := apphostcli.New(nil, registrar).Register(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("apphost.register: %w", err)
 	}
-	return &App{
+	app := &App{
 		ID:       tok.Identity,
 		Token:    string(tok.Token),
 		Endpoint: n.Endpoint,
 		HostIP:   n.HostIP,
 		Client:   Connect(n.Endpoint, string(tok.Token)),
-	}, nil
+	}
+	if len(permits) > 0 {
+		if err = RequestPermits(ctx, app.Client, registrar, permits...); err != nil {
+			return nil, err
+		}
+	}
+	return app, nil
 }
 
 // RegisterAs calls objects.register_finder, register_describer or

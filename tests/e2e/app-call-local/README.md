@@ -15,10 +15,9 @@ greeted as itself.
 - **oracle** `verify.py` — every step held, plus the same story with fresh
   identities (`driver verify`).
 
-`apphost.register` asks for `mod.auth.serve_apps_action` on every registration
-(`withHostingPermits`, `mod/apphost/src/provision_app.go`), and the node signs
-it into the app's node→app contract once it mints the app
-(`mod/apphost/src/op_register.go`).
+`apphost.register` asks for no permit. The node allows
+`mod.auth.serve_apps_action` to every app it hosts, through a node-local
+handler (`AuthorizeServeApps`, `mod/apphost/src/authorize_hosted_app.go`).
 `apphost.register_handler` authorizes that action
 (`mod/apphost/src/op_register_handler.go`). A query from one app to another
 passes the apphost gate with no grant: the gate filters only queries that

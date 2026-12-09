@@ -19,8 +19,6 @@ import (
 	"strings"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -65,7 +63,7 @@ func runProvider(path string) error {
 		return err
 	}
 	ctx := astral.NewContext(nil)
-	a, err := register(ctx, nodes["ppsyncjoiner"], serveApps)
+	a, err := register(ctx, nodes["ppsyncjoiner"])
 	if err != nil {
 		return err
 	}
@@ -110,9 +108,7 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 	}
 	ctx := astral.NewContext(nil)
 
-	consumer, err := registerWith(ctx, user, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	consumer, err := register(ctx, user)
 	if err != nil {
 		return err
 	}

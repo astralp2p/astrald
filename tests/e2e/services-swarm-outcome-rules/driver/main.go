@@ -14,10 +14,7 @@ import (
 	"sort"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
@@ -33,8 +30,6 @@ const (
 	// the node's own initial budget is 5 s, so a healthy one ends well inside.
 	deadline = 30 * time.Second
 )
-
-var serveApps = &auth.Permit{Action: "mod.auth.serve_apps_action"}
 
 type node struct {
 	Endpoint string `json:"endpoint"`
@@ -98,17 +93,11 @@ func load(path string) (*world, error) {
 
 func connect(n node) *astrald.Client { return astrald.New(apphost.NewRouter(n.Endpoint, n.Token)) }
 
-// app registers a fresh app identity through admin, asking for permits in its
-// contract, and returns its services client on n.
-func app(admin *astrald.Client, n node, permits ...*auth.Permit) (*astral.Identity, *servicescli.Client, error) {
-	return appWith(admin, n, &apphostapi.RegisterRequest{GrantPermits: permits})
-}
-
-// appWith registers a fresh app identity through admin with the whole
-// registration req, and returns its services client on n.
-func appWith(admin *astrald.Client, n node, req *apphostapi.RegisterRequest) (*astral.Identity, *servicescli.Client, error) {
+// app registers a fresh app identity through admin and returns its services
+// client on n.
+func app(admin *astrald.Client, n node) (*astral.Identity, *servicescli.Client, error) {
 	ctx := astral.NewContext(nil)
-	tok, err := apphostcli.New(nil, admin).RegisterWith(ctx, req)
+	tok, err := apphostcli.New(nil, admin).Register(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -117,21 +106,6 @@ func appWith(admin *astrald.Client, n node, req *apphostapi.RegisterRequest) (*a
 
 func apphostClient(endpoint, token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(endpoint, token))
-}
-
-// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
-func discoveryPermit(names ...string) *auth.Permit {
-	rule := &services.DiscoveryRule{}
-	for _, name := range names {
-		rule.Services = append(rule.Services, astral.String8(name))
-	}
-	scope := astral.NewBundle()
-	// why panic: Append into an empty bundle fails only on an object that
-	// cannot encode, and a DiscoveryScope always encodes.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // outcome is one discovery read to its end: what arrived, in a form the

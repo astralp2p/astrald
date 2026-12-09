@@ -7,8 +7,6 @@ import (
 	"sync"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -32,9 +30,7 @@ type consumer struct {
 // its relay contract, and opens its swarm follow. It returns once the follow's
 // initial outcome arrived complete.
 func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, error) {
-	a, err := registerWith(ctx, s.Nodes[name], &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	a, err := register(ctx, s.Nodes[name])
 	if err != nil {
 		return nil, fmt.Errorf("registering the consumer on %s: %w", name, err)
 	}

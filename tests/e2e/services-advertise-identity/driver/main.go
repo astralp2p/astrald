@@ -44,8 +44,6 @@ const (
 	info         = "sai-info"
 )
 
-var allNames = []string{svcMain, svcRaw, svcSpoofApp, svcSpoofNode, svcSpoofName, svcLink, svcFresh}
-
 func story(path string, facts map[string]bool) error {
 	nodes, err := loadNodes(path)
 	if err != nil {
@@ -65,19 +63,18 @@ func story(path string, facts map[string]bool) error {
 	var bindings closer
 	defer bindings.closeAll()
 
-	// the consumers: one app on each node, each asking for discovery of every
-	// name in its contract
-	c1, err := registerWithContract(ctx, n1, discoveryPermit(allNames...))
+	// the consumers: one app on each node
+	c1, err := register(ctx, n1)
 	if err != nil {
 		return err
 	}
-	c2, err := registerWithContract(ctx, n2, discoveryPermit(allNames...))
+	c2, err := register(ctx, n2)
 	if err != nil {
 		return err
 	}
 
 	// the honest provider: an app on node2 that advertises sai-main
-	p, err := registerWithContract(ctx, n2)
+	p, err := register(ctx, n2)
 	if err != nil {
 		return err
 	}
@@ -175,7 +172,7 @@ func story(path string, facts map[string]bool) error {
 	// 5. over a link nobody advertises on another node: an app of node1 is
 	// turned away on its way, and node1 itself, which reaches the op, is told
 	// the op does not admit a network origin
-	a1, err := registerWithContract(ctx, n1)
+	a1, err := register(ctx, n1)
 	if err != nil {
 		return err
 	}
@@ -218,7 +215,7 @@ func story(path string, facts map[string]bool) error {
 	}
 
 	// the same name from another app, on either node, is another provider
-	q, err := registerWithContract(ctx, n1)
+	q, err := register(ctx, n1)
 	if err != nil {
 		return err
 	}

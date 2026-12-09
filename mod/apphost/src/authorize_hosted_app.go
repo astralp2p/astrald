@@ -12,8 +12,8 @@ import (
 // why NodeLocal: hosting is a place on this node, given to the app it hosts.
 // The handlers answer for that app as the caller, never as a contract's
 // issuer, so the app cannot sign either action on to another identity.
-// note: the node→app contract that apphost.register signs still carries both
-// actions (withHostingPermits), so these handlers add a path and remove none.
+// note: registration signs no permit for either action, so these handlers are
+// the only way an app holds them on its host.
 func (mod *Module) addAuthorizers() {
 	mod.Auth.Add(
 		authmod.NodeLocal(authmod.Func[*auth.ServeAppsAction](mod.AuthorizeServeApps)),

@@ -9,8 +9,7 @@ An app on node1 finds a provider app on node2 through services discovery with
   1. the provider app registers on node2 with ServeApps and serves itself
      through `apps.ServeWith` with its own client: it answers the `echo` op
      with the `msg` it receives and advertises the `echo-swarm` service;
-  2. the consumer app registers on node1 with a discovery permit for
-     `echo-swarm` in its contract (`ContractPermits`);
+  2. the consumer app registers on node1;
   3. the consumer runs a one-shot `services.discover` of `echo-swarm` with
      `reach=swarm` and finds the provider alone, with a complete initial
      outcome (`consumer_found_the_provider`);
@@ -35,10 +34,8 @@ call it retries for 15 s; here each app runs on a client of its own through
 host. The service name is unique to this test, so no other test in the world
 observes the provider.
 
-The consumer's discovery permit authorizes nothing on master. The node signs
-it into the node→app contract, and the authorization walk then reaches the
-node, which `AuthorizeServiceDiscovery` refuses
-(`mod/user/src/authorize_service_discovery.go`). The consumer finds the
+The consumer holds no discovery permit: `apphost.register` asks for none, and
+the permit steps wait for E2E-RESTORE. The consumer finds the
 provider because it is an app hosted on a swarm node and the provider's
 binding is open (`isSwarmCaller`, `mod/services/src/visibility.go`).
 

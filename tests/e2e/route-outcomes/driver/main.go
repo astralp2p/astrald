@@ -16,7 +16,6 @@ import (
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -83,11 +82,8 @@ func run(path string) (map[string]any, error) {
 	ctx := astral.NewContext(nil)
 	admin1, admin2 := connect(n1.Endpoint, n1.Token), connect(n2.Endpoint, n2.Token)
 
-	// the calling app on node1, which asks for discovery of the test's
-	// service in its contract
-	app, err := apphostcli.New(nil, admin1).RegisterWith(ctx, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	// the calling app on node1
+	app, err := apphostcli.New(nil, admin1).Register(ctx)
 	if err != nil {
 		return facts, fmt.Errorf("registering the caller on node1: %w", err)
 	}
@@ -114,7 +110,7 @@ func run(path string) (map[string]any, error) {
 func handlerGone(ctx *astral.Context, facts map[string]any, nodes map[string]node, admin1 *astrald.Client, appID *astral.Identity, caller *astrald.Client, as asker) error {
 	n2 := nodes["node2"]
 	admin2 := connect(n2.Endpoint, n2.Token)
-	provider, err := apphostcli.New(nil, admin2).Register(ctx, &auth.Permit{Action: "mod.auth.serve_apps_action"})
+	provider, err := apphostcli.New(nil, admin2).Register(ctx)
 	if err != nil {
 		return fmt.Errorf("registering the provider on node2: %w", err)
 	}
@@ -251,21 +247,6 @@ func serve(ctx *astral.Context, n node, token string) (func(), error) {
 		cancel()
 		return nil, errors.New("the app's handler was not attached within 30s")
 	}
-}
-
-// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
-func discoveryPermit(names ...string) *auth.Permit {
-	rule := &services.DiscoveryRule{}
-	for _, name := range names {
-		rule.Services = append(rule.Services, astral.String8(name))
-	}
-	scope := astral.NewBundle()
-	// why panic: Append into an empty bundle fails only on an object that
-	// cannot encode, and a DiscoveryScope always encodes.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // listed reports whether a swarm discovery from the caller shows provider,

@@ -28,8 +28,6 @@ import (
 	"syscall"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -166,9 +164,7 @@ func story(path string, facts map[string]bool, liveness bool) error {
 
 	// the consumer: an app on node1 registered with a discovery permit for
 	// spg-echo in its contract
-	consumer, err := registerWith(ctx, n1, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	consumer, err := register(ctx, n1)
 	if err != nil {
 		return err
 	}
@@ -195,7 +191,7 @@ func story(path string, facts map[string]bool, liveness bool) error {
 	}
 
 	// the provider: one app identity on node2, served by a process of its own
-	prov, err := register(ctx, n2, serveApps)
+	prov, err := register(ctx, n2)
 	if err != nil {
 		return err
 	}

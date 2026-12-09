@@ -181,28 +181,6 @@ func TestServeAppsRegisterHandlerInstallsForTheCaller(t *testing.T) {
 	}
 }
 
-// TestHostingPermitsLeadTheRequest covers the grant permits apphost.register
-// signs: ServeApps and UseBlueprints lead them whether or not the app asked for
-// anything, and the app's own ask follows them unchanged.
-func TestHostingPermitsLeadTheRequest(t *testing.T) {
-	defaults := []string{auth.ServeAppsAction{}.ObjectType(), auth.UseBlueprintsAction{}.ObjectType()}
-
-	for _, asked := range [][]string{nil, {"mod.user.see_swarm_action"}} {
-		requested := withHostingPermits(permits(asked...))
-		want := append(append([]string{}, defaults...), asked...)
-
-		if got := actions(requested); !slices.Equal(got, want) {
-			t.Fatalf("asked %q: the grant permits are %v; want %v", asked, got, want)
-		}
-
-		for _, p := range requested[:len(defaults)] {
-			if p.Constraints != nil {
-				t.Fatalf("asked %q: the default %s permit carries constraints", asked, p.Action)
-			}
-		}
-	}
-}
-
 // registerService sends one register_service_msg for host from a guest
 // authenticated as guestID and returns the host's reply. A handler it installs
 // lives until the test ends.
@@ -387,11 +365,11 @@ func (s permitSigner) SignContract(_ *astral.Context, sc *auth.SignedContract) e
 	return nil
 }
 
-// TestServeAppsRegistrationSignsTheHostingPermits is the operator's decision
-// end to end: once its request is approved, an app that asks for nothing
-// leaves apphost.register holding a node→app contract of ServeApps and
-// UseBlueprints.
-func TestServeAppsRegistrationSignsTheHostingPermits(t *testing.T) {
+// TestServeAppsRegistrationSignsNoPermitContract: once its request is
+// approved, an app that asks for nothing leaves apphost.register with a token
+// and no node→app permit contract. It hosts through the node-local handlers of
+// ServeApps and UseBlueprints (addAuthorizers), not through a permit.
+func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	signer := permitSigner{signed: make(chan *auth.Contract, 4)}
 	mod.Auth = signer
@@ -409,47 +387,31 @@ func TestServeAppsRegistrationSignsTheHostingPermits(t *testing.T) {
 	if len(tokens) != 1 {
 		t.Fatalf("apphost.register issued %d tokens; want 1", len(tokens))
 	}
-	if len(signer.signed) != 1 {
-		t.Fatalf("apphost.register signed %d permit contracts; want 1", len(signer.signed))
-	}
-
-	c := <-signer.signed
-	app := tokens[0].Identity
-	if !c.Issuer.IsEqual(mod.node.Identity()) || !c.Subject.IsEqual(app) {
-		t.Fatalf("the permit contract runs %v -> %v; want the node -> %v", c.Issuer, c.Subject, app)
-	}
-	want := []string{auth.ServeAppsAction{}.ObjectType(), auth.UseBlueprintsAction{}.ObjectType()}
-	if got := actions(c.Permits); !slices.Equal(got, want) {
-		t.Fatalf("the permit contract holds %v; want %v", got, want)
+	if len(signer.signed) != 0 {
+		t.Fatalf("apphost.register signed %d permit contracts; want none", len(signer.signed))
 	}
 }
 
-// TestProvisionAppSignsGrantPermitsUndelegable: sys.register_manager passes the
-// manager's grant permits through ProvisionApp, which signs them, as
-// apphost.register does, with Delegation zero, and its contract permits with
-// the Delegation they carry.
-func TestProvisionAppSignsGrantPermitsUndelegable(t *testing.T) {
+// TestProvisionAppSignsManagerPermitsAsGiven: sys.register_manager passes the
+// manager's contract permits through ProvisionApp, which signs them, with the
+// Delegation they carry, as the one permit contract of the manager.
+func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	signer := permitSigner{signed: make(chan *auth.Contract, 4)}
 	mod.Auth = signer
 
-	grant := &auth.Permit{Action: "mod.user.see_swarm_action", Delegation: 2}
-	contract := &auth.Permit{Action: "mod.auth.admin_network_action", Delegation: 2}
-	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Permit{grant}, []*auth.Permit{contract}, false); err != nil {
+	permit := &auth.Permit{Action: "mod.auth.admin_network_action", Delegation: 2}
+	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Permit{permit}, false); err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 	if len(signer.signed) != 1 {
 		t.Fatalf("ProvisionApp signed %d permit contracts; want 1", len(signer.signed))
 	}
 	c := <-signer.signed
-	delegation := map[string]uint8{}
-	for _, p := range c.Permits {
-		delegation[string(p.Action)] = uint8(p.Delegation)
+	if got, want := actions(c.Permits), []string{string(permit.Action)}; !slices.Equal(got, want) {
+		t.Fatalf("the permit contract holds %v; want %v", got, want)
 	}
-	if d, ok := delegation[string(grant.Action)]; !ok || d != 0 {
-		t.Fatalf("the grant permit was signed with Delegation %d (present %v); want 0", d, ok)
-	}
-	if d := delegation[string(contract.Action)]; d != 2 {
-		t.Fatalf("the contract permit was signed with Delegation %d; want 2", d)
+	if d := c.Permits[0].Delegation; d != 2 {
+		t.Fatalf("the permit was signed with Delegation %d; want 2", d)
 	}
 }

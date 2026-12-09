@@ -23,8 +23,7 @@ app on the User's node once the node has joined.
      `ppsyncjoiner` joins through `ppsyncuser` and the User answers the join
      request there (the `adopt-node` steps); the joiner reports `claimed`
      (`joiner_state_after`);
-  5. the Go `consumer` mode registers an app on `ppsyncuser` with a discovery
-     permit for `ppsync-echo` in its contract (`ContractPermits`), and runs
+  5. the Go `consumer` mode registers an app on `ppsyncuser`, and runs
      `services.discover` with `reach=swarm` for up to 30 s until the provider
      shows
      (`discovered_after_join`: the provider alone, outcome complete);
@@ -58,10 +57,8 @@ The consumer calls once straight after discovery. If that call fails with
 joiner, and retries once. The oracle does not judge the fact; a run of this
 host records it as `false`, so the retry is a guard only.
 
-The consumer's discovery permit authorizes nothing on master. The node signs
-it into the node→app contract, and the authorization walk then reaches the
-node, which `AuthorizeServiceDiscovery` refuses
-(`mod/user/src/authorize_service_discovery.go`). The consumer finds the
+The consumer holds no discovery permit: `apphost.register` asks for none, and
+the permit steps wait for E2E-RESTORE. The consumer finds the
 provider because it is an app hosted on a swarm node and the provider's
 binding is open (`isSwarmCaller`, `mod/services/src/visibility.go`).
 

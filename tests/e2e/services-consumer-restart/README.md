@@ -14,8 +14,7 @@ was down, with `Stale()` false, within 60 s.
   - `driver provide` on node2 (provider A): registers an app holding
     `ServeApps` and keeps one open advertise binding of the service
     `services-consumer-restart-echo`.
-  - `driver watch` on node1 (the consumer): registers an app with a discovery
-    permit for the service in its contract (`ContractPermits`), and follows it
+  - `driver watch` on node1 (the consumer): registers an app, and follows it
     with `reach=swarm`
     through `WatchIn(..., WithReconnect(0, 0))` (1 s doubling to 30 s). The
     app's state file holds the Watcher's offerings, `Stale()`, the count of
@@ -41,10 +40,8 @@ The consumer app opens no follow of its own after the restart: only the SDK
 Watcher reopens it. Distinct from `services-node-restart`, which restarts the
 provider's node under a follow that never ends.
 
-The consumer's discovery permit authorizes nothing on master. The node signs
-it into the node→app contract, and the authorization walk then reaches the
-node, which `AuthorizeServiceDiscovery` refuses
-(`mod/user/src/authorize_service_discovery.go`). The Watcher lists the
+The consumer holds no discovery permit: `apphost.register` asks for none, and
+the permit steps wait for E2E-RESTORE. The Watcher lists the
 providers because the consumer is an app hosted on a swarm node and both
 providers' bindings are open (`isSwarmCaller`,
 `mod/services/src/visibility.go`).

@@ -11,8 +11,7 @@ each, and each provider answers its own call alone.
      ServeApps; each serves itself through `apps.ServeWith` with its own
      client, answers the `echo` op with the `msg` it receives, and
      advertises the `echo-pair` service;
-  2. the consumer app registers on node1 with a discovery permit for
-     `echo-pair` in its contract (`ContractPermits`);
+  2. the consumer app registers on node1;
   3. the consumer runs a one-shot `services.discover` of `echo-pair` with
      `reach=swarm` and finds exactly the two providers, with a complete
      initial outcome (`consumer_found_both`);
@@ -50,12 +49,9 @@ observes the providers.
 
 ## What it does not judge
 
-- The consumer's discovery permit. `apphost.register` signs it into the
-  node→app contract, and the authorization walk then reaches the node, which
-  `AuthorizeServiceDiscovery` refuses
-  (`mod/user/src/authorize_service_discovery.go`), so the permit authorizes
-  nothing. The consumer finds both providers because it is an app on a swarm
-  node and both `echo-pair` bindings are open.
+- The consumer's discovery permit. `apphost.register` asks for none, and the
+  permit steps wait for E2E-RESTORE. The consumer finds both providers because
+  it is an app on a swarm node and both `echo-pair` bindings are open.
 - `grant_shows_both_without_reopen`: a permit given to the second consumer
   while its follow of `echo-pair-private` is open shows both private
   providers within 2 s, without a reopen. The step needs a permit written

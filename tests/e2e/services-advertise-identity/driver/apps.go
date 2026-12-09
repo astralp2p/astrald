@@ -10,9 +10,7 @@ import (
 	"sync"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -52,32 +50,14 @@ type app struct {
 	n      node
 }
 
-// registerWithContract mints a fresh app identity on n through the node's
-// admin token, asking for contractPermits in its contract. The node grants it
-// ServeApps, as it does every app it registers.
-func registerWithContract(ctx *astral.Context, n node, contractPermits ...*auth.Permit) (*app, error) {
-	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).RegisterWith(ctx, &apphostapi.RegisterRequest{
-		ContractPermits: contractPermits,
-	})
+// register mints a fresh app identity on n through the node's admin token. The
+// node hosts it with ServeApps, as it does every app it registers.
+func register(ctx *astral.Context, n node) (*app, error) {
+	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).Register(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return &app{id: tok.Identity, client: connect(n.Endpoint, string(tok.Token)), n: n}, nil
-}
-
-// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
-func discoveryPermit(names ...string) *auth.Permit {
-	rule := &services.DiscoveryRule{}
-	for _, name := range names {
-		rule.Services = append(rule.Services, astral.String8(name))
-	}
-	scope := astral.NewBundle()
-	// why panic: Append into an empty bundle fails only on an object that
-	// cannot encode, and a DiscoveryScope always encodes.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // closer runs the closers it was given, once each, in reverse order.
@@ -172,7 +152,7 @@ type rawBinding struct {
 // rawAdvertise registers a fresh app on n and advertises name as it, answering
 // every ask with reply(app id, service asked). The binding closes with cl.
 func rawAdvertise(ctx *astral.Context, n node, cl *closer, name string, reply func(me *astral.Identity, service string) answer) (*rawBinding, error) {
-	a, err := registerWithContract(ctx, n)
+	a, err := register(ctx, n)
 	if err != nil {
 		return nil, err
 	}

@@ -43,7 +43,7 @@ func story(path string, facts map[string]bool) error {
 	ctx := astral.NewContext(nil)
 
 	// the provider: an app on node1 that advertises echo-local and serves echo
-	a, err := register(ctx, n1, serveApps)
+	a, err := register(ctx, n1)
 	if err != nil {
 		return err
 	}

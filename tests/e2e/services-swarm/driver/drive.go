@@ -24,15 +24,15 @@ func drive(w *world) error {
 
 func scenarios(w *world, facts map[string]bool) error {
 	// the app's discovery scope: player and wallet on node1
-	app, f, err := w.consumer(discoveryPermit([]*astral.Identity{w.node1}, "player", "wallet"))
+	app, f, err := w.consumer()
 	if err != nil {
 		return err
 	}
-	id1, c1, err := w.app(w.admin1, w.n1, serveApps)
+	id1, c1, err := w.app(w.admin1, w.n1)
 	if err != nil {
 		return err
 	}
-	id2, c2, err := w.app(w.admin2, w.n2, serveApps)
+	id2, c2, err := w.app(w.admin2, w.n2)
 	if err != nil {
 		return err
 	}
@@ -122,7 +122,7 @@ func follow(w *world, f *servicescli.Client, facts map[string]bool, local *evalu
 }
 
 func outcomes(w *world, f *servicescli.Client, facts map[string]bool) error {
-	_, slowCli, err := w.app(w.admin1, w.n1, serveApps)
+	_, slowCli, err := w.app(w.admin1, w.n1)
 	if err != nil {
 		return err
 	}

@@ -16,8 +16,7 @@ provider's contract by sync alone.
     node3 and node4 each join through node1, and the User answers the join
     request on node1 (`tests/e2e/internal/swarm` `JoinAndAnswer`);
   - within 30 s, `nodes.links` on every node holds a link to each other node;
-  - on every node, a consumer app registered with a discovery permit for
-    `relay-race` in its contract (`ContractPermits`) waits at most 30 s on
+  - on every node, a consumer app registered on the node waits at most 30 s on
     each other node until `apphost.hosts` there names its node, since a
     member answers a discovery carried in the app's name only once sync
     delivered the app's relay contract; it then opens a `services.discover`
@@ -53,10 +52,8 @@ call over it means routing was slow, and the oracle fails it.
 
 ## What it does not judge
 
-The consumers' discovery permit authorizes nothing: `apphost.register` signs
-it into the node→app contract, and the authorization walk then reaches the
-node, which `AuthorizeServiceDiscovery` refuses
-(`mod/user/src/authorize_service_discovery.go`). Each follow therefore opens
+The consumers hold no discovery permit: `apphost.register` asks for none.
+Each follow therefore opens
 with `services.not_granted` naming `relay-race`, and the driver reads past
 it to the initial outcome: `follows_open_and_complete` holds when every
 follow reaches a complete initial outcome, and fails on any other

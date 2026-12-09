@@ -5,24 +5,21 @@ which evaluates its providers for the app.
 
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go)
-  in `drive` mode. The app registers on node1 with a discovery permit for
-  `player` and `wallet` on node1 in its contract (`ContractPermits`). The
+  in `drive` mode. The app registers on node1. The
   steps: node2's private member provider kept from the app, the same
   discovery from the User finding it (the control), local reach, a
   two-service binding, node2's evaluation of the app, a swarm follow of
   node1's providers, Change, a silent provider's incomplete outcome, and an
   unregistered service's bare `eos`.
 - **oracle** `verify.py` — every step held, plus one independent swarm round
-  trip with fresh identities (`driver verify`): an app registered with a
-  discovery permit for `oracle-check` finds node2's open provider from node1
+  trip with fresh identities (`driver verify`): an app registered on node1
+  finds node2's open provider from node1
   with `reach=swarm` alone, and node2's provider evaluates the app.
 
 ## What it does not judge
 
-The app's discovery permit authorizes nothing: `apphost.register` signs it
-into the node→app contract, and the authorization walk then reaches the node,
-which `AuthorizeServiceDiscovery` refuses
-(`mod/user/src/authorize_service_discovery.go`). The app sees node1's
+The app holds no discovery permit: `apphost.register` asks for none, and the
+permit steps wait for E2E-RESTORE. The app sees node1's
 providers and the oracle's provider on node2 because it is an app on a swarm
 node and those bindings are open. node2's `player` is private, so the app
 never sees it, and the driver no longer widens the app's scope to it. These

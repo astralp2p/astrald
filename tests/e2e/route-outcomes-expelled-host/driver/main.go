@@ -16,7 +16,6 @@ import (
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -77,7 +76,7 @@ func run(path string) (map[string]any, error) {
 	ctx := astral.NewContext(nil)
 	admin1, admin2 := connect(n1.Endpoint, n1.Token), connect(n2.Endpoint, n2.Token)
 
-	provider, err := apphostcli.New(nil, admin2).Register(ctx, &auth.Permit{Action: "mod.auth.serve_apps_action"})
+	provider, err := apphostcli.New(nil, admin2).Register(ctx)
 	if err != nil {
 		return facts, fmt.Errorf("registering the provider on node2: %w", err)
 	}

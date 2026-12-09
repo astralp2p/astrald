@@ -10,8 +10,7 @@ shows it again each time it comes back.
   driver (the same binary, started through `os.Executable()`), so it can be
   killed. It serves under one app identity that the driver registers on
   node2 and hands to each incarnation by token:
-  1. a consumer app on node1, registered with a discovery permit for
-     `spg-echo` in its contract (`ContractPermits`), waits at most 30 s until
+  1. a consumer app on node1 waits at most 30 s until
      `apphost.hosts` on node2 names node1 for it, since node2 answers a
      discovery carried in the app's name only once it holds the app's relay
      contract, which reaches it by the swarm state sync; it then opens a
@@ -61,10 +60,8 @@ Not covered: a second advertisement of a name already in use (`ErrOwned`) and
 reaching the provider after its loss.
 
 Not judged: that the initial outcome is the follow's first event. The
-consumer's discovery permit authorizes nothing: `apphost.register` signs it
-into the node→app contract, and the authorization walk then reaches the node,
-which `AuthorizeServiceDiscovery` refuses
-(`mod/user/src/authorize_service_discovery.go`), so the follow opens with
+consumer holds no discovery permit: `apphost.register` asks for none, so the
+follow opens with
 `services.not_granted` naming `spg-echo`, and `follow_starts_empty` reads past
 it. An offering shown before the initial outcome still fails the step. The
 consumer still sees the provider, because it is an app on a swarm node and the

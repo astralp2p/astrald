@@ -124,12 +124,12 @@ func registerWith(t *testing.T, steps *registerSteps) *Module {
 
 // TestRegisterIndexesTheRelayContractBeforeTheKey: the key apphost.register
 // mints enters the store and the crypto index only once its relay contract to
-// the node is indexed. The contract of the hosting permits follows.
+// the node is indexed, and it signs no permit contract.
 func TestRegisterIndexesTheRelayContractBeforeTheKey(t *testing.T) {
 	steps := &registerSteps{}
 	registerWith(t, steps)
 
-	want := []string{stepIndexRelay, stepStoreKey, stepIndexKey, stepSignPermit}
+	want := []string{stepIndexRelay, stepStoreKey, stepIndexKey}
 	if got := steps.taken(); !slices.Equal(got, want) {
 		t.Fatalf("apphost.register took steps %q; want %q", got, want)
 	}
@@ -159,7 +159,7 @@ func TestRegisterPushesNothing(t *testing.T) {
 		}
 	}()
 
-	token, err := mod.provisionApp(astral.NewContext(nil), nil, nil)
+	token, err := mod.provisionApp(astral.NewContext(nil), nil)
 	if err != nil || token == nil {
 		t.Fatalf("provisioning answered token %v, error %v; want a token", token, err)
 	}
@@ -525,36 +525,6 @@ func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
 	}
 }
 
-// TestRegisterStillAppliesGrantPermitsLocally: once the request has its
-// result, the node signs the hosting permits and the asked-for grant permits,
-// with Delegation zero, into one node→app contract of the new app, and
-// ignores the asked-for contract permits.
-func TestRegisterStillAppliesGrantPermitsLocally(t *testing.T) {
-	mod := serveAppsRegistrar(t)
-	signer := permitSigner{signed: make(chan *auth.Contract, 4)}
-	mod.Auth = signer
-
-	token := registerToken(t, mod, "apphost.register", &apphost.RegisterRequest{
-		GrantPermits:    []*auth.Permit{{Action: "mod.user.see_swarm_action", Delegation: 2}},
-		ContractPermits: []*auth.Permit{sudoPermit(), {Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}},
-	})
-
-	if len(signer.signed) != 1 {
-		t.Fatalf("signed %d permit contracts; want 1", len(signer.signed))
-	}
-	c := <-signer.signed
-	if !c.Issuer.IsEqual(mod.node.Identity()) || !c.Subject.IsEqual(token.Identity) {
-		t.Fatalf("the permit contract runs %v -> %v; want the node -> %v", c.Issuer, c.Subject, token.Identity)
-	}
-	want := []string{auth.ServeAppsAction{}.ObjectType(), auth.UseBlueprintsAction{}.ObjectType(), "mod.user.see_swarm_action"}
-	if got := actions(c.Permits); !slices.Equal(got, want) {
-		t.Fatalf("the permit contract holds %v; want %v", got, want)
-	}
-	if d := c.Permits[2].Delegation; d != 0 {
-		t.Fatalf("the grant permit was signed with Delegation %d; want 0", d)
-	}
-}
-
 // TestRegisterRefusesNetworkOrigin: a caller over a link is refused before
 // any request is filed, nonce or not, and no app is minted.
 func TestRegisterRefusesNetworkOrigin(t *testing.T) {
@@ -652,7 +622,7 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 				if !ok {
 					t.Fatalf("answered %v; want an access token", answer)
 				}
-				want := []string{stepIndexRelay, stepStoreKey, stepIndexKey, stepSignPermit}
+				want := []string{stepIndexRelay, stepStoreKey, stepIndexKey}
 				if got := steps.taken(); !slices.Equal(got, want) {
 					t.Fatalf("took steps %q; want %q", got, want)
 				}
@@ -700,9 +670,9 @@ func wantToken(t *testing.T, answer astral.Object) {
 	}
 }
 
-// openRequests returns count open registration requests of origin and name
+// openRegistrations returns count open registration requests of origin and name
 // that host filed, each its own entry.
-func openRequests(host *astral.Identity, origin, name string, count int) (list []astral.Object) {
+func openRegistrations(host *astral.Identity, origin, name string, count int) (list []astral.Object) {
 	for i := range count {
 		r := registrationFiledBy(host)
 		r.Origin, r.Name, r.RegistrantHash = astral.String8(origin), astral.String8(name), astral.Bytes8{byte(i)}
@@ -723,12 +693,12 @@ func TestRegisterRefusesAboveOpenRequestCapPerNameAndOrigin(t *testing.T) {
 	u := registrarOf(mod)
 	self := mod.node.Identity()
 
-	requests := openRequests(self, origin, name, maxOpenPerName+2)
+	requests := openRegistrations(self, origin, name, maxOpenPerName+2)
 	open, expired, answered := requests[:maxOpenPerName], requests[maxOpenPerName].(*user.SignedApphostRegisterIdentityRequest), requests[maxOpenPerName+1]
 	expired.FiledAt = astral.Time(time.Now().Add(-2 * time.Hour))
 	expired.Timeout = user.RequestDeadline(expired.FiledAt)
 	result := &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity(), Subject: self, RequestID: entryID(t, answered)}}
-	foreign := openRequests(astral.GenerateIdentity(), origin, name, 1)
+	foreign := openRegistrations(astral.GenerateIdentity(), origin, name, 1)
 	u.seeded = slices.Concat(open, []astral.Object{expired, answered, result}, foreign)
 
 	wantDeclined(t, registerFrom(t, mod, origin, &apphost.RegisterRequest{Name: name}), errNameCap)
@@ -754,11 +724,11 @@ func TestFilerCapStopsNameRotation(t *testing.T) {
 	u := registrarOf(mod)
 	self := mod.node.Identity()
 	for i := range maxOpenPerFiler - 1 {
-		u.seeded = append(u.seeded, openRequests(self, "", fmt.Sprintf("app-%v", i), 1)...)
+		u.seeded = append(u.seeded, openRegistrations(self, "", fmt.Sprintf("app-%v", i), 1)...)
 	}
 
 	wantToken(t, registerFrom(t, mod, "", &apphost.RegisterRequest{Name: "rotated-1"}))
-	u.seeded = append(u.seeded, openRequests(self, "", "app-last", 1)...)
+	u.seeded = append(u.seeded, openRegistrations(self, "", "app-last", 1)...)
 	wantDeclined(t, registerFrom(t, mod, "", &apphost.RegisterRequest{Name: "rotated-2"}), errFilerCap)
 	if n := len(u.filed()); n != 1 {
 		t.Fatalf("filed %d requests; want only the one under the cap", n)
@@ -768,71 +738,6 @@ func TestFilerCapStopsNameRotation(t *testing.T) {
 // sudoPermit is an unconstrained mod.auth.sudo_action permit.
 func sudoPermit() *auth.Permit {
 	return &auth.Permit{Action: astral.String8(auth.SudoAction{}.ObjectType())}
-}
-
-// TestRegisterRefusesANodePermitAsGrant: the node signs the grant permits
-// into the node->app contract, so a request whose grant permits name
-// mod.auth.sudo_action or mod.nodes.relay_for_action is declined before a
-// request is filed or anything is written.
-func TestRegisterRefusesANodePermitAsGrant(t *testing.T) {
-	for name, grant := range map[string][]*auth.Permit{
-		"sudo":      {sudoPermit()},
-		"relay for": permits("mod.user.see_swarm_action", nodes.RelayForAction{}.ObjectType()),
-	} {
-		t.Run(name, func(t *testing.T) {
-			steps := &registerSteps{}
-			mod := serveAppsRegistrar(t)
-			mod.Auth = registerAuth{steps: steps}
-			w := newRecordingWriter()
-
-			if err := register(t, mod, &apphost.RegisterRequest{GrantPermits: grant}, w); err != nil {
-				t.Fatalf("route: %v", err)
-			}
-
-			if got, want := w.refusal(t), apphost.ErrRegistrationDeclined.Error(); got != want {
-				t.Fatalf("answered %q; want %q", got, want)
-			}
-			if n := len(registrarOf(mod).filed()); n != 0 {
-				t.Fatalf("a refused registration filed %d requests", n)
-			}
-			if got := steps.taken(); len(got) != 0 {
-				t.Fatalf("a refused registration took steps %q", got)
-			}
-		})
-	}
-}
-
-// TestRegisterRefusesGrantPermitsFromAWebOrigin: the approver does not see
-// the grant permits, so a call from a web origin that asks for one is
-// declined before a request is filed or anything is written.
-func TestRegisterRefusesGrantPermitsFromAWebOrigin(t *testing.T) {
-	steps := &registerSteps{}
-	mod := serveAppsRegistrar(t)
-	mod.Auth = registerAuth{steps: steps}
-
-	req := &apphost.RegisterRequest{GrantPermits: permits("mod.user.see_swarm_action")}
-	wantDeclined(t, registerFrom(t, mod, "https://player.example", req), apphost.ErrRegistrationDeclined)
-
-	if n := len(registrarOf(mod).filed()); n != 0 {
-		t.Fatalf("a refused registration filed %d requests", n)
-	}
-	if got := steps.taken(); len(got) != 0 {
-		t.Fatalf("a refused registration took steps %q", got)
-	}
-}
-
-// TestUndelegableZeroesTheHopCount: a grant permit enters the node->app
-// contract with Delegation zero, and the permit the decision holds is left as
-// it was.
-func TestUndelegableZeroesTheHopCount(t *testing.T) {
-	asked := &auth.Permit{Action: "mod.user.see_swarm_action", Delegation: 2}
-	got := undelegable([]*auth.Permit{asked, nil})
-	if len(got) != 1 || got[0].Delegation != 0 || got[0].Action != asked.Action {
-		t.Fatalf("undelegable answered %+v; want one permit with Delegation 0", got)
-	}
-	if asked.Delegation != 2 {
-		t.Fatal("undelegable changed the decision's permit")
-	}
 }
 
 // TestProvisionAppSignsASudoContractPermit: sys.register_manager provisions the
@@ -845,7 +750,7 @@ func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
 
-	token, err := mod.ProvisionApp(astral.NewContext(nil), nil, []*auth.Permit{sudoPermit()}, true)
+	token, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Permit{sudoPermit()}, true)
 	if err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
@@ -900,11 +805,11 @@ func (u *mintingUser) SwarmAwait(ctx *astral.Context, id *astral.ObjectID, _ fun
 	return <-u.visible, nil
 }
 
-// TestRegisterSignsAsTheAppOnceTheMintHoldsItsKey: the result of a request is
-// in SwarmState once the MintApp reactor indexes it, before the app's key is
-// indexed, and apphost.register signs the node->app contract, which needs the
-// key, only after the reactor has indexed it.
-func TestRegisterSignsAsTheAppOnceTheMintHoldsItsKey(t *testing.T) {
+// TestRegisterAnswersOnceTheMintHoldsItsKey: the result of a request is in
+// SwarmState once the MintApp reactor indexes it, before the app's key is
+// indexed, and apphost.register answers the token only after the reactor has
+// indexed the key.
+func TestRegisterAnswersOnceTheMintHoldsItsKey(t *testing.T) {
 	steps := &registerSteps{}
 	approver := astral.GenerateIdentity()
 	mod := serveAppsRegistrar(t)
@@ -928,12 +833,15 @@ func TestRegisterSignsAsTheAppOnceTheMintHoldsItsKey(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	time.Sleep(200 * time.Millisecond)
+	if w.written() != 0 {
+		t.Fatal("apphost.register answered before the mint held the key")
+	}
 	close(keys.release)
 
 	if _, ok := answerOf(t, w).(*apphost.AccessToken); !ok {
 		t.Fatal("apphost.register answered no access token")
 	}
-	want := []string{stepIndexRelay, stepStoreKey, stepIndexKey, stepSignPermit}
+	want := []string{stepIndexRelay, stepStoreKey, stepIndexKey}
 	if got := steps.taken(); !slices.Equal(got, want) {
 		t.Fatalf("apphost.register took steps %q; want %q", got, want)
 	}

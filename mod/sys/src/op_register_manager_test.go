@@ -2,11 +2,14 @@ package sys
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/auth"
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -43,6 +46,30 @@ func TestRegisterManagerProvisionsWithoutBindings(t *testing.T) {
 	}
 	if n := apps.issued(); n != 1 {
 		t.Fatalf("issued %d tokens; want one", n)
+	}
+}
+
+// TestRegisterManagerProvisionsFromContractPermitsOnly: the manager's one
+// permit list is the ContractPermits of the request, passed on as sent with
+// sudo allowed.
+func TestRegisterManagerProvisionsFromContractPermitsOnly(t *testing.T) {
+	mod, apps, _ := freshModule()
+	permits := []*auth.Permit{
+		{Action: "mod.auth.admin_network_action", Delegation: 1},
+		{Action: "mod.auth.sudo_action"},
+	}
+
+	w := registerManager(t, mod, &sysapi.RegisterManagerRequest{Name: "control-plane", ContractPermits: permits})
+
+	if _, ok := w.answer(t).(*apphost.AccessToken); !ok {
+		t.Fatal("answer is not an access token")
+	}
+	got := make([]string, len(apps.permits))
+	for i, p := range apps.permits {
+		got[i] = fmt.Sprintf("%v/%v", p.Action, p.Delegation)
+	}
+	if want := []string{"mod.auth.admin_network_action/1", "mod.auth.sudo_action/0"}; !slices.Equal(got, want) || !apps.allowSudo {
+		t.Fatalf("ProvisionApp got permits %v, allowSudo %v; want %v, true", got, apps.allowSudo, want)
 	}
 }
 

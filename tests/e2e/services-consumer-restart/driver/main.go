@@ -20,9 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -32,8 +30,6 @@ import (
 
 // service is the one name this test advertises and follows.
 const service = "services-consumer-restart-echo"
-
-var serveApps = &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
 
 func main() {
 	if len(os.Args) < 2 {
@@ -59,35 +55,14 @@ func connect(token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token))
 }
 
-// register mints an app identity on the node, asking for permits in its
-// contract, and returns it with a client of its own token.
-func register(ctx *astral.Context, permits ...*auth.Permit) (*astral.Identity, *astrald.Client, error) {
-	return registerWith(ctx, &apphostapi.RegisterRequest{GrantPermits: permits})
-}
-
-// registerWith mints an app identity on the node with the whole registration
-// req, and returns it with a client of its own token.
-func registerWith(ctx *astral.Context, req *apphostapi.RegisterRequest) (*astral.Identity, *astrald.Client, error) {
-	token, err := apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).RegisterWith(ctx, req)
+// register mints an app identity on the node and returns it with a client of
+// its own token.
+func register(ctx *astral.Context) (*astral.Identity, *astrald.Client, error) {
+	token, err := apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).Register(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("registering: %w", err)
 	}
 	return token.Identity, connect(string(token.Token)), nil
-}
-
-// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
-func discoveryPermit(names ...string) *auth.Permit {
-	rule := &services.DiscoveryRule{}
-	for _, name := range names {
-		rule.Services = append(rule.Services, astral.String8(name))
-	}
-	scope := astral.NewBundle()
-	// why panic: Append into an empty bundle fails only on an object that
-	// cannot encode, and a DiscoveryScope always encodes.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // stateFile rewrites its whole JSON file, by rename, after every update, on a
@@ -151,7 +126,7 @@ type providerState struct {
 // advertise binding of the service until signalled.
 func provide() error {
 	ctx := astral.NewContext(nil)
-	id, cli, err := register(ctx, serveApps)
+	id, cli, err := register(ctx)
 	if err != nil {
 		return err
 	}
@@ -192,14 +167,11 @@ type watcherState struct {
 	At        int64    `json:"at"`      // unix milliseconds of the last change
 }
 
-// watch registers a consumer app with a discovery permit for the service, and
-// follows the service with reach=swarm and the SDK's default reconnect backoff
-// until signalled.
+// watch registers a consumer app, and follows the service with reach=swarm and
+// the SDK's default reconnect backoff until signalled.
 func watch() error {
 	ctx := astral.NewContext(nil)
-	id, cli, err := registerWith(ctx, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	id, cli, err := register(ctx)
 	if err != nil {
 		return err
 	}

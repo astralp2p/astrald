@@ -24,6 +24,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 const serveObjects = "mod.auth.serve_objects_action"
@@ -88,7 +89,10 @@ func run(path string) (map[string]bool, error) {
 	if err := roles.Append(astral.NewString8(string(auth.RoleDescriber))); err != nil {
 		return facts, err
 	}
-	app, err := apphostcli.New(nil, user).Register(ctx, &auth.Permit{Action: serveObjects, Constraints: roles})
+	app, err := apphostcli.New(nil, user).Register(ctx)
+	if err == nil {
+		err = provider.RequestPermits(ctx, connect(n1.Endpoint, string(app.Token)), user, &auth.Permit{Action: serveObjects, Constraints: roles})
+	}
 	if err != nil {
 		return facts, fmt.Errorf("registering the labeler app: %w", err)
 	}

@@ -7,9 +7,7 @@ import (
 	"sync"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -20,8 +18,6 @@ import (
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
-var serveApps = &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
-
 // app is a registered app identity with a client of its own.
 type app struct {
 	id     *astral.Identity
@@ -29,38 +25,16 @@ type app struct {
 	n      node
 }
 
-// register mints a fresh app identity on n through the node's admin token,
-// asking for permits in its contract.
+// register mints a fresh app identity on n through the node's admin token.
 //
 // note: no push carries the app's relay contract to the other nodes; sync
 // does.
-func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
-	return registerWith(ctx, n, &apphostapi.RegisterRequest{GrantPermits: permits})
-}
-
-// registerWith mints a fresh app identity on n through the node's admin token,
-// with the whole registration req.
-func registerWith(ctx *astral.Context, n node, req *apphostapi.RegisterRequest) (*app, error) {
-	tok, err := apphostcli.New(nil, admin(n)).RegisterWith(ctx, req)
+func register(ctx *astral.Context, n node) (*app, error) {
+	tok, err := apphostcli.New(nil, admin(n)).Register(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return &app{id: tok.Identity, client: connect(n.Endpoint, string(tok.Token)), n: n}, nil
-}
-
-// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
-func discoveryPermit(names ...string) *auth.Permit {
-	rule := &services.DiscoveryRule{}
-	for _, name := range names {
-		rule.Services = append(rule.Services, astral.String8(name))
-	}
-	scope := astral.NewBundle()
-	// why panic: Append into an empty bundle fails only on an object that
-	// cannot encode, and a DiscoveryScope always encodes.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // echoApp is a running provider app: it advertises one service and serves

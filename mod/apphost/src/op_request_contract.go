@@ -76,8 +76,7 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	}
 	// why: any page the browser loads reaches the loopback WebSocket, and a
 	// ContractRequest records no origin, so its approver cannot tell a page
-	// from the app; registration refuses the same caller any grant permit
-	// (validateGrantPermits).
+	// from the app.
 	if webOrigin != "" {
 		return ch.Send(astral.NewErrOriginNotAllowed(webOrigin))
 	}
@@ -136,6 +135,23 @@ func receivePermits(ch *channel.Channel) ([]*auth.Permit, error) {
 		}
 	}
 	return asked, nil
+}
+
+// undelegable returns a copy of each permit with Delegation zero.
+//
+// why: an app asks for authority it holds and does not pass on, so its link
+// carries each permit without the hop count the request wrote.
+func undelegable(permits []*auth.Permit) []*auth.Permit {
+	out := make([]*auth.Permit, 0, len(permits))
+	for _, permit := range permits {
+		if permit == nil {
+			continue
+		}
+		p := *permit
+		p.Delegation = 0
+		out = append(out, &p)
+	}
+	return out
 }
 
 // liveChain returns an active contract from this node to app that names a

@@ -20,9 +20,7 @@ import (
 	"slices"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -41,8 +39,6 @@ const (
 	refuseWithin = 20 * time.Second
 	readyWithin  = 60 * time.Second
 )
-
-var serveApps = &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
 
 // ready is what the driver set up, by identity.
 type ready struct {
@@ -168,7 +164,7 @@ func (w *world) setUp() (*ready, error) {
 
 // advertise registers a provider of service on n that offers it to every caller.
 func (w *world) advertise(n provider.Node) (*astral.Identity, error) {
-	app, err := provider.Register(w.ctx, n.Admin(), n, serveApps)
+	app, err := provider.Register(w.ctx, n.Admin(), n)
 	if err != nil {
 		return nil, err
 	}
@@ -183,12 +179,10 @@ func (w *world) advertise(n provider.Node) (*astral.Identity, error) {
 	return app.ID, nil
 }
 
-// follow opens a swarm follow of service as a fresh app on n, registered on n
-// with the discovery permit for service, and waits until it holds want.
+// follow opens a swarm follow of service as a fresh app on n, and waits until
+// it holds want.
 func (w *world) follow(n provider.Node, want string) (*astral.Identity, error) {
-	tok, err := apphostcli.New(nil, n.Admin()).RegisterWith(w.ctx, &apphostapi.RegisterRequest{
-		ContractPermits: []*auth.Permit{discoveryPermit(service)},
-	})
+	tok, err := apphostcli.New(nil, n.Admin()).Register(w.ctx)
 	if err != nil {
 		return nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
@@ -199,21 +193,6 @@ func (w *world) follow(n provider.Node, want string) (*astral.Identity, error) {
 	}
 	w.follows = append(w.follows, watch)
 	return tok.Identity, holds(watch, want)
-}
-
-// discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
-func discoveryPermit(names ...string) *auth.Permit {
-	rule := &services.DiscoveryRule{}
-	for _, name := range names {
-		rule.Services = append(rule.Services, astral.String8(name))
-	}
-	scope := astral.NewBundle()
-	// why panic: Append into an empty bundle fails only on an object that
-	// cannot encode, and a DiscoveryScope always encodes.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: scope}
 }
 
 // holds waits until the watcher holds want among its offerings.

@@ -31,7 +31,7 @@ func provide(path string) error {
 	if err := registerTypes(); err != nil {
 		return err
 	}
-	a, err := register(ctx, n2, serveApps)
+	a, err := register(ctx, n2)
 	if err != nil {
 		return err
 	}

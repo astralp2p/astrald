@@ -8,8 +8,7 @@ node1 or node2 after the leave.
 - **after** `swarm-roster-sync` (node1, node2, node3 in the User's swarm) ·
   **destroys** `true`: a ban cannot be lifted · **restart** `node3`.
 - **driver** `script.py` with the Go program `follower/` — the follower is a
-  long-lived app (`lib/apps.py`) on node3, registered with a discovery permit
-  for the service `expel-offline-subject` (`ContractPermits`), that follows
+  long-lived app (`lib/apps.py`) on node3, registered on node3, that follows
   the service with reach swarm and reopens the follow whenever it ends, so it
   holds one across node3's restart. No node offers the service: a
   swarm follow carries to every member. The driver taps node1's and node2's
@@ -40,11 +39,8 @@ https://wiki.satforge.dev/doc/ebv4xLg2rP.
 
 ## What it does not judge
 
-- The follower's discovery permit. The node signs it into the node→app
-  contract, and the authorization walk then reaches the node, which
-  `AuthorizeServiceDiscovery` refuses
-  (`mod/user/src/authorize_service_discovery.go`), so the permit authorizes
-  nothing. The carries reach node1 and node2 under the swarm member rule, and
+- The follower's discovery permit. `apphost.register` asks for none, and the
+  permit steps wait for E2E-RESTORE. The carries reach node1 and node2 under the swarm member rule, and
   no node offers the service.
 - Which path delivered the ban. The oracle's log of node1 lists node1's ban
   push lines it saw, for the report only.

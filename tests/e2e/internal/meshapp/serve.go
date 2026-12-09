@@ -8,7 +8,6 @@ import (
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -20,8 +19,6 @@ import (
 
 // stateEvery bounds how often the state file is rewritten.
 const stateEvery = time.Second
-
-var serveApps = &auth.Permit{Action: astral.String8(auth.ServeAppsAction{}.ObjectType())}
 
 // serveFlags are the flags of meshapp serve.
 type serveFlags struct {
@@ -84,9 +81,9 @@ func serve(f serveFlags) error {
 	return err
 }
 
-// registerApp mints the app on its node with ServeApps.
+// registerApp mints the app on its node.
 func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
-	tok, err := apphostcli.New(nil, provider.Connect(e.endpoint, e.token)).Register(ctx, serveApps)
+	tok, err := apphostcli.New(nil, provider.Connect(e.endpoint, e.token)).Register(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("apphost.register: %w", err)
 	}

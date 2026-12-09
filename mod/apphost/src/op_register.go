@@ -5,13 +5,11 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
@@ -54,11 +52,10 @@ type opRegisterArgs struct {
 //
 // The op reads one mod.apphost.register_request after accept. Its Name and the
 // caller's web origin are display fields of the request for the approver, and
-// the node verifies neither. Its GrantPermits are signed into a node→app
-// contract once the app exists, a call from a web origin may ask for none, and
-// its ContractPermits are ignored. Its Vfs and Evaluator, both on when
-// omitted, are asks of the request: a VFS of the app, and the app as the
-// evaluator of that VFS.
+// the node verifies neither. Its Vfs and Evaluator, both on when omitted, are
+// asks of the request: a VFS of the app, and the app as the evaluator of that
+// VFS. The request asks for no permits: the app gets its RelayFor contract to
+// this node alone, and asks for others with apphost.request_contract.
 //
 // The optional nonce argument binds the call to its request, which holds the
 // SHA-256 of the nonce. A later call that presents the same nonce while the
@@ -74,11 +71,6 @@ type opRegisterArgs struct {
 //
 // why: no named action guards this op; an Approval of the request that auth
 // allows decides the registration (decided 2026-12-08).
-// fixme: the node signs only the permits an approver saw. The request shows no
-// GrantPermits, yet the node signs those of the call into the node→app
-// contract once the request has a result, and a call that re-attaches signs
-// its own. The gap closes when GrantPermits leave the register request; until
-// then a call from a web origin may ask for none (validateGrantPermits).
 func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery, args opRegisterArgs) (err error) {
 	// why: read the registering web origin before accepting - EnRouteQueryExtras
 	// only resolves while the query is en route, and Accept removes that entry.
@@ -100,10 +92,6 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	if err = validateGrantPermits(origin, req.GrantPermits); err != nil {
-		mod.log.Logv(1, "registration refused: %v", err)
-		return ch.Send(apphostapi.ErrRegistrationDeclined)
-	}
 
 	// why: an op runs on a context detached from the requester's, and only the
 	// conn tells a waiting registration that nobody waits for its answer.
@@ -122,7 +110,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 		return ch.Send(astral.Err(err))
 	}
 
-	token, err := mod.issueApp(ctx, app, withHostingPermits(req.GrantPermits), nil)
+	token, err := mod.issueToken(app)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -191,7 +179,7 @@ func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.Register
 // awaitMint returns once no app is being minted.
 //
 // why: the result of a request is in SwarmState before its app's key is held
-// (mint), and issueApp signs a contract as the app.
+// (mint), and the app acts as itself once it holds its token.
 func (mod *Module) awaitMint() {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
@@ -330,61 +318,31 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 	return signed, id, nil
 }
 
-// validateGrantPermits returns the first reason the node cannot sign the grant
-// permits asked of an apphost.register into the node→app contract: any permit
-// asked from a web origin, or a permit for mod.auth.sudo_action or
-// mod.nodes.relay_for_action. The hosting permits are signed regardless.
-//
-// why a web origin asks for none: any page the browser loads reaches the
-// loopback WebSocket, and the approver does not see the grant permits (fixme
-// on OpRegister).
-// why sudo_action: the node signs every permit of the contract as issuer, and
-// a node-signed mod.auth.sudo_action lets the app act and sign as the node
-// (decided 2026-11-06).
-// why relay_for_action: the node→app contract would let the app relay as the
-// node, so the auth index refuses it (mod/user relay_admission.go); refusing
-// here writes nothing.
-// why not in provisionApp: sys.register_manager shares it through ProvisionApp,
-// which applies the deny-list of RequestablePermit (mod/auth) instead.
-func validateGrantPermits(origin string, asked []*auth.Permit) error {
-	if origin != "" && len(asked) > 0 {
-		return fmt.Errorf("register request: web origin %v asks for grant permits", origin)
-	}
-	refused := []string{auth.SudoAction{}.ObjectType(), nodes.RelayForAction{}.ObjectType()}
-	for _, p := range asked {
-		if p != nil && slices.Contains(refused, string(p.Action)) {
-			return fmt.Errorf("register request: a grant permit names %v", p.Action)
-		}
-	}
-	return nil
-}
-
 // provisionApp creates an App identity with no registration request: a key
-// pair, a signed app contract, and the node→app contract and the token of
-// issueApp.
-func (mod *Module) provisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit) (*apphostapi.AccessToken, error) {
+// pair, a signed app contract, a node→app contract of permits, and an access
+// token.
+//
+// A write failure returns the error rather than a token, because a token for
+// an identity holding less than it was given is a registration the app cannot
+// detect went wrong.
+func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*apphostapi.AccessToken, error) {
 	// why: every app receives the relay contract; the contract is part of
 	// registration (decided 2026-11-06).
 	relay, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
 	if err != nil {
 		return nil, err
 	}
-	return mod.issueApp(ctx, relay.Issuer, grantPermits, contractPermits)
-}
-
-// issueApp signs the grant and contract permits into one node→app contract of
-// app, and returns an access token of app.
-//
-// A write failure returns the error rather than a token, because a token for
-// an identity holding less than it was given is a registration the app cannot
-// detect went wrong.
-// note: a call that re-attaches to a request with a result issues another
-// token and another node→app contract of the same app.
-func (mod *Module) issueApp(ctx *astral.Context, app *astral.Identity, grantPermits, contractPermits []*auth.Permit) (*apphostapi.AccessToken, error) {
-	if err := mod.writeAppAuthority(ctx, app, grantPermits, contractPermits); err != nil {
+	if err = mod.writeAppAuthority(ctx, relay.Issuer, permits); err != nil {
 		return nil, err
 	}
+	return mod.issueToken(relay.Issuer)
+}
 
+// issueToken returns an access token of app.
+//
+// note: a call that re-attaches to a request with a result issues another
+// token of the same app.
+func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, error) {
 	token, err := mod.CreateAccessToken(app, astral.Duration(RegisterDuration))
 	if err != nil {
 		return nil, err
@@ -435,36 +393,16 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 	return signed, nil
 }
 
-// writeAppAuthority signs the grant and contract permits as one node→app
-// contract of guestID.
+// writeAppAuthority signs permits as one node→app contract of guestID, and
+// signs none for an empty list.
 //
-// why the grant permits go into the contract: the node keeps no node-local
-// grants; an app's permits come from its contract chain.
 // why the contract expires with the registration: an identity's authority
 // ages with the token that reaches it.
-func (mod *Module) writeAppAuthority(ctx *astral.Context, guestID *astral.Identity, grantPermits, contractPermits []*auth.Permit) error {
-	permits := slices.Concat(undelegable(grantPermits), contractPermits)
+func (mod *Module) writeAppAuthority(ctx *astral.Context, guestID *astral.Identity, permits []*auth.Permit) error {
 	if len(permits) == 0 {
 		return nil
 	}
 	return mod.storePermitContract(ctx, guestID, permits, time.Now().UTC().Add(RegisterDuration))
-}
-
-// undelegable returns a copy of each permit with Delegation zero.
-//
-// why: a grant permit asks for authority the app holds and does not pass on,
-// so the contract carries it without the hop count the request wrote.
-func undelegable(permits []*auth.Permit) []*auth.Permit {
-	out := make([]*auth.Permit, 0, len(permits))
-	for _, permit := range permits {
-		if permit == nil {
-			continue
-		}
-		p := *permit
-		p.Delegation = 0
-		out = append(out, &p)
-	}
-	return out
 }
 
 // storePermitContract signs, indexes and stores a node→app contract carrying
@@ -489,8 +427,7 @@ func (mod *Module) storePermitContract(ctx *astral.Context, guestID *astral.Iden
 }
 
 // receiveRegisterRequest refuses a removed argument in queryString and reads
-// one mod.apphost.register_request from ch. A request with an invalid permit
-// is refused before a request is filed.
+// one mod.apphost.register_request from ch.
 func receiveRegisterRequest(ch *channel.Channel, queryString string) (*apphostapi.RegisterRequest, error) {
 	if err := refuseRemovedArgs(queryString, "name", "grant_permits", "contract_permits"); err != nil {
 		return nil, err
@@ -500,13 +437,6 @@ func receiveRegisterRequest(ch *channel.Channel, queryString string) (*apphostap
 	if err := ch.Switch(channel.Expect(&req), channel.FailOnEOF()); err != nil {
 		return nil, err
 	}
-	if err := validatePermits(req.GrantPermits); err != nil {
-		return nil, err
-	}
-	if err := validatePermits(req.ContractPermits); err != nil {
-		return nil, err
-	}
-
 	return req, nil
 }
 
