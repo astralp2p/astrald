@@ -52,6 +52,8 @@ type Module struct {
 	mu sync.Mutex
 	// linkerMu makes the sibling linker's check, schedule and register one step; see runSiblingLinker.
 	linkerMu sync.Mutex
+	// carryMu makes the lookup and the filing of a join request one step; see carryJoin.
+	carryMu sync.Mutex
 
 	// syncGate runs one sync per sibling at a time after a partial link close.
 	syncGate syncGate

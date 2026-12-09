@@ -25,7 +25,8 @@ const (
 	MinimalContractLength = time.Hour
 
 	// DefaultContractValidity is the validity of a membership that
-	// user.new_node_contract builds without a duration.
+	// user.new_node_contract builds without a duration, and of the
+	// membership that answers a join request, counted from its FiledAt.
 	DefaultContractValidity = 365 * 24 * time.Hour
 )
 
