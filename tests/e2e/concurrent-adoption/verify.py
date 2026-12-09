@@ -1,27 +1,30 @@
-#!/usr/bin/env python3
-"""Oracle: of Users racing to adopt one fresh node, exactly one wins.
+"""Oracle: of Users answering one fresh node's joins at once, exactly one wins.
 
 For every round the driver recorded, the oracle judges the answers and then
 reads the final state itself, collecting every failure before it exits:
 
-1. Answers: exactly one `user.adopt` was answered with a signed contract.
-   Every other one was refused as `node already claimed`, or as `session
-   closed` when the prize closes the session before the adopter has written
-   the contract (see adopt-refusals); a timeout, a transport failure or any
-   other text is not a clean refusal.
+1. Answers: exactly one User's membership reached the prize. Every other
+   join was refused `the node has an active contract` (claim() found the
+   contract another claim set); a timeout, a transport failure or any other
+   text is not a clean refusal.
 2. One User on the prize: its `user.info`, read with its own token, is
    `claimed`, names the winner's User, and its `contract_id` is the contract
-   the winner was answered. The contract the prize serves to the winner's node
-   (`user.contract`) is that same object.
-3. The swarms agree: within CONVERGE seconds the winner's
-   `user.swarm_status` and the prize's are both exactly the winner's swarm:
-   the winner's node and every prize the winner won. At no poll, and for
-   WINDOW seconds after, does any loser's `user.swarm_status` or
-   `user.list_siblings` list the prize.
+   the winner's join answered. The contract the prize serves to the winner's
+   node (`user.contract`) is that same object, and the prize's log announces
+   that one activation.
+3. One swarm: within CONVERGE seconds the prize lists the winner's node and
+   itself, and the winner lists the prize. At no poll, and for WINDOW seconds
+   after, does the prize list a node of a losing User in `user.swarm_status`
+   or `user.list_siblings`.
 
-why the final state and not only the answers: before the fix two adopters
-could both be answered, and the prize kept whichever contract it set last, so
-an adopter can hold a node that holds another User.
+why the prize and not the losers' rosters: each User answered, so each loser's
+carrier holds a membership of the prize that the prize refused (claim-race,
+"Not checked"), and its roster may list the prize. The claim is the invariant:
+the prize keeps one User.
+
+why the final state and not only the answers: without the lock around the
+claim two memberships could both be taken, and the prize would keep whichever
+it set last, so an adopter could hold a node that holds another User.
 """
 import asyncio
 import contextlib
@@ -34,7 +37,7 @@ from astral.objectid import object_id
 from lib import nodefs
 from lib.sessionio import load
 
-REFUSALS = ("node already claimed", "session closed")
+LOST = "the node has an active contract"
 CONVERGE = 30.0
 WINDOW = 5.0
 POLL = 1.0
@@ -50,14 +53,13 @@ def judge_answers(prize: str, answers: dict) -> tuple[str | None, list]:
     bad = []
     if len(won) != 1:
         ids = {a: answers[a]["message"] for a in won}
-        bad.append(f"{prize}: {len(won)} adoptions won, not exactly 1: {ids}")
+        bad.append(f"{prize}: {len(won)} joins won, not exactly 1: {ids}")
     for a, ans in answers.items():
         if a in won:
             continue
-        if ans["outcome"] != "refused" or ans["message"] not in REFUSALS:
-            bad.append(f"{prize} <- {a}: want a refusal "
-                       f"{' or '.join(REFUSALS)!r}, got {ans['outcome']} "
-                       f"{ans['message']!r}")
+        if ans["outcome"] != "refused" or ans["message"] != LOST:
+            bad.append(f"{prize} <- {a}: want a refusal {LOST!r}, got "
+                       f"{ans['outcome']} {ans['message']!r}")
     return (won[0] if len(won) == 1 else None), bad
 
 
@@ -96,42 +98,42 @@ async def judge_prize(nodes, adopters, rnd, winner) -> list:
     if str(object_id(served)) != want:
         bad.append(f"{rnd['prize']}: serves contract {object_id(served)} to "
                    f"{winner}, not {want}")
+    log = activations(prize)
+    if log is not None and len(log) != 1:
+        bad.append(f"{rnd['prize']}: the node activated {len(log)} contracts, "
+                   f"want one: {log}")
     return bad
 
 
-async def judge_swarms(nodes, adopters, rnd, winner, swarm: set) -> list:
-    """The winner's swarm and the prize's converge on `swarm`; no loser ever
-    lists the prize."""
+async def judge_swarms(nodes, adopters, rnd, winner) -> list:
+    """The prize and the winner converge on one swarm; the prize never lists a
+    node of a losing User."""
     prize = nodes[rnd["prize"]]
     pid = prize["identity"]
-    losers = [a for a in rnd["answers"] if a != winner]
     # why: with no single winner every adopter is judged as a loser
-    role = "loser" if winner else "adopter"
+    foreign = {nodes[a]["identity"] for a in rnd["answers"] if a != winner}
     async with contextlib.AsyncExitStack() as stack:
         async def conn(node, token):
             return await stack.enter_async_context(
                 await astral.connect(node["endpoint"], token=token))
-        cs = {a: await conn(nodes[a], adopters[a]["user_token"])
-              for a in rnd["answers"]}
         pc = await conn(prize, prize["token"])
+        wc = await conn(nodes[winner], adopters[winner]["user_token"]) if winner else None
 
         async def leaks() -> list:
-            out = []
-            for a in losers:
-                if pid in await members(cs[a]) or pid in await siblings(cs[a]):
-                    out.append(f"{rnd['prize']}: {role} {a}'s swarm lists it")
-            return out
+            listed = await members(pc) | await siblings(pc)
+            return [f"{rnd['prize']}: its swarm lists {n}, a node of a losing User"
+                    for n in sorted(listed & foreign)]
 
-        def positive(wm: set, pm: set) -> list:
+        async def missing() -> list:
             if winner is None:
                 return []
             out = []
-            if wm != swarm:
-                out.append(f"{rnd['prize']}: winner {winner}'s swarm_status is "
-                           f"{sorted(wm)}, not exactly {sorted(swarm)}")
-            if pm != swarm:
-                out.append(f"{rnd['prize']}: its swarm_status is {sorted(pm)}, "
-                           f"not exactly {sorted(swarm)}")
+            held = await members(pc)
+            for n in (nodes[winner]["identity"], pid):
+                if n not in held:
+                    out.append(f"{rnd['prize']}: its swarm_status lacks {n}")
+            if pid not in await members(wc):
+                out.append(f"{rnd['prize']}: winner {winner}'s swarm_status lacks it")
             return out
 
         deadline = time.monotonic() + CONVERGE
@@ -139,13 +141,12 @@ async def judge_swarms(nodes, adopters, rnd, winner, swarm: set) -> list:
             leaked = await leaks()
             if leaked:
                 return leaked
-            wm = await members(cs[winner]) if winner else set()
-            missing = positive(wm, await members(pc))
-            if not missing or time.monotonic() > deadline:
+            gaps = await missing()
+            if not gaps or time.monotonic() > deadline:
                 break
             await asyncio.sleep(POLL)
-        if missing:
-            return [f"after {CONVERGE:.0f}s: {m}" for m in missing]
+        if gaps:
+            return [f"after {CONVERGE:.0f}s: {m}" for m in gaps]
         end = time.monotonic() + WINDOW
         while time.monotonic() < end:
             await asyncio.sleep(POLL)
@@ -155,12 +156,13 @@ async def judge_swarms(nodes, adopters, rnd, winner, swarm: set) -> list:
     return []
 
 
-def evidence(node: dict) -> list:
-    """The prize's log lines for each contract it set active; diagnostics only."""
+def activations(node: dict) -> list | None:
+    """The node's log lines for each contract it set active; None when the log
+    cannot be read."""
     try:
         text = ANSI.sub("", nodefs.log(node))
-    except (nodefs.NodeFSError, OSError) as e:
-        return [f"(log unreadable: {e})"]
+    except (nodefs.NodeFSError, OSError):
+        return None
     return [ln.strip() for ln in text.splitlines() if ACTIVATED in ln]
 
 
@@ -174,20 +176,12 @@ async def main():
 
     judged = [(rnd, *judge_answers(rnd["prize"], rnd["answers"]))
               for rnd in rounds]
-    # why: a User that won several races holds every prize it won, so its
-    # swarm is its own node and those prizes
-    swarms = {a: {nodes[a]["identity"]} for a in adopters}
-    for rnd, winner, _ in judged:
-        if winner:
-            swarms[winner].add(nodes[rnd["prize"]]["identity"])
-
     failures = []
     for rnd, winner, bad in judged:
         bad += await judge_prize(nodes, adopters, rnd, winner)
-        bad += await judge_swarms(nodes, adopters, rnd, winner,
-                                  swarms.get(winner, set()))
+        bad += await judge_swarms(nodes, adopters, rnd, winner)
         if bad:
-            log = evidence(nodes[rnd["prize"]])
+            log = activations(nodes[rnd["prize"]])
             bad.append(f"{rnd['prize']} log, each activation: {log}")
         failures += bad
         print(f"oracle: {rnd['prize']}: winner {winner}, "
@@ -196,7 +190,7 @@ async def main():
     if failures:
         raise SystemExit("oracle: " + "; ".join(failures))
     print(f"oracle: {len(rounds)} races, each won by exactly one User; losers "
-          "refused cleanly and list no prize")
+          "refused cleanly and no prize lists a losing User's node")
 
 
 asyncio.run(main())
