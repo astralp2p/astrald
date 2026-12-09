@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """While node3 is stopped: the User expels node3 on node1.
 
-node1's direct push of the ban to node3 fails, since node3 is down, and node1
-keeps retrying it (mod/user/src/push_until_delivered.go). The push to the
-local swarm gives node2 the ban; the script waits until node2 lists it, so
-node2 holds the ban before node3 comes back.
+node1's direct push of the ban to node3 fails, since node3 is down. node2
+pulls the ban from node1's SwarmState; the script waits until node2 lists it,
+so node2 holds the ban before node3 comes back.
 """
 import asyncio
 import time
@@ -13,7 +12,7 @@ import astral
 
 from lib.sessionio import load
 
-DELIVER = 30.0     # how long the push to node2 may take
+DELIVER = 30.0     # how long node2's pull may take
 POLL = 0.5
 
 

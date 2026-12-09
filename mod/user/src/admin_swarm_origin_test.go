@@ -105,6 +105,9 @@ func TestExpelRefusesNetworkOrigin(t *testing.T) {
 	if bans := f.bans(t); len(bans) != 0 {
 		t.Fatalf("stored %d bans; want none", len(bans))
 	}
+	if head := f.mod.swarmState.Head(); head != 0 {
+		t.Fatalf("the swarm state holds %d entries; want none", head)
+	}
 	requireSteps(t, f.steps)
 }
 
@@ -141,7 +144,7 @@ func TestExpelAndAdoptLocalOriginStillWork(t *testing.T) {
 			if bans := f.bans(t); len(bans) != 1 || !bans[0].Subject.IsEqual(f.peerID) {
 				t.Fatalf("stored %v; want the ban of %v", bans, f.peerID)
 			}
-			requireSteps(t, f.steps, "push", "enforce")
+			requireSteps(t, f.steps, "close", "push", "enforce")
 		})
 
 		t.Run("user.adopt origin="+origin, func(t *testing.T) {

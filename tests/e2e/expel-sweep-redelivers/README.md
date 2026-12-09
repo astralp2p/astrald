@@ -9,7 +9,7 @@ ban back from the issuer's expulsion sweep within one sweep period.
 - **config** node1's `user.reconcile_interval` is `5s` (default 1 h), so one
   sweep falls inside the test.
 - **driver** `script.py`: the User expels a fresh identity on node1 and node2
-  receives the ban by the expel push. The driver records node2's links to
+  pulls the ban from node1's SwarmState. The driver records node2's links to
   node1, deletes the ban row from node2's database while node2 runs, and polls
   node2's `user.list_expelled` until the ban is back.
 - **oracle** `verify.py`: one row was deleted; node2 lists the ban, issued by

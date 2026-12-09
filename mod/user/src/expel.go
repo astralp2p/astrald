@@ -14,7 +14,9 @@ import (
 
 // Expel permanently bans nodeID from the active swarm. Only the swarm's user (the
 // active contract's issuer) may expel, and the ban cannot be undone. The signed
-// ban is stored, pushed to the local swarm, and the node is disconnected.
+// ban is added to SwarmState, whose hook records and enforces it
+// (onSwarmEntryAdded), and pushed to the expelled node alone; the members pull
+// it from SwarmState.
 //
 // Expelling does not revoke the node's underlying membership;
 // the authorizers refuse the node whatever the contract permits (isBanned).
@@ -41,24 +43,17 @@ func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.Si
 
 	signed := &user.SignedExpulsion{Expulsion: expulsion, IssuerSig: sig}
 
-	err = mod.db.StoreExpulsion(signed)
-	if err != nil {
+	if _, err = mod.swarmState.Add(ctx, signed); err != nil {
 		return nil, err
 	}
-	mod.refreshBans()
-	mod.publishSwarm()
 
-	go mod.PushToLocalSwarm(mod.ctx, signed)
-	// why: PushToLocalSwarm skips the subject, so push the ban to the expelled node
-	// directly — its trigger to self-enforce via leaveSwarm. The node's answer
-	// closes the links with it (AdmitLink).
+	// why: the push is the expelled node's trigger to leave the swarm
+	// (leaveSwarm), and its answer closes the links with it (AdmitLink).
+	// why after Add: the hook has closed the links with the node, so the push
+	// reaches it over a new link and never rides one closed under it.
 	// why no retry: the expulsion sync at the node's next link with a holder of
 	// the ban and the sweep (reconcile_task.go) deliver it later.
 	go mod.pushBan(nodeID, signed)
-	// why: stop maintaining the link but do not force-close it — that would race the
-	// push above. On delivery the node tears itself down; until then the authorizers
-	// refuse it (isBanned).
-	mod.removeSibling(nodeID)
 
 	mod.log.Info("expelled %v from swarm", nodeID)
 	return signed, nil

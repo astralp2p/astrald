@@ -47,9 +47,9 @@ import astral
 from lib.sessionio import load
 from lib.swarm import admit
 
-# why a window: the ban reaches node2 and node3 by an asynchronous push
-# (expel.go Expel: PushToLocalSwarm, Objects.Push), so a read the instant
-# expel returns asks whether the push already landed, not whether it does.
+# why a window: the ban reaches node2 by the SwarmState sync and node3 by an
+# asynchronous push (expel.go Expel), so a read the instant expel returns asks
+# whether the ban already landed, not whether it does.
 CONVERGE = 30.0
 POLL = 1.0
 EXPELLED = "identity expelled from swarm"

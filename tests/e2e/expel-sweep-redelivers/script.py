@@ -3,7 +3,7 @@
 node1's expulsion sweep delivers the ban again.
 
 1. The User expels a fresh identity on node1 (no daemon holds it; only the
-   ban matters). PushToLocalSwarm delivers the ban to node2.
+   ban matters). node2 pulls the ban from node1's SwarmState.
 2. node2's links to node1 are recorded.
 3. The ban row is deleted from node2's database while node2 runs: node2 now
    misses the ban, and no link event follows.
@@ -23,7 +23,7 @@ from astral.api.crypto import public_key_to_identity
 from lib import nodefs
 from lib.sessionio import load, write_facts
 
-DELIVER = 30.0     # how long the original push to node2 may take
+DELIVER = 30.0     # how long node2's pull of the ban may take
 RECOVER = 30.0     # how long the sweep may take: 5 s period plus margin
 POLL = 0.5
 TABLE = "users__expulsions"
@@ -75,7 +75,7 @@ async def main():
 
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         assert await until_banned(c, subject, DELIVER), (
-            f"node2 never received the ban on {subject} from the expel push")
+            f"node2 never pulled the ban on {subject} from node1's SwarmState")
 
         links_before = sorted(str(l.id) for l in await c.nodes.links(experimental=True)
                               if str(l.remote_identity) == id1)

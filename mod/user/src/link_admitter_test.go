@@ -136,10 +136,10 @@ func TestAdmitLinkRefusesOnlyBannedSubjectsThatAnswered(t *testing.T) {
 	requireAdmitted(t, f.mod, banned)
 }
 
-// TestExpelClosesTheSubjectsLinksAfterItAnswers: on the issuer, Expel pushes
-// the ban to the subject once, and enforces the link policy after the subject
-// answered the push, by accepting or refusing it; from then on the subject is
-// refused.
+// TestExpelClosesTheSubjectsLinksAfterItAnswers: on the issuer, the store's
+// hook closes the links with the subject, then Expel pushes the ban to the
+// subject once, and enforces the link policy after the subject answered the
+// push, by accepting or refusing it; from then on the subject is refused.
 func TestExpelClosesTheSubjectsLinksAfterItAnswers(t *testing.T) {
 	for _, answer := range []error{nil, objectsapi.ErrPushRejected} {
 		t.Run(fmt.Sprint(answer), func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestExpelClosesTheSubjectsLinksAfterItAnswers(t *testing.T) {
 			if _, err := f.mod.Expel(astral.NewContext(nil), subject); err != nil {
 				t.Fatalf("Expel: %v", err)
 			}
-			requireSteps(t, steps, "push", "enforce")
+			requireSteps(t, steps, "close", "push", "enforce")
 			requireRefused(t, f.mod, subject)
 		})
 	}
@@ -167,7 +167,7 @@ func TestExpelKeepsAdmittingASubjectThatNeverAnswers(t *testing.T) {
 		t.Fatalf("Expel: %v", err)
 	}
 
-	requireSteps(t, steps, "push")
+	requireSteps(t, steps, "close", "push")
 	requireAdmitted(t, f.mod, subject)
 }
 
