@@ -26,6 +26,7 @@ FULFILLED = "fulfilled"
 JOIN_REQUEST = "mod.user.signed_join_request"
 CONTRACT = "mod.auth.signed_contract"
 SIGNATURE = "mod.user.contract_signature"
+DECLINE = "mod.user.signed_decline"
 
 # why: the user's answer is refused until the carrier's set holds the proposal
 # of the membership and the joiner's signature on it, and the sets of the key
@@ -87,6 +88,18 @@ async def signatures(c, signer: str) -> list:
     to holds: `{"ProposalID", "Signer", "Sig"}`."""
     return [doc["Object"] for doc in await entries(c)
             if doc["Type"] == SIGNATURE and doc["Object"]["Signer"] == signer]
+
+
+async def declines(c, request: str) -> list:
+    """Every Decline of the request with the entry ID `request` that the node
+    `c` is connected to holds: `{"Decline": {"Issuer", "RequestID"}, "IssuerSig"}`.
+
+    why the entries: a Decline never moves the status of its request, so
+    user.swarm_requests lists the request open, and the Decline is an entry
+    of its own.
+    """
+    return [doc["Object"] for doc in await entries(c) if doc["Type"] == DECLINE
+            and doc["Object"]["Decline"]["RequestID"] == request]
 
 
 async def join_until(joiner: dict, carrier: dict, seconds: float, tier: str = "member"):

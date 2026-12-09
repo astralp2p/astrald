@@ -121,6 +121,14 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
                           REQ3: contract(USER, JOINER)})
         self.assertEqual(await joinreq.signatures(c, JOINER), [mine])
 
+    async def test_only_the_declines_of_the_request_count(self):
+        mine = {"Decline": {"Issuer": CARRIER, "RequestID": REQ1}, "IssuerSig": {}}
+        c = self.holding({REQ1: envelope(joinreq.DECLINE, mine),
+                          REQ2: envelope(joinreq.DECLINE, {"Decline": {"Issuer": CARRIER, "RequestID": REQ2}}),
+                          REQ3: contract(USER, JOINER)})
+        self.assertEqual(await joinreq.declines(c, REQ1), [mine])
+        self.assertEqual(await joinreq.declines(c, REQ3), [])
+
     async def test_an_entry_the_node_cannot_read_is_skipped(self):
         c = self.holding({REQ1: envelope("error_message", "swarm state entry not found"),
                           REQ2: contract(USER, JOINER)})

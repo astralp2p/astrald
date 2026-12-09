@@ -1,4 +1,4 @@
-nodes   = ["node1", "node2"]
+nodes   = ["node1", "node2", "ar-joiner"]
 timeout = 120
 after   = "adopt-node"
-facts   = ["roster_before", "contracts_before", "answers"]
+facts   = ["roster_before", "contracts_before", "answers", "declined"]
