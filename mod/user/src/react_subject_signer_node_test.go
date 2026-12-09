@@ -15,10 +15,11 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestHostSignsProposalOfItsRequestAsItsApp: node b files a ContractRequest
-// for an app it hosts, and member a proposes a contract to the app that
-// answers it. The proposal reaches b through sync, the subject signer of b
-// signs it with the app's key, and the signature reaches a through sync.
+// TestHostSignsProposalOfItsRequestAsItsApp: member a proposes a contract to
+// an app that node b hosts, and signs it as the issuer, as an approver does.
+// Both reach b through sync before b files the ContractRequest the contract
+// answers. The subject signer of b then signs it with the app's key, and the
+// signature reaches a through sync.
 func TestHostSignsProposalOfItsRequestAsItsApp(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
@@ -31,9 +32,10 @@ func TestHostSignsProposalOfItsRequestAsItsApp(t *testing.T) {
 
 	app := provisionApp(t, b)
 	r := user.NewContractRequest(b.Identity(), app, []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}})
-	requestID, err := storeB.Add(ctx, &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
+	request := &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)}
+	requestID, err := astral.ResolveObjectID(request)
 	if err != nil {
-		t.Fatalf("b files the request: %v", err)
+		t.Fatal(err)
 	}
 
 	c := &auth.Contract{Issuer: a.Identity(), Subject: app, Permits: r.Permits, ExpiresAt: astral.Time(time.Now().Add(time.Hour)), RequestID: requestID}
@@ -41,6 +43,19 @@ func TestHostSignsProposalOfItsRequestAsItsApp(t *testing.T) {
 	proposalID, err := storeA.Add(ctx, &user.SignedContractProposal{ContractProposal: p, ProposedBySig: signAsNode(t, ctx, a, p)})
 	if err != nil {
 		t.Fatalf("a proposes the contract: %v", err)
+	}
+	issuerSig := &user.ContractSignature{ProposalID: proposalID, Signer: a.Identity(), Sig: signAsNode(t, ctx, a, c)}
+	if _, err := storeA.Add(ctx, issuerSig); err != nil {
+		t.Fatalf("a signs the contract as the issuer: %v", err)
+	}
+
+	// why the request last: b holds the issuer's signature before it may sign,
+	// so the test fails if any signature on the proposal stops b.
+	nodetest.WaitFor(t, "b holds the signature of the issuer", func() bool {
+		return signatureIn(storeB, proposalID, a.Identity()) != nil
+	})
+	if _, err := storeB.Add(ctx, request); err != nil {
+		t.Fatalf("b files the request: %v", err)
 	}
 
 	var sig *user.ContractSignature

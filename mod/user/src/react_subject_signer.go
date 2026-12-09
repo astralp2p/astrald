@@ -3,6 +3,7 @@ package user
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
@@ -19,15 +20,16 @@ type signAsFunc func(ctx *astral.Context, id *astral.Identity, obj cryptoapi.Sig
 
 // subjectSigner is the SubjectSigner reactor: it signs the contract of a
 // proposal as its subject when node filed the ContractRequest the contract
-// answers and holds the subject's key, its own or a hosted app's.
+// answers, the request asks for every action the contract permits, and node
+// holds the subject's key, its own or a hosted app's.
 //
-// why only a request node filed: a contract is never pushed onto node or its
-// apps, such as a membership in a swarm it never asked to join.
+// why only the actions of a request node filed: a member never makes node or
+// its apps accept an action they did not ask for, such as a membership in a
+// swarm node never asked to join.
 // why no JoinRequest: the joiner signs its membership in its carry session,
-// before it is a member; join decision 1a amends signing rules 1 and 2 for
-// joins only.
+// before it is a member; this amends signing rules 1 and 2 for joins only.
 //
-// Design: https://wiki.satforge.dev/doc/orchestrate-contract-signing-through-swarmstate-proposals-gVU0mtp5k9 (signing rule 2)
+// note: the design is signing rule 2 of https://wiki.satforge.dev/doc/orchestrate-contract-signing-through-swarmstate-proposals-gVU0mtp5k9
 type subjectSigner struct {
 	node      *astral.Identity
 	swarmUser func() *astral.Identity
@@ -62,14 +64,16 @@ func (s *subjectSigner) react(ctx *astral.Context, v usermod.SwarmView, p *user.
 	return []astral.Object{&user.ContractSignature{ProposalID: proposalID, Signer: c.Subject, Sig: sig}}, nil
 }
 
-// mayAccept reports whether c answers a ContractRequest node filed, and names
-// as its subject the filer or the identity the request asks for, other than
-// the swarm's user.
+// mayAccept reports whether c answers a ContractRequest node filed, names as
+// its subject the filer or the identity the request asks for, other than the
+// swarm's user and the issuer, and permits only actions the request asks for.
 //
 // why not the user: the user key signs only on a controlling node, after the
 // user confirms (signing rule 3).
+// why not the issuer: one signature of the subject would fill both slots, and
+// a node key signs as the issuer only in the approver's batch (signing rule 3).
 func (s *subjectSigner) mayAccept(v usermod.SwarmView, c *auth.Contract) bool {
-	if c.RequestID == nil || c.Subject.IsEqual(s.swarmUser()) {
+	if c.RequestID == nil || c.Subject.IsEqual(c.Issuer) || c.Subject.IsEqual(s.swarmUser()) {
 		return false
 	}
 	obj, _ := v.Get(c.RequestID)
@@ -77,7 +81,24 @@ func (s *subjectSigner) mayAccept(v usermod.SwarmView, c *auth.Contract) bool {
 	if !ok || r.IsNil() || !r.FiledBy.IsEqual(s.node) {
 		return false
 	}
-	return c.Subject.IsEqual(r.FiledBy) || c.Subject.IsEqual(r.Identity)
+	if !c.Subject.IsEqual(r.FiledBy) && !c.Subject.IsEqual(r.Identity) {
+		return false
+	}
+	return asksFor(r.ContractRequest, c.Permits)
+}
+
+// asksFor reports whether r asks for the action of every permit in permits.
+//
+// why the action only: the answering node sets the delegation of each permit,
+// so the permits of a proposal differ from the request there.
+// fixme: constraints are not compared, so a proposal may drop a constraint
+// the request names.
+func asksFor(r *user.ContractRequest, permits []*auth.Permit) bool {
+	return !slices.ContainsFunc(permits, func(p *auth.Permit) bool {
+		return p == nil || !slices.ContainsFunc(r.Permits, func(rp *auth.Permit) bool {
+			return rp != nil && rp.Action == p.Action
+		})
+	})
 }
 
 // signedBy reports whether v holds a signature of signer on the proposal

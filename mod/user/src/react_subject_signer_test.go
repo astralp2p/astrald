@@ -78,19 +78,46 @@ func (f *signerFixture) add(t *testing.T, obj astral.Object) *astral.ObjectID {
 	return mustID(t, obj)
 }
 
-// file adds a ContractRequest that filer files for identity.
+var (
+	seeObjects   = auth.SeeObjectsAction{}.ObjectType()
+	storeObjects = auth.StoreObjectsAction{}.ObjectType()
+)
+
+// file adds a ContractRequest that filer files for identity, for SeeObjects.
 func (f *signerFixture) file(t *testing.T, filer, identity *astral.Identity) *astral.ObjectID {
 	t.Helper()
-	r := user.NewContractRequest(filer, identity, []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}})
+	return f.fileFor(t, filer, identity, seeObjects)
+}
+
+// fileFor adds a ContractRequest that filer files for identity, for actions.
+func (f *signerFixture) fileFor(t *testing.T, filer, identity *astral.Identity, actions ...string) *astral.ObjectID {
+	t.Helper()
+	var permits []*auth.Permit
+	for _, action := range actions {
+		permits = append(permits, &auth.Permit{Action: astral.String8(action)})
+	}
+	r := user.NewContractRequest(filer, identity, permits)
 	return f.add(t, &user.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
 }
 
-// propose adds a proposal, by a new member, of a contract to subject that
-// answers requestID.
+// answer returns a contract from issuer to subject, for actions, that answers
+// requestID.
+func answer(issuer, subject *astral.Identity, requestID *astral.ObjectID, actions ...string) *auth.Contract {
+	c := contractWith(issuer, subject, actions...).Contract
+	c.RequestID = requestID
+	return c
+}
+
+// propose adds a proposal, by a new member, of a contract from a new issuer
+// to subject, for SeeObjects, that answers requestID.
 func (f *signerFixture) propose(t *testing.T, subject *astral.Identity, requestID *astral.ObjectID) *user.SignedContractProposal {
 	t.Helper()
-	c := contractWith(astral.GenerateIdentity(), subject, auth.SeeObjectsAction{}.ObjectType()).Contract
-	c.RequestID = requestID
+	return f.proposeContract(t, answer(astral.GenerateIdentity(), subject, requestID, seeObjects))
+}
+
+// proposeContract adds a proposal of c by a new member.
+func (f *signerFixture) proposeContract(t *testing.T, c *auth.Contract) *user.SignedContractProposal {
+	t.Helper()
 	p := &user.SignedContractProposal{
 		ContractProposal: &user.ContractProposal{Contract: c, ProposedBy: astral.GenerateIdentity()},
 		ProposedBySig:    validSig(),
@@ -129,8 +156,9 @@ func requireSignature(t *testing.T, out []astral.Object, p *user.SignedContractP
 }
 
 // TestSignsOnlyProposalOfOwnRequest: the node signs, as the subject, a
-// proposal that answers a ContractRequest it filed and names it or the
-// identity the request asks for, with a key it holds, and no other proposal.
+// proposal that answers a ContractRequest it filed, names it or the identity
+// the request asks for, other than the issuer, and permits only actions the
+// request asks for, with a key it holds, and no other proposal.
 func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -154,8 +182,28 @@ func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 			app := astral.GenerateIdentity()
 			return nil, f.propose(t, app, f.file(t, f.node, app))
 		}},
+		{"action the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+			r := f.file(t, f.node, astral.GenerateIdentity())
+			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, seeObjects, storeObjects))
+		}},
+		{"tier permit the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+			r := f.file(t, f.node, astral.GenerateIdentity())
+			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, user.PrivilegedMemberAction{}.ObjectType()))
+		}},
+		{"issuer is the subject, the node", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+			r := f.file(t, f.node, astral.GenerateIdentity())
+			return nil, f.proposeContract(t, answer(f.node, f.node, r, seeObjects))
+		}},
+		{"issuer is the subject, a hosted app", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+			app := f.keys.hold()
+			return nil, f.proposeContract(t, answer(app, app, f.file(t, f.node, app), seeObjects))
+		}},
 		{"subject is the filer", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
 			return f.node, f.propose(t, f.node, f.file(t, f.node, astral.GenerateIdentity()))
+		}},
+		{"some of the actions the request asks for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+			r := f.fileFor(t, f.node, astral.GenerateIdentity(), seeObjects, storeObjects)
+			return f.node, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, storeObjects))
 		}},
 	}
 	for _, tc := range cases {
@@ -190,6 +238,34 @@ func TestNeverSignsTwiceAfterRestart(t *testing.T) {
 	}
 	if f.keys.signs != 1 {
 		t.Errorf("the node signed %v times, want once", f.keys.signs)
+	}
+}
+
+// TestOtherSignaturesDoNotStopSigning: only a signature of the subject on the
+// proposal ends the rule. The issuer's signature on it, which the approver
+// writes with the proposal, and a signature of the node on another proposal
+// do not.
+func TestOtherSignaturesDoNotStopSigning(t *testing.T) {
+	cases := []struct {
+		name   string
+		signed func(t *testing.T, f *signerFixture, p *user.SignedContractProposal) (signer *astral.Identity, proposal *user.SignedContractProposal)
+	}{
+		{"the issuer on this proposal", func(t *testing.T, f *signerFixture, p *user.SignedContractProposal) (*astral.Identity, *user.SignedContractProposal) {
+			return p.Contract.Issuer, p
+		}},
+		{"the node on another proposal", func(t *testing.T, f *signerFixture, p *user.SignedContractProposal) (*astral.Identity, *user.SignedContractProposal) {
+			return f.node, f.propose(t, f.node, p.Contract.RequestID)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSignerFixture()
+			p := f.propose(t, f.node, f.file(t, f.node, astral.GenerateIdentity()))
+			signer, signed := tc.signed(t, f, p)
+			f.add(t, &user.ContractSignature{ProposalID: mustID(t, signed), Signer: signer, Sig: validSig()})
+
+			requireSignature(t, f.react(t, f.signer), p, f.node)
+		})
 	}
 }
 
