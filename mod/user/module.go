@@ -85,4 +85,19 @@ type Module interface {
 	// it in its LoadDependencies. A name already attached keeps its first
 	// reactor.
 	AddSwarmReactor(name string, r SwarmReactor)
+	// SwarmAdd adds obj to SwarmState and returns its ID. It blocks until
+	// Ready or ctx ends. Adding an entry the set holds is a no-op. An entry
+	// the set refuses, or cannot anchor yet, returns an error.
+	SwarmAdd(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, error)
+	// SwarmAwait blocks until the request req in SwarmState has a result or
+	// ctx ends, and returns the result: the SignedContract or SignedExpulsion
+	// that answers req, once its effects, such as the contract in the auth
+	// index, are applied. It blocks until Ready first. It passes progress
+	// every other answer to req, an Approval, a Decline, a proposal or a
+	// signature on one, in insertion order; a nil progress reports nothing. A
+	// request whose Timeout passes with no result returns ErrRequestExpired.
+	// A request the set does not hold returns an error.
+	//
+	// note: a Decline does not end the wait.
+	SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progress func(answer astral.Object)) (astral.Object, error)
 }
