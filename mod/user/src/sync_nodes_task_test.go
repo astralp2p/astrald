@@ -118,9 +118,8 @@ func newSyncFixture(t *testing.T, ctx *astral.Context) *syncFixture {
 
 // TestSyncNodesTaskPushesTheContractFirst: a sync pushes this node's active
 // contract, then the bans, then the sibling contracts, and only then queries the
-// remote node as this node for the alias. It pushes no app contract and asks
-// for no relay digest: a sibling learns an app's relay contract through the
-// swarm state.
+// remote node as this node for the alias. It pushes no app contract: a sibling
+// learns an app's relay contract through the swarm state.
 func TestSyncNodesTaskPushesTheContractFirst(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
 	defer cancel()
