@@ -1,13 +1,13 @@
 // Command driver runs the relay-contract-race story on four swarm nodes and
 // prints its facts as one JSON line.
 //
-// No node pushes a relay contract at apphost.register (skip_sibling_push), and
-// every pair of nodes is linked before the apps register, so the first-link
-// sync carries none either. Each node runs a consumer app that follows the
-// service with reach=swarm, then a provider app that advertises it. On the
-// first available update for each remote provider, the consumer calls it once,
-// with no retry: 12 ordered pairs, each routed by the consumer node's pull on
-// miss.
+// No node pushes a relay contract at apphost.register (skip_sibling_push), so
+// a provider's contract reaches the other nodes by sync alone. Each node runs
+// a consumer app that follows the service with reach=swarm, then a provider
+// app that advertises it. On the first available update for each remote
+// provider, the consumer waits until its node holds the provider's relay
+// contract and calls it once, with no retry: 12 ordered pairs, each routed
+// through the provider's node.
 //
 //	driver drive  <session.json>   adopts node3 and node4, then the story; prints facts
 //	driver verify <session.json>   the story again with fresh identities
@@ -25,16 +25,11 @@ import (
 const (
 	// service is advertised by this test's providers alone.
 	service = "relay-race"
-	// callBudget is the longest a first call may take, the pull included
-	// (astral-docs topics/app-routing.md, Resolving the host: the ask lasts at most 1 s).
+	// callBudget is the longest a first call may take once the consumer's node
+	// holds the provider's contract: a relayed round trip on four linked siblings.
 	callBudget = 1500 * time.Millisecond
-	// converge bounds every wait for an asynchronous push, link or update.
+	// converge bounds every wait for an asynchronous sync, link or update.
 	converge = 30 * time.Second
-	// settle lets the first-link syncs of the new links end before any app
-	// registers.
-	// why: a sync still running when a provider registers would carry the
-	// provider's contract, and the call would need no pull.
-	settle = 2 * time.Second
 )
 
 // names is the roster, in order.
@@ -47,9 +42,6 @@ type report struct {
 	Consumers map[string]string   `json:"consumers"` // node name -> consumer app identity
 	Pairs     []pair              `json:"pairs"`
 	Served    map[string][]string `json:"served"` // node name -> the callers its provider served
-	// HostsMissing lists every remote provider whose node apphost.hosts on a
-	// consumer's node does not name after the calls.
-	HostsMissing []string `json:"hosts_missing"`
 }
 
 // pair is one consumer's one call to one remote provider.
@@ -96,7 +88,6 @@ func run(mode, path string, r *report) error {
 	if err := step(r, "four_nodes_linked_pairwise", err == nil, "%v", err); err != nil {
 		return err
 	}
-	time.Sleep(settle)
 
 	if err := story(ctx, s, r); err != nil {
 		return err
@@ -120,8 +111,7 @@ func step(r *report, name string, ok bool, format string, args ...any) error {
 }
 
 // judge returns an error unless every one of the 12 pairs was answered once
-// within the budget, every provider served each remote consumer once, and
-// every consumer's node names each remote provider's host.
+// within the budget and every provider served each remote consumer once.
 func judge(r *report) error {
 	want := len(names) * (len(names) - 1)
 	if len(r.Pairs) != want {
@@ -139,9 +129,6 @@ func judge(r *report) error {
 		if got := len(r.Served[name]); got != len(names)-1 {
 			return fmt.Errorf("the provider on %s served %d calls; want %d: %v", name, got, len(names)-1, r.Served[name])
 		}
-	}
-	if len(r.HostsMissing) > 0 {
-		return fmt.Errorf("hosts missing after the calls: %v", r.HostsMissing)
 	}
 	fmt.Fprintf(os.Stderr, "ok: %d pairs answered on the first call\n", want)
 	return nil

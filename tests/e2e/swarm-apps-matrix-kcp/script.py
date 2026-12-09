@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Driver: relay-contract-race's matrix over kcp alone: four siblings joined
-by kcp links only, no relay contract pushed or carried, 12 first calls.
+by kcp links only, no relay contract pushed, 12 first calls once sync
+delivered every provider's relay contract.
 
 lib/kcponly.py turns tcp dial and listen off on every node, gives each node
 the others' kcp rows, closes every link that is not kcp and links each pair
@@ -8,29 +9,31 @@ over kcp. The driver then taps every node's log (lib/nodelog.py) and starts
 two mesh apps on each node (lib/meshapps.py, `period=0`, no follow):
 
 - a provider (`m14p-<node>`), which registers, serves `hello` and advertises
-  `m14`; once all four are ready,
+  `m14`; once all four are ready and `apphost.hosts` on every node names
+  each remote provider's node,
 - a consumer (`m14c-<node>`), whose targets are the three remote providers;
   it calls each once.
 
-It waits at most 60 s until every consumer finished a first call to each
-remote provider, and stops the apps.
+It waits at most 30 s for the providers' relay contracts to reach every
+node, at most 60 s until every consumer finished a first call to each remote
+provider, and stops the apps.
 
 why no follow and two identities: a node pushes an app's relay contract to
 every swarm member when the app follows with reach=swarm (astral-docs
 protocols/services/ops/services.discover.md, Discovery in an app's name), and
 a node's call pushes the caller's contract to the callee's node
-(topics/app-routing.md, Sending to a node over its own link). A provider that
-followed or called would hand its contract to the consumers' nodes, which
-would then route without the pull. The manifest sets
-`apphost.skip_sibling_push` on every node, and the links were up before the
-apps registered, so no push and no first-link sync carries a provider's
-contract either: each consumer node pulls it when it routes the first call.
+(topics/app-routing.md, Sending to a node over its own link). A provider
+that followed or called would push its contract to the consumers' nodes. The
+manifest sets `apphost.skip_sibling_push` on every node, so no push carries
+a provider's contract either: sync alone delivers it to the consumers' nodes.
 
 The driver records the `apps_matrix_kcp` fact: {join, providers_ready,
-complete, providers, consumers, links_end, logs, taps}, where providers and
-consumers are the apps' last states by node name, and logs holds, per
-consumer node and remote provider node, the node's asks for the provider
-app's relay contracts and the contracts it pulled. It judges nothing.
+unsynced, complete, providers, consumers, links_end, asks, taps}, where
+unsynced lists each "c->p" for which node c held no relay contract of the
+provider on node p in time, providers and consumers are the apps' last
+states by node name, and asks holds, per consumer node and remote provider
+node, the node's asks for the provider app's relay contracts. It judges
+nothing.
 """
 import asyncio
 import time
@@ -38,7 +41,7 @@ from contextlib import AsyncExitStack
 
 import astral
 
-from lib import kcponly, linkview, meshapps
+from lib import jsonops, kcponly, linkview, meshapps
 from lib.nodelog import LogTap
 from lib.sessionio import load, write_facts
 
@@ -46,14 +49,14 @@ SERVICE = "m14"
 PROVIDERS = "m14p"
 CONSUMERS = "m14c"
 NAMES = ["node1", "node2", "node3", "node4"]
-# the log lines of mod/nodes/src/pull_relays.go, as relay-contract-race reads them
+# the line a node logs when it asks its siblings for an app's relay contracts
+# on a route miss (mod/nodes/src/pull_relays.go)
 ASK = "asking linked siblings for the relay contracts of "
-PULLED = "pulled the relay contract of "
 READY = 30.0
+SYNC = 30.0
 FIRST_CALLS = 60.0
 POLL = 0.5
-# why: an ask logs its pull once the contract is indexed; the call has
-# returned by then, the log line may still be on its way
+# why: the call may return before its node's log line reaches the tap
 SETTLE = 1.0
 
 
@@ -70,10 +73,9 @@ def all_first(consumers: dict, providers: dict) -> bool:
     return all(first(consumers, providers, c, p) is not None for c, p in meshapps.pairs(NAMES))
 
 
-def pulls(taps: dict, app: dict) -> dict:
-    """{consumer node: {provider node: {asks, pulled}}} from the taps."""
-    return {c: {p: {"asks": [e["text"] for e in taps[c].find(ASK + app[p])],
-                    "pulled": [e["text"] for e in taps[c].find(PULLED + app[p])]}
+def asks(taps: dict, app: dict) -> dict:
+    """{consumer node: {provider node: [ask]}} from the taps."""
+    return {c: {p: [e["text"] for e in taps[c].find(ASK + app[p])]
                 for p in NAMES if p != c}
             for c in NAMES}
 
@@ -88,21 +90,46 @@ async def until(done, timeout: float) -> bool:
     return True
 
 
-async def start(nodes: dict, spawned: list) -> bool:
-    """Start the providers, then, once all are ready, the consumers; whether
-    the providers became ready. spawned gets each prefix started."""
+async def hosts(node: dict, app: str) -> list:
+    """The nodes `apphost.hosts` on node names for app."""
+    async with await astral.connect(node["endpoint"], token=node["token"]) as c:
+        docs = await jsonops.call(c, f"apphost.hosts?app={app}&out=json")
+    return [d["Object"] for d in docs if d["Type"] == "identity"]
+
+
+async def unsynced(nodes: dict, app: dict) -> list:
+    """Every "c->p" whose node c names no host p for the provider on p."""
+    return [f"{c}->{p}" for c, p in meshapps.pairs(NAMES)
+            if nodes[p]["identity"] not in await hosts(nodes[c], app[p])]
+
+
+async def wait_synced(nodes: dict, app: dict) -> list:
+    """Poll until every node holds each remote provider's relay contract, at
+    most SYNC; the pairs still missing."""
+    deadline = time.monotonic() + SYNC
+    while (missing := await unsynced(nodes, app)) and time.monotonic() < deadline:
+        await asyncio.sleep(POLL)
+    return missing
+
+
+async def start(nodes: dict, spawned: list) -> dict:
+    """Start the providers, then, once all are ready and every node holds each
+    remote provider's relay contract, the consumers; {providers_ready,
+    unsynced}. spawned gets each prefix started."""
     spawned.append(PROVIDERS)
     meshapps.spawn(PROVIDERS, nodes, NAMES, service=SERVICE, period=0, follow=False)
     ready = await until(lambda: all(meshapps.ready(s) for s in
                                     meshapps.states(PROVIDERS, NAMES).values()), READY)
     if not ready:
-        return False
+        return {"providers_ready": False, "unsynced": []}
     app = meshapps.ids(meshapps.states(PROVIDERS, NAMES))
-    targets = {c: [app[p] for p in NAMES if p != c] for c in NAMES}
-    spawned.append(CONSUMERS)
-    meshapps.spawn(CONSUMERS, nodes, NAMES, service=SERVICE, period=0, follow=False,
-                   targets=targets)
-    return True
+    missing = await wait_synced(nodes, app)
+    if not missing:
+        targets = {c: [app[p] for p in NAMES if p != c] for c in NAMES}
+        spawned.append(CONSUMERS)
+        meshapps.spawn(CONSUMERS, nodes, NAMES, service=SERVICE, period=0, follow=False,
+                       targets=targets)
+    return {"providers_ready": True, "unsynced": missing}
 
 
 async def run_apps(nodes: dict) -> dict:
@@ -111,8 +138,8 @@ async def run_apps(nodes: dict) -> dict:
         taps = {n: await stack.enter_async_context(LogTap(nodes[n])) for n in NAMES}
         spawned = []
         try:
-            ready = await start(nodes, spawned)
-            if ready:
+            started = await start(nodes, spawned)
+            if CONSUMERS in spawned:
                 await until(lambda: all_first(meshapps.states(CONSUMERS, NAMES),
                                               meshapps.states(PROVIDERS, NAMES)), FIRST_CALLS)
                 await asyncio.sleep(SETTLE)
@@ -121,9 +148,9 @@ async def run_apps(nodes: dict) -> dict:
                 meshapps.stop(prefix, NAMES)
         providers = meshapps.states(PROVIDERS, NAMES)
         consumers = meshapps.states(CONSUMERS, NAMES)
-        return {"providers_ready": ready, "providers": providers, "consumers": consumers,
+        return {**started, "providers": providers, "consumers": consumers,
                 "complete": all_first(consumers, providers),
-                "logs": pulls(taps, meshapps.ids(providers)),
+                "asks": asks(taps, meshapps.ids(providers)),
                 "taps": {n: taps[n].state() for n in NAMES}}
 
 
@@ -145,7 +172,8 @@ async def main():
               for c, p in meshapps.pairs(NAMES)]
     ok = sum(1 for f in firsts if f and f["outcome"] == "ok")
     print(f"driver: kcp join settled {facts['join']['settled']}; "
-          f"providers ready {facts['providers_ready']}; {ok} of 12 first calls ok")
+          f"providers ready {facts['providers_ready']}; relay contracts not synced "
+          f"{facts['unsynced']}; {ok} of 12 first calls ok")
 
 
 asyncio.run(main())

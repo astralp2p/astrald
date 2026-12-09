@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Oracle: on four siblings joined by kcp links only, with no relay contract
-pushed or carried, each of the 12 first calls answers through the
-routing-time pull.
+pushed, each of the 12 first calls answers through the provider's node once
+sync delivered the provider's relay contract, and no node asks its siblings
+for one.
 
 - the kcp join settled, and every link each node listed after the join and
   after the calls is kcp;
@@ -10,18 +11,19 @@ routing-time pull.
   (astral-docs protocols/services/ops/services.discover.md:86-89, Discovery
   in an app's name), so a provider's contract reaches a consumer's node by
   no follow;
+- within 30 s, `apphost.hosts` on every node named each remote provider's
+  node: the push was off (`apphost.skip_sibling_push`), so sync delivered
+  each contract, and a node routes an app's query through the subjects of
+  the app's relay contracts it holds (topics/app-routing.md:33-35,
+  Resolving the host);
 - every consumer finished a first call to each remote provider; 12 of 12
-  answered `ok`, each within 4 s: the 3 s wait for the pull
-  (topics/app-routing.md:69-70, Resolving the host) plus a relayed round
-  trip;
+  answered `ok`, each within 4 s;
 - each consumer called each remote provider once, and each provider served
   each remote consumer exactly once and called no app: a call pushes the
   caller's contract to the callee's node (topics/app-routing.md:128-129),
   so no call carried a provider's contract;
-- each consumer node logged one ask for each remote provider app's relay
-  contracts and a pulled contract for it (mod/nodes/src/pull_relays.go:142,
-  :156): the push was off (`apphost.skip_sibling_push`) and the pull routed
-  the call (topics/app-routing.md:61-68, :167-168, Reach);
+- no consumer node logged an ask for a remote provider app's relay
+  contracts: each call routed by the contract the node held;
 - every log tap is whole.
 """
 from lib import meshapps
@@ -73,25 +75,25 @@ def check_calls(f: dict) -> list:
     return ms
 
 
-def check_pulls(f: dict) -> None:
+def check_asks(f: dict) -> None:
     broken = {n: t for n, t in f["taps"].items() if t["refused"] or t["broken"]}
     assert not broken, f"log taps incomplete: {broken}"
-    for c, by_provider in f["logs"].items():
-        for p, log in by_provider.items():
-            assert len(log["asks"]) == 1, (
-                f"{c} asked {len(log['asks'])} times for the provider on {p}; want 1: {log['asks']}")
-            assert log["pulled"], f"{c} logged no relay contract pulled for the provider on {p}"
+    asked = {f"{c}->{p}": lines for c, by_provider in f["asks"].items()
+             for p, lines in by_provider.items() if lines}
+    assert not asked, f"nodes that asked their siblings for a provider's relay contracts: {asked}"
 
 
 def main():
     f = load()["facts"]["apps_matrix_kcp"]
     check_links(f)
     check_apps(f)
+    assert not f["unsynced"], (
+        f"nodes that held no relay contract of a remote provider within 30 s: {f['unsynced']}")
     assert f["complete"], "not every first call finished within the driver's 60 s"
     ms = sorted(check_calls(f))
-    check_pulls(f)
-    print(f"oracle: 12/12 first calls answered over kcp links alone through a pull, "
-          f"{ms[0]:.0f}-{ms[-1]:.0f} ms")
+    check_asks(f)
+    print(f"oracle: 12/12 first calls answered over kcp links alone once sync delivered "
+          f"the relay contracts, with no ask, {ms[0]:.0f}-{ms[-1]:.0f} ms")
 
 
 main()

@@ -4,8 +4,8 @@
 // A greeter app registers on node2 and node1 learns it. Dialing is switched
 // off on node2 and node3, so no link between them can form. The User adopts
 // node3 on node1, and node3 must name node2 as the greeter's host from the
-// relay contract node1 forwards, with no link to node2. Then node3 may dial
-// again, and a visitor app on node3 calls the greeter through node2.
+// relay contract it syncs from node1, with no link to node2. Then node3 may
+// dial again, and a visitor app on node3 calls the greeter through node2.
 //
 //	driver <session.json>
 package main
@@ -83,7 +83,7 @@ func run(path string, facts map[string]any) error {
 	ctx := astral.NewContext(nil)
 	admin1, admin2, admin3 := connect(n1.Endpoint, n1.Token), connect(n2.Endpoint, n2.Token), connect(n3.Endpoint, n3.Token)
 
-	// the greeter app on node2, known to node1 through apphost.register's push
+	// the greeter app on node2, known to node1 by push or sync
 	greeter, err := apphostcli.New(nil, admin2).Register(ctx)
 	if err != nil {
 		return fmt.Errorf("registering the greeter on node2: %w", err)
@@ -98,8 +98,8 @@ func run(path string, facts map[string]any) error {
 		return fmt.Errorf("apphost.hosts on node1 never named node2 for the greeter %v", greeter.Identity)
 	}
 
-	// why both: node2 would dial node3 once node1 pushed node3's contract, and
-	// node3 would dial node2 once node1 synced node2's contract to it.
+	// why both: each of node2 and node3 would dial the other once it learned
+	// the other's membership from node1.
 	for _, admin := range []*astrald.Client{admin2, admin3} {
 		if err := setDial(ctx, admin, false); err != nil {
 			return err

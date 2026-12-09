@@ -2,10 +2,11 @@
 """Oracle: node3 learned node2's app from node1 alone, then reached it via node2.
 
 The driver switched dialing off on node2 and node3 before node1 adopted node3,
-so node2 could never deliver its greeter's relay contract to node3 itself
-(astral-docs topics/app-routing.md, Reach; astrald mod/user/src/sync.go
-syncAppContracts). Every step must have held, and node3 still names node2 as
-the greeter's host.
+so node2 could never deliver its greeter's relay contract to node3 itself:
+node3 synced it from node1. A node routes an app's query through the subjects
+of the app's relay contracts it holds (astral-docs topics/app-routing.md,
+Resolving the host). Every step must have held, and node3 still names node2
+as the greeter's host.
 """
 import asyncio
 

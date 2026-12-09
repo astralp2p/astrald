@@ -22,6 +22,7 @@ type directory = sig.Map[string, string]
 type consumer struct {
 	name   string
 	app    *app
+	nodes  map[string]node
 	events <-chan servicescli.Event
 	stop   func()
 }
@@ -29,8 +30,8 @@ type consumer struct {
 // openConsumer registers a consumer app on the named node with a discovery
 // permit for the service in its contract, and opens its swarm follow. It
 // returns once the follow's initial outcome arrived complete.
-func openConsumer(ctx *astral.Context, name string, n node) (*consumer, error) {
-	a, err := registerWith(ctx, n, &apphostapi.RegisterRequest{
+func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, error) {
+	a, err := registerWith(ctx, s.Nodes[name], &apphostapi.RegisterRequest{
 		ContractPermits: []*auth.Permit{discoveryPermit(service)},
 	})
 	if err != nil {
@@ -42,7 +43,7 @@ func openConsumer(ctx *astral.Context, name string, n node) (*consumer, error) {
 		cancel()
 		return nil, fmt.Errorf("the follow of the consumer on %s: %w", name, err)
 	}
-	c := &consumer{name: name, app: a, events: events, stop: cancel}
+	c := &consumer{name: name, app: a, nodes: s.Nodes, events: events, stop: cancel}
 	if err := c.awaitInitial(); err != nil {
 		cancel()
 		return nil, fmt.Errorf("the follow of the consumer on %s: %w", name, err)
@@ -136,11 +137,22 @@ func (c *consumer) remoteProvider(ev servicescli.Event, dir *directory) (*astral
 	return ev.Update.ProviderID, node
 }
 
-// call calls provider:echo once with the consumer's node name and times it.
+// call waits until the consumer's node holds the provider's relay contract,
+// then calls provider:echo once with the consumer's node name and times the
+// call.
+//
+// why the wait: a node routes to an app through the hosts its relay contracts
+// name (astral-docs topics/app-routing.md, Resolving the host), and sync may
+// deliver the provider's contract after the discovery update.
 func (c *consumer) call(ctx *astral.Context, provider *astral.Identity, node string) pair {
+	p := pair{Consumer: c.name, Provider: node}
+	if !waitHost(ctx, admin(c.app.n), provider, c.nodes[node].Identity) {
+		p.Err = fmt.Sprintf("apphost.hosts on %s never named %s for its provider within %v", c.name, node, converge)
+		return p
+	}
 	start := time.Now()
 	answer, err := echo(ctx, c.app, provider, c.name)
-	p := pair{Consumer: c.name, Provider: node, Ms: time.Since(start).Milliseconds()}
+	p.Ms = time.Since(start).Milliseconds()
 	switch {
 	case err != nil:
 		p.Err = err.Error()

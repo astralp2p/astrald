@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 	"sync"
 
 	"github.com/astralp2p/astral-go/astral"
@@ -10,8 +9,8 @@ import (
 
 // story opens a consumer's follow on every node, then starts a provider on
 // every node while the consumers call each remote provider on its first
-// available update, and records the 12 calls, what each provider served, and
-// the hosts each node then holds. It fails only when the flow cannot run.
+// available update, and records the 12 calls and what each provider served.
+// It fails only when the flow cannot run.
 func story(ctx *astral.Context, s *session, r *report) error {
 	consumers, err := openConsumers(ctx, s, r)
 	defer stopConsumers(consumers)
@@ -48,15 +47,13 @@ func story(ctx *astral.Context, s *session, r *report) error {
 	for name, p := range providers {
 		r.Served[name] = p.served()
 	}
-	r.HostsMissing = missingHosts(ctx, s, r)
-	r.Steps["consumer_nodes_hold_the_contracts"] = len(r.HostsMissing) == 0
 	return nil
 }
 
 func openConsumers(ctx *astral.Context, s *session, r *report) ([]*consumer, error) {
 	var consumers []*consumer
 	for _, name := range names {
-		c, err := openConsumer(ctx, name, s.Nodes[name])
+		c, err := openConsumer(ctx, s, name)
 		if err != nil {
 			return consumers, err
 		}
@@ -99,22 +96,4 @@ func stopProviders(providers map[string]*echoApp) {
 	for _, p := range providers {
 		p.stop()
 	}
-}
-
-// missingHosts lists every node whose apphost.hosts does not name a remote
-// provider's node: a contract the node did not pull for its call.
-func missingHosts(ctx *astral.Context, s *session, r *report) []string {
-	var missing []string
-	for _, at := range names {
-		for _, of := range names {
-			if at == of {
-				continue
-			}
-			hosts, err := hostsOf(ctx, admin(s.Nodes[at]), r.Providers[of])
-			if err != nil || !slices.Contains(hosts, s.Nodes[of].Identity) {
-				missing = append(missing, fmt.Sprintf("%s holds %v for the provider on %s (err %v)", at, hosts, of, err))
-			}
-		}
-	}
-	return missing
 }

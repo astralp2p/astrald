@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -31,8 +32,8 @@ type app struct {
 // register mints a fresh app identity on n through the node's admin token,
 // asking for permits in its contract.
 //
-// note: skip_sibling_push holds on every node of this world, so the app's
-// relay contract stays on n.
+// note: skip_sibling_push holds on every node of this world, so no push
+// carries the app's relay contract to the other nodes; sync does.
 func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
 	return registerWith(ctx, n, &apphostapi.RegisterRequest{GrantPermits: permits})
 }
@@ -172,7 +173,23 @@ func echo(ctx *astral.Context, caller *app, provider *astral.Identity, msg strin
 	return answer.String(), nil
 }
 
-// hostsOf asks apphost.hosts on admin's node for the nodes that host app.
+// waitHost polls apphost.hosts on c's node until it names host for app, at
+// most converge, and reports whether it did.
+func waitHost(ctx *astral.Context, c *astrald.Client, app *astral.Identity, host string) bool {
+	deadline := time.Now().Add(converge)
+	for {
+		hosts, err := hostsOf(ctx, c, app.String())
+		if err == nil && slices.Contains(hosts, host) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// hostsOf asks apphost.hosts on c's node for the nodes that host app.
 func hostsOf(ctx *astral.Context, c *astrald.Client, app string) ([]string, error) {
 	out, errp := apphostcli.New(nil, c).Hosts(ctx, app)
 	var hosts []string
