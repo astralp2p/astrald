@@ -22,9 +22,10 @@ node itself believes) or on the User's token for node1:
   memory only, so after the restart it admits node3's link, redelivers the ban,
   and refuses node3's links once node3 answers it, which can close the link
   that carries the join (astral-docs protocols/user/README.md; Link admission
-  in protocols/nodes/README.md). A join that succeeds fails the test. The
-  User's `user.adopt` of node3 is refused as expelled, and afterwards no
-  roster has node3 and node3 is still `unclaimed`.
+  in protocols/nodes/README.md). A join that succeeds fails the test. node3's
+  join through node1, with the User answering there, ends the same way, and
+  afterwards no roster has node3, node1 holds no open join request of node3
+  and node3 is still `unclaimed`.
 
 Exact sets throughout: a ban that came back short, a node3 that came back as a
 member, or a roster with an extra node fails, not only an empty one.
@@ -34,6 +35,7 @@ import time
 
 import astral
 
+from lib import joinreq
 from lib.sessionio import load
 from lib.swarm import admit
 from lib.swarmstate import expulsions
@@ -156,10 +158,11 @@ async def main():
             f"node3's user.join after the restart was neither refused as "
             f"expelled nor ended unavailable by node1's link refusal: {join!r}")
 
-    readopt = await refusal(admit(nodes["node1"], id3, user_token))
-    assert EXPELLED in str(readopt), (
-        f"node1 did not refuse to re-adopt node3 after the restart: "
-        f"{readopt!r}")
+    rejoin = await refusal(admit(nodes["node1"], nodes["node3"], user_token))
+    assert rejoin is not None and (
+        f"({UNAVAILABLE})" in str(rejoin) or EXPELLED in str(rejoin)), (
+        f"node3's join through node1, answered by the User, after the restart "
+        f"was neither refused as expelled nor ended unavailable: {rejoin!r}")
 
     # --- after the attempts: nothing changed -------------------------------
     for name, token in (("node1", user_token), ("node2", nodes["node2"]["token"])):
@@ -169,6 +172,11 @@ async def main():
             assert roster == remaining, (
                 f"after node3's attempts {name}'s roster is "
                 f"{names(roster, by_id)}, not exactly node1+node2")
+    async with await astral.connect(nodes["node1"]["endpoint"],
+                                    token=user_token) as c:
+        open_ = [s for _, s in await joinreq.join_requests(c, id3)
+                 if s == joinreq.OPEN]
+        assert not open_, f"node1 holds {len(open_)} open join request(s) of node3"
     async with await astral.connect(nodes["node3"]["endpoint"],
                                     token=nodes["node3"]["token"]) as c:
         state = (await c.user.info()).state
@@ -179,7 +187,7 @@ async def main():
           "exactly the User's ban on node3, list exactly node1+node2 as "
           "roster and as linked siblings; node3 is unclaimed with no "
           f"contract, node1 refuses its join ({type(join).__name__}) and its "
-          f"re-adoption ({EXPELLED!r})")
+          f"re-join ({type(rejoin).__name__}) and files no request of it")
 
 
 asyncio.run(main())

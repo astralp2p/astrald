@@ -9,8 +9,9 @@ itself.
 - **driver** `script.py` — the User stores a bait object on node1 and
   expels node3; node3, with its own token, waits until it no longer reads
   itself as `claimed`, then tries to read the bait from node1, to join
-  node1's swarm, and to list its own repositories; the User tries to adopt
-  node3 again. The outcomes are the `probes` fact, for the report only.
+  node1's swarm, and to list its own repositories; then node3 joins through
+  node1 again while the User answers there (`lib/swarm.py` `admit`). The
+  outcomes are the `probes` fact, for the report only.
 - **oracle** `verify.py`, by its own reads —
   - node1: its SwarmState (`lib/swarmstate.py`) holds exactly one expulsion
     of node3, issued by the User, and `user.list_expelled`, which reads the
@@ -29,8 +30,10 @@ itself.
     `user.join` fails to reach node1 (`user.join.md`: an `error_message` if
     the swarm node cannot be reached; "identity expelled from swarm" is
     also accepted, never a success), and node1 holds no link to node3;
-  - node1 refuses the User's re-adoption of node3 the same way
-    (`mod/user/src/contracts.go`, `IssueMembership`);
+  - node3's join through node1 with the User answering there ends the same
+    way, a refusal and never a membership, and node1 holds no open join
+    request of node3, since `user.carry_join` files none for a banned node
+    (`mod/user/src/op_carry_join.go`);
   - control: node2 is still linked to node1 and reads the same bait.
 
 ## Suspected astrald defect: a sibling re-links to the banned node

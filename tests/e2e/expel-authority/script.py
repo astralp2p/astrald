@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Driver: who may call `user.expel`, what it refuses, and a ban made twice.
 
-The driver acts and judges nothing. The User on node1 adopts a fresh node,
-`ea-target`, so there is a member to expel without touching node2. Then every
-caller that must not expel it tries, and the driver records how each came
-back, with node1's roster and ban list read after each try:
+The driver acts and judges nothing. A fresh node, `ea-target`, joins through
+node1 and the User answers there (lib/swarm.py `admit`), so there is a member
+to expel without touching node2. Then every caller that must not expel it
+tries, and the driver records how each came back, with node1's roster and ban
+list read after each try:
 
 - a token minted for a fresh app identity on node1;
 - node1's node token on node1: the node the User claimed, which holds a
@@ -27,7 +28,7 @@ import astral
 from astral.api.crypto import public_key_to_identity
 
 from lib.sessionio import load, write_facts
-from lib.swarm import admit
+from lib.swarm import admit, link
 
 DEADLINE = 20
 
@@ -54,10 +55,7 @@ async def main():
     user_id, user_token = doc["facts"]["user_id"], doc["facts"]["user_token"]
 
     # node1 <-> ea-target only, as swarm-roster-sync does for its node3.
-    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
-        await c.nodes.add_endpoint(t["identity"], t["lan_endpoint"], experimental=True)
-    async with await astral.connect(t["endpoint"], token=t["token"]) as c:
-        await c.nodes.add_endpoint(n1["identity"], n1["lan_endpoint"], experimental=True)
+    await link(n1, t)
     async with await astral.connect(n1["endpoint"], token=user_token) as u:
         await admit(n1, t, user_token)
         baseline = await view(u)

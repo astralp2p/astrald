@@ -6,7 +6,7 @@
 3. node3, with its own token, waits until it no longer reads itself as
    `claimed`, then probes: read the bait from node1, join node1's swarm,
    and list its own repositories.
-4. The User tries to adopt node3 again.
+4. node3 joins through node1 again, and the User answers there.
 
 The outcomes are recorded as the `probes` fact, for the report. The oracle
 judges by its own reads, never by these.
@@ -74,7 +74,7 @@ async def main():
         probes["join_node1"] = await outcome(c.user.join(id1))
         probes["own_repositories"] = await outcome(c.objects.repositories())
 
-    probes["readopt_node3"] = await outcome(admit(n1, id3, user_token))
+    probes["rejoin_node3"] = await outcome(admit(n1, n3, user_token))
 
     write_facts({"expelled_id": expelled, "bait_id": bait, "probes": probes})
     for k, v in probes.items():

@@ -32,9 +32,10 @@ back in, and the two remaining members form the swarm again.
     only, so after the restart it admits node3's link until node3 answers the
     redelivered ban, then refuses node3's links, which can close the link the
     join rides on. A successful join fails;
-  - the User's `user.adopt` of node3 is refused with "identity expelled from
-    swarm"; afterwards neither roster has node3 and node3 is still
-    `unclaimed`.
+  - node3's join through node1, with the User answering there, ends the same
+    way (refused as expelled, or unavailable) and never as a membership;
+    afterwards neither roster has node3, node1 holds no open join request of
+    node3 and node3 is still `unclaimed`.
 
 A ban is an entry of SwarmState, and every node rebuilds its ban set from the
 store when it starts (`mod/user/src/swarm_store.go` loadSwarmState);
@@ -59,9 +60,10 @@ expelled, restarted swarm as its start.
 
 `restart = [node1, node2, node3]` used to restart the nodes one after the
 other, each while its siblings still ran. A node that came back without its
-bans relearned them: the siblings push every ban they hold to a freshly linked
-peer (`syncExpulsions`, `mod/user/src/sync.go`), so a ban that no node loaded
-from storage was healed within a second, and the oracle could not tell.
+bans relearned them: the siblings follow each other's swarm state, the bans
+among its entries (`followPeer`, `mod/user/src/swarm_sync.go`), so a ban that
+no node loaded from storage was healed within a second, and the oracle could
+not tell.
 `LocalWorld._restart` (`tests/lib/worlds/local.py`) and `DockerWorld.restart`
 (`tests/lib/worlds/docker.py`) now stop all the named nodes, then start them
 in order. A single-node restart behaves as before.

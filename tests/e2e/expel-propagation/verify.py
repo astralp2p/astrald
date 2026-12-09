@@ -20,8 +20,9 @@ Every check is the oracle's own read, never the driver's `probes`:
   cannot be reached"), and node1 holds no link to node3. A join answered
   "identity expelled from swarm" also passes (node1 restarted and forgot the
   answered ban, which it keeps in memory only); a successful join never does;
-- node1 refuses the User's `user.adopt` of node3 with "identity expelled
-  from swarm" (astrald mod/user/src/contracts.go IssueMembership);
+- node3's join through node1, with the User answering on node1, ends the same
+  way (a refusal, never a membership), and node1 holds no open join request of
+  node3: it files none for a banned node (mod/user/src/op_carry_join.go);
 - control: node2 is still a linked member and reads the same bait from node1.
 
 note: link state between node2 and node3 is NOT asserted. Suspected astrald
@@ -46,6 +47,7 @@ import time
 
 import astral
 
+from lib import joinreq
 from lib.sessionio import load
 from lib.swarm import admit
 from lib.swarmstate import expulsions
@@ -199,11 +201,16 @@ async def main():
             f"refused as expelled: {join!r}")
 
     async with await astral.connect(n1["endpoint"], token=user_token) as c:
-        readopt = await refusal(admit(n1, id3, user_token))
-        assert EXPELLED in str(readopt), (
-            f"node1 did not refuse to re-adopt node3: {readopt!r}")
+        rejoin = await refusal(admit(n1, n3, user_token))
+        assert rejoin is not None and (
+            f"({UNAVAILABLE})" in str(rejoin) or EXPELLED in str(rejoin)), (
+            f"node3's join through node1, answered by the User, neither failed "
+            f"to reach node1 nor was refused as expelled: {rejoin!r}")
         r1 = roster(await c.user.swarm_status())
         assert id3 not in r1, f"node3 is back in node1's roster {sorted(r1)}"
+        open_ = [s for _, s in await joinreq.join_requests(c, id3)
+                 if s == joinreq.OPEN]
+        assert not open_, f"node1 holds {len(open_)} open join request(s) of node3"
 
         # why: the refusal above is a failure to reach node1, which node1
         # being down would also give; node1's own links rule that out.
@@ -218,8 +225,8 @@ async def main():
     print(f"oracle: User {user_id[:8]}… banned node3 {id3[:8]}…; node1 and "
           "node2 hold the ban and dropped it, node2 still linked; node3 is "
           "unclaimed, its gate denies objects.repositories, node1 refuses its "
-          "links (read and join unavailable, no node1 link to node3) and its "
-          "re-adoption")
+          "links (read and join unavailable, no node1 link to node3, no open "
+          "join request of node3) and its re-join")
 
 
 asyncio.run(main())
