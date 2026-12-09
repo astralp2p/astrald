@@ -11,7 +11,6 @@ import (
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
-	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // note: these tests run whole nodes in one process (core/nodetest). The caller
@@ -105,32 +104,41 @@ func TestReadEntryBatchOverRealLink(t *testing.T) {
 func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	a.Bootstrap("")
-	store := swarmStoreOf(t, a)
-	waitActiveContract(t, store)
+	waitActiveContract(t, a)
 	outsider := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	outsider.AddEndpoint(a)
+
+	requireSwarmOpsRefused(t, outsider, a)
+}
+
+// requireSwarmOpsRefused fails the test unless the node to refuses the node
+// from both user.follow_swarm_state and user.read_swarm_state_entry of every
+// entry it holds, over a link between the two.
+func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
+	t.Helper()
+
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	client := clientTo(outsider, a)
+	client := clientTo(from, to)
 
 	ids, errp := client.FollowSwarmState(ctx, false)
 	for id := range ids {
-		t.Errorf("follow sent the outsider %v", id)
+		t.Errorf("follow on %v sent %v", to.Identity(), id)
 	}
 	if !errors.Is(*errp, auth.ErrNotPermitted) {
-		t.Errorf("follow = %v; want %v", *errp, auth.ErrNotPermitted)
+		t.Errorf("follow on %v = %v; want %v", to.Identity(), *errp, auth.ErrNotPermitted)
 	}
 
-	err := client.ReadSwarmStateEntries(ctx, store.IDs(), func(entry astral.Object, _ error) {
+	err := client.ReadSwarmStateEntries(ctx, swarmStoreOf(t, to).IDs(), func(entry astral.Object, _ error) {
 		if entry != nil {
-			t.Errorf("read sent the outsider a %v", entry.ObjectType())
+			t.Errorf("read on %v sent a %v", to.Identity(), entry.ObjectType())
 		}
 	})
 	if !errors.Is(err, auth.ErrNotPermitted) {
-		t.Errorf("read = %v; want %v", err, auth.ErrNotPermitted)
+		t.Errorf("read on %v = %v; want %v", to.Identity(), err, auth.ErrNotPermitted)
 	}
-	if !outsider.IsLinked(a.Identity()) {
-		t.Error("the outsider was refused without a link to a")
+	if !from.IsLinked(to.Identity()) {
+		t.Errorf("%v was refused without a link to %v", from.Identity(), to.Identity())
 	}
 }
 
@@ -144,7 +152,7 @@ func runMember(t *testing.T, a *nodetest.Node, words string) *nodetest.Node {
 	t.Helper()
 
 	store := swarmStoreOf(t, a)
-	waitActiveContract(t, store)
+	waitActiveContract(t, a)
 
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.Bootstrap(words)
@@ -163,13 +171,18 @@ func clientTo(from, to *nodetest.Node) *userClient.Client {
 	return userClient.New(to.Identity(), core.NewClientAs(from.Node, from.Identity()))
 }
 
-// waitActiveContract waits until store holds its first SwarmState entry, the
-// active contract of the node that holds store.
+// waitActiveContract waits until the SwarmState of the claimed node n holds
+// its active contract.
 //
-// why at least one: the set only grows, and entries added or synced after the
+// why by ID: the set only grows, and entries added or synced before the
 // active contract must not hide it.
-func waitActiveContract(t *testing.T, store *swarmstate.Store) {
+func waitActiveContract(t *testing.T, n *nodetest.Node) {
 	t.Helper()
 
-	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() >= 1 })
+	store := swarmStoreOf(t, n)
+	id, err := astral.ResolveObjectID(activeContractOf(n))
+	if err != nil {
+		t.Fatalf("the active contract of %v: %v", n.Identity(), err)
+	}
+	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Has(id) })
 }

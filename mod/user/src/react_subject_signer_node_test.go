@@ -26,7 +26,7 @@ func TestHostSignsProposalOfItsRequestAsItsApp(t *testing.T) {
 	b := runMember(t, a, string(claim.Mnemonic))
 	a.AddEndpoint(b)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
-	waitActiveContract(t, storeB)
+	waitActiveContract(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 

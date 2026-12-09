@@ -95,9 +95,10 @@ func adopt(t *testing.T, owner, fresh *nodetest.Node, userID *astral.Identity) *
 	return signed
 }
 
-// settleAdoption waits until both swarm states hold the same two memberships
-// and the work user.adopt starts on owner and fresh has run its course: the
-// owner pushes the membership and syncs with fresh, and fresh, once it holds
+// settleAdoption waits until the swarm states of owner and of each fresh node
+// hold the same memberships, one per node, and the work user.adopt starts on
+// owner and each fresh node has run its course: the owner pushes the
+// membership and syncs with the fresh node, and the fresh node, once it holds
 // the owner's membership, syncs back.
 //
 // why: a node test that ends while a sync or a pushed-contract pull still runs
@@ -110,18 +111,29 @@ func adopt(t *testing.T, owner, fresh *nodetest.Node, userID *astral.Identity) *
 // why the links: a sync also runs on each LinkCreatedEvent between members.
 // note: a side that syncs twice, from user.adopt and from the link, shows the
 // alias after the first sync; the wait does not see the second.
-func settleAdoption(t *testing.T, owner, fresh *nodetest.Node) {
+func settleAdoption(t *testing.T, owner *nodetest.Node, fresh ...*nodetest.Node) {
 	t.Helper()
 
-	ownerStore, freshStore := swarmStoreOf(t, owner), swarmStoreOf(t, fresh)
-	nodetest.WaitFor(t, "both swarm states hold the same two memberships", func() bool {
-		a, b := membershipIDs(ownerStore), membershipIDs(freshStore)
-		return len(a) == 2 && slices.Equal(a, b)
+	ownerStore := swarmStoreOf(t, owner)
+	freshStores := make([]*swarmstate.Store, len(fresh))
+	for i, n := range fresh {
+		freshStores[i] = swarmStoreOf(t, n)
+	}
+	nodetest.WaitFor(t, "every swarm state holds the same memberships, one per node", func() bool {
+		want := membershipIDs(ownerStore)
+		for _, store := range freshStores {
+			if !slices.Equal(membershipIDs(store), want) {
+				return false
+			}
+		}
+		return len(want) == 1+len(fresh)
 	})
-	nodetest.WaitFor(t, "the nodes link and each holds the alias of the other", func() bool {
-		return owner.IsLinked(fresh.Identity()) && fresh.IsLinked(owner.Identity()) &&
-			holdsAlias(owner, fresh.Identity()) && holdsAlias(fresh, owner.Identity())
-	})
+	for _, n := range fresh {
+		nodetest.WaitFor(t, "the owner and a fresh node link and each holds the alias of the other", func() bool {
+			return owner.IsLinked(n.Identity()) && n.IsLinked(owner.Identity()) &&
+				holdsAlias(owner, n.Identity()) && holdsAlias(n, owner.Identity())
+		})
+	}
 }
 
 // holdsAlias reports whether n holds an alias for id.
