@@ -2,6 +2,7 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/mod/user"
 )
 
@@ -39,10 +40,6 @@ func (mod *Module) SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progres
 // before it an entry anchored on a stored membership is answered NotYet and
 // a stored request is not found.
 func (mod *Module) waitReady(ctx *astral.Context) error {
-	select {
-	case <-mod.ready:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	_, err := sig.Recv(ctx, mod.ready)
+	return err
 }
