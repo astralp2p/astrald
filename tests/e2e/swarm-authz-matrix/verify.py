@@ -16,8 +16,8 @@ the stranger, and no policy delegate names it. This is the only verdict for the
 three body-carrying writes that come back as a reset (see RESET_OK).
 
 Last, three probes of the oracle's own, so a driver that probed nothing, or
-probed the wrong node, does not pass: the stranger is refused the bait, the
-sibling reads it, and node1 sees the stranger as the stranger.
+probed the wrong node, does not pass: the stranger and the sibling are refused
+the bait, and node1 sees the stranger as the stranger.
 """
 import asyncio
 
@@ -38,9 +38,12 @@ POLICY_OP = "swarm_authz_matrix.decide"
 POLICIES = ("/mod/user/policy/swarm_join", "/mod/apphost/policy/app_register")
 
 CONTROLS = {"apphost.whoami", "dir.resolve", "shell.spec"}
-SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings",
-               "objects.read", "objects.contains", "objects.load",
-               "objects.repositories"}
+SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings"}
+# why apart from the swarm reads: SeeObjects admits Trusted and Privileged
+# siblings only, and node2 is a Member, which keeps connectivity and not object
+# reads (astrald, the tier matrix).
+OBJECT_READS = {"objects.read", "objects.contains", "objects.load",
+                "objects.repositories"}
 # why apart from the swarm reads: AdminNetwork admits Privileged siblings only,
 # and node2 is a Member, which keeps connectivity and not network
 # administration (astrald, the tier matrix).
@@ -50,17 +53,18 @@ GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "user.adopt", "user.expel", "user.set_swarm_join_policy",
           "apphost.set_app_register_policy", "crypto.sign_text",
           "objects.delete"}
-PROBES = CONTROLS | SWARM_READS | NETWORK_ADMIN | GUARDED
+PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
 
 # The contract under test: what node1 answers each asker over the link.
 # why a User is granted nothing over the link, the controls included: node1
 # admits no relay whose caller is a User. The stranger is no swarm member, and
 # no member relays as the User at any tier (mod/nodes/src/mux.go
 # handleRelayQuery), so node1 rejects the query before any op sees it.
-# why the sibling gets the swarm's reads and no write: SeeSwarm and SeeObjects
-# grant the local swarm; AdminNetwork grants Privileged siblings, and node2 is a
-# Member; StoreObjects, AdminObjects, AdminSwarm and the apphost and policy
-# setters grant no sibling (mod/user/src/authorizers.go,
+# why the sibling gets the swarm's roster reads and nothing else: SeeSwarm
+# grants the local swarm; SeeObjects grants Trusted and Privileged siblings and
+# AdminNetwork Privileged ones, and node2 is a Member; StoreObjects,
+# AdminObjects, AdminSwarm and the apphost and policy setters grant no sibling
+# (mod/user/src/authorizers.go, mod/user/src/authorize_trusted_see_objects.go,
 # mod/user/src/authorize_admin_network.go).
 ALLOWED = {
     "stranger_node": CONTROLS,
@@ -82,11 +86,14 @@ RESET_TYPES = ("ConnectionResetError:", "ProtocolError:")
 
 # What a refusal reads like, per asker: the op's own refusal, or node1
 # rejecting the query before any op ran.
+# why the sibling's row reads a rejection too: objects.read answers raw bytes,
+# so it refuses by rejecting the query, as it does the stranger.
 REFUSAL = {
     "stranger_node": ("not permitted", "origin not allowed: network",
                       "query rejected with code 1"),
     "stranger_user": ("query rejected with code 1",),
-    "sibling": ("not permitted", "origin not allowed: network"),
+    "sibling": ("not permitted", "origin not allowed: network",
+                "query rejected with code 1"),
     "sibling_user": ("query rejected with code 1",),
 }
 # What a refusal must not read like — each means the call never got a verdict.
@@ -163,7 +170,7 @@ async def bound_path(u, path: str):
     return None
 
 
-async def check_state(u, bait: str, ids: dict) -> bytes:
+async def check_state(u, bait: str, ids: dict) -> None:
     held = await u.objects.read(bait, repo="local")
     assert str(object_id_of_bytes(bytes(held))) == bait, (
         f"node1's copy of the bait {bait[:20]}… no longer hashes to it")
@@ -195,10 +202,20 @@ async def check_state(u, bait: str, ids: dict) -> bytes:
         op = str(getattr(d, "operation", ""))
         assert who != ids["stranger"] and op != POLICY_OP, (
             f"{path} delegates to {who}:{op} — a probe set node1's policy")
-    return bytes(held)
 
 
-async def own_probes(nodes: dict, bait: str, held: bytes) -> str:
+async def refused_bait(c, bait: str, t: dict, asker: str) -> None:
+    """Fail unless node1 refuses `asker` the bait."""
+    try:
+        got = await asyncio.wait_for(c.objects.read(bait, **t), DEADLINE)
+    except AstralError as e:
+        assert "query rejected" in str(e).lower() or "not permitted" in str(e), (
+            f"the {asker}'s read of the bait failed without a refusal: {e}")
+    else:
+        raise AssertionError(f"node1 served the bait to the {asker}: {got!r}")
+
+
+async def own_probes(nodes: dict, bait: str) -> str:
     """The oracle's own three probes; answers who owns the stranger."""
     n1, n2, s = nodes["node1"], nodes["node2"], nodes["stranger"]
     t = {"target": n1["identity"]}
@@ -206,17 +223,9 @@ async def own_probes(nodes: dict, bait: str, held: bytes) -> str:
         who = await asyncio.wait_for(c.apphost.whoami(**t), DEADLINE)
         assert str(who) == s["identity"], (
             f"node1 sees the stranger as {who}, not {s['identity']}")
-        try:
-            got = await asyncio.wait_for(c.objects.read(bait, **t), DEADLINE)
-        except AstralError as e:
-            assert "query rejected" in str(e).lower() or "not permitted" in str(e), (
-                f"the stranger's read of the bait failed without a refusal: {e}")
-        else:
-            raise AssertionError(f"node1 served the bait to the stranger: {got!r}")
+        await refused_bait(c, bait, t, "stranger")
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
-        got = await asyncio.wait_for(c.objects.read(bait, **t), DEADLINE)
-        assert bytes(got) == held, (
-            f"the sibling read {got!r} from node1, not the bait {held!r}")
+        await refused_bait(c, bait, t, "Member sibling")
 
     # why: the stranger's own User must be another User, or "stranger_user"
     # probed as a member of this swarm.
@@ -238,9 +247,9 @@ async def main():
 
     async with await astral.connect(nodes["node1"]["endpoint"],
                                     token=facts["user_token"]) as u:
-        held = await check_state(u, bait, ids)
+        await check_state(u, bait, ids)
 
-    owner = await own_probes(nodes, bait, held)
+    owner = await own_probes(nodes, bait)
     resets = sum(r["outcome"] == "reset"
                  for row in facts["matrix"].values() for r in row.values())
     assert owner != facts["user_id"], (
@@ -248,7 +257,8 @@ async def main():
 
     print(f"oracle: node1 answered the stranger {sorted(ALLOWED['stranger_node'])}, "
           f"the stranger's User and the sibling as the User nothing, and the "
-          f"sibling {len(ALLOWED['sibling'])} probes; node1 holds nothing the "
+          f"sibling {len(ALLOWED['sibling'])} probes, no object read among them; "
+          f"node1 holds nothing the "
           f"{len(GUARDED)} guarded probes tried to write, {resets} resets "
           "judged by that state; the oracle's own probes agree")
 

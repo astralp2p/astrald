@@ -2,8 +2,8 @@
 
 A node the User does not own links to node1 and reaches only the ops every
 linked peer reaches. Its own User reaches nothing. A Member sibling reaches the
-swarm's reads, no network administration and none of node1's writes, and as
-the User it reaches nothing.
+swarm's roster reads, none of node1's objects, no network administration and
+none of node1's writes, and as the User it reaches nothing.
 node1 holds nothing any of them tried to write.
 
 - **env** node · **start** `two-nodes` · **saves** — (an observer: node1 and
@@ -20,8 +20,8 @@ node1 holds nothing any of them tried to write.
   the User: the bait is present and hashes to its id; the roster is node1 and
   node2; no expulsion exists; the alias `hijack`, the tree path and the
   intruder object do not exist; no token names the stranger; no policy
-  delegate names it. Three probes of its own: the stranger is refused the bait,
-  node2 reads it, and node1 sees the stranger as itself.
+  delegate names it. Three probes of its own: the stranger and node2 are
+  refused the bait, and node1 sees the stranger as itself.
 
 ## The contract
 
@@ -29,7 +29,7 @@ node1 holds nothing any of them tried to write.
 |-------|---------------|
 | stranger, node token | `apphost.whoami`, `dir.resolve`, `shell.spec` |
 | stranger, its User's token | nothing, the three above included |
-| node2, node token | the three above, `user.info`, `user.swarm_status`, `user.list_siblings`, `objects.read`, `objects.contains`, `objects.load`, `objects.repositories` |
+| node2, node token | the three above, `user.info`, `user.swarm_status`, `user.list_siblings` |
 | node2, this swarm's User's token | nothing, the three above included |
 
 The stranger's row is astral-docs `topics/node-exposure.md`, "Linked peers": a
@@ -40,8 +40,11 @@ tier (`mod/nodes/src/mux.go` `handleRelayQuery`). node1 rejects the query
 before an op sees it, so each probe reads `query rejected with code 1`. The
 fourth row runs last, so a relay node1 wrongly admitted cannot change what the
 other rows read. The sibling's row is `mod/user/src/authorizers.go`: SeeSwarm
-and SeeObjects grant the local swarm; AdminNetwork, which `nodes.links` checks,
-grants Privileged siblings only, and adopt-node makes node2 a Member;
+grants the local swarm; SeeObjects, which `objects.read`, `objects.contains`,
+`objects.load` and `objects.repositories` check, grants Trusted and Privileged
+siblings only (`authorize_trusted_see_objects.go`); AdminNetwork, which
+`nodes.links` checks, grants Privileged siblings only; adopt-node makes node2
+a Member;
 StoreObjects, AdminObjects, AdminSwarm and ConfigureNodeState, which the policy
 setters and `dir.set_alias` check, grant the User and node1 only, and the
 apphost token ops refuse a network origin. The policy setters and `dir.set_alias` have no origin
