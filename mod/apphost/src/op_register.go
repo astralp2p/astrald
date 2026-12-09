@@ -154,9 +154,7 @@ func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegister
 
 // storeAppContract signs the relay contract between guestID and the node as
 // both parties, indexes it, and stores it and key.
-// note: indexing is how a sibling learns the contract: the user module adds a
-// relay contract whose subject is this node to the swarm state, which the
-// siblings sync (mod/user/src/swarm_members.go, onContractIndexed).
+// note: a sibling learns the contract through the swarm state (user.onContractIndexed).
 func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, guestID *astral.Identity) error {
 	contract, err := apphost.NewAppContract(guestID, mod.node.Identity(), RegisterDuration)
 	if err != nil {

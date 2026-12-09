@@ -13,12 +13,12 @@ ben receive from ann and send to her. node2 lets cal receive from nobody.
 why the driver waits for node1 to name node2 as ben's and cal's host: node1
 finds the node that hosts an identity through a relay contract that identity
 issued (mod/apphost/src/query_preprocessor.go). messaging.create_mailbox on
-node2 pushes each new participant's relay contract to its linked siblings
-(mod/messaging/src/identities.go), and node1 indexes a relay contract pushed
-by the sibling it names as subject (mod/user/src/object_receiver.go). The push
-runs on its own goroutine, so a send issued at once can precede it. The way
-back needs no step: node1 pushes ann's relay contract as the caller proof of
-its first relayed delivery.
+node2 indexes each new participant's relay contract
+(mod/messaging/src/identities.go), node2 adds it to its swarm state, and node1
+follows that swarm state (mod/user/src/swarm_members.go onContractIndexed,
+swarm_sync.go followPeer). The sync runs on its own goroutines, so a send
+issued at once can precede it. The way back needs no step: node1 pushes ann's
+relay contract as the caller proof of its first relayed delivery.
 
 why cal is a third participant and not ben refused later: the oracle reads one
 answer per question from each authority, and a refusal of ben would put a
@@ -47,8 +47,8 @@ TURNED_AWAY = "ann-writes-to-cal-0xDEAD"
 UNKNOWN_PATH = "e2e.no_such_path"
 WAIT = "10s"
 
-# why a deadline on the hosts: create_mailbox pushes the relay contract on a
-# goroutine nothing waits for, so node1 indexes it a moment after the create.
+# why a deadline on the hosts: node1 indexes the relay contract when it syncs
+# node2's swarm state, a moment after the create.
 HOST_DEADLINE = 30.0
 
 # why a deadline on the stamps: a receipt is sent after the read has answered,

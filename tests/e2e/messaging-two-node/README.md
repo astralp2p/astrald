@@ -42,13 +42,12 @@ and not a refusal.
 
 node1 routes to an identity it does not host through a relay contract that
 identity issued: mod/apphost's query preprocessor names the contract's subject
-as a relay. `messaging.create_mailbox` on node2 signs one for each participant
-and pushes it to node2's linked siblings, and node1 indexes it because the
-sender is the sibling the contract names as subject (mod/user's object
-receiver). No step of the test hands node1 either contract. The push runs on
-its own goroutine, so the driver waits until `apphost.hosts` on node1 names
-node2, and the oracle checks those hosts first: without them neither send had
-a route.
+as a relay. `messaging.create_mailbox` on node2 signs and indexes one for each
+participant, node2 adds it to its swarm state, and node1 follows that swarm
+state (mod/user's `onContractIndexed` and `followPeer`). No step of the test
+hands node1 either contract. The sync runs on its own goroutines, so the
+driver waits until `apphost.hosts` on node1 names node2, and the oracle checks
+those hosts first: without them neither send had a route.
 
 The way back needs no step. node1 pushes ann's relay contract to node2 as the
 caller proof of the first relayed delivery, so node2 already knows where ann is

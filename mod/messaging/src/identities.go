@@ -99,9 +99,7 @@ func (mod *Module) FindIdentity(identity *astral.Identity) error {
 
 // mintIdentity mints a fresh participant identity: a stored + indexed key and
 // a signed node relay contract, mirroring apphost's register flow.
-// note: indexing is how a sibling learns the relay contract: the user module
-// adds a relay contract whose subject is this node to the swarm state, which
-// the siblings sync (mod/user/src/swarm_members.go, onContractIndexed).
+// note: a sibling learns the contract through the swarm state (user.onContractIndexed).
 func (mod *Module) mintIdentity(ctx *astral.Context) (*astral.Identity, error) {
 	key := secp256k1.New()
 	identity := secp256k1.Identity(secp256k1.PublicKey(key))

@@ -208,7 +208,7 @@ func (r *remotePeer) followCount() int {
 
 // stepClock is the clock the test moves: after records each wait and ends it
 // on step, and now moves only on advance.
-// note: the pattern of mod/user/src/push_siblings_retry_test.go.
+// note: the pattern of mod/user/src/sync_fakes_test.go.
 type stepClock struct {
 	waits chan time.Duration
 	fire  chan time.Time

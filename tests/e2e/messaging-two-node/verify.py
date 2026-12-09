@@ -39,8 +39,8 @@ def check_hosts(nodes, facts):
         hosts = facts["hosts"][who]
         assert node2 in hosts, (
             f"node1 named {hosts!r} as {who}'s hosts, not node2 — "
-            f"create_mailbox on node2 never pushed {who}'s relay contract to "
-            f"node1, so the send had no route")
+            f"node1 never synced {who}'s relay contract from node2's swarm "
+            f"state, so the send had no route")
 
 
 def check_authorities(facts):

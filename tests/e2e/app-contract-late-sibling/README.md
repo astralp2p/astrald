@@ -32,5 +32,6 @@ A member that is not linked when an app registers receives the app's contract
 once it follows the swarm state of a member that holds it
 (`mod/user/src/swarm_sync.go` `followPeer`), and a member that queries the
 app before that obtains it by asking its linked members (astral-docs
-`topics/app-routing.md`, Reach; Resolving the host). The 5 s bound is the 3 s wait for that pull plus a relayed round trip on loopback.
-Either path passes; the oracle judges the first query, not the path.
+`topics/app-routing.md`, Reach; Resolving the host). The 5 s bound is the 3 s
+wait for that pull plus a relayed round trip on loopback. Either path passes;
+the oracle judges the first query, not the path.
