@@ -105,4 +105,19 @@ type Module interface {
 	// why public: the hosting node's approval clause in mod/apphost reads who
 	// filed a registration request.
 	SwarmGet(id *astral.ObjectID) (astral.Object, bool)
+	// AnswerAs answers the request with the entry ID id for actor: it
+	// approves the request when approve is true and declines it otherwise. It
+	// returns the entries that carry the answer, the answer first, and adds
+	// none of them: user.answer_request adds them, and a SwarmReactor returns
+	// them.
+	//
+	// A decline is a Decline signed by this node, for a request of any kind
+	// and with no action check. An approval needs the answer action of the
+	// request's kind for actor; without it AnswerAs returns ErrNoPower, and
+	// for a kind with no approval ErrNotAnswerable. An expired request returns
+	// ErrRequestExpired. A repeated answer returns the entries of the first.
+	//
+	// why one function: user.answer_request and the reactors that answer on
+	// their own write the same entries for the same request.
+	AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error)
 }
