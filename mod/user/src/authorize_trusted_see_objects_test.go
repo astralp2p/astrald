@@ -89,34 +89,3 @@ func TestTrustedSeeObjectsContractCarriesWithoutNodeLocal(t *testing.T) {
 		t.Fatal("a see_objects contract from a Trusted node must carry when the clause is not NodeLocal")
 	}
 }
-
-// TestMemberStillSeesUntilP1B pins what a Member keeps beside the Trusted
-// clause: with both SeeObjects handlers registered as LoadDependencies
-// registers them, a Member reads objects as itself, and a see_objects contract
-// it signs carries. The Trusted clause refuses the Member, so both come from
-// the member clause of AuthorizeSeeObjects.
-//
-// note: the change that removes that member clause deletes this test.
-func TestMemberStillSeesUntilP1B(t *testing.T) {
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(
-		authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects),
-		mod.trustedSeeObjectsAuthorizer(),
-	)
-	member, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
-	indexPermit(t, authority, member, app, seeObjectsType, 0)
-
-	if mod.AuthorizeTrustedSeeObjects(nil, seeObjectsAction(member)) {
-		t.Fatal("the Trusted clause admits a Member")
-	}
-
-	ctx := astral.NewContext(nil)
-	if !authority.Authorize(ctx, seeObjectsAction(member)) {
-		t.Error("a Member must still read objects as itself")
-	}
-	if !authority.Authorize(ctx, seeObjectsAction(app)) {
-		t.Error("a see_objects contract from a Member must still carry")
-	}
-}

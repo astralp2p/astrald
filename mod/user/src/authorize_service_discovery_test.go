@@ -2,10 +2,13 @@ package user
 
 import (
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 func discoveryAction(actor *astral.Identity, service astral.String8) *services.ServiceDiscoveryAction {
@@ -46,45 +49,40 @@ func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
 	}
 }
 
-// TestServiceDiscoveryAllowsSwarmMembersOnThisNode: a current member may
-// discover every service on this node, so a node can carry an app's discovery
-// to the swarm. It holds nothing for another node, and expelled members and
-// other users' nodes hold nothing.
-func TestServiceDiscoveryAllowsSwarmMembersOnThisNode(t *testing.T) {
-	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
-	outsider := astral.GenerateIdentity()
+// TestServiceDiscoveryRefusesEveryNodeOfTheSwarm pins the ServiceDiscovery row
+// of the authorizers matrix through the real auth walk: no node of the swarm
+// discovers a service on this node as itself, whatever its tier, and the user
+// does.
+//
+// note: the matrix grants Privileged nodes discovery; until that clause lands
+// they are refused with the rest.
+func TestServiceDiscoveryRefusesEveryNodeOfTheSwarm(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	authority.Add(authmod.Func[*services.ServiceDiscoveryAction](mod.AuthorizeServiceDiscovery))
+	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
+	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
+	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
+	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
 
-	mod := banModule(t, userID)
-	mod.node = &identityNode{id: nodeID}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		adminNetworkMembership(userID, nodeID),
-		adminNetworkMembership(userID, member),
-		adminNetworkMembership(userID, expelled),
-		adminNetworkMembership(astral.GenerateIdentity(), outsider),
-	}}
-	if err := mod.db.StoreExpulsion(sampleSigned(userID, expelled)); err != nil {
-		t.Fatalf("store expulsion: %v", err)
-	}
-
-	on := func(actor, node *astral.Identity) *services.ServiceDiscoveryAction {
-		a := discoveryAction(actor, "player")
-		a.NodeID = node
-		return a
-	}
-	cases := []struct {
-		name   string
-		action *services.ServiceDiscoveryAction
-		want   bool
+	ctx := astral.NewContext(nil)
+	for _, c := range []struct {
+		name string
+		id   *astral.Identity
+		want bool
 	}{
-		{"a member, on this node", on(member, nodeID), true},
-		{"a member, on another node", on(member, astral.GenerateIdentity()), false},
-		{"an expelled member", on(expelled, nodeID), false},
-		{"another user's node", on(outsider, nodeID), false},
-		{"this node itself", on(nodeID, nodeID), false},
-	}
-	for _, c := range cases {
-		if got := mod.AuthorizeServiceDiscovery(nil, c.action); got != c.want {
+		{"the user", userID, true},
+		{"this node", nodeID, false},
+		{"a Privileged node", privileged, false},
+		{"a Trusted node", trusted, false},
+		{"a Member", member, false},
+		{"a Privileged node of another user's swarm", outsider, false},
+	} {
+		a := discoveryAction(c.id, "player")
+		a.NodeID = nodeID
+		if got := authority.Authorize(ctx, a); got != c.want {
 			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
 		}
 	}

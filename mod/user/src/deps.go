@@ -111,10 +111,10 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// refuse a banned identity at every level of a walk instead.
 	mod.Auth.AddVeto(mod.isBanned)
 
-	mod.Auth.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
+	mod.Auth.Add(objectsAuthorizer[*auth.SeeObjectsAction](mod))
 	mod.Auth.Add(mod.trustedSeeObjectsAuthorizer())
-	mod.Auth.Add(authmod.Func[*auth.StoreObjectsAction](mod.AuthorizeStoreObjects))
-	mod.Auth.Add(authmod.Func[*auth.AdminObjectsAction](mod.AuthorizeAdminObjects))
+	mod.Auth.Add(objectsAuthorizer[*auth.StoreObjectsAction](mod))
+	mod.Auth.Add(objectsAuthorizer[*auth.AdminObjectsAction](mod))
 	mod.Auth.Add(authmod.Func[*auth.ServeObjectsAction](mod.AuthorizeServeObjects))
 	mod.Auth.Add(authmod.Func[*services.ServiceDiscoveryAction](mod.AuthorizeServiceDiscovery))
 	mod.Auth.Add(mod.seeSwarmAuthorizers()...)

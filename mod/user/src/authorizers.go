@@ -1,8 +1,6 @@
 package user
 
 import (
-	"slices"
-
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -63,7 +61,7 @@ func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarm
 // granted on request today, so granting the swarm here would let a node it
 // admitted expel every other one.
 //
-// why this node's own identity is not in the grant, unlike AuthorizeAdminObjects:
+// why this node's own identity is not in the grant, unlike objectsAuthorizer:
 // a local caller carrying no identity is promoted to it, so including it would
 // let any unauthenticated local caller adopt and expel. Managing the swarm from
 // the command line requires the user's identity, which is what it required
@@ -73,53 +71,27 @@ func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAc
 	return ac != nil && a.Actor().IsEqual(ac.Issuer)
 }
 
-// AuthorizeSeeObjects grants object reads to the user identity, to this node
-// itself, and to every member of the local swarm.
+// objectsAuthorizer authorizes T, one of the object actions SeeObjects,
+// StoreObjects and AdminObjects, for the user identity and this node itself,
+// and for nobody else. LoadDependencies registers it for each of the three.
 //
-// why the swarm is in the grant: a node shows the objects in its repositories to
-// its swarm peers by default. A host authorizes its own caller, then asks its
-// peers as itself, and a peer trusts that decision (mod.auth.see_objects_action spec).
-//
-// why this node's own identity is granted: a local caller with no identity is
-// promoted to the node (core/router.go), so the node reads back on an unclaimed
-// node the objects it just stored there, before any user or swarm exists.
-//
+// why no node of the swarm: a Member keeps connectivity only, and object
+// writes and destructive calls belong to the user and this node (authorizers
+// matrix, operator 2026-12-01). A sibling writes through a signed contract, or
+// pushes with objects.push, which asks no action (mod/objects/src/op_push.go).
+// why this node's own identity: a session with the node's token acts as it,
+// and a local caller carrying no identity is promoted to it (core/router.go).
+// That is how the CLI and apphost reach these ops, and how the
+// user-provisioning ceremony stores the derived user key on an unclaimed node
+// and reads it back before any user or swarm exists.
 // note: a Trusted or Privileged node also reads objects as itself through
 // AuthorizeTrustedSeeObjects, which no chain reaches.
-func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *auth.SeeObjectsAction) bool {
-	return mod.authorizeUserOrNode(a.Actor()) || slices.ContainsFunc(mod.LocalSwarm(), a.Actor().IsEqual)
-}
-
-// AuthorizeStoreObjects grants object writes to the user identity and to this
-// node itself, and to nobody else.
-//
-// why: the ops StoreObjects covers had no authorization at all, so there is no
-// policy to carry over. An app holding no permits is refused, which is the point.
-//
-// why the swarm is not in the grant: the swarm held it for objects.push, which
-// asks no action (mod/objects/src/op_push.go). A sibling writes through a
-// signed contract.
-//
-// why this node's own identity is granted: a local caller carrying no identity is
-// promoted to it (core/router.go), which is how the CLI and apphost reach these
-// ops — including the user-provisioning ceremony, which stores the derived user
-// key on an unclaimed node before any user or swarm exists.
-func (mod *Module) AuthorizeStoreObjects(ctx *astral.Context, a *auth.StoreObjectsAction) bool {
-	return mod.authorizeUserOrNode(a.Actor())
-}
-
-// AuthorizeAdminObjects grants destructive object calls to the user identity and to
-// this node itself, and to nobody else.
-//
-// why: a sibling attaching a repository to a host directory is the defect this
-// action was added to close, and a swarm membership is granted on request today, so
-// granting the swarm here would leave that path open. This node's own identity is in
-// the grant because a session with the node's token acts as it, which is how
-// the CLI reaches these ops; a token-less local caller is promoted to it too
-// (core/router.go), within apphost's gate.
-//
-// Widening this to siblings is a decision the node's operator makes, not a default.
-// Replacing the handler with a root rule and contract-issued grants is stage 2.
-func (mod *Module) AuthorizeAdminObjects(ctx *astral.Context, a *auth.AdminObjectsAction) bool {
-	return mod.authorizeUserOrNode(a.Actor())
+// note: the user's key and words are ordinary objects on a software-key node
+// (op_bootstrap.go), so no Member reads them through this rule.
+// note: widening StoreObjects or AdminObjects to siblings is a decision the
+// node's operator makes, not a default (operator, 2026-12-08).
+func objectsAuthorizer[T auth.ActionObject](mod *Module) authmod.Func[T] {
+	return func(_ *astral.Context, a T) bool {
+		return mod.authorizeUserOrNode(a.Actor())
+	}
 }

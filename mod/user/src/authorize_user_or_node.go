@@ -5,7 +5,7 @@ import "github.com/astralp2p/astral-go/astral"
 // authorizeUserOrNode allows the user identity and this node's own identity, and
 // nobody else.
 //
-// why: the rule AuthorizeAdminObjects applies, shared by the node-wide actions
+// why: the rule objectsAuthorizer applies, shared by the node-wide actions
 // that grant no sibling by default. This node's own identity is in the rule
 // because a session with the node's token acts as it, which is how the CLI and
 // the step-by-step setup reach these ops; a token-less local caller is promoted
