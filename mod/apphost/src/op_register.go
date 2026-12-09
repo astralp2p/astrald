@@ -131,7 +131,7 @@ func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegister
 
 	// why: every app receives the relay contract, whatever the policy decided;
 	// the contract is part of registration (decided 2026-11-06).
-	if err := mod.storeAppContract(ctx, key, guestID); err != nil {
+	if _, err := mod.storeAppContract(ctx, key, guestID, nil); err != nil {
 		return nil, err
 	}
 
@@ -153,32 +153,36 @@ func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegister
 }
 
 // storeAppContract signs the relay contract between guestID and the node as
-// both parties, indexes it, and stores it and key.
+// both parties, with requestID as its RequestID, indexes it, and stores it and
+// key. It returns the signed contract.
 // note: a sibling learns the contract through the swarm state (user.onContractIndexed).
-func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, guestID *astral.Identity) error {
+func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, guestID *astral.Identity, requestID *astral.ObjectID) (*auth.SignedContract, error) {
 	contract, err := apphost.NewAppContract(guestID, mod.node.Identity(), RegisterDuration)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	contract.RequestID = requestID
 
 	signed := &auth.SignedContract{Contract: contract}
 	if signed.IssuerSig, err = secp256k1sig.SignASN1(key, contract.SignableHash()); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err = mod.Auth.SignSubject(ctx, signed); err != nil {
-		return err
+		return nil, err
 	}
 	if err = mod.Auth.IndexContract(ctx, signed); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), key); err != nil {
-		return err
+		return nil, err
 	}
 	if err = mod.Crypto.AddToIndex(key); err != nil {
-		return err
+		return nil, err
 	}
-	_, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed)
-	return err
+	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed); err != nil {
+		return nil, err
+	}
+	return signed, nil
 }
 
 // writeAppAuthority renders the grant and contract permits of dec as one

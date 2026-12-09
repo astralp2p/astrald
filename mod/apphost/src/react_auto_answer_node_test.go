@@ -12,7 +12,6 @@ import (
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	dirmod "github.com/astralp2p/astrald/mod/dir"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -54,18 +53,26 @@ func fileRegistration(t *testing.T, n *nodetest.Node, name string) *astral.Objec
 
 // approvalsBy returns the number of Approvals of the request req by issuer
 // that n holds once watch has passed.
+//
+// why the whole set and not SwarmAwait: a wait ends at the request's result,
+// the contract of the app the host mints, and misses an Approval added after
+// it.
 func approvalsBy(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer *astral.Identity, watch time.Duration) (count int) {
 	t.Helper()
-	ctx, cancel := astral.NewContext(nil).WithTimeout(watch)
+	time.Sleep(watch)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	_, err := userOf(n).SwarmAwait(ctx, req, func(answer astral.Object) {
-		if a, ok := answer.(*user.SignedApproval); ok && a.Issuer.IsEqual(issuer) {
+	ids, errp := n.User(n.Identity()).FollowSwarmState(ctx, false)
+	for id := range ids {
+		obj, _ := userOf(n).SwarmGet(id)
+		a, ok := obj.(*user.SignedApproval)
+		if ok && a.Issuer.IsEqual(issuer) && a.RequestID != nil && a.RequestID.IsEqual(req) {
 			count++
 		}
-	})
-	if ctx.Err() == nil {
-		t.Fatalf("await %v on %v: %v; want the wait to run out", req, n.Identity(), err)
+	}
+	if *errp != nil {
+		t.Fatalf("list the set of %v: %v", n.Identity(), *errp)
 	}
 	return count
 }
@@ -94,22 +101,8 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *astral.Identi
 	t.Helper()
 	n := nodetest.Run(t, nodetest.Config{"user": acceptInvites, "apphost": apphost})
 	key := secp256k1.New()
-	userID := secp256k1.Identity(secp256k1.PublicKey(key))
-
-	c, err := user.NewMembership(userID, n.Identity(), user.TierMember, nil, usermod.DefaultContractValidity)
-	if err != nil {
-		t.Fatalf("new membership: %v", err)
-	}
-	sig, err := secp256k1sig.SignASN1(key, c.SignableHash())
-	if err != nil {
-		t.Fatalf("sign as the user: %v", err)
-	}
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
-	defer cancel()
-	if _, err := n.User(n.Identity()).AcceptMembership(ctx, c, sig); err != nil {
-		t.Fatalf("claim %v as a Member: %v", n.Identity(), err)
-	}
-	return n, userID
+	claim(t, n, key, user.TierMember)
+	return n, secp256k1.Identity(secp256k1.PublicKey(key))
 }
 
 // TestAnswerRequestOnMemberHostSwitchOffReportsNoPower: on a Member host with
