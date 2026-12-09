@@ -2,8 +2,8 @@
 """tests/run — entry point of the integration test system.
 
 Stdlib only. astral-py is a zero-dependency package, so it is imported
-straight from its checkout (config.toml astral_py.path) via sys.path —
-no venv, no pip (the host lacks ensurepip).
+straight from its checkout (config.toml astral_py.path, or $ASTRAL_PY_PATH)
+via sys.path — no venv, no pip (the host lacks ensurepip).
 """
 import sys
 
@@ -35,13 +35,14 @@ examples:
 
 
 def astral_src() -> Path:
-    from lib.build import missing_commit
+    from lib.build import astral_py_checkout, missing_commit
 
     cfg = tomllib.loads((TESTS / "config.toml").read_text())["astral_py"]
-    checkout = Path(os.path.expanduser(cfg["path"]))
+    checkout = astral_py_checkout(cfg)
     src = checkout / "src"
     if not (src / "astral" / "__init__.py").exists():
-        sys.exit(f"run: astral-py not found at {src} (config.toml astral_py.path)")
+        sys.exit(f"run: astral-py not found at {src} "
+                 "(ASTRAL_PY_PATH, or config.toml astral_py.path)")
     required = cfg["requires"]
     if reason := missing_commit(checkout, required):
         sys.exit(f"run: astral-py at {checkout}: {reason}; these tests need "

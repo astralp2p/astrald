@@ -4,6 +4,19 @@ import subprocess
 from pathlib import Path
 
 
+def astral_py_checkout(cfg: dict) -> Path:
+    """The astral-py checkout a run imports and records.
+
+    cfg is the config.toml astral_py table. $ASTRAL_PY_PATH overrides its path.
+
+    why an override: a change here can need an astral-py change that is not
+    yet in the checkout config.toml names, and a tracked file must not be
+    edited just to try it.
+    note: the requires check still applies to the checkout this returns.
+    """
+    return Path(os.path.expanduser(os.environ.get("ASTRAL_PY_PATH") or cfg["path"]))
+
+
 def git_ref(checkout: Path) -> str:
     """Short HEAD of a checkout, or "unknown" when it is not a git tree."""
     try:

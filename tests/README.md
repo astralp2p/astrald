@@ -551,10 +551,13 @@ across runs.
 ## Requirements
 
 Every run, on Linux or macOS: Python ≥ 3.11, a Go toolchain, and an
-astral-py checkout (path in `config.toml`) — imported directly from its
-`src/`, since the package has zero dependencies. The checkout holds the
-commit `config.toml` `astral_py.requires` names; `tests/run` refuses an older
-one before it builds anything. No venv, no pip.
+astral-py checkout (`config.toml` `astral_py.path`) — imported directly from
+its `src/`, since the package has zero dependencies. `ASTRAL_PY_PATH` in the
+environment replaces that path for one run, e.g. to try a change that needs an
+astral-py branch not yet merged, without editing `config.toml`; `report.md`
+records the ref of the checkout the run used. The checkout holds the commit
+`config.toml` `astral_py.requires` names, the override included; `tests/run`
+refuses an older one before it builds anything. No venv, no pip.
 
 Docker worlds: a `docker` CLI whose engine answers (Docker Desktop on
 macOS, Docker Engine on Linux). A host without one refuses a run that needs

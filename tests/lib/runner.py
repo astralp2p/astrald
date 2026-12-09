@@ -25,7 +25,8 @@ GO_ENV_VARS = ("ASTRALD_APPHOST_ENDPOINT", "ASTRALD_APPHOST_TOKEN")
 
 from lib import agent, apps, manifest, report, step, suites
 from lib import plan as planner
-from lib.build import ensure_binary, git_ref, linux_binaries
+from lib.build import (astral_py_checkout, ensure_binary, git_ref,
+                       linux_binaries)
 from lib.nodeconfig import PORTS_PER_NODE, PortSpan, PortsBusy, lease_ports
 from lib.record import WorldRecord
 from lib.results import RunHeader, RunResults, fresh_run_dir
@@ -894,8 +895,7 @@ def main(args) -> int:
     run_dir = fresh_run_dir(RESULTS)
     results = RunResults(run_dir, RunHeader(
         astrald_ref=ref,
-        astral_py_ref=git_ref(Path(os.path.expanduser(
-            cfg["astral_py"]["path"]))),
+        astral_py_ref=git_ref(astral_py_checkout(cfg["astral_py"])),
         host=platform.node(), sandbox="host",
         host_os=f"{platform.system()} {platform.release()}",
         host_arch=platform.machine(),
