@@ -8,18 +8,20 @@ pushes a relay contract to its siblings, so each consumer's node obtains the
 provider's contract by sync alone.
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm, linked) ·
-  **destroys** `true` — node3 and node4 join the swarm · **config** every
-  node `apphost.skip_sibling_push = true`, so no `apphost.register` pushes
-  a relay contract.
+  **destroys** `true` — node3 and node4 join the swarm; no
+  `apphost.register` pushes a relay contract.
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go)
   in `drive` mode:
   - node1 and node3, then node1 and node4, learn each other's endpoint, and
     the User adopts node3 and node4 on node1;
   - within 30 s, `nodes.links` on every node holds a link to each other node;
   - on every node, a consumer app registered with a discovery permit for
-    `relay-race` in its contract (`ContractPermits`) opens a
-    `services.discover` follow with `reach=swarm`, whose initial outcome is
-    complete (`follows_open_and_complete`);
+    `relay-race` in its contract (`ContractPermits`) waits at most 30 s on
+    each other node until `apphost.hosts` there names its node, since a
+    member answers a discovery carried in the app's name only once sync
+    delivered the app's relay contract; it then opens a `services.discover`
+    follow with `reach=swarm`, whose initial outcome is complete
+    (`follows_open_and_complete`);
   - on every node, one after another, a provider app registers, serves `echo`
     and advertises `relay-race`;
   - each consumer, on the first available update for each provider on

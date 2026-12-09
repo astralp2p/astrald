@@ -19,10 +19,6 @@ w5 local:  bootstrap-user-software-key* → adopt-node* → swarm-four-siblings
            → swarm-apps-talk
 w6 local:  bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-apps-matrix-kcp
-           config node1.apphost.skip_sibling_push = true
-           config node2.apphost.skip_sibling_push = true
-           config node3.apphost.skip_sibling_push = true
-           config node4.apphost.skip_sibling_push = true
 w7 local:  bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-everyone-reaches-everyone
 w8 local:  bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
@@ -31,12 +27,7 @@ w8 local:  bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
 w9 local:  bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-expel-clean
 w10 local: bootstrap-user-software-key* → adopt-node* → relay-contract-race
-           config node1.apphost.skip_sibling_push = true
-           config node2.apphost.skip_sibling_push = true
-           config node3.apphost.skip_sibling_push = true
-           config node4.apphost.skip_sibling_push = true
 w11 local: bootstrap-user-software-key* → adopt-node* → relay-pull-on-miss
-           config node2.apphost.skip_sibling_push = true
 w12 local: bootstrap-user-software-key* → adopt-node*
            → relay-contract-forwarding
 w13 local: bootstrap-user-software-key* → adopt-node* → two-swarms-side-by-side

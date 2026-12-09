@@ -18,14 +18,12 @@ It waits at most 30 s for the providers' relay contracts to reach every
 node, at most 60 s until every consumer finished a first call to each remote
 provider, and stops the apps.
 
-why no follow and two identities: a node pushes an app's relay contract to
-every swarm member when the app follows with reach=swarm (astral-docs
-protocols/services/ops/services.discover.md, Discovery in an app's name), and
-a node's call pushes the caller's contract to the callee's node
-(topics/app-routing.md, Sending to a node over its own link). A provider
-that followed or called would push its contract to the consumers' nodes. The
-manifest sets `apphost.skip_sibling_push` on every node, so no push carries
-a provider's contract either: sync alone delivers it to the consumers' nodes.
+why two identities: a node's call pushes the caller's contract to the
+callee's node (topics/app-routing.md, Sending to a node over its own link),
+so a provider that called would push its contract to the consumers' nodes.
+Neither apphost.register nor a follow pushes a relay contract, so no push
+carries a provider's contract either: sync alone delivers it to the
+consumers' nodes.
 
 The driver records the `apps_matrix_kcp` fact: {join, providers_ready,
 unsynced, complete, providers, consumers, links_end, asks, taps}, where

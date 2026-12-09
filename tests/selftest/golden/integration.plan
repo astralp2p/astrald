@@ -60,12 +60,7 @@ w8 local:  bootstrap-user-software-key* → adopt-node*
 w9 local:  bootstrap-user-software-key* → adopt-node*
            → relay-contract-reindex-after-expel
 w10 local: bootstrap-user-software-key* → adopt-node* → relay-contract-race
-           config node1.apphost.skip_sibling_push = true
-           config node2.apphost.skip_sibling_push = true
-           config node3.apphost.skip_sibling_push = true
-           config node4.apphost.skip_sibling_push = true
 w11 local: bootstrap-user-software-key* → adopt-node* → relay-pull-on-miss
-           config node2.apphost.skip_sibling_push = true
 w12 local: bootstrap-user-software-key* → adopt-node*
            → route-outcomes-expelled-host
 w13 local: bootstrap-user-software-key* → adopt-node*
@@ -117,10 +112,6 @@ w29 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings
            → swarm-apps-talk
 w30 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-apps-matrix-kcp
-           config node1.apphost.skip_sibling_push = true
-           config node2.apphost.skip_sibling_push = true
-           config node3.apphost.skip_sibling_push = true
-           config node4.apphost.skip_sibling_push = true
 w31 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-everyone-reaches-everyone
 w32 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*

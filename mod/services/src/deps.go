@@ -7,7 +7,6 @@ import (
 	"github.com/astralp2p/astrald/core"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/tree"
 	"github.com/astralp2p/astrald/mod/user"
 )
@@ -15,7 +14,6 @@ import (
 type Deps struct {
 	Apphost apphostmod.Module
 	Auth    authmod.Module
-	Objects objects.Module
 	Tree    tree.Module
 	User    user.Module
 }

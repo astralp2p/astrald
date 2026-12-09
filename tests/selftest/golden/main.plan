@@ -42,7 +42,6 @@ w2 local:  bootstrap-user-software-key* → adopt-node*
            → services-swarm-membership
 w3 local:  bootstrap-user-software-key* → adopt-node* → expel-node
 w4 local:  bootstrap-user-software-key* → adopt-node* → relay-pull-on-miss
-           config node2.apphost.skip_sibling_push = true
 w5 local:  bootstrap-user-software-key* → adopt-node*
            → basic-strategy-excess-link-pruning
 w6 local:  bootstrap-user-software-key* → adopt-node*
@@ -83,10 +82,6 @@ w20 local: bootstrap-user-software-key* → adopt-node*
 w21 local: bootstrap-user-software-key* → adopt-node*
            → relay-contract-reindex-after-expel
 w22 local: bootstrap-user-software-key* → adopt-node* → relay-contract-race
-           config node1.apphost.skip_sibling_push = true
-           config node2.apphost.skip_sibling_push = true
-           config node3.apphost.skip_sibling_push = true
-           config node4.apphost.skip_sibling_push = true
 w23 local: bootstrap-user-software-key* → adopt-node* → expel-sweep-redelivers
            config node1.user.reconcile_interval = "5s"
 w24 local: bootstrap-user-software-key* → adopt-node*
@@ -124,10 +119,6 @@ w31 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings
            → swarm-apps-talk
 w32 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-apps-matrix-kcp
-           config node1.apphost.skip_sibling_push = true
-           config node2.apphost.skip_sibling_push = true
-           config node3.apphost.skip_sibling_push = true
-           config node4.apphost.skip_sibling_push = true
 w33 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
            → swarm-everyone-reaches-everyone
 w34 local: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*

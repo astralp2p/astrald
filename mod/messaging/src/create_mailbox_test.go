@@ -133,6 +133,37 @@ func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	}
 }
 
+// TestMailboxCreateIndexesRelayContractOnly: create_mailbox indexes the new
+// participant's relay-for contract to this node, signed by both parties, and
+// pushes it to no sibling: it calls nothing on the objects module but Store
+// and WriteDefault. A sibling learns the contract through the swarm state.
+func TestMailboxCreateIndexesRelayContractOnly(t *testing.T) {
+	mod, _, _ := testIdentityModule(t)
+	defer func() {
+		// note: stubObjects embeds a nil module, so a push panics.
+		if r := recover(); r != nil {
+			t.Fatalf("create_mailbox pushed: %v", r)
+		}
+	}()
+
+	cred, err := mod.CreateMailbox(mod.ctx, "", 0)
+	if err != nil {
+		t.Fatalf("create mailbox: %v", err)
+	}
+
+	relay, err := authorityOf(mod).SignedContracts().
+		WithIssuer(cred.Identity).
+		WithSubject(mod.node.Identity()).
+		WithAction(&nodes.RelayForAction{}).
+		Find(mod.ctx)
+	if err != nil || len(relay) != 1 {
+		t.Fatalf("relay contracts of the participant to this node: %v, err %v; want 1", len(relay), err)
+	}
+	if relay[0].IssuerSig == nil || relay[0].SubjectSig == nil {
+		t.Fatal("the indexed relay contract lacks a signature; a sibling admits a contract both parties signed")
+	}
+}
+
 // checkHostingContract asserts the hosting contract's shape: subject this node,
 // one permit for host_mailbox_action with no constraint and no delegation,
 // expiring the module's hostingDuration after before.

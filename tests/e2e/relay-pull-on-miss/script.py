@@ -2,12 +2,11 @@
 """Driver: node1 routes its first call to a new app on node2 by pulling the
 app's relay contract from node2.
 
-node2 pushes no relay contract at apphost.register in this world
-(`skip_sibling_push`), so node1 holds none when its visitor app calls the
-greeter app. The flow runs in a Go program (driver/) built from this
-repository's pinned astral-go; this script taps node1's log meanwhile and
-keeps the lines of node1's ask for the greeter. It prints one JSON line of
-facts and judges nothing.
+node2 pushes no relay contract at apphost.register, so node1 holds none
+when its visitor app calls the greeter app. The flow runs in a Go program
+(driver/) built from this repository's pinned astral-go; this script taps
+node1's log meanwhile and keeps the lines of node1's ask for the greeter. It
+prints one JSON line of facts and judges nothing.
 """
 import asyncio
 import json

@@ -115,8 +115,6 @@ func (a *permitAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool
 	return a.permits[permitKeyOf(d.Actor(), string(d.Service), d.NodeID)]
 }
 
-func (a *permitAuth) SignedContracts() authmod.ContractQueryBuilder { return oneContract{} }
-
 // visibilitySwarm is two nodes, A and B, with one swarm app and the permits
 // the test grants.
 type visibilitySwarm struct {

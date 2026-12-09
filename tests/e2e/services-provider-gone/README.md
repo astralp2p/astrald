@@ -11,7 +11,10 @@ shows it again each time it comes back.
   killed. It serves under one app identity that the driver registers on
   node2 and hands to each incarnation by token:
   1. a consumer app on node1, registered with a discovery permit for
-     `spg-echo` in its contract (`ContractPermits`), opens a
+     `spg-echo` in its contract (`ContractPermits`), waits at most 30 s until
+     `apphost.hosts` on node2 names node1 for it, since node2 answers a
+     discovery carried in the app's name only once it holds the app's relay
+     contract, which reaches it by the swarm state sync; it then opens a
      `services.discover` follow with `reach=swarm`; past a
      `services.not_granted` naming `spg-echo`, the first event is a complete
      initial outcome with no offering (`follow_starts_empty`);

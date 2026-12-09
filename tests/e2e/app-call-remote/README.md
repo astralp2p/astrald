@@ -18,10 +18,11 @@ has its own identity, token and client.
   identities (`driver verify`).
 
 node1 routes a query for the greeter through the greeter's relay contract
-(`mod/apphost/src/query_preprocessor.go`). `apphost.register` on node2 pushes
-that contract to the linked siblings in a background goroutine
-(`mod/apphost/src/op_register.go`, `PushToSiblings` in `mod/user/src/sync.go`),
-so the call, made as soon as the greeter registers, can race the push. When
+(`mod/apphost/src/query_preprocessor.go`). node2 adds that contract to its
+swarm state when `apphost.register` indexes it, and node1 follows node2's
+swarm state (`mod/user/src/swarm_members.go` `onContractIndexed`,
+`mod/user/src/swarm_sync.go` `followPeer`), so the call, made as soon as the
+greeter registers, can race the sync. When
 node1 holds no contract for the greeter at the call, its router asks node2 for
 it with `user.relay_contracts` (`mod/nodes/src/pull_relays.go`; astral-docs
 `topics/app-routing.md`, Resolving the host) and routes through node2. The

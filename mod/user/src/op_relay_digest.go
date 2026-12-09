@@ -25,14 +25,16 @@ type opRelayDigestArgs struct {
 // Spec: .ai/system/protocols/user/ops/user.relay_digest.md
 //
 // why: no named action guards this op; a member asks it as itself before a
-// relay contract push (syncAppContracts), and swarm membership is the guard.
+// relay contract push, and swarm membership is the guard.
+// note: no node of this version asks it; a sibling learns an app's relay
+// contract through the swarm state.
 // why the every-permit filter and no forwarding filter: the digest lists the
 // relay contracts this node holds, the ones where every permit is for
 // relay_for (isRelayForContract, the rule of user.relay_contracts), whoever
 // issued or hosts them. A contract that carries another permit beside
-// relay_for is never listed, and isForwardable never pushes it. The digest
-// leaves the choice of what to push to the pusher (isForwardable). A contract
-// this node refused is absent from its index, so it is pushed again.
+// relay_for is never listed. The digest leaves the choice of what to push to
+// the pusher. A contract this node refused is absent from its index, so it is
+// pushed again.
 func (mod *Module) OpRelayDigest(ctx *astral.Context, q *routing.IncomingQuery, args opRelayDigestArgs) error {
 	ch := q.Accept(channel.WithOutputFormat(args.Out))
 	defer ch.Close()

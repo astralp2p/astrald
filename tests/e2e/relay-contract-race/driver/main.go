@@ -1,13 +1,13 @@
 // Command driver runs the relay-contract-race story on four swarm nodes and
 // prints its facts as one JSON line.
 //
-// No node pushes a relay contract at apphost.register (skip_sibling_push), so
-// a provider's contract reaches the other nodes by sync alone. Each node runs
-// a consumer app that follows the service with reach=swarm, then a provider
-// app that advertises it. On the first available update for each remote
-// provider, the consumer waits until its node holds the provider's relay
-// contract and calls it once, with no retry: 12 ordered pairs, each routed
-// through the provider's node.
+// No node pushes a relay contract at apphost.register, so a provider's
+// contract reaches the other nodes by sync alone. Each node runs a consumer
+// app that follows the service with reach=swarm, then a provider app that
+// advertises it. On the first available update for each remote provider, the
+// consumer waits until its node holds the provider's relay contract and calls
+// it once, with no retry: 12 ordered pairs, each routed through the provider's
+// node.
 //
 //	driver drive  <session.json>   adopts node3 and node4, then the story; prints facts
 //	driver verify <session.json>   the story again with fresh identities

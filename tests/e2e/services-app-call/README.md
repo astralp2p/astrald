@@ -17,11 +17,12 @@ provider's app identity, routed node1 → node2.
   as the provider's host (`hosts_names_node2`).
 
 A node routes to an app on another node through the app's relay contract.
-The sibling sync pushes it when a link to a swarm member first comes up
-(`mod/user/src/sync.go`, `syncAppContracts`), and `apphost.register` pushes it
-to the linked siblings when the app registers (`mod/apphost/src/op_register.go`). The
-provider here registers after the two-nodes link exists, so only the
-registration's push can make it reachable from node1.
+The app's node adds the contract to its swarm state when `apphost.register`
+indexes it, and every linked member follows that swarm state
+(`mod/user/src/swarm_members.go` `onContractIndexed`,
+`mod/user/src/swarm_sync.go` `followPeer`). The provider here registers after
+the two-nodes link exists, so only that sync can make it reachable from
+node1.
 
 The front-end's discovery permit authorizes nothing on master. The node signs
 it into the node→app contract, and the authorization walk then reaches the

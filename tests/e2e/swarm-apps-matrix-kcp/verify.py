@@ -6,16 +6,12 @@ for one.
 
 - the kcp join settled, and every link each node listed after the join and
   after the calls is kcp;
-- the four providers became ready, and no app opened a follow: a follow in
-  an app's name pushes the app's relay contract to every swarm member
-  (astral-docs protocols/services/ops/services.discover.md:86-89, Discovery
-  in an app's name), so a provider's contract reaches a consumer's node by
-  no follow;
+- the four providers became ready, and no app opened a follow;
 - within 30 s, `apphost.hosts` on every node named each remote provider's
-  node: the push was off (`apphost.skip_sibling_push`), so sync delivered
-  each contract, and a node routes an app's query through the subjects of
-  the app's relay contracts it holds (topics/app-routing.md:33-35,
-  Resolving the host);
+  node: neither apphost.register nor a follow pushes a relay contract, so
+  sync delivered each contract, and a node routes an app's query through
+  the subjects of the app's relay contracts it holds
+  (topics/app-routing.md:33-35, Resolving the host);
 - every consumer finished a first call to each remote provider; 12 of 12
   answered `ok`, each within 1.5 s, a relayed round trip as in
   `relay-contract-race`;

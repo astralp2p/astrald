@@ -14,6 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // The steps apphost.register takes that decide whether a failed registration
@@ -147,6 +148,39 @@ func TestRegisterIndexesTheRelayContractBeforeTheKey(t *testing.T) {
 	want := []string{stepIndexRelay, stepStoreKey, stepIndexKey, stepSignPermit}
 	if got := steps.taken(); !slices.Equal(got, want) {
 		t.Fatalf("apphost.register took steps %q; want %q", got, want)
+	}
+}
+
+// unusedUser is a user module that registration must not call.
+// note: the embedded nil interface panics on any method.
+type unusedUser struct{ usermod.Module }
+
+// TestRegisterPushesNothing: the provisioning of apphost.register indexes the
+// new app's relay contract and issues the token, and pushes the contract to no
+// sibling: it calls nothing on the user module, and nothing but Store and
+// WriteDefault on the objects module. A sibling learns the contract through
+// the swarm state.
+// why provisionApp and not the op: the op recovers a panic, and the push ran
+// after the token was issued.
+func TestRegisterPushesNothing(t *testing.T) {
+	steps := &registerSteps{}
+	mod := serveAppsRegistrar(t)
+	mod.Auth = registerAuth{steps: steps}
+	mod.Crypto = registerKeys{steps: steps}
+	mod.Objects = registerStore{steps: steps}
+	mod.User = unusedUser{}
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("apphost.register called the user module or pushed: %v", r)
+		}
+	}()
+
+	token, err := mod.provisionApp(astral.NewContext(nil), &apphost.AppRegisterDecision{Allow: true})
+	if err != nil || token == nil {
+		t.Fatalf("provisioning answered token %v, error %v; want a token", token, err)
+	}
+	if !slices.Contains(steps.taken(), stepIndexRelay) {
+		t.Fatalf("apphost.register took steps %q; want the relay contract indexed", steps.taken())
 	}
 }
 

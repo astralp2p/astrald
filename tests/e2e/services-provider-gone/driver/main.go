@@ -172,6 +172,9 @@ func story(path string, facts map[string]bool, liveness bool) error {
 	if err != nil {
 		return err
 	}
+	if err := awaitHost(ctx, n2, consumer, n1.Identity); err != nil {
+		return err
+	}
 	f, err := follow(ctx, consumer, services.ReachSwarm, service)
 	if err != nil {
 		return err

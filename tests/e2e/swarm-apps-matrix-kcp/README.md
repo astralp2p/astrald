@@ -8,10 +8,8 @@ contract. This is M14 of the E2E tests exhibit, the "transports" gap: app
 routing and the kcp resolver (faKZf4rCzt, related) carried by kcp links.
 
 - **after** `swarm-four-siblings` (four siblings, every pair linked) ·
-  **destroys** `true` — tcp dial and listen go off on every node, and the
-  config holds for every test in the world · **config** every node
-  `apphost.skip_sibling_push = true`, so no `apphost.register` pushes a relay
-  contract.
+  **destroys** `true` — tcp dial and listen go off on every node; no
+  `apphost.register` pushes a relay contract.
 - **host_listener**: each mesh app binds its handler on the test host at its
   node's `host_ip`.
 - **driver** `script.py`:
@@ -40,13 +38,12 @@ routing and the kcp resolver (faKZf4rCzt, related) carried by kcp links.
     contracts;
   - every log tap is whole.
 
-The push is off, no app follows, and no provider calls an app, so no push
-carries a provider's contract. A follow in an app's name pushes the app's
-relay contract to every swarm member (astral-docs
-`protocols/services/ops/services.discover.md`, Discovery in an app's name).
-A call pushes the caller's contract to the callee's node (astral-docs
-`topics/app-routing.md`, Sending to a node over its own link). The consumers
-and providers are therefore separate apps, and none of them follows. The
+Neither `apphost.register` nor a follow in an app's name pushes a relay
+contract, and no provider calls an app, so no push carries a provider's
+contract. A call pushes the caller's contract to the callee's node
+(astral-docs `topics/app-routing.md`, Sending to a node over its own link).
+The consumers and providers are therefore separate apps, and none of them
+follows. The
 provider's node adds the provider's relay contract to its swarm state, and
 every node follows the swarm state of each node it is linked to (astrald
 `mod/user/src/swarm_members.go` `onContractIndexed`,

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -106,69 +104,6 @@ func (mod *Module) syncExpulsions(ctx *astral.Context, with *astral.Identity) {
 			mod.onBanAnswered(with)
 		}
 	}
-}
-
-// syncAppContracts pushes the relay contracts of the apps the swarm's members
-// host, so the sibling can route a query addressed to such an app through its
-// host (astral-docs topics/app-routing.md, Reach).
-// why every member's: a new member learns the swarm's apps from its first link,
-// before it links to their hosts; syncSiblings ran first, so it knows each host.
-// why each push bounded: one stalled push must not hold the rest of the sync.
-// why a digest first: the sibling lists the relay contracts it holds
-// (user.relay_digest, bounded by relayDigestTimeout) and only the others are
-// pushed; the digest is a hint, and admission on the sibling is unchanged.
-// note: an app registered after the link came up reaches the sibling through
-// the push in apphost.register (mod/apphost/src/op_register.go).
-func (mod *Module) syncAppContracts(ctx *astral.Context, with *astral.Identity) {
-	contracts, err := mod.Auth.SignedContracts().
-		WithAction(&nodes.RelayForAction{}).
-		Find(ctx)
-	if err != nil {
-		mod.log.Error("syncAppContracts: %v", err)
-		return
-	}
-
-	var forwardable []*auth.SignedContract
-	for _, contract := range contracts {
-		if mod.isForwardable(contract, with) {
-			forwardable = append(forwardable, contract)
-		}
-	}
-	if len(forwardable) == 0 {
-		return
-	}
-
-	// why no digest on failure: a digest that fails must never mean "push
-	// nothing"; the nil digest lists nothing, so every forwardable contract is
-	// pushed, as without a digest.
-	held, err := mod.fetchRelayDigest(ctx, with)
-	if err != nil {
-		mod.log.Logv(1, "syncAppContracts: relay digest of %v: %v; pushing every relay contract", with, err)
-	}
-
-	for _, contract := range forwardable {
-		if id, err := astral.ResolveObjectID(contract); err == nil && held.has(id) {
-			continue
-		}
-
-		pctx, cancel := ctx.WithTimeout(siblingPushTimeout)
-		if err := mod.Objects.Push(pctx, with, contract); err != nil {
-			mod.log.Logv(1, "syncAppContracts: push to %v: %v", with, err)
-		}
-		cancel()
-	}
-}
-
-// isForwardable reports whether contract is a relay contract the sibling with
-// would admit from this node: one that passes AdmitRelayContract here, for an
-// app hosted by another node than with.
-// why skip with's own: with holds the contracts of the apps it hosts.
-func (mod *Module) isForwardable(contract *auth.SignedContract, with *astral.Identity) bool {
-	if contract.IsNil() || !isRelayForContract(contract.Contract) || contract.Subject.IsEqual(with) {
-		return false
-	}
-
-	return mod.AdmitRelayContract(nil, contract) == nil
 }
 
 func (mod *Module) pushActiveContract(ctx *astral.Context, remoteIdentity *astral.Identity) {

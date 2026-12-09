@@ -39,8 +39,7 @@ func (mod *Module) OpRelayContracts(ctx *astral.Context, q *routing.IncomingQuer
 	}
 
 	for _, sc := range contracts {
-		// note: the rule the first-link sync forwards by; a contract whose subject
-		// is the caller is the caller's own.
+		// note: a contract whose subject is the caller is the caller's own.
 		if !mod.isForwardable(sc, q.Caller()) {
 			continue
 		}
@@ -50,4 +49,16 @@ func (mod *Module) OpRelayContracts(ctx *astral.Context, q *routing.IncomingQuer
 	}
 
 	return ch.Send(&astral.EOS{})
+}
+
+// isForwardable reports whether contract is a relay contract the sibling with
+// would admit from this node: one that passes AdmitRelayContract here, for an
+// app hosted by another node than with.
+// why skip with's own: with holds the contracts of the apps it hosts.
+func (mod *Module) isForwardable(contract *auth.SignedContract, with *astral.Identity) bool {
+	if contract.IsNil() || !isRelayForContract(contract.Contract) || contract.Subject.IsEqual(with) {
+		return false
+	}
+
+	return mod.AdmitRelayContract(nil, contract) == nil
 }

@@ -28,14 +28,18 @@ type consumer struct {
 }
 
 // openConsumer registers a consumer app on the named node with a discovery
-// permit for the service in its contract, and opens its swarm follow. It
-// returns once the follow's initial outcome arrived complete.
+// permit for the service in its contract, waits until every other node holds
+// its relay contract, and opens its swarm follow. It returns once the follow's
+// initial outcome arrived complete.
 func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, error) {
 	a, err := registerWith(ctx, s.Nodes[name], &apphostapi.RegisterRequest{
 		ContractPermits: []*auth.Permit{discoveryPermit(service)},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("registering the consumer on %s: %w", name, err)
+	}
+	if err := awaitSynced(ctx, s, name, a); err != nil {
+		return nil, err
 	}
 	fctx, cancel := ctx.WithCancel()
 	events, err := servicescli.New(nil, a.client).DiscoverIn(fctx, services.ReachSwarm, []string{service}, true)
@@ -49,6 +53,24 @@ func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, erro
 		return nil, fmt.Errorf("the follow of the consumer on %s: %w", name, err)
 	}
 	return c, nil
+}
+
+// awaitSynced waits until apphost.hosts on every node but the named one names
+// the named node for a, at most converge on each node.
+//
+// why: a member answers a discovery its node carries in the app's name only
+// once it holds the app's relay contract, which reaches it by sync; a follow
+// opened before that has an incomplete initial outcome.
+func awaitSynced(ctx *astral.Context, s *session, name string, a *app) error {
+	for _, other := range names {
+		if other == name {
+			continue
+		}
+		if !waitHost(ctx, admin(s.Nodes[other]), a.id, s.Nodes[name].Identity) {
+			return fmt.Errorf("apphost.hosts on %s never named %s for its consumer within %v", other, name, converge)
+		}
+	}
+	return nil
 }
 
 // awaitInitial reads the follow up to its initial outcome, which must be

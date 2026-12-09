@@ -6,7 +6,7 @@ import (
 )
 
 // SyncNodesTask performs a full sync sequence with a single remote node:
-// active contract, expulsions, sibling contracts, alias, and app contracts.
+// active contract, expulsions, sibling contracts, and alias.
 type SyncNodesTask struct {
 	remoteIdentity *astral.Identity
 	mod            *Module
@@ -24,8 +24,7 @@ func (a *SyncNodesTask) String() string {
 }
 
 // Run executes the sync sequence against the remote identity in network zone order:
-// active contract push, expulsion push, sibling contract push, alias pull, app
-// contract push (after a relay digest query).
+// active contract push, expulsion push, sibling contract push, alias pull.
 // Errors from individual steps are logged but do not abort the remaining steps;
 // Run always returns nil.
 //
@@ -49,8 +48,6 @@ func (a *SyncNodesTask) Run(ctx *astral.Context) error {
 	if err != nil {
 		a.mod.log.Error("error syncing alias of %v: %v", remoteIdentity, err)
 	}
-
-	a.mod.syncAppContracts(ctx, remoteIdentity)
 
 	return nil
 }

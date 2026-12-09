@@ -8,9 +8,9 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// note: this task is an interim safety net for a sibling that missed a relay
-// contract for any reason; Universal Object Delivery supersedes it
-// (https://wiki.satforge.dev/doc/universal-object-delivery-Qo2EsUffMl).
+// note: this task is an interim safety net for a sibling that missed a
+// membership contract or a ban for any reason; Universal Object Delivery
+// supersedes it (https://wiki.satforge.dev/doc/universal-object-delivery-Qo2EsUffMl).
 // It is removable as a unit: delete this file, the SiblingSync* fields of
 // FileConfig, and the one start line in Module.Run.
 

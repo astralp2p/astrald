@@ -106,7 +106,6 @@ func (mod *Module) carryOnce(ctx *astral.Context, c memberCarry) (bool, error) {
 	r := c.contribution
 	ctx = ctx.IncludeZone(astral.ZoneNetwork)
 	caller := c.view.caller
-	mod.pushRelayContract(ctx, caller, r.Member())
 
 	client := servicescli.New(r.Member(), core.NewClientAs(mod.node, mod.node.Identity()))
 	events, err := client.DiscoverForTagged(ctx, caller, c.names, c.follow)
@@ -132,23 +131,6 @@ func (mod *Module) carryOnce(ctx *astral.Context, c memberCarry) (bool, error) {
 		}
 	}
 	return initial, nil
-}
-
-// pushRelayContract shows the member that this node represents app, by pushing
-// the relay contract app signed with this node. It does nothing when there is
-// none, as for the user identity, which members relay for by default.
-func (mod *Module) pushRelayContract(ctx *astral.Context, app, member *astral.Identity) {
-	contracts, err := mod.Auth.SignedContracts().
-		WithIssuer(app).
-		WithSubject(mod.node.Identity()).
-		WithAction(&nodes.RelayForAction{}).
-		Find(ctx)
-	if err != nil || len(contracts) == 0 {
-		return
-	}
-	if err := mod.Objects.Push(ctx, member, contracts[0]); err != nil {
-		mod.log.Logv(1, "push relay contract of %v to %v: %v", app, member, err)
-	}
 }
 
 // ReceiveObject watches this node's link events, which restore lost swarm

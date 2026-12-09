@@ -32,8 +32,8 @@ type app struct {
 // register mints a fresh app identity on n through the node's admin token,
 // asking for permits in its contract.
 //
-// note: skip_sibling_push holds on every node of this world, so no push
-// carries the app's relay contract to the other nodes; sync does.
+// note: no push carries the app's relay contract to the other nodes; sync
+// does.
 func register(ctx *astral.Context, n node, permits ...*auth.Permit) (*app, error) {
 	return registerWith(ctx, n, &apphostapi.RegisterRequest{GrantPermits: permits})
 }

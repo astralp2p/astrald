@@ -19,7 +19,6 @@ import (
 	"github.com/astralp2p/astral-go/lib/routing"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/services/src/coordinator"
 	"github.com/astralp2p/astrald/mod/user"
 )
@@ -32,11 +31,26 @@ type swarmNode struct {
 	peer *Module
 	op   any // replaces the peer's OpDiscover when set
 	down atomic.Bool
+
+	mu  sync.Mutex
+	ops []string // the op of every query routed, in order
 }
 
 func (n *swarmNode) Identity() *astral.Identity { return n.id }
 
+// routedOps returns the op of every query the node routed so far.
+func (n *swarmNode) routedOps() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.Clone(n.ops)
+}
+
 func (n *swarmNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
+	name, _ := query.Parse(q.QueryString.String())
+	n.mu.Lock()
+	n.ops = append(n.ops, name)
+	n.mu.Unlock()
+
 	if n.down.Load() || n.peer == nil || !q.Target.IsEqual(n.peer.node.Identity()) {
 		return query.RouteNotFound()
 	}
@@ -104,17 +118,7 @@ func (u *swarmUser) Ready() <-chan struct{} {
 	return ch
 }
 
-type swarmObjects struct {
-	objects.Module
-	pushes atomic.Int32
-}
-
-func (o *swarmObjects) Push(*astral.Context, *astral.Identity, astral.Object) error {
-	o.pushes.Add(1)
-	return nil
-}
-
-// swarmAuth answers Authorize per action type and finds one relay contract.
+// swarmAuth answers Authorize per action type.
 type swarmAuth struct {
 	authmod.Module
 	refuse map[string]bool // action type → refused
@@ -124,40 +128,27 @@ func (a *swarmAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool 
 	return !a.refuse[action.ObjectType()]
 }
 
-func (a *swarmAuth) SignedContracts() authmod.ContractQueryBuilder { return oneContract{} }
-
-type oneContract struct{}
-
-func (q oneContract) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
-func (q oneContract) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
-func (q oneContract) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
-func (oneContract) Find(*astral.Context) ([]*auth.SignedContract, error) {
-	return []*auth.SignedContract{{Contract: &auth.Contract{}}}, nil
-}
-
 type swarm struct {
-	a, b     *Module
-	nodeA    *swarmNode
-	authA    *swarmAuth
-	authB    *swarmAuth
-	objectsA *swarmObjects
-	apps     *swarmApps
+	a, b  *Module
+	nodeA *swarmNode
+	authA *swarmAuth
+	authB *swarmAuth
+	apps  *swarmApps
 }
 
 func newSwarm() *swarm {
 	cfg := coordinator.DefaultConfig()
 	cfg.InitialBudget = time.Second
 	s := &swarm{
-		nodeA:    &swarmNode{id: astral.GenerateIdentity()},
-		authA:    &swarmAuth{refuse: map[string]bool{}},
-		authB:    &swarmAuth{refuse: map[string]bool{}},
-		objectsA: &swarmObjects{},
+		nodeA: &swarmNode{id: astral.GenerateIdentity()},
+		authA: &swarmAuth{refuse: map[string]bool{}},
+		authB: &swarmAuth{refuse: map[string]bool{}},
 	}
 	nodeB := &swarmNode{id: astral.GenerateIdentity()}
 	members := &swarmUser{swarm: []*astral.Identity{s.nodeA.id, nodeB.id}}
 	s.apps = &swarmApps{}
-	s.a = &Module{Deps: Deps{Auth: s.authA, Apphost: s.apps, Objects: s.objectsA, User: members}, node: s.nodeA, log: alog.New(s.nodeA.id), coord: coordinator.New(cfg)}
-	s.b = &Module{Deps: Deps{Auth: s.authB, Apphost: s.apps, Objects: &swarmObjects{}, User: members}, node: nodeB, log: alog.New(nodeB.id), coord: coordinator.New(cfg)}
+	s.a = &Module{Deps: Deps{Auth: s.authA, Apphost: s.apps, User: members}, node: s.nodeA, log: alog.New(s.nodeA.id), coord: coordinator.New(cfg)}
+	s.b = &Module{Deps: Deps{Auth: s.authB, Apphost: s.apps, User: members}, node: nodeB, log: alog.New(nodeB.id), coord: coordinator.New(cfg)}
 	s.nodeA.peer = s.b
 	s.a.coord.SetMembers(s.a.swarmMembers())
 	s.b.coord.SetMembers(s.b.swarmMembers())
@@ -190,8 +181,23 @@ func TestSwarmDiscoveryCarriesTheAppToAMember(t *testing.T) {
 	if caller := <-asked; !caller.IsEqual(app) {
 		t.Fatalf("the member's provider evaluated %v; want the app %v", caller, app)
 	}
-	if s.objectsA.pushes.Load() == 0 {
-		t.Fatal("node A did not push the app's relay contract before asking the member")
+}
+
+// TestServicesSwarmPushesNothing: node A carries an app's swarm discovery to a
+// member with the discovery alone, and pushes the member no relay contract
+// first; the member learns the contract through the swarm state.
+func TestServicesSwarmPushesNothing(t *testing.T) {
+	s := newSwarm()
+	_, remoteP := advertise(t, s.b, "player", available)
+
+	c := open(t, s.a.OpDiscover, astral.GenerateIdentity(), "services.discover?services=player&reach=swarm", false)
+	if u := expect[*services.Update](t, c); !u.ProviderID.IsEqual(remoteP) {
+		t.Fatalf("got %v; want the member's provider", u.ProviderID)
+	}
+	expect[*astral.EOS](t, c)
+
+	if ops := s.nodeA.routedOps(); !slices.Equal(ops, []string{services.MethodDiscover}) {
+		t.Fatalf("node A routed %q to the member; want the discovery alone", ops)
 	}
 }
 

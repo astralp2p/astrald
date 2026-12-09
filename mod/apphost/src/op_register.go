@@ -131,12 +131,11 @@ func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegister
 
 	// why: every app receives the relay contract, whatever the policy decided;
 	// the contract is part of registration (decided 2026-11-06).
-	signed, err := mod.storeAppContract(ctx, key, guestID)
-	if err != nil {
+	if err := mod.storeAppContract(ctx, key, guestID); err != nil {
 		return nil, err
 	}
 
-	if err = mod.writeAppAuthority(ctx, guestID, dec); err != nil {
+	if err := mod.writeAppAuthority(ctx, guestID, dec); err != nil {
 		return nil, err
 	}
 
@@ -144,16 +143,6 @@ func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegister
 	token, err := mod.CreateAccessToken(guestID, astral.Duration(RegisterDuration))
 	if err != nil {
 		return nil, err
-	}
-
-	// why: a sibling routes a query to the app only through a relay-for contract
-	// in its index, and the first-link sync has already run for every linked sibling.
-	// why after the token: a registration that fails leaves the swarm no
-	// contract of an app nobody holds a token for.
-	// note: the push retries a bounded number of times; a sibling that still misses
-	// it gets the contract at its next link or at the periodic sibling sync (mod/user).
-	if mod.User != nil && !mod.config.SkipSiblingPush {
-		mod.User.PushToSiblingsRetry(mod.ctx, signed)
 	}
 
 	tv := views.NewTimeView(&token.ExpiresAt)
@@ -165,32 +154,33 @@ func (mod *Module) provisionApp(ctx *astral.Context, dec *apphostapi.AppRegister
 
 // storeAppContract signs the relay contract between guestID and the node as
 // both parties, indexes it, and stores it and key.
-func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, guestID *astral.Identity) (*auth.SignedContract, error) {
+// note: indexing is how a sibling learns the contract: the user module adds a
+// relay contract whose subject is this node to the swarm state, which the
+// siblings sync (mod/user/src/swarm_members.go, onContractIndexed).
+func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, guestID *astral.Identity) error {
 	contract, err := apphost.NewAppContract(guestID, mod.node.Identity(), RegisterDuration)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	signed := &auth.SignedContract{Contract: contract}
 	if signed.IssuerSig, err = secp256k1sig.SignASN1(key, contract.SignableHash()); err != nil {
-		return nil, err
+		return err
 	}
 	if _, err = mod.Auth.SignSubject(ctx, signed); err != nil {
-		return nil, err
+		return err
 	}
 	if err = mod.Auth.IndexContract(ctx, signed); err != nil {
-		return nil, err
+		return err
 	}
 	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), key); err != nil {
-		return nil, err
+		return err
 	}
 	if err = mod.Crypto.AddToIndex(key); err != nil {
-		return nil, err
+		return err
 	}
-	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed); err != nil {
-		return nil, err
-	}
-	return signed, nil
+	_, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed)
+	return err
 }
 
 // writeAppAuthority renders the grant and contract permits of dec as one

@@ -39,11 +39,12 @@ callable, from an app on the User's node once the node is adopted.
   `user.info` for the same User. The provider is stopped by then, so the
   story is not replayed.
 
-The provider's relay contract can only reach `ppsyncuser` through the first-link
-sync, `syncAppContracts` in `mod/user/src/sync.go` (run by
-`SyncNodesTask`): the push in `apphost.register` ran when the joiner had no
-siblings. The offering itself reaches swarm discovery through the member
-carry in `mod/services/src/swarm.go`.
+The provider's relay contract reaches `ppsyncuser` through the swarm state:
+the joiner adds the contracts of the apps it registered before the claim to
+its swarm state at the claim, and `ppsyncuser` follows the joiner's swarm
+state once they link (`mod/user/src/contracts.go` `backfillSwarmState`,
+`mod/user/src/swarm_sync.go` `followPeer`). The offering itself reaches swarm
+discovery through the member carry in `mod/services/src/swarm.go`.
 
 **Known race, not depended on.** The first call after discovery can fail with
 `route_not_found` while the provider's relay contract trails the discovery

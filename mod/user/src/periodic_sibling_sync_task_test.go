@@ -57,17 +57,13 @@ func (p *activePusher) requireNone(t *testing.T) {
 	}
 }
 
-// syncModule builds node nodeID of user userID, with the linked siblings and
-// the app contract it hosts, whose objects module is objects and whose clock is
-// clock.
-func syncModule(t *testing.T, ctx *astral.Context, userID, nodeID *astral.Identity, objects objectsmod.Module, clock *stepClock, linked ...*astral.Identity) (mod *Module, app *auth.SignedContract) {
+// syncModule builds node nodeID of user userID, with the linked siblings,
+// whose objects module is objects and whose clock is clock.
+func syncModule(t *testing.T, ctx *astral.Context, userID, nodeID *astral.Identity, objects objectsmod.Module, clock *stepClock, linked ...*astral.Identity) *Module {
 	t.Helper()
-
-	app = relayForContract(astral.GenerateIdentity(), nodeID)
 
 	index := &indexAuth{}
 	index.seed(nodeContract(userID, nodeID))
-	index.seed(app)
 	for _, sib := range linked {
 		index.seed(nodeContract(userID, sib))
 	}
@@ -80,7 +76,7 @@ func syncModule(t *testing.T, ctx *astral.Context, userID, nodeID *astral.Identi
 	}
 	sqlDB.SetMaxOpenConns(1)
 
-	mod = &Module{
+	mod := &Module{
 		Deps:  Deps{Auth: index, Objects: objects, Nodes: &linkedNodes{linked: linked}},
 		ctx:   ctx,
 		node:  &stepNode{id: nodeID, steps: &syncSteps{}},
@@ -91,7 +87,7 @@ func syncModule(t *testing.T, ctx *astral.Context, userID, nodeID *astral.Identi
 	if err := mod.config.ActiveContract.Set(nil, nodeContract(userID, nodeID)); err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
-	return mod, app
+	return mod
 }
 
 // runPeriodic runs the periodic sibling sync of mod and returns a channel closed when it returns.
@@ -115,7 +111,7 @@ func TestPeriodicSiblingSync_RunsPerSiblingEachTick(t *testing.T) {
 	clock := newStepClock()
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	pusher := newActivePusher(nodeID)
-	mod, _ := syncModule(t, ctx, userID, nodeID, pusher, clock, b, c)
+	mod := syncModule(t, ctx, userID, nodeID, pusher, clock, b, c)
 	mod.Deps.Auth.(*indexAuth).seed(nodeContract(userID, unlinked))
 
 	done := runPeriodic(mod, ctx)
@@ -141,49 +137,6 @@ func TestPeriodicSiblingSync_RunsPerSiblingEachTick(t *testing.T) {
 	requireDone(t, done)
 }
 
-// TestPeriodicSiblingSync_ResendsARelayContractTheSiblingRefused: B refused the
-// relay-for contract of an app of A because its LocalSwarm did not list A; once
-// it does, the next tick of the sync delivers the contract.
-func TestPeriodicSiblingSync_ResendsARelayContractTheSiblingRefused(t *testing.T) {
-	ctx, cancel := astral.NewContext(nil).WithCancel()
-	defer cancel()
-	userID := astral.GenerateIdentity()
-	b := newReceiverFixture(t, userID)
-	clock := newStepClock()
-
-	nodeID := astral.GenerateIdentity()
-	bridge := &bridgePusher{sender: nodeID, peer: b.nodeID, to: b.mod}
-	mod, app := syncModule(t, ctx, userID, nodeID, bridge, clock, b.nodeID)
-
-	// note: a receiver reports a refusal by leaving the push unindexed, not by an error.
-	if err := bridge.Push(ctx, b.nodeID, app); err != nil {
-		t.Fatalf("push: %v", err)
-	}
-	if got := b.auth.received(); len(got) != 0 {
-		t.Fatalf("B indexed %d contracts before its LocalSwarm listed A; want the relay contract refused", len(got))
-	}
-
-	b.auth.seed(nodeContract(userID, nodeID))
-	done := runPeriodic(mod, ctx)
-	clock.wait(t)
-	if got := b.auth.received(); slices.Contains(got, app) {
-		t.Fatal("B holds the relay contract before the tick")
-	}
-	clock.step(t)
-
-	deadline := time.After(effectTimeout)
-	for !slices.Contains(b.auth.received(), app) {
-		select {
-		case <-deadline:
-			t.Fatal("B holds no relay contract of the app after the tick")
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
-
-	cancel()
-	requireDone(t, done)
-}
-
 // TestPeriodicSiblingSync_DisabledReturnsWithoutSync: a negative interval or the
 // disable flag makes the task return at once, with no wait and no sync.
 func TestPeriodicSiblingSync_DisabledReturnsWithoutSync(t *testing.T) {
@@ -198,7 +151,7 @@ func TestPeriodicSiblingSync_DisabledReturnsWithoutSync(t *testing.T) {
 			clock := newStepClock()
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 			pusher := newActivePusher(nodeID)
-			mod, _ := syncModule(t, ctx, userID, nodeID, pusher, clock, b)
+			mod := syncModule(t, ctx, userID, nodeID, pusher, clock, b)
 			mod.file = file
 
 			requireDone(t, runPeriodic(mod, ctx))

@@ -20,10 +20,11 @@ serve and to call.
   identities (`driver verify`).
 
 A node routes a query for an app on its sibling through the app's relay
-contract (`mod/apphost/src/query_preprocessor.go`). `apphost.register` pushes
-that contract to the linked siblings in a background goroutine
-(`mod/apphost/src/op_register.go`, `PushToSiblings` in `mod/user/src/sync.go`),
-so a call made as soon as a player registers can race the push and fail with
+contract (`mod/apphost/src/query_preprocessor.go`). The player's node adds
+that contract to its swarm state when `apphost.register` indexes it, and the
+sibling follows that swarm state (`mod/user/src/swarm_members.go`
+`onContractIndexed`, `mod/user/src/swarm_sync.go` `followPeer`), so a call
+made as soon as a player registers can race the sync and fail with
 `route_not_found`. The driver waits, within 30 s per direction, until
 `apphost.hosts` on each node names the other node for the other player, and
 then pings once in each direction, with no retry. The wait is the workaround

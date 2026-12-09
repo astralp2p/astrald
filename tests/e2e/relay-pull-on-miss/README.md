@@ -3,9 +3,8 @@
 A node that holds no relay contract for an app obtains it from a linked
 sibling on its first call to the app, and routes the call.
 
-- **after** `adopt-node` (node1 and node2 in the User's swarm, linked) ·
-  **config** node2 `apphost.skip_sibling_push = true`, so node2's
-  `apphost.register` pushes no relay contract to node1.
+- **after** `adopt-node` (node1 and node2 in the User's swarm, linked);
+  `apphost.register` pushes no relay contract to a sibling.
 - **driver** `script.py` — taps node1's log (`log.listen`, `lib/nodelog.py`)
   and runs `driver/` (Go, this repository's astral-go) in `drive` mode:
   - node1 registers a visitor app; node2 registers the greeter app, which

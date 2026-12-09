@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
@@ -17,7 +16,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/objects"
 )
 
@@ -284,69 +282,6 @@ func TestSwarmCarryRetriesOnItsBackoff(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed >= 2*carryRetryFirst-carryRetryFirst/10 {
 		t.Fatalf("retried after %v; want the reset delay %v", elapsed, carryRetryFirst)
-	}
-}
-
-// emptyContracts finds no relay contract.
-type emptyContracts struct{}
-
-func (q emptyContracts) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
-func (q emptyContracts) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
-func (q emptyContracts) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
-func (emptyContracts) Find(*astral.Context) ([]*auth.SignedContract, error)        { return nil, nil }
-
-// contractlessAuth is swarmAuth with no relay contract to push.
-type contractlessAuth struct {
-	*swarmAuth
-}
-
-func (contractlessAuth) SignedContracts() authmod.ContractQueryBuilder { return emptyContracts{} }
-
-// failingObjects fails every push.
-type failingObjects struct {
-	objects.Module
-	pushes atomic.Int32
-}
-
-func (o *failingObjects) Push(*astral.Context, *astral.Identity, astral.Object) error {
-	o.pushes.Add(1)
-	return errors.New("push failed")
-}
-
-// The carry goes ahead when there is no relay contract to push, and when the
-// push fails.
-func TestSwarmCarryWithoutARelayContract(t *testing.T) {
-	for name, tc := range map[string]struct {
-		setup  func(*swarm) *failingObjects
-		pushes int32
-	}{
-		"no contract": {func(s *swarm) *failingObjects {
-			s.a.Auth = contractlessAuth{s.authA}
-			return nil
-		}, 0},
-		"push fails": {func(s *swarm) *failingObjects {
-			o := &failingObjects{}
-			s.a.Objects = o
-			return o
-		}, 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := newSwarm()
-			failing := tc.setup(s)
-			_, remoteP := advertise(t, s.b, "player", available)
-
-			c := open(t, s.a.OpDiscover, astral.GenerateIdentity(), "services.discover?services=player&reach=swarm", false)
-			if u := expect[*services.Update](t, c); !u.ProviderID.IsEqual(remoteP) {
-				t.Fatalf("got %v; want the member's provider", u.ProviderID)
-			}
-			expect[*astral.EOS](t, c)
-			if s.objectsA.pushes.Load() != 0 {
-				t.Fatal("pushed a relay contract through the default objects module")
-			}
-			if failing != nil && failing.pushes.Load() != tc.pushes {
-				t.Fatalf("made %d pushes; want %d", failing.pushes.Load(), tc.pushes)
-			}
-		})
 	}
 }
 

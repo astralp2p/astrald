@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -69,6 +70,30 @@ func registerWith(ctx *astral.Context, n node, req *apphostapi.RegisterRequest) 
 		return nil, err
 	}
 	return &app{id: tok.Identity, client: connect(n.Endpoint, string(tok.Token)), n: n, token: string(tok.Token)}, nil
+}
+
+// awaitHost waits at most 30 s until apphost.hosts on the node at names host
+// for a.
+//
+// why: a member answers a discovery its node carries in the app's name only
+// once it holds the app's relay contract, which reaches it by the swarm state
+// sync; a follow opened before that has an incomplete initial outcome.
+func awaitHost(ctx *astral.Context, at node, a *app, host string) error {
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		out, errp := apphostcli.New(nil, connect(at.Endpoint, at.Token)).Hosts(ctx, a.id.String())
+		var hosts []string
+		for h := range out {
+			hosts = append(hosts, h.String())
+		}
+		if *errp == nil && slices.Contains(hosts, host) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("apphost.hosts names %v for %v, not %v, after 30 s", hosts, a.id, host)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // discoveryPermit is a ServiceDiscoveryAction permit scoped to names.
