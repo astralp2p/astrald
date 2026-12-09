@@ -3,10 +3,11 @@
 
 The driver acts and judges nothing. As the User on node1 it stores a bait
 object. A third node, `stranger`, is claimed by a second User through a
-token-less bootstrap and links to node1. Three askers then send every probe to
+token-less bootstrap and links to node1. Four askers then send every probe to
 node1 over the link: the stranger with its node token, the stranger with its
-own User's token, and the sibling node2 with its node token. The driver records
-how each probe came back: allowed, refused, or reset.
+own User's token, the sibling node2 with its node token, and node2 with a token
+of this swarm's User that node2 mints. The driver records how each probe came
+back: allowed, refused, or reset.
 
 why every probe names node1 as its target: the asker's node relays the query
 over its link, so node1 sees a network caller, which is the case
@@ -14,6 +15,9 @@ astral-docs topics/node-exposure.md "Linked peers" describes.
 why harmful writes aim at the stranger: user.adopt and user.expel name the
 stranger, so a guard that broke would change only the stranger's standing,
 never node2's, and the oracle still sees it.
+why node2 as the User probes last: node1 rejects a relay as the User, and if it
+ever admitted one, the writes it then ran (objects.delete of the bait among
+them) must not change what the other askers read.
 why the stranger's links stay open: no test after this one in its world asserts
 an exact link set or an exact provider set (read-swarm asks only that node2 is
 among the providers), and the stranger holds no object of theirs. The oracle
@@ -152,6 +156,12 @@ async def main():
     async with await astral.connect(s["endpoint"]) as anon:
         v_token = str((await anon.user.bootstrap(None)).token)
 
+    # why node2 mints the User token: `user_token` in the session facts is
+    # node1's apphost token and authenticates nowhere else. node2's own token
+    # holds AdminManageApps on node2 as this node.
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
+        sibling_user = str((await c.apphost.create_token(facts["user_id"])).token)
+
     await link_stranger(n1, s)
 
     args = (n1["identity"], bait, s["identity"])
@@ -159,6 +169,7 @@ async def main():
         "stranger_node": await run_probes(s["endpoint"], s["token"], *args),
         "stranger_user": await run_probes(s["endpoint"], v_token, *args),
         "sibling": await run_probes(n2["endpoint"], n2["token"], *args),
+        "sibling_user": await run_probes(n2["endpoint"], sibling_user, *args),
     }
 
     write_facts({"bait_id": bait, "matrix": matrix})

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Oracle: a linked stranger reaches only the open ops on node1, a sibling only
-the swarm's reads, and node1 holds nothing either of them tried to write.
+the swarm's reads, nobody relays as a User, and node1 holds nothing any of them
+tried to write.
 
 Three judgements. First the contract: for each asker, the set of probes node1
 answered is exactly the set astral-docs topics/node-exposure.md and
@@ -48,9 +49,10 @@ GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
 PROBES = CONTROLS | SWARM_READS | GUARDED
 
 # The contract under test: what node1 answers each asker over the link.
-# why the stranger's own User is granted nothing, the controls included: node1
-# admits a relay only from a swarm node relaying for node1's own User
-# (AuthorizeRelayFor), so it rejects the query before any op sees it.
+# why a User is granted nothing over the link, the controls included: node1
+# admits no relay whose caller is a User. The stranger is no swarm member, and
+# no member relays as the User at any tier (mod/nodes/src/mux.go
+# handleRelayQuery), so node1 rejects the query before any op sees it.
 # why the sibling gets the swarm's reads and no write: SeeSwarm, SeeObjects and
 # AdminNetwork grant the local swarm; StoreObjects, AdminObjects, AdminSwarm
 # and the apphost and policy setters do not (mod/user/src/authorizers.go).
@@ -58,6 +60,7 @@ ALLOWED = {
     "stranger_node": CONTROLS,
     "stranger_user": set(),
     "sibling": CONTROLS | SWARM_READS,
+    "sibling_user": set(),
 }
 
 # note: these three carry a body, and a refusal over a link loses its text:
@@ -78,6 +81,7 @@ REFUSAL = {
                       "query rejected with code 1"),
     "stranger_user": ("query rejected with code 1",),
     "sibling": ("not permitted", "origin not allowed: network"),
+    "sibling_user": ("query rejected with code 1",),
 }
 # What a refusal must not read like — each means the call never got a verdict.
 NOT_A_REFUSAL = ("timeout", "timed out", "route_not_found", "routenotfound",
@@ -237,8 +241,8 @@ async def main():
         "the stranger is claimed by this swarm's User, not a stranger's")
 
     print(f"oracle: node1 answered the stranger {sorted(ALLOWED['stranger_node'])}, "
-          f"the stranger's User nothing, and the sibling "
-          f"{len(ALLOWED['sibling'])} probes; node1 holds nothing the "
+          f"the stranger's User and the sibling as the User nothing, and the "
+          f"sibling {len(ALLOWED['sibling'])} probes; node1 holds nothing the "
           f"{len(GUARDED)} guarded probes tried to write, {resets} resets "
           "judged by that state; the oracle's own probes agree")
 

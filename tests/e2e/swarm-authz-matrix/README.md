@@ -2,17 +2,18 @@
 
 A node the User does not own links to node1 and reaches only the ops every
 linked peer reaches. Its own User reaches nothing. A swarm sibling reaches the
-swarm's reads and none of node1's writes. node1 holds nothing any of them tried
-to write.
+swarm's reads and none of node1's writes, and as the User it reaches nothing.
+node1 holds nothing any of them tried to write.
 
 - **env** node · **start** `two-nodes` · **saves** — (an observer: node1 and
   node2 end as adopt-node left them, plus one bait object)
 - **driver** `script.py` — as the User, store a bait object on node1. Claim
   `stranger` for a second User with a token-less `user.bootstrap`, and link it
   to node1 from the stranger's side. Send 24 probes to node1 over the link
-  (`target=node1`) as three askers: the stranger with its node token, the
-  stranger with its User's token, and node2 with its node token. Record each
-  outcome as `allowed`, `refused` or `reset`.
+  (`target=node1`) as four askers: the stranger with its node token, the
+  stranger with its User's token, node2 with its node token, and node2 with a
+  token of this swarm's User that node2 mints. Record each outcome as
+  `allowed`, `refused` or `reset`.
 - **oracle** `verify.py` — each asker's allowed set is exactly the contract
   below, and every other probe reads as a refusal. node1's state, measured as
   the User: the bait is present and hashes to its id; the roster is node1 and
@@ -28,15 +29,22 @@ to write.
 | stranger, node token | `apphost.whoami`, `dir.resolve`, `shell.spec` |
 | stranger, its User's token | nothing, the three above included |
 | node2, node token | the three above, `user.info`, `user.swarm_status`, `user.list_siblings`, `objects.read`, `objects.contains`, `objects.load`, `objects.repositories`, `nodes.links` |
+| node2, this swarm's User's token | nothing, the three above included |
 
 The stranger's row is astral-docs `topics/node-exposure.md`, "Linked peers": a
 peer with no grant reaches the listed ops and is refused everything else. The
-second row holds because node1 admits a relay only from a swarm node relaying
-for node1's own User (`AuthorizeRelayFor`), so the query is rejected before an
-op sees it. The sibling's row is `mod/user/src/authorizers.go`: SeeSwarm,
-SeeObjects and AdminNetwork grant the local swarm; StoreObjects, AdminObjects
-and AdminSwarm grant the User and node1 only, and the apphost and policy
-setters refuse a network origin.
+second and fourth rows hold because node1 admits no relay whose caller is a
+User: the stranger is no swarm member, and no member relays as the User at any
+tier (`mod/nodes/src/mux.go` `handleRelayQuery`). node1 rejects the query
+before an op sees it, so each probe reads `query rejected with code 1`. The
+fourth row runs last, so a relay node1 wrongly admitted cannot change what the
+other rows read. The sibling's row is `mod/user/src/authorizers.go`: SeeSwarm,
+SeeObjects and AdminNetwork grant the local swarm; StoreObjects, AdminObjects,
+AdminSwarm and ConfigureNodeState, which the policy setters and
+`dir.set_alias` check, grant the User and node1 only, and the apphost token ops
+refuse a network origin. The policy setters and `dir.set_alias` have no origin
+guard, so only the relay refusal the fourth row reads keeps a sibling acting as
+the User from them.
 
 The guarded probes are `tree.list`, `apphost.list_tokens`, `objects.store`,
 `tree.set`, `dir.set_alias`, `apphost.create_token`, `apphost.hold_object`,
