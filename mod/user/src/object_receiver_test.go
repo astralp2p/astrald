@@ -232,6 +232,12 @@ func (s *recordingScheduler) Schedule(task scheduler.Task, _ ...scheduler.Done) 
 	return nil, errors.New("recording scheduler runs no tasks")
 }
 
+// discardObjects is an objects module that drops every push, so that the push of
+// an expulsion to its subject, which the store's hook starts, has somewhere to go.
+type discardObjects struct{ objectsmod.Module }
+
+func (discardObjects) Push(*astral.Context, *astral.Identity, astral.Object) error { return nil }
+
 // recordingDrop is an objects.Drop that records its Accept calls.
 type recordingDrop struct {
 	sender *astral.Identity
@@ -299,7 +305,7 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 	t.Cleanup(cancel)
 
 	f.mod = &Module{
-		Deps: Deps{Auth: f.auth, Crypto: markerCrypto{}, Nodes: f.nodes, Scheduler: f.scheduler},
+		Deps: Deps{Auth: f.auth, Crypto: markerCrypto{}, Nodes: f.nodes, Objects: discardObjects{}, Scheduler: f.scheduler},
 		ctx:  ctx,
 		node: &identityNode{id: f.nodeID},
 		log:  log.New(f.nodeID),
