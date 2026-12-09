@@ -71,8 +71,8 @@ func defaultConfig() Config {
 		// a client or agent discovers what it may call before it holds a token.
 		//
 		// why apphost.bind, apphost.register_handler and apphost.cancel before the
-		// claim: an app, the manager among them, answers only through a registered
-		// handler.
+		// claim: an unclaimed node lets apps serve, and an app answers a query only
+		// through a registered handler.
 		//
 		// why nodes.resolve_endpoints before the claim: the manager shows the
 		// node's endpoints so that another device claims the node by address. The
