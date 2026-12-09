@@ -67,7 +67,7 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, r
 	if err != nil {
 		return nil, err
 	}
-	if !signedBy(mod.swarmState, proposalID, r.Joiner) {
+	if signatureOf(mod.swarmState, proposalID, r.Joiner) == nil {
 		return nil, usermod.ErrJoinerNotSigned
 	}
 	if s := signatureOf(mod.swarmState, proposalID, swarmUser); s != nil {
