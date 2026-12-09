@@ -1,0 +1,9 @@
+nodes   = ["selfapprove-on", "selfapprove-off"]
+timeout = 120
+facts   = ["register_unclaimed"]
+
+# why only selfapprove-on: an unclaimed node registers an app only while
+# register_self_approve is on (held decision S2), and the harness leaves it
+# off, as a released node does, so selfapprove-off runs the default.
+[config.selfapprove-on.apphost]
+register_self_approve = true

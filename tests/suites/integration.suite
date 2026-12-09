@@ -15,6 +15,7 @@ claim-window
 token-less-setup
 signer-app
 admission-policies
+app-register-unclaimed
 bootstrap-user-software-key
 bootstrap-user-op
 fs-watch
@@ -24,6 +25,7 @@ fs-index-restart-reconcile
 repo-removal-sticks
 indexing-fs-watch-feed
 registration-lease
+app-register-privileged-approves
 adopt-node
 blueprints-two-node
 apphost-origin
@@ -90,6 +92,7 @@ messaging-two-node
 basic-strategy-stalled-endpoint-released
 manager-setup
 authorizers-persist
+app-register-reattach
 indexer-cursor
 swarm-member-restart
 expel-survives-restart

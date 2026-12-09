@@ -7,6 +7,7 @@ smoke
 mcp-origin
 claim-window
 admission-policies
+app-register-unclaimed
 token-less-setup
 manager-setup
 manager-answers-invite
@@ -21,6 +22,7 @@ bootstrap-passphrase
 claim-race
 app-token-lifecycle
 authorizers-persist
+app-register-reattach
 adopt-node
 adopt-refusals
 introduce-node-setup
@@ -39,6 +41,7 @@ adopt-claimed-node-setup
 adopt-claimed-node
 app-query
 registration-lease
+app-register-privileged-approves
 blueprints-two-node
 app-blueprint-sync
 apphost-origin

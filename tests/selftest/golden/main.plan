@@ -1,19 +1,20 @@
 w0 local:  smoke → mcp-origin → claim-window → admission-policies
-           → token-less-setup → manager-setup → manager-answers-invite
-           → signer-app → messaging-ops → app-preexisting-provider-sync
-           → app-discover-local → app-handler-unroute → app-call-local
-           → app-routing-two-apps → app-op-surface
-           → bootstrap-user-software-key → claimed-node-keeps-owner
-           → app-token-lifecycle → authorizers-persist → fs-watch
+           → app-register-unclaimed → token-less-setup → manager-setup
+           → manager-answers-invite → signer-app → messaging-ops
+           → app-preexisting-provider-sync → app-discover-local
+           → app-handler-unroute → app-call-local → app-routing-two-apps
+           → app-op-surface → bootstrap-user-software-key
+           → claimed-node-keeps-owner → app-token-lifecycle
+           → authorizers-persist → app-register-reattach → fs-watch
            → fs-index-live → registration-lease → app-index-provider
            → app-describe-provider → app-search-provider
            → basic-strategy-gw-cycle → adopt-node → adopt-refusals
-           → object-store → app-query → blueprints-two-node
-           → app-blueprint-sync → apphost-origin → app-origin-guards
-           → sign-contract-guard → messaging-two-node → mcp-peer
-           → services-swarm → services-app-call → services-advertise-identity
-           → app-searcher-swarm → app-finder-read → app-two-providers
-           → objects-provider-registration-authz
+           → object-store → app-query → app-register-privileged-approves
+           → blueprints-two-node → app-blueprint-sync → apphost-origin
+           → app-origin-guards → sign-contract-guard → messaging-two-node
+           → mcp-peer → services-swarm → services-app-call
+           → services-advertise-identity → app-searcher-swarm → app-finder-read
+           → app-two-providers → objects-provider-registration-authz
            → objects-provider-read-robustness → services-provider-gone
            → app-discover-follow → app-discover-swarm → app-ping-pong
            → app-call-remote → relay-pull-absent → app-reject-code
@@ -34,6 +35,7 @@ w0 local:  smoke → mcp-origin → claim-window → admission-policies
            config node1.objects.external_registration_sweep_interval = "1s"
            config node1.tcp.link_idle_ping = "300s"
            config nomcp1.mcp.bind_mcp = ""
+           config selfapprove-on.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node*
            → route-outcomes-expelled-host
 w2 local:  bootstrap-user-software-key* → adopt-node*
