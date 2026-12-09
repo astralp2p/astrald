@@ -163,10 +163,13 @@ func clientTo(from, to *nodetest.Node) *userClient.Client {
 	return userClient.New(to.Identity(), core.NewClientAs(from.Node, from.Identity()))
 }
 
-// waitActiveContract waits until the active contract of the node that holds
-// store is its first SwarmState entry.
+// waitActiveContract waits until store holds its first SwarmState entry, the
+// active contract of the node that holds store.
+//
+// why at least one: the set only grows, and entries added or synced after the
+// active contract must not hide it.
 func waitActiveContract(t *testing.T, store *swarmstate.Store) {
 	t.Helper()
 
-	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() == 1 })
+	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() >= 1 })
 }
