@@ -26,10 +26,12 @@ import (
 // extend the right with a contract that names the action.
 //
 // note: each permit's action is asked with no target, so a handler that
-// decides by its target, such as ServiceDiscovery's by NodeID, refuses it.
-// fixme: a Privileged node heads chains for its matrix row alone, but its
-// permits are asked on its own node, where its node clause answers, so it
-// also passes on StoreObjects and AdminObjects, which the deny-list lacks.
+// decides by its target refuses it. ServiceDiscovery's handler refuses this
+// node and decides by NodeID, so no node approves a ServiceDiscovery permit.
+// note: a Privileged node's permits are asked on its own node, where its node
+// clause answers too. The deny-list holds every action that only the user and
+// the node itself hold, so that clause heads no chain
+// (authmod.RequestablePermit).
 func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
 	actor := a.Actor()
 	if !mod.authorizeUser(actor) && !mod.AtLeast(actor, user.TierPrivilegedMember) {

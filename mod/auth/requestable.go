@@ -33,6 +33,12 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // nodes (2026-12-01).
 // why shell, node configuration, app and VFS management: they administer the
 // node that signs the permit.
+// why object storage and administration, app hosting and connect: only the
+// user and the node itself hold them, so the node that answers a request
+// passes them through its own node clause alone, and its link would give the
+// filer's app that node's own rights (authorizers matrix, 2026-12-08).
+// why the registration and contract request answers: a link carrying one would
+// let its subject approve requests, its own host's registration included.
 var notRequestable = []string{
 	auth.SudoAction{}.ObjectType(),
 	nodes.RelayForAction{}.ObjectType(),
@@ -46,6 +52,12 @@ var notRequestable = []string{
 	auth.ConfigureNodeStateAction{}.ObjectType(),
 	auth.AdminManageAppsAction{}.ObjectType(),
 	vfs.ManageAction{}.ObjectType(),
+	auth.StoreObjectsAction{}.ObjectType(),
+	auth.AdminObjectsAction{}.ObjectType(),
+	auth.ServeAppsAction{}.ObjectType(),
+	nodes.ConnectAction{}.ObjectType(),
+	user.ApproveAppRegistrationAction{}.ObjectType(),
+	user.ApproveContractRequestAction{}.ObjectType(),
 }
 
 // RequestablePermit returns the first reason no request may ask for p, or

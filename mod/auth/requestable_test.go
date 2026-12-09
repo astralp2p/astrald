@@ -54,6 +54,12 @@ func TestDenyListTable(t *testing.T) {
 		{"node configuration", permitFor(auth.ConfigureNodeStateAction{}.ObjectType()), ErrNotRequestable},
 		{"app management", permitFor(auth.AdminManageAppsAction{}.ObjectType()), ErrNotRequestable},
 		{"vfs management", permitFor(vfs.ManageAction{}.ObjectType()), ErrNotRequestable},
+		{"object storage", permitFor(auth.StoreObjectsAction{}.ObjectType()), ErrNotRequestable},
+		{"object administration", permitFor(auth.AdminObjectsAction{}.ObjectType()), ErrNotRequestable},
+		{"app hosting", permitFor(auth.ServeAppsAction{}.ObjectType()), ErrNotRequestable},
+		{"connect", permitFor(nodes.ConnectAction{}.ObjectType()), ErrNotRequestable},
+		{"registration answer", permitFor(user.ApproveAppRegistrationAction{}.ObjectType()), ErrNotRequestable},
+		{"contract request answer", permitFor(user.ApproveContractRequestAction{}.ObjectType()), ErrNotRequestable},
 
 		{"sudo with constraints", constrainedTo(t, sudo, id), auth.ErrInvalidPermit},
 		{"shell with constraints", constrainedTo(t, shellAction, id), auth.ErrInvalidPermit},

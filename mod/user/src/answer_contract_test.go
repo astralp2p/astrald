@@ -36,9 +36,9 @@ func permitRequest(actions ...string) *user.SignedContractRequest {
 	return &user.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 }
 
-// walkFixture is an answerFixture whose auth is a real walk with the answer
-// and network handlers of the module, and whose node holds a membership of a
-// tier from the user.
+// walkFixture is an answerFixture whose auth is a real walk with the answer,
+// network and SeeObjects handlers of the module, and whose node holds a
+// membership of a tier from the user.
 type walkFixture struct {
 	*answerFixture
 	authority *authsrc.Module
@@ -50,6 +50,7 @@ func newWalkFixture(t *testing.T, tier user.Tier, entries ...astral.Object) *wal
 	f := newAnswerFixture(t, true, entries...)
 	userID := astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, f.nodeID)
+	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	indexMembership(t, authority, userID, f.nodeID, tier, time.Hour)
 	mod.swarmState = f.mod.swarmState
 	mod.Crypto = f.mod.Crypto
@@ -128,7 +129,7 @@ func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRe
 // before the request's validity. A second approval answers the same Approval
 // and writes nothing.
 func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
-	req := permitRequest(adminNetworkType, connectType)
+	req := permitRequest(adminNetworkType, seeObjectsType)
 	f := newWalkFixture(t, user.TierPrivilegedMember, req)
 	id := mustID(t, req)
 
@@ -158,8 +159,9 @@ func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 // TestNodeWithoutOwnPermitDoesNotAnswer: the reactor of a node that may not
 // pass on every permit of a request writes nothing, and user.answer_request
 // called by the user reports "no power" there: a Privileged node that does not
-// hold the permit, and a Member, whose permits answer for itself alone. A
-// Privileged node that holds every permit answers on its own.
+// hold the permit, and a Member, which holds it through its node clause on its
+// own node alone. A Privileged node that holds every permit answers on its
+// own.
 func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -168,7 +170,7 @@ func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 		answers bool
 	}{
 		{"a Privileged node without the permit", user.TierPrivilegedMember, seeNodeStateType, false},
-		{"a Member holding the permit for itself", user.TierMember, connectType, false},
+		{"a Member holding the permit on its own node", user.TierMember, adminNetworkType, false},
 		{"a Privileged node holding the permit", user.TierPrivilegedMember, adminNetworkType, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -207,9 +209,16 @@ func (c signCounter) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto
 // deny-list beside one the node holds is answered by no node, and nothing is
 // signed for it: the reactor of a Privileged node writes nothing, and an
 // approval answers "no power" and writes nothing even when auth allows every
-// action, as an external authority may.
+// action, as an external authority may. The actions only the user and the
+// node itself hold, which the node clause of the answering node passes, and
+// the answer actions are among them.
 func TestDeniedPermitNeverSigned(t *testing.T) {
-	for _, denied := range []string{sudoType, relayForType} {
+	for _, denied := range []string{
+		sudoType, relayForType,
+		auth.StoreObjectsAction{}.ObjectType(), auth.AdminObjectsAction{}.ObjectType(),
+		auth.ServeAppsAction{}.ObjectType(), connectType,
+		user.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),
+	} {
 		t.Run(denied, func(t *testing.T) {
 			req := permitRequest(adminNetworkType, denied)
 			walk := newWalkFixture(t, user.TierPrivilegedMember, req)

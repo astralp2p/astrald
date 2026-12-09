@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	dirmod "github.com/astralp2p/astrald/mod/dir"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -120,11 +121,11 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	grant := []*auth.Permit{{Action: astral.String8(user.ApproveAppRegistrationAction{}.ObjectType())}}
-	token, err := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module).ProvisionApp(ctx, grant, nil, false)
+	token, err := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module).ProvisionApp(ctx, nil, nil, false)
 	if err != nil {
 		t.Fatalf("provision the manager: %v", err)
 	}
+	grantAnswer(t, ctx, n, token.Identity)
 	id := fileRegistration(t, n, "app")
 
 	callers := map[string]*astral.Identity{"the host": n.Identity(), "the manager": token.Identity, "the user": userID}
@@ -137,6 +138,28 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 
 	if got := approvalsBy(t, n, id, n.Identity(), 200*time.Millisecond); got != 0 {
 		t.Fatalf("%v holds %d of its Approvals of %v; want none", n.Identity(), got, id)
+	}
+}
+
+// grantAnswer has n sign and index a contract from n to app for the answer
+// action of an app registration.
+//
+// why not through ProvisionApp: it refuses the answer action, which no request
+// may ask for (authmod.RequestablePermit).
+func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astral.Identity) {
+	t.Helper()
+	sc := &auth.SignedContract{Contract: &auth.Contract{
+		Issuer:    n.Identity(),
+		Subject:   app,
+		Permits:   []*auth.Permit{{Action: astral.String8(user.ApproveAppRegistrationAction{}.ObjectType())}},
+		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
+	}}
+	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
+	if err := authority.SignContract(ctx, sc); err != nil {
+		t.Fatalf("sign the answer contract of %v: %v", app, err)
+	}
+	if err := authority.IndexContract(ctx, sc); err != nil {
+		t.Fatalf("index the answer contract of %v: %v", app, err)
 	}
 }
 
