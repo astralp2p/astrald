@@ -247,43 +247,101 @@ func TestAuthorizeAdminSwarmRefusesEveryoneElse(t *testing.T) {
 	}
 }
 
-// TestAuthorizeSwarmRefusesOnUnclaimedNode holds the precondition both handlers
-// share: with no active contract there is no swarm, so there is nobody to allow.
+// TestAuthorizeSwarmRefusesOnUnclaimedNode holds the precondition the swarm
+// rules share: with no active contract there is no swarm, so there is nobody to
+// allow, this node included.
 func TestAuthorizeSwarmRefusesOnUnclaimedNode(t *testing.T) {
-	mod := &Module{Deps: Deps{Auth: &recordingAuth{}}}
-	actor := astral.GenerateIdentity()
+	nodeID := astral.GenerateIdentity()
+	mod := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &recordingAuth{}}}
 
-	if mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: auth.NewAction(actor)}) {
-		t.Fatal("an unclaimed node has no swarm to see")
-	}
+	for _, actor := range []*astral.Identity{astral.GenerateIdentity(), nodeID} {
+		see := &user.SeeSwarmAction{Action: auth.NewAction(actor)}
+		if mod.AuthorizeSeeSwarm(nil, see) || mod.AuthorizeMemberSeeSwarm(nil, see) {
+			t.Fatalf("%v: an unclaimed node has no swarm to see", actor)
+		}
 
-	if mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: auth.NewAction(actor)}) {
-		t.Fatal("an unclaimed node has no swarm to administer")
+		if mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: auth.NewAction(actor)}) {
+			t.Fatalf("%v: an unclaimed node has no swarm to administer", actor)
+		}
 	}
 }
 
-// TestAuthorizeSeeSwarmAdmitsASibling: on a claimed node, a member of the local
-// swarm reads the swarm's state and a stranger does not.
-func TestAuthorizeSeeSwarmAdmitsASibling(t *testing.T) {
-	userID, sib, stranger := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+var seeSwarmType = user.SeeSwarmAction{}.ObjectType()
 
-	mod := banModule(t, userID)
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		adminNetworkMembership(userID, sib),
-	}}
+func seeSwarmAction(actor *astral.Identity) *user.SeeSwarmAction {
+	return &user.SeeSwarmAction{Action: auth.NewAction(actor)}
+}
 
-	cases := []struct {
-		name  string
-		actor *astral.Identity
-		want  bool
+// TestMemberSeeSwarmNodeLocal pins the SeeSwarm row of the authorizers matrix
+// through the real auth walk: a node of every tier reads the swarm as itself,
+// and a mod.user.see_swarm_action contract it signs gives its subject nothing.
+// The user and this node read the swarm and hand the read on.
+//
+// note: the outsider holds a Privileged membership from another user, so its
+// cells show that only this swarm's tiers count.
+// note: a Privileged node hands nothing on until its phase 3 clause (the todo
+// on AuthorizeSeeSwarm).
+func TestMemberSeeSwarmNodeLocal(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	authority.Add(mod.seeSwarmAuthorizers()...)
+	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
+	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
+	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
+	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
+
+	cells := []struct {
+		caller            string
+		id                *astral.Identity
+		asItself, handsOn bool
 	}{
-		{"a sibling", sib, true},
-		{"a stranger", stranger, false},
+		{"Privileged", privileged, true, false},
+		{"Trusted", trusted, true, false},
+		{"Member", member, true, false},
+		{"outsider", outsider, false, false},
+		{"user", userID, true, true},
+		{"this node", nodeID, true, true},
 	}
 
-	for _, c := range cases {
-		if got := mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: auth.NewAction(c.actor)}); got != c.want {
-			t.Errorf("AuthorizeSeeSwarm, %s: authorized %v, want %v", c.name, got, c.want)
+	ctx := astral.NewContext(nil)
+	for _, c := range cells {
+		subject := astral.GenerateIdentity()
+		indexPermit(t, authority, c.id, subject, seeSwarmType, 0)
+
+		if got := authority.Authorize(ctx, seeSwarmAction(c.id)); got != c.asItself {
+			t.Errorf("SeeSwarm for %s: authorized %v; want %v", c.caller, got, c.asItself)
 		}
+		if got := authority.Authorize(ctx, seeSwarmAction(subject)); got != c.handsOn {
+			t.Errorf("SeeSwarm for the subject of a contract %s signed: authorized %v; want %v", c.caller, got, c.handsOn)
+		}
+	}
+}
+
+// TestMemberSeeSwarmNotPassedInChain: a sibling that the user made a Member
+// hosts an app, and the app holds a host→app contract carrying
+// mod.user.see_swarm_action. On this node, a third node to that link, the host
+// reads the swarm as itself and the app is refused, though the host's permit
+// is delegable. The same link from this node admits its app, so the refusal
+// comes from the host's tier clause and not from the contract.
+func TestMemberSeeSwarmNotPassedInChain(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	authority.Add(mod.seeSwarmAuthorizers()...)
+	host, app, localApp := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
+	indexPermit(t, authority, host, app, seeSwarmType, 1)
+	indexPermit(t, authority, nodeID, localApp, seeSwarmType, 0)
+	ctx := astral.NewContext(nil)
+
+	if !authority.Authorize(ctx, seeSwarmAction(host)) {
+		t.Fatal("the Member host must read the swarm as itself")
+	}
+	if authority.Authorize(ctx, seeSwarmAction(app)) {
+		t.Fatal("a host→app link from a Member must not let the app read the swarm on a third node")
+	}
+	if !authority.Authorize(ctx, seeSwarmAction(localApp)) {
+		t.Fatal("an app this node hosts must read the swarm through its host→app link")
 	}
 }
