@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Oracle: a new link closes the black-holed one, and node1 syncs over the new one.
+"""Oracle: a new link closes the black-holed one, and node2 learns the app over the new one.
 
 node2 linked to node1 through the driver's relay alone, the relay then dropped
 every byte, and an app registered on node1 while node2 was out of reach. When
 node2 linked to node1 directly, node1 pinged the older link once
-(astrald mod/nodes/src/link_pool.go, probeOlderLinks), closed it within its
-3 s ping timeout, and the LinkClosedEvent that left one link ran the sibling
-sync (mod/user/src/object_receiver.go, onPartialLinkClose), which pushed the
-app's relay contract to node2. The oracle reads the driver's facts, checks in
-node1's log that a sibling sync with node2 started once the black-holed link
-closed on its ping timeout, and asks node2 once more.
+(astrald mod/nodes/src/link_pool.go, probeOlderLinks) and closed it within its
+3 s ping timeout; the SwarmState follow of node1 that the dead link carried
+ended with it and reopened over the new link, which carried the app's relay
+contract to node2. The oracle reads the driver's facts, checks in node1's log
+that the black-holed link closed on its ping timeout, and asks node2 for the
+hosts of the app and for its SwarmState (`user.follow_swarm_state`).
 """
 import asyncio
 
 import astral
 
-from lib import jsonops
+from lib import joinreq, jsonops
 from lib.sessionio import load
 
 STEPS = ["only_the_relayed_link_left", "node2_missed_the_app",
@@ -25,24 +25,22 @@ STEPS = ["only_the_relayed_link_left", "node2_missed_the_app",
 DROP_LIMIT_S = 3 + 7
 
 
-def check_sync_after_close(log: dict) -> None:
-    """node1's log shows the close on the ping timeout and a sync started after it.
-
-    why: the sync the new link starts also reaches node2 once the dead link
-    closes; only a sync that starts after the close is the one the close ran.
-    """
+def check_closed_on_ping_timeout(log: dict) -> None:
+    """node1's log shows the close of a link to node2 on its ping timeout."""
     tap = log.get("tap", {})
     assert not tap.get("refused") and not tap.get("broken"), (
         f"node1's log record is incomplete: {tap}")
-    closes = log.get("closed_on_ping_timeout", [])
-    assert closes, (
-        f"node1 logged no close of a link to node2 on its ping timeout; "
-        f"syncs: {log.get('syncs')}")
-    closed_at = closes[0]["t"]
-    after = [e for e in log.get("syncs", []) if e["t"] >= closed_at]
-    assert after, (
-        f"node1 started no sync with node2 after it closed the black-holed link "
-        f"({closes[0]['text']}); syncs: {log.get('syncs')}")
+    assert log.get("closed_on_ping_timeout"), (
+        "node1 logged no close of a link to node2 on its ping timeout")
+
+
+async def holds_relay_contract(c, app: str, host: str) -> bool:
+    """Whether the SwarmState of the node `c` is connected to holds a contract
+    that `app` issued to `host`, as an app's relay contract is."""
+    return any(doc["Type"] == joinreq.CONTRACT
+               and doc["Object"]["Contract"]["Issuer"] == app
+               and doc["Object"]["Contract"]["Subject"] == host
+               for doc in await joinreq.entries(c))
 
 
 async def main():
@@ -55,15 +53,18 @@ async def main():
         f"node1 dropped the black-holed link {facts['seconds_to_drop']:.1f} s after "
         f"the new link; want at most {DROP_LIMIT_S} s")
 
-    check_sync_after_close(facts.get("node1_log", {}))
+    check_closed_on_ping_timeout(facts.get("node1_log", {}))
 
     n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         docs = await jsonops.call(c, f"apphost.hosts?app={facts['app']}&out=json")
-    hosts = [d["Object"] for d in docs if d["Type"] == "identity"]
-    assert n1["identity"] in hosts, (
-        f"apphost.hosts on node2 named {hosts} for the app; want node1 "
-        f"{n1['identity']}: {docs}")
+        hosts = [d["Object"] for d in docs if d["Type"] == "identity"]
+        assert n1["identity"] in hosts, (
+            f"apphost.hosts on node2 named {hosts} for the app; want node1 "
+            f"{n1['identity']}: {docs}")
+        assert await holds_relay_contract(c, facts["app"], n1["identity"]), (
+            f"node2's swarm state holds no relay contract of the app "
+            f"{facts['app']} for node1 {n1['identity']}")
 
     print(f"oracle: node1 dropped the black-holed link {facts['seconds_to_drop']:.1f} s "
           f"after the new link, and node2 knew node1's app "

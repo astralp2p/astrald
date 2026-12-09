@@ -7,7 +7,7 @@ facts    = ["reconnect_sync"]
 
 # why a long idle interval: only the probe a new link starts may close the
 # black-holed link; the keepalive would close it within N + T (tcp: 15 s +
-# 10 s by default) and node1's next link would count 1 and sync anyway.
+# 10 s by default) and the follow would reopen without the probe.
 # why 600 s and not route-outcomes-dead-peer's 300 s: a value the shared world
 # does not set forks this test into a world of its own, so the short ping
 # timeout and node2's keys reach no other test.

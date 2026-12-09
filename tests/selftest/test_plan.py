@@ -331,7 +331,6 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "link-prefer-live"),
              ("local", "link-session-migrate"),
              ("local", "link-session-migrate-serving-side"),
-             ("local", "membership-resync-volume"),
              ("vm", "nat-punch"), ("vm", "nat-punch-double-translating"),
              ("vm", "nat-punch-translating"),
              ("local", "reconnect-sync-after-dead-link"),

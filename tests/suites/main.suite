@@ -110,7 +110,6 @@ expel-push-subject
 expel-push-subject-offline
 expel-request
 expel-survives-restart
-membership-resync-volume
 swarm-member-restart
 swarm-answers-diverge
 swarm-admission-drop

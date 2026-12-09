@@ -99,7 +99,6 @@ swarm-member-restart
 swarm-answers-diverge
 swarm-admission-drop
 expel-survives-restart
-membership-resync-volume
 adopt-claimed-node-setup
 distribution-gate-setup
 adopt-claimed-node

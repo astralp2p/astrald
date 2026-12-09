@@ -5,16 +5,20 @@ node2 was never told node3's endpoint, so each check below on node2 holds
 only if the swarm carried node3's membership and endpoint to its sibling
 (astral-docs user-and-swarm.md "Swarm"):
 
+- node2's SwarmState holds the User's membership of node3, read through
+  `user.follow_swarm_state`: the entry reached node2 by SwarmState sync alone;
 - node2's swarm_status lists node3 as linked, and node2's nodes.links holds a
   link to node3;
 - node3 is claimed by the same User;
-- node3's swarm_status lists node1 and node2, both linked.
+- node3's SwarmState holds the User's memberships of node1 and node2, and its
+  swarm_status lists node1 and node2, both linked.
 """
 import asyncio
 import time
 
 import astral
 
+from lib import joinreq
 from lib.sessionio import load
 
 
@@ -50,6 +54,12 @@ async def main():
     # why node2's own token: the question is what node2 itself believes, and a
     # User session on node1 would only answer for node1.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
+        held = await until(lambda: joinreq.memberships(c, id3, user_id), bool)
+        assert held, (
+            f"node2's swarm state holds no membership of node3 {id3} within "
+            f"{CONVERGE:.0f} s (the join never reached a sibling through "
+            "SwarmState)")
+
         async def view():
             sibs = linked(await c.user.swarm_status())
             links = {str(l.remote_identity)
@@ -73,6 +83,13 @@ async def main():
             f"node3 is {i3.state!r} under {i3.user_id!s}, not claimed by the "
             f"User {user_id}")
 
+        for sibling in (id1, id2):
+            held = await until(
+                lambda: joinreq.memberships(c, sibling, user_id), bool)
+            assert held, (
+                f"node3's swarm state holds no membership of {sibling} within "
+                f"{CONVERGE:.0f} s (the joiner never received the swarm)")
+
         async def roster():
             return linked(await c.user.swarm_status())
         sibs3 = await until(roster, lambda s: {id1, id2} <= s)
@@ -81,8 +98,9 @@ async def main():
         f"{sorted({id1, id2} - sibs3)} within {CONVERGE:.0f} s "
         "(the joiner never received the swarm roster)")
 
-    print("oracle: node2 linked node3 by roster sync alone; node3 claimed by "
-          f"User {user_id[:8]}… and linked to node1 and node2")
+    print("oracle: node2 held node3's membership and linked node3 by SwarmState "
+          f"sync alone; node3 claimed by User {user_id[:8]}… and linked to node1 "
+          "and node2")
 
 
 asyncio.run(main())

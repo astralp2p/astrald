@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Driver: a new link to node2 replaces a black-holed one, and node1 syncs.
+"""Driver: a new link to node2 replaces a black-holed one, and node2 learns the app.
 
 The flow runs in a Go program (driver/) built from this repository's pinned
 astral-go, which serves the TCP relay the black-holed link runs through. It
 prints one JSON line of facts: which steps held, and how long each took.
 
 While the Go program runs, a LogTap records node1's log. The facts add the
-entries in which node1 closed a link to node2 on its ping timeout, and the
-entries in which node1 started a sibling sync with node2.
-why the log: the sync that the close starts leaves no state an op can read;
-the sync that the new link starts delivers the same contracts once the dead
-link closes, so only the log tells the two apart.
+entries in which node1 closed a link to node2 on its ping timeout.
+why the log: the close of a link leaves no state an op can read.
 """
 import asyncio
 import json
@@ -55,7 +52,6 @@ async def main():
     facts = json.loads(lines[-1]) if lines else {"reconnect_sync": {}}
     facts["reconnect_sync"]["node1_log"] = {
         "closed_on_ping_timeout": entries(tap, "closed", id2, "ping timeout"),
-        "syncs": entries(tap, "syncing with", id2),
         "tap": tap.state(),
     }
     write_facts(facts)
