@@ -16,6 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // carryFixture is a claimed carrier whose SwarmState holds its own
@@ -401,9 +402,9 @@ func (c slowCrypto) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto.
 //
 // why carryJoin: t.Fatal, which the op route calls, runs on the test
 // goroutine alone; carryJoin holds the lock.
-func (f *carryFixture) carryAtOnce(joiners []*astral.Identity, tier user.Tier) ([][]astral.Object, []error) {
+func (f *carryFixture) carryAtOnce(joiners []*astral.Identity, tier user.Tier) ([]carriedJoin, []error) {
 	f.mod.Crypto = slowCrypto{}
-	objs := make([][]astral.Object, len(joiners))
+	joins := make([]carriedJoin, len(joiners))
 	errs := make([]error, len(joiners))
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -412,12 +413,12 @@ func (f *carryFixture) carryAtOnce(joiners []*astral.Identity, tier user.Tier) (
 		go func() {
 			defer wg.Done()
 			<-start
-			objs[i], errs[i] = f.mod.carryJoin(f.mod.ctx, joiner, tier)
+			joins[i], errs[i] = f.mod.carryJoin(f.mod.ctx, joiner, tier)
 		}()
 	}
 	close(start)
 	wg.Wait()
-	return objs, errs
+	return joins, errs
 }
 
 // TestCarryJoinFilesOnceForCallsAtOnce: calls that run at once file what one
@@ -429,16 +430,17 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 		f := newCarryFixture(t)
 		before := len(f.mod.swarmState.IDs())
 
-		objs, errs := f.carryAtOnce(slices.Repeat([]*astral.Identity{f.joiner}, calls), user.TierMember)
+		joins, errs := f.carryAtOnce(slices.Repeat([]*astral.Identity{f.joiner}, calls), user.TierMember)
 
-		for i := range calls {
-			if errs[i] != nil || !slices.EqualFunc(objs[i], objs[0], func(a, b astral.Object) bool {
-				return mustID(t, a).IsEqual(mustID(t, b))
-			}) {
+		first := joins[0]
+		for i, join := range joins {
+			if errs[i] != nil || join.request == nil || join.proposal == nil ||
+				!mustID(t, join.request).IsEqual(mustID(t, first.request)) ||
+				!mustID(t, join.proposal).IsEqual(mustID(t, first.proposal)) {
 				t.Fatalf("call %d returned another request or proposal than the first call, or %v", i, errs[i])
 			}
 		}
-		f.requireJoin(t, objs[0], f.joiner, user.TierMember)
+		f.requireJoin(t, []astral.Object{first.request, first.proposal}, f.joiner, user.TierMember)
 		if n := len(f.mod.swarmState.IDs()) - before; n != 2 {
 			t.Fatalf("the set grew by %d entries; want one request and one proposal", n)
 		}
@@ -651,6 +653,45 @@ func TestJoinerSignatureAddedOnce(t *testing.T) {
 		requireSame(t, got, kept[0])
 		requireSame(t, gotAgain, kept[0])
 	})
+}
+
+// TestRefusedReplyAddsNothing: a reply to the proposal that the set refuses
+// ends the op with the refusal, and the set is unchanged: admission rejects a
+// signature that does not verify against the proposed contract, and the op
+// reads only a signature.
+func TestRefusedReplyAddsNothing(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		reply func(p *user.SignedContractProposal) astral.Object
+		want  func(reply astral.Object) error
+	}{
+		{
+			"a signature that does not verify",
+			func(*user.SignedContractProposal) astral.Object { return forgedSig() },
+			func(astral.Object) error { return swarmstate.ErrRejected },
+		},
+		{
+			"an object other than a signature",
+			func(p *user.SignedContractProposal) astral.Object { return p },
+			func(reply astral.Object) error { return astral.NewErrUnexpectedObject(reply) },
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newCarryFixture(t)
+			rig, _, p := f.startAsked(t, user.TierMember)
+			before := f.mod.swarmState.IDs()
+			reply := c.reply(p)
+
+			rig.send(t, reply)
+
+			requireRefusal(t, []astral.Object{rig.next(t)}, c.want(reply).Error())
+			rig.requireEnd(t)
+			if got := f.signaturesBy(t, p, f.joiner); len(got) != 0 {
+				t.Fatalf("the set holds %d signatures of the joiner; want none", len(got))
+			}
+			f.requireUnchanged(t, before)
+		})
+	}
 }
 
 // TestAwaitEndsOnDisconnect: a joiner that leaves while the op waits on its

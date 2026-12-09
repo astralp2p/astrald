@@ -68,7 +68,7 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(user.ErrExpelled)
 	}
 
-	objs, err := mod.carryJoin(ctx, joiner, tier)
+	join, err := mod.carryJoin(ctx, joiner, tier)
 	switch {
 	case errors.Is(err, usermod.ErrAlreadyMember), errors.Is(err, usermod.ErrTooManyJoinRequests):
 		return ch.Send(astral.Err(err))
@@ -80,40 +80,50 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 	if err := ch.Send(membership); err != nil {
 		return err
 	}
-	return mod.carrySession(ctx, conn, ch, objs)
+	return mod.carrySession(ctx, conn, ch, join)
+}
+
+// carriedJoin is what user.carry_join carries for a joiner after this node's
+// membership: the joiner's membership in force, or else the open join request
+// and the proposal of the membership that answers it.
+type carriedJoin struct {
+	membership *auth.SignedContract
+	request    *user.SignedJoinRequest
+	proposal   *user.SignedContractProposal
 }
 
 // carrySession streams what follows this node's membership in
-// user.carry_join for objs, which carryJoin returned: the joiner's membership
-// it hands over, or else the join request, the proposal while the joiner has
-// not signed it, and the answers to the request until SwarmState holds the
-// joiner's membership. It ends with that membership and EOS, or with an
-// error.
-func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch *channel.Channel, objs []astral.Object) error {
-	m := objs[0]
-	if r, ok := m.(*user.SignedJoinRequest); ok {
-		if err := ch.Send(r); err != nil {
+// user.carry_join for join: the joiner's membership it hands over, or else
+// the join request, the proposal while the joiner has not signed it, and the
+// answers to the request until SwarmState holds the joiner's membership. It
+// ends with that membership and EOS, or with an error.
+func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch *channel.Channel, join carriedJoin) error {
+	if join.membership != nil {
+		if err := ch.Send(join.membership); err != nil {
 			return err
 		}
-		if err := mod.askJoinerSignature(ctx, ch, objs[1].(*user.SignedContractProposal)); err != nil {
-			return ch.Send(astral.Err(err))
-		}
+		return ch.Send(&astral.EOS{})
+	}
 
-		// why: the joiner sends nothing more, and only the conn tells the wait
-		// that nobody waits for its outcome.
-		waitCtx, stop := routing.UntilDisconnect(ctx, conn)
-		defer stop()
+	if err := ch.Send(join.request); err != nil {
+		return err
+	}
+	if err := mod.askJoinerSignature(ctx, ch, join.proposal); err != nil {
+		return ch.Send(astral.Err(err))
+	}
 
-		var err error
-		m, err = mod.awaitJoin(waitCtx, ch, r)
-		switch {
-		case waitCtx.Err() != nil:
-			// why ctx: the joiner left, which ends no join; ctx ends only with
-			// the node.
-			return ctx.Err()
-		case err != nil:
-			return ch.Send(astral.Err(err))
-		}
+	// why: the joiner sends nothing more, and only the conn tells the wait
+	// that nobody waits for its outcome.
+	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
+	defer stop()
+
+	m, err := mod.awaitJoin(waitCtx, ch, join.request)
+	switch {
+	case waitCtx.Err() != nil:
+		// note: nil when the joiner left, ctx.Err() when the node stops.
+		return ctx.Err()
+	case err != nil:
+		return ch.Send(astral.Err(err))
 	}
 	if err := ch.Send(m); err != nil {
 		return err
@@ -137,7 +147,7 @@ func (mod *Module) askJoinerSignature(ctx *astral.Context, ch *channel.Channel, 
 		return err
 	}
 	joiner := p.Contract.Subject
-	if signedBy(swarmView{mod.swarmState}, id, joiner) {
+	if signedBy(mod.swarmState, id, joiner) {
 		return nil
 	}
 	if err := ch.Send(p); err != nil {
@@ -150,7 +160,7 @@ func (mod *Module) askJoinerSignature(ctx *astral.Context, ch *channel.Channel, 
 
 	mod.carryMu.Lock()
 	defer mod.carryMu.Unlock()
-	if signedBy(swarmView{mod.swarmState}, id, joiner) {
+	if signedBy(mod.swarmState, id, joiner) {
 		return nil
 	}
 	_, err = mod.swarmState.Add(ctx, &user.ContractSignature{ProposalID: id, Signer: joiner, Sig: sig})
@@ -185,12 +195,12 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.S
 // while it was offline collects its membership here, from any member.
 // why the lock: the lookup and the filing are one step, so two calls for one
 // joiner file one request, and the caps hold for calls at once.
-func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, tier user.Tier) ([]astral.Object, error) {
+func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, tier user.Tier) (carriedJoin, error) {
 	if m := membershipIn(mod.swarmState, joiner, time.Now()); m != nil {
-		return []astral.Object{m}, nil
+		return carriedJoin{membership: m}, nil
 	}
 	if mod.IsSwarmMember(joiner) {
-		return nil, usermod.ErrAlreadyMember
+		return carriedJoin{}, usermod.ErrAlreadyMember
 	}
 
 	mod.carryMu.Lock()
@@ -198,11 +208,11 @@ func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, tier 
 
 	r, err := mod.openJoinRequest(ctx, joiner, tier)
 	if err != nil {
-		return nil, err
+		return carriedJoin{}, err
 	}
 	p, err := mod.proposeJoin(ctx, r)
 	if err != nil {
-		return nil, err
+		return carriedJoin{}, err
 	}
-	return []astral.Object{r, p}, nil
+	return carriedJoin{request: r, proposal: p}, nil
 }

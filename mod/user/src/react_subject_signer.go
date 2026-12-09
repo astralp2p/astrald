@@ -12,6 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // signAsFunc signs obj as id with a private key this node holds, and answers
@@ -103,7 +104,7 @@ func asksFor(r *user.ContractRequest, permits []*auth.Permit) bool {
 
 // signedBy reports whether v holds a signature of signer on the proposal
 // proposalID.
-func signedBy(v usermod.SwarmView, proposalID *astral.ObjectID, signer *astral.Identity) bool {
+func signedBy(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Identity) bool {
 	found := false
 	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		s, ok := obj.(*user.ContractSignature)
