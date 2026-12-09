@@ -115,11 +115,13 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *astral.Identi
 // TestAnswerRequestOnMemberHostSwitchOffReportsNoPower: on a Member host with
 // register_self_approve in its default state, off, user.answer_request
 // refuses to approve the host's own registration with "no power", for the
-// host and for a manager app the host granted the answer action. The user
-// approves it there.
+// host, for a manager app the host granted the answer action and for the
+// user, and the host holds no Approval of it.
 //
 // why the manager's grant: power comes only from the handlers, and the
 // host's clause is node-local, so a contract the host signs hands on nothing.
+// why the user too: the host would issue the user's Approval, and the host
+// may not approve its own registration.
 func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	n, userID := runMemberHost(t, "")
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -132,16 +134,16 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	}
 	id := fileRegistration(t, n, "app")
 
-	for who, caller := range map[string]*astral.Identity{"the host": n.Identity(), "the manager": token.Identity} {
+	callers := map[string]*astral.Identity{"the host": n.Identity(), "the manager": token.Identity, "the user": userID}
+	for who, caller := range callers {
 		answer, err := n.User(caller).AnswerRequest(ctx, id, true)
 		if err == nil || err.Error() != usermod.ErrNoPower.Error() {
 			t.Errorf("%v approves: %v, %v; want %q", who, answer, err, usermod.ErrNoPower)
 		}
 	}
 
-	answer, err := n.User(userID).AnswerRequest(ctx, id, true)
-	if a, ok := answer.(*user.SignedApproval); err != nil || !ok || !a.RequestID.IsEqual(id) {
-		t.Fatalf("the user approves: %v, %v; want an Approval of %v", answer, err, id)
+	if got := approvalsBy(t, n, id, n.Identity(), 200*time.Millisecond); got != 0 {
+		t.Fatalf("%v holds %d of its Approvals of %v; want none", n.Identity(), got, id)
 	}
 }
 

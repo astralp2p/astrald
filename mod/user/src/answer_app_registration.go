@@ -7,26 +7,38 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // appRegistrationKind approves an app's registration under
 // ApproveAppRegistrationAction with an Approval this node signs.
 var appRegistrationKind = answerKind{
-	action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-		return &user.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
-	},
+	action:  appRegistrationAction,
 	approve: approveAppRegistration,
+}
+
+// appRegistrationAction returns the action actor needs to approve the app
+// registration request id.
+func appRegistrationAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
+	return &user.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
 }
 
 // approveAppRegistration returns this node's Approval of the registration
 // request id: the one the set holds, else a new one signed by the node key.
+// It answers ErrNoPower when auth does not allow this node to approve id.
 //
-// why an Approval only: the host mints the app once it reads an Approval
-// whose issuer auth allows to approve the request.
+// why the node's power too: an Approval is checked against its issuer when it
+// is read, and this node is the issuer whoever calls, so an Approval this node
+// may not give would be stored and ignored.
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
 // the same Approval is a second entry.
+// note: the user, too, gets "no power" on a Member host with
+// register_self_approve off, and approves through a node that may approve.
 func approveAppRegistration(mod *Module, ctx *astral.Context, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
 	node := mod.node.Identity()
+	if !mod.Auth.Authorize(ctx, appRegistrationAction(node, id)) {
+		return nil, usermod.ErrNoPower
+	}
 	if a := mod.approvalOf(node, id); a != nil {
 		return []astral.Object{a}, nil
 	}

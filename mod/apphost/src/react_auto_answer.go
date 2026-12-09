@@ -18,8 +18,9 @@ import (
 // ApproveAppRegistrationAction, so register_self_approve decides the host's
 // approval of its own app, and the tier decides a Privileged node's.
 // why any answer of this node ends the rule: a Decline written through
-// user.answer_request is this node's answer, and a stored Approval ends the
-// rule across restarts.
+// user.answer_request is this node's answer.
+// why a stored Approval ends it too: it saves the auth checks of each pass,
+// since AnswerAs would return the same Approval.
 //
 // note: the design is https://wiki.satforge.dev/doc/answer-actions-request-status-and-the-answer-op-5-8-vKOhxbyO0n
 func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *user.SignedApphostRegisterIdentityRequest) ([]astral.Object, error) {

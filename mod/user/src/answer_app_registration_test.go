@@ -3,21 +3,41 @@ package user
 import (
 	"testing"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
+
+// actorAuth allows the actions of allowed and refuses every other actor.
+type actorAuth struct {
+	authmod.Module
+	allowed *astral.Identity
+}
+
+func (a actorAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	return action.Actor().IsEqual(a.allowed)
+}
+
+// registrationRequest returns a stored app registration request, open for an
+// hour.
+func registrationRequest() *user.SignedApphostRegisterIdentityRequest {
+	now := astral.Now()
+	return &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: &user.ApphostRegisterIdentityRequest{
+		FiledBy: astral.GenerateIdentity(), Name: "app", FiledAt: now, Timeout: user.RequestDeadline(now),
+	}, FiledBySig: validSig()}
+}
 
 // TestApproveAppRegistrationWritesNodeApprovalOnce: an approval of an app
 // registration asks auth for ApproveAppRegistrationAction with the caller as
-// actor, then writes and answers an Approval of the request that the node key
-// signs. A second approval answers the same Approval and writes nothing.
+// actor, then with the node, the Approval's issuer, and writes and answers an
+// Approval of the request that the node key signs. A second approval answers
+// the same Approval and writes nothing.
 func TestApproveAppRegistrationWritesNodeApprovalOnce(t *testing.T) {
-	now := astral.Now()
-	req := &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: &user.ApphostRegisterIdentityRequest{
-		FiledBy: astral.GenerateIdentity(), Name: "app", FiledAt: now, Timeout: user.RequestDeadline(now),
-	}, FiledBySig: validSig()}
+	req := registrationRequest()
 	f := newAnswerFixture(t, true, req)
 	id, caller := mustID(t, req), astral.GenerateIdentity()
 
@@ -42,13 +62,31 @@ func TestApproveAppRegistrationWritesNodeApprovalOnce(t *testing.T) {
 	f.requireUnchanged(t, after)
 
 	actions := f.auth.recorded()
-	if len(actions) != 2 {
-		t.Fatalf("asked auth for %v; want one action per approval", actions)
+	if len(actions) != 4 {
+		t.Fatalf("asked auth for %v; want the caller's action, then the node's, per approval", actions)
 	}
-	for _, action := range actions {
+	for i, action := range actions {
+		actor := []*astral.Identity{caller, f.nodeID}[i%2]
 		got, ok := action.(*user.ApproveAppRegistrationAction)
-		if !ok || !got.Actor().IsEqual(caller) || !got.RequestID.IsEqual(id) {
-			t.Fatalf("asked auth for %v; want %v of %v for the caller %v", action, user.ApproveAppRegistrationAction{}.ObjectType(), id, caller)
+		if !ok || !got.Actor().IsEqual(actor) || !got.RequestID.IsEqual(id) {
+			t.Fatalf("asked auth for %v; want %v of %v for %v", action, user.ApproveAppRegistrationAction{}.ObjectType(), id, actor)
 		}
 	}
+}
+
+// TestApproveAppRegistrationWithoutNodePowerReportsNoPower: when auth allows
+// the caller, such as the user, but not the node, an approval of an app
+// registration answers "no power" and writes nothing, since the node would
+// issue an Approval that carries no power when it is read.
+func TestApproveAppRegistrationWithoutNodePowerReportsNoPower(t *testing.T) {
+	req := registrationRequest()
+	f := newAnswerFixture(t, true, req)
+	before := f.mod.swarmState.IDs()
+	caller := astral.GenerateIdentity()
+	f.mod.Auth = actorAuth{allowed: caller}
+
+	objs := f.answer(t, caller, mustID(t, req), "approve", "")
+
+	requireRefusal(t, objs, usermod.ErrNoPower.Error())
+	f.requireUnchanged(t, before)
 }

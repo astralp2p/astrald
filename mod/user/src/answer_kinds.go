@@ -14,7 +14,8 @@ type answerKind struct {
 	// request id, stored as req, the approval first. It adds none of them,
 	// and returns the entries of an earlier approval when the set holds them.
 	//
-	// note: AnswerAs has checked the action, so approve checks no power.
+	// note: AnswerAs has checked the action for the actor, so approve checks
+	// only the power its entries need, such as their issuer's.
 	approve func(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error)
 }
 
