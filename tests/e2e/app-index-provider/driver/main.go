@@ -12,7 +12,6 @@ import (
 	"os"
 	"time"
 
-	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/indexing"
 	indexingcli "github.com/astralp2p/astral-go/api/indexing/client"
@@ -22,8 +21,6 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
-
-const serveObjects = "mod.auth.serve_objects_action"
 
 // memSize is the capacity of the test's memory repository, 1 MiB.
 const memSize = 1 << 20
@@ -90,18 +87,15 @@ func run(path string) (facts map[string]bool, err error) {
 	defer func() { cleanup = append(cleanup, disableRepo(ctx, user, name)) }()
 
 	// 2. the User registers the indexer app, asking for the indexer role alone
-	roles := astral.NewBundle()
-	if err := roles.Append(astral.NewString8(string(auth.RoleIndexer))); err != nil {
+	permit, err := provider.ServeObjectsPermit(auth.RoleIndexer)
+	if err != nil {
 		return facts, err
 	}
-	app, err := apphostcli.New(nil, user).Register(ctx)
-	if err == nil {
-		err = provider.RequestPermits(ctx, connect(n1.Endpoint, string(app.Token)), user, &auth.Permit{Action: serveObjects, Constraints: roles})
-	}
+	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint}, permit)
 	if err != nil {
 		return facts, fmt.Errorf("registering the indexer app: %w", err)
 	}
-	idx := indexingcli.New(nil, connect(n1.Endpoint, string(app.Token)))
+	idx := indexingcli.New(nil, app.Client)
 
 	// 3. the app registers an indexer and subscribes to its changes
 	nonce, err := idx.RegisterIndexer(ctx, name)

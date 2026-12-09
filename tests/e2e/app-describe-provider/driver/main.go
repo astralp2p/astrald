@@ -27,8 +27,6 @@ import (
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
-const serveObjects = "mod.auth.serve_objects_action"
-
 type node struct {
 	Endpoint string `json:"endpoint"`
 	HostIP   string `json:"host_ip"`
@@ -85,21 +83,18 @@ func run(path string) (map[string]bool, error) {
 	label := "holiday photos " + nonce
 
 	// 1. the User registers the labeler app, asking for the describer role alone
-	roles := astral.NewBundle()
-	if err := roles.Append(astral.NewString8(string(auth.RoleDescriber))); err != nil {
+	permit, err := provider.ServeObjectsPermit(auth.RoleDescriber)
+	if err != nil {
 		return facts, err
 	}
-	app, err := apphostcli.New(nil, user).Register(ctx)
-	if err == nil {
-		err = provider.RequestPermits(ctx, connect(n1.Endpoint, string(app.Token)), user, &auth.Permit{Action: serveObjects, Constraints: roles})
-	}
+	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint, HostIP: n1.HostIP}, permit)
 	if err != nil {
 		return facts, fmt.Errorf("registering the labeler app: %w", err)
 	}
 
 	// 2. the app serves objects.describe and registers with node1 as a describer
 	lab := &labeler{note: note, label: label}
-	stop, err := serveLabeler(ctx, n1, string(app.Token), lab)
+	stop, err := serveLabeler(ctx, n1, app.Token, lab)
 	facts["registered_as_describer"] = err == nil
 	if err != nil {
 		return facts, fmt.Errorf("serving the labeler: %w", err)
@@ -115,9 +110,9 @@ func run(path string) (map[string]bool, error) {
 	if !facts["describe_returned_the_label"] {
 		return facts, fmt.Errorf("objects.describe %v answered %v; want the label %q alone", note, show(descriptors), label)
 	}
-	facts["source_is_the_app"] = descriptors[0].SourceID.IsEqual(app.Identity)
+	facts["source_is_the_app"] = descriptors[0].SourceID.IsEqual(app.ID)
 	if !facts["source_is_the_app"] {
-		return facts, fmt.Errorf("the descriptor's source is %v; want the app %v", descriptors[0].SourceID, app.Identity)
+		return facts, fmt.Errorf("the descriptor's source is %v; want the app %v", descriptors[0].SourceID, app.ID)
 	}
 	facts["app_was_asked_once"] = lab.asked() == 1
 	if !facts["app_was_asked_once"] {

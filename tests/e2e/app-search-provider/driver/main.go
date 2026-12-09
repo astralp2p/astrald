@@ -27,8 +27,6 @@ import (
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
-const serveObjects = "mod.auth.serve_objects_action"
-
 type node struct {
 	Endpoint string `json:"endpoint"`
 	HostIP   string `json:"host_ip"`
@@ -84,21 +82,18 @@ func run(path string) (map[string]bool, error) {
 	}
 
 	// 1. the User registers the catalog app, asking for the searcher role alone
-	roles := astral.NewBundle()
-	if err := roles.Append(astral.NewString8(string(auth.RoleSearcher))); err != nil {
+	permit, err := provider.ServeObjectsPermit(auth.RoleSearcher)
+	if err != nil {
 		return facts, err
 	}
-	app, err := apphostcli.New(nil, user).Register(ctx)
-	if err == nil {
-		err = provider.RequestPermits(ctx, connect(n1.Endpoint, string(app.Token)), user, &auth.Permit{Action: serveObjects, Constraints: roles})
-	}
+	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint, HostIP: n1.HostIP}, permit)
 	if err != nil {
 		return facts, fmt.Errorf("registering the catalog app: %w", err)
 	}
 
 	// 2. the app serves objects.search and registers with node1 as a searcher
 	cat := &catalog{word: word, note: note}
-	stop, err := serveCatalog(ctx, n1, string(app.Token), cat)
+	stop, err := serveCatalog(ctx, n1, app.Token, cat)
 	facts["registered_as_searcher"] = err == nil
 	if err != nil {
 		return facts, fmt.Errorf("serving the catalog: %w", err)
@@ -114,9 +109,9 @@ func run(path string) (map[string]bool, error) {
 	if !facts["search_returned_the_note"] {
 		return facts, fmt.Errorf("objects.search %q answered %v; want the note %v alone", word, describe(results), note)
 	}
-	facts["source_is_the_app"] = results[0].SourceID.IsEqual(app.Identity)
+	facts["source_is_the_app"] = results[0].SourceID.IsEqual(app.ID)
 	if !facts["source_is_the_app"] {
-		return facts, fmt.Errorf("the result's source is %v; want the app %v", results[0].SourceID, app.Identity)
+		return facts, fmt.Errorf("the result's source is %v; want the app %v", results[0].SourceID, app.ID)
 	}
 	facts["app_was_asked_once"] = cat.asked() == 1
 	if !facts["app_was_asked_once"] {
