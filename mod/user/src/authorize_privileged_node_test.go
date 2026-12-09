@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	dirClient "github.com/astralp2p/astral-go/api/dir/client"
 	objectsClient "github.com/astralp2p/astral-go/api/objects/client"
+	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
@@ -65,6 +66,26 @@ func vfsOn(from, target *nodetest.Node, op, path string) error {
 	)
 }
 
+// probeService is the service discoverOn asks about.
+const probeService = "probe"
+
+// discoverOn asks target's auth module what services.discover asks for from's discovery of
+// probeService on target. It returns auth.ErrNotPermitted on a refusal, as the probes that call
+// an op do.
+//
+// note: nodetest runs no services module, so no node answers services.discover.
+func discoverOn(from, target *nodetest.Node) error {
+	action := &services.ServiceDiscoveryAction{
+		Action:  auth.NewAction(from.Identity()),
+		Service: probeService,
+		NodeID:  target.Identity(),
+	}
+	if !authOf(target).Authorize(astral.NewContext(nil), action) {
+		return auth.ErrNotPermitted
+	}
+	return nil
+}
+
 // privilegedProbes holds one op per action of the Privileged row that
 // TestPrivilegedLinkRootsAChainBetweenRealNodes pins.
 var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
@@ -78,27 +99,33 @@ var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
 	"vfs.mkdir": func(from, target *nodetest.Node) error {
 		return vfsOn(from, target, vfsapi.MethodMkdir, "/probe")
 	},
+	"services.discover": discoverOn,
 }
 
 // privilegedLink is a contract from issuer to subject that permits AdminNetwork,
-// SeeNodeState, UseBlueprints and SeeObjects, and VFS read and write of the VFS of vfsID,
-// each delegable delegation hops further.
+// SeeNodeState, UseBlueprints and SeeObjects, VFS read and write of the VFS of vfsID, and the
+// discovery of probeService, each delegable delegation hops further.
 //
 // why it panics: its callers pass it to indexSigned with no error at hand; an error is a
 // broken fixture.
 func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *auth.Contract {
-	vfses := astral.NewBundle()
+	vfses, scope := astral.NewBundle(), astral.NewBundle()
 	if err := vfses.Append(vfsID); err != nil {
+		panic(err)
+	}
+	rule := &services.DiscoveryRule{Services: []astral.String8{probeService}}
+	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
 		panic(err)
 	}
 	c := &auth.Contract{Issuer: issuer, Subject: subject, ExpiresAt: astral.Time(time.Now().Add(time.Hour))}
 	for action, constraints := range map[string]*astral.Bundle{
-		auth.AdminNetworkAction{}.ObjectType():  nil,
-		auth.SeeNodeStateAction{}.ObjectType():  nil,
-		auth.UseBlueprintsAction{}.ObjectType(): nil,
-		auth.SeeObjectsAction{}.ObjectType():    nil,
-		vfsapi.ReadAction{}.ObjectType():        vfses,
-		vfsapi.WriteAction{}.ObjectType():       vfses,
+		auth.AdminNetworkAction{}.ObjectType():         nil,
+		auth.SeeNodeStateAction{}.ObjectType():         nil,
+		auth.UseBlueprintsAction{}.ObjectType():        nil,
+		auth.SeeObjectsAction{}.ObjectType():           nil,
+		vfsapi.ReadAction{}.ObjectType():               vfses,
+		vfsapi.WriteAction{}.ObjectType():              vfses,
+		services.ServiceDiscoveryAction{}.ObjectType(): scope,
 	} {
 		c.Permits = append(c.Permits, &auth.Permit{
 			Action:      astral.String8(action),
