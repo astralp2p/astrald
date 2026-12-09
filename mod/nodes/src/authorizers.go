@@ -21,6 +21,8 @@ func (mod *Module) AuthorizeRelayFor(ctx *astral.Context, a *nodes.RelayForActio
 //
 // why: claimed is read from the user identity, so a swarm lookup fault on a
 // claimed node refuses and never reads as an unclaimed node.
+// why a relayer of any tier: relaying is connectivity, which a Member keeps
+// (authorizers matrix); the relayed query is still authorized for its caller.
 func (mod *Module) admitsRelayer(relayer *astral.Identity) bool {
 	if mod.User == nil || mod.User.Identity() == nil {
 		return true
