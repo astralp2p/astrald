@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // MaxEntrySize is the largest canonical encoding of an entry, in bytes.
@@ -53,6 +54,8 @@ type Store struct {
 	entries []entry
 	byID    map[astral.ObjectID]astral.Object
 	hooks   []func(id *astral.ObjectID, obj astral.Object)
+	// added is the queue element the next indexed ID fills; see Scan.
+	added *sig.Queue[*astral.ObjectID]
 }
 
 type entry struct {
@@ -69,6 +72,7 @@ func New(files Files, verify Verify, admit Admit) *Store {
 		admit:  admit,
 		loaded: make(chan struct{}),
 		byID:   map[astral.ObjectID]astral.Object{},
+		added:  &sig.Queue[*astral.ObjectID]{},
 	}
 }
 
@@ -159,6 +163,7 @@ func (s *Store) index(id astral.ObjectID, obj astral.Object) {
 	defer s.mu.Unlock()
 	s.entries = append(s.entries, entry{id: id, obj: obj})
 	s.byID[id] = obj
+	s.added = s.added.Push(&id)
 }
 
 func (s *Store) addedHooks() []func(*astral.ObjectID, astral.Object) {
@@ -217,6 +222,49 @@ func (s *Store) Each(fn func(id *astral.ObjectID, obj astral.Object) bool) {
 			return
 		}
 	}
+}
+
+// Scan streams the IDs of all entries in insertion order once Load has
+// indexed Files, then closes unless follow is set. With follow, a nil ID ends
+// the snapshot, and the ID of each entry indexed later follows until ctx ends.
+//
+// note: Loaded stays open after a failed Load, so Scan then sends nothing
+// until ctx ends.
+func (s *Store) Scan(ctx *astral.Context, follow bool) <-chan *astral.ObjectID {
+	out := make(chan *astral.ObjectID)
+
+	go func() {
+		defer close(out)
+
+		select {
+		case <-s.loaded:
+		case <-ctx.Done():
+			return
+		}
+
+		// why one lock: index appends an entry and pushes its ID under the
+		// write lock, so each entry is in the snapshot or after the element
+		// taken here, never both and never neither.
+		s.mu.RLock()
+		entries, added := s.entries, s.added
+		s.mu.RUnlock()
+
+		for _, e := range entries {
+			if sig.Send(ctx, out, &e.id) != nil {
+				return
+			}
+		}
+		if !follow || sig.Send(ctx, out, nil) != nil {
+			return
+		}
+		for id := range sig.Subscribe(ctx, added) {
+			if sig.Send(ctx, out, id) != nil {
+				return
+			}
+		}
+	}()
+
+	return out
 }
 
 // why: entries grow by append and forget replaces the slice, so a copy of the

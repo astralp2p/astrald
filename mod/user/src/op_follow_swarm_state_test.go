@@ -1,0 +1,240 @@
+package user
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astral-go/lib/routing"
+)
+
+// followRig runs user.follow_swarm_state over a pipe. objs carries what the op
+// sends and closes when the stream ends, with the receive error in recvErr;
+// reported holds the op's own outcome.
+type followRig struct {
+	in       io.WriteCloser
+	objs     chan astral.Object
+	recvErr  error
+	reported chan error
+}
+
+func startFollow(t *testing.T, mod *Module, follow bool) *followRig {
+	t.Helper()
+
+	op, err := routing.NewOp(mod.OpFollowSwarmState)
+	if err != nil {
+		t.Fatalf("new op: %v", err)
+	}
+	rig := &followRig{objs: make(chan astral.Object), reported: make(chan error, 1)}
+	op.LogFunc = func(r *routing.Report) { rig.reported <- r.Err }
+
+	outReader, outWriter := io.Pipe()
+	caller := astral.GenerateIdentity()
+	q := astral.Launch(query.New(caller, caller, fmt.Sprintf("user.follow_swarm_state?follow=%v", follow), nil))
+	rig.in, err = op.RouteQuery(astral.NewContext(nil), q, outWriter)
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	t.Cleanup(func() {
+		rig.in.Close()
+		outReader.Close()
+	})
+
+	go func() {
+		defer close(rig.objs)
+		receiver := channel.NewReceiver(outReader)
+		for {
+			obj, err := receiver.Receive()
+			if err != nil {
+				rig.recvErr = err
+				return
+			}
+			rig.objs <- obj
+		}
+	}()
+	return rig
+}
+
+// next returns the next object the op sends.
+func (rig *followRig) next(t *testing.T) astral.Object {
+	t.Helper()
+	select {
+	case obj, ok := <-rig.objs:
+		if !ok {
+			t.Fatalf("the stream ended: %v", rig.recvErr)
+		}
+		return obj
+	case <-time.After(10 * time.Second):
+		t.Fatal("the op sent nothing")
+		return nil
+	}
+}
+
+// nextID returns the next object the op sends, which must be an entry ID.
+func (rig *followRig) nextID(t *testing.T) *astral.ObjectID {
+	t.Helper()
+	obj := rig.next(t)
+	id, ok := obj.(*astral.ObjectID)
+	if !ok {
+		t.Fatalf("the op sent %v; want an object ID", obj.ObjectType())
+	}
+	return id
+}
+
+// nextEOS fails unless the next object the op sends is an EOS.
+func (rig *followRig) nextEOS(t *testing.T) {
+	t.Helper()
+	if obj := rig.next(t); obj.ObjectType() != (&astral.EOS{}).ObjectType() {
+		t.Fatalf("the op sent %v; want eos", obj.ObjectType())
+	}
+}
+
+// returned waits for the op to return and gives its outcome.
+func (rig *followRig) returned(t *testing.T) error {
+	t.Helper()
+	select {
+	case err := <-rig.reported:
+		return err
+	case <-time.After(10 * time.Second):
+		t.Fatal("the op did not return")
+		return nil
+	}
+}
+
+// newFollowFixture is a claimed store fixture with a loaded store and an
+// authority that grants every action.
+func newFollowFixture(t *testing.T) *storeFixture {
+	t.Helper()
+	f := newStoreFixture(t, true)
+	f.mod.Auth = &grantingIndexAuth{indexAuth: f.auth}
+	f.mod.loadSwarmState()
+	return f
+}
+
+// addMember adds a membership of a new node to the store and returns its ID.
+func (f *storeFixture) addMember(t *testing.T) *astral.ObjectID {
+	t.Helper()
+	id, err := f.mod.swarmState.Add(f.mod.ctx, nodeContract(f.userID, astral.GenerateIdentity()))
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	return id
+}
+
+func TestFollowStreamsAdmittedThenEosThenLive(t *testing.T) {
+	f := newFollowFixture(t)
+	stored := []*astral.ObjectID{f.addMember(t), f.addMember(t)}
+
+	rig := startFollow(t, f.mod, true)
+
+	for i, want := range stored {
+		if got := rig.nextID(t); !got.IsEqual(want) {
+			t.Fatalf("ID %v = %v; want %v", i, got, want)
+		}
+	}
+	rig.nextEOS(t)
+
+	live := f.addMember(t)
+	if got := rig.nextID(t); !got.IsEqual(live) {
+		t.Fatalf("live ID = %v; want %v", got, live)
+	}
+}
+
+func TestFollowFalseEndsAfterEos(t *testing.T) {
+	f := newFollowFixture(t)
+	stored := f.addMember(t)
+
+	rig := startFollow(t, f.mod, false)
+
+	if got := rig.nextID(t); !got.IsEqual(stored) {
+		t.Fatalf("ID = %v; want %v", got, stored)
+	}
+	rig.nextEOS(t)
+	if err := rig.returned(t); err != nil {
+		t.Fatalf("the op returned %v; want nil", err)
+	}
+	if obj, ok := <-rig.objs; ok {
+		t.Fatalf("the op sent %v after eos", obj.ObjectType())
+	}
+	if !errors.Is(rig.recvErr, io.EOF) {
+		t.Fatalf("the stream ended with %v; want %v", rig.recvErr, io.EOF)
+	}
+}
+
+// TestFollowNoGapBetweenListAndLive adds entries while the op lists the set:
+// every entry must reach the follower exactly once, in the snapshot or live.
+func TestFollowNoGapBetweenListAndLive(t *testing.T) {
+	const n = 10
+	f := newFollowFixture(t)
+	var want []*astral.ObjectID
+	for range n {
+		want = append(want, f.addMember(t))
+	}
+
+	rig := startFollow(t, f.mod, true)
+	seen := map[astral.ObjectID]int{*rig.nextID(t): 1}
+
+	// why after the first ID: the op took its snapshot before it sent that ID,
+	// and the unbuffered pipe holds it in the snapshot while these are added.
+	for range n {
+		want = append(want, f.addMember(t))
+	}
+
+	for eos := false; !eos || len(seen) < len(want); {
+		switch obj := rig.next(t).(type) {
+		case *astral.EOS:
+			eos = true
+		case *astral.ObjectID:
+			seen[*obj]++
+		}
+	}
+	for _, id := range want {
+		if seen[*id] != 1 {
+			t.Errorf("the follower got entry %v %v times; want once", id, seen[*id])
+		}
+	}
+}
+
+func TestFollowEndsOnDisconnect(t *testing.T) {
+	f := newFollowFixture(t)
+	rig := startFollow(t, f.mod, true)
+	rig.nextEOS(t)
+
+	rig.in.Close()
+
+	if err := rig.returned(t); !errors.Is(err, context.Canceled) {
+		t.Fatalf("the op returned %v; want %v", err, context.Canceled)
+	}
+	// note: a second eos would tell the follower the stream ended whole.
+	if obj, ok := <-rig.objs; ok {
+		t.Fatalf("the op sent %v after the caller closed", obj.ObjectType())
+	}
+}
+
+// TestFollowAnswersAfterLoad checks that a call before the store is loaded
+// waits for Load instead of listing a partial set.
+func TestFollowAnswersAfterLoad(t *testing.T) {
+	f := newStoreFixture(t, true)
+	f.mod.Auth = &grantingIndexAuth{indexAuth: f.auth}
+	stored := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
+
+	rig := startFollow(t, f.mod, false)
+	select {
+	case obj := <-rig.objs:
+		t.Fatalf("the op sent %v before the store was loaded", obj)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	f.mod.loadSwarmState()
+
+	if got := rig.nextID(t); !got.IsEqual(stored) {
+		t.Fatalf("ID = %v; want %v", got, stored)
+	}
+	rig.nextEOS(t)
+}
