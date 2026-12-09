@@ -16,10 +16,11 @@ type opAcceptContractArgs struct {
 // OpAcceptContract activates a fully-signed membership as the node's active
 // contract - the local-setup and cold-card path, which takes a pre-signed
 // contract.
-// Refuses with user.ErrAlreadyClaimed if the node already has an active contract. The contract is
-// validated (signatures, subject == node, not expired, grants membership)
-// before anything is stored or activated; the active-contract store's follow
-// indexes it for delegation lookups.
+// Refuses a network caller with ErrOriginNotAllowed, and with
+// user.ErrAlreadyClaimed if the node already has an active contract. The
+// contract is validated (signatures, subject == node, not expired, grants
+// membership) before anything is stored or activated; the active-contract
+// store's follow indexes it for delegation lookups.
 //
 // why: no named action guards this op, by decision. Claimed, the refusal below refuses
 // every caller. Unclaimed, there is no active contract and so no permit any
@@ -31,6 +32,10 @@ func (mod *Module) OpAcceptContract(ctx *astral.Context, q *routing.IncomingQuer
 	conn := q.AcceptRaw()
 	ch := channel.New(conn, channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
+
+	if q.Origin() == astral.OriginNetwork {
+		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
+	}
 
 	ac := mod.ActiveContract()
 	if ac != nil {

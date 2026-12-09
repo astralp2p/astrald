@@ -39,10 +39,11 @@ func signedClaim(t *testing.T, f *bootstrapFixture, forgeSubject bool) (*auth.Si
 	return sc, userID
 }
 
-// routeContract sends signed to user.accept_contract from caller and answers
-// what the op wrote. The caller stays connected until the op returns, as
+// routeContract sends signed to user.accept_contract from caller with origin
+// and answers what the op wrote. An empty origin leaves the query's own, and a
+// nil signed sends nothing. The caller stays connected until the op returns, as
 // astral-go's client does while it waits for the answer.
-func routeContract(t *testing.T, f *bootstrapFixture, caller *astral.Identity, signed *auth.SignedContract) []astral.Object {
+func routeContract(t *testing.T, f *bootstrapFixture, caller *astral.Identity, origin string, signed *auth.SignedContract) []astral.Object {
 	t.Helper()
 
 	op, err := routing.NewOp(f.mod.OpAcceptContract)
@@ -56,13 +57,19 @@ func routeContract(t *testing.T, f *bootstrapFixture, caller *astral.Identity, s
 	defer cancel()
 
 	w := &answerWriter{}
-	requester, err := op.RouteQuery(ctx, astral.Launch(query.New(caller, f.nodeID, user.OpAcceptContract, nil)), w)
+	q := astral.Launch(query.New(caller, f.nodeID, user.OpAcceptContract, nil))
+	if origin != "" {
+		q.Extra.Set("origin", origin)
+	}
+	requester, err := op.RouteQuery(ctx, q, w)
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
 	defer requester.Close()
-	if err = channel.NewSender(requester).Send(signed); err != nil {
-		t.Fatalf("send contract: %v", err)
+	if signed != nil {
+		if err = channel.NewSender(requester).Send(signed); err != nil {
+			t.Fatalf("send contract: %v", err)
+		}
 	}
 
 	select {
@@ -89,7 +96,7 @@ func TestAcceptContractWithoutPolicyKeepsSubjectSignatureGate(t *testing.T) {
 		f := newBootstrapFixture()
 		signed, userID := signedClaim(t, f, false)
 
-		if objs := routeContract(t, f, astral.GenerateIdentity(), signed); !answeredAck(objs) {
+		if objs := routeContract(t, f, astral.GenerateIdentity(), "", signed); !answeredAck(objs) {
 			t.Fatalf("the op answered %v, want ack", objs)
 		}
 		if ac := f.mod.ActiveContract(); ac == nil || !ac.Issuer.IsEqual(userID) {
@@ -101,7 +108,7 @@ func TestAcceptContractWithoutPolicyKeepsSubjectSignatureGate(t *testing.T) {
 		f := newBootstrapFixture()
 		signed, _ := signedClaim(t, f, true)
 
-		objs := routeContract(t, f, astral.GenerateIdentity(), signed)
+		objs := routeContract(t, f, astral.GenerateIdentity(), "", signed)
 		if len(objs) != 1 {
 			t.Fatalf("the op answered %v, want the validation error", objs)
 		}
@@ -110,4 +117,16 @@ func TestAcceptContractWithoutPolicyKeepsSubjectSignatureGate(t *testing.T) {
 		}
 		checkUnchanged(t, f)
 	})
+}
+
+// A network caller is refused before the op reads a contract: the op is the
+// local-setup path, and a peer has no business on it. The caller sends nothing,
+// so an op that read first would wait and the test would time out.
+func TestAcceptContractRefusesANetworkCaller(t *testing.T) {
+	f := newBootstrapFixture()
+
+	objs := routeContract(t, f, astral.GenerateIdentity(), astral.OriginNetwork, nil)
+
+	requireRefusal(t, objs, astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error())
+	checkUnchanged(t, f)
 }

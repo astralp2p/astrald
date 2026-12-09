@@ -1,6 +1,5 @@
 """lib/claim: the claim contract a driver probes the guard with, and the
 bootstrap call."""
-import asyncio
 import json
 import re
 import time
@@ -66,17 +65,6 @@ class TestClaimContract(unittest.TestCase):
 
     def test_a_century_is_past_the_window(self):
         self.assertGreater(expires_in(claim.claim_contract(USER, NODE, hours=876000)), CEILING)
-
-    def test_the_node_is_the_one_the_session_answers_for_itself(self):
-        class Apphost:
-            async def whoami(self):
-                return NODE
-
-        class Client:
-            apphost = Apphost()
-
-        c = asyncio.run(claim.new_claim_contract(Client(), user=USER))
-        self.assertEqual((str(c.issuer), str(c.subject)), (USER, NODE))
 
 
 class TestBootstrap(unittest.IsolatedAsyncioTestCase):

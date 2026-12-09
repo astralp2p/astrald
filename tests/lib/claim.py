@@ -44,12 +44,3 @@ def claim_contract(user, node, hours: int = DEFAULT_HOURS) -> Contract:
                     subject=Identity.from_json(str(node)),
                     permits=[Permit(action=PRIVILEGED, constraints=None, delegation=0)],
                     expires_at=Time(Time.now() + hours * HOUR))
-
-
-async def new_claim_contract(c, *, user, hours: int = DEFAULT_HOURS) -> Contract:
-    """`claim_contract` from `user` to the node `c` is connected to.
-
-    why whoami: the session carries the node's own token, so it answers the
-    node's identity.
-    """
-    return claim_contract(user, await c.apphost.whoami(), hours)
