@@ -161,24 +161,23 @@ func TestSignContractRefusesNodeClaimContract(t *testing.T) {
 	sudo := &auth.Permit{Action: astral.String8(auth.SudoAction{}.ObjectType())}
 
 	for _, tc := range []struct {
-		name  string
-		edit  func(c *auth.Contract)
-		party string
-		want  error
+		name string
+		edit func(c *auth.Contract)
+		want error
 	}{
-		{"the claim of a user", func(*auth.Contract) {}, "issuer", cryptomod.ErrForeignKey},
-		{"the claim of an app", func(c *auth.Contract) { c.Issuer = r.app }, "issuer", cryptomod.ErrForeignKey},
-		{"issued by the node", func(c *auth.Contract) { c.Issuer = r.node }, "issuer", cryptomod.ErrNodeKeyNotSignable},
-		{"carrying a sudo permit", func(c *auth.Contract) { c.Permits = append(c.Permits, sudo) }, "issuer", cryptomod.ErrForeignKey},
-		{"valid for a century", func(c *auth.Contract) { c.ExpiresAt = astral.Time(time.Now().Add(100 * 365 * 24 * time.Hour)) }, "issuer", cryptomod.ErrForeignKey},
+		{"the claim of a user", func(*auth.Contract) {}, cryptomod.ErrForeignKey},
+		{"the claim of an app", func(c *auth.Contract) { c.Issuer = r.app }, cryptomod.ErrForeignKey},
+		{"issued by the node", func(c *auth.Contract) { c.Issuer = r.node }, cryptomod.ErrNodeKeyNotSignable},
+		{"carrying a sudo permit", func(c *auth.Contract) { c.Permits = append(c.Permits, sudo) }, cryptomod.ErrForeignKey},
+		{"valid for a century", func(c *auth.Contract) { c.ExpiresAt = astral.Time(time.Now().Add(100 * 365 * 24 * time.Hour)) }, cryptomod.ErrForeignKey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := claimOf(r.userKey, r.node)
 			tc.edit(c)
 
 			err := r.mod.authorizeContract(r.ctx, r.node, c)
-			if !errors.Is(err, tc.want) || !strings.HasPrefix(err.Error(), "authorize "+tc.party+": ") {
-				t.Fatalf("authorizeContract = %v; want %v at the %v", err, tc.want, tc.party)
+			if !errors.Is(err, tc.want) || !strings.HasPrefix(err.Error(), "authorize issuer: ") {
+				t.Fatalf("authorizeContract = %v; want %v at the issuer", err, tc.want)
 			}
 		})
 	}

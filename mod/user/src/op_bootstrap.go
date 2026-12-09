@@ -34,8 +34,9 @@ type opBootstrapArgs struct {
 // them in the reply.
 // Spec: .ai/system/protocols/user/ops/user.bootstrap.md
 //
-// why local origin only: the op claims this node, and a peer has no business
-// on it.
+// why local origin only: the words and the passphrase are the user's key, and
+// the op claims this node with it, so neither may arrive over a link;
+// auth.sign_contract admits only local origin for the same reason.
 // why the manager besides the node: the manager claims the node with its App
 // token (operator decision, 2026-11-03).
 // why: no named action guards this op; only the node itself or the manager may

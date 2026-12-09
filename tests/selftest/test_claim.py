@@ -95,12 +95,12 @@ class TestShipped(unittest.TestCase):
                 "manager-setup", "distribution-gate-setup", "join-via-member", "signer-app",
                 "sign-contract-guard")
 
-    def test_no_claiming_scenario_names_a_claim_op_that_is_going_away(self):
+    def test_no_claiming_scenario_names_a_deleted_claim_op(self):
         # why: a node is claimed by user.bootstrap or user.join; the ops that
-        # claim with a contract the caller signed are deleted from the node,
+        # claimed with a contract the caller signed are deleted from the node,
         # and a scenario that names one dies there.
-        going = re.compile(r"accept_(contract|membership)|new_node_contract"
-                           r"|AcceptContract|NewNodeContract|AcceptMembership")
+        deleted = re.compile(r"accept_(contract|membership)|new_node_contract"
+                             r"|AcceptContract|NewNodeContract|AcceptMembership")
         e2e = Path(__file__).resolve().parents[1] / "e2e"
         self.assertEqual([s for s in self.CLAIMING if not (e2e / s / "test.toml").is_file()], [])
         named = [f"{path.relative_to(e2e)}:{n}"
@@ -108,7 +108,7 @@ class TestShipped(unittest.TestCase):
                  for path in sorted((e2e / scenario).rglob("*"))
                  if path.suffix in (".py", ".go", ".md", ".toml")
                  for n, line in enumerate(path.read_text().splitlines(), 1)
-                 if going.search(line)]
+                 if deleted.search(line)]
         self.assertEqual(named, [])
 
 
