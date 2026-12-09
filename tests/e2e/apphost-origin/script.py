@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
-"""Driver: a swarm sibling asks node1 to mint a token, as the User.
+"""Driver: a swarm sibling asks node1 to mint a token, as itself.
 
 The token ops answer to `mod.auth.admin_manage_apps_action`, which the User
-identity holds. mod/user also authorizes `RelayForAction` for a swarm node
-relaying on behalf of the User, so node2 can send a relay query naming the User
-as its caller. node1 admits the relay and the op sees the User — an identity
-that satisfies the authorization check. The origin refusal is what is under
-test.
+identity holds. node2 is a member of node1's swarm and reaches node1 over the
+link, so its query arrives with the network origin. The origin refusal is what
+is under test.
 
-The driver acts and judges nothing. It mints a User token on node2, asks node1
-for a token and for its token list through that session, and records what came
-back — plus what the same two ops do for the User locally on node1, because
-"refused" and "broken" leave a caller holding the same nothing.
+The driver acts and judges nothing. It asks node1 for a token and for its token
+list through node2's own token, and records what came back, plus what the same
+two ops do for the User locally on node1, because "refused" and "broken" leave
+a caller holding the same nothing.
 
-why the sibling mints its own token: `user_token` in the session facts is
-node1's apphost token and authenticates nowhere else. node2's own token
-authenticates as node2, which holds AdminManageApps on node2 as this node, and
-may mint a User token there.
+why node2's own token and not a User token minted on node2: relaying as the
+User ends for every tier, and then node1 rejects such a query before any guard
+sees it.
 """
 import asyncio
 
@@ -52,15 +49,10 @@ async def main():
         minted = await c1.apphost.create_token(user_id)
         control_tokens = await c1.apphost.list_tokens()
 
-    # A User session on the sibling, minted by node2 as itself.
-    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
-        sibling_user = await c2.apphost.create_token(user_id)
-
-    # The probes: the same two ops on node1, reached over the link as the User.
+    # The probes: the same two ops on node1, reached over the link as node2.
     # why node2's identity as the mint target: it is distinctive, already known
     # here, and lets the oracle ask node1 whether anything was minted.
-    async with await astral.connect(n2["endpoint"],
-                                    token=sibling_user.token) as c2:
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
         refusals = {
             "apphost.create_token": await attempt(
                 c2.apphost.create_token(n2["identity"],
@@ -81,7 +73,7 @@ async def main():
     shape = ", ".join(f"{op} {'refused' if r['refused'] else 'ANSWERED'}"
                       for op, r in refusals.items())
     print(f"driver: node1 answered the User locally ({len(control_tokens)} "
-          f"tokens); over the link as the User — {shape}")
+          f"tokens); over the link as node2 — {shape}")
 
 
 asyncio.run(main())

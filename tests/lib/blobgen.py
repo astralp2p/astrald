@@ -44,14 +44,16 @@ def first_difference(want: list, got: list) -> int | None:
     return None
 
 
-async def write_object(c, data: bytes, *, target: str,
-                       chunk: int = MiB) -> str:
-    """Store data as one raw object on node `target`; its object id text.
+async def write_object(c, data: bytes, *, chunk: int = MiB) -> str:
+    """Store data as one raw object on the node behind c; its object id text.
+
+    why no target: StoreObjects admits the User and the node itself, and no
+    sibling, so the node that stores the object is the one that writes it.
 
     why create + write + commit: objects.store canonicalizes a typed object
     and refuses raw bytes (tests/e2e/object-store-peer).
     """
-    async with c.objects.create(target=target) as w:
+    async with c.objects.create() as w:
         for start in range(0, len(data), chunk):
             await w.write(data[start:start + chunk], timeout=60.0)
         async with asyncio.timeout(120.0):

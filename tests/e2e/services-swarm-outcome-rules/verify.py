@@ -19,7 +19,8 @@ mod/services/src (op_discover.go, visibility.go):
   sees nothing, and reads the service in `services.not_granted`;
 * a node that is a member of the swarm sees an open provider on another member;
 * a discovery in an app's name (`for`) is accepted only from a node that may
-  relay for that app, so a stranger's is refused with `error_message`;
+  relay for that app, so a stranger's is refused with `error_message`; a swarm
+  member that hosts the app is admitted;
 * `reach=swarm` over a link is refused, so a stranger cannot make node1 carry
   its discovery to node2;
 * a swarm member that reports a service incomplete makes the host's outcome
@@ -42,8 +43,8 @@ OPEN, SLOW, GONE = "ssor-open", "ssor-slow", "ssor-gone"
 # gave up on a member waited for it; an earlier end is the member's own report.
 BUDGET_FLOOR_MS = 4000
 
-OUTCOMES = ("member_plain", "stranger_plain", "member_for_user",
-            "stranger_for_user", "stranger_swarm", "swarm_answered",
+OUTCOMES = ("member_plain", "stranger_plain", "member_for_app",
+            "stranger_for_app", "stranger_swarm", "swarm_answered",
             "swarm_silent", "swarm_lost")
 
 
@@ -72,16 +73,16 @@ def judge(obs: dict, label: str) -> None:
     assert o["not_granted"] == [OPEN] and o["complete"], fail(
         "stranger_plain", f"want services.not_granted [{OPEN}] and a bare eos")
 
-    # node2 carries a discovery for the User from a member, not from a stranger.
-    o = at("member_for_user")
+    # node2 carries a discovery for node1's app from node1, not from a stranger.
+    o = at("member_for_app")
     assert not o["error"] and o["complete"] and o["providers"] == [held] \
         and o.get("opens") == [True], fail(
-            "member_for_user", f"node1 discovering for the User should get {held} tagged open")
-    o = at("stranger_for_user")
+            "member_for_app", f"node1 discovering for its app should get {held} tagged open")
+    o = at("stranger_for_app")
     assert o["error"].startswith("not permitted"), fail(
-        "stranger_for_user", "the stranger's discovery for the User should be refused as not permitted")
+        "stranger_for_app", "the stranger's discovery for the app should be refused as not permitted")
     assert o["providers"] == [] and not o["complete"], fail(
-        "stranger_for_user", "the refused discovery returned offerings or an outcome")
+        "stranger_for_app", "the refused discovery returned offerings or an outcome")
 
     # A stranger cannot make node1 carry a discovery to the swarm.
     o = at("stranger_swarm")
@@ -145,6 +146,6 @@ assert again["provider"] != facts["provider"] and again["consumer"] != facts["co
     "the oracle's run reused the driver's identities")
 
 print("oracle: a stranger linked to node2 sees nothing and reads not_granted, is refused a "
-      "discovery for the User, and cannot start a swarm discovery on node1; a member sees "
+      "discovery for an app of node1, and cannot start a swarm discovery on node1; a member sees "
       "node2's open provider; incomplete names the silent service, and only the lost "
       "one when node2 reports it — in the driver's run and in the oracle's own")

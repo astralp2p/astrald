@@ -20,18 +20,18 @@ a query with an object of the other; a consumer app on node1 decodes both.
      names node2 as the provider's host;
   3. before anything is learned, the consumer calls the op and fails to
      decode the reply (`reply_before_learning_error`);
-  4. as the User, the driver pulls both blueprints from node2 with
+  4. with node2's own token, the driver reads both blueprints on node2 with
      `objects.get_blueprint` and registers them in the consumer's process
      only; node1 holds neither (`node1_held_types_at_reply`), and the reply
      decodes (`reply_*`);
-  5. as the User, the driver registers both on node1 with
+  5. as the User on node1, the driver registers both on node1 with
      `objects.register_blueprint`; the consumer's `services.discover`
      (`reach=swarm`) now finds the provider alone, complete, and the info
      decodes (`found_the_provider`, `info_*`).
 - **oracle** `verify.py` — the facts above, and the nodes' own state: node2
-  and node1 each list both types in `objects.blueprints` and return, from
-  `objects.get_blueprint`, the field names and primitive types the app
-  declared.
+  (with its own token) and node1 (as the User) each list both types in
+  `objects.blueprints` and return, from `objects.get_blueprint`, the field
+  names and primitive types the app declared.
 
 ## Where decoding needs the blueprint
 
@@ -54,9 +54,16 @@ Measured on this host, not assumed:
   advertisement.
 
 An app of node1 is not permitted to read blueprints on node2
-(`objects.get_blueprint` target node2 answers `not permitted`), so the User
-pulls them, as in `blueprints-two-node`, and the consumer then asks its own
-node for them.
+(`objects.get_blueprint` target node2 answers `not permitted`), so the driver
+reads them on node2 itself, and the consumer's process registers them.
+
+Changed assertion: the driver used to ask node2 for the blueprints from node1 as
+the User, which node2 admitted as a swarm node relaying for the User, and the
+oracle read node2's blueprints through a User token it minted on node2. Relaying
+as the User ends for every tier, and a query that rides that path is then
+rejected before any op answers. `UseBlueprints` admits the User and the node
+itself, so both read node2 with node2's own token, locally. The schemas the
+consumer learns and what the nodes hold are unchanged.
 
 ## Out of scope
 

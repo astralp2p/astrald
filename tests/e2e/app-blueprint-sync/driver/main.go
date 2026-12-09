@@ -145,8 +145,8 @@ func drive(path string, facts map[string]any) error {
 		return err
 	}
 
-	user := connect(n1.Endpoint, userToken)
-	onNode1 := objectsClient.New(nil, user)
+	onNode1 := objectsClient.New(nil, connect(n1.Endpoint, userToken))
+	onNode2 := objectsClient.New(nil, connect(n2.Endpoint, n2.Token))
 	types := []string{offerType, readingType}
 
 	// 1. Nothing is learned yet: this process does not know the reply type.
@@ -155,12 +155,13 @@ func drive(path string, facts map[string]any) error {
 	_, err = callReading(ctx, consumer, provider)
 	facts["reply_before_learning_error"] = fmt.Sprint(err)
 
-	// 2. The consumer's process learns the schemas, pulled from node2 as the
-	// User (an app of node1 is not permitted on node2's blueprints). node1
-	// learns nothing, and the reply decodes anyway: node1 relays it as bytes.
+	// 2. The consumer's process learns the schemas, read on node2 with node2's
+	// own token: an app of node1 is not permitted on node2's blueprints, and
+	// the User on node1 no longer reaches node2 by relay. node1 learns
+	// nothing, and the reply decodes anyway: node1 relays it as bytes.
 	bps := map[string]*astral.Blueprint{}
 	for _, t := range types {
-		bp, err := objectsClient.New(node2, user).GetBlueprint(ctx, t)
+		bp, err := onNode2.GetBlueprint(ctx, t)
 		if err != nil {
 			return flowError(facts, "get_blueprint %s from node2: %v", t, err)
 		}

@@ -1,15 +1,15 @@
 # blueprints-two-node
 
 A type no SDK shipped is registered on node1, and an object of it crosses to a
-reader at node2 — but only once that reader has pulled the schema over the link.
+reader through node2 — but only once that reader has learned the schema.
 
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — register a blueprint on node1, store one object of
   that type, and touch node2 not at all. The first registration tolerates an
   already-registered type so a reused world (`--keep`, `--target stage:`) does
   not report its own history as a flow failure.
-- **oracle** `verify.py` — fail to read it, pull the schema from node1 through
-  node2, read it again, and check the field values.
+- **oracle** `verify.py` — fail to read it through node2, learn the schema
+  from node1, read it again through node2, and check the field values.
 
 `objects.register_blueprint` adds a runtime type schema to a node and
 `objects.get_blueprint` reads one back. The whole point is that a type the SDK
@@ -18,9 +18,9 @@ was never built against can still travel; nothing exercised it.
 ## The negative is the oracle's own state, not an inherited claim
 
 The oracle is a fresh process, so its blueprint registry holds only what the
-SDK ships and this type is not among them. It reads the object and fails, pulls the
-schema, reads the same object again and succeeds — one process, one connection,
-one difference. A test that took the driver's word for the first half would be
+SDK ships and this type is not among them. It reads the object and fails, learns
+the schema, reads the same object again and succeeds — one process, one
+difference. A test that took the driver's word for the first half would be
 asserting the thing it is supposed to be measuring.
 
 ## What actually needs the schema
@@ -34,9 +34,24 @@ the query and carries the answer back as opaque bytes — `mod/nodes` selects a
 link by target and pushes the response payload through untouched, and the
 decode that needs the schema happens on node1, in `Module.Load`. So a node in
 the middle never needs a schema for traffic passing through, and the thing
-that must learn it is whoever decodes — here, the oracle process. The two-node shape still earns its place: it
-is what makes "pulled over the link" a real crossing rather than a local
-lookup, and it is what proves nothing replicates a blueprint between nodes.
+that must learn it is whoever decodes — here, the oracle process. The two-node
+shape still earns its place: it is what makes the object's crossing a real one
+rather than a local read, and it is what proves nothing replicates a blueprint
+between nodes.
+
+## Why the schema comes from node1 directly
+
+Changed assertion: the oracle used to mint a User token on node2 and pull the
+schema across the link with `objects.learn(target=node1)` as the User, which
+node1 admitted as a swarm node relaying for the User. Relaying as the User ends
+for every tier, and a query that rides that path is then rejected before any op
+answers. Nothing else reads a blueprint on node1 over the link: `UseBlueprints`
+admits the User and the node itself and no sibling, because a registration fixes
+a type's wire shape for every caller of the node. So the oracle learns the
+schema from node1 as the User there, and reads the object through node2 with
+node2's own token, as a swarm member asking for itself. The negative, the
+shape check, the decode and node2 never holding the type are unchanged; the one
+step that no longer happens is the schema crossing the link.
 
 ## Settled while writing this
 
@@ -63,7 +78,7 @@ authorization hook lands.
 ## Shape
 
 Two fields, `Label` (`string16`) and `Serial` (`uint64`), because one field
-decodes correctly by luck more often than two do. The oracle checks the pulled
+decodes correctly by luck more often than two do. The oracle checks the learned
 schema's field names and primitive types before trusting the decode, so a node
 that answered a plausible but wrong schema fails on the shape rather than on a
 mangled value.

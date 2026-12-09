@@ -8,7 +8,7 @@ it on node1, and leaves the crossing to the oracle.
 
 Nothing is done to node2. That is the test: the schema is per-node state and
 nothing replicates it, so node2 stays ignorant of the type and the oracle has
-to pull the schema over the link before it can read anything. Whether node2 is
+to learn the schema from node1 before it can read anything. Whether node2 is
 in fact ignorant is the oracle's to assert — a driver that checked it would
 report an astrald anomaly as a flow that never happened.
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Oracle: queries a node, its User and its sibling send to the sibling's node
-identity over a live link answer, both ways, across a new link and the close
-of the older one.
+"""Oracle: queries a node and its sibling send to the sibling's node identity
+over a live link answer, both ways, across a new link and the close of the
+older one.
 
 - the User opened a second link from node1 to node2, and after round 15 node1
   held no link to node2 from before it;
 - before every round, node1 and node2 each listed a link to the other;
-- 100 of 100 queries answered: `user.info` an `Info` naming the queried node,
+- 80 of 80 queries answered: `user.info` an `Info` naming the queried node,
   `objects.contains` a bool (false, the object is absent);
 - no query ended `route_not_found`, and each took at most 2 s.
 
@@ -15,7 +15,7 @@ core-definitions/link.md:4; topics/link-mux.md:306-316, Sessions), and route
 not found means no node on the path routes the query
 (core-definitions/query.md:51-53), so it is never the outcome of a query to a
 node the caller's node holds a live link to. A
-sibling and the User reach `user.info` and `objects.contains` on a member
+sibling reaches `user.info` and `objects.contains` on a member
 (tests/e2e/swarm-authz-matrix/README.md:30; mod/user/src/authorizers.go).
 The 2 s bound is derived: a loopback round trip with wide slack, far below the
 5 s deadline; no source bounds the answer time of these ops.
@@ -23,7 +23,7 @@ The 2 s bound is derived: a loopback round trip with wide slack, far below the
 from lib.sessionio import load
 
 ROUNDS = 20
-PER_ROUND = 5
+PER_ROUND = 4
 BOUND_MS = 2000
 CLOSE_AT = 15
 

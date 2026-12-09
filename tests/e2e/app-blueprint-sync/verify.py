@@ -69,11 +69,10 @@ async def main():
         f"the offering info decoded as {f.get('info_type')!r} "
         f"{f.get('info_label')!r} {f.get('info_tier')!r}")
 
-    # 2. What the nodes hold, as the User. node2 is asked as a sibling of the
-    # User, as blueprints-two-node does: the node's own token is not the User.
-    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
-        sibling = await c2.apphost.create_token(facts["user_id"])
-    on_node2 = await shapes_on(n2["endpoint"], sibling.token, "node2")
+    # 2. What the nodes hold. Each node is asked locally, node1 as the User and
+    # node2 with its own token: UseBlueprints admits both, and the User holds no
+    # token on node2.
+    on_node2 = await shapes_on(n2["endpoint"], n2["token"], "node2")
     on_node1 = await shapes_on(n1["endpoint"], facts["user_token"], "node1")
     for where, held in (("node2", on_node2), ("node1", on_node1)):
         assert held == SHAPES, f"{where} holds {held}, not {SHAPES}"

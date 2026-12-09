@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Oracle: a type nobody shipped crosses the link, and only once its schema does.
+"""Oracle: a type nobody shipped crosses the link, and only once its schema is
+learned.
 
 The oracle is a fresh process, so its blueprint registry starts empty — it has
 never heard of the driver's type. That makes the negative a control it performs
-on itself rather than a claim it inherits: read the object first and fail, pull
-the schema over the link, read it again and succeed. One process, one
-connection, one difference.
+on itself rather than a claim it inherits: read the object first and fail, learn
+the schema from node1, read it again and succeed. One process, one
+difference.
 
-Everything is asked through node2 as the User, and node2 is never taught the
-type. Its registry is checked before and after and does not hold the type
-either time: nothing replicates a blueprint between nodes, and nothing needs
-to — node2 forwards the query and carries the answer back as opaque bytes,
-decoding neither. What has to learn the schema is whoever decodes, and here
-that is this process.
+The object is read through node2 with node2's own token, and node2 is never
+taught the type. Its registry is checked before and after and does not hold the
+type either time: nothing replicates a blueprint between nodes, and nothing
+needs to — node2 forwards the query and carries the answer back as opaque
+bytes, decoding neither. What has to learn the schema is whoever decodes, and
+here that is this process. It learns the schema from node1, as the User there:
+UseBlueprints admits the User and the node itself and no sibling, so no query
+over the link reads a blueprint on node1.
 """
 import asyncio
 
@@ -43,15 +46,15 @@ async def main():
         "takes the second definition lets any caller redefine a live type's "
         "wire shape")
 
-    # why a User session on node2 and not node2's own token: a sibling as
-    # itself reads no blueprint on node1 (objects.get_blueprint asks
-    # mod.auth.use_blueprints_action). The User
-    # reads through node2, which relays the query to node1 as the User.
-    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
-        sibling_user = await c2.apphost.create_token(facts["user_id"])
-
-    async with await astral.connect(n2["endpoint"],
-                                    token=sibling_user.token) as c2:
+    # why node2's own token for the read: node1 answers node2 as a swarm member
+    # asking for itself (objects.read asks mod.auth.see_objects_action).
+    # why the User on node1 for the schema: a sibling as itself reads no
+    # blueprint on node1 (objects.get_blueprint asks
+    # mod.auth.use_blueprints_action), and relaying as the User ends for every
+    # tier.
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
+            await astral.connect(n1["endpoint"],
+                                 token=facts["user_token"]) as c1:
         before = await c2.objects.blueprints()
         assert type_name not in before, (
             f"node2 knows {type_name} before anything was pulled — the schema "
@@ -75,9 +78,9 @@ async def main():
                 f"schema for {type_name} — the blueprint is not what makes the "
                 "type readable")
 
-        # 2. Pull the schema across the link. node2 has no idea what this type
-        #    is; node1 does, and the query is routed to it.
-        learned = await c2.objects.learn(type_name, target=n1["identity"])
+        # 2. Learn the schema from node1. node2 has no idea what this type is;
+        #    node1 does, and the User asks it there.
+        learned = await c1.objects.learn(type_name)
         shape = tuple((f.name, getattr(f.spec, "primitive_type", ""))
                       for f in learned.fields)
         assert shape == WANT_FIELDS, (
@@ -101,8 +104,8 @@ async def main():
         f"node2 learned {type_name} in the course of relaying it — the object "
         "crossed, so the node in the middle was supposed to stay ignorant")
 
-    print(f"oracle: {type_name} was unreadable here, pulled over the link from "
-          f"node1, and then decoded {object_id[:16]}… as "
+    print(f"oracle: {type_name} was unreadable here, learned from node1, and "
+          f"then decoded {object_id[:16]}… through node2 as "
           f"{facts['probe_label']!r}/{facts['probe_serial']} — node2 never "
           "held the type")
 

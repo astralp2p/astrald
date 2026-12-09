@@ -3,11 +3,10 @@
 across a new link and the close of the older one.
 
 20 rounds, 0.5 s apart. Before each round the driver reads both nodes' links.
-Each round sends five queries, each with a 5 s deadline:
+Each round sends four queries, each with a 5 s deadline:
 
 - node1's node token: `node2:user.info`, `node2:objects.contains` of an
   absent object;
-- the User's token on node1: `node2:user.info`;
 - node2's node token: `node1:user.info`, `node1:objects.contains`.
 
 Before round 10 the User on node1 opens a second link to node2's
@@ -108,10 +107,9 @@ async def close_older(c1, id2: str, older: set) -> dict:
 
 
 async def one_round(clients: dict, ids: dict) -> list:
-    """The five queries of one round, in order."""
-    c1, cu, c2 = clients["node1"], clients["user"], clients["node2"]
+    """The four queries of one round, in order."""
+    c1, c2 = clients["node1"], clients["node2"]
     plan = [("node1", c1, "user.info", "node2"), ("node1", c1, "objects.contains", "node2"),
-            ("user", cu, "user.info", "node2"),
             ("node2", c2, "user.info", "node1"), ("node2", c2, "objects.contains", "node1")]
     return [{"asker": a, "op": op, "to": to, **await ask(c, op, ids[to])}
             for a, c, op, to in plan]

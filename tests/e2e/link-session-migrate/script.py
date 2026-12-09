@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Driver: move a live 32 MiB read onto a second link, started on the reader.
 
-The world holds node1 and node2, adopted and linked (adopt-node). As the
-User on node1, the driver:
+The world holds node1 and node2, adopted and linked (adopt-node). The driver:
 
-1. stores a 32 MiB object on node2, generated from a seed (lib/blobgen.py);
-2. opens objects.read of the object on node2, on the one link it holds (Ls),
-   with a paced reader (64 KiB reads, 8 ms apart, 15 s stall timeout, a
-   sha256 at every MiB) that holds before its first read;
-3. opens a second link to node2 at node2's lan_endpoint: CreateLinkTask adds
-   a new link whatever node1 already holds (astrald
+1. has node2, with its own token, store a 32 MiB object, generated from a seed
+   (lib/blobgen.py);
+2. opens objects.read of the object on node2 with node1's own token, on the one
+   link it holds (Ls), with a paced reader (64 KiB reads, 8 ms apart, 15 s
+   stall timeout, a sha256 at every MiB) that holds before its first read;
+3. as the User on node1, opens a second link to node2 at node2's lan_endpoint:
+   CreateLinkTask adds a new link whatever node1 already holds (astrald
    mod/nodes/src/create_link_task.go); then releases the reader;
 4. at 8 MiB, finds the stream's session in node1's nodes.sessions (link Ls)
    and node2's (the same id), and calls nodes.migrate_session(start=true)
-   on node1 with the other link Lt;
+   as the User on node1 with the other link Lt;
 5. right after the ack, records both nodes' session rows, both links'
    cumulative byte counters, and the error of a second migrate to Lt;
 6. after 2 MiB more, closes Ls on node1 and reads to EOF.
@@ -52,8 +52,9 @@ async def main():
         facts["links_before"] = linkview.to(before, id2)
         print(f"driver: node1 holds {sorted(linkview.ids(before, id2))} to node2")
 
-        # why first: the 32 MiB write rides the existing link, not Lt
-        object_id = await blobgen.write_object(cu, data, target=id2)
+        # why node2's own token: StoreObjects admits the User and the node
+        # itself, so node1 holds no credential that writes on node2
+        object_id = await blobgen.write_object(c2, data)
         facts["object_id"] = object_id
 
         async def stream_rows(c) -> list:
@@ -64,7 +65,9 @@ async def main():
         # why the read before Lt: a query rides the newest healthy link
         # (astrald mod/nodes/src/link_pool.go SelectLinkWith), so a read
         # opened after Lt would ride Lt itself
-        async with cu.objects.open_read(object_id, target=id2) as stream:
+        # why node1's own token: node2 answers node1 as a swarm member asking
+        # for itself
+        async with c1.objects.open_read(object_id, target=id2) as stream:
             reader = blobgen.PacedReader(stream)
             reader.hold()
             task = asyncio.create_task(reader.run())

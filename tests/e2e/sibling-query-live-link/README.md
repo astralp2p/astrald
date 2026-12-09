@@ -1,6 +1,6 @@
 # sibling-query-live-link
 
-Queries that a node, its User or its sibling send to the sibling's node
+Queries that a node and its sibling send to the sibling's node
 identity over a live link answer, in both directions, across a new link and
 the close of an older one. None answers `route_not_found`. This is M4 of the
 E2E tests exhibit, the local half of the report "sibling-targeted queries end
@@ -12,10 +12,10 @@ ticket 0k6LsRMRBY. The netsim reproduction stays with that ticket.
   leave one link between node1 and node2, as `adopt-node` left them.
 - **driver** `script.py` (astral-py), 20 rounds, 0.5 s apart:
   - before each round it reads both nodes' links to each other;
-  - each round sends five queries, each with a 5 s deadline: node1's node
+  - each round sends four queries, each with a 5 s deadline: node1's node
     token to `node2:user.info` and `node2:objects.contains` (an absent
-    object), the User's token on node1 to `node2:user.info`, and node2's node
-    token to `node1:user.info` and `node1:objects.contains`;
+    object), and node2's node token to `node1:user.info` and
+    `node1:objects.contains`;
   - before round 10 the User on node1 opens a second link to node2's
     `lan_endpoint` (`nodes.new_link`);
   - before round 15 node1 closes every link to node2 it held before the new
@@ -26,7 +26,7 @@ ticket 0k6LsRMRBY. The netsim reproduction stays with that ticket.
   - the second link opened, and from round 15 on node1 lists none of the
     older links;
   - before every round both nodes list a link to each other;
-  - 100 of 100 queries answer: `user.info` an `Info` whose node is the queried
+  - 80 of 80 queries answer: `user.info` an `Info` whose node is the queried
     node, `objects.contains` false;
   - no query ends `route_not_found`, and each takes at most 2 s.
 
@@ -34,7 +34,7 @@ A link carries queries between its two parties (astral-docs
 `core-definitions/link.md`; `topics/link-mux.md`, Sessions). Route not found
 means no node on the path routes the query (`core-definitions/query.md`,
 Routing outcomes), so a query to a node over a live link never ends with it.
-A sibling and the User reach `user.info` and `objects.contains`
+A sibling reaches `user.info` and `objects.contains`
 (`swarm-authz-matrix`, The contract). A link `nodes.new_link` dials to an
 explicit endpoint skips the strategy settlement, the only step that prunes
 duplicate links (`mod/nodes/src/create_link_task.go`;
@@ -44,3 +44,10 @@ itself before round 15 is recorded in `closed.gone_before`.
 
 The 2 s bound is derived: a loopback round trip with wide slack. No source
 bounds the answer time of these ops.
+
+Changed assertion: each round used to send a fifth query, the User's token on
+node1 to `node2:user.info`, which node1 relayed to node2 as the User and node2
+admitted as a swarm node relaying for the User. Relaying as the User ends for
+every tier, and a query that rides that path is then rejected before any op
+answers, so the round is four queries and the oracle expects 80. The User still
+opens the new link on node1.

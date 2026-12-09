@@ -20,9 +20,9 @@ type observation struct {
 	MemberPlain   outcome `json:"member_plain"`
 	StrangerPlain outcome `json:"stranger_plain"`
 	// a discovery in an app's name, the form node1 sends node2 when it carries
-	// a swarm discovery, naming the User
-	MemberForUser   outcome `json:"member_for_user"`
-	StrangerForUser outcome `json:"stranger_for_user"`
+	// a swarm discovery, naming the consumer app
+	MemberForApp   outcome `json:"member_for_app"`
+	StrangerForApp outcome `json:"stranger_for_app"`
 	// a stranger asking node1 to carry its discovery to the swarm
 	StrangerSwarm outcome `json:"stranger_swarm"`
 	// an app on node1 discovering across the swarm
@@ -107,17 +107,20 @@ func observe(w *world) (*observation, error) {
 	obs.StrangerPlain = discover(stranger, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.Discover(ctx, names, false)
 	})
-	obs.MemberForUser = discover(member, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
-		return c.DiscoverForTagged(ctx, w.user, names, false)
-	})
-	obs.StrangerForUser = discover(stranger, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
-		return c.DiscoverForTagged(ctx, w.user, names, false)
-	})
 	obs.StrangerSwarm = discover(strangerAtNode1, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.DiscoverIn(ctx, services.ReachSwarm, names, false)
 	})
 	obs.SwarmAnswered = discover(f, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.DiscoverIn(ctx, services.ReachSwarm, names, false)
+	})
+	// why after the app's swarm discovery: node1 shows node2 the relay contract
+	// of the app when it carries the app's discovery, and node2 admits a
+	// carried discovery for the app only once it holds that contract.
+	obs.MemberForApp = discover(member, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
+		return c.DiscoverForTagged(ctx, consumer, names, false)
+	})
+	obs.StrangerForApp = discover(stranger, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
+		return c.DiscoverForTagged(ctx, consumer, names, false)
 	})
 	obs.SwarmSilent = discover(f, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.DiscoverIn(ctx, services.ReachSwarm, []string{open, slow}, false)

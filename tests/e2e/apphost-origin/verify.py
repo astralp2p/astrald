@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Oracle: the User reaches the token ops on node1, and a sibling does not.
+"""Oracle: the User reaches the token ops on node1, and a sibling asking as
+itself does not.
 
 Three judgements, and the order matters. The control first: if the User cannot
 reach these ops locally either, the refusals say nothing about the guard and
@@ -12,10 +13,10 @@ Last, what the node holds. Whether the call was refused and whether anything was
 minted are two claims, and the driver is the wrong party for the second. The
 oracle asks node1 for the tokens it holds for the probed identity itself.
 
-The difference between the control and the probes is the origin alone: the same
-User identity, the same two ops, the same node. That is what makes this a test
-of the origin refusal rather than of the authorization check, which the User
-satisfies either way.
+The difference between the control and the probes is the caller and the origin:
+the User asking locally, node2 asking over the link, the same two ops on the
+same node. The refusal text the oracle requires is what says the origin guard
+spoke, and not the authorization check that would answer `not permitted`.
 """
 import asyncio
 
@@ -51,7 +52,7 @@ async def main():
 
     for op, r in facts["refusals"].items():
         assert r["refused"], (
-            f"{op} answered a sibling relaying as the User: {r['detail']} — "
+            f"{op} answered a sibling asking as itself: {r['detail']} — "
             "the op is reachable from the network, and a swarm node mints and "
             "reads credentials on its peer")
 
@@ -75,7 +76,7 @@ async def main():
 
     ops = ", ".join(facts["refusals"])
     print(f"oracle: node1 answers the User locally ({facts['control_list_count']} "
-          f"tokens) and refused {ops} to a sibling relaying as that same User; "
+          f"tokens) and refused {ops} to a sibling asking as itself; "
           f"no token exists for {probe_id[:16]}…")
 
 

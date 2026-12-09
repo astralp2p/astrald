@@ -8,17 +8,18 @@ the old link leaves the read whole.
 - **after** `adopt-node` (node1 and node2 adopted siblings, one link) ·
   **destroys** `true` — the world ends with the adopt-node link closed, a
   second link in its place and a 32 MiB object on node2.
-- **driver** `script.py` — as the User on node1: stores a 32 MiB object on
-  node2, generated from a seed (`lib/blobgen.py`); opens `objects.read` of
-  the object on node2 on the one link node1 holds (Ls), with a paced reader
-  held before its first read (64 KiB reads, 8 ms apart, 15 s stall timeout, a
-  sha256 at every MiB); opens a second link Lt to node2 at node2's
-  `lan_endpoint`; then releases the reader. At 8 MiB it takes the stream's
-  session from node1's and node2's `nodes.sessions` (link Ls) and calls
-  `nodes.migrate_session(session, Lt, start=true)` on node1. Right after the
-  ack it records both nodes' session rows, node1's link byte counters, and
-  the answer of a second migrate to Lt. After 2 MiB more it closes Ls on
-  node1, then reads to EOF. Judges nothing.
+- **driver** `script.py` — node2, with its own token, stores a 32 MiB
+  object, generated from a seed (`lib/blobgen.py`); node1, with its own
+  token, opens `objects.read` of the object on node2 on the one link node1
+  holds (Ls), with a paced reader held before its first read (64 KiB reads,
+  8 ms apart, 15 s stall timeout, a sha256 at every MiB); as the User on
+  node1 it opens a second link Lt to node2 at node2's `lan_endpoint`; then
+  releases the reader. At 8 MiB it takes the stream's session from node1's
+  and node2's `nodes.sessions` (link Ls) and calls
+  `nodes.migrate_session(session, Lt, start=true)` as the User on node1.
+  Right after the ack it records both nodes' session rows, node1's link byte
+  counters, and the answer of a second migrate to Lt. After 2 MiB more it
+  closes Ls on node1, then reads to EOF. Judges nothing.
 - **oracle** `verify.py` — regenerates the 32 MiB from the seed, checks it
   against the hash and size in `object_id`, and compares the driver's length,
   final digest and per-MiB running digests with its own; a mismatch names
@@ -38,6 +39,13 @@ driver's per-MiB digests are the one input the oracle does not own.
 why the read before Lt: a new query rides the newest healthy link (astrald
 `mod/nodes/src/link_pool.go` `SelectLinkWith`), so a read opened after Lt
 would ride Lt itself.
+
+Changed assertion: the driver used to store the object on node2 and read it
+back as the User on node1, which node2 admitted as a swarm node relaying for the
+User. Relaying as the User ends for every tier, and a query that rides that path
+is then rejected before any op answers. node2 stores the object with its own
+token and node1 reads it with its own, as a swarm member asking for itself; the
+oracle's judgements are unchanged.
 
 why both nodes' rows right after the ack: a session that is migrating is not
 listed (astrald `mod/nodes/src/op_sessions.go`), and by verify time the read

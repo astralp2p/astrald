@@ -22,9 +22,8 @@ node. A sibling reads the guard's refusal, not the authorization check's
 `not permitted`.
 
 The unit tests hold each half: an op refuses a query stamped with network
-origin. Neither runs the path between them — a real link, a real relay,
-`mod/nodes` stamping the origin, and `core.Router` carrying it to the op. This
-drives that path.
+origin. Neither runs the path between them — a real link, `mod/nodes` stamping
+the origin, and `core.Router` carrying it to the op. This drives that path.
 
 ## Scope
 

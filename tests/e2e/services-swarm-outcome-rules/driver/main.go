@@ -46,7 +46,6 @@ type world struct {
 	n1, n2, s      node
 	node1, node2   *astral.Identity
 	stranger       *astral.Identity
-	user           *astral.Identity
 	admin1, admin2 *astrald.Client
 }
 
@@ -81,16 +80,13 @@ func load(path string) (*world, error) {
 	}
 	var s struct {
 		Nodes map[string]node `json:"nodes"`
-		Facts struct {
-			UserID string `json:"user_id"`
-		} `json:"facts"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return nil, err
 	}
 	w := &world{n1: s.Nodes["node1"], n2: s.Nodes["node2"], s: s.Nodes["ssor_stranger"]}
 	for id, dst := range map[string]**astral.Identity{
-		w.n1.Identity: &w.node1, w.n2.Identity: &w.node2, w.s.Identity: &w.stranger, s.Facts.UserID: &w.user,
+		w.n1.Identity: &w.node1, w.n2.Identity: &w.node2, w.s.Identity: &w.stranger,
 	} {
 		if *dst, err = astral.ParseIdentity(id); err != nil {
 			return nil, fmt.Errorf("session identity %q: %w", id, err)
