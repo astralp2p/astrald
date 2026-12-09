@@ -33,7 +33,8 @@ type opRegisterManagerArgs struct {
 // replaces the delegates the failed attempt wrote.
 // why: no named action guards this op, by decision (2026-11-06); only a fresh
 // node answers, and its first caller becomes the manager with the permits it
-// asks for, within the deny-list of ProvisionApp.
+// asks for, within authmod.RequestablePermit, which ProvisionApp applies, and
+// with sudo allowed.
 func (mod *Module) OpRegisterManager(ctx *astral.Context, query *routing.IncomingQuery, args opRegisterManagerArgs) error {
 	ch := channel.New(query.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()

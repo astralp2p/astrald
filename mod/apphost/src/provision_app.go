@@ -19,6 +19,8 @@ import (
 // why the grant permits stay a separate list: writeAppAuthority signs them
 // with Delegation zero, as for apphost.register, so the manager cannot pass on
 // what it asked to hold on this node only.
+// note: sys.register_manager is the only caller and passes allowSudo; a new
+// caller passes false unless it provisions the manager.
 func (mod *Module) ProvisionApp(ctx *astral.Context, grantPermits, contractPermits []*auth.Permit, allowSudo bool) (*apphostapi.AccessToken, error) {
 	for _, p := range slices.Concat(grantPermits, contractPermits) {
 		if err := provisionablePermit(p, allowSudo); err != nil {
