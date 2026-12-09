@@ -12,8 +12,9 @@ provider's contract by sync alone.
   `apphost.register` pushes a relay contract.
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go)
   in `drive` mode:
-  - node1 and node3, then node1 and node4, learn each other's endpoint, and
-    the User adopts node3 and node4 on node1;
+  - node1 and node3, then node1 and node4, learn each other's endpoint;
+    node3 and node4 each join through node1, and the User answers the join
+    request on node1 (`tests/e2e/internal/swarm` `JoinAndAnswer`);
   - within 30 s, `nodes.links` on every node holds a link to each other node;
   - on every node, a consumer app registered with a discovery permit for
     `relay-race` in its contract (`ContractPermits`) waits at most 30 s on

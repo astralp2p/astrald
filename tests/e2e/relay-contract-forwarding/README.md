@@ -1,7 +1,8 @@
 # relay-contract-forwarding
 
-A new member learns another member's app from the member that adopts it, with
-no link to the app's host, and then reaches the app through that host.
+A new member learns another member's app from the member that carries its
+join, with no link to the app's host, and then reaches the app through that
+host.
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm) ·
   **destroys** `true` — node3 joins the swarm, and node2 dials no one.
@@ -10,8 +11,9 @@ no link to the app's host, and then reaches the app through that host.
     on node1 names node2 for it;
   - dialing is switched off on node2 and node3 (`/mod/tcp`, `/mod/kcp` and
     `/mod/tor` `settings/dial` in the tree), so no link between them can form;
-  - node1 and node3 learn each other's endpoint, and the User adopts node3 on
-    node1;
+  - node1 and node3 learn each other's endpoint, node3 joins through node1,
+    and the User answers the join request on node1
+    (`tests/e2e/internal/swarm` `JoinAndAnswer`);
   - within 30 s, `apphost.hosts` on node3 names node2 for the greeter, while
     `nodes.links` on node3 holds no link to node2;
   - node3 may dial again, and a visitor app on node3 calls `greeter:hello`;

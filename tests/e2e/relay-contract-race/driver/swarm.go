@@ -8,19 +8,17 @@ import (
 	"time"
 
 	nodescli "github.com/astralp2p/astral-go/api/nodes/client"
-	usercli "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 // node is one node of the session view.
 type node struct {
-	Endpoint    string `json:"endpoint"`
-	Token       string `json:"token"`
-	Identity    string `json:"identity"`
+	swarm.Node
 	HostIP      string `json:"host_ip"`
 	LanEndpoint string `json:"lan_endpoint"`
 }
@@ -53,9 +51,9 @@ func connect(ep, token string) *astrald.Client { return astrald.New(apphost.NewR
 
 func admin(n node) *astrald.Client { return connect(n.Endpoint, n.Token) }
 
-// joinSwarm adopts node3 and node4 as the User on node1, each after node1 and
-// the new node learn each other's endpoint. The adoption pushes tell node2 and
-// the other new node the rest.
+// joinSwarm makes node3 and node4 join through node1 while the User answers
+// there, each after node1 and the new node learn each other's endpoint. The
+// swarm state tells node2 and the other new node the rest.
 func joinSwarm(ctx *astral.Context, s *session) error {
 	n1 := s.Nodes["node1"]
 	for _, name := range []string{"node3", "node4"} {
@@ -66,11 +64,8 @@ func joinSwarm(ctx *astral.Context, s *session) error {
 		if err := addEndpoint(ctx, admin(n), n1); err != nil {
 			return err
 		}
-		actx, cancel := ctx.IncludeZone(astral.ZoneNetwork).WithTimeout(60 * time.Second)
-		_, err := usercli.New(nil, connect(n1.Endpoint, s.Facts.UserToken)).Adopt(actx, n.Identity)
-		cancel()
-		if err != nil {
-			return fmt.Errorf("adopting %s on node1: %w", name, err)
+		if _, err := swarm.JoinAndAnswer(ctx, n1.Node, n.Node, s.Facts.UserToken); err != nil {
+			return fmt.Errorf("joining %s through node1: %w", name, err)
 		}
 	}
 	return nil

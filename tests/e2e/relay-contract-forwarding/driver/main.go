@@ -2,9 +2,10 @@
 // as one JSON line.
 //
 // A greeter app registers on node2 and node1 learns it. Dialing is switched
-// off on node2 and node3, so no link between them can form. The User adopts
-// node3 on node1, and node3 must name node2 as the greeter's host from the
-// relay contract it syncs from node1, with no link to node2. Then node3 may
+// off on node2 and node3, so no link between them can form. Node3 joins
+// through node1 and the User answers there, and node3 must name node2 as the
+// greeter's host from the relay contract it syncs from node1, with no link to
+// node2. Then node3 may
 // dial again, and a visitor app on node3 calls the greeter through node2.
 //
 //	driver <session.json>
@@ -22,7 +23,6 @@ import (
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	nodescli "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/api/tree"
-	usercli "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apphost"
@@ -30,6 +30,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 // converge bounds every wait for an asynchronous push or sync.
@@ -39,9 +40,7 @@ const converge = 30 * time.Second
 var dialSettings = []string{"/mod/tcp/settings/dial", "/mod/kcp/settings/dial", "/mod/tor/settings/dial"}
 
 type node struct {
-	Endpoint    string `json:"endpoint"`
-	Token       string `json:"token"`
-	Identity    string `json:"identity"`
+	swarm.Node
 	HostIP      string `json:"host_ip"`
 	LanEndpoint string `json:"lan_endpoint"`
 }
@@ -107,10 +106,10 @@ func run(path string, facts map[string]any) error {
 	}
 	facts["dialing_off_on_node2_and_node3"] = true
 
-	if err := adopt(ctx, s, n1, n3); err != nil {
+	if err := join(ctx, s, n1, n3); err != nil {
 		return err
 	}
-	facts["node3_adopted_on_node1"] = true
+	facts["node3_joined_through_node1"] = true
 
 	start := time.Now()
 	facts["node3_knows_the_greeter_on_node2"] = waitHost(ctx, admin3, greeter.Identity, n2.Identity)
@@ -151,19 +150,17 @@ func callThroughNode2(ctx *astral.Context, n3 node, admin3 *astrald.Client, gree
 	return nil
 }
 
-// adopt makes node1 and node3 know each other's endpoint and adopts node3 as
-// the User on node1.
-func adopt(ctx *astral.Context, s session, n1, n3 node) error {
+// join makes node1 and node3 know each other's endpoint, and node3 join
+// through node1 while the User answers there.
+func join(ctx *astral.Context, s session, n1, n3 node) error {
 	if err := addEndpoint(ctx, connect(n1.Endpoint, n1.Token), n3); err != nil {
 		return err
 	}
 	if err := addEndpoint(ctx, connect(n3.Endpoint, n3.Token), n1); err != nil {
 		return err
 	}
-	actx, cancel := ctx.IncludeZone(astral.ZoneNetwork).WithTimeout(60 * time.Second)
-	defer cancel()
-	if _, err := usercli.New(nil, connect(n1.Endpoint, s.Facts.UserToken)).Adopt(actx, n3.Identity); err != nil {
-		return fmt.Errorf("adopting node3 on node1: %w", err)
+	if _, err := swarm.JoinAndAnswer(ctx, n1.Node, n3.Node, s.Facts.UserToken); err != nil {
+		return fmt.Errorf("joining node3 through node1: %w", err)
 	}
 	return nil
 }

@@ -340,6 +340,11 @@ ServeObjects permits, and apps that serve `objects.find`, `describe`,
 `search` and `read` with counting handlers in answer, claim or hang mode. Its
 `README.md` lists the calls.
 
+`e2e/internal/swarm` is the Go counterpart of `lib/swarm.py` `admit`:
+`JoinAndAnswer` makes a node join through a carrier while the User answers the
+join request there, and returns the membership. The drivers of `services-swarm`,
+`relay-contract-forwarding` and `relay-contract-race` call it.
+
 `e2e/internal/meshapp` is the long-lived mesh app of the swarm-comms tests:
 one `meshapp serve` per node serves `hello`, advertises one service, follows
 it with reach=swarm and calls every provider it reports. `lib/meshapps.py`
