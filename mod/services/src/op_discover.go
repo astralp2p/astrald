@@ -44,9 +44,9 @@ var (
 // the caller lacks a permit for some of them.
 //
 // With reach=swarm the node also carries the discovery to every member of its
-// local swarm, in the caller's name. A member receives it as a query from this
-// node naming the app in for, evaluates its own providers for the app, and
-// tags each offering with its visibility; this node filters.
+// local swarm. A member receives it as a query from this node naming in for
+// the app, or this node for the user, evaluates its own providers for that
+// identity, and tags each offering with its visibility; this node filters.
 //
 // Spec: .ai/system/protocols/services/ops/services.discover.md
 func (mod *Module) OpDiscover(ctx *astral.Context, q *routing.IncomingQuery, args opDiscoverArgs) error {

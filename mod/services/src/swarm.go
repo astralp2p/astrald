@@ -61,8 +61,9 @@ func (c *discoveryCarrier) Carry(r *coordinator.Contribution) (stop func()) {
 }
 
 // carry feeds one swarm member's contribution to a stream: the member's own
-// discovery for the caller, asked by this node naming the caller in for. With
-// follow it restores the contribution after a loss for as long as ctx lasts.
+// discovery, asked by this node naming in for an app caller, or itself for the
+// user. With follow it restores the contribution after a loss for as long as
+// ctx lasts.
 func (mod *Module) carry(ctx *astral.Context, c memberCarry) {
 	r := c.contribution
 	delay := carryRetryFirst
@@ -105,10 +106,17 @@ func (mod *Module) carry(ctx *astral.Context, c memberCarry) {
 func (mod *Module) carryOnce(ctx *astral.Context, c memberCarry) (bool, error) {
 	r := c.contribution
 	ctx = ctx.IncludeZone(astral.ZoneNetwork)
-	caller := c.view.caller
+	forID := c.view.caller
+	// why: no node relays as the user (authorizers matrix, operator
+	// 2026-12-01); the member admits this node asking for itself by the nodes
+	// self rule.
+	// note: the member's stream is unfiltered; c.view filters it for the user.
+	if isUser(mod.User.Identity(), forID) {
+		forID = mod.node.Identity()
+	}
 
 	client := servicescli.New(r.Member(), core.NewClientAs(mod.node, mod.node.Identity()))
-	events, err := client.DiscoverForTagged(ctx, caller, c.names, c.follow)
+	events, err := client.DiscoverForTagged(ctx, forID, c.names, c.follow)
 	if err != nil {
 		return false, err
 	}

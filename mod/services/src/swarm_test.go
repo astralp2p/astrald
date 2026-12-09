@@ -222,6 +222,47 @@ func TestServicesSwarmPushesNothing(t *testing.T) {
 	}
 }
 
+// TestUserCarryAsksMemberAsThisNode: node A carries the user's swarm discovery
+// to a member naming itself in for, since no node relays as the user, and an
+// app's naming the app. The member's provider evaluates the identity named in
+// for, and both callers see it.
+func TestUserCarryAsksMemberAsThisNode(t *testing.T) {
+	s := newSwarm()
+	userID, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+	members := s.a.User.(*swarmUser)
+	members.set(members.LocalSwarm(), userID)
+	evaluated := make(chan *astral.Identity, 4)
+	_, remoteP := advertise(t, s.b, "player", func(a *services.Ask) *services.Update {
+		evaluated <- a.CallerID
+		return &services.Update{Available: true}
+	})
+	asked := make(chan string, 4)
+	s.nodeA.op = func(ctx *astral.Context, q *routing.IncomingQuery, args opDiscoverArgs) error {
+		asked <- args.For
+		return s.b.OpDiscover(ctx, q, args)
+	}
+
+	for _, tc := range []struct {
+		name         string
+		caller, want *astral.Identity
+	}{
+		{"the user", userID, s.nodeA.id},
+		{"an app", app, app},
+	} {
+		c := open(t, s.a.OpDiscover, tc.caller, "services.discover?services=player&reach=swarm", false)
+		if u := expect[*services.Update](t, c); !u.ProviderID.IsEqual(remoteP) {
+			t.Fatalf("%s: got %v; want the member's provider", tc.name, u.ProviderID)
+		}
+		expect[*astral.EOS](t, c)
+		if got := <-asked; got != tc.want.String() {
+			t.Fatalf("%s: node A asked the member for %v; want %v", tc.name, got, tc.want)
+		}
+		if got := <-evaluated; !got.IsEqual(tc.want) {
+			t.Fatalf("%s: the member's provider evaluated %v; want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // Losing the member's provider reaches the app's follow as a removal; the
 // local offering stays.
 func TestSwarmFollowCarriesMemberRemovals(t *testing.T) {
