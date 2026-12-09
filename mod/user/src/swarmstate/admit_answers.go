@@ -20,7 +20,7 @@ func admitAnswer(set View, swarmUser *astral.Identity, obj astral.Object) Verdic
 	case s.Signer.IsEqual(swarmUser):
 		return Accept
 	}
-	return anchoredIf(isMember(set, swarmUser, s.Signer))
+	return anchoredIf(IsMember(set, swarmUser, s.Signer))
 }
 
 // admitProposal admits a proposal, the answer that puts a contract up for its
@@ -36,5 +36,5 @@ func admitProposal(set View, swarmUser *astral.Identity, p *user.SignedContractP
 	if c.Issuer.IsZero() || c.Subject.IsZero() || slices.Contains(c.Permits, nil) {
 		return Reject
 	}
-	return anchoredIf(isMember(set, swarmUser, p.ProposedBy))
+	return anchoredIf(IsMember(set, swarmUser, p.ProposedBy))
 }

@@ -222,7 +222,9 @@ func TestIndexAdmitsContractsOfThisNode(t *testing.T) {
 
 // TestIndexAdmitsContractsBetweenHeldKeys: the self clause admits a contract
 // between two identities whose keys this node holds, as a VFS shared with
-// another app, and nothing where one party's key is elsewhere.
+// another app; it admits no relay-for contract between them, whose subject
+// would host an app without being this node or a member, and nothing where one
+// party's key is elsewhere.
 func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 	runIndexCases(t, []indexCase{
 		{"held to held on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
@@ -231,6 +233,15 @@ func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 		{"held to held on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return contractWith(f.hold(), f.hold(), readAction)
 		}, true},
+		{"relay-for held to held on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return relayForContract(f.hold(), f.hold())
+		}, false},
+		{"relay-for held to held on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return relayForContract(f.hold(), f.hold())
+		}, false},
+		{"relay-for of a held app to a stranger", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return relayForContract(f.hold(), astral.GenerateIdentity())
+		}, false},
 		{"held to a stranger", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return contractWith(f.hold(), astral.GenerateIdentity(), readAction)
 		}, false},
@@ -238,6 +249,28 @@ func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 			return contractWith(astral.GenerateIdentity(), f.hold(), readAction)
 		}, false},
 	})
+}
+
+// TestIndexRefusesRelayForOfExpelledHost: the index refuses the relay-for
+// contract of an app whose host the user expelled, though the set keeps the
+// host's membership; the rule it replaced read the local swarm, which leaves
+// out expelled nodes. Any other contract of the host keeps the store's rule.
+func TestIndexRefusesRelayForOfExpelledHost(t *testing.T) {
+	f := newIndexFixture(t, true)
+	expelled, member := f.storeMember(t), f.storeMember(t)
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, expelled)); err != nil {
+		t.Fatalf("add the expulsion: %v", err)
+	}
+
+	if err := f.mod.admitToIndex(relayForContract(astral.GenerateIdentity(), expelled)); !errors.Is(err, errRelayForExpelledHost) {
+		t.Errorf("relay-for of an app on the expelled host: %v; want %v", err, errRelayForExpelledHost)
+	}
+	if err := f.mod.admitToIndex(relayForContract(astral.GenerateIdentity(), member)); err != nil {
+		t.Errorf("relay-for of an app on a member: %v; want admitted", err)
+	}
+	if err := f.mod.admitToIndex(contractWith(expelled, astral.GenerateIdentity(), readAction)); err != nil {
+		t.Errorf("another contract of the expelled host: %v; want admitted", err)
+	}
 }
 
 // TestIndexRefusesContractWithNilPermit: a contract holding a nil permit is

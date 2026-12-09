@@ -59,9 +59,11 @@ func Members(set View, swarmUser *astral.Identity) []*astral.Identity {
 	return members
 }
 
-// isMember reports whether the set holds a membership swarmUser issued to id.
+// IsMember reports whether the set holds a membership swarmUser issued to id.
 // It stops at the first one.
-func isMember(set View, swarmUser, id *astral.Identity) bool {
+//
+// note: a member stays one after its membership expires or it is expelled.
+func IsMember(set View, swarmUser, id *astral.Identity) bool {
 	found := false
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		subject, ok := memberOf(obj, swarmUser)

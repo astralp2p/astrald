@@ -15,7 +15,7 @@ func admitRequest(set View, swarmUser *astral.Identity, obj astral.Object) Verdi
 	if s.Signer.IsZero() || !validBody(s.Body) {
 		return Reject
 	}
-	return anchoredIf(isMember(set, swarmUser, s.Signer))
+	return anchoredIf(IsMember(set, swarmUser, s.Signer))
 }
 
 // validBody reports whether a request's own bytes are well formed: it times

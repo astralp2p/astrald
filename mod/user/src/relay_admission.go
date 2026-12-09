@@ -20,20 +20,27 @@ var (
 	// errRelayForSwarmIdentity answers a relay-for contract that this node,
 	// the swarm's user or a member issued.
 	errRelayForSwarmIdentity = errors.New("relay-for contract issued by this node, the user or a member")
+	// errRelayForExpelledHost answers a relay-for contract whose subject, the
+	// app's host, the user expelled.
+	errRelayForExpelledHost = errors.New("relay-for contract of an expelled host")
 )
 
 // admitToIndex is the rule of the auth index, which every path into it
 // passes, the indexer included. A node-local contract enters it (isNodeLocal);
 // any other contract enters it when SwarmState would admit it. A relay-for
-// contract that this node, the swarm's user or a member issued never enters it.
+// contract that this node, the swarm's user or a member issued never enters it,
+// nor one whose host the user expelled.
 //
 // why the anchor: an app that stores objects and a peer that pushes them reach
 // the index too, and the index holds no swarm contract that SwarmState refuses.
 // why the relay-for refusal: a relay-for contract lets its subject relay as
 // its issuer; no node relays as the user (authorizers ticket, decided
 // 2026-12-01), nor as a node of the swarm.
-// note: like the store, the rule reads no clock and no expulsion; the walk and
-// the vetoes decide the power of an indexed contract.
+// why the expelled host: the set keeps the membership of an expelled host, and
+// an index rebuilt from the repository or the set must not bring back its apps;
+// the index is node-local, so it may read the ban the store must not.
+// note: the rule reads no clock and no other ban; the walk and the vetoes
+// decide the power of an indexed contract.
 func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 	switch {
 	case sc.IsNil() || sc.Issuer.IsZero() || sc.Subject.IsZero():
@@ -46,6 +53,8 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 		return errRelayForSwarmIdentity
 	case mod.isNodeLocal(sc):
 		return nil
+	case grantsRelayFor(sc.Contract) && mod.isBanned(sc.Subject):
+		return errRelayForExpelledHost
 	}
 
 	switch mod.admitSwarmEntry(mod.swarmState, sc) {
@@ -58,7 +67,7 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 }
 
 // isNodeLocal reports whether this node issued or received sc, or sc passes
-// between two identities whose keys this node holds.
+// between two identities whose keys this node holds and grants no relay-for.
 //
 // why this node: an unclaimed node has no swarm, yet indexes the contracts of
 // the apps it hosts, the manager sys.register_manager appoints among them; the
@@ -66,13 +75,15 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 // why the held keys: an app or a VFS this node holds the key of grants another
 // such identity part of what it holds, as a VFS shared with another app; the
 // grant never leaves the identities of this node.
+// why no relay-for between held keys: routing finds an app's host by the
+// subject of its relay-for contract, so the subject is this node or a member.
 // note: such a contract is a path into the index outside SwarmState.
 func (mod *Module) isNodeLocal(sc *auth.SignedContract) bool {
 	node := mod.node.Identity()
 	if sc.Issuer.IsEqual(node) || sc.Subject.IsEqual(node) {
 		return true
 	}
-	return mod.holdsKeyOf(sc.Issuer) && mod.holdsKeyOf(sc.Subject)
+	return !grantsRelayFor(sc.Contract) && mod.holdsKeyOf(sc.Issuer) && mod.holdsKeyOf(sc.Subject)
 }
 
 // holdsKeyOf reports whether the key index of this node holds the private key
@@ -90,7 +101,7 @@ func (mod *Module) relaysForSwarmIdentity(sc *auth.SignedContract) bool {
 	}
 	swarmUser := mod.Identity()
 	return sc.Issuer.IsEqual(mod.node.Identity()) || sc.Issuer.IsEqual(swarmUser) ||
-		slices.ContainsFunc(swarmstate.Members(mod.swarmState, swarmUser), sc.Issuer.IsEqual)
+		swarmstate.IsMember(mod.swarmState, swarmUser, sc.Issuer)
 }
 
 // AdmitRelayContract is the rule for a relay-for contract a peer delivers, by

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Oracle: node1's rebuilt auth index leaves out the expelled host's app.
 
-node1 rebuilt its auth index from its repository at start-up. The indexer
-admits a relay contract through the user module's rule (astrald
-mod/user/src/relay_admission.go AdmitRelayContract, registered with
+node1 rebuilt its auth index from its repository and its SwarmState at
+start-up. The index admits a relay contract through the user module's rule
+(astrald mod/user/src/relay_admission.go admitToIndex, registered with
 Auth.AddAdmitter in mod/user/src/deps.go): its subject must be node1 itself or
-a member of the local swarm, and node2 is expelled (astral-docs
-topics/app-routing.md, Reach). So within 30 s:
+a member in SwarmState, and must not be a node the User banned; node2 is
+expelled (astral-docs topics/app-routing.md, Reach). So within 30 s:
 
 - apphost.hosts on node1 names node1 for node1's own app: the index was
   rebuilt, so the absence below is a refusal, not an indexer that never ran;

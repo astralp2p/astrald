@@ -110,7 +110,7 @@ func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 // hook leaves an entry that was never applied; every effect here is
 // idempotent, so applying each entry at every start closes that window.
 // why the ban set first: indexing a relay-for contract reads the bans
-// (AdmitRelayContract), and it is built once, not once per stored ban.
+// (admitToIndex), and it is built once, not once per stored ban.
 func (mod *Module) loadSwarmState() {
 	if err := mod.swarmState.Load(mod.ctx); err != nil {
 		mod.log.Error("load the swarm state: %v", err)
