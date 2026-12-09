@@ -1,11 +1,12 @@
 """How a test reads a node's SwarmState, the set of signed entries a swarm
 shares (mod/user/src/swarmstate).
 
-`user.follow_swarm_state` lists the IDs of the entries a node holds, and
-`user.read_swarm_state_entry` answers one entry by its ID. Both authorize
-SeeSwarm, so the User's token or a member's own token reads them.
+`user.follow_swarm_state` lists the IDs of the entries a node holds,
+`user.read_swarm_state_entry` answers one entry by its ID, and
+`user.swarm_requests` lists the requests with their status. All three
+authorize SeeSwarm, so the User's token or a member's own token reads them.
 
-why a raw query: astral-py has no client for either op. The node's own JSON
+why a raw query: astral-py has no client for these ops. The node's own JSON
 form (lib/jsonops.py) reads whatever the node writes, so an expulsion is the
 `Expulsion` of its signed entry: `["Issuer"]`, `["Subject"]`,
 `["ExpelledAt"]`, `["RequestID"]`.
@@ -15,6 +16,8 @@ from urllib.parse import urlencode
 from lib import jsonops
 
 EXPULSION = "mod.user.signed_expulsion"
+EXPEL_REQUEST = "mod.user.signed_expel_request"
+REQUESTS = "user.swarm_requests?out=json"
 
 
 async def expulsions(client) -> dict:
@@ -32,4 +35,22 @@ async def expulsions(client) -> dict:
             raise jsonops.OpError(f"{qs}: {doc['Object']}")
         if doc["Type"] == EXPULSION:
             out[id_] = doc["Object"]["Expulsion"]
+    return out
+
+
+async def expel_requests(client) -> dict:
+    """The expel requests in the SwarmState of the node `client` is connected
+    to: entry ID -> (status, the `ExpelRequest` of the signed entry). The
+    status is `open`, `fulfilled` or `expired`. An error_message raises
+    `jsonops.OpError`.
+
+    `user.swarm_requests` answers three envelopes per request, in insertion
+    order: its entry ID, its status and the stored signed request.
+    """
+    docs = await jsonops.stream(client, REQUESTS)
+    out = {}
+    for id_, status, req in zip(docs[0::3], docs[1::3], docs[2::3]):
+        if req["Type"] == EXPEL_REQUEST:
+            out[id_["Object"]] = (status["Object"],
+                                  req["Object"]["ExpelRequest"])
     return out

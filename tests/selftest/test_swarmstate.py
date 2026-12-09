@@ -83,5 +83,31 @@ class TestExpulsions(unittest.IsolatedAsyncioTestCase):
             await swarmstate.expulsions(c)
 
 
+REQ = {"FiledBy": NODE, "Subject": USER, "FiledAt": "2026-12-09T00:00:00Z",
+       "Timeout": "2026-12-09T01:00:00Z"}
+
+
+class TestExpelRequests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_the_expel_requests_are_answered_with_their_status(self):
+        c = FakeClient({swarmstate.REQUESTS: envelopes(
+            ("object_id.sha256", "id-contract-request"),
+            ("mod.user.request_status", "open"),
+            ("mod.user.signed_contract_request", {"ContractRequest": {}}),
+            ("object_id.sha256", "id-expel"),
+            ("mod.user.request_status", "fulfilled"),
+            (swarmstate.EXPEL_REQUEST, {"ExpelRequest": REQ,
+                                        "FiledBySig": "sig"}),
+            ("eos", None))})
+        self.assertEqual(await swarmstate.expel_requests(c),
+                         {"id-expel": ("fulfilled", REQ)})
+        self.assertEqual(c.calls, [swarmstate.REQUESTS])
+
+    async def test_a_refused_listing_raises(self):
+        c = FakeClient({swarmstate.REQUESTS: envelopes(
+            ("error_message", "not permitted"))})
+        with self.assertRaises(jsonops.OpError):
+            await swarmstate.expel_requests(c)
+
+
 if __name__ == "__main__":
     unittest.main()
