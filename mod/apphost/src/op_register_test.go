@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -191,7 +192,8 @@ func TestRegisterLeavesNoKeyWhenTheRelayContractFails(t *testing.T) {
 // approves every registration request at once: SwarmAwait mints the app of a
 // request as the MintApp reactor does, once, and returns its contract. While
 // expire is set, every request expires with no result instead. SwarmEach lists
-// the seeded entries, then the requests filed through SwarmAdd.
+// the seeded entries, then the requests filed through SwarmAdd and the results
+// SwarmAwait minted, in the order they were added.
 //
 // note: the embedded nil interface panics on any other method.
 type registrarUser struct {
@@ -199,11 +201,11 @@ type registrarUser struct {
 	owner  *astral.Identity
 	host   *Module
 	expire bool
-	seeded []*user.SignedApphostRegisterIdentityRequest
+	seeded []astral.Object
 
-	mu       sync.Mutex
-	requests []*user.SignedApphostRegisterIdentityRequest
-	results  map[astral.ObjectID]*auth.SignedContract
+	mu      sync.Mutex
+	added   []astral.Object
+	results map[astral.ObjectID]*auth.SignedContract
 }
 
 func newRegistrarUser(host *Module) *registrarUser {
@@ -213,12 +215,15 @@ func newRegistrarUser(host *Module) *registrarUser {
 func (u *registrarUser) Identity() *astral.Identity { return u.owner }
 
 func (u *registrarUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {
-	for _, r := range slices.Concat(u.seeded, u.filed()) {
-		id, err := astral.ResolveObjectID(r)
+	u.mu.Lock()
+	entries := slices.Concat(u.seeded, u.added)
+	u.mu.Unlock()
+	for _, obj := range entries {
+		id, err := astral.ResolveObjectID(obj)
 		if err != nil {
 			return err
 		}
-		if !fn(id, r) {
+		if !fn(id, obj) {
 			return nil
 		}
 	}
@@ -236,7 +241,7 @@ func (u *registrarUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.requests = append(u.requests, r)
+	u.added = append(u.added, r)
 	return id, nil
 }
 
@@ -254,14 +259,20 @@ func (u *registrarUser) SwarmAwait(ctx *astral.Context, id *astral.ObjectID, _ f
 		return nil, err
 	}
 	u.results[*id] = sc
+	u.added = append(u.added, sc)
 	return sc, nil
 }
 
 // filed returns the registration requests filed so far, in order.
-func (u *registrarUser) filed() []*user.SignedApphostRegisterIdentityRequest {
+func (u *registrarUser) filed() (filed []*user.SignedApphostRegisterIdentityRequest) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return slices.Clone(u.requests)
+	for _, obj := range u.added {
+		if r, ok := obj.(*user.SignedApphostRegisterIdentityRequest); ok {
+			filed = append(filed, r)
+		}
+	}
+	return filed
 }
 
 // resultOf returns the app's contract that SwarmAwait minted for the request
@@ -394,7 +405,7 @@ func TestRegisterReattachesOnlyToAnOpenRequestOfThisNode(t *testing.T) {
 			seeded := seed(mod.node.Identity())
 			hash := sha256.Sum256([]byte(nonce))
 			seeded.RegistrantHash = hash[:]
-			u.seeded = []*user.SignedApphostRegisterIdentityRequest{seeded}
+			u.seeded = []astral.Object{seeded}
 
 			registerToken(t, mod, "apphost.register?nonce="+nonce, &apphost.RegisterRequest{})
 
@@ -612,31 +623,155 @@ func TestRegisterExpiredRequestProvisionsNothing(t *testing.T) {
 	}
 }
 
-// TestRegisterOnUnclaimedNodeIsDeclined: a node without a user, or without
-// the user module, has no SwarmState to file the request in, so the
-// registration is declined and nothing is filed.
-func TestRegisterOnUnclaimedNodeIsDeclined(t *testing.T) {
+// TestUnclaimedNodeSelfApprovesOrRefuses: a node without a user, or without
+// the user module, files no request. With register_self_approve on, the host
+// clause lets the node approve the registration itself: it mints the app,
+// creates its VFS and answers a token. With the switch off, it declines the
+// call with the reason and mints nothing.
+func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 	for name, unclaim := range map[string]func(*Module){
 		"no user":        func(m *Module) { registrarOf(m).owner = nil },
 		"no user module": func(m *Module) { m.User = nil },
 	} {
-		t.Run(name, func(t *testing.T) {
-			mod := serveAppsRegistrar(t)
-			u := registrarOf(mod)
-			unclaim(mod)
-			w := newRecordingWriter()
+		for _, on := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%v, switch on %v", name, on), func(t *testing.T) {
+				steps := &registerSteps{}
+				mod := serveAppsRegistrar(t)
+				mod.config.RegisterSelfApprove = on
+				mod.Auth = mintAuth{registerAuth: registerAuth{steps: steps}, host: mod}
+				mod.Crypto = registerKeys{steps: steps}
+				mod.Objects = registerStore{steps: steps}
+				rec := &recordingVFS{}
+				mod.VFS = rec
+				u := registrarOf(mod)
+				unclaim(mod)
 
-			if err := register(t, mod, &apphost.RegisterRequest{}, w); err != nil {
-				t.Fatalf("route: %v", err)
-			}
+				answer := registerFrom(t, mod, "", &apphost.RegisterRequest{})
 
-			if got, want := w.refusal(t), apphost.ErrRegistrationDeclined.Error(); got != want {
-				t.Fatalf("answered %q; want %q", got, want)
-			}
-			if n := len(u.filed()); n != 0 {
-				t.Fatalf("an unclaimed node filed %d requests", n)
-			}
-		})
+				if n := len(u.filed()); n != 0 {
+					t.Fatalf("an unclaimed node filed %d requests", n)
+				}
+				if !on {
+					wantDeclined(t, answer, errUnclaimed)
+					if got := steps.taken(); len(got) != 0 {
+						t.Fatalf("a refused registration took steps %q", got)
+					}
+					return
+				}
+				token, ok := answer.(*apphost.AccessToken)
+				if !ok {
+					t.Fatalf("answered %v; want an access token", answer)
+				}
+				want := []string{stepIndexRelay, stepStoreKey, stepIndexKey, stepSignPermit}
+				if got := steps.taken(); !slices.Equal(got, want) {
+					t.Fatalf("took steps %q; want %q", got, want)
+				}
+				if len(rec.ids) != 1 || !rec.ids[0].IsEqual(token.Identity) {
+					t.Fatalf("created the VFSes of %v; want the VFS of %v", rec.ids, token.Identity)
+				}
+			})
+		}
+	}
+}
+
+// registerFrom routes apphost.register from the web origin, or from a native
+// caller when origin is empty, with req as its input, and returns the first
+// object it answers.
+func registerFrom(t *testing.T, mod *Module, origin string, req *apphost.RegisterRequest) astral.Object {
+	t.Helper()
+	caller := astral.GenerateIdentity()
+	q := astral.Launch(query.New(caller, caller, "apphost.register", nil))
+	if origin != "" {
+		q.Extra.Set(apphostmod.ExtraOriginWeb, origin)
+		mod.enRoute.Set(q.Nonce, &queryEnRoute{query: q, cancel: func(error) {}})
+	}
+	w := newRecordingWriter()
+	if err := routeQuerySending(t, mod.OpRegister, q, req, w); err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	return answerOf(t, w)
+}
+
+// wantDeclined fails unless answer is the refusal want, which a client still
+// matches as ErrRegistrationDeclined.
+func wantDeclined(t *testing.T, answer astral.Object, want error) {
+	t.Helper()
+	msg, ok := answer.(*astral.ErrorMessage)
+	if !ok || msg.Error() != want.Error() || !errors.Is(msg, apphost.ErrRegistrationDeclined) {
+		t.Fatalf("answered %v; want %q", answer, want)
+	}
+}
+
+// wantToken fails unless answer is an access token.
+func wantToken(t *testing.T, answer astral.Object) {
+	t.Helper()
+	if _, ok := answer.(*apphost.AccessToken); !ok {
+		t.Fatalf("answered %v; want an access token", answer)
+	}
+}
+
+// openRequests returns count open registration requests of origin and name
+// that host filed, each its own entry.
+func openRequests(host *astral.Identity, origin, name string, count int) (list []astral.Object) {
+	for i := range count {
+		r := registrationFiledBy(host)
+		r.Origin, r.Name, r.RegistrantHash = astral.String8(origin), astral.String8(name), astral.Bytes8{byte(i)}
+		list = append(list, r)
+	}
+	return list
+}
+
+// TestRegisterRefusesAboveOpenRequestCapPerNameAndOrigin: while 4
+// registration requests of one web origin and app name that this node filed
+// are open, a call of that origin and name is declined with the reason and
+// files nothing, while a call of another origin or another name files its
+// request. A request that timed out, one with a result and one another host
+// filed are not open requests of this node.
+func TestRegisterRefusesAboveOpenRequestCapPerNameAndOrigin(t *testing.T) {
+	const origin, name = "https://player.example", "Player"
+	mod := serveAppsRegistrar(t)
+	u := registrarOf(mod)
+	self := mod.node.Identity()
+
+	requests := openRequests(self, origin, name, maxOpenPerName+2)
+	open, expired, answered := requests[:maxOpenPerName], requests[maxOpenPerName].(*user.SignedApphostRegisterIdentityRequest), requests[maxOpenPerName+1]
+	expired.FiledAt = astral.Time(time.Now().Add(-2 * time.Hour))
+	expired.Timeout = user.RequestDeadline(expired.FiledAt)
+	result := &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity(), Subject: self, RequestID: entryID(t, answered)}}
+	foreign := openRequests(astral.GenerateIdentity(), origin, name, 1)
+	u.seeded = slices.Concat(open, []astral.Object{expired, answered, result}, foreign)
+
+	wantDeclined(t, registerFrom(t, mod, origin, &apphost.RegisterRequest{Name: name}), errNameCap)
+	if n := len(u.filed()); n != 0 {
+		t.Fatalf("a call over the cap filed %d requests", n)
+	}
+	wantToken(t, registerFrom(t, mod, "", &apphost.RegisterRequest{Name: name}))
+	wantToken(t, registerFrom(t, mod, origin, &apphost.RegisterRequest{Name: "Recorder"}))
+
+	u.seeded = u.seeded[1:]
+	wantToken(t, registerFrom(t, mod, origin, &apphost.RegisterRequest{Name: name}))
+	if n := len(u.filed()); n != 3 {
+		t.Fatalf("filed %d requests; want 3", n)
+	}
+}
+
+// TestFilerCapStopsNameRotation: a caller that gives each call another app
+// name passes the cap per name, until 64 registration requests that this node
+// filed are open: then a call of a name with no open request is declined with
+// the reason and files nothing.
+func TestFilerCapStopsNameRotation(t *testing.T) {
+	mod := serveAppsRegistrar(t)
+	u := registrarOf(mod)
+	self := mod.node.Identity()
+	for i := range maxOpenPerFiler - 1 {
+		u.seeded = append(u.seeded, openRequests(self, "", fmt.Sprintf("app-%v", i), 1)...)
+	}
+
+	wantToken(t, registerFrom(t, mod, "", &apphost.RegisterRequest{Name: "rotated-1"}))
+	u.seeded = append(u.seeded, openRequests(self, "", "app-last", 1)...)
+	wantDeclined(t, registerFrom(t, mod, "", &apphost.RegisterRequest{Name: "rotated-2"}), errFilerCap)
+	if n := len(u.filed()); n != 1 {
+		t.Fatalf("filed %d requests; want only the one under the cap", n)
 	}
 }
 

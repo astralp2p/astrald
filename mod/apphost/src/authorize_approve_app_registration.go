@@ -17,14 +17,22 @@ func (mod *Module) approveAppRegistrationAuthorizer() authmod.TypedHandler {
 }
 
 // AuthorizeApproveAppRegistration allows this node to approve a registration
-// it filed, for an app it hosts, while register_self_approve is on. mod/user
-// allows the user and every Privileged node.
+// it filed, for an app it hosts, while register_self_approve is on. On an
+// unclaimed node, the registration names no request. mod/user allows the user
+// and every Privileged node.
 //
 // why the filer is read: every member holds every request, so without it a
 // node with the switch on would approve the registrations of other hosts.
+// why no request on an unclaimed node: its SwarmState admits none, so
+// apphost.register files none (selfApprovedApp).
 func (mod *Module) AuthorizeApproveAppRegistration(_ *astral.Context, a *user.ApproveAppRegistrationAction) bool {
 	self := mod.node.Identity()
-	if !mod.config.RegisterSelfApprove || !a.Actor().IsEqual(self) || mod.User == nil {
+	switch {
+	case !mod.config.RegisterSelfApprove || !a.Actor().IsEqual(self):
+		return false
+	case a.RequestID == nil:
+		return mod.unclaimed()
+	case mod.User == nil:
 		return false
 	}
 	entry, _ := mod.User.SwarmGet(a.RequestID)

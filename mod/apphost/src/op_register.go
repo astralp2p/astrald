@@ -26,9 +26,20 @@ import (
 
 const RegisterDuration = 10 * 365 * 24 * time.Hour
 
-// errUnclaimed refuses a registration on a node that no user has claimed: its
-// SwarmState admits no request.
-var errUnclaimed = errors.New("this node is unclaimed")
+// The caps on the open registration requests this node files (held decision
+// S6, proposed defaults): per web origin and app name, and in all.
+const (
+	maxOpenPerName  = 4
+	maxOpenPerFiler = 64
+)
+
+// The refusals of apphost.register that name their reason to the caller. Each
+// wraps ErrRegistrationDeclined, so a client that matches it still does.
+var (
+	errUnclaimed = fmt.Errorf("%w: this node is unclaimed and register_self_approve is off", apphostapi.ErrRegistrationDeclined)
+	errNameCap   = fmt.Errorf("%w: %v requests of this name and origin are open", apphostapi.ErrRegistrationDeclined, maxOpenPerName)
+	errFilerCap  = fmt.Errorf("%w: %v registration requests of this node are open", apphostapi.ErrRegistrationDeclined, maxOpenPerFiler)
+)
 
 type opRegisterArgs struct {
 	In    string
@@ -52,12 +63,17 @@ type opRegisterArgs struct {
 // The optional nonce argument binds the call to its request, which holds the
 // SHA-256 of the nonce. A later call that presents the same nonce while the
 // request is open re-attaches to it and receives a token of the same app. A
-// call without a nonce, or with another one, files a request of its own.
+// call without a nonce, or with another one, files a request of its own, and
+// is declined while maxOpenPerName requests of its origin and name, or
+// maxOpenPerFiler requests in all, that this node filed are open.
+//
+// On a node no user has claimed, the op files no request: it mints the app
+// once auth lets this node approve a registration that names no request, and
+// declines the call otherwise (held decision S2). The claim adds the app's
+// contract to SwarmState.
 //
 // why: no named action guards this op; an Approval of the request that auth
 // allows decides the registration (decided 2026-12-08).
-// todo: an unclaimed node approves a registration locally while
-// register_self_approve is on.
 // fixme: the node signs only the permits an approver saw. The request shows no
 // GrantPermits, yet the node signs those of the call into the node→app
 // contract once the request has a result, and a call that re-attaches signs
@@ -96,7 +112,10 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 
 	filed, app, err := mod.awaitApp(waitCtx, req, origin, args.Nonce)
 	switch {
-	case errors.Is(err, errUnclaimed), errors.Is(err, usermod.ErrRequestExpired):
+	case errors.Is(err, apphostapi.ErrRegistrationDeclined):
+		mod.log.Logv(1, "registration refused: %v", err)
+		return ch.Send(astral.Err(err))
+	case errors.Is(err, usermod.ErrRequestExpired):
 		mod.log.Logv(1, "registration refused: %v", err)
 		return ch.Send(apphostapi.ErrRegistrationDeclined)
 	case err != nil:
@@ -115,12 +134,13 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 
 // awaitApp waits for the result of the registration request of req: the open
 // request this node filed for nonce, or a new one. It returns the request and
-// the app its result names.
+// the app its result names. An unclaimed node files no request
+// (selfApprovedApp).
 //
 // note: a Decline does not end the wait; the request's Timeout does.
 func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest, origin, nonce string) (*user.ApphostRegisterIdentityRequest, *astral.Identity, error) {
-	if mod.User == nil || mod.User.Identity() == nil {
-		return nil, nil, errUnclaimed
+	if mod.unclaimed() {
+		return mod.selfApprovedApp(ctx, req)
 	}
 	filed, id, err := mod.registrationRequest(ctx, req, origin, registrantHash(nonce))
 	if err != nil {
@@ -137,6 +157,35 @@ func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest
 		return nil, nil, astral.NewErrUnexpectedObject(res)
 	}
 	return filed.ApphostRegisterIdentityRequest, sc.Issuer, nil
+}
+
+// unclaimed reports whether no user has claimed this node, or the node runs
+// without the user module: its SwarmState admits no request.
+func (mod *Module) unclaimed() bool {
+	return mod.User == nil || mod.User.Identity() == nil
+}
+
+// selfApprovedApp mints the app of req with no request once auth lets this
+// node approve a registration that names none, which the host clause allows
+// on an unclaimed node while register_self_approve is on. It returns the asks
+// of req, as the request would hold them, and the app.
+//
+// why auth and not the switch: the host clause is the one reader of
+// register_self_approve.
+func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.RegisterRequest) (*user.ApphostRegisterIdentityRequest, *astral.Identity, error) {
+	approve := &user.ApproveAppRegistrationAction{Action: auth.NewAction(mod.node.Identity())}
+	if !mod.Auth.Authorize(ctx, approve) {
+		return nil, nil, errUnclaimed
+	}
+	relay, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	asks := &user.ApphostRegisterIdentityRequest{
+		RequestsVFS:       astral.Bool(req.RequestsVFS()),
+		RequestsEvaluator: astral.Bool(req.RequestsEvaluator()),
+	}
+	return asks, relay.Issuer, nil
 }
 
 // awaitMint returns once no app is being minted.
@@ -159,10 +208,13 @@ func registrantHash(nonce string) astral.Bytes8 {
 }
 
 // registrationRequest returns the open registration request this node filed
-// whose RegistrantHash is hash, or files one for req with origin and hash, and
-// the entry ID of the request. An empty hash matches no request.
+// whose RegistrantHash is hash, or files one for req with origin and hash
+// while no cap refuses it, and the entry ID of the request. An empty hash
+// matches no request.
 //
-// why mu: two calls with one nonce would each find no request and file one.
+// why mu: two calls with one nonce would each find no request and file one,
+// and two calls under a cap would each count the open requests without the
+// other's.
 // why no registry of waiting callers: the hash in the request is the binding,
 // and it survives a restart.
 func (mod *Module) registrationRequest(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*user.SignedApphostRegisterIdentityRequest, *astral.ObjectID, error) {
@@ -173,7 +225,64 @@ func (mod *Module) registrationRequest(ctx *astral.Context, req *apphostapi.Regi
 	if err != nil || open != nil {
 		return open, id, err
 	}
+	if err = mod.refuseOverCap(ctx, origin, req.Name); err != nil {
+		return nil, nil, err
+	}
 	return mod.fileRegistration(ctx, req, origin, hash)
+}
+
+// refuseOverCap returns errNameCap when maxOpenPerName registration requests
+// of origin and name that this node filed are open, and errFilerCap when
+// maxOpenPerFiler of them are open in all.
+//
+// why two caps: this node files every request and apphost.register is
+// tokenless, so a cap by filer alone lets one local caller block every other
+// app until its requests time out (held decision S6).
+func (mod *Module) refuseOverCap(ctx *astral.Context, origin string, name astral.String8) error {
+	ofName, all, err := mod.countOpen(ctx, origin, name)
+	switch {
+	case err != nil:
+		return err
+	case ofName >= maxOpenPerName:
+		return errNameCap
+	case all >= maxOpenPerFiler:
+		return errFilerCap
+	}
+	return nil
+}
+
+// countOpen returns the number of open registration requests this node filed:
+// those of origin and name, and all of them. A request is open until its
+// Timeout passes or the set holds its result.
+//
+// why open only: the set keeps every request (D9), so a cap on all of them
+// would refuse registrations for good.
+func (mod *Module) countOpen(ctx *astral.Context, origin string, name astral.String8) (ofName, all int, err error) {
+	self, now := mod.node.Identity(), time.Now()
+	open, done := map[astral.ObjectID]bool{}, map[astral.ObjectID]bool{}
+	err = mod.User.SwarmEach(ctx, func(id *astral.ObjectID, obj astral.Object) bool {
+		switch e := obj.(type) {
+		case *user.SignedApphostRegisterIdentityRequest:
+			if !e.IsNil() && e.FiledBy.IsEqual(self) && now.Before(e.Timeout.Time()) {
+				open[*id] = string(e.Origin) == origin && e.Name == name
+			}
+		case *auth.SignedContract:
+			if !e.IsNil() && e.RequestID != nil && e.Subject.IsEqual(self) {
+				done[*e.RequestID] = true
+			}
+		}
+		return true
+	})
+	for id, same := range open {
+		if done[id] {
+			continue
+		}
+		all++
+		if same {
+			ofName++
+		}
+	}
+	return ofName, all, err
 }
 
 // openRegistration returns the registration request this node filed whose

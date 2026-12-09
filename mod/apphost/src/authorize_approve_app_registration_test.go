@@ -9,11 +9,15 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// requestsUser is a user module whose SwarmState holds fixed entries.
+// requestsUser is the user module of a claimed node whose SwarmState holds
+// fixed entries.
 type requestsUser struct {
 	usermod.Module
+	owner   *astral.Identity
 	entries map[astral.ObjectID]astral.Object
 }
+
+func (u *requestsUser) Identity() *astral.Identity { return u.owner }
 
 func (u *requestsUser) SwarmGet(id *astral.ObjectID) (astral.Object, bool) {
 	if id == nil {
@@ -27,7 +31,7 @@ func (u *requestsUser) SwarmGet(id *astral.ObjectID) (astral.Object, bool) {
 // to on, whose SwarmState holds entries.
 func hostModule(t *testing.T, self *astral.Identity, on bool, entries ...astral.Object) *Module {
 	t.Helper()
-	u := &requestsUser{entries: map[astral.ObjectID]astral.Object{}}
+	u := &requestsUser{owner: astral.GenerateIdentity(), entries: map[astral.ObjectID]astral.Object{}}
 	for _, e := range entries {
 		u.entries[*entryID(t, e)] = e
 	}
@@ -70,8 +74,10 @@ func approves(mod *Module, actor *astral.Identity, request *astral.ObjectID) boo
 
 // TestHostMayApproveOwnAppRegistrationWhenSwitchOn: with the switch on, this
 // node approves a registration it filed, and nothing else: no request of
-// another host, no request of another kind, no request the set lacks, and no
-// other actor. The clause answers only for the caller.
+// another host, no request of another kind, no request the set lacks, no
+// missing request on a claimed node, and no other actor. An unclaimed node
+// approves a registration that names no request. The clause answers only for
+// the caller.
 func TestHostMayApproveOwnAppRegistrationWhenSwitchOn(t *testing.T) {
 	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	own, foreign := registrationFiledBy(self), registrationFiledBy(other)
@@ -89,7 +95,7 @@ func TestHostMayApproveOwnAppRegistrationWhenSwitchOn(t *testing.T) {
 		{"a registration another host filed", self, entryID(t, foreign)},
 		{"a contract request this node filed", self, entryID(t, contractRequest)},
 		{"a request the set lacks", self, entryID(t, registrationFiledBy(self))},
-		{"no request", self, nil},
+		{"no request on a claimed node", self, nil},
 		{"another node", other, entryID(t, own)},
 		{"the zero identity", &astral.Identity{}, entryID(t, own)},
 	} {
@@ -102,6 +108,15 @@ func TestHostMayApproveOwnAppRegistrationWhenSwitchOn(t *testing.T) {
 	if approves(mod, self, entryID(t, own)) {
 		t.Error("a node without a user module approved a registration")
 	}
+	for name, unclaimed := range map[string]usermod.Module{"no user": &requestsUser{}, "no user module": nil} {
+		mod.User = unclaimed
+		if !approves(mod, self, nil) {
+			t.Errorf("%s: the host with the switch on must approve a registration that names no request", name)
+		}
+		if approves(mod, other, nil) {
+			t.Errorf("%s: another node approved a registration that names no request", name)
+		}
+	}
 
 	if _, ok := mod.approveAppRegistrationAuthorizer().(interface{ NodeLocal() }); !ok {
 		t.Error("the host clause is not node-local, so a contract the host signs would hand the switch on")
@@ -109,8 +124,8 @@ func TestHostMayApproveOwnAppRegistrationWhenSwitchOn(t *testing.T) {
 }
 
 // TestHostMayNotApproveWhenSwitchOffDefault: the switch is off by default, and
-// off the host approves not even a registration it filed. The key
-// register_self_approve turns it on.
+// off the host approves not even a registration it filed, nor, unclaimed, one
+// that names no request. The key register_self_approve turns it on.
 func TestHostMayNotApproveWhenSwitchOffDefault(t *testing.T) {
 	self := astral.GenerateIdentity()
 	own := registrationFiledBy(self)
@@ -118,8 +133,13 @@ func TestHostMayNotApproveWhenSwitchOffDefault(t *testing.T) {
 	if defaultConfig().RegisterSelfApprove {
 		t.Fatal("register_self_approve is on by default")
 	}
-	if approves(hostModule(t, self, false, own), self, entryID(t, own)) {
+	off := hostModule(t, self, false, own)
+	if approves(off, self, entryID(t, own)) {
 		t.Fatal("the host with the switch off approved a registration it filed")
+	}
+	off.User = nil
+	if approves(off, self, nil) {
+		t.Fatal("an unclaimed host with the switch off approved a registration that names no request")
 	}
 
 	cfg, err := loadConfig(t, "register_self_approve: true\n")

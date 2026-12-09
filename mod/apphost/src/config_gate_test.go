@@ -17,7 +17,8 @@ func loadConfig(t *testing.T, src string) (Config, error) {
 }
 
 // TestConfigDefaultsMatchTheDistribution: the code defaults are the
-// distribution's apphost.yaml.
+// distribution's apphost.yaml, register_self_approve off among them (held
+// decision S7).
 func TestConfigDefaultsMatchTheDistribution(t *testing.T) {
 	distribution := `
 gate:
@@ -29,6 +30,7 @@ gate:
     claimed: ["*"]
 policies:
   app_register: reject_all
+register_self_approve: false
 `
 	var got Config
 	if err := yaml.UnmarshalStrict([]byte(distribution), &got); err != nil {
@@ -38,8 +40,9 @@ policies:
 		!slices.Equal(got.Gate.States.Fresh, defaultConfig().Gate.States.Fresh) ||
 		!slices.Equal(got.Gate.States.Unclaimed, defaultConfig().Gate.States.Unclaimed) ||
 		!slices.Equal(got.Gate.States.Claimed, defaultConfig().Gate.States.Claimed) ||
-		got.Policies != defaultConfig().Policies {
-		t.Fatalf("distribution config %+v; code defaults %+v", got.Gate, defaultConfig().Gate)
+		got.Policies != defaultConfig().Policies ||
+		got.RegisterSelfApprove != defaultConfig().RegisterSelfApprove {
+		t.Fatalf("distribution config %+v; code defaults %+v", got, defaultConfig())
 	}
 }
 
