@@ -895,7 +895,7 @@ def main(args) -> int:
     run_dir = fresh_run_dir(RESULTS)
     results = RunResults(run_dir, RunHeader(
         astrald_ref=ref,
-        astral_py_ref=git_ref(astral_py_checkout(cfg["astral_py"])),
+        astral_py_ref=git_ref(astral_py_checkout(cfg["astral_py"]["path"])),
         host=platform.node(), sandbox="host",
         host_os=f"{platform.system()} {platform.release()}",
         host_arch=platform.machine(),

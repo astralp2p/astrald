@@ -29,7 +29,7 @@ PY=${PYTHON:-python3}
 ASTRAL_PY=$(PYTHONPATH=tests "$PY" -c 'import tomllib
 from lib.build import astral_py_checkout
 cfg = tomllib.load(open("tests/config.toml", "rb"))
-print(astral_py_checkout(cfg["astral_py"]))') || exit 2
+print(astral_py_checkout(cfg["astral_py"]["path"]))') || exit 2
 export PYTHONPATH=".:$ASTRAL_PY/src"
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)

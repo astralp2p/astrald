@@ -1,5 +1,3 @@
-import importlib.machinery
-import importlib.util
 import os
 import tempfile
 import unittest
@@ -8,18 +6,9 @@ from unittest import mock
 
 from lib.build import astral_py_checkout
 from selftest.test_astral_py_requires import commit, git
+from selftest.test_runner import load_run
 
-TESTS = Path(__file__).resolve().parent.parent
-CONFIGURED = {"path": "~/configured/astral-py"}
-
-
-def load_run():
-    """tests/run is a script without a .py name; load it as a module."""
-    loader = importlib.machinery.SourceFileLoader("tests_run", str(TESTS / "run"))
-    spec = importlib.util.spec_from_loader("tests_run", loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
+CONFIGURED = "~/configured/astral-py"
 
 
 class TestAstralPyPath(unittest.TestCase):
@@ -27,7 +16,7 @@ class TestAstralPyPath(unittest.TestCase):
         # why: a chain PR can need an astral-py branch that is not yet the
         # one config.toml names, and a run must not edit a tracked file to
         # reach it.
-        configured = Path(os.path.expanduser(CONFIGURED["path"]))
+        configured = Path(os.path.expanduser(CONFIGURED))
         with mock.patch.dict(os.environ):
             os.environ.pop("ASTRAL_PY_PATH", None)
             self.assertEqual(astral_py_checkout(CONFIGURED), configured)
@@ -39,6 +28,15 @@ class TestAstralPyPath(unittest.TestCase):
             # why: a variable the shell exports empty names no checkout
             os.environ["ASTRAL_PY_PATH"] = ""
             self.assertEqual(astral_py_checkout(CONFIGURED), configured)
+
+    def test_a_relative_override_is_made_absolute(self):
+        # why: the path reaches drivers that run in another cwd, where a
+        # relative src would not import astral.
+        with mock.patch.dict(os.environ, {"ASTRAL_PY_PATH": "astral-py/checkout"}):
+            checkout = astral_py_checkout(CONFIGURED)
+
+        self.assertTrue(checkout.is_absolute())
+        self.assertEqual(checkout, Path.cwd() / "astral-py" / "checkout")
 
     def test_requires_check_applies_to_override(self):
         # why: the override must not be a way past the astral_py.requires

@@ -38,7 +38,7 @@ def astral_src() -> Path:
     from lib.build import astral_py_checkout, missing_commit
 
     cfg = tomllib.loads((TESTS / "config.toml").read_text())["astral_py"]
-    checkout = astral_py_checkout(cfg)
+    checkout = astral_py_checkout(cfg["path"])
     src = checkout / "src"
     if not (src / "astral" / "__init__.py").exists():
         sys.exit(f"run: astral-py not found at {src} "
