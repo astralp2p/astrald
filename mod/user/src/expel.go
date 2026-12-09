@@ -42,9 +42,9 @@ func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.Si
 	return signed, nil
 }
 
-// signExpulsion returns the active contract's user's ban of subject, signed by
-// the user key. requestID names the expel request the ban answers, or nil for
-// none. It refuses a ban of the user.
+// signExpulsion returns the ban of subject that the user of the active
+// contract signs with the user key. requestID names the expel request the ban
+// answers, or nil for none. It refuses a ban of the user.
 func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, requestID *astral.ObjectID) (*user.SignedExpulsion, error) {
 	ac := mod.ActiveContract()
 	switch {

@@ -22,8 +22,8 @@ connection (bootstrap-user-op).
 The driver judges nothing; verify.py reads each node's state itself.
 
 why the node's token: user.bootstrap and user.join admit the node itself or
-the manager (mod/user/src/op_bootstrap.go mayClaim), and the claim window of
-auth.sign_contract admits the node alone.
+the manager (mod/user/src/op_bootstrap.go isNodeOrManager), and the claim
+window of auth.sign_contract admits the node alone.
 """
 import asyncio
 import sys

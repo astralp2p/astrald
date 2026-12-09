@@ -35,9 +35,9 @@ type opJoinArgs struct {
 // Spec: .ai/system/protocols/user/ops/user.join.md
 //
 // why the origin and caller gates of user.bootstrap: the op claims this node,
-// so it admits the same queries; see mayClaim.
+// so it admits the same queries; see isNodeOrManager.
 // why: no named action guards this op; only the node itself or the manager may
-// claim an unclaimed node (mayClaim).
+// claim an unclaimed node (isNodeOrManager).
 func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args opJoinArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -52,7 +52,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 		return ch.Send(user.ErrAlreadyClaimed)
 	}
 
-	if !mod.mayClaim(q.Caller()) {
+	if !mod.isNodeOrManager(q.Caller()) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

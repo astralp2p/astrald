@@ -37,9 +37,8 @@ type opFileExpelRequestArgs struct {
 // request for re-attaches to that request.
 //
 // why: no named action guards this op. The caller is this node or its
-// manager, as for a claim (mayClaim), and SwarmState admits the request only
-// while this node is a member. The user alone approves it
-// (ApproveExpelAction).
+// manager (isNodeOrManager), and SwarmState admits the request only while
+// this node is a member. The user alone approves it (ApproveExpelAction).
 // why no network origin: the request carries this node's signature, so a
 // remote caller relaying as this node could otherwise file one.
 // why the wait ends with the connection: nobody else reads its outcome, and a
@@ -54,7 +53,7 @@ func (mod *Module) OpFileExpelRequest(ctx *astral.Context, q *routing.IncomingQu
 	switch {
 	case q.Origin() == astral.OriginNetwork:
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
-	case !mod.mayClaim(q.Caller()):
+	case !mod.isNodeOrManager(q.Caller()):
 		return ch.Send(auth.ErrNotPermitted)
 	}
 	if err := mod.waitReady(ctx); err != nil {

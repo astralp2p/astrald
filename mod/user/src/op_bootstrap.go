@@ -42,7 +42,7 @@ type opBootstrapArgs struct {
 // why the manager besides the node: the manager claims the node with its App
 // token (operator decision, 2026-11-03).
 // why: no named action guards this op; only the node itself or the manager may
-// claim an unclaimed node (mayClaim).
+// claim an unclaimed node (isNodeOrManager).
 func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, args opBootstrapArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -57,7 +57,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(user.ErrAlreadyClaimed)
 	}
 
-	if !mod.mayClaim(q.Caller()) {
+	if !mod.isNodeOrManager(q.Caller()) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
@@ -66,8 +66,8 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(astral.Err(err))
 	}
 
-	// why the node as claim caller: mayClaim admitted the caller, and the claim
-	// rule of auth.sign_contract admits the node alone.
+	// why the node as claim caller: isNodeOrManager admitted the caller, and
+	// the claim rule of auth.sign_contract admits the node alone.
 	userID, err := mod.bootstrap(ctx, mod.node.Identity(), words, args.Passphrase)
 	if err != nil {
 		return ch.Send(astral.Err(err))
@@ -216,9 +216,10 @@ func (mod *Module) signClaim(ctx *astral.Context, caller *astral.Identity, key *
 	return signed, mod.validateActiveContract(signed)
 }
 
-// mayClaim reports whether caller may claim this node through user.bootstrap
-// or user.join: the node itself, or the manager.
-func (mod *Module) mayClaim(caller *astral.Identity) bool {
+// isNodeOrManager reports whether caller is this node or its manager.
+// note: user.bootstrap, user.join and user.file_expel_request admit only these
+// callers; a rule for one of the ops alone goes at that op's call site.
+func (mod *Module) isNodeOrManager(caller *astral.Identity) bool {
 	if caller.IsEqual(mod.node.Identity()) {
 		return true
 	}
