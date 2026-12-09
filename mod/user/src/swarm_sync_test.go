@@ -328,7 +328,7 @@ func TestFollowsEveryLinkedNonBannedPeer(t *testing.T) {
 func TestLinkCreatedTriggersSwarmChangedOnly(t *testing.T) {
 	for _, linkCount := range []int{1, 2, 3} {
 		f := newSwarmSyncFixture(t)
-		pusher := &swarmPusher{}
+		pusher := &recordingPusher{}
 		f.mod.Deps.Objects = pusher
 		member := f.linkedPeer(t)
 		f.auth.seed(nodeContract(f.userID, member.identity))

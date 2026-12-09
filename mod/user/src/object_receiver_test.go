@@ -556,6 +556,23 @@ func TestReceiveNodeContractAdmitsUnknownSubject(t *testing.T) {
 	}
 }
 
+// awaitLinkTask drains tasks until the link task that targets subject arrives.
+// note: the sibling linker also schedules the link of every seeded sibling, so
+// tasks for other targets come first and are skipped.
+func awaitLinkTask(t *testing.T, tasks <-chan scheduler.Task, subject *astral.Identity) {
+	t.Helper()
+	for {
+		select {
+		case task := <-tasks:
+			if link, ok := task.(*linkTask); ok && link.Target.IsEqual(subject) {
+				return
+			}
+		case <-time.After(effectTimeout):
+			t.Fatalf("the sibling linker scheduled no link task for %v", subject)
+		}
+	}
+}
+
 // TestReceiveNodeContractFromSubjectRefreshesFirstHand (EP5 criterion 1, the
 // user half): a node contract pushed by its own subject refreshes the subject's
 // endpoints first-hand once, through RefreshMemberEndpoints, which forwards the
@@ -571,7 +588,7 @@ func TestReceiveNodeContractFromSubjectRefreshesFirstHand(t *testing.T) {
 	subject := astral.GenerateIdentity()
 	f.nodes.linked = []*astral.Identity{sibling, subject}
 
-	pusher := &swarmPusher{sender: f.nodeID, members: map[string]*receiverFixture{}}
+	pusher := &recordingPusher{}
 	f.mod.Objects = pusher
 
 	drop := &recordingDrop{sender: subject, object: nodeContract(userID, subject)}
@@ -588,16 +605,7 @@ func TestReceiveNodeContractFromSubjectRefreshesFirstHand(t *testing.T) {
 		t.Fatal("the subject's endpoints were never refreshed first-hand")
 	}
 
-	// note: the sibling linker also schedules the link of the seeded sibling.
-	for linked := false; !linked; {
-		select {
-		case task := <-f.scheduler.tasks:
-			link, ok := task.(*linkTask)
-			linked = ok && link.Target.IsEqual(subject)
-		case <-time.After(effectTimeout):
-			t.Fatal("the sibling linker scheduled nothing for the new subject")
-		}
-	}
+	awaitLinkTask(t, f.scheduler.tasks, subject)
 
 	time.Sleep(absenceWindow)
 	select {
@@ -612,30 +620,22 @@ func TestReceiveNodeContractFromSubjectRefreshesFirstHand(t *testing.T) {
 	}
 }
 
-// swarmPusher delivers a push to the receiver of the fixture that owns the target
-// node, as a push over a stable link does, and records every target.
-type swarmPusher struct {
+// recordingPusher records the target of every push.
+type recordingPusher struct {
 	objectsmod.Module
-	sender  *astral.Identity
-	members map[string]*receiverFixture
 
 	mu      sync.Mutex
 	targets []*astral.Identity
 }
 
-func (p *swarmPusher) Push(_ *astral.Context, target *astral.Identity, obj astral.Object) error {
+func (p *recordingPusher) Push(_ *astral.Context, target *astral.Identity, _ astral.Object) error {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.targets = append(p.targets, target)
-	p.mu.Unlock()
-
-	member, ok := p.members[target.String()]
-	if !ok {
-		return nil
-	}
-	return member.mod.ReceiveObject(&recordingDrop{sender: p.sender, object: obj})
+	return nil
 }
 
-func (p *swarmPusher) pushed() []*astral.Identity {
+func (p *recordingPusher) pushed() []*astral.Identity {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([]*astral.Identity(nil), p.targets...)
@@ -652,7 +652,7 @@ func TestReceiveHeldNodeContractFromSubjectForwardsNothing(t *testing.T) {
 	subject := a.addSibling()
 	a.nodes.linked = []*astral.Identity{sibling, subject}
 
-	pusher := &swarmPusher{sender: a.nodeID, members: map[string]*receiverFixture{}}
+	pusher := &recordingPusher{}
 	a.mod.Objects = pusher
 
 	drop := &recordingDrop{sender: subject, object: nodeContract(userID, subject)}
