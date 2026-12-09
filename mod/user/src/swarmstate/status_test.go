@@ -9,11 +9,24 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
+// assertStatus checks that Status and EachRequest both give req the status
+// want at now.
 func assertStatus(t *testing.T, set View, req *astral.ObjectID, now time.Time, want user.RequestStatus) {
 	t.Helper()
 	got, err := Status(set, req, now)
 	if err != nil || got != want {
 		t.Errorf("Status at %v = %q, %v; want %q", now, got, err, want)
+	}
+
+	var listed []user.RequestStatus
+	EachRequest(set, now, func(id *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
+		if *id == *req {
+			listed = append(listed, status)
+		}
+		return true
+	})
+	if len(listed) != 1 || listed[0] != want {
+		t.Errorf("EachRequest at %v lists %q; want [%q]", now, listed, want)
 	}
 }
 
@@ -83,6 +96,19 @@ func TestStatusIgnoresExpelledAnswerers(t *testing.T) {
 	assertStatus(t, f.s, f.req, now, user.RequestFulfilled)
 }
 
+// TestStatusNamesRequestSubject checks that only the result Await returns
+// fulfils a request: the approver's link to the filing host, and an expulsion
+// that names a contract request, leave it open.
+func TestStatusNamesRequestSubject(t *testing.T) {
+	f := newAwaitFixture(t)
+	now := time.Now()
+	f.add(t, contractFor(t, f.u, f.m, otherAction, f.req), expulsionFor(t, f.u, f.app.id, f.req))
+	assertStatus(t, f.s, f.req, now, user.RequestOpen)
+
+	f.add(t, contractFor(t, f.m, f.app, otherAction, f.req))
+	assertStatus(t, f.s, f.req, now, user.RequestFulfilled)
+}
+
 // TestStatusRefusesNonRequest checks that an ID the set does not hold, and
 // the ID of an entry that is not a request, have no status.
 func TestStatusRefusesNonRequest(t *testing.T) {
@@ -93,5 +119,36 @@ func TestStatusRefusesNonRequest(t *testing.T) {
 		if status, err := Status(f.s, req, time.Now()); !errors.Is(err, ErrNoRequest) {
 			t.Errorf("Status(%v) = %q, %v; want %v", req, status, err, ErrNoRequest)
 		}
+	}
+}
+
+// TestEachRequestListsRequestsInOrder checks that EachRequest passes fn only
+// the requests, in insertion order, each with its stored entry, and stops
+// when fn returns false.
+func TestEachRequestListsRequestsInOrder(t *testing.T) {
+	f := newAwaitFixture(t)
+	f.add(t, approval(t, f.u, f.req))
+	expel := f.add(t, expelRequest(t, f.m, newKey().id))
+	f.add(t, contractFor(t, f.m, f.app, otherAction, f.req))
+
+	var ids []*astral.ObjectID
+	EachRequest(f.s, time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
+		if stored, _ := f.s.Get(id); stored != obj {
+			t.Errorf("EachRequest passed %v for %v; want the stored entry", obj, id)
+		}
+		ids = append(ids, id)
+		return true
+	})
+	if len(ids) != 2 || *ids[0] != *f.req || *ids[1] != *expel {
+		t.Errorf("EachRequest listed %v; want [%v %v]", ids, f.req, expel)
+	}
+
+	calls := 0
+	EachRequest(f.s, time.Now(), func(*astral.ObjectID, user.RequestStatus, astral.Object) bool {
+		calls++
+		return false
+	})
+	if calls != 1 {
+		t.Errorf("EachRequest called fn %d times after it returned false; want 1", calls)
 	}
 }

@@ -1,8 +1,10 @@
 package swarmstate
 
 import (
+	"slices"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -30,13 +32,63 @@ func Status(set View, req *astral.ObjectID, now time.Time) (user.RequestStatus, 
 		fulfilled = r.isResult(obj)
 		return !fulfilled
 	})
+	return r.status(fulfilled, now), nil
+}
 
+// EachRequest calls fn for every request in set, in insertion order, with
+// its Status at now and the stored request, until fn returns false. It skips
+// every entry that is not a request.
+//
+// note: the call reads the set twice, whatever the number of requests. A
+// result added between the two reads leaves its request unfulfilled.
+func EachRequest(set View, now time.Time, fn func(id *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool) {
+	results := resultsByRequest(set)
+	set.Each(func(id *astral.ObjectID, obj astral.Object) bool {
+		r := requestOf(id, obj)
+		if r == nil {
+			return true
+		}
+		return fn(id, r.status(slices.ContainsFunc(results[*id], r.isResult), now), obj)
+	})
+}
+
+// status returns the status of r at now, given whether the set holds its
+// result.
+func (r *request) status(fulfilled bool, now time.Time) user.RequestStatus {
 	switch {
 	case fulfilled:
-		return user.RequestFulfilled, nil
+		return user.RequestFulfilled
 	case !now.Before(r.timeout):
 		// note: Await expires at the same instant.
-		return user.RequestExpired, nil
+		return user.RequestExpired
 	}
-	return user.RequestOpen, nil
+	return user.RequestOpen
+}
+
+// resultsByRequest returns the contracts and expulsions in set by the
+// RequestID they name.
+func resultsByRequest(set View) map[astral.ObjectID][]astral.Object {
+	results := map[astral.ObjectID][]astral.Object{}
+	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		if id := requestIDOf(obj); id != nil {
+			results[*id] = append(results[*id], obj)
+		}
+		return true
+	})
+	return results
+}
+
+// requestIDOf returns the RequestID a contract or an expulsion names, or nil.
+func requestIDOf(obj astral.Object) *astral.ObjectID {
+	switch e := obj.(type) {
+	case *auth.SignedContract:
+		if !e.IsNil() {
+			return e.RequestID
+		}
+	case *user.SignedExpulsion:
+		if !e.IsNil() {
+			return e.RequestID
+		}
+	}
+	return nil
 }

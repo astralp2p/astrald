@@ -22,7 +22,8 @@ type opSwarmRequestsArgs struct {
 //
 // note: before the store loads, the set is empty and the stream holds EOS
 // alone.
-// note: each status reads the whole set, so the op reads it once per request.
+// note: the op takes no filter. It lists every request whatever its status,
+// and the router skips an argument the op does not declare, such as all.
 //
 // Design: https://wiki.satforge.dev/doc/answer-actions-request-status-and-the-answer-op-5-8-vKOhxbyO0n
 func (mod *Module) OpSwarmRequests(ctx *astral.Context, q *routing.IncomingQuery, args opSwarmRequestsArgs) (err error) {
@@ -33,13 +34,7 @@ func (mod *Module) OpSwarmRequests(ctx *astral.Context, q *routing.IncomingQuery
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
-	now := time.Now()
-	mod.swarmState.Each(func(id *astral.ObjectID, obj astral.Object) bool {
-		status, statusErr := swarmstate.Status(mod.swarmState, id, now)
-		if statusErr != nil {
-			// note: the entry is not a request.
-			return true
-		}
+	swarmstate.EachRequest(mod.swarmState, time.Now(), func(id *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
 		for _, o := range []astral.Object{id, &status, obj} {
 			if err = ch.Send(o); err != nil {
 				return false
