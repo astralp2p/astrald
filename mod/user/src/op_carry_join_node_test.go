@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -23,36 +24,74 @@ import (
 // TestCarryJoinStreamsRequestAndProposalToJoinerNode: an unclaimed node that
 // calls user.carry_join on a claimed node gets the carrier's membership, a
 // join request the carrier signed and the proposal of its membership, which
-// the carrier holds in its set; a second call gets the same two.
+// the carrier holds in its set; its reply to the proposal enters the set as
+// its signature. A second call gets the same request and no proposal, and
+// ends with the membership the carrier assembles once the user signs.
 func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 	carrier, userID, joiner := runCarrierAndJoiner(t)
+	store := swarmStoreOf(t, carrier)
 	ctx, cancel := netContext()
 	defer cancel()
 
-	objs, err := carryJoinOn(ctx, joiner, carrier, user.TierTrusted)
-	if err != nil {
-		t.Fatalf("carry_join: %v", err)
-	}
-	if len(objs) != 3 {
-		t.Fatalf("got %v; want the membership of the carrier, a request and a proposal", objs)
+	// why the leave: the call waits on the request until the user answers.
+	errLeave := errors.New("leave")
+	objs, err := carryJoinOn(ctx, joiner, carrier, func(obj astral.Object) (astral.Object, error) {
+		switch o := obj.(type) {
+		case *user.SignedContractProposal:
+			return signAsNode(t, ctx, joiner, o.Contract), nil
+		case *user.ContractSignature:
+			return nil, errLeave
+		}
+		return nil, nil
+	})
+	if !errors.Is(err, errLeave) || len(objs) != 4 {
+		t.Fatalf("carry_join = %v, got %v; want the membership of the carrier, a request, a proposal and a signature", err, objs)
 	}
 	if sc, ok := objs[0].(*auth.SignedContract); !ok || !resolveID(t, sc).IsEqual(resolveID(t, activeContractOf(carrier))) {
 		t.Fatalf("got %v first; want the membership of the carrier", objs[0])
 	}
 	r := requireJoinRequest(t, objs[1], carrier.Identity(), joiner.Identity())
 	p := requireJoinProposal(t, objs[2], r, userID)
-	store := swarmStoreOf(t, carrier)
-	if !store.Has(resolveID(t, r)) || !store.Has(resolveID(t, p)) {
-		t.Fatal("the carrier does not hold the request and the proposal")
+	signed := signatureIn(store, resolveID(t, p), joiner.Identity())
+	if !store.Has(resolveID(t, r)) || !store.Has(resolveID(t, p)) || signed == nil {
+		t.Fatal("the carrier does not hold the request, the proposal and the joiner's signature")
 	}
 
-	again, err := carryJoinOn(ctx, joiner, carrier, user.TierTrusted)
+	again, err := carryJoinOn(ctx, joiner, carrier, func(obj astral.Object) (astral.Object, error) {
+		if s, ok := obj.(*user.ContractSignature); ok && s.Signer.IsEqual(joiner.Identity()) {
+			addEntry(t, ctx, store, &user.ContractSignature{
+				ProposalID: resolveID(t, p), Signer: userID, Sig: signAsUser(t, ctx, carrier, userID, p.Contract),
+			})
+		}
+		return nil, nil
+	})
 	if err != nil {
 		t.Fatalf("carry_join again: %v", err)
 	}
-	if len(again) != 3 || !resolveID(t, again[1]).IsEqual(resolveID(t, r)) || !resolveID(t, again[2]).IsEqual(resolveID(t, p)) {
-		t.Fatalf("the second call got %v; want the same request and proposal", again)
+	if len(again) < 3 || !resolveID(t, again[1]).IsEqual(resolveID(t, r)) || slices.ContainsFunc(again, isProposal) {
+		t.Fatalf("the second call got %v; want the same request and no proposal", again)
 	}
+	m, ok := again[len(again)-1].(*auth.SignedContract)
+	if !ok || !m.Subject.IsEqual(joiner.Identity()) || !m.Issuer.IsEqual(userID) || !m.RequestID.IsEqual(resolveID(t, r)) || !store.Has(resolveID(t, m)) {
+		t.Fatalf("the second call ended with %v; want the joiner's membership in the carrier's set", again[len(again)-1])
+	}
+}
+
+// signAsUser signs obj as userID on n, which holds the user's key.
+func signAsUser(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, obj crypto.SignableTextObject) *crypto.Signature {
+	t.Helper()
+
+	sig, err := n.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(userID), obj)
+	if err != nil {
+		t.Fatalf("sign as the user %v: %v", userID, err)
+	}
+	return sig
+}
+
+// isProposal reports whether obj is a proposal.
+func isProposal(obj astral.Object) bool {
+	_, ok := obj.(*user.SignedContractProposal)
+	return ok
 }
 
 // TestCarryJoinRefusesExpelledNodeOverRealLink: a node whose expulsion the
@@ -79,7 +118,7 @@ func TestCarryJoinRefusesExpelledNodeOverRealLink(t *testing.T) {
 	}
 	before := sortedIDs(swarmStoreOf(t, carrier))
 
-	objs, err := carryJoinOn(ctx, joiner, carrier, user.TierMember)
+	objs, err := carryJoinOn(ctx, joiner, carrier, nil)
 
 	var rejected *astral.ErrRejected
 	if err == nil || (err.Error() != user.ErrExpelled.Error() && !errors.As(err, &rejected)) {
@@ -107,12 +146,16 @@ func runCarrierAndJoiner(t *testing.T) (carrier *nodetest.Node, userID *astral.I
 	return carrier, userID, joiner
 }
 
-// carryJoinOn calls user.carry_join at tier on carrier from joiner, and
-// returns the objects it got and the end of the call.
-func carryJoinOn(ctx *astral.Context, joiner, carrier *nodetest.Node, tier user.Tier) (objs []astral.Object, err error) {
-	err = clientTo(joiner, carrier).CarryJoin(ctx, tier, func(obj astral.Object) (astral.Object, error) {
+// carryJoinOn calls user.carry_join at the trusted tier on carrier from
+// joiner, passes got each object it gets when got is set, and returns the
+// objects and the end of the call.
+func carryJoinOn(ctx *astral.Context, joiner, carrier *nodetest.Node, got func(astral.Object) (astral.Object, error)) (objs []astral.Object, err error) {
+	err = clientTo(joiner, carrier).CarryJoin(ctx, user.TierTrusted, func(obj astral.Object) (astral.Object, error) {
 		objs = append(objs, obj)
-		return nil, nil
+		if got == nil {
+			return nil, nil
+		}
+		return got(obj)
 	})
 	return objs, err
 }

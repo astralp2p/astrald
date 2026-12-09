@@ -2,6 +2,7 @@ package user
 
 import (
 	"errors"
+	"io"
 	"slices"
 	"sync"
 	"testing"
@@ -11,7 +12,9 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astral-go/lib/routing"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -75,24 +78,43 @@ func (f *carryFixture) requireUnchanged(t *testing.T, ids []*astral.ObjectID) {
 
 // requireFiled fails unless objs are this node's membership, an open join
 // request this node carries for joiner at tier, the proposal joinProposal
-// builds for it, and EOS, and the set holds the request and the proposal. It
-// returns the request and the proposal.
+// builds for it, and the end of a caller that sends no signature, and the set
+// holds the request and the proposal. It returns the request and the
+// proposal.
+//
+// note: the caller of carry sends nothing, so the op ends when it reads no
+// signature.
 func (f *carryFixture) requireFiled(t *testing.T, objs []astral.Object, joiner *astral.Identity, tier user.Tier) (*user.SignedJoinRequest, *user.SignedContractProposal) {
 	t.Helper()
 	if len(objs) != 4 {
-		t.Fatalf("answered %v; want the membership, a request, a proposal and eos", objs)
+		t.Fatalf("answered %v; want the membership, a request, a proposal and an end", objs)
 	}
 	f.requireCarrierMembership(t, objs[0])
-	r, ok := objs[1].(*user.SignedJoinRequest)
+	r, p := f.requireJoin(t, objs[1:3], joiner, tier)
+	if e, ok := objs[3].(astral.Error); !ok || e.Error() != io.ErrUnexpectedEOF.Error() {
+		t.Fatalf("ended with %v; want %v", objs[3], io.ErrUnexpectedEOF)
+	}
+	return r, p
+}
+
+// requireJoin fails unless objs are an open join request this node carries
+// for joiner at tier and the proposal joinProposal builds for it, and the set
+// holds both. It returns the request and the proposal.
+func (f *carryFixture) requireJoin(t *testing.T, objs []astral.Object, joiner *astral.Identity, tier user.Tier) (*user.SignedJoinRequest, *user.SignedContractProposal) {
+	t.Helper()
+	if len(objs) != 2 {
+		t.Fatalf("got %v; want a request and a proposal", objs)
+	}
+	r, ok := objs[0].(*user.SignedJoinRequest)
 	if !ok || r.IsNil() || !r.Joiner.IsEqual(joiner) || !r.Carrier.IsEqual(f.nodeID) || r.Tier != tier {
-		t.Fatalf("answered %v; want a join request of %v at %v carried by %v", objs[1], joiner, tier, f.nodeID)
+		t.Fatalf("got %v; want a join request of %v at %v carried by %v", objs[0], joiner, tier, f.nodeID)
 	}
 	if !user.ValidRequestTimeout(r.FiledAt, r.Timeout) || !time.Now().Before(r.Timeout.Time()) {
 		t.Fatalf("the request is open from %v to %v; want open now", r.FiledAt, r.Timeout)
 	}
-	p, ok := objs[2].(*user.SignedContractProposal)
+	p, ok := objs[1].(*user.SignedContractProposal)
 	if !ok || p.IsNil() {
-		t.Fatalf("answered %v; want a proposal", objs[2])
+		t.Fatalf("got %v; want a proposal", objs[1])
 	}
 	body, err := joinProposal(f.userID, mustID(t, r), r.JoinRequest)
 	if err != nil {
@@ -100,9 +122,6 @@ func (f *carryFixture) requireFiled(t *testing.T, objs []astral.Object, joiner *
 	}
 	if !mustID(t, p.ContractProposal).IsEqual(mustID(t, body)) {
 		t.Fatalf("proposed %+v; want %+v", p.Contract, body.Contract)
-	}
-	if _, ok := objs[3].(*astral.EOS); !ok {
-		t.Fatalf("ended with %v; want eos", objs[3])
 	}
 	for _, obj := range []astral.Object{r, p} {
 		if !f.mod.swarmState.Has(mustID(t, obj)) {
@@ -419,8 +438,7 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 				t.Fatalf("call %d returned another request or proposal than the first call, or %v", i, errs[i])
 			}
 		}
-		answer := slices.Concat([]astral.Object{f.mod.ActiveContract()}, objs[0], []astral.Object{&astral.EOS{}})
-		f.requireFiled(t, answer, f.joiner, user.TierMember)
+		f.requireJoin(t, objs[0], f.joiner, user.TierMember)
 		if n := len(f.mod.swarmState.IDs()) - before; n != 2 {
 			t.Fatalf("the set grew by %d entries; want one request and one proposal", n)
 		}
@@ -451,4 +469,250 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 			t.Fatalf("%d calls filed and the set grew by %d entries; want one request and its proposal", filed, n)
 		}
 	})
+}
+
+// carryRig runs user.carry_join from the network over a pipe, as the
+// joiner's end of the stream. objs carries what the op sends and closes when
+// the stream ends; reported holds the op's own outcome.
+type carryRig struct {
+	in       io.WriteCloser
+	objs     chan astral.Object
+	reported chan error
+}
+
+// startCarry starts user.carry_join at tier from caller.
+func (f *carryFixture) startCarry(t *testing.T, caller *astral.Identity, tier user.Tier) *carryRig {
+	t.Helper()
+
+	op, err := routing.NewOp(f.mod.OpCarryJoin)
+	if err != nil {
+		t.Fatalf("new op: %v", err)
+	}
+	rig := &carryRig{objs: make(chan astral.Object), reported: make(chan error, 1)}
+	op.LogFunc = func(r *routing.Report) { rig.reported <- r.Err }
+
+	q := astral.Launch(query.New(caller, f.nodeID, user.OpCarryJoin+"?tier="+tier.String(), nil))
+	q.Extra.Set("origin", astral.OriginNetwork)
+	outReader, outWriter := io.Pipe()
+	if rig.in, err = op.RouteQuery(astral.NewContext(nil), q, outWriter); err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	t.Cleanup(func() {
+		rig.in.Close()
+		outReader.Close()
+	})
+
+	go func() {
+		defer close(rig.objs)
+		receiver := channel.NewReceiver(outReader)
+		for {
+			obj, err := receiver.Receive()
+			if err != nil {
+				return
+			}
+			rig.objs <- obj
+		}
+	}()
+	return rig
+}
+
+// next returns the next object the op sends.
+func (rig *carryRig) next(t *testing.T) astral.Object {
+	t.Helper()
+	select {
+	case obj, ok := <-rig.objs:
+		if !ok {
+			t.Fatal("the stream ended")
+		}
+		return obj
+	case <-time.After(effectTimeout):
+		t.Fatal("the op sent nothing")
+		return nil
+	}
+}
+
+// send writes obj to the op.
+func (rig *carryRig) send(t *testing.T, obj astral.Object) {
+	t.Helper()
+	if err := channel.NewSender(rig.in).Send(obj); err != nil {
+		t.Fatalf("send a %v: %v", obj.ObjectType(), err)
+	}
+}
+
+// requireEnd fails unless the op returns nil and sends nothing more.
+func (rig *carryRig) requireEnd(t *testing.T) {
+	t.Helper()
+	select {
+	case err := <-rig.reported:
+		if err != nil {
+			t.Fatalf("the op returned %v; want nil", err)
+		}
+	case <-time.After(effectTimeout):
+		t.Fatal("the op did not return")
+	}
+	if obj, ok := <-rig.objs; ok {
+		t.Fatalf("the op sent %v at its end", obj)
+	}
+}
+
+// requireSame fails unless got is the entry want.
+func requireSame(t *testing.T, got, want astral.Object) {
+	t.Helper()
+	if !mustID(t, got).IsEqual(mustID(t, want)) {
+		t.Fatalf("got %v %v; want %v %v", got.ObjectType(), mustID(t, got), want.ObjectType(), mustID(t, want))
+	}
+}
+
+// joinerSignature returns the signature sig of joiner on the proposal p.
+func joinerSignature(t *testing.T, joiner *astral.Identity, p *user.SignedContractProposal, sig *crypto.Signature) *user.ContractSignature {
+	return &user.ContractSignature{ProposalID: mustID(t, p), Signer: joiner, Sig: sig}
+}
+
+// signaturesBy returns the signatures of signer on the proposal p in the set.
+func (f *carryFixture) signaturesBy(t *testing.T, p *user.SignedContractProposal, signer *astral.Identity) (found []*user.ContractSignature) {
+	t.Helper()
+	id := mustID(t, p)
+	f.mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		if s, ok := obj.(*user.ContractSignature); ok && s.ProposalID.IsEqual(id) && s.Signer.IsEqual(signer) {
+			found = append(found, s)
+		}
+		return true
+	})
+	return found
+}
+
+// startAsked starts user.carry_join at tier from the joiner and reads the
+// carrier's membership, the request and the proposal. It returns the rig, the
+// request and the proposal.
+func (f *carryFixture) startAsked(t *testing.T, tier user.Tier) (*carryRig, *user.SignedJoinRequest, *user.SignedContractProposal) {
+	t.Helper()
+	rig := f.startCarry(t, f.joiner, tier)
+	f.requireCarrierMembership(t, rig.next(t))
+	r, p := f.requireJoin(t, []astral.Object{rig.next(t), rig.next(t)}, f.joiner, tier)
+	return rig, r, p
+}
+
+// TestSignatureAlreadyInSetSkipsAsk: a call for a request whose proposal the
+// joiner has signed sends no proposal and reads no signature. It streams the
+// joiner's signature among the answers and waits on the request, and the set
+// is unchanged.
+func TestSignatureAlreadyInSetSkipsAsk(t *testing.T) {
+	f := newCarryFixture(t)
+	r, p := f.requireFiled(t, f.carry(t, f.joiner, user.TierMember), f.joiner, user.TierMember)
+	signed := joinerSignature(t, f.joiner, p, validSig())
+	f.add(t, signed)
+	before := f.mod.swarmState.IDs()
+
+	rig := f.startCarry(t, f.joiner, user.TierMember)
+
+	f.requireCarrierMembership(t, rig.next(t))
+	requireSame(t, rig.next(t), r)
+	requireSame(t, rig.next(t), signed)
+	rig.in.Close()
+	rig.requireEnd(t)
+	f.requireUnchanged(t, before)
+}
+
+// TestJoinerSignatureAddedOnce: the joiner's reply to the proposal enters the
+// set as the joiner's signature on the proposal, and the op streams it. Of
+// two calls that ask the joiner at once, each answered with other bytes, the
+// set keeps the reply that entered first.
+func TestJoinerSignatureAddedOnce(t *testing.T) {
+	t.Run("a reply", func(t *testing.T) {
+		f := newCarryFixture(t)
+		rig, _, p := f.startAsked(t, user.TierMember)
+
+		rig.send(t, validSig())
+
+		signed := joinerSignature(t, f.joiner, p, validSig())
+		requireSame(t, rig.next(t), signed)
+		if got := f.signaturesBy(t, p, f.joiner); len(got) != 1 {
+			t.Fatalf("the set holds %d signatures of the joiner; want one", len(got))
+		}
+	})
+	t.Run("calls at once", func(t *testing.T) {
+		f := newCarryFixture(t)
+		first, _, p := f.startAsked(t, user.TierMember)
+		second, _, again := f.startAsked(t, user.TierMember)
+		requireSame(t, again, p)
+
+		// note: the marker signature verifies under any scheme, so the two
+		// replies are two valid entries.
+		first.send(t, validSig())
+		second.send(t, &crypto.Signature{Scheme: crypto.SchemeBIP137, Data: validSig().Data})
+		// why the reads first: each call streams the answers only after it
+		// added its reply or found one.
+		got, gotAgain := first.next(t), second.next(t)
+
+		kept := f.signaturesBy(t, p, f.joiner)
+		if len(kept) != 1 {
+			t.Fatalf("the set holds %d signatures of the joiner; want one", len(kept))
+		}
+		requireSame(t, got, kept[0])
+		requireSame(t, gotAgain, kept[0])
+	})
+}
+
+// TestAwaitEndsOnDisconnect: a joiner that leaves while the op waits on its
+// request ends the op, which returns nil and sends nothing more. The request,
+// the proposal and the joiner's signature stay in the set for a later call.
+func TestAwaitEndsOnDisconnect(t *testing.T) {
+	f := newCarryFixture(t)
+	rig, r, p := f.startAsked(t, user.TierMember)
+	rig.send(t, validSig())
+	signed := rig.next(t)
+
+	rig.in.Close()
+
+	rig.requireEnd(t)
+	for _, obj := range []astral.Object{r, p, signed} {
+		if !f.mod.swarmState.Has(mustID(t, obj)) {
+			t.Fatalf("the set does not hold the %v", obj.ObjectType())
+		}
+	}
+}
+
+// TestExpiredReturnsError: a request whose timeout passes while the op waits
+// on it ends the op with ErrRequestExpired and no membership.
+func TestExpiredReturnsError(t *testing.T) {
+	f := newCarryFixture(t)
+	// why two seconds: the call must find the request open to wait on it.
+	own := joinRequestAt(f.nodeID, f.joiner, user.TierMember, time.Now().Add(2*time.Second-user.RequestTimeout))
+	f.add(t, own)
+
+	rig, r, _ := f.startAsked(t, user.TierMember)
+	requireSame(t, r, own)
+	rig.send(t, validSig())
+	rig.next(t)
+
+	requireRefusal(t, []astral.Object{rig.next(t)}, usermod.ErrRequestExpired.Error())
+	rig.requireEnd(t)
+}
+
+// TestCarryJoinStreamsAnswersUntilMembership: the op streams each answer to
+// the request as it enters the set, but a proposal: a Decline ends no wait,
+// and a proposal of another member is not sent. The membership of the joiner
+// for the request ends the stream, before EOS.
+func TestCarryJoinStreamsAnswersUntilMembership(t *testing.T) {
+	f := newCarryFixture(t)
+	rig, r, p := f.startAsked(t, user.TierMember)
+	rig.send(t, validSig())
+	rig.next(t)
+
+	decline := &user.SignedDecline{Decline: user.NewDecline(f.nodeID, mustID(t, r)), IssuerSig: validSig()}
+	f.add(t, decline)
+	requireSame(t, rig.next(t), decline)
+
+	f.add(t, &user.SignedContractProposal{
+		ContractProposal: &user.ContractProposal{Contract: p.Contract, ProposedBy: f.member(t)},
+		ProposedBySig:    validSig(),
+	})
+	m := &auth.SignedContract{Contract: p.Contract, IssuerSig: validSig(), SubjectSig: validSig()}
+	f.add(t, m)
+
+	requireSame(t, rig.next(t), m)
+	if obj := rig.next(t); obj.ObjectType() != (&astral.EOS{}).ObjectType() {
+		t.Fatalf("ended with %v; want eos", obj)
+	}
+	rig.requireEnd(t)
 }
