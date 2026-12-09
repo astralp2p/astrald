@@ -86,8 +86,7 @@ E2E_GATE = {"tokenless": ["apphost.register", "user.info",
 # unclaimed, or as a Member that no Privileged node answers, turns it on for
 # that node in its own test.toml.
 E2E_USER = {"policies": {"swarm_join": "accept_all",
-                         "swarm_invite": "accept_all",
-                         "contract_accept": "accept_all"}}
+                         "swarm_invite": "accept_all"}}
 
 
 def harness_configs(listen: list, token: str) -> dict:

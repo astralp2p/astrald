@@ -58,8 +58,8 @@ type Module interface {
 	// including one that has since expired or been expelled.
 	WasOwned() bool
 	// SetPolicyDelegate stores d as the delegate of the named user policy
-	// (swarm_join, swarm_invite or contract_accept), or clears it when d is
-	// nil. Another name is an error.
+	// (swarm_join or swarm_invite), or clears it when d is nil. Another name
+	// is an error.
 	SetPolicyDelegate(ctx *astral.Context, name string, d *policy.Delegate) error
 	// AddSwarmReactor attaches r under name to the loop that runs every
 	// reactor over SwarmState. The module that owns the domain of r attaches

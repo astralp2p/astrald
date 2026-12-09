@@ -44,8 +44,7 @@ type Module struct {
 
 	// policy persists the admission delegates; an unset value selects the
 	// policies.* config value, whose code default is reject_all.
-	// GetSwarmJoinPolicy, GetSwarmInvitePolicy and GetContractAcceptPolicy read
-	// it on every decision.
+	// GetSwarmJoinPolicy and GetSwarmInvitePolicy read it on every decision.
 	policy policyConfig
 
 	// mu makes the claim check and the claim one transition; see claim.

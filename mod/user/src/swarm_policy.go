@@ -17,9 +17,8 @@ const policyPath = "/mod/user/policy"
 // policyConfig is bound to the tree at policyPath. An unset delegate selects
 // the config value; see GetSwarmJoinPolicy.
 type policyConfig struct {
-	SwarmJoin      tree.Value[*policy.Delegate]
-	SwarmInvite    tree.Value[*policy.Delegate]
-	ContractAccept tree.Value[*policy.Delegate]
+	SwarmJoin   tree.Value[*policy.Delegate]
+	SwarmInvite tree.Value[*policy.Delegate]
 }
 
 // GetSwarmJoinPolicy returns the swarm join policy: the delegate the tree
@@ -86,8 +85,6 @@ func (mod *Module) SetPolicyDelegate(ctx *astral.Context, name string, d *policy
 		v = &mod.policy.SwarmJoin
 	case sys.PolicySwarmInvite:
 		v = &mod.policy.SwarmInvite
-	case sys.PolicyContractAccept:
-		v = &mod.policy.ContractAccept
 	default:
 		return fmt.Errorf("unknown user policy: %v", name)
 	}
@@ -95,30 +92,6 @@ func (mod *Module) SetPolicyDelegate(ctx *astral.Context, name string, d *policy
 		return v.Clear(ctx)
 	}
 	return v.Set(ctx, d)
-}
-
-// GetContractAcceptPolicy returns the policy user.accept_contract applies: the
-// delegate the tree names; else the policies.contract_accept config value,
-// whose code default is reject_all.
-func (mod *Module) GetContractAcceptPolicy() usermod.ContractAcceptPolicy {
-	if d := mod.policy.ContractAccept.Get(); !d.IsZero() {
-		return mod.ContractAcceptPolicyDelegated(d)
-	}
-
-	setting := mod.file.Policies.ContractAccept
-	switch {
-	case setting.Delegate != nil:
-		d, err := setting.ResolveDelegate(mod.Dir.ResolveIdentity)
-		if err != nil {
-			return func(*astral.Context, *user.ContractAcceptRequest) (*user.ContractAcceptDecision, error) {
-				return nil, err
-			}
-		}
-		return mod.ContractAcceptPolicyDelegated(d)
-	case setting.Accepts():
-		return usermod.AcceptAllContracts
-	}
-	return usermod.RejectAllContracts
 }
 
 // SwarmJoinPolicyDelegated returns the join policy that asks d. The policy
@@ -151,23 +124,6 @@ func (mod *Module) SwarmInvitePolicyDelegated(d *policy.Delegate) usermod.SwarmI
 			return nil, err
 		}
 		dec, ok := obj.(*user.SwarmInviteDecision)
-		if !ok {
-			return nil, astral.NewErrUnexpectedObject(obj)
-		}
-		return dec, nil
-	}
-}
-
-// ContractAcceptPolicyDelegated returns the contract accept policy that asks
-// d. The policy holds d, so a later change of delegate does not move a
-// question already asked. A failure declines.
-func (mod *Module) ContractAcceptPolicyDelegated(d *policy.Delegate) usermod.ContractAcceptPolicy {
-	return func(ctx *astral.Context, req *user.ContractAcceptRequest) (*user.ContractAcceptDecision, error) {
-		obj, err := policy.Ask(ctx, mod.node, d, req)
-		if err != nil {
-			return nil, err
-		}
-		dec, ok := obj.(*user.ContractAcceptDecision)
 		if !ok {
 			return nil, astral.NewErrUnexpectedObject(obj)
 		}

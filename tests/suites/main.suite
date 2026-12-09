@@ -6,7 +6,6 @@
 smoke
 mcp-origin
 claim-window
-admission-policies
 app-register-unclaimed
 token-less-setup
 manager-setup

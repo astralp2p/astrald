@@ -366,7 +366,7 @@ func runListenOnlyLanNode(t *testing.T) *lanNode {
 // user.yaml holds the admission policies of the E2E nodes (tests/lib/nodeconfig.py E2E_USER).
 func lanConfig(tcp string) nodetest.Config {
 	return nodetest.Config{
-		"user":    "policies:\n  swarm_join: accept_all\n  swarm_invite: accept_all\n  contract_accept: accept_all\n",
+		"user":    "policies:\n  swarm_join: accept_all\n  swarm_invite: accept_all\n",
 		"apphost": "",
 		"tcp":     tcp,
 	}

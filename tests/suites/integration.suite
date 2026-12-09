@@ -14,7 +14,6 @@ smoke
 claim-window
 token-less-setup
 signer-app
-admission-policies
 app-register-unclaimed
 bootstrap-user-software-key
 bootstrap-user-op

@@ -1,9 +1,0 @@
-nodes   = ["invitee", "acceptor"]
-timeout = 180
-facts   = ["admission"]
-
-# why only contract_accept: an override replaces a module key whole, so the
-# policies it leaves unnamed fall back to the module default, and invitee
-# never joins nor is invited.
-[config.invitee.user]
-policies = { contract_accept = "reject_all" }
