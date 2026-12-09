@@ -20,6 +20,7 @@ bootstrap-user-op
 bootstrap-passphrase
 claim-race
 app-token-lifecycle
+authorizers-persist
 policy-delegate
 adopt-node
 adopt-refusals

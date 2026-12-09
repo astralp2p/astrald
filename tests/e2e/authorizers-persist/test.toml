@@ -1,0 +1,4 @@
+nodes   = ["node1"]
+restart = ["node1"]
+after   = "bootstrap-user-software-key"
+facts   = ["authorizers"]
