@@ -14,9 +14,10 @@ import (
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
-// TestRelayAdmissionStillGuardsIndex: AdmitRelayContract guards the auth index of a running
-// node. A claimed node indexes the relay-for contract of an app it hosts, and refuses the
-// relay-for contract of an app hosted by a node outside its swarm.
+// TestRelayAdmissionStillGuardsIndex: AdmitRelayContract guards the auth
+// index of a running node. A claimed node indexes the relay-for contract of
+// an app it hosts, and refuses the relay-for contract of an app hosted by a
+// node outside its swarm.
 func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 	n := nodetest.Run(t, connectConfig)
 	n.Bootstrap("")
@@ -48,8 +49,8 @@ func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 	}
 }
 
-// relayFor returns a relay-for contract that a new app issued to subject, signed by the app
-// alone, and the app's identity.
+// relayFor returns a relay-for contract that a new app issued to subject,
+// signed by the app alone, and the app's identity.
 func relayFor(t *testing.T, subject *astral.Identity) (*auth.SignedContract, *astral.Identity) {
 	t.Helper()
 
