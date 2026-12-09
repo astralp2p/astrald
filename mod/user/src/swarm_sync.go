@@ -1,0 +1,152 @@
+package user
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	userClient "github.com/astralp2p/astral-go/api/user/client"
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/core"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
+	"github.com/astralp2p/astrald/mod/user/src/swarmsync"
+)
+
+// A follow of a peer's SwarmState that ends while the peer stays linked
+// reopens after a backoff that doubles from followRetryFirst up to
+// followRetryMax.
+// note: provisional values, like the ones of the services swarm carry.
+const (
+	followRetryFirst = time.Second
+	followRetryMax   = time.Minute
+)
+
+// swarmChanged reports that the SwarmState of node may have grown. For this
+// node it rescans the files of the set; for a peer it follows the peer's set
+// (followPeer). One run per node goes at a time, and reports during a run
+// fold into one rerun after it.
+//
+// why one function: every trigger and watcher calls it, so vfs.watch can
+// replace the poll without changing what a report runs.
+// note: a report while a follow is open adds nothing, since the stream already
+// carries the peer's new entries; its rerun reopens the follow once the stream
+// ends.
+func (mod *Module) swarmChanged(node *astral.Identity) {
+	mod.swarmGate.Run(node, func() {
+		// why: links come up before this module is ready, and Run loads the set
+		// and sets the context of the sync before it closes ready.
+		<-mod.ready
+
+		if node.IsEqual(mod.node.Identity()) {
+			mod.rescanSwarmState()
+			return
+		}
+		mod.followPeer(node)
+	})
+}
+
+// rescanSwarmState indexes the files of the set written outside Add.
+func (mod *Module) rescanSwarmState() {
+	if err := mod.swarmState.Rescan(mod.ctx); err != nil {
+		mod.log.Error("rescan the swarm state: %v", err)
+	}
+}
+
+// followPeer keeps a follow of the SwarmState of peer open while followsPeer
+// holds, and adds the entries this node lacks.
+func (mod *Module) followPeer(peer *astral.Identity) {
+	for delay := followRetryFirst; mod.followsPeer(peer); delay = min(2*delay, followRetryMax) {
+		if !mod.refollows(peer, mod.swarmPuller.Pull(mod.ctx, peer)) {
+			return
+		}
+
+		select {
+		case <-mod.ctx.Done():
+			return
+		case <-mod.after(delay):
+		}
+	}
+}
+
+// followsPeer reports whether this node follows the SwarmState of peer: it has
+// a user, and peer is linked and not banned.
+//
+// why any linked peer and not only the members: a node that has just claimed
+// or been introduced knows no member yet. The peer's SeeSwarm check refuses a
+// caller that is not a member, and admission by anchor keeps out every entry
+// that rests on neither the user nor a member.
+func (mod *Module) followsPeer(peer *astral.Identity) bool {
+	return mod.ActiveContract() != nil && mod.Nodes.IsLinked(peer) && !mod.isBanned(peer)
+}
+
+// refollows reports whether a follow of peer that ended with err reopens.
+//
+// why not after a refusal by a node that is not a member: a linked node of
+// another swarm would be asked again on every backoff; the next link-up or
+// member join asks it again.
+// why a member's refusal reopens: a member refuses until it learns the
+// membership of this node, as on user.introduce, which no event here reports.
+// why not on a full store: the set only grows, so every later entry fails too.
+func (mod *Module) refollows(peer *astral.Identity, err error) bool {
+	switch {
+	case errors.Is(err, &astral.ErrRejected{}),
+		errors.Is(err, auth.ErrNotPermitted) && !mod.IsSwarmMember(peer):
+		mod.log.Logv(1, "%v refused to share its swarm state: %v", peer, err)
+		return false
+	case errors.Is(err, swarmstate.ErrFull):
+		mod.log.Error("stopped following the swarm state of %v: %v", peer, err)
+		return false
+	}
+
+	mod.log.Logv(2, "the swarm state follow of %v ended: %v", peer, err)
+	return mod.followsPeer(peer)
+}
+
+// newSwarmPuller returns the Puller that copies the entries of peers into
+// store, over user.follow_swarm_state and user.read_swarm_state_entry.
+func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
+	return &swarmsync.Puller{
+		Has: store.Has,
+		Add: func(ctx *astral.Context, obj astral.Object) error {
+			_, err := store.Add(ctx, obj)
+			return pullError(err)
+		},
+		Head:   store.Head,
+		Follow: mod.followSwarmStateOf,
+		Read:   mod.readSwarmStateOf,
+		Now:    mod.now,
+	}
+}
+
+// pullError marks an admission refusal of the store for the Puller.
+func pullError(err error) error {
+	switch {
+	case errors.Is(err, swarmstate.ErrNotYet):
+		return fmt.Errorf("%w: %w", swarmsync.ErrNotYet, err)
+	case errors.Is(err, swarmstate.ErrRejected):
+		return fmt.Errorf("%w: %w", swarmsync.ErrRejected, err)
+	}
+	return err
+}
+
+// followSwarmStateOf follows the SwarmState of peer (user.follow_swarm_state)
+// as this node.
+// note: the context identity must be the node too, or the link relays for the
+// caller (core/router_adapter.go).
+func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
+	client := userClient.New(peer, core.NewClientAs(mod.node, mod.node.Identity()))
+	return client.FollowSwarmState(ctx.WithIdentity(mod.node.Identity()), true)
+}
+
+// readSwarmStateOf reads the entries of ids from peer
+// (user.read_swarm_state_entry) as this node. An ID the peer answers with an
+// error is skipped.
+func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
+	client := userClient.New(peer, core.NewClientAs(mod.node, mod.node.Identity()))
+	return client.ReadSwarmStateEntries(ctx.WithIdentity(mod.node.Identity()), ids, func(entry astral.Object, err error) {
+		if err == nil {
+			got(entry)
+		}
+	})
+}

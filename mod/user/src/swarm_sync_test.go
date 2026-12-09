@@ -1,0 +1,494 @@
+package user
+
+import (
+	"errors"
+	"io"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/events"
+	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
+	"github.com/astralp2p/astrald/mod/user/src/swarmsync"
+)
+
+// swarmPeer is the SwarmState of a peer as its follow and read ops serve it
+// to this node. A follow sends the IDs of the entries, then the end of the
+// snapshot, and stays open until the test cuts it or the follower ends it.
+type swarmPeer struct {
+	identity *astral.Identity
+	ids      []*astral.ObjectID
+	byID     map[astral.ObjectID]astral.Object
+	// opened receives once for each follow the peer serves.
+	opened chan struct{}
+	// cut ends the open follow with the error sent.
+	cut chan error
+
+	mu sync.Mutex
+	// refusal, when set, ends each follow before its first ID.
+	refusal error
+	reads   map[astral.ObjectID]int
+}
+
+func newSwarmPeer(t *testing.T, identity *astral.Identity, entries ...astral.Object) *swarmPeer {
+	t.Helper()
+	p := &swarmPeer{
+		identity: identity,
+		byID:     map[astral.ObjectID]astral.Object{},
+		opened:   make(chan struct{}, 32),
+		cut:      make(chan error),
+		reads:    map[astral.ObjectID]int{},
+	}
+	for _, obj := range entries {
+		id := mustID(t, obj)
+		p.ids = append(p.ids, id)
+		p.byID[*id] = obj
+	}
+	return p
+}
+
+func (p *swarmPeer) refuse(err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.refusal = err
+}
+
+func (p *swarmPeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *error) {
+	p.mu.Lock()
+	refusal := p.refusal
+	p.mu.Unlock()
+	p.opened <- struct{}{}
+
+	out, end := make(chan *astral.ObjectID), new(error)
+	go func() {
+		defer close(out)
+		*end = p.stream(ctx, out, refusal)
+	}()
+	return out, end
+}
+
+// stream sends the snapshot to out and returns the error the follow ends with.
+func (p *swarmPeer) stream(ctx *astral.Context, out chan<- *astral.ObjectID, refusal error) error {
+	if refusal != nil {
+		return refusal
+	}
+	for _, id := range append(p.ids, nil) {
+		if err := sig.Send(ctx, out, id); err != nil {
+			return err
+		}
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-p.cut:
+		return err
+	}
+}
+
+func (p *swarmPeer) read(_ *astral.Context, ids []*astral.ObjectID, got func(astral.Object)) error {
+	for _, id := range ids {
+		p.mu.Lock()
+		p.reads[*id]++
+		p.mu.Unlock()
+		if obj, ok := p.byID[*id]; ok {
+			got(obj)
+		}
+	}
+	return nil
+}
+
+func (p *swarmPeer) readsOf(id *astral.ObjectID) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.reads[*id]
+}
+
+// requireOpened waits for the next follow the peer serves.
+func (p *swarmPeer) requireOpened(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.opened:
+	case <-time.After(effectTimeout):
+		t.Fatalf("no follow of %v opened", p.identity)
+	}
+}
+
+// requireNotOpened fails on a follow the peer serves within absenceWindow.
+func (p *swarmPeer) requireNotOpened(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.opened:
+		t.Fatalf("a follow of %v opened; want none", p.identity)
+	case <-time.After(absenceWindow):
+	}
+}
+
+// cutStream ends the open follow of the peer with err.
+func (p *swarmPeer) cutStream(t *testing.T, err error) {
+	t.Helper()
+	select {
+	case p.cut <- err:
+	case <-time.After(effectTimeout):
+		t.Fatalf("no follow of %v is open", p.identity)
+	}
+}
+
+// swarmSyncFixture is a claimed store fixture that knows no member, whose module
+// is ready and follows the test's peers over their swarmPeer, on a clock the
+// test steps. now stands still, so a peer the Puller backs off stays backed
+// off.
+type swarmSyncFixture struct {
+	*storeFixture
+	links *linkNodes
+	clock *stepClock
+
+	mu    sync.Mutex
+	peers map[string]*swarmPeer
+}
+
+func newSwarmSyncFixture(t *testing.T) *swarmSyncFixture {
+	t.Helper()
+	f := &swarmSyncFixture{
+		storeFixture: newStoreFixture(t, true),
+		links:        newLinkNodes(),
+		clock:        newStepClock(),
+		peers:        map[string]*swarmPeer{},
+	}
+	f.mod.Nodes = f.links
+	f.mod.after = f.clock.after
+	f.mod.now = func() time.Time { return time.Unix(0, 0) }
+	f.mod.ready = make(chan struct{})
+	close(f.mod.ready)
+	f.setStore(f.mod.swarmState)
+	return f
+}
+
+// setStore makes store the SwarmState of the module, with a Puller that
+// reaches the test's peers.
+func (f *swarmSyncFixture) setStore(store *swarmstate.Store) {
+	f.mod.swarmState = store
+	f.mod.swarmPuller = f.mod.newSwarmPuller(store)
+	f.mod.swarmPuller.Follow = func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
+		return f.peer(peer).follow(ctx)
+	}
+	f.mod.swarmPuller.Read = func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
+		return f.peer(peer).read(ctx, ids, got)
+	}
+}
+
+// linkedPeer returns a new peer linked to this node that serves entries.
+func (f *swarmSyncFixture) linkedPeer(t *testing.T, entries ...astral.Object) *swarmPeer {
+	t.Helper()
+	return f.addPeer(newSwarmPeer(t, astral.GenerateIdentity(), entries...))
+}
+
+// addPeer links p to this node.
+func (f *swarmSyncFixture) addPeer(p *swarmPeer) *swarmPeer {
+	f.mu.Lock()
+	f.peers[p.identity.String()] = p
+	f.mu.Unlock()
+	f.links.setLinked(p.identity, true)
+	return p
+}
+
+func (f *swarmSyncFixture) peer(id *astral.Identity) *swarmPeer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.peers[id.String()]
+}
+
+// receiveEvent delivers data to the module as a local event.
+func (f *swarmSyncFixture) receiveEvent(t *testing.T, data astral.Object) {
+	t.Helper()
+	drop := &recordingDrop{sender: f.nodeID, object: &events.Event{ID: astral.NewNonce(), Data: data}}
+	if err := f.mod.ReceiveObject(drop); err != nil {
+		t.Fatalf("ReceiveObject: %v", err)
+	}
+}
+
+func (f *swarmSyncFixture) linkUp(t *testing.T, p *swarmPeer) {
+	t.Helper()
+	f.links.setLinked(p.identity, true)
+	f.receiveEvent(t, &nodes.LinkCreatedEvent{RemoteIdentity: p.identity, LinkCount: 1})
+}
+
+// requireStored waits until the store holds each ID.
+func (f *swarmSyncFixture) requireStored(t *testing.T, ids ...*astral.ObjectID) {
+	t.Helper()
+	deadline := time.Now().Add(effectTimeout)
+	for _, id := range ids {
+		for !f.mod.swarmState.Has(id) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the store does not hold %v", id)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+}
+
+// requireNoWait fails on a backoff wait the module starts within absenceWindow.
+func (f *swarmSyncFixture) requireNoWait(t *testing.T) {
+	t.Helper()
+	select {
+	case d := <-f.clock.waits:
+		t.Fatalf("started a wait of %v; want none", d)
+	case <-time.After(absenceWindow):
+	}
+}
+
+// ban records a ban of id by the user and loads it into the ban set.
+func (f *swarmSyncFixture) ban(t *testing.T, id *astral.Identity) {
+	t.Helper()
+	if err := f.mod.db.StoreExpulsion(sampleSigned(f.userID, id)); err != nil {
+		t.Fatalf("store the ban: %v", err)
+	}
+	f.mod.refreshBans()
+}
+
+// fullFiles refuses every write, as the VFS over its quota does.
+type fullFiles struct {
+	*memFiles
+}
+
+func (fullFiles) Write(*astral.Context, string, []byte) (*astral.ObjectID, error) {
+	return nil, swarmstate.ErrFull
+}
+
+// TestSelfChangeCallsRescanPeerCallsPull: a change of this node indexes the
+// files written outside Add; a change of a peer pulls from the peer and
+// rescans nothing.
+func TestSelfChangeCallsRescanPeerCallsPull(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	written := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
+	pulled := nodeContract(f.userID, astral.GenerateIdentity())
+	p := f.linkedPeer(t, pulled)
+
+	f.mod.swarmChanged(f.nodeID)
+	f.requireStored(t, written)
+
+	writtenLater := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
+	f.mod.swarmChanged(p.identity)
+	p.requireOpened(t)
+	f.requireStored(t, mustID(t, pulled))
+	if f.mod.swarmState.Has(writtenLater) {
+		t.Fatal("a change of a peer rescanned the files of this node")
+	}
+}
+
+// TestSwarmChangedRunsOneSyncPerPeer: reports while a follow of a peer is open
+// open no second follow; they fold into one rerun once the follow ends.
+func TestSwarmChangedRunsOneSyncPerPeer(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	p := f.linkedPeer(t)
+
+	f.mod.swarmChanged(p.identity)
+	p.requireOpened(t)
+	for range 3 {
+		f.mod.swarmChanged(p.identity)
+	}
+	p.requireNotOpened(t)
+
+	p.refuse(auth.ErrNotPermitted)
+	p.cutStream(t, auth.ErrNotPermitted)
+	p.requireOpened(t)
+	p.requireNotOpened(t)
+}
+
+// TestFollowsEveryLinkedNonBannedPeer: a link-up and a member join follow a
+// linked peer, a member or not; a banned or unlinked peer is not followed.
+func TestFollowsEveryLinkedNonBannedPeer(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	member, stranger, joined := f.linkedPeer(t), f.linkedPeer(t), f.linkedPeer(t)
+	f.auth.seed(nodeContract(f.userID, member.identity))
+	banned, unlinked := f.linkedPeer(t), f.linkedPeer(t)
+	f.ban(t, banned.identity)
+	f.links.setLinked(unlinked.identity, false)
+
+	f.linkUp(t, member)
+	f.linkUp(t, stranger)
+	f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: joined.identity})
+	f.mod.swarmChanged(banned.identity)
+	f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: unlinked.identity})
+
+	for _, p := range []*swarmPeer{member, stranger, joined} {
+		p.requireOpened(t)
+	}
+	for _, p := range []*swarmPeer{banned, unlinked} {
+		p.requireNotOpened(t)
+	}
+}
+
+// TestNewlyClaimedNodeBootstrapsFromLinkedPeerKnowingNoMember: a node whose
+// only knowledge is its claim follows the first peer it links to, and admits
+// the peer's membership, another member and an app the peer hosts.
+func TestNewlyClaimedNodeBootstrapsFromLinkedPeerKnowingNoMember(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	if swarm := f.mod.LocalSwarm(); len(swarm) != 0 {
+		t.Fatalf("the fixture knows the members %v; want none", swarm)
+	}
+	peerID := astral.GenerateIdentity()
+	// why first: the app rests on the membership of its host, so the pull
+	// holds it as not yet until the membership arrives.
+	app := relayForContract(astral.GenerateIdentity(), peerID)
+	p := f.addPeer(newSwarmPeer(t, peerID, app, nodeContract(f.userID, peerID), nodeContract(f.userID, astral.GenerateIdentity())))
+
+	f.linkUp(t, p)
+
+	p.requireOpened(t)
+	f.requireStored(t, p.ids...)
+}
+
+// TestFollowReopensWithBackoffAfterLinkDrop: a follow cut while its peer stays
+// linked reopens after a backoff that doubles up to followRetryMax; a follow
+// cut with the last link waits for the next link-up.
+func TestFollowReopensWithBackoffAfterLinkDrop(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	p := f.linkedPeer(t)
+	f.linkUp(t, p)
+	p.requireOpened(t)
+
+	for _, want := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 32 * time.Second, time.Minute, time.Minute} {
+		p.cutStream(t, io.ErrUnexpectedEOF)
+		if got := f.clock.wait(t); got != want {
+			t.Fatalf("waited %v before the reopen; want %v", got, want)
+		}
+		p.requireNotOpened(t)
+		f.clock.step(t)
+		p.requireOpened(t)
+	}
+
+	f.links.setLinked(p.identity, false)
+	p.cutStream(t, io.ErrUnexpectedEOF)
+	f.requireNoWait(t)
+	p.requireNotOpened(t)
+
+	f.linkUp(t, p)
+	p.requireOpened(t)
+}
+
+// TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp: a refusal by a linked
+// node this node does not hold as a member starts no backoff; the next link-up
+// asks it again.
+func TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	p := f.linkedPeer(t)
+	// note: a decoded refusal is a new value with the text of auth.ErrNotPermitted.
+	p.refuse(astral.NewError(auth.ErrNotPermitted.Error()))
+
+	f.linkUp(t, p)
+	p.requireOpened(t)
+	f.requireNoWait(t)
+	p.requireNotOpened(t)
+
+	f.linkUp(t, p)
+	p.requireOpened(t)
+}
+
+// TestMemberThatRefusesFollowIsRetriedWithBackoff: a member refuses until it
+// learns the membership of this node, so its refusal reopens the follow after
+// the backoff, as a cut stream does.
+func TestMemberThatRefusesFollowIsRetriedWithBackoff(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	p := f.linkedPeer(t)
+	f.auth.seed(nodeContract(f.userID, p.identity))
+	p.refuse(astral.NewError(auth.ErrNotPermitted.Error()))
+
+	f.linkUp(t, p)
+	p.requireOpened(t)
+	if got := f.clock.wait(t); got != followRetryFirst {
+		t.Fatalf("waited %v before the reopen; want %v", got, followRetryFirst)
+	}
+	p.refuse(nil)
+	f.clock.step(t)
+	p.requireOpened(t)
+}
+
+// TestStoreFullDoesNotBusyLoopThePeer: a full store stops the follow; a
+// link-up within the Puller's backoff of the peer waits out the backoff and
+// opens no follow and reads nothing.
+func TestStoreFullDoesNotBusyLoopThePeer(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	f.setStore(f.mod.newSwarmState(fullFiles{newMemFiles()}))
+	entry := nodeContract(f.userID, astral.GenerateIdentity())
+	p := f.linkedPeer(t, entry)
+
+	f.linkUp(t, p)
+	p.requireOpened(t)
+	f.requireNoWait(t)
+	p.requireNotOpened(t)
+	if n := p.readsOf(mustID(t, entry)); n != 1 {
+		t.Fatalf("the entry was read %v times; want 1", n)
+	}
+
+	f.linkUp(t, p)
+	for _, want := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second} {
+		if got := f.clock.wait(t); got != want {
+			t.Fatalf("waited %v; want %v", got, want)
+		}
+		f.clock.step(t)
+	}
+	p.requireNotOpened(t)
+	if n := p.readsOf(mustID(t, entry)); n != 1 {
+		t.Fatalf("the entry was read %v times; want 1", n)
+	}
+}
+
+// TestNotYetEntriesRetriedOnlyWhenHeadMoves: an entry refused as not yet is
+// not fetched again by a reopened follow until the set grows.
+func TestNotYetEntriesRetriedOnlyWhenHeadMoves(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	host := astral.GenerateIdentity()
+	app := relayForContract(astral.GenerateIdentity(), host)
+	appID := mustID(t, app)
+	p := f.linkedPeer(t, app)
+	f.linkUp(t, p)
+	p.requireOpened(t)
+
+	p.cutStream(t, io.ErrUnexpectedEOF)
+	f.clock.wait(t)
+	f.clock.step(t)
+	p.requireOpened(t)
+	// why the wait: the follow waits out its backoff only once its pull has
+	// returned, so every read of the reopened follow is counted.
+	p.cutStream(t, io.ErrUnexpectedEOF)
+	f.clock.wait(t)
+	if n := p.readsOf(appID); n != 1 {
+		t.Fatalf("with the set unchanged the entry was read %v times; want 1", n)
+	}
+
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, nodeContract(f.userID, host)); err != nil {
+		t.Fatalf("add the membership of the host: %v", err)
+	}
+	f.clock.step(t)
+	p.requireOpened(t)
+	f.requireStored(t, appID)
+	if n := p.readsOf(appID); n != 2 {
+		t.Fatalf("after the set grew the entry was read %v times; want 2", n)
+	}
+}
+
+// TestPullErrorMarksStoreRefusals: the store's NotYet and Reject reach the
+// Puller as its own errors, and a full store passes unchanged.
+func TestPullErrorMarksStoreRefusals(t *testing.T) {
+	cases := []struct {
+		err  error
+		want error
+	}{
+		{swarmstate.ErrNotYet, swarmsync.ErrNotYet},
+		{swarmstate.ErrRejected, swarmsync.ErrRejected},
+		{swarmstate.ErrFull, swarmstate.ErrFull},
+	}
+	for _, c := range cases {
+		if got := pullError(c.err); !errors.Is(got, c.want) || !errors.Is(got, c.err) {
+			t.Errorf("pullError(%v) = %v; want it to wrap %v", c.err, got, c.want)
+		}
+	}
+	if err := pullError(nil); err != nil {
+		t.Errorf("pullError(nil) = %v; want nil", err)
+	}
+}

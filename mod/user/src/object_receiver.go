@@ -19,10 +19,11 @@ var _ objects.Receiver = &Module{}
 
 // ReceiveObject handles pushed objects: indexes a signed node or relay-for contract,
 // stores and applies a signed expulsion, syncs with the peer of a local
-// LinkCreatedEvent (a sibling sync with a member, the expulsions with a banned
-// subject) and with a member a local LinkClosedEvent leaves links to, contacts
-// a peer of a local nearby PeerSeen, and wakes the link task of a sibling named
-// by a local EndpointsUpdatedEvent.
+// LinkCreatedEvent (its SwarmState, a sibling sync with a member, the
+// expulsions with a banned subject) and with a member a local LinkClosedEvent
+// leaves links to, syncs the SwarmState of the node of a local
+// SwarmMemberJoined, contacts a peer of a local nearby PeerSeen, and wakes the
+// link task of a sibling named by a local EndpointsUpdatedEvent.
 // Every object is checked before any effect; a rejected object is not accepted.
 func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 	switch o := drop.Object().(type) {
@@ -46,6 +47,7 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 		case *nodes.LinkCreatedEvent:
 			// note: interim re-sync; see reconcile_task.go.
 			peer := e.RemoteIdentity
+			mod.swarmChanged(peer)
 			switch {
 			case mod.banOn(peer) != nil:
 				// why: a banned subject is not in LocalSwarm, and its own ban is the only
@@ -61,6 +63,10 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 			if mod.onPartialLinkClose(e) {
 				drop.Accept(false)
 			}
+		case *user.SwarmMemberJoined:
+			// why: a member learned while linked, as on user.introduce, gets no
+			// link-up of its own.
+			mod.swarmChanged(e.NodeID)
 		case *nearby.PeerSeen:
 			// why: contact queries the peer, which must not hold up the receivers.
 			go mod.onPeerSeen(e)

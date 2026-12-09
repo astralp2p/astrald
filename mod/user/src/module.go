@@ -12,6 +12,7 @@ import (
 	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
+	"github.com/astralp2p/astrald/mod/user/src/swarmsync"
 )
 
 var _ user.Module = &Module{}
@@ -54,6 +55,10 @@ type Module struct {
 
 	// syncGate runs one sync per sibling at a time after a partial link close.
 	syncGate syncGate
+	// swarmGate runs one SwarmState sync per node at a time; see swarmChanged.
+	swarmGate syncGate
+	// swarmPuller copies the entries of peers into swarmState; see followPeer.
+	swarmPuller *swarmsync.Puller
 
 	// dials limits the nearby contact attempts per node; see onPeerSeen.
 	dials *dialMap
@@ -61,7 +66,8 @@ type Module struct {
 	readPeerContract peerContractReader
 	// now is the clock of the nearby contact policy and of the member expiry timer.
 	now func() time.Time
-	// after is the clock of the sibling push backoff and the periodic sibling sync.
+	// after is the clock of the sibling push backoff, the periodic sibling
+	// sync, the swarm state follow backoff and the swarm state rescan poll.
 	after func(time.Duration) <-chan time.Time
 
 	// askDigest asks a sibling for its relay digest; nil selects askRelayDigest.
@@ -98,6 +104,11 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	go mod.runReconcile(mod.ctx)
 	go mod.runPeriodicSiblingSync(mod.ctx)
 	go mod.runSwarmReactors(mod.ctx)
+	// why: the poll only catches files written outside Add; a peer's entries
+	// arrive over its follow stream.
+	go swarmsync.Poll(mod.ctx, mod.after, func() []*astral.Identity {
+		return []*astral.Identity{mod.node.Identity()}
+	}, mod.swarmChanged)
 	go func() {
 		for contract := range activeContractFollow {
 			mod.onActiveContractChanged(contract)
