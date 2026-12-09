@@ -59,6 +59,10 @@ type Module struct {
 	swarmGate syncGate
 	// swarmPuller copies the entries of peers into swarmState; see followPeer.
 	swarmPuller *swarmsync.Puller
+	// linkedPeers maps each peer with a link to its identity; see
+	// followLinkedPeers.
+	// why kept here: nodes.Module lists no linked peers.
+	linkedPeers sig.Map[string, *astral.Identity]
 
 	// dials limits the nearby contact attempts per node; see onPeerSeen.
 	dials *dialMap

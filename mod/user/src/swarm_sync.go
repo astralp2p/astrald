@@ -53,11 +53,11 @@ func (mod *Module) rescanSwarmState() {
 	}
 }
 
-// followPeer keeps a follow of the SwarmState of peer open while followsPeer
+// followPeer keeps a follow of the SwarmState of peer open while shouldFollow
 // holds, and adds the entries this node lacks.
 func (mod *Module) followPeer(peer *astral.Identity) {
-	for delay := followRetryFirst; mod.followsPeer(peer); delay = min(2*delay, followRetryMax) {
-		if !mod.refollows(peer, mod.swarmPuller.Pull(mod.ctx, peer)) {
+	for delay := followRetryFirst; mod.shouldFollow(peer); delay = min(2*delay, followRetryMax) {
+		if !mod.shouldReopen(peer, mod.swarmPuller.Pull(mod.ctx, peer)) {
 			return
 		}
 
@@ -69,29 +69,31 @@ func (mod *Module) followPeer(peer *astral.Identity) {
 	}
 }
 
-// followsPeer reports whether this node follows the SwarmState of peer: it has
-// a user, and peer is linked and not banned.
+// shouldFollow reports whether this node follows the SwarmState of peer: it
+// has a user, and peer is linked and not banned.
 //
 // why any linked peer and not only the members: a node that has just claimed
 // or been introduced knows no member yet. The peer's SeeSwarm check refuses a
 // caller that is not a member, and admission by anchor keeps out every entry
 // that rests on neither the user nor a member.
-func (mod *Module) followsPeer(peer *astral.Identity) bool {
+func (mod *Module) shouldFollow(peer *astral.Identity) bool {
 	return mod.ActiveContract() != nil && mod.Nodes.IsLinked(peer) && !mod.isBanned(peer)
 }
 
-// refollows reports whether a follow of peer that ended with err reopens.
+// shouldReopen reports whether a follow of peer that ended with err reopens.
 //
 // why not after a refusal by a node that is not a member: a linked node of
 // another swarm would be asked again on every backoff; the next link-up or
 // member join asks it again.
 // why a member's refusal reopens: a member refuses until it learns the
 // membership of this node, as on user.introduce, which no event here reports.
+// why a rejected query reopens: the router rejects with a code for a next hop
+// it cannot reach and for a remote timeout too, and the backoff keeps a peer
+// that rejects every follow to one query a minute.
 // why not on a full store: the set only grows, so every later entry fails too.
-func (mod *Module) refollows(peer *astral.Identity, err error) bool {
+func (mod *Module) shouldReopen(peer *astral.Identity, err error) bool {
 	switch {
-	case errors.Is(err, &astral.ErrRejected{}),
-		errors.Is(err, auth.ErrNotPermitted) && !mod.IsSwarmMember(peer):
+	case errors.Is(err, auth.ErrNotPermitted) && !mod.IsSwarmMember(peer):
 		mod.log.Logv(1, "%v refused to share its swarm state: %v", peer, err)
 		return false
 	case errors.Is(err, swarmstate.ErrFull):
@@ -100,7 +102,25 @@ func (mod *Module) refollows(peer *astral.Identity, err error) bool {
 	}
 
 	mod.log.Logv(2, "the swarm state follow of %v ended: %v", peer, err)
-	return mod.followsPeer(peer)
+	return mod.shouldFollow(peer)
+}
+
+// followLinkedPeers reports every peer in linkedPeers to swarmChanged.
+// note: a peer whose link-up arrived after its link close stays in
+// linkedPeers; its report ends at shouldFollow.
+func (mod *Module) followLinkedPeers() {
+	for _, peer := range mod.linkedPeers.Values() {
+		mod.swarmChanged(peer)
+	}
+}
+
+// forgetUnlinkedPeer drops peer from linkedPeers once it has no link.
+// why IsLinked and not the link count of the event: events arrive out of
+// order, so the close of an old link can arrive after the link-up of a new one.
+func (mod *Module) forgetUnlinkedPeer(peer *astral.Identity) {
+	if !mod.Nodes.IsLinked(peer) {
+		mod.linkedPeers.Delete(peer.String())
+	}
 }
 
 // newSwarmPuller returns the Puller that copies the entries of peers into

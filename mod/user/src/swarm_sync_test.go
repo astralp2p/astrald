@@ -408,6 +408,79 @@ func TestMemberThatRefusesFollowIsRetriedWithBackoff(t *testing.T) {
 	p.requireOpened(t)
 }
 
+// TestPeerThatRejectsFollowIsRetriedWithBackoff: a rejected follow reopens
+// after the backoff, as a cut stream does, whatever the code: the router
+// rejects a next hop it cannot reach and a remote timeout too.
+func TestPeerThatRejectsFollowIsRetriedWithBackoff(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{"default", astral.NewErrRejected(astral.DefaultRejectCode)},
+		{"unavailable", astral.NewErrRejected(astral.CodeUnavailable)},
+		{"timeout", astral.NewErrRejected(astral.CodeTimeout)},
+		{"no route", astral.NewErrRouteNotFound()},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSwarmSyncFixture(t)
+			p := f.linkedPeer(t)
+			p.refuse(c.err)
+
+			f.linkUp(t, p)
+			p.requireOpened(t)
+			if got := f.clock.wait(t); got != followRetryFirst {
+				t.Fatalf("waited %v before the reopen; want %v", got, followRetryFirst)
+			}
+			p.refuse(nil)
+			f.clock.step(t)
+			p.requireOpened(t)
+		})
+	}
+}
+
+// TestClaimFollowsPeerLinkedBeforeIt: a peer linked while this node had no
+// user is followed once the node is claimed, with no link-up or member join.
+func TestClaimFollowsPeerLinkedBeforeIt(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	active := f.mod.ActiveContract()
+	if err := f.mod.config.ActiveContract.Clear(f.mod.ctx); err != nil {
+		t.Fatalf("clear the active contract: %v", err)
+	}
+	p := f.linkedPeer(t, nodeContract(f.userID, astral.GenerateIdentity()))
+	f.linkUp(t, p)
+	p.requireNotOpened(t)
+
+	if err := f.mod.config.ActiveContract.Set(f.mod.ctx, active); err != nil {
+		t.Fatalf("set the active contract: %v", err)
+	}
+	f.mod.onActiveContractChanged(active)
+
+	p.requireOpened(t)
+	f.requireStored(t, p.ids...)
+}
+
+// TestLinkClosePrunesOnlyUnlinkedPeers: a link close drops its peer from
+// linkedPeers only once no link to the peer remains, also when the close of
+// an old link arrives after the link-up of a new one.
+func TestLinkClosePrunesOnlyUnlinkedPeers(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	p := f.linkedPeer(t)
+	f.linkUp(t, p)
+	closed := &nodes.LinkClosedEvent{RemoteIdentity: p.identity, LinkCount: 0}
+
+	f.receiveEvent(t, closed)
+	if _, ok := f.mod.linkedPeers.Get(p.identity.String()); !ok {
+		t.Error("dropped a peer that is still linked")
+	}
+
+	f.links.setLinked(p.identity, false)
+	f.receiveEvent(t, closed)
+	if _, ok := f.mod.linkedPeers.Get(p.identity.String()); ok {
+		t.Error("kept a peer that has no link")
+	}
+}
+
 // TestStoreFullDoesNotBusyLoopThePeer: a full store stops the follow; a
 // link-up within the Puller's backoff of the peer waits out the backoff and
 // opens no follow and reads nothing.

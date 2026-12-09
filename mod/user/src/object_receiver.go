@@ -19,9 +19,9 @@ var _ objects.Receiver = &Module{}
 
 // ReceiveObject handles pushed objects: indexes a signed node or relay-for contract,
 // stores and applies a signed expulsion, syncs with the peer of a local
-// LinkCreatedEvent (its SwarmState, a sibling sync with a member, the
-// expulsions with a banned subject) and with a member a local LinkClosedEvent
-// leaves links to, syncs the SwarmState of the node of a local
+// LinkCreatedEvent (onLinkCreated) and with a member a local LinkClosedEvent
+// leaves links to, forgets a peer a local LinkClosedEvent leaves without a
+// link, syncs the SwarmState of the node of a local
 // SwarmMemberJoined, contacts a peer of a local nearby PeerSeen, and wakes the
 // link task of a sibling named by a local EndpointsUpdatedEvent.
 // Every object is checked before any effect; a rejected object is not accepted.
@@ -45,21 +45,11 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 
 		switch e := o.Data.(type) {
 		case *nodes.LinkCreatedEvent:
-			// note: interim re-sync; see reconcile_task.go.
-			peer := e.RemoteIdentity
-			mod.swarmChanged(peer)
-			switch {
-			case mod.banOn(peer) != nil:
-				// why: a banned subject is not in LocalSwarm, and its own ban is the only
-				// thing it still needs from this node.
-				go mod.reconcileWith(mod.ctx, peer)
-			case slices.ContainsFunc(mod.LocalSwarm(), peer.IsEqual):
-				// why: every link, not only the first, so a member that gains a link while
-				// another one stays up still syncs.
-				mod.Scheduler.Schedule(mod.NewSyncNodesTask(peer))
+			if mod.onLinkCreated(e.RemoteIdentity) {
 				drop.Accept(false)
 			}
 		case *nodes.LinkClosedEvent:
+			mod.forgetUnlinkedPeer(e.RemoteIdentity)
 			if mod.onPartialLinkClose(e) {
 				drop.Accept(false)
 			}
@@ -76,6 +66,27 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 	}
 
 	return nil
+}
+
+// onLinkCreated records peer in linkedPeers, follows its SwarmState and runs
+// the legacy sync with it: the expulsions with a banned subject, or a sibling
+// sync with a member. It reports whether it scheduled a sibling sync.
+// note: the legacy sync is an interim re-sync; see reconcile_task.go.
+func (mod *Module) onLinkCreated(peer *astral.Identity) bool {
+	mod.linkedPeers.Replace(peer.String(), peer)
+	mod.swarmChanged(peer)
+	switch {
+	case mod.banOn(peer) != nil:
+		// why: a banned subject is not in LocalSwarm, and its own ban is the only
+		// thing it still needs from this node.
+		go mod.reconcileWith(mod.ctx, peer)
+	case slices.ContainsFunc(mod.LocalSwarm(), peer.IsEqual):
+		// why: every link, not only the first, so a member that gains a link while
+		// another one stays up still syncs.
+		mod.Scheduler.Schedule(mod.NewSyncNodesTask(peer))
+		return true
+	}
+	return false
 }
 
 // onPartialLinkClose syncs with a local swarm member when one of its links

@@ -184,6 +184,9 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 
 	mod.Nearby.Broadcast()
 	mod.runSiblingLinker()
+	// why: a peer linked before a claim gets no link-up of its own, and no
+	// member join while this node does not know it as a member.
+	mod.followLinkedPeers()
 }
 
 // findMemberships returns the active memberships userID issued, of any tier.
