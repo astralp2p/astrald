@@ -37,7 +37,7 @@ import (
 
 // modules is the module set of a test node: tcp, no kcp.
 const modules = "apphost, auth, bip137sig, crypto, dir, ether, events, exonet, fs, ip, nearby, nodes, " +
-	"objects, scheduler, secp256k1, shell, sys, tcp, tree, user, vfs"
+	"objects, scheduler, secp256k1, services, shell, sys, tcp, tree, user, vfs"
 
 // Timeout bounds each wait of a test node; a link over loopback forms in well under a second.
 const Timeout = 20 * time.Second
