@@ -16,9 +16,14 @@ import (
 func indexMembership(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, tier user.Tier, validity time.Duration) {
 	t.Helper()
 
+	// why: user.NewMembership refuses a validity that is not positive, and an
+	// expired row needs one.
+	c := membershipOf(t, issuer, subject, tier, time.Hour)
+	c.ExpiresAt = astral.Time(time.Now().Add(validity))
+
 	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
 	sc := &auth.SignedContract{
-		Contract:   user.NewMembership(issuer, subject, tier, validity),
+		Contract:   c,
 		IssuerSig:  sig,
 		SubjectSig: sig,
 	}
