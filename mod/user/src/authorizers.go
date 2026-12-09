@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -54,22 +53,6 @@ func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction
 func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAction) bool {
 	ac := mod.ActiveContract()
 	return ac != nil && a.Actor().IsEqual(ac.Issuer)
-}
-
-// AuthorizeRelayFor allows a swarm node to relay queries on behalf of the local user.
-//
-// why: every swarm member relays with the user as caller; swarm members are
-// the user's own nodes (decided 2026-11-06).
-func (mod *Module) AuthorizeRelayFor(ctx *astral.Context, a *nodes.RelayForAction) bool {
-	if !a.ForID.IsEqual(mod.Identity()) {
-		return false
-	}
-	for _, nodeID := range mod.LocalSwarm() {
-		if nodeID.IsEqual(a.Actor()) {
-			return true
-		}
-	}
-	return false
 }
 
 // AuthorizeSeeObjects grants object reads to the user identity, to this node

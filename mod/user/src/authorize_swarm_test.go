@@ -260,3 +260,29 @@ func TestAuthorizeSwarmRefusesOnUnclaimedNode(t *testing.T) {
 		t.Fatal("an unclaimed node has no swarm to administer")
 	}
 }
+
+// TestAuthorizeSeeSwarmAdmitsASibling: on a claimed node, a member of the local
+// swarm reads the swarm's state and a stranger does not.
+func TestAuthorizeSeeSwarmAdmitsASibling(t *testing.T) {
+	userID, sib, stranger := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+
+	mod := banModule(t, userID)
+	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
+		adminNetworkMembership(userID, sib),
+	}}
+
+	cases := []struct {
+		name  string
+		actor *astral.Identity
+		want  bool
+	}{
+		{"a sibling", sib, true},
+		{"a stranger", stranger, false},
+	}
+
+	for _, c := range cases {
+		if got := mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: auth.NewAction(c.actor)}); got != c.want {
+			t.Errorf("AuthorizeSeeSwarm, %s: authorized %v, want %v", c.name, got, c.want)
+		}
+	}
+}

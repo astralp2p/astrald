@@ -285,7 +285,7 @@ func TestRescanPicksUpDirectWrite(t *testing.T) {
 	}
 }
 
-// why: a peer relaying as the user is a VFS root caller and can delete a file.
+// why: a VFS root caller, the user or the node itself, can delete a file.
 // Rescan forgets the entry, so sync pulls it back and Add writes it again.
 func TestRescanForgetsFileRemovedFromDisk(t *testing.T) {
 	files := newMemFiles()
