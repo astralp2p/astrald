@@ -199,6 +199,28 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
             got = await joinreq.admit(NODE, "user-token", {**NODE, "identity": JOINER}, 5)
         self.assertEqual(got, membership)
 
+    async def test_admit_joins_through_a_carrier_and_answers_on_the_key(self):
+        # why: a member without the User's key carries the join, and its request
+        # reaches the key node through the sync.
+        key = {**NODE, "endpoint": "unix:/tmp/key.sock", "token": "key-token"}
+        carrier = {**NODE, "endpoint": "unix:/tmp/carrier.sock", "identity": OTHER}
+        membership = {"Contract": {"Issuer": USER, "Subject": JOINER}}
+
+        def script(qs):
+            if qs.startswith("user.swarm_requests"):
+                return listing((REQ1, "open", join_request(JOINER)))
+            if qs.startswith("user.answer_request"):
+                return [envelope("mod.user.contract_signature", {})]
+            return [envelope(joinreq.CONTRACT, membership)]
+
+        c, dialled = FakeClient(script), []
+        with connecting(c, dialled):
+            got = await joinreq.admit(key, "user-token", {**NODE, "identity": JOINER}, 5, carrier=carrier)
+        self.assertEqual(got, membership)
+        self.assertIn(f"user.join?node={OTHER}&tier=member&out=json", c.calls)
+        self.assertIn((key["endpoint"], "user-token"), dialled)
+        self.assertNotIn((carrier["endpoint"], "user-token"), dialled)
+
     async def test_admit_fails_when_the_join_never_ends(self):
         def script(qs):
             if qs.startswith("user.swarm_requests"):

@@ -20,6 +20,9 @@ raises the astral-py exception it always did.
 
 why `adopt` stays: `user.adopt` is still an op of the node, and the one
 scenario that probes it (swarm-authz-matrix) sends it through `adopt`.
+
+why `link`: a loopback world has no discovery, so a node learns a peer's
+endpoint from the driver before it joins through that peer.
 """
 from urllib.parse import urlencode
 
@@ -47,6 +50,14 @@ async def adopt(client, joiner: dict | str, tier: str = "member", **kw) -> dict:
         return await jsonops.value(client, qs, **kw)
     except jsonops.OpError as e:
         raise RemoteError(str(e), query=qs) from None
+
+
+async def link(x: dict, y: dict) -> None:
+    """Each of the session-view nodes `x` and `y` learns the other's endpoint,
+    with its own token."""
+    for a, b in ((x, y), (y, x)):
+        async with await astral.connect(a["endpoint"], token=a["token"]) as c:
+            await c.nodes.add_endpoint(b["identity"], b["lan_endpoint"], experimental=True)
 
 
 async def admit(carrier: dict, joiner: dict, user_token: str,

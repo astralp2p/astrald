@@ -1,4 +1,5 @@
-"""lib/swarm: the join and the answer `admit` sends, and the user.adopt query `adopt` sends."""
+"""lib/swarm: the join and the answer `admit` sends, the endpoints `link` teaches,
+and the user.adopt query `adopt` sends."""
 import asyncio
 import json
 import re
@@ -193,6 +194,39 @@ class TestAdmit(unittest.IsolatedAsyncioTestCase):
         for name in (JOINER, ".some-alias"):
             with self.assertRaises(TypeError):
                 await swarm.admit(self.carrier, name, "user-token")
+
+
+class TestLink(unittest.IsolatedAsyncioTestCase):
+    async def test_each_node_learns_the_other_endpoint_with_its_own_token(self):
+        learned = []
+
+        class Nodes:
+            def __init__(self, token):
+                self.token = token
+
+            async def add_endpoint(self, identity, endpoint, **kw):
+                learned.append((self.token, identity, endpoint, kw))
+
+        class Client:
+            def __init__(self, token):
+                self.nodes = Nodes(token)
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        async def connect(endpoint, token=None):
+            return Client(token)
+
+        x = {"endpoint": "unix:/tmp/x.sock", "token": "x-token", "identity": NODE, "lan_endpoint": "tcp:1.1.1.1:1"}
+        y = {"endpoint": "unix:/tmp/y.sock", "token": "y-token", "identity": "03" + "cd" * 32,
+             "lan_endpoint": "tcp:2.2.2.2:2"}
+        with mock.patch.object(swarm.astral, "connect", connect):
+            await swarm.link(x, y)
+        self.assertEqual(learned, [("x-token", y["identity"], "tcp:2.2.2.2:2", {"experimental": True}),
+                                   ("y-token", x["identity"], "tcp:1.1.1.1:1", {"experimental": True})])
 
 
 class TestShipped(unittest.TestCase):

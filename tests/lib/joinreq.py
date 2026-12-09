@@ -127,16 +127,20 @@ async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "ap
             await asyncio.sleep(POLL)
 
 
-async def admit(key: dict, user_token: str, joiner: dict, seconds: float, tier: str = "member"):
-    """`joiner` joins through `key` while the User answers on `key`; the
+async def admit(key: dict, user_token: str, joiner: dict, seconds: float, tier: str = "member",
+                carrier: dict | None = None):
+    """`joiner` joins through `carrier` while the User answers on `key`; the
     membership the join answers.
+
+    The carrier is `key` unless a member that does not hold the User's key
+    carries the join: its request reaches `key` through the sync.
 
     why both calls end with this one: a join that failed has nothing for the
     answer to approve, and an answer that was refused leaves the join waiting
     for a membership that never comes. The call that is left would go on
     polling, and could approve the next request the joiner files.
     """
-    join = asyncio.ensure_future(join_until(joiner, key, seconds, tier))
+    join = asyncio.ensure_future(join_until(joiner, carrier or key, seconds, tier))
     answer = asyncio.ensure_future(answer_join(key, user_token, joiner["identity"], window=seconds))
     try:
         joined, _ = await asyncio.gather(join, answer)
@@ -145,5 +149,5 @@ async def admit(key: dict, user_token: str, joiner: dict, seconds: float, tier: 
         answer.cancel()
         await asyncio.gather(join, answer, return_exceptions=True)
     if joined is None:
-        raise TimeoutError(f"{joiner['identity']} did not join through {key['identity']} within {seconds:.0f} s")
+        raise TimeoutError(f"{joiner['identity']} did not join through {(carrier or key)['identity']} within {seconds:.0f} s")
     return joined
