@@ -27,6 +27,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 		after:  time.After,
 	}
 	mod.readPeerContract = mod.readContract
+	mod.reactors = newSwarmReactors(log)
 
 	if err := assets.LoadYAML(user.ModuleName, &mod.file); err != nil && !errors.Is(err, resources.ErrNotFound) {
 		return nil, err

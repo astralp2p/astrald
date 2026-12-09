@@ -3,7 +3,6 @@ package sys
 import (
 	"bytes"
 	"io"
-	"iter"
 	"sync"
 	"testing"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/policy"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -20,9 +18,13 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// stubUser satisfies usermod.Module; Ready, Identity, WasOwned and
-// SetPolicyDelegate are exercised.
+// stubUser is the user module of the sys tests. It overrides only Ready,
+// Identity, WasOwned and SetPolicyDelegate; any other method panics.
+//
+// why the embedded interface: the user module interface grows and shrinks,
+// and the sys tests read none of the rest.
 type stubUser struct {
+	usermod.Module
 	mu       sync.Mutex
 	id       *astral.Identity
 	ready    chan struct{}
@@ -30,25 +32,9 @@ type stubUser struct {
 	policies map[string]*policy.Delegate
 }
 
-func (s *stubUser) Ready() <-chan struct{}                                          { return s.ready }
-func (s *stubUser) Identity() *astral.Identity                                      { return s.id }
-func (s *stubUser) LocalSwarm() []*astral.Identity                                  { return nil }
-func (s *stubUser) AdmitRelayContract(*astral.Identity, *auth.SignedContract) error { return nil }
-func (s *stubUser) FetchRelayContracts(*astral.Context, *astral.Identity) iter.Seq2[*astral.Identity, *auth.SignedContract] {
-	return func(func(*astral.Identity, *auth.SignedContract) bool) {}
-}
-func (s *stubUser) FetchRelayContractsReport(*astral.Context, *astral.Identity) (iter.Seq2[*astral.Identity, *auth.SignedContract], func() bool) {
-	return func(func(*astral.Identity, *auth.SignedContract) bool) {}, func() bool { return true }
-}
-func (s *stubUser) IsSwarmMember(*astral.Identity) bool                     { return false }
-func (s *stubUser) NewSyncNodesTask(*astral.Identity) usermod.SyncNodesTask { return nil }
-func (s *stubUser) PushToLocalSwarm(*astral.Context, astral.Object)         {}
-func (s *stubUser) PushToSiblings(*astral.Context, astral.Object)           {}
-func (s *stubUser) PushToSiblingsRetry(*astral.Context, astral.Object)      {}
-func (s *stubUser) Expel(*astral.Context, *astral.Identity) (*user.SignedExpulsion, error) {
-	return nil, nil
-}
-func (s *stubUser) WasOwned() bool { return s.owned }
+func (s *stubUser) Ready() <-chan struct{}     { return s.ready }
+func (s *stubUser) Identity() *astral.Identity { return s.id }
+func (s *stubUser) WasOwned() bool             { return s.owned }
 func (s *stubUser) SetPolicyDelegate(_ *astral.Context, name string, d *policy.Delegate) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

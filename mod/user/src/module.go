@@ -38,6 +38,8 @@ type Module struct {
 
 	// swarmState is SwarmState, the set of signed entries the swarm shares.
 	swarmState *swarmstate.Store
+	// reactors runs the reactors attached with AddSwarmReactor over swarmState.
+	reactors *swarmReactors
 
 	// policy persists the admission delegates; an unset value selects the
 	// policies.* config value, whose code default is reject_all.
@@ -95,6 +97,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	close(mod.ready)
 	go mod.runReconcile(mod.ctx)
 	go mod.runPeriodicSiblingSync(mod.ctx)
+	go mod.runSwarmReactors(mod.ctx)
 	go func() {
 		for contract := range activeContractFollow {
 			mod.onActiveContractChanged(contract)

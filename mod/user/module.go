@@ -80,4 +80,9 @@ type Module interface {
 	// (swarm_join, swarm_invite or contract_accept), or clears it when d is
 	// nil. Another name is an error.
 	SetPolicyDelegate(ctx *astral.Context, name string, d *policy.Delegate) error
+	// AddSwarmReactor attaches r under name to the loop that runs every
+	// reactor over SwarmState. The module that owns the domain of r attaches
+	// it in its LoadDependencies. A name already attached keeps its first
+	// reactor.
+	AddSwarmReactor(name string, r SwarmReactor)
 }
