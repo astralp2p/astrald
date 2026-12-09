@@ -45,7 +45,7 @@ func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *ast
 // the same Decline is a second entry.
 func (mod *Module) decline(ctx *astral.Context, id *astral.ObjectID) ([]astral.Object, error) {
 	node := mod.node.Identity()
-	if d := mod.declineOf(node, id); d != nil {
+	if d := declineOf(mod.swarmState, node, id); d != nil {
 		return []astral.Object{d}, nil
 	}
 
@@ -57,15 +57,54 @@ func (mod *Module) decline(ctx *astral.Context, id *astral.ObjectID) ([]astral.O
 	return []astral.Object{&user.SignedDecline{Decline: d, IssuerSig: sig}}, nil
 }
 
-// declineOf returns the Decline of the request id by issuer that the set
-// holds, or nil.
-func (mod *Module) declineOf(issuer *astral.Identity, id *astral.ObjectID) (found *user.SignedDecline) {
-	mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		d, ok := obj.(*user.SignedDecline)
-		if ok && !d.IsNil() && d.Issuer.IsEqual(issuer) && d.RequestID.IsEqual(id) {
-			found = d
-		}
-		return found == nil
+// approval returns this node's Approval of the request id: the one the set
+// holds, else a new one signed by the node key.
+//
+// why the lookup: an ASN.1 signature is randomized, so a second signature of
+// the same Approval is a second entry.
+func (mod *Module) approval(ctx *astral.Context, id *astral.ObjectID) (*user.SignedApproval, error) {
+	node := mod.node.Identity()
+	if a := approvalOf(mod.swarmState, node, id); a != nil {
+		return a, nil
+	}
+
+	a := user.NewApproval(node, id)
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(node), a)
+	if err != nil {
+		return nil, fmt.Errorf("sign the approval: %w", err)
+	}
+	return &user.SignedApproval{Approval: a, IssuerSig: sig}, nil
+}
+
+// declineOf returns the Decline of the request id by issuer that v holds, or
+// nil.
+func declineOf(v swarmstate.View, issuer *astral.Identity, id *astral.ObjectID) *user.SignedDecline {
+	return findEntry(v, func(d *user.SignedDecline) bool {
+		return !d.IsNil() && d.Issuer.IsEqual(issuer) && d.RequestID != nil && d.RequestID.IsEqual(id)
 	})
-	return
+}
+
+// approvalOf returns the Approval of the request id by issuer that v holds,
+// or nil.
+func approvalOf(v swarmstate.View, issuer *astral.Identity, id *astral.ObjectID) *user.SignedApproval {
+	return findEntry(v, func(a *user.SignedApproval) bool {
+		return !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID != nil && a.RequestID.IsEqual(id)
+	})
+}
+
+// findEntry returns the first entry of type T in v that match accepts, or
+// the zero T.
+//
+// note: an entry may come from the network with any field nil, a RequestID
+// included, so match checks every pointer it reads.
+func findEntry[T astral.Object](v swarmstate.View, match func(T) bool) (found T) {
+	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		e, ok := obj.(T)
+		if ok && match(e) {
+			found = e
+			return false
+		}
+		return true
+	})
+	return found
 }

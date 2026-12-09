@@ -306,13 +306,16 @@ func requireEntryNotServed(t *testing.T, from, to *nodetest.Node, id *astral.Obj
 	}
 }
 
-// filedRequest returns a request for a SeeObjects permit that filer files and
-// key signs.
+// filedRequest returns a request for a Sudo permit that filer files and key
+// signs.
+//
+// why Sudo: no request may ask for it (authmod.RequestablePermit), so no node
+// answers the request, and a set holds only the entries a test adds.
 func filedRequest(t *testing.T, filer *astral.Identity, key *crypto.PrivateKey) *user.SignedContractRequest {
 	t.Helper()
 
 	r := user.NewContractRequest(filer, astral.GenerateIdentity(),
-		[]*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}})
+		[]*auth.Permit{{Action: astral.String8(auth.SudoAction{}.ObjectType())}})
 	filedBySig, err := secp256k1sig.SignASN1(key, r.SignableHash())
 	if err != nil {
 		t.Fatal(err)

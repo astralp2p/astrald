@@ -51,7 +51,7 @@ func (s *subjectSigner) react(ctx *astral.Context, v usermod.SwarmView, p *user.
 	// why by proposal and signer: node keys sign with randomized ECDSA, so a
 	// second signature has other bytes and assembles a contract with another
 	// ID; the stored one ends the rule, across restarts too.
-	if signedBy(v, proposalID, c.Subject) {
+	if signatureOf(v, proposalID, c.Subject) != nil {
 		return nil, nil
 	}
 
@@ -110,15 +110,10 @@ func signedBy(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Ide
 
 // signatureOf returns the first signature of signer on the proposal
 // proposalID that v holds, or nil.
-func signatureOf(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Identity) (found *user.ContractSignature) {
-	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		s, ok := obj.(*user.ContractSignature)
-		if ok && s.ProposalID.IsEqual(proposalID) && s.Signer.IsEqual(signer) {
-			found = s
-		}
-		return found == nil
+func signatureOf(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Identity) *user.ContractSignature {
+	return findEntry(v, func(s *user.ContractSignature) bool {
+		return s.ProposalID != nil && s.ProposalID.IsEqual(proposalID) && s.Signer.IsEqual(signer)
 	})
-	return found
 }
 
 // signHeld signs obj as id with a private key in the crypto index of this

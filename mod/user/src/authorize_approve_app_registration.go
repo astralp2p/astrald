@@ -7,14 +7,15 @@ import (
 )
 
 // answerAuthorizers returns the handlers of the answer actions this module
-// registers: the app registration clause and the two user-only clauses.
+// registers: the app registration and contract request clauses and the two
+// user-only clauses.
 //
 // why one list: the tests register the same handlers on a real auth module,
 // so a change here reaches them.
-// note: ApproveContractRequestAction gets its handler with its answer kind.
 func (mod *Module) answerAuthorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
 		authmod.Func[*user.ApproveAppRegistrationAction](mod.AuthorizeApproveAppRegistration),
+		authmod.Func[*user.ApproveContractRequestAction](mod.AuthorizeApproveContractRequest),
 		authmod.Func[*user.ApproveJoinAction](mod.AuthorizeApproveJoin),
 		authmod.Func[*user.ApproveExpelAction](mod.AuthorizeApproveExpel),
 	}
