@@ -10,10 +10,10 @@ the links that rode its address.
    sync over the LAN link before the cut, and a cut that came first leaves
    a node no onion to dial. `seeded` records what it gave.
 2. Taps node2's log for the whole flow.
-3. Every QUERY_EVERY s per direction, one query at a time: node1 as the User
-   asks node2 for `user.info`, and node2 with its node token asks node1,
-   each with a QUERY s deadline. Each record holds its start, end, outcome
-   and, after an answer, the networks of the caller's links to the peer.
+3. Every QUERY_EVERY s per direction, one query at a time: each node asks
+   the other for `user.info` with its node token and a QUERY s deadline.
+   Each record holds its start, end, outcome and, after an answer, the
+   networks of the caller's links to the peer.
 4. Every WATCH s: both nodes' links to each other, whether node2 resolves a
    tor row for itself, and whether node2 holds its 10.77 address
    (`ip.local_addrs`). The first time the tap holds node2's
@@ -196,8 +196,7 @@ async def run(stack: AsyncExitStack, doc: dict, ops: dict) -> dict:
     """The whole flow on open sessions; the fact."""
     n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
     # why four sessions: each loop runs its own queries, one at a time
-    cu = await connect(stack, n1, doc["facts"]["user_token"])
-    cq2 = await connect(stack, n2, n2["token"])
+    cq1, cq2 = await connect(stack, n1, n1["token"]), await connect(stack, n2, n2["token"])
     c1, c2 = await connect(stack, n1, n1["token"]), await connect(stack, n2, n2["token"])
     t0 = time.monotonic()
     clock = lambda: round(time.monotonic() - t0, 2)  # noqa: E731
@@ -205,7 +204,7 @@ async def run(stack: AsyncExitStack, doc: dict, ops: dict) -> dict:
             "down_seen": None, "lan_back_at": None, "tcp_both_at": None, "tor_gone_at": None,
             "queries": {"node1_to_node2": [], "node2_to_node1": []}}
     tap = await stack.enter_async_context(LogTap(n2))
-    loops = [asyncio.create_task(ask_loop(cu, n2["identity"], clock, seen["queries"]["node1_to_node2"])),
+    loops = [asyncio.create_task(ask_loop(cq1, n2["identity"], clock, seen["queries"]["node1_to_node2"])),
              asyncio.create_task(ask_loop(cq2, n1["identity"], clock, seen["queries"]["node2_to_node1"]))]
     try:
         await watch(c1, c2, (n1, n2), tap, clock, seen,

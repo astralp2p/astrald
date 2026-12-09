@@ -25,7 +25,8 @@ nodes answer now:
   node2 does not hold within EXCESS s of first listing it so: node2 closes
   it with a `nodes.frames.close` frame (mod/nodes/src/link.go
   CloseWithError), and node1 closes its end on receipt;
-- a query from node1 to node2 is answered, with no `nodes.close_link`.
+- user.info from node1 to node2, with node1's own token, is answered, with no
+  `nodes.close_link`.
 
 why links node2 does not hold: node2's link task dials every kcp row of
 node1 at once (mod/nodes/src/basic_link_strategy.go). node1 can complete the
@@ -169,8 +170,7 @@ async def main():
 
     stale = {i for i, _ in before1}
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1, \
-            await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
-            await astral.connect(n1["endpoint"], token=doc["facts"]["user_token"]) as cu:
+            await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
         seen = await watch(c1, c2, id1, id2, stale)
         print(f"oracle: relinked {seen['relinked']} s, dropped {seen['dropped']} s; "
               f"excess rows {seen['excess']}; node1 {seen['links1']}; node2 {seen['links2']}")
@@ -199,7 +199,9 @@ async def main():
         assert all(r["network"] == "kcp" for r in seen["links1"] + seen["links2"]), (
             f"a non-kcp link joined the pair: node1 {seen['links1']}, node2 {seen['links2']}")
 
-        await cu.nodes.links(experimental=True, target=id2, timeout=10)
+        # why user.info: node2 answers it to a sibling asking as itself, and a
+        # sibling holds no AdminNetwork, so nodes.links on node2 is refused.
+        await c1.call("user.info", target=id2, timeout=10)
 
     print(f"oracle: dead kcp dial failed in {dead['elapsed']} s; node2 relinked over kcp "
           f"{took:.2f} s after its link task started; node1 dropped its dead links "

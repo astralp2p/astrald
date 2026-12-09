@@ -122,10 +122,11 @@ def judge_stamps(f: dict, who: dict) -> None:
 
 
 async def store_fresh_o1(doc: dict) -> str:
-    n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
+    """Store a fresh raw blob O1' on node2 with node2's own token, as script.py stores O1."""
+    n2 = doc["nodes"]["node2"]
     blob = b"objects-provider-read-robustness O1' " + os.urandom(16).hex().encode()
-    async with await astral.connect(n1["endpoint"], token=doc["facts"]["user_token"]) as c:
-        async with c.objects.create(target=n2["identity"]) as w:
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
+        async with c.objects.create() as w:
             await w.write(blob)
             return str(await w.commit())
 

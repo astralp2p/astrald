@@ -18,10 +18,10 @@ restart; the LAN returns and every query keeps answering.
   - gives each node the other's onion where it holds none, and records it
     (`seeded`): the cut follows the onions' publication by seconds;
   - taps node2's log for the whole flow;
-  - every 1 s per direction, one query at a time, 30 s deadline: node1 as
-    the User asks node2 for `user.info`, and node2 with its node token asks
-    node1; each record holds start, end, outcome class and, after an answer,
-    the networks of the caller's links to the peer;
+  - every 1 s per direction, one query at a time, 30 s deadline: each node
+    with its node token asks the other for `user.info`; each record holds
+    start, end, outcome class and, after an answer, the networks of the
+    caller's links to the peer;
   - every 1 s: both nodes' links to each other, whether node2 resolves a tor
     row for itself, whether node2 holds its 10.77 address; the time it first
     sees node2's `is down: tor control connection closed` line;
@@ -40,6 +40,10 @@ restart; the LAN returns and every query keeps answering.
     node2's address returned answers; the tcp link and the tor link's retire
     are reported, not judged;
   - no query outlived its 30 s deadline by more than 2 s.
+
+Changed query: node1 used to ask node2 as the User, and node2 admitted node1
+relaying for the User. Relaying as the User ends for every tier, so node1 asks
+with its node token, as node2 does.
 
 Bounds: phase A is tor-link's (tcp `N + T` 25 s, one 60 s query, 2 s;
 soYSZDACSo). Phase B adds the 1 min re-register backoff cap

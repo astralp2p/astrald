@@ -10,10 +10,10 @@ after it ran and starts it again --down s later. astrald runs throughout.
    connection closed` line, the driver notes the time it saw it.
 2. Waits for the first sample after Tor is due back (the down line plus
    --down) that holds a tor row again.
-3. As the User, node1 dials `nodes.new_link(node2, endpoint=tor:<onion>)`
-   every RETRY s until node1 lists a tor link to node2, at most LINK_WAIT s
-   from the row's return; then asks node2 for `user.info` and reads both
-   ends' links.
+3. node1, with its own token, dials
+   `nodes.new_link(node2, endpoint=tor:<onion>)` every RETRY s until node1
+   lists a tor link to node2, at most LINK_WAIT s from the row's return;
+   then asks node2 for `user.info` and reads both ends' links.
 
 why the down line marks the stop: the onion service goes down with Tor's
 control connection, and astrald logs the loss as it withdraws the endpoint
@@ -141,13 +141,13 @@ async def info(c, peer: str, clock) -> dict:
         return {"sent_at": t, "ended_at": clock(), "ok": False, "how": f"{type(e).__name__}: {e}"}
 
 
-async def link_over_tor(n1: dict, n2: dict, user_token: str, endpoint: str, clock) -> dict:
-    """node1, as the User, links to node2 at endpoint and asks it for user.info."""
-    async with await astral.connect(n1["endpoint"], token=user_token) as cu, \
+async def link_over_tor(n1: dict, n2: dict, endpoint: str, clock) -> dict:
+    """node1, with its own token, links to node2 at endpoint and asks it for user.info."""
+    async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1, \
             await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
-        link = await dial(cu, n2["identity"], endpoint, clock)
+        link = await dial(c1, n2["identity"], endpoint, clock)
         if link["at"] is not None:
-            link["info"] = await info(cu, n2["identity"], clock)
+            link["info"] = await info(c1, n2["identity"], clock)
             link["node2_ids"] = await tor_links(c2, n1["identity"])
     return link
 
@@ -169,8 +169,7 @@ async def main():
                 seen["back"] = await wait_for(lambda: returned(seen, due),
                                               due + BACK_WAIT, clock)
             if seen["back"] is not None:
-                seen["link"] = await link_over_tor(n1, n2, doc["facts"]["user_token"],
-                                                   seen["back"]["onion"], clock)
+                seen["link"] = await link_over_tor(n1, n2, seen["back"]["onion"], clock)
         finally:
             sampler.cancel()
             with suppress(asyncio.CancelledError):

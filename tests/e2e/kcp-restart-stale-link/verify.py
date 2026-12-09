@@ -13,8 +13,8 @@ here (fact `kcp_restart_stale`), and from what the nodes answer now:
   an idle dead link after `link_idle_ping` 10 s plus `link_ping_timeout`
   10 s (mod/kcp/src/config.go);
 - node1 still lists none of them now;
-- a query from node1 to node2 as the User is answered. Neither the driver
-  nor the oracle calls `nodes.close_link`.
+- a query from node1 to node2 with node1's own token (`user.info`) is
+  answered. Neither the driver nor the oracle calls `nodes.close_link`.
 
 why from `down`: the old process's links die when it is killed, and the
 keepalive counts from the last frame received, so the bound holds from the
@@ -60,11 +60,9 @@ async def main():
     stale = {r["id"] for r in f["stale"]}
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1:
         now = linkview.to(await linkview.links(c1), id2)
-    assert not stale & {r["id"] for r in now}, (
-        f"node1 lists a link to node2's old process again: stale {sorted(stale)}, node1 {now}")
-
-    async with await astral.connect(n1["endpoint"], token=doc["facts"]["user_token"]) as cu:
-        await cu.call("user.info", target=id2, timeout=QUERY)
+        assert not stale & {r["id"] for r in now}, (
+            f"node1 lists a link to node2's old process again: stale {sorted(stale)}, node1 {now}")
+        await c1.call("user.info", target=id2, timeout=QUERY)
 
     print(f"oracle: node1 dropped its stale kcp links {gone - f['down']:.2f} s after node2 went "
           f"down, holds {now}, and node2 answered a query from node1")

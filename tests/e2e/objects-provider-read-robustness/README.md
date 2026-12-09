@@ -6,9 +6,12 @@ unheld object within its timers, and replaces a false `SourceID` on a
 descriptor or search result with the provider's own identity.
 
 - **roster** node1, node2 · **after** `adopt-node` · `host_listener`
-- **driver** `script.py` stores a unique raw blob O1 on node2 alone, as the
-  User on node1, then runs `driver/` (Go, on `tests/e2e/internal/provider`) in
-  `drive` mode. The Go driver records and stops only on a wiring fault.
+- **driver** `script.py` stores a unique raw blob O1 on node2 alone, with
+  node2's own token, then runs `driver/` (Go, on `tests/e2e/internal/provider`)
+  in `drive` mode. The Go driver records and stops only on a wiring fault.
+  node1 holds no credential that writes on node2: StoreObjects admits the User
+  and the node itself, and relaying as the User ends for every tier, so the
+  earlier `objects.create(target=node2)` as the User on node1 is gone.
   1. The User registers six apps on node1 and the driver makes one identity:
      - F, a finder (ServeObjects, unconstrained) whose claim list is mutable;
      - H, a finder (ServeObjects, unconstrained) that accepts `objects.find`

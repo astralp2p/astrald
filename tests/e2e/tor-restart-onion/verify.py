@@ -11,8 +11,8 @@ line, and Tor starts again --down s after it):
 - the tor row was back within BACK_WITHIN s of Tor's start, at the address it
   held before;
 - a tor link node1→node2 formed within LINK_WITHIN s of the row's return,
-  both ends list it under one id, and node2 answered `user.info` from node1
-  as the User while it was up;
+  both ends list it under one id, and node2 answered `user.info` from node1,
+  asked with node1's own token, while it was up;
 - node2's log tap stayed whole, so astrald did not restart: a restart ends
   the stream (lib/nodelog.py).
 
