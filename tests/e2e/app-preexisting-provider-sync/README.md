@@ -1,31 +1,33 @@
 # app-preexisting-provider-sync
 
-A provider app registered and advertising on a node before that node is
-adopted into the User's swarm becomes discoverable with `reach=swarm`, and
-callable, from an app on the User's node once the node is adopted.
+A provider app registered and advertising on a node before that node joins
+the User's swarm becomes discoverable with `reach=swarm`, and callable, from an
+app on the User's node once the node has joined.
 
 - **roster** `ppsyncuser`, `ppsyncjoiner`: a root test with a roster of its
   own, so it needs no shared two-node world. Both nodes start fresh;
   `ppsyncuser` is claimed by a User the driver creates, `ppsyncjoiner` is
-  never claimed until the adoption. Names no other test uses.
+  never claimed until the join. Names no other test uses.
 - **host_listener** the provider app serves its ops from the test host, on a
   port at the joiner's `host_ip` that the joiner dials.
 - **driver** `script.py`, with a Go program in `driver/` (this repository's
   pinned astral-go):
-  1. astral-py creates a software User key on `ppsyncuser` and activates its
-     node contract (the `bootstrap-user-software-key` steps);
+  1. `ppsyncuser` claims itself for a generated User with `user.bootstrap` and
+     the driver keeps the User's token (the `bootstrap-user-software-key`
+     steps);
   2. `ppsyncjoiner` reports state `fresh` (`joiner_state_before`);
   3. the Go `provider` mode registers an app on `ppsyncjoiner` with ServeApps,
      serves the `ppsync_echo` op through `apps.ServeWith`, advertises the
      `ppsync-echo` service, and stays up;
-  4. only then, astral-py links the two nodes at their `lan_endpoint`s and the
-     User adopts `ppsyncjoiner` (the `adopt-node` steps); the joiner reports
-     `claimed` (`joiner_state_after`);
+  4. only then, astral-py links the two nodes at their `lan_endpoint`s,
+     `ppsyncjoiner` joins through `ppsyncuser` and the User answers the join
+     request there (the `adopt-node` steps); the joiner reports `claimed`
+     (`joiner_state_after`);
   5. the Go `consumer` mode registers an app on `ppsyncuser` with a discovery
      permit for `ppsync-echo` in its contract (`ContractPermits`), and runs
      `services.discover` with `reach=swarm` for up to 30 s until the provider
      shows
-     (`discovered_after_adoption`: the provider alone, outcome complete);
+     (`discovered_after_join`: the provider alone, outcome complete);
   6. the consumer calls `ppsync_echo` with `msg=hello` and gets `hello` back
      (`provider_echoed`); `apphost.hosts` on `ppsyncuser` names `ppsyncjoiner`
      alone as the provider's host (`user_node_knows_the_host`);

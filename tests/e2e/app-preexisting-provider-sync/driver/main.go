@@ -1,11 +1,11 @@
 // Command driver tells the consumer half and the provider half of one story:
 // a provider app registered and advertising on a node that is not yet in the
-// User's swarm becomes discoverable and callable once that node is adopted.
+// User's swarm becomes discoverable and callable once that node has joined.
 //
 //	driver provider <session.json>               serves until stdin closes; prints JSON lines
 //	driver consumer <session.json> <provider-id> prints facts as JSON
 //
-// The Python driver (script.py) runs the provider, adopts its node, then runs
+// The Python driver (script.py) runs the provider, joins its node, then runs
 // the consumer.
 package main
 
@@ -118,8 +118,8 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 	}
 	facts["consumer"] = consumer.id.String()
 
-	// why a window: the link to the adopted node and its first discovery
-	// answer arrive after user.adopt returns.
+	// why a window: the link to the joined node and its first discovery
+	// answer arrive after the join returns.
 	var d discovery
 	deadline := time.Now().Add(30 * time.Second)
 	for {
@@ -130,7 +130,7 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 		time.Sleep(time.Second)
 	}
 	found := d.complete() && len(d.providers) == 1 && d.providers[0].IsEqual(provider)
-	if err := step(facts, "discovered_after_adoption", found, "swarm discovery: providers %v, outcome %+v, err %v; want %v alone", d.providers, d.outcome, d.err, provider); err != nil {
+	if err := step(facts, "discovered_after_join", found, "swarm discovery: providers %v, outcome %+v, err %v; want %v alone", d.providers, d.outcome, d.err, provider); err != nil {
 		return err
 	}
 

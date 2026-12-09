@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Driver: node1's User adopts node3 into a swarm that already holds node2.
+"""Driver: node3 joins through node1, where the User answers, into a swarm that
+already holds node2.
 
 Only node1 and node3 learn each other's endpoint. node2 is never told where
 node3 accepts links, so a link node2 later holds to node3 can only come from
-the swarm itself: the roster sync that follows an adoption and the endpoints
-it carries.
+the swarm itself: the roster sync that follows a join and the endpoints it
+carries.
 """
 import asyncio
 
@@ -29,7 +30,7 @@ async def main():
 
     await admit(n1, n3, user_token)
 
-    print("driver: node3 adopted by the User on node1; node2 told nothing")
+    print("driver: node3 joined through node1 and the User answered; node2 told nothing")
 
 
 asyncio.run(main())

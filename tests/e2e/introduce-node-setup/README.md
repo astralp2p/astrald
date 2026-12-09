@@ -5,7 +5,9 @@ A User's swarm loses the node that generated the User's words.
 - **roster** `first`, `member`, `sibling`, `banned` — a world of its own
   (`stop` implies `destroys`).
 - **driver** `script.py` — `first` claims a User with generated words;
-  `member`, `sibling` and `banned` join it, and the User expels `banned`.
+  `member`, `sibling` and `banned` join through `first`, one after another,
+  and the User answers each join request on `first` (`lib/swarm.py` `admit`).
+  The User then expels `banned`.
   The driver records the User, the words and `first`'s identity.
 - **stop** the world stops `first` after the driver, for good.
 - **oracle** `verify.py` — `first` is gone from the session view; `member`

@@ -37,3 +37,15 @@ Both answers still carry the contract of the node asked, signed by the User.
 `sibling` lists `replacement` only after `replacement` linked to it and
 pushed its contract: `member` forwards no contract it receives, so the
 oracle's view of `sibling` proves the sync beyond the introduced node.
+
+## Restoring without `user.introduce`
+
+The setup (`introduce-node-setup`) builds its swarm by join and answer. This
+scenario still introduces the replacement with `user.introduce`, the one op
+here that the join does not replace: `replacement` holds a membership from
+`user.bootstrap`, so `user.join` refuses it as already claimed, and no op adds
+the carrier's entries to a claimed node's own SwarmState, which the answer of
+the User on `replacement` needs. The in-process test
+`TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest`
+(`mod/user/src/join_restart_test.go`) plays the joiner's side of
+`user.carry_join` itself. The scenario changes when the restore has an op.

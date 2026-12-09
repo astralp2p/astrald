@@ -2,15 +2,13 @@
 """Driver: build a User's swarm on `first`, the node that generates the words.
 
 The driver acts and judges nothing. It claims `first` with generated words,
-joins `member`, `sibling` and `banned` to it, and expels `banned` as the User.
-The world stops `first` after the driver (test.toml `stop`).
+joins `member`, `sibling` and `banned` through it while the User answers
+there, and expels `banned` as the User. The world stops `first` after the
+driver (test.toml `stop`).
 
 why the words are a fact: introduce-node claims a replacement with them once
 `first` is gone, and the words are the only thing of the User that outlives
 `first`. They are a throwaway User's, generated for this world.
-
-why jsonops: astral-py has no binding for user.bootstrap or user.join, and
-the ops' JSON form is the node's own.
 """
 import asyncio
 import sys
@@ -18,12 +16,10 @@ import time
 
 import astral
 
-from lib import jsonops
+from lib.claim import bootstrap
 from lib.sessionio import load, write_facts
+from lib.swarm import admit, link
 
-# why a deadline: a query that is never routed hangs rather than answering, and
-# the client's default is 60 s.
-DEADLINE = 30
 # why a window: joins, bans and sibling links reach the other members
 # asynchronously.
 CONVERGE = 60.0
@@ -56,21 +52,14 @@ async def expelled(node: dict) -> set:
                 if e.expulsion is not None and e.expulsion.subject is not None}
 
 
-async def link(x: dict, y: dict) -> None:
-    """Each node learns the other's endpoint, with its own token."""
-    for a, b in ((x, y), (y, x)):
-        async with await connect(a) as c:
-            await c.nodes.add_endpoint(b["identity"], b["lan_endpoint"], experimental=True)
-
-
 async def build_swarm(first: dict, joiners: list) -> dict:
-    """Claim first with generated words, join every joiner to it, and answer the claim."""
+    """Claim first with generated words, and join every joiner through it while
+    the User answers there."""
     async with await connect(first) as c:
-        claim = await jsonops.value(c, "user.bootstrap?generate=true&out=json")
+        claim = await bootstrap(c)
     for j in joiners:
         await link(first, j)
-        async with await connect(j) as c:
-            await jsonops.value(c, f"user.join?node={first['identity']}&out=json", timeout=DEADLINE)
+        await admit(first, j, claim["Token"])
     want = {first["identity"]} | {j["identity"] for j in joiners}
     if not want <= await converge(lambda: members(first), lambda m: want <= m):
         sys.exit("driver: the joined nodes never reached the first node's swarm")

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Driver: a provider app registered on a node before the node is adopted is
-discovered and called from the User's node after the adoption.
+"""Driver: a provider app registered on a node before the node joins the swarm
+is discovered and called from the User's node after the join.
 
 The provider app runs in a Go program (driver/, `provider` mode) that stays up
-across the whole flow; astral-py drives the setup of the User on ppsyncuser and
-the adoption of ppsyncjoiner (the adopt-node steps); the Go program's
+across the whole flow; astral-py drives the claim of ppsyncuser by a User and
+the join of ppsyncjoiner through it (the adopt-node steps); the Go program's
 `consumer` mode then finds the provider with reach=swarm and calls it. astral-py
 speaks the pre-v1 Services wire, so every services call is in Go.
 """
@@ -16,9 +16,8 @@ import sys
 from pathlib import Path
 
 import astral
-from astral.api.crypto import public_key_to_identity
 
-from lib.claim import new_claim_contract
+from lib.claim import bootstrap
 from lib.sessionio import load, write_facts
 from lib.swarm import admit
 
@@ -35,24 +34,15 @@ def build() -> str:
 
 
 async def bootstrap_user(n: dict) -> tuple[str, str]:
-    """A software User key on the node, its node contract, a User token."""
+    """The node claims itself for a generated User: the User and a token for it."""
     async with await astral.connect(n["endpoint"], token=n["token"]) as c:
-        entropy = await c.bip137sig.new_entropy(bits=256)
-        mnemonic = await c.bip137sig.mnemonic(entropy)
-        seed = await c.bip137sig.seed(mnemonic)
-        privkey = await c.bip137sig.derive_key(seed, path="m/1791'/0'/0'/0/0")
-        await c.objects.store(privkey)
-        user_pub = await c.crypto.public_key(privkey)
-        user_id = str(public_key_to_identity(user_pub))
-        contract = await new_claim_contract(c, user=user_id)
-        signed = await c.auth.sign_contract(contract)
-        await c.user.accept_contract(signed)
-        access = await c.apphost.create_token(user_id)
-    return user_id, access.token
+        claim = await bootstrap(c)
+    return claim["Identity"], claim["Token"]
 
 
-async def adopt(home: dict, joiner: dict, user_token: str) -> None:
-    """Explicit lan_endpoints both ways, a direct link, then user.adopt."""
+async def join(home: dict, joiner: dict, user_token: str) -> None:
+    """Explicit lan_endpoints both ways, a direct link, then the joiner joins
+    through home while the User answers there."""
     async with await astral.connect(home["endpoint"], token=home["token"]) as c:
         await c.nodes.add_endpoint(joiner["identity"], joiner["lan_endpoint"], experimental=True)
     async with await astral.connect(joiner["endpoint"], token=joiner["token"]) as c:
@@ -88,8 +78,8 @@ async def main():
         facts["provider"] = provider_id
 
         # the provider is now registered and advertising on a node that is
-        # not in the User's swarm; only now does the adoption happen
-        await adopt(home, joiner, user_token)
+        # not in the User's swarm; only now does the join happen
+        await join(home, joiner, user_token)
         facts["joiner_state_after"] = await state_of(joiner)
 
         proc = subprocess.run([exe, "consumer", SESSION, provider_id], cwd=ROOT,
@@ -110,7 +100,7 @@ async def main():
     write_facts({"app_preexisting_provider_sync": facts})
     if consumer_rc != 0:
         sys.exit(f"driver: consumer exit {consumer_rc}")
-    print("driver: provider registered before adoption, discovered and called after")
+    print("driver: provider registered before the join, discovered and called after")
 
 
 asyncio.run(main())

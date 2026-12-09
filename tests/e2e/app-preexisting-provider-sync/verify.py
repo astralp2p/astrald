@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Oracle: the provider registered before the adoption is reachable after it.
+"""Oracle: the provider registered before the join is reachable after it.
 
 Judges the recorded steps and the live state of both nodes: the joiner was
 outside the swarm when the provider registered and is a linked member now, and
@@ -13,7 +13,7 @@ import astral
 from lib import jsonops
 from lib.sessionio import load
 
-STEPS = ["discovered_after_adoption", "provider_echoed", "user_node_knows_the_host"]
+STEPS = ["discovered_after_join", "provider_echoed", "user_node_knows_the_host"]
 
 
 async def main():
@@ -28,7 +28,7 @@ async def main():
         f"the joiner was {facts.get('joiner_state_before')!r} when the provider "
         "registered; want fresh (outside any swarm)")
     assert facts.get("joiner_state_after") == "claimed", (
-        f"the joiner was {facts.get('joiner_state_after')!r} after the adoption; want claimed")
+        f"the joiner was {facts.get('joiner_state_after')!r} after the join; want claimed")
     served = facts.get("provider_served")
     assert served == [facts["consumer"]], (
         f"the provider served {served}; want the consumer {facts['consumer']} alone")
@@ -57,7 +57,7 @@ async def main():
         assert str(info.user_id) == facts["user_id"], (
             f"the joiner answers for User {info.user_id}; want {facts['user_id']}")
 
-    print("oracle: the provider registered on the joiner before its adoption was "
+    print("oracle: the provider registered on the joiner before its join was "
           "discovered with reach=swarm, called, and is hosted by the joiner")
 
 
