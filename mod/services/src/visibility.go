@@ -1,7 +1,6 @@
 package services
 
 import (
-	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -82,7 +81,12 @@ func (v *callerView) offer(ctx *astral.Context, r *coordinator.Contribution, u *
 }
 
 // isSwarmCaller reports whether caller sees open offerings: an app hosted on a
-// swarm node, the user, or a swarm node.
+// swarm node, or the user.
+//
+// why no swarm node: a Member keeps connectivity only, and discovery is
+// Privileged only in the authorizers matrix (operator, 2026-12-01). A node
+// sees what its discovery permits allow.
+// todo: admit Privileged nodes (authorizers phase 3).
 func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) bool {
 	switch {
 	case caller == nil || caller.IsZero():
@@ -91,8 +95,6 @@ func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) b
 		// why: the router runs a caller-less local query as the node.
 		return false
 	case isUser(mod.User.Identity(), caller):
-		return true
-	case slices.ContainsFunc(mod.User.LocalSwarm(), caller.IsEqual):
 		return true
 	}
 	return mod.Apphost.IsSwarmApp(ctx, caller)

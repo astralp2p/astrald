@@ -3,7 +3,6 @@ package services
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -173,8 +172,8 @@ func (mod *Module) admitDiscovery(ctx *astral.Context, q *routing.IncomingQuery,
 }
 
 // admitCarry admits a swarm member's query carrying an app's discovery: the
-// sending node must represent the app and may discover the services here. The
-// stream is not filtered; the sending node filters for its caller.
+// sending node must represent the app and may discover every named service
+// here. The stream is not filtered; the sending node filters for its caller.
 func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, args opDiscoverArgs, names []string) (*discovery, error) {
 	if q.Origin() != astral.OriginNetwork {
 		return nil, errForOverLink
@@ -190,18 +189,17 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 		return nil, errRelayForRefused
 	}
 
-	req := coordinator.Request{Caller: app, Names: names, Follow: args.Follow, Tagged: args.Tagged}
+	// why names are required: a carry without names asks for every service
+	// here, and no sibling holds that; a Member keeps connectivity only
+	// (authorizers matrix, operator 2026-12-01).
+	// todo: admit a Privileged carrier without names (authorizers phase 3).
 	if len(names) == 0 {
-		// why: without names there is no service to authorize; the sending
-		// node's swarm membership grants discovery of every service here.
-		if !slices.ContainsFunc(mod.swarmMembers(), q.Caller().IsEqual) {
-			return nil, errRelayForRefused
-		}
-		req.All = true
-		req.Names = mod.coord.Names()
-	} else if err := mod.authorizeDiscovery(ctx, q.Caller(), names); err != nil {
+		return nil, errRelayForRefused
+	}
+	if err := mod.authorizeDiscovery(ctx, q.Caller(), names); err != nil {
 		return nil, err
 	}
+	req := coordinator.Request{Caller: app, Names: names, Follow: args.Follow, Tagged: args.Tagged}
 	return &discovery{request: req, carrier: q.Caller()}, nil
 }
 
@@ -230,6 +228,9 @@ func notGranted(names []string) *services.NotGranted {
 }
 
 // swarmMembers are the other members of this node's local swarm.
+//
+// note: it names the members a discovery is carried to and whose carries end
+// when they leave. It grants nothing.
 func (mod *Module) swarmMembers() []*astral.Identity {
 	var list []*astral.Identity
 	for _, id := range mod.User.LocalSwarm() {

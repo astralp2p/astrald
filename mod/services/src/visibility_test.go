@@ -15,8 +15,9 @@ import (
 )
 
 // permitAuth grants every action except service discovery, which it grants to
-// the swarm's nodes and to the (actor, service, node) permits it holds, and
-// the action types it refuses. With block set, every Authorize waits for it to
+// the swarm's nodes, as a discovery contract the user signs for them would, and
+// to the (actor, service, node) permits it holds, and the action types it
+// refuses. With block set, every Authorize waits for it to
 // close.
 type permitAuth struct {
 	authmod.Module
@@ -208,24 +209,24 @@ func TestPrivateProviderNeedsAPermit(t *testing.T) {
 
 // A discovery without names returns exactly what the caller may see: open
 // providers for a swarm app, plus the private ones it holds permits for.
+//
+// note: reach=local, because no member carries a discovery without names
+// (TestMemberDiscoveryReachSwarmEmpty).
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
 	advertise(t, v.a, "player", available)
 	advertise(t, v.a, "wallet&open=false", available)
 	advertise(t, v.a, "secret&open=false", available)
-	advertise(t, v.b, "radio", available)
-	advertise(t, v.b, "vault&open=false", available)
 	v.auth.grant(v.app, "wallet", v.a.node.Identity())
-	v.auth.grant(v.app, "vault", v.b.node.Identity())
 
-	offered, ng := collect(t, open(t, v.a.OpDiscover, v.app, "services.discover?reach=swarm", false))
-	if !equal(offered, "player", "radio", "vault", "wallet") || ng != nil {
-		t.Fatalf("offered %v, not granted %v; want player, radio, vault, wallet and no report", offered, ng)
+	offered, ng := collect(t, open(t, v.a.OpDiscover, v.app, "services.discover", false))
+	if !equal(offered, "player", "wallet") || ng != nil {
+		t.Fatalf("offered %v, not granted %v; want player, wallet and no report", offered, ng)
 	}
 
 	friend := astral.GenerateIdentity()
 	v.auth.grant(friend, "secret", v.a.node.Identity())
-	offered, _ = collect(t, open(t, v.a.OpDiscover, friend, "services.discover?reach=swarm", false))
+	offered, _ = collect(t, open(t, v.a.OpDiscover, friend, "services.discover", false))
 	if !equal(offered, "secret") {
 		t.Fatalf("a caller outside the swarm was offered %v; want only its permitted secret", offered)
 	}
@@ -387,7 +388,7 @@ func TestPrivateListChangeOnAMemberRetagsItsFollow(t *testing.T) {
 	}
 }
 
-// Who sees open offerings: a swarm app, the user and a swarm node; never the
+// Who sees open offerings: a swarm app and the user; never a swarm node, the
 // node itself, the zero identity, or an identity outside the swarm.
 func TestIsSwarmCaller(t *testing.T) {
 	v := newVisibilitySwarm()
@@ -401,7 +402,7 @@ func TestIsSwarmCaller(t *testing.T) {
 	}{
 		{"swarm app", v.app, true},
 		{"user", usr, true},
-		{"swarm node", v.b.node.Identity(), true},
+		{"swarm node", v.b.node.Identity(), false},
 		{"this node", v.a.node.Identity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

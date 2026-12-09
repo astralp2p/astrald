@@ -281,6 +281,68 @@ func TestSwarmHostFiltersWhatItCarries(t *testing.T) {
 	}
 }
 
+// TestMemberDiscoveryReachSwarmEmpty: an app on node A discovers with
+// reach=swarm, and B refuses A the discovery of its services, as it refuses
+// every node of its swarm. B contributes nothing, with names or without, and
+// its providers are never asked; the app still sees A's own provider. A
+// asking B directly is no swarm caller there, so B's open provider stays
+// hidden from it.
+func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
+	s := newSwarm()
+	s.authB.refuse[services.ServiceDiscoveryAction{}.ObjectType()] = true
+	_, localP := advertise(t, s.a, "player", available)
+	asked := make(chan struct{}, 8)
+	offer := func(*services.Ask) *services.Update {
+		asked <- struct{}{}
+		return &services.Update{Available: true}
+	}
+	advertise(t, s.b, "player", offer)
+	advertise(t, s.b, "radio", offer)
+	app := astral.GenerateIdentity()
+
+	for _, query := range []string{
+		"services.discover?services=player&reach=swarm",
+		"services.discover?reach=swarm",
+	} {
+		providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
+		if len(providers) != 1 || !providers[0].IsEqual(localP) || !incomplete {
+			t.Fatalf("%s: offered %v, incomplete %v; want A's provider %v alone, incomplete", query, providers, incomplete, localP)
+		}
+	}
+	select {
+	case <-asked:
+		t.Fatal("a refused carry asked a provider on B")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	c := open(t, s.b.OpDiscover, s.nodeA.id, "services.discover?services=player", true)
+	expect[*services.NotGranted](t, c)
+	expect[*astral.EOS](t, c)
+}
+
+// discoverUntilEOS reads a discovery until its eos, and returns the providers
+// of the updates and whether services.incomplete arrived.
+func discoverUntilEOS(t *testing.T, c *peer) (providers []*astral.Identity, incomplete bool) {
+	t.Helper()
+	for {
+		obj, err := recv(t, c)
+		if err != nil {
+			t.Fatalf("receive: %v", err)
+		}
+		switch o := obj.(type) {
+		case *services.Update:
+			providers = append(providers, o.ProviderID)
+		case *services.Incomplete:
+			incomplete = true
+		case *services.NotGranted:
+		case *astral.EOS:
+			return providers, incomplete
+		default:
+			t.Fatalf("received %s %v", obj.ObjectType(), obj)
+		}
+	}
+}
+
 // Admission rules on reach and for.
 func TestDiscoverReachAndForAdmission(t *testing.T) {
 	app := astral.GenerateIdentity().String()
