@@ -14,6 +14,11 @@ import "github.com/astralp2p/astral-go/astral"
 //
 // why: a zero actor is refused first. The user identity is nil on an unclaimed
 // node, and Identity.IsEqual reports a zero identity equal to nil.
+//
+// why no Privileged clause here: Shell, ConfigureNodeState and AdminManageApps
+// share this rule, and no tier holds them. An action whose matrix row admits
+// Privileged nodes adds the clause in its own handler (AuthorizeAdminNetwork,
+// AuthorizeSeeNodeState, AuthorizeUseBlueprints).
 func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 	if actor.IsZero() {
 		return false

@@ -2,8 +2,10 @@ package user
 
 import (
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -11,17 +13,18 @@ func seeNodeStateAction(actor *astral.Identity) *auth.SeeNodeStateAction {
 	return &auth.SeeNodeStateAction{Action: auth.NewAction(actor)}
 }
 
-// TestSeeNodeStateGrantsUserAndNodeOnly pins the default holders of
-// SeeNodeState on a claimed node: the user identity and this node, and nobody
-// else. A current swarm member is refused.
+// TestSeeNodeStateGrantsUserNodeAndPrivileged pins the default holders of
+// SeeNodeState on a claimed node: the user identity, this node and a
+// Privileged node, and nobody else. A Trusted node and a Member are refused.
 //
 // note: the contract fixtures are the AdminNetwork table's, shared in-package.
-func TestSeeNodeStateGrantsUserAndNodeOnly(t *testing.T) {
+func TestSeeNodeStateGrantsUserNodeAndPrivileged(t *testing.T) {
 	mod, f := swarmFixture(t)
 
 	for _, c := range f.cases() {
-		if got := mod.AuthorizeSeeNodeState(nil, seeNodeStateAction(c.actor)); got != c.want {
-			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
+		want := c.want || c.actor == f.privileged
+		if got := mod.AuthorizeSeeNodeState(nil, seeNodeStateAction(c.actor)); got != want {
+			t.Errorf("%s: authorized %v; want %v", c.name, got, want)
 		}
 	}
 }
@@ -43,7 +46,7 @@ func TestSeeNodeStateGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 
 // swarmIDs holds the identities of a claimed node's swarm fixture.
 type swarmIDs struct {
-	user, node, member, expelled, outsider *astral.Identity
+	user, node, privileged, trusted, member, expelled, outsider *astral.Identity
 }
 
 type authzCase struct {
@@ -57,9 +60,11 @@ func (f swarmIDs) cases() []authzCase {
 	return []authzCase{
 		{"the user identity", f.user, true},
 		{"this node", f.node, true},
+		{"a Privileged node", f.privileged, false},
+		{"a Trusted node", f.trusted, false},
 		{"a current swarm member", f.member, false},
-		{"an expelled member", f.expelled, false},
-		{"a node in another user's swarm", f.outsider, false},
+		{"an expelled Privileged node", f.expelled, false},
+		{"a Privileged node of another user's swarm", f.outsider, false},
 		{"a stranger", astral.GenerateIdentity(), false},
 		// note: a zero actor must not match the nil identity an unclaimed node answers.
 		{"a zero actor", &astral.Identity{}, false},
@@ -67,12 +72,14 @@ func (f swarmIDs) cases() []authzCase {
 	}
 }
 
-// swarmFixture builds a claimed node whose swarm holds a current member, an
-// expelled member, and a node of another user's swarm.
+// swarmFixture builds a claimed node whose swarm holds a Privileged node, a
+// Trusted node, a current member and an expelled Privileged node, and a
+// Privileged node of another user's swarm.
 func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 	t.Helper()
 	f := swarmIDs{
 		user: astral.GenerateIdentity(), node: astral.GenerateIdentity(),
+		privileged: astral.GenerateIdentity(), trusted: astral.GenerateIdentity(),
 		member: astral.GenerateIdentity(), expelled: astral.GenerateIdentity(),
 		outsider: astral.GenerateIdentity(),
 	}
@@ -81,15 +88,21 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 	mod.node = &identityNode{id: f.node}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(f.user, f.node),
+		{Contract: membershipOf(t, f.user, f.privileged, user.TierPrivilegedMember, time.Hour)},
+		{Contract: membershipOf(t, f.user, f.trusted, user.TierTrusted, time.Hour)},
 		adminNetworkMembership(f.user, f.member),
-		adminNetworkMembership(f.user, f.expelled),
-		adminNetworkMembership(astral.GenerateIdentity(), f.outsider),
+		{Contract: membershipOf(t, f.user, f.expelled, user.TierPrivilegedMember, time.Hour)},
+		{Contract: membershipOf(t, astral.GenerateIdentity(), f.outsider, user.TierPrivilegedMember, time.Hour)},
 	}}
 	seedBans(t, mod, sampleSigned(f.user, f.expelled))
 
-	// note: the fixture is live only if the member is in the swarm.
+	// note: the fixture is live only if the member is in the swarm and the
+	// Privileged node holds its tier.
 	if !slicesContainsIdentity(mod.LocalSwarm(), f.member) {
 		t.Fatal("fixture: the current member is not in LocalSwarm")
+	}
+	if !mod.AtLeast(f.privileged, user.TierPrivilegedMember) {
+		t.Fatal("fixture: the Privileged node holds no Privileged tier")
 	}
 
 	return mod, f
