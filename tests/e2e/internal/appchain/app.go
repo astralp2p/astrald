@@ -58,12 +58,15 @@ func Register(ctx *astral.Context, host provider.Node, name string) (*App, error
 	return &App{ID: tok.Identity, Client: provider.Connect(host.Endpoint, string(tok.Token)), Host: host, HostID: hostID}, nil
 }
 
-// Request asks the host of a, as a, for SeeObjects and waits for the answer.
+// Request asks the host of a, as a, for SeeObjects, and has user, a client
+// that holds the User's power on a Privileged node, approve the request there.
 // It returns the contract from the host to a that answers it, which names the
 // request.
-func (a *App) Request(ctx *astral.Context) (*auth.SignedContract, error) {
-	permits := []*auth.Permit{{Action: astral.String8(seeObjects)}}
-	link, err := apphostcli.New(nil, a.Client).RequestContract(ctx, permits, nil)
+//
+// why the User: a Privileged node answers the request of a Member host only
+// when the User asks it to.
+func (a *App) Request(ctx *astral.Context, user *astrald.Client) (*auth.SignedContract, error) {
+	link, err := provider.RequestContract(ctx, a.Client, user, &auth.Permit{Action: astral.String8(seeObjects)})
 	if err != nil {
 		return nil, fmt.Errorf("request_contract of %v on %v: %w", a.ID, a.HostID, err)
 	}
@@ -158,12 +161,12 @@ func checkObject(data []byte, id *astral.ObjectID) error {
 	return nil
 }
 
-// CheckRequest has a ask its host for SeeObjects, records in checks whether
-// the host answered with the link it should, and returns the ID of the
-// request. It returns an error when the flow cannot go on, or when a step that
-// does not hold ends a strict run.
-func (a *App) CheckRequest(ctx *astral.Context, checks *provider.Checks, step string) (*astral.ObjectID, error) {
-	link, err := a.Request(ctx)
+// CheckRequest has a ask its host for SeeObjects while user approves the
+// request (Request), records in checks whether the host answered with the
+// link it should, and returns the ID of the request. It returns an error when
+// the flow cannot go on, or when a step that does not hold ends a strict run.
+func (a *App) CheckRequest(ctx *astral.Context, user *astrald.Client, checks *provider.Checks, step string) (*astral.ObjectID, error) {
+	link, err := a.Request(ctx, user)
 	problem := a.linkProblem(link, err)
 	if err = checks.Check(step, problem == "", "%v", problem); err != nil {
 		return nil, err

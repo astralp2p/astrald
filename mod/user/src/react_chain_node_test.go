@@ -13,19 +13,20 @@ import (
 )
 
 // TestHostSignsLinkOnlyAfterPrivilegedContract: Member host b files a
-// ContractRequest for an app it hosts, and the reactors of Privileged node a
-// and of b build the host link a → b. Only then does b sign the app link
-// b → app, once: in the set of b, which keeps the order b added its entries
-// in, no contract of b that names the request sits before the host link, and
-// exactly one sits after it. The host link carries the permit delegable one
-// hop, the app link carries it at delegation 0, and the app link expires no
-// later than the host link.
+// ContractRequest for an app it hosts, the user approves it on Privileged
+// node a, and the reactors of a and of b build the host link a → b. Only then
+// does b sign the app link b → app, once: in the set of b, which keeps the
+// order b added its entries in, no contract of b that names the request sits
+// before the host link, and exactly one sits after it. The host link carries
+// the permit delegable one hop, the app link carries it at delegation 0, and
+// the app link expires no later than the host link.
 func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
-	a, b := runJoinedPair(t)
+	a, b := runJoinedPair(t, user.TierMember)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 
 	app := provisionApp(t, b)
 	requestID := fileContractRequest(t, b, app, auth.SeeObjectsAction{}.ObjectType())
+	answerAsUser(t, a, requestID)
 	awaitAppLink(t, requestID, app, storeA, storeB)
 
 	// why the wait: a second app link would follow the first by a pass.
@@ -65,10 +66,11 @@ func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 
 // TestChainWithoutHostLinkRefused: on Privileged node a, an app of Member host
 // b that holds b's link to it alone is refused SeeObjects, since b's Member
-// rights head no chain. Once a's host link to b and b's app link, both for a
-// request of the app, are in, a allows the app.
+// rights head no chain. Once the user approves a request of the app on a, and
+// a's host link to b and b's app link, both for that request, are in, a allows
+// the app.
 func TestChainWithoutHostLinkRefused(t *testing.T) {
-	a, b := runJoinedPair(t)
+	a, b := runJoinedPair(t, user.TierMember)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
@@ -92,6 +94,7 @@ func TestChainWithoutHostLinkRefused(t *testing.T) {
 	}
 
 	requestID := fileContractRequest(t, b, app, auth.SeeObjectsAction{}.ObjectType())
+	answerAsUser(t, a, requestID)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b))
 	if !authOf(a).Authorize(ctx, see) {
 		t.Fatal("a refuses the app SeeObjects through a → b → app; want it allowed")
@@ -111,6 +114,25 @@ func fileContractRequest(t *testing.T, host *nodetest.Node, app *astral.Identity
 	}
 	r := user.NewContractRequest(host.Identity(), app, permits)
 	return addEntry(t, ctx, swarmStoreOf(t, host), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, host, r)})
+}
+
+// answerAsUser approves the request id with user.answer_request, called as
+// the user on keyNode, which holds the user's key, once the set of keyNode
+// holds the request.
+//
+// why the user: a Privileged node answers the request of a Member or a
+// Trusted filer only when the user asks it to (answerContract).
+func answerAsUser(t *testing.T, keyNode *nodetest.Node, id *astral.ObjectID) {
+	t.Helper()
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	nodetest.WaitFor(t, "the key node holds the request "+id.String(), func() bool {
+		return swarmStoreOf(t, keyNode).Has(id)
+	})
+	if _, err := keyNode.User(activeContractOf(keyNode).Issuer).AnswerRequest(ctx, id, true); err != nil {
+		t.Fatalf("user.answer_request %v on %v as the user: %v", id, keyNode.Identity(), err)
+	}
 }
 
 // awaitAppLink waits until every store holds an app link of the request

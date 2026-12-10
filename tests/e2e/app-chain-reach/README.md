@@ -1,8 +1,8 @@
 # app-chain-reach
 
-An app on a Member node reads an object of another node once a Privileged node
-answers its request, and no contract from the User or from a Privileged node
-names the app.
+An app on a Member node reads an object of another node once the User approves
+its request on a Privileged node, and no contract from the User or from a
+Privileged node names the app.
 
 - **after** `swarm-four-siblings` · **destroys** `true` — the apps it registers
   and the contracts they request stay in every set, and `app-chain-moved`
@@ -16,8 +16,10 @@ names the app.
     refuses it. The driver retries any failure but a refusal, so a route the
     sync has not made yet is not read as one.
   - `request_answered`: the app calls `apphost.request_contract` on node2 for
-    SeeObjects. node1 answers it, and the call returns the contract from node2
-    to the app, which names the request and carries the permit at delegation 0.
+    SeeObjects. The User approves the request with `user.answer_request` on
+    node1, through the session's User token, and the call returns the contract
+    from node2 to the app, which names the request and carries the permit at
+    delegation 0.
   - `read_through_chain`: the app reads the bait from node3, and the bytes are
     the object.
   - `control_refused`: the control app, which asked for nothing, is refused the
@@ -45,6 +47,17 @@ signed a link, so the contracts reach it through the swarm state alone.
 A ServiceDiscovery permit is not requested: no node approves one yet. Its
 handler decides by the node that is asked, and the approver asks it with no
 target (`TestPrivilegedNodeAnswersChainableActionsOnly`).
+
+## Why the User answers
+
+node1 answers on its own only the request of a Privileged filer. The host link
+names its filer with delegation 1, so an automatic answer to the request of a
+Member would give node2 the Privileged row on every node, the User's key object
+included. The request of node2 therefore waits for the User, and node1 writes
+the Approval, the host link and its signature when the User asks it to. The
+in-process tests `TestReactorLeavesMemberFilerToTheUser` and
+`TestMemberCannotReadUserKeyByFilingARequest` hold that node1 does not answer on
+its own.
 
 ## Why the control app
 

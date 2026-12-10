@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astrald/tests/e2e/internal/appchain"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
@@ -15,9 +16,11 @@ const factsKey = "app_chain_reach"
 const flowTimeout = 5 * time.Minute
 
 // world is the nodes of the scenario: the Privileged node that answers, the
-// Member that hosts the app, and the Member whose object the app reads.
+// Member that hosts the app, and the Member whose object the app reads. user
+// holds the User's power on the approver.
 type world struct {
 	approver, host, service provider.Node
+	user                    *astrald.Client
 }
 
 func loadWorld(s *provider.Session) (*world, error) {
@@ -29,6 +32,11 @@ func loadWorld(s *provider.Session) (*world, error) {
 		}
 		*dst = n
 	}
+	token, err := s.UserToken()
+	if err != nil {
+		return nil, err
+	}
+	w.user = provider.Connect(w.approver.Endpoint, token)
 	return &w, nil
 }
 
@@ -54,9 +62,9 @@ func (r *result) chain(w *world) (appchain.Chain, error) {
 
 // flow runs the story once with fresh identities. A Member host registers an
 // app and a control app. The service node refuses the app its object, the
-// app asks its host for SeeObjects, and once the Privileged node answers, the
-// service node serves it. The control app, which asked for nothing, is still
-// refused.
+// app asks its host for SeeObjects, and once the User approves the request on
+// the Privileged node, the service node serves it. The control app, which
+// asked for nothing, is still refused.
 //
 // A step that fails in drive mode is recorded and the flow goes on where it
 // can; in verify mode it ends the flow.
@@ -86,7 +94,7 @@ func flow(ctx *astral.Context, w *world, checks *provider.Checks) (*result, erro
 	if err = app.CheckRefused(ctx, checks, "refused_before_request", service, bait); err != nil {
 		return res, err
 	}
-	requestID, err := app.CheckRequest(ctx, checks, "request_answered")
+	requestID, err := app.CheckRequest(ctx, w.user, checks, "request_answered")
 	if err != nil {
 		return res, err
 	}

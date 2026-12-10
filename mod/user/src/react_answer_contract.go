@@ -11,11 +11,17 @@ import (
 )
 
 // answerContract is the AnswerContract reactor: it approves, as this node, an
-// open ContractRequest whose filer is not expelled and that this node has not
-// answered, through AnswerAs. Auth decides whether this node may: a refusal
-// writes nothing.
+// open ContractRequest of a Privileged filer that is not expelled and that
+// this node has not answered, through AnswerAs. Auth decides whether this node
+// may: a refusal writes nothing.
 //
-// why no check of its own: power comes only from the handlers of
+// why only a Privileged filer: the link names the filer as its subject with
+// delegation 1, so the filer holds every permit itself. Answered on its own
+// for a Member or Trusted filer, the link would give that filer, and any app
+// it hosts, the Privileged row, the user's key object included, with no
+// person involved. Such a request waits for the user's user.answer_request on
+// a Privileged node that did not file it.
+// why no other check of its own: power comes only from the handlers of
 // ApproveContractRequestAction, so the tier of this node and the permits it
 // holds decide (AuthorizeApproveContractRequest).
 // why a request filed in the future writes nothing and reports no error: it
@@ -30,7 +36,8 @@ import (
 func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req *user.SignedContractRequest) ([]astral.Object, error) {
 	// why the timeout first: an expired request stays in the set, and every
 	// pass reads every request.
-	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) {
+	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) ||
+		!mod.AtLeast(req.FiledBy, user.TierPrivilegedMember) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)

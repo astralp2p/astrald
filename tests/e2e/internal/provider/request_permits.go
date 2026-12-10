@@ -24,11 +24,18 @@ const answerPause = 500 * time.Millisecond
 // apphost.request_contract, and answerer, a client that holds the User's
 // power on the node that holds the request, approves the request as soon as
 // the host files it. It returns once the host answers a contract for the app.
+func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Permit) error {
+	_, err := RequestContract(ctx, app, answerer, permits...)
+	return err
+}
+
+// RequestContract is RequestPermits that returns the contract the host
+// answers: the link from the host to the app, which names the request.
 //
 // why the answerer tries again: the request of an app on a Member host reaches
 // the node of the User's key through the sync, so the first tries may find no
 // such request.
-func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Permit) error {
+func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Permit) (*auth.SignedContract, error) {
 	ctx, cancel := ctx.WithTimeout(permitWindow)
 	defer cancel()
 
@@ -60,13 +67,13 @@ func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits 
 		}()
 	}
 
-	_, err := apphostcli.New(nil, app).RequestContract(ctx, permits, progress)
+	link, err := apphostcli.New(nil, app).RequestContract(ctx, permits, progress)
 	cancel()
 	wg.Wait()
 	if err != nil {
 		mu.Lock()
 		defer mu.Unlock()
-		return fmt.Errorf("apphost.request_contract: %w (last answer: %v)", err, lastErr)
+		return nil, fmt.Errorf("apphost.request_contract: %w (last answer: %v)", err, lastErr)
 	}
-	return nil
+	return link, nil
 }

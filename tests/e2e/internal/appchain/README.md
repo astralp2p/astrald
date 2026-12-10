@@ -12,7 +12,9 @@ loads it.
 
 An `App` is registered through the node's own token with no VFS, and calls with
 a client of its own token. `Request` calls `apphost.request_contract` for
-SeeObjects at delegation 0 and returns the contract from the host to the app.
+SeeObjects at delegation 0, has a client of the User approve the request on a
+Privileged node (`provider.RequestContract`), and returns the contract from the
+host to the app.
 
 `Refused` is a rejection with the default code, how a node answers a caller
 its authorizers refuse. `AwaitRefusal` retries every other failure for 60 s,

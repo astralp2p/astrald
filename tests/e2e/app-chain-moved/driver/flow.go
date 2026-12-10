@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astrald/tests/e2e/internal/appchain"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
@@ -16,9 +17,10 @@ const flowTimeout = 5 * time.Minute
 
 // world is the nodes of the scenario: the Privileged node that answers, the
 // Member that hosts the app first, the Member it moves to, and the Member
-// whose object it reads.
+// whose object it reads. user holds the User's power on the approver.
 type world struct {
 	approver, oldHost, newHost, service provider.Node
+	user                                *astrald.Client
 }
 
 func loadWorld(s *provider.Session) (*world, error) {
@@ -30,6 +32,11 @@ func loadWorld(s *provider.Session) (*world, error) {
 		}
 		*dst = n
 	}
+	token, err := s.UserToken()
+	if err != nil {
+		return nil, err
+	}
+	w.user = provider.Connect(w.approver.Endpoint, token)
 	return &w, nil
 }
 
@@ -65,7 +72,7 @@ func (r *result) chains(w *world) (old, moved appchain.Chain, err error) {
 // moves: the new host registers it under its name, which mints a new
 // identity, since the key of the old one stays with the old host. The new
 // identity is refused the object until its new host files a request for it,
-// and the Privileged node answers.
+// and the User approves it on the Privileged node.
 //
 // A step that fails in drive mode is recorded and the flow goes on where it
 // can; in verify mode it ends the flow.
@@ -85,7 +92,7 @@ func flow(ctx *astral.Context, w *world, checks *provider.Checks) (*result, erro
 	}
 	res.OldApp, res.BaitID = old.ID.String(), bait.String()
 
-	requestID, err := old.CheckRequest(ctx, checks, "old_request_answered")
+	requestID, err := old.CheckRequest(ctx, w.user, checks, "old_request_answered")
 	if err != nil {
 		return res, err
 	}
@@ -116,7 +123,7 @@ func move(ctx *astral.Context, w *world, checks *provider.Checks, res *result, b
 	if err = moved.CheckRefused(ctx, checks, "moved_refused_before_request", service, bait); err != nil {
 		return err
 	}
-	requestID, err := moved.CheckRequest(ctx, checks, "moved_request_answered")
+	requestID, err := moved.CheckRequest(ctx, w.user, checks, "moved_request_answered")
 	if err != nil {
 		return err
 	}

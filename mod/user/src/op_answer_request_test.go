@@ -196,15 +196,15 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 }
 
 // TestRefusedDeclineLeavesTheAutoAnswer: a decline by a caller with no power
-// over a contract request writes no Decline of this node, so the
-// AnswerContract reactor of a Privileged node that holds the permit still
-// writes its batch.
+// over a contract request of a Privileged filer writes no Decline of this
+// node, so the AnswerContract reactor of a Privileged node that holds the
+// permit still writes its batch.
 //
 // why: this node's Decline ends its auto-answer rules, so a decline that
 // asked no action let any local caller veto them.
 func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
-	req := permitRequest(adminNetworkType)
-	f := newWalkFixture(t, user.TierPrivilegedMember, req)
+	f := newWalkFixture(t, user.TierPrivilegedMember)
+	req := f.file(t, user.TierPrivilegedMember, adminNetworkType)
 
 	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
 

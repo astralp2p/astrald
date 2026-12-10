@@ -11,8 +11,9 @@ import (
 
 // AuthorizeApproveContractRequest allows the user and every Privileged node to
 // approve the ContractRequest a.RequestID that the set holds, when the actor
-// did not file it and holds every permit it asks for, each one that a request
-// may ask for (authmod.RequestablePermit).
+// did not file it, its filer holds an active membership, and the actor holds
+// every permit it asks for, each one that a request may ask for
+// (authmod.RequestablePermit).
 //
 // why the actor's own permits: the approving node issues the link to the
 // filer, and a link passes on only what its issuer holds (chain ticket, auth
@@ -21,6 +22,10 @@ import (
 // tier rights for itself alone (NodeLocal), so a link it issued would head no
 // chain on another node, yet would fulfil the request.
 // why not the filer: its link would name it as both issuer and subject.
+// why the filer's membership: a link makes its subject hold each permit, and
+// a filer whose membership lapsed is no member to hand it to. The host asks
+// the same action of the issuer of its host link when it reads it
+// (apphost hostLink), so a lapsed host links no app either.
 // why the clause answers at every hop: the user and a Privileged node head
 // contract chains (authorizers ticket, operator 2026-12-08), so either may
 // extend the right with a contract that names the action.
@@ -39,7 +44,7 @@ func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.
 	}
 	obj, _ := mod.swarmState.Get(a.RequestID)
 	r, ok := obj.(*user.SignedContractRequest)
-	if !ok || r.IsNil() || r.FiledBy.IsEqual(actor) {
+	if !ok || r.IsNil() || r.FiledBy.IsEqual(actor) || !mod.AtLeast(r.FiledBy, user.TierMember) {
 		return false
 	}
 	return !slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {

@@ -110,23 +110,23 @@ func membershipsOf(store *swarmstate.Store, id *astral.Identity) (n int) {
 }
 
 // runJoinedPair runs the key node a, claimed with generated words, and b,
-// which joins the swarm of a through a as a Member, and returns once the two
+// which joins the swarm of a through a at tier, and returns once the two
 // settle (settleJoins).
-func runJoinedPair(t *testing.T) (a, b *nodetest.Node) {
+func runJoinedPair(t *testing.T, tier user.Tier) (a, b *nodetest.Node) {
 	t.Helper()
 	a = runClaimed(t, "")
-	b = runJoiner(t, a)
+	b = runJoiner(t, a, tier)
 	settleJoins(t, a, b)
 	return a, b
 }
 
-// runJoiner runs a node that joins the swarm of keyNode through keyNode as a
-// Member while keyNode answers as the user.
-func runJoiner(t *testing.T, keyNode *nodetest.Node) *nodetest.Node {
+// runJoiner runs a node that joins the swarm of keyNode through keyNode at
+// tier while keyNode answers as the user.
+func runJoiner(t *testing.T, keyNode *nodetest.Node, tier user.Tier) *nodetest.Node {
 	t.Helper()
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.AddEndpoint(keyNode)
-	joinAt(t, user.TierMember, n, keyNode, keyNode)
+	joinAt(t, tier, n, keyNode, keyNode)
 	return n
 }
 

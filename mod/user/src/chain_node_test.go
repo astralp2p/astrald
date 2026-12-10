@@ -8,6 +8,7 @@ import (
 
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -23,10 +24,11 @@ var seeObjects = auth.SeeObjectsAction{}.ObjectType()
 
 // TestAppOnMemberReachesServiceThroughChain: the app of Member host b is
 // refused SeeObjects on c, a third Member, until it calls
-// apphost.request_contract on b and Privileged node a answers. The call
-// returns the contract from b to the app, and the chain holds on c: a → b
-// carries the permit one hop, b → app carries it at delegation 0, both name
-// the request, and no contract from a or the user names the app.
+// apphost.request_contract on b and the user approves the request on
+// Privileged node a. The call returns the contract from b to the app, and the
+// chain holds on c: a → b carries the permit one hop, b → app carries it at
+// delegation 0, both name the request, and no contract from a or the user
+// names the app.
 //
 // why c, and not a or b: a roots the chain in its own node clause, and b holds
 // the link it signed itself. c holds the chain through the swarm state alone.
@@ -40,7 +42,7 @@ func TestAppOnMemberReachesServiceThroughChain(t *testing.T) {
 		t.Fatal("c allows the app SeeObjects before it asked for it")
 	}
 
-	requestID := requestSeeObjects(t, b, app)
+	requestID := requestSeeObjects(t, b, a, app)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b), swarmStoreOf(t, c))
 	nodetest.WaitFor(t, "c allows the app SeeObjects through a → b → app", func() bool {
 		return authOf(c).Authorize(ctx, seeObjectsBy(app))
@@ -60,7 +62,7 @@ func TestAppOnMemberReachesServiceThroughChain(t *testing.T) {
 // TestAppCallRefusedWithoutHostLink: with b's link to its app in c's auth
 // index and no link from a to b in c's set, c refuses the app SeeObjects, and
 // refuses b itself too, so no Member-wide right stands in for the chain. Once
-// a answers a request of the app, the same call is allowed.
+// the user approves a request of the app on a, the same call is allowed.
 //
 // why b is asked as itself: the Member-wide SeeObjects row is gone, so the
 // refusal of the app is the chain's and not an old row's.
@@ -93,7 +95,7 @@ func TestAppCallRefusedWithoutHostLink(t *testing.T) {
 		t.Fatal("c allows the app SeeObjects through b's link alone; want a refusal")
 	}
 
-	requestID := requestSeeObjects(t, b, app)
+	requestID := requestSeeObjects(t, b, a, app)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b), swarmStoreOf(t, c))
 	nodetest.WaitFor(t, "c allows the app SeeObjects once a → b is in the set", func() bool {
 		return authOf(c).Authorize(ctx, seeObjectsBy(app))
@@ -103,8 +105,9 @@ func TestAppCallRefusedWithoutHostLink(t *testing.T) {
 // TestMovedAppRegainsAccess: an app that reaches c through host b has no
 // access as a new app on host c. The moved app is a new identity, since the
 // key stays with its old host. It reaches b once c files a fresh request for
-// it and a answers: the host link of the new chain is a → c, no contract from
-// b names the new app, and the chain of the old app stays in the set.
+// it and the user approves it on a: the host link of the new chain is a → c,
+// no contract from b names the new app, and the chain of the old app stays in
+// the set.
 //
 // why b is asked: b is a node the new chain's links leave out, so b holds
 // them only through the swarm state, and b's own links to the old app reach
@@ -116,7 +119,7 @@ func TestMovedAppRegainsAccess(t *testing.T) {
 	stores := []*swarmstate.Store{swarmStoreOf(t, a), swarmStoreOf(t, b), swarmStoreOf(t, c)}
 
 	old := provisionApp(t, b)
-	first := requestSeeObjects(t, b, old)
+	first := requestSeeObjects(t, b, a, old)
 	awaitAppLink(t, first, old, stores...)
 	nodetest.WaitFor(t, "c allows the old app SeeObjects", func() bool {
 		return authOf(c).Authorize(ctx, seeObjectsBy(old))
@@ -126,7 +129,7 @@ func TestMovedAppRegainsAccess(t *testing.T) {
 	if authOf(b).Authorize(ctx, seeObjectsBy(moved)) {
 		t.Fatal("b allows the moved app SeeObjects before its request; want the old chain left behind")
 	}
-	second := requestSeeObjects(t, c, moved)
+	second := requestSeeObjects(t, c, a, moved)
 	awaitAppLink(t, second, moved, stores...)
 	nodetest.WaitFor(t, "b allows the moved app SeeObjects through a → c → app", func() bool {
 		return authOf(b).Authorize(ctx, seeObjectsBy(moved))
@@ -144,22 +147,30 @@ func TestMovedAppRegainsAccess(t *testing.T) {
 func runChainTrio(t *testing.T) (a, b, c *nodetest.Node) {
 	t.Helper()
 	a = runClaimed(t, "")
-	b = runJoiner(t, a)
-	c = runJoiner(t, a)
+	b = runJoiner(t, a, user.TierMember)
+	c = runJoiner(t, a, user.TierMember)
 	settleJoins(t, a, b, c)
 	return a, b, c
 }
 
 // requestSeeObjects has app call apphost.request_contract on its host for
-// SeeObjects and returns the ID of the request, once a Privileged node has
-// answered and the host has signed its link to the app.
-func requestSeeObjects(t *testing.T, host *nodetest.Node, app *astral.Identity) *astral.ObjectID {
+// SeeObjects, approves the request as the user on keyNode once the call names
+// it, and returns the ID of the request, once the host has signed its link to
+// the app.
+func requestSeeObjects(t *testing.T, host, keyNode *nodetest.Node, app *astral.Identity) *astral.ObjectID {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
+	answered := false
+	answer := func(obj astral.Object) {
+		if id, ok := obj.(*astral.ObjectID); ok && !answered {
+			answered = true
+			answerAsUser(t, keyNode, id)
+		}
+	}
 	client := apphostclient.New(host.Identity(), core.NewClientAs(host.Node, app))
-	link, err := client.RequestContract(ctx, []*auth.Permit{{Action: astral.String8(seeObjects)}}, nil)
+	link, err := client.RequestContract(ctx, []*auth.Permit{{Action: astral.String8(seeObjects)}}, answer)
 	if err != nil {
 		t.Fatalf("apphost.request_contract of %v on %v: %v", app, host.Identity(), err)
 	}

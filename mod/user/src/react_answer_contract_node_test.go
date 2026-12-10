@@ -1,26 +1,31 @@
 package user_test
 
 import (
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestPrivilegedNodeAnswersMemberHostContractRequest: Member host b files a
-// ContractRequest for an app it hosts. The reactor of Privileged node a
-// approves it once the request reaches a: it writes its Approval, its
+// TestPrivilegedNodeAnswersPrivilegedHostContractRequest: Privileged host b
+// files a ContractRequest for an app it hosts. The reactor of Privileged node
+// a approves it once the request reaches a: it writes its Approval, its
 // proposal of the link a → b, each permit delegable one hop and naming the
 // request, and its signature on that link as the issuer. b receives the three
 // through sync, signs the link as its subject, and both nodes hold the
 // contract.
-func TestPrivilegedNodeAnswersMemberHostContractRequest(t *testing.T) {
-	a, b := runJoinedPair(t)
+func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
+	a, b := runJoinedPair(t, user.TierPrivilegedMember)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -55,7 +60,7 @@ func TestPrivilegedNodeAnswersMemberHostContractRequest(t *testing.T) {
 }
 
 // TestPrivilegedNodeAnswersChainableActionsOnly: Privileged node a, wired as
-// astrald wires it, may approve a ContractRequest of Member host b for an
+// astrald wires it, may approve a ContractRequest of Privileged host b for an
 // action that a holds as a Privileged node on every node, and for no other
 // action of the table. The reactor of a answers the allowed requests alone,
 // and b builds their contracts.
@@ -70,7 +75,7 @@ func TestPrivilegedNodeAnswersMemberHostContractRequest(t *testing.T) {
 // may ask for them (authmod.RequestablePermit), though the node clause of a
 // passes the first four on a.
 func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
-	a, b := runJoinedPair(t)
+	a, b := runJoinedPair(t, user.TierPrivilegedMember)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -114,6 +119,38 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 		if p := proposalIn(storeA, a.Identity(), ids[i]); !c.answers && p != nil {
 			t.Errorf("a proposed %v for a request for %v; want no answer", p.Contract, c.action)
 		}
+	}
+}
+
+// TestMemberCannotReadUserKeyByFilingARequest: Member b files a request for
+// SeeObjects for an app it hosts. The reactor of Privileged node a, which
+// holds SeeObjects, writes nothing for it, and b is still refused
+// objects.read of the user's key object on a.
+//
+// why: the link would name b with delegation 1, and a Privileged link for
+// SeeObjects reads every object of a, the user's key included
+// (answerContract).
+func TestMemberCannotReadUserKeyByFilingARequest(t *testing.T) {
+	a, b := runJoinedPair(t, user.TierMember)
+	storeA := swarmStoreOf(t, a)
+	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(activeContractOf(a).Issuer))
+	if err != nil {
+		t.Fatalf("find the user's key on a: %v", err)
+	}
+
+	requestID := fileContractRequest(t, b, provisionApp(t, b), auth.SeeObjectsAction{}.ObjectType())
+	nodetest.WaitFor(t, "a holds the request of b", func() bool { return storeA.Has(requestID) })
+	// why the wait: the request pokes the reactors of a, and an answer would
+	// follow within the pass.
+	time.Sleep(usersrc.AbsenceWindowForTest)
+
+	if proposalIn(storeA, a.Identity(), requestID) != nil || approvalIn(storeA, a.Identity(), requestID) {
+		t.Fatal("a answered the request of the Member b; want it left to the user")
+	}
+	_, err = readOn(b, a, keyID)
+	var rejected *astral.ErrRejected
+	if !errors.As(err, &rejected) || rejected.Code != astral.CodeRejected {
+		t.Fatalf("b reads the user's key on a: %v; want the query rejected with code %v", err, astral.CodeRejected)
 	}
 }
 

@@ -23,8 +23,8 @@ import (
 // Expulsion of x reaches b before the request does. Every set then holds the
 // whole batch of x, and b signs neither the proposal of x nor builds a
 // contract from it, while it builds the contract of the Privileged node a,
-// which answers the same request. With no expulsion, b signs the proposal of
-// x and the contract is built.
+// which the user asks to approve the same request. With no expulsion, b signs
+// the proposal of x and the contract is built.
 //
 // why the request last: b reads its proposals when the request arrives, so
 // the Expulsion and the batch of x are in its set before b may sign.
@@ -36,7 +36,7 @@ import (
 func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 	for _, expelled := range []bool{true, false} {
 		t.Run(fmt.Sprintf("expelled %v", expelled), func(t *testing.T) {
-			a, b := runJoinedPair(t)
+			a, b := runJoinedPair(t, user.TierMember)
 			userID := activeContractOf(a).Issuer
 			storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 			ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -56,6 +56,7 @@ func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 			addEntry(t, ctx, storeB, request)
 
 			requestID := resolveID(t, request)
+			answerAsUser(t, a, requestID)
 			nodetest.WaitFor(t, "a and b hold the contract of a", func() bool {
 				return contractOf(storeA, a.Identity(), requestID) != nil && contractOf(storeB, a.Identity(), requestID) != nil
 			})

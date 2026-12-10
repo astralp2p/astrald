@@ -10,8 +10,8 @@ on its new host.
 - **driver** `script.py` with the Go program `driver/` — node4 stores a bait
   object. The app registers on node2 and each step below is a fact:
   - `old_request_answered`, `old_read_through_chain`: the app asks node2 for
-    SeeObjects, node1 answers, and the app reads the bait from node4 through
-    node1 → node2 → app.
+    SeeObjects, the User approves the request on node1, and the app reads the
+    bait from node4 through node1 → node2 → app.
   - the move: node3 registers an app under the same name, which mints a new
     identity (`moved_is_a_new_identity`), since the key of the old app stays
     with node2.
@@ -19,8 +19,9 @@ on its new host.
     The chain of the old app gives it nothing. The driver retries any failure
     but a refusal.
   - `moved_request_answered`, `moved_request_is_fresh`: the new identity calls
-    `apphost.request_contract` on node3. node1 answers a request that node3
-    filed, and the call returns the contract from node3 to the new identity.
+    `apphost.request_contract` on node3. The User approves on node1 a request
+    that node3 filed, and the call returns the contract from node3 to the new
+    identity.
   - `moved_read_through_chain`: the new identity reads the bait from node4.
 - **oracle** `verify.py` with the same program — every step held, and in every
   one of the four sets of entries both chains: the request that the host filed,
@@ -37,11 +38,13 @@ on its new host.
 
 An app's key never leaves its host, so an app that runs on another node is a
 new identity there. It starts with no permit, whatever its old identity held.
-Its new host files a request for it, and a Privileged node answers, as for any
-app. The old chain stays in the sets, since the set only grows, and lapses with
-its expiry. The scenario holds that the old chain is still in every set; it
-does not judge whether the old identity can still read, which the expiry and
-the expulsion of its host decide.
+Its new host files a request for it, and the User approves it on a Privileged
+node, as for any app of a Member host (`app-chain-reach`, Why the User answers).
+The driver approves each request with `user.answer_request` on node1, through
+the session's User token. The old chain stays in the sets, since the set only
+grows, and lapses with its expiry. The scenario holds that the old chain is
+still in every set; it does not judge whether the old identity can still read,
+which the expiry and the expulsion of its host decide.
 
 ## Why the object read
 
