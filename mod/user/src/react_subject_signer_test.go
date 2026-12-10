@@ -8,35 +8,23 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// heldKeys is a fake signer over the keys it holds. It counts the signatures
-// it makes.
-type heldKeys struct {
-	keys  map[string]*cryptoapi.PrivateKey
+// nodeKey is a fake signer over a node key. It counts the signatures it
+// makes.
+type nodeKey struct {
+	key   *cryptoapi.PrivateKey
 	signs int
 }
 
-// hold creates a key, holds it and returns its identity.
-func (h *heldKeys) hold() *astral.Identity {
-	key := secp256k1.New()
-	id := secp256k1.Identity(secp256k1.PublicKey(key))
-	h.keys[id.String()] = key
-	return id
-}
-
-func (h *heldKeys) sign(_ *astral.Context, id *astral.Identity, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
-	key, ok := h.keys[id.String()]
-	if !ok {
-		return nil, &cryptomod.ErrKeyNotHeld{}
-	}
-	h.signs++
-	return secp256k1sig.SignASN1(key, obj.SignableHash())
+func (k *nodeKey) sign(_ *astral.Context, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+	k.signs++
+	return secp256k1sig.SignASN1(k.key, obj.SignableHash())
 }
 
 // expelView is a fakeView that expels the identities in expelled.
@@ -49,26 +37,25 @@ func (v *expelView) Expelled(id *astral.Identity) bool {
 	return slices.ContainsFunc(v.expelled, id.IsEqual)
 }
 
-// signerFixture is a subjectSigner of a node whose key keys holds, over a
+// signerFixture is a subjectSigner of a node that signs with key, over a
 // fake view.
 type signerFixture struct {
-	keys   *heldKeys
+	key    *nodeKey
 	node   *astral.Identity
-	user   *astral.Identity
 	view   *expelView
 	signer *subjectSigner
 }
 
 func newSignerFixture() *signerFixture {
-	keys := &heldKeys{keys: map[string]*cryptoapi.PrivateKey{}}
-	f := &signerFixture{keys: keys, node: keys.hold(), user: astral.GenerateIdentity(), view: &expelView{}}
+	key := &nodeKey{key: secp256k1.New()}
+	f := &signerFixture{key: key, node: secp256k1.Identity(secp256k1.PublicKey(key.key)), view: &expelView{}}
 	f.signer = f.restart()
 	return f
 }
 
 // restart returns a new subjectSigner of the node, as a restarted node builds.
 func (f *signerFixture) restart() *subjectSigner {
-	return &subjectSigner{node: f.node, swarmUser: func() *astral.Identity { return f.user }, sign: f.keys.sign}
+	return &subjectSigner{node: f.node, sign: f.key.sign}
 }
 
 // add adds obj to the view and returns its ID.
@@ -156,9 +143,9 @@ func requireSignature(t *testing.T, out []astral.Object, p *user.SignedContractP
 }
 
 // TestSignsOnlyProposalOfOwnRequest: the node signs, as the subject, a
-// proposal that answers a ContractRequest it filed, names it or the identity
-// the request asks for, other than the issuer, and permits only actions the
-// request asks for, with a key it holds, and no other proposal.
+// proposal that answers a ContractRequest it filed, names it as the subject
+// and not as the issuer, and permits only actions the request asks for, and
+// no other proposal: not as the app the request asks for, nor as the user.
 func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -171,14 +158,14 @@ func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 			return nil, f.propose(t, f.node, mustID(t, astral.NewString8("not a request")))
 		}},
 		{"subject the request does not name", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
-			r := f.file(t, f.node, f.keys.hold())
-			return nil, f.propose(t, f.keys.hold(), r)
+			r := f.file(t, f.node, astral.GenerateIdentity())
+			return nil, f.propose(t, astral.GenerateIdentity(), r)
 		}},
 		{"subject is the user", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
-			f.user = f.keys.hold()
-			return nil, f.propose(t, f.user, f.file(t, f.node, f.user))
+			userID := astral.GenerateIdentity()
+			return nil, f.propose(t, userID, f.file(t, f.node, userID))
 		}},
-		{"subject key not held", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"subject is the app the request names", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
 			app := astral.GenerateIdentity()
 			return nil, f.propose(t, app, f.file(t, f.node, app))
 		}},
@@ -195,7 +182,7 @@ func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 			return nil, f.proposeContract(t, answer(f.node, f.node, r, seeObjects))
 		}},
 		{"issuer is the subject, a hosted app", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
-			app := f.keys.hold()
+			app := astral.GenerateIdentity()
 			return nil, f.proposeContract(t, answer(app, app, f.file(t, f.node, app), seeObjects))
 		}},
 		{"subject is the filer", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
@@ -214,8 +201,8 @@ func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 			out := f.react(t, f.signer)
 
 			if subject == nil {
-				if len(out) != 0 || f.keys.signs != 0 {
-					t.Errorf("React returned %v and signed %v times, want nothing", out, f.keys.signs)
+				if len(out) != 0 || f.key.signs != 0 {
+					t.Errorf("React returned %v and signed %v times, want nothing", out, f.key.signs)
 				}
 				return
 			}
@@ -236,8 +223,8 @@ func TestNeverSignsTwiceAfterRestart(t *testing.T) {
 	if again := f.react(t, f.restart()); len(again) != 0 {
 		t.Errorf("the restarted node returned %v, want nothing", again)
 	}
-	if f.keys.signs != 1 {
-		t.Errorf("the node signed %v times, want once", f.keys.signs)
+	if f.key.signs != 1 {
+		t.Errorf("the node signed %v times, want once", f.key.signs)
 	}
 }
 
@@ -269,25 +256,63 @@ func TestOtherSignaturesDoNotStopSigning(t *testing.T) {
 	}
 }
 
-// TestHostedAppKeySigns: the node signs as an app it hosts a proposal that
-// answers the request it filed for the app.
-func TestHostedAppKeySigns(t *testing.T) {
-	f := newSignerFixture()
-	app := f.keys.hold()
-	p := f.propose(t, app, f.file(t, f.node, app))
+// TestSubjectSignerRefusesProposalDroppingAConstraint: the node signs a
+// proposal that carries the discovery scope its request names, at another
+// delegation, and no proposal that drops the scope or names another one.
+func TestSubjectSignerRefusesProposalDroppingAConstraint(t *testing.T) {
+	cases := []struct {
+		name        string
+		constraints *astral.Bundle
+		signs       bool
+	}{
+		{"the scope of the request", discoveryScope(t, "player"), true},
+		{"no scope", nil, false},
+		{"another scope", discoveryScope(t, "storage"), false},
+	}
+	discovery := astral.String8(services.ServiceDiscoveryAction{}.ObjectType())
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSignerFixture()
+			permits := []*auth.Permit{{Action: discovery, Constraints: discoveryScope(t, "player")}}
+			r := user.NewContractRequest(f.node, astral.GenerateIdentity(), permits)
+			id := f.add(t, &user.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
+			c := answer(astral.GenerateIdentity(), f.node, id)
+			c.Permits = []*auth.Permit{{Action: discovery, Constraints: tc.constraints, Delegation: 1}}
+			p := f.proposeContract(t, c)
 
-	requireSignature(t, f.react(t, f.signer), p, app)
+			out := f.react(t, f.signer)
+
+			if !tc.signs {
+				if len(out) != 0 || f.key.signs != 0 {
+					t.Errorf("React returned %v and signed %v times, want nothing", out, f.key.signs)
+				}
+				return
+			}
+			requireSignature(t, out, p, f.node)
+		})
+	}
+}
+
+// discoveryScope returns constraints that hold one discovery scope, for
+// service on any node.
+func discoveryScope(t *testing.T, service string) *astral.Bundle {
+	t.Helper()
+	b := astral.NewBundle()
+	rule := &services.DiscoveryRule{Services: []astral.String8{astral.String8(service)}}
+	if err := b.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 // TestIgnoresForeignAndJoinProposal: the node never signs a proposal that
 // answers a request another node filed, nor one that answers a JoinRequest it
-// carries, as the joiner or as itself, even with the subject's key at hand.
+// carries, as the joiner or as itself.
 func TestIgnoresForeignAndJoinProposal(t *testing.T) {
 	f := newSignerFixture()
-	app := f.keys.hold()
-	f.propose(t, app, f.file(t, astral.GenerateIdentity(), app))
+	f.propose(t, f.node, f.file(t, astral.GenerateIdentity(), f.node))
 
-	joiner := f.keys.hold()
+	joiner := astral.GenerateIdentity()
 	now := astral.Time(time.Now())
 	join := &user.SignedJoinRequest{
 		JoinRequest: &user.JoinRequest{Joiner: joiner, Carrier: f.node, Tier: user.TierMember, FiledAt: now, Timeout: user.RequestDeadline(now)},
@@ -297,8 +322,8 @@ func TestIgnoresForeignAndJoinProposal(t *testing.T) {
 	f.propose(t, joiner, joinID)
 	f.propose(t, f.node, joinID)
 
-	if out := f.react(t, f.signer); len(out) != 0 || f.keys.signs != 0 {
-		t.Errorf("React returned %v and signed %v times, want nothing", out, f.keys.signs)
+	if out := f.react(t, f.signer); len(out) != 0 || f.key.signs != 0 {
+		t.Errorf("React returned %v and signed %v times, want nothing", out, f.key.signs)
 	}
 }
 

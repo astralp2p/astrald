@@ -24,9 +24,10 @@ import (
 // why this node signs as the app too: it holds the key of every app it hosts,
 // so it signs both sides and adds the link with no proposal (open question
 // S12 of the chain ticket, at the plan's proposed default).
-// why the issuer is authorized at read: the subject signer signs the proposal
-// of any member, so without the check the link of a member that may not
-// approve would take the one app link of the request.
+// why the issuer is authorized at read: the subject signer signs, as this
+// node, the proposal of any member that names the request, so without the
+// check the link of a member that may not approve would take the one app link
+// of the request.
 // why the permits of the host link: the app link passes on what its parent
 // carries and nothing the request asks beyond it.
 // why one app link per request, and not per host link: two approvers may
@@ -73,9 +74,8 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *user.S
 // hasAppLink reports whether v holds the app link of the request id: a
 // contract that names it, from host to app.
 //
-// why the issuer: this node signs as the app the proposal of any member that
-// names the request, so a member's contract to the app is in the set too and
-// must not end the rule.
+// why the issuer: this node signs as the app only here, so a contract to the
+// app from another issuer was signed outside this rule and is not its link.
 func hasAppLink(v usermod.SwarmView, id *astral.ObjectID, host, app *astral.Identity) bool {
 	return holds(v, func(sc *auth.SignedContract) bool {
 		return !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) &&

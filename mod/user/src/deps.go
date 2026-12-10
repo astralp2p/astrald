@@ -75,7 +75,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	}
 	mod.swarmState = mod.newSwarmState(swarmFiles{node: mod.node, repos: mod.Objects})
 	mod.swarmPuller = mod.newSwarmPuller(mod.swarmState)
-	signer := &subjectSigner{node: mod.node.Identity(), swarmUser: mod.Identity, sign: mod.signHeld}
+	signer := &subjectSigner{node: mod.node.Identity(), sign: mod.signAsNode}
 	mod.AddSwarmReactor("subject_signer", usermod.ReactOn(signer.react))
 	mod.AddSwarmReactor("assembler", assembler{})
 	mod.AddSwarmReactor("answer_contract", usermod.ReactOn(mod.answerContract))

@@ -14,7 +14,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -318,16 +317,6 @@ func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
 	first.requireUnchanged(t, after)
 }
 
-// hostSigner signs as host with key and holds no other key.
-func hostSigner(host *astral.Identity, key *crypto.PrivateKey) signAsFunc {
-	return func(_ *astral.Context, id *astral.Identity, obj crypto.SignableTextObject) (*crypto.Signature, error) {
-		if !id.IsEqual(host) {
-			return nil, &cryptomod.ErrKeyNotHeld{Key: secp256k1.FromIdentity(id)}
-		}
-		return secp256k1mod.SignASN1(key, obj.SignableHash())
-	}
-}
-
 // TestApprovalByDepoweredIssuerNotActedOn: the batch of a Privileged node that
 // approved a request stays in the set once the node is expelled, and the
 // filer neither signs its link nor builds a contract from it. With no
@@ -355,7 +344,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 			}
 
 			reactors := newSwarmReactors(silentLog(host))
-			signer := &subjectSigner{node: host, swarmUser: func() *astral.Identity { return userID }, sign: hostSigner(host, hostKey)}
+			signer := &subjectSigner{node: host, sign: (&nodeKey{key: hostKey}).sign}
 			reactors.attach("subject_signer", usermod.ReactOn(signer.react))
 			reactors.attach("assembler", assembler{})
 			for range 2 {

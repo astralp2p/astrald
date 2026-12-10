@@ -7,9 +7,33 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 )
+
+// heldKeys is a fake signer over the keys it holds.
+type heldKeys struct {
+	keys map[string]*cryptoapi.PrivateKey
+}
+
+// hold creates a key, holds it and returns its identity.
+func (h *heldKeys) hold() *astral.Identity {
+	key := secp256k1.New()
+	id := secp256k1.Identity(secp256k1.PublicKey(key))
+	h.keys[id.String()] = key
+	return id
+}
+
+func (h *heldKeys) sign(_ *astral.Context, id *astral.Identity, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+	key, ok := h.keys[id.String()]
+	if !ok {
+		return nil, &cryptomod.ErrKeyNotHeld{}
+	}
+	return secp256k1sig.SignASN1(key, obj.SignableHash())
+}
 
 // assemblyFixture is a proposal of a contract whose parties' keys keys
 // holds, in a fake view.

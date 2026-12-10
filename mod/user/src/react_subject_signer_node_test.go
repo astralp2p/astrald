@@ -11,59 +11,55 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestHostSignsProposalOfItsRequestAsItsApp: member a proposes a contract to
-// an app that node b hosts, and signs it as the issuer, as an approver does.
-// Both reach b through sync before b files the ContractRequest the contract
-// answers. The subject signer of b then signs it with the app's key, and the
-// signature reaches a through sync.
-func TestHostSignsProposalOfItsRequestAsItsApp(t *testing.T) {
-	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	claim := a.Bootstrap("")
-	b := runClaimed(t, string(claim.Mnemonic))
-	admitMember(t, a, b)
-	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
+// TestMemberProposalToAppGetsNoAppSignature: Member c proposes a contract
+// from itself to an app that Member b hosts, which names the ContractRequest
+// b filed for the app, and signs it as the issuer. b never signs it as the
+// app: once the user approves the request on Privileged node a, SwarmAwait of
+// the request on b returns b's link to the app, and no contract to the app
+// comes from c.
+//
+// why b holds the signature of c before the approval: a b that signed as the
+// app would sign at once, before the app link the test waits for.
+func TestMemberProposalToAppGetsNoAppSignature(t *testing.T) {
+	a, b, c := runChainTrio(t)
+	storeB, storeC := swarmStoreOf(t, b), swarmStoreOf(t, c)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
 	app := provisionApp(t, b)
-	r := user.NewContractRequest(b.Identity(), app, []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}})
-	request := &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)}
-	requestID, err := astral.ResolveObjectID(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	c := &auth.Contract{Issuer: a.Identity(), Subject: app, Permits: r.Permits, ExpiresAt: astral.Time(time.Now().Add(time.Hour)), RequestID: requestID}
-	p := &user.ContractProposal{Contract: c, ProposedBy: a.Identity()}
-	proposalID, err := storeA.Add(ctx, &user.SignedContractProposal{ContractProposal: p, ProposedBySig: signAsNode(t, ctx, a, p)})
-	if err != nil {
-		t.Fatalf("a proposes the contract: %v", err)
-	}
-	issuerSig := &user.ContractSignature{ProposalID: proposalID, Signer: a.Identity(), Sig: signAsNode(t, ctx, a, c)}
-	if _, err := storeA.Add(ctx, issuerSig); err != nil {
-		t.Fatalf("a signs the contract as the issuer: %v", err)
-	}
-
-	// why the request last: b holds the issuer's signature before it may sign,
-	// so the test fails if any signature on the proposal stops b.
-	nodetest.WaitFor(t, "b holds the signature of the issuer", func() bool {
-		return signatureIn(storeB, proposalID, a.Identity()) != nil
+	requestID := fileContractRequest(t, b, app, seeObjects)
+	permits := []*auth.Permit{{Action: astral.String8(seeObjects)}}
+	contract := &auth.Contract{Issuer: c.Identity(), Subject: app, Permits: permits, ExpiresAt: astral.Time(time.Now().Add(time.Hour)), RequestID: requestID}
+	p := &user.ContractProposal{Contract: contract, ProposedBy: c.Identity()}
+	proposalID := addEntry(t, ctx, storeC, &user.SignedContractProposal{ContractProposal: p, ProposedBySig: signAsNode(t, ctx, c, p)})
+	addEntry(t, ctx, storeC, &user.ContractSignature{ProposalID: proposalID, Signer: c.Identity(), Sig: signAsNode(t, ctx, c, contract)})
+	nodetest.WaitFor(t, "b holds the signature of c", func() bool {
+		return signatureIn(storeB, proposalID, c.Identity()) != nil
 	})
-	if _, err := storeB.Add(ctx, request); err != nil {
-		t.Fatalf("b files the request: %v", err)
-	}
 
-	var sig *user.ContractSignature
-	nodetest.WaitFor(t, "a holds the signature of the app", func() bool {
-		sig = signatureIn(storeA, proposalID, app)
-		return sig != nil
-	})
-	if err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(app), c.SignableHash(), sig.Sig); err != nil {
-		t.Errorf("the signature of the app does not verify against the contract body: %v", err)
+	answerAsUser(t, a, requestID)
+	res, err := usersOf(b).SwarmAwait(ctx, requestID, nil)
+	if err != nil {
+		t.Fatalf("SwarmAwait of the request on b: %v", err)
+	}
+	link, ok := res.(*auth.SignedContract)
+	if !ok || link.IsNil() {
+		t.Fatalf("SwarmAwait on b returned %v; want a contract", res)
+	}
+	if !link.Issuer.IsEqual(b.Identity()) || !link.Subject.IsEqual(app) {
+		t.Fatalf("SwarmAwait on b returned the contract %v → %v; want b's link to the app", link.Issuer, link.Subject)
+	}
+	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), storeB, storeC)
+	for name, store := range map[string]*swarmstate.Store{"b": storeB, "c": storeC} {
+		if signatureIn(store, proposalID, app) != nil {
+			t.Errorf("%v holds a signature of the app on the proposal of c; want none", name)
+		}
+		if from := issuersTo(store, app); len(from) != 1 || !from[0].IsEqual(b.Identity()) {
+			t.Errorf("%v holds contracts to the app from %v; want b alone", name, from)
+		}
 	}
 }
 

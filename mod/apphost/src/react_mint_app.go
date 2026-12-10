@@ -31,7 +31,9 @@ import (
 // note: the design is https://wiki.satforge.dev/doc/app-registration-and-the-permit-api-13-fJCWm9LKtX
 func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *user.SignedApphostRegisterIdentityRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
-	if req.IsNil() || !req.FiledBy.IsEqual(self) || v.Expelled(req.FiledBy) || !time.Now().Before(req.Timeout.Time()) {
+	// why the timeout before Expelled: Expelled scans the set, and an expired
+	// request stays in it.
+	if req.IsNil() || !req.FiledBy.IsEqual(self) || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)
