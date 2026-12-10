@@ -8,10 +8,11 @@ built from this repository's astral-go: an app binds the User's key on signer1,
 and the User signs through it. The program takes the User's key from
 SIGNER_APP_USER_KEY and prints one JSON line of facts: which steps held.
 
-why signer-key: a node claimed by a key only an app holds needs
-`user.bootstrap(key=...)`, which the claim does not have yet. The membership of
-a joining node is signed on the node that holds the key, and the node that
-joins holds none.
+why signer-key: `user.bootstrap(key=...)` claims a node with a key only an app
+holds, but the app binds the key before the claim, and nothing grants
+mod.auth.register_signer_action on an unclaimed node. The membership of a
+joining node is signed on the node that holds the key, and the node that joins
+holds none.
 """
 import asyncio
 import json

@@ -19,11 +19,13 @@ binding, and signs for it. This is the path a hardware signer takes.
 
 why the join: the claim this test made, a User key only the app holds, signed
 the contract of `signer1` through the app, with mixed schemes (`bip137` from the
-app, `asn1` from the node). A claim by a key no node holds needs
-`user.bootstrap(key=...)`, which is not there yet, and the ops that claim went
-through are gone. The membership of a joining node is signed on the node that
-holds the key; here that is `signer-key`, and `signer1` holds none, so the
-binding rules below read as before.
+app, `asn1` from the node), and the ops that claim went through are gone.
+`user.bootstrap(key=...)` now claims a node with a key only an app holds, but
+the app binds the key before the claim, and nothing grants
+`mod.auth.register_signer_action` on an unclaimed node since `apphost.register`
+lost its node-local grant. The membership of a joining node is signed on the
+node that holds the key; here that is `signer-key`, and `signer1` holds none, so
+the binding rules below read as before.
 
 The `asn1` binding opens after the text is signed and closes after the hash:
 while an `asn1` pair for the User's key is live, the node signs an object as the
