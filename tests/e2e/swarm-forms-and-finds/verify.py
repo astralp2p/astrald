@@ -1,25 +1,21 @@
 #!/usr/bin/env python3
-"""Oracle: three fresh nodes of one User form one swarm: the LAN pair by nearby, the third by one introduction.
+"""Oracle: node2 and the reflector join node1's swarm: node2 found through nearby, the reflector with one member endpoint.
 
-From the `forms_and_finds` fact (times from node2's claim):
+From the `forms_and_finds` fact (times from the start of node2's join):
 
-- the reflector moved to its 10.78.0 address before the claims;
-- user.bootstrap claimed node1, node2 and the reflector for one User, and
-  node1 and node2 shared no link just before node2's claim (an unowned node
-  is never contacted, astral-docs protocols/user/README.md);
-- node1 and node2 shared a link within LAN_WITHIN s of node2's claim, with
-  no endpoint given (astral-docs protocols/nearby/README.md: a status every
-  85-95 s; nearby-stealth-meet-ports' bound of two statuses and a dial), and
-  node1 or node2 logged its nearby contact with the other
-  (protocols/user/README.md, nearby contact);
-- the reflector's `user.introduce(node1)` answered `ack`; the reflector
-  shared a link with node1 within NODE1_WITHIN s of the answer
-  (protocols/user/ops/user.introduce.md: a 30 s push wait) and with node2
-  within NODE2_WITHIN s of it, with no endpoint of node2 given
-  (protocols/nodes/README.md, Endpoint exchange in the local swarm: the
-  pull on a pushed contract and the first-hand notice, each pull bounded to
-  20 s). A reflector that met them through nearby before the introduction
-  meets the bounds at once; the oracle says so;
+- the reflector moved to its 10.78.0 address before the joins;
+- user.bootstrap claimed node1, and node1 and node2 shared no link just
+  before node2's join (a node not of the user is never contacted,
+  mod/user/src/peer_seen.go);
+- node2's join through node1, with no endpoint given, and the reflector's,
+  with node1's endpoint alone, each returned the User's membership naming the
+  joiner (astral-docs protocols/user/ops/user.join.md);
+- node1 and node2 shared a link once node2's join ended;
+- the reflector shared a link with node1 within NODE1_WITHIN s of its join's
+  end and with node2 within NODE2_WITHIN s of it, with no endpoint of node2
+  given (protocols/nodes/README.md, Endpoint exchange in the local swarm: a
+  member the local swarm lists for the first time has its endpoints pulled
+  from a linked member, each pull bounded to 20 s);
 - no node lists a `172.17.0.0/16` or `fe80::/10` endpoint for any node,
   itself included, and no link has an end in either range
   (protocols/nodes/README.md, Announcing a change: "A node never advertises
@@ -30,19 +26,17 @@ From the `forms_and_finds` fact (times from node2's claim):
   linked.
 """
 import ipaddress
-import re
 
 from lib.sessionio import load
 
 ROLES = ("node1", "node2", "reflector")
-# why: two status intervals of at most 95 s and 10 s for the dial
-LAN_WITHIN = 2 * 95 + 10
+# why: the join rides the reflector's own link to node1, so the link stands
+# when the join ends; the bound leaves slack for the poll and a guest stall
 NODE1_WITHIN = 30.0
+# why: the SwarmState follow, one 20 s pull of node2's endpoints from node1,
+# and the dial
 NODE2_WITHIN = 60.0
 BANNED = (ipaddress.ip_network("172.17.0.0/16"), ipaddress.ip_network("fe80::/10"))
-# mod/user/src/peer_seen.go: a contact that dials the peer
-CONTACT = re.compile(r"introduced to nearby peer ([0-9a-f]{66})"
-                     r"|sibling ([0-9a-f]{66}) is nearby at")
 
 
 def banned(endpoint) -> bool:
@@ -56,47 +50,29 @@ def banned(endpoint) -> bool:
     return any(ip.version == n.version and ip in n for n in BANNED)
 
 
-def check_claims(f: dict) -> None:
+def check_joins(f: dict, ids: dict) -> None:
     assert f["moved"]["moved"], (
         f"the reflector never held {f['target']}: {f['moved']['addrs']}")
-    users = set(f["claims"].values())
-    assert len(users) == 1, f"user.bootstrap claimed the nodes for different Users: {f['claims']}"
-    assert f["before"] == [], f"node1 and node2 shared links {f['before']} before node2's claim"
+    assert f["before"] == [], f"node1 and node2 shared links {f['before']} before node2's join"
+    for k in ("node2", "reflector"):
+        j = f["join"][k]
+        assert (j["issuer"], j["subject"]) == (f["user"], ids[k]), (
+            f"{k}'s join returned a membership from {j['issuer']} to {j['subject']}; "
+            f"want the User {f['user']} to {k}")
 
 
-def contacts(f: dict) -> list:
-    """[(role, identity)] of every nearby contact line a role's log holds."""
-    return sorted({(k, next(g for g in m.groups() if g)) for k, lines in f["log"].items()
-                   for e in lines if (m := CONTACT.search(e["text"]))})
-
-
-def check_lan(f: dict, ids: dict) -> None:
+def check_links(f: dict) -> None:
     at = f["lan"]["node1-node2"]
-    assert at is not None, (
-        f"node1 and node2 shared no link within the driver's wait; contact lines {f['log']}")
-    assert at <= LAN_WITHIN, (
-        f"node1 and node2 linked {at} s after node2's claim; want within {LAN_WITHIN} s")
-    met = contacts(f)
-    assert ("node1", ids["node2"]) in met or ("node2", ids["node1"]) in met, (
-        f"node1 and node2 linked with no nearby contact line naming the other: {met}")
-    print(f"oracle: node1 and node2 linked through nearby {at} s after node2's claim")
-
-
-def check_introduce(f: dict, ids: dict) -> None:
-    intro, found = f["introduce"], f["found"]
-    assert intro["answer"] == ["ack"], (
-        f"user.introduce(node1) on the reflector answered {intro['answer']}: {intro['detail']}")
-    early = sorted(k for k in ("node1", "node2") if ids[k] in intro["before"])
-    if early:
-        print(f"oracle: the reflector held links to {early} before the introduction: "
-              "it met them through nearby across the subnets")
+    assert at is not None, "node1 and node2 shared no link after node2's join"
+    end, found = f["join"]["reflector"]["at"], f["found"]
     for peer, bound in (("node1", NODE1_WITHIN), ("node2", NODE2_WITHIN)):
-        at = found[f"reflector-{peer}"]
-        assert at is not None, f"the reflector shared no link with {peer} after the introduction"
-        assert at - intro["acked_at"] <= bound, (
-            f"the reflector linked to {peer} {at - intro['acked_at']:.1f} s after the "
-            f"introduction answered; want within {bound} s")
-    print(f"oracle: introduce acked at {intro['acked_at']} s; reflector linked {found}")
+        t = found[f"reflector-{peer}"]
+        assert t is not None, f"the reflector shared no link with {peer} after its join"
+        assert t - end <= bound, (
+            f"the reflector linked to {peer} {t - end:.1f} s after its join ended; "
+            f"want within {bound} s")
+    print(f"oracle: node1 and node2 linked at {at} s; the reflector's join ended at "
+          f"{end} s, and it linked {found}")
 
 
 def check_clean(f: dict) -> None:
@@ -124,13 +100,11 @@ def main():
     doc = load()
     ids = {k: doc["nodes"][k]["identity"] for k in ROLES}
     f = doc["facts"]["forms_and_finds"]
-    check_claims(f)
-    check_lan(f, ids)
-    check_introduce(f, ids)
+    check_joins(f, ids)
+    check_links(f)
     check_clean(f)
     check_swarm(f, ids)
-    print(f"oracle: one swarm of three; no bridge or link-local endpoint; "
-          f"nearby contacts {contacts(f)}")
+    print("oracle: one swarm of three; no bridge or link-local endpoint")
 
 
 main()

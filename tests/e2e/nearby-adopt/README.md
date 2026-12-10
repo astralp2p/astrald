@@ -29,5 +29,5 @@ could have found them; after it, the link adds endpoints of its own. `node1`
 broadcasts Stealth, so `node2` finds it with the stealth hint `user.join`
 recognises under `node1`'s identity (`mod/user/src/op_join.go`).
 
-The User's words are a fact because `nearby-stealth-meet` claims the
-reflector with them.
+The User's token is a fact because `nearby-stealth-meet` and `nearby-join`
+answer the reflector's join on `node1` with it.

@@ -21,8 +21,8 @@ why the scan: an app showing nearby nodes asks for a fresh view, and the
 scan is that request. node2 answers it within the 2 s reply window
 (mod/nearby/src/scan_reply.go), where its periodic status could take 95 s.
 
-why the words are a fact: nearby-stealth-meet claims the reflector with them,
-so that it is the User's node without holding any contract node1 issued.
+why the User's token is a fact: nearby-stealth-meet and nearby-join answer
+the reflector's join on node1 with it.
 """
 import asyncio
 import time
@@ -65,8 +65,7 @@ async def main():
 
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
         claimed = await claim.bootstrap(c)
-    user = {"identity": claimed["Identity"], "token": claimed["Token"],
-            "words": claimed["Mnemonic"]}
+    user = {"identity": claimed["Identity"], "token": claimed["Token"]}
 
     facts = {}
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:

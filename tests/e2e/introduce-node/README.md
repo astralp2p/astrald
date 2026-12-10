@@ -1,8 +1,8 @@
 # introduce-node
 
 A node claimed with the User's words, after the node that generated them is
-gone, is not taken into the User's swarm by any push. Its membership is one no
-peer holds, and every peer refuses it until it joins.
+gone, stays out of the User's swarm. Its membership is one no peer holds, and
+every peer refuses it until it joins.
 
 - **world** continues `introduce-node-setup`: `member`, `sibling` and
   `banned` joined `first`, the User expelled `banned`, and the world stopped
@@ -10,17 +10,15 @@ peer holds, and every peer refuses it until it joins.
 - **roster** `member`, `sibling`, `banned`, `replacement`.
 - **driver** `script.py` — a manager claims the fresh `replacement` with the
   words `introduce-node-setup` recorded, and `replacement` knows `member`'s
-  endpoint alone. As the User, it asks `replacement` for `user.introduce`.
-  Then user.info across the link with each node's own token: from
-  `replacement` of `member`, and from `member` of `replacement`. Last, it holds
-  for 20 s, the time the push of a contract and the sync after it took.
+  endpoint alone. Then user.info across the link with each node's own token:
+  from `replacement` of `member`, and from `member` of `replacement`.
 - **oracle** `verify.py` — `first` is not in the session view; right after the
   claim no member lists `replacement` and `replacement` lists itself alone.
-  `user.introduce` is refused, since the node has no such op. Both user.info
-  answers are `not permitted`: SeeSwarm admits a member of the swarm asked, and
-  neither node is a member of the other's. After the hold `member` and
-  `sibling` list each other and `first`, `first` unlinked, hold the ban of
-  `banned` and list nothing of `replacement`, which lists itself alone.
+  Both user.info answers are `not permitted`: SeeSwarm admits a member of the
+  swarm asked, and neither node is a member of the other's. Afterwards
+  `member` and `sibling` list each other and `first`, `first` unlinked, hold
+  the ban of `banned` and list nothing of `replacement`, which lists itself
+  alone.
 
 ## Restoring from the words
 

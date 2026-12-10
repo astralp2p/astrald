@@ -1,10 +1,10 @@
 # nearby.suite — nearby on a simulated LAN: an unowned node listed by its
-# nearby alias and joining the User's swarm, two nodes of one User meeting in
-# stealth, a Silent node sending nothing, a sibling relinked the moment it is
-# heard again, and a fresh node joining a Stealth node with user.join alone;
-# and, off the default listen ports, an unowned node joining a Stealth node and
-# two fresh Stealth nodes of one User linking through the ports their statuses
-# carry.
+# nearby alias and joining the User's swarm, a third node joining and meeting
+# both members in stealth, a Silent node sending nothing, a sibling relinked
+# the moment it is heard again, and a fresh node joining a Stealth node with
+# user.join alone; and, off the default listen ports, an unowned node joining
+# a Stealth node, and a fresh node joining one and both carrying their ports
+# sealed in their statuses.
 #
 # Every test runs VM operations: nearby needs a LAN, and a local world has
 # none (ether skips loopback). The first four continue the one before, so they

@@ -1,34 +1,33 @@
 #!/usr/bin/env python3
-"""Driver: claim the reflector with the User's words, then wait for it and node1 to find each other.
+"""Driver: the reflector joins node1's swarm, then waits for it, node1 and node2 to find each other.
 
-The driver acts and judges nothing. It records each node's swarm and claims
-the still unowned reflector with the User's words through a manager, as
-introduce-node claims `replacement`. The reflector then holds its own contract
-alone, and node1 and node2 hold none of it. While each node's log is
-recorded, the driver waits, with no scan, no endpoint, no alias and no
-introduction, until node1 and the reflector list each other linked and node2
-and the reflector list each other (the meet), and then until the reflector
-lists node1 as verified from a status other than the one it held at the claim
-(the recognition). It records the views at the meet and the time of each.
+The driver acts and judges nothing. It records each node's swarm, then the
+still unowned reflector calls user.join through node1 while the User answers
+on node1 (lib.swarm.admit), with no endpoint given. While each node's log is
+recorded, the driver waits, with no scan, no endpoint and no alias, until
+node1 and the reflector list each other linked and node2 and the reflector
+list each other (the meet), and then until the reflector lists node1 as
+verified from a status other than the one it held at the join (the
+recognition). It records the views at the meet and the time of each.
 
-why no wait before the claim: node1 and node2 hold the reflector, unowned, as
-a verified visible node under its IP. The reflector's claim sends its stealth
-status at once (mod/user/src/contracts.go onActiveContractChanged), its user
-changes, and nearby emits PeerSeen for a node whose user changed
-(mod/nearby/src/cache.go storeVerified), so node1 and node2 recognise it and
-contact it at once.
+why the log: node1 and node2 hold the reflector, unowned, as a verified
+visible node under its IP. The join sets the reflector's active contract,
+which sends its stealth status at once (mod/user/src/contracts.go
+onActiveContractChanged); its user changes, and nearby emits PeerSeen for a
+node whose user changed (mod/nearby/src/cache.go storeVerified). Each user
+module logs what it does with the PeerSeen (mod/user/src/peer_seen.go).
 
 why the recognition comes later: node1's last status reached the reflector
 while it was unowned, so the reflector cached it unrecognised (astral-docs
 protocols/nearby/README.md, status processing step 4). The reflector verifies
-node1 only at node1's next periodic status, at most 95 s after the claim.
+node1 only at node1's next periodic status, at most 95 s after the join.
 
-why a status other than the one held at the claim: nearby-adopt claims node1
+why a status other than the one held at the join: nearby-adopt claims node1
 seconds before this test, so the reflector may still hold node1's Visible,
 adoptable status from before that claim. That entry is verified and lives
 5 min (statusTTL), and it drops node1's later Stealth status while the
 reflector is unowned (astral-docs protocols/nearby/README.md, status
-processing step 7). Only node1's next status after the reflector's claim
+processing step 7). Only node1's next status after the reflector's join
 shows what node1 broadcasts as the User's node.
 """
 import asyncio
@@ -40,14 +39,14 @@ from astral.errors import AstralError
 from lib import jsonops, nearby
 from lib.nodelog import LogTap
 from lib.sessionio import load, write_facts
+from lib.swarm import admit
 
-MANAGER = {"Type": "mod.sys.register_manager_request", "Object": {"Name": "manager"}}
-# why: node1 and node2 meet the claimed reflector at once through PeerSeen; the
-# reflector recognises node1 only at node1's next periodic status, at most 95 s
-# after the claim, plus guest stalls
+# why: node1 and node2 meet the joined reflector within seconds; the reflector
+# recognises node1 only at node1's next periodic status, at most 95 s after
+# the join, plus guest stalls
 CONVERGE = 240.0
 POLL = 2.0
-# the user module's nearby contact lines (mod/user/src/peer_seen.go)
+# the user module's nearby lines (mod/user/src/peer_seen.go)
 NEEDLES = ("nearby peer", "is nearby at")
 
 
@@ -70,15 +69,6 @@ async def listing(node: dict) -> list:
         return []
 
 
-async def claim(node: dict, words: str) -> dict:
-    """Appoint a manager on node and claim it with words as the manager."""
-    async with await astral.connect(node["endpoint"], token=node["token"]) as c:
-        manager = await jsonops.value(c, "sys.register_manager?in=json&out=json", MANAGER)
-    async with await astral.connect(node["endpoint"], token=manager["Token"]) as m:
-        return await jsonops.value(m, "user.bootstrap?in=json&out=json",
-                                   {"Type": "string16", "Object": words})
-
-
 def met(v: dict, ids: dict) -> bool:
     n1, n2, r = ids["node1"], ids["node2"], ids["reflector"]
     return (v["node1"] is not None and v["node1"].get(r) is True
@@ -96,7 +86,7 @@ async def converge(nodes: dict, ids: dict, held: dict | None) -> dict:
     """The swarm views at the meet, the meet's time and the reflector's recognition of node1.
 
     Polls every POLL s until the pair met and the reflector lists node1 as
-    verified from a status other than `held`, its entry of node1 at the claim,
+    verified from a status other than `held`, its entry of node1 at the join,
     or CONVERGE s pass. Times are in s from the first poll; a meet
     that never came carries the last views and the time the wait ended.
     """
@@ -129,8 +119,8 @@ async def main():
 
     async with LogTap(n1) as t1, LogTap(n2) as t2, LogTap(r) as tr:
         held = nearby.of(await listing(r), ids["node1"])
-        claimed = await claim(r, user["words"])
-        before["reflector"] = await members(r)
+        signed = await admit(n1, r, user["token"])
+        joined = {"issuer": signed["Contract"]["Issuer"], "subject": signed["Contract"]["Subject"]}
 
         seen = await converge(nodes, ids, held)
         entries = {
@@ -145,13 +135,13 @@ async def main():
         taps = {"node1": t1, "node2": t2, "reflector": tr}
 
     write_facts({"nearby_stealth": {
-        "user": user["identity"], "claimed": claimed["Identity"],
+        "user": user["identity"], "joined": joined,
         "before": before, **seen, "entries": entries, "modes": modes,
         "reflector_held_node1": held,
         "log": {k: t.find(*NEEDLES) for k, t in taps.items()},
         "taps": {k: t.state() for k, t in taps.items()},
     }})
-    print(f"driver: reflector claimed for {claimed['Identity'][:16]}…; "
+    print(f"driver: reflector joined for {joined['issuer'][:16]}…; "
           f"met={seen['met']} after {seen['converged']:.0f}s; "
           f"reflector recognised node1 at {seen['recognised']}s")
 

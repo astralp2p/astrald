@@ -1,5 +1,5 @@
 nodes   = ["node1", "node2", "reflector"]
-# why this long: up to two status intervals (85-95 s each) before the claim,
+# why this long: up to two status intervals (85-95 s each) before the join,
 # and two more after it, see script.py
 timeout = 480
 after   = "nearby-adopt"

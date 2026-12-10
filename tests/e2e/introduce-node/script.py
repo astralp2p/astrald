@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
-"""Driver: claim a node with the User's words after `first` is gone, and ask the swarm to take it.
+"""Driver: claim a node with the User's words after `first` is gone, and read what each side lists.
 
 The driver acts and judges nothing. It continues introduce-node-setup's
 world, where `first`, the node that generated the words, is stopped. It
 appoints a manager on the fresh `replacement`, claims it with the same words
 as the manager, and records what `member`, `sibling` and `replacement` list
-right after. It asks for user.introduce as the User on `replacement`, then
-user.info across the link both ways with each node's own token: from
-`replacement` of `member`, and from `member` of `replacement`. Last, it waits
-a window in which a push of the contract of `replacement` would have reached
-`member`.
+right after. Then it asks user.info across the link both ways with each
+node's own token: from `replacement` of `member`, and from `member` of
+`replacement`.
 
 why jsonops: astral-py has no binding for sys.register_manager or
-user.bootstrap, and the ops' JSON form is the node's own. user.introduce is
-asked by name: the node has no such op, and the query must be refused.
+user.bootstrap, and the ops' JSON form is the node's own.
 """
 import asyncio
 import time
@@ -32,10 +29,6 @@ DEADLINE = 30
 # for any other reason than the refusal is asked again.
 CONVERGE = 60.0
 POLL = 1.0
-# why a hold: the push of a contract and the sync after it took seconds, so a
-# swarm that still lists nothing of `replacement` after the hold has been given
-# no contract of it.
-HOLD = 20.0
 
 
 def connect(node: dict, token: str | None = "node"):
@@ -46,17 +39,6 @@ def connect(node: dict, token: str | None = "node"):
 async def members(node: dict) -> set:
     async with await connect(node) as c:
         return {str(m.identity) for m in await c.user.swarm_status() if m.identity is not None}
-
-
-async def ask_introduce(c, node: str) -> dict:
-    """What user.introduce naming node answered, or how the query was refused."""
-    try:
-        docs = await jsonops.call(c, f"user.introduce?identity={node}&out=json", timeout=DEADLINE)
-    except AstralError as e:
-        return {"refused": True, "detail": f"{type(e).__name__}: {e}"}
-    if docs and docs[0]["Type"] == "error_message":
-        return {"refused": True, "detail": docs[0]["Object"]}
-    return {"refused": False, "types": [d["Type"] for d in docs]}
 
 
 async def claim_replacement(replacement: dict, member: dict, words: str) -> dict:
@@ -113,17 +95,12 @@ async def main():
 
     replaced = await claim_replacement(replacement, member, swarm["words"])
     before = {k: sorted(await members(n[k])) for k in ("member", "sibling", "replacement")}
-
-    async with await connect(replacement, replaced["Token"]) as u:
-        introduce = await ask_introduce(u, member["identity"])
     cross = await cross_info(member, replacement)
-    await asyncio.sleep(HOLD)
 
     write_facts({"introduce_node": {
-        "replacement_user": replaced["Identity"], "before": before,
-        "introduce": introduce, "cross_info": cross}})
-    print(f"driver: replacement claimed for {replaced['Identity']}; "
-          f"user.introduce answered {introduce.get('types') or introduce.get('detail')}")
+        "replacement_user": replaced["Identity"], "before": before, "cross_info": cross}})
+    print(f"driver: replacement claimed for {replaced['Identity']}; user.info across "
+          f"the link refused {[k for k, v in cross.items() if not v['answered']]}")
 
 
 asyncio.run(main())

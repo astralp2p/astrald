@@ -1,6 +1,6 @@
 nodes   = ["node1", "node2", "reflector"]
-# why 600 s: the reflector's move (30 s and the verifier), three claims, a
-# nearby link of up to 240 s, an introduction of up to 90 s, and the reads
+# why 600 s: the reflector's move (30 s and the verifier), a claim, two joins
+# of up to 60 s with a link wait of up to 90 s after each, and the reads
 timeout = 600
 # why a root test: the three nodes must be fresh, unclaimed and unlinked
 # why --in 30: move-subnet's verifier checks the move is still pending, so

@@ -1,10 +1,16 @@
 # swarm-forms-and-finds
 
-Three fresh nodes of one User form one swarm by themselves: two on one LAN
-meet through nearby with nothing given by hand, and the third, on another
-subnet, joins through `user.introduce` with the one member endpoint the spec
-requires. One node holds a container bridge, and no node advertises or
-dials a bridge or zone-less link-local address. Every roster agrees.
+Three fresh nodes of one User form one swarm through joins the User answers:
+node2, on node1's LAN, joins through node1 with nothing given by hand, and the
+reflector, on another subnet, joins through node1 with node1's endpoint alone
+and then finds node2 through the swarm. One node holds a container bridge, and
+no node advertises or dials a bridge or zone-less link-local address. Every
+roster agrees.
+
+**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and it
+was migrated from claims with one User's words and `user.introduce` to the
+join the User answers without running it. Expect red until the operator runs
+`swarm-comms-netsim.suite`.
 
 - **root** test · **roster** `node1`, `node2`, `reflector` · VM world: the
   three nodes must be fresh, unclaimed and unlinked, and nearby needs a LAN.
@@ -16,50 +22,41 @@ dials a bridge or zone-less link-local address. Every roster agrees.
     the other's subnet over the one LAN segment.
 - **driver** `script.py`:
   1. waits until the reflector holds its 10.78.0 address;
-  2. claims node1 with `user.bootstrap` and generated words, records the
-     links node1 and node2 share, then claims node2 and the reflector with
-     the same words; node2's claim starts the clock;
-  3. polls links every 2 s, at most 240 s, until node1 and node2 share one;
-  4. on the reflector, as the User: `nodes.add_endpoint(node1, <node1's LAN
-     endpoint>)` and `user.introduce(node1)`; polls at most 90 s until the
-     reflector shares a link with node1 and with node2;
+  2. claims node1 with `user.bootstrap` and generated words, and records the
+     links node1 and node2 share; node2's join starts the clock;
+  3. node2 calls `user.join` through node1 while the User answers on node1
+     (`lib.swarm.admit`), with no endpoint given; polls links every 2 s, at
+     most 90 s from the join's end, until node1 and node2 share one;
+  4. on the reflector, with its own token: `nodes.add_endpoint(node1,
+     <node1's LAN endpoint>)`, then the reflector joins through node1 the
+     same way; polls at most 90 s from that join's end until the reflector
+     shares a link with node1 and with node2;
   5. reads every node's endpoints for each of the three, its links with
      both ends, and `user.swarm_status` until it lists the three with the
      other two linked, at most 30 s.
-
-  Every node's log is tapped for the nearby contact lines.
 - **oracle** `verify.py`:
-  - the reflector moved; one User claimed all three; node1 and node2 shared
-    no link before node2's claim (the claim broadcasts node2's status at
-    once, so they may link before it returns);
-  - node1 and node2 linked within 200 s of node2's claim, with no endpoint
-    given (two nearby status intervals of at most 95 s and 10 s for the
-    dial), and node1 or node2 logged its nearby contact with the other;
-  - `user.introduce` answered `ack`; the reflector linked to node1 within
-    30 s of the answer and to node2 within 60 s of it, with no endpoint of
-    node2 given;
+  - the reflector moved; node1 and node2 shared no link before node2's join
+    (a node not of the User is never contacted);
+  - both joins returned the User's membership naming the joiner;
+  - node1 and node2 shared a link after node2's join; the reflector linked
+    to node1 within 30 s of its join's end and to node2 within 60 s of it,
+    with no endpoint of node2 given;
   - no node lists a `172.17.0.0/16` or `fe80::/10` endpoint for any node,
     itself included, and no link has an end in either range;
   - every `user.swarm_status` lists exactly the three, the other two linked.
 
-Sources: astral-docs `protocols/nearby/README.md` (a status every 85 to 95
-s); `topics/user-and-swarm.md`, Replacing a node (a node that shares no
-local network joins through `user.introduce` after one member endpoint is
-added); `protocols/user/ops/user.introduce.md` (30 s push wait);
-`protocols/nodes/README.md`, Endpoint exchange in the local swarm (the pull
-on a pushed contract, the first-hand notice, 20 s pulls) and Announcing a
-change ("A node never advertises an IPv6 link-local address"). The spec is
-silent on container bridges: the oracle follows `mod/ip/src/module.go`
-`LocalIPs` and `mod/ip/src/advertisable.go`.
+Sources: astral-docs `protocols/user/ops/user.join.md` (a route to the
+carrier: a link, an endpoint the node resolves, or a nearby scan);
+`protocols/nodes/README.md`, Endpoint exchange in the local swarm (a member
+the local swarm lists for the first time has its endpoints pulled from a
+linked member, 20 s pulls) and Announcing a change ("A node never advertises
+an IPv6 link-local address"); `mod/user/src/peer_seen.go` (a node not of the
+User is ignored). The spec is silent on container bridges: the oracle follows
+`mod/ip/src/module.go` `LocalIPs` and `mod/ip/src/advertisable.go`.
 
-The wiki flow gives no node an endpoint by hand. The spec requires one
-member endpoint for a node that shares no local network, so the reflector
-gets node1's, and nothing more (spec conflict C5 of the build plan).
-
-Whether node1 and node2 ignore the reflector's broadcasts to its own subnet
-on the shared segment is not known. If they hear them, the reflector meets
-them through nearby before the introduction; the oracle accepts that case
-and prints it.
+The wiki flow gives no node an endpoint by hand. A node that shares no local
+network with a member needs a route to its carrier, so the reflector gets
+node1's endpoint, and nothing more (spec conflict C5 of the build plan).
 
 Tickets: 26lvYNBfHY (bridge and link-local addresses), zdolWHVz9x
 (first-hand forward), IiDlv0Ksyz (endpoint exchange inside the swarm),

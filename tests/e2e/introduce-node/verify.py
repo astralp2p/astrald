@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Oracle: a node claimed with the User's words is not taken into the swarm by any push.
+"""Oracle: a node claimed with the User's words stays out of the swarm until it joins.
 
 `first`, the node that generated the words, is stopped (introduce-node-setup).
 Right after its claim `replacement` lists itself alone and no member lists it,
-though the same User claimed it: its membership is one no peer holds. The node
-has no user.introduce, and after the driver's hold `member` and `sibling` still
-list each other and `first`, `first` unlinked, hold the ban of `banned`, and
-list nothing of `replacement`, which lists itself alone. A user.info across the
-link is refused both ways, since SeeSwarm admits a member of the swarm asked
-and neither node is a member of the other's.
+though the same User claimed it: its membership is one no peer holds. A
+user.info across the link is refused both ways, since SeeSwarm admits a member
+of the swarm asked and neither node is a member of the other's. Afterwards
+`member` and `sibling` still list each other and `first`, `first` unlinked,
+hold the ban of `banned`, and list nothing of `replacement`, which lists
+itself alone.
 
 The node joins again through user.carry_join with itself as the joiner and the
 User's key answering; that recovery is proved in process by
@@ -71,11 +71,6 @@ def check_claim(f: dict, user: str, nodes: dict) -> None:
         f"replacement listed {f['before']['replacement']} right after its claim; want itself alone")
 
 
-def check_introduce_gone(f: dict) -> None:
-    i = f["introduce"]
-    assert i["refused"], f"user.introduce as the User answered {i}; the node has no such op"
-
-
 def check_cross_info(f: dict) -> None:
     """user.info across the link, from each node of the other, is refused."""
     for key in ("replacement_of_member", "member_of_replacement"):
@@ -91,7 +86,6 @@ async def main():
     f, swarm = facts["introduce_node"], facts["introduce_swarm"]
 
     check_claim(f, swarm["user"], nodes)
-    check_introduce_gone(f)
     check_cross_info(f)
     views = {k: await view(nodes[k]) for k in (*PAIR, "replacement")}
     left = gaps(views, nodes, swarm["first"])
@@ -99,8 +93,7 @@ async def main():
 
     print("oracle: with first stopped, replacement started alone and stayed alone; "
           "member and sibling list nothing of it, hold the ban and list each other, "
-          "the node has no user.introduce, and user.info across the link is "
-          "refused both ways")
+          "and user.info across the link is refused both ways")
 
 
 asyncio.run(main())
