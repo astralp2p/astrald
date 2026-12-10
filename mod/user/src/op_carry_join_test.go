@@ -21,7 +21,7 @@ import (
 
 // carryFixture is a claimed carrier whose SwarmState holds its own
 // membership, whose crypto signs with the marker signature, and which is
-// linked to joiner alone.
+// linked to joiner alone. It records every push.
 type carryFixture struct {
 	*storeFixture
 	joiner *astral.Identity
@@ -31,6 +31,9 @@ func newCarryFixture(t *testing.T) *carryFixture {
 	t.Helper()
 	f := &carryFixture{storeFixture: newStoreFixture(t, true), joiner: astral.GenerateIdentity()}
 	f.mod.Crypto = signingCrypto{}
+	// why: the joiner is linked, so an expulsion of the joiner added to the
+	// set is pushed to it (onExpulsionAdded).
+	f.mod.Objects = &targetPusher{pushes: make(chan pushed, testPushBuffer)}
 	f.mod.ready = make(chan struct{})
 	close(f.mod.ready)
 	f.nodes.linked = []*astral.Identity{f.joiner}
