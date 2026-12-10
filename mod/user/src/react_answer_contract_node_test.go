@@ -60,17 +60,19 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 }
 
 // TestPrivilegedNodeAnswersChainableActionsOnly: Privileged node a, wired as
-// astrald wires it, may approve a ContractRequest of Privileged host b for an
-// action that a holds as a Privileged node on every node, and for no other
-// action of the table. The reactor of a answers the allowed requests alone,
-// and b builds their contracts.
+// astrald wires it, may approve a ContractRequest of Privileged host b for a
+// permit that a may issue, and for no other permit of the table. The reactor
+// of a answers the allowed requests alone, and b builds their contracts.
 //
 // why the allowed requests last: a pass reads the whole set, so the pass that
 // answers them has read every refused request.
 //
-// why ServiceDiscovery is refused: its handler refuses this node as the actor
-// and decides by NodeID, which the check leaves empty
-// (AuthorizeApproveContractRequest).
+// why the scoped ServiceDiscovery, ServeObjects and RegisterSigner permits are
+// allowed: a issues each through an issuer clause of its own node, which
+// answers one chain link above a caller (holdsPermit). Asked as a caller, a
+// would hold none of them.
+// why the unscoped ServiceDiscovery permit is refused: no request may ask for
+// it (auth.ValidatePermit).
 // why the object, hosting, connect and answer actions are refused: no request
 // may ask for them (authmod.RequestablePermit), though the node clause of a
 // passes the first four on a.
@@ -84,32 +86,39 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	defer cancel()
 
 	app := provisionApp(t, b)
+	discovery, serveObjects := services.ServiceDiscoveryAction{}.ObjectType(), auth.ServeObjectsAction{}.ObjectType()
+	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{"player"}}}}
 	cases := []struct {
-		action  string
+		name    string
+		permit  *auth.Permit
 		answers bool
 	}{
-		{services.ServiceDiscoveryAction{}.ObjectType(), false},
-		{auth.StoreObjectsAction{}.ObjectType(), false},
-		{auth.AdminObjectsAction{}.ObjectType(), false},
-		{auth.ServeAppsAction{}.ObjectType(), false},
-		{nodes.ConnectAction{}.ObjectType(), false},
-		{user.ApproveAppRegistrationAction{}.ObjectType(), false},
-		{user.ApproveContractRequestAction{}.ObjectType(), false},
-		{auth.SeeObjectsAction{}.ObjectType(), true},
-		{auth.AdminNetworkAction{}.ObjectType(), true},
+		{"unscoped discovery", permitOf(discovery), false},
+		{"store objects", permitOf(auth.StoreObjectsAction{}.ObjectType()), false},
+		{"admin objects", permitOf(auth.AdminObjectsAction{}.ObjectType()), false},
+		{"serve apps", permitOf(auth.ServeAppsAction{}.ObjectType()), false},
+		{"connect", permitOf(nodes.ConnectAction{}.ObjectType()), false},
+		{"approve app registration", permitOf(user.ApproveAppRegistrationAction{}.ObjectType()), false},
+		{"approve contract request", permitOf(user.ApproveContractRequestAction{}.ObjectType()), false},
+		{"see objects", permitOf(auth.SeeObjectsAction{}.ObjectType()), true},
+		{"admin network", permitOf(auth.AdminNetworkAction{}.ObjectType()), true},
+		{"scoped discovery", permitOf(discovery, scope), true},
+		{"serve objects", permitOf(serveObjects), true},
+		{"serve objects as an indexer", permitOf(serveObjects, astral.NewString8(string(auth.RoleIndexer))), true},
+		{"register signer", permitOf(auth.RegisterSignerAction{}.ObjectType()), true},
 	}
 	ids := make([]*astral.ObjectID, len(cases))
 	for i, c := range cases {
-		r := user.NewContractRequest(b.Identity(), app, []*auth.Permit{{Action: astral.String8(c.action)}})
+		r := user.NewContractRequest(b.Identity(), app, []*auth.Permit{c.permit})
 		ids[i] = addEntry(t, ctx, storeB, &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
-		nodetest.WaitFor(t, "a holds the request for "+c.action, func() bool {
+		nodetest.WaitFor(t, "a holds the request for "+c.name, func() bool {
 			_, ok := storeA.Get(ids[i])
 			return ok
 		})
 
 		approve := &user.ApproveContractRequestAction{Action: auth.NewAction(a.Identity()), RequestID: ids[i]}
 		if got := authOf(a).Authorize(ctx, approve); got != c.answers {
-			t.Errorf("a may approve a request for %v: %v; want %v", c.action, got, c.answers)
+			t.Errorf("a may approve a request for %v: %v; want %v", c.name, got, c.answers)
 		}
 	}
 
@@ -120,9 +129,60 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	}
 	for i, c := range cases {
 		if p := proposalIn(storeA, a.Identity(), ids[i]); !c.answers && p != nil {
-			t.Errorf("a proposed %v for a request for %v; want no answer", p.Contract, c.action)
+			t.Errorf("a proposed %v for a request for %v; want no answer", p.Contract, c.name)
 		}
 	}
+}
+
+// TestHostAcceptsPrivilegedLinkForHostLocalAction: Member host b files a
+// ContractRequest for ServeObjects, narrowed to the finder role, for an app it
+// hosts, and the user approves it on Privileged node a. b reads the link
+// a → b as its host link and signs the app link, though a holds no role as
+// itself: b may issue the right as the issuer of the app link (holdsPermit).
+// On b, the app then holds the finder role and no other, and held neither
+// before.
+func TestHostAcceptsPrivilegedLinkForHostLocalAction(t *testing.T) {
+	a, b := runJoinedPair(t, user.TierMember)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	app := provisionApp(t, b)
+	serves := func(role astral.String8) bool {
+		return authOf(b).Authorize(ctx, &auth.ServeObjectsAction{Action: auth.NewAction(app), Role: role})
+	}
+	if serves(auth.RoleFinder) {
+		t.Fatal("the app is a finder on b before the request; want refused")
+	}
+
+	permit := permitOf(auth.ServeObjectsAction{}.ObjectType(), astral.NewString8(string(auth.RoleFinder)))
+	r := user.NewContractRequest(b.Identity(), app, []*auth.Permit{permit})
+	requestID := addEntry(t, ctx, swarmStoreOf(t, b), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
+	answerAsUser(t, a, requestID)
+	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b))
+
+	for _, role := range []astral.String8{auth.RoleFinder, auth.RoleIndexer} {
+		if got, want := serves(role), role == auth.RoleFinder; got != want {
+			t.Errorf("the app serves objects on b as %v: %v; want %v", role, got, want)
+		}
+	}
+}
+
+// permitOf returns a permit for action narrowed by constraints.
+//
+// why it panics: its callers build a fixture table with no error at hand; an
+// error is a broken fixture.
+func permitOf(action string, constraints ...astral.Object) *auth.Permit {
+	p := &auth.Permit{Action: astral.String8(action)}
+	if len(constraints) == 0 {
+		return p
+	}
+	p.Constraints = astral.NewBundle()
+	for _, c := range constraints {
+		if err := p.Constraints.Append(c); err != nil {
+			panic(err)
+		}
+	}
+	return p
 }
 
 // TestMemberCannotReadUserKeyByFilingARequest: Member b files a request for

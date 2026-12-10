@@ -11,13 +11,13 @@ import (
 
 // AuthorizeApproveContractRequest allows the user and every Privileged node to
 // approve the ContractRequest a.RequestID that the set holds, when the actor
-// did not file it, its filer holds an active membership, and the actor holds
-// every permit it asks for, each one that a request may ask for
-// (authmod.RequestablePermit).
+// did not file it, its filer holds an active membership, and every permit it
+// asks for is one that a request may ask for (authmod.RequestablePermit) and
+// that the actor or this node may issue (holdsPermit).
 //
-// why the actor's own permits: the approving node issues the link to the
-// filer, and a link passes on only what its issuer holds (chain ticket, auth
-// model review 2026-12-08).
+// why issue: the approving node issues the link to the filer, and a link
+// passes on only what its issuer may issue (chain ticket, auth model review
+// 2026-12-08).
 // why the user and Privileged nodes alone: a Member or a Trusted node holds its
 // tier rights for itself alone (NodeLocal), so a link it issued would head no
 // chain on another node, yet would fulfil the request.
@@ -30,12 +30,9 @@ import (
 // contract chains (authorizers ticket, operator 2026-12-08), so either may
 // extend the right with a contract that names the action.
 //
-// note: each permit's action is asked with no target, so a handler that
-// decides by its target refuses it. ServiceDiscovery's handler refuses this
-// node and decides by NodeID, so no node approves a ServiceDiscovery permit.
-// note: a Privileged node's permits are asked on its own node, where its node
-// clause answers too. The deny-list holds every action that only the user and
-// the node itself hold, so that clause heads no chain
+// note: this node's own clauses answer too, on the approving node and on the
+// host. The deny-list holds every action that only the user and the node
+// itself hold, so those clauses pass on only what a node grants as an issuer
 // (authmod.RequestablePermit).
 func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
 	actor := a.Actor()
@@ -52,8 +49,23 @@ func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.
 	})
 }
 
-// holdsPermit reports whether a request may ask for p and auth allows the
-// action of p to actor.
+// holdsPermit reports whether a request may ask for p and actor or this node
+// may issue the action of p (authmod.Module.AuthorizeIssuer).
+//
+// why as an issuer: the walk asks the issuer of a link one hop above its
+// subject, where a ChainIssuer clause answers and a NodeLocal tier clause
+// does not.
+// why this node too: on the approving node, this node issues the link. On the
+// host, which asks this action when it reads its host link (apphost
+// hostLink), a right the host grants as the issuer of the app link,
+// ServeObjects or RegisterSigner, needs no approver that holds it: the user
+// or a Privileged node consents to it.
+//
+// note: the action carries no constraint value and no target: no role,
+// service, node or key. The clauses that admit the user, a Privileged node or
+// this node as an issuer ignore them. The user's indexer clause of
+// ServeObjects refuses the empty role, and this node's issuer clause answers
+// for that action.
 func (mod *Module) holdsPermit(ctx *astral.Context, actor *astral.Identity, p *auth.Permit) bool {
 	if authmod.RequestablePermit(p) != nil {
 		return false
@@ -63,5 +75,9 @@ func (mod *Module) holdsPermit(ctx *astral.Context, actor *astral.Identity, p *a
 		return false
 	}
 	action.SetActor(actor)
-	return mod.Auth.Authorize(ctx, action)
+	if mod.Auth.AuthorizeIssuer(ctx, action) {
+		return true
+	}
+	action.SetActor(mod.node.Identity())
+	return mod.Auth.AuthorizeIssuer(ctx, action)
 }

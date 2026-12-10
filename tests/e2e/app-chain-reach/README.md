@@ -44,9 +44,9 @@ app heads nothing, and the Privileged clause of SeeObjects answers for node1
 on every node. The check runs on node3, which neither answered the request nor
 signed a link, so the contracts reach it through the swarm state alone.
 
-A ServiceDiscovery permit is not requested: no node approves one yet. Its
-handler decides by the node that is asked, and the approver asks it with no
-target (`TestPrivilegedNodeAnswersChainableActionsOnly`).
+A ServiceDiscovery permit is not requested: the scenario pins SeeObjects. A
+Privileged node approves a scoped one as its issuer
+(`TestApproveScopedDiscoveryRequest`).
 
 ## Why the User answers
 

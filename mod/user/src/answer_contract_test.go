@@ -31,6 +31,12 @@ func permitRequest(actions ...string) *user.SignedContractRequest {
 	for _, a := range actions {
 		permits = append(permits, &auth.Permit{Action: astral.String8(a)})
 	}
+	return permitsRequest(permits...)
+}
+
+// permitsRequest returns a stored ContractRequest that a new host files for
+// a new app, asking for permits, open for an hour.
+func permitsRequest(permits ...*auth.Permit) *user.SignedContractRequest {
 	body := user.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), permits)
 	return &user.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 }
@@ -63,7 +69,13 @@ func newWalkFixture(t *testing.T, tier user.Tier, entries ...astral.Object) *wal
 // returns it.
 func (f *walkFixture) file(t *testing.T, tier user.Tier, actions ...string) *user.SignedContractRequest {
 	t.Helper()
-	req := permitRequest(actions...)
+	return f.fileRequest(t, tier, permitRequest(actions...))
+}
+
+// fileRequest adds req to the set of f, its filer holding a membership at
+// tier, and returns it.
+func (f *walkFixture) fileRequest(t *testing.T, tier user.Tier, req *user.SignedContractRequest) *user.SignedContractRequest {
+	t.Helper()
 	indexMembership(t, f.authority, f.userID, req.FiledBy, tier, time.Hour)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
@@ -203,6 +215,58 @@ func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 			objs := f.answer(t, f.userID, mustID(t, req), "approve", "")
 			requireRefusal(t, objs, usermod.ErrNoPower.Error())
 			f.requireUnchanged(t, before)
+		})
+	}
+}
+
+// TestApproveScopedDiscoveryRequest: a Privileged node may issue a scoped
+// ServiceDiscovery permit through its issuer clause, though its discovery
+// clause refuses it as the caller. Its reactor writes the batch for the
+// request of a Privileged filer, and the user's approval through
+// user.answer_request on it writes the batch for a Member filer. A request for
+// an unscoped permit is answered by neither.
+//
+// why: holdsPermit asks the permit at the issuer level (AuthorizeIssuer); at
+// the caller level no node approved a ServiceDiscovery permit.
+func TestApproveScopedDiscoveryRequest(t *testing.T) {
+	scoped := discoveryPermit(t, "player", 0)
+	for _, c := range []struct {
+		name    string
+		tier    user.Tier
+		permit  *auth.Permit
+		reactor bool
+		byUser  bool
+	}{
+		{"a Privileged filer, by the reactor", user.TierPrivilegedMember, scoped, true, false},
+		{"a Member filer, by the user", user.TierMember, scoped, false, true},
+		{"an unscoped permit", user.TierPrivilegedMember, &auth.Permit{Action: scoped.Action}, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newWalkFixture(t, user.TierPrivilegedMember)
+			f.authority.Add(f.mod.serviceDiscoveryAuthorizers()...)
+			req := f.fileRequest(t, c.tier, permitsRequest(c.permit))
+			before := f.mod.swarmState.IDs()
+
+			out := react(t, f.mod)
+			if c.reactor {
+				requireBatch(t, out, req, f.key)
+				return
+			}
+			if len(out) != 0 {
+				t.Fatalf("the reactor wrote %v; want nothing", out)
+			}
+			objs := f.answer(t, f.userID, mustID(t, req), "approve", "")
+			if !c.byUser {
+				requireRefusal(t, objs, usermod.ErrNoPower.Error())
+				f.requireUnchanged(t, before)
+				return
+			}
+			var stored []astral.Object
+			for _, eid := range f.mod.swarmState.IDs()[1:] {
+				obj, _ := f.mod.swarmState.Get(eid)
+				stored = append(stored, obj)
+			}
+			requireBatch(t, stored, req, f.key)
 		})
 	}
 }
