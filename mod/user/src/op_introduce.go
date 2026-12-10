@@ -15,6 +15,7 @@ import (
 // the read that presents this node's membership and the wait for the named
 // node's membership.
 // note: provisional, the bound of the push the op made before.
+// note: a parent deadline that comes first bounds the work too.
 const introduceWait = 30 * time.Second
 
 type opIntroduceArgs struct {

@@ -31,6 +31,9 @@ func SwarmIDsForTest(store *swarmstate.Store) []*astral.ObjectID {
 // AbsenceWindowForTest is absenceWindow for the node tests.
 const AbsenceWindowForTest = absenceWindow
 
+// JoinWaitForTest is joinWait for the node tests.
+const JoinWaitForTest = joinWait
+
 // ObserveSwarmReadsForTest calls seen with the IDs of each
 // user.read_swarm_state_entry call the puller of the node makes, before the
 // call.

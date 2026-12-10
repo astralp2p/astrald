@@ -4,9 +4,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astrald/core/nodetest"
+	usersrc "github.com/astralp2p/astrald/mod/user/src"
 )
 
 // note: these tests run the introducing member and the introduced node in one
@@ -109,5 +111,39 @@ func TestIntroduceTakesInNodeClaimedAgainWithTheWords(t *testing.T) {
 	}
 	if !swarmStoreOf(t, m).Has(resolveID(t, activeContractOf(r))) {
 		t.Fatal("the set of m does not hold the membership r holds")
+	}
+}
+
+// TestIntroduceAnswersErrorForUnreachableTarget: user.introduce on a for y, a
+// node of the same user that a knows no endpoint for, answers an error with
+// route not found once the route wait passes, not an ack. Neither set
+// changes, and neither node lists the other.
+func TestIntroduceAnswersErrorForUnreachableTarget(t *testing.T) {
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	claim := a.Bootstrap("")
+	waitActiveContract(t, a)
+	y := runClaimed(t, string(claim.Mnemonic))
+	storeA, storeY := swarmStoreOf(t, a), swarmStoreOf(t, y)
+	beforeA, beforeY := sortedIDs(storeA), sortedIDs(storeY)
+
+	ctx, cancel := netContext()
+	defer cancel()
+	start := time.Now()
+	err := userOn(a, a, claim.Identity).Introduce(ctx, y.Identity())
+	if err == nil || !strings.Contains(err.Error(), "route not found") {
+		t.Fatalf("user.introduce of an unreachable node answered %v; want route not found", err)
+	}
+	if took := time.Since(start); took < usersrc.JoinWaitForTest {
+		t.Fatalf("the refusal came after %v; want after the %v route wait", took, usersrc.JoinWaitForTest)
+	}
+
+	if got := sortedIDs(storeA); !slices.Equal(got, beforeA) {
+		t.Errorf("a holds %v; want %v, nothing added", got, beforeA)
+	}
+	if got := sortedIDs(storeY); !slices.Equal(got, beforeY) {
+		t.Errorf("y holds %v; want %v, nothing added", got, beforeY)
+	}
+	if a.InSwarm(y.Identity()) || y.InSwarm(a.Identity()) {
+		t.Error("a and y list each other")
 	}
 }
