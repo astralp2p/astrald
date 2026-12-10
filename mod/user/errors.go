@@ -34,10 +34,6 @@ var ErrAlreadyMember = errors.New("caller is already a swarm member")
 // force SwarmState holds.
 var ErrNodeAlreadyMember = errors.New("node is already a swarm member")
 
-// ErrIntroduceSelf answers user.introduce for a name that resolves to this
-// node or to the swarm's user.
-var ErrIntroduceSelf = errors.New("cannot introduce to self")
-
 // ErrTooManyJoinRequests answers user.carry_join when a new join request
 // would pass a cap on the open join requests the carrier carries.
 var ErrTooManyJoinRequests = errors.New("too many open join requests")

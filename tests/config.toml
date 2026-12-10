@@ -10,13 +10,15 @@ spans = 13              # spans from base: 13 concurrent runs, 20800-24699
 [astral_py]
 path = "~/work/astralp2p/astral-py/master"
 # The oldest astral-py commit these tests run against; a checkout without it
-# is refused before the first query. 216c0b4 binds no op this node deleted
+# is refused before the first query. b0a19d6 declares user.adopt and
+# user.introduce, the two ops lib/swarm.py sends in swarm-adopt and
+# introduce-node. It holds 216c0b4, which binds no op this node deleted
 # (user.accept_contract, user.new_node_contract) and sends the
-# tier argument of user.join. It holds 4e621f8, which sends the registrant
+# tier argument of user.join, and 4e621f8, which sends the registrant
 # nonce and no permit lists in apphost.register, and builds
 # mod.sys.register_manager_request with one permit list, the shape this node
 # reads. It also decodes Contract.request_id and Expulsion.request_id (831071c).
-requires = "216c0b41ebbefab8055cf874ef43469b221905e7"
+requires = "b0a19d6f332e9d1b550955f89148b3a133257649"
 
 [build]
 package = "./cmd/astrald"

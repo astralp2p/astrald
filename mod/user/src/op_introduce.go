@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
-	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // introduceWait bounds the work of user.introduce after its checks: the route,
@@ -64,7 +63,7 @@ func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(astral.ErrZeroIdentity)
 	}
 	if nodeID.IsEqual(mod.node.Identity()) || nodeID.IsEqual(ac.Issuer) {
-		return ch.Send(astral.Err(usermod.ErrIntroduceSelf))
+		return ch.Send(user.ErrIntroduceSelf)
 	}
 
 	// why the ban check: the veto this module registers makes Authorize refuse a

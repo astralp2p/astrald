@@ -12,7 +12,6 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
-	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // introduceFixture is a claimed, ready member whose directory names another
@@ -88,7 +87,7 @@ func TestIntroduceRefusesSelfAndUser(t *testing.T) {
 			f := newIntroduceFixture(t)
 			before := SwarmIDsForTest(f.mod.swarmState)
 
-			f.requireRefused(t, f.introduce(t, f.userID, astral.OriginLocal, node), usermod.ErrIntroduceSelf, before)
+			f.requireRefused(t, f.introduce(t, f.userID, astral.OriginLocal, node), user.ErrIntroduceSelf, before)
 			f.requireNotAsked(t)
 		})
 	}
