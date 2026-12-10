@@ -4,7 +4,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/bip137sig"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
@@ -110,7 +109,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.Auth.Add(objectsAuthorizer[*auth.AdminObjectsAction](mod))
 	mod.Auth.Add(mod.serveObjectsAuthorizers()...)
 	mod.Auth.Add(mod.registerSignerAuthorizer())
-	mod.Auth.Add(authmod.Func[*services.ServiceDiscoveryAction](mod.AuthorizeServiceDiscovery))
+	mod.Auth.Add(mod.serviceDiscoveryAuthorizers()...)
 	mod.Auth.Add(mod.seeSwarmAuthorizers()...)
 	mod.Auth.Add(authmod.Func[*user.AdminSwarmAction](mod.AuthorizeAdminSwarm))
 	mod.Auth.Add(mod.networkAuthorizers()...)

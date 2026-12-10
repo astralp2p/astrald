@@ -8,7 +8,6 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 )
 
@@ -33,10 +32,12 @@ func TestServiceDiscoveryAllowsTheUser(t *testing.T) {
 // TestServiceDiscoveryRefusesEveryoneElse: this node, a stranger and a zero
 // actor hold nothing by default. A local caller carrying no identity arrives as
 // this node (core/router.go).
+//
+// why the walk's module: the rule reads the tier of every actor but the user
+// and this node.
 func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
 	nodeID := astral.GenerateIdentity()
-	mod := claimedModule(t, astral.GenerateIdentity())
-	mod.node = &identityNode{id: nodeID}
+	_, mod := connectWalk(t, astral.GenerateIdentity(), nodeID)
 
 	for name, actor := range map[string]*astral.Identity{
 		"this node": nodeID,
@@ -50,23 +51,22 @@ func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
 	}
 }
 
-// discoveryWalk is connectWalk with AuthorizeServiceDiscovery registered as
-// LoadDependencies registers it.
+// discoveryWalk is connectWalk with the rules of ServiceDiscovery registered
+// as LoadDependencies registers them.
 func discoveryWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Module {
 	t.Helper()
 
 	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(authmod.Func[*services.ServiceDiscoveryAction](mod.AuthorizeServiceDiscovery))
+	authority.Add(mod.serviceDiscoveryAuthorizers()...)
 	return authority
 }
 
-// indexDiscovery indexes an unexpired issuer→subject contract whose one permit
-// covers the discovery of service on any node, delegable delegation hops
-// further.
+// discoveryPermit returns a permit that covers the discovery of service on any
+// node, delegable delegation hops further.
 //
 // why a scope: a discovery permit without one covers nothing
 // (ServiceDiscoveryAction.ApplyConstraints).
-func indexDiscovery(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, service astral.String8, delegation uint8) {
+func discoveryPermit(t *testing.T, service astral.String8, delegation uint8) *auth.Permit {
 	t.Helper()
 
 	scope := astral.NewBundle()
@@ -74,16 +74,18 @@ func indexDiscovery(t *testing.T, authority *authsrc.Module, issuer, subject *as
 	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
 		t.Fatalf("build the discovery scope: %v", err)
 	}
-	indexUnchecked(t, authority, &auth.Contract{
-		Issuer:  issuer,
-		Subject: subject,
-		Permits: []*auth.Permit{{
-			Action:      astral.String8(services.ServiceDiscoveryAction{}.ObjectType()),
-			Constraints: scope,
-			Delegation:  astral.Uint8(delegation),
-		}},
-		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
-	})
+	return &auth.Permit{
+		Action:      astral.String8(services.ServiceDiscoveryAction{}.ObjectType()),
+		Constraints: scope,
+		Delegation:  astral.Uint8(delegation),
+	}
+}
+
+// indexDiscovery indexes an unexpired issuer→subject contract carrying
+// discoveryPermit of service.
+func indexDiscovery(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, service astral.String8, delegation uint8) {
+	t.Helper()
+	indexPermitObject(t, authority, issuer, subject, discoveryPermit(t, service, delegation))
 }
 
 // discovers asks authority whether actor may discover service on node.
@@ -127,44 +129,91 @@ func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 	}
 }
 
-// TestPrivilegedServiceDiscoveryClauseRootsChain: a Privileged node heads a
-// ServiceDiscovery chain on this node. Its permit gives its subject the
-// discovery of the service it names on this node, and of no other service. A
-// host→app link from a Member host gives the app nothing, and a delegable
-// permit from the Privileged node to that host carries the discovery on to
-// the app, so the right comes from the Privileged link. The Privileged clause
-// answers for this node's services alone, so no link it heads reaches another
-// node's.
-func TestPrivilegedServiceDiscoveryClauseRootsChain(t *testing.T) {
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority := discoveryWalk(t, userID, nodeID)
+// TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode: on Member host h, a
+// Privileged node p heads a ServiceDiscovery chain for the services of every
+// node. p discovers a service of another node, and the subject of its permit
+// discovers the service it names, there and on h, and no other service. A
+// host→app link from h gives the app nothing, and a delegable permit from p
+// to h carries the discovery on to the app, so the right comes from p's link.
+//
+// why another node: h filters the offerings it carries from another node with
+// this rule (mod/services callerView).
+func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
+	userID, host := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority := discoveryWalk(t, userID, host)
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+	app, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
 	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
 	indexDiscovery(t, authority, privileged, subject, "player", 0)
 	indexDiscovery(t, authority, host, app, "player", 0)
 
-	if !discovers(authority, subject, "player", nodeID) {
-		t.Error("the subject of a Privileged node's permit must discover player here")
-	}
-	if discovers(authority, subject, "radio", nodeID) {
-		t.Error("the subject discovers radio, which its permit does not name")
-	}
-	if discovers(authority, privileged, "player", astral.GenerateIdentity()) {
-		t.Error("the Privileged node discovers a service of another node")
-	}
-	if discovers(authority, subject, "player", astral.GenerateIdentity()) {
-		t.Error("the subject discovers a service of another node through the Privileged link")
-	}
-	if discovers(authority, app, "player", nodeID) {
-		t.Error("a host→app link from a Member must give the app nothing here")
+	for _, node := range []*astral.Identity{host, other} {
+		if !discovers(authority, privileged, "player", node) {
+			t.Errorf("the Privileged node must discover player on %v", node)
+		}
+		if !discovers(authority, subject, "player", node) {
+			t.Errorf("the subject of a Privileged node's permit must discover player on %v", node)
+		}
+		if discovers(authority, subject, "radio", node) {
+			t.Errorf("the subject discovers radio on %v, which its permit does not name", node)
+		}
+		if discovers(authority, app, "player", node) {
+			t.Errorf("a host→app link from a Member gives the app player on %v", node)
+		}
 	}
 
 	indexDiscovery(t, authority, privileged, host, "player", 1)
 
-	if !discovers(authority, app, "player", nodeID) {
-		t.Error("the app must discover player through the Privileged link")
+	for _, node := range []*astral.Identity{host, other} {
+		if !discovers(authority, app, "player", node) {
+			t.Errorf("the app must discover player on %v through the Privileged link", node)
+		}
+	}
+}
+
+// TestPrivilegedDiscoveryChainAdmittedOnApprover: on Privileged node p, the
+// chain app ← h ← p that p's approval built admits the app to the service its
+// permits name, on p and on another node, through the issuer clause of p
+// (AuthorizeServiceDiscoveryAsIssuer). The same chain on a node that is only
+// a Member admits nothing, and p as the caller discovers nothing.
+func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
+	for _, tier := range []user.Tier{user.TierPrivilegedMember, user.TierMember} {
+		t.Run(string(tier), func(t *testing.T) {
+			userID, approver := astral.GenerateIdentity(), astral.GenerateIdentity()
+			authority := discoveryWalk(t, userID, approver)
+			host, app, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+			indexMembership(t, authority, userID, approver, tier, time.Hour)
+			indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
+			indexDiscovery(t, authority, approver, host, "player", 1)
+			indexDiscovery(t, authority, host, app, "player", 0)
+
+			want := tier == user.TierPrivilegedMember
+			for _, node := range []*astral.Identity{approver, other} {
+				if got := discovers(authority, app, "player", node); got != want {
+					t.Errorf("the app discovers player on %v through app ← host ← this node: %v; want %v", node, got, want)
+				}
+				if discovers(authority, approver, "player", node) {
+					t.Errorf("this node as the caller discovers player on %v", node)
+				}
+			}
+		})
+	}
+}
+
+// TestServiceDiscoveryRefusesThisNode: this node as the caller discovers no
+// service on any node, though it is Privileged and its issuer clause admits it
+// at a chain link. A local caller carrying no identity arrives as this node
+// (core/router.go).
+func TestServiceDiscoveryRefusesThisNode(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority := discoveryWalk(t, userID, nodeID)
+	indexMembership(t, authority, userID, nodeID, user.TierPrivilegedMember, time.Hour)
+
+	for _, node := range []*astral.Identity{nodeID, astral.GenerateIdentity(), nil} {
+		if discovers(authority, nodeID, "player", node) {
+			t.Errorf("this node discovers player on %v; want refused", node)
+		}
 	}
 }
 
