@@ -11,6 +11,8 @@ import (
 	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astral-go/lib/routing"
 )
 
 // TestIntroduceRefusesNetworkOrigin: user.introduce that a member relays as
@@ -126,6 +128,43 @@ func TestIntroduceRefusesUnclaimedNodeAndExpiredContract(t *testing.T) {
 
 		f.requireRefused(t, f.introduce(t, f.userID, astral.OriginLocal, "target"), auth.ErrContractExpired, before)
 	})
+}
+
+// TestIntroduceWaitsForReady: before Run builds the ban set and the module is
+// ready, user.introduce answers nothing; once both, a target the user expelled
+// is answered user.ErrExpelled and a caller the user banned is answered not
+// permitted.
+func TestIntroduceWaitsForReady(t *testing.T) {
+	banned := astral.GenerateIdentity()
+	for _, c := range []struct {
+		name   string
+		caller func(f *adminSwarmFixture) *astral.Identity
+		want   error
+	}{
+		{"expelled target", func(f *adminSwarmFixture) *astral.Identity { return f.userID }, user.ErrExpelled},
+		{"banned caller", func(*adminSwarmFixture) *astral.Identity { return banned }, auth.ErrNotPermitted},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAdminSwarmFixture(t)
+			f.add(t, sampleSignedValid(f.userID, f.target))
+			f.add(t, sampleSignedValid(f.userID, banned))
+			before := SwarmIDsForTest(f.mod.swarmState)
+			// note: the module as it starts: no ban set and not ready.
+			f.mod.bans.Store(nil)
+			f.mod.ready = make(chan struct{})
+
+			q := query.New(c.caller(f), f.nodeID, "user.introduce?identity=target", nil)
+			op := startOp(t, q, astral.OriginLocal, func(ctx *astral.Context, q *routing.IncomingQuery) error {
+				return f.mod.OpIntroduce(ctx, q, opIntroduceArgs{Identity: "target"})
+			})
+			op.requireWaiting(t, 200*time.Millisecond)
+
+			f.mod.refreshBans()
+			close(f.mod.ready)
+			objs, _ := op.answered(t, 10*time.Second)
+			f.requireRefused(t, objs, c.want, before)
+		})
+	}
 }
 
 // TestIntroducePushesNoContract: op_introduce.go names no Push and no objects

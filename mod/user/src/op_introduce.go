@@ -47,6 +47,10 @@ func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, ar
 	if q.Origin() == astral.OriginNetwork {
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
+	// why: the ban checks read the set Run builds before ready.
+	if err := mod.waitReady(ctx); err != nil {
+		return err
+	}
 
 	ac := mod.ActiveContract()
 	if ac == nil {

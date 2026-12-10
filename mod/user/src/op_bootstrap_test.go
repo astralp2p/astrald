@@ -242,6 +242,53 @@ func routeOp(t *testing.T, fn any, aq *astral.Query, origin string, input astral
 	return w.objects(t), nil
 }
 
+// startedOp is an op that startOp runs: out keeps what it writes, returned
+// receives its return value, and cancel ends its context.
+type startedOp struct {
+	out      *answerWriter
+	returned chan error
+	cancel   func()
+}
+
+// startOp calls op with q from origin in its own goroutine, on a context that
+// cancel ends, and returns at once. The op reads no input.
+//
+// why no router: routing.Op detaches the op's context from the caller's, and a
+// test that ends a wait by cancelling must reach the op's own context.
+func startOp(t *testing.T, aq *astral.Query, origin string, op func(*astral.Context, *routing.IncomingQuery) error) *startedOp {
+	t.Helper()
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	t.Cleanup(cancel)
+
+	s := &startedOp{out: &answerWriter{}, returned: make(chan error, 1), cancel: cancel}
+	q := routing.NewIncomingQuery(aq, s.out, origin)
+	go func() { s.returned <- op(ctx, q) }()
+	return s
+}
+
+// requireWaiting fails unless the op is still running after d.
+func (s *startedOp) requireWaiting(t *testing.T, d time.Duration) {
+	t.Helper()
+	select {
+	case err := <-s.returned:
+		t.Fatalf("the op returned %v after it answered %v; want it waiting", err, s.out.objects(t))
+	case <-time.After(d):
+	}
+}
+
+// answered waits up to d for the op to return, and returns what it wrote and
+// its return value.
+func (s *startedOp) answered(t *testing.T, d time.Duration) ([]astral.Object, error) {
+	t.Helper()
+	select {
+	case err := <-s.returned:
+		return s.out.objects(t), err
+	case <-time.After(d):
+		t.Fatalf("the op did not return within %v", d)
+		return nil, nil
+	}
+}
+
 // answerWriter is the caller's end of the connection; it keeps every byte the
 // op wrote.
 type answerWriter struct {
