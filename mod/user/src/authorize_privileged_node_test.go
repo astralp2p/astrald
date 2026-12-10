@@ -234,15 +234,19 @@ func phase3Actions(actor, node *astral.Identity) []auth.ActionObject {
 func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 	a, p, s := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
 	userID := a.Bootstrap("").Identity
-	indexSigned(t, privilegedLink(p.Identity(), s.Identity(), a.Identity(), 0), p, s, a)
 	ctx := astral.NewContext(nil)
 
-	for _, tier := range []user.Tier{user.TierMember, user.TierPrivilegedMember} {
+	for i, tier := range []user.Tier{user.TierMember, user.TierPrivilegedMember} {
 		membership, err := user.NewMembership(userID, p.Identity(), tier, nil, time.Hour)
 		if err != nil {
 			t.Fatalf("new %v membership: %v", tier, err)
 		}
-		indexSigned(t, membership, a, p, a)
+		storeSigned(t, membership, a, p, a)
+		if i == 0 {
+			// why after the first membership: a indexes a contract p issued only once p's
+			// membership is in a's swarm state.
+			indexSigned(t, privilegedLink(p.Identity(), s.Identity(), a.Identity(), 0), p, s, a)
+		}
 
 		want := tier == user.TierPrivilegedMember
 		for _, action := range phase3Actions(s.Identity(), a.Identity()) {
