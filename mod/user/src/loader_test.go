@@ -35,8 +35,8 @@ func loadUserConfig(t *testing.T, config string) error {
 // by the strict decode and names the key, while one without it starts.
 func TestNodeStartsWithoutUserPoliciesKey(t *testing.T) {
 	for name, config := range map[string]string{
-		"no file":  "",
-		"settings": "reconcile_interval: 1h\n",
+		"no file": "",
+		"empty":   "{}\n",
 	} {
 		if err := loadUserConfig(t, config); err != nil {
 			t.Fatalf("%v: a user.yaml without policies was refused: %v", name, err)
