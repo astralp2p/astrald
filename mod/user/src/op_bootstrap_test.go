@@ -295,6 +295,20 @@ func onlyResult(t *testing.T, objs []astral.Object) *user.BootstrapResult {
 func checkClaimed(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 	t.Helper()
 
+	checkClaimContract(t, f, userID)
+	if !holdsKeyOf(f.keys.objects(), userID) {
+		t.Fatal("the user's private key is not indexed")
+	}
+	if !holdsKeyOf(f.objects.objects(), userID) {
+		t.Fatal("the user's private key is not stored")
+	}
+}
+
+// checkClaimContract fails unless the active contract is a Privileged
+// membership from userID to the node, signed by both.
+func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
+	t.Helper()
+
 	ac := f.mod.ActiveContract()
 	if ac == nil {
 		t.Fatal("the node is unclaimed")
@@ -310,12 +324,6 @@ func checkClaimed(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 	}
 	if tier, ok := user.ContractTier(ac.Contract); !ok || tier != user.TierPrivilegedMember {
 		t.Fatalf("active contract tier %q (%v); want %q", tier, ok, user.TierPrivilegedMember)
-	}
-	if !holdsKeyOf(f.keys.objects(), userID) {
-		t.Fatal("the user's private key is not indexed")
-	}
-	if !holdsKeyOf(f.objects.objects(), userID) {
-		t.Fatal("the user's private key is not stored")
 	}
 }
 
@@ -701,4 +709,124 @@ func TestBootstrapRefusesAnAppThatIsNotTheManager(t *testing.T) {
 		}
 		checkUnchanged(t, f)
 	}
+}
+
+// keySigner is the crypto module of key mode: it signs as the one key it
+// holds, records every object it signs, and fails every signature while fail
+// is set.
+type keySigner struct {
+	*keyIndex
+	key *crypto.PrivateKey
+
+	mu     sync.Mutex
+	fail   error
+	signed []crypto.SignableTextObject
+}
+
+func (c *keySigner) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fail != nil {
+		return nil, c.fail
+	}
+	if !secp256k1.Identity(key).IsEqual(secp256k1.Identity(secp256k1.PublicKey(c.key))) {
+		return nil, errors.New("no signer holds the key")
+	}
+	c.signed = append(c.signed, obj)
+	return secp256k1sig.SignASN1(c.key, obj.SignableHash())
+}
+
+func (c *keySigner) objects() []crypto.SignableTextObject {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]crypto.SignableTextObject(nil), c.signed...)
+}
+
+// newKeyModeFixture is an unclaimed node without the bip137sig module whose
+// crypto module signs as a user key no word derives, and that user.
+func newKeyModeFixture() (*bootstrapFixture, *keySigner, *astral.Identity) {
+	f := newBootstrapFixture()
+	f.mod.Bip137sig = nil
+	signer := &keySigner{keyIndex: f.keys, key: secp256k1.New()}
+	f.mod.Crypto = signer
+	return f, signer, secp256k1.Identity(secp256k1.PublicKey(signer.key))
+}
+
+// TestBootstrapKeyModeSignsThroughCrypto: user.bootstrap with a key claims the
+// node for that user with a Privileged membership that the crypto module
+// signs as the user, reads no words and needs no bip137sig module. The node
+// stores no key and no words, adds the claim to SwarmState and answers a
+// token of the user and no words.
+func TestBootstrapKeyModeSignsThroughCrypto(t *testing.T) {
+	f, signer, userID := newKeyModeFixture()
+
+	objs, err := routeBootstrap(t, f, f.nodeID, "", "user.bootstrap?key="+userID.String(), nil)
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	result := onlyResult(t, objs)
+	if !result.Identity.IsEqual(userID) || result.Mnemonic != "" {
+		t.Fatalf("reply %v with words %q; want the user %v and no words", result.Identity, result.Mnemonic, userID)
+	}
+	checkClaimContract(t, f, userID)
+	checkUserToken(t, f, result)
+
+	ac := f.mod.ActiveContract()
+	signed := signer.objects()
+	if len(signed) != 1 || !bytes.Equal(signed[0].SignableHash(), ac.SignableHash()) {
+		t.Fatalf("the crypto module signed %d objects; want the claim contract alone", len(signed))
+	}
+	if n := len(f.keys.objects()); n != 0 {
+		t.Fatalf("the node indexed %d keys; want none", n)
+	}
+	if stored := f.objects.objects(); len(stored) != 1 || stored[0].ObjectType() != ac.ObjectType() {
+		t.Fatalf("the node stored %v; want the claim contract alone", stored)
+	}
+	if !f.mod.swarmState.Has(mustID(t, ac)) {
+		t.Fatal("the claim contract is not in SwarmState")
+	}
+}
+
+// TestBootstrapKeyModeRefusesWithoutChange: a key with generate or a
+// passphrase, and a signature the crypto module refuses, answer an error and
+// leave the node unclaimed with nothing stored and no token issued.
+func TestBootstrapKeyModeRefusesWithoutChange(t *testing.T) {
+	declined := errors.New("declined on the device")
+	cases := []struct {
+		name    string
+		prepare func(signer *keySigner)
+		args    string
+		want    string
+	}{
+		{"key and generate", func(*keySigner) {}, "&generate=true", errKeyWithWords.Error()},
+		{"key and passphrase", func(*keySigner) {}, "&passphrase=extra", errKeyWithWords.Error()},
+		{"signer declines", func(s *keySigner) { s.fail = declined }, "", declined.Error()},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f, signer, userID := newKeyModeFixture()
+			c.prepare(signer)
+
+			objs, err := routeBootstrap(t, f, f.nodeID, "", "user.bootstrap?key="+userID.String()+c.args, nil)
+			if err != nil {
+				t.Fatalf("route: %v", err)
+			}
+			requireRefusal(t, objs, c.want)
+			checkUnchanged(t, f)
+			if n := len(f.apphost.tokens()); n != 0 {
+				t.Fatalf("the node issued %d access tokens; want none", n)
+			}
+		})
+	}
+
+	t.Run("key no signer holds", func(t *testing.T) {
+		f, _, _ := newKeyModeFixture()
+		objs, err := routeBootstrap(t, f, f.nodeID, "", "user.bootstrap?key="+astral.GenerateIdentity().String(), nil)
+		if err != nil {
+			t.Fatalf("route: %v", err)
+		}
+		requireRefusal(t, objs, "no signer holds the key")
+		checkUnchanged(t, f)
+	})
 }

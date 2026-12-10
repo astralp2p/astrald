@@ -21,17 +21,25 @@ import (
 // without the bip137sig module.
 var errNoKeyDeriver = errors.New("user key derivation requires the bip137sig module")
 
+// errKeyWithWords answers user.bootstrap called with a key and with generate
+// or a passphrase.
+var errKeyWithWords = errors.New("key excludes generate and passphrase")
+
 type opBootstrapArgs struct {
 	Generate   bool
 	Passphrase string
-	In         string
-	Out        string
+	// Key names the user in key mode: the node reads no words and signs the
+	// claim as the user through the signer that holds the key.
+	Key *astral.Identity
+	In  string
+	Out string
 }
 
 // OpBootstrap claims this unclaimed node for the user that BIP-39 words derive
 // along UserKeyPath, and returns an access token for that user. The words
 // arrive in the stream, or the node generates them under Generate and returns
-// them in the reply.
+// them in the reply. With Key, the node claims itself for that user instead,
+// and a signer of the key signs the claim (bootstrapKey).
 // Spec: .ai/system/protocols/user/ops/user.bootstrap.md
 //
 // why local origin only: the words and the passphrase are the user's key, and
@@ -59,12 +67,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
-	words, err := receiveWords(ch, args.Generate)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	userID, err := mod.bootstrap(ctx, words, args.Passphrase)
+	result, err := mod.claimFor(ctx, ch, args)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -72,17 +75,44 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 	// why: once the node is claimed, a session without a token reaches the
 	// gate's tokenless list only, so the claiming app receives its credential
 	// as the user here.
-	token, err := mod.Apphost.CreateAccessToken(userID, apphostmod.DefaultTokenDuration)
+	token, err := mod.Apphost.CreateAccessToken(result.Identity, apphostmod.DefaultTokenDuration)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
+	result.Token = token.Token
 
-	result := &user.BootstrapResult{Identity: userID, Token: token.Token}
+	return ch.Send(result)
+}
+
+// claimFor claims this node in the mode args name and returns the reply
+// without its token: key mode with Key, else the words of the stream or
+// generated ones, which the reply carries only when generated.
+func (mod *Module) claimFor(ctx *astral.Context, ch *channel.Channel, args opBootstrapArgs) (*user.BootstrapResult, error) {
+	if !args.Key.IsZero() {
+		if args.Generate || args.Passphrase != "" {
+			return nil, errKeyWithWords
+		}
+		if err := mod.bootstrapKey(ctx, args.Key); err != nil {
+			return nil, err
+		}
+		return &user.BootstrapResult{Identity: args.Key}, nil
+	}
+
+	words, err := receiveWords(ch, args.Generate)
+	if err != nil {
+		return nil, err
+	}
+
+	userID, err := mod.bootstrap(ctx, words, args.Passphrase)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &user.BootstrapResult{Identity: userID}
 	if args.Generate {
 		result.Mnemonic = astral.String16(strings.Join(words, " "))
 	}
-
-	return ch.Send(result)
+	return result, nil
 }
 
 // receiveWords reads the BIP-39 words from ch, or generates 24 words when
@@ -122,7 +152,10 @@ func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase str
 		return nil, err
 	}
 
-	signed, err := mod.signClaim(ctx, &key)
+	userID := secp256k1.Identity(secp256k1.PublicKey(&key))
+	signed, err := mod.signClaim(ctx, userID, func(c *auth.Contract) (*crypto.Signature, error) {
+		return secp256k1sig.SignASN1(&key, c.SignableHash())
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -180,14 +213,34 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 	return mod.Bip137sig.DeriveKey(seed, usermod.UserKeyPath)
 }
 
-// signClaim builds the claim contract, a Privileged membership from the identity of key to this node,
-// and signs it as the user with key in memory and as the node.
+// bootstrapKey claims the node for userID with a claim contract that the
+// signer of userID's key signs as the user. The node stores no key and no
+// words.
 //
-// why not auth.sign_contract: the op holds the user's key in memory and signs
-// as the node itself, so no signer rule is asked.
-func (mod *Module) signClaim(ctx *astral.Context, key *crypto.PrivateKey) (*auth.SignedContract, error) {
-	userID := secp256k1.Identity(secp256k1.PublicKey(key))
+// why Crypto.Sign: it reaches a key this node indexes and a key that a
+// crypto.register_signer binding holds, such as a Coldcard's, alike; the
+// binding waits for the device's press.
+// note: a key this node indexes, such as one kept from an earlier claim, signs
+// with no press, so the node itself or the manager may claim the node again for
+// that user; the custody of that key is deferred (join decision 3a).
+func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) error {
+	signed, err := mod.signClaim(ctx, userID, func(c *auth.Contract) (*crypto.Signature, error) {
+		return mod.Crypto.Sign(ctx, secp256k1.FromIdentity(userID), c)
+	})
+	if err != nil {
+		return err
+	}
+	return mod.claim(ctx, signed)
+}
 
+// signClaim builds the claim contract, a Privileged membership from userID to
+// this node, signs it as the user with signUser and as the node, and validates
+// it.
+//
+// why not auth.sign_contract: its signer rule admits a caller that signs as
+// itself, and the claiming caller is the node or the manager; the op signs one
+// contract, the claim of this node, and asks no signer rule.
+func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signUser func(*auth.Contract) (*crypto.Signature, error)) (*auth.SignedContract, error) {
 	contract, err := user.NewMembership(userID, mod.node.Identity(), user.TierPrivilegedMember, nil, usermod.DefaultContractValidity)
 	if err != nil {
 		return nil, err
@@ -195,7 +248,7 @@ func (mod *Module) signClaim(ctx *astral.Context, key *crypto.PrivateKey) (*auth
 
 	signed := &auth.SignedContract{Contract: contract}
 
-	signed.IssuerSig, err = secp256k1sig.SignASN1(key, contract.SignableHash())
+	signed.IssuerSig, err = signUser(contract)
 	if err != nil {
 		return nil, err
 	}
