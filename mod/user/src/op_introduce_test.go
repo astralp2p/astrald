@@ -11,66 +11,13 @@ import (
 	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/lib/query"
 )
-
-// introduceFixture is a claimed, ready member whose directory names another
-// member "target", the swarm's user "user", the zero identity "anyone" and
-// itself "self", and whose authority grants every action. Its node routes no
-// query, so a refusal that lets the op reach the target fails the test.
-type introduceFixture struct {
-	*carryFixture
-	authority *verdictIndexAuth
-	target    *astral.Identity
-}
-
-func newIntroduceFixture(t *testing.T) *introduceFixture {
-	t.Helper()
-	f := &introduceFixture{carryFixture: newCarryFixture(t), target: astral.GenerateIdentity()}
-	f.authority = &verdictIndexAuth{indexAuth: f.auth, verdict: true}
-	f.mod.Auth = f.authority
-	f.mod.Dir = &namedDir{names: map[string]*astral.Identity{
-		"target": f.target,
-		"user":   f.userID,
-		"anyone": astral.Anyone,
-		"self":   f.nodeID,
-	}}
-	return f
-}
-
-// introduce routes user.introduce of node from caller with origin and returns
-// what the op answered.
-func (f *introduceFixture) introduce(t *testing.T, caller *astral.Identity, origin, node string) []astral.Object {
-	t.Helper()
-	q := query.New(caller, f.nodeID, "user.introduce?identity="+node, nil)
-	objs, err := routeOp(t, f.mod.OpIntroduce, q, origin, nil)
-	if err != nil {
-		t.Fatalf("route: %v", err)
-	}
-	return objs
-}
-
-// requireRefused fails unless objs is the refusal want and the set holds
-// the entries before, and nothing new.
-func (f *introduceFixture) requireRefused(t *testing.T, objs []astral.Object, want error, before []*astral.ObjectID) {
-	t.Helper()
-	requireRefusal(t, objs, want.Error())
-	f.requireUnchanged(t, before)
-}
-
-// requireNotAsked fails unless the op asked auth for no action.
-func (f *introduceFixture) requireNotAsked(t *testing.T) {
-	t.Helper()
-	if asked := f.authority.actions(); len(asked) != 0 {
-		t.Fatalf("asked %v; want no authorization", asked)
-	}
-}
 
 // TestIntroduceRefusesNetworkOrigin: user.introduce that a member relays as
 // the user arrives with the network origin and is refused before
 // authorization.
 func TestIntroduceRefusesNetworkOrigin(t *testing.T) {
-	f := newIntroduceFixture(t)
+	f := newAdminSwarmFixture(t)
 	before := SwarmIDsForTest(f.mod.swarmState)
 
 	objs := f.introduce(t, f.userID, astral.OriginNetwork, "target")
@@ -84,7 +31,7 @@ func TestIntroduceRefusesNetworkOrigin(t *testing.T) {
 func TestIntroduceRefusesSelfAndUser(t *testing.T) {
 	for _, node := range []string{"self", "user"} {
 		t.Run(node, func(t *testing.T) {
-			f := newIntroduceFixture(t)
+			f := newAdminSwarmFixture(t)
 			before := SwarmIDsForTest(f.mod.swarmState)
 
 			f.requireRefused(t, f.introduce(t, f.userID, astral.OriginLocal, node), user.ErrIntroduceSelf, before)
@@ -104,7 +51,7 @@ func TestIntroduceRefusesUnknownOrZeroNode(t *testing.T) {
 		{"anyone", astral.ErrZeroIdentity},
 	} {
 		t.Run(c.node, func(t *testing.T) {
-			f := newIntroduceFixture(t)
+			f := newAdminSwarmFixture(t)
 			before := SwarmIDsForTest(f.mod.swarmState)
 
 			f.requireRefused(t, f.introduce(t, f.userID, astral.OriginLocal, c.node), c.want, before)
@@ -119,13 +66,13 @@ func TestIntroduceRefusesUnknownOrZeroNode(t *testing.T) {
 // grants it but the user banned gets the same refusal.
 func TestIntroduceRefusesCallerWithoutAdminSwarmOrBanned(t *testing.T) {
 	t.Run("without AdminSwarm", func(t *testing.T) {
-		f := newIntroduceFixture(t)
+		f := newAdminSwarmFixture(t)
 		f.authority.verdict = false
 		before := SwarmIDsForTest(f.mod.swarmState)
 
 		f.requireRefused(t, f.introduce(t, f.userID, astral.OriginLocal, "target"), auth.ErrNotPermitted, before)
 
-		asked := f.authority.actions()
+		asked := f.authority.recorded()
 		if len(asked) != 1 {
 			t.Fatalf("asked %v; want one authorization", asked)
 		}
@@ -135,7 +82,7 @@ func TestIntroduceRefusesCallerWithoutAdminSwarmOrBanned(t *testing.T) {
 		}
 	})
 	t.Run("banned", func(t *testing.T) {
-		f := newIntroduceFixture(t)
+		f := newAdminSwarmFixture(t)
 		caller := astral.GenerateIdentity()
 		f.add(t, sampleSignedValid(f.userID, caller))
 		before := SwarmIDsForTest(f.mod.swarmState)
@@ -147,7 +94,7 @@ func TestIntroduceRefusesCallerWithoutAdminSwarmOrBanned(t *testing.T) {
 // TestIntroduceRefusesExpelledTarget: a target the user expelled is refused
 // with user.ErrExpelled after authorization.
 func TestIntroduceRefusesExpelledTarget(t *testing.T) {
-	f := newIntroduceFixture(t)
+	f := newAdminSwarmFixture(t)
 	f.add(t, sampleSignedValid(f.userID, f.target))
 	before := SwarmIDsForTest(f.mod.swarmState)
 
@@ -159,7 +106,7 @@ func TestIntroduceRefusesExpelledTarget(t *testing.T) {
 // contract has expired is refused after authorization.
 func TestIntroduceRefusesUnclaimedNodeAndExpiredContract(t *testing.T) {
 	t.Run("unclaimed", func(t *testing.T) {
-		f := newIntroduceFixture(t)
+		f := newAdminSwarmFixture(t)
 		if err := f.mod.config.ActiveContract.Clear(f.mod.ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -169,7 +116,7 @@ func TestIntroduceRefusesUnclaimedNodeAndExpiredContract(t *testing.T) {
 		f.requireNotAsked(t)
 	})
 	t.Run("expired", func(t *testing.T) {
-		f := newIntroduceFixture(t)
+		f := newAdminSwarmFixture(t)
 		expired := nodeContract(f.userID, f.nodeID)
 		expired.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
 		if err := f.mod.config.ActiveContract.Set(nil, expired); err != nil {
