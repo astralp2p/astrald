@@ -2,6 +2,7 @@ package user_test
 
 import (
 	"errors"
+	"io"
 	"slices"
 	"testing"
 	"time"
@@ -103,7 +104,9 @@ func isProposal(obj astral.Object) bool {
 // note: the carrier pushes the ban at the link-up, and the node's answer
 // closes the link (AdmitLink), so the refusal is the op's or the link's,
 // whichever comes first; TestCarryJoinRefusesMemberAndExpelled proves the
-// op's own.
+// op's own. The link may also close after the call started and before the
+// op's error reaches the node, and the call then ends with
+// io.ErrUnexpectedEOF.
 func TestCarryJoinRefusesExpelledNodeOverRealLink(t *testing.T) {
 	carrier, userID, joiner := runCarrierAndJoiner(t)
 	ctx, cancel := netContext()
@@ -124,8 +127,8 @@ func TestCarryJoinRefusesExpelledNodeOverRealLink(t *testing.T) {
 	objs, err := carryJoinOn(ctx, joiner, carrier, nil)
 
 	var rejected *astral.ErrRejected
-	if err == nil || (err.Error() != user.ErrExpelled.Error() && !errors.As(err, &rejected)) {
-		t.Fatalf("carry_join = %v; want %v or a rejection", err, user.ErrExpelled)
+	if err == nil || (err.Error() != user.ErrExpelled.Error() && !errors.As(err, &rejected) && !errors.Is(err, io.ErrUnexpectedEOF)) {
+		t.Fatalf("carry_join = %v; want %v, a rejection or %v", err, user.ErrExpelled, io.ErrUnexpectedEOF)
 	}
 	if len(objs) != 0 {
 		t.Fatalf("got %v; want nothing", objs)
