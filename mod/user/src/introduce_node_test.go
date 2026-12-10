@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -19,7 +20,7 @@ import (
 // introduceOn calls user.introduce of target on n as caller and returns the
 // refusal, or nil for the ack.
 func introduceOn(ctx *astral.Context, n *nodetest.Node, caller, target *astral.Identity) error {
-	ch, err := clientOn(n, n, caller).QueryChannel(ctx, "user.introduce", query.Args{"identity": target.String()})
+	ch, err := clientOn(n, n, caller).QueryChannel(ctx, user.OpIntroduce, query.Args{"identity": target.String()})
 	if err != nil {
 		return err
 	}

@@ -25,7 +25,7 @@ import (
 // adoptOn calls user.adopt of target at tier on n as caller, and returns the
 // membership it answers.
 func adoptOn(ctx *astral.Context, n *nodetest.Node, caller, target *astral.Identity, tier user.Tier) (m *auth.SignedContract, err error) {
-	ch, err := clientOn(n, n, caller).QueryChannel(ctx, "user.adopt", query.Args{"node": target.String(), "tier": tier})
+	ch, err := clientOn(n, n, caller).QueryChannel(ctx, user.OpAdopt, query.Args{"node": target.String(), "tier": tier})
 	if err != nil {
 		return nil, err
 	}
