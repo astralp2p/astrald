@@ -23,7 +23,7 @@ stranger guard (IiDlv0Ksyz).
     alone delivers;
   - a mesh app (`lib/meshapps.py`, service `f2`, `period=0`) then starts on
     node1 to node4 as the app the driver registered there (`APP_TOKEN`); each
-    probes the other three node identities once with `apphost.whoami` and
+    asks its host for discovery of `f2` while the User answers on node1, probes the other three node identities once with `apphost.whoami` and
     calls each provider its `reach=swarm` follow reports once. One more starts
     on `f2stranger`. The driver waits at most 60 s until every swarm app
     finished each first call and probe;

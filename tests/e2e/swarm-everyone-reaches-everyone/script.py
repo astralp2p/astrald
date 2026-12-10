@@ -96,7 +96,8 @@ async def wait_settled() -> None:
 
 
 async def main():
-    nodes = load()["nodes"]
+    doc = load()
+    nodes, user_token = doc["nodes"], doc["facts"]["user_token"]
     ids = {n: nodes[n]["identity"] for n in [*NAMES, STRANGER]}
     await claim_and_link(nodes[STRANGER], nodes["node1"])
     probe = {n: [ids[p] for p in NAMES if p != n] for n in NAMES}
@@ -106,7 +107,7 @@ async def main():
         raise SystemExit(f"driver: nodes that held no relay contract of a remote app within "
                          f"30 s: {[f'{c}->{p}' for c, p in unsynced]}")
     meshapps.spawn(PREFIX, nodes, NAMES, service=PREFIX, period=0, probe_nodes=probe,
-                   app_tokens={n: t.token for n, t in tokens.items()})
+                   app_tokens={n: t.token for n, t in tokens.items()}, user_token=user_token)
     meshapps.spawn(PREFIX, nodes, [STRANGER], service=PREFIX, period=0)
     everyone = [*NAMES, STRANGER]
     try:

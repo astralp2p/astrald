@@ -12,7 +12,8 @@ exhibit (https://wiki.satforge.dev/doc/e2e-tests-X3LHjItA2b).
   host.
 - **driver** `script.py` — taps every node's log, spawns the `f4` mesh apps
   (`tests/e2e/internal/meshapp`, through `lib/meshapps.py`: period 1 s,
-  `keep_removed`) on node1-node4 and waits up to 60 s until all 12 pairs
+  `keep_removed`; each app asks its host for discovery of `f4` while the User
+  answers on node1) on node1-node4 and waits up to 60 s until all 12 pairs
   answer. The User expels node4 on node1, and the flow holds 30 s. The
   driver lists each member's links to node4 at the end, stops the apps and
   records the `expel_clean` fact; the apps' state files and call logs stay.

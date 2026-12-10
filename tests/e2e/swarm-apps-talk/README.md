@@ -16,7 +16,8 @@ over kcp, `swarm-apps-matrix-kcp` (M14).
 - **driver** `script.py`, two phases:
   - `tcp`: a mesh app (`tests/e2e/internal/meshapp`, `lib/meshapps.py`)
     starts on each node in one pass, service `f1-tcp`, `period=0`. Each app
-    advertises, follows the service with `reach=swarm`, and calls each
+    advertises, asks its host for discovery of the service while the User
+    answers on node1, follows the service with `reach=swarm`, and calls each
     provider the follow reports once. The driver waits at most 60 s until
     every app finished a first call to each of the three remote providers,
     keeps the states and call logs, and stops the apps;

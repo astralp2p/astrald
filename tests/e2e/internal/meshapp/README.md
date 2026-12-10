@@ -7,7 +7,7 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
 | file | holds |
 |------|-------|
 | `main.go` | the `serve` and `call` commands, their flags and environment |
-| `serve.go` | app registration, the `hello` handler, the advertise hook |
+| `serve.go` | app registration, its discovery request, the `hello` handler, the advertise hook |
 | `follow.go` | the `reach=swarm` follow and its events |
 | `calls.go` | the call loop per peer, one call, the outcome classes |
 | `state.go` | the state record, the state file writer, the call log |
@@ -19,18 +19,24 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
 
 * The environment names the node: `APP_NODE_ENDPOINT`, `APP_NODE_TOKEN` (the
   node's admin token), `APP_HOST_IP` (the node's `host_ip`) and
-  `ASTRAL_TESTS_APP_STATE` (the state file).
+  `ASTRAL_TESTS_APP_STATE` (the state file). `APP_ANSWER_ENDPOINT` and
+  `APP_ANSWER_TOKEN` name the User's power that answers the app's request for
+  discovery.
 * With `APP_TOKEN` set, the app serves as the app that token names and
   registers none: a driver that must see the app's relay contract reach the
   other nodes before the app calls registers the app, waits
   (`tests/lib/swarm.py` `await_host`), and then starts it.
 * The app registers a fresh identity on its node with `ServeApps`
-  (`apphost.register`). It asks for no `ServiceDiscovery` permit: a permit in
-  the node contract never authorized discovery, since the walk ends at the
-  node, which refuses it. A permit that works is one `request_contract` gets
-  the app (E2E-RESTORE). The follow sees the providers that advertise `S`
-  open, as every swarm app does (astral-docs
-  `protocols/services/ops/services.discover.md`, Visibility).
+  (`apphost.register`). With `APP_ANSWER_TOKEN` set, the User's token on the
+  node `APP_ANSWER_ENDPOINT` names, it then asks its host for a
+  `ServiceDiscovery` permit scoped to `S` with `apphost.request_contract`, and
+  that node answers the request (`tests/e2e/internal/provider`
+  `RequestPermits`). An app hosted on a Member is no swarm caller on the other
+  nodes, so its follow sees their open providers of `S` only through the
+  permit's chain; an app hosted on a Privileged node sees them without it
+  (astral-docs `protocols/services/ops/services.discover.md`, Visibility).
+  `tests/lib/meshapps.py` `spawn` sets the two variables when it is given the
+  User's token.
 * The app binds its handler at `tcp:<APP_HOST_IP>:0` through astral-go's
   `AppRegistrar`. The registrar re-registers the handler after a node restart.
 * The `hello` op answers `hello, <caller>` and counts each caller.
@@ -111,5 +117,5 @@ The classes are the routing outcomes of astral-docs
   registered on the node with `-as-app`.
 * The call prints one JSON line `{caller, target, outcome, code, ms, reply,
   err}` and exits 0 whatever the outcome.
-* `go test ./tests/e2e/internal/meshapp` tests the state writer, the follow
+* `go test ./tests/e2e/internal/meshapp` tests the state writer, the environment, the follow
   events and the outcome classes.

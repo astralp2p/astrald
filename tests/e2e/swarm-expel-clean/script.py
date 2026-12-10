@@ -85,7 +85,8 @@ async def main():
         await asyncio.to_thread(meshapps.binary)
         facts["spawned_at"] = time.time()
         await asyncio.to_thread(meshapps.spawn, PREFIX, nodes, NAMES, service=PREFIX,
-                                period=1.0, keep_removed=True)
+                                period=1.0, keep_removed=True,
+                                user_token=doc["facts"]["user_token"])
         await asyncio.to_thread(meshapps.wait_ready, PREFIX, NAMES)
         facts["ready_at"], missing = await asyncio.to_thread(
             meshapps.wait_answering, PREFIX, NAMES, facts["spawned_at"], READY)

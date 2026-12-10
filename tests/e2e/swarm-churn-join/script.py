@@ -34,7 +34,8 @@ async def join(doc: dict) -> float:
 doc = load()
 meshapps.binary()
 adopted_at = asyncio.run(join(doc))
-meshapps.spawn(PREFIX, doc["nodes"], ["node5"], service=PREFIX, period=1.0, keep_removed=True)
+meshapps.spawn(PREFIX, doc["nodes"], ["node5"], service=PREFIX, period=1.0, keep_removed=True,
+               user_token=doc["facts"]["user_token"])
 state = meshapps.wait_ready(PREFIX, ["node5"], timeout=RECOVER)["node5"]
 left = max(0.0, adopted_at + RECOVER - time.time())
 ready_at, missing = meshapps.wait_answering(PREFIX, NAMES, since=adopted_at, timeout=left)

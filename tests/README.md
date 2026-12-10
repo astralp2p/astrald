@@ -346,7 +346,8 @@ join request there, and returns the membership. The drivers of `services-swarm`,
 `relay-contract-forwarding` and `relay-contract-race` call it.
 
 `e2e/internal/meshapp` is the long-lived mesh app of the swarm-comms tests:
-one `meshapp serve` per node serves `hello`, advertises one service, follows
+one `meshapp serve` per node serves `hello`, advertises one service, asks its
+host for discovery of it when `lib/meshapps.py` gives it the User's token, follows
 it with reach=swarm and calls every provider it reports. `lib/meshapps.py`
 starts the apps and reads what they recorded. `e2e/internal/meshapp/README.md`
 lists the commands, the state file and the call log.

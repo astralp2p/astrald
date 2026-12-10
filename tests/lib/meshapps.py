@@ -82,15 +82,24 @@ def node_env(node: dict, token: str | None = None) -> dict:
     return env
 
 
+def answer_env(node1: dict, user_token: str) -> dict:
+    """The environment that has an app ask its host for discovery of its
+    service: the User's token on node1, which answers the request."""
+    return {"APP_ANSWER_ENDPOINT": node1["endpoint"], "APP_ANSWER_TOKEN": user_token}
+
+
 def spawn(prefix: str, nodes: dict, names, *, service: str,
           period: float = 1.0, keep_removed: bool = False, follow: bool = True,
-          targets=(), probe_nodes=None, app_tokens=None) -> dict:
+          targets=(), probe_nodes=None, app_tokens=None, user_token=None) -> dict:
     """Start one app per node name, in one pass; {name: App}.
 
     `nodes` is the session view's nodes. `targets` and `probe_nodes` are
     identity lists, the same for every app, or dicts of lists by node name.
     `app_tokens` maps a node name to the token of an app the driver registered
-    there, which the app on that node serves as (`APP_TOKEN`).
+    there, which the app on that node serves as (`APP_TOKEN`). `user_token` is
+    the User's token on node1: with it, each app asks its host for discovery of
+    `service` and node1 answers (`answer_env`); an app that follows needs it
+    on a Member node, where it is no swarm caller on the other nodes.
     """
     exe = binary()
     started = {}
@@ -99,6 +108,8 @@ def spawn(prefix: str, nodes: dict, names, *, service: str,
                           follow=follow, targets=_per_app(targets, name),
                           probe_nodes=_per_app(probe_nodes, name))
         env = node_env(nodes[name])
+        if user_token:
+            env.update(answer_env(nodes["node1"], user_token))
         if app_tokens:
             env["APP_TOKEN"] = app_tokens[name]
         started[name] = apps.spawn(app_name(prefix, name), [exe, *argv], env=env)

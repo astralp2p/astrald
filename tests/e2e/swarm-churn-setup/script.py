@@ -21,10 +21,12 @@ PREFIX = "f3"
 # why 60 s: the per-step recovery bound of the F3 flow (D11)
 READY = 60.0
 
-nodes = load()["nodes"]
+doc = load()
+nodes = doc["nodes"]
 meshapps.binary()
 spawned_at = time.time()
-meshapps.spawn(PREFIX, nodes, NAMES, service=PREFIX, period=1.0, keep_removed=True)
+meshapps.spawn(PREFIX, nodes, NAMES, service=PREFIX, period=1.0, keep_removed=True,
+               user_token=doc["facts"]["user_token"])
 states = meshapps.wait_ready(PREFIX, NAMES)
 ready_at, missing = meshapps.wait_answering(PREFIX, NAMES, since=spawned_at, timeout=READY)
 write_facts({"churn_setup": {

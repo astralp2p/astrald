@@ -57,6 +57,9 @@ func serve(f serveFlags) error {
 	if err != nil {
 		return err
 	}
+	if err := requestDiscovery(ctx, e, app, f.service); err != nil {
+		return err
+	}
 	nodeID, err := apphost.NewRouter(e.endpoint, e.token).HostIDContext(ctx)
 	if err != nil {
 		return fmt.Errorf("node identity: %w", err)
@@ -106,6 +109,23 @@ func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
 		HostIP:   e.hostIP,
 		Client:   provider.Connect(e.endpoint, token),
 	}, nil
+}
+
+// requestDiscovery has app ask its host for a ServiceDiscovery permit scoped to
+// service while the User answers on the node the environment names; it does
+// nothing when the environment names none.
+//
+// why: an app hosted on a Member is no swarm caller on the other nodes, so its
+// follow carried there sees the open providers only through a permit's chain.
+func requestDiscovery(ctx *astral.Context, e env, app *provider.App, service string) error {
+	if e.answerToken == "" {
+		return nil
+	}
+	user := provider.Connect(e.answerEndpoint, e.answerToken)
+	if err := provider.RequestPermits(ctx, app.Client, user, provider.DiscoveryPermit(service)); err != nil {
+		return fmt.Errorf("the discovery permit of %v: %w", app.ID, err)
+	}
+	return nil
 }
 
 // run serves, advertises, follows and calls until ctx ends or serving fails.

@@ -45,11 +45,13 @@ async def links(clients: dict) -> dict:
     return {n: await linkview.links(c) for n, c in clients.items()}
 
 
-async def phase(prefix: str, nodes: dict, clients: dict) -> dict:
-    """One phase: the four apps start together and call each other once."""
+async def phase(prefix: str, nodes: dict, clients: dict, user_token: str) -> dict:
+    """One phase: the four apps start together, each asks its host for
+    discovery of the service while the User answers on node1, and they call each
+    other once."""
     out = {"links_start": await links(clients),
            "tcp_settings": {n: await kcponly.tcp_settings(c) for n, c in clients.items()}}
-    meshapps.spawn(prefix, nodes, NAMES, service=prefix, period=0)
+    meshapps.spawn(prefix, nodes, NAMES, service=prefix, period=0, user_token=user_token)
     try:
         deadline = time.monotonic() + FIRST_CALLS
         while not all_first(meshapps.states(prefix, NAMES)) and time.monotonic() < deadline:
@@ -65,15 +67,16 @@ async def phase(prefix: str, nodes: dict, clients: dict) -> dict:
 
 
 async def main():
-    nodes = load()["nodes"]
+    doc = load()
+    nodes, user_token = doc["nodes"], doc["facts"]["user_token"]
     facts = {}
     async with AsyncExitStack() as stack:
         clients = {n: await stack.enter_async_context(
             await astral.connect(nodes[n]["endpoint"], token=nodes[n]["token"]))
             for n in NAMES}
-        facts["tcp"] = await phase("f1-tcp", nodes, clients)
+        facts["tcp"] = await phase("f1-tcp", nodes, clients, user_token)
         facts["kcp_join"] = await kcponly.apply(nodes, NAMES)
-        facts["kcp"] = await phase("f1-kcp", nodes, clients)
+        facts["kcp"] = await phase("f1-kcp", nodes, clients, user_token)
     write_facts({"swarm_apps_talk": facts})
     for name in ("tcp", "kcp"):
         firsts = meshapps.first_calls(facts[name]["states"], NAMES).values()
