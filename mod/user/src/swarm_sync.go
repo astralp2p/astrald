@@ -15,7 +15,8 @@ import (
 
 // A follow of a peer's SwarmState that ends while the peer stays linked
 // reopens after a backoff that doubles from followRetryFirst up to
-// followRetryMax.
+// followRetryMax. A failed load of the set at start is retried on the same
+// backoff (loadSwarmFiles).
 // note: provisional values, like the ones of the services swarm carry.
 const (
 	followRetryFirst = time.Second
@@ -46,6 +47,15 @@ func (mod *Module) swarmChanged(node *astral.Identity) {
 	})
 }
 
+// pollSwarmState reports a change of this node's SwarmState every jittered
+// swarmsync.PollInterval until ctx ends.
+//
+// why: the poll only catches files written outside Add; a peer's entries
+// arrive over its follow stream.
+func (mod *Module) pollSwarmState(ctx *astral.Context) {
+	swarmsync.Poll(ctx, mod.after, func() { mod.swarmChanged(mod.node.Identity()) })
+}
+
 // rescanSwarmState indexes the files of the set written outside Add.
 func (mod *Module) rescanSwarmState() {
 	if err := mod.swarmState.Rescan(mod.ctx); err != nil {
@@ -55,10 +65,18 @@ func (mod *Module) rescanSwarmState() {
 
 // followPeer keeps a follow of the SwarmState of peer open while shouldFollow
 // holds, and adds the entries this node lacks.
+//
+// why the reset: a follow that stayed open longer than followRetryMax was
+// healthy, so its end starts the backoff anew.
 func (mod *Module) followPeer(peer *astral.Identity) {
-	for delay := followRetryFirst; mod.shouldFollow(peer); delay = min(2*delay, followRetryMax) {
+	delay := followRetryFirst
+	for mod.shouldFollow(peer) {
+		opened := mod.now()
 		if !mod.shouldReopen(peer, mod.swarmPuller.Pull(mod.ctx, peer)) {
 			return
+		}
+		if mod.now().Sub(opened) > followRetryMax {
+			delay = followRetryFirst
 		}
 
 		select {
@@ -66,6 +84,7 @@ func (mod *Module) followPeer(peer *astral.Identity) {
 			return
 		case <-mod.after(delay):
 		}
+		delay = min(2*delay, followRetryMax)
 	}
 }
 

@@ -257,8 +257,9 @@ func (s *Store) Each(fn func(id *astral.ObjectID, obj astral.Object) bool) {
 // indexed Files, then closes unless follow is set. With follow, a nil ID ends
 // the snapshot, and the ID of each entry indexed later follows until ctx ends.
 //
-// note: Loaded stays open after a failed Load, so Scan then sends nothing
-// until ctx ends.
+// note: Loaded stays open after a failed Load, so Scan sends nothing until a
+// later Load succeeds; the user module retries Load until then
+// (loadSwarmFiles).
 func (s *Store) Scan(ctx *astral.Context, follow bool) <-chan *astral.ObjectID {
 	out := make(chan *astral.ObjectID)
 

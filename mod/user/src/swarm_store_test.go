@@ -6,7 +6,9 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
@@ -612,4 +614,73 @@ func TestRestartedExpelledNodeHoldsNoBan(t *testing.T) {
 	if restarted.mod.isExpelled(first.userID, first.nodeID) {
 		t.Error("after the restart: want no ban held on the node itself")
 	}
+}
+
+// errListFailed is the error of a listing of Files that fails.
+var errListFailed = errors.New("the vfs is not mounted")
+
+// listFailingFiles fails List as many times as fails holds, then lists the
+// files, as a VFS that is not up yet at start does.
+type listFailingFiles struct {
+	*memFiles
+	fails atomic.Int32
+}
+
+func (f *listFailingFiles) List(ctx *astral.Context) ([]string, error) {
+	if f.fails.Add(-1) >= 0 {
+		return nil, errListFailed
+	}
+	return f.memFiles.List(ctx)
+}
+
+// TestFailedLoadIsRetriedBeforeReady: a load whose listing fails is retried
+// after followRetryFirst, and the set is applied only once a load succeeds.
+// Before the retry the bans are unknown, so every peer reads as banned, a
+// stored subject included, and a follow sends nothing; after it the stored
+// ban holds alone and the follow lists the set.
+func TestFailedLoadIsRetriedBeforeReady(t *testing.T) {
+	f := newStoreFixture(t, true)
+	f.mod.Auth = &grantingIndexAuth{indexAuth: f.auth}
+	clock := newStepClock()
+	f.mod.after = clock.after
+	files := &listFailingFiles{memFiles: f.files}
+	files.fails.Store(1)
+	f.mod.swarmState = f.mod.newSwarmState(files)
+	f.mod.bans.Store(nil)
+	banned, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	stored := f.files.put(t, sampleSignedValid(f.userID, banned))
+
+	loaded := make(chan struct{})
+	go func() {
+		defer close(loaded)
+		f.mod.loadSwarmState()
+	}()
+	if d := clock.wait(t); d != followRetryFirst {
+		t.Fatalf("waited %v before the retry; want %v", d, followRetryFirst)
+	}
+
+	rig := startFollow(t, f.mod, false)
+	select {
+	case obj := <-rig.objs:
+		t.Fatalf("before the retry the follow sent %v; want nothing", obj.ObjectType())
+	case <-loaded:
+		t.Fatal("the load returned before the retry")
+	case <-time.After(absenceWindow):
+	}
+	if !f.mod.isBanned(banned) || !f.mod.isBanned(other) {
+		t.Error("before the retry: want every peer banned, as the bans are unknown")
+	}
+
+	clock.step(t)
+	requireDone(t, loaded)
+	if !f.mod.isBanned(banned) {
+		t.Error("after the retry: want the stored ban held")
+	}
+	if f.mod.isBanned(other) {
+		t.Error("after the retry: want an unbanned peer not banned")
+	}
+	if got := rig.nextID(t); !got.IsEqual(stored) {
+		t.Fatalf("after the retry the follow sent %v; want %v", got, stored)
+	}
+	rig.nextEOS(t)
 }

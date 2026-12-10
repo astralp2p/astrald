@@ -104,7 +104,8 @@ func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 }
 
 // loadSwarmState indexes the stored entries, builds the ban set, then applies
-// each entry.
+// each entry. It builds and applies nothing when ctx ends before a load
+// succeeds.
 //
 // why: Load fires no hooks, and a crash between the write of an entry and its
 // hook leaves an entry that was never applied; every effect here is
@@ -112,14 +113,36 @@ func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 // why the ban set first: indexing a relay-for contract reads the bans
 // (admitToIndex), and it is built once, not once per stored ban.
 func (mod *Module) loadSwarmState() {
-	if err := mod.swarmState.Load(mod.ctx); err != nil {
-		mod.log.Error("load the swarm state: %v", err)
+	if !mod.loadSwarmFiles() {
+		return
 	}
 	mod.refreshBans()
 	mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		mod.settleSwarmEntry(obj)
 		return true
 	})
+}
+
+// loadSwarmFiles runs Load until it succeeds, after a backoff that doubles
+// from followRetryFirst up to followRetryMax. It reports false when ctx ends
+// first.
+//
+// why the retry: Loaded and the ban set wait for a whole load, and a ban set
+// read from a failed listing passes every ban.
+func (mod *Module) loadSwarmFiles() bool {
+	for delay := followRetryFirst; ; delay = min(2*delay, followRetryMax) {
+		err := mod.swarmState.Load(mod.ctx)
+		if err == nil {
+			return true
+		}
+		mod.log.Error("load the swarm state: %v", err)
+
+		select {
+		case <-mod.ctx.Done():
+			return false
+		case <-mod.after(delay):
+		}
+	}
 }
 
 // settleSwarmEntry applies a loaded entry. An expulsion is enforced only when

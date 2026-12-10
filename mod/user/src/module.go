@@ -66,10 +66,11 @@ type Module struct {
 	// why kept here: nodes.Module lists no linked peers.
 	linkedPeers sig.Map[string, *astral.Identity]
 
-	// now is the clock of the member expiry timer and of the swarm state puller.
+	// now is the clock of the member expiry timer, of the swarm state puller
+	// and of the follow backoff reset.
 	now func() time.Time
-	// after is the clock of the swarm state follow backoff, the swarm state
-	// rescan poll and the alias pull backoff.
+	// after is the clock of the swarm state follow and load backoff, the swarm
+	// state rescan poll and the alias pull backoff.
 	after func(time.Duration) <-chan time.Time
 
 	// joinTarget is the node a running user.join is joining; nil while no join
@@ -105,11 +106,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	mod.recordSwarm()
 	close(mod.ready)
 	go mod.runSwarmReactors(mod.ctx)
-	// why: the poll only catches files written outside Add; a peer's entries
-	// arrive over its follow stream.
-	go swarmsync.Poll(mod.ctx, mod.after, func() []*astral.Identity {
-		return []*astral.Identity{mod.node.Identity()}
-	}, mod.swarmChanged)
+	go mod.pollSwarmState(mod.ctx)
 	go func() {
 		for contract := range activeContractFollow {
 			mod.onActiveContractChanged(contract)

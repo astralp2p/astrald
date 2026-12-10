@@ -12,14 +12,15 @@ import (
 const PollInterval = 30 * time.Second
 
 // pollJitter is the largest share of PollInterval added to one wait.
-// why: nodes that start together would otherwise poll their peers together.
+// why: nodes that start together, such as the nodes of one host, would
+// otherwise rescan their files together.
 const pollJitter = 0.1
 
-// Poll waits one jittered PollInterval on after, then calls changed for every
-// node that nodes returns, and repeats until ctx ends.
+// Poll waits one jittered PollInterval on after, then calls changed, and
+// repeats until ctx ends.
 // why one function: vfs.watch replaces it later and changed stays the same.
 // note: the next wait starts when changed returns, so changed must not block.
-func Poll(ctx *astral.Context, after func(time.Duration) <-chan time.Time, nodes func() []*astral.Identity, changed func(*astral.Identity)) {
+func Poll(ctx *astral.Context, after func(time.Duration) <-chan time.Time, changed func()) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -27,8 +28,6 @@ func Poll(ctx *astral.Context, after func(time.Duration) <-chan time.Time, nodes
 		case <-after(PollInterval + time.Duration(rand.Float64()*pollJitter*float64(PollInterval))):
 		}
 
-		for _, node := range nodes() {
-			changed(node)
-		}
+		changed()
 	}
 }

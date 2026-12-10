@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -589,5 +590,68 @@ func TestPullErrorMarksStoreRefusals(t *testing.T) {
 	}
 	if err := pullError(nil); err != nil {
 		t.Errorf("pullError(nil) = %v; want nil", err)
+	}
+}
+
+// TestFollowBackoffResetsAfterHealthyFollow: the end of a follow that stayed
+// open longer than followRetryMax reopens after followRetryFirst, and the
+// backoff doubles from there again.
+func TestFollowBackoffResetsAfterHealthyFollow(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	var elapsed atomic.Int64
+	f.mod.now = func() time.Time { return time.Unix(0, elapsed.Load()) }
+	p := f.linkedPeer(t)
+	f.linkUp(t, p)
+	p.requireOpened(t)
+
+	for _, want := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second} {
+		p.cutStream(t, io.ErrUnexpectedEOF)
+		if got := f.clock.wait(t); got != want {
+			t.Fatalf("waited %v before the reopen; want %v", got, want)
+		}
+		f.clock.step(t)
+		p.requireOpened(t)
+	}
+
+	elapsed.Add(int64(followRetryMax + time.Second))
+	p.cutStream(t, io.ErrUnexpectedEOF)
+	if got := f.clock.wait(t); got != followRetryFirst {
+		t.Fatalf("after a healthy follow waited %v before the reopen; want %v", got, followRetryFirst)
+	}
+	f.clock.step(t)
+	p.requireOpened(t)
+
+	p.cutStream(t, io.ErrUnexpectedEOF)
+	if got := f.clock.wait(t); got != 2*followRetryFirst {
+		t.Fatalf("after a short follow waited %v before the reopen; want %v", got, 2*followRetryFirst)
+	}
+}
+
+// TestPollRescansFileWrittenOutsideAdd: the poll waits PollInterval plus up to
+// 10 % jitter, and the rescan after that wait indexes a file written outside
+// Add.
+func TestPollRescansFileWrittenOutsideAdd(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	written := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
+	go f.mod.pollSwarmState(f.mod.ctx)
+
+	d := f.clock.wait(t)
+	if d < swarmsync.PollInterval || d >= swarmsync.PollInterval+swarmsync.PollInterval/10 {
+		t.Fatalf("the poll waited %v; want from %v up to 10 %% more", d, swarmsync.PollInterval)
+	}
+	if f.mod.swarmState.Has(written) {
+		t.Fatal("the file was indexed before the poll's wait ended")
+	}
+
+	f.clock.step(t)
+	f.requireStored(t, written)
+}
+
+// TestPullerSizeCapIsTheStoreCap: the Puller fetches every entry the store
+// admits by its size, and none the store refuses by it.
+// why here: mod/user imports both packages, and neither imports the other.
+func TestPullerSizeCapIsTheStoreCap(t *testing.T) {
+	if swarmsync.MaxSize != swarmstate.MaxEntrySize {
+		t.Fatalf("swarmsync.MaxSize = %v; want swarmstate.MaxEntrySize %v", swarmsync.MaxSize, swarmstate.MaxEntrySize)
 	}
 }

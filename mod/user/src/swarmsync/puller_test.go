@@ -406,14 +406,15 @@ func TestPullRecomputesIDAndDropsUnrequested(t *testing.T) {
 
 func TestPollWatcherFiresAfterIntervalWithJitter(t *testing.T) {
 	clock := newStepClock()
-	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
-	changed := make(chan *astral.Identity, 2)
+	// why a buffer of 2: a second call after one wait stays counted until the
+	// check at the next wait.
+	changed := make(chan struct{}, 2)
 	ctx := newContext(t)
 	ctx, cancel := ctx.WithCancel()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		Poll(ctx, clock.after, func() []*astral.Identity { return []*astral.Identity{a, b} }, func(n *astral.Identity) { changed <- n })
+		Poll(ctx, clock.after, func() { changed <- struct{}{} })
 	}()
 
 	waits := map[time.Duration]bool{}
@@ -423,22 +424,17 @@ func TestPollWatcherFiresAfterIntervalWithJitter(t *testing.T) {
 			t.Fatalf("waited %v; want from %v up to 10 %% more", d, PollInterval)
 		}
 		waits[d] = true
-		select {
-		case n := <-changed:
-			t.Fatalf("changed %v before the wait ended", n)
-		default:
+		// note: Poll starts a wait only once changed has returned, so every
+		// call of the last wait is counted here.
+		if n := len(changed); n != 0 {
+			t.Fatalf("changed was called %v times before the wait ended; want 0", n)
 		}
 
 		clock.step(t)
-		for _, want := range []*astral.Identity{a, b} {
-			select {
-			case n := <-changed:
-				if !n.IsEqual(want) {
-					t.Fatalf("changed %v; want %v", n, want)
-				}
-			case <-time.After(testTimeout):
-				t.Fatal("changed was not called after the wait")
-			}
+		select {
+		case <-changed:
+		case <-time.After(testTimeout):
+			t.Fatal("changed was not called after the wait")
 		}
 	}
 	if len(waits) < 2 {
@@ -446,6 +442,9 @@ func TestPollWatcherFiresAfterIntervalWithJitter(t *testing.T) {
 	}
 
 	clock.wait(t)
+	if n := len(changed); n != 0 {
+		t.Fatalf("changed was called %v more times after the last wait; want once per wait", n)
+	}
 	cancel()
 	select {
 	case <-done:
