@@ -12,8 +12,9 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 )
 
-// permitWindow bounds RequestContract: the request is answered once the host
-// holds it, which on a Member host is after the sync of the swarm state.
+// permitWindow bounds RequestContract: the request is answered once the
+// answering node holds it, which for a Member host's request is after the sync
+// of the swarm state.
 const permitWindow = time.Minute
 
 // answerPause is the wait between two tries to answer a request the answerer
@@ -28,14 +29,29 @@ func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits 
 }
 
 // RequestContract gives the app behind app permits. The app asks its host with
-// apphost.request_contract, and answerer, a client that holds the User's
-// power on the node that holds the request, approves the request as soon as
-// the host files it. It returns the contract the host answers for the app:
+// apphost.request_contract, and answerer, a client that acts as the User on a
+// Privileged node, approves the request with user.answer_request as soon as
+// that node holds it. It returns the contract the host answers for the app:
 // the link from the host to the app, which names the request.
 //
+// Who answers (astrald mod/user/src/answer_contract.go):
+//   - The User through a Privileged node that did not file the request, such
+//     as node1 for an app on a Member host: node1 links the host and the host
+//     links its app. The reactor of a Privileged node answers there without
+//     the User, but for a Privileged filer only.
+//   - The User on the Privileged host that filed the request, such as node1
+//     in a one-node world: the host links its app directly. No reactor
+//     answers there.
+//
+// The User's answer on a Member or Trusted node, and on a Member host that
+// filed the request, is refused "no power". A permit for an action on the
+// deny-list of astrald mod/auth/requestable.go, StoreObjects among them, is
+// refused by apphost.request_contract at once with "action not requestable",
+// and no answer gives it.
+//
 // why the answerer tries again: the request of an app on a Member host reaches
-// the node of the User's key through the sync, so the first tries may find no
-// such request.
+// the answering node through the sync, so the first tries may find no such
+// request.
 func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Permit) (*auth.SignedContract, error) {
 	ctx, cancel := ctx.WithTimeout(permitWindow)
 	defer cancel()

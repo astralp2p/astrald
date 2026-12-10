@@ -4,8 +4,23 @@ An app registers with no permits (`apphost.register`). It asks its host for
 them with `apphost.request_contract`: the host files a contract request in its
 SwarmState and waits, and the call ends with the contract once a node that may
 answer has approved the request. `grant` runs the two sides together, the app's
-call and the User's `user.answer_request` on the node that holds the User's
-key, which is the host itself when the host is that node.
+call and the User's `user.answer_request` on a Privileged node, which is the
+host itself by default.
+
+Who answers (astrald `mod/user/src/answer_contract.go`):
+
+- The User through a Privileged node that did not file the request, such as
+  node1 for an app on a Member host: node1 links the host and the host links
+  its app. The reactor of a Privileged node answers there without the User,
+  but for a Privileged filer only.
+- The User on the Privileged host that filed the request, such as node1 in a
+  one-node world: the host links its app directly. No reactor answers there.
+
+The User's answer on a Member or Trusted node, and on a Member host that filed
+the request, is refused `no power`. A permit for an action on the deny-list of
+astrald `mod/auth/requestable.go`, StoreObjects among them, is refused by
+`apphost.request_contract` at once with `action not requestable`, and no
+answer gives it.
 
 why raw queries: astral-py binds neither `apphost.request_contract`,
 `user.swarm_requests` nor `user.answer_request`, and the node's own JSON form
@@ -13,8 +28,8 @@ why raw queries: astral-py binds neither `apphost.request_contract`,
 `{"ContractRequest": {"FiledBy", "Identity", "Permits", "FiledAt", "Timeout"},
 "FiledBySig"}`, and a permit is `{"Action", "Delegation", "Constraints"}`.
 
-why the answer polls: the request of an app on a Member host reaches the node
-of the User's key through the sync, and a host that already holds a live chain
+why the answer polls: the request of an app on a Member host reaches the
+answering node through the sync, and a host that already holds a live chain
 for the permits files no request at all.
 """
 import asyncio
@@ -94,8 +109,8 @@ async def answer(endpoint: str, user_token: str, app: str, window: float = WINDO
 async def grant(endpoint: str, token: str, app: str, user_token: str, actions: list[str],
                 key_endpoint: str | None = None, window: float = WINDOW) -> dict:
     """The app `app`, which holds `token` on the node at `endpoint`, asks its
-    host for permits for `actions` while the User answers on `key_endpoint`,
-    the node that holds the User's key (the host by default); the contract.
+    host for permits for `actions` while the User, `user_token`, answers on
+    `key_endpoint`, a Privileged node (the host by default); the contract.
 
     why both calls end with this one: a request that failed has nothing for
     the answer to approve, and an answer that was refused leaves the request
