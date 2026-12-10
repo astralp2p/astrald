@@ -1,6 +1,7 @@
 package user
 
 import (
+	"bytes"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -662,5 +664,194 @@ func TestAnswerContractFinishesCutBatch(t *testing.T) {
 		if !mustID(t, out[i]).IsEqual(mustID(t, e)) {
 			t.Errorf("the reactor returned a new %v; want the stored one", e.ObjectType())
 		}
+	}
+}
+
+// partyKeys signs with each of keys, answers ErrKeyNotHeld for any other key,
+// and accepts every signature as connectVerifier does.
+type partyKeys struct {
+	connectVerifier
+	keys []*crypto.PrivateKey
+}
+
+func (h partyKeys) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
+	for _, k := range h.keys {
+		if bytes.Equal(key.Key, secp256k1.PublicKey(k).Key) {
+			return secp256k1mod.SignASN1(k, obj.SignableHash())
+		}
+	}
+	return nil, &cryptomod.ErrKeyNotHeld{Key: key}
+}
+
+// fileOwn adds to the set of f a request that the node of f files for app,
+// asking for permits, and returns it. The auth of f signs with the node key
+// and with each of keys.
+func (f *walkFixture) fileOwn(t *testing.T, app *astral.Identity, keys []*crypto.PrivateKey, permits ...*auth.Permit) *user.SignedContractRequest {
+	t.Helper()
+	f.authority.Crypto = partyKeys{keys: append([]*crypto.PrivateKey{f.key}, keys...)}
+	f.authority.Add(f.mod.serveObjectsAuthorizers()...)
+	body := user.NewContractRequest(f.nodeID, app, permits)
+	req := &user.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
+	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
+		t.Fatalf("add the request: %v", err)
+	}
+	return req
+}
+
+// ownPermits returns unconstrained permits for SeeObjects and ServeObjects,
+// the permits an object-provider app asks its host for.
+func ownPermits() []*auth.Permit {
+	return []*auth.Permit{
+		{Action: astral.String8(seeObjectsType)},
+		{Action: astral.String8(auth.ServeObjectsAction{}.ObjectType())},
+	}
+}
+
+// storedAfter returns the entries the set of f holds after its first n.
+func (f *walkFixture) storedAfter(n int) (out []astral.Object) {
+	for _, id := range f.mod.swarmState.IDs()[n:] {
+		obj, _ := f.mod.swarmState.Get(id)
+		out = append(out, obj)
+	}
+	return out
+}
+
+// requireAppLink fails unless objs is the answer of the node of f to its own
+// request req: its Approval, and the contract from the node to the app of
+// req that names req, carries each permit of req undelegable, expires within
+// the hour of the node's membership, and is signed by the node key and
+// appKey.
+func requireAppLink(t *testing.T, f *walkFixture, objs []astral.Object, req *user.SignedContractRequest, appKey *crypto.PrivateKey) {
+	t.Helper()
+	id := mustID(t, req)
+	if len(objs) != 2 {
+		t.Fatalf("answered %v; want an Approval and the app link", objs)
+	}
+	a, aok := objs[0].(*user.SignedApproval)
+	link, lok := objs[1].(*auth.SignedContract)
+	if !aok || !lok || a.IsNil() || link.IsNil() {
+		t.Fatalf("answered %v; want an Approval and the app link", objs)
+	}
+	if !a.Issuer.IsEqual(f.nodeID) || !a.RequestID.IsEqual(id) {
+		t.Errorf("approved %v as %v; want %v as %v", a.RequestID, a.Issuer, id, f.nodeID)
+	}
+	if !link.Issuer.IsEqual(f.nodeID) || !link.Subject.IsEqual(req.Identity) || !link.RequestID.IsEqual(id) {
+		t.Errorf("linked %v → %v for %v; want %v → %v for %v", link.Issuer, link.Subject, link.RequestID, f.nodeID, req.Identity, id)
+	}
+	if len(link.Permits) != len(req.Permits) {
+		t.Fatalf("linked the permits %v; want those of %v", link.Permits, req.Permits)
+	}
+	for i, p := range link.Permits {
+		if p.Action != req.Permits[i].Action || p.Delegation != 0 {
+			t.Errorf("linked the permit %v:%v; want %v:0", p.Action, p.Delegation, req.Permits[i].Action)
+		}
+	}
+	if expires := link.ExpiresAt.Time(); !expires.After(time.Now()) || expires.After(time.Now().Add(time.Hour)) {
+		t.Errorf("the link expires at %v; want the expiry of the node's membership, within the hour", expires)
+	}
+	for name, sig := range map[string]error{
+		"approval as the node": secp256k1mod.VerifyASN1(secp256k1.PublicKey(f.key), a.SignableHash(), a.IssuerSig),
+		"link as the node":     secp256k1mod.VerifyASN1(secp256k1.PublicKey(f.key), link.SignableHash(), link.IssuerSig),
+		"link as the app":      secp256k1mod.VerifyASN1(secp256k1.PublicKey(appKey), link.SignableHash(), link.SubjectSig),
+	} {
+		if sig != nil {
+			t.Errorf("the %v does not verify: %v", name, sig)
+		}
+	}
+}
+
+// TestUserApprovesServeObjectsOnFilingHost: a Privileged host files a request
+// for SeeObjects and ServeObjects for an app whose key it holds. The user's
+// approval through user.answer_request on the host writes the host's
+// Approval and the link from the host to the app, each permit undelegable
+// and signed by the host and the app key, and answers the Approval. A second
+// approval answers the same Approval and writes nothing.
+//
+// why ServeObjects: the host grants it only as the issuer of the app link
+// (AuthorizeServeObjectsAsIssuer), and the filer's request had no answerer.
+func TestUserApprovesServeObjectsOnFilingHost(t *testing.T) {
+	f := newWalkFixture(t, user.TierPrivilegedMember)
+	appKey := secp256k1.New()
+	req := f.fileOwn(t, secp256k1.Identity(secp256k1.PublicKey(appKey)), []*crypto.PrivateKey{appKey}, ownPermits()...)
+	id := mustID(t, req)
+
+	first := f.answer(t, f.userID, id, "approve", "")
+	after := f.mod.swarmState.IDs()
+	second := f.answer(t, f.userID, id, "approve", "")
+
+	requireAppLink(t, f, f.storedAfter(1), req, appKey)
+	if len(first) != 1 || len(second) != 1 {
+		t.Fatalf("answered %v, then %v; want one Approval each", first, second)
+	}
+	requireEntry(t, first[0], after[1])
+	requireEntry(t, second[0], after[1])
+	f.requireUnchanged(t, after)
+}
+
+// TestReactorNeverApprovesOwnRequest: the reactor of a Privileged host writes
+// nothing for a request the host filed for an app whose key it holds, and
+// user.answer_request called by the host's own identity answers "no power"
+// and writes nothing. Once the user approves the request, a pass of the
+// reactor still writes nothing.
+//
+// why: the handler refuses the filer as the actor, so the direct link to the
+// app needs the user's consent.
+func TestReactorNeverApprovesOwnRequest(t *testing.T) {
+	f := newWalkFixture(t, user.TierPrivilegedMember)
+	appKey := secp256k1.New()
+	req := f.fileOwn(t, secp256k1.Identity(secp256k1.PublicKey(appKey)), []*crypto.PrivateKey{appKey}, ownPermits()...)
+	id, before := mustID(t, req), f.mod.swarmState.IDs()
+
+	if out := react(t, f.mod); len(out) != 0 {
+		t.Fatalf("the reactor wrote %v for the host's own request; want nothing", out)
+	}
+	requireRefusal(t, f.answer(t, f.nodeID, id, "approve", ""), usermod.ErrNoPower.Error())
+	f.requireUnchanged(t, before)
+
+	if objs := f.answer(t, f.userID, id, "approve", ""); len(objs) != 1 {
+		t.Fatalf("the user's approval answered %v; want the Approval", objs)
+	}
+	after := f.mod.swarmState.IDs()
+	if out := react(t, f.mod); len(out) != 0 {
+		t.Fatalf("the reactor wrote %v after the user's approval; want nothing", out)
+	}
+	f.requireUnchanged(t, after)
+}
+
+// TestOwnRequestOfMemberHostStaysUnanswerable: the user's approval through
+// user.answer_request on the host that filed a request answers "no power" and
+// writes nothing on a Member or a Trusted host, on a Privileged host that may
+// not issue a permit the request asks for, and on a Privileged host that does
+// not hold the app's key. The reactor of the host writes nothing either.
+//
+// why a Member or a Trusted host: it holds its tier rights for itself alone
+// (NodeLocal), so its link to the app would head no chain.
+func TestOwnRequestOfMemberHostStaysUnanswerable(t *testing.T) {
+	appKey := secp256k1.New()
+	app := secp256k1.Identity(secp256k1.PublicKey(appKey))
+	notHeld := fmt.Errorf("%w: sign as subject: %w", usermod.ErrNoPower, &cryptomod.ErrKeyNotHeld{Key: secp256k1.FromIdentity(app)})
+	for _, c := range []struct {
+		name   string
+		tier   user.Tier
+		action string
+		keys   []*crypto.PrivateKey
+		want   string
+	}{
+		{"a Member host", user.TierMember, seeObjectsType, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Trusted host", user.TierTrusted, seeObjectsType, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Privileged host without the permit", user.TierPrivilegedMember, seeNodeStateType, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Privileged host without the app key", user.TierPrivilegedMember, seeObjectsType, nil, notHeld.Error()},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newWalkFixture(t, c.tier)
+			req := f.fileOwn(t, app, c.keys, &auth.Permit{Action: astral.String8(c.action)})
+			before := f.mod.swarmState.IDs()
+
+			if out := react(t, f.mod); len(out) != 0 {
+				t.Fatalf("the reactor wrote %v; want nothing", out)
+			}
+			requireRefusal(t, f.answer(t, f.userID, mustID(t, req), "approve", ""), c.want)
+			f.requireUnchanged(t, before)
+		})
 	}
 }

@@ -91,8 +91,10 @@ type Module interface {
 	// without it AnswerAs returns ErrNoPower, and for a kind with no answer
 	// action ErrNotAnswerable. A decline is a Decline signed by this node. A
 	// kind whose approval this node signs returns ErrNoPower too when the
-	// action is not this node's, such as an app registration. An expired
-	// request returns ErrRequestExpired, and a request filed later than now
+	// action is not this node's, such as an app registration. A contract
+	// request this node filed is the exception: this node approves it when it
+	// is Privileged and may issue each permit. An expired request returns
+	// ErrRequestExpired, and a request filed later than now
 	// ErrRequestFromFuture. A repeated answer returns the entries of the
 	// first.
 	//

@@ -1,20 +1,24 @@
 package user
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // contractRequestKind approves a ContractRequest under
 // ApproveContractRequestAction: this node writes an Approval, proposes the
-// link from itself to the filer, and signs that link as its issuer.
+// link from itself to the filer, and signs that link as its issuer. This node
+// answers a request it filed with its Approval and a direct link to the app.
 var contractRequestKind = answerKind{
 	action:  contractRequestAction,
 	approve: approveContractRequest,
@@ -31,7 +35,8 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) auth.Act
 // proposal of the link from this node to the filer, and this node's signature
 // on that link as its issuer. Each entry the set holds is returned as stored.
 // It answers ErrNoPower when auth does not allow this node to approve id, or
-// when the request asks for a permit no request may ask for.
+// when the request asks for a permit no request may ask for. A request this
+// node filed is answered by approveOwnRequest.
 //
 // why one batch: the filer signs the link as its subject once the proposal
 // and the issuer's signature reach it (signing rule 3), and the Approval is
@@ -41,11 +46,18 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) auth.Act
 // why the deny-list here too: an external authority answers the action
 // without its handler, and the link is signed here.
 //
+// note: the user, too, gets "no power" on a Member or Trusted node, and on
+// the filer's node except through approveOwnRequest. Elsewhere the user
+// approves through a Privileged node that did not file the request, which
+// writes what its reactor writes.
 // note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r, _ := req.(*user.SignedContractRequest)
 	if r.IsNil() {
 		return nil, usermod.ErrNotAnswerable
+	}
+	if r.FiledBy.IsEqual(mod.node.Identity()) {
+		return mod.approveOwnRequest(ctx, id, r.ContractRequest)
 	}
 	if !mod.Auth.Authorize(ctx, contractRequestAction(mod.node.Identity(), id)) {
 		return nil, usermod.ErrNoPower
@@ -71,6 +83,65 @@ func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectI
 	return []astral.Object{a, p, s}, nil
 }
 
+// approveOwnRequest returns this node's answer to the contract request id
+// that it filed, r: its Approval and the contract from this node to the
+// identity r asks for, each permit undelegable, signed by this node as both
+// parties. Each entry the set holds is returned as stored. It answers
+// ErrNoPower unless this node is Privileged and may issue each permit of r,
+// and when this node holds no key of that identity.
+//
+// why a direct link: no other node may approve a request this node filed
+// while it is the only Privileged one, as in a one-node world, and this node
+// holds the key of each app it hosts (chain ticket, S12).
+// why only the user's answer reaches it: AuthorizeApproveContractRequest
+// refuses the filer as the actor, so the AnswerContract reactor of this node
+// never approves its own request.
+func (mod *Module) approveOwnRequest(ctx *astral.Context, id *astral.ObjectID, r *user.ContractRequest) ([]astral.Object, error) {
+	self := mod.node.Identity()
+	if !mod.AtLeast(self, user.TierPrivilegedMember) || slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {
+		return !mod.holdsPermit(ctx, self, p)
+	}) {
+		return nil, usermod.ErrNoPower
+	}
+
+	a, err := mod.approval(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	link, err := mod.appLink(ctx, id, r)
+	if err != nil {
+		return nil, err
+	}
+	return []astral.Object{a, link}, nil
+}
+
+// appLink returns the contract from this node to the identity r, the request
+// id, asks for: the one the set holds, else a new one this node signs as both
+// parties.
+//
+// why the lookup: an ASN.1 signature is randomized, so a second link of the
+// same contract is a second entry.
+func (mod *Module) appLink(ctx *astral.Context, id *astral.ObjectID, r *user.ContractRequest) (*auth.SignedContract, error) {
+	self := mod.node.Identity()
+	stored := findEntry(mod.swarmState, func(sc *auth.SignedContract) bool {
+		return !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) &&
+			sc.Issuer.IsEqual(self) && sc.Subject.IsEqual(r.Identity)
+	})
+	if stored != nil {
+		return stored, nil
+	}
+
+	link := &auth.SignedContract{Contract: mod.link(id, r, r.Identity, 0)}
+	err := mod.Auth.SignContract(ctx, link)
+	switch {
+	case errors.Is(err, &cryptomod.ErrKeyNotHeld{}):
+		return nil, fmt.Errorf("%w: %w", usermod.ErrNoPower, err)
+	case err != nil:
+		return nil, fmt.Errorf("sign the app link: %w", err)
+	}
+	return link, nil
+}
+
 // proposal returns this node's proposal of the link that answers the request
 // id, r: the one the set holds, else a new one signed by the node key.
 //
@@ -82,7 +153,9 @@ func (mod *Module) proposal(ctx *astral.Context, id *astral.ObjectID, r *user.Co
 		return p, nil
 	}
 
-	p := &user.ContractProposal{Contract: mod.link(id, r), ProposedBy: node}
+	// why delegable one hop: the filer passes each permit on to the identity
+	// r asks for.
+	p := &user.ContractProposal{Contract: mod.link(id, r, r.FiledBy, 1), ProposedBy: node}
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(node), p)
 	if err != nil {
 		return nil, fmt.Errorf("sign the proposal: %w", err)
@@ -109,18 +182,17 @@ func (mod *Module) issuerSignature(ctx *astral.Context, p *user.SignedContractPr
 	return &user.ContractSignature{ProposalID: proposalID, Signer: node, Sig: sig}, nil
 }
 
-// link returns the contract from this node to the filer of r, the request id:
-// every permit of r, delegable one hop, so the filer passes it on to the
-// identity r asks for. It expires at authmod.PermitExpiry of r, bound by this
-// node's Privileged membership.
-func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest) *auth.Contract {
+// link returns the contract from this node to subject that answers r, the
+// request id: every permit of r, delegable delegation hops. It expires at
+// authmod.PermitExpiry of r, bound by this node's Privileged membership.
+func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest, subject *astral.Identity, delegation astral.Uint8) *auth.Contract {
 	permits := make([]*auth.Permit, len(r.Permits))
 	for i, p := range r.Permits {
-		permits[i] = &auth.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: 1}
+		permits[i] = &auth.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: delegation}
 	}
 	return &auth.Contract{
 		Issuer:    mod.node.Identity(),
-		Subject:   r.FiledBy,
+		Subject:   subject,
 		Permits:   permits,
 		ExpiresAt: authmod.PermitExpiry(r, authmod.PermitValidity, mod.privilegedUntil()),
 		RequestID: id,
