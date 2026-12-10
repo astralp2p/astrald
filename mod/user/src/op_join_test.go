@@ -125,6 +125,9 @@ func (n *joinNearby) Scan() error {
 	return nil
 }
 
+// errDeclined is a refusal the swarm node of a joinFixture may answer.
+var errDeclined = astral.NewError("declined")
+
 type joinFixture struct {
 	mod       *Module
 	node      *swarmNode
@@ -207,7 +210,7 @@ func routeJoin(t *testing.T, f *joinFixture, caller *astral.Identity, origin, qu
 // it names to the named node, as this node and with the Network zone, and
 // answers what ends the carry, here the swarm node's refusal.
 func TestJoinAsksTheNodeToCarryIt(t *testing.T) {
-	f := newJoinFixture(t, user.ErrRequestDeclined)
+	f := newJoinFixture(t, errDeclined)
 
 	objs, err := routeJoin(t, f, f.node.id, astral.OriginLocal, "user.join?node=swarm&tier=trusted")
 	if err != nil {
@@ -228,7 +231,7 @@ func TestJoinAsksTheNodeToCarryIt(t *testing.T) {
 	if !routed.zone.Is(astral.ZoneNetwork) {
 		t.Fatalf("request routed in zone %v; want the Network zone", routed.zone)
 	}
-	requireErrorContaining(t, objs, "request declined")
+	requireErrorContaining(t, objs, errDeclined.Error())
 }
 
 // requireErrorContaining fails unless objs is one error_message that contains text.
@@ -245,13 +248,13 @@ func requireErrorContaining(t *testing.T, objs []astral.Object, text string) {
 // TestJoinAnswersTheSwarmNodesRefusal: a request the swarm node declines is
 // answered with the swarm node's error.
 func TestJoinAnswersTheSwarmNodesRefusal(t *testing.T) {
-	f := newJoinFixture(t, user.ErrRequestDeclined)
+	f := newJoinFixture(t, errDeclined)
 
 	objs, err := routeJoin(t, f, f.node.id, "", "user.join?node=swarm")
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	requireErrorContaining(t, objs, "request declined")
+	requireErrorContaining(t, objs, errDeclined.Error())
 }
 
 // TestJoinRejects: every refused query is answered with a single
@@ -322,7 +325,7 @@ func TestJoinRefusesAClaimedNode(t *testing.T) {
 // TestJoinAdmitsTheManager: the appointed manager asks with its App identity,
 // and the request still goes to the swarm node as this node.
 func TestJoinAdmitsTheManager(t *testing.T) {
-	f := newJoinFixture(t, user.ErrRequestDeclined)
+	f := newJoinFixture(t, errDeclined)
 	manager := astral.GenerateIdentity()
 	f.mod.Apphost = &tokenIssuer{state: user.StateUnclaimed, manager: manager}
 	f.mod.Sys = f.mod.Apphost.(*tokenIssuer)
@@ -335,7 +338,7 @@ func TestJoinAdmitsTheManager(t *testing.T) {
 	if !routed.query.Caller.IsEqual(f.node.id) {
 		t.Fatalf("request sent as %v; want the node %v", routed.query.Caller, f.node.id)
 	}
-	requireErrorContaining(t, objs, "request declined")
+	requireErrorContaining(t, objs, errDeclined.Error())
 }
 
 // TestJoinFindsTheSwarmNodeNearby: with no route to the swarm node, user.join
@@ -343,7 +346,7 @@ func TestJoinAdmitsTheManager(t *testing.T) {
 // hint is recognized; the request leaves once the swarm node resolves, 500 ms
 // after the scan, and the target is cleared on return.
 func TestJoinFindsTheSwarmNodeNearby(t *testing.T) {
-	f := newJoinFixture(t, user.ErrRequestDeclined)
+	f := newJoinFixture(t, errDeclined)
 	f.unroute(500 * time.Millisecond)
 
 	objs, err := routeJoin(t, f, f.node.id, "", "user.join?node=swarm")
@@ -362,7 +365,7 @@ func TestJoinFindsTheSwarmNodeNearby(t *testing.T) {
 	if at := f.routes.routeAt.Load(); at == nil || routed.at.Before(*at) {
 		t.Fatalf("request sent at %v, before the swarm node resolved at %v", routed.at, at)
 	}
-	requireErrorContaining(t, objs, "request declined")
+	requireErrorContaining(t, objs, errDeclined.Error())
 	if target := f.mod.joinTarget.Load(); target != nil {
 		t.Fatalf("the join target is %v after the join; want none", target)
 	}
@@ -393,7 +396,7 @@ func TestJoinWithoutARouteFailsAfterTheWait(t *testing.T) {
 // TestJoinWithARouteDoesNotScan: a swarm node that already resolves is joined
 // at once, with no scan.
 func TestJoinWithARouteDoesNotScan(t *testing.T) {
-	f := newJoinFixture(t, user.ErrRequestDeclined)
+	f := newJoinFixture(t, errDeclined)
 
 	if _, err := routeJoin(t, f, f.node.id, "", "user.join?node=swarm"); err != nil {
 		t.Fatalf("route: %v", err)

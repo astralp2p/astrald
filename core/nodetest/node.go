@@ -210,10 +210,8 @@ func (n *Node) start(port int) {
 
 	ctx, cancel := astral.NewContext(nil).WithCancel()
 	done := make(chan error, 1)
-	// fixme: the nodes of one process share astrald.Default(), which core.Node.Run sets with no
-	// lock, so a module call through it leaves through the last-started node, not its own.
-	// note: -race can flag the SetDefault of a starting node against a Default read of a running
-	// one, e.g. migrateSession in mod/nodes.
+	// fixme: the nodes of one process share astrald.Default(), which core.Node.Run sets, so a
+	// module call through it leaves through the last-started node, not its own.
 	go func() { done <- node.Run(ctx) }()
 	var once sync.Once
 	stop := func() {

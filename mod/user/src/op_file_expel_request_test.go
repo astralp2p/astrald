@@ -13,11 +13,6 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// opFileExpelRequest is the query string of user.file_expel_request.
-//
-// note: astral-go names no constant for the op yet.
-const opFileExpelRequest = usermod.ModuleName + ".file_expel_request"
-
 // allowingIndexAuth is indexAuth that allows every action.
 type allowingIndexAuth struct{ *indexAuth }
 
@@ -65,7 +60,7 @@ func (f *fileFixture) addEntry(t *testing.T, obj astral.Object) *astral.ObjectID
 // with origin, disconnects at once, and returns what the op answered.
 func (f *fileFixture) file(t *testing.T, caller *astral.Identity, origin string) []astral.Object {
 	t.Helper()
-	objs, err := routeOp(t, f.mod.OpFileExpelRequest, query.New(caller, f.nodeID, opFileExpelRequest+"?identity=x", nil), origin, nil)
+	objs, err := routeOp(t, f.mod.OpFileExpelRequest, query.New(caller, f.nodeID, user.OpFileExpelRequest+"?identity=x", nil), origin, nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -275,7 +270,7 @@ func (f *fileFixture) startFiling(t *testing.T) (*answerWriter, <-chan struct{})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
 	t.Cleanup(cancel)
 	w := &answerWriter{}
-	q := astral.Launch(query.New(f.nodeID, f.nodeID, opFileExpelRequest+"?identity=x", nil))
+	q := astral.Launch(query.New(f.nodeID, f.nodeID, user.OpFileExpelRequest+"?identity=x", nil))
 	requester, err := op.RouteQuery(ctx, q, w)
 	if err != nil {
 		t.Fatalf("route: %v", err)
