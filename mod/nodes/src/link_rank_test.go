@@ -233,16 +233,24 @@ type migration struct {
 	old       astral.Nonce
 	target    *Link
 	oldClosed bool // the old link had an error when the call began
+	accept    func(*session) bool
 }
 
 // recordMigrations makes mod record its migrations instead of running them.
 func recordMigrations(mod *Module) chan migration {
 	calls := make(chan migration, 16)
-	mod.migrate = func(old astral.Nonce, target *Link) {
+	mod.migrate = func(old astral.Nonce, target *Link, accept func(*session) bool) {
 		l := mod.getLinkByID(old)
-		calls <- migration{old: old, target: target, oldClosed: l == nil || l.Err() != nil}
+		calls <- migration{old: old, target: target, oldClosed: l == nil || l.Err() != nil, accept: accept}
 	}
 	return calls
+}
+
+// youngSession returns an open session younger than minSessionAge that has carried no byte.
+func youngSession() *session {
+	s := newSession(astral.NewNonce(), astral.GenerateIdentity(), astral.GenerateIdentity(), "test", true)
+	s.setState(stateOpen)
+	return s
 }
 
 // openSession opens a session on link; migratable ages it past minSessionAge.
@@ -277,6 +285,10 @@ func requireMigratedThenRetired(t *testing.T, calls chan migration, old, target 
 	case m := <-calls:
 		if m.old != old.id || m.target != target || m.oldClosed {
 			t.Fatalf("migration of %v to %v (old closed %v); want %v to %v before the close", m.old, m.target.id, m.oldClosed, old.id, target.id)
+		}
+		// note: canAutoMigrate limits the sessions an upgrade moves.
+		if m.accept(youngSession()) {
+			t.Fatal("the retire moves a young session; want only the sessions canAutoMigrate accepts")
 		}
 	default:
 		t.Fatal("retireLink closed the old link without a migration")
@@ -428,7 +440,7 @@ func TestCloseExcessMigratesBeforeClose(t *testing.T) {
 		selected *Link
 	}
 	calls := make(chan call, 4)
-	lower.mod.migrate = func(old astral.Nonce, target *Link) {
+	lower.mod.migrate = func(old astral.Nonce, target *Link, _ func(*session) bool) {
 		l := lower.mod.getLinkByID(old)
 		calls <- call{
 			migration: migration{old: old, target: target, oldClosed: l == nil || l.Err() != nil},
@@ -462,13 +474,38 @@ func TestCloseExcessMigratesBeforeClose(t *testing.T) {
 	}
 }
 
-// TestCloseExcessWithoutMigratableSessionClosesAtOnce: a loser with only young sessions closes in the call, with no migration.
-func TestCloseExcessWithoutMigratableSessionClosesAtOnce(t *testing.T) {
+// TestCloseExcessMovesEveryOpenSession: a loser with only a young session hands
+// it to the survivor before it closes; the migration takes every open session.
+func TestCloseExcessMovesEveryOpenSession(t *testing.T) {
 	mod, remote := newRankedPool(t)
 	calls := recordMigrations(mod)
 	loser := rankedLink(t, mod, remote, "kcp", false, aged(time.Minute))
 	survivor := rankedLink(t, mod, remote, "kcp", true)
-	openSession(t, loser, false)
+	young := openSession(t, loser, false)
+
+	mod.linkPool.closeExcess(loser, survivor)
+	select {
+	case m := <-calls:
+		if m.old != loser.id || m.target != survivor || m.oldClosed || !m.accept(young) {
+			t.Fatalf("migration of %v to %v (old closed %v, takes the young session %v); want %v to %v before the close, taking it",
+				m.old, m.target.id, m.oldClosed, m.accept(young), loser.id, survivor.id)
+		}
+	case <-time.After(settleTimeout):
+		t.Fatal("closeExcess closed the loser without a migration")
+	}
+	waitFor(t, "the loser to close", func() bool { return loser.Err() != nil })
+	if !errors.Is(loser.Err(), nodesmod.ErrExcessLink) {
+		t.Fatalf("loser error %v; want %v", loser.Err(), nodesmod.ErrExcessLink)
+	}
+}
+
+// TestCloseExcessWithoutOpenSessionClosesAtOnce: a loser with no open session closes in the call, with no migration.
+func TestCloseExcessWithoutOpenSessionClosesAtOnce(t *testing.T) {
+	mod, remote := newRankedPool(t)
+	calls := recordMigrations(mod)
+	loser := rankedLink(t, mod, remote, "kcp", false, aged(time.Minute))
+	survivor := rankedLink(t, mod, remote, "kcp", true)
+	openSession(t, loser, true).Close()
 
 	mod.linkPool.closeExcess(loser, survivor)
 	if !errors.Is(loser.Err(), nodesmod.ErrExcessLink) || len(calls) != 0 {

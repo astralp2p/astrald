@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/tor"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/mod/exonet"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
@@ -718,4 +720,116 @@ func TestDuplicateLinksCrossDialWithThirdLinkAgree(t *testing.T) {
 		lower.mod.linkPool.unsubscribe(wl)
 		higher.mod.linkPool.unsubscribe(wh)
 	}
+}
+
+// heldRouter records each query it routes and answers it with reply once
+// release closes, so the query's session stays open until then.
+type heldRouter struct {
+	reply   string
+	routed  chan *astral.InFlightQuery
+	release chan struct{}
+}
+
+func (r *heldRouter) RouteQuery(_ *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
+	r.routed <- q
+	go func() {
+		<-r.release
+		w.Write([]byte(r.reply))
+		w.Close()
+	}()
+	return nopWriteCloser{}, nil
+}
+
+// migrateBetween is a migrate seam for from that migrates each session of the
+// old link that accept takes to target, from as the initiator and to as the
+// responder, over an in-memory signalling channel in place of
+// nodes.migrate_session.
+func migrateBetween(t *testing.T, from, to *linkEnd) func(astral.Nonce, *Link, func(*session) bool) {
+	return func(old astral.Nonce, target *Link, accept func(*session) bool) {
+		oldLink := from.mod.getLinkByID(old)
+		if oldLink == nil {
+			return
+		}
+		for _, s := range oldLink.GetMux().sessions.Select(func(_ astral.Nonce, s *session) bool { return accept(s) }) {
+			peer, ok := to.mod.getSession(s.Nonce)
+			peerTarget := to.find(target.id)
+			if !ok || peerTarget == nil {
+				t.Errorf("the peer holds no session %v or no link %v", s.Nonce, target.id)
+				continue
+			}
+			toPeerR, toPeerW := io.Pipe()
+			toLocalR, toLocalW := io.Pipe()
+			ctx, cancel := astral.NewContext(nil).WithTimeout(effectTimeout)
+			accepted := make(chan error, 1)
+			go func() {
+				accepted <- to.mod.acceptMigration(ctx, channel.New(channel.Join(toPeerR, toLocalW)), peer, peerTarget)
+			}()
+			if err := from.mod.initiateMigration(ctx, channel.New(channel.Join(toLocalR, toPeerW)), s, target); err != nil {
+				t.Errorf("initiate the migration of %v: %v", s.Nonce, err)
+			}
+			if err := <-accepted; err != nil {
+				t.Errorf("accept the migration of %v: %v", s.Nonce, err)
+			}
+			cancel()
+		}
+	}
+}
+
+// TestExcessCloseMovesYoungSessions: one end dials two links; a query opens
+// on the first once it settled, and its session is young. The second link
+// settles with the lower id, so the first is excess. The young session moves
+// to the survivor, and the query completes there with no reset.
+func TestExcessCloseMovesYoungSessions(t *testing.T) {
+	const rounds = 16
+	for round := 0; round < rounds; round++ {
+		lower, higher := newLinkPair(t)
+		router := &heldRouter{reply: "answer", routed: make(chan *astral.InFlightQuery, 1), release: make(chan struct{})}
+		lower.mod.node = &routingNode{identityNode: identityNode{id: lower.id}, router: router}
+		lower.mod.migrate = migrateBetween(t, lower, higher)
+
+		first := lower.strategyLink(t, higher)
+		second := lower.dial(t, higher)
+		if second.id > first.id {
+			continue
+		}
+
+		// note: over the first link alone, as the caller that was handed it.
+		ctx, cancel := astral.NewContext(nil).WithIdentity(higher.id).IncludeZone(astral.ZoneNetwork).WithTimeout(effectTimeout)
+		defer cancel()
+		q := astral.Launch(&astral.Query{Nonce: astral.NewNonce(), Caller: higher.id, Target: lower.id, QueryString: "app.op"})
+		pr, pw := io.Pipe()
+		if _, err := higher.find(first.id).GetMux().RouteQuery(ctx, q, pw); err != nil {
+			t.Fatalf("RouteQuery over the first link: %v", err)
+		}
+		select {
+		case <-router.routed:
+		case <-time.After(effectTimeout):
+			t.Fatal("the query never reached the settling end")
+		}
+
+		lower.mod.linkPool.offerStrategyLink(second, nodesmod.StrategyBasic)
+		if kept := requireOneSharedLink(t, lower, higher); kept != second.id {
+			t.Fatalf("both ends kept link %v; want the second link %v", kept, second.id)
+		}
+		requireExcess(t, first, higher.find(first.id))
+
+		close(router.release)
+		answer := make(chan error, 1)
+		var got []byte
+		go func() {
+			var err error
+			got, err = io.ReadAll(pr)
+			answer <- err
+		}()
+		select {
+		case err := <-answer:
+			if err != nil || string(got) != "answer" {
+				t.Fatalf("caller read %q, %v; want %q and no reset", got, err, "answer")
+			}
+		case <-time.After(effectTimeout):
+			t.Fatal("the answer never reached the caller")
+		}
+		return
+	}
+	t.Fatalf("no round of %v dialed a second link with the lower id", rounds)
 }

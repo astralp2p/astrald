@@ -59,7 +59,7 @@ func (mod *Module) connectivityUpgrade(e *nodes.LinkPressureEvent) {
 		}
 
 		if targetLink != nil {
-			mod.moveSessions(e.LinkID, targetLink)
+			mod.moveSessions(e.LinkID, targetLink, mod.autoMigratable)
 			mod.retireAfterUpgrade(e.LinkID, targetLink)
 		} else {
 			mod.log.Logv(2, "connectivity upgrade: no target link found, skipping migration for %v", e.RemoteIdentity)
@@ -121,31 +121,37 @@ func (mod *Module) retireLink(old, target *Link) {
 		return
 	}
 
-	mod.moveSessions(old.id, target)
+	mod.moveSessions(old.id, target, mod.autoMigratable)
 	mod.log.Log("retired %v link %v with %v; %v link %v carries its traffic",
 		old.Network(), old.id, old.RemoteIdentity(), target.Network(), target.id)
 	old.CloseWithError(nodesmod.ErrLinkRetired)
 }
 
-// moveSessions migrates the migratable sessions of the link oldLinkID to newLink through mod.migrate, else migrateSessions.
-func (mod *Module) moveSessions(oldLinkID astral.Nonce, newLink *Link) {
+// moveSessions migrates the sessions of the link oldLinkID that accept takes to newLink through mod.migrate, else migrateSessions.
+func (mod *Module) moveSessions(oldLinkID astral.Nonce, newLink *Link, accept func(*session) bool) {
 	if mod.migrate != nil {
-		mod.migrate(oldLinkID, newLink)
+		mod.migrate(oldLinkID, newLink, accept)
 		return
 	}
-	mod.migrateSessions(oldLinkID, newLink)
+	mod.migrateSessions(oldLinkID, newLink, accept)
 }
 
-// hasMigratable reports whether link holds an open session that canAutoMigrate accepts.
-func (mod *Module) hasMigratable(link *Link) bool {
+// hasOpenSession reports whether link holds an open session.
+func hasOpenSession(link *Link) bool {
 	return len(link.GetMux().sessions.Select(func(_ astral.Nonce, v *session) bool {
-		return v.IsOpen() && mod.canAutoMigrate(v)
+		return v.IsOpen()
 	})) > 0
+}
+
+// autoMigratable reports whether s is open and canAutoMigrate accepts it: the sessions an upgrade moves.
+func (mod *Module) autoMigratable(s *session) bool {
+	return s.IsOpen() && mod.canAutoMigrate(s)
 }
 
 const migrateSessionTimeout = 30 * time.Second
 
-func (mod *Module) migrateSessions(oldLinkID astral.Nonce, newLink *Link) {
+// migrateSessions migrates the sessions of the link oldLinkID that accept takes to newLink.
+func (mod *Module) migrateSessions(oldLinkID astral.Nonce, newLink *Link, accept func(*session) bool) {
 	oldLink := mod.getLinkByID(oldLinkID)
 	if oldLink == nil {
 		mod.log.Logv(1, "migrate sessions: old link %v not found", oldLinkID)
@@ -155,7 +161,7 @@ func (mod *Module) migrateSessions(oldLinkID astral.Nonce, newLink *Link) {
 	var sessions map[astral.Nonce]*session
 	if oldLink != nil {
 		sessions = oldLink.GetMux().sessions.Select(func(k astral.Nonce, v *session) bool {
-			return v.IsOpen() && mod.canAutoMigrate(v)
+			return accept(v)
 		})
 	}
 

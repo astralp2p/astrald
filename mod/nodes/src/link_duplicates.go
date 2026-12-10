@@ -166,22 +166,25 @@ func (pool *LinkPool) livePeerLinks(link *Link) []*Link {
 }
 
 // closeExcess closes loser with ErrExcessLink in favor of survivor. When loser holds
-// a migratable session, it first migrates its migratable sessions to survivor, in
-// the background, and closes loser after; loser stays out of selection and
+// an open session, it first migrates its open sessions to survivor, in the
+// background, and closes loser after; loser stays out of selection and
 // settlement meanwhile.
 // why the background: settleStrategyLink calls it under the pool lock, and a
 // migration waits for the peer.
+// why every open session: the loser may be the link callers were just given, and
+// a cut session is worse than a moved one; canAutoMigrate limits only the churn
+// of an upgrade.
 func (pool *LinkPool) closeExcess(loser, survivor *Link) {
 	pool.mod.log.Logv(1, "link %v with %v is excess; %v survives", loser.id, loser.RemoteIdentity(), survivor.id)
 	if !loser.excess.CompareAndSwap(false, true) {
 		return
 	}
-	if !pool.mod.hasMigratable(loser) {
+	if !hasOpenSession(loser) {
 		loser.CloseWithError(nodesmod.ErrExcessLink)
 		return
 	}
 	go func() {
-		pool.mod.moveSessions(loser.id, survivor)
+		pool.mod.moveSessions(loser.id, survivor, (*session).IsOpen)
 		loser.CloseWithError(nodesmod.ErrExcessLink)
 	}()
 }

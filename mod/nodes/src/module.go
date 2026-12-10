@@ -76,8 +76,9 @@ type Module struct {
 
 	// migrate replaces migrateSessions where a link hands its sessions on before
 	// it closes (closeExcess, retireLink, the connectivity upgrade); nil is migrateSessions.
+	// accept selects the sessions to move.
 	// why: a field, so tests observe a migration without a peer to run it with.
-	migrate func(oldLinkID astral.Nonce, newLink *Link)
+	migrate func(oldLinkID astral.Nonce, newLink *Link, accept func(*session) bool)
 
 	// retireClock is the time source of retireLink; nil is the real clock.
 	// why: a field, so tests move retireLink past retireMax without waiting.
