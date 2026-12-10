@@ -110,6 +110,10 @@ var allowed = []string{filepath.Join("mod", "removed_symbols_test.go")}
 
 // textDirs hold the scenario scripts and harness modules that the scan also
 // reads as text, relative to the module root.
+//
+// why: the fixture of TestFindRemovedSymbolsReportsEachKind mirrors the
+// module layout, so both scans read the same dirs and only the allow-list
+// differs.
 var textDirs = []string{filepath.Join("tests", "e2e"), filepath.Join("tests", "lib")}
 
 // textExts are the extensions of the files read as text.
@@ -200,12 +204,12 @@ type hit struct {
 	symbol
 }
 
-// findRemovedSymbols scans every file under root but the allowed ones, given
-// relative to root, and returns each removed symbol it finds, in file order,
+// findRemovedSymbols scans every file under root except the files in allow,
+// given relative to root, and returns each removed symbol it finds, in file order,
 // and the number of files scanned. It parses every Go file, and reads the
 // scripts under textDirs as text for op names. It skips testdata, vendor and
 // hidden directories.
-func findRemovedSymbols(root string, allowed []string) (hits []hit, files int, err error) {
+func findRemovedSymbols(root string, allow []string) (hits []hit, files int, err error) {
 	removed := map[symbol]bool{}
 	for _, s := range slices.Concat(legacySymbols, policySymbols, removedOps) {
 		removed[s] = true
@@ -222,7 +226,7 @@ func findRemovedSymbols(root string, allowed []string) (hits []hit, files int, e
 			return nil
 		}
 		rel, err := filepath.Rel(root, path)
-		if err != nil || slices.Contains(allowed, rel) {
+		if err != nil || slices.Contains(allow, rel) {
 			return err
 		}
 		text, isGo := readsAsText(rel), filepath.Ext(path) == ".go"

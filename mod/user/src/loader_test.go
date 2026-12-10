@@ -32,10 +32,12 @@ func loadUserConfig(t *testing.T, config string) error {
 
 // TestLoadRefusesRemovedKeys: the strict decode refuses a user.yaml that
 // still sets a removed key, and the refusal names the key. A user.yaml that
-// sets none loads.
+// sets none loads, and so does a node without a user.yaml.
 func TestLoadRefusesRemovedKeys(t *testing.T) {
-	if err := loadUserConfig(t, "{}\n"); err != nil {
-		t.Fatalf("a user.yaml without a removed key was refused: %v", err)
+	for name, config := range map[string]string{"no file": "", "empty": "{}\n"} {
+		if err := loadUserConfig(t, config); err != nil {
+			t.Fatalf("%v: a user.yaml without a removed key was refused: %v", name, err)
+		}
 	}
 
 	for key, config := range map[string]string{
