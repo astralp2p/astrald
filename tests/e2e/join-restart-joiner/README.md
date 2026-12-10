@@ -16,7 +16,7 @@ complete on the swarm's members before the joiner comes back.
   signature on the membership the carrier proposed; the joiner's own is in the set
   already.
 - **oracle** `verify.py` —
-  - `joiner` restarted once and reads itself `unclaimed`: nothing handed it the
+  - `joiner` restarted once and reads itself `fresh`: nothing handed it the
     membership;
   - `key` and `carrier` each list exactly the recorded request, fulfilled, hold one
     membership of `joiner` signed by the User that names the request, and one

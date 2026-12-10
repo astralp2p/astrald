@@ -14,7 +14,7 @@ The request stays open on the carrier and on the node that holds the User's key.
 - **oracle** `verify.py` — `key` and `carrier` each list exactly one join request
   of `joiner` (`user.swarm_requests`), open and the same one, hold one signature of
   `joiner` on the proposal of its membership and no membership of it; `joiner` reads
-  itself `unclaimed`.
+  itself `fresh`: it has no manager and no ownership history.
 
 The signature of `joiner` is what lets the User's answer complete the membership
 while `joiner` is away. Design:

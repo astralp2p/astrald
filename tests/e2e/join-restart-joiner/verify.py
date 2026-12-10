@@ -5,7 +5,7 @@ The runner stopped `joiner`, ran `while_down.py` and started it again (test.toml
 `restart`). Claims, each read from the node's own token:
 
 - `joiner` was restarted exactly once since the driver ran, and still reads
-  itself `unclaimed`: nothing handed it the membership yet;
+  itself `fresh`: nothing handed it the membership yet;
 - `key` and `carrier` each list exactly the one request recorded, fulfilled,
   hold one membership of `joiner` that the User signed and that names the
   request, and one signature of `joiner` on its proposal.
@@ -66,12 +66,12 @@ async def main():
     assert restarts == 1, f"joiner was restarted {restarts} times between driver and oracle, not once"
     async with await astral.connect(nodes["joiner"]["endpoint"], token=nodes["joiner"]["token"]) as c:
         state = (await c.user.info()).state
-    assert state == "unclaimed", f"joiner reads itself {state!r} after the restart; want unclaimed"
+    assert state == "fresh", f"joiner reads itself {state!r} after the restart; want fresh"
 
     left = await settled(nodes, f, r["request"])
     assert not left, "the answer did not complete the membership: " + "; ".join(left)
 
-    print(f"oracle: joiner restarted once and is unclaimed; key and carrier list "
+    print(f"oracle: joiner restarted once and is fresh; key and carrier list "
           f"{r['request']} fulfilled with one membership of joiner and one signature")
 
 

@@ -4,7 +4,7 @@ The joiner collects the membership the User signed while it was down, and the
 swarm holds one request and one membership for the whole chain.
 
 - **after** `join-restart-joiner` (the User answered; `carrier` lists the request
-  fulfilled; `joiner` is unclaimed) · **destroys** `true`: it claims `joiner`.
+  fulfilled; `joiner` is fresh) · **destroys** `true`: it claims `joiner`.
 - **driver** `script.py` — `joiner` calls `user.join` through `carrier` once more.
   The call asks for no answer: `carrier` holds the membership and hands it over.
   It ends with a membership of `joiner` issued by the User that names the
