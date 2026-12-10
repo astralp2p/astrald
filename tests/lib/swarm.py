@@ -5,9 +5,9 @@
 files with `user.answer_request` (lib/joinreq.py), so a driver that calls
 `admit` waits for both and gets the membership the join answers.
 
-`introduce` is the one call that makes two nodes meet that already hold the
-User's membership, as the User on one of them: no join, no push, one read of
-the other's SwarmState.
+`introduce` makes two nodes of the User's swarm that hold none of each
+other's membership meet, as the User on one of them: no join, no push, one
+read of the other's SwarmState.
 
 `adopt` is the other way in: the User calls `user.adopt` on a member for a
 fresh node, and the member asks the node to join through it. The call is one

@@ -31,8 +31,9 @@ from lib.sessionio import load
 PAIR = ("member", "sibling")
 TAPPED = ("member", "sibling", "replacement")
 # What each introduction the driver asked for must be refused with: the
-# ErrIntroduceSelf of mod/user, the ErrExpelled of astral-go, and the origin
-# refusal that precedes every other check of the op (mod/user/src/op_introduce.go).
+# ErrIntroduceSelf and ErrExpelled of astral-go's api/user, and the origin
+# refusal that precedes every other check of the op
+# (mod/user/src/op_introduce.go).
 REFUSED = {
     "self": "cannot introduce to self",
     "user": "cannot introduce to self",
