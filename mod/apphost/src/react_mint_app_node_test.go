@@ -32,18 +32,39 @@ func membership(t *testing.T, key *crypto.PrivateKey, subject *astral.Identity, 
 	return &auth.SignedContract{Contract: c, IssuerSig: sig}
 }
 
+// activeContractSetter is the user module with the method that sets the active
+// contract.
+type activeContractSetter interface {
+	SetActiveContract(*auth.SignedContract) error
+}
+
 // claim claims n as a node at tier in the swarm of the user key and returns
-// its membership, signed by both parties.
+// its membership, signed by both parties. It returns once the SwarmState of n
+// holds the membership.
+//
+// why SetActiveContract: the test holds the user key and n signs as the
+// subject itself, so the membership is complete before n activates it, and no
+// op activates a membership it is handed.
 func claim(t *testing.T, n *nodetest.Node, key *crypto.PrivateKey, tier user.Tier) *auth.SignedContract {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
 	m := membership(t, key, n.Identity(), tier)
-	var err error
-	if m.SubjectSig, err = n.User(n.Identity()).AcceptMembership(ctx, m.Contract, m.IssuerSig); err != nil {
+	if _, err := n.Modules().Find(authmod.ModuleName).(authmod.Module).SignSubject(ctx, m); err != nil {
+		t.Fatalf("%v signs its membership as %v: %v", n.Identity(), tier, err)
+	}
+	if err := userOf(n).(activeContractSetter).SetActiveContract(m); err != nil {
 		t.Fatalf("claim %v as %v: %v", n.Identity(), tier, err)
 	}
+	id, err := astral.ResolveObjectID(m)
+	if err != nil {
+		t.Fatalf("resolve the ID of the membership: %v", err)
+	}
+	nodetest.WaitFor(t, "the swarm state of the claimed node holds its membership", func() bool {
+		_, ok := userOf(n).SwarmGet(id)
+		return ok
+	})
 	return m
 }
 
@@ -127,7 +148,7 @@ func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 	userKey, cKey := secp256k1.New(), secp256k1.New()
 	cID := secp256k1.Identity(secp256k1.PublicKey(cKey))
 
-	b := nodetest.Run(t, nodetest.Config{"user": acceptInvites, "apphost": ""})
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	mb := claim(t, b, userKey, user.TierMember)
 	mc := membership(t, userKey, cID, user.TierMember)
 	var err error
@@ -150,7 +171,7 @@ func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 		t.Fatalf("%v minted %d apps for %v on the Approval of c; want none", b.Identity(), got, id)
 	}
 
-	a := nodetest.Run(t, nodetest.Config{"user": acceptInvites, "apphost": ""})
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ma := claim(t, a, userKey, user.TierPrivilegedMember)
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)

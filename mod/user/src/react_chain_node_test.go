@@ -21,9 +21,7 @@ import (
 // hop, the app link carries it at delegation 0, and the app link expires no
 // later than the host link.
 func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
-	a, b := runAdoptPair(t)
-	adopt(t, a, b, a.Bootstrap("").Identity)
-	settleAdoption(t, a, b)
+	a, b := runJoinedPair(t)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 
 	app := provisionApp(t, b)
@@ -70,9 +68,7 @@ func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 // rights head no chain. Once a's host link to b and b's app link, both for a
 // request of the app, are in, a allows the app.
 func TestChainWithoutHostLinkRefused(t *testing.T) {
-	a, b := runAdoptPair(t)
-	adopt(t, a, b, a.Bootstrap("").Identity)
-	settleAdoption(t, a, b)
+	a, b := runJoinedPair(t)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 

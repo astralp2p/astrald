@@ -12,13 +12,8 @@ import (
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
-
-// acceptInvites is the user config of a node that accepts every membership
-// offered to it.
-const acceptInvites = "policies:\n  swarm_invite: accept_all\n"
 
 func userOf(n *nodetest.Node) usermod.Module {
 	return n.Modules().Find(usermod.ModuleName).(usermod.Module)
@@ -100,7 +95,7 @@ func awaitApproval(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer 
 // as a Member, with apphost config apphost, and returns it with the user.
 func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *astral.Identity) {
 	t.Helper()
-	n := nodetest.Run(t, nodetest.Config{"user": acceptInvites, "apphost": apphost})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": apphost})
 	key := secp256k1.New()
 	claim(t, n, key, user.TierMember)
 	return n, secp256k1.Identity(secp256k1.PublicKey(key))
@@ -191,29 +186,36 @@ func TestAutoAnswerWritesOneApprovalAcrossRestart(t *testing.T) {
 // through sync.
 func TestPrivilegedNodeAnswersMemberHostRegistration(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	b := nodetest.Run(t, nodetest.Config{"user": acceptInvites, "apphost": ""})
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	userID := a.Bootstrap("").Identity
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	if _, err := a.User(userID).Adopt(ctx, b.Identity().String()); err != nil {
-		t.Fatalf("adopt %v as a Member: %v", b.Identity(), err)
+
+	// why a goroutine: user.join waits until the user answers the join request.
+	joined := make(chan error, 1)
+	go func() {
+		_, err := b.User(b.Identity()).Join(ctx, a.Identity().String(), user.TierMember)
+		joined <- err
+	}()
+	a.AnswerAsUser(userID, b.Identity(), user.TierMember, true)
+	if err := <-joined; err != nil {
+		t.Fatalf("%v joins %v as a Member: %v", b.Identity(), a.Identity(), err)
 	}
 
 	id := fileRegistration(t, b, "app")
 	awaitApproval(t, b, id, a.Identity())
 
 	// why: a sync still running when the test ends can reach the nodes of
-	// the next test (see the fixme in core/nodetest); the alias pull is the
-	// last step of a sync a test can see.
-	nodetest.WaitFor(t, "a and b link and each holds the alias of the other", func() bool {
-		return a.IsLinked(b.Identity()) && b.IsLinked(a.Identity()) && holdsAlias(a, b.Identity()) && holdsAlias(b, a.Identity())
+	// the next test (see the fixme in core/nodetest); the app's contract is
+	// the last entry the test adds, and a pulls it from b.
+	appID, err := astral.ResolveObjectID(awaitResult(t, b, id))
+	if err != nil {
+		t.Fatalf("resolve the ID of the app's contract: %v", err)
+	}
+	nodetest.WaitFor(t, "a holds the app's contract", func() bool {
+		_, ok := userOf(a).SwarmGet(appID)
+		return ok
 	})
-}
-
-// holdsAlias reports whether n holds an alias for id.
-func holdsAlias(n *nodetest.Node, id *astral.Identity) bool {
-	alias, err := n.Modules().Find("dir").(dirmod.Module).GetAlias(id)
-	return err == nil && alias != ""
 }

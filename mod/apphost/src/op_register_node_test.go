@@ -158,7 +158,7 @@ func TestUnclaimedNodeSelfApprovesAndTheClaimAddsTheApp(t *testing.T) {
 // the call receives a token of the app the result names.
 func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 	key := secp256k1.New()
-	n := nodetest.Run(t, nodetest.Config{"user": acceptInvites, "apphost": "register_self_approve: false\n"})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: false\n"})
 	claim(t, n, key, user.TierMember)
 
 	answer := startRegister(n, "")
@@ -187,7 +187,7 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 // the call receives a token of the app b minted for it.
 func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.T) {
 	userKey := secp256k1.New()
-	b := nodetest.Run(t, nodetest.Config{"user": acceptInvites, "apphost": ""})
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	mb := claim(t, b, userKey, user.TierMember)
 
 	answer := startRegister(b, "")
@@ -196,7 +196,7 @@ func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.
 		t.Fatalf("%v holds %d of its Approvals of %v; want none", b.Identity(), got, id)
 	}
 
-	a := nodetest.Run(t, nodetest.Config{"user": acceptInvites, "apphost": ""})
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ma := claim(t, a, userKey, user.TierPrivilegedMember)
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)

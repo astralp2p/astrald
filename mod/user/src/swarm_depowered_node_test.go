@@ -36,10 +36,8 @@ import (
 func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 	for _, expelled := range []bool{true, false} {
 		t.Run(fmt.Sprintf("expelled %v", expelled), func(t *testing.T) {
-			a, b := runAdoptPair(t)
-			userID := a.Bootstrap("").Identity
-			adopt(t, a, b, userID)
-			settleAdoption(t, a, b)
+			a, b := runJoinedPair(t)
+			userID := activeContractOf(a).Issuer
 			storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 			ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 			defer cancel()

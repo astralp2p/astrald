@@ -20,10 +20,7 @@ import (
 // through sync, signs the link as its subject, and both nodes hold the
 // contract.
 func TestPrivilegedNodeAnswersMemberHostContractRequest(t *testing.T) {
-	a, b := runAdoptPair(t)
-	userID := a.Bootstrap("").Identity
-	adopt(t, a, b, userID)
-	settleAdoption(t, a, b)
+	a, b := runJoinedPair(t)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -73,10 +70,7 @@ func TestPrivilegedNodeAnswersMemberHostContractRequest(t *testing.T) {
 // may ask for them (authmod.RequestablePermit), though the node clause of a
 // passes the first four on a.
 func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
-	a, b := runAdoptPair(t)
-	userID := a.Bootstrap("").Identity
-	adopt(t, a, b, userID)
-	settleAdoption(t, a, b)
+	a, b := runJoinedPair(t)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()

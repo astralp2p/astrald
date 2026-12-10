@@ -140,19 +140,13 @@ func TestMovedAppRegainsAccess(t *testing.T) {
 }
 
 // runChainTrio runs the owner a, a Privileged node, and the Members b and c
-// that it adopts, and returns once their sets hold the same memberships.
+// that join through it, and returns once their sets hold the same memberships.
 func runChainTrio(t *testing.T) (a, b, c *nodetest.Node) {
 	t.Helper()
-	a, b = runAdoptPair(t)
-	userID := a.Bootstrap("").Identity
-	adopt(t, a, b, userID)
-	// why: user.adopt asks the node it adopts through astrald.Default(), the
-	// node started last, so c runs once the adoption of b settled.
-	settleAdoption(t, a, b)
-
-	c = nodetest.Run(t, nodetest.Config{"user": "policies:\n  swarm_invite: accept_all\n", "apphost": ""})
-	adopt(t, a, c, userID)
-	settleAdoption(t, a, b, c)
+	a = runClaimed(t, "")
+	b = runJoiner(t, a)
+	c = runJoiner(t, a)
+	settleJoins(t, a, b, c)
 	return a, b, c
 }
 
