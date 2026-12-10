@@ -100,18 +100,8 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
                 await swarm.admit(self.carrier, name, "user-token")
 
 
-class TestIntroduce(unittest.IsolatedAsyncioTestCase):
+class TestIntroduce(Dialling, unittest.IsolatedAsyncioTestCase):
     node = {"endpoint": "unix:/tmp/node.sock", "token": "node-token", "identity": JOINER}
-
-    def connecting(self, script):
-        """The one connection is a client over `script`; keeps (endpoint, token, client)."""
-        self.dialled = []
-
-        async def connect(endpoint, token=None):
-            self.dialled.append((endpoint, token, FakeClient(script)))
-            return self.dialled[-1][2]
-
-        return mock.patch.object(swarm.astral, "connect", connect)
 
     async def test_the_user_asks_the_node_and_the_ack_ends_the_call(self):
         with self.connecting([envelope("ack", None)]):
