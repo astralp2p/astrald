@@ -1,5 +1,5 @@
 // Command driver checks who node1 lets register as an object provider. Eight
-// apps, alike but for their permits, call objects.register_finder,
+// apps, alike but for the permits they ask for, call objects.register_finder,
 // register_describer and register_searcher with their own tokens; node1's own
 // token and node2's token, over the link, call them too. The User's find,
 // describe and search on node1 then dial exactly the apps whose registration
@@ -12,6 +12,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -34,9 +35,10 @@ const callTimeout = 30 * time.Second
 const leaseMargin = 8 * time.Second
 
 const (
-	notPermitted  = "not permitted"
-	selfRefusal   = "node identity cannot register as an external discoverer"
-	originRefusal = "origin not allowed: network"
+	notPermitted   = "not permitted"
+	selfRefusal    = "node identity cannot register as an external discoverer"
+	originRefusal  = "origin not allowed: network"
+	notRequestable = "action not requestable"
 )
 
 // cellApp is one app of the matrix: its permits and the roles node1 must
@@ -54,6 +56,8 @@ func serveObjects(roles ...astral.String8) func() ([]*auth.Permit, error) {
 	}
 }
 
+func noPermits() ([]*auth.Permit, error) { return nil, nil }
+
 var matrix = []cellApp{
 	{"all", serveObjects(), provider.Roles},
 	{"d", serveObjects(auth.RoleDescriber), []astral.String8{auth.RoleDescriber}},
@@ -61,8 +65,9 @@ var matrix = []cellApp{
 	{"s", serveObjects(auth.RoleSearcher), []astral.String8{auth.RoleSearcher}},
 	{"df", serveObjects(auth.RoleDescriber, auth.RoleFinder), []astral.String8{auth.RoleDescriber, auth.RoleFinder}},
 	{"i", serveObjects(auth.RoleIndexer), nil},
-	{"store", func() ([]*auth.Permit, error) { return []*auth.Permit{provider.StoreObjectsPermit()}, nil }, nil},
-	{"none", func() ([]*auth.Permit, error) { return nil, nil }, nil},
+	// note: the store app asks for StoreObjects in requestStore and is refused.
+	{"store", noPermits, nil},
+	{"none", noPermits, nil},
 }
 
 func main() {
@@ -82,14 +87,16 @@ func main() {
 }
 
 // facts is what the driver records: every reply and dial count by
-// "<app>/<role>", and which checks held.
+// "<app>/<role>", the answer to the store app's request, and which checks
+// held.
 type facts struct {
-	Cells       map[string]string `json:"cells"`
-	NodeSelf    map[string]string `json:"node_self"`
-	NodeNetwork map[string]string `json:"node_network"`
-	Dials       map[string]int    `json:"dials"`
-	FanoutAfter float64           `json:"fanout_after_s"`
-	Checks      map[string]bool   `json:"checks"`
+	Cells        map[string]string `json:"cells"`
+	StoreRequest string            `json:"store_request"`
+	NodeSelf     map[string]string `json:"node_self"`
+	NodeNetwork  map[string]string `json:"node_network"`
+	Dials        map[string]int    `json:"dials"`
+	FanoutAfter  float64           `json:"fanout_after_s"`
+	Checks       map[string]bool   `json:"checks"`
 
 	checks *provider.Checks
 }
@@ -138,6 +145,9 @@ func run(path string, f *facts) error {
 	if err != nil {
 		return err
 	}
+	if err := requestStore(ctx, providers["store"].App, user, f); err != nil {
+		return err
+	}
 
 	firstLease, err := registerMatrix(ctx, providers, f)
 	if err != nil {
@@ -181,6 +191,21 @@ func startApps(ctx *astral.Context, user *astrald.Client, n1 provider.Node) (map
 		providers[c.name] = p
 	}
 	return providers, stop, nil
+}
+
+// requestStore asks node1 for StoreObjects as app, with the User as the
+// answerer, and checks that apphost.request_contract refuses it with
+// notRequestable.
+//
+// why a refusal: StoreObjects is on the deny-list of astrald
+// mod/auth/requestable.go, so no request may ask for it and no answer gives it.
+func requestStore(ctx *astral.Context, app *provider.App, user *astrald.Client, f *facts) error {
+	cctx, cancel := ctx.WithTimeout(callTimeout)
+	defer cancel()
+	err := provider.RequestPermits(cctx, app.Client, user, provider.StoreObjectsPermit())
+	f.StoreRequest = fmt.Sprint(err)
+	return f.checks.Check("store_not_requestable", err != nil && strings.Contains(err.Error(), notRequestable),
+		"apphost.request_contract for StoreObjects answered %q; want a refusal with %q", f.StoreRequest, notRequestable)
 }
 
 func accepts(c cellApp, role astral.String8) bool {

@@ -8,11 +8,13 @@ refused registrant is never dialed.
 - **driver** `script.py` runs `driver/` (Go, on `tests/e2e/internal/provider`)
   in `drive` mode:
   1. The User mints eight apps on node1 with `apphost.register`. They differ
-     only in their permit: `all` (ServeObjects, unconstrained), `d`
-     (describer), `f` (finder), `s` (searcher), `df` (describer and finder),
-     `i` (indexer), `store` (StoreObjects only), `none` (no permit). Each app
-     serves `objects.find`, `objects.describe` and `objects.search` through
-     `apps.ServeWith` with counting handlers.
+     only in the permit they ask node1 for with `apphost.request_contract`,
+     which the User answers on node1: `all` (ServeObjects, unconstrained),
+     `d` (describer), `f` (finder), `s` (searcher), `df` (describer and
+     finder), `i` (indexer), `store` (StoreObjects, refused), `none`
+     (nothing).
+     Each app serves `objects.find`, `objects.describe` and `objects.search`
+     through `apps.ServeWith` with counting handlers.
   2. Each app calls `objects.register_finder`, `register_describer` and
      `register_searcher` with its own token and a 10 s lease: 24 cells.
   3. node1's own token calls the three ops on node1.
@@ -21,6 +23,9 @@ refused registrant is never dialed.
      node1 at once, for a run-unique id and word, within 8 s of the first
      lease. The driver reads every app's counter for each op.
 - **oracle** `verify.py`:
+  - `store`'s request was refused with `action not requestable`, so `store`
+    holds no permit, as `none` does (the driver's `store_not_requestable`
+    check).
   - The cells covered by the grant answer a lease of exactly 10 s: `all` x3,
     `d` describer, `f` finder, `s` searcher, `df` describer and finder. Every
     other cell answers exactly `not permitted`. The oracle holds its own
@@ -49,6 +54,13 @@ The grant check runs before the node-identity check. node1's own token
 authenticates as node1, which holds no ServeObjects grant, so the observed
 reply is `not permitted` and the self-registration branch is not reached. The
 oracle accepts either text.
+
+## Why `store` is refused its request
+
+StoreObjects is on the deny-list of `mod/auth/requestable.go`: only the User
+and the node hold it at a chain link, so no request may ask for it.
+`apphost.request_contract` refuses it at once, before it files a request. A
+refusal with any other text, or a contract, fails the check.
 
 ## Lingering state
 
