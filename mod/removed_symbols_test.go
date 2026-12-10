@@ -64,7 +64,6 @@ var policySymbols = []symbol{
 // join through a carrier and SwarmState requests replaced, and the Go names
 // that served, called or pushed for them.
 var removedOps = []symbol{
-	{byOp, "user.adopt"},
 	{byOp, "user.introduce"},
 	{byOp, "user.accept_contract"},
 	{byOp, "user.new_node_contract"},
@@ -76,7 +75,6 @@ var removedOps = []symbol{
 	{byOp, "user.set_contract_accept_policy"},
 	// note: AddStructPrefix(mod, "Op") registers these methods as the ops
 	// above, with no string literal that names the op.
-	{byName, "OpAdopt"},
 	{byName, "OpIntroduce"},
 	{byName, "OpAcceptContract"},
 	{byName, "OpNewNodeContract"},
@@ -87,7 +85,6 @@ var removedOps = []symbol{
 	{byName, "OpSetSwarmInvitePolicy"},
 	{byName, "OpSetContractAcceptPolicy"},
 	// note: the astral-go clients and constructors of the ops above.
-	{byName, "Adopt"},
 	{byName, "AcceptContract"},
 	{byName, "NewNodeContract"},
 	{byName, "RequestMembership"},

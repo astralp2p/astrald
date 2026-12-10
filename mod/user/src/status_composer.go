@@ -27,6 +27,9 @@ func (mod *Module) ComposeStatus(c nearbymod.Composition) {
 }
 
 // composeVisible attaches the PublicProfile, after an adoptable flag when the node has no user.
+//
+// note: the adoptable flag tells a member that it may bring the node into its
+// swarm with user.adopt.
 func (mod *Module) composeVisible(c nearbymod.Composition) {
 	userID := mod.Identity()
 	if userID == nil {

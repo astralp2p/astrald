@@ -100,8 +100,8 @@ func (n *joinNodes) hasRoute(id *astral.Identity) bool {
 	return id.IsEqual(n.target) && at != nil && !time.Now().Before(*at)
 }
 
-// joinNearby is the nearby module of the joining node. A scan hands the
-// swarm node's stealth status to the user module's recognizer, as nearby
+// joinNearby is the nearby module of the joining node, in mode. A scan hands
+// the swarm node's stealth status to the user module's recognizer, as nearby
 // does, and, when the swarm node answers (replyAfter >= 0), makes it resolve
 // replyAfter later.
 type joinNearby struct {
@@ -110,10 +110,13 @@ type joinNearby struct {
 	routes     *joinNodes
 	status     *nearby.StatusMessage
 	replyAfter time.Duration
+	mode       nearby.Mode
 
 	scans      atomic.Uint64
 	recognized atomic.Pointer[nearbymod.Recognition]
 }
+
+func (n *joinNearby) Mode() nearby.Mode { return n.mode }
 
 func (n *joinNearby) Scan() error {
 	n.scans.Add(1)
@@ -137,9 +140,10 @@ type joinFixture struct {
 	swarmUser *astral.Identity
 }
 
-// newJoinFixture is an unclaimed node that names its swarm node "swarm", the
-// zero identity "anyone" and itself "self". The swarm node resolves from the
-// start; a scan answers with its stealth status at once.
+// newJoinFixture is an unclaimed, ready node in the Visible mode that names
+// its swarm node "swarm", the zero identity "anyone" and itself "self", and
+// holds no ban. The swarm node resolves from the start; a scan answers with
+// its stealth status at once.
 func newJoinFixture(t *testing.T, answer astral.Object) *joinFixture {
 	t.Helper()
 	f := &joinFixture{swarmID: astral.GenerateIdentity(), swarmUser: astral.GenerateIdentity()}
@@ -154,10 +158,13 @@ func newJoinFixture(t *testing.T, answer astral.Object) *joinFixture {
 			"self":   f.node.id,
 		}}, Apphost: &tokenIssuer{state: user.StateUnclaimed}, Sys: &tokenIssuer{state: user.StateUnclaimed},
 			Nodes: f.routes},
-		node: f.node,
-		log:  log.New(f.node.id),
+		node:  f.node,
+		log:   log.New(f.node.id),
+		ready: make(chan struct{}),
 	}
-	f.nearby = &joinNearby{mod: f.mod, routes: f.routes, status: statusOf(t, stealthHint(t, f.swarmID, f.swarmUser))}
+	close(f.mod.ready)
+	f.mod.bans.Store(&banSet{})
+	f.nearby = &joinNearby{mod: f.mod, routes: f.routes, status: statusOf(t, stealthHint(t, f.swarmID, f.swarmUser)), mode: nearby.ModeVisible}
 	f.mod.Nearby = f.nearby
 	return f
 }
@@ -341,6 +348,72 @@ func TestJoinAdmitsTheManager(t *testing.T) {
 	requireErrorContaining(t, objs, errDeclined.Error())
 }
 
+// TestAdmitJoinAcceptsInvitationFromTheNamedCarrier: the swarm node invites
+// this unclaimed node over the network, naming itself, and the request goes
+// to the swarm node as this node.
+func TestAdmitJoinAcceptsInvitationFromTheNamedCarrier(t *testing.T) {
+	f := newJoinFixture(t, errDeclined)
+
+	objs, err := routeJoin(t, f, f.swarmID, astral.OriginNetwork, "user.join?node=swarm")
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	requireErrorContaining(t, objs, errDeclined.Error())
+	// note: the op has returned, so a request it sent is buffered.
+	select {
+	case routed := <-f.node.routed:
+		if !routed.query.Target.IsEqual(f.swarmID) || !routed.query.Caller.IsEqual(f.node.id) {
+			t.Fatalf("request sent to %v as %v; want the swarm node %v as the node %v",
+				routed.query.Target, routed.query.Caller, f.swarmID, f.node.id)
+		}
+	default:
+		t.Fatal("no request left the node")
+	}
+}
+
+// requireInvitationRefused routes an invitation of this node from caller
+// over the network and fails unless it is answered want and no request
+// leaves the node.
+func requireInvitationRefused(t *testing.T, f *joinFixture, caller *astral.Identity, want error) {
+	t.Helper()
+
+	objs, err := routeJoin(t, f, caller, astral.OriginNetwork, "user.join?node=swarm")
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	requireErrorContaining(t, objs, want.Error())
+	select {
+	case routed := <-f.node.routed:
+		t.Fatalf("the node sent %v", routed.query.QueryString)
+	default:
+	}
+}
+
+// TestAdmitJoinRefusesInvitationFromAnotherCaller: a network caller other
+// than the node the query names invites nothing.
+func TestAdmitJoinRefusesInvitationFromAnotherCaller(t *testing.T) {
+	requireInvitationRefused(t, newJoinFixture(t, errDeclined), astral.GenerateIdentity(), auth.ErrNotPermitted)
+}
+
+// TestAdmitJoinRefusesInvitationWhenClaimed: a claimed node answers the
+// invitation user.ErrAlreadyClaimed.
+func TestAdmitJoinRefusesInvitationWhenClaimed(t *testing.T) {
+	f := newJoinFixture(t, errDeclined)
+	err := f.mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}})
+	if err != nil {
+		t.Fatalf("seed active contract: %v", err)
+	}
+	requireInvitationRefused(t, f, f.swarmID, user.ErrAlreadyClaimed)
+}
+
+// TestAdmitJoinRefusesInvitationWhileSilent: a node whose operator chose the
+// Silent mode is not adopted.
+func TestAdmitJoinRefusesInvitationWhileSilent(t *testing.T) {
+	f := newJoinFixture(t, errDeclined)
+	f.nearby.mode = nearby.ModeSilent
+	requireInvitationRefused(t, f, f.swarmID, auth.ErrNotPermitted)
+}
+
 // TestJoinFindsTheSwarmNodeNearby: with no route to the swarm node, user.join
 // scans while the swarm node is its join target, so the swarm node's stealth
 // hint is recognized; the request leaves once the swarm node resolves, 500 ms
@@ -427,6 +500,7 @@ func newSessionFixture(tier user.Tier) *sessionFixture {
 		userID:  astral.GenerateIdentity(),
 	}
 	mod := &Module{Deps: Deps{Auth: &indexAuth{}, Crypto: f.crypto}, node: &identityNode{id: f.nodeID}, log: log.New(f.nodeID)}
+	mod.bans.Store(&banSet{})
 	f.s = &joinSession{mod: mod, carrier: f.carrier, tier: tier}
 	return f
 }
@@ -648,6 +722,27 @@ func TestJoinRefusesCarrierWithoutItsOwnMembership(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestJoinRefusesCarrierOfTheUserThatExpelledThisNode: a node that holds its
+// own expulsion by the issuer of the carrier's membership ends the join when
+// that membership arrives, and signs nothing; an expulsion by another user
+// refuses nothing.
+func TestJoinRefusesCarrierOfTheUserThatExpelledThisNode(t *testing.T) {
+	ban := func(f *sessionFixture, issuer *astral.Identity) {
+		f.s.mod.bans.Store(&banSet{f.nodeID.String(): {sampleSignedValid(issuer, f.nodeID)}})
+	}
+
+	f := newSessionFixture(user.TierMember)
+	ban(f, f.userID)
+	_, err := f.receive(t, membership(t, f.userID, f.carrier, user.TierMember, nil))
+	if !errors.Is(err, user.ErrExpelled) || f.s.issuer != nil {
+		t.Fatalf("receive = %v, issuer %v; want %v and no issuer", err, f.s.issuer, user.ErrExpelled)
+	}
+
+	f = newSessionFixture(user.TierMember)
+	ban(f, astral.GenerateIdentity())
+	f.start(t, user.TierMember)
 }
 
 // TestJoinCrashBetweenClaimAndAddRecovered: a joiner that set the membership

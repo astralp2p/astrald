@@ -53,16 +53,23 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 }
 
 // readCarrierMembership records the issuer of mc, the carrier's membership.
+// It refuses the join when this node holds its own expulsion by that issuer.
 //
 // why the signatures: the joiner checks every membership it signs or claims
 // against this issuer, so a carrier must not name one it holds no membership
 // of.
+// why the expulsion: a carrier that lacks the ban, such as a member that
+// invites this node (user.adopt), would carry it back into the swarm that
+// expelled it, or hand over its old membership.
 func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
 	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !isMembership(mc.Contract) {
 		return usermod.ErrCarrierNotMember
 	}
 	if err := s.mod.Auth.VerifyContract(mc); err != nil {
 		return fmt.Errorf("%w: %w", usermod.ErrCarrierNotMember, err)
+	}
+	if s.mod.isExpelled(mc.Issuer, s.mod.node.Identity()) {
+		return user.ErrExpelled
 	}
 	s.issuer = mc.Issuer
 	return nil

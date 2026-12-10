@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/dir"
+	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -14,13 +15,14 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// joinWait bounds the wait of user.join for a route to the swarm node.
+// joinWait bounds the wait of user.join and user.adopt for a route to the
+// node they name.
 //
 // why: a node answers a scan within its 2-second reply window
 // (mod/nearby/src/scan_reply.go), so the reply arrives within the wait.
 const joinWait = 3 * time.Second
 
-// joinPoll is how often user.join checks for a route during joinWait.
+// joinPoll is how often findRoute checks for a route during joinWait.
 const joinPoll = 250 * time.Millisecond
 
 type opJoinArgs struct {
@@ -35,13 +37,15 @@ type opJoinArgs struct {
 // (user.carry_join), signs the proposal of its membership with the node key,
 // and claims this node with the membership Node hands over once the user
 // signed it. The op waits while the caller stays connected, and a later call
-// re-attaches to the same request. The reply is the membership.
+// re-attaches to the same request. The reply is the membership. Node invites
+// this node when it calls the op itself, as user.adopt does.
 // Spec: .ai/system/protocols/user/ops/user.join.md
 //
 // why the origin and caller gates of user.bootstrap: the op claims this node,
-// so it admits the same queries; see isNodeOrManager.
-// why: no named action guards this op; only the node itself or the manager may
-// claim an unclaimed node (isNodeOrManager).
+// so it admits the same queries (isNodeOrManager), and the invitation
+// (admitJoin).
+// why: no named action guards this op; only the node itself, the manager, or
+// the node that invites this node may start the claim of an unclaimed node.
 // why the wait ends with the connection: the join keeps no state, and a call
 // after the user signed collects the membership from any member.
 // note: the claim follows the SwarmState of Node, which is linked
@@ -88,36 +92,63 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 }
 
 // admitJoin returns the node a user.join query from q names, or the refusal
-// of the query.
+// of the query. It admits a local query of this node or the manager, and an
+// invitation: a query of any origin whose caller is the node it names, which
+// asks this node to join through it (user.adopt).
+//
+// why the invitation: the old user.accept_membership let a member claim a
+// fresh LAN node with no setup step (mod/nearby/src/module.go:73), and
+// user.adopt keeps that step-free claim.
+// why the invitation bypasses nothing: this node still signs its own
+// proposal, and the user key still signs the membership, both in SwarmState.
+// why the caller check before the origin: a network caller that does not
+// invite is refused as not permitted.
 func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Identity, error) {
-	switch q.Origin() {
-	case "", astral.OriginLocal:
-	default:
-		return nil, astral.NewErrOriginNotAllowed(q.Origin())
-	}
-	switch {
-	case mod.ActiveContract() != nil:
-		return nil, user.ErrAlreadyClaimed
-	case !mod.isNodeOrManager(q.Caller()):
-		return nil, auth.ErrNotPermitted
+	self := mod.node.Identity()
+	nodeID, err := mod.Dir.ResolveIdentity(node)
+	if err == nil && !nodeID.IsZero() && !nodeID.IsEqual(self) && q.Caller().IsEqual(nodeID) {
+		return nodeID, mod.admitInvitation()
 	}
 
-	nodeID, err := mod.Dir.ResolveIdentity(node)
 	switch {
+	case !mod.isNodeOrManager(q.Caller()):
+		return nil, auth.ErrNotPermitted
+	case q.Origin() != "" && q.Origin() != astral.OriginLocal:
+		return nil, astral.NewErrOriginNotAllowed(q.Origin())
+	case mod.ActiveContract() != nil:
+		return nil, user.ErrAlreadyClaimed
 	case err != nil:
 		return nil, dir.ErrUnknownIdentity
 	case nodeID.IsZero():
 		return nil, astral.ErrZeroIdentity
-	case nodeID.IsEqual(mod.node.Identity()):
+	case nodeID.IsEqual(self):
 		return nil, user.ErrJoinSelf
 	}
 	return nodeID, nil
+}
+
+// admitInvitation refuses an invitation to join while this node is claimed
+// or its nearby mode is Silent.
+//
+// why Silent: an operator who chose silence is not adopted.
+func (mod *Module) admitInvitation() error {
+	switch {
+	case mod.ActiveContract() != nil:
+		return user.ErrAlreadyClaimed
+	case mod.Nearby.Mode() == nearby.ModeSilent:
+		return auth.ErrNotPermitted
+	}
+	return nil
 }
 
 // joinThrough asks carrier, as this node, to carry this node into its swarm
 // at tier, and returns the membership carrier hands over once the user signed
 // it. Each object carrier sends goes through a joinSession.
 func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, tier user.Tier) (*auth.SignedContract, error) {
+	// why: the session reads the ban set, which Run builds before ready.
+	if err := mod.waitReady(ctx); err != nil {
+		return nil, err
+	}
 	s := &joinSession{mod: mod, carrier: carrier, tier: tier}
 	client := userClient.New(carrier, core.NewClientAs(mod.node, mod.node.Identity()))
 	err := client.CarryJoin(ctx, tier, func(obj astral.Object) (astral.Object, error) {
@@ -132,10 +163,11 @@ func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, ti
 	return s.membership, nil
 }
 
-// findRoute gives user.join a route to nodeID on the local network. Unless the
-// node is linked or resolves an endpoint, it scans with nearby and waits up to
-// joinWait, bounded by ctx, for an endpoint. It returns without a route when
-// none appears; the request then fails with route not found.
+// findRoute gives user.join and user.adopt a route to nodeID on the local
+// network. Unless the node is linked or resolves an endpoint, it scans with
+// nearby and waits up to joinWait, bounded by ctx, for an endpoint. It
+// returns without a route when none appears; the request then fails with
+// route not found.
 // Spec: .ai/system/protocols/user/ops/user.join.md
 func (mod *Module) findRoute(ctx *astral.Context, nodeID *astral.Identity) {
 	if mod.hasRoute(ctx, nodeID) {
