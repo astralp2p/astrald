@@ -373,6 +373,8 @@ func (m *Mux) handleData(f *frames.Data) {
 
 	if err := reader.Push(f.Payload); err != nil {
 		m.mod.log.Errorv(1, "failed to push read frame: %v", err)
+		// why inline: a chunk that follows the dropped one must not land; the goroutine only sends the Reset.
+		reader.Close()
 		// why a goroutine: the close sends the session's Reset, and the read loop never waits on a write (sendAside).
 		go session.Close()
 		return

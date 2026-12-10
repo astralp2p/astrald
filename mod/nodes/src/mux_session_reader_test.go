@@ -3,10 +3,13 @@ package nodes
 import (
 	"errors"
 	"io"
+	"net"
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
 
 type readResult struct {
@@ -199,5 +202,51 @@ func TestSessionReaderTakesDataWhileCreditWaitsOnLink(t *testing.T) {
 	link.end()
 	if got := awaitRead(t, res); got.data != "abc" || got.err != nil {
 		t.Fatalf("Read = (%q, %v); want (\"abc\", nil)", got.data, got.err)
+	}
+}
+
+// TestDroppedDataChunkEndsTheStream: a Data chunk that overflows a session's
+// input buffer is dropped, and a smaller chunk that follows at once, after the
+// app read some bytes, is dropped too. The app reads the bytes buffered before
+// the dropped chunk, then EOF, and never a stream with a gap.
+func TestDroppedDataChunkEndsTheStream(t *testing.T) {
+	local, remote := net.Pipe()
+	t.Cleanup(func() { local.Close(); remote.Close() })
+	// why: the mux writes a Reset and nothing reads the peer's end otherwise.
+	go io.Copy(io.Discard, remote)
+
+	localID, remoteID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	m := testMux(t, local, localID, remoteID)
+	nonce := astral.NewNonce()
+	sess, ok := m.createSession(nonce, remoteID, remoteID, "test", false, defaultBufferSize)
+	if !ok {
+		t.Fatal("create session")
+	}
+	reader := newSessionReader(NewInputBuffer(16, nil))
+	if err := sess.Setup(reader, sess.getWriter()); err != nil {
+		t.Fatalf("set up the session: %v", err)
+	}
+	sess.setState(stateOpen)
+
+	m.handleData(&frames.Data{Nonce: nonce, Payload: []byte("0123456789abcdef")})
+	m.handleData(&frames.Data{Nonce: nonce, Payload: []byte("X")})
+	head := make([]byte, 4)
+	if n, err := reader.Read(head); err != nil || string(head[:n]) != "0123" {
+		t.Fatalf("first read (%q, %v); want %q", head[:n], err, "0123")
+	}
+	m.handleData(&frames.Data{Nonce: nonce, Payload: []byte("YZ")})
+
+	rest := make(chan readResult, 1)
+	go func() {
+		b, err := io.ReadAll(reader)
+		rest <- readResult{string(b), err}
+	}()
+	select {
+	case res := <-rest:
+		if res.err != nil || res.data != "456789abcdef" {
+			t.Fatalf("the app read (%q, %v) after the dropped chunk; want %q, then EOF", res.data, res.err, "456789abcdef")
+		}
+	case <-time.After(effectTimeout):
+		t.Fatal("the stream never ended after the dropped chunk")
 	}
 }
