@@ -826,24 +826,38 @@ func TestReactorNeverApprovesOwnRequest(t *testing.T) {
 //
 // why a Member or a Trusted host: it holds its tier rights for itself alone
 // (NodeLocal), so its link to the app would head no chain.
+// why a permit only the user may issue: the handler admits the user's
+// approval, so the refusal is approveOwnRequest's, because the host issues
+// the link. A permit nobody may issue is refused at the handler.
 func TestOwnRequestOfMemberHostStaysUnanswerable(t *testing.T) {
 	appKey := secp256k1.New()
 	app := secp256k1.Identity(secp256k1.PublicKey(appKey))
 	notHeld := fmt.Errorf("%w: sign as subject: %w", usermod.ErrNoPower, &cryptomod.ErrKeyNotHeld{Key: secp256k1.FromIdentity(app)})
+	// userIssues lets the user, and not the host, issue SeeNodeState.
+	userIssues := func(f *walkFixture) {
+		f.authority.Add(authmod.Func[*auth.SeeNodeStateAction](func(_ *astral.Context, a *auth.SeeNodeStateAction) bool {
+			return a.Actor().IsEqual(f.userID)
+		}))
+	}
 	for _, c := range []struct {
 		name   string
 		tier   user.Tier
 		action string
+		grant  func(*walkFixture)
 		keys   []*crypto.PrivateKey
 		want   string
 	}{
-		{"a Member host", user.TierMember, seeObjectsType, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Trusted host", user.TierTrusted, seeObjectsType, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host without the permit", user.TierPrivilegedMember, seeNodeStateType, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host without the app key", user.TierPrivilegedMember, seeObjectsType, nil, notHeld.Error()},
+		{"a Member host", user.TierMember, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Trusted host", user.TierTrusted, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Privileged host and a permit only the user may issue", user.TierPrivilegedMember, seeNodeStateType, userIssues, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Privileged host and a permit nobody may issue", user.TierPrivilegedMember, seeNodeStateType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Privileged host without the app key", user.TierPrivilegedMember, seeObjectsType, nil, nil, notHeld.Error()},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, c.tier)
+			if c.grant != nil {
+				c.grant(f)
+			}
 			req := f.fileOwn(t, app, c.keys, &auth.Permit{Action: astral.String8(c.action)})
 			before := f.mod.swarmState.IDs()
 

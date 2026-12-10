@@ -117,7 +117,15 @@ func TestUserApprovesPrivilegedHostsOwnRequestWithAppLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a second call answered %v; want the link", err)
 	}
-	if !resolveID(t, again).IsEqual(resolveID(t, link)) {
+	linkID, err := astral.ResolveObjectID(link)
+	if err != nil {
+		t.Fatalf("resolve the ID of the link: %v", err)
+	}
+	againID, err := astral.ResolveObjectID(again)
+	if err != nil {
+		t.Fatalf("resolve the ID of the second answer: %v", err)
+	}
+	if !againID.IsEqual(linkID) {
 		t.Fatalf("a second call answered %v; want the same link %v", again, link)
 	}
 }
@@ -176,14 +184,4 @@ func proposalFor(t *testing.T, ctx *astral.Context, n *nodetest.Node, id *astral
 		t.Fatalf("list the set of %v: %v", n.Identity(), err)
 	}
 	return found
-}
-
-// resolveID returns the object ID of obj.
-func resolveID(t *testing.T, obj astral.Object) *astral.ObjectID {
-	t.Helper()
-	id, err := astral.ResolveObjectID(obj)
-	if err != nil {
-		t.Fatalf("resolve the ID of %v: %v", obj.ObjectType(), err)
-	}
-	return id
 }

@@ -46,10 +46,9 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) auth.Act
 // why the deny-list here too: an external authority answers the action
 // without its handler, and the link is signed here.
 //
-// note: the user, too, gets "no power" on a Member or Trusted node, and on
-// the filer's node except through approveOwnRequest. Elsewhere the user
-// approves through a Privileged node that did not file the request, which
-// writes what its reactor writes.
+// note: the user gets "no power" on a Member or Trusted node, and on the
+// filer's node except through approveOwnRequest. On any other Privileged node
+// the user's answer writes what this node's reactor writes.
 // note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r, _ := req.(*user.SignedContractRequest)

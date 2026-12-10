@@ -22,8 +22,9 @@ import (
 // tier rights for itself alone (NodeLocal), so a link it issued would head no
 // chain on another node, yet would fulfil the request.
 // why not the filer: its link would name it as both issuer and subject. The
-// user's approval on a Privileged filer links the app directly
-// (approveOwnRequest), and this refusal keeps the filer's reactor from it.
+// user's approval on the filer's node links the app directly when that node
+// is Privileged (approveOwnRequest), and this refusal keeps the filer's
+// reactor from it.
 // why the filer's membership: a link makes its subject hold each permit, and
 // a filer whose membership lapsed is no member to hand it to. The host asks
 // the same action of the issuer of its host link when it reads it
