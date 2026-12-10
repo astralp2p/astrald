@@ -93,7 +93,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 
 // admitJoin returns the node a user.join query from q names, or the refusal
 // of the query. It admits a local query of this node or the manager, and an
-// invitation: a query of any origin whose caller is the node it names, which
+// invitation: a query that arrives over a link from the node it names, which
 // asks this node to join through it (user.adopt).
 //
 // why the invitation: the old user.accept_membership let a member claim a
@@ -101,13 +101,18 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 // user.adopt keeps that step-free claim.
 // why the invitation bypasses nothing: this node still signs its own
 // proposal, and the user key still signs the membership, both in SwarmState.
+// why the link: a local session on an unclaimed node, such as an app that
+// serves a handler for its own identity, could otherwise pose as the carrier;
+// a remote bind_http client also carries origin network with its token's
+// identity as caller, so the origin alone proves no link.
 // why the caller check before the origin: the invitation is the only network
 // query this op admits, so a caller that does not invite has no origin worth
 // naming.
 func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Identity, error) {
 	self := mod.node.Identity()
 	nodeID, err := mod.Dir.ResolveIdentity(node)
-	if err == nil && !nodeID.IsZero() && !nodeID.IsEqual(self) && q.Caller().IsEqual(nodeID) {
+	if err == nil && !nodeID.IsZero() && !nodeID.IsEqual(self) && q.Caller().IsEqual(nodeID) &&
+		q.Origin() == astral.OriginNetwork && mod.Nodes.IsLinked(q.Caller()) {
 		if err := mod.admitInvitation(); err != nil {
 			return nil, err
 		}

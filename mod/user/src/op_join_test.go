@@ -76,15 +76,18 @@ func (d *namedDir) ResolveIdentity(name string) (*astral.Identity, error) {
 }
 
 // joinNodes is the nodes module of the joining node: the swarm node resolves
-// one endpoint from routeAt on, and nothing while routeAt is nil. No node is
-// linked.
+// one endpoint from routeAt on, and nothing while routeAt is nil. Only linked
+// is linked; nil links no node.
 type joinNodes struct {
 	nodesmod.Module
 	target  *astral.Identity
+	linked  *astral.Identity
 	routeAt atomic.Pointer[time.Time]
 }
 
-func (n *joinNodes) IsLinked(*astral.Identity) bool { return false }
+func (n *joinNodes) IsLinked(id *astral.Identity) bool {
+	return n.linked != nil && id.IsEqual(n.linked)
+}
 
 func (n *joinNodes) ResolveEndpoints(_ *astral.Context, id *astral.Identity) (<-chan *nodes.EndpointWithTTL, error) {
 	if !n.hasRoute(id) {
@@ -349,10 +352,11 @@ func TestJoinAdmitsTheManager(t *testing.T) {
 }
 
 // TestAdmitJoinAcceptsInvitationFromTheNamedCarrier: the swarm node invites
-// this unclaimed node over the network, naming itself, and the request goes
-// to the swarm node as this node.
+// this unclaimed node over a link, naming itself, and the request goes to the
+// swarm node as this node.
 func TestAdmitJoinAcceptsInvitationFromTheNamedCarrier(t *testing.T) {
 	f := newJoinFixture(t, errDeclined)
+	f.routes.linked = f.swarmID
 
 	objs, err := routeJoin(t, f, f.swarmID, astral.OriginNetwork, "user.join?node=swarm")
 	if err != nil {
@@ -372,12 +376,12 @@ func TestAdmitJoinAcceptsInvitationFromTheNamedCarrier(t *testing.T) {
 }
 
 // requireInvitationRefused routes an invitation of this node from caller
-// over the network and fails unless it is answered want and no request
-// leaves the node.
-func requireInvitationRefused(t *testing.T, f *joinFixture, caller *astral.Identity, want error) {
+// with origin and fails unless it is answered want and no request leaves the
+// node.
+func requireInvitationRefused(t *testing.T, f *joinFixture, caller *astral.Identity, origin string, want error) {
 	t.Helper()
 
-	objs, err := routeJoin(t, f, caller, astral.OriginNetwork, "user.join?node=swarm")
+	objs, err := routeJoin(t, f, caller, origin, "user.join?node=swarm")
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -392,7 +396,30 @@ func requireInvitationRefused(t *testing.T, f *joinFixture, caller *astral.Ident
 // TestAdmitJoinRefusesInvitationFromAnotherCaller: a network caller other
 // than the node the query names invites nothing.
 func TestAdmitJoinRefusesInvitationFromAnotherCaller(t *testing.T) {
-	requireInvitationRefused(t, newJoinFixture(t, errDeclined), astral.GenerateIdentity(), auth.ErrNotPermitted)
+	requireInvitationRefused(t, newJoinFixture(t, errDeclined), astral.GenerateIdentity(), astral.OriginNetwork, auth.ErrNotPermitted)
+}
+
+// TestAdmitJoinRefusesInvitationFromALocalSession: a local session whose
+// caller is the linked swarm node, such as an app that serves a handler for
+// that identity, invites nothing; it is refused as any caller other than the
+// node or the manager.
+func TestAdmitJoinRefusesInvitationFromALocalSession(t *testing.T) {
+	for _, origin := range []string{astral.OriginLocal, "", astral.OriginMCP} {
+		t.Run("origin "+origin, func(t *testing.T) {
+			f := newJoinFixture(t, errDeclined)
+			f.routes.linked = f.swarmID
+			requireInvitationRefused(t, f, f.swarmID, origin, auth.ErrNotPermitted)
+		})
+	}
+}
+
+// TestAdmitJoinRefusesInvitationFromAnUnlinkedNetworkCaller: a network query
+// whose caller is the swarm node, with no link to it, invites nothing; a
+// remote bind_http client carries the network origin and its token's identity
+// as the caller.
+func TestAdmitJoinRefusesInvitationFromAnUnlinkedNetworkCaller(t *testing.T) {
+	f := newJoinFixture(t, errDeclined)
+	requireInvitationRefused(t, f, f.swarmID, astral.OriginNetwork, auth.ErrNotPermitted)
 }
 
 // TestAdmitJoinRefusesInvitationWhenClaimed: a claimed node answers the
@@ -403,7 +430,8 @@ func TestAdmitJoinRefusesInvitationWhenClaimed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
-	requireInvitationRefused(t, f, f.swarmID, user.ErrAlreadyClaimed)
+	f.routes.linked = f.swarmID
+	requireInvitationRefused(t, f, f.swarmID, astral.OriginNetwork, user.ErrAlreadyClaimed)
 }
 
 // TestAdmitJoinRefusesInvitationWhileSilent: a node whose operator chose the
@@ -411,7 +439,8 @@ func TestAdmitJoinRefusesInvitationWhenClaimed(t *testing.T) {
 func TestAdmitJoinRefusesInvitationWhileSilent(t *testing.T) {
 	f := newJoinFixture(t, errDeclined)
 	f.nearby.mode = nearby.ModeSilent
-	requireInvitationRefused(t, f, f.swarmID, auth.ErrNotPermitted)
+	f.routes.linked = f.swarmID
+	requireInvitationRefused(t, f, f.swarmID, astral.OriginNetwork, auth.ErrNotPermitted)
 }
 
 // TestJoinFindsTheSwarmNodeNearby: with no route to the swarm node, user.join
