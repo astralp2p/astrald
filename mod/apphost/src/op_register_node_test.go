@@ -157,9 +157,7 @@ func TestUnclaimedNodeSelfApprovesAndTheClaimAddsTheApp(t *testing.T) {
 // and the host approves nothing itself. Once the user approves the request,
 // the call receives a token of the app the result names.
 func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
-	key := secp256k1.New()
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: false\n"})
-	claim(t, n, key, user.TierMember)
+	n, key := runMemberHost(t, "register_self_approve: false\n")
 
 	answer := startRegister(n, "")
 	id := awaitPending(t, n, answer, 300*time.Millisecond)
@@ -183,12 +181,16 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 // TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval: Member
 // host b, with register_self_approve in its default state and no override in
 // its config, files the request of apphost.register and waits, and approves
-// nothing itself. Once Privileged node a joins, a approves the request, and
-// the call receives a token of the app b minted for it.
+// nothing itself. Once Privileged node a, which carried b's join and stopped,
+// runs again, a approves the request, and the call receives a token of the
+// app b minted for it.
 func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.T) {
 	userKey := secp256k1.New()
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	ma := claimWithKey(t, a, userKey)
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	mb := claim(t, b, userKey, user.TierMember)
+	join(t, b, a, userKey, user.TierMember)
+	a.Stop()
 
 	answer := startRegister(b, "")
 	id := awaitPending(t, b, answer, 300*time.Millisecond)
@@ -196,11 +198,9 @@ func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.
 		t.Fatalf("%v holds %d of its Approvals of %v; want none", b.Identity(), got, id)
 	}
 
-	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	ma := claim(t, a, userKey, user.TierPrivilegedMember)
+	a.Restart()
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)
-	swarmAdd(t, a, mb)
 	swarmAdd(t, b, ma)
 
 	token := receiveToken(t, b, answer)

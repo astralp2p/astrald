@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -91,14 +92,21 @@ func awaitApproval(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer 
 	}
 }
 
-// runMemberHost runs a node that a user whose key the test holds has claimed
-// as a Member, with apphost config apphost, and returns it with the user.
-func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *astral.Identity) {
+// runMemberHost runs a node with apphost config apphost that joined the
+// swarm of a user whose key the test holds as a Member, and returns it with
+// the key.
+//
+// why the carrier stops: it holds the user key and is Privileged, so it would
+// answer the host's requests on its own.
+func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *crypto.PrivateKey) {
 	t.Helper()
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": apphost})
 	key := secp256k1.New()
-	claim(t, n, key, user.TierMember)
-	return n, secp256k1.Identity(secp256k1.PublicKey(key))
+	carrier := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	claimWithKey(t, carrier, key)
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": apphost})
+	join(t, n, carrier, key, user.TierMember)
+	carrier.Stop()
+	return n, key
 }
 
 // TestAnswerRequestOnMemberHostSwitchOffReportsNoPower: on a Member host with
@@ -112,7 +120,8 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *astral.Identi
 // why the user too: the host would issue the user's Approval, and the host
 // may not approve its own registration.
 func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
-	n, userID := runMemberHost(t, "")
+	n, key := runMemberHost(t, "")
+	userID := secp256k1.Identity(secp256k1.PublicKey(key))
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 

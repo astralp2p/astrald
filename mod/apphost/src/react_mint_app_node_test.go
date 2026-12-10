@@ -10,8 +10,13 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -32,20 +37,50 @@ func membership(t *testing.T, key *crypto.PrivateKey, subject *astral.Identity, 
 	return &auth.SignedContract{Contract: c, IssuerSig: sig}
 }
 
-// activeContractSetter is the user module with the method that sets the active
-// contract.
-type activeContractSetter interface {
-	SetActiveContract(*auth.SignedContract) error
+// claimWithKey claims n for the user of key with user.bootstrap in key mode,
+// and returns the claim, a Privileged membership. n indexes key as a software
+// key and signs the claim as the user through it.
+//
+// why key mode: the test signs entries of the swarm with the user key, and no
+// word derives a key the test generates.
+func claimWithKey(t *testing.T, n *nodetest.Node, key *crypto.PrivateKey) *auth.SignedContract {
+	t.Helper()
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	objects := n.Modules().Find("objects").(objectsmod.Module)
+	if _, err := objects.Store(ctx, objects.WriteDefault(), key); err != nil {
+		t.Fatalf("store the user key on %v: %v", n.Identity(), err)
+	}
+	if err := n.Modules().Find(cryptomod.ModuleName).(cryptomod.Module).AddToIndex(key); err != nil {
+		t.Fatalf("index the user key on %v: %v", n.Identity(), err)
+	}
+
+	userID := secp256k1.Identity(secp256k1.PublicKey(key))
+	ch, err := core.NewClientAs(n.Node, n.Identity()).WithTarget(n.Identity()).
+		QueryChannel(ctx, user.OpBootstrap, query.Args{"key": userID.String()})
+	if err != nil {
+		t.Fatalf("user.bootstrap on %v: %v", n.Identity(), err)
+	}
+	defer ch.Close()
+	var result *user.BootstrapResult
+	if err = ch.Switch(channel.Expect(&result), channel.PassErrors, channel.WithContext(ctx)); err != nil {
+		t.Fatalf("user.bootstrap with the key of %v on %v: %v", userID, n.Identity(), err)
+	}
+
+	info, err := n.User(n.Identity()).Info(ctx)
+	if err != nil || info.Contract == nil || !info.Contract.Issuer.IsEqual(userID) {
+		t.Fatalf("%v after the claim: %v, %v; want the claim of %v", n.Identity(), info, err, userID)
+	}
+	return info.Contract
 }
 
-// claim claims n as a node at tier in the swarm of the user key and returns
-// its membership, signed by both parties. It returns once the SwarmState of n
-// holds the membership.
-//
-// why SetActiveContract: the test holds the user key and n signs as the
-// subject itself, so the membership is complete before n activates it, and no
-// op activates a membership it is handed.
-func claim(t *testing.T, n *nodetest.Node, key *crypto.PrivateKey, tier user.Tier) *auth.SignedContract {
+// join makes n a node at tier in the swarm of carrier through user.join, and
+// returns its membership. The test signs the membership with the user key and
+// n signs it as the subject before the call, and the set of carrier holds it,
+// so carrier hands it over as it does to a joiner the user approved while it
+// was away.
+func join(t *testing.T, n, carrier *nodetest.Node, key *crypto.PrivateKey, tier user.Tier) *auth.SignedContract {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -54,17 +89,12 @@ func claim(t *testing.T, n *nodetest.Node, key *crypto.PrivateKey, tier user.Tie
 	if _, err := n.Modules().Find(authmod.ModuleName).(authmod.Module).SignSubject(ctx, m); err != nil {
 		t.Fatalf("%v signs its membership as %v: %v", n.Identity(), tier, err)
 	}
-	if err := userOf(n).(activeContractSetter).SetActiveContract(m); err != nil {
-		t.Fatalf("claim %v as %v: %v", n.Identity(), tier, err)
+	swarmAdd(t, carrier, m)
+
+	n.AddEndpoint(carrier)
+	if _, err := n.User(n.Identity()).Join(ctx, carrier.Identity().String(), tier); err != nil {
+		t.Fatalf("%v joins %v as %v: %v", n.Identity(), carrier.Identity(), tier, err)
 	}
-	id, err := astral.ResolveObjectID(m)
-	if err != nil {
-		t.Fatalf("resolve the ID of the membership: %v", err)
-	}
-	nodetest.WaitFor(t, "the swarm state of the claimed node holds its membership", func() bool {
-		_, ok := userOf(n).SwarmGet(id)
-		return ok
-	})
 	return m
 }
 
@@ -137,19 +167,23 @@ func TestReactorMintsOnceAcrossRestart(t *testing.T) {
 
 // TestMemberHostMintsOnPrivilegedApprovalOnly: Member host b, its switch in
 // the default state, holds an Approval of its registration by Member c and
-// mints nothing. Once Privileged node a joins and approves, b mints the app
-// once, and the contract names the request.
+// mints nothing. Once Privileged node a runs again and approves, b mints the
+// app once, and the contract names the request.
 //
 // why c is no node: only its key signs, and b admits c's Approval on the
 // membership alone.
-// why a joins after c's Approval: a approves on its own as soon as the
-// request reaches it.
+// why a stops after b's join until c's Approval: a approves on its own as
+// soon as the request reaches it.
 func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 	userKey, cKey := secp256k1.New(), secp256k1.New()
 	cID := secp256k1.Identity(secp256k1.PublicKey(cKey))
 
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	ma := claimWithKey(t, a, userKey)
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	mb := claim(t, b, userKey, user.TierMember)
+	join(t, b, a, userKey, user.TierMember)
+	a.Stop()
+
 	mc := membership(t, userKey, cID, user.TierMember)
 	var err error
 	if mc.SubjectSig, err = secp256k1sig.SignASN1(cKey, mc.SignableHash()); err != nil {
@@ -171,11 +205,9 @@ func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 		t.Fatalf("%v minted %d apps for %v on the Approval of c; want none", b.Identity(), got, id)
 	}
 
-	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	ma := claim(t, a, userKey, user.TierPrivilegedMember)
+	a.Restart()
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)
-	swarmAdd(t, a, mb)
 	swarmAdd(t, b, ma)
 
 	awaitApproval(t, b, id, a.Identity())
