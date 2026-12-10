@@ -118,12 +118,17 @@ func (r *swarmReactors) guard(name string, fn func()) {
 }
 
 // swarmView is SwarmState as a reactor reads it. It hides the store's Add.
+//
+// why swarmUser is a func: a claim changes the user while the reactor loop
+// keeps its view.
 type swarmView struct {
 	swarmstate.View
+	swarmUser func() *astral.Identity
 }
 
+// Expelled reports whether the swarm's user expelled id.
 func (v swarmView) Expelled(id *astral.Identity) bool {
-	return swarmstate.Expelled(v.View, id)
+	return swarmstate.Expelled(v.View, v.swarmUser(), id)
 }
 
 // AddSwarmReactor attaches r under name to the reactor loop.
@@ -137,5 +142,5 @@ func (mod *Module) AddSwarmReactor(name string, r user.SwarmReactor) {
 // why the hook here: an entry added before the hook is in the first pass.
 func (mod *Module) runSwarmReactors(ctx *astral.Context) {
 	mod.swarmState.OnAdded(func(*astral.ObjectID, astral.Object) { mod.reactors.poke() })
-	mod.reactors.run(ctx, swarmView{mod.swarmState}, mod.swarmState.Add)
+	mod.reactors.run(ctx, swarmView{mod.swarmState, mod.Identity}, mod.swarmState.Add)
 }

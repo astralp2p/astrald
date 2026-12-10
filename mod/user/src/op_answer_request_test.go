@@ -492,7 +492,7 @@ func TestAnswerAsIsTheOnlyAnswerPath(t *testing.T) {
 			reactors.attach("answer", usermod.ReactOn(func(ctx *astral.Context, _ usermod.SwarmView, _ *user.SignedExpelRequest) ([]astral.Object, error) {
 				return byReactor.mod.AnswerAs(ctx, byReactor.mod.node.Identity(), id, approve)
 			}))
-			reactors.pass(astral.NewContext(nil), swarmView{byReactor.mod.swarmState}, byReactor.mod.swarmState.Add)
+			reactors.pass(astral.NewContext(nil), swarmView{byReactor.mod.swarmState, byReactor.mod.Identity}, byReactor.mod.swarmState.Add)
 
 			if len(objs) != 1 {
 				t.Fatalf("the op answered %v; want one entry", objs)

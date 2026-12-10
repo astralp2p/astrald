@@ -290,7 +290,7 @@ func TestReactorSeesFakeViewOnly(t *testing.T) {
 // does not reach the store's Add.
 func TestSwarmViewHidesAdd(t *testing.T) {
 	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(astral.GenerateIdentity(), nil))
-	var v usermod.SwarmView = swarmView{store}
+	var v usermod.SwarmView = swarmView{View: store}
 
 	if _, ok := v.(interface {
 		Add(*astral.Context, astral.Object) (*astral.ObjectID, error)
@@ -319,7 +319,7 @@ func TestReactorSkipsEntryOfExpelledActor(t *testing.T) {
 		}
 		return []astral.Object{sc}, nil
 	})
-	out, err := r.React(astral.NewContext(nil), swarmView{store})
+	out, err := r.React(astral.NewContext(nil), swarmView{store, func() *astral.Identity { return userID }})
 
 	if err != nil {
 		t.Fatalf("React: %v", err)
@@ -329,5 +329,37 @@ func TestReactorSkipsEntryOfExpelledActor(t *testing.T) {
 	}
 	if !store.Has(mustID(t, expelled)) {
 		t.Error("the contract of the expelled member left the set")
+	}
+}
+
+// TestSwarmViewExpelledUsesTheSwarmUser checks that the view counts only the
+// expulsions of the swarm's user at the time of the call: after another user
+// claims the node, the former user's expulsion stays in the set and expels
+// no one.
+func TestSwarmViewExpelledUsesTheSwarmUser(t *testing.T) {
+	former, current, subject := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmUser := former
+	userOf := func() *astral.Identity { return swarmUser }
+	admit := func(set swarmstate.View, obj astral.Object) swarmstate.Verdict {
+		return swarmstate.AdmitAnchored(userOf(), nil)(set, obj)
+	}
+	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, admit)
+	if _, err := store.Add(nil, sampleSignedValid(former, subject)); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	v := swarmView{store, userOf}
+
+	if !v.Expelled(subject) {
+		t.Fatal("the user's expulsion does not count")
+	}
+	swarmUser = current
+	if v.Expelled(subject) {
+		t.Error("the former user's expulsion counts after a claim by another user")
+	}
+	if _, err := store.Add(nil, sampleSignedValid(current, subject)); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if !v.Expelled(subject) {
+		t.Error("the new user's expulsion does not count")
 	}
 }

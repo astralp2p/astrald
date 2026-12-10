@@ -83,15 +83,16 @@ func memberOf(obj astral.Object, swarmUser *astral.Identity) (*astral.Identity, 
 	return sc.Subject, true
 }
 
-// Expelled reports whether the set holds an expulsion of id.
+// Expelled reports whether the set holds an expulsion of id that swarmUser
+// issued.
 //
-// note: admission keeps only the expulsions the swarm's user issued, so any
-// expulsion in the set counts.
-func Expelled(set View, id *astral.Identity) bool {
+// why the issuer match: the set is grow-only and keeps the expulsions of a
+// former user after another user claims the node.
+func Expelled(set View, swarmUser, id *astral.Identity) bool {
 	expelled := false
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		e, ok := obj.(*user.SignedExpulsion)
-		expelled = ok && !e.IsNil() && e.Subject.IsEqual(id)
+		expelled = ok && !e.IsNil() && e.Issuer.IsEqual(swarmUser) && e.Subject.IsEqual(id)
 		return !expelled
 	})
 	return expelled

@@ -15,7 +15,8 @@ type SwarmView interface {
 	Each(fn func(id *astral.ObjectID, obj astral.Object) bool)
 	// Get returns the entry with the ID if the set holds it.
 	Get(id *astral.ObjectID) (astral.Object, bool)
-	// Expelled reports whether the set holds an expulsion of id.
+	// Expelled reports whether the set holds an expulsion of id that the
+	// swarm's user issued.
 	Expelled(id *astral.Identity) bool
 }
 

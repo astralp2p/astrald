@@ -210,8 +210,8 @@ func TestExpelledMemberEntriesStillAdmitted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add of an expelled member's contract: %v", err)
 	}
-	if !s.Has(id) || !Expelled(s, m.id) {
-		t.Errorf("contract in the set %v, member expelled %v; want true, true", s.Has(id), Expelled(s, m.id))
+	if !s.Has(id) || !Expelled(s, u.id, m.id) {
+		t.Errorf("contract in the set %v, member expelled %v; want true, true", s.Has(id), Expelled(s, u.id, m.id))
 	}
 }
 
@@ -233,7 +233,7 @@ func TestAdmitterSignatureTakesOnlyEntryAndView(t *testing.T) {
 	var verify func(*astral.Identity, *crypto.Signature, crypto.SignableTextObject) error = verifySig
 	var admit func(set View, obj astral.Object) Verdict = anchored(newKey().id, verify)
 	var members func(set View, swarmUser *astral.Identity) []*astral.Identity = Members
-	var expelled func(set View, id *astral.Identity) bool = Expelled
+	var expelled func(set View, swarmUser, id *astral.Identity) bool = Expelled
 	if admit == nil || members == nil || expelled == nil {
 		t.Fatal("nil rule")
 	}
@@ -243,14 +243,29 @@ func TestExpelledReportsSubjectOfExpulsionEntry(t *testing.T) {
 	u, m, x := newKey(), newKey(), newKey()
 	set := setOf(t, membership(t, u, m), membership(t, u, x), expulsion(t, u, m.id))
 
-	if !Expelled(set, m.id) {
+	if !Expelled(set, u.id, m.id) {
 		t.Error("subject of the expulsion not expelled")
 	}
-	if Expelled(set, x.id) || Expelled(set, u.id) {
+	if Expelled(set, u.id, x.id) || Expelled(set, u.id, u.id) {
 		t.Error("identity with no expulsion reported expelled")
 	}
-	if Expelled(setOf(t), m.id) {
+	if Expelled(setOf(t), u.id, m.id) {
 		t.Error("empty set reports an expulsion")
+	}
+}
+
+// TestExpelledIgnoresAnotherUsersExpulsion: the set keeps the expulsions of a
+// former user after another user claims the node, and they expel no one in
+// the swarm of the new user.
+func TestExpelledIgnoresAnotherUsersExpulsion(t *testing.T) {
+	a, b, x := newKey(), newKey(), newKey()
+	set := setOf(t, expulsion(t, a, x.id))
+
+	if Expelled(set, b.id, x.id) {
+		t.Error("another user's expulsion counts")
+	}
+	if !Expelled(set, a.id, x.id) {
+		t.Error("the user's own expulsion does not count")
 	}
 }
 

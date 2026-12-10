@@ -76,7 +76,7 @@ func (f *walkFixture) file(t *testing.T, tier user.Tier, actions ...string) *use
 func react(t *testing.T, mod *Module) []astral.Object {
 	t.Helper()
 	ctx := astral.NewContext(nil)
-	out, err := usermod.ReactOn(mod.answerContract).React(ctx, swarmView{mod.swarmState})
+	out, err := usermod.ReactOn(mod.answerContract).React(ctx, swarmView{mod.swarmState, mod.Identity})
 	if err != nil {
 		t.Fatalf("react: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 			reactors.attach("subject_signer", usermod.ReactOn(signer.react))
 			reactors.attach("assembler", assembler{})
 			for range 2 {
-				reactors.pass(astral.NewContext(nil), swarmView{store}, store.Add)
+				reactors.pass(astral.NewContext(nil), swarmView{store, func() *astral.Identity { return userID }}, store.Add)
 			}
 
 			proposalID := mustID(t, batch[1])

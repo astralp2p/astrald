@@ -359,7 +359,7 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 	other := readModule(t, newMemFiles(), synced...)
 
 	ctx := astral.NewContext(nil)
-	theirs, err := assembler{}.React(ctx, swarmView{other.swarmState})
+	theirs, err := assembler{}.React(ctx, swarmView{other.swarmState, f.mod.Identity})
 	if err != nil || len(theirs) != 1 {
 		t.Fatalf("another node assembled %v, %v; want one membership", theirs, err)
 	}
@@ -372,7 +372,7 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 	case !user.TierOnly(m.Contract, user.TierMember) || !m.RequestID.IsEqual(id):
 		t.Fatalf("assembled %v for %v; want %v alone for %v", m.Permits, m.RequestID, user.TierMember, id)
 	}
-	mine, err := assembler{}.React(ctx, swarmView{f.mod.swarmState})
+	mine, err := assembler{}.React(ctx, swarmView{f.mod.swarmState, f.mod.Identity})
 	if err != nil || len(mine) != 1 || !mustID(t, mine[0]).IsEqual(mustID(t, m)) {
 		t.Fatalf("this node assembled %v, %v; want the same membership", mine, err)
 	}
