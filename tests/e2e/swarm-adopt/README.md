@@ -20,7 +20,8 @@ answers where the key is. A node that is a member already is refused.
   call approves it. The call is repeated for sa2. sa3 joins through node1
   (`lib.swarm.admit`), so it is a member without the key. The User, with a
   token minted on sa3, calls `user.adopt` there for sa4 and the call
-  waits 8 s. The driver records what sa4 and sa3 hold, then answers the
+  waits. Once sa3 holds sa4's signature, polled for up to 30 s, and 2 s
+  after it, the driver records what sa4 and sa3 hold, then answers the
   request on node1 (`lib/joinreq.py`, `answer_join`), where the key is, and the
   adoption returns.
 - **oracle** `verify.py` — the first call answered the User's membership of
