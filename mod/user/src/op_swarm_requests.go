@@ -20,8 +20,6 @@ type opSwarmRequestsArgs struct {
 // its status at the time of the call, and the stored signed request. EOS ends
 // the stream.
 //
-// note: before the store loads, the set is empty and the stream holds EOS
-// alone.
 // note: the op takes no filter. It lists every request whatever its status,
 // and the router skips an argument the op does not declare, such as all.
 //
@@ -32,6 +30,9 @@ func (mod *Module) OpSwarmRequests(ctx *astral.Context, q *routing.IncomingQuery
 
 	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
+	}
+	if err := mod.waitReady(ctx); err != nil {
+		return err
 	}
 
 	swarmstate.EachRequest(mod.swarmState, time.Now(), func(id *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {

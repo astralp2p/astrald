@@ -51,6 +51,11 @@ type Module struct {
 	// expelRequestMu makes the lookup and the filing of an expel request one
 	// step; see openExpelRequest.
 	expelRequestMu sync.Mutex
+	// answerMu makes the lookup, the signing and the adding of an answer one
+	// step; see answerRequest.
+	// note: a reactor answers outside it, so a reactor's answer that races
+	// user.answer_request can still sign twice, and both entries stay valid.
+	answerMu sync.Mutex
 
 	// swarmGate runs one SwarmState sync per node at a time; see swarmChanged.
 	swarmGate syncGate

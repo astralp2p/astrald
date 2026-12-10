@@ -2,7 +2,6 @@ package user
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -30,12 +29,10 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 
 // approveJoinRequest returns the user's signature on the membership that
 // answers the join request req, whose entry ID is id: the one the set holds,
-// else a new one the user key signs. It refuses a request filed later than
-// now, an expelled joiner or carrier, a request whose proposal the set lacks,
-// and a proposal the joiner has not signed.
+// else a new one the user key signs. It refuses an expelled joiner or
+// carrier, a request whose proposal the set lacks, and a proposal the joiner
+// has not signed.
 //
-// why FiledAt: the membership lasts a year from FiledAt, so a carrier that
-// dates its request ahead would extend it.
 // why the one body joinProposal builds: it fixes the issuer, the joiner, the
 // tier, the expiry and the carrier as proposer, so the user signs what the
 // request asks for or declines (join decision 9).
@@ -47,10 +44,7 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 // a press; nothing is written before the op adds the signature.
 func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r := req.(*user.SignedJoinRequest)
-	switch {
-	case time.Now().Before(r.FiledAt.Time()):
-		return nil, usermod.ErrRequestFromFuture
-	case mod.isBanned(r.Joiner), mod.isBanned(r.Carrier):
+	if mod.isBanned(r.Joiner) || mod.isBanned(r.Carrier) {
 		return nil, user.ErrExpelled
 	}
 

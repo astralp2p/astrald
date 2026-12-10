@@ -19,10 +19,11 @@ type opAnswerRequestArgs struct {
 // entries AnswerAs returns to SwarmState, then answers the first, the answer.
 // A refusal of AnswerAs writes nothing.
 //
-// why no network origin: a decline asks no action, so a remote caller could
-// otherwise make this node sign a Decline of any request.
-// why a decline asks no action: a Decline grants nothing, and auth checks an
-// Approval when a node reads it.
+// why no network origin: an answer is signed with the keys this node holds,
+// the user key included, so a caller on another node answers through its own.
+// why a decline asks the approve action: this node's Decline ends its
+// auto-answer rules (autoAnswer, answerContract), so it vetoes this node's
+// approval.
 //
 // Design: https://wiki.satforge.dev/doc/answer-actions-request-status-and-the-answer-op-5-8-vKOhxbyO0n
 func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery, args opAnswerRequestArgs) (err error) {
@@ -41,15 +42,36 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 	default:
 		return ch.Send(astral.Err(usermod.ErrInvalidAnswer))
 	}
+	if err := mod.waitReady(ctx); err != nil {
+		return err
+	}
 
-	entries, err := mod.AnswerAs(ctx, q.Caller(), args.ID, approve)
+	entries, err := mod.answerRequest(ctx, q.Caller(), args.ID, approve)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
+	return ch.Send(entries[0])
+}
+
+// answerRequest answers the request id for actor through AnswerAs and adds
+// the entries it returns to SwarmState, in order.
+//
+// why answerMu: AnswerAs signs when the set holds no earlier answer, so two
+// answers that run at once would each miss the other's and sign twice.
+// why the lock ends before the reply: a caller that does not read must not
+// hold up the next answer.
+func (mod *Module) answerRequest(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
+	mod.answerMu.Lock()
+	defer mod.answerMu.Unlock()
+
+	entries, err := mod.AnswerAs(ctx, actor, id, approve)
+	if err != nil {
+		return nil, err
+	}
 	for _, e := range entries {
 		if _, err := mod.swarmState.Add(ctx, e); err != nil {
-			return ch.Send(astral.Err(err))
+			return nil, err
 		}
 	}
-	return ch.Send(entries[0])
+	return entries, nil
 }

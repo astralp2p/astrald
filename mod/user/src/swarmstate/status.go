@@ -52,14 +52,14 @@ func EachRequest(set View, now time.Time, fn func(id *astral.ObjectID, status us
 	})
 }
 
-// Timeout returns the Timeout of the request obj, and false when obj is not a
-// request.
-func Timeout(obj astral.Object) (time.Time, bool) {
+// Window returns the FiledAt and the Timeout of the request obj, and false
+// when obj is not a request.
+func Window(obj astral.Object) (filedAt, timeout time.Time, ok bool) {
 	r := requestOf(nil, obj)
 	if r == nil {
-		return time.Time{}, false
+		return time.Time{}, time.Time{}, false
 	}
-	return r.timeout, true
+	return r.filedAt, r.timeout, true
 }
 
 // status returns the status of r at now, given whether the set holds its

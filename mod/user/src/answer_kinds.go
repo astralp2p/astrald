@@ -8,7 +8,7 @@ import (
 
 // answerKind is how AnswerAs approves one kind of request.
 type answerKind struct {
-	// action returns the answer action actor needs to approve the request id.
+	// action returns the answer action actor needs to answer the request id.
 	action func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject
 	// approve returns the entries that carry this node's approval of the
 	// request id, stored as req, the approval first. It adds none of them,
@@ -20,7 +20,7 @@ type answerKind struct {
 }
 
 // answerKinds maps the object type of a stored signed request to its kind. A
-// request of a type the map does not hold may be declined, never approved.
+// request of a type the map does not hold is never answered.
 //
 // why one map: each kind adds one entry here and its approve function in a
 // file of its own.

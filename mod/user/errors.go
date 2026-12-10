@@ -13,11 +13,11 @@ var ErrRequestExpired = errors.New("request expired")
 // decline.
 var ErrInvalidAnswer = errors.New("invalid answer: want approve or decline")
 
-// ErrNotAnswerable answers an approval of a request of a kind no approval is
-// written for.
+// ErrNotAnswerable answers an answer to a request of a kind no answer action
+// is written for.
 var ErrNotAnswerable = errors.New("request kind not answerable")
 
-// ErrNoPower answers an approval that auth does not allow the actor.
+// ErrNoPower answers an answer that auth does not allow the actor.
 //
 // why the bare words: Control Plane reads "no power" as the refusal of an
 // approval.
@@ -31,7 +31,7 @@ var ErrAlreadyMember = errors.New("caller is already a swarm member")
 // would pass a cap on the open join requests the carrier carries.
 var ErrTooManyJoinRequests = errors.New("too many open join requests")
 
-// ErrRequestFromFuture answers an approval of a request filed later than now.
+// ErrRequestFromFuture answers an answer to a request filed later than now.
 var ErrRequestFromFuture = errors.New("request filed in the future")
 
 // ErrNoJoinProposal answers an approval of a join request when SwarmState

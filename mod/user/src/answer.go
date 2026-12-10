@@ -16,16 +16,20 @@ import (
 //
 // note: an expired request is one whose Timeout has passed at the call,
 // whatever its status, since nodes cannot tell when an answer was signed.
+// why a request filed in the future is refused: a result can last from the
+// FiledAt of its request, as a membership does for a year, so a filer that
+// dates its request ahead would extend it.
 func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
 	req, _ := mod.swarmState.Get(id)
-	timeout, ok := swarmstate.Timeout(req)
+	filedAt, timeout, ok := swarmstate.Window(req)
+	now := time.Now()
 	switch {
 	case !ok:
 		return nil, swarmstate.ErrNoRequest
-	case !time.Now().Before(timeout):
+	case !now.Before(timeout):
 		return nil, usermod.ErrRequestExpired
-	case !approve:
-		return mod.decline(ctx, id)
+	case now.Before(filedAt):
+		return nil, usermod.ErrRequestFromFuture
 	}
 
 	kind, ok := answerKinds[req.ObjectType()]
@@ -34,6 +38,8 @@ func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *ast
 		return nil, usermod.ErrNotAnswerable
 	case !mod.Auth.Authorize(ctx, kind.action(actor, id)):
 		return nil, usermod.ErrNoPower
+	case !approve:
+		return mod.decline(ctx, id)
 	}
 	return kind.approve(mod, ctx, id, req)
 }

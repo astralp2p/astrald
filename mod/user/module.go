@@ -83,13 +83,14 @@ type Module interface {
 	// none of them: user.answer_request adds them, and a SwarmReactor returns
 	// them.
 	//
-	// A decline is a Decline signed by this node, for a request of any kind
-	// and with no action check. An approval needs the answer action of the
-	// request's kind for actor; without it AnswerAs returns ErrNoPower, and
-	// for a kind with no approval ErrNotAnswerable. A kind whose answer this
-	// node signs returns ErrNoPower too when the action is not this node's,
-	// such as an app registration. An expired request returns
-	// ErrRequestExpired. A repeated answer returns the entries of the first.
+	// Either answer needs the answer action of the request's kind for actor;
+	// without it AnswerAs returns ErrNoPower, and for a kind with no answer
+	// action ErrNotAnswerable. A decline is a Decline signed by this node. A
+	// kind whose approval this node signs returns ErrNoPower too when the
+	// action is not this node's, such as an app registration. An expired
+	// request returns ErrRequestExpired, and a request filed later than now
+	// ErrRequestFromFuture. A repeated answer returns the entries of the
+	// first.
 	//
 	// why one function: user.answer_request and the reactors that answer on
 	// their own write the same entries for the same request.

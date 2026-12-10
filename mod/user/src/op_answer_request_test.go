@@ -82,16 +82,25 @@ func (f *answerFixture) requireUnchanged(t *testing.T, ids []*astral.ObjectID) {
 // answerRequests returns a stored signed request of each kind, open for an
 // hour.
 func answerRequests() []astral.Object {
+	return answerRequestsFiledAt(astral.Now())
+}
+
+// answerRequestsFiledAt returns a stored signed request of each kind, filed
+// at filedAt and open for an hour from then.
+func answerRequestsFiledAt(filedAt astral.Time) []astral.Object {
 	filer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-	now := astral.Now()
+	contract := user.NewContractRequest(filer, subject, nil)
+	contract.FiledAt, contract.Timeout = filedAt, user.RequestDeadline(filedAt)
+	expel := user.NewExpelRequest(filer, subject)
+	expel.FiledAt, expel.Timeout = filedAt, user.RequestDeadline(filedAt)
 	return []astral.Object{
-		&user.SignedContractRequest{ContractRequest: user.NewContractRequest(filer, subject, nil), FiledBySig: validSig()},
-		&user.SignedExpelRequest{ExpelRequest: user.NewExpelRequest(filer, subject), FiledBySig: validSig()},
+		&user.SignedContractRequest{ContractRequest: contract, FiledBySig: validSig()},
+		&user.SignedExpelRequest{ExpelRequest: expel, FiledBySig: validSig()},
 		&user.SignedJoinRequest{JoinRequest: &user.JoinRequest{
-			Joiner: subject, Carrier: filer, Tier: user.TierMember, FiledAt: now, Timeout: user.RequestDeadline(now),
+			Joiner: subject, Carrier: filer, Tier: user.TierMember, FiledAt: filedAt, Timeout: user.RequestDeadline(filedAt),
 		}, CarrierSig: validSig()},
 		&user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: &user.ApphostRegisterIdentityRequest{
-			FiledBy: filer, Name: "app", FiledAt: now, Timeout: user.RequestDeadline(now),
+			FiledBy: filer, Name: "app", FiledAt: filedAt, Timeout: user.RequestDeadline(filedAt),
 		}, FiledBySig: validSig()},
 	}
 }
@@ -132,18 +141,40 @@ func withAnswerKinds(t *testing.T, kinds map[string]answerKind) {
 	t.Cleanup(func() { answerKinds = saved })
 }
 
-// TestDeclineWritesSignedDecline: a decline of a request of any kind writes a
-// Decline of the request that the node key signs, answers it, and asks auth
-// nothing, even when auth would refuse every action.
-func TestDeclineWritesSignedDecline(t *testing.T) {
-	withAnswerKinds(t, map[string]answerKind{})
+// requireAsked fails unless a asked auth once, for an action of the type
+// want with actor as the actor.
+func requireAsked(t *testing.T, a *recordingAuth, actor *astral.Identity, want string) {
+	t.Helper()
+	actions := a.recorded()
+	if len(actions) != 1 || actions[0].ObjectType() != want || !actions[0].Actor().IsEqual(actor) {
+		t.Fatalf("asked auth for %v; want one %v of %v", actions, want, actor)
+	}
+}
+
+// TestDeclineAsksTheKindAction: a decline of a request of any kind asks auth
+// once for the answer action of its kind, with the caller as actor. A caller
+// that auth refuses gets "no power" and the set stays as it was; a caller that
+// auth allows, such as the user, gets a Decline of the request that the node
+// key signs, and the set holds it.
+func TestDeclineAsksTheKindAction(t *testing.T) {
 	for _, req := range answerRequests() {
 		t.Run(req.ObjectType(), func(t *testing.T) {
-			f := newAnswerFixture(t, false, req)
-			id := mustID(t, req)
+			kind, ok := answerKinds[req.ObjectType()]
+			if !ok {
+				t.Fatalf("no answer kind for %v", req.ObjectType())
+			}
+			id, caller := mustID(t, req), astral.GenerateIdentity()
+			want := kind.action(caller, id).ObjectType()
 
-			objs := f.answer(t, astral.GenerateIdentity(), id, "decline", "")
+			refused := newAnswerFixture(t, false, req)
+			before := refused.mod.swarmState.IDs()
+			requireRefusal(t, refused.answer(t, caller, id, "decline", ""), usermod.ErrNoPower.Error())
+			refused.requireUnchanged(t, before)
+			requireAsked(t, refused.auth, caller, want)
 
+			f := newAnswerFixture(t, true, req)
+			objs := f.answer(t, caller, id, "decline", "")
+			requireAsked(t, f.auth, caller, want)
 			if len(objs) != 1 {
 				t.Fatalf("answered %v; want one decline", objs)
 			}
@@ -160,11 +191,110 @@ func TestDeclineWritesSignedDecline(t *testing.T) {
 			if _, stored := f.mod.swarmState.Get(mustID(t, d)); !stored {
 				t.Fatal("the set does not hold the decline")
 			}
+		})
+	}
+}
+
+// TestRefusedDeclineLeavesTheAutoAnswer: a decline by a caller with no power
+// over a contract request writes no Decline of this node, so the
+// AnswerContract reactor of a Privileged node that holds the permit still
+// writes its batch.
+//
+// why: this node's Decline ends its auto-answer rules, so a decline that
+// asked no action let any local caller veto them.
+func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
+	req := permitRequest(adminNetworkType)
+	f := newWalkFixture(t, user.TierPrivilegedMember, req)
+
+	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
+
+	requireRefusal(t, objs, usermod.ErrNoPower.Error())
+	requireBatch(t, react(t, f.mod), req, f.key)
+}
+
+// TestApproveRefusesFutureRequestOfEveryKind: an approval of a request of any
+// kind filed later than now answers "request filed in the future", before
+// auth is asked, and writes nothing.
+func TestApproveRefusesFutureRequestOfEveryKind(t *testing.T) {
+	calls := 0
+	requests := answerRequestsFiledAt(astral.Time(time.Now().Add(user.RequestTimeout / 2)))
+	kinds := map[string]answerKind{}
+	for _, req := range requests {
+		kinds[req.ObjectType()] = stubKind(&calls)
+	}
+	withAnswerKinds(t, kinds)
+
+	for _, req := range requests {
+		t.Run(req.ObjectType(), func(t *testing.T) {
+			f := newAnswerFixture(t, true, req)
+			before := f.mod.swarmState.IDs()
+
+			objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
+
+			requireRefusal(t, objs, usermod.ErrRequestFromFuture.Error())
+			f.requireUnchanged(t, before)
 			if actions := f.auth.recorded(); len(actions) != 0 {
-				t.Fatalf("a decline asked auth for %v; want no action", actions)
+				t.Fatalf("asked auth for %v; want no action", actions)
 			}
 		})
 	}
+	if calls != 0 {
+		t.Fatalf("approved a request from the future %d times", calls)
+	}
+}
+
+// loadLater adds entries to the set of mod and then closes ready, as Run
+// does, once quiet has passed. The test ends after it.
+func loadLater(t *testing.T, mod *Module, entries ...astral.Object) {
+	mod.ready = make(chan struct{})
+	loaded := make(chan struct{})
+	t.Cleanup(func() { <-loaded })
+	go func() {
+		defer close(loaded)
+		time.Sleep(quiet)
+		for _, e := range entries {
+			if _, err := mod.swarmState.Add(nil, e); err != nil {
+				t.Errorf("add %v: %v", e.ObjectType(), err)
+			}
+		}
+		close(mod.ready)
+	}()
+}
+
+// TestAnswerRequestAndSwarmRequestsWaitForReady: both ops called before Run
+// closes ready wait for it, so a request that Run loads is answered and
+// listed, not refused as unknown or left out of a bare eos.
+func TestAnswerRequestAndSwarmRequestsWaitForReady(t *testing.T) {
+	t.Run(user.OpAnswerRequest, func(t *testing.T) {
+		req := answerRequests()[1]
+		f := newAnswerFixture(t, true)
+		loadLater(t, f.mod, req)
+
+		objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
+
+		if len(objs) != 1 {
+			t.Fatalf("answered %v; want one decline", objs)
+		}
+		if d, ok := objs[0].(*user.SignedDecline); !ok || d.IsNil() || !d.RequestID.IsEqual(mustID(t, req)) {
+			t.Fatalf("answered %v; want the Decline of %v", objs[0], mustID(t, req))
+		}
+	})
+	t.Run(user.OpSwarmRequests, func(t *testing.T) {
+		req := answerRequests()[1]
+		mod := readModule(t, newMemFiles())
+		loadLater(t, mod, req)
+		caller := astral.GenerateIdentity()
+
+		objs, err := routeOp(t, mod.OpSwarmRequests, query.New(caller, caller, user.OpSwarmRequests, nil), "", nil)
+
+		if err != nil {
+			t.Fatalf("route: %v", err)
+		}
+		if len(objs) != 4 {
+			t.Fatalf("answered %v; want the request's triple and eos", objs)
+		}
+		requireEntry(t, objs[2], mustID(t, req))
+	})
 }
 
 // TestAnswerRefusesNetworkOrigin: a query of network origin is refused before
@@ -261,7 +391,7 @@ func TestAnswerUnknownRequest(t *testing.T) {
 // the first and writes nothing new.
 func TestAnswerIdempotent(t *testing.T) {
 	req := answerRequests()[0]
-	f := newAnswerFixture(t, false, req)
+	f := newAnswerFixture(t, true, req)
 
 	first := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
 	after := f.mod.swarmState.IDs()

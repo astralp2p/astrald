@@ -14,13 +14,14 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// readModule is a module whose caller may see the swarm and whose SwarmState,
-// held in files, admits every entry. It holds entries.
+// readModule is a ready module whose caller may see the swarm and whose
+// SwarmState, held in files, admits every entry. It holds entries.
 func readModule(t *testing.T, files *memFiles, entries ...astral.Object) *Module {
 	t.Helper()
 
 	accept := func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept }
-	mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}}
+	mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}, ready: make(chan struct{})}
+	close(mod.ready)
 	mod.swarmState = swarmstate.New(files, func(astral.Object) error { return nil }, accept)
 	for _, e := range entries {
 		if _, err := mod.swarmState.Add(nil, e); err != nil {

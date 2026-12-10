@@ -106,6 +106,8 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
 	mod.Crypto = signingCrypto{}
+	mod.ready = make(chan struct{})
+	close(mod.ready)
 	req := expelRequestOf(astral.GenerateIdentity())
 	if _, err := mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)

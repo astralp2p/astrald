@@ -54,6 +54,7 @@ func newWalkFixture(t *testing.T, tier user.Tier, entries ...astral.Object) *wal
 	indexMembership(t, authority, userID, f.nodeID, tier, time.Hour)
 	mod.swarmState = f.mod.swarmState
 	mod.Crypto = f.mod.Crypto
+	mod.ready = f.mod.ready
 	f.mod, f.auth = mod, nil
 	return &walkFixture{answerFixture: f, authority: authority, userID: userID}
 }

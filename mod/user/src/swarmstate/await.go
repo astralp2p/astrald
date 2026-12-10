@@ -108,9 +108,10 @@ func (s *Store) settle(r *request, obj astral.Object, progress func(astral.Objec
 	return false
 }
 
-// request is what Await reads of the request it waits on.
+// request is what Await, Status and Window read of a request.
 type request struct {
 	id      *astral.ObjectID
+	filedAt time.Time
 	timeout time.Time
 	// subject is the Subject its result names: the identity a contract is
 	// for, or the identity an expulsion bans.
@@ -126,14 +127,14 @@ func requestOf(id *astral.ObjectID, obj astral.Object) *request {
 	s, _ := SigningOf(obj)
 	switch r := s.Body.(type) {
 	case *user.ContractRequest:
-		return &request{id: id, timeout: r.Timeout.Time(), subject: r.Identity}
+		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Identity}
 	case *user.ExpelRequest:
-		return &request{id: id, timeout: r.Timeout.Time(), subject: r.Subject, expel: true}
+		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Subject, expel: true}
 	case *user.JoinRequest:
-		return &request{id: id, timeout: r.Timeout.Time(), subject: r.Joiner}
+		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Joiner}
 	case *user.ApphostRegisterIdentityRequest:
 		// why the filer: the app's RelayFor contract names its host as subject.
-		return &request{id: id, timeout: r.Timeout.Time(), subject: r.FiledBy}
+		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.FiledBy}
 	}
 	return nil
 }

@@ -2,6 +2,10 @@ package user
 
 import (
 	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -242,6 +246,71 @@ func TestApproveSignsExactlyOneObject(t *testing.T) {
 		t.Fatalf("signed a %v as %v; want the contract of the proposal as the user", call.obj.ObjectType(), secp256k1.Identity(call.key))
 	}
 	f.requireUnchanged(t, append(before, mustID(t, objs[0])))
+}
+
+// pausingCrypto pauses for its pause before each signature and gives each
+// call a signature of its own that its Verify accepts, as a randomized ASN.1
+// signature is. It counts its signatures in signed.
+type pausingCrypto struct {
+	markerCrypto
+	pause  time.Duration
+	signed atomic.Uint64
+}
+
+func (c *pausingCrypto) Sign(*astral.Context, *crypto.PublicKey, crypto.SignableTextObject) (*crypto.Signature, error) {
+	time.Sleep(c.pause)
+	n := c.signed.Add(1)
+	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16(fmt.Sprintf("%v-%v", validSigData, n))}, nil
+}
+
+func (c *pausingCrypto) Verify(_ *crypto.PublicKey, sig *crypto.Signature, _ crypto.SignableTextObject) error {
+	if sig == nil || !strings.HasPrefix(string(sig.Data), validSigData) {
+		return errors.New("invalid signature")
+	}
+	return nil
+}
+
+// TestConcurrentApprovalsSignOnce: two approvals of one join that run at once
+// while the user key takes 20 ms to sign store one signature of the user, and
+// both answer it.
+//
+// why: each approval looked up the user's signature before the other added
+// it, so both signed, and a second signature can assemble a second
+// membership.
+func TestConcurrentApprovalsSignOnce(t *testing.T) {
+	f := newJoinAnswerFixture(t)
+	id, p := f.join(t, time.Now())
+	c := &pausingCrypto{pause: 20 * time.Millisecond}
+	f.mod.Crypto = c
+
+	answers := make([][]astral.Object, 2)
+	var wg sync.WaitGroup
+	for i := range answers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			answers[i] = f.approve(t, id)
+		}()
+	}
+	wg.Wait()
+
+	var stored []*user.ContractSignature
+	f.mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		if s, ok := obj.(*user.ContractSignature); ok && s.Signer.IsEqual(f.userID) {
+			stored = append(stored, s)
+		}
+		return true
+	})
+	if len(stored) != 1 || c.signed.Load() != 1 {
+		t.Fatalf("the set holds %d signatures of the user after %d signings; want one of one", len(stored), c.signed.Load())
+	}
+	for _, objs := range answers {
+		if len(objs) != 1 {
+			t.Fatalf("answered %v; want the user's signature", objs)
+		}
+		f.requireUserSignature(t, objs[0], p)
+		requireEntry(t, objs[0], mustID(t, stored[0]))
+	}
 }
 
 // TestCrashAfterSignBeforeAddWritesNothing: a signature the user gave that no
