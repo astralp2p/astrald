@@ -1,19 +1,29 @@
 # app-discover-local
 
-A provider app on node1 advertises a service through services discovery; an
-app without a discovery permit is told the service is not granted and sees no
-offering.
+A provider app on node1 advertises a private service through services
+discovery; a consumer app that asked its host for discovery of it finds the
+provider and calls it, and an app without a discovery permit is told the
+service is not granted and sees no offering.
 
-- **env** node · **start** fresh node1 · **saves** —
+- **env** node · **start** claimed node1 (`bootstrap-user-software-key`) ·
+  **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's pinned
   astral-go) in `drive` mode:
-  1. the provider app registers with ServeApps and serves itself through
+  1. the provider app registers on node1 and serves itself through
      `apps.ServeWith` with its own client: it answers the `echo` op with the
-     `msg` it receives and advertises the `echo-local` service;
-  2. a stranger app with no discovery permit runs a one-shot discovery of
-     `echo-local` on node1. node1 has no swarm, so the stranger is no swarm
-     caller: it receives no offering, a complete outcome, and
-     `services.not_granted` naming `echo-local` (`stranger_filtered`).
+     `msg` it receives and advertises the `echo-local` service, private;
+  2. the consumer app registers on node1 and asks its host for a
+     `ServiceDiscovery` permit scoped to `echo-local` with
+     `apphost.request_contract`; the User answers the request on node1
+     (`tests/e2e/internal/provider` `RequestPermits`). Its one-shot discovery
+     of `echo-local` finds the provider alone, with a complete initial outcome
+     and no `services.not_granted` (`consumer_found_the_provider`);
+  3. the consumer calls `echo` on the discovered provider with `msg=hello` and
+     receives `hello` (`provider_echoed`); the provider saw the consumer as the
+     caller (`provider_saw_the_consumer`);
+  4. a stranger app with no discovery permit runs the same one-shot discovery:
+     it receives no offering, a complete outcome, and `services.not_granted`
+     naming `echo-local` (`stranger_filtered`).
 - **oracle** `verify.py` — every step held, plus the whole story again with
   fresh identities (`driver verify`).
 
@@ -23,26 +33,21 @@ with a registration hook that advertises through its own services client.
 The service name is unique to this test, so no other test in the world
 observes the provider.
 
-## What it does not judge
+## Why a claimed node and a private provider
 
-`stranger_filtered` has no positive control. The `not_granted` notice is
-computed from the names asked for and the caller's permits alone
-(`notGranted` in `mod/services/src/visibility.go`), not from whether a
-provider exists. node1 is unclaimed, so it has no User and no swarm, and
-nothing on master lets any caller see the provider. The step therefore holds
-with the provider absent: it proves the notice and the empty, complete
-outcome, not that an existing offering is hidden. `services-swarm` and
-`app-two-providers` pair the same kind of check with a User control, which
-needs a claimed node.
+`apphost.request_contract` files its request in the swarm state, so a node with
+no User refuses it (`ErrNoUser`). node1 is therefore claimed, and the User, as
+the only Privileged node's answerer, approves the consumer's request on node1
+itself.
 
-These steps are lost, and wait for E2E-RESTORE: a consumer app that
-`request_contract` grants discovery of `echo-local` gets them back.
-
-- `consumer_found_the_provider`: the consumer's one-shot discovery finds the
-  provider alone, with a complete initial outcome;
-- `provider_echoed`: the consumer calls `echo` on the discovered provider
-  with `msg=hello` and receives `hello`;
-- `provider_saw_the_consumer`: the provider saw the consumer as the caller.
+On a claimed node every app hosted there is a swarm caller and sees the open
+offerings without a permit (`isSwarmCaller`, `mod/services/src/visibility.go`).
+The provider is private so that the permit alone decides what an app sees: the
+consumer finds it, and the stranger, which holds the same standing but no
+permit, sees nothing. The `not_granted` notice is computed from the names asked
+for and the caller's permits alone (`notGranted` in the same file), so the
+consumer's discovery carrying none, and the stranger's carrying `echo-local`,
+is what pairs the two.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.

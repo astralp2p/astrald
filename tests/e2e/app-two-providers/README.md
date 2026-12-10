@@ -11,11 +11,14 @@ each, and each provider answers its own call alone.
      ServeApps; each serves itself through `apps.ServeWith` with its own
      client, answers the `echo` op with the `msg` it receives, and
      advertises the `echo-pair` service;
-  2. the consumer app registers on node1, and `apphost.hosts` on node2
-     names node1 as its host;
+  2. the consumer app registers on node1 and asks its host for a
+     `ServiceDiscovery` permit scoped to `echo-pair` with
+     `apphost.request_contract`; the User answers the request on node1
+     (`tests/e2e/internal/provider` `RequestPermits`). `apphost.hosts` on node2
+     then names node1 as its host;
   3. the consumer runs a one-shot `services.discover` of `echo-pair` with
      `reach=swarm` and finds exactly the two providers, with a complete
-     initial outcome (`consumer_found_both`);
+     initial outcome and no `services.not_granted` (`consumer_found_both`);
   4. `apphost.hosts` on node1 names node1 alone as the host of node1's
      provider and node2 alone as the host of node2's provider
      (`node1_knows_both_hosts`);
@@ -33,7 +36,13 @@ each, and each provider answers its own call alone.
      `echo-pair-private` with `reach=swarm` and finds exactly the two private
      providers, with a complete initial outcome
      (`user_sees_both_private_providers`). The driver reads the User's token
-     from the `user_token` fact of `bootstrap-user-software-key`.
+     from the `user_token` fact of `bootstrap-user-software-key`;
+  9. the second consumer asks its host for a permit scoped to
+     `echo-pair-private`, and the follow it holds open shows both private
+     providers within 30 s, without a reopen
+     (`grant_shows_both_without_reopen`). The node re-checks an open follow
+     when the contract of a permit is indexed: node1 evaluates its own
+     provider again and restarts the carry to node2.
 - **oracle** `verify.py` — every step held, plus the whole story again with
   fresh identities (`driver verify`).
 
@@ -54,23 +63,15 @@ once.
 The service name is unique to this test, so no other test in the world
 observes the providers.
 
-## What it does not judge
-
-- The consumer's discovery permit. `apphost.register` asks for none, and the
-  permit steps wait for E2E-RESTORE. The consumer finds both providers because
-  it is an app on a swarm node and both `echo-pair` bindings are open.
-- `grant_shows_both_without_reopen`: a permit given to the second consumer
-  while its follow of `echo-pair-private` is open shows both private
-  providers within 2 s, without a reopen. The step needs a permit written
-  after registration, which the node no longer has an op for; it waits for
-  E2E-RESTORE, where `request_contract` writes it.
+## Why the User control
 
 `follow_starts_without_private_providers` alone cannot tell a hidden provider
 from an absent one: the `not_granted` notice is computed from the names asked
 for (`mod/services/src/visibility.go`), not from the providers. The User
 control pairs it with a caller that sees what the stranger does not. The User
 is a swarm caller and `AuthorizeServiceDiscovery` returns true for it, so it
-sees private bindings on both nodes without a permit.
+sees private bindings on both nodes without a permit. The late permit then
+shows the same two providers to the app, so the step is the permit's doing.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.

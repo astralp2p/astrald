@@ -164,9 +164,10 @@ func (e *echoApp) answered() []string {
 
 // discovery is a one-shot discovery read to its end.
 type discovery struct {
-	providers []*astral.Identity
-	outcome   *servicescli.InitialOutcome
-	err       error
+	providers  []*astral.Identity
+	notGranted []string
+	outcome    *servicescli.InitialOutcome
+	err        error
 }
 
 func discoverOnce(ctx *astral.Context, c *astrald.Client, reach services.Reach, service string) discovery {
@@ -179,6 +180,8 @@ func discoverOnce(ctx *astral.Context, c *astrald.Client, reach services.Reach, 
 		switch {
 		case ev.Update != nil && bool(ev.Update.Available):
 			d.providers = append(d.providers, ev.Update.ProviderID)
+		case ev.NotGranted != nil:
+			d.notGranted = ev.NotGranted
 		case ev.Initial != nil:
 			d.outcome = ev.Initial
 		case ev.Err != nil:

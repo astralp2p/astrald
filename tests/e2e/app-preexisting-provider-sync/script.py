@@ -5,7 +5,8 @@ is discovered and called from the User's node after the join.
 The provider app runs in a Go program (driver/, `provider` mode) that stays up
 across the whole flow; astral-py drives the claim of ppsyncuser by a User and
 the join of ppsyncjoiner through it (the adopt-node steps); the Go program's
-`consumer` mode then finds the provider with reach=swarm and calls it. astral-py
+`consumer` mode then asks its host for discovery of the service, finds the
+provider with reach=swarm and calls it. astral-py
 speaks the pre-v1 Services wire, so every services call is in Go.
 """
 import asyncio
@@ -82,8 +83,11 @@ async def main():
         await join(home, joiner, user_token)
         facts["joiner_state_after"] = await state_of(joiner)
 
+        # why the environment: the consumer asks its host for discovery, and the
+        # User, whose token only this driver holds, answers on ppsyncuser
         proc = subprocess.run([exe, "consumer", SESSION, provider_id], cwd=ROOT,
-                              env=ENV, capture_output=True, text=True)
+                              env={**ENV, "PPSYNC_USER_TOKEN": user_token},
+                              capture_output=True, text=True)
         sys.stderr.write(proc.stderr)
         lines = [l for l in proc.stdout.splitlines() if l.startswith("{")]
         if lines:

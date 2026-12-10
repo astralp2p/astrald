@@ -48,7 +48,10 @@ provider = apps.spawn(PROVIDER_A, [binary, "provide"], env={
     "APP_NODE_ENDPOINT": node2["endpoint"], "APP_TOKEN": app_a["token"]})
 a = provider.wait_state(lambda s: s.get("advertised"), timeout=60)
 
-consumer = apps.spawn(CONSUMER, [binary, "watch"], env=env(node1))
+# why the User's token: the consumer asks its host for discovery of the service
+# and the User answers on node1
+consumer = apps.spawn(CONSUMER, [binary, "watch"],
+                      env={**env(node1), "APP_USER_TOKEN": doc["facts"]["user_token"]})
 held = consumer.wait_state(
     lambda s: s.get("initial") and s.get("synced", 0) >= 1 and not s.get("stale")
     and a["identity"] in s.get("offerings", []), timeout=60)

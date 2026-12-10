@@ -22,7 +22,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -31,6 +30,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
@@ -161,12 +161,24 @@ func story(path string, facts map[string]bool, liveness bool) error {
 		return err
 	}
 	n1, n2 := nodes["node1"], nodes["node2"]
+	s, err := provider.Load(path)
+	if err != nil {
+		return err
+	}
+	user, err := s.User()
+	if err != nil {
+		return err
+	}
 	ctx := astral.NewContext(nil)
 
-	// the consumer: an app on node1; node2 answers the follow node1 carries in
-	// its name only once node2 holds the consumer's relay contract
+	// the consumer: an app on node1 that asks its host for discovery of the
+	// service, which the User answers on node1; node2 answers the follow node1
+	// carries in its name only once node2 holds the consumer's relay contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
+		return err
+	}
+	if err := provider.RequestPermits(ctx, consumer.client, user, provider.DiscoveryPermit(service)); err != nil {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
@@ -178,16 +190,9 @@ func story(path string, facts map[string]bool, liveness bool) error {
 	}
 	defer f.stop()
 
-	// todo: want the initial outcome as the first event once request_contract
-	// grants the app discovery (E2E-RESTORE); until then a not_granted notice
-	// naming spg-echo comes first, because the consumer's contract permit
-	// authorizes nothing (mod/user/src/authorize_service_discovery.go).
 	ev, err := f.next()
-	if err == nil && slices.Equal(ev.NotGranted, []string{service}) {
-		ev, err = f.next()
-	}
 	empty := err == nil && ev.Initial != nil && ev.Initial.Complete
-	if err := step(facts, "follow_starts_empty", empty, "first follow event past a not_granted of %v: %+v, err %v; want a complete initial outcome with no offering", service, ev, err); err != nil {
+	if err := step(facts, "follow_starts_empty", empty, "first follow event %+v, err %v; want a complete initial outcome with no offering and no not_granted of %v", ev, err, service); err != nil {
 		return err
 	}
 

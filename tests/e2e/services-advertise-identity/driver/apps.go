@@ -208,9 +208,10 @@ func (o offering) String() string { return fmt.Sprintf("%v/%v", o.provider, o.na
 
 // discovery is a one-shot discovery read to its end.
 type discovery struct {
-	updates []*services.Update
-	outcome *servicescli.InitialOutcome
-	err     error
+	updates    []*services.Update
+	notGranted []string
+	outcome    *servicescli.InitialOutcome
+	err        error
 }
 
 func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, names ...string) discovery {
@@ -225,6 +226,8 @@ func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, names ...st
 		switch {
 		case ev.Update != nil && bool(ev.Update.Available):
 			d.updates = append(d.updates, ev.Update)
+		case ev.NotGranted != nil:
+			d.notGranted = ev.NotGranted
 		case ev.Initial != nil:
 			d.outcome = ev.Initial
 		case ev.Err != nil:
@@ -284,7 +287,7 @@ func (d discovery) carries(text string) bool {
 }
 
 func (d discovery) String() string {
-	return fmt.Sprintf("offerings %v, outcome %+v, err %v", d.offerings(), d.outcome, d.err)
+	return fmt.Sprintf("offerings %v, not granted %v, outcome %+v, err %v", d.offerings(), d.notGranted, d.outcome, d.err)
 }
 
 // waitNone waits until a swarm discovery of names from a shows no provider.

@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // observation is everything one run saw. verify.py judges it.
@@ -34,14 +35,22 @@ type observation struct {
 // before it returns, so the next run can advertise the same names.
 func observe(w *world) (*observation, error) {
 	ctx := astral.NewContext(nil)
-	consumer, f, err := app(w.admin1, w.n1)
+	consumer, consumerCli, err := app(w.admin1, w.n1)
 	if err != nil {
 		return nil, err
 	}
-	provider, c2, err := app(w.admin2, w.n2)
+	// the consumer asks its host for discovery of the three services it asks
+	// for across the swarm, and the User answers on node1
+	permit := provider.DiscoveryPermit(open, slow, gone)
+	if err := provider.RequestPermits(ctx, consumerCli, w.user, permit); err != nil {
+		return nil, fmt.Errorf("the consumer's discovery permit: %w", err)
+	}
+	f := servicescli.New(nil, consumerCli)
+	providerID, providerCli, err := app(w.admin2, w.n2)
 	if err != nil {
 		return nil, err
 	}
+	c2 := servicescli.New(nil, providerCli)
 
 	answer := func(*astral.Context, *astral.Identity, string) (*services.Update, error) {
 		return &services.Update{Available: true}, nil
@@ -96,7 +105,7 @@ func observe(w *world) (*observation, error) {
 	strangerAtNode1 := servicescli.New(w.node1, connect(w.s))
 
 	names := []string{open}
-	obs := &observation{Provider: provider.String(), Consumer: consumer.String()}
+	obs := &observation{Provider: providerID.String(), Consumer: consumer.String()}
 	obs.MemberPlain = discover(member, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.Discover(ctx, names, false)
 	})

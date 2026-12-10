@@ -16,11 +16,13 @@ import (
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
@@ -92,14 +94,19 @@ func (w *world) app(admin *astrald.Client, n node) (*astral.Identity, *servicesc
 	return tok.Identity, servicescli.New(nil, connect(n.Endpoint, string(tok.Token))), nil
 }
 
-// consumer registers a fresh app identity on node1 and returns its services
-// client.
-func (w *world) consumer() (*astral.Identity, *servicescli.Client, error) {
+// consumer registers a fresh app identity on node1 and returns its client.
+func (w *world) consumer() (*astral.Identity, *astrald.Client, error) {
 	tok, err := apphostcli.New(nil, w.admin1).Register(w.ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	return tok.Identity, servicescli.New(nil, connect(w.n1.Endpoint, string(tok.Token))), nil
+	return tok.Identity, connect(w.n1.Endpoint, string(tok.Token)), nil
+}
+
+// request has the app behind cli ask its host for permits, which the User
+// answers on node1.
+func (w *world) request(cli *astrald.Client, permits ...*auth.Permit) error {
+	return provider.RequestPermits(w.ctx, cli, connect(w.n1.Endpoint, w.userToken), permits...)
 }
 
 // evaluated records the callers a provider evaluated.

@@ -12,6 +12,7 @@ import (
 	"os"
 
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 func main() {
@@ -58,12 +59,21 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
+	s, err := provider.Load(path)
+	if err != nil {
+		return err
+	}
+	user, err := s.User()
+	if err != nil {
+		return err
+	}
 	ctx := astral.NewContext(nil)
 
 	var bindings closer
 	defer bindings.closeAll()
 
-	// the consumers: one app on each node
+	// the consumers: one app on each node, each asking its host for discovery
+	// of every service the story names; the User answers on node1
 	c1, err := register(ctx, n1)
 	if err != nil {
 		return err
@@ -71,6 +81,12 @@ func story(path string, facts map[string]bool) error {
 	c2, err := register(ctx, n2)
 	if err != nil {
 		return err
+	}
+	permit := provider.DiscoveryPermit(svcMain, svcRaw, svcSpoofApp, svcSpoofNode, svcSpoofName, svcLink, svcFresh)
+	for _, c := range []*app{c1, c2} {
+		if err := provider.RequestPermits(ctx, c.client, user, permit); err != nil {
+			return fmt.Errorf("the discovery permit of %v: %w", c.id, err)
+		}
 	}
 
 	// the honest provider: an app on node2 that advertises sai-main
@@ -86,8 +102,8 @@ func story(path string, facts map[string]bool) error {
 
 	// 1. the provider is the app, on every node that shows it
 	d := swarm(ctx, c1, svcMain)
-	if err := step(facts, "swarm_shows_the_app", d.complete() && d.exactly(offering{svcMain, p.id}) && d.carries(info),
-		"swarm discovery from node1: %v; want %v/%v alone, complete, carrying %q", d, p.id, svcMain, info); err != nil {
+	if err := step(facts, "swarm_shows_the_app", d.complete() && len(d.notGranted) == 0 && d.exactly(offering{svcMain, p.id}) && d.carries(info),
+		"swarm discovery from node1: %v; want %v/%v alone, complete, granted, carrying %q", d, p.id, svcMain, info); err != nil {
 		return err
 	}
 	if err := step(facts, "provider_is_not_a_node", !p.id.IsEqual(node2) && !p.id.IsEqual(node1),
@@ -95,8 +111,8 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 	d = local(ctx, c2, svcMain)
-	if err := step(facts, "home_node_shows_the_app", d.complete() && d.exactly(offering{svcMain, p.id}),
-		"local discovery on node2: %v; want %v/%v alone", d, p.id, svcMain); err != nil {
+	if err := step(facts, "home_node_shows_the_app", d.complete() && len(d.notGranted) == 0 && d.exactly(offering{svcMain, p.id}),
+		"local discovery on node2: %v; want %v/%v alone, granted", d, p.id, svcMain); err != nil {
 		return err
 	}
 	d = local(ctx, c1, svcMain)

@@ -66,6 +66,7 @@ type world struct {
 	ctx        *astral.Context
 	n1, n2, n3 provider.Node
 	admin2     *astrald.Client
+	user       *astrald.Client // the User's power on node1, which answers the follows' permit requests
 	app1, app3 *pinger
 	follows    []*servicescli.Watcher
 	stops      []func()
@@ -116,6 +117,9 @@ func load(path string) (*world, error) {
 		}
 	}
 	w.admin2 = w.n2.Admin()
+	if w.user, err = s.User(); err != nil {
+		return nil, err
+	}
 	return w, nil
 }
 
@@ -179,14 +183,18 @@ func (w *world) advertise(n provider.Node) (*astral.Identity, error) {
 	return app.ID, nil
 }
 
-// follow opens a swarm follow of service as a fresh app on n, and waits until
-// it holds want.
+// follow opens a swarm follow of service as a fresh app on n, which asks its
+// host for discovery of service while the User answers on node1, and waits
+// until it holds want.
 func (w *world) follow(n provider.Node, want string) (*astral.Identity, error) {
 	tok, err := apphostcli.New(nil, n.Admin()).Register(w.ctx)
 	if err != nil {
 		return nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
 	app := provider.Connect(n.Endpoint, string(tok.Token))
+	if err := provider.RequestPermits(w.ctx, app, w.user, provider.DiscoveryPermit(service)); err != nil {
+		return nil, fmt.Errorf("the discovery permit of the app on %v: %w", n.Identity, err)
+	}
 	watch, err := servicescli.New(nil, app).WatchIn(w.ctx, services.ReachSwarm, []string{service})
 	if err != nil {
 		return nil, fmt.Errorf("follow on %v: %w", n.Identity, err)

@@ -1,6 +1,8 @@
 // Command driver tells one story on node1: a provider app advertises the
-// echo-local service and serves the echo op; an app without a discovery permit
-// runs a discovery and is told the service is not granted.
+// echo-local service, privately, and serves the echo op; a consumer app that
+// asked its host for discovery of it finds the provider and calls it; an app
+// without a discovery permit runs a discovery and is told the service is not
+// granted.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -13,6 +15,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 const service = "echo-local"
@@ -40,6 +43,14 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 	n1 := nodes["node1"]
+	s, err := provider.Load(path)
+	if err != nil {
+		return err
+	}
+	user, err := s.User()
+	if err != nil {
+		return err
+	}
 	ctx := astral.NewContext(nil)
 
 	// the provider: an app on node1 that advertises echo-local and serves echo
@@ -47,20 +58,42 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	provider, err := startEcho(ctx, a, service)
+	echo, err := startEcho(ctx, a, service)
 	if err != nil {
 		return err
 	}
-	defer provider.stop()
+	defer echo.stop()
 
-	// a stranger: an app on node1 with no discovery permit. node1 has no swarm,
-	// so the stranger is no swarm caller and sees nothing, open providers
-	// included; the stream names the service it is not granted.
+	// the consumer: an app on node1 that asks its host for discovery of the
+	// service, which the User answers on node1
+	consumer, err := register(ctx, n1)
+	if err != nil {
+		return err
+	}
+	if err := provider.RequestPermits(ctx, consumer.client, user, provider.DiscoveryPermit(service)); err != nil {
+		return err
+	}
+	d := discoverOnce(ctx, consumer, services.ReachLocal, service)
+	found := d.complete() && len(d.notGranted) == 0 && len(d.providers) == 1 && d.providers[0].IsEqual(echo.id)
+	if err := step(facts, "consumer_found_the_provider", found, "local discovery with a permit: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.providers, d.notGranted, d.outcome, d.err, echo.id); err != nil {
+		return err
+	}
+	answer, err := call(ctx, consumer, echo.id, "hello")
+	if err := step(facts, "provider_echoed", err == nil && answer == "hello", "echo answered %q, err %v; want \"hello\"", answer, err); err != nil {
+		return err
+	}
+	if err := step(facts, "provider_saw_the_consumer", echo.servedOnlyBy(consumer.id), "the provider served %v; want %v alone", echo.served(), consumer.id); err != nil {
+		return err
+	}
+
+	// a stranger: an app on node1 with no discovery permit. The provider is
+	// private, so the stranger sees nothing though the consumer found it; the
+	// stream names the service it is not granted.
 	stranger, err := register(ctx, n1)
 	if err != nil {
 		return err
 	}
-	d := discoverOnce(ctx, stranger, services.ReachLocal, service)
+	d = discoverOnce(ctx, stranger, services.ReachLocal, service)
 	filtered := d.complete() && len(d.providers) == 0 && len(d.notGranted) == 1 && d.notGranted[0] == service
 	return step(facts, "stranger_filtered", filtered, "discovery without a permit: providers %v, not granted %v, err %v; want nothing, %q not granted", d.providers, d.notGranted, d.err, service)
 }

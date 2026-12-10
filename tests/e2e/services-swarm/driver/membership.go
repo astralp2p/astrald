@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/services"
+	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
@@ -42,10 +43,11 @@ func membershipSteps(path string, facts map[string]bool) error {
 	}
 	const name = "latejoin"
 
-	_, f, err := w.consumer()
+	_, cli, err := w.consumer()
 	if err != nil {
 		return err
 	}
+	f := servicescli.New(nil, cli)
 	providerID, cl, err := w.app(connect(late.Endpoint, late.Token), late)
 	if err != nil {
 		return err

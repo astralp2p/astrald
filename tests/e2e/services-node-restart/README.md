@@ -85,10 +85,11 @@ running node, and from `app-node-restart-reconnect`, which proves a caller
 reaches the reconnected provider but never discovers it.
 
 Following the visibility rule of provider visibility for discovery: the
-service is advertised open, and the consumer holds no discovery permit:
-`apphost.register` asks for none, and the permit steps wait for E2E-RESTORE.
-What the follow sees therefore rests on the swarm-app rule: the consumer is an app hosted on a
-swarm node, and it sees the open offering (`isSwarmCaller`,
-`mod/services/src/visibility.go`). A caller without a permit would see
-nothing of a private offering and read `services.not_granted`; this test does
-not assert that (`app-discover-local` and `services-swarm` do).
+service is advertised open, and the consumer asks its host for a
+`ServiceDiscovery` permit scoped to it with `apphost.request_contract` before it
+follows, the User answering on node1 (`tests/lib/permits.py` `grant`). The
+consumer is hosted on a Privileged node, so it would see the open offering
+without the permit (`isSwarmCaller`, `mod/services/src/visibility.go`); the
+follow's initial outcome carries no `services.not_granted`. A caller without a
+permit would see nothing of a private offering and read `services.not_granted`;
+this test does not assert that (`app-discover-local` and `services-swarm` do).

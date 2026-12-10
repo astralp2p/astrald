@@ -16,12 +16,13 @@ provider's contract by sync alone.
     node3 and node4 each join through node1, and the User answers the join
     request on node1 (`tests/e2e/internal/swarm` `JoinAndAnswer`);
   - within 30 s, `nodes.links` on every node holds a link to each other node;
-  - on every node, a consumer app registered on the node waits at most 30 s on
-    each other node until `apphost.hosts` there names its node, since a
-    member answers a discovery carried in the app's name only once sync
-    delivered the app's relay contract; it then opens a `services.discover`
-    follow with `reach=swarm`, whose initial outcome is complete
-    (`follows_open_and_complete`);
+  - on every node, a consumer app registered on the node asks its host for
+    discovery of `relay-race` while the User answers on node1, and waits at
+    most 30 s on each other node until `apphost.hosts` there names its node,
+    since a member answers a discovery carried in the app's name only once
+    sync delivered the app's relay contract; it then opens a
+    `services.discover` follow with `reach=swarm`, whose initial outcome is
+    complete and granted (`follows_open_and_complete`);
   - on every node, one after another, a provider app registers, serves `echo`
     and advertises `relay-race`;
   - each consumer, on the first available update for each provider on
@@ -50,15 +51,14 @@ contract.
 The call budget of 1.5 s is a relayed round trip on four linked siblings: a
 call over it means routing was slow, and the oracle fails it.
 
-## What it does not judge
+## The consumers' permit
 
-The consumers hold no discovery permit: `apphost.register` asks for none.
-Each follow therefore opens
-with `services.not_granted` naming `relay-race`, and the driver reads past
-it to the initial outcome: `follows_open_and_complete` holds when every
-follow reaches a complete initial outcome, and fails on any other
-`not_granted`. It does not refuse the notice for `relay-race`; that waits for
-E2E-RESTORE, where `request_contract` grants the consumers discovery. Each
-consumer sees every provider because it is an app on a swarm node and each
-provider's binding is open, so the 12 first calls and the served callers are
-judged as before.
+Each consumer asks its host for a `ServiceDiscovery` permit scoped to
+`relay-race` with `apphost.request_contract`, and the User answers on node1
+(`tests/e2e/internal/provider` `RequestPermits`). A follow therefore opens with
+a complete initial outcome and no `services.not_granted`: the step
+`follows_open_and_complete` fails on the notice. node1's consumer is hosted on
+a Privileged node and sees every provider without a permit; the consumers of
+node2 to node4 are Members, so a provider on another Member is theirs to see
+through the permit's chain alone (`isSwarmCaller`,
+`mod/services/src/visibility.go`).

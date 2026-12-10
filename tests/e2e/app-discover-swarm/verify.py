@@ -2,9 +2,9 @@
 """Oracle: every step held, and the story holds again on its own.
 
 The oracle repeats the whole story with fresh identities (`driver verify`):
-a consumer on node1 waits until node2 holds its relay contract, finds the
-provider on node2 with reach=swarm and gets its own message echoed back from
-node2.
+a consumer on node1 asks its host for discovery of the service, waits until
+node2 holds its relay contract, finds the provider on node2 with reach=swarm
+and gets its own message echoed back from node2.
 """
 import os
 import subprocess

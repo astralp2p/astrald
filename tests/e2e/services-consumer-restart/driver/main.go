@@ -8,8 +8,10 @@
 //	                 reconnecting Watcher (astral-go servicescli.WithReconnect)
 //
 // Each reads the node it acts on from APP_NODE_ENDPOINT. register and watch
-// register an app with APP_NODE_TOKEN, the node's admin token. provide and
-// watch write what they see to the JSON file named by ASTRAL_TESTS_APP_STATE.
+// register an app with APP_NODE_TOKEN, the node's admin token. watch then has
+// the app ask its host for discovery of the service, which the User answers on
+// the node with APP_USER_TOKEN. provide and watch write what they see to the
+// JSON file named by ASTRAL_TESTS_APP_STATE.
 package main
 
 import (
@@ -28,6 +30,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // service is the one name this test advertises and follows.
@@ -190,8 +193,9 @@ type watcherState struct {
 	At        int64    `json:"at"`      // unix milliseconds of the last change
 }
 
-// watch registers a consumer app, and follows the service with reach=swarm and
-// the SDK's default reconnect backoff until signalled.
+// watch registers a consumer app, has it ask its host for discovery of the
+// service, and follows the service with reach=swarm and the SDK's default
+// reconnect backoff until signalled.
 func watch() error {
 	ctx := astral.NewContext(nil)
 	id, token, err := register(ctx)
@@ -199,6 +203,9 @@ func watch() error {
 		return err
 	}
 	cli := connect(token)
+	if err := provider.RequestPermits(ctx, cli, connect(os.Getenv("APP_USER_TOKEN")), provider.DiscoveryPermit(service)); err != nil {
+		return fmt.Errorf("the discovery permit: %w", err)
+	}
 	ws := &watcherState{Identity: id.String(), Pid: os.Getpid(), Offerings: []string{}}
 	st, err := newStateFile(ws)
 	if err != nil {

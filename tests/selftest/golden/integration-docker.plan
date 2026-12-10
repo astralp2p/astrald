@@ -1,11 +1,11 @@
 w0 docker:  smoke → claim-window → token-less-setup → signer-app
             → app-register-unclaimed → app-call-local → app-routing-two-apps
-            → app-op-surface → app-discover-local → app-handler-unroute
+            → app-op-surface → app-handler-unroute
             → app-preexisting-provider-sync → mcp-origin → messaging-ops
             → manager-setup → bootstrap-user-software-key → fs-watch
             → fs-index-live → registration-lease → app-describe-provider
-            → app-search-provider → authorizers-persist → app-register-reattach
-            → app-index-provider → app-token-lifecycle
+            → app-search-provider → app-discover-local → authorizers-persist
+            → app-register-reattach → app-index-provider → app-token-lifecycle
             → claimed-node-keeps-owner → basic-strategy-gw-cycle → adopt-node
             → app-register-privileged-approves → blueprints-two-node
             → apphost-origin → sign-contract-guard → swarm-authz-matrix

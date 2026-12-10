@@ -12,9 +12,11 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/apps"
 	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
@@ -59,15 +61,22 @@ func register(ctx *astral.Context, n node) (*app, error) {
 }
 
 // echoApp is a running provider app: it advertises one service and serves
-// the echo op, which answers msg back.
+// the echo op, which answers msg back and remembers who asked.
 type echoApp struct {
 	*app
 	stop func()
+
+	mu      sync.Mutex
+	callers []string
 }
 
 // startEcho serves a as an echo provider of service, through apps.ServeWith
 // with a's own client, and returns once the node holds the handler and the
-// advertisement.
+// advertisement. The binding is private.
+//
+// why private: node1 is claimed, so an app on it is a swarm caller and sees
+// every open offering without a permit; a private one is found only with a
+// discovery permit for it (mod/services/src/visibility.go).
 func startEcho(ctx *astral.Context, a *app, service string) (*echoApp, error) {
 	e := &echoApp{app: a}
 	ops := routing.NewOpRouter()
@@ -84,6 +93,7 @@ func startEcho(ctx *astral.Context, a *app, service string) (*echoApp, error) {
 			return &services.Update{Available: true}, nil
 		},
 	})
+	p.SetOpen(false)
 	advertised := make(chan struct{})
 	var once sync.Once
 	advertise := func(hctx *astral.Context) error {
@@ -125,9 +135,32 @@ type echoArgs struct {
 }
 
 func (e *echoApp) echo(_ *astral.Context, q *routing.IncomingQuery, args echoArgs) error {
+	e.mu.Lock()
+	e.callers = append(e.callers, q.Caller().String())
+	e.mu.Unlock()
 	ch := q.Accept()
 	defer ch.Close()
 	return ch.Send(astral.NewString8(args.Msg))
+}
+
+// servedOnlyBy reports whether every echo call this app answered came from id,
+// and there was at least one.
+func (e *echoApp) servedOnlyBy(id *astral.Identity) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, c := range e.callers {
+		if c != id.String() {
+			return false
+		}
+	}
+	return len(e.callers) > 0
+}
+
+// served lists the callers of every echo call this app answered.
+func (e *echoApp) served() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.callers...)
 }
 
 // discovery is a one-shot discovery read to its end.
@@ -157,6 +190,22 @@ func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, service str
 		}
 	}
 	return d
+}
+
+// call queries provider:echo as caller with msg and returns the answer.
+func call(ctx *astral.Context, caller *app, provider *astral.Identity, msg string) (string, error) {
+	cctx, cancel := ctx.IncludeZone(astral.ZoneNetwork).WithTimeout(15 * time.Second)
+	defer cancel()
+	ch, err := caller.client.WithTarget(provider).QueryChannel(cctx, "echo", query.Args{"msg": msg})
+	if err != nil {
+		return "", err
+	}
+	defer ch.Close()
+	var answer *astral.String8
+	if err := ch.Switch(channel.Expect(&answer), channel.PassErrors, channel.WithContext(cctx), channel.FailOnEOF()); err != nil {
+		return "", err
+	}
+	return answer.String(), nil
 }
 
 func (d discovery) complete() bool { return d.err == nil && d.outcome != nil && d.outcome.Complete }

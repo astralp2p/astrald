@@ -8,9 +8,10 @@ node1 or node2 after the leave.
 - **after** `swarm-roster-sync` (node1, node2, node3 in the User's swarm) ·
   **destroys** `true`: a ban cannot be lifted · **restart** `node3`.
 - **driver** `script.py` with the Go program `follower/` — the follower is a
-  long-lived app (`lib/apps.py`) on node3, registered on node3, that follows
-  the service with reach swarm and reopens the follow whenever it ends, so it
-  holds one across node3's restart. No node offers the service: a
+  long-lived app (`lib/apps.py`) on node3, registered on node3, that asks its
+  host for discovery of the service, which the User answers on node1, then
+  follows the service with reach swarm and reopens the follow whenever it ends,
+  so it holds one across node3's restart. No node offers the service: a
   swarm follow carries to every member. The driver taps node1's and node2's
   logs until each logged a `services.discover` with node3.
 - **while_down** `while_down.py` — with node3 stopped, the User expels node3 on
@@ -39,9 +40,8 @@ https://wiki.satforge.dev/doc/ebv4xLg2rP.
 
 ## What it does not judge
 
-- The follower's discovery permit. `apphost.register` asks for none, and the
-  permit steps wait for E2E-RESTORE. The carries reach node1 and node2 under the swarm member rule, and
-  no node offers the service.
+- That any node offers the service: none does. A swarm follow carries to every
+  member whatever the members offer.
 - Which path delivered the ban. The oracle's log of node1 lists node1's ban
   push lines it saw, for the report only.
 - A carry node3 runs in the moments between its restart and the ban's arrival.

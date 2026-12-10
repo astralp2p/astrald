@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // drive runs every scenario, stops at the first failure, and prints which
@@ -24,8 +25,12 @@ func drive(w *world) error {
 
 func scenarios(w *world, facts map[string]bool) error {
 	// the app's discovery scope: player and wallet on node1
-	app, f, err := w.consumer()
+	app, cli, err := w.consumer()
 	if err != nil {
+		return err
+	}
+	f := servicescli.New(nil, cli)
+	if err := w.request(cli, provider.DiscoveryPermitOn([]*astral.Identity{w.node1}, "player", "wallet")); err != nil {
 		return err
 	}
 	id1, c1, err := w.app(w.admin1, w.n1)
@@ -51,8 +56,8 @@ func scenarios(w *world, facts map[string]bool) error {
 		return err
 	}
 	defer p1.Close()
-	// node2: one private player, which the app, holding no working permit,
-	// must not see.
+	// node2: one private player, which the app's scope, node1 alone, keeps from
+	// it until the scope widens.
 	remote := &evaluated{}
 	b2, err := c2.AdvertiseOpen(w.ctx, []string{"player"}, false, remote.offer)
 	if err != nil {
@@ -81,11 +86,33 @@ func scenarios(w *world, facts map[string]bool) error {
 		return err
 	}
 
-	// todo: widen the app's scope to player and wallet on any node, and judge
-	// that a swarm discovery finds node2's private player and that the follow
-	// holds it, loses it and shows it again, once request_contract grants the
-	// app that discovery (E2E-RESTORE).
-	return follow(w, f, facts, local, p1)
+	// the scope widens to player and wallet, slow and none, on any node
+	if err := w.request(cli, provider.DiscoveryPermit("player", "wallet", "slow", "none")); err != nil {
+		return err
+	}
+	if err := step(facts, "swarm_one_shot_complete", awaitTwo(w, f)); err != nil {
+		return err
+	}
+	return follow(w, f, followCtx{facts: facts, local: local, p1: p1, b2: b2, c2: c2, remote: remote})
+}
+
+// awaitTwo runs a swarm discovery of player until it is complete and finds
+// node1's provider and node2's private one.
+//
+// why a wait: node2's provider answers for the app only once the swarm state
+// sync delivered the contracts of the widened permit to node2.
+func awaitTwo(w *world, f *servicescli.Client) error {
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		r := oneShot(f.DiscoverIn(w.ctx, services.ReachSwarm, []string{"player"}, false))
+		if r.complete() && len(r.providers) == 2 {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("swarm discovery after the permit widened: %+v; want node1's player and node2's private one", r)
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // userSeesPrivate is the control of swarm_hides_private_from_app: the User is a
@@ -102,25 +129,50 @@ func userSeesPrivate(w *world, id1, id2 *astral.Identity, facts map[string]bool)
 	return step(facts, "user_sees_private_player", expect(r.complete() && keys(r.providers...) == want, "the User's swarm discovery of player: %+v; want node1's player and node2's private one: %v", r, want))
 }
 
-func follow(w *world, f *servicescli.Client, facts map[string]bool, local *evaluated, p1 *servicescli.Provider) error {
+// followCtx is what the follow steps work on: the providers of both nodes and
+// what they evaluated.
+type followCtx struct {
+	facts  map[string]bool
+	local  *evaluated
+	p1     *servicescli.Provider
+	b2     *servicescli.Binding
+	c2     *servicescli.Client
+	remote *evaluated
+}
+
+func follow(w *world, f *servicescli.Client, fc followCtx) error {
 	watch, err := f.WatchIn(w.ctx, services.ReachSwarm, []string{"player", "wallet"})
 	if err != nil {
 		return err
 	}
-	// two services on node1; node2's player is private and beyond the scope
-	if err := step(facts, "swarm_follow_initial", holdsN(watch, 2)); err != nil {
+	// two services on node1, one on node2
+	if err := step(fc.facts, "swarm_follow_initial", holdsN(watch, 3)); err != nil {
+		return err
+	}
+	all := watchKeys(watch)
+
+	before := infoOf(watch)
+	fc.local.gen.Add(1)
+	if err := fc.p1.ChangeAll(); err != nil {
+		return err
+	}
+	if err := step(fc.facts, "change_gives_a_new_view", waitFor(watch, func() bool { return infoOf(watch) != before })); err != nil {
 		return err
 	}
 
-	before := infoOf(watch)
-	local.gen.Add(1)
-	if err := p1.ChangeAll(); err != nil {
+	fc.b2.Close()
+	if err := step(fc.facts, "member_provider_loss_removes", holdsN(watch, 2)); err != nil {
 		return err
 	}
-	if err := step(facts, "change_gives_a_new_view", waitFor(watch, func() bool { return infoOf(watch) != before })); err != nil {
+	b2, err := fc.c2.AdvertiseOpen(w.ctx, []string{"player"}, false, fc.remote.offer)
+	if err != nil {
 		return err
 	}
-	return outcomes(w, f, facts)
+	defer b2.Close()
+	if err := step(fc.facts, "member_provider_returns", holds(watch, all...)); err != nil {
+		return err
+	}
+	return outcomes(w, f, fc.facts)
 }
 
 func outcomes(w *world, f *servicescli.Client, facts map[string]bool) error {

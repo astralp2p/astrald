@@ -25,6 +25,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // service is the name the provider advertises; unique to this test.
@@ -70,6 +71,9 @@ func run(path string) (map[string]any, error) {
 	}
 	var s struct {
 		Nodes map[string]node `json:"nodes"`
+		Facts struct {
+			UserToken string `json:"user_token"`
+		} `json:"facts"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return facts, err
@@ -95,6 +99,12 @@ func run(path string) (map[string]any, error) {
 		return facts, fmt.Errorf("apphost.hosts on node2 never named node1 for the caller %v", app.Identity)
 	}
 	caller := connect(n1.Endpoint, string(app.Token))
+	// the caller discovers the provider below, so it asks its host for
+	// discovery of the service, and the User answers on node1
+	user := connect(n1.Endpoint, s.Facts.UserToken)
+	if err := provider.RequestPermits(ctx, caller, user, provider.DiscoveryPermit(service)); err != nil {
+		return facts, fmt.Errorf("the caller's discovery permit: %w", err)
+	}
 	as := asker{endpoint: n1.Endpoint, token: string(app.Token)}
 
 	facts["unknown_identity"] = ask(ctx, as, astral.GenerateIdentity(), "route.outcomes")

@@ -23,7 +23,9 @@ indexes it, and every linked member follows that swarm state
 the two-nodes link exists, so only that sync can make it reachable from
 node1.
 
-The front-end holds no discovery permit: `apphost.register` asks for none, and
-the permit steps wait for E2E-RESTORE. The front-end finds the
-provider because it is an app hosted on a swarm node and the provider's
-binding is open (`isSwarmCaller`, `mod/services/src/visibility.go`).
+The front-end asks its host for a `ServiceDiscovery` permit scoped to `player`
+with `apphost.request_contract`, and the User answers on node1
+(`tests/e2e/internal/provider` `RequestPermits`), before it discovers. The
+provider's binding is open and the front-end is hosted on a Privileged node, so
+it would find the provider without a permit (`isSwarmCaller`,
+`mod/services/src/visibility.go`); the discovery here runs under the permit.

@@ -1,7 +1,8 @@
 // Command driver tells one story across node1 and node2: a consumer app on
-// node1 follows the echo-follow service with reach=swarm before any provider
-// exists; a provider app starts on node2, the follow shows it, and the
-// consumer calls it; the provider stops, and the follow removes it.
+// node1 that asked its host for discovery of the echo-follow service follows
+// it with reach=swarm before any provider exists; a provider app starts on
+// node2, the follow shows it, and the consumer calls it; the provider stops,
+// and the follow removes it.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -11,11 +12,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"slices"
 
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
@@ -48,12 +49,24 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
+	s, err := provider.Load(path)
+	if err != nil {
+		return err
+	}
+	user, err := s.User()
+	if err != nil {
+		return err
+	}
 	ctx := astral.NewContext(nil)
 
-	// the consumer: an app on node1; node2 answers the follow node1 carries in
-	// its name only once node2 holds the consumer's relay contract
+	// the consumer: an app on node1 that asks its host for discovery of the
+	// service; node2 answers the follow node1 carries in its name only once
+	// node2 holds the consumer's relay contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
+		return err
+	}
+	if err := provider.RequestPermits(ctx, consumer.client, user, provider.DiscoveryPermit(service)); err != nil {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
@@ -65,16 +78,9 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer f.stop()
 
-	// todo: want the initial outcome as the first event once request_contract
-	// grants the app discovery (E2E-RESTORE); until then a not_granted notice
-	// naming echo-follow comes first, because the consumer's contract permit
-	// authorizes nothing (mod/user/src/authorize_service_discovery.go).
 	ev, err := f.next()
-	if err == nil && slices.Equal(ev.NotGranted, []string{service}) {
-		ev, err = f.next()
-	}
 	empty := err == nil && ev.Initial != nil && ev.Initial.Complete
-	if err := step(facts, "follow_starts_empty", empty, "first follow event past a not_granted of %v: %+v, err %v; want a complete initial outcome with no offering", service, ev, err); err != nil {
+	if err := step(facts, "follow_starts_empty", empty, "first follow event %+v, err %v; want a complete initial outcome with no offering and no not_granted of %v", ev, err, service); err != nil {
 		return err
 	}
 
@@ -83,23 +89,23 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	provider, err := startEcho(ctx, a, service)
+	echo, err := startEcho(ctx, a, service)
 	if err != nil {
 		return err
 	}
-	defer provider.stop()
+	defer echo.stop()
 
 	ev, err = f.next()
 	shown := err == nil && ev.Update != nil && bool(ev.Update.Available) &&
-		ev.Update.ProviderID.IsEqual(provider.id) && string(ev.Update.Name) == service
-	if err := step(facts, "follow_shows_the_provider", shown, "follow event %+v, err %v; want %v offering %v", ev, err, provider.id, service); err != nil {
+		ev.Update.ProviderID.IsEqual(echo.id) && string(ev.Update.Name) == service
+	if err := step(facts, "follow_shows_the_provider", shown, "follow event %+v, err %v; want %v offering %v", ev, err, echo.id, service); err != nil {
 		return err
 	}
 
 	// note: the follow does not wait for the provider's relay contract to
 	// reach node1 (the route_not_found race), so the call waits until node1
 	// names node2 as the provider's host.
-	hosts, err := awaitHost(ctx, connect(n1.Endpoint, n1.Token), provider.id, node2)
+	hosts, err := awaitHost(ctx, connect(n1.Endpoint, n1.Token), echo.id, node2)
 	if err := step(facts, "node1_knows_the_host", err == nil && len(hosts) == 1, "apphost.hosts on node1 named %v (err %v); want node2 %v alone", hosts, err, node2); err != nil {
 		return err
 	}
@@ -107,13 +113,13 @@ func story(path string, facts map[string]bool) error {
 	if err := step(facts, "provider_echoed", err == nil && answer == "hello", "echo answered %q, err %v; want \"hello\"", answer, err); err != nil {
 		return err
 	}
-	if err := step(facts, "provider_saw_the_consumer", provider.servedOnlyBy(consumer.id), "the provider served %v; want %v alone", provider.served(), consumer.id); err != nil {
+	if err := step(facts, "provider_saw_the_consumer", echo.servedOnlyBy(consumer.id), "the provider served %v; want %v alone", echo.served(), consumer.id); err != nil {
 		return err
 	}
 
-	provider.stop()
+	echo.stop()
 	ev, err = f.next()
-	return step(facts, "follow_removes_the_provider", removes(ev, err, provider.id), "follow event %+v, err %v; want the removal of %v offering %v", ev, err, provider.id, service)
+	return step(facts, "follow_removes_the_provider", removes(ev, err, echo.id), "follow event %+v, err %v; want the removal of %v offering %v", ev, err, echo.id, service)
 }
 
 // removes reports whether ev removes exactly the provider's offering of

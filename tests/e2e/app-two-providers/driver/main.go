@@ -1,9 +1,10 @@
 // Command driver tells one story across node1 and node2: two provider apps,
 // one on each node, advertise the echo-pair service and serve the echo op; a
-// consumer app on node1 finds both with reach=swarm and calls each, and each
-// provider answers its own call alone. An app without a permit following a
-// private service sees neither private provider, and the User, asking the same
-// of the same node, sees both.
+// consumer app on node1 that asked its host for discovery of it finds both with
+// reach=swarm and calls each, and each provider answers its own call alone. An
+// app without a permit following a private service sees neither private
+// provider, and the User, asking the same of the same node, sees both; once
+// the app asks its host for the permit, its open follow shows both.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -16,6 +17,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
@@ -61,10 +63,16 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer far.stop()
 
-	// the consumer: an app on node1; node2 answers the discovery node1 carries
-	// in its name only once node2 holds the consumer's relay contract
+	// the consumer: an app on node1 that asks its host for discovery of the
+	// service, which the User answers on node1; node2 answers the discovery
+	// node1 carries in its name only once node2 holds the consumer's relay
+	// contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
+		return err
+	}
+	user := connect(n1.Endpoint, sess.Facts.UserToken)
+	if err := provider.RequestPermits(ctx, consumer.client, user, provider.DiscoveryPermit(service)); err != nil {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
@@ -72,8 +80,8 @@ func story(path string, facts map[string]bool) error {
 	}
 
 	d := discoverOnce(ctx, consumer.client, services.ReachSwarm, service)
-	both := d.complete() && len(d.providers) == 2 && holdsBoth(d.providers, near.id, far.id)
-	if err := step(facts, "consumer_found_both", both, "swarm discovery: providers %v, outcome %+v, err %v; want %v and %v", d.providers, d.outcome, d.err, near.id, far.id); err != nil {
+	both := d.complete() && len(d.notGranted) == 0 && len(d.providers) == 2 && holdsBoth(d.providers, near.id, far.id)
+	if err := step(facts, "consumer_found_both", both, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v and %v", d.providers, d.notGranted, d.outcome, d.err, near.id, far.id); err != nil {
 		return err
 	}
 

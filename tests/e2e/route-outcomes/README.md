@@ -6,7 +6,8 @@ cause calls for.
 
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go).
-  node1 registers a caller app, and the driver
+  node1 registers a caller app, which asks its host for discovery of
+  `route-outcomes-echo`, and the driver
   waits until node2 holds its relay contract (`apphost.hosts` on node2 names
   node1), so node2 admits relays for it. The caller then queries, recording the
   outcome, the time node1 took to answer the route request (the apphost session
@@ -38,9 +39,11 @@ node1's relay loop answers a relay's code 1 as the refusal it is
 never leaves node1: `core.Router` returns the directory filter's
 `ErrTargetNotAllowed` as it is (`core/router.go`).
 
-The caller holds no discovery permit: `apphost.register` asks for none, and
-the permit steps wait for E2E-RESTORE. Discovery lists the provider
-in `handler_gone` because the caller is an app hosted on a swarm node and the
-provider's binding is open (`isSwarmCaller`, `mod/services/src/visibility.go`).
+The caller asks its host for a `ServiceDiscovery` permit scoped to
+`route-outcomes-echo` with `apphost.request_contract`, and the User answers on
+node1 (`tests/e2e/internal/provider` `RequestPermits`), so the swarm
+discovery in `handler_gone` lists the provider under the caller's permit. The
+provider's binding is open and the caller is hosted on a Privileged node, so it
+would list it without one (`isSwarmCaller`, `mod/services/src/visibility.go`).
 
 Spec: astral-docs `core-definitions/query.md`, Routing outcomes.

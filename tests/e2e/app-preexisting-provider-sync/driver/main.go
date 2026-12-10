@@ -6,7 +6,7 @@
 //	driver consumer <session.json> <provider-id> prints facts as JSON
 //
 // The Python driver (script.py) runs the provider, joins its node, then runs
-// the consumer.
+// the consumer, with the User's token for ppsyncuser in PPSYNC_USER_TOKEN.
 package main
 
 import (
@@ -21,6 +21,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 const service = "ppsync-echo"
@@ -78,8 +79,9 @@ func runProvider(path string) error {
 	return nil
 }
 
-// runConsumer registers an app on the User's node, finds the provider with
-// reach=swarm and calls it.
+// runConsumer registers an app on the User's node, has the User answer its
+// request for discovery of the service, finds the provider with reach=swarm
+// and calls it.
 func runConsumer(path, providerID string) error {
 	nodes, err := loadNodes(path)
 	if err != nil {
@@ -98,7 +100,7 @@ func runConsumer(path, providerID string) error {
 
 func consume(_ string, nodes map[string]node, providerID string, facts map[string]any) error {
 	user, joiner := nodes["ppsyncuser"], nodes["ppsyncjoiner"]
-	provider, err := astral.ParseIdentity(providerID)
+	prov, err := astral.ParseIdentity(providerID)
 	if err != nil {
 		return err
 	}
@@ -113,6 +115,10 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 		return err
 	}
 	facts["consumer"] = consumer.id.String()
+	answerer := provider.Connect(user.Endpoint, os.Getenv("PPSYNC_USER_TOKEN"))
+	if err := provider.RequestPermits(ctx, consumer.client, answerer, provider.DiscoveryPermit(service)); err != nil {
+		return err
+	}
 
 	// why a window: the link to the joined node and its first discovery
 	// answer arrive after the join returns.
@@ -125,8 +131,8 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 		}
 		time.Sleep(time.Second)
 	}
-	found := d.complete() && len(d.providers) == 1 && d.providers[0].IsEqual(provider)
-	if err := step(facts, "discovered_after_join", found, "swarm discovery: providers %v, outcome %+v, err %v; want %v alone", d.providers, d.outcome, d.err, provider); err != nil {
+	found := d.complete() && len(d.notGranted) == 0 && len(d.providers) == 1 && d.providers[0].IsEqual(prov)
+	if err := step(facts, "discovered_after_join", found, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.providers, d.notGranted, d.outcome, d.err, prov); err != nil {
 		return err
 	}
 
@@ -134,21 +140,21 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 	// provider's relay contract may trail the discovery update). The failure is
 	// a fact, not a verdict; the call is retried once, after apphost.hosts on
 	// the User's node names the joiner.
-	answer, err := call(ctx, consumer, provider, "hello")
+	answer, err := call(ctx, consumer, prov, "hello")
 	facts["first_call_route_not_found"] = false
 	if err != nil && routeNotFound(err) {
 		facts["first_call_route_not_found"] = true
 		facts["first_call_error"] = err.Error()
-		if _, herr := awaitHost(ctx, connect(user.Endpoint, user.Token), provider, host); herr != nil {
+		if _, herr := awaitHost(ctx, connect(user.Endpoint, user.Token), prov, host); herr != nil {
 			return herr
 		}
-		answer, err = call(ctx, consumer, provider, "hello")
+		answer, err = call(ctx, consumer, prov, "hello")
 	}
 	if err := step(facts, "provider_echoed", err == nil && answer == "hello", "echo answered %q, err %v; want \"hello\"", answer, err); err != nil {
 		return err
 	}
 
-	hosts, err := hostsOf(ctx, connect(user.Endpoint, user.Token), provider)
+	hosts, err := hostsOf(ctx, connect(user.Endpoint, user.Token), prov)
 	return step(facts, "user_node_knows_the_host", err == nil && len(hosts) == 1 && hosts[0].IsEqual(host), "apphost.hosts on the User's node named %v (err %v); want the joiner %v alone", hosts, err, host)
 }
 

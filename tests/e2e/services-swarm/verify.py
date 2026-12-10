@@ -14,9 +14,9 @@ from lib.sessionio import load
 ROOT = Path(__file__).resolve().parents[3]
 STEPS = [
     "swarm_hides_private_from_app", "user_sees_private_player",
-    "local_two_service_binding", "member_evaluates_the_app",
-    "swarm_follow_initial", "change_gives_a_new_view", "silent_provider_incomplete",
-    "unregistered_bare_eos",
+    "local_two_service_binding", "member_evaluates_the_app", "swarm_one_shot_complete",
+    "swarm_follow_initial", "change_gives_a_new_view", "member_provider_loss_removes",
+    "member_provider_returns", "silent_provider_incomplete", "unregistered_bare_eos",
 ]
 
 facts = load()["facts"].get("services_swarm", {})

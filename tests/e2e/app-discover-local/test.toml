@@ -1,10 +1,7 @@
 nodes   = ["node1"]
 timeout = 300
+# why: the consumer asks its host for discovery with apphost.request_contract,
+# which a node with no User refuses, so node1 is claimed first.
+after   = "bootstrap-user-software-key"
 host_listener = "serves its provider app on a test-host port that node1 dials"
 facts   = ["app_discover_local"]
-
-# why: node1 is unclaimed here, and an unclaimed node registers an app only
-# while register_self_approve is on (held decision S2). The harness leaves it
-# off, as a released node does (lib/nodeconfig.py).
-[config.node1.apphost]
-register_self_approve = true

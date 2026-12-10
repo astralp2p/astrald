@@ -10,7 +10,7 @@ follow is the one stream that spans the restart. Claims:
 - the harness restarted node2 once and node1 not at all, and node2 came back on
   the endpoint the provider dials;
 - the provider process is the same one and the consumer process is the same one,
-  both alive, and the follow never ended;
+  both alive, and the follow never ended and never read `services.not_granted`;
 - the follow, in the events after the driver's last count, removed the provider's
   offering when node2 went away (a Removed event naming it, with cause
   member_lost: the runner kills node2, so node1's lost carry to it is the only
@@ -127,6 +127,10 @@ try:
     back = returns(late, gone)
     gap = (late[back]["at"] - late[gone]["at"]) / 1000
     assert not state["err"], f"the follow ended: {state['err']}"
+    # the consumer asked its host for discovery of the service, so no event of
+    # its follow says the service is not granted
+    refused = [e for e in state["events"] if e["kind"] == "not_granted"]
+    assert not refused, f"the follow on node1 was told the service is not granted: {refused}"
     # why member_lost alone: the runner kills node2 (restart_kill), so node2
     # sends no services.removed of its own and only node1's lost carry to it
     # removes the offering

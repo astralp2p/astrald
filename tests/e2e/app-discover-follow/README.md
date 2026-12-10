@@ -7,11 +7,14 @@ calls it; the provider stops, and the follow removes it.
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's pinned
   astral-go) in `drive` mode:
-  1. the consumer app registers on node1; once `apphost.hosts` on node2
-     names node1 as its host, it opens a `services.discover` follow of
-     `echo-follow` with `reach=swarm`; past a `services.not_granted` naming
-     `echo-follow`, the first event is a complete initial outcome with no
-     offering (`follow_starts_empty`);
+  1. the consumer app registers on node1 and asks its host for a
+     `ServiceDiscovery` permit scoped to `echo-follow` with
+     `apphost.request_contract`; the User answers the request on node1
+     (`tests/e2e/internal/provider` `RequestPermits`). Once `apphost.hosts` on
+     node2 names node1 as its host, it opens a `services.discover` follow of
+     `echo-follow` with `reach=swarm`; the first event is a complete initial
+     outcome with no offering, and no `services.not_granted`
+     (`follow_starts_empty`);
   2. the provider app registers on node2 with ServeApps and serves itself
      through `apps.ServeWith` with its own client: it answers the `echo` op
      with the `msg` it receives and advertises `echo-follow`; the next follow
@@ -47,16 +50,6 @@ Each follow event has 60 s to arrive. `services-swarm` covers a follow and a
 member provider's loss without calling the provider; here the consumer calls
 the provider the follow showed. The service name is unique to this test, so
 no other test in the world observes the provider.
-
-## What it does not judge
-
-The consumer holds no discovery permit: `apphost.register` asks for none, and
-the permit steps wait for E2E-RESTORE. The follow therefore opens with
-`services.not_granted` naming `echo-follow`, and
-`follow_starts_empty` reads past it: the step no longer judges that the
-initial outcome is the follow's first event. The consumer still sees the
-provider, because the consumer is an app on a swarm node and the provider's
-binding is open.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.

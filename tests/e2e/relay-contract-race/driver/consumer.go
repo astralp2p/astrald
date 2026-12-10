@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // directory names the node of each provider app, by the app's identity.
@@ -25,14 +25,18 @@ type consumer struct {
 	stop   func()
 }
 
-// openConsumer registers a consumer app on the named node with a discovery
-// permit for the service in its contract, waits until every other node holds
-// its relay contract, and opens its swarm follow. It returns once the follow's
-// initial outcome arrived complete.
+// openConsumer registers a consumer app on the named node, has it ask its host
+// for discovery of the service while the User answers on node1, waits until
+// every other node holds its relay contract, and opens its swarm follow. It
+// returns once the follow's initial outcome arrived complete.
 func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, error) {
 	a, err := register(ctx, s.Nodes[name])
 	if err != nil {
 		return nil, fmt.Errorf("registering the consumer on %s: %w", name, err)
+	}
+	user := connect(s.Nodes["node1"].Endpoint, s.Facts.UserToken)
+	if err := provider.RequestPermits(ctx, a.client, user, provider.DiscoveryPermit(service)); err != nil {
+		return nil, fmt.Errorf("the discovery permit of the consumer on %s: %w", name, err)
 	}
 	if err := awaitSynced(ctx, s, name, a); err != nil {
 		return nil, err
@@ -70,14 +74,7 @@ func awaitSynced(ctx *astral.Context, s *session, name string, a *app) error {
 }
 
 // awaitInitial reads the follow up to its initial outcome, which must be
-// complete.
-//
-// todo: refuse services.not_granted once request_contract grants the app
-// discovery (E2E-RESTORE); until then the follow opens with
-// services.not_granted naming the service, because the consumer's contract
-// permit authorizes nothing (mod/user/src/authorize_service_discovery.go). The
-// consumer still sees every provider: it is an app on a swarm node, and each
-// binding is open.
+// complete and granted: a services.not_granted fails it.
 func (c *consumer) awaitInitial() error {
 	timeout := time.After(converge)
 	for {
@@ -88,7 +85,7 @@ func (c *consumer) awaitInitial() error {
 				return errors.New("the follow ended before its initial outcome")
 			case ev.Err != nil:
 				return ev.Err
-			case ev.NotGranted != nil && !slices.Equal(ev.NotGranted, []string{service}):
+			case ev.NotGranted != nil:
 				return fmt.Errorf("not granted: %v", ev.NotGranted)
 			case ev.Initial != nil && !ev.Initial.Complete:
 				return fmt.Errorf("incomplete initial outcome: %v", ev.Initial.Incomplete)

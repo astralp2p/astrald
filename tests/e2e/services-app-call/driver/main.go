@@ -23,6 +23,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 type node struct {
@@ -58,6 +59,9 @@ func run(path string) (map[string]bool, error) {
 	}
 	var s struct {
 		Nodes map[string]node `json:"nodes"`
+		Facts struct {
+			UserToken string `json:"user_token"`
+		} `json:"facts"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return facts, err
@@ -67,11 +71,11 @@ func run(path string) (map[string]bool, error) {
 	admin1 := connect(n1.Endpoint, n1.Token)
 
 	// the provider app on node2, serving one stand-in player op
-	provider, err := apphostcli.New(nil, connect(n2.Endpoint, n2.Token)).Register(ctx)
+	prov, err := apphostcli.New(nil, connect(n2.Endpoint, n2.Token)).Register(ctx)
 	if err != nil {
 		return facts, err
 	}
-	stop, err := serveProvider(ctx, n2, string(provider.Token))
+	stop, err := serveProvider(ctx, n2, string(prov.Token))
 	if err != nil {
 		return facts, err
 	}
@@ -83,8 +87,14 @@ func run(path string) (map[string]bool, error) {
 		return facts, err
 	}
 	frontCli := connect(n1.Endpoint, string(front.Token))
+	// the front-end asks its host for discovery of the service the provider
+	// advertises, and the User answers on node1
+	user := connect(n1.Endpoint, s.Facts.UserToken)
+	if err := provider.RequestPermits(ctx, frontCli, user, provider.DiscoveryPermit("player")); err != nil {
+		return facts, fmt.Errorf("the front-end's discovery permit: %w", err)
+	}
 
-	found, err := discovered(ctx, frontCli, provider.Identity)
+	found, err := discovered(ctx, frontCli, prov.Identity)
 	facts["discovered_on_node2"] = found
 	if err != nil || !found {
 		return facts, fmt.Errorf("swarm discovery did not show the provider: %v", err)
@@ -95,7 +105,7 @@ func run(path string) (map[string]bool, error) {
 	var seen string
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		seen, err = call(ctx, frontCli, provider.Identity, 10*time.Second)
+		seen, err = call(ctx, frontCli, prov.Identity, 10*time.Second)
 		if err == nil || time.Now().After(deadline) {
 			break
 		}
@@ -111,7 +121,7 @@ func run(path string) (map[string]bool, error) {
 	}
 
 	// note: the call routed, so node1 holds the provider's relay contract.
-	hosts, err := hostsOf(ctx, admin1, provider.Identity)
+	hosts, err := hostsOf(ctx, admin1, prov.Identity)
 	facts["hosts_names_node2"] = err == nil && len(hosts) == 1 && hosts[0].String() == n2.Identity
 	if !facts["hosts_names_node2"] {
 		return facts, fmt.Errorf("apphost.hosts on node1 named %v (err %v); want node2 %v alone", hosts, err, n2.Identity)

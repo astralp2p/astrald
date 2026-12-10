@@ -42,6 +42,7 @@ type world struct {
 	node1, node2   *astral.Identity
 	stranger       *astral.Identity
 	admin1, admin2 *astrald.Client
+	user           *astrald.Client // the User's power on node1
 }
 
 func main() {
@@ -75,6 +76,9 @@ func load(path string) (*world, error) {
 	}
 	var s struct {
 		Nodes map[string]node `json:"nodes"`
+		Facts struct {
+			UserToken string `json:"user_token"`
+		} `json:"facts"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return nil, err
@@ -88,20 +92,20 @@ func load(path string) (*world, error) {
 		}
 	}
 	w.admin1, w.admin2 = connect(w.n1), connect(w.n2)
+	w.user = connect(node{Endpoint: w.n1.Endpoint, Token: s.Facts.UserToken})
 	return w, nil
 }
 
 func connect(n node) *astrald.Client { return astrald.New(apphost.NewRouter(n.Endpoint, n.Token)) }
 
-// app registers a fresh app identity through admin and returns its services
-// client on n.
-func app(admin *astrald.Client, n node) (*astral.Identity, *servicescli.Client, error) {
+// app registers a fresh app identity through admin and returns its client on n.
+func app(admin *astrald.Client, n node) (*astral.Identity, *astrald.Client, error) {
 	ctx := astral.NewContext(nil)
 	tok, err := apphostcli.New(nil, admin).Register(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	return tok.Identity, servicescli.New(nil, apphostClient(n.Endpoint, string(tok.Token))), nil
+	return tok.Identity, apphostClient(n.Endpoint, string(tok.Token)), nil
 }
 
 func apphostClient(endpoint, token string) *astrald.Client {

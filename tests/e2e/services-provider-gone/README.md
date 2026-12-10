@@ -10,13 +10,15 @@ shows it again each time it comes back.
   driver (the same binary, started through `os.Executable()`), so it can be
   killed. It serves under one app identity that the driver registers on
   node2 and hands to each incarnation by token:
-  1. a consumer app on node1 waits at most 30 s until
-     `apphost.hosts` on node2 names node1 for it, since node2 answers a
-     discovery carried in the app's name only once it holds the app's relay
-     contract, which reaches it by the swarm state sync; it then opens a
-     `services.discover` follow with `reach=swarm`; past a
-     `services.not_granted` naming `spg-echo`, the first event is a complete
-     initial outcome with no offering (`follow_starts_empty`);
+  1. a consumer app on node1 asks its host for a `ServiceDiscovery` permit
+     scoped to `spg-echo` with `apphost.request_contract`, which the User
+     answers on node1 (`tests/e2e/internal/provider` `RequestPermits`), and
+     waits at most 30 s until `apphost.hosts` on node2 names node1 for it,
+     since node2 answers a discovery carried in the app's name only once it
+     holds the app's relay contract, which reaches it by the swarm state sync;
+     it then opens a `services.discover` follow with `reach=swarm`; the first
+     event is a complete initial outcome with no offering, and no
+     `services.not_granted` (`follow_starts_empty`);
   2. the provider process starts; the follow shows its available offering of
      `spg-echo` (`follow_shows_the_provider`);
   3. the provider gets SIGTERM and closes its advertisement; the follow removes
@@ -58,15 +60,6 @@ unique to this test, and no provider or binding is left behind.
 
 Not covered: a second advertisement of a name already in use (`ErrOwned`) and
 reaching the provider after its loss.
-
-Not judged: that the initial outcome is the follow's first event. The
-consumer holds no discovery permit: `apphost.register` asks for none, so the
-follow opens with
-`services.not_granted` naming `spg-echo`, and `follow_starts_empty` reads past
-it. An offering shown before the initial outcome still fails the step. The
-consumer still sees the provider, because it is an app on a swarm node and the
-provider's binding is open. Once `request_contract` grants the app discovery
-(E2E-RESTORE), the step can refuse the notice.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`,

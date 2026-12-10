@@ -94,14 +94,16 @@ def judge(obs: dict, label: str) -> None:
     # An app on node1 sees node2's provider across the swarm, complete.
     o = at("swarm_answered")
     assert not o["error"] and o["complete"] and o["providers"] == [held] \
-        and o["incomplete"] == [], fail(
-            "swarm_answered", f"want {held} and a bare eos")
+        and o["incomplete"] == [] and o["not_granted"] == [], fail(
+            "swarm_answered", f"want {held}, a bare eos and no not_granted")
 
     # node2 does not conclude: node1 gives up at its budget. The service that
     # never answered is incomplete, and what node2 did offer is kept.
     o = at("swarm_silent")
     assert not o["error"] and not o["complete"], fail(
         "swarm_silent", "a member that never concludes should leave the outcome incomplete")
+    assert o["not_granted"] == [], fail(
+        "swarm_silent", "the app holds a permit for both services")
     assert SLOW in o["incomplete"], fail(
         "swarm_silent", f"{SLOW} never answered on node2 and must be named incomplete")
     assert set(o["incomplete"]) <= {OPEN, SLOW}, fail(
@@ -115,6 +117,8 @@ def judge(obs: dict, label: str) -> None:
     o = at("swarm_lost")
     assert not o["error"] and not o["complete"], fail(
         "swarm_lost", "a service node2 lost while evaluating should leave the outcome incomplete")
+    assert o["not_granted"] == [], fail(
+        "swarm_lost", "the app holds a permit for both services")
     assert o["incomplete"] == [GONE], fail(
         "swarm_lost", f"want incomplete [{GONE}] alone: node2 resolved {OPEN}")
     assert o["providers"] == [held], fail(

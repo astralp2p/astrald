@@ -17,8 +17,8 @@ budget.
   1. node1's node token asks node2 for `ssor-open`: the member's view;
   2. the stranger's node token asks node2 for the same: the stranger's view;
   3. the stranger asks node1 for `reach=swarm`;
-  4. an app on node1 discovers with
-     `reach=swarm`: `ssor-open` alone; `ssor-open` with `ssor-slow`;
+  4. an app on node1 that asked its host for discovery of the three services
+     discovers with `reach=swarm`: `ssor-open` alone; `ssor-open` with `ssor-slow`;
      `ssor-open` with `ssor-gone`;
   5. after the app's first swarm discovery, node1's node token and the
      stranger's both send node2 a discovery `for` that app, tagged, the form
@@ -71,12 +71,13 @@ after the app's first swarm discovery, because node1 shows node2 the app's relay
 contract only when it carries that discovery. The member's tagged offering and
 the stranger's refusal read the same.
 
-The app holds no discovery permit: `apphost.register` asks for none, and the
-permit steps wait for E2E-RESTORE. The app sees node2's
-offerings because it is an app hosted on a swarm node and node2's bindings are
-open (`isSwarmCaller`, `mod/services/src/visibility.go`). Its swarm outcomes
-also carry `services.not_granted` entries for the names it asked; the oracle
-does not judge `not_granted` in those outcomes.
+The app on node1 asks its host for a `ServiceDiscovery` permit scoped to
+`ssor-open`, `ssor-slow` and `ssor-gone` with `apphost.request_contract`, and
+the User answers on node1 (`tests/e2e/internal/provider` `RequestPermits`).
+Its three swarm outcomes therefore carry no `services.not_granted`, which the
+oracle judges. node2's bindings are open and the app is hosted on a Privileged
+node, so it would see node2's offerings without the permit (`isSwarmCaller`,
+`mod/services/src/visibility.go`).
 
 ## Why `incomplete` names two services for a silent member
 
