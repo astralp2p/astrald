@@ -11,14 +11,16 @@ host.
     on node1 names node2 for it;
   - dialing is switched off on node2 and node3 (`/mod/tcp`, `/mod/kcp` and
     `/mod/tor` `settings/dial` in the tree), so no link between them can form;
-  - node1 and node3 learn each other's endpoint, node3 joins through node1,
-    and the User answers the join request on node1
-    (`tests/e2e/internal/swarm` `JoinAndAnswer`);
+  - node1 and node3 learn each other's endpoint, and node1 links to node3
+    (`nodes.new_link`) because node3 cannot dial;
+  - node3 joins through node1 over that link, and the User answers the join
+    request on node1 (`tests/e2e/internal/swarm` `JoinAndAnswer`);
   - within 30 s, `apphost.hosts` on node3 names node2 for the greeter, while
     `nodes.links` on node3 holds no link to node2;
-  - node3 may dial again, and a visitor app on node3 calls `greeter:hello`;
-    node3 routes the call through node2, and the greeter answers
-    `hello, <visitor>`.
+  - node3 may dial again, a visitor app registers on node3, and within 30 s
+    `apphost.hosts` on node2 names node3 for the visitor;
+  - the visitor calls `greeter:hello`; node3 routes the call through node2,
+    and the greeter answers `hello, <visitor>`.
 - **oracle** `verify.py` — every step held, and `apphost.hosts` on node3 still
   names node2 alone for the greeter.
 
@@ -33,4 +35,7 @@ routes the visitor's call through node2. The oracle judges that node3 holds
 the contract and routes through node2, not which sync delivered it.
 
 The visitor's call needs a node3–node2 link, so it runs after node3 may dial
-again; by then node3 already holds the greeter's contract from node1.
+again; by then node3 already holds the greeter's contract from node1. node2
+admits the call that node3 relays for the visitor only once node2 holds the
+visitor's relay contract, which reaches it by the swarm state sync, so the
+call waits for it.

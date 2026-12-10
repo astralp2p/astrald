@@ -21,6 +21,7 @@ import (
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
+	"github.com/astralp2p/astral-go/api/nodes"
 	nodescli "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
@@ -98,7 +99,8 @@ func run(path string, facts map[string]any) error {
 	}
 
 	// why both: each of node2 and node3 would dial the other once it learned
-	// the other's membership from node1.
+	// the other's membership from node1. node1 still dials, so join opens the
+	// node1-node3 link that node3's join travels over.
 	for _, admin := range []*astrald.Client{admin2, admin3} {
 		if err := setDial(ctx, admin, false); err != nil {
 			return err
@@ -127,12 +129,16 @@ func run(path string, facts map[string]any) error {
 		return errors.New("node3 holds a link to node2, so node2 may have delivered the contract itself")
 	}
 
-	return callThroughNode2(ctx, n3, admin3, greeter.Identity, facts)
+	return callThroughNode2(ctx, n2, n3, greeter.Identity, facts)
 }
 
 // callThroughNode2 lets node3 dial again and calls the greeter from a visitor
 // app on node3, which node3 routes through node2.
-func callThroughNode2(ctx *astral.Context, n3 node, admin3 *astrald.Client, greeter *astral.Identity, facts map[string]any) error {
+//
+// why the wait: node2 admits a call relayed for the visitor only once it holds
+// the visitor's relay contract, which reaches it by the swarm state sync.
+func callThroughNode2(ctx *astral.Context, n2, n3 node, greeter *astral.Identity, facts map[string]any) error {
+	admin3 := connect(n3.Endpoint, n3.Token)
 	if err := setDial(ctx, admin3, true); err != nil {
 		return err
 	}
@@ -140,6 +146,9 @@ func callThroughNode2(ctx *astral.Context, n3 node, admin3 *astrald.Client, gree
 	visitor, err := apphostcli.New(nil, admin3).Register(ctx)
 	if err != nil {
 		return fmt.Errorf("registering the visitor on node3: %w", err)
+	}
+	if !waitHost(ctx, connect(n2.Endpoint, n2.Token), visitor.Identity, n3.Identity) {
+		return fmt.Errorf("apphost.hosts on node2 never named node3 for the visitor %v within %v", visitor.Identity, converge)
 	}
 	reply, err := hello(ctx, connect(n3.Endpoint, string(visitor.Token)), greeter)
 	want := "hello, " + visitor.Identity.String()
@@ -150,13 +159,17 @@ func callThroughNode2(ctx *astral.Context, n3 node, admin3 *astrald.Client, gree
 	return nil
 }
 
-// join makes node1 and node3 know each other's endpoint, and node3 join
-// through node1 while the User answers there.
+// join makes node1 and node3 know each other's endpoint, links node1 to node3,
+// and makes node3 join through node1 while the User answers there.
 func join(ctx *astral.Context, s session, n1, n3 node) error {
-	if err := addEndpoint(ctx, connect(n1.Endpoint, n1.Token), n3); err != nil {
+	admin1 := connect(n1.Endpoint, n1.Token)
+	if err := addEndpoint(ctx, admin1, n3); err != nil {
 		return err
 	}
 	if err := addEndpoint(ctx, connect(n3.Endpoint, n3.Token), n1); err != nil {
+		return err
+	}
+	if err := newLink(ctx, admin1, n3); err != nil {
 		return err
 	}
 	if _, err := swarm.JoinAndAnswer(ctx, n1.Node, n3.Node, s.Facts.UserToken); err != nil {
@@ -173,6 +186,22 @@ func addEndpoint(ctx *astral.Context, admin *astrald.Client, peer node) error {
 	defer ch.Close()
 	if err := ch.Switch(channel.ExpectAck, channel.PassErrors, channel.FailOnEOF()); err != nil {
 		return fmt.Errorf("nodes.add_endpoint %v: %w", peer.Identity, err)
+	}
+	return nil
+}
+
+// newLink makes the admin's node link to peer at its endpoint.
+func newLink(ctx *astral.Context, admin *astrald.Client, peer node) error {
+	lctx, cancel := ctx.WithTimeout(converge)
+	defer cancel()
+	ch, err := admin.QueryChannel(lctx, "nodes.new_link", query.Args{"identity": peer.Identity, "endpoint": peer.LanEndpoint})
+	if err != nil {
+		return fmt.Errorf("nodes.new_link %v: %w", peer.Identity, err)
+	}
+	defer ch.Close()
+	var info *nodes.LinkInfo
+	if err := ch.Switch(channel.Expect(&info), channel.PassErrors, channel.WithContext(lctx), channel.FailOnEOF()); err != nil {
+		return fmt.Errorf("nodes.new_link %v: %w", peer.Identity, err)
 	}
 	return nil
 }
