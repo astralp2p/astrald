@@ -168,7 +168,8 @@ func (pool *LinkPool) Close() {
 // addCounted adds link to the pool and answers how many links to its remote
 // identity the pool holds with it.
 // why one lock over both: of links to one node added at once, exactly one then
-// counts 1, and the user module starts its first-link sync on that count alone.
+// counts 1, and the first-hand endpoint refresh (object_receiver.go) runs on
+// that count alone.
 func (pool *LinkPool) addCounted(link *Link) (int, error) {
 	pool.mu.Lock()
 	defer pool.mu.Unlock()

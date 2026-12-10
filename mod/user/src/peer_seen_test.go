@@ -140,7 +140,7 @@ func (p *failingPusher) Push(_ *astral.Context, target *astral.Identity, obj ast
 // nearbyFixture is node nodeID of user userID, holding its active contract.
 // peerID is a node of the user that is no swarm member here yet. Its objects
 // module fails the test on a push, and its node panics on a query (identityNode),
-// so a PeerSeen that pushes or reads a contract does not pass.
+// so a PeerSeen sends nothing.
 type nearbyFixture struct {
 	mod       *Module
 	nodeID    *astral.Identity
@@ -271,7 +271,9 @@ func TestNearbyPeerSeenWakesLinkTaskForKnownMembersOnly(t *testing.T) {
 	strangerTask := newLinkTask(stranger)
 	f.mod.addSibling(stranger, func() {}, strangerTask.Wake)
 
-	f.mod.onPeerSeen(f.seen(stranger, f.userID))
+	for range 3 {
+		f.mod.onPeerSeen(f.seen(stranger, f.userID))
+	}
 	f.mod.onPeerSeen(f.seen(f.peerID, f.userID))
 
 	requireWoken(t, member, wakeBound)
@@ -280,20 +282,6 @@ func TestNearbyPeerSeenWakesLinkTaskForKnownMembersOnly(t *testing.T) {
 		t.Fatalf("woke the link task of %v, which is no swarm member", stranger)
 	default:
 	}
-	f.requireNothingScheduled(t)
-}
-
-// TestPeerSeenOfUnknownNodeDoesNothing: a node of the user that is no swarm
-// member pushes no contract, reads none and starts no link task, however often
-// it is seen.
-func TestPeerSeenOfUnknownNodeDoesNothing(t *testing.T) {
-	f := newNearbyFixture(t)
-
-	for range 3 {
-		f.mod.onPeerSeen(f.seen(f.peerID, f.userID))
-	}
-
-	// note: a push fails the test in failingPusher, and a query panics in identityNode.
 	f.requireNothingScheduled(t)
 }
 

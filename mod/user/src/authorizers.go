@@ -58,11 +58,11 @@ func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarm
 // and nobody else.
 //
 // why: the policy of every op that changes the swarm is the active contract's
-// issuer alone, carried over from the per-op authorizers.
+// issuer alone.
 //
-// why narrower than SeeSwarm, which grants the whole local swarm: membership is
-// granted on request today, so granting the swarm here would let a node it
-// admitted expel every other one.
+// why narrower than SeeSwarm, which grants the whole local swarm: a member holds
+// no right to change the swarm, so granting the swarm here would let any member
+// expel every other node.
 //
 // why this node's own identity is not in the grant, unlike objectsAuthorizer:
 // a local caller carrying no identity is promoted to it, so including it would

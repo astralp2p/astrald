@@ -10,9 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 )
 
-// NOTE: Legacy methods below are result of lack of universal solution to
-// this set of problems
-
 func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err error) {
 	ac := mod.ActiveContract()
 	if ac == nil {

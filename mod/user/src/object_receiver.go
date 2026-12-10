@@ -18,8 +18,9 @@ var _ objects.Receiver = &Module{}
 // It also handles the local events: follows the SwarmState of the peer of a
 // LinkCreatedEvent (onLinkCreated), forgets a peer a LinkClosedEvent leaves
 // without a link, follows the SwarmState of the node of a SwarmMemberJoined
-// and pulls its endpoints and alias, contacts a peer of a nearby PeerSeen, and
-// wakes the link task of a sibling named by an EndpointsUpdatedEvent.
+// and pulls its endpoints and alias, wakes the link task of a swarm member a
+// nearby PeerSeen names (onPeerSeen), and wakes the link task of a sibling
+// named by an EndpointsUpdatedEvent.
 // Every object is checked before any effect; a rejected object is not accepted.
 func (mod *Module) ReceiveObject(drop objects.Drop) error {
 	switch o := drop.Object().(type) {

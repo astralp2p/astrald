@@ -129,8 +129,8 @@ func newOutboundLinks(t *testing.T, mod *Module, localID, remoteID *astral.Ident
 
 // TestAddLinkCountsConcurrentLinksOnce: of links to one node added at once,
 // exactly one reports itself as the first link, and the counts run 1 to n.
-// note: the user module syncs on LinkCount 1 alone (mod/user/src/object_receiver.go),
-// so a count no link reports as 1 skips the first-link sync.
+// note: the first-hand endpoint refresh runs on LinkCount 1 alone
+// (object_receiver.go), so a count no link reports as 1 skips the refresh.
 func TestAddLinkCountsConcurrentLinksOnce(t *testing.T) {
 	localID, remoteID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	events := &recordingEvents{}

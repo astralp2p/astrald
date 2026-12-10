@@ -21,18 +21,15 @@ import (
 )
 
 // note: the tests here wait for ContractRequests that a node files as a member
-// and adds through SwarmStoreForTest. Neither the legacy sync nor a push
-// carries a request, so a node that did not file one holds it only through the
-// SwarmState sync. No test writes a legacy config key.
+// and adds through SwarmStoreForTest. A node that did not file one holds it
+// only through the SwarmState sync.
 // note: the nodes of a test run before the first link, and a node restarts
 // only while no new link comes up: a start sets astrald.Default(), which a
 // node reads when a link comes up (see the fixme in core/nodetest).
 
-// TestRequestEntryConvergesWithLegacySyncDisabled: a request that node a files
-// while node c is down reaches node b, and reaches c once c runs again. The
-// legacy sync runs, but it carries no request, so the request converges as it
-// would with the legacy sync disabled.
-func TestRequestEntryConvergesWithLegacySyncDisabled(t *testing.T) {
+// TestRequestFiledWhileNodeDownReachesItAfterRestart: a request that node a
+// files while node c is down reaches node b, and reaches c once c runs again.
+func TestRequestFiledWhileNodeDownReachesItAfterRestart(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
 	b, c := runClaimed(t, string(claim.Mnemonic)), runClaimed(t, string(claim.Mnemonic))
@@ -170,16 +167,14 @@ func TestNonMemberRefusedByBothOps(t *testing.T) {
 	requireSwarmOpsRefused(t, a, outsider)
 }
 
-// TestRelayForOfRegisteredAppReachesSiblingStore: an app registered on node a
-// by the legacy path enters the swarm state of a through the mirror of its
-// host. Node b pulls its relay-for contract into its swarm state and its auth
-// index, and routes a query to the app through a.
+// TestRelayForOfRegisteredAppReachesSiblingStore: an app provisioned on node a
+// enters the swarm state of a through the mirror of its host
+// (onContractIndexed). Node b pulls its relay-for contract into its swarm state
+// and its auth index, and routes a query to the app through a.
 //
-// note: the legacy push can bring the contract to the index of b too, but only
-// a SwarmState pull adds to b's swarm state a relay-for contract whose subject
-// is another node (onContractIndexed mirrors only this node's own), so b's
-// swarm state proves the pull. LEG-1a and LEG-1b remove the route-miss pull and
-// the push on this proof.
+// note: a relay-for contract whose subject is another node reaches the swarm
+// state of b only by a SwarmState pull (onContractIndexed mirrors only this
+// node's own), so b's swarm state proves the pull.
 func TestRelayForOfRegisteredAppReachesSiblingStore(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")

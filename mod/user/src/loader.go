@@ -37,6 +37,10 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 
 	mod.db = &DB{DB: assets.Database(), mod: mod}
 
+	// why users__expulsions stays: nothing reads it. The bans come from
+	// SwarmState, and a swarm made before SwarmState is made again, so a ban of
+	// that table is not migrated (topics/user-and-swarm.md, "Swarms made before
+	// SwarmState").
 	err = mod.db.AutoMigrate(&dbMnemonic{})
 	if err != nil {
 		return nil, err
