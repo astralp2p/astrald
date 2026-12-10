@@ -1,6 +1,7 @@
 """The runner's per-test loop, driven against a fake world."""
 import argparse
 import contextlib
+import dataclasses
 import importlib.machinery
 import importlib.util
 import io
@@ -446,6 +447,24 @@ class TestKeptFacts(unittest.TestCase):
         # built by script leaves the operator nothing to be pointed at
         self.assertEqual(self.told(["read-remote-peer"]),
                          {"read-remote-peer": []})
+
+    def test_an_operated_step_that_keeps_no_facts_left_no_file(self):
+        # why a fixture child: no shipped test continues
+        # claimed-node-keeps-owner, the one operated step that declares no
+        # facts, so its session writes no ~/.facts/<test>.json to point at
+        def with_child(e2e_dir):
+            tests = load_all(e2e_dir)
+            tests["claimed-node-child"] = dataclasses.replace(
+                tests["claimed-node-keeps-owner"], name="claimed-node-child",
+                after="claimed-node-keeps-owner")
+            return tests
+
+        with mock.patch.object(runner.manifest, "load_all", with_child):
+            told = self.told(["claimed-node-child"], prereqs="agent")
+        self.assertEqual(told, {
+            "bootstrap-user-software-key": [],
+            "claimed-node-keeps-owner": ["bootstrap-user-software-key"],
+            "claimed-node-child": ["bootstrap-user-software-key"]})
 
 
 class PushingWorld(FakeWorld):
