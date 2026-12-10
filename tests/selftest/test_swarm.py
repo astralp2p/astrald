@@ -133,6 +133,15 @@ class TestAdopt(Dialling, unittest.IsolatedAsyncioTestCase):
         self.assertIn(JOINER, str(caught.exception))
         self.assertTrue(self.dialled[0][2].closed)
 
+    async def test_a_timeout_of_the_connection_is_not_reported_as_an_unanswered_call(self):
+        async def connect(endpoint, token=None):
+            raise TimeoutError("dial timed out")
+
+        with mock.patch.object(swarm.astral, "connect", connect):
+            with self.assertRaises(TimeoutError) as caught:
+                await swarm.adopt(self.carrier, "user-token", self.joiner, timeout=30.0)
+        self.assertEqual(str(caught.exception), "dial timed out")
+
 
 class TestLink(unittest.IsolatedAsyncioTestCase):
     async def test_each_node_learns_the_other_endpoint_with_its_own_token(self):

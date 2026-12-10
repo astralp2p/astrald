@@ -6,32 +6,33 @@ call alone claims the node; on the second the adoption waits until the User
 answers where the key is. A node that is a member already is refused.
 
 - **after** `bootstrap-user-software-key` (node1 holds the User's key) ·
-  **nodes** `node1`, `node2`, `node3`, `node4` · **destroys** `true` — the
-  swarm now holds three more nodes, and `swarm-roster-sync` and
-  `swarm-member-restart` compare exact rosters, so no test may follow this one
-  in its world. It is a sibling of `adopt-node`, which takes node2 in with
-  `user.join`, so the planner gives it a world of its own, replaying
-  `bootstrap-user-software-key`.
-- **driver** `script.py` — node1 and node2 learn each other's endpoint (a
+  **nodes** `node1`, `sa2`, `sa3`, `sa4` · **destroys** `true` — the swarm now
+  holds three more nodes, and `swarm-roster-sync` and `swarm-member-restart`
+  compare exact rosters, so no test may follow this one in its world. `sa2`,
+  `sa3` and `sa4` are this scenario's own nodes, fresh in whatever world it
+  runs in, and no other test names them: the planner may put it in the world
+  of `adopt-node`, which has taken `node2` in by then, and the scenario does
+  not mind. It judges the roster of node1 as a superset for the same reason.
+- **driver** `script.py` — node1 and sa2 learn each other's endpoint (a
   local world has no LAN to find a fresh node on), and the User calls
-  `user.adopt` on node1 for node2 (`lib.swarm.adopt`); node1 asks node2 to join
-  through it, and node2 signs the proposal of its membership while the User's
-  call approves it. The call is repeated for node2. node3 joins through node1
+  `user.adopt` on node1 for sa2 (`lib.swarm.adopt`); node1 asks sa2 to join
+  through it, and sa2 signs the proposal of its membership while the User's
+  call approves it. The call is repeated for sa2. sa3 joins through node1
   (`lib.swarm.admit`), so it is a member without the key. The User, with a
-  token minted on node3, calls `user.adopt` there for node4 and the call
-  waits 8 s. The driver records what node4 and node3 hold, then answers the
+  token minted on sa3, calls `user.adopt` there for sa4 and the call
+  waits 8 s. The driver records what sa4 and sa3 hold, then answers the
   request on node1 (`lib/joinreq.py`, `answer_join`), where the key is, and the
   adoption returns.
 - **oracle** `verify.py` — the first call answered the User's membership of
-  node2, and the repeat was refused as `node is already a swarm member`; while
-  the adoption through node3 waited, it had not ended, node4 was `fresh`,
-  node3 listed one request of node4, open, with one signature of node4 and no
+  sa2, and the repeat was refused as `node is already a swarm member`; while
+  the adoption through sa3 waited, it had not ended, sa4 was `fresh`,
+  sa3 listed one request of sa4, open, with one signature of sa4 and no
   membership of it; the answer on node1 completed it. On each node's own token,
-  within 60 s, node2 and node4 are `claimed` by the User with the member tier
-  alone, and every node lists exactly node1 to node4, holds the User's one
-  membership of each, and one fulfilled join request of each of node2, node3
-  and node4: the refused repeat filed none. node2 is linked to node1, node3 to
-  node1 and node4, node4 to node3, so each adopted node follows the
+  within 60 s, sa2 and sa4 are `claimed` by the User with the member tier
+  alone, and every node lists node1, sa2, sa3 and sa4, holds the User's one
+  membership of each, and one fulfilled join request of each of sa2, sa3
+  and sa4: the refused repeat filed none. sa2 is linked to node1, sa3 to
+  node1 and sa4, sa4 to sa3, so each adopted node follows the
   SwarmState of the member that carried it.
 
 `user.adopt` runs no join protocol of its own (`OpAdopt`, `mod/user/src/op_adopt.go`):

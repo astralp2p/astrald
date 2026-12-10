@@ -86,20 +86,20 @@ async def adopt(carrier: dict, user_token: str, joiner: dict,
 
     `carrier` and `joiner` are session-view nodes, and the call asks only for
     the joiner's identity. `user_token` is the token the call goes out with on
-    `carrier`: the User's, or a probe's own when the test checks that the call
-    is refused. `timeout` bounds the wait for the membership, and `TimeoutError`
-    ends it; the client leaves then, which ends the call on the node. A refusal
-    raises `RemoteError`.
+    `carrier`: the User's. `timeout` bounds the wait for the membership, and
+    `TimeoutError` ends it; the client leaves then, which ends the call on the
+    node. A refusal raises `RemoteError`.
     """
     qs = f"user.adopt?node={joiner['identity']}&tier={tier}"
     try:
         async with await astral.connect(carrier["endpoint"], token=user_token) as c:
-            return await asyncio.wait_for(jsonops.value(c, qs + "&out=json"), timeout)
+            try:
+                return await asyncio.wait_for(jsonops.value(c, qs + "&out=json"), timeout)
+            except asyncio.TimeoutError:
+                raise TimeoutError(f"{carrier['identity']} did not answer user.adopt of "
+                                   f"{joiner['identity']} within {timeout:.0f} s") from None
     except jsonops.OpError as e:
         raise RemoteError(str(e), query=qs) from None
-    except asyncio.TimeoutError:
-        raise TimeoutError(f"{carrier['identity']} did not answer user.adopt of {joiner['identity']} "
-                           f"within {timeout:.0f} s") from None
 
 
 async def hosts(node: dict, app: str) -> list:
