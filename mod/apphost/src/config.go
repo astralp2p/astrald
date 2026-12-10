@@ -77,6 +77,10 @@ func defaultConfig() Config {
 		// why nodes.resolve_endpoints before the claim: the manager shows the
 		// node's endpoints so that another device claims the node by address. The
 		// op checks nodes.ConnectAction itself.
+		//
+		// why crypto.register_signer before the claim: user.bootstrap in key mode
+		// signs the claim through a signer, such as a Coldcard's app, that binds
+		// the user's key first. The op checks RegisterSignerAction itself.
 		Gate: Gate{
 			Tokenless: []string{
 				".spec",
@@ -101,6 +105,7 @@ func defaultConfig() Config {
 					"apphost.register_handler",
 					"apphost.cancel",
 					"nodes.resolve_endpoints",
+					"crypto.register_signer",
 				},
 				Claimed: []string{gateAny},
 			},

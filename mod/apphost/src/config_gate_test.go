@@ -25,7 +25,8 @@ gate:
   states:
     fresh: [.spec, sys.register_manager, user.info]
     unclaimed: [.spec, user.info, user.derive_identity, user.bootstrap, user.join, apphost.register,
-      apphost.bind, apphost.register_handler, apphost.cancel, nodes.resolve_endpoints]
+      apphost.bind, apphost.register_handler, apphost.cancel, nodes.resolve_endpoints,
+      crypto.register_signer]
     claimed: ["*"]
 register_self_approve: false
 `

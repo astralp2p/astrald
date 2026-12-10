@@ -115,6 +115,34 @@ func TestGateAdmitsDefaults(t *testing.T) {
 	}
 }
 
+// TestRegisterSignerAllowedWhileUnclaimed: the default gate admits
+// crypto.register_signer from a session with a token on an unclaimed node,
+// where a signer binds the user's key before user.bootstrap claims the node in
+// key mode, and on a claimed node. It refuses the op on a fresh node, and to a
+// session without a token in every state.
+func TestRegisterSignerAllowedWhileUnclaimed(t *testing.T) {
+	ctx := astral.NewContext(nil)
+	cases := []struct {
+		state     string
+		tokenless bool
+		want      bool
+	}{
+		{user.StateUnclaimed, false, true},
+		{user.StateUnclaimed, true, false},
+		{user.StateClaimed, false, true},
+		{user.StateClaimed, true, false},
+		{user.StateFresh, false, false},
+		{user.StateFresh, true, false},
+	}
+
+	for _, c := range cases {
+		q := &astral.Query{QueryString: "crypto.register_signer?in=json"}
+		if got := stateModule(t, c.state).gateAdmits(ctx, q, c.tokenless); got != c.want {
+			t.Errorf("%v, tokenless %v: admits crypto.register_signer %v; want %v", c.state, c.tokenless, got, c.want)
+		}
+	}
+}
+
 // TestGateAdmitsTheNodeTarget: a query naming the node as target is a query
 // to the node.
 func TestGateAdmitsTheNodeTarget(t *testing.T) {
