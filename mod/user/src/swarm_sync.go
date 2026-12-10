@@ -190,11 +190,13 @@ func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity
 
 // presentMembership reads the SwarmState of peer (user.follow_swarm_state with
 // membership) as this node, and sends m, the membership of this node, first.
-// It returns nil once peer serves the read, which peer does only to a member
-// whose membership it holds, or peer's refusal.
+// It returns nil once peer serves the read; peer serves it only to a member
+// whose membership it holds.
+// It returns peer's refusal when peer refuses the read.
 //
-// why the first ID or eos alone: peer authorizes before it lists, and the
-// follow (followPeer) pulls the set.
+// note: the read stops at the first ID or EOS, because followPeer pulls the set.
+// todo: move the call into userClient once astral-go has a FollowSwarmState
+// that presents a membership.
 func (mod *Module) presentMembership(ctx *astral.Context, peer *astral.Identity, m *auth.SignedContract) error {
 	self := mod.node.Identity()
 	ch, err := core.NewClientAs(mod.node, self).WithTarget(peer).QueryChannel(

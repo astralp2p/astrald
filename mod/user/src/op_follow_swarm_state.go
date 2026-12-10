@@ -94,8 +94,8 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 // two members that no member links hold none of each other's
 // (user.introduce). The membership arrives in a read that caller makes, the
 // way user.carry_join sends the carrier's first, so no contract is pushed.
-// why the caller's own membership alone: any other contract would enter the
-// set through a read, which is a push in all but name.
+// why the caller's own membership alone: it proves the caller for this one
+// read, and any other contract proves nothing for it.
 // note: a node claimed again with the user's words presents a membership the
 // user key signed, so it enters the swarm here as well as by a join; it holds
 // the user key and can answer its own join anyway

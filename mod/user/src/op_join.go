@@ -14,8 +14,10 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// joinWait bounds the wait of user.join and user.adopt for a route to the
-// node they name.
+// joinWait bounds the wait of user.join, user.adopt and user.introduce for a
+// route to the node they name.
+// Spec: .ai/system/protocols/user/ops/user.join.md,
+// .ai/system/protocols/user/ops/user.introduce.md
 //
 // why: a node answers a scan within its 2-second reply window
 // (mod/nearby/src/scan_reply.go), so the reply arrives within the wait.
@@ -169,18 +171,19 @@ func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, ti
 	return s.membership, nil
 }
 
-// findRoute gives user.join and user.adopt a route to nodeID on the local
-// network. Unless the node is linked or resolves an endpoint, it scans with
-// nearby and waits up to joinWait, bounded by ctx, for an endpoint. It
-// returns without a route when none appears; the request then fails with
-// route not found.
-// Spec: .ai/system/protocols/user/ops/user.join.md
+// findRoute gives user.join, user.adopt and user.introduce a route to nodeID
+// on the local network. Unless the node is linked or resolves an endpoint, it
+// scans with nearby and waits up to joinWait, bounded by ctx, for an
+// endpoint. It returns without a route when none appears; the request then
+// fails with route not found.
+// Spec: .ai/system/protocols/user/ops/user.join.md,
+// .ai/system/protocols/user/ops/user.introduce.md
 func (mod *Module) findRoute(ctx *astral.Context, nodeID *astral.Identity) {
 	if mod.hasRoute(ctx, nodeID) {
 		return
 	}
 	if err := mod.Nearby.Scan(); err != nil {
-		mod.log.Logv(1, "join %v: nearby scan: %v", nodeID, err)
+		mod.log.Logv(1, "route to %v: nearby scan: %v", nodeID, err)
 	}
 
 	wait, cancel := ctx.WithTimeout(joinWait)
@@ -194,7 +197,7 @@ func (mod *Module) findRoute(ctx *astral.Context, nodeID *astral.Identity) {
 				return
 			}
 		case <-wait.Done():
-			mod.log.Logv(1, "join %v: no route after %v", nodeID, joinWait)
+			mod.log.Logv(1, "route to %v: none after %v", nodeID, joinWait)
 			return
 		}
 	}
