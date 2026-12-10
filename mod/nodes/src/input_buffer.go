@@ -15,13 +15,17 @@ var _ io.ReadCloser = &InputBuffer{}
 // it so the next caller gets a fresh one. Closed buffer drains before EOF.
 //
 // Invariant: Push rejects if used+len(p) > size; no partial pushes.
+//
+// note: Close nils onRead when it closes shut, so no Read that starts after
+// Close sends credit; a Read in flight may send one more, which the peer drops
+// while migrating or answers with a Reset.
 type InputBuffer struct {
 	mu      sync.Mutex
 	size    int
 	used    int
 	buf     [][]byte      // chunk queue; front chunk may be partially consumed (trimmed in place, no copy)
 	ready   chan struct{} // one-shot wake channel: nil → created by readyCh() → closed+nilified by signal()
-	shut    chan struct{} // closed by Close(); onRead nilified at the same time to suppress post-close credit frames
+	shut    chan struct{} // closed by Close()
 	done    chan struct{} // closed when shut AND buf is empty
 	drained bool
 	closed  bool
@@ -97,7 +101,9 @@ func (b *InputBuffer) Close() error {
 		return nil
 	}
 	b.closed = true
-	b.onRead = nil // suppress flow-control credit frames after close
+	// note: no Read that starts after Close sends credit; a Read in flight may
+	// send one more, which the peer drops while migrating or answers with a Reset.
+	b.onRead = nil
 	close(b.shut)
 	b.signal()    // wake blocked reader; it drains remaining data before returning EOF
 	b.checkDone() // close done immediately if already empty
