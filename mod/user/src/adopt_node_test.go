@@ -10,8 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
-	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -21,18 +19,6 @@ import (
 // process (core/nodetest). The member dials the node at the tcp endpoint
 // AddEndpoint gives it, and the node's user.join calls user.carry_join back
 // over that link.
-
-// adoptOn calls user.adopt of target at tier on n as caller, and returns the
-// membership it answers.
-func adoptOn(ctx *astral.Context, n *nodetest.Node, caller, target *astral.Identity, tier user.Tier) (m *auth.SignedContract, err error) {
-	ch, err := clientOn(n, n, caller).QueryChannel(ctx, user.OpAdopt, query.Args{"node": target.String(), "tier": tier})
-	if err != nil {
-		return nil, err
-	}
-	defer ch.Close()
-	err = ch.Switch(channel.Expect(&m), channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
-	return m, err
-}
 
 // requireMembership fails unless m is a membership of subject at tier alone,
 // issued by userID.
@@ -57,7 +43,7 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	m, err := adoptOn(ctx, a, userID, b.Identity(), user.TierTrusted)
+	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierTrusted)
 	if err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", b.Identity(), a.Identity(), err)
 	}
@@ -146,7 +132,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	}
 	result := make(chan adopted, 1)
 	go func() {
-		m, err := adoptOn(ctx, carrier, caller, target, user.TierMember)
+		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String(), user.TierMember)
 		result <- adopted{m, err}
 	}()
 
@@ -215,7 +201,7 @@ func TestAdoptOfExpelledNodeIsRefused(t *testing.T) {
 	nodetest.WaitFor(t, "the node leaves the swarm", func() bool { return activeContractOf(b) == nil })
 	a.AddEndpoint(b)
 
-	_, err = adoptOn(ctx, a, claim.Identity, b.Identity(), user.TierMember)
+	_, err = userOn(a, a, claim.Identity).Adopt(ctx, b.Identity().String(), user.TierMember)
 	if err == nil || !strings.Contains(err.Error(), user.ErrExpelled.Error()) {
 		t.Fatalf("user.adopt = %v; want %v", err, user.ErrExpelled)
 	}
@@ -239,7 +225,7 @@ func TestAdoptOfClaimedNodeIsRefused(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	_, err := adoptOn(ctx, a, userID, b.Identity(), user.TierMember)
+	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierMember)
 	if err == nil || !strings.Contains(err.Error(), user.ErrAlreadyClaimed.Error()) {
 		t.Fatalf("user.adopt = %v; want %v", err, user.ErrAlreadyClaimed)
 	}

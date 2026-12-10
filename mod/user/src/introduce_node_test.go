@@ -6,27 +6,12 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
-	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
-	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core/nodetest"
 )
 
 // note: these tests run the introducing member and the introduced node in one
 // process (core/nodetest). The member dials the node at the tcp endpoint
 // AddEndpoint gives it, and the node never dials the member.
-
-// introduceOn calls user.introduce of target on n as caller and returns the
-// refusal, or nil for the ack.
-func introduceOn(ctx *astral.Context, n *nodetest.Node, caller, target *astral.Identity) error {
-	ch, err := clientOn(n, n, caller).QueryChannel(ctx, user.OpIntroduce, query.Args{"identity": target.String()})
-	if err != nil {
-		return err
-	}
-	defer ch.Close()
-	return ch.Switch(channel.ExpectAck, channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
-}
 
 // TestIntroduceMakesTwoMembersMeetThroughSwarmState: a and b are members of
 // one user that never synced: b joined through c, a node claimed with the
@@ -50,7 +35,7 @@ func TestIntroduceMakesTwoMembersMeetThroughSwarmState(t *testing.T) {
 	a.AddEndpoint(b)
 	ctx, cancel := netContext()
 	defer cancel()
-	if err := introduceOn(ctx, a, claim.Identity, b.Identity()); err != nil {
+	if err := userOn(a, a, claim.Identity).Introduce(ctx, b.Identity()); err != nil {
 		t.Fatalf("user.introduce of %v on %v: %v", b.Identity(), a.Identity(), err)
 	}
 
@@ -78,7 +63,7 @@ func TestIntroduceToNonMemberAdmitsNothing(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	err := introduceOn(ctx, a, activeContractOf(a).Issuer, x.Identity())
+	err := userOn(a, a, activeContractOf(a).Issuer).Introduce(ctx, x.Identity())
 	if err == nil || !strings.Contains(err.Error(), auth.ErrNotPermitted.Error()) {
 		t.Fatalf("user.introduce of a node of another user answered %v; want %v", err, auth.ErrNotPermitted)
 	}
@@ -115,7 +100,7 @@ func TestIntroduceTakesInNodeClaimedAgainWithTheWords(t *testing.T) {
 	r.AddEndpoint(m)
 	ctx, cancel := netContext()
 	defer cancel()
-	if err := introduceOn(ctx, r, claim.Identity, m.Identity()); err != nil {
+	if err := userOn(r, r, claim.Identity).Introduce(ctx, m.Identity()); err != nil {
 		t.Fatalf("user.introduce of %v on %v: %v", m.Identity(), r.Identity(), err)
 	}
 
