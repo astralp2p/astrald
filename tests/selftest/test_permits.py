@@ -1,10 +1,10 @@
 """lib/permits: an app asks its host for permits, and the User answers."""
 import asyncio
-import json
 import unittest
 from unittest import mock
 
 from lib import jsonops, permits
+from selftest.fakes import FakeClient, envelope, listing
 
 USER_TOKEN = "user-token"
 APP = "02" + "aa" * 32
@@ -13,53 +13,8 @@ REQ1, REQ2 = "datax", "datay"
 CONTRACT = {"Contract": {"Issuer": "03" + "dd" * 32, "Subject": APP}}
 
 
-def envelope(type_: str, obj) -> dict:
-    return {"Type": type_, "Object": obj}
-
-
 def contract_request(identity: str) -> dict:
     return envelope(permits.CONTRACT_REQUEST, {"ContractRequest": {"Identity": identity}})
-
-
-def listing(*requests) -> list:
-    docs = []
-    for id_, status, request in requests:
-        docs += [envelope("object_id.sha256", id_), envelope("mod.user.request_status", status), request]
-    return docs + [jsonops.EOS]
-
-
-class FakeStream:
-    def __init__(self, client, qs):
-        self.client, self.qs = client, qs
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def send_bytes(self, data: bytes):
-        self.client.sent.append(json.loads(data))
-
-    async def read_bytes(self) -> bytes:
-        return b"".join((json.dumps(d) + "\n").encode() for d in await self.client.script(self.qs))
-
-
-class FakeClient:
-    """Answers each query with `script(qs)`, a list of envelopes."""
-
-    def __init__(self, script):
-        self.script, self.calls, self.sent = script, [], []
-
-    def stream(self, qs: str, **kw):
-        self.calls.append(qs)
-        return FakeStream(self, qs)
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
 
 
 def connecting(clients: dict):
@@ -77,7 +32,7 @@ class TestRequestContract(unittest.IsolatedAsyncioTestCase):
             got = await permits.request_contract("host", "app-token", ["mod.auth.a", "mod.auth.b"])
         self.assertEqual(got, CONTRACT)
         self.assertEqual(host.calls, ["apphost.request_contract?in=json&out=json"])
-        self.assertEqual(host.sent, [permits.permit("mod.auth.a"), permits.permit("mod.auth.b"), jsonops.EOS])
+        self.assertEqual(host.sent(), [permits.permit("mod.auth.a"), permits.permit("mod.auth.b"), jsonops.EOS])
 
     async def test_a_permit_envelope_is_sent_as_it_is(self):
         async def script(qs):
@@ -86,7 +41,7 @@ class TestRequestContract(unittest.IsolatedAsyncioTestCase):
         discovery = permits.discovery_permit("echo", "echo-2")
         with connecting({"host": host}):
             await permits.request_contract("host", "app-token", ["mod.auth.a", discovery])
-        self.assertEqual(host.sent, [permits.permit("mod.auth.a"), discovery, jsonops.EOS])
+        self.assertEqual(host.sent(), [permits.permit("mod.auth.a"), discovery, jsonops.EOS])
 
     async def test_a_refusal_raises(self):
         async def script(qs):

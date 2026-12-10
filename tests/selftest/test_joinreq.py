@@ -1,11 +1,11 @@
 """lib/joinreq: the join requests a node lists, the User's answer, and a join
 that a client leaves."""
 import asyncio
-import json
 import unittest
 from unittest import mock
 
 from lib import jsonops, joinreq
+from selftest.fakes import FakeClient, envelope, listing
 
 USER = "03" + "aa" * 32
 JOINER = "02" + "bb" * 32
@@ -14,63 +14,13 @@ CARRIER = "03" + "dd" * 32
 REQ1, REQ2, REQ3 = ("data1" + c * 4 for c in "xyz")
 
 
-def envelope(type_: str, obj) -> dict:
-    return {"Type": type_, "Object": obj}
-
-
 def join_request(joiner: str) -> dict:
     return envelope(joinreq.JOIN_REQUEST, {"JoinRequest": {
         "Joiner": joiner, "Carrier": CARRIER, "Tier": "member"}, "CarrierSig": {}})
 
 
-def listing(*requests) -> list:
-    """What user.swarm_requests sends: id, status and request, then eos."""
-    docs = []
-    for id_, status, request in requests:
-        docs += [envelope("object_id.sha256", id_), envelope("mod.user.request_status", status), request]
-    return docs + [jsonops.EOS]
-
-
 def contract(issuer: str, subject: str) -> dict:
     return envelope(joinreq.CONTRACT, {"Contract": {"Issuer": issuer, "Subject": subject}})
-
-
-class FakeStream:
-    def __init__(self, reply):
-        self.reply = reply
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def send_bytes(self, data: bytes):
-        raise AssertionError("these ops read no input")
-
-    async def read_bytes(self) -> bytes:
-        if self.reply is None:
-            await asyncio.sleep(3600)
-        return b"".join((json.dumps(d) + "\n").encode() for d in self.reply)
-
-
-class FakeClient:
-    """Answers each query with `script(qs)`, a list of envelopes, or with
-    nothing for ever when it returns None; records the queries."""
-
-    def __init__(self, script):
-        self.script, self.calls, self.closed = script, [], False
-
-    def stream(self, qs: str, **kw):
-        self.calls.append(qs)
-        return FakeStream(self.script(qs))
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        self.closed = True
-        return False
 
 
 def connecting(c, dialled=None):
@@ -154,6 +104,7 @@ class TestAnswerJoin(unittest.IsolatedAsyncioTestCase):
         answers = [qs for qs in c.calls if qs.startswith("user.answer_request")]
         self.assertEqual(answers, [f"user.answer_request?id={REQ2}&answer=approve&out=json"] * 3,
                          "only the open request is answered")
+        self.assertEqual(c.sent(), [], "these ops read no input")
         self.assertTrue(c.closed)
 
     async def test_a_decline_names_its_answer(self):

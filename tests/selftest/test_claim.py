@@ -1,45 +1,16 @@
 """lib/claim: the claim contract a driver probes the guard with, and the
 bootstrap call."""
-import json
 import time
 import unittest
 
 from lib import claim, jsonops
+from selftest.fakes import FakeClient
 
 USER = "03" + "aa" * 32
 NODE = "02" + "bb" * 32
 HOUR = 3600
 # astrald mod/user/module.go: DefaultContractValidity.
 DEFAULT = 365 * 24 * HOUR
-
-
-class FakeStream:
-    def __init__(self, reply: list):
-        self.reply, self.sent = reply, []
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def send_bytes(self, data: bytes):
-        self.sent.append(json.loads(data))
-
-    async def read_bytes(self) -> bytes:
-        return b"".join((json.dumps(d) + "\n").encode() for d in self.reply)
-
-
-class FakeClient:
-    """Answers every query with `reply`; records the queries and what was sent."""
-
-    def __init__(self, reply: list):
-        self.reply, self.calls, self.streams = reply, [], []
-
-    def stream(self, qs: str, **kw):
-        self.calls.append(qs)
-        self.streams.append(FakeStream(self.reply))
-        return self.streams[-1]
 
 
 def expires_in(contract) -> float:

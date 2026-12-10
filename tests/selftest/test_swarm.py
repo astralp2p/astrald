@@ -1,59 +1,16 @@
 """lib/swarm: the join and the answer `admit` sends, and the endpoints `link` teaches."""
 import asyncio
-import json
 import unittest
 from unittest import mock
 
 from astral.errors import AstralError, RemoteError
 
 from lib import joinreq, swarm
+from selftest.fakes import FakeClient, envelope, listing
 
 NODE = "02" + "ab" * 32
 SIGNED = {"Contract": {"Issuer": "03" + "cd" * 32, "Subject": NODE},
           "IssuerSig": "sig1", "SubjectSig": "sig2"}
-
-
-def envelope(type_: str, obj) -> bytes:
-    return (json.dumps({"Type": type_, "Object": obj}) + "\n").encode()
-
-
-class FakeStream:
-    def __init__(self, reply: bytes | None):
-        self.reply, self.sent = reply, []
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def send_bytes(self, data: bytes):
-        self.sent.append(data)
-
-    async def read_bytes(self) -> bytes:
-        if self.reply is None:
-            await asyncio.sleep(3600)
-        return self.reply
-
-
-class FakeClient:
-    """Records each query and its keywords; answers every one with `reply`,
-    or with `reply(qs)` when it is a function (None: nothing, for ever)."""
-
-    def __init__(self, reply):
-        self.reply, self.calls, self.streams, self.closed = reply, [], [], False
-
-    def stream(self, qs: str, **kw):
-        self.calls.append((qs, kw))
-        self.streams.append(FakeStream(self.reply(qs) if callable(self.reply) else self.reply))
-        return self.streams[-1]
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        self.closed = True
-        return False
 
 
 JOINER = "02" + "11" * 32
@@ -61,17 +18,10 @@ CARRIER = "03" + "22" * 32
 REQUEST = "data1" + "x" * 4
 
 
-def lines(*docs) -> bytes:
-    return b"".join(envelope(d["Type"], d["Object"]) for d in docs)
-
-
-def open_request() -> bytes:
+def open_request() -> list:
     """What user.swarm_requests sends for one open join request of JOINER."""
     request = {"JoinRequest": {"Joiner": JOINER, "Carrier": CARRIER, "Tier": "member"}}
-    return lines({"Type": "object_id.sha256", "Object": REQUEST},
-                 {"Type": "mod.user.request_status", "Object": "open"},
-                 {"Type": joinreq.JOIN_REQUEST, "Object": request},
-                 {"Type": "eos", "Object": None})
+    return listing((REQUEST, "open", envelope(joinreq.JOIN_REQUEST, request)))
 
 
 class TestAdmit(unittest.IsolatedAsyncioTestCase):
@@ -89,15 +39,15 @@ class TestAdmit(unittest.IsolatedAsyncioTestCase):
         return mock.patch.object(swarm.astral, "connect", connect)
 
     def queries(self, endpoint: str) -> list:
-        return [qs for e, _, c in self.dialled if e == endpoint for qs, _ in c.calls]
+        return [qs for e, _, c in self.dialled if e == endpoint for qs in c.calls]
 
     async def test_the_joiner_joins_as_itself_and_the_user_answers_on_the_carrier(self):
         def script(qs):
             if qs.startswith("user.swarm_requests"):
                 return open_request()
             if qs.startswith("user.answer_request"):
-                return envelope("mod.user.contract_signature", {})
-            return envelope("mod.auth.signed_contract", SIGNED)
+                return [envelope("mod.user.contract_signature", {})]
+            return [envelope("mod.auth.signed_contract", SIGNED)]
 
         with self.connecting(script), mock.patch.object(joinreq, "POLL", 0):
             signed = await swarm.admit(self.carrier, self.joiner, "user-token", "trusted", timeout=30.0)
@@ -115,8 +65,8 @@ class TestAdmit(unittest.IsolatedAsyncioTestCase):
     async def test_a_refusal_of_the_join_raises_what_the_astral_py_client_raised(self):
         def script(qs):
             if qs.startswith("user.join"):
-                return envelope("error_message", "join request declined")
-            return lines({"Type": "eos", "Object": None})
+                return [envelope("error_message", "join request declined")]
+            return listing()
 
         with self.connecting(script), mock.patch.object(joinreq, "POLL", 0.01):
             with self.assertRaises(RemoteError) as caught:
@@ -131,7 +81,7 @@ class TestAdmit(unittest.IsolatedAsyncioTestCase):
             if qs.startswith("user.swarm_requests"):
                 return open_request()
             if qs.startswith("user.answer_request"):
-                return envelope("error_message", "not permitted")
+                return [envelope("error_message", "not permitted")]
             return None
 
         with self.connecting(script), mock.patch.object(joinreq, "POLL", 0):
@@ -198,19 +148,18 @@ class TestAwaitHost(unittest.IsolatedAsyncioTestCase):
 
         return mock.patch.object(swarm.astral, "connect", connect)
 
-    def named(self, *hosts) -> bytes:
-        return lines(*({"Type": "identity", "Object": h} for h in hosts),
-                     {"Type": "eos", "Object": None})
+    def named(self, *hosts) -> list:
+        return [envelope("identity", h) for h in hosts] + [envelope("eos", None)]
 
     async def test_returns_once_the_peer_names_the_host(self):
-        with self.answering(envelope("error_message", "not permitted"), self.named(self.other),
+        with self.answering([envelope("error_message", "not permitted")], self.named(self.other),
                             self.named(self.other, self.host)), \
                 mock.patch.object(swarm, "HOST_POLL", 0):
             await swarm.await_host(self.peer, self.app, self.host)
         self.assertEqual(len(self.dialled), 3)
         for endpoint, token, c in self.dialled:
             self.assertEqual((endpoint, token), (self.peer["endpoint"], "peer-token"))
-            self.assertEqual([qs for qs, _ in c.calls], [f"apphost.hosts?app={self.app}&out=json"])
+            self.assertEqual(c.calls, [f"apphost.hosts?app={self.app}&out=json"])
             self.assertTrue(c.closed)
 
     async def test_raises_at_the_deadline_naming_what_the_peer_named(self):
