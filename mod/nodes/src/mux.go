@@ -240,6 +240,7 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery) error {
 			Action: auth.NewAction(m.RemoteIdentity()),
 			ForID:  relayQuery.CallerID,
 		}) {
+			m.mod.log.Logv(1, "refused relay from %v for %v: no relay contract permits it", m.RemoteIdentity(), relayQuery.CallerID)
 			_ = m.ch.Send(&frames.Response{Nonce: relayQuery.Query.Nonce, ErrCode: frames.CodeRejected})
 			return nil
 		}
