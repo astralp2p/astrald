@@ -3,19 +3,21 @@
 
 node1 declares the tools lib/nodeconfig.PEER_TOOLS lists, each put to the
 alias PEER_ALIAS. The driver points that alias at node2, mints one agent on
-node1 with mcp.create_agent, pushes the agent's relay contract to node2, and
-serves an app on node2 that answers the caller it reads. It then calls every
-peer tool as the agent over MCP.
+node1 with mcp.create_agent, waits until node2 names node1 as the agent's host,
+and serves an app on node2 that answers the caller it reads. It then calls
+every peer tool as the agent over MCP.
 
 why the controls: node1 asks node2 nodes.links and user.info as itself, over
 apphost, in this run. Both answer node1, so a refusal of the agent's tool is
 evidence about the caller node2 read, and not about the op or the link.
 
-why the push: node2 admits a relay query naming the agent only under the relay
-contract the agent issued to node1 (mod/nodes/src/mux.go handleRelayQuery).
-messaging.create_mailbox signs one, but only node1 holds it; node2 indexes a
-relay contract pushed by the sibling it names as subject
-(mod/user/src/object_receiver.go).
+why the wait for the host: node2 admits a relay query naming the agent only
+under the relay contract the agent issued to node1 (mod/nodes/src/mux.go
+handleRelayQuery). messaging.create_mailbox signs and indexes one on node1,
+node1 adds it to its swarm state, and node2 follows that swarm state
+(mod/user/src/swarm_members.go onContractIndexed, swarm_sync.go followPeer).
+No step hands node2 the contract. The sync runs on its own goroutines, so the
+driver waits until apphost.hosts on node2 names node1 for the agent.
 
 why the alias goes back: a directory keeps one alias per identity, so
 pointing PEER_ALIAS at node2 removes the `node2` adopt-node set, for every test
@@ -27,15 +29,19 @@ import asyncio
 import json
 
 import astral
+from astral import querystring
 
-from lib import jsonops, mail
+from lib import jsonops
 from lib.mcpclient import MCPClient, ToolError
 from lib.nodeconfig import PEER_ALIAS, PEER_TOOLS
 from lib.sessionio import load, write_facts
 
 APP_OP = "test.mcp_peer.caller"
 AGENT_ALIAS = "peer-alpha"
-RELAY = "mod.nodes.relay_for_action"
+
+# why a deadline on the hosts: node2 indexes the relay contract when it syncs
+# node1's swarm state, a moment after the create.
+HOST_DEADLINE = 30.0
 
 
 def _docs(raw: bytes) -> list:
@@ -50,24 +56,35 @@ def _docs(raw: bytes) -> list:
     return out
 
 
+async def hosts_of(admin, app: str, host: str) -> list:
+    """The hosts of `app` that `admin`'s node names, once they include `host`,
+    or as they stand at the deadline."""
+    deadline = asyncio.get_running_loop().time() + HOST_DEADLINE
+    while True:
+        docs = await jsonops.stream(admin, querystring.build(
+            "apphost.hosts", {"app": app, "out": "json"}))
+        hosts = [d["Object"].lower() for d in docs]
+        if host.lower() in hosts or asyncio.get_running_loop().time() > deadline:
+            return hosts
+        await asyncio.sleep(0.2)
+
+
 async def prepare(n1: dict, n2: dict) -> dict:
-    """The alias, the agent, its relay contract pushed to node2, and node1's
-    own answers from node2."""
+    """The alias, the agent, the hosts node2 names for it, and node1's own
+    answers from node2."""
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
         await c.call_raw(f"dir.set_alias?identity={n2['identity']}"
                          f"&alias={PEER_ALIAS}&out=json")
         agent = _docs(await c.call_raw(
             f"mcp.create_agent?alias={AGENT_ALIAS}&out=json"))[0]
-        relay = [x for x in await mail.contracts_of(c, agent["identity"])
-                 if mail.permits(x) == [(RELAY, 0, None)]]
-        pushed = await jsonops.call(c, "objects.push?in=json&out=json",
-                                    relay[0], eos=True, target=n2["identity"])
         links = await jsonops.stream(c, "nodes.links?out=json",
                                      target=n2["identity"])
         info = await jsonops.value(c, "user.info?out=json",
                                    target=n2["identity"])
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
+        hosts = await hosts_of(c, agent["identity"], n1["identity"])
     return {"agent": agent["identity"].lower(), "token": agent["token"],
-            "pushed": pushed, "control_links": len(links),
+            "hosts": hosts, "control_links": len(links),
             "control_info": bool(info.get("ContractID"))}
 
 

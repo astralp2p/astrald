@@ -11,10 +11,11 @@ missing route.
   each node's authority listens at the node's `authority_url`
 - **driver** `script.py` — mint ann on node1, and ben and cal on node2, with
   `messaging.create_mailbox`; wait, within 30 s, until `apphost.hosts` on
-  node1 names node2 for ben and for cal; ann sends, ben waits and reads, and ben answers; ann sends to cal;
-  ann queries `e2e.no_such_path` on ben.
-- **oracle** `verify.py` — node1 names node2 as ben's and cal's host, each node's
-  authority was asked its own participant's side, the rows on both nodes
+  node1 names node2 for ben and for cal, and on node2 names node1 for ann; ann
+  sends, ben waits and reads, and ben answers; ann sends to cal; ann queries
+  `e2e.no_such_path` on ben.
+- **oracle** `verify.py` — node1 names node2 as ben's and cal's host, node2
+  names node1 as ann's host, each node's authority was asked its own participant's side, the rows on both nodes
   record the landing, the receipt and the answer, and ann's send to cal
   answered `delivery failed: the recipient does not take messages from you`
   and left those words on her failed row, and ann's query of the unknown path
@@ -38,7 +39,7 @@ link, because a link response has no code of its own for a missing route.
 node1's relay path counts code 1 as no route, so ann reads `route_not_found`
 and not a refusal.
 
-## Why node1 knows where ben and cal are hosted
+## Why each node knows where the other's participants are hosted
 
 node1 routes to an identity it does not host through a relay contract that
 identity issued: mod/apphost's query preprocessor names the contract's subject
@@ -49,9 +50,11 @@ hands node1 either contract. The sync runs on its own goroutines, so the
 driver waits until `apphost.hosts` on node1 names node2, and the oracle checks
 those hosts first: without them neither send had a route.
 
-The way back needs no step. node1 pushes ann's relay contract to node2 as the
-caller proof of the first relayed delivery, so node2 already knows where ann is
-hosted when the receipt and the answer leave.
+The way back is the same sync the other way. `messaging.create_mailbox` on node1
+indexes ann's relay contract, node1 adds it to its swarm state, and node2
+follows that swarm state. The driver waits until `apphost.hosts` on node2 names
+node1 for ann, so node2 already knows where ann is hosted when the receipt and
+the answer leave. A node pushes no contract with the query.
 
 ## Why each node serves its own authority
 

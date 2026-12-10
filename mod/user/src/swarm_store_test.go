@@ -538,7 +538,7 @@ func (a admittingAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContrac
 func TestLoadIndexesRelayContractsWithTheBansKnown(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.mod.Auth = admittingAuth{indexAuth: f.auth, admit: func(sc *auth.SignedContract) error {
-		return f.mod.AdmitRelayContract(nil, sc)
+		return f.mod.AdmitRelayContract(sc)
 	}}
 	host, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
 	hosted, banned := relayForContract(astral.GenerateIdentity(), host), relayForContract(astral.GenerateIdentity(), expelled)

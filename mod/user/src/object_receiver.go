@@ -1,13 +1,12 @@
 package user
 
 import (
-	"time"
-
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/objects"
 )
 
@@ -74,10 +73,6 @@ func (mod *Module) onLinkCreated(peer *astral.Identity) {
 	}
 }
 
-// memberEndpointsPullTimeout bounds one pull of the endpoints of a new member.
-// note: the bound of the endpoint pulls of mod/nodes (endpointsPullTimeout).
-const memberEndpointsPullTimeout = 20 * time.Second
-
 // pullMemberEndpoints pulls the endpoints of node, a member the swarm has just
 // gained. A linked node answers for itself, and the refresh forwards the
 // first-hand notice to the linked siblings. Any other node is asked of the
@@ -97,13 +92,13 @@ func (mod *Module) pullMemberEndpoints(node *astral.Identity) {
 			continue
 		}
 
-		ctx, cancel := mod.ctx.WithTimeout(memberEndpointsPullTimeout)
+		ctx, cancel := mod.ctx.WithTimeout(nodesmod.EndpointsPullTimeout)
 		added, err := mod.Nodes.UpdateNodeEndpoints(ctx, member, node)
 		cancel()
 
 		switch {
 		case err != nil:
-			mod.log.Errorv(1, "pull the endpoints of %v from %v: %v", node, member, err)
+			mod.log.Errorv(1, "pulling endpoints of %v from %v: %v", node, member, err)
 		case added > 0:
 			mod.wakeSibling(node)
 			return

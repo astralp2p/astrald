@@ -45,7 +45,7 @@ const pushSettle = 17 * time.Second
 
 // relayQuiet is how long the relay forwards nothing before it black-holes.
 // why: the syncs a new link starts (LinkCreated, partial close) are still in
-// flight when relayOnly returns; a caller-proof push over the link that times out
+// flight when relayOnly returns; a query over the link that times out
 // wakes its ping (mux.go onSilentTimeout), the 3 s ping timeout then closes the
 // link inside pushSettle, and node2 relinks directly and learns the app.
 const relayQuiet = time.Second

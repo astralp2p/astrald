@@ -104,21 +104,20 @@ func (mod *Module) relaysForSwarmIdentity(sc *auth.SignedContract) bool {
 		swarmstate.IsMember(mod.swarmState, swarmUser, sc.Issuer)
 }
 
-// AdmitRelayContract is the rule for a relay-for contract a peer delivers, by
-// push or by fetch (astral-docs topics/app-routing.md, Reach). A relay-for
-// contract is any contract with a relay-for permit, alone or beside other
-// permits. It answers nil for any other contract: those keep their own rules.
+// AdmitRelayContract is the rule for a relay-for contract (astral-docs
+// topics/app-routing.md, Reach). A relay-for contract is any contract with a
+// relay-for permit, alone or beside other permits. It answers nil for any other
+// contract: those keep their own rules.
 //
 // A relay-for contract is admitted when its subject is this node or a member of
-// the local swarm, both signatures verify, and it has not expired. A non-nil
-// sender delivered the contract and must be a member too.
+// the local swarm, both signatures verify, and it has not expired.
 //
-// note: the auth index applies admitToIndex on top of it.
-// why the subject need not be the sender: any member may forward the contracts
-// of the others, so a new member learns the swarm's apps from its first link.
+// note: the auth index applies admitToIndex.
+// why the self clause: an unclaimed node has no swarm, yet indexes the relay
+// contracts of the apps it hosts.
 // why a relay-for permit beside others counts: routing finds hosts by the
 // relay-for permit alone (apphost PreprocessQuery), so such a contract routes too.
-func (mod *Module) AdmitRelayContract(sender *astral.Identity, sc *auth.SignedContract) error {
+func (mod *Module) AdmitRelayContract(sc *auth.SignedContract) error {
 	if sc.IsNil() || !grantsRelayFor(sc.Contract) {
 		return nil
 	}
@@ -131,7 +130,7 @@ func (mod *Module) AdmitRelayContract(sender *astral.Identity, sc *auth.SignedCo
 	// why: the bans live in SwarmState, which Run loads after the auth indexer
 	// starts, and a contract the index takes outlives the start; the load
 	// indexes the relay-for contracts SwarmState holds once the bans are known.
-	if !mod.bansBuilt() && (!self || sender != nil) {
+	if !mod.bansBuilt() && !self {
 		return errBansUnknown
 	}
 
@@ -140,10 +139,6 @@ func (mod *Module) AdmitRelayContract(sender *astral.Identity, sc *auth.SignedCo
 
 	if !self && !slices.ContainsFunc(swarm, sc.Subject.IsEqual) {
 		return errors.New("subject is not a swarm member")
-	}
-
-	if sender != nil && !slices.ContainsFunc(swarm, sender.IsEqual) {
-		return errors.New("sender is not a swarm member")
 	}
 
 	if err := mod.Auth.VerifyContract(sc); err != nil {

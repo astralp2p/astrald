@@ -8,9 +8,6 @@ var _ core.QueryPreprocessor = &Module{}
 
 // PreprocessQuery attaches routing context to outgoing queries based on the active contract.
 // Adds relay nodes: all linked siblings when the target is the issuer; all active nodes otherwise.
-//
-// note: a query whose caller is the issuer carries no caller proof. No node relays as the
-// user (mod/nodes/src/mux.go handleRelayQuery), so the active contract proves nothing to a peer.
 func (mod *Module) PreprocessQuery(qm *core.QueryModifier) error {
 	// get the active contract
 	ac := mod.ActiveContract()

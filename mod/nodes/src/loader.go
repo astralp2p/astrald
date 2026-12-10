@@ -20,7 +20,6 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 		node:          node,
 		log:           log,
 		assets:        assets,
-		resolveRemote: resolveRemoteEndpoints,
 		announceDelay: endpointsAnnounceDelay,
 		linkWakeDelay: linkWakeDelay,
 
@@ -30,6 +29,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 
 	// why: before any transport or router can call in, so no path reads a nil mod.ctx.
 	mod.initContext(node.Identity())
+	mod.resolveRemote = mod.resolveRemoteEndpoints
 
 	if err := assets.LoadYAML(nodes.ModuleName, &mod.config); err != nil && !errors.Is(err, resources.ErrNotFound) {
 		return nil, err

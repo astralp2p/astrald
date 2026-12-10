@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
+	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
 
@@ -53,7 +54,7 @@ func (t *RefreshSiblingEndpointsTask) String() string {
 
 // Run starts one pull through syncGate for every linked sibling the run
 // covers, requests the announcement check and schedules the next run.
-// note: the pulls run apart from the task, bounded by endpointsPullTimeout each,
+// note: the pulls run apart from the task, bounded by nodesmod.EndpointsPullTimeout each,
 // so a sibling that never answers delays neither the others nor the next run.
 func (t *RefreshSiblingEndpointsTask) Run(*astral.Context) error {
 	mod := t.mod
@@ -117,11 +118,11 @@ func (mod *Module) hasLocalEndpoints(id *astral.Identity) bool {
 }
 
 // pullSiblingEndpoints pulls the endpoints of sibling id from id over an
-// existing link, bounded by endpointsPullTimeout.
+// existing link, bounded by nodesmod.EndpointsPullTimeout.
 // note: every syncGate run for a sibling passes this function, as the gate
 // reruns the function of the call that started the run.
 func (mod *Module) pullSiblingEndpoints(id *astral.Identity) {
-	ctx, cancel := mod.ctx.WithTimeout(endpointsPullTimeout)
+	ctx, cancel := mod.ctx.WithTimeout(nodesmod.EndpointsPullTimeout)
 	defer cancel()
 
 	if _, err := mod.UpdateNodeEndpoints(ctx, id, id); err != nil {

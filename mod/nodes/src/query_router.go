@@ -2,12 +2,9 @@ package nodes
 
 import (
 	"errors"
-	"fmt"
 	"io"
-	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/mod/nodes"
@@ -21,11 +18,12 @@ import (
 // through them at once and never retrieves a link to the target; when none of
 // them accepts, the answer follows relayAnswers.result. When q.Extra lists no
 // relay, a link to the target is retrieved, and when none is, the answer
-// follows unrelayed. Caller proof is sent to a relay first when the caller
-// differs from the context identity.
+// follows unrelayed.
 //
-// why no ask for a missing relay contract: the swarm state sync delivers relay
-// contracts, so a query routed before it delivered one stays a missing route.
+// why no ask for a missing relay contract and no caller proof: the swarm state
+// sync delivers relay contracts, so a query routed before it delivered one stays
+// a missing route, and the relay refuses a caller whose contract it does not
+// hold.
 //
 // why relays first: an app identity has no endpoints of its own, and the
 // preprocessors name its relays from the index, so retrieval of a link to it
@@ -46,7 +44,6 @@ func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io
 	}
 
 	if link := mod.linkPool.SelectLinkWith(q.Target); link != nil {
-		mod.pushProofOnce(ctx, q, link)
 		return link.RouteQuery(ctx, q, w)
 	}
 
@@ -71,7 +68,6 @@ func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io
 			break
 		}
 
-		mod.pushProofOnce(ctx, q, result.Link)
 		return result.Link.RouteQuery(ctx, q, w)
 	}
 
@@ -105,7 +101,7 @@ func (mod *Module) routeRelayed(ctx *astral.Context, q *astral.InFlightQuery, w 
 	defer cancel()
 
 	relayed := &relayedQuery{ctx: ctx, q: q, w: w, reach: func(relayID *astral.Identity) (astral.Router, error) {
-		return mod.reachRelay(ctx, reachCtx, q, relayID)
+		return mod.reachRelay(reachCtx, q, relayID)
 	}}
 
 	return relayed.route(relays)
@@ -138,10 +134,9 @@ func queryRelays(q *astral.InFlightQuery) []*astral.Identity {
 	return relays
 }
 
-// reachRelay returns a link to relayID for q, after pushing the caller's proof
-// to it when the caller is not this node. ctx is the caller's context and
-// reachCtx bounds the retrieval of a link to the relay.
-func (mod *Module) reachRelay(ctx, reachCtx *astral.Context, q *astral.InFlightQuery, relayID *astral.Identity) (astral.Router, error) {
+// reachRelay returns a link to relayID for q. reachCtx bounds the retrieval of a
+// link to the relay.
+func (mod *Module) reachRelay(reachCtx *astral.Context, q *astral.InFlightQuery, relayID *astral.Identity) (astral.Router, error) {
 	// never use the target as a relay to itself
 	if relayID.IsEqual(q.Target) {
 		return nil, errTargetIsRelay
@@ -154,12 +149,6 @@ func (mod *Module) reachRelay(ctx, reachCtx *astral.Context, q *astral.InFlightQ
 			return nil, result.Err
 		}
 		link = result.Link
-	}
-
-	if !ctx.Identity().IsEqual(q.Caller) {
-		if err := mod.sendCallerProof(ctx, q, relayID); err != nil {
-			return nil, err
-		}
 	}
 
 	return link, nil
@@ -237,164 +226,16 @@ func (a *relayAnswers) result() (io.WriteCloser, error) {
 
 // ask asks one relay the query.
 //
-// why a refused proof is a refusal: the relay received the caller's proof and
-// did not accept it (an expelled host, a caller it will not carry), and a
-// retry meets the same answer.
-//
-// why unavailable for any other reach failure: a relay that reach did not
-// reach, or could not deliver the proof to, was never asked the query, and a
-// later attempt may reach it.
+// why unavailable for a reach failure: a relay that reach did not reach was
+// never asked the query, and a later attempt may reach it.
 func (r *relayedQuery) ask(relayID *astral.Identity) (io.WriteCloser, error) {
 	relay, err := r.reach(relayID)
 	switch {
 	case errors.Is(err, errTargetIsRelay):
 		return query.RouteNotFound()
-	case errors.Is(err, objects.ErrPushRejected):
-		return nil, astral.NewErrRejected(astral.DefaultRejectCode)
 	case err != nil:
 		return nil, unavailable()
 	}
 
 	return relay.RouteQuery(r.ctx, r.q, r.w)
-}
-
-// callerProofPushTimeout bounds one push of a caller proof over a link to the
-// target.
-//
-// why a variable: tests shorten it.
-// why 5 s: the push sits on the query path, and the user module's 15 s sibling
-// push timeout is too long to hold a query for.
-var callerProofPushTimeout = 5 * time.Second
-
-// pushProofOnce pushes the caller's proof to the target before link, the link to
-// the target, takes q. It pushes once per link and contract: a success is
-// remembered on the link, a failure is not, and the query goes out either way.
-// It pushes nothing when the caller is this node or q carries no proof.
-//
-// why: the target admits a relayed query only when it holds the caller's relay
-// contract, and a contract that has not reached it yet (a new link whose
-// synchronisation still runs, a registration push that was lost) would
-// otherwise answer the app with a refusal.
-//
-// why a failure does not end the query: the target decides, and may hold the
-// contract already.
-func (mod *Module) pushProofOnce(ctx *astral.Context, q *astral.InFlightQuery, link *Link) {
-	if ctx.Identity().IsEqual(q.Caller) {
-		return
-	}
-
-	proof, ok := callerProofOf(q)
-	if !ok {
-		return
-	}
-
-	id, err := astral.ResolveObjectID(proof)
-	if err != nil {
-		mod.log.Logv(1, "caller proof of %v has no object id: %v", q.Caller, err)
-		return
-	}
-
-	link.proofs.once(ctx.Done(), id.String(), func() error {
-		pushCtx, cancel := ctx.WithTimeout(callerProofPushTimeout)
-		defer cancel()
-		return mod.sendCallerProof(pushCtx, q, q.Target)
-	}, func(err error) {
-		mod.log.Logv(1, "caller proof push to %v failed: %v", q.Target, err)
-	})
-}
-
-// callerProofOf returns the caller's proof q carries.
-func callerProofOf(q *astral.InFlightQuery) (astral.Object, bool) {
-	v, ok := q.Extra.Get(nodes.ExtraCallerProof)
-	if !ok {
-		return nil, false
-	}
-	proof, ok := v.(astral.Object)
-	return proof, ok && proof != nil
-}
-
-// proofPushes remembers, for one link, the contracts pushed over it and the
-// pushes that run.
-type proofPushes struct {
-	mu     sync.Mutex
-	sent   map[string]struct{}
-	flying map[string]chan struct{}
-}
-
-// once runs push unless key was pushed over this link already, and remembers a
-// push that returned nil. A call that finds a push of key running waits for it
-// and does not push again, whatever it returned; failed reports a push's error.
-//
-// why one flight per key: queries that start together would each push the same
-// contract.
-func (p *proofPushes) once(cancel <-chan struct{}, key string, push func() error, failed func(error)) {
-	wait, run := p.begin(key)
-	if !run {
-		if wait != nil {
-			select {
-			case <-wait:
-			case <-cancel:
-			}
-		}
-		return
-	}
-
-	// why deferred: a push that panics must still release its waiters, and a
-	// panic is not a success.
-	succeeded := false
-	defer func() { p.end(key, succeeded) }()
-
-	if err := push(); err != nil {
-		failed(err)
-		return
-	}
-	succeeded = true
-}
-
-// begin claims the push of key. run is false when key was pushed already (wait
-// is nil) or a push of it runs (wait closes when it ends).
-func (p *proofPushes) begin(key string) (wait <-chan struct{}, run bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if _, ok := p.sent[key]; ok {
-		return nil, false
-	}
-	if done, ok := p.flying[key]; ok {
-		return done, false
-	}
-	if p.flying == nil {
-		p.flying = map[string]chan struct{}{}
-	}
-	p.flying[key] = make(chan struct{})
-	return nil, true
-}
-
-// end ends the push of key and remembers it when it succeeded.
-func (p *proofPushes) end(key string, succeeded bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if succeeded {
-		if p.sent == nil {
-			p.sent = map[string]struct{}{}
-		}
-		p.sent[key] = struct{}{}
-	}
-	close(p.flying[key])
-	delete(p.flying, key)
-}
-
-func (mod *Module) sendCallerProof(ctx *astral.Context, q *astral.InFlightQuery, target *astral.Identity) error {
-	callerProof, ok := callerProofOf(q)
-	if !ok {
-		return errors.New("missing caller proof")
-	}
-
-	err := mod.Objects.Push(ctx, target, callerProof)
-	if err != nil {
-		return fmt.Errorf("push failed: %w", err)
-	}
-
-	return nil
 }

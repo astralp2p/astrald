@@ -17,8 +17,9 @@ node2 indexes each new participant's relay contract
 (mod/messaging/src/identities.go), node2 adds it to its swarm state, and node1
 follows that swarm state (mod/user/src/swarm_members.go onContractIndexed,
 swarm_sync.go followPeer). The sync runs on its own goroutines, so a send
-issued at once can precede it. The way back needs no step: node1 pushes ann's
-relay contract as the caller proof of its first relayed delivery.
+issued at once can precede it. The way back is the same sync the other way:
+node1 indexes ann's relay contract, and node2 follows node1's swarm state, so
+the driver also waits until apphost.hosts on node2 names node1 for ann.
 
 why cal is a third participant and not ben refused later: the oracle reads one
 answer per question from each authority, and a refusal of ben would put a
@@ -47,8 +48,8 @@ TURNED_AWAY = "ann-writes-to-cal-0xDEAD"
 UNKNOWN_PATH = "e2e.no_such_path"
 WAIT = "10s"
 
-# why a deadline on the hosts: node1 indexes the relay contract when it syncs
-# node2's swarm state, a moment after the create.
+# why a deadline on the hosts: a node indexes the relay contract when it syncs
+# the other's swarm state, a moment after the create.
 HOST_DEADLINE = 30.0
 
 # why a deadline on the stamps: a receipt is sent after the read has answered,
@@ -71,8 +72,9 @@ async def hosts_of(admin, participant: dict, host: str) -> list:
 
 
 async def mint(n1: dict, n2: dict) -> tuple:
-    """ann on node1, ben and cal on node2, and the hosts node1 names for ben
-    and cal. No step hands node1 their relay contracts."""
+    """ann on node1, ben and cal on node2, the hosts node1 names for ben and
+    cal, and the hosts node2 names for ann. No step hands either node the
+    other's relay contracts."""
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as a1:
         ann = await mail.create_mailbox(a1, "two-ann")
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as a2:
@@ -81,6 +83,8 @@ async def mint(n1: dict, n2: dict) -> tuple:
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as a1:
         hosts = {"ben": await hosts_of(a1, ben, n2["identity"]),
                  "cal": await hosts_of(a1, cal, n2["identity"])}
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as a2:
+        hosts["ann"] = await hosts_of(a2, ann, n1["identity"])
     return ann, ben, cal, hosts
 
 

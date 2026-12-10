@@ -4,9 +4,9 @@ Every node and every app of a four-node swarm reaches every other node and app
 in each direction: node→node, node→app, app→node and app→app. A linked node of
 another User reaches no app and no swarm read of it. This is F2 of the E2E
 tests exhibit. It covers a node's own query to an app (fWdffmESP1,
-tSct4beHzm), sibling-targeted queries (tVd1tG8js0, 0k6LsRMRBY), the caller
-proof push of an app's query to a node (fd9pACrwVt) and the stranger guard
-(IiDlv0Ksyz).
+tSct4beHzm), sibling-targeted queries (tVd1tG8js0, 0k6LsRMRBY), the relay of
+an app's query to a node under its synced relay contract (fd9pACrwVt) and the
+stranger guard (IiDlv0Ksyz).
 
 - **after** `swarm-four-siblings` (four siblings, every pair linked) ·
   **destroys** `true` — a node of a second User stays linked to node1.

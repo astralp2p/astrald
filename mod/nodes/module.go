@@ -24,8 +24,10 @@ const (
 	CleanupGrace    = 30 * 24 * time.Hour
 	CleanupInterval = 24 * time.Hour
 
+	// EndpointsPullTimeout bounds one pull of a node's endpoints from a swarm member.
+	EndpointsPullTimeout = 20 * time.Second
+
 	// query extra keys
-	ExtraCallerProof   = "caller_proof"
 	ExtraRelayVia      = "relay_via"
 	ExtraRoutingPolicy = "routing_policy"
 

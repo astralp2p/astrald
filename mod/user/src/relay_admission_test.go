@@ -10,73 +10,59 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// TestAdmitRelayContract covers the rule for a relay-for contract a peer
-// delivers, with a delivering sender (push, forward, pull) and without one.
+// TestAdmitRelayContract covers the rule for relay-for contracts.
 func TestAdmitRelayContract(t *testing.T) {
 	cases := []struct {
 		name   string
 		noUser bool
-		// build returns the sender and the contract; admit reports whether the rule admits it.
-		build func(f *receiverFixture) (*astral.Identity, *auth.SignedContract)
+		// build returns the contract; admit reports whether the rule admits it.
+		build func(f *receiverFixture) *auth.SignedContract
 		admit bool
 	}{
-		{"member subject forwarded by another member", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return f.addSibling(), relayForContract(astral.GenerateIdentity(), f.addSibling())
+		{"member subject", false, func(f *receiverFixture) *auth.SignedContract {
+			return relayForContract(astral.GenerateIdentity(), f.addSibling())
 		}, true},
-		{"member subject delivered by the subject", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			host := f.addSibling()
-			return host, relayForContract(astral.GenerateIdentity(), host)
+		{"this node as subject on a claimed node", false, func(f *receiverFixture) *auth.SignedContract {
+			return relayForContract(astral.GenerateIdentity(), f.nodeID)
 		}, true},
-		{"member subject on a local path", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, relayForContract(astral.GenerateIdentity(), f.addSibling())
+		{"this node as subject on an unclaimed node", true, func(f *receiverFixture) *auth.SignedContract {
+			return relayForContract(astral.GenerateIdentity(), f.nodeID)
 		}, true},
-		{"this node as subject on a claimed node", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, relayForContract(astral.GenerateIdentity(), f.nodeID)
+		{"a contract of another kind passes through", false, func(f *receiverFixture) *auth.SignedContract {
+			return nodeContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, true},
-		{"this node as subject on an unclaimed node", true, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, relayForContract(astral.GenerateIdentity(), f.nodeID)
-		}, true},
-		{"a contract of another kind passes through", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return astral.GenerateIdentity(), nodeContract(astral.GenerateIdentity(), astral.GenerateIdentity())
-		}, true},
-		{"expelled subject on a local path", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, relayForContract(astral.GenerateIdentity(), f.expelSibling())
+		{"expelled subject", false, func(f *receiverFixture) *auth.SignedContract {
+			return relayForContract(astral.GenerateIdentity(), f.expelSibling())
 		}, false},
-		{"expelled subject forwarded by a member", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return f.addSibling(), relayForContract(astral.GenerateIdentity(), f.expelSibling())
+		{"subject outside the swarm", false, func(f *receiverFixture) *auth.SignedContract {
+			return relayForContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
-		{"member subject delivered by a node outside the swarm", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return astral.GenerateIdentity(), relayForContract(astral.GenerateIdentity(), f.addSibling())
+		{"another node as subject on an unclaimed node", true, func(f *receiverFixture) *auth.SignedContract {
+			return relayForContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
-		{"subject outside the swarm", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, relayForContract(astral.GenerateIdentity(), astral.GenerateIdentity())
-		}, false},
-		{"another node as subject on an unclaimed node", true, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, relayForContract(astral.GenerateIdentity(), astral.GenerateIdentity())
-		}, false},
-		{"forged issuer signature", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
+		{"forged issuer signature", false, func(f *receiverFixture) *auth.SignedContract {
 			sc := relayForContract(astral.GenerateIdentity(), f.addSibling())
 			sc.IssuerSig = forgedSig()
-			return f.addSibling(), sc
+			return sc
 		}, false},
-		{"missing subject signature", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
+		{"missing subject signature", false, func(f *receiverFixture) *auth.SignedContract {
 			sc := relayForContract(astral.GenerateIdentity(), f.addSibling())
 			sc.SubjectSig = nil
-			return nil, sc
+			return sc
 		}, false},
-		{"expired contract", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
+		{"expired contract", false, func(f *receiverFixture) *auth.SignedContract {
 			sc := relayForContract(astral.GenerateIdentity(), f.addSibling())
 			sc.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
-			return nil, sc
+			return sc
 		}, false},
-		{"relay-for beside another permit, subject outside the swarm", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, contractWith(astral.GenerateIdentity(), astral.GenerateIdentity(), nodes.RelayForAction{}.ObjectType(), "mod.objects.read_action")
+		{"relay-for beside another permit, subject outside the swarm", false, func(f *receiverFixture) *auth.SignedContract {
+			return contractWith(astral.GenerateIdentity(), astral.GenerateIdentity(), nodes.RelayForAction{}.ObjectType(), "mod.objects.read_action")
 		}, false},
-		{"relay-for beside another permit, member subject", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, contractWith(astral.GenerateIdentity(), f.addSibling(), nodes.RelayForAction{}.ObjectType(), "mod.objects.read_action")
+		{"relay-for beside another permit, member subject", false, func(f *receiverFixture) *auth.SignedContract {
+			return contractWith(astral.GenerateIdentity(), f.addSibling(), nodes.RelayForAction{}.ObjectType(), "mod.objects.read_action")
 		}, true},
-		{"contract without an issuer", false, func(f *receiverFixture) (*astral.Identity, *auth.SignedContract) {
-			return nil, relayForContract(nil, f.addSibling())
+		{"contract without an issuer", false, func(f *receiverFixture) *auth.SignedContract {
+			return relayForContract(nil, f.addSibling())
 		}, false},
 	}
 
@@ -87,9 +73,7 @@ func TestAdmitRelayContract(t *testing.T) {
 				userID = astral.GenerateIdentity()
 			}
 			f := newReceiverFixture(t, userID)
-			sender, sc := tc.build(f)
-
-			err := f.mod.AdmitRelayContract(sender, sc)
+			err := f.mod.AdmitRelayContract(tc.build(f))
 			if tc.admit && err != nil {
 				t.Fatalf("AdmitRelayContract: %v; want admitted", err)
 			}
@@ -101,13 +85,13 @@ func TestAdmitRelayContract(t *testing.T) {
 }
 
 // TestAdmitRelayContractExpiredIsErrContractExpired: an expired contract is
-// refused with auth.ErrContractExpired, as the push path refused it before.
+// refused with auth.ErrContractExpired.
 func TestAdmitRelayContractExpiredIsErrContractExpired(t *testing.T) {
 	f := newReceiverFixture(t, astral.GenerateIdentity())
 	sc := relayForContract(astral.GenerateIdentity(), f.addSibling())
 	sc.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
 
-	if err := f.mod.AdmitRelayContract(nil, sc); !errors.Is(err, auth.ErrContractExpired) {
+	if err := f.mod.AdmitRelayContract(sc); !errors.Is(err, auth.ErrContractExpired) {
 		t.Fatalf("AdmitRelayContract: %v; want auth.ErrContractExpired", err)
 	}
 }
@@ -120,9 +104,8 @@ func (f *receiverFixture) expelSibling() *astral.Identity {
 }
 
 // TestRelayContractOfAnotherNodeWaitsForTheBans: until the ban set is built
-// from SwarmState, a relay-for contract whose subject or sender must be a
-// member is refused, and one of this node's apps from a local path is
-// admitted; once the set holds the subject's ban, the contract is refused as
+// from SwarmState, a relay-for contract whose subject must be a member is
+// refused, and one of this node's apps is admitted; once the set holds the subject's ban, the contract is refused as
 // the subject's.
 // why: the auth indexer starts before Run loads SwarmState, and an indexed
 // contract of an expelled host would outlive the start.
@@ -133,18 +116,15 @@ func TestRelayContractOfAnotherNodeWaitsForTheBans(t *testing.T) {
 	own := relayForContract(astral.GenerateIdentity(), f.nodeID)
 	f.mod.bans.Store(nil)
 
-	if err := f.mod.AdmitRelayContract(nil, hosted); !errors.Is(err, errBansUnknown) {
+	if err := f.mod.AdmitRelayContract(hosted); !errors.Is(err, errBansUnknown) {
 		t.Errorf("a member's contract before the load: %v; want %v", err, errBansUnknown)
 	}
-	if err := f.mod.AdmitRelayContract(host, own); !errors.Is(err, errBansUnknown) {
-		t.Errorf("this node's contract from a sender before the load: %v; want %v", err, errBansUnknown)
-	}
-	if err := f.mod.AdmitRelayContract(nil, own); err != nil {
-		t.Errorf("this node's contract from a local path before the load: %v; want admitted", err)
+	if err := f.mod.AdmitRelayContract(own); err != nil {
+		t.Errorf("this node's contract before the load: %v; want admitted", err)
 	}
 
 	f.seedBan(host)
-	if err := f.mod.AdmitRelayContract(nil, hosted); err == nil || errors.Is(err, errBansUnknown) {
+	if err := f.mod.AdmitRelayContract(hosted); err == nil || errors.Is(err, errBansUnknown) {
 		t.Errorf("an expelled host's contract after the load: %v; want refused as no member", err)
 	}
 }

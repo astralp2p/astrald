@@ -49,19 +49,6 @@ func TestQueryModifierAddRelay(t *testing.T) {
 	}
 }
 
-func TestQueryModifierAttach(t *testing.T) {
-	q := newTestModifier()
-	nonce := astral.Nonce(7)
-	obj := &nonce
-
-	q.Attach(obj)
-
-	got, ok := q.Query().Extra.Get(nodes.ExtraCallerProof)
-	if !ok || got != astral.Object(obj) {
-		t.Fatalf("Extra[%q] = (%v, %v), want (%v, true)", nodes.ExtraCallerProof, got, ok, obj)
-	}
-}
-
 func TestQueryModifierSetCallerTarget(t *testing.T) {
 	q := newTestModifier()
 	idA, idB := newTestIdentity(), newTestIdentity()

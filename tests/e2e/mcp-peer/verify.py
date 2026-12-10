@@ -3,8 +3,9 @@
 
 The controls come first. node1 asked node2 nodes.links and user.info as
 itself and both answered; without that, a refusal below says nothing about
-which caller node2 read. The relay contract push comes next: node2 admits a
-relay query naming the agent only under that contract.
+which caller node2 read. The relay contract comes next: node2 admits a relay
+query naming the agent only under that contract, so it must name node1 as the
+agent's host.
 
 Then the app: node2's app heard the agent, and the tool answered it the
 agent's identity. A query crossing the link as node1's would name node1.
@@ -32,9 +33,10 @@ def check_controls(facts):
     assert facts["control_info"], (
         "node2 answered node1 no contract over user.info — the refusal below is "
         "not evidence about the agent, because the op does not answer node1")
-    assert facts["pushed"][:1] == [{"Type": "bool", "Object": True}], (
-        f"node2 answered {facts['pushed']!r} to the agent's relay contract — "
-        "node2 cannot admit a relay query naming the agent")
+    assert facts["node1"] in facts["hosts"], (
+        f"node2 named {facts['hosts']!r} as the agent's hosts, not node1 — "
+        "node2 never synced the agent's relay contract from node1's swarm "
+        "state, so it cannot admit a relay query naming the agent")
 
 
 def check_tools(facts):

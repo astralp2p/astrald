@@ -7,13 +7,13 @@ agent that holds no permit while they answer node1.
 - **env** node · **start** `two-nodes` · **saves** — · **host_listener** —
   node2's app listens at node2's `host_ip`
 - **driver** `script.py` — point the alias `peer` at node2, mint an agent on
-  node1 with `mcp.create_agent`, push its relay contract to node2, record node1's
-  own answers from node2's `nodes.links` and `user.info`, serve an app on node2
-  that answers its caller, and call every tool of `lib/nodeconfig.py`
-  `PEER_TOOLS` as the agent over MCP.
-- **oracle** `verify.py` — node2 answered node1 both ops and took the relay
-  contract; node2's app heard the agent; node2 refused both ops to the agent,
-  each answering it `not permitted`.
+  node1 with `mcp.create_agent`, wait, within 30 s, until `apphost.hosts` on
+  node2 names node1 for the agent, record node1's own answers from node2's
+  `nodes.links` and `user.info`, serve an app on node2 that answers its caller,
+  and call every tool of `lib/nodeconfig.py` `PEER_TOOLS` as the agent over MCP.
+- **oracle** `verify.py` — node2 answered node1 both ops and names node1 as the
+  agent's host; node2's app heard the agent; node2 refused both ops to the
+  agent, each answering it `not permitted`.
 
 ## What this proves that the unit tests do not
 
@@ -31,12 +31,16 @@ node1 is a sibling in node2's swarm, so node2 answers node1 `nodes.links` and
 both. The driver asks both as node1 over apphost in this run, so a refusal to
 the agent is evidence about the caller node2 read.
 
-## Why the relay contract is pushed
+## Why the driver waits for the relay contract
 
 node2 admits a relay query naming the agent only under the relay contract the
-agent issued to node1. `mcp.create_agent` signs one, and only node1 holds it.
-Without the push every peer tool is refused at the link, and the refusals
-would say nothing about the operations.
+agent issued to node1. `mcp.create_agent` signs and indexes one on node1, node1
+adds it to its swarm state, and node2 follows that swarm state (mod/user's
+`onContractIndexed` and `followPeer`). No step of the test hands node2 the
+contract. The sync runs on its own goroutines, so the driver waits until
+`apphost.hosts` on node2 names node1 for the agent. Without the contract every
+peer tool is refused at the link, and the refusals would say nothing about the
+operations.
 
 ## Why an app is in here
 

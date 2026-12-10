@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
+	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/objects"
 )
 
@@ -17,8 +18,6 @@ import (
 const (
 	// endpointsAnnounceDelay is the wait between a local address change and its announcement.
 	endpointsAnnounceDelay = 5 * time.Second
-	// endpointsPullTimeout bounds the pull an EndpointsChangedMessage starts.
-	endpointsPullTimeout = 20 * time.Second
 	// endpointsForwardTimeout bounds one forward push, as user.PushToSiblings bounds its pushes.
 	endpointsForwardTimeout = 15 * time.Second
 )
@@ -140,7 +139,7 @@ func (mod *Module) acceptsEndpointsChanged(sender, subject *astral.Identity) boo
 // round toward m.Subject dial the new rows and emits an EndpointsUpdatedEvent when new
 // rows arrived, and forwards a first-hand notice.
 func (mod *Module) pullChangedEndpoints(sender *astral.Identity, m *nodes.EndpointsChangedMessage) {
-	ctx, cancel := mod.ctx.WithTimeout(endpointsPullTimeout)
+	ctx, cancel := mod.ctx.WithTimeout(nodesmod.EndpointsPullTimeout)
 	added, err := mod.UpdateNodeEndpoints(ctx, sender, m.Subject)
 	cancel()
 

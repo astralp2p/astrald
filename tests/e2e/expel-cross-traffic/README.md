@@ -49,9 +49,10 @@ https://wiki.satforge.dev/doc/LIPwsObl5m
 
 ## What it does not judge
 
-- The inbound relay check (`mod/nodes` `admitsRelayer`). In this flow node3's
-  caller proof push is refused first, so a relayed query from node3 never
-  reaches a member; the unit tests in `mod/nodes/src` hold the check.
+- The inbound relay check (`mod/nodes` `admitsRelayer`). A relayed query from
+  node3 reaches a member's check and is refused there, and no caller proof
+  push comes first; the oracle reads no log of that refusal, and the unit tests
+  in `mod/nodes/src` hold the check.
 - The follows' discovery permit. `apphost.register` asks for none, and the
   permit steps wait for E2E-RESTORE. The follows hold the provider's offering
   because its binding is open, and their carries reach the other members under the swarm member

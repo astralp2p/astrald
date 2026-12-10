@@ -2,7 +2,7 @@
 """Oracle: mail crosses the link, and so do its receipt and its refusal.
 
 Six judgements, and the order matters. node1 must have taken ben's and cal's
-relay contracts, or neither send had a route. Each authority's record comes
+relay contracts and node2 ann's, or neither send had a route. Each authority's record comes
 next: the sender's side is asked on the sender's node and the recipient's side
 on the recipient's, and an exchange proves nothing about reach unless both
 were asked and admitted it, nor a refusal unless node2 was asked and refused.
@@ -34,13 +34,14 @@ MISSING_ROUTE = "RouteNotFound"
 
 
 def check_hosts(nodes, facts):
-    node2 = nodes["node2"]["identity"].lower()
-    for who in ("ben", "cal"):
+    # who -> (the node that names the hosts, the node that hosts who)
+    for who, namer, host in (("ben", "node1", "node2"), ("cal", "node1", "node2"),
+                             ("ann", "node2", "node1")):
         hosts = facts["hosts"][who]
-        assert node2 in hosts, (
-            f"node1 named {hosts!r} as {who}'s hosts, not node2 — "
-            f"node1 never synced {who}'s relay contract from node2's swarm "
-            f"state, so the send had no route")
+        assert nodes[host]["identity"].lower() in hosts, (
+            f"{namer} named {hosts!r} as {who}'s hosts, not {host} — "
+            f"{namer} never synced {who}'s relay contract from {host}'s swarm "
+            f"state, so the delivery had no route")
 
 
 def check_authorities(facts):

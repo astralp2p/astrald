@@ -21,10 +21,6 @@ func (q *QueryModifier) Query() *astral.InFlightQuery {
 	return q.query
 }
 
-func (q *QueryModifier) Attach(object astral.Object) {
-	q.query.Extra.Set(nodes.ExtraCallerProof, object)
-}
-
 // AddRelay appends a relay identity to the query, skipping duplicates.
 func (q *QueryModifier) AddRelay(identity *astral.Identity) {
 	if l, ok := q.query.Extra.Get(nodes.ExtraRelayVia); ok {

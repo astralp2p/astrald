@@ -213,7 +213,7 @@ func (n *Node) start(port int) {
 	// fixme: the nodes of one process share astrald.Default(), which core.Node.Run sets with no
 	// lock, so a module call through it leaves through the last-started node, not its own.
 	// note: -race can flag the SetDefault of a starting node against a Default read of a running
-	// one, e.g. resolveRemoteEndpoints in mod/nodes.
+	// one, e.g. migrateSession in mod/nodes.
 	go func() { done <- node.Run(ctx) }()
 	var once sync.Once
 	stop := func() {

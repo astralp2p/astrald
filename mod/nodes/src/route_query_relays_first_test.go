@@ -76,8 +76,8 @@ func (r *hostRouter) received() []routedQuery {
 }
 
 // link adds a live link from the fixture's node to host, whose end of the
-// link hands every query to router.
-func (f *routingFixture) link(t *testing.T, host *astral.Identity, router astral.Router) {
+// link hands every query to router. It returns that end.
+func (f *routingFixture) link(t *testing.T, host *astral.Identity, router astral.Router) *Mux {
 	t.Helper()
 	a, b := net.Pipe()
 	t.Cleanup(func() {
@@ -91,6 +91,7 @@ func (f *routingFixture) link(t *testing.T, host *astral.Identity, router astral
 	if err := f.mod.linkPool.links.Add(link); err != nil {
 		t.Fatalf("add link: %v", err)
 	}
+	return remote
 }
 
 // routeResult is what the caller of one routed query got.
@@ -172,10 +173,16 @@ func (f *routingFixture) probe(hold time.Duration) *retrievalProbe {
 
 // routeVia routes one query from the fixture's node to target with relays in
 // q.Extra, under ctx.
-func (f *routingFixture) routeVia(ctx *astral.Context, target *astral.Identity, relays ...*astral.Identity) (r routeResult) {
+func (f *routingFixture) routeVia(ctx *astral.Context, target *astral.Identity, relays ...*astral.Identity) routeResult {
+	return f.routeFrom(ctx, f.nodeID, target, relays...)
+}
+
+// routeFrom routes one query of caller to target with relays in q.Extra, under
+// ctx.
+func (f *routingFixture) routeFrom(ctx *astral.Context, caller, target *astral.Identity, relays ...*astral.Identity) (r routeResult) {
 	q := astral.Launch(&astral.Query{
 		Nonce:       astral.NewNonce(),
-		Caller:      f.nodeID,
+		Caller:      caller,
 		Target:      target,
 		QueryString: "app.op",
 	})

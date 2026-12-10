@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	ipmod "github.com/astralp2p/astrald/mod/ip"
+	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
 
@@ -213,7 +214,7 @@ func newPullProbe(f *refreshFixture) *pullProbe {
 
 // TestRefreshSiblingTask_SharesSyncGateWithPartialClose (criterion 4): a task
 // pull and a partial-close pull for one sibling started together run once plus
-// one rerun, never in parallel, and both are bounded by endpointsPullTimeout.
+// one rerun, never in parallel, and both are bounded by nodesmod.EndpointsPullTimeout.
 func TestRefreshSiblingTask_SharesSyncGateWithPartialClose(t *testing.T) {
 	f := newRefreshFixture(t, defaultSiblingRefreshInterval)
 	s := f.member(true)
@@ -241,8 +242,8 @@ func TestRefreshSiblingTask_SharesSyncGateWithPartialClose(t *testing.T) {
 	}
 
 	for range 2 {
-		if d := <-probe.deadline; d <= 0 || d > endpointsPullTimeout {
-			t.Fatalf("pull deadline in %v; want within (0, %v]", d, endpointsPullTimeout)
+		if d := <-probe.deadline; d <= 0 || d > nodesmod.EndpointsPullTimeout {
+			t.Fatalf("pull deadline in %v; want within (0, %v]", d, nodesmod.EndpointsPullTimeout)
 		}
 	}
 }
@@ -285,7 +286,7 @@ func TestRefreshSiblingTask_ReschedulesOnce(t *testing.T) {
 
 // TestRefreshSiblingTask_PullTimesOutAndReschedules (criterion 6): a sibling
 // that never answers holds only its own pull, which carries a deadline of
-// endpointsPullTimeout; the run returns and the next task is scheduled.
+// nodesmod.EndpointsPullTimeout; the run returns and the next task is scheduled.
 // note: the test does not wait out the 20 s; it checks the deadline the pull
 // is given and that a hung pull does not hold the run.
 func TestRefreshSiblingTask_PullTimesOutAndReschedules(t *testing.T) {
@@ -313,8 +314,8 @@ func TestRefreshSiblingTask_PullTimesOutAndReschedules(t *testing.T) {
 
 	select {
 	case d := <-started:
-		if d <= 0 || d > endpointsPullTimeout {
-			t.Fatalf("pull deadline in %v; want within (0, %v]", d, endpointsPullTimeout)
+		if d <= 0 || d > nodesmod.EndpointsPullTimeout {
+			t.Fatalf("pull deadline in %v; want within (0, %v]", d, nodesmod.EndpointsPullTimeout)
 		}
 	case <-time.After(effectTimeout):
 		t.Fatal("no pull started")
