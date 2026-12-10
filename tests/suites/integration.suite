@@ -79,7 +79,6 @@ app-blueprint-sync
 services-app-call
 services-provider-gone
 app-preexisting-provider-sync
-manager-answers-invite
 app-node-restart-reconnect
 services-node-restart
 services-consumer-restart

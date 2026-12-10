@@ -1,12 +1,11 @@
 w0 local:  smoke → mcp-origin → claim-window → admission-policies
            → app-register-unclaimed → token-less-setup → manager-setup
-           → manager-answers-invite → signer-app → messaging-ops
-           → app-preexisting-provider-sync → app-discover-local
-           → app-handler-unroute → app-call-local → app-routing-two-apps
-           → app-op-surface → bootstrap-user-software-key
-           → claimed-node-keeps-owner → app-token-lifecycle
-           → authorizers-persist → app-register-reattach → fs-watch
-           → fs-index-live → registration-lease → app-index-provider
+           → signer-app → messaging-ops → app-preexisting-provider-sync
+           → app-discover-local → app-handler-unroute → app-call-local
+           → app-routing-two-apps → app-op-surface
+           → bootstrap-user-software-key → claimed-node-keeps-owner
+           → app-token-lifecycle → authorizers-persist → app-register-reattach
+           → fs-watch → fs-index-live → registration-lease → app-index-provider
            → app-describe-provider → app-search-provider
            → basic-strategy-gw-cycle → adopt-node → adopt-refusals
            → object-store → app-query → app-register-privileged-approves
@@ -23,12 +22,7 @@ w0 local:  smoke → mcp-origin → claim-window → admission-policies
            → sibling-query-live-link → object-store-peer → read-remote-peer
            → read-swarm → discover-swarm → adopt-claimed-node-setup
            → adopt-claimed-node → route-outcomes-dead-peer
-           config admitter.user.policies = {"swarm_join": "reject_all", "swarm_invite": "accept_all", "contract_accept": "accept_all"}
-           config invitee.user.policies = {"swarm_join": "accept_all", "swarm_invite": "reject_all", "contract_accept": "reject_all"}
-           config mai-approve.apphost.gate = {}
-           config mai-approve.apphost.policies = {}
-           config mai-decline.apphost.gate = {}
-           config mai-decline.apphost.policies = {}
+           config invitee.user.policies = {"contract_accept": "reject_all"}
            config managed.apphost.register_self_approve = true
            config node1.apphost.gate = {"tokenless": ["apphost.register", "user.info", "user.derive_identity", "user.bootstrap", "user.join"], "states": {"fresh": ["*"], "unclaimed": ["*"]}}
            config node1.apphost.register_self_approve = true

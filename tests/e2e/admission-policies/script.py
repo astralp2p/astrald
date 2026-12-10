@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Driver: each of the three admission policies refuses, and its control admits.
+"""Driver: the contract accept policy refuses, and its control admits.
 
-The driver acts and judges nothing. On `admitter`, whose config rejects every
-swarm join, it claims the node without a token, then asks it for a membership
-by config and through delegates that cannot decide; it adopts `invitee`, whose
-invite policy rejects, and `applicant`, whose policy accepts. On `acceptor` it
-claims step by step under a contract accept delegate that cannot decide, then
-without one. On `invitee`, whose contract accept policy rejects, it asks
+The driver acts and judges nothing. On `acceptor` it claims step by step
+under a contract accept delegate that cannot decide, then without one. On
+`invitee`, whose contract accept policy rejects, it asks
 `user.accept_contract` by config.
 Every answer goes into the `admission` fact; the oracle judges.
 
-why the controls beside every refusal: a refusal and a broken op leave the
-caller holding the same nothing. An adoption answered for `applicant` and a
-contract accepted once the delegate is cleared show the op works in this
-world, so the refusal is the policy's.
+why the control beside the refusals: a refusal and a broken op leave the
+caller holding the same nothing. A contract accepted once the delegate is
+cleared shows the op works in this world, so the refusal is the policy's.
 
-why delegates that cannot decide: a delegate that answers the wrong object,
-and one that is never reached, are the two faults a delegated policy meets
-without any app served on the host. Each must read as a refusal, never as an
-admission.
+why a delegate that cannot decide: a delegate that answers the wrong object is
+the fault a delegated policy meets without any app served on the host, and it
+must read as a refusal, never as an admission.
+
+why no swarm join or swarm invite policy: user.join asks neither since the
+join goes through a carrier and the user's answer (user.carry_join).
+why no app register policy: apphost.register asks none; an approval in
+SwarmState decides it (app-register-*).
 """
 import asyncio
 import time
@@ -30,11 +30,7 @@ from astral.errors import AstralError, RemoteError
 from lib import policy
 from lib.claim import new_claim_contract
 from lib.sessionio import load, write_facts
-from lib.swarm import admit
 
-# why the secp256k1 generator: a valid public key no node in any world holds,
-# so a delegate named by it resolves and is never reached.
-STRANGER = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
 # why an answer that is not a decision: every node answers user.info, so the
 # delegate is reached and replies, and the reply is an Info, not the policy's
 # decision type.
@@ -70,50 +66,6 @@ async def link(a: dict, b: dict) -> None:
         async with await connect(x) as c:
             await c.nodes.add_endpoint(y["identity"], y["lan_endpoint"],
                                        experimental=True)
-
-
-async def state(node: dict) -> str:
-    async with await connect(node) as c:
-        return (await c.user.info()).state
-
-
-async def join(applicant: dict, admitter: dict) -> dict:
-    async with await connect(applicant) as c:
-        return await attempt(c.user.join(admitter["identity"], timeout=DEADLINE))
-
-
-async def admitter_flow(admitter, applicant, invitee, refusals, controls, facts):
-    """The swarm join and swarm invite policies."""
-    async with await connect(admitter, None) as c:
-        claimed = await c.user.bootstrap(None, timeout=DEADLINE)
-    facts["user"] = str(claimed.identity)
-    facts["user_token"] = claimed.token
-
-    refusals["join_config"] = await join(applicant, admitter)
-
-    async with await connect(admitter, claimed.token) as u:
-        controls["set_join_wrong_object"] = await attempt(policy.set_swarm_join_policy(
-            u, invitee["identity"], WRONG_OP, delegate_timeout=DELEGATE_TIMEOUT))
-    refusals["join_delegate_wrong_object"] = await join(applicant, admitter)
-
-    async with await connect(admitter, claimed.token) as u:
-        controls["set_join_unreachable"] = await attempt(policy.set_swarm_join_policy(
-            u, STRANGER, "x.decide", delegate_timeout=DELEGATE_TIMEOUT))
-    refusals["join_delegate_unreachable"] = await join(applicant, admitter)
-    facts["applicant_after_joins"] = await state(applicant)
-
-    async with await connect(admitter, claimed.token) as u:
-        refusals["delegate_self"] = await attempt(policy.set_swarm_join_policy(
-            u, admitter["identity"], WRONG_OP, delegate_timeout=DELEGATE_TIMEOUT))
-        controls["clear_join_delegate"] = await attempt(policy.set_swarm_join_policy(u))
-
-        refusals["adopt_invitee"] = await attempt(
-            admit(admitter, invitee, claimed.token, timeout=DEADLINE))
-        # why adopt succeeds where join was refused: adoption asks the
-        # invited node's invite policy, never this node's join policy.
-        controls["adopt_applicant"] = await attempt(
-            admit(admitter, applicant, claimed.token, timeout=DEADLINE))
-    facts["invitee_after_adopt"] = await state(invitee)
 
 
 async def claim_contract(c):
@@ -153,16 +105,12 @@ async def invitee_flow(invitee, refusals, facts):
 
 async def main():
     nodes = load()["nodes"]
-    admitter, applicant = nodes["admitter"], nodes["applicant"]
     invitee, acceptor = nodes["invitee"], nodes["acceptor"]
 
-    # why these pairs: admitter adopts applicant and invitee and asks invitee
-    # as a delegate; acceptor asks invitee as a delegate.
-    for a, b in ((admitter, applicant), (admitter, invitee), (acceptor, invitee)):
-        await link(a, b)
+    # why this pair: acceptor asks invitee as a delegate.
+    await link(acceptor, invitee)
 
     refusals, controls, facts = {}, {}, {}
-    await admitter_flow(admitter, applicant, invitee, refusals, controls, facts)
     await acceptor_flow(acceptor, invitee, refusals, controls, facts)
     await invitee_flow(invitee, refusals, facts)
 
