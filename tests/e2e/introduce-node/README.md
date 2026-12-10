@@ -1,8 +1,9 @@
 # introduce-node
 
 A node claimed with the User's words, after the node that generated them is
-gone, stays out of the User's swarm. Its membership is one no peer holds, and
-every peer refuses it until it joins.
+gone, stays out of the User's swarm until its membership reaches a member. Its
+membership is one no peer holds, and every peer refuses it until it joins or
+`user.introduce` presents that membership.
 
 - **world** continues `introduce-node-setup`: `member`, `sibling` and
   `banned` joined `first`, the User expelled `banned`, and the world stopped
@@ -24,13 +25,19 @@ every peer refuses it until it joins.
 
 `user.introduce` pushed the active contract of the claimed node to a member and
 scheduled a sync, so a node restored from the words entered the swarm after
-`first` was gone. A restored node now joins like any other node: it calls
-`user.carry_join` on a member as the joiner, and the User's key, which it
-holds, answers its own request. `TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest`
+`first` was gone. It pushes nothing now. Asked on the restored node for a
+member, it reads the member's SwarmState and presents the restored node's
+membership first, and the member admits that membership because the User's key
+signed it. `TestIntroduceTakesInNodeClaimedAgainWithTheWords`
+(`mod/user/src/introduce_node_test.go`) proves that in process.
+
+A restored node also joins like any other node: it calls `user.carry_join` on a
+member as the joiner, and the User's key, which it holds, answers its own
+request. `TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest`
 (`mod/user/src/join_restart_test.go`) proves that in process, with the
 joiner's side of `user.carry_join` played by the test.
 
-This scenario cannot go further: `user.join` refuses a claimed node, and no op
-adds the carrier's entries to a claimed node's own SwarmState. It asserts what
-holds meanwhile, that nothing but a join takes the node in. It gains the join
-step when the restore has an op.
+This scenario has no join step, because `user.join` refuses a claimed node, and
+it does not call `user.introduce` yet. It asserts what holds until a join or an
+introduction runs: no member admits the node on its own. The scenario gains the
+introduce step in a later change.

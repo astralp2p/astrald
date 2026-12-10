@@ -92,3 +92,36 @@ func TestIntroduceToNonMemberAdmitsNothing(t *testing.T) {
 		t.Error("a and x list each other")
 	}
 }
+
+// TestIntroduceTakesInNodeClaimedAgainWithTheWords: r, a node claimed again
+// with the user's words, holds a membership the user key signed and no member
+// holds. user.introduce on r for m, a member, answers an ack, m admits that
+// membership by its anchor, and the two list each other.
+//
+// why this is intended: nothing in the membership tells it from the one of the
+// node that generated the words, and r holds the user key, with which it can
+// answer its own join through user.carry_join as well
+// (TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest).
+func TestIntroduceTakesInNodeClaimedAgainWithTheWords(t *testing.T) {
+	m := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	claim := m.Bootstrap("")
+	waitActiveContract(t, m)
+	r := runClaimed(t, string(claim.Mnemonic))
+	if m.InSwarm(r.Identity()) || r.InSwarm(m.Identity()) {
+		t.Fatal("m and r list each other before the introduction")
+	}
+
+	r.AddEndpoint(m)
+	ctx, cancel := netContext()
+	defer cancel()
+	if err := introduceOn(ctx, r, claim.Identity, m.Identity()); err != nil {
+		t.Fatalf("user.introduce of %v on %v: %v", m.Identity(), r.Identity(), err)
+	}
+
+	if !m.InSwarm(r.Identity()) || !r.InSwarm(m.Identity()) {
+		t.Fatalf("after the ack m lists r: %v, r lists m: %v; want both", m.InSwarm(r.Identity()), r.InSwarm(m.Identity()))
+	}
+	if !swarmStoreOf(t, m).Has(resolveID(t, activeContractOf(r))) {
+		t.Fatal("the set of m does not hold the membership r holds")
+	}
+}

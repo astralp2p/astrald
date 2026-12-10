@@ -80,6 +80,10 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 // way user.carry_join sends the carrier's first, so no contract is pushed.
 // why the caller's own membership alone: any other contract would enter the
 // set through a read, which is a push in all but name.
+// note: a node claimed again with the user's words presents a membership the
+// user key signed, so it enters the swarm here as well as by a join; it holds
+// the user key and can answer its own join anyway
+// (TestIntroduceTakesInNodeClaimedAgainWithTheWords).
 func (mod *Module) admitPresentedMembership(ctx *astral.Context, ch *channel.Channel, caller *astral.Identity) error {
 	var m *auth.SignedContract
 	if err := ch.Switch(channel.Expect(&m), channel.FailOnEOF(), channel.WithContext(ctx)); err != nil {

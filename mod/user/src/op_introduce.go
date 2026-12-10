@@ -29,7 +29,8 @@ type opIntroduceArgs struct {
 // meet through SwarmState. It reads the named node's SwarmState presenting
 // this node's membership, which the named node admits by its signatures and
 // its anchor, then follows that set until this node holds the named node's
-// membership. The reply is an ack. Nothing is pushed.
+// membership. The reply is an ack, or an error once introduceWait passes.
+// Nothing is pushed.
 // Requires an active contract; the caller must be authorized for
 // user.AdminSwarmAction over the named node and must not be expelled
 // (auth.ErrNotPermitted otherwise).
