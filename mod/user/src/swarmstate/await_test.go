@@ -3,6 +3,7 @@ package swarmstate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -292,39 +293,63 @@ func TestAwaitExpiredAfterTimeout(t *testing.T) {
 	}
 }
 
-// TestAwaitPrefersQueuedResultAtExpiry holds progress on an Approval while
-// the result is added and the Timeout passes, so the queued result and the
-// expiry are both ready when Await reads on, and fails if Await reports
-// Expired.
+// TestAwaitPrefersQueuedResultAtExpiry holds progress on an Approval while a
+// Decline, and in one case the result after it, are added and the Timeout
+// passes, so the queued entries and the expiry are both ready when Await
+// reads on. Await must pass the queued Decline to progress, and return the
+// queued result instead of Expired.
 //
 // why 50 runs: select picks at random among ready cases, so one run catches
-// an Await that does not prefer the queue only half the time.
+// an Await that does not read the queue at expiry only half the time.
+// why the Decline before the result: an answer is often queued ahead of the
+// result, so Await must read past it.
 func TestAwaitPrefersQueuedResultAtExpiry(t *testing.T) {
-	for run := range 50 {
-		f := newAwaitFixture(t)
-		held, release := make(chan struct{}), make(chan struct{})
-		progress := func(astral.Object) {
-			close(held)
-			<-release
-		}
-		done := awaitAsync(f.background, f.s, f.req, progress)
-		f.clock.wait(t)
-		f.add(t, approval(t, f.u, f.req))
-		select {
-		case <-held:
-		case <-time.After(awaitTimeout):
-			t.Fatal("Await reported no answer")
-		}
-		result := contractFor(t, f.m, f.app, otherAction, f.req)
-		f.add(t, result)
-		f.clock.step()
-		close(release)
+	for _, tt := range []struct {
+		name   string
+		result bool
+	}{{"DeclineThenResult", true}, {"DeclineOnly", false}} {
+		t.Run(tt.name, func(t *testing.T) {
+			for run := range 50 {
+				f := newAwaitFixture(t)
+				held, release := make(chan struct{}), make(chan struct{})
+				first := true
+				progress := func(obj astral.Object) {
+					if first {
+						first = false
+						close(held)
+						<-release
+					}
+					f.progress.report(obj)
+				}
+				done := awaitAsync(f.background, f.s, f.req, progress)
+				f.clock.wait(t)
+				ok := approval(t, f.u, f.req)
+				f.add(t, ok)
+				select {
+				case <-held:
+				case <-time.After(awaitTimeout):
+					t.Fatal("Await reported no answer")
+				}
+				no, result := decline(t, f.m, f.req), contractFor(t, f.m, f.app, otherAction, f.req)
+				f.add(t, no)
+				if tt.result {
+					f.add(t, result)
+				}
+				f.clock.step()
+				close(release)
 
-		a := receive(t, done)
-		if a.out.Expired {
-			t.Fatalf("run %v: Await expired with the result queued before the Timeout", run)
-		}
-		assertResult(t, a, result)
+				a := receive(t, done)
+				if tt.result {
+					if a.out.Expired {
+						t.Fatalf("run %v: Await expired with the result queued before the Timeout", run)
+					}
+					assertResult(t, a, result)
+				} else if a.err != nil || !a.out.Expired || a.out.Result != nil {
+					t.Fatalf("run %v: Await = %+v, %v; want expired with no result", run, a.out, a.err)
+				}
+				assertIDs(t, fmt.Sprintf("run %v: progress", run), f.progress.ids(t), ok, no)
+			}
+		})
 	}
 }
 
