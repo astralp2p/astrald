@@ -7,10 +7,12 @@ some app still holds.
 - **after** `bootstrap-user-software-key` · **destroys** true (it purges
   node1's `local` repository) · **roster** node1
 - **driver** `script.py`: as the User, store four typed objects X, Y, Z and W,
-  and register apps A, B and N. A and B ask their host for
-  `mod.auth.store_objects_action` with `apphost.request_contract` and the User
-  answers; N asks for nothing. Then:
-  - A and B hold X, then A unholds X.
+  and register apps A, B and N. The User gives A and B
+  `mod.auth.store_objects_action` with a contract from the User to the app,
+  which the User and the app each sign on node1 and the User stores in
+  `local`; N gets nothing. Then:
+  - A and B hold X, then A unholds X. Each asks again while node1 answers
+    `not permitted`, until the auth indexer holds its contract.
   - A holds Y for 2 s.
   - A holds Z indefinitely, then again for 1 s.
   - N tries to hold W.
@@ -26,6 +28,23 @@ some app still holds.
 hold-purge covers one app with one indefinite hold. This test adds what
 hold-purge does not cover: holds of two apps on one object, expiry, the
 merge of two holds on one object, the permit gate and `unhold_object`.
+
+## Why a contract the User and the app sign
+
+StoreObjects is on the deny-list of `mod/auth/requestable.go`: only the
+User and the node hold it at a chain link, so `apphost.request_contract`
+refuses it at once with `action not requestable`, and no answer to a request
+gives it. The User gives it to an app directly, with a contract from the User
+to the app.
+
+`auth.sign_contract` signs a contract as both of its parties, and it refuses
+the User the app's side (`sign-contract-guard`). So each party signs its own
+side with `crypto.sign_hash` over the contract's hash, under its own key. The
+User stores the signed contract in `local`, which the auth indexer follows.
+node1 holds the keys of both parties, so it admits the contract as node-local
+(`admitToIndex` in `mod/user/src/relay_admission.go`). The walk then reaches
+the User, who holds StoreObjects at every chain link (`objectsAuthorizer` in
+`mod/user/src/authorizers.go`).
 
 ## What each object proves
 

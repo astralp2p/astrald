@@ -2,9 +2,8 @@
 """Driver: three apps hold four objects, then the User purges the repo.
 
 The User stores X, Y, Z and W, registers apps A, B and N, gives A and B
-`mod.auth.store_objects_action` (each asks its host with
-`apphost.request_contract` and the User answers, lib/permits.py) and N nothing,
-and then:
+`mod.auth.store_objects_action` with a contract from the User to the app
+(`store_permit`) and N nothing, and then:
 
 - A and B hold X; A unholds X. Only B's hold should remain.
 - A holds Y for EXPIRY. The hold should lapse before the purge.
@@ -26,15 +25,23 @@ broken hold would look the same as a working one.
 """
 import asyncio
 import datetime
+import time
 
 import astral
+from astral.api.auth import Contract, Permit, SignedContract
 from astral.errors import AstralError
 from astral.object import Query
+from astral.types import Identity, Time
 
-from lib import permits
 from lib.sessionio import load, write_facts
 
 STORE = "mod.auth.store_objects_action"
+NOT_PERMITTED = "not permitted"
+
+# why: the auth indexer follows node1's `local`, so a stored contract
+# authorizes a moment after objects.store answers, not at once.
+INDEX_WINDOW = 10.0
+INDEX_POLL = 0.1
 
 # why: an expiry the purge must outlive, and a re-hold shorter than it. The
 # live run used 2 s / 1 s / 3 s. WAIT counts from after Z's re-hold, so Y has
@@ -59,10 +66,52 @@ async def held(app) -> list[str]:
     return sorted(str(i) for i in await app.apphost.list_held_objects())
 
 
+async def store_permit(u, endpoint: str, user: Identity, app) -> None:
+    """The User, on the session `u`, gives `app` STORE: a contract from the
+    User to the app that each party signs under its own key, stored in
+    node1's `local`, where the auth indexer finds it.
+
+    why no apphost.request_contract: StoreObjects is on the deny-list of
+    astrald `mod/auth/requestable.go`, so the op refuses it at once with
+    `action not requestable`.
+    why each party signs its own side: auth.sign_contract signs as both
+    parties, and it refuses the User the app's side (sign-contract-guard).
+    crypto.sign_hash signs the contract's hash under the caller's own key.
+    why it authorizes: node1 holds the keys of both parties, so it indexes
+    the contract as node-local (astrald `admitToIndex` in `mod/user`), and
+    the walk ends at the User, who holds StoreObjects at every chain link.
+    """
+    body = Contract(issuer=user, subject=app.identity,
+                    permits=[Permit(action=STORE, constraints=None, delegation=0)],
+                    expires_at=Time(Time.now() + 3600 * 10**9))
+    digest = body.signable_hash()
+    async with await astral.connect(endpoint, token=app.token) as a:
+        subject_sig = await a.crypto.sign_hash(digest)
+    signed = SignedContract(contract=body, issuer_sig=await u.crypto.sign_hash(digest),
+                            subject_sig=subject_sig)
+    await u.objects.store(signed, repo="local")
+
+
+async def hold_when_permitted(app, object_id: str) -> None:
+    """`app` holds `object_id`, asked again while node1 answers
+    `not permitted`: the auth indexer has not indexed the app's contract yet.
+    """
+    deadline = time.monotonic() + INDEX_WINDOW
+    while True:
+        try:
+            return await app.apphost.hold_object(object_id)
+        except AstralError as e:
+            if NOT_PERMITTED not in str(e) or time.monotonic() >= deadline:
+                raise
+        await asyncio.sleep(INDEX_POLL)
+
+
 async def main():
     doc = load()
     n1 = doc["nodes"]["node1"]
     endpoint = n1["endpoint"]
+
+    user = Identity.from_json(doc["facts"]["user_id"])
 
     async with await astral.connect(endpoint, token=doc["facts"]["user_token"]) as u:
         ids = [str(i) for i in await u.objects.store(
@@ -75,9 +124,8 @@ async def main():
             "B": await u.apphost.register(name="hold-isolation-b"),
             "N": await u.apphost.register(name="hold-isolation-n"),
         }
-    for k in "AB":
-        await permits.grant(endpoint, tokens[k].token, str(tokens[k].identity),
-                            doc["facts"]["user_token"], [STORE])
+        for k in "AB":
+            await store_permit(u, endpoint, user, tokens[k])
 
     apps = {k: {"identity": str(t.identity), "token": t.token} for k, t in tokens.items()}
     lists = {}
@@ -85,8 +133,8 @@ async def main():
     async with await astral.connect(endpoint, token=apps["A"]["token"]) as a, \
             await astral.connect(endpoint, token=apps["B"]["token"]) as b, \
             await astral.connect(endpoint, token=apps["N"]["token"]) as n:
-        await a.apphost.hold_object(X)
-        await b.apphost.hold_object(X)
+        await hold_when_permitted(a, X)
+        await hold_when_permitted(b, X)
         await a.apphost.unhold_object(X)
 
         await a.apphost.hold_object(Y, duration=EXPIRY)
