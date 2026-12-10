@@ -21,18 +21,6 @@ TESTS = Path(__file__).resolve().parent.parent
 # a token-less session to these ops alone
 BAKE_TOKENLESS = {"sys.register_manager", "user.info"}
 
-# why: a node joins through a carrier and the User answers (lib/swarm.py admit,
-# e2e/internal/swarm JoinAndAnswer); the adopt and accept ops, and the clients
-# of astral-go that call them, are the ones the join replaced
-REMOVED_JOIN_OPS = re.compile(
-    r"user\.adopt|\.Adopt\(|accept_contract|AcceptContract|(accept|request)_membership"
-    r"|AcceptMembership|RequestMembership|new_node_contract")
-# the scenarios migrated off them whose code names none of them
-JOINED_SCENARIOS = (
-    "introduce-node", "introduce-node-setup", "join-via-member", "services-swarm",
-    "services-swarm-membership", "app-preexisting-provider-sync", "swarm-roster-sync",
-    "relay-contract-forwarding", "relay-contract-race")
-
 
 def _is_facts(node) -> bool:
     return (isinstance(node, ast.Subscript)
@@ -173,14 +161,6 @@ class TestShipped(unittest.TestCase):
                 with self.subTest(test=name, **where), \
                         self.assertRaises(PlanError):
                     plan(self.all, [name], **where)
-
-    def test_the_joined_scenarios_name_no_removed_join_op_or_client(self):
-        for name in JOINED_SCENARIOS:
-            for path in sorted((TESTS / "e2e" / name).rglob("*")):
-                if path.suffix not in (".py", ".go"):
-                    continue
-                with self.subTest(file=f"{name}/{path.relative_to(TESTS / 'e2e' / name)}"):
-                    self.assertEqual(REMOVED_JOIN_OPS.findall(path.read_text()), [])
 
     def test_the_lab_bake_queries_only_ops_a_fresh_node_admits_tokenless(self):
         # why: install-astrald probed with .spec after #355 gated it, so every

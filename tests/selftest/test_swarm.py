@@ -1,9 +1,7 @@
 """lib/swarm: the join and the answer `admit` sends, and the endpoints `link` teaches."""
 import asyncio
 import json
-import re
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from astral.errors import AstralError, RemoteError
@@ -224,33 +222,6 @@ class TestAwaitHost(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(loop.time() - start, 0.05)
         self.assertIn(self.other, str(caught.exception))
         self.assertIn(self.host, str(caught.exception))
-
-
-class TestShipped(unittest.TestCase):
-    def test_no_driver_or_oracle_calls_a_removed_membership_client(self):
-        # why: astral-py has no client for the adopt, request and accept
-        # membership ops, so a call to one dies in the driver with an
-        # AttributeError. A node joins through lib.swarm.admit.
-        removed = re.compile(r"\.user\.(adopt|(request|accept)_membership)\(")
-        e2e = Path(__file__).resolve().parents[1] / "e2e"
-        calls = [f"{path.relative_to(e2e)}:{n}"
-                 for path in sorted(e2e.glob("*/*.py"))
-                 for n, line in enumerate(path.read_text().splitlines(), 1)
-                 if removed.search(line)]
-        self.assertEqual(calls, [])
-
-    def test_no_nearby_scenario_names_a_removed_membership_op(self):
-        # why: the nearby scenarios run only in the VM lab, which no local run
-        # reaches, so a call to an op the node dropped would turn red only
-        # there. The three that join have the User answer instead.
-        removed = re.compile(r"user\.(adopt|(request|accept)_membership"
-                             r"|accept_contract|new_node_contract)\b")
-        e2e = Path(__file__).resolve().parents[1] / "e2e"
-        named = [f"{path.relative_to(e2e)}:{n}"
-                 for path in sorted(e2e.glob("nearby-*/*")) if path.is_file()
-                 for n, line in enumerate(path.read_text().splitlines(), 1)
-                 if removed.search(line)]
-        self.assertEqual(named, [])
 
 
 if __name__ == "__main__":

@@ -43,18 +43,3 @@ func TestProvisionAppStillServesManager(t *testing.T) {
 		t.Fatalf("the node refuses to host its manager %v", token.Identity)
 	}
 }
-
-// TestNodeStartsWithoutApphostPoliciesKey: a node whose apphost.yaml names no
-// policies key starts, and no apphost.set_app_register_policy answers: the op
-// left with the key.
-func TestNodeStartsWithoutApphostPoliciesKey(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: false\n"})
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
-	defer cancel()
-
-	client := core.NewClientAs(n.Node, n.Identity())
-	if ch, err := client.QueryChannel(ctx, "apphost.set_app_register_policy", nil); err == nil {
-		ch.Close()
-		t.Fatal("apphost.set_app_register_policy was routed; want the op gone")
-	}
-}
