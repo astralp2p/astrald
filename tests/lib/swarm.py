@@ -18,8 +18,9 @@ read `.message` and name its class. `jsonops.OpError` is none of that, so the
 helper raises what the client raised. A transport or routing fault still
 raises the astral-py exception it always did.
 
-why `adopt` stays: `user.adopt` is still an op of the node, and the one
-scenario that races it (concurrent-adoption) sends it through `adopt`.
+why `adopt` stays: `user.adopt` is still an op of the node and the selftests
+pin the query `adopt` sends; no scenario sends it since concurrent-adoption
+races joins.
 
 why `link`: a loopback world has no discovery, so a node learns a peer's
 endpoint from the driver before it joins through that peer.
