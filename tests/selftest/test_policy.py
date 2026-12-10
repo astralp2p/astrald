@@ -12,7 +12,6 @@ NODE = "02" + "ab" * 32
 SETTERS = {
     "user.set_swarm_join_policy": policy.set_swarm_join_policy,
     "user.set_contract_accept_policy": policy.set_contract_accept_policy,
-    "apphost.set_app_register_policy": policy.set_app_register_policy,
 }
 
 
@@ -47,8 +46,8 @@ class TestPolicySetterQueryShape(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_query_timeout_and_target_are_not_the_delegate_timeout(self):
         c = acking()
-        await policy.set_app_register_policy(c, NODE, "x.decide", "3s",
-                                              timeout=15.0, target=NODE)
+        await policy.set_swarm_join_policy(c, NODE, "x.decide", "3s",
+                                           timeout=15.0, target=NODE)
         (qs, kw), = c.calls
         self.assertIn("&timeout=3s&", qs)
         self.assertEqual(kw, {"raw": True, "timeout": 15.0, "target": NODE})

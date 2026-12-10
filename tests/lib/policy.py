@@ -8,7 +8,7 @@ the node's default. The query's own `timeout` and `target` go in `kw`.
 
 why a raw query: astral-py dropped its policy setter clients with the legacy
 sweep (ba9149d), and the node still serves the ops
-(mod/user/src/op_set_swarm_policy.go, mod/apphost/src/op_set_app_register_policy.go).
+(mod/user/src/op_set_swarm_policy.go).
 
 why `RemoteError` on a refusal: the drivers and oracles that judge a refusal
 catch the class the astral-py client raised and read `.message`, as for
@@ -33,14 +33,6 @@ async def set_contract_accept_policy(client, identity: str = "", operation: str 
     """`user.set_contract_accept_policy`: the delegate that decides a contract
     `user.accept_contract` activates."""
     await _set(client, "user.set_contract_accept_policy", identity, operation,
-               delegate_timeout, kw)
-
-
-async def set_app_register_policy(client, identity: str = "", operation: str = "",
-                                  delegate_timeout: str = "", **kw) -> None:
-    """`apphost.set_app_register_policy`: the delegate that decides an app
-    registration."""
-    await _set(client, "apphost.set_app_register_policy", identity, operation,
                delegate_timeout, kw)
 
 
