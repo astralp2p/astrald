@@ -100,37 +100,53 @@ func (r *muxSessionReader) Advance() {
 }
 
 // Read blocks while paused or empty, transparently switching to the next buffer at EOF, so migration is invisible to the caller.
+// why no lock across the buffer read: the read sends the peer its credit,
+// which waits on the link, and the link's read loop takes the lock to push
+// the next chunk (Push) and to promote the next buffer (Advance).
 func (r *muxSessionReader) Read(p []byte) (n int, err error) {
 	for {
-		r.cond.L.Lock()
-		for r.paused {
-			r.cond.Wait()
-		}
-		n, err := r.buf.Read(p)
+		buf := r.current()
+		n, err := buf.Read(p)
 		switch {
 		case err == nil:
-			r.cond.L.Unlock()
 			return n, nil
 		case err == io.EOF:
-			if r.nextBuffer != nil {
-				r.buf = r.nextBuffer
-				r.nextBuffer = nil
-				r.cond.L.Unlock()
+			if r.promote(buf) {
 				continue
 			}
-
-			r.cond.L.Unlock()
 			return n, err
 		default:
 			var emptyErr *ErrBufferEmpty
 			if errors.As(err, &emptyErr) {
-				r.cond.L.Unlock()
 				<-emptyErr.Wait()
 				continue
 			}
-
-			r.cond.L.Unlock()
 			return n, err
 		}
 	}
+}
+
+// current waits while the reader is paused and returns its buffer.
+func (r *muxSessionReader) current() *InputBuffer {
+	r.cond.L.Lock()
+	defer r.cond.L.Unlock()
+	for r.paused {
+		r.cond.Wait()
+	}
+	return r.buf
+}
+
+// promote makes the queued next buffer current in place of drained, a buffer at EOF; it reports whether a buffer other than drained is now current.
+func (r *muxSessionReader) promote(drained *InputBuffer) bool {
+	r.cond.L.Lock()
+	defer r.cond.L.Unlock()
+	if r.buf != drained {
+		return true
+	}
+	if r.nextBuffer == nil {
+		return false
+	}
+	r.buf = r.nextBuffer
+	r.nextBuffer = nil
+	return true
 }

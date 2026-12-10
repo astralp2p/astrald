@@ -174,3 +174,30 @@ func TestSessionReaderCloseReleasesPausedRead(t *testing.T) {
 		t.Fatalf("Push after Close = %v; want %v", err, nodes.ErrBufferClosed)
 	}
 }
+
+// TestSessionReaderTakesDataWhileCreditWaitsOnLink: while a Read sends the
+// peer its credit and that send waits on the link, the link's read loop pushes
+// the next Data frame and closes the reader without waiting for the send.
+// why: see TestSessionWriterTakesCreditWhileWriteWaitsOnLink.
+func TestSessionReaderTakesDataWhileCreditWaitsOnLink(t *testing.T) {
+	link := newLinkWrite()
+	defer link.end()
+	r := newTestSessionReader(t, NewInputBuffer(16, func(int) { _ = link.write(nil) }))
+	if err := r.Push([]byte("abc")); err != nil {
+		t.Fatalf("Push = %v; want nil", err)
+	}
+	res := startRead(r)
+	<-link.started
+
+	returnsAt(t, "Push", func() {
+		if err := r.Push([]byte("def")); err != nil {
+			t.Errorf("Push = %v; want nil", err)
+		}
+	})
+	returnsAt(t, "Close", func() { _ = r.Close() })
+
+	link.end()
+	if got := awaitRead(t, res); got.data != "abc" || got.err != nil {
+		t.Fatalf("Read = (%q, %v); want (\"abc\", nil)", got.data, got.err)
+	}
+}

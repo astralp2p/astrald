@@ -51,10 +51,21 @@ func (b *InputBuffer) Push(p []byte) error {
 }
 
 // Read never blocks: on an empty open buffer it returns *ErrBufferEmpty carrying a wake channel; on an empty closed buffer it returns io.EOF.
-func (b *InputBuffer) Read(p []byte) (n int, err error) {
+// why onRead outside the lock: onRead waits on the link, and the link's read loop pushes the next chunk (Push).
+func (b *InputBuffer) Read(p []byte) (int, error) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	onRead := b.onRead
+	n, err := b.take(p)
+	b.mu.Unlock()
 
+	if err == nil && onRead != nil {
+		onRead(n)
+	}
+	return n, err
+}
+
+// take moves the front bytes of the buffer into p and returns their count; the caller holds b.mu.
+func (b *InputBuffer) take(p []byte) (int, error) {
 	if len(b.buf) == 0 {
 		if b.closed {
 			return 0, io.EOF
@@ -64,7 +75,7 @@ func (b *InputBuffer) Read(p []byte) (n int, err error) {
 	}
 
 	chunk := b.buf[0]
-	n = min(len(p), len(chunk))
+	n := min(len(p), len(chunk))
 	copy(p, chunk[:n])
 	chunk = chunk[n:]
 	b.used -= n
@@ -74,11 +85,8 @@ func (b *InputBuffer) Read(p []byte) (n int, err error) {
 		b.buf = b.buf[1:]
 	}
 
-	if b.onRead != nil {
-		b.onRead(n)
-	}
 	b.checkDone()
-	return
+	return n, nil
 }
 
 // Close signals no more pushes will arrive. Already-buffered data is still readable; EOF only after drained.

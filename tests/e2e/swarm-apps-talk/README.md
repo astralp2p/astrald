@@ -46,14 +46,3 @@ SwarmState follow of the host delivers (astral-docs `topics/app-routing.md`,
 Resolving the host; Reach). The 10 s bound is the umbrella's
 discovery-to-first-query bound (operator decision D11, 2026-11-20). A mesh app
 records a call `ok` only when the reply is `hello, <the calling app>`.
-
-**Known red: the kcp phase.** After the kcp join the links of the four nodes
-keep flapping: a duplicate link is closed as excess, a write stalls for about
-11 s ("link write stalled"), the node relinks, and it repeats about every 12 s.
-A call that meets a stalled link ends `unavailable` (`query rejected (7)`), and
-`period=0` never retries it, so the phase reads 6 to 11 of 12 first calls. The
-first stall comes from the nodes' own queries (`objects.push`,
-`nodes.resolve_endpoints`) before any app starts, and a kcp mesh with no apps
-held for 40 s, so the cause is in the link handling of mod/nodes
-(`link_duplicates.go`), not in the apps or their permits. The tcp phase reads
-12 of 12.

@@ -157,3 +157,130 @@ func TestSessionWriterSwapBuf(t *testing.T) {
 		t.Fatalf("original reset called %d times; want 0", got)
 	}
 }
+
+// linkWrite is a write callback that waits on the link until released, as a
+// Data frame waits on a full kcp send window.
+type linkWrite struct {
+	started chan struct{}
+	release chan struct{}
+	once    atomic.Bool
+}
+
+// note: a test defers end, which runs before its cleanups close the reader or writer.
+func newLinkWrite() *linkWrite {
+	return &linkWrite{started: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (l *linkWrite) write([]byte) error {
+	if l.once.CompareAndSwap(false, true) {
+		close(l.started)
+	}
+	<-l.release
+	return nil
+}
+
+// end lets every write waiting on the link complete; idempotent.
+func (l *linkWrite) end() {
+	select {
+	case <-l.release:
+	default:
+		close(l.release)
+	}
+}
+
+// returnsAt fails unless f returns within bufferWaitTimeout.
+func returnsAt(t *testing.T, what string, f func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f()
+	}()
+	select {
+	case <-done:
+	case <-time.After(bufferWaitTimeout):
+		t.Fatalf("%v still blocked after %v; want it to return", what, bufferWaitTimeout)
+	}
+}
+
+// TestSessionWriterTakesCreditWhileWriteWaitsOnLink: while a Write waits on
+// the link, the link's read loop grants the writer credit and closes it for
+// the peer's Reset without waiting for that Write.
+// why: a read loop that waits on a write stops reading for its peer, and two
+// kcp ends then wait on each other until the write watchdog closes the link
+// (e2e swarm-apps-talk, kcp phase).
+func TestSessionWriterTakesCreditWhileWriteWaitsOnLink(t *testing.T) {
+	link := newLinkWrite()
+	defer link.end()
+	w := newSessionWriter(NewOutputBuffer(link.write), nil)
+	w.Grow(3)
+	res := startWrite(w, []byte("abc"))
+	<-link.started
+
+	returnsAt(t, "Grow", func() { w.Grow(8) })
+	returnsAt(t, "PeerClose", func() { _ = w.PeerClose() })
+
+	link.end()
+	if got := awaitWrite(t, res); got.n != 3 || got.err != nil {
+		t.Fatalf("Write = (%d, %v); want (3, nil)", got.n, got.err)
+	}
+}
+
+// TestSessionWriterPauseWaitsForWriteOnLink: Pause returns only once the Write
+// that waits on the link ends, so a migrate frame follows the session's last data frame.
+func TestSessionWriterPauseWaitsForWriteOnLink(t *testing.T) {
+	link := newLinkWrite()
+	defer link.end()
+	w, _ := newTestSessionWriter(t, nil)
+	w.SwapBuf(NewOutputBuffer(link.write), nil)
+	w.Grow(3)
+	res := startWrite(w, []byte("abc"))
+	<-link.started
+
+	paused := make(chan struct{})
+	go func() {
+		w.Pause()
+		close(paused)
+	}()
+	select {
+	case <-paused:
+		t.Fatal("Pause returned while a Write waits on the link; want it to wait")
+	case <-time.After(blockWindow):
+	}
+
+	link.end()
+	awaitWrite(t, res)
+	returnsAt(t, "Pause", func() { <-paused })
+}
+
+// TestSessionWriterCloseResetsAfterWriteOnLink: Close sends the Reset only once
+// the Write that waits on the link ends, and no Write starts meanwhile.
+func TestSessionWriterCloseResetsAfterWriteOnLink(t *testing.T) {
+	link := newLinkWrite()
+	defer link.end()
+	var resets atomic.Uint64
+	w := newSessionWriter(NewOutputBuffer(link.write), func() { resets.Add(1) })
+	w.Grow(8)
+	res := startWrite(w, []byte("abc"))
+	<-link.started
+
+	closed := make(chan struct{})
+	go func() {
+		_ = w.Close()
+		close(closed)
+	}()
+	time.Sleep(blockWindow)
+	if got := resets.Load(); got != 0 {
+		t.Fatalf("reset sent %d times while a Write waits on the link; want 0", got)
+	}
+	if n, err := w.Write([]byte("d")); n != 0 || !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("Write during Close = (%d, %v); want (0, %v)", n, err, io.ErrClosedPipe)
+	}
+
+	link.end()
+	awaitWrite(t, res)
+	returnsAt(t, "Close", func() { <-closed })
+	if got := resets.Load(); got != 1 {
+		t.Fatalf("reset sent %d times; want 1", got)
+	}
+}
