@@ -247,7 +247,23 @@ func waitGone(t *testing.T, end *linkEnd, id astral.Nonce, who string) {
 // TestExcessLinkDropsAtBothEnds: when the pool settles an excess link over a
 // transport with no EOF, both ends drop the loser within 1 s, and a query the
 // other end routes right after goes over the survivor and completes.
+//
+// why rounds: link ids are random, so a round checks one id order, and the
+// test runs until it has checked both.
 func TestExcessLinkDropsAtBothEnds(t *testing.T) {
+	seen := map[bool]bool{}
+	for round := 0; round < idOrderRounds && len(seen) < 2; round++ {
+		seen[requireExcessDropsAtBothEnds(t)] = true
+	}
+	if len(seen) < 2 {
+		t.Fatalf("%v rounds dialed the second link with the lower id: %v only; want both orders", idOrderRounds, seen)
+	}
+}
+
+// requireExcessDropsAtBothEnds runs one round of TestExcessLinkDropsAtBothEnds
+// on a new pair and reports whether the second link had the lower id.
+func requireExcessDropsAtBothEnds(t *testing.T) bool {
+	t.Helper()
 	lower, higher := newLinkPair(t)
 	router := &answeringRouter{reply: "answer", routed: make(chan *astral.InFlightQuery, 1)}
 	lower.mod.node = &routingNode{identityNode: identityNode{id: lower.id}, router: router}
@@ -301,4 +317,5 @@ func TestExcessLinkDropsAtBothEnds(t *testing.T) {
 	case <-time.After(effectTimeout):
 		t.Fatal("the answer never reached the caller")
 	}
+	return kept == second
 }

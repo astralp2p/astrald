@@ -27,6 +27,11 @@ import (
 // settleTimeout bounds how long a test waits for both ends to agree on their links.
 const settleTimeout = 3 * time.Second
 
+// idOrderRounds caps the rounds a test runs until it has seen both orders of
+// two random link ids.
+// note: both orders fail to come up in 16 rounds about once in 30000 runs.
+const idOrderRounds = 16
+
 // hookEvents records events and runs onCreated, when set, for each LinkCreatedEvent.
 type hookEvents struct {
 	recordingEvents
@@ -279,31 +284,55 @@ func TestDuplicateStrategyLinkPrunedBySameRuleOnBothEnds(t *testing.T) {
 		{"higher then higher", false, false, byID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			lower, higher := newLinkPair(t)
-			// dial returns the new link at the dialer and at the other end.
-			dial := func(byLower bool) [2]*Link {
-				from, to := higher, lower
-				if byLower {
-					from, to = lower, higher
+			// why rounds: link ids are random, so a round checks one id order,
+			// and a byID case runs until it has checked both.
+			seen := map[bool]bool{}
+			for round := 0; round < idOrderRounds && len(seen) < 2; round++ {
+				secondLower := requireDuplicatePruned(t, tc.first, tc.second, tc.keep)
+				if tc.keep != byID {
+					return
 				}
-				link := from.dial(t, to)
-				remote := to.find(link.id)
-				from.mod.linkPool.offerStrategyLink(link, nodesmod.StrategyBasic)
-				return [2]*Link{link, remote}
+				seen[secondLower] = true
 			}
-			first := dial(tc.first)
-			second := dial(tc.second)
-
-			kept, loser := first, second
-			if tc.keep == 2 || tc.keep == byID && second[0].id < first[0].id {
-				kept, loser = second, first
+			if len(seen) < 2 {
+				t.Fatalf("%v rounds dialed the second link with the lower id: %v only; want both orders", idOrderRounds, seen)
 			}
-			if got := requireOneSharedLink(t, lower, higher); got != kept[0].id {
-				t.Fatalf("both ends kept link %v; want %v", got, kept[0].id)
-			}
-			requireExcess(t, loser[:]...)
 		})
 	}
+}
+
+// requireDuplicatePruned dials two strategy links between a new pair, the
+// first and then the second by the lower identity when firstByLower and
+// secondByLower, and fails unless both ends keep the link keep names: 1 the
+// first, 2 the second, 0 the link with the lower id. It reports whether the
+// second link has the lower id.
+func requireDuplicatePruned(t *testing.T, firstByLower, secondByLower bool, keep int) bool {
+	t.Helper()
+	lower, higher := newLinkPair(t)
+	// dial returns the new link at the dialer and at the other end.
+	dial := func(byLower bool) [2]*Link {
+		from, to := higher, lower
+		if byLower {
+			from, to = lower, higher
+		}
+		link := from.dial(t, to)
+		remote := to.find(link.id)
+		from.mod.linkPool.offerStrategyLink(link, nodesmod.StrategyBasic)
+		return [2]*Link{link, remote}
+	}
+	first := dial(firstByLower)
+	second := dial(secondByLower)
+
+	secondLower := second[0].id < first[0].id
+	kept, loser := first, second
+	if keep == 2 || keep == 0 && secondLower {
+		kept, loser = second, first
+	}
+	if got := requireOneSharedLink(t, lower, higher); got != kept[0].id {
+		t.Fatalf("both ends kept link %v; want %v", got, kept[0].id)
+	}
+	requireExcess(t, loser[:]...)
+	return secondLower
 }
 
 // TestForcedRequestKeepsOutrankedLink: a link a caller asked for as new is
