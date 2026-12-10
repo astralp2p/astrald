@@ -31,8 +31,8 @@ def env(node):
     return {"APP_NODE_ENDPOINT": node["endpoint"], "APP_NODE_TOKEN": node["token"]}
 
 
-def register(node):
-    """A provider app registered on node: its identity and token."""
+def register(binary, node):
+    """A provider app that binary registers on node: its identity and token."""
     p = subprocess.run([binary, "register"], env={**os.environ, **env(node)},
                        capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, f"driver register: exit {p.returncode}\n{p.stderr}"
@@ -43,7 +43,7 @@ binary = apps.build_go(PKG, BIN)
 # why B now: node2 is a Member, and apphost.register there waits for the
 # approval of node1, the only Privileged node, which is down while
 # while_down.py runs
-app_a, app_b = register(node2), register(node2)
+app_a, app_b = register(binary, node2), register(binary, node2)
 provider = apps.spawn(PROVIDER_A, [binary, "provide"], env={
     "APP_NODE_ENDPOINT": node2["endpoint"], "APP_TOKEN": app_a["token"]})
 a = provider.wait_state(lambda s: s.get("advertised"), timeout=60)

@@ -129,7 +129,7 @@ func run(path string, facts map[string]any) error {
 		return errors.New("node3 holds a link to node2, so node2 may have delivered the contract itself")
 	}
 
-	return callThroughNode2(ctx, n2, n3, greeter.Identity, facts)
+	return callThroughNode2(ctx, admin2, admin3, n3, greeter.Identity, facts)
 }
 
 // callThroughNode2 lets node3 dial again and calls the greeter from a visitor
@@ -137,8 +137,7 @@ func run(path string, facts map[string]any) error {
 //
 // why the wait: node2 admits a call relayed for the visitor only once it holds
 // the visitor's relay contract, which reaches it by the swarm state sync.
-func callThroughNode2(ctx *astral.Context, n2, n3 node, greeter *astral.Identity, facts map[string]any) error {
-	admin3 := connect(n3.Endpoint, n3.Token)
+func callThroughNode2(ctx *astral.Context, admin2, admin3 *astrald.Client, n3 node, greeter *astral.Identity, facts map[string]any) error {
 	if err := setDial(ctx, admin3, true); err != nil {
 		return err
 	}
@@ -147,7 +146,7 @@ func callThroughNode2(ctx *astral.Context, n2, n3 node, greeter *astral.Identity
 	if err != nil {
 		return fmt.Errorf("registering the visitor on node3: %w", err)
 	}
-	if !waitHost(ctx, connect(n2.Endpoint, n2.Token), visitor.Identity, n3.Identity) {
+	if !waitHost(ctx, admin2, visitor.Identity, n3.Identity) {
 		return fmt.Errorf("apphost.hosts on node2 never named node3 for the visitor %v within %v", visitor.Identity, converge)
 	}
 	reply, err := hello(ctx, connect(n3.Endpoint, string(visitor.Token)), greeter)
