@@ -32,6 +32,9 @@ DECLINE = "mod.user.signed_decline"
 # of the membership and the joiner's signature on it, and the sets of the key
 # node and the carrier agree after a sync. The refusal crosses the query as
 # its text alone.
+# note: the prefixes of user.ErrNoJoinProposal and user.ErrJoinerNotSigned
+# (mod/user/errors.go), the refusals user.IsNotYetAnswerable matches in Go;
+# selftest/test_joinreq.py checks them against that file.
 NOT_YET = ("no proposal of the membership", "joiner has not signed")
 
 ANSWER_WINDOW = 60.0

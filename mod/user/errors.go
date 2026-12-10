@@ -1,6 +1,9 @@
 package user
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // ErrInvalidTier answers a tier argument that names no tier.
 var ErrInvalidTier = errors.New("invalid tier: want member, trusted or privileged_member")
@@ -41,6 +44,23 @@ var ErrNoJoinProposal = errors.New("no proposal of the membership that answers t
 // ErrJoinerNotSigned answers an approval of a join request whose joiner has
 // not signed the proposal of its membership.
 var ErrJoinerNotSigned = errors.New("joiner has not signed its membership")
+
+// IsNotYetAnswerable reports whether err is ErrNoJoinProposal or
+// ErrJoinerNotSigned: the refusal of an approval that the join request cannot
+// take yet, so the approver retries it.
+//
+// why the text: a refusal crosses the query as its text alone.
+func IsNotYetAnswerable(err error) bool {
+	if err == nil {
+		return false
+	}
+	for _, refusal := range []error{ErrNoJoinProposal, ErrJoinerNotSigned} {
+		if strings.Contains(err.Error(), refusal.Error()) {
+			return true
+		}
+	}
+	return false
+}
 
 // ErrExpelSwarmUser answers an expel of the swarm's user, and a request or
 // an approval of one.

@@ -2,7 +2,6 @@ package swarm
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -10,7 +9,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // stuck blocks until ctx ends and reports that it did.
@@ -129,20 +127,6 @@ func TestOpenJoinPicksTheOpenRequestOfTheJoinerAtTheTier(t *testing.T) {
 				t.Errorf("picked = %v; want %v", got, c.picked)
 			}
 		})
-	}
-}
-
-func TestNotYetIsTheTextOfTheTwoRefusalsTheAnswerWaitsOut(t *testing.T) {
-	for _, refusal := range []error{usermod.ErrNoJoinProposal, usermod.ErrJoinerNotSigned} {
-		// why wrapped: a refusal crosses the query as its text alone.
-		if !notYet(fmt.Errorf("remote: %v", refusal)) {
-			t.Errorf("notYet(%q) = false; want true", refusal)
-		}
-	}
-	for _, err := range []error{errors.New("not permitted"), errors.New("no power")} {
-		if notYet(err) {
-			t.Errorf("notYet(%q) = true; want false", err)
-		}
 	}
 }
 

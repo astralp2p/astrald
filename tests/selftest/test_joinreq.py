@@ -1,7 +1,9 @@
 """lib/joinreq: the join requests a node lists, the User's answer, and a join
 that a client leaves."""
 import asyncio
+import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from lib import jsonops, joinreq
@@ -88,6 +90,22 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
             await joinreq.entries(c)
         with self.assertRaises(jsonops.OpError):
             await joinreq.memberships(c, JOINER, USER)
+
+
+class TestNotYet(unittest.TestCase):
+    # astrald mod/user/errors.go: the refusals user.IsNotYetAnswerable waits out.
+    ERRORS = Path(__file__).resolve().parents[2] / "mod" / "user" / "errors.go"
+
+    def refusal(self, name: str) -> str:
+        m = re.search(rf'^var {name} = errors\.New\("([^"]*)"\)$', self.ERRORS.read_text(), re.M)
+        self.assertIsNotNone(m, f"{self.ERRORS} declares no {name}")
+        return m.group(1)
+
+    def test_each_entry_starts_one_of_the_two_refusals_the_node_answers_too_early(self):
+        texts = [self.refusal("ErrNoJoinProposal"), self.refusal("ErrJoinerNotSigned")]
+        self.assertEqual(len(joinreq.NOT_YET), len(texts))
+        for text, prefix in zip(texts, joinreq.NOT_YET):
+            self.assertTrue(text.startswith(prefix), f"{text!r} does not start with {prefix!r}")
 
 
 class TestAnswerJoin(unittest.IsolatedAsyncioTestCase):

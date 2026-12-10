@@ -14,7 +14,6 @@ package swarm
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
@@ -131,7 +130,7 @@ func answerOpen(ctx *astral.Context, key *userclient.Client, joiner *astral.Iden
 		}
 		if found.id != nil {
 			_, err := key.AnswerRequest(ctx, found.id, true)
-			if err == nil || !notYet(err) {
+			if err == nil || !usermod.IsNotYetAnswerable(err) {
 				return err
 			}
 		}
@@ -156,19 +155,6 @@ func (o *openJoin) see(id *astral.ObjectID, status user.RequestStatus, request a
 	if ok && !r.IsNil() && status == user.RequestOpen && r.Joiner.IsEqual(o.joiner) && r.Tier == o.tier {
 		o.id = id
 	}
-}
-
-// notYet reports whether err is the refusal of an approval that the join
-// request cannot take yet.
-//
-// why the text: a refusal crosses the query as its text alone.
-func notYet(err error) bool {
-	for _, refusal := range []error{usermod.ErrNoJoinProposal, usermod.ErrJoinerNotSigned} {
-		if strings.Contains(err.Error(), refusal.Error()) {
-			return true
-		}
-	}
-	return false
 }
 
 // syncWait bounds AwaitHost.

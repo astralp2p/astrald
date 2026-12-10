@@ -1,8 +1,6 @@
 package nodetest
 
 import (
-	"strings"
-
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -33,7 +31,7 @@ func (n *Node) AnswerAsUser(userID, joiner *astral.Identity, tier user.Tier, app
 		switch {
 		case err == nil:
 			return true
-		case notYetAnswerable(err):
+		case usermod.IsNotYetAnswerable(err):
 			return false
 		}
 		n.t.Fatalf("user.answer_request %v on %v: %v", id, n.Identity(), err)
@@ -55,17 +53,4 @@ func (n *Node) openJoinRequest(ctx *astral.Context, userID, joiner *astral.Ident
 		n.t.Fatalf("user.swarm_requests on %v: %v", n.Identity(), err)
 	}
 	return found
-}
-
-// notYetAnswerable reports whether err is the refusal of an approval that the join request
-// cannot take yet.
-//
-// why the text: a refusal crosses the query as its text alone.
-func notYetAnswerable(err error) bool {
-	for _, refusal := range []error{usermod.ErrNoJoinProposal, usermod.ErrJoinerNotSigned} {
-		if strings.Contains(err.Error(), refusal.Error()) {
-			return true
-		}
-	}
-	return false
 }
