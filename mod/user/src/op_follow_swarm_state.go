@@ -9,19 +9,28 @@ import (
 )
 
 type opFollowSwarmStateArgs struct {
-	Follow bool
-	Out    string
+	Follow     bool
+	Membership bool
+	In         string
+	Out        string
 }
 
 // OpFollowSwarmState authorizes the caller under SeeSwarm, then streams the
 // IDs of the SwarmState entries, terminated by EOS. With follow, the ID of
 // each entry added later follows the EOS until the caller closes the stream.
+// With membership, the caller sends its own membership first, which the op
+// adds to SwarmState before it authorizes (admitPresentedMembership).
 //
 // Design: https://wiki.satforge.dev/doc/sync-swarmstate-between-members-by-pulling-what-is-missing-Pj9gdsrdC0
 func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQuery, args opFollowSwarmStateArgs) (err error) {
-	ch := q.Accept(channel.WithOutputFormat(args.Out))
+	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
+	if args.Membership {
+		if err := mod.admitPresentedMembership(ctx, ch, q.Caller()); err != nil {
+			return ch.Send(astral.Err(err))
+		}
+	}
 	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
@@ -57,4 +66,34 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 		return err
 	}
 	return ch.Send(&astral.EOS{})
+}
+
+// admitPresentedMembership reads the membership caller presents first in
+// user.follow_swarm_state and adds it to SwarmState when it is a membership of
+// caller. The store admits it by its signatures and its anchor, the user key,
+// as every entry, so a membership of another swarm stays out, and SeeSwarm
+// then refuses caller.
+//
+// why: SeeSwarm admits a member only by the membership this node holds, and
+// two members that no member links hold none of each other's
+// (user.introduce). The membership arrives in a read that caller makes, the
+// way user.carry_join sends the carrier's first, so no contract is pushed.
+// why the caller's own membership alone: any other contract would enter the
+// set through a read, which is a push in all but name.
+func (mod *Module) admitPresentedMembership(ctx *astral.Context, ch *channel.Channel, caller *astral.Identity) error {
+	var m *auth.SignedContract
+	if err := ch.Switch(channel.Expect(&m), channel.FailOnEOF(), channel.WithContext(ctx)); err != nil {
+		return err
+	}
+	if m.IsNil() || !m.Subject.IsEqual(caller) || !isMembership(m.Contract) {
+		return nil
+	}
+	// why: the store indexes its files once Run has loaded them.
+	if err := mod.waitReady(ctx); err != nil {
+		return err
+	}
+	if _, err := mod.swarmState.Add(ctx, m); err != nil {
+		mod.log.Logv(1, "the swarm state refused the membership %v presented: %v", caller, err)
+	}
+	return nil
 }
