@@ -82,9 +82,9 @@ func story(path string, facts map[string]bool) error {
 		return fmt.Errorf("node2 never named node1 as the consumer's host: %w", err)
 	}
 
-	d := discoverOnce(ctx, consumer, services.ReachSwarm, service)
-	found := d.complete() && len(d.notGranted) == 0 && len(d.providers) == 1 && d.providers[0].IsEqual(echo.id)
-	if err := step(facts, "consumer_found_the_provider", found, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.providers, d.notGranted, d.outcome, d.err, echo.id); err != nil {
+	d := provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
+	found := d.Complete() && len(d.NotGranted) == 0 && len(d.Providers) == 1 && d.Providers[0].IsEqual(echo.id)
+	if err := step(facts, "consumer_found_the_provider", found, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.Providers, d.NotGranted, d.Outcome, d.Err, echo.id); err != nil {
 		return err
 	}
 
@@ -96,7 +96,7 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 
-	answer, err := call(ctx, consumer, d.providers[0], "hello")
+	answer, err := call(ctx, consumer, d.Providers[0], "hello")
 	if err := step(facts, "provider_echoed", err == nil && answer == "hello", "echo answered %q, err %v; want \"hello\"", answer, err); err != nil {
 		return err
 	}

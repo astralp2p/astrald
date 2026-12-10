@@ -161,37 +161,6 @@ func (e *echoApp) served() []string {
 	return append([]string(nil), e.callers...)
 }
 
-// discovery is a one-shot discovery read to its end.
-type discovery struct {
-	providers  []*astral.Identity
-	notGranted []string
-	outcome    *servicescli.InitialOutcome
-	err        error
-}
-
-func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, service string) discovery {
-	events, err := servicescli.New(nil, a.client).DiscoverIn(ctx, reach, []string{service}, false)
-	if err != nil {
-		return discovery{err: err}
-	}
-	var d discovery
-	for ev := range events {
-		switch {
-		case ev.Update != nil && bool(ev.Update.Available):
-			d.providers = append(d.providers, ev.Update.ProviderID)
-		case ev.NotGranted != nil:
-			d.notGranted = ev.NotGranted
-		case ev.Initial != nil:
-			d.outcome = ev.Initial
-		case ev.Err != nil:
-			d.err = ev.Err
-		}
-	}
-	return d
-}
-
-func (d discovery) complete() bool { return d.err == nil && d.outcome != nil && d.outcome.Complete }
-
 // call queries provider:echo as caller with msg and returns the answer.
 func call(ctx *astral.Context, caller *app, provider *astral.Identity, msg string) (string, error) {
 	cctx, cancel := ctx.IncludeZone(astral.ZoneNetwork).WithTimeout(15 * time.Second)

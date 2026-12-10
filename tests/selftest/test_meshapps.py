@@ -73,6 +73,42 @@ class Argv(unittest.TestCase):
         self.assertEqual(meshapps.node_env({**node, "host_ip": None}, "u"),
                          {"APP_NODE_ENDPOINT": "tcp:127.0.0.1:1", "APP_NODE_TOKEN": "u"})
 
+    def test_answer_env_names_the_answering_node(self):
+        self.assertEqual(meshapps.answer_env({"endpoint": "e"}, "t"),
+                         {"APP_ANSWER_ENDPOINT": "e", "APP_ANSWER_TOKEN": "t"})
+
+
+class Spawn(unittest.TestCase):
+    """What `spawn` puts in each app's environment."""
+
+    NODES = {n: {"endpoint": f"tcp:{n}:1", "token": f"tok-{n}"} for n in NAMES}
+
+    def envs(self, **kw) -> dict:
+        got = {}
+
+        def spawn(name, argv, *, env=None, cwd=None):
+            got[name] = env
+
+        with mock.patch.object(meshapps, "binary", return_value=Path("meshapp")), \
+                mock.patch.object(meshapps.apps, "spawn", spawn):
+            meshapps.spawn("f", self.NODES, ["node2", "node3"], service="f", **kw)
+        return got
+
+    def test_the_user_token_has_each_app_ask_node1(self):
+        for name, env in self.envs(user_token="u").items():
+            self.assertEqual(env["APP_ANSWER_ENDPOINT"], "tcp:node1:1", name)
+            self.assertEqual(env["APP_ANSWER_TOKEN"], "u", name)
+            self.assertEqual(env["APP_NODE_ENDPOINT"], self.NODES[name.split("-")[1]]["endpoint"])
+
+    def test_no_user_token_leaves_the_answer_out(self):
+        for env in self.envs().values():
+            self.assertFalse({"APP_ANSWER_ENDPOINT", "APP_ANSWER_TOKEN"} & set(env))
+
+    def test_an_app_token_is_the_apps_own(self):
+        env = self.envs(app_tokens={"node2": "a2", "node3": "a3"})
+        self.assertEqual({n: e["APP_TOKEN"] for n, e in env.items()},
+                         {"f-node2": "a2", "f-node3": "a3"})
+
 
 class Ready(unittest.TestCase):
     def test_ready_needs_registration_advertise_and_a_boundary(self):

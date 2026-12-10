@@ -21,10 +21,13 @@ over kcp, `swarm-apps-matrix-kcp` (M14).
     provider the follow reports once. The driver waits at most 60 s until
     every app finished a first call to each of the three remote providers,
     keeps the states and call logs, and stops the apps;
-  - `kcp`: `lib/kcponly.py` turns tcp dial and listen off on every node,
-    gives each node the others' kcp rows, closes every non-kcp link and links
-    each pair over kcp; then the four apps start again with service `f1-kcp`,
-    so with fresh identities and fresh contracts;
+  - `kcp`: the driver first registers four fresh apps and has each granted
+    its discovery permit for `f1-kcp` while the links are still tcp, then
+    `lib/kcponly.py` turns tcp dial and listen off on every node, gives each
+    node the others' kcp rows, closes every non-kcp link and links each pair
+    over kcp; then the four apps start as the registered apps, with fresh
+    identities and fresh contracts, and each app's request for discovery is
+    answered at once by its host's live chain;
   - it records `swarm_apps_talk`: `{tcp, kcp_join, kcp}`, each phase
     `{starts, complete, states, calls, links_start, links_end,
     tcp_settings}`.
@@ -44,3 +47,14 @@ registration push or the first-link sync, or pulls on a miss (astral-docs
 umbrella's discovery-to-first-query bound (operator decision D11,
 2026-11-20); it has margin against the 3 s pull wait. A mesh app records a
 call `ok` only when the reply is `hello, <the calling app>`.
+
+**Known red: the kcp phase.** After the kcp join the links of the four nodes
+keep flapping: a duplicate link is closed as excess, a write stalls for about
+11 s ("link write stalled"), the node relinks, and it repeats about every 12 s.
+A call that meets a stalled link ends `unavailable` (`query rejected (7)`), and
+`period=0` never retries it, so the phase reads 6 to 11 of 12 first calls. The
+first stall comes from the nodes' own queries (`objects.push`,
+`nodes.resolve_endpoints`) before any app starts, and a kcp mesh with no apps
+held for 40 s, so the cause is in the link handling of mod/nodes
+(`link_duplicates.go`), not in the apps or their permits. The tcp phase reads
+12 of 12.

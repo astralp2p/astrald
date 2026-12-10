@@ -137,34 +137,6 @@ func (e *echoApp) echo(_ *astral.Context, q *routing.IncomingQuery, args echoArg
 	return ch.Send(astral.NewString8(args.Msg))
 }
 
-// discovery is a one-shot discovery read to its end.
-type discovery struct {
-	providers []*astral.Identity
-	outcome   *servicescli.InitialOutcome
-	err       error
-}
-
-func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, service string) discovery {
-	events, err := servicescli.New(nil, a.client).DiscoverIn(ctx, reach, []string{service}, false)
-	if err != nil {
-		return discovery{err: err}
-	}
-	var d discovery
-	for ev := range events {
-		switch {
-		case ev.Update != nil && bool(ev.Update.Available):
-			d.providers = append(d.providers, ev.Update.ProviderID)
-		case ev.Initial != nil:
-			d.outcome = ev.Initial
-		case ev.Err != nil:
-			d.err = ev.Err
-		}
-	}
-	return d
-}
-
-func (d discovery) complete() bool { return d.err == nil && d.outcome != nil && d.outcome.Complete }
-
 func step(facts map[string]bool, name string, ok bool, format string, args ...any) error {
 	facts[name] = ok
 	if !ok {

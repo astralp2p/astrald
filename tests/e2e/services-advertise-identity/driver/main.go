@@ -102,7 +102,7 @@ func story(path string, facts map[string]bool) error {
 
 	// 1. the provider is the app, on every node that shows it
 	d := swarm(ctx, c1, svcMain)
-	if err := step(facts, "swarm_shows_the_app", d.complete() && len(d.notGranted) == 0 && d.exactly(offering{svcMain, p.id}) && d.carries(info),
+	if err := step(facts, "swarm_shows_the_app", d.Complete() && len(d.NotGranted) == 0 && d.exactly(offering{svcMain, p.id}) && d.carries(info),
 		"swarm discovery from node1: %v; want %v/%v alone, complete, granted, carrying %q", d, p.id, svcMain, info); err != nil {
 		return err
 	}
@@ -111,12 +111,12 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 	d = local(ctx, c2, svcMain)
-	if err := step(facts, "home_node_shows_the_app", d.complete() && len(d.notGranted) == 0 && d.exactly(offering{svcMain, p.id}),
+	if err := step(facts, "home_node_shows_the_app", d.Complete() && len(d.NotGranted) == 0 && d.exactly(offering{svcMain, p.id}),
 		"local discovery on node2: %v; want %v/%v alone, granted", d, p.id, svcMain); err != nil {
 		return err
 	}
 	d = local(ctx, c1, svcMain)
-	if err := step(facts, "other_node_has_no_local_provider", d.complete() && d.none(),
+	if err := step(facts, "other_node_has_no_local_provider", d.Complete() && d.none(),
 		"local discovery on node1: %v; want nothing", d); err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 	d = swarm(ctx, c1, svcRaw)
-	if err := step(facts, "honest_raw_binding_is_accepted", d.complete() && d.exactly(offering{svcRaw, raw.app.id}),
+	if err := step(facts, "honest_raw_binding_is_accepted", d.Complete() && d.exactly(offering{svcRaw, raw.app.id}),
 		"swarm discovery of the hand-written binding: %v; want %v/%v alone", d, raw.app.id, svcRaw); err != nil {
 		return err
 	}
@@ -241,7 +241,7 @@ func story(path string, facts map[string]bool) error {
 	}
 	bindings.add(qb.close)
 	d = swarm(ctx, c1, svcMain)
-	if err := step(facts, "same_name_from_another_app_is_another_provider", d.complete() && d.exactly(offering{svcMain, p.id}, offering{svcMain, q.id}),
+	if err := step(facts, "same_name_from_another_app_is_another_provider", d.Complete() && d.exactly(offering{svcMain, p.id}, offering{svcMain, q.id}),
 		"swarm discovery of %v: %v; want %v and %v, once each", svcMain, d, p.id, q.id); err != nil {
 		return err
 	}

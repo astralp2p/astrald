@@ -18,6 +18,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // node is one node of the session view.
@@ -206,35 +207,14 @@ type offering struct {
 
 func (o offering) String() string { return fmt.Sprintf("%v/%v", o.provider, o.name) }
 
-// discovery is a one-shot discovery read to its end.
-type discovery struct {
-	updates    []*services.Update
-	notGranted []string
-	outcome    *servicescli.InitialOutcome
-	err        error
-}
+// discovery is a one-shot discovery read to its end, with the offerings it
+// showed to judge.
+type discovery struct{ provider.Discovery }
 
 func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, names ...string) discovery {
 	cctx, cancel := ctx.WithTimeout(30 * time.Second)
 	defer cancel()
-	events, err := servicescli.New(nil, a.client).DiscoverIn(cctx, reach, names, false)
-	if err != nil {
-		return discovery{err: err}
-	}
-	var d discovery
-	for ev := range events {
-		switch {
-		case ev.Update != nil && bool(ev.Update.Available):
-			d.updates = append(d.updates, ev.Update)
-		case ev.NotGranted != nil:
-			d.notGranted = ev.NotGranted
-		case ev.Initial != nil:
-			d.outcome = ev.Initial
-		case ev.Err != nil:
-			d.err = ev.Err
-		}
-	}
-	return d
+	return discovery{provider.DiscoverOnce(cctx, a.client, reach, names...)}
 }
 
 func swarm(ctx *astral.Context, a *app, names ...string) discovery {
@@ -245,13 +225,12 @@ func local(ctx *astral.Context, a *app, names ...string) discovery {
 	return discoverOnce(ctx, a, services.ReachLocal, names...)
 }
 
-func (d discovery) complete() bool { return d.err == nil && d.outcome != nil && d.outcome.Complete }
-func (d discovery) hasErr() bool   { return d.err != nil }
-func (d discovery) none() bool     { return len(d.updates) == 0 }
+func (d discovery) hasErr() bool { return d.Err != nil }
+func (d discovery) none() bool   { return len(d.Updates) == 0 }
 
 func (d discovery) offerings() []string {
 	var out []string
-	for _, u := range d.updates {
+	for _, u := range d.Updates {
 		out = append(out, offering{string(u.Name), u.ProviderID}.String())
 	}
 	sort.Strings(out)
@@ -270,7 +249,7 @@ func (d discovery) exactly(want ...offering) bool {
 
 // carries reports whether every offering carries text in its info.
 func (d discovery) carries(text string) bool {
-	for _, u := range d.updates {
+	for _, u := range d.Updates {
 		found := false
 		if u.Info != nil {
 			for _, o := range u.Info.Objects() {
@@ -283,11 +262,11 @@ func (d discovery) carries(text string) bool {
 			return false
 		}
 	}
-	return len(d.updates) > 0
+	return len(d.Updates) > 0
 }
 
 func (d discovery) String() string {
-	return fmt.Sprintf("offerings %v, not granted %v, outcome %+v, err %v", d.offerings(), d.notGranted, d.outcome, d.err)
+	return fmt.Sprintf("offerings %v, not granted %v, outcome %+v, err %v", d.offerings(), d.NotGranted, d.Outcome, d.Err)
 }
 
 // waitNone waits until a swarm discovery of names from a shows no provider.
@@ -295,7 +274,7 @@ func waitNone(ctx *astral.Context, a *app, names ...string) bool {
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		d := swarm(ctx, a, names...)
-		if d.none() && d.complete() {
+		if d.none() && d.Complete() {
 			return true
 		}
 		if time.Now().After(deadline) {

@@ -122,17 +122,17 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 
 	// why a window: the link to the joined node and its first discovery
 	// answer arrive after the join returns.
-	var d discovery
+	var d provider.Discovery
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		d = discoverOnce(ctx, consumer, services.ReachSwarm, service)
-		if (d.complete() && len(d.providers) > 0) || time.Now().After(deadline) {
+		d = provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
+		if (d.Complete() && len(d.Providers) > 0) || time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(time.Second)
 	}
-	found := d.complete() && len(d.notGranted) == 0 && len(d.providers) == 1 && d.providers[0].IsEqual(prov)
-	if err := step(facts, "discovered_after_join", found, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.providers, d.notGranted, d.outcome, d.err, prov); err != nil {
+	found := d.Complete() && len(d.NotGranted) == 0 && len(d.Providers) == 1 && d.Providers[0].IsEqual(prov)
+	if err := step(facts, "discovered_after_join", found, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.Providers, d.NotGranted, d.Outcome, d.Err, prov); err != nil {
 		return err
 	}
 

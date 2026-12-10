@@ -8,8 +8,6 @@ import (
 	"os"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/services"
-	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
@@ -63,36 +61,6 @@ func register(ctx *astral.Context, n node) (*app, error) {
 	}
 	return &app{id: tok.Identity, client: connect(n.Endpoint, string(tok.Token)), n: n}, nil
 }
-
-// discovery is a one-shot discovery read to its end.
-type discovery struct {
-	providers []*astral.Identity
-	updates   []*services.Update
-	outcome   *servicescli.InitialOutcome
-	err       error
-}
-
-func discoverOnce(ctx *astral.Context, a *app, reach services.Reach, service string) discovery {
-	events, err := servicescli.New(nil, a.client).DiscoverIn(ctx, reach, []string{service}, false)
-	if err != nil {
-		return discovery{err: err}
-	}
-	var d discovery
-	for ev := range events {
-		switch {
-		case ev.Update != nil && bool(ev.Update.Available):
-			d.providers = append(d.providers, ev.Update.ProviderID)
-			d.updates = append(d.updates, ev.Update)
-		case ev.Initial != nil:
-			d.outcome = ev.Initial
-		case ev.Err != nil:
-			d.err = ev.Err
-		}
-	}
-	return d
-}
-
-func (d discovery) complete() bool { return d.err == nil && d.outcome != nil && d.outcome.Complete }
 
 // awaitHost waits until apphost.hosts on admin's node names host among the
 // hosts of app.

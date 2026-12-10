@@ -73,9 +73,9 @@ func story(path string, facts map[string]bool) error {
 	if err := provider.RequestPermits(ctx, consumer.client, user, provider.DiscoveryPermit(service)); err != nil {
 		return err
 	}
-	d := discoverOnce(ctx, consumer, services.ReachLocal, service)
-	found := d.complete() && len(d.notGranted) == 0 && len(d.providers) == 1 && d.providers[0].IsEqual(echo.id)
-	if err := step(facts, "consumer_found_the_provider", found, "local discovery with a permit: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.providers, d.notGranted, d.outcome, d.err, echo.id); err != nil {
+	d := provider.DiscoverOnce(ctx, consumer.client, services.ReachLocal, service)
+	found := d.Complete() && len(d.NotGranted) == 0 && len(d.Providers) == 1 && d.Providers[0].IsEqual(echo.id)
+	if err := step(facts, "consumer_found_the_provider", found, "local discovery with a permit: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.Providers, d.NotGranted, d.Outcome, d.Err, echo.id); err != nil {
 		return err
 	}
 	answer, err := call(ctx, consumer, echo.id, "hello")
@@ -93,7 +93,7 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	d = discoverOnce(ctx, stranger, services.ReachLocal, service)
-	filtered := d.complete() && len(d.providers) == 0 && len(d.notGranted) == 1 && d.notGranted[0] == service
-	return step(facts, "stranger_filtered", filtered, "discovery without a permit: providers %v, not granted %v, err %v; want nothing, %q not granted", d.providers, d.notGranted, d.err, service)
+	d = provider.DiscoverOnce(ctx, stranger.client, services.ReachLocal, service)
+	filtered := d.Complete() && len(d.Providers) == 0 && len(d.NotGranted) == 1 && d.NotGranted[0] == service
+	return step(facts, "stranger_filtered", filtered, "discovery without a permit: providers %v, not granted %v, err %v; want nothing, %q not granted", d.Providers, d.NotGranted, d.Err, service)
 }

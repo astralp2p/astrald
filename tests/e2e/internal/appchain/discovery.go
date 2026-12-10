@@ -2,7 +2,6 @@ package appchain
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/services"
@@ -34,50 +33,11 @@ func Advertise(ctx *astral.Context, host provider.Node, label, service string) (
 	return p, func() { _ = b.Close() }, nil
 }
 
-// Discovery is one swarm discovery read to its end.
-type Discovery struct {
-	Providers  []*astral.Identity
-	NotGranted []string
-	Complete   bool
-	Err        error
-}
-
-// Discover runs one swarm discovery of service as a.
-func (a *App) Discover(ctx *astral.Context, service string) Discovery {
+// Discover runs one swarm discovery of service as a, bounded by readTimeout.
+func (a *App) Discover(ctx *astral.Context, service string) provider.Discovery {
 	dctx, cancel := ctx.WithTimeout(readTimeout)
 	defer cancel()
-	events, err := servicescli.New(nil, a.Client).DiscoverIn(dctx, services.ReachSwarm, []string{service}, false)
-	if err != nil {
-		return Discovery{Err: err}
-	}
-	var d Discovery
-	for ev := range events {
-		switch {
-		case ev.Update != nil && bool(ev.Update.Available):
-			d.Providers = append(d.Providers, ev.Update.ProviderID)
-		case ev.NotGranted != nil:
-			d.NotGranted = ev.NotGranted
-		case ev.Initial != nil:
-			d.Complete = ev.Initial.Complete
-		case ev.Err != nil:
-			d.Err = ev.Err
-		}
-	}
-	return d
-}
-
-// Hidden reports whether d shows no provider and names service as not granted:
-// the caller holds no permit for it. d is complete when the provider's node
-// answered the carry, and incomplete when it refused the carry of a host that
-// holds no discovery right there.
-func (d Discovery) Hidden(service string) bool {
-	return d.Err == nil && len(d.Providers) == 0 && slices.Contains(d.NotGranted, service)
-}
-
-// Finds reports whether d is a complete discovery, with no service not
-// granted, that shows p alone.
-func (d Discovery) Finds(p *astral.Identity) bool {
-	return d.Err == nil && d.Complete && len(d.NotGranted) == 0 && len(d.Providers) == 1 && d.Providers[0].IsEqual(p)
+	return provider.DiscoverOnce(dctx, a.Client, services.ReachSwarm, service)
 }
 
 // AwaitDiscovery discovers service as a until ok holds of the result, and fails
@@ -86,7 +46,7 @@ func (d Discovery) Finds(p *astral.Identity) bool {
 // why a retry: a discovery that comes back incomplete says nothing of what the
 // provider's node authorizes, such as a carry the swarm state sync has not
 // readied yet.
-func (a *App) AwaitDiscovery(ctx *astral.Context, service string, ok func(Discovery) bool) error {
+func (a *App) AwaitDiscovery(ctx *astral.Context, service string, ok func(provider.Discovery) bool) error {
 	deadline := time.Now().Add(Within)
 	for {
 		d := a.Discover(ctx, service)
@@ -94,7 +54,7 @@ func (a *App) AwaitDiscovery(ctx *astral.Context, service string, ok func(Discov
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("the discovery of %q as %v within %v: providers %v, not granted %v, complete %v, err %v", service, a.ID, Within, d.Providers, d.NotGranted, d.Complete, d.Err)
+			return fmt.Errorf("the discovery of %q as %v within %v: providers %v, not granted %v, complete %v, err %v", service, a.ID, Within, d.Providers, d.NotGranted, d.Complete(), d.Err)
 		}
 		time.Sleep(retryEvery)
 	}
@@ -115,13 +75,13 @@ func (a *App) CheckDiscoveryRequest(ctx *astral.Context, user *astrald.Client, c
 // CheckDiscoveryHidden records in checks whether the discovery of service as a
 // shows no provider and names service not granted.
 func (a *App) CheckDiscoveryHidden(ctx *astral.Context, checks *provider.Checks, step, service string) error {
-	err := a.AwaitDiscovery(ctx, service, func(d Discovery) bool { return d.Hidden(service) })
+	err := a.AwaitDiscovery(ctx, service, func(d provider.Discovery) bool { return d.Hidden(service) })
 	return checks.Check(step, err == nil, "%v", err)
 }
 
 // CheckDiscoveryFound records in checks whether the discovery of service as a
 // shows p alone and names nothing not granted.
 func (a *App) CheckDiscoveryFound(ctx *astral.Context, checks *provider.Checks, step, service string, p *astral.Identity) error {
-	err := a.AwaitDiscovery(ctx, service, func(d Discovery) bool { return d.Finds(p) })
+	err := a.AwaitDiscovery(ctx, service, func(d provider.Discovery) bool { return d.Finds(p) })
 	return checks.Check(step, err == nil, "%v", err)
 }

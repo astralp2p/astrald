@@ -9,10 +9,19 @@ reports exactly once. The driver waits at most 60 s until every app finished
 a first call to each of the three remote providers, keeps the states and the
 call logs, and stops the apps.
 
-Phase `kcp`: lib/kcponly.py turns tcp dial and listen off on every node,
-gives each node the others' kcp rows, closes every link that is not kcp and
-links each pair over kcp. Then the four apps start again with service
-`f1-kcp`: fresh app identities, so fresh contracts.
+Phase `kcp`: the driver first registers four fresh apps and has each granted
+its discovery permit for service `f1-kcp`, while the links are still tcp;
+lib/kcponly.py then turns tcp dial and listen off on every node, gives each
+node the others' kcp rows, closes every link that is not kcp and links each
+pair over kcp. Then the four apps start as the registered apps: fresh app
+identities, so fresh contracts, and the permit each asks for is answered by
+the host's live chain at once.
+
+why the registration and the grant before the join: a Member's apphost.register
+and request_contract end with node1's approval, which reaches them through
+the swarm-state sync. Right after the kcp join that sync's follows are
+rejected (code 7) while the links settle, and a registration there did not
+finish within the phase.
 
 The driver records the `swarm_apps_talk` fact: {tcp, kcp_join, kcp}, each
 phase {starts, complete, states, calls, links_start, links_end,
@@ -24,7 +33,7 @@ from contextlib import AsyncExitStack
 
 import astral
 
-from lib import kcponly, linkview, meshapps
+from lib import kcponly, linkview, meshapps, permits
 from lib.sessionio import load, write_facts
 
 NAMES = ["node1", "node2", "node3", "node4"]
@@ -45,13 +54,36 @@ async def links(clients: dict) -> dict:
     return {n: await linkview.links(c) for n, c in clients.items()}
 
 
-async def phase(prefix: str, nodes: dict, clients: dict, user_token: str) -> dict:
+async def prepare(prefix: str, nodes: dict, user_token: str) -> dict:
+    """Four fresh apps, one per node, each registered and granted discovery of
+    service `prefix`; {name: astral-py AccessToken}.
+
+    The User answers on node1. The apps then hold a live chain that
+    `apphost.request_contract` answers at once, and the Members' relay
+    contracts are synced.
+    """
+    tokens = await meshapps.register(nodes, NAMES)
+    unsynced = await meshapps.wait_synced(nodes, NAMES, {n: str(t.identity) for n, t in tokens.items()})
+    if unsynced:
+        raise SystemExit(f"driver: nodes that held no relay contract of a remote app within "
+                         f"30 s: {[f'{c}->{p}' for c, p in unsynced]}")
+    node1 = nodes["node1"]["endpoint"]
+    await asyncio.gather(*(
+        permits.grant(nodes[n]["endpoint"], tokens[n].token, str(tokens[n].identity), user_token,
+                      [permits.discovery_permit(prefix)], key_endpoint=node1)
+        for n in NAMES))
+    return tokens
+
+
+async def phase(prefix: str, nodes: dict, clients: dict, user_token: str, tokens=None) -> dict:
     """One phase: the four apps start together, each asks its host for
     discovery of the service while the User answers on node1, and they call each
-    other once."""
+    other once. `tokens` are apps `prepare` registered; without them each app
+    registers itself."""
     out = {"links_start": await links(clients),
            "tcp_settings": {n: await kcponly.tcp_settings(c) for n, c in clients.items()}}
-    meshapps.spawn(prefix, nodes, NAMES, service=prefix, period=0, user_token=user_token)
+    meshapps.spawn(prefix, nodes, NAMES, service=prefix, period=0, user_token=user_token,
+                   app_tokens={n: t.token for n, t in tokens.items()} if tokens else None)
     try:
         deadline = time.monotonic() + FIRST_CALLS
         while not all_first(meshapps.states(prefix, NAMES)) and time.monotonic() < deadline:
@@ -75,8 +107,9 @@ async def main():
             await astral.connect(nodes[n]["endpoint"], token=nodes[n]["token"]))
             for n in NAMES}
         facts["tcp"] = await phase("f1-tcp", nodes, clients, user_token)
+        tokens = await prepare("f1-kcp", nodes, user_token)
         facts["kcp_join"] = await kcponly.apply(nodes, NAMES)
-        facts["kcp"] = await phase("f1-kcp", nodes, clients, user_token)
+        facts["kcp"] = await phase("f1-kcp", nodes, clients, user_token, tokens)
     write_facts({"swarm_apps_talk": facts})
     for name in ("tcp", "kcp"):
         firsts = meshapps.first_calls(facts[name]["states"], NAMES).values()

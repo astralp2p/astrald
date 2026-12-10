@@ -23,6 +23,7 @@ import (
 	objectsClient "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 const (
@@ -129,7 +130,7 @@ func drive(path string, facts map[string]any) error {
 	for k, v := range pf {
 		facts[k] = v
 	}
-	provider, err := astral.ParseIdentity(pf["provider_identity"].(string))
+	providerID, err := astral.ParseIdentity(pf["provider_identity"].(string))
 	if err != nil {
 		return err
 	}
@@ -141,7 +142,7 @@ func drive(path string, facts map[string]any) error {
 
 	// note: discovery does not wait for the provider's relay contract to reach
 	// node1, so nothing is called before node1 names node2 as the host.
-	if _, err := awaitHost(ctx, connect(n1.Endpoint, n1.Token), provider, node2); err != nil {
+	if _, err := awaitHost(ctx, connect(n1.Endpoint, n1.Token), providerID, node2); err != nil {
 		return err
 	}
 
@@ -150,9 +151,9 @@ func drive(path string, facts map[string]any) error {
 	types := []string{offerType, readingType}
 
 	// 1. Nothing is learned yet: this process does not know the reply type.
-	d := discoverOnce(ctx, consumer, services.ReachSwarm, service)
-	facts["discover_before_learning_found"] = len(d.providers) > 0
-	_, err = callReading(ctx, consumer, provider)
+	d := provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
+	facts["discover_before_learning_found"] = len(d.Providers) > 0
+	_, err = callReading(ctx, consumer, providerID)
 	facts["reply_before_learning_error"] = fmt.Sprint(err)
 
 	// 2. The consumer's process learns the schemas, read on node2 with node2's
@@ -175,7 +176,7 @@ func drive(path string, facts map[string]any) error {
 		return flowError(facts, "objects.blueprints on node1: %v", err)
 	}
 	facts["node1_held_types_at_reply"] = holdsAny(held, types)
-	reading, err := callReading(ctx, consumer, provider)
+	reading, err := callReading(ctx, consumer, providerID)
 	facts["reply_error"] = fmt.Sprint(err)
 	if ro, ok := reading.(*astral.RuntimeObject); ok {
 		facts["reply_type"] = ro.ObjectType()
@@ -185,17 +186,17 @@ func drive(path string, facts map[string]any) error {
 
 	// 3. Discovery relays the offering info through node1, which decodes it:
 	// the schemas must be on node1 too.
-	d = discoverOnce(ctx, consumer, services.ReachSwarm, service)
-	facts["discover_with_types_in_process_only_found"] = len(d.providers) > 0
+	d = provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
+	facts["discover_with_types_in_process_only_found"] = len(d.Providers) > 0
 	for _, t := range types {
 		if _, err := onNode1.Register(ctx, bps[t]); err != nil && !errors.Is(err, astral.ErrAlreadyRegistered) {
 			return flowError(facts, "register %s on node1: %v", t, err)
 		}
 	}
-	d = discoverOnce(ctx, consumer, services.ReachSwarm, service)
-	facts["found_the_provider"] = d.complete() && len(d.providers) == 1 && d.providers[0].IsEqual(provider)
-	if len(d.updates) == 1 && d.updates[0].Info != nil {
-		for _, o := range d.updates[0].Info.Objects() {
+	d = provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
+	facts["found_the_provider"] = d.Complete() && len(d.Providers) == 1 && d.Providers[0].IsEqual(providerID)
+	if len(d.Updates) == 1 && d.Updates[0].Info != nil {
+		for _, o := range d.Updates[0].Info.Objects() {
 			if ro, ok := o.(*astral.RuntimeObject); ok {
 				facts["info_type"] = ro.ObjectType()
 				facts["info_label"] = fmt.Sprint(ro.Get("Label"))

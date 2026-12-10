@@ -273,8 +273,8 @@ func story(path string, facts map[string]bool, liveness bool) error {
 // goneFromSwarm records, under name, that a fresh one-shot swarm discovery of
 // the service from consumer completes and names no provider.
 func goneFromSwarm(ctx *astral.Context, facts map[string]bool, name string, consumer *app, gone *astral.Identity) error {
-	d := discoverOnce(ctx, consumer, services.ReachSwarm, service)
-	return step(facts, name, d.complete() && len(d.providers) == 0, "one-shot swarm discovery of %v after %v went: providers %v, outcome %+v, err %v; want a complete outcome with none", service, gone, d.providers, d.outcome, d.err)
+	d := provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
+	return step(facts, name, d.Complete() && len(d.Providers) == 0, "one-shot swarm discovery of %v after %v went: providers %v, outcome %+v, err %v; want a complete outcome with none", service, gone, d.Providers, d.Outcome, d.Err)
 }
 
 // shows reports whether ev is the available offering of service by provider.

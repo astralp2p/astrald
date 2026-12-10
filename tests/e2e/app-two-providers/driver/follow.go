@@ -77,11 +77,11 @@ func userSeesPrivate(ctx *astral.Context, sess *session, private [2]*astral.Iden
 	if sess.Facts.UserToken == "" {
 		return errors.New("the session holds no user_token fact: the User control cannot run")
 	}
-	d := discoverOnce(ctx, connect(sess.Nodes["node1"].Endpoint, sess.Facts.UserToken), services.ReachSwarm, privateService)
-	both := d.complete() && len(d.providers) == 2 && holdsBoth(d.providers, private[0], private[1])
+	d := provider.DiscoverOnce(ctx, connect(sess.Nodes["node1"].Endpoint, sess.Facts.UserToken), services.ReachSwarm, privateService)
+	both := d.Complete() && len(d.Providers) == 2 && holdsBoth(d.Providers, private[0], private[1])
 	return step(facts, "user_sees_both_private_providers", both,
 		"the User's swarm discovery of %v: providers %v, outcome %+v, err %v; want %v and %v",
-		privateService, d.providers, d.outcome, d.err, private[0], private[1])
+		privateService, d.Providers, d.Outcome, d.Err, private[0], private[1])
 }
 
 // followStart is what a follow carried up to its initial outcome.

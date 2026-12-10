@@ -79,9 +79,9 @@ func story(path string, facts map[string]bool) error {
 		return fmt.Errorf("node2 never named node1 as the consumer's host: %w", err)
 	}
 
-	d := discoverOnce(ctx, consumer.client, services.ReachSwarm, service)
-	both := d.complete() && len(d.notGranted) == 0 && len(d.providers) == 2 && holdsBoth(d.providers, near.id, far.id)
-	if err := step(facts, "consumer_found_both", both, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v and %v", d.providers, d.notGranted, d.outcome, d.err, near.id, far.id); err != nil {
+	d := provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
+	both := d.Complete() && len(d.NotGranted) == 0 && len(d.Providers) == 2 && holdsBoth(d.Providers, near.id, far.id)
+	if err := step(facts, "consumer_found_both", both, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v and %v", d.Providers, d.NotGranted, d.Outcome, d.Err, near.id, far.id); err != nil {
 		return err
 	}
 
@@ -99,7 +99,7 @@ func story(path string, facts map[string]bool) error {
 	// the consumer calls each discovered provider with a message of its own
 	msgs := map[string]string{near.id.String(): "hello near", far.id.String(): "hello far"}
 	echoed := true
-	for _, p := range d.providers {
+	for _, p := range d.Providers {
 		answer, err := call(ctx, consumer, p, msgs[p.String()])
 		fmt.Fprintf(os.Stderr, "echo on %v answered %q, err %v\n", p, answer, err)
 		echoed = echoed && err == nil && answer == msgs[p.String()]
