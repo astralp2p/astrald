@@ -82,10 +82,10 @@ type awaited struct {
 }
 
 // awaitAsync runs Await and returns where its result arrives.
-func awaitAsync(ctx *astral.Context, s *Store, req *astral.ObjectID, p progressLog) <-chan awaited {
+func awaitAsync(ctx *astral.Context, s *Store, req *astral.ObjectID, progress func(astral.Object)) <-chan awaited {
 	done := make(chan awaited, 1)
 	go func() {
-		out, err := s.Await(ctx, req, p.report)
+		out, err := s.Await(ctx, req, progress)
 		done <- awaited{out, err}
 	}()
 	return done
@@ -250,7 +250,7 @@ func TestAwaitStreamsProgressInOrder(t *testing.T) {
 	f := newAwaitFixture(t)
 	ok := approval(t, f.u, f.req)
 	f.add(t, ok)
-	done := awaitAsync(f.background, f.s, f.req, f.progress)
+	done := awaitAsync(f.background, f.s, f.req, f.progress.report)
 	f.clock.wait(t)
 
 	other := f.add(t, contractRequest(t, f.m))
@@ -271,7 +271,7 @@ func TestAwaitStreamsProgressInOrder(t *testing.T) {
 
 func TestAwaitExpiredAfterTimeout(t *testing.T) {
 	f := newAwaitFixture(t)
-	done := awaitAsync(f.background, f.s, f.req, f.progress)
+	done := awaitAsync(f.background, f.s, f.req, f.progress.report)
 
 	stored, _ := f.s.Get(f.req)
 	timeout := stored.(*user.SignedContractRequest).Timeout.Time()
@@ -289,6 +289,42 @@ func TestAwaitExpiredAfterTimeout(t *testing.T) {
 	a := receive(t, done)
 	if a.err != nil || !a.out.Expired || a.out.Result != nil {
 		t.Errorf("Await = %+v, %v; want expired with no result", a.out, a.err)
+	}
+}
+
+// TestAwaitPrefersQueuedResultAtExpiry holds progress on an Approval while
+// the result is added and the Timeout passes, so the queued result and the
+// expiry are both ready when Await reads on, and fails if Await reports
+// Expired.
+//
+// why 50 runs: select picks at random among ready cases, so one run catches
+// an Await that does not prefer the queue only half the time.
+func TestAwaitPrefersQueuedResultAtExpiry(t *testing.T) {
+	for run := range 50 {
+		f := newAwaitFixture(t)
+		held, release := make(chan struct{}), make(chan struct{})
+		progress := func(astral.Object) {
+			close(held)
+			<-release
+		}
+		done := awaitAsync(f.background, f.s, f.req, progress)
+		f.clock.wait(t)
+		f.add(t, approval(t, f.u, f.req))
+		select {
+		case <-held:
+		case <-time.After(awaitTimeout):
+			t.Fatal("Await reported no answer")
+		}
+		result := contractFor(t, f.m, f.app, otherAction, f.req)
+		f.add(t, result)
+		f.clock.step()
+		close(release)
+
+		a := receive(t, done)
+		if a.out.Expired {
+			t.Fatalf("run %v: Await expired with the result queued before the Timeout", run)
+		}
+		assertResult(t, a, result)
 	}
 }
 
@@ -316,7 +352,7 @@ func TestAwaitPastTimeoutExpiresAtOnce(t *testing.T) {
 func TestAwaitCtxCancel(t *testing.T) {
 	f := newAwaitFixture(t)
 	ctx, cancel := f.background.WithCancel()
-	done := awaitAsync(ctx, f.s, f.req, f.progress)
+	done := awaitAsync(ctx, f.s, f.req, f.progress.report)
 	f.clock.wait(t)
 	cancel()
 
@@ -333,7 +369,7 @@ func TestAwaitSecondCallReattaches(t *testing.T) {
 	ok := approval(t, f.u, f.req)
 	f.add(t, ok)
 	ctx, cancel := f.background.WithCancel()
-	done := awaitAsync(ctx, f.s, f.req, f.progress)
+	done := awaitAsync(ctx, f.s, f.req, f.progress.report)
 	f.clock.wait(t)
 	cancel()
 	if a := receive(t, done); !errors.Is(a.err, context.Canceled) {
@@ -410,7 +446,7 @@ func TestAwaitReturnsResultAfterItsHooks(t *testing.T) {
 
 			var done <-chan awaited
 			if tt.during {
-				done = awaitAsync(f.background, f.s, f.req, f.progress)
+				done = awaitAsync(f.background, f.s, f.req, f.progress.report)
 				f.clock.wait(t)
 			}
 			addErr := make(chan error, 1)
@@ -426,7 +462,7 @@ func TestAwaitReturnsResultAfterItsHooks(t *testing.T) {
 				t.Fatal("Add ran no hook")
 			}
 			if !tt.during {
-				done = awaitAsync(f.background, f.s, f.req, f.progress)
+				done = awaitAsync(f.background, f.s, f.req, f.progress.report)
 			}
 
 			// note: a wrong Await returns at once, while the hook is held.

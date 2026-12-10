@@ -6,6 +6,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // Outcome is how a request ends: with its result, or expired without one.
@@ -62,9 +63,30 @@ func (s *Store) Await(ctx *astral.Context, req *astral.ObjectID, progress func(a
 		select {
 		case <-added.Wait():
 		case <-expired:
-			return Outcome{Expired: true}, nil
+			return s.drain(ctx, r, added, progress)
 		case <-ctx.Done():
 			return Outcome{}, ctx.Err()
+		}
+		id := added.Data()
+		obj, ok := s.Get(id)
+		added = added.Next()
+		if ok && s.settle(r, obj, progress) {
+			return s.resultOf(ctx, id, obj)
+		}
+	}
+}
+
+// drain returns the result of r when it is among the entries already queued
+// from added, and Expired when it is not.
+//
+// why: select picks at random among ready cases, so when the Timeout passes,
+// a result indexed before it may still wait in the queue.
+func (s *Store) drain(ctx *astral.Context, r *request, added *sig.Queue[*astral.ObjectID], progress func(astral.Object)) (Outcome, error) {
+	for {
+		select {
+		case <-added.Wait():
+		default:
+			return Outcome{Expired: true}, nil
 		}
 		id := added.Data()
 		obj, ok := s.Get(id)
