@@ -36,6 +36,9 @@ from lib.sessionio import load
 # push already landed, not whether it does.
 CONVERGE = 30.0
 POLL = 1.0
+# why: node1 refuses node2's links after node2 answered its ban, so the
+# reader's queries to node1 end as unavailable (astral-go astral/codes.go).
+UNAVAILABLE = 7
 
 
 async def until(probe, want):
@@ -111,14 +114,15 @@ async def main():
         read = await refusal(c.objects.read(object_id, limit=1, target=n1["identity"]))
     assert read is not None, (
         "node1 served node2's app a new read of the object after the ban")
-    assert isinstance(read, astral.QueryRejected), (
-        f"the new read of node2's app failed, but not as a query rejection: {read!r}")
+    assert isinstance(read, astral.QueryRejected) and read.code == UNAVAILABLE, (
+        f"the new read of node2's app was not refused as unavailable "
+        f"({UNAVAILABLE}), so it did not end at node1's link refusal: {read!r}")
 
     ended = transfer.get("ended")
     print(f"oracle: User {user_id[:8]}… banned node2 {id2[:8]}… {before} of "
           f"{size} B into its read; node1 lists the ban and dropped node2; "
           f"node2 is unclaimed; its app's new read is rejected "
-          f"({type(read).__name__})")
+          f"(code {read.code})")
     print(f"oracle: note: the in-flight stream ended {ended!r} with "
           f"{transfer.get('received')} of {size} B, "
           f"{transfer.get('after_ban_s')} s after the ban (reported, not judged)")
