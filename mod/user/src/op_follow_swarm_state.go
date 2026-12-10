@@ -1,12 +1,21 @@
 package user
 
 import (
+	"fmt"
+	"time"
+
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 )
+
+// presentWait bounds the read of the membership a caller presents in
+// user.follow_swarm_state.
+// why: the introducer sends its membership right after the query opens; a
+// caller that sends nothing must not hold the handler.
+const presentWait = 5 * time.Second
 
 type opFollowSwarmStateArgs struct {
 	Follow     bool
@@ -92,8 +101,8 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 // the user key and can answer its own join anyway
 // (TestIntroduceTakesInNodeClaimedAgainWithTheWords).
 func (mod *Module) admitPresentedMembership(ctx *astral.Context, ch *channel.Channel, caller *astral.Identity) error {
-	var m *auth.SignedContract
-	if err := ch.Switch(channel.Expect(&m), channel.FailOnEOF(), channel.WithContext(ctx)); err != nil {
+	m, err := readPresented(ctx, ch)
+	if err != nil {
 		return err
 	}
 	if m.IsNil() || !m.Subject.IsEqual(caller) || !isMembership(m.Contract) {
@@ -103,4 +112,25 @@ func (mod *Module) admitPresentedMembership(ctx *astral.Context, ch *channel.Cha
 		mod.log.Logv(1, "the swarm state refused the membership %v presented: %v", caller, err)
 	}
 	return nil
+}
+
+// readPresented reads the first object of ch, the membership a caller
+// presents, and fails once presentWait passes with nothing read.
+//
+// why the read runs aside: a Switch that a context ends closes ch, and the
+// refusal must still reach the caller; the op closes ch when it returns,
+// which ends the read.
+func readPresented(ctx *astral.Context, ch *channel.Channel) (*auth.SignedContract, error) {
+	rctx, cancel := ctx.WithTimeout(presentWait)
+	defer cancel()
+
+	var m *auth.SignedContract
+	read := make(chan error, 1)
+	go func() { read <- ch.Switch(channel.Expect(&m), channel.FailOnEOF()) }()
+	select {
+	case err := <-read:
+		return m, err
+	case <-rctx.Done():
+		return nil, fmt.Errorf("read the presented membership: %w", rctx.Err())
+	}
 }
