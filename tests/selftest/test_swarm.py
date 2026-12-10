@@ -122,6 +122,13 @@ class TestIntroduce(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(client.streams[0].kw, {"raw": True, "timeout": 5})
         self.assertTrue(client.closed)
 
+    async def test_a_target_routes_the_query_over_the_link(self):
+        with self.connecting([envelope("ack", None)]):
+            await swarm.introduce(self.node, self.node["token"], CARRIER, target=JOINER, timeout=5)
+        client = self.dialled[0][2]
+        self.assertEqual(client.calls, [f"user.introduce?identity={CARRIER}&out=json"])
+        self.assertEqual(client.streams[0].kw, {"raw": True, "target": JOINER, "timeout": 5})
+
     async def test_a_refusal_raises_what_the_astral_py_client_raised(self):
         with self.connecting([envelope("error_message", "cannot introduce to self")]):
             with self.assertRaises(RemoteError) as caught:

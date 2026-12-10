@@ -83,15 +83,16 @@ async def admit(carrier: dict, joiner: dict, user_token: str,
         raise RemoteError(str(e), query=qs) from None
 
 
-async def introduce(node: dict, user_token: str, target: str, **kw) -> None:
-    """The User asks the session-view `node` to meet `target`; returns on the
-    ack, which comes once `node` counts `target` as a member.
+async def introduce(node: dict, user_token: str, identity: str, **kw) -> None:
+    """The User asks the session-view `node` to meet `identity`; returns on the
+    ack, which comes once `node` counts `identity` as a member.
 
     `user_token` is the User's token on `node`, which holds the User's key.
-    `target` is an identity or a name `node` resolves. `kw` goes to the query,
-    as `timeout=` does. A refusal raises `RemoteError`.
+    `identity` is an identity or a name `node` resolves. `kw` goes to the
+    query: `timeout=` bounds the wait, `target=` routes the query to another
+    node over the link. A refusal raises `RemoteError`.
     """
-    qs = f"user.introduce?identity={target}"
+    qs = f"user.introduce?identity={identity}"
     async with await astral.connect(node["endpoint"], token=user_token) as c:
         try:
             await jsonops.value(c, qs + "&out=json", **kw)

@@ -144,10 +144,10 @@ async def refusals(n: dict, user: str, user_token: str) -> dict:
     member's own, and it arrives with the network origin.
     """
     replacement = n["replacement"]
-    async with await connect(n["member"]) as c:
-        network = await attempt(jsonops.value(
-            c, f"user.introduce?identity={n['sibling']['identity']}&out=json",
-            target=replacement["identity"], timeout=DEADLINE))
+    member = n["member"]
+    network = await attempt(swarm.introduce(
+        member, member["token"], n["sibling"]["identity"],
+        target=replacement["identity"], timeout=DEADLINE))
     return {
         "self": await attempt(swarm.introduce(replacement, user_token, replacement["identity"])),
         "user": await attempt(swarm.introduce(replacement, user_token, user)),
