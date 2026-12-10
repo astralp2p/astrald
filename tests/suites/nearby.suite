@@ -3,8 +3,8 @@
 # both members in stealth, a Silent node sending nothing, a sibling relinked
 # the moment it is heard again, and a fresh node joining a Stealth node with
 # user.join alone; and, off the default listen ports, an unowned node joining
-# a Stealth node, and a fresh node joining one and both carrying their ports
-# sealed in their statuses.
+# a Stealth node, and a fresh node joining a Stealth node with both carrying
+# their listen ports sealed in their statuses.
 #
 # Every test runs VM operations: nearby needs a LAN, and a local world has
 # none (ether skips loopback). The first four continue the one before, so they

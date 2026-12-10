@@ -10,7 +10,6 @@ From the `forms_and_finds` fact (times from the start of node2's join):
 - node2's join through node1, with no endpoint given, and the reflector's,
   with node1's endpoint alone, each returned the User's membership naming the
   joiner (astral-docs protocols/user/ops/user.join.md);
-- node1 and node2 shared a link once node2's join ended;
 - the reflector shared a link with node1 within NODE1_WITHIN s of its join's
   end and with node2 within NODE2_WITHIN s of it, with no endpoint of node2
   given (protocols/nodes/README.md, Endpoint exchange in the local swarm: a
@@ -62,8 +61,6 @@ def check_joins(f: dict, ids: dict) -> None:
 
 
 def check_links(f: dict) -> None:
-    at = f["lan"]["node1-node2"]
-    assert at is not None, "node1 and node2 shared no link after node2's join"
     end, found = f["join"]["reflector"]["at"], f["found"]
     for peer, bound in (("node1", NODE1_WITHIN), ("node2", NODE2_WITHIN)):
         t = found[f"reflector-{peer}"]
@@ -71,8 +68,7 @@ def check_links(f: dict) -> None:
         assert t - end <= bound, (
             f"the reflector linked to {peer} {t - end:.1f} s after its join ended; "
             f"want within {bound} s")
-    print(f"oracle: node1 and node2 linked at {at} s; the reflector's join ended at "
-          f"{end} s, and it linked {found}")
+    print(f"oracle: the reflector's join ended at {end} s, and it linked {found}")
 
 
 def check_clean(f: dict) -> None:

@@ -25,12 +25,11 @@ join the User answers without running it. Expect red until the operator runs
   2. claims node1 with `user.bootstrap` and generated words, and records the
      links node1 and node2 share; node2's join starts the clock;
   3. node2 calls `user.join` through node1 while the User answers on node1
-     (`lib.swarm.admit`), with no endpoint given; polls links every 2 s, at
-     most 90 s from the join's end, until node1 and node2 share one;
+     (`lib.swarm.admit`), with no endpoint given;
   4. on the reflector, with its own token: `nodes.add_endpoint(node1,
      <node1's LAN endpoint>)`, then the reflector joins through node1 the
-     same way; polls at most 90 s from that join's end until the reflector
-     shares a link with node1 and with node2;
+     same way; polls links every 2 s, at most 90 s from that join's end,
+     until the reflector shares a link with node1 and with node2;
   5. reads every node's endpoints for each of the three, its links with
      both ends, and `user.swarm_status` until it lists the three with the
      other two linked, at most 30 s.
@@ -38,9 +37,8 @@ join the User answers without running it. Expect red until the operator runs
   - the reflector moved; node1 and node2 shared no link before node2's join
     (a node not of the User is never contacted);
   - both joins returned the User's membership naming the joiner;
-  - node1 and node2 shared a link after node2's join; the reflector linked
-    to node1 within 30 s of its join's end and to node2 within 60 s of it,
-    with no endpoint of node2 given;
+  - the reflector linked to node1 within 30 s of its join's end and to node2
+    within 60 s of it, with no endpoint of node2 given;
   - no node lists a `172.17.0.0/16` or `fe80::/10` endpoint for any node,
     itself included, and no link has an end in either range;
   - every `user.swarm_status` lists exactly the three, the other two linked.

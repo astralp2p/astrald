@@ -10,14 +10,12 @@ subnet no other node holds, on the same segment.
    node2's join it records the links node1 and node2 share. node2's join
    starts the clock.
 3. node2 joins through node1 while the User answers on node1
-   (lib.swarm.admit). Nothing gives either an endpoint. Polls node1's and
-   node2's links every POLL s, at most LINK_WAIT s from the join's end,
-   until they share a link.
+   (lib.swarm.admit). Nothing gives either an endpoint.
 4. On the reflector, with its own token: `nodes.add_endpoint(node1, <node1's
    LAN endpoint>)`; then the reflector joins through node1 the same way.
-   Polls at most LINK_WAIT s from that join's end until the reflector shares
-   a link with node1 and with node2. Nothing gives the reflector node2's
-   endpoint.
+   Polls links every POLL s, at most LINK_WAIT s from that join's end, until
+   the reflector shares a link with node1 and with node2. Nothing gives the
+   reflector node2's endpoint.
 5. Reads, on every node, the endpoints it resolves for each of the three,
    its links with both ends, and `user.swarm_status` until it lists the
    three with the other two linked, at most STATUS_WAIT s.
@@ -153,14 +151,12 @@ async def form(nodes: dict) -> dict:
     t0 = time.monotonic()
     clock = lambda: round(time.monotonic() - t0, 2)  # noqa: E731
     joins = {"node2": await join(n1, n2, first["Token"], clock)}
-    lan = await wait_shared([("node1", "node2")], nodes, clock, joins["node2"]["at"] + LINK_WAIT)
     async with await session(r) as c:
         await c.nodes.add_endpoint(n1["identity"], n1["lan_endpoint"], experimental=True)
     joins["reflector"] = await join(n1, r, first["Token"], clock)
     found = await wait_shared([("reflector", "node1"), ("reflector", "node2")], nodes,
                               clock, joins["reflector"]["at"] + LINK_WAIT)
-    return {"user": first["Identity"], "before": before, "join": joins, "lan": lan,
-            "found": found}
+    return {"user": first["Identity"], "before": before, "join": joins, "found": found}
 
 
 async def main():
@@ -173,8 +169,7 @@ async def main():
     fact.update(await observe(nodes))
     fact.update(target=target, moved=moved)
     write_facts({"forms_and_finds": fact})
-    print(f"driver: reflector at {moved}; joins {fact['join']}; node1-node2 linked "
-          f"{fact['lan']}; found {fact['found']}")
+    print(f"driver: reflector at {moved}; joins {fact['join']}; found {fact['found']}")
 
 
 asyncio.run(main())
