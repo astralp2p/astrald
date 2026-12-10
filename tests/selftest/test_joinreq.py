@@ -79,10 +79,15 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await joinreq.declines(c, REQ1), [mine])
         self.assertEqual(await joinreq.declines(c, REQ3), [])
 
-    async def test_an_entry_the_node_cannot_read_is_skipped(self):
+    async def test_an_entry_the_node_lists_but_cannot_read_raises(self):
+        # why: an oracle that skipped it would pass while the node lists an
+        # entry it does not serve.
         c = self.holding({REQ1: envelope("error_message", "swarm state entry not found"),
                           REQ2: contract(USER, JOINER)})
-        self.assertEqual(len(await joinreq.entries(c)), 1)
+        with self.assertRaisesRegex(jsonops.OpError, "swarm state entry not found"):
+            await joinreq.entries(c)
+        with self.assertRaises(jsonops.OpError):
+            await joinreq.memberships(c, JOINER, USER)
 
 
 class TestAnswerJoin(unittest.IsolatedAsyncioTestCase):

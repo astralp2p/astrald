@@ -120,6 +120,27 @@ class TestExpulsions(unittest.IsolatedAsyncioTestCase):
             await swarmstate.expulsions(c)
 
 
+class TestRequests(unittest.IsolatedAsyncioTestCase):
+    async def test_every_request_is_answered_with_its_id_status_and_envelope_in_order(self):
+        join = envelope("mod.user.signed_join_request", {"JoinRequest": {}})
+        expel = envelope(swarmstate.EXPEL_REQUEST, SIGNED_REQ)
+        c = answering({swarmstate.REQUESTS: listing(("id-join", "open", join),
+                                                    ("id-expel", "expired", expel))})
+        self.assertEqual(await swarmstate.requests(c),
+                         [("id-join", "open", join), ("id-expel", "expired", expel)])
+        self.assertEqual(c.calls, [swarmstate.REQUESTS])
+        self.assertEqual(c.sent(), [], "the reader sends no input")
+
+    async def test_a_node_that_lists_nothing_lists_no_request(self):
+        self.assertEqual(await swarmstate.requests(answering({swarmstate.REQUESTS: listing()})), [])
+
+    async def test_a_refused_listing_raises(self):
+        c = answering({swarmstate.REQUESTS: envelopes(
+            ("error_message", "not permitted"))})
+        with self.assertRaises(jsonops.OpError):
+            await swarmstate.requests(c)
+
+
 class TestExpelRequests(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_expel_requests_are_answered_with_their_status(self):
         c = answering({swarmstate.REQUESTS: envelopes(

@@ -5,9 +5,9 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
-	userclient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarmplant"
 )
 
 // Set is the swarm state of one node: its entries by entry ID.
@@ -16,27 +16,9 @@ type Set map[string]astral.Object
 // ReadSet reads every entry of the set of n, as n answers its swarm state ops
 // to its own token.
 func ReadSet(ctx *astral.Context, n provider.Node) (Set, error) {
-	client := userclient.New(nil, n.Admin())
-	ids, errp := client.FollowSwarmState(ctx, false)
-	var listed []*astral.ObjectID
-	for id := range ids {
-		listed = append(listed, id)
-	}
-	if *errp != nil {
-		return nil, fmt.Errorf("list the set of %v: %w", n.Identity, *errp)
-	}
-
-	set := make(Set, len(listed))
-	err := client.ReadSwarmStateEntries(ctx, listed, func(entry astral.Object, _ error) {
-		if entry == nil {
-			return
-		}
-		if id, err := astral.ResolveObjectID(entry); err == nil {
-			set[id.String()] = entry
-		}
-	})
+	set, err := swarmplant.ReadSet(ctx, n.Admin())
 	if err != nil {
-		return nil, fmt.Errorf("read the entries of %v: %w", n.Identity, err)
+		return nil, fmt.Errorf("read the set of %v: %w", n.Identity, err)
 	}
 	return set, nil
 }

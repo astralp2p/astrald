@@ -42,7 +42,7 @@ import time
 import astral
 from astral.objectid import object_id_of_bytes
 
-from lib import joinreq, jsonops
+from lib import joinreq, jsonops, swarmstate
 
 CONTRACT_REQUEST = "mod.user.signed_contract_request"
 CONTRACT = joinreq.CONTRACT
@@ -99,14 +99,9 @@ async def request_contract(endpoint: str, token: str, actions: list[str | dict])
 async def open_requests(c, app: str) -> list:
     """The entry IDs of the open contract requests for `app` that the node `c`
     is connected to lists."""
-    docs = await jsonops.stream(c, "user.swarm_requests?out=json")
-    out = []
-    for i in range(0, len(docs) - 2, 3):
-        id_, status, request = docs[i:i + 3]
-        if (request["Type"] == CONTRACT_REQUEST and status["Object"] == joinreq.OPEN
-                and request["Object"]["ContractRequest"]["Identity"] == app):
-            out.append(id_["Object"])
-    return out
+    return [id_ for id_, status, request in await swarmstate.requests(c)
+            if request["Type"] == CONTRACT_REQUEST and status == joinreq.OPEN
+            and request["Object"]["ContractRequest"]["Identity"] == app]
 
 
 async def answer(endpoint: str, user_token: str, app: str, window: float = WINDOW) -> dict:

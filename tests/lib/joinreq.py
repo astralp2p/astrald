@@ -18,7 +18,7 @@ import time
 
 import astral
 
-from lib import jsonops
+from lib import jsonops, swarmstate
 
 OPEN = "open"
 FULFILLED = "fulfilled"
@@ -42,33 +42,19 @@ async def join_requests(c, joiner: str) -> list:
     """`(id, status)` of every join request of `joiner` that the node `c` is
     connected to lists, in the order it lists them.
 
-    why the triples: user.swarm_requests sends, for each request, its entry
-    ID, its status and the request, and lists requests of every kind.
+    why the filter: user.swarm_requests lists requests of every kind.
     """
-    docs = await jsonops.stream(c, "user.swarm_requests?out=json")
-    out = []
-    for i in range(0, len(docs) - 2, 3):
-        id_, status, request = docs[i:i + 3]
-        if (request["Type"] == JOIN_REQUEST
-                and request["Object"]["JoinRequest"]["Joiner"] == joiner):
-            out.append((id_["Object"], status["Object"]))
-    return out
+    return [(id_, status) for id_, status, request in await swarmstate.requests(c)
+            if request["Type"] == JOIN_REQUEST
+            and request["Object"]["JoinRequest"]["Joiner"] == joiner]
 
 
 async def entries(c) -> list:
     """Every entry of the SwarmState of the node `c` is connected to, as the
-    `{"Type", "Object"}` envelopes the node writes.
-
-    why one read per entry: user.read_swarm_state_entry answers an ID, and the
-    sets of a test hold a few dozen entries.
+    `{"Type", "Object"}` envelopes the node writes. An entry the node lists
+    but does not answer raises `jsonops.OpError` (`swarmstate.entries`).
     """
-    ids = await jsonops.stream(c, "user.follow_swarm_state?out=json")
-    out = []
-    for id_ in ids:
-        for doc in await jsonops.call(c, f"user.read_swarm_state_entry?id={id_['Object']}&out=json"):
-            if doc["Type"] != "error_message":
-                out.append(doc)
-    return out
+    return list((await swarmstate.entries(c)).values())
 
 
 async def memberships(c, subject: str, issuer: str) -> list:

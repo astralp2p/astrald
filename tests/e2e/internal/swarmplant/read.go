@@ -3,6 +3,7 @@ package swarmplant
 import (
 	userclient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/astrald"
 )
 
 // NotFound is the text of the answer of a node to the read of an entry that
@@ -12,7 +13,14 @@ const NotFound = "swarm state entry not found"
 // Set returns the entries the set of n holds, by entry ID, as n answers its
 // swarm state ops. n answers a caller of the swarm alone.
 func (n *Node) Set(ctx *astral.Context) (map[string]astral.Object, error) {
-	client := userclient.New(nil, n.Client)
+	return ReadSet(ctx, n.Client)
+}
+
+// ReadSet returns the entries the set of the node c reaches holds, by entry
+// ID, as the node answers its swarm state ops to the caller of c. An entry the
+// node lists and does not answer is left out.
+func ReadSet(ctx *astral.Context, c *astrald.Client) (map[string]astral.Object, error) {
+	client := userclient.New(nil, c)
 
 	ids, errp := client.FollowSwarmState(ctx, false)
 	var listed []*astral.ObjectID

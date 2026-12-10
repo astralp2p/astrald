@@ -57,9 +57,9 @@ async def filed_expel_requests(client, filer: str, subject: str) -> dict:
             and doc["Object"]["ExpelRequest"]["Subject"] == subject}
 
 
-async def expel_requests(client) -> dict:
-    """The expel requests in the SwarmState of the node `client` is connected
-    to: entry ID -> (status, the `ExpelRequest` of the signed entry). The
+async def requests(client) -> list:
+    """Every request the node `client` is connected to lists, in the order it
+    lists them: `(entry ID, status, the envelope of the signed request)`. The
     status is `open`, `fulfilled` or `expired`. An error_message raises
     `jsonops.OpError`.
 
@@ -67,9 +67,15 @@ async def expel_requests(client) -> dict:
     order: its entry ID, its status and the stored signed request.
     """
     docs = await jsonops.stream(client, REQUESTS)
-    out = {}
-    for id_, status, req in zip(docs[0::3], docs[1::3], docs[2::3]):
-        if req["Type"] == EXPEL_REQUEST:
-            out[id_["Object"]] = (status["Object"],
-                                  req["Object"]["ExpelRequest"])
-    return out
+    return [(id_["Object"], status["Object"], req)
+            for id_, status, req in zip(docs[0::3], docs[1::3], docs[2::3])]
+
+
+async def expel_requests(client) -> dict:
+    """The expel requests in the SwarmState of the node `client` is connected
+    to: entry ID -> (status, the `ExpelRequest` of the signed entry). An
+    error_message raises `jsonops.OpError`.
+    """
+    return {id_: (status, req["Object"]["ExpelRequest"])
+            for id_, status, req in await requests(client)
+            if req["Type"] == EXPEL_REQUEST}
