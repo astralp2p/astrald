@@ -60,13 +60,25 @@ func siblings(t *testing.T) swarmPair {
 	a, b := nodetest.Run(t, config), nodetest.Run(t, config)
 	claim := a.Bootstrap("")
 	b.Bootstrap(string(claim.Mnemonic))
-	b.AddEndpoint(a)
 
 	ctx, cancel := netContext()
 	defer cancel()
-	// why: nodes claimed apart learn each other's membership only from a push. b's sync links
-	// to a and pushes b's contract, and a syncs back once it admitted b.
-	_ = b.Modules().Find("user").(usermod.Module).NewSyncNodesTask(a.Identity()).Run(ctx)
+	// why: nodes claimed apart learn each other's membership only through SwarmState, and a
+	// peer admits a node by the membership it holds, so each is given the other's active
+	// contract before the link. Both are claimed from the same words, so the user key anchors
+	// the entry each adds.
+	for _, pair := range [][2]*nodetest.Node{{a, b}, {b, a}} {
+		holder, held := pair[0], pair[1]
+		info, err := held.User(held.Identity()).Info(ctx)
+		if err != nil {
+			t.Fatalf("user.info of %v: %v", held.Identity(), err)
+		}
+		if _, err := holder.Modules().Find("user").(usermod.Module).SwarmAdd(ctx, info.Contract); err != nil {
+			t.Fatalf("%v adds the active contract of %v: %v", holder.Identity(), held.Identity(), err)
+		}
+	}
+	a.AddEndpoint(b)
+	b.AddEndpoint(a)
 	nodetest.WaitFor(t, "a and b count each other as swarm members", func() bool {
 		return a.InSwarm(b.Identity()) && b.InSwarm(a.Identity())
 	})
