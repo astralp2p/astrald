@@ -20,9 +20,10 @@ func (mod *Module) registerSignerAuthorizer() authmod.TypedHandler {
 // ChainIssuer, so it admits the subject of a contract this node signed and
 // never this node as the caller.
 //
-// why: a signer app claims its keys through the node→app contract its
-// registration writes (mod/apphost/src/op_register.go), which carries the
-// permit when the register call asks for it and the registration is approved.
+// why: a signer app claims its keys through a contract this node signed for
+// it: the app link of an apphost.request_contract
+// (mod/apphost/src/react_chain.go), or the node→app contract ProvisionApp
+// signs for the manager.
 // why any key: the action refuses a permit that carries a constraint, so no
 // permit names a key (auth.RegisterSignerAction.ApplyConstraints).
 // note: this is the only rule of the action. No identity claims a key as
