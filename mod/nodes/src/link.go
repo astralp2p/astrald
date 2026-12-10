@@ -40,7 +40,7 @@ type Link struct {
 	srtt        atomic.Int64 // smoothed round trip of the pings in nanoseconds; 0 until the first pong
 	lastPong    atomic.Int64 // nanoseconds from createdAt to the last pong; 0 until the first pong
 	outbound    bool
-	prunable    atomic.Bool   // a strategy link no caller asked for as new; a link that outranks it closes it
+	kept        atomic.Bool   // a watcher that asked for a new link took it; no other link its dialer settles closes it
 	excess      atomic.Bool   // closeExcess chose it to close; set while its sessions migrate, before the close
 	idlePing    time.Duration // N: probe after this long without a received frame
 	pingTimeout time.Duration // T: close when a probe gets no pong within this

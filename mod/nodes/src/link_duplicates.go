@@ -45,19 +45,31 @@ func outranks(a, b *Link) bool {
 	return a.id < b.id
 }
 
+// compareRank orders two links by the duplicate rule for slices.SortFunc, the link that survives first.
+func compareRank(a, b *Link) int {
+	switch {
+	case outranks(a, b):
+		return -1
+	case outranks(b, a):
+		return 1
+	}
+	return 0
+}
+
 // atRisk reports whether a link the peer dials later can outrank link: link was dialed by the higher identity.
 func atRisk(link *Link) bool {
 	return !dialedByLower(link)
 }
 
 // offerStrategyLink settles a new outbound link a strategy produced and hands the survivor to the waiting callers.
-// A watcher that asked for a new link keeps it, and nothing is pruned for it.
+// A watcher that asked for a new link keeps it: nothing is pruned for it, and
+// no link its dialer settles later closes it (keepForWatcher).
 // Otherwise the link closes with ErrExcessLink when a live link to the same
 // peer outranks it, and else it closes, with ErrExcessLink, the links it outranks.
 // note: only this settlement prunes; a link arriving from the peer prunes
 // nothing, so a link the peer forced never closes a link here.
 func (pool *LinkPool) offerStrategyLink(link *Link, strategy string) {
-	if pool.notifyWatchers(pool.watchersKeeping(true), link, &strategy) {
+	if pool.keepForWatcher(link, strategy) {
 		return
 	}
 	// why the peer's negotiations: of two crossing dials, the first end to
@@ -83,9 +95,25 @@ func (pool *LinkPool) offerStrategyLink(link *Link, strategy string) {
 	}
 }
 
+// keepForWatcher hands link to the watchers that asked for a new link and marks link kept when one took it; it reports whether one took it.
+// why under the pool lock: a link of the same dialer that settles at once sees the mark.
+func (pool *LinkPool) keepForWatcher(link *Link, strategy string) bool {
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+
+	if !pool.notifyWatchers(pool.watchersKeeping(true), link, &strategy) {
+		return false
+	}
+	link.kept.Store(true)
+	return true
+}
+
 // settleStrategyLink applies the duplicate rule to link under the pool lock and answers the survivor, nil when link is closed or refuted.
+// A kept link stays against link even when link outranks it.
 // It answers unchecked instead when a link the decision rests on has not proven live and checked holds no verdict on it.
 // why under the lock: two links settled at once each see the other's outcome.
+// note: only this end's outbound links are kept or settled, so a kept link and
+// link have one dialer, and the peer keeps whatever the dialer leaves open.
 func (pool *LinkPool) settleStrategyLink(link *Link, checked map[*Link]bool) (survivor, unchecked *Link) {
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
@@ -96,19 +124,11 @@ func (pool *LinkPool) settleStrategyLink(link *Link, checked map[*Link]bool) (su
 
 	others := pool.livePeerLinks(link)
 	// why ranked: the first live link that outranks link is the survivor the peer names too.
-	slices.SortFunc(others, func(a, b *Link) int {
-		switch {
-		case outranks(a, b):
-			return -1
-		case outranks(b, a):
-			return 1
-		}
-		return 0
-	})
+	slices.SortFunc(others, compareRank)
 
 	var losers []*Link
 	for _, other := range others {
-		if !outranks(other, link) {
+		if !other.kept.Load() && !outranks(other, link) {
 			losers = append(losers, other)
 			continue
 		}

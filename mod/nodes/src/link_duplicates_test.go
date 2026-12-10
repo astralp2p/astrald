@@ -110,7 +110,9 @@ func (to *linkEnd) pipeTo(t *testing.T) exonet.Conn {
 	return &negotiationPipeConn{Conn: a, outbound: true}
 }
 
-// dial links from to `to` and returns the dialer's link, already registered in both pools.
+// dial links from to `to` and returns the dialer's link, already added to both pools.
+// why the created event: the inbound end emits it after it offers the link to
+// its waiting callers, so a caller that subscribes after dial never gets the link.
 func (from *linkEnd) dial(t *testing.T, to *linkEnd) *Link {
 	t.Helper()
 	raw, err := from.mod.EstablishOutboundLink(context.Background(), to.id, to.pipeTo(t))
@@ -118,8 +120,18 @@ func (from *linkEnd) dial(t *testing.T, to *linkEnd) *Link {
 		t.Fatalf("EstablishOutboundLink: %v", err)
 	}
 	link := raw.(*Link)
-	waitFor(t, "the inbound end to register the link", func() bool { return to.find(link.id) != nil })
+	waitFor(t, "the inbound end to add the link", func() bool { return to.created(link.id) })
 	return link
+}
+
+// created reports whether e emitted a LinkCreatedEvent for the link with id.
+func (e *linkEnd) created(id astral.Nonce) bool {
+	for _, ev := range e.events.recorded() {
+		if c, ok := ev.(*nodes.LinkCreatedEvent); ok && c.LinkID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // strategyLink dials to the way a strategy does and offers the link to the dialer's pool.
@@ -313,6 +325,41 @@ func TestForcedRequestKeepsOutrankedLink(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if n := len(higher.liveIDs(lower)); n != 2 || forced.Err() != nil {
 		t.Fatalf("higher holds %v live links, forced link error %v; want 2 and none", n, forced.Err())
+	}
+}
+
+// TestForcedLinkSurvivesLaterLinkWithLowerID: one end dials two links; a
+// watcher that asked for a new link takes the one with the higher id, then the
+// other settles. The forced link stays at both ends, and the later link closes
+// as excess, though its id is lower.
+func TestForcedLinkSurvivesLaterLinkWithLowerID(t *testing.T) {
+	for _, byLower := range []bool{true, false} {
+		for round := 0; round < 4; round++ {
+			name := fmt.Sprintf("%v dials, round %v", map[bool]string{true: "lower", false: "higher"}[byLower], round)
+			t.Run(name, func(t *testing.T) {
+				from, to := newLinkPair(t)
+				if !byLower {
+					from, to = to, from
+				}
+				forced, later := from.dial(t, to), from.dial(t, to)
+				if later.id > forced.id {
+					forced, later = later, forced
+				}
+
+				w := from.mod.linkPool.subscribe(func(*Link, *string) bool { return true }, true)
+				from.mod.linkPool.offerStrategyLink(forced, nodesmod.StrategyBasic)
+				from.mod.linkPool.unsubscribe(w)
+				if got := awaitWatcher(t, w); got != forced {
+					t.Fatalf("forced watcher got link %v; want %v", got.id, forced.id)
+				}
+				from.mod.linkPool.offerStrategyLink(later, nodesmod.StrategyBasic)
+
+				if kept := requireOneSharedLink(t, from, to); kept != forced.id {
+					t.Fatalf("both ends kept link %v; want the forced link %v", kept, forced.id)
+				}
+				requireExcess(t, later, to.find(later.id))
+			})
+		}
 	}
 }
 
