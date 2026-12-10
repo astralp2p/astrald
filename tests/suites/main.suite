@@ -123,6 +123,7 @@ link-dead-peer-keepalive
 two-swarms-side-by-side
 join-via-member
 concurrent-adoption
+swarm-adopt
 app-node-restart-reconnect
 blueprint-survives-restart
 services-node-restart

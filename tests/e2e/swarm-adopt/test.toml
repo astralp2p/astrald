@@ -1,0 +1,7 @@
+nodes    = ["node1", "node2", "node3", "node4"]
+timeout  = 240
+after    = "bootstrap-user-software-key"
+# why destroys: it puts node2, node3 and node4 in the swarm of node1, so no other
+# test may continue this world.
+destroys = true
+facts    = ["swarm_adopt"]

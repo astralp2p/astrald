@@ -151,15 +151,16 @@ w58 local: bootstrap-user-software-key* → hold-isolation
            config node1.objects.purge_floor = "0s"
 w59 local: bootstrap-user-software-key* → indexer-cursor
 w60 local: bootstrap-user-software-key* → indexing-fs-watch-feed
-w61 local: bootstrap-user-software-key* → blueprint-survives-restart
-w62 local: distribution-gate-setup
+w61 local: bootstrap-user-software-key* → swarm-adopt
+w62 local: bootstrap-user-software-key* → blueprint-survives-restart
+w63 local: distribution-gate-setup
            config node1.apphost.gate = {}
-w63 local: import-user-software-key
-w64 local: bootstrap-user-op
-w65 local: bootstrap-passphrase
-w66 local: claim-race
-w67 local: introduce-node-setup → introduce-node
-w68 local: join-pending-setup → join-restart-carrier → join-restart-joiner
+w64 local: import-user-software-key
+w65 local: bootstrap-user-op
+w66 local: bootstrap-passphrase
+w67 local: claim-race
+w68 local: introduce-node-setup → introduce-node
+w69 local: join-pending-setup → join-restart-carrier → join-restart-joiner
            → join-complete
-w69 local: expel-management-node
-w70 local: concurrent-adoption
+w70 local: expel-management-node
+w71 local: concurrent-adoption

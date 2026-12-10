@@ -379,6 +379,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "hold-isolation"), ("local", "indexer-cursor"),
              ("local", "indexing-fs-watch-feed"),
              ("local", "repo-removal-sticks"),
+             ("local", "swarm-adopt"),
              ("local", "bootstrap-passphrase"),
              ("local", "bootstrap-user-op"),
              ("local", "claim-race"),

@@ -150,14 +150,15 @@ w57 docker: bootstrap-user-software-key* → hold-isolation
 w58 docker: bootstrap-user-software-key* → blueprint-survives-restart
 w59 docker: bootstrap-user-software-key* → indexer-cursor
 w60 docker: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w61 docker: bootstrap-user-op
-w62 docker: import-user-software-key
-w63 docker: introduce-node-setup → introduce-node
-w64 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
+w61 docker: bootstrap-user-software-key* → swarm-adopt
+w62 docker: bootstrap-user-op
+w63 docker: import-user-software-key
+w64 docker: introduce-node-setup → introduce-node
+w65 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
             → join-complete
-w65 docker: distribution-gate-setup
+w66 docker: distribution-gate-setup
             config node1.apphost.gate = {}
-w66 docker: bootstrap-passphrase
-w67 docker: claim-race
-w68 docker: expel-management-node
-w69 docker: concurrent-adoption
+w67 docker: bootstrap-passphrase
+w68 docker: claim-race
+w69 docker: expel-management-node
+w70 docker: concurrent-adoption

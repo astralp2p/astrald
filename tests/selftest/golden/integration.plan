@@ -147,14 +147,15 @@ w57 local: bootstrap-user-software-key* → hold-isolation
 w58 local: bootstrap-user-software-key* → blueprint-survives-restart
 w59 local: bootstrap-user-software-key* → indexer-cursor
 w60 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w61 local: bootstrap-user-op
-w62 local: import-user-software-key
-w63 local: introduce-node-setup → introduce-node
-w64 local: join-pending-setup → join-restart-carrier → join-restart-joiner
+w61 local: bootstrap-user-software-key* → swarm-adopt
+w62 local: bootstrap-user-op
+w63 local: import-user-software-key
+w64 local: introduce-node-setup → introduce-node
+w65 local: join-pending-setup → join-restart-carrier → join-restart-joiner
            → join-complete
-w65 local: distribution-gate-setup
+w66 local: distribution-gate-setup
            config node1.apphost.gate = {}
-w66 local: bootstrap-passphrase
-w67 local: claim-race
-w68 local: expel-management-node
-w69 local: concurrent-adoption
+w67 local: bootstrap-passphrase
+w68 local: claim-race
+w69 local: expel-management-node
+w70 local: concurrent-adoption

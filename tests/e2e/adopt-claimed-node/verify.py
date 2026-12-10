@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Oracle: a node User B owns refuses to join the first User's swarm, and stays B's.
+"""Oracle: a node User B owns refuses the first User's adoption, and stays B's.
 
 Judged from the driver's recorded outcome and the nodes' own state:
 
-- acn-b2's `user.join` through node1 was refused as "node already claimed"
-  (user.ErrAlreadyClaimed, which OpJoin answers while the node holds an active
-  contract, before it asks node1);
+- the first User's `user.adopt` of acn-b2 on node1 was refused as "node already
+  claimed" (user.ErrAlreadyClaimed, which acn-b2's OpJoin answers to node1's
+  invitation while the node holds an active contract, before it asks node1);
 - acn-b2 is still `claimed` under User B, holds the contract it held before
   (same contract id, issued by B) and lists acn-b1, never node1;
 - acn-b1 still lists acn-b2 in B's roster;
 - node1, as the first User, does not list acn-b2 and holds no join request of
-  it: the op refused before it asked.
+  it: acn-b2 refused before it called user.carry_join.
 """
 import asyncio
 
@@ -35,10 +35,10 @@ async def main():
     print(f"oracle: driver recorded {out}")
 
     assert not out.startswith("answered"), (
-        f"acn-b2's join of the first User's swarm was answered ({out}); a "
+        f"the first User's adoption of acn-b2 was answered ({out}); a "
         "claimed node must refuse")
     assert REFUSAL in out, (
-        f"the join of a claimed node was refused, but not as {REFUSAL!r}: "
+        f"the adoption of a claimed node was refused, but not as {REFUSAL!r}: "
         f"{out!r}")
 
     # acn-b2, with its own token: the question is what the node holds
@@ -67,7 +67,7 @@ async def main():
         f"the first User's roster {sorted(members_a)} lists acn-b2")
     assert not requests, f"node1 holds join requests of acn-b2: {requests}"
 
-    print(f"oracle: the join of acn-b2 refused ({out}); acn-b2 "
+    print(f"oracle: the adoption of acn-b2 refused ({out}); acn-b2 "
           f"still User B's ({b_id[:8]}…) under the same contract, in B's "
           "roster and not in the first User's")
 
