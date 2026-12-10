@@ -148,12 +148,12 @@ func TestRegisterManagerRefusesPolicies(t *testing.T) {
 		bindings []*sysapi.PolicyBinding
 		noUser   bool
 	}{
-		"app_register": {bindings: []*sysapi.PolicyBinding{{Policy: sysapi.PolicyAppRegister, Operation: "cp.approve_app"}}},
-		"swarm_join":   {bindings: []*sysapi.PolicyBinding{{Policy: sysapi.PolicySwarmJoin, Operation: "cp.approve_join"}}},
+		"app_register": {bindings: []*sysapi.PolicyBinding{{Policy: "app_register", Operation: "cp.approve_app"}}},
+		"swarm_join":   {bindings: []*sysapi.PolicyBinding{{Policy: "swarm_join", Operation: "cp.approve_join"}}},
 		"unknown":      {bindings: []*sysapi.PolicyBinding{{Policy: "approve_everything", Operation: "x.y"}}},
-		"no operation": {bindings: []*sysapi.PolicyBinding{{Policy: sysapi.PolicyAppRegister}}},
+		"no operation": {bindings: []*sysapi.PolicyBinding{{Policy: "app_register"}}},
 		"without the user module": {
-			bindings: []*sysapi.PolicyBinding{{Policy: sysapi.PolicySwarmJoin, Operation: "x.y"}},
+			bindings: []*sysapi.PolicyBinding{{Policy: "swarm_join", Operation: "x.y"}},
 			noUser:   true,
 		},
 	} {

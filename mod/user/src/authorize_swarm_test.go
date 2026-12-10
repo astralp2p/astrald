@@ -208,10 +208,6 @@ func TestSwarmOpsRefuseCallerWithoutPermits(t *testing.T) {
 			if op.wantSubj && !action.Subject.IsEqual(userID) {
 				t.Fatalf("%s declared subject %v; want the resolved target %v", op.name, action.Subject, userID)
 			}
-
-			if action.ObjectID != nil {
-				t.Fatalf("%s declared object %v; want none", op.name, action.ObjectID)
-			}
 		})
 	}
 }

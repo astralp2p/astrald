@@ -572,7 +572,7 @@ func TestRegisterExpiredRequestProvisionsNothing(t *testing.T) {
 		t.Fatalf("route: %v", err)
 	}
 
-	if got, want := w.refusal(t), apphost.ErrRegistrationDeclined.Error(); got != want {
+	if got, want := w.refusal(t), apphostmod.ErrRegistrationDeclined.Error(); got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 	if got := steps.taken(); len(got) != 0 {
@@ -657,7 +657,7 @@ func registerFrom(t *testing.T, mod *Module, origin string, req *apphost.Registe
 func wantDeclined(t *testing.T, answer astral.Object, want error) {
 	t.Helper()
 	msg, ok := answer.(*astral.ErrorMessage)
-	if !ok || msg.Error() != want.Error() || !errors.Is(msg, apphost.ErrRegistrationDeclined) {
+	if !ok || msg.Error() != want.Error() || !errors.Is(msg, apphostmod.ErrRegistrationDeclined) {
 		t.Fatalf("answered %v; want %q", answer, want)
 	}
 }

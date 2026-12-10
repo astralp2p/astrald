@@ -52,3 +52,10 @@ var ErrMissingAppIdentity = errors.New("missing app identity")
 var ErrMissingObjectID = errors.New("missing object id")
 var ErrInvalidIdentity = errors.New("invalid identity")
 var ErrInvalidPermit = errors.New("invalid permit")
+
+// ErrRegistrationDeclined is the answer apphost.register sends once it has
+// accepted the query and the registration is refused.
+//
+// why astral.NewError: a client matches the refusal by its text, which
+// astral.ErrorMessage.Is compares across the wire.
+var ErrRegistrationDeclined = astral.NewError("registration declined")

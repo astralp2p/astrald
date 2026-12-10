@@ -393,7 +393,7 @@ func TestRequestContractRefusesDeniedPermit(t *testing.T) {
 		"relay_for":           {permits(nodes.RelayForAction{}.ObjectType())[0], authmod.ErrNotRequestable},
 		"shell":               {permits(shell.ShellAction{}.ObjectType())[0], authmod.ErrNotRequestable},
 		"an unknown action":   {permits("test.unknown_action")[0], auth.ErrInvalidPermit},
-		"constraints ignored": {withConstraints(permits(user.SwarmMembershipAction{}.ObjectType())[0]), auth.ErrInvalidPermit},
+		"constraints ignored": {withConstraints(permits(shell.ShellAction{}.ObjectType())[0]), auth.ErrInvalidPermit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newContractHost(t, astral.GenerateIdentity())

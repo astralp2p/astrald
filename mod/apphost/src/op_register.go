@@ -34,9 +34,9 @@ const (
 // The refusals of apphost.register that name their reason to the caller. Each
 // wraps ErrRegistrationDeclined, so a client that matches it still does.
 var (
-	errUnclaimed = fmt.Errorf("%w: this node is unclaimed and register_self_approve is off", apphostapi.ErrRegistrationDeclined)
-	errNameCap   = fmt.Errorf("%w: %v requests of this name and origin are open", apphostapi.ErrRegistrationDeclined, maxOpenPerName)
-	errFilerCap  = fmt.Errorf("%w: %v registration requests of this node are open", apphostapi.ErrRegistrationDeclined, maxOpenPerFiler)
+	errUnclaimed = fmt.Errorf("%w: this node is unclaimed and register_self_approve is off", apphost.ErrRegistrationDeclined)
+	errNameCap   = fmt.Errorf("%w: %v requests of this name and origin are open", apphost.ErrRegistrationDeclined, maxOpenPerName)
+	errFilerCap  = fmt.Errorf("%w: %v registration requests of this node are open", apphost.ErrRegistrationDeclined, maxOpenPerFiler)
 )
 
 type opRegisterArgs struct {
@@ -100,12 +100,12 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 
 	filed, app, err := mod.awaitApp(waitCtx, req, origin, args.Nonce)
 	switch {
-	case errors.Is(err, apphostapi.ErrRegistrationDeclined):
+	case errors.Is(err, apphost.ErrRegistrationDeclined):
 		mod.log.Logv(1, "registration refused: %v", err)
 		return ch.Send(astral.Err(err))
 	case errors.Is(err, usermod.ErrRequestExpired):
 		mod.log.Logv(1, "registration refused: %v", err)
-		return ch.Send(apphostapi.ErrRegistrationDeclined)
+		return ch.Send(apphost.ErrRegistrationDeclined)
 	case err != nil:
 		return ch.Send(astral.Err(err))
 	}

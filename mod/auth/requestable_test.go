@@ -33,8 +33,6 @@ func constrainedTo(t *testing.T, action string, id *astral.Identity) *auth.Permi
 // that ignores them as an invalid permit, and passes any other permit.
 func TestDenyListTable(t *testing.T) {
 	sudo, shellAction := auth.SudoAction{}.ObjectType(), shell.ShellAction{}.ObjectType()
-	// note: the legacy membership permit ignores constraints and is not denied.
-	legacy := user.SwarmMembershipAction{}.ObjectType()
 	id := astral.GenerateIdentity()
 
 	for _, c := range []struct {
@@ -63,8 +61,6 @@ func TestDenyListTable(t *testing.T) {
 
 		{"sudo with constraints", constrainedTo(t, sudo, id), auth.ErrInvalidPermit},
 		{"shell with constraints", constrainedTo(t, shellAction, id), auth.ErrInvalidPermit},
-		{"legacy membership with constraints", constrainedTo(t, legacy, id), auth.ErrInvalidPermit},
-		{"legacy membership", permitFor(legacy), nil},
 		{"vfs read of one VFS", constrainedTo(t, vfs.ReadAction{}.ObjectType(), id), nil},
 		{"vfs read of no VFS", permitFor(vfs.ReadAction{}.ObjectType()), auth.ErrInvalidPermit},
 
