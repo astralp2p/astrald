@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -250,17 +251,18 @@ func TestStrategyLinkWithoutWatcherStays(t *testing.T) {
 
 // TestDuplicateStrategyLinkPrunedBySameRuleOnBothEnds: AC2. With a live link
 // between the pair, a second strategy link leaves exactly one link, the same
-// on both ends: the link the lower identity dialed, else the older link.
+// on both ends: the link the lower identity dialed, else the link with the lower id.
 func TestDuplicateStrategyLinkPrunedBySameRuleOnBothEnds(t *testing.T) {
+	const byID = 0
 	for _, tc := range []struct {
 		name          string
 		first, second bool // true: the lower identity dials
-		keepFirst     bool
+		keep          int  // 1: the first link, 2: the second, byID: the link with the lower id
 	}{
-		{"lower then lower", true, true, true},
-		{"lower then higher", true, false, true},
-		{"higher then lower", false, true, false},
-		{"higher then higher", false, false, true},
+		{"lower then lower", true, true, byID},
+		{"lower then higher", true, false, 1},
+		{"higher then lower", false, true, 2},
+		{"higher then higher", false, false, byID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lower, higher := newLinkPair(t)
@@ -278,9 +280,9 @@ func TestDuplicateStrategyLinkPrunedBySameRuleOnBothEnds(t *testing.T) {
 			first := dial(tc.first)
 			second := dial(tc.second)
 
-			kept, loser := second, first
-			if tc.keepFirst {
-				kept, loser = first, second
+			kept, loser := first, second
+			if tc.keep == 2 || tc.keep == byID && second[0].id < first[0].id {
+				kept, loser = second, first
 			}
 			if got := requireOneSharedLink(t, lower, higher); got != kept[0].id {
 				t.Fatalf("both ends kept link %v; want %v", got, kept[0].id)
@@ -598,4 +600,75 @@ func TestCrossDialSettlesWhileAbandonedNegotiationLingers(t *testing.T) {
 		t.Fatalf("both ends kept %v; want the lower identity's link %v", survivor, rival.id)
 	}
 	requireExcess(t, own)
+}
+
+// retrieve returns the link a caller at e gets to peer without asking for a new one.
+func (e *linkEnd) retrieve(t *testing.T, peer *linkEnd) *Link {
+	t.Helper()
+	r := awaitResult(t, "RetrieveLink", e.mod.linkPool.RetrieveLink(astral.NewContext(context.Background()), peer.id))
+	if r.Err != nil {
+		t.Fatalf("RetrieveLink: %v", r.Err)
+	}
+	return r.Link
+}
+
+// TestDuplicateLinksSameDialerBothEndsAgree: one end dials three links, which
+// reach both pools before the dialer settles them, in the order they arrived
+// in or in another. The link a caller at either end gets meanwhile is the one
+// link both ends keep.
+func TestDuplicateLinksSameDialerBothEndsAgree(t *testing.T) {
+	for _, byLower := range []bool{true, false} {
+		for _, order := range [][3]int{{0, 1, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
+			name := fmt.Sprintf("%v dials, settles %v", map[bool]string{true: "lower", false: "higher"}[byLower], order)
+			t.Run(name, func(t *testing.T) {
+				from, to := newLinkPair(t)
+				if !byLower {
+					from, to = to, from
+				}
+				var links [3]*Link
+				for i := range links {
+					links[i] = from.dial(t, to)
+				}
+				atFrom, atTo := from.retrieve(t, to), to.retrieve(t, from)
+
+				for _, i := range order {
+					from.mod.linkPool.offerStrategyLink(links[i], nodesmod.StrategyBasic)
+				}
+				kept := requireOneSharedLink(t, from, to)
+				if atFrom.id != kept || atTo.id != kept {
+					t.Fatalf("callers got link %v at the dialer and %v at its peer; want the survivor %v at both", atFrom.id, atTo.id, kept)
+				}
+			})
+		}
+	}
+}
+
+// TestDuplicateLinksCrossDialWithThirdLinkAgree: the lower identity dials two
+// links and the higher identity one; the higher identity settles its link, then
+// the lower identity settles its first. The link each end hands its waiting
+// callers is the one link both ends keep.
+// note: the order of the swarm-apps-talk run in which node2 named a link node1
+// closed at the same instant.
+func TestDuplicateLinksCrossDialWithThirdLinkAgree(t *testing.T) {
+	for i := 0; i < 4; i++ {
+		lower, higher := newLinkPair(t)
+		settled := lower.dial(t, higher)
+		lower.dial(t, higher)
+		// note: a caller waiting at the lower identity as the higher identity's
+		// link arrives gets the survivor from deliverAtRisk.
+		wl := lower.mod.linkPool.subscribe(func(l *Link, _ *string) bool { return l.RemoteIdentity().IsEqual(higher.id) }, false)
+		own := higher.dial(t, lower)
+		wh := higher.mod.linkPool.subscribe(func(l *Link, _ *string) bool { return l.RemoteIdentity().IsEqual(lower.id) }, false)
+
+		higher.mod.linkPool.offerStrategyLink(own, nodesmod.StrategyBasic)
+		lower.mod.linkPool.offerStrategyLink(settled, nodesmod.StrategyBasic)
+
+		atLower, atHigher := awaitWatcher(t, wl), awaitWatcher(t, wh)
+		kept := requireOneSharedLink(t, lower, higher)
+		if atLower.id != kept || atHigher.id != kept {
+			t.Fatalf("round %v: callers got link %v at the lower identity and %v at the higher; want the survivor %v at both", i, atLower.id, atHigher.id, kept)
+		}
+		lower.mod.linkPool.unsubscribe(wl)
+		higher.mod.linkPool.unsubscribe(wh)
+	}
 }

@@ -252,14 +252,19 @@ func TestExcessLinkDropsAtBothEnds(t *testing.T) {
 	router := &answeringRouter{reply: "answer", routed: make(chan *astral.InFlightQuery, 1)}
 	lower.mod.node = &routingNode{identityNode: identityNode{id: lower.id}, router: router}
 
-	kept := lower.silentDial(t, higher)
-	lower.mod.linkPool.offerStrategyLink(kept, nodesmod.StrategyBasic)
-	loser := lower.silentDial(t, higher)
+	first := lower.silentDial(t, higher)
+	lower.mod.linkPool.offerStrategyLink(first, nodesmod.StrategyBasic)
+	second := lower.silentDial(t, higher)
+	// note: of two links one end dialed, the link with the lower id survives.
+	kept, loser := first, second
+	if second.id < first.id {
+		kept, loser = second, first
+	}
 	loserAtPeer := higher.find(loser.id)
-	lower.mod.linkPool.offerStrategyLink(loser, nodesmod.StrategyBasic)
+	lower.mod.linkPool.offerStrategyLink(second, nodesmod.StrategyBasic)
 
 	if !errors.Is(loser.Err(), nodesmod.ErrExcessLink) {
-		t.Fatalf("the second link closed with %v; want %v", loser.Err(), nodesmod.ErrExcessLink)
+		t.Fatalf("the losing link closed with %v; want %v", loser.Err(), nodesmod.ErrExcessLink)
 	}
 	waitGone(t, lower, loser.id, "the settling end")
 	waitGone(t, higher, loser.id, "the peer")

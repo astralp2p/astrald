@@ -247,7 +247,7 @@ func (pool *LinkPool) bestLink(peer *astral.Identity, accept func(*Link) bool) *
 			}
 			continue
 		}
-		if keptOver(l, best) {
+		if outranks(l, best) {
 			best = l
 		}
 	}

@@ -29,15 +29,20 @@ func dialedByLower(link *Link) bool {
 	return bytes.Compare(remote, local) < 0
 }
 
-// outranks reports whether link a survives against link b under the duplicate rule, a being the one already in the pool.
+// outranks reports whether link a survives against link b under the duplicate rule.
 // The duplicate rule: of two live links to one peer, the link the lower
 // identity dialed survives, so the lower identity keeps its outbound link and
 // the higher identity keeps the same link as inbound. Of two links one end
-// dialed, the link already in the pool survives.
-// why: both ends compute the same survivor from the identities alone, with no
-// message exchange.
+// dialed, the link with the lower id survives.
+// why: both ends compute the same survivor from the identities and the link id
+// alone, with no message exchange.
+// why the id, not the order the links reached the pool: the links one end dials
+// reach the two pools, and settle, in different orders.
 func outranks(a, b *Link) bool {
-	return dialedByLower(a) || !dialedByLower(b)
+	if la, lb := dialedByLower(a), dialedByLower(b); la != lb {
+		return la
+	}
+	return a.id < b.id
 }
 
 // atRisk reports whether a link the peer dials later can outrank link: link was dialed by the higher identity.
@@ -89,8 +94,20 @@ func (pool *LinkPool) settleStrategyLink(link *Link, checked map[*Link]bool) (su
 		return nil, nil
 	}
 
+	others := pool.livePeerLinks(link)
+	// why ranked: the first live link that outranks link is the survivor the peer names too.
+	slices.SortFunc(others, func(a, b *Link) int {
+		switch {
+		case outranks(a, b):
+			return -1
+		case outranks(b, a):
+			return 1
+		}
+		return 0
+	})
+
 	var losers []*Link
-	for _, other := range pool.livePeerLinks(link) {
+	for _, other := range others {
 		if !outranks(other, link) {
 			losers = append(losers, other)
 			continue
@@ -208,18 +225,11 @@ func (pool *LinkPool) findSurvivor(peer *astral.Identity, accept func(*Link) boo
 		if l.Err() != nil || !l.RemoteIdentity().IsEqual(peer) || (accept != nil && !accept(l)) {
 			continue
 		}
-		if best == nil || keptOver(l, best) {
+		if best == nil || outranks(l, best) {
 			best = l
 		}
 	}
 	return best
-}
-
-// keptOver reports whether the duplicate rule keeps link a over link b regardless of pool order:
-// the link the lower identity dialed, else the older link.
-func keptOver(a, b *Link) bool {
-	return dialedByLower(a) && !dialedByLower(b) ||
-		dialedByLower(a) == dialedByLower(b) && a.createdAt.Before(b.createdAt)
 }
 
 // heardRecently reports whether link received a frame from its peer since it was created and within its idle ping.
