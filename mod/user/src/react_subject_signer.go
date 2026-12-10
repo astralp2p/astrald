@@ -119,6 +119,8 @@ func signatureOf(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.
 }
 
 // signAsNode signs obj with the node key.
+// todo: answer.go, answer_contract.go and join_verify.go sign with the node
+// key inline; have them call signAsNode.
 func (mod *Module) signAsNode(ctx *astral.Context, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
 	return mod.Crypto.Sign(ctx, secp256k1.FromIdentity(mod.node.Identity()), obj)
 }

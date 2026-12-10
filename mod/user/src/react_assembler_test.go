@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
@@ -27,12 +26,18 @@ func (h *heldKeys) hold() *astral.Identity {
 	return id
 }
 
-func (h *heldKeys) sign(_ *astral.Context, id *astral.Identity, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+// sign signs obj with the key of id, and fails t when the key is not held.
+func (h *heldKeys) sign(t *testing.T, id *astral.Identity, obj cryptoapi.SignableTextObject) *cryptoapi.Signature {
+	t.Helper()
 	key, ok := h.keys[id.String()]
 	if !ok {
-		return nil, &cryptomod.ErrKeyNotHeld{}
+		t.Fatalf("key of %v not held", id)
 	}
-	return secp256k1sig.SignASN1(key, obj.SignableHash())
+	sig, err := secp256k1sig.SignASN1(key, obj.SignableHash())
+	if err != nil {
+		t.Fatalf("sign as %v: %v", id, err)
+	}
+	return sig
 }
 
 // assemblyFixture is a proposal of a contract whose parties' keys keys
@@ -56,11 +61,7 @@ func newAssemblyFixture() *assemblyFixture {
 // sign returns a new signature of party on the contract of p.
 func (f *assemblyFixture) sign(t *testing.T, p *user.SignedContractProposal, party *astral.Identity) *user.ContractSignature {
 	t.Helper()
-	sig, err := f.keys.sign(nil, party, p.Contract)
-	if err != nil {
-		t.Fatalf("sign as %v: %v", party, err)
-	}
-	return &user.ContractSignature{ProposalID: mustID(t, p), Signer: party, Sig: sig}
+	return &user.ContractSignature{ProposalID: mustID(t, p), Signer: party, Sig: f.keys.sign(t, party, p.Contract)}
 }
 
 // signBoth returns a new signature of each party on the contract of f.p.
