@@ -222,16 +222,6 @@ func (s *Store) Get(id *astral.ObjectID) (astral.Object, bool) {
 	return obj, ok
 }
 
-// IDs returns the IDs of all entries in insertion order.
-func (s *Store) IDs() []*astral.ObjectID {
-	var ids []*astral.ObjectID
-	s.Each(func(id *astral.ObjectID, _ astral.Object) bool {
-		ids = append(ids, id)
-		return true
-	})
-	return ids
-}
-
 // Head returns the number of entries. It only grows.
 func (s *Store) Head() uint64 {
 	return uint64(len(s.snapshot()))
@@ -252,7 +242,7 @@ func (s *Store) Each(fn func(id *astral.ObjectID, obj astral.Object) bool) {
 // indexed Files, then closes unless follow is set. With follow, a nil ID ends
 // the snapshot, and the ID of each entry indexed later follows until ctx ends.
 //
-// note: Loaded stays open after a failed Load, so Scan sends nothing until a
+// note: loaded stays open after a failed Load, so Scan sends nothing until a
 // later Load succeeds; the user module retries Load until then
 // (loadSwarmFiles).
 func (s *Store) Scan(ctx *astral.Context, follow bool) <-chan *astral.ObjectID {

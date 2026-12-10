@@ -75,7 +75,7 @@ func (f *fileFixture) file(t *testing.T, caller *astral.Identity, origin string)
 // requireCount fails unless the fixture's SwarmState holds n entries.
 func (f *fileFixture) requireCount(t *testing.T, n int) {
 	t.Helper()
-	if got := f.mod.swarmState.IDs(); len(got) != n {
+	if got := SwarmIDsForTest(f.mod.swarmState); len(got) != n {
 		t.Fatalf("the set holds %v; want %d entries", got, n)
 	}
 }
@@ -200,7 +200,7 @@ func TestFileExpelRequestRefusesAboveOpenRequestCap(t *testing.T) {
 	} else if _, ok := objs[0].(*astral.ObjectID); !ok {
 		t.Fatalf("the request at the cap answered %v; want its entry ID", objs[0])
 	}
-	held := f.mod.swarmState.IDs()
+	held := SwarmIDsForTest(f.mod.swarmState)
 
 	f.mod.Dir = &resolvingDir{id: astral.GenerateIdentity()}
 	requireRefusal(t, f.file(t, f.nodeID, ""), usermod.ErrTooManyExpelRequests.Error())

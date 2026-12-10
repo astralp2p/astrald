@@ -42,7 +42,7 @@ func TestApproveAppRegistrationWritesNodeApprovalOnce(t *testing.T) {
 	id, caller := mustID(t, req), astral.GenerateIdentity()
 
 	first := f.answer(t, caller, id, "approve", "")
-	after := f.mod.swarmState.IDs()
+	after := SwarmIDsForTest(f.mod.swarmState)
 	second := f.answer(t, caller, id, "approve", "")
 
 	if len(first) != 1 || len(second) != 1 {
@@ -81,7 +81,7 @@ func TestApproveAppRegistrationWritesNodeApprovalOnce(t *testing.T) {
 func TestApproveAppRegistrationWithoutNodePowerReportsNoPower(t *testing.T) {
 	req := registrationRequest()
 	f := newAnswerFixture(t, true, req)
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 	caller := astral.GenerateIdentity()
 	f.mod.Auth = actorAuth{allowed: caller}
 

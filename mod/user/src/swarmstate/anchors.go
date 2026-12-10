@@ -1,8 +1,6 @@
 package swarmstate
 
 import (
-	"slices"
-
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -41,22 +39,6 @@ func AdmitAnchored(swarmUser *astral.Identity, verify VerifySig) Admit {
 		}
 		return Reject
 	}
-}
-
-// Members returns the subjects of the memberships in the set that swarmUser
-// issued, each once, in the order the set holds them.
-//
-// note: a member stays one after its membership expires or it is expelled.
-func Members(set View, swarmUser *astral.Identity) []*astral.Identity {
-	var members []*astral.Identity
-	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		subject, ok := memberOf(obj, swarmUser)
-		if ok && !slices.ContainsFunc(members, subject.IsEqual) {
-			members = append(members, subject)
-		}
-		return true
-	})
-	return members
 }
 
 // IsMember reports whether the set holds a membership swarmUser issued to id.

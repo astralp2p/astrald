@@ -394,7 +394,7 @@ func loadAll(t *testing.T, admit Admit, entries []astral.Object) []string {
 
 func sortedIDs(s *Store) []string {
 	var ids []string
-	for _, id := range s.IDs() {
+	for _, id := range idsOf(s) {
 		ids = append(ids, id.String())
 	}
 	slices.Sort(ids)

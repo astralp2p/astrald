@@ -18,6 +18,16 @@ func (mod *Module) SwarmStoreForTest() *swarmstate.Store {
 	return mod.swarmState
 }
 
+// SwarmIDsForTest returns the IDs of the entries of store, in insertion order.
+func SwarmIDsForTest(store *swarmstate.Store) []*astral.ObjectID {
+	var ids []*astral.ObjectID
+	store.Each(func(id *astral.ObjectID, _ astral.Object) bool {
+		ids = append(ids, id)
+		return true
+	})
+	return ids
+}
+
 // AbsenceWindowForTest is absenceWindow for the node tests.
 const AbsenceWindowForTest = absenceWindow
 

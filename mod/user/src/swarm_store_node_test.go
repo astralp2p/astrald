@@ -87,7 +87,7 @@ func swarmStoreOf(t *testing.T, n *nodetest.Node) *swarmstate.Store {
 
 func sortedIDs(store *swarmstate.Store) []string {
 	var ids []string
-	for _, id := range store.IDs() {
+	for _, id := range usersrc.SwarmIDsForTest(store) {
 		ids = append(ids, id.String())
 	}
 	slices.Sort(ids)

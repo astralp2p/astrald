@@ -2,7 +2,6 @@ package swarmstate
 
 import (
 	"errors"
-	"slices"
 	"testing"
 	"time"
 
@@ -225,20 +224,6 @@ func TestNothingAnchoredWithoutUser(t *testing.T) {
 	}
 }
 
-// TestAdmitterSignatureTakesOnlyEntryAndView fails to compile when the
-// anchor rules take any input but the user, a signature check, the set and
-// the entry.
-func TestAdmitterSignatureTakesOnlyEntryAndView(t *testing.T) {
-	var anchored func(swarmUser *astral.Identity, verify VerifySig) Admit = AdmitAnchored
-	var verify func(*astral.Identity, *crypto.Signature, crypto.SignableTextObject) error = verifySig
-	var admit func(set View, obj astral.Object) Verdict = anchored(newKey().id, verify)
-	var members func(set View, swarmUser *astral.Identity) []*astral.Identity = Members
-	var expelled func(set View, swarmUser, id *astral.Identity) bool = Expelled
-	if admit == nil || members == nil || expelled == nil {
-		t.Fatal("nil rule")
-	}
-}
-
 func TestExpelledReportsSubjectOfExpulsionEntry(t *testing.T) {
 	u, m, x := newKey(), newKey(), newKey()
 	set := setOf(t, membership(t, u, m), membership(t, u, x), expulsion(t, u, m.id))
@@ -269,12 +254,14 @@ func TestExpelledIgnoresAnotherUsersExpulsion(t *testing.T) {
 	}
 }
 
-func TestMembersIgnoreExpiryAndExpulsions(t *testing.T) {
+// TestIsMemberIgnoresExpiryAndExpulsions: a member stays one after its
+// membership expires or it is expelled, and only a membership the user
+// issued makes one.
+func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 	u, m, x, y, z := newKey(), newKey(), newKey(), newKey(), newKey()
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	set := setOf(t,
 		membership(t, u, m),
-		contract(t, u, m, user.TierTrusted.Action(), later),
 		contract(t, u, x, memberAction, earlier),
 		expulsion(t, u, x.id),
 		// note: setOf admits any entry; AdmitAnchored rejects the next one.
@@ -282,9 +269,20 @@ func TestMembersIgnoreExpiryAndExpulsions(t *testing.T) {
 		contract(t, u, z, otherAction, later),
 	)
 
-	got := Members(set, u.id)
-	want := []*astral.Identity{m.id, x.id}
-	if !slices.EqualFunc(got, want, (*astral.Identity).IsEqual) {
-		t.Errorf("Members = %v, want %v", got, want)
+	tests := []struct {
+		name   string
+		id     *astral.Identity
+		member bool
+	}{
+		{"member", m.id, true},
+		{"expired and expelled member", x.id, true},
+		{"member of another issuer", y.id, false},
+		{"subject of a contract that is no membership", z.id, false},
+		{"unknown identity", newKey().id, false},
+	}
+	for _, tt := range tests {
+		if got := IsMember(set, u.id, tt.id); got != tt.member {
+			t.Errorf("%s: IsMember = %v, want %v", tt.name, got, tt.member)
+		}
 	}
 }

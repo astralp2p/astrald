@@ -74,7 +74,7 @@ func (f *answerFixture) answer(t *testing.T, caller *astral.Identity, id *astral
 // requireUnchanged fails unless the set holds the entries ids, in order.
 func (f *answerFixture) requireUnchanged(t *testing.T, ids []*astral.ObjectID) {
 	t.Helper()
-	if got := f.mod.swarmState.IDs(); !slices.EqualFunc(got, ids, (*astral.ObjectID).IsEqual) {
+	if got := SwarmIDsForTest(f.mod.swarmState); !slices.EqualFunc(got, ids, (*astral.ObjectID).IsEqual) {
 		t.Fatalf("the set holds %v; want %v, nothing written", got, ids)
 	}
 }
@@ -167,7 +167,7 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 			want := kind.action(caller, id).ObjectType()
 
 			refused := newAnswerFixture(t, false, req)
-			before := refused.mod.swarmState.IDs()
+			before := SwarmIDsForTest(refused.mod.swarmState)
 			requireRefusal(t, refused.answer(t, caller, id, "decline", ""), usermod.ErrNoPower.Error())
 			refused.requireUnchanged(t, before)
 			requireAsked(t, refused.auth, caller, want)
@@ -227,7 +227,7 @@ func TestApproveRefusesFutureRequestOfEveryKind(t *testing.T) {
 	for _, req := range requests {
 		t.Run(req.ObjectType(), func(t *testing.T) {
 			f := newAnswerFixture(t, true, req)
-			before := f.mod.swarmState.IDs()
+			before := SwarmIDsForTest(f.mod.swarmState)
 
 			objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
 
@@ -304,7 +304,7 @@ func TestAnswerRefusesNetworkOrigin(t *testing.T) {
 	req := answerRequests()[1]
 	withAnswerKinds(t, map[string]answerKind{req.ObjectType(): stubKind(&calls)})
 	f := newAnswerFixture(t, true, req)
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	for _, word := range []string{"approve", "decline"} {
 		objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), word, astral.OriginNetwork)
@@ -323,7 +323,7 @@ func TestAnswerRefusesInvalidAnswer(t *testing.T) {
 	req := answerRequests()[1]
 	withAnswerKinds(t, map[string]answerKind{req.ObjectType(): stubKind(&calls)})
 	f := newAnswerFixture(t, true, req)
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	for _, word := range []string{"Approve", "yes"} {
 		objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), word, "")
@@ -356,7 +356,7 @@ func TestAnswerRefusesExpired(t *testing.T) {
 			calls := 0
 			withAnswerKinds(t, map[string]answerKind{tt.request.ObjectType(): stubKind(&calls)})
 			f := newAnswerFixture(t, true, append([]astral.Object{tt.request}, tt.entries...)...)
-			before := f.mod.swarmState.IDs()
+			before := SwarmIDsForTest(f.mod.swarmState)
 
 			for _, word := range []string{"approve", "decline"} {
 				objs := f.answer(t, astral.GenerateIdentity(), mustID(t, tt.request), word, "")
@@ -376,7 +376,7 @@ func TestAnswerRefusesExpired(t *testing.T) {
 func TestAnswerUnknownRequest(t *testing.T) {
 	contract := nodeContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 	f := newAnswerFixture(t, true, contract)
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	for _, id := range []*astral.ObjectID{mustID(t, astral.NewString8("never stored")), mustID(t, contract)} {
 		for _, word := range []string{"approve", "decline"} {
@@ -394,7 +394,7 @@ func TestAnswerIdempotent(t *testing.T) {
 	f := newAnswerFixture(t, true, req)
 
 	first := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
-	after := f.mod.swarmState.IDs()
+	after := SwarmIDsForTest(f.mod.swarmState)
 	second := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
 
 	if len(first) != 1 || len(second) != 1 {
@@ -427,7 +427,7 @@ func TestApproveWithoutPowerReportsNoPower(t *testing.T) {
 	for _, req := range requests {
 		t.Run(req.ObjectType(), func(t *testing.T) {
 			f := newAnswerFixture(t, false, req)
-			before := f.mod.swarmState.IDs()
+			before := SwarmIDsForTest(f.mod.swarmState)
 			caller := astral.GenerateIdentity()
 
 			objs := f.answer(t, caller, mustID(t, req), "approve", "")
@@ -453,7 +453,7 @@ func TestApproveUnregisteredKindReportsNotAnswerable(t *testing.T) {
 	for _, req := range answerRequests() {
 		t.Run(req.ObjectType(), func(t *testing.T) {
 			f := newAnswerFixture(t, true, req)
-			before := f.mod.swarmState.IDs()
+			before := SwarmIDsForTest(f.mod.swarmState)
 
 			objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
 

@@ -90,20 +90,20 @@ func TestLoadRebuildsIndexAndHeadAfterRestart(t *testing.T) {
 	}
 
 	after := New(files, verifyContract, acceptAll)
-	if isClosed(after.Loaded()) {
-		t.Fatal("Loaded closed before Load")
+	if isClosed(after.loaded) {
+		t.Fatal("loaded closed before Load")
 	}
 	if err := after.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !isClosed(after.Loaded()) {
-		t.Fatal("Loaded open after Load")
+	if !isClosed(after.loaded) {
+		t.Fatal("loaded open after Load")
 	}
 
 	if after.Head() != before.Head() {
 		t.Errorf("head %v, want %v", after.Head(), before.Head())
 	}
-	for _, id := range before.IDs() {
+	for _, id := range idsOf(before) {
 		obj, ok := after.Get(id)
 		if !ok || *mustID(t, obj) != *id {
 			t.Errorf("Get(%v) = %v, %v after restart", id, obj, ok)
@@ -196,9 +196,9 @@ func TestLoadResolvesAnchorAfterEntryInThreePasses(t *testing.T) {
 	listed := &orderedFiles{memFiles: files, names: []string{c.String(), b.String(), a.String()}}
 	s, _ := loadStore(t, listed, restsOn(t, anchors))
 
-	ids := s.IDs()
+	ids := idsOf(s)
 	if len(ids) != 3 || *ids[0] != *a || *ids[1] != *b || *ids[2] != *c {
-		t.Errorf("IDs() = %v, want %v", ids, chain[:3])
+		t.Errorf("ids = %v, want %v", ids, chain[:3])
 	}
 
 	// note: a fourth level needs a fourth pass, so Load leaves it out and the
@@ -244,8 +244,8 @@ func TestLoadedStaysOpenUntilLoadSucceeds(t *testing.T) {
 	if err := s.Load(ended); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want %v", err, context.Canceled)
 	}
-	if isClosed(s.Loaded()) {
-		t.Fatal("Loaded closed after a failed Load")
+	if isClosed(s.loaded) {
+		t.Fatal("loaded closed after a failed Load")
 	}
 
 	for range 2 {
@@ -253,8 +253,8 @@ func TestLoadedStaysOpenUntilLoadSucceeds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !isClosed(s.Loaded()) || s.Head() != 1 {
-		t.Errorf("loaded %v, head %v; want true, 1", isClosed(s.Loaded()), s.Head())
+	if !isClosed(s.loaded) || s.Head() != 1 {
+		t.Errorf("loaded %v, head %v; want true, 1", isClosed(s.loaded), s.Head())
 	}
 }
 
@@ -297,7 +297,7 @@ func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 	}
 	s, hooks := loadStore(t, files, acceptAll)
 	ctx := astral.NewContext(nil)
-	before := s.IDs()
+	before := idsOf(s)
 	gone := before[1]
 	stored := files.snapshot()[gone.String()]
 
@@ -319,7 +319,7 @@ func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 	if data, err := files.Read(ctx, gone.String()); err != nil || !bytes.Equal(data, stored) {
 		t.Errorf("file of the removed entry after Rescan: %x, %v; want %x", data, err, stored)
 	}
-	if after := s.IDs(); fmt.Sprint(after) != fmt.Sprint(before) {
+	if after := idsOf(s); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Errorf("IDs %v after Rescan, want %v", after, before)
 	}
 	if files.writes != 1 || hooks.count() != 0 {

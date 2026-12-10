@@ -75,7 +75,7 @@ func (f *carryFixture) carry(t *testing.T, caller *astral.Identity, tier user.Ti
 // requireUnchanged fails unless the set holds the entries ids, in order.
 func (f *carryFixture) requireUnchanged(t *testing.T, ids []*astral.ObjectID) {
 	t.Helper()
-	if got := f.mod.swarmState.IDs(); !slices.EqualFunc(got, ids, (*astral.ObjectID).IsEqual) {
+	if got := SwarmIDsForTest(f.mod.swarmState); !slices.EqualFunc(got, ids, (*astral.ObjectID).IsEqual) {
 		t.Fatalf("the set holds %v; want %v, nothing filed", got, ids)
 	}
 }
@@ -166,7 +166,7 @@ func TestCarryJoinHandsOverExistingMembership(t *testing.T) {
 	later := nodeContract(f.userID, f.joiner)
 	later.ExpiresAt = astral.Time(time.Now().Add(2 * time.Hour))
 	f.add(t, later)
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	objs := f.carry(t, f.joiner, user.TierTrusted)
 
@@ -198,7 +198,7 @@ func TestCarryJoinReusesOpenRequest(t *testing.T) {
 	t.Run("a second call", func(t *testing.T) {
 		f := newCarryFixture(t)
 		r, p := f.requireFiled(t, f.carry(t, f.joiner, user.TierMember), f.joiner, user.TierMember)
-		filed := f.mod.swarmState.IDs()
+		filed := SwarmIDsForTest(f.mod.swarmState)
 
 		again, againP := f.requireFiled(t, f.carry(t, f.joiner, user.TierMember), f.joiner, user.TierMember)
 
@@ -210,14 +210,14 @@ func TestCarryJoinReusesOpenRequest(t *testing.T) {
 	t.Run("a request without its proposal", func(t *testing.T) {
 		f := newCarryFixture(t)
 		own := f.add(t, joinRequestAt(f.nodeID, f.joiner, user.TierMember, time.Now()))
-		before := len(f.mod.swarmState.IDs())
+		before := len(SwarmIDsForTest(f.mod.swarmState))
 
 		r, _ := f.requireFiled(t, f.carry(t, f.joiner, user.TierMember), f.joiner, user.TierMember)
 
 		if !mustID(t, r).IsEqual(own) {
 			t.Fatalf("answered the request %v; want the open one %v", mustID(t, r), own)
 		}
-		if n := len(f.mod.swarmState.IDs()); n != before+1 {
+		if n := len(SwarmIDsForTest(f.mod.swarmState)); n != before+1 {
 			t.Fatalf("the set grew by %d entries; want the proposal alone", n-before)
 		}
 	})
@@ -281,7 +281,7 @@ func TestCarryJoinRefusesMemberAndExpelled(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newCarryFixture(t)
 			caller := c.caller(t, f)
-			before := f.mod.swarmState.IDs()
+			before := SwarmIDsForTest(f.mod.swarmState)
 
 			requireRefusal(t, f.carry(t, caller, user.TierMember), c.want.Error())
 			f.requireUnchanged(t, before)
@@ -348,7 +348,7 @@ func TestCarryJoinCapPerCallerAndPerCarrier(t *testing.T) {
 		for i := range maxOpenJoinRequestsPerCaller {
 			f.add(t, joinRequestAt(f.nodeID, f.joiner, user.TierTrusted, openAt(i)))
 		}
-		before := f.mod.swarmState.IDs()
+		before := SwarmIDsForTest(f.mod.swarmState)
 
 		requireRefusal(t, f.carry(t, f.joiner, user.TierMember), usermod.ErrTooManyJoinRequests.Error())
 		f.requireUnchanged(t, before)
@@ -379,7 +379,7 @@ func TestCarryJoinCapPerCallerAndPerCarrier(t *testing.T) {
 		own := f.add(t, joinRequestAt(f.nodeID, f.joiner, user.TierMember, time.Now()))
 		newcomer := astral.GenerateIdentity()
 		f.nodes.linked = append(f.nodes.linked, newcomer)
-		before := f.mod.swarmState.IDs()
+		before := SwarmIDsForTest(f.mod.swarmState)
 
 		requireRefusal(t, f.carry(t, newcomer, user.TierMember), usermod.ErrTooManyJoinRequests.Error())
 		f.requireUnchanged(t, before)
@@ -431,7 +431,7 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 	const calls = 8
 	t.Run("one joiner", func(t *testing.T) {
 		f := newCarryFixture(t)
-		before := len(f.mod.swarmState.IDs())
+		before := len(SwarmIDsForTest(f.mod.swarmState))
 
 		joins, errs := f.carryAtOnce(slices.Repeat([]*astral.Identity{f.joiner}, calls), user.TierMember)
 
@@ -444,7 +444,7 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 			}
 		}
 		f.requireJoin(t, []astral.Object{first.request, first.proposal}, f.joiner, user.TierMember)
-		if n := len(f.mod.swarmState.IDs()) - before; n != 2 {
+		if n := len(SwarmIDsForTest(f.mod.swarmState)) - before; n != 2 {
 			t.Fatalf("the set grew by %d entries; want one request and one proposal", n)
 		}
 	})
@@ -457,7 +457,7 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 		for i := range joiners {
 			joiners[i] = astral.GenerateIdentity()
 		}
-		before := len(f.mod.swarmState.IDs())
+		before := len(SwarmIDsForTest(f.mod.swarmState))
 
 		_, errs := f.carryAtOnce(joiners, user.TierMember)
 
@@ -470,7 +470,7 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 				t.Fatalf("call %d returned %v; want a request or %v", i, err, usermod.ErrTooManyJoinRequests)
 			}
 		}
-		if n := len(f.mod.swarmState.IDs()) - before; filed != 1 || n != 2 {
+		if n := len(SwarmIDsForTest(f.mod.swarmState)) - before; filed != 1 || n != 2 {
 			t.Fatalf("%d calls filed and the set grew by %d entries; want one request and its proposal", filed, n)
 		}
 	})
@@ -606,7 +606,7 @@ func TestSignatureAlreadyInSetSkipsAsk(t *testing.T) {
 	r, p := f.requireFiled(t, f.carry(t, f.joiner, user.TierMember), f.joiner, user.TierMember)
 	signed := joinerSignature(t, f.joiner, p, validSig())
 	f.add(t, signed)
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	rig := f.startCarry(t, f.joiner, user.TierMember)
 
@@ -682,7 +682,7 @@ func TestRefusedReplyAddsNothing(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newCarryFixture(t)
 			rig, _, p := f.startAsked(t, user.TierMember)
-			before := f.mod.swarmState.IDs()
+			before := SwarmIDsForTest(f.mod.swarmState)
 			reply := c.reply(p)
 
 			rig.send(t, reply)

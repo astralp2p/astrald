@@ -10,10 +10,11 @@ import "github.com/astralp2p/astral-go/astral"
 // anchors are on disk, in any listing order.
 const loadPasses = 3
 
-// Load indexes the entries in Files without firing hooks, then closes Loaded.
-// A file is skipped when it cannot be read, fails the checks of Add, is not
-// named by its entry's ID, or is not accepted by Admit within three passes.
-// Load fails only when the listing fails or ctx ends; Loaded stays open then.
+// Load indexes the entries in Files without firing hooks, then closes loaded,
+// which Scan waits on. A file is skipped when it cannot be read, fails the
+// checks of Add, is not named by its entry's ID, or is not accepted by Admit
+// within three passes.
+// Load fails only when the listing fails or ctx ends; loaded stays open then.
 func (s *Store) Load(ctx *astral.Context) error {
 	added, err := s.reindex(ctx)
 	// why: Load fires no hooks, so Await need not wait on its entries.
@@ -27,11 +28,6 @@ func (s *Store) Load(ctx *astral.Context) error {
 		close(s.loaded)
 	}
 	return nil
-}
-
-// Loaded is closed once Load has indexed Files.
-func (s *Store) Loaded() <-chan struct{} {
-	return s.loaded
 }
 
 // Rescan indexes the files written outside Add, as Load does, fires the

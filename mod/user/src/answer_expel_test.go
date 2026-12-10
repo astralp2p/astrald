@@ -50,7 +50,7 @@ func TestApproveSignsExpulsionWithRequestID(t *testing.T) {
 	id, caller := mustID(t, req), astral.GenerateIdentity()
 
 	first := f.answer(t, caller, id, "approve", "")
-	after := f.mod.swarmState.IDs()
+	after := SwarmIDsForTest(f.mod.swarmState)
 	second := f.answer(t, caller, id, "approve", "")
 
 	if len(first) != 1 || len(second) != 1 {
@@ -90,7 +90,7 @@ func TestApproveRefusesExpelOfTheUser(t *testing.T) {
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
 
@@ -137,9 +137,9 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 		{"the filer", req.FiledBy},
 		{"a manager no user contract names", astral.GenerateIdentity()},
 	} {
-		before := mod.swarmState.IDs()
+		before := SwarmIDsForTest(mod.swarmState)
 		requireRefusal(t, approve(actor.id), usermod.ErrNoPower.Error())
-		if got := mod.swarmState.IDs(); len(got) != len(before) {
+		if got := SwarmIDsForTest(mod.swarmState); len(got) != len(before) {
 			t.Fatalf("%s: the set holds %v; want %v, nothing written", actor.name, got, before)
 		}
 	}

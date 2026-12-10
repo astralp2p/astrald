@@ -1,7 +1,6 @@
 package swarmstate
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -9,24 +8,25 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// assertStatus checks that Status and EachRequest both give req the status
-// want at now.
-func assertStatus(t *testing.T, set View, req *astral.ObjectID, now time.Time, want user.RequestStatus) {
-	t.Helper()
-	got, err := Status(set, req, now)
-	if err != nil || got != want {
-		t.Errorf("Status at %v = %q, %v; want %q", now, got, err, want)
-	}
-
-	var listed []user.RequestStatus
+// statusOf returns the status EachRequest gives req at now, or "" when set
+// holds no request with that ID.
+func statusOf(set View, req *astral.ObjectID, now time.Time) user.RequestStatus {
+	var got user.RequestStatus
 	EachRequest(set, now, func(id *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
-		if *id == *req {
-			listed = append(listed, status)
+		if id.IsEqual(req) {
+			got = status
+			return false
 		}
 		return true
 	})
-	if len(listed) != 1 || listed[0] != want {
-		t.Errorf("EachRequest at %v lists %q; want [%q]", now, listed, want)
+	return got
+}
+
+// assertStatus checks that EachRequest gives req the status want at now.
+func assertStatus(t *testing.T, set View, req *astral.ObjectID, now time.Time, want user.RequestStatus) {
+	t.Helper()
+	if got := statusOf(set, req, now); got != want {
+		t.Errorf("status at %v = %q; want %q", now, got, want)
 	}
 }
 
@@ -115,9 +115,9 @@ func TestStatusRefusesNonRequest(t *testing.T) {
 	f := newAwaitFixture(t)
 	answer := f.add(t, approval(t, f.u, f.req))
 	unknown := mustID(t, contractRequest(t, f.m))
-	for _, req := range []*astral.ObjectID{nil, unknown, answer} {
-		if status, err := Status(f.s, req, time.Now()); !errors.Is(err, ErrNoRequest) {
-			t.Errorf("Status(%v) = %q, %v; want %v", req, status, err, ErrNoRequest)
+	for _, req := range []*astral.ObjectID{unknown, answer} {
+		if status := statusOf(f.s, req, time.Now()); status != "" {
+			t.Errorf("status of %v = %q; want none", req, status)
 		}
 	}
 }

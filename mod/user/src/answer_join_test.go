@@ -106,6 +106,20 @@ func (f *joinAnswerFixture) join(t *testing.T, filedAt time.Time) (*astral.Objec
 	return id, p
 }
 
+// requestStatus returns the status EachRequest gives the request id now, or ""
+// when the set holds no request with that ID.
+func (f *joinAnswerFixture) requestStatus(id *astral.ObjectID) user.RequestStatus {
+	var got user.RequestStatus
+	swarmstate.EachRequest(f.mod.swarmState, time.Now(), func(rid *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
+		if rid.IsEqual(id) {
+			got = status
+			return false
+		}
+		return true
+	})
+	return got
+}
+
 // approve routes user.answer_request approving the request id from the user
 // and returns what the op answered.
 func (f *joinAnswerFixture) approve(t *testing.T, id *astral.ObjectID) []astral.Object {
@@ -188,7 +202,7 @@ func TestApproveJoinChecks(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newJoinAnswerFixture(t)
 			id := c.setup(t, f)
-			before := f.mod.swarmState.IDs()
+			before := SwarmIDsForTest(f.mod.swarmState)
 
 			objs, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true)
 
@@ -211,7 +225,7 @@ func TestApproveJoinChecks(t *testing.T) {
 func TestApproveJoinOnlyByTheUser(t *testing.T) {
 	f := newJoinAnswerFixture(t)
 	id, _ := f.join(t, time.Now())
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	for _, actor := range []*astral.Identity{f.nodeID, f.carrier, astral.GenerateIdentity()} {
 		if _, err := f.mod.AnswerAs(f.mod.ctx, actor, id, true); !errors.Is(err, usermod.ErrNoPower) {
@@ -230,7 +244,7 @@ func TestApproveJoinOnlyByTheUser(t *testing.T) {
 func TestApproveSignsExactlyOneObject(t *testing.T) {
 	f := newJoinAnswerFixture(t)
 	id, p := f.join(t, time.Now())
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	objs := f.approve(t, id)
 
@@ -322,15 +336,15 @@ func TestConcurrentApprovalsSignOnce(t *testing.T) {
 func TestCrashAfterSignBeforeAddWritesNothing(t *testing.T) {
 	f := newJoinAnswerFixture(t)
 	id, p := f.join(t, time.Now())
-	before := f.mod.swarmState.IDs()
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	lost, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true)
 	if err != nil || len(lost) != 1 {
 		t.Fatalf("AnswerAs = %v, %v; want one signature", lost, err)
 	}
 	f.requireUnchanged(t, before)
-	if status, err := swarmstate.Status(f.mod.swarmState, id, time.Now()); err != nil || status != user.RequestOpen {
-		t.Fatalf("the request is %v, %v; want %v", status, err, user.RequestOpen)
+	if status := f.requestStatus(id); status != user.RequestOpen {
+		t.Fatalf("the request is %q; want %v", status, user.RequestOpen)
 	}
 
 	objs := f.approve(t, id)
@@ -378,7 +392,7 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 	}
 
 	f.add(t, m)
-	if status, err := swarmstate.Status(f.mod.swarmState, id, time.Now()); err != nil || status != user.RequestFulfilled {
-		t.Fatalf("the request is %v, %v; want %v", status, err, user.RequestFulfilled)
+	if status := f.requestStatus(id); status != user.RequestFulfilled {
+		t.Fatalf("the request is %q; want %v", status, user.RequestFulfilled)
 	}
 }

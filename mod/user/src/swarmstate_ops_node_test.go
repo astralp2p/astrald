@@ -74,7 +74,7 @@ func TestReadEntryBatchOverRealLink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	known := store.IDs()
+	known := usersrc.SwarmIDsForTest(store)
 	ids := append(slices.Clone(known), unknown)
 	var want []string
 	for _, id := range known {
@@ -131,7 +131,7 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 		t.Errorf("follow on %v = %v; want %v", to.Identity(), *errp, auth.ErrNotPermitted)
 	}
 
-	err := client.ReadSwarmStateEntries(ctx, swarmStoreOf(t, to).IDs(), func(entry astral.Object, _ error) {
+	err := client.ReadSwarmStateEntries(ctx, usersrc.SwarmIDsForTest(swarmStoreOf(t, to)), func(entry astral.Object, _ error) {
 		if entry != nil {
 			t.Errorf("read on %v sent a %v", to.Identity(), entry.ObjectType())
 		}

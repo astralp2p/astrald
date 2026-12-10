@@ -201,12 +201,22 @@ func TestAddStoresOnceSecondIsNoop(t *testing.T) {
 	}
 }
 
+// idsOf returns the IDs of the entries of s in insertion order.
+func idsOf(s *Store) []*astral.ObjectID {
+	var ids []*astral.ObjectID
+	s.Each(func(id *astral.ObjectID, _ astral.Object) bool {
+		ids = append(ids, id)
+		return true
+	})
+	return ids
+}
+
 // assertNothingStored fails unless the store and its files are empty and no
 // hook ran.
 func assertNothingStored(t *testing.T, s *Store, files *memFiles, hooks *added) {
 	t.Helper()
-	if s.Head() != 0 || len(s.IDs()) != 0 || files.writes != 0 || hooks.count() != 0 {
-		t.Errorf("head %v, ids %v, writes %v, hooks %v; want all 0", s.Head(), len(s.IDs()), files.writes, hooks.count())
+	if s.Head() != 0 || files.writes != 0 || hooks.count() != 0 {
+		t.Errorf("head %v, writes %v, hooks %v; want all 0", s.Head(), files.writes, hooks.count())
 	}
 }
 
@@ -442,9 +452,9 @@ func TestHeadIsEntryCount(t *testing.T) {
 		}
 	}
 
-	ids := s.IDs()
+	ids := idsOf(s)
 	if len(ids) != len(want) {
-		t.Fatalf("IDs() has %v ids, want %v", len(ids), len(want))
+		t.Fatalf("the set has %v ids, want %v", len(ids), len(want))
 	}
 	for i, id := range ids {
 		if *id != want[i] {
