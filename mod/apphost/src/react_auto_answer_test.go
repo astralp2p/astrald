@@ -42,9 +42,10 @@ func (v *answerView) Expelled(id *astral.Identity) bool {
 }
 
 // answeringUser answers as AnswerAs in mod/user does for an app
-// registration: it approves with this node's Approval when the host clause of
-// host or the Privileged identity privileged allows the actor, and answers
-// ErrNoPower otherwise. It records the requests it is asked about.
+// registration: it refuses a request filed later than now with
+// ErrRequestFromFuture, approves with this node's Approval when the host
+// clause of host or the Privileged identity privileged allows the actor, and
+// answers ErrNoPower otherwise. It records the requests it is asked about.
 type answeringUser struct {
 	*requestsUser
 	host       *Module
@@ -54,6 +55,9 @@ type answeringUser struct {
 
 func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, _ bool) ([]astral.Object, error) {
 	u.asked = append(u.asked, id)
+	if r, ok := u.entries[*id].(*user.SignedApphostRegisterIdentityRequest); ok && time.Now().Before(r.FiledAt.Time()) {
+		return nil, usermod.ErrRequestFromFuture
+	}
 	action := &user.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
 	if !actor.IsEqual(u.privileged) && !u.host.AuthorizeApproveAppRegistration(ctx, action) {
 		return nil, usermod.ErrNoPower
@@ -175,4 +179,23 @@ func TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode(t *testing.T) {
 	if len(u.asked) != 1 {
 		t.Fatalf("asked AnswerAs about %v; want only the request another node answered", u.asked)
 	}
+}
+
+// TestAutoAnswerWaitsForFiledAt: a Privileged node writes nothing and
+// reports no error for a registration filed 200 ms ahead, and a pass after
+// its FiledAt approves it.
+//
+// why: a host whose clock runs ahead files such a request, and AnswerAs
+// refuses it until its FiledAt.
+func TestAutoAnswerWaitsForFiledAt(t *testing.T) {
+	self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
+	req := registrationFiledBy(host)
+	filedAt := time.Now().Add(200 * time.Millisecond)
+	req.FiledAt, req.Timeout = astral.Time(filedAt), user.RequestDeadline(astral.Time(filedAt))
+	v := &answerView{entries: []astral.Object{req}}
+	mod, _ := autoAnswerHost(t, self, false, self, v)
+
+	requireApprovals(t, autoAnswers(t, mod, v), self)
+	time.Sleep(time.Until(filedAt))
+	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, req))
 }

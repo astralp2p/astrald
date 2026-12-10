@@ -18,6 +18,8 @@ import (
 // why no check of its own: power comes only from the handlers of
 // ApproveContractRequestAction, so the tier of this node and the permits it
 // holds decide (AuthorizeApproveContractRequest).
+// why a request filed in the future writes nothing and reports no error: it
+// is early, not wrong, and the reactor loop passes again at its FiledAt.
 // why a Decline of this node ends the rule: a Decline written through
 // user.answer_request is this node's answer.
 // why this node's signature on its proposal ends it too: it is the last entry
@@ -41,7 +43,7 @@ func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req 
 	}
 
 	out, err := mod.AnswerAs(ctx, self, id, true)
-	if errors.Is(err, usermod.ErrNoPower) || errors.Is(err, usermod.ErrRequestExpired) {
+	if errors.Is(err, usermod.ErrNoPower) || errors.Is(err, usermod.ErrRequestExpired) || errors.Is(err, usermod.ErrRequestFromFuture) {
 		return nil, nil
 	}
 	return out, err

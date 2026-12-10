@@ -21,9 +21,9 @@ type SwarmView interface {
 
 // SwarmReactor is one rule that writes to SwarmState on its own. React reads
 // the view and returns the entries this node should add; the module adds
-// them, and adds the entries returned with an error too. React runs at start
-// and after every change, so it reads the whole view and never relies on the
-// change that woke it.
+// them, and adds the entries returned with an error too. React runs at start,
+// after every change and at the FiledAt of a request filed in the future, so
+// it reads the whole view and never relies on the change that woke it.
 //
 // note: React never writes to the set, and a side effect beyond the returned
 // entries is keyed by request ID, so a repeated pass does nothing.

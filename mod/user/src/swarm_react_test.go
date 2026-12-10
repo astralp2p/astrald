@@ -177,6 +177,32 @@ func TestPokeCoalesces(t *testing.T) {
 	}
 }
 
+// TestReactorsPassAtFiledAt checks that a request filed 200 ms ahead runs
+// the reactors again at its FiledAt, with no poke, and that the loop then
+// waits.
+func TestReactorsPassAtFiledAt(t *testing.T) {
+	r := newSwarmReactors(log.New(nil))
+	passes := make(chan time.Time, 8)
+	r.attach("clock", reactorFunc(func(*astral.Context, usermod.SwarmView) ([]astral.Object, error) {
+		passes <- time.Now()
+		return nil, nil
+	}))
+	filedAt := time.Now().Add(200 * time.Millisecond)
+	view := &fakeView{entries: answerRequestsFiledAt(astral.Time(filedAt))[:1]}
+
+	startReactors(t, r, view, addedTo(make(chan astral.Object, 1)))
+
+	recvWithin(t, passes) // the pass at start
+	if at := recvWithin(t, passes); at.Before(filedAt) {
+		t.Fatalf("the second pass ran at %v; want one at the FiledAt %v", at, filedAt)
+	}
+	select {
+	case at := <-passes:
+		t.Fatalf("a pass ran at %v after the FiledAt; want none", at)
+	case <-time.After(quiet):
+	}
+}
+
 // TestPanicInOneReactorDoesNotStopOthers checks that a panicking or failing
 // reactor stops neither the other reactors nor the loop, and that the
 // entries a failing reactor returns are still added.

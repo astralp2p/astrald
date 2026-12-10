@@ -1,6 +1,8 @@
 package user
 
 import (
+	"time"
+
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
@@ -12,11 +14,15 @@ import (
 type addEntryFunc func(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, error)
 
 // swarmReactors runs the attached reactors in one goroutine: one pass at
-// start and one after each poke.
+// start, one after each poke, and one at the FiledAt of a request that was
+// in the future at the last pass.
 //
 // why level-triggered: a reactor reads the whole view on every pass, so a
 // lost, repeated or early poke does no harm and a restart finishes from the
 // set alone.
+// why the pass at FiledAt: AnswerAs refuses a request filed in the future,
+// as one from a filer whose clock runs ahead is, and no add marks the time
+// it becomes answerable.
 type swarmReactors struct {
 	log  *log.Logger
 	wake chan struct{}
@@ -44,7 +50,7 @@ func (r *swarmReactors) poke() {
 }
 
 // run passes every reactor over view, adds their entries with add, and
-// waits for a poke, until ctx ends.
+// waits for a poke or the next FiledAt in view, until ctx ends.
 func (r *swarmReactors) run(ctx *astral.Context, view user.SwarmView, add addEntryFunc) {
 	for {
 		r.pass(ctx, view, add)
@@ -52,8 +58,30 @@ func (r *swarmReactors) run(ctx *astral.Context, view user.SwarmView, add addEnt
 		case <-ctx.Done():
 			return
 		case <-r.wake:
+		case <-nextFiledAt(view, time.Now()):
 		}
 	}
+}
+
+// nextFiledAt returns a channel that receives at the earliest FiledAt after
+// now of a request in view, or nil, which never receives, when view holds
+// none.
+//
+// note: the timer of a wait that a poke ends is never stopped; since Go 1.23
+// an unreferenced timer is collected before it fires.
+func nextFiledAt(view user.SwarmView, now time.Time) <-chan time.Time {
+	var next time.Time
+	view.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		filedAt, _, ok := swarmstate.Window(obj)
+		if ok && filedAt.After(now) && (next.IsZero() || filedAt.Before(next)) {
+			next = filedAt
+		}
+		return true
+	})
+	if next.IsZero() {
+		return nil
+	}
+	return time.After(next.Sub(now))
 }
 
 // pass runs every reactor once and adds the entries each returns.

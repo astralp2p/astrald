@@ -195,6 +195,28 @@ func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 	}
 }
 
+// TestAnswerContractWaitsForFiledAt: the reactor of a Privileged node that
+// holds the permit writes nothing and reports no error for a request filed
+// 200 ms ahead, and a pass after its FiledAt writes the batch.
+//
+// why: a filer whose clock runs ahead files such a request, and AnswerAs
+// refuses it until its FiledAt.
+func TestAnswerContractWaitsForFiledAt(t *testing.T) {
+	f := newWalkFixture(t, user.TierPrivilegedMember)
+	req := permitRequest(adminNetworkType)
+	filedAt := time.Now().Add(200 * time.Millisecond)
+	req.FiledAt, req.Timeout = astral.Time(filedAt), user.RequestDeadline(astral.Time(filedAt))
+	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
+		t.Fatalf("add the request: %v", err)
+	}
+
+	if out := react(t, f.mod); len(out) != 0 {
+		t.Fatalf("the reactor wrote %v before the FiledAt; want nothing", out)
+	}
+	time.Sleep(time.Until(filedAt))
+	requireBatch(t, react(t, f.mod), req, f.key)
+}
+
 // signCounter signs as nodeKeyCrypto does and counts its signatures.
 type signCounter struct {
 	nodeKeyCrypto

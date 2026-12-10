@@ -17,6 +17,8 @@ import (
 // why no check of its own: power comes only from the handlers of
 // ApproveAppRegistrationAction, so register_self_approve decides the host's
 // approval of its own app, and the tier decides a Privileged node's.
+// why a request filed in the future writes nothing and reports no error: it
+// is early, not wrong, and the reactor loop passes again at its FiledAt.
 // why any answer of this node ends the rule: a Decline written through
 // user.answer_request is this node's answer.
 // why a stored Approval ends it too: it saves the auth checks of each pass,
@@ -39,7 +41,7 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *use
 	}
 
 	out, err := mod.User.AnswerAs(ctx, self, id, true)
-	if errors.Is(err, usermod.ErrNoPower) || errors.Is(err, usermod.ErrRequestExpired) {
+	if errors.Is(err, usermod.ErrNoPower) || errors.Is(err, usermod.ErrRequestExpired) || errors.Is(err, usermod.ErrRequestFromFuture) {
 		return nil, nil
 	}
 	return out, err
