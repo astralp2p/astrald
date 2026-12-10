@@ -42,9 +42,8 @@ func (mod *Module) AuthorizeServeObjects(ctx *astral.Context, a *auth.ServeObjec
 // subject of a contract this node signed and never this node as the caller.
 //
 // why: an app takes a role through the node→app contract its registration
-// writes (mod/apphost/src/op_register.go), and the app_register policy decides
-// which permits that contract carries (app registration ticket, held decision
-// S10).
+// writes (mod/apphost/src/op_register.go), which carries the permits the
+// register call asks for once the registration is approved.
 // why every role: the permit narrows the role at its link, and without this
 // clause no chain reaches the describer, finder or searcher role.
 func (mod *Module) AuthorizeServeObjectsAsIssuer(ctx *astral.Context, a *auth.ServeObjectsAction) bool {
