@@ -12,7 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 )
 
-// permitWindow bounds RequestPermits: the request is answered once the host
+// permitWindow bounds RequestContract: the request is answered once the host
 // holds it, which on a Member host is after the sync of the swarm state.
 const permitWindow = time.Minute
 
@@ -20,17 +20,18 @@ const permitWindow = time.Minute
 // does not hold yet.
 const answerPause = 500 * time.Millisecond
 
-// RequestPermits gives the app behind app permits. The app asks its host with
-// apphost.request_contract, and answerer, a client that holds the User's
-// power on the node that holds the request, approves the request as soon as
-// the host files it. It returns once the host answers a contract for the app.
+// RequestPermits is RequestContract for callers that need only the permits,
+// not the contract.
 func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Permit) error {
 	_, err := RequestContract(ctx, app, answerer, permits...)
 	return err
 }
 
-// RequestContract is RequestPermits that returns the contract the host
-// answers: the link from the host to the app, which names the request.
+// RequestContract gives the app behind app permits. The app asks its host with
+// apphost.request_contract, and answerer, a client that holds the User's
+// power on the node that holds the request, approves the request as soon as
+// the host files it. It returns the contract the host answers for the app:
+// the link from the host to the app, which names the request.
 //
 // why the answerer tries again: the request of an app on a Member host reaches
 // the node of the User's key through the sync, so the first tries may find no

@@ -246,11 +246,10 @@ func (c signCounter) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto
 // TestDeniedPermitNeverSigned: a request that asks for a permit of the
 // deny-list beside one the node holds is answered by no node, and nothing is
 // signed for it: the reactor of a Privileged node writes nothing for a
-// Privileged filer, and an
-// approval answers "no power" and writes nothing even when auth allows every
-// action, as an external authority may. The actions only the user and the
-// node itself hold, which the node clause of the answering node passes, and
-// the answer actions are among them.
+// Privileged filer, and an approval answers "no power" and writes nothing
+// even when auth allows every action, as an external authority may. The
+// actions only the user and the node itself hold, which the node clause of
+// the answering node passes, and the answer actions are among them.
 func TestDeniedPermitNeverSigned(t *testing.T) {
 	for _, denied := range []string{
 		sudoType, relayForType,
