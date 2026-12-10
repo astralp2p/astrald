@@ -80,6 +80,7 @@ w22 local: bootstrap-user-software-key* → adopt-node*
 w23 local: bootstrap-user-software-key* → adopt-node* → services-node-restart
 w24 local: bootstrap-user-software-key* → adopt-node*
            → services-swarm-membership
+           config ssm_late.apphost.register_self_approve = true
 w25 local: bootstrap-user-software-key* → adopt-node*
            → services-consumer-restart
 w26 local: bootstrap-user-software-key* → adopt-node* → expel-node

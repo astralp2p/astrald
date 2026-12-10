@@ -35,6 +35,7 @@ w1 local:  bootstrap-user-software-key* → adopt-node*
            → route-outcomes-expelled-host
 w2 local:  bootstrap-user-software-key* → adopt-node*
            → services-swarm-membership
+           config ssm_late.apphost.register_self_approve = true
 w3 local:  bootstrap-user-software-key* → adopt-node* → expel-node
 w4 local:  bootstrap-user-software-key* → adopt-node*
            → basic-strategy-excess-link-pruning

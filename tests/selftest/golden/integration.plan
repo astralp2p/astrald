@@ -93,6 +93,7 @@ w25 local: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
            config node2.tcp.link_ping_timeout = "2s"
 w26 local: bootstrap-user-software-key* → adopt-node*
            → services-swarm-membership
+           config ssm_late.apphost.register_self_approve = true
 w27 local: bootstrap-user-software-key* → adopt-node* → two-swarms-side-by-side
 w28 local: bootstrap-user-software-key* → adopt-node*
            → basic-strategy-dead-rows
