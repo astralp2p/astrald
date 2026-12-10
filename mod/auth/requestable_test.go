@@ -67,6 +67,8 @@ func TestDenyListTable(t *testing.T) {
 		{"no permit", nil, auth.ErrInvalidPermit},
 		{"unknown action", permitFor("mod.user.shell_action"), auth.ErrInvalidPermit},
 		{"serve objects", permitFor(auth.ServeObjectsAction{}.ObjectType()), nil},
+		// note: its link carries ConnectAction, which the deny-list names
+		// (TestAdminNetworkLinkGivesConnectAction in mod/user/src).
 		{"network administration", permitFor(auth.AdminNetworkAction{}.ObjectType()), nil},
 	} {
 		err := RequestablePermit(c.p)

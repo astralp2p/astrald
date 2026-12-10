@@ -34,9 +34,14 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // why shell, node configuration, app and VFS management: they administer the
 // node that signs the permit.
 // why object storage and administration, app hosting and connect: only the
-// user and the node itself hold them, so the node that answers a request
-// passes them through its own node clause alone, and its link would give the
-// filer's app that node's own rights (authorizers matrix, 2026-12-08).
+// user and the node itself hold them at a chain link, so the node that answers
+// a request passes them through its own node clause alone, and its link would
+// give the filer's app that node's own rights (authorizers matrix, 2026-12-08).
+// note: the connect entry stops only a request that names ConnectAction. A
+// Privileged chain that carries AdminNetwork carries ConnectAction as well
+// (AuthorizeConnectAsNetworkAdmin in mod/user), so the ops that check
+// ConnectAction, the kcp listener and port ops included, are open to such a
+// chain.
 // why the registration and contract request answers: a link carrying one would
 // let its subject approve requests, its own host's registration included.
 var notRequestable = []string{

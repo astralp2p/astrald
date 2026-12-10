@@ -74,6 +74,9 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 // why the object, hosting, connect and answer actions are refused: no request
 // may ask for them (authmod.RequestablePermit), though the node clause of a
 // passes the first four on a.
+// note: the AdminNetwork link carries ConnectAction all the same. Its subject,
+// and the app it passes the permit to, hold ConnectAction wherever they hold
+// AdminNetwork (TestAdminNetworkLinkGivesConnectAction).
 func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	a, b := runJoinedPair(t, user.TierPrivilegedMember)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)

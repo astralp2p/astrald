@@ -200,6 +200,30 @@ func TestConnectAdmitsAnAdminNetworkContract(t *testing.T) {
 	}
 }
 
+// TestAdminNetworkLinkGivesConnectAction pins what the deny-list of
+// authmod.RequestablePermit leaves open: Privileged node p answers a request
+// of host h for AdminNetwork with the link p → h, delegable one hop. On p, h
+// and the app h passes the permit to then hold ConnectAction, which no request
+// may name.
+//
+// why h is no member: a member holds ConnectAction as itself
+// (AuthorizeMemberConnect), which would hide the rule pinned here.
+func TestAdminNetworkLinkGivesConnectAction(t *testing.T) {
+	userID, p := astral.GenerateIdentity(), astral.GenerateIdentity()
+	h, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := connectWalk(t, userID, p)
+	ctx := astral.NewContext(nil)
+
+	indexPermit(t, authority, p, h, adminNetworkType, 1)
+	indexPermit(t, authority, h, app, adminNetworkType, 0)
+
+	for name, id := range map[string]*astral.Identity{"the host": h, "its app": app} {
+		if !authority.Authorize(ctx, connectAction(id)) {
+			t.Errorf("%v lacks ConnectAction on p through the admin_network link", name)
+		}
+	}
+}
+
 // TestAdminNetworkRefusesAConnectContract pins the converse: Connect does not
 // imply AdminNetwork.
 func TestAdminNetworkRefusesAConnectContract(t *testing.T) {
