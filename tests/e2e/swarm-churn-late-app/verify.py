@@ -7,9 +7,9 @@ sibling's app on its first call after the sibling returns.
   every pair of the six apps answers since then (D11);
 - node2's app's first call to the late app answered `ok`, not
   `route_not_found`: a member not linked when an app registers receives its
-  contract at its next first link to a member that holds it, and a member
-  that missed it pulls it when it routes (astral-docs
-  topics/app-routing.md:164-169, Reach);
+  contract through its swarm state follow of a member that holds it
+  (astral-docs topics/app-routing.md, Reach); resolution asks no member for
+  a contract it lacks;
 - every app still runs.
 """
 import time

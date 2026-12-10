@@ -10,13 +10,12 @@ query an app on node2 sends it after node2 returns.
 - one query, no retry, from a fresh app on node2 to the provider's `hello`
   answers `ok` within 5 s, and the reply names the calling app.
 
-A member not linked when an app registers receives its contract at its next
-first link to a member that holds it, and a member that missed both
-deliveries obtains it when it routes a query to the app (astral-docs
-topics/app-routing.md:164-168, Reach). The 5 s bound is the 3 s wait for that
-pull (:69-70, Resolving the host) plus a relayed round trip on loopback.
-node2's `apphost.hosts` for the app, read before the call, shows which path
-delivered the contract; it is printed, not judged.
+A member not linked when an app registers receives its contract once it
+follows the swarm state of a member that holds it; resolution asks no member
+for a contract it lacks (astral-docs topics/app-routing.md, Reach; Resolving
+the host). The 5 s bound is a relayed round trip on loopback plus margin.
+node2's `apphost.hosts` for the app, read before the call, shows whether the
+sync had delivered the contract; it is printed, not judged.
 """
 import asyncio
 import time
