@@ -458,7 +458,7 @@ func TestRequestContractRefusalRows(t *testing.T) {
 		"an unclaimed node": {func(t *testing.T, h *contractHost) []astral.Object {
 			h.mod.User = nil
 			return requestContract(t, h.mod, h.app, asked)
-		}, errUnclaimed.Error()},
+		}, ErrNoUser.Error()},
 		"no permits": {func(t *testing.T, h *contractHost) []astral.Object {
 			return requestContract(t, h.mod, h.app, nil)
 		}, ErrNoPermits.Error()},
@@ -473,6 +473,26 @@ func TestRequestContractRefusalRows(t *testing.T) {
 				t.Fatalf("a refused call read or wrote SwarmState %d times; want none", n)
 			}
 		})
+	}
+}
+
+// TestRequestContractOnUnclaimedNodeNamesNoRegistration: on a node whose
+// user module holds no user, the op answers ErrNoUser, which names no
+// registration, and reads and writes no SwarmState entry.
+//
+// why: the op answered the refusal of apphost.register on an unclaimed node,
+// which names a switch this op does not read.
+func TestRequestContractOnUnclaimedNodeNamesNoRegistration(t *testing.T) {
+	h := newContractHost(t, astral.GenerateIdentity())
+	h.user.owner = nil
+
+	got := refusalOf(t, requestContract(t, h.mod, h.app, permits(seeObjectsType)))
+
+	if got != ErrNoUser.Error() {
+		t.Fatalf("answered %q; want %q", got, ErrNoUser)
+	}
+	if n := h.user.called(); n != 0 {
+		t.Fatalf("a refused call read or wrote SwarmState %d times; want none", n)
 	}
 }
 

@@ -18,6 +18,10 @@ import (
 // ErrNoPermits answers an apphost.request_contract that asks for no permit.
 var ErrNoPermits = errors.New("no permits asked")
 
+// ErrNoUser answers an apphost.request_contract on a node no user claimed:
+// it has no swarm to file the request in.
+var ErrNoUser = errors.New("this node has no user")
+
 // ErrTooManyOpenRequests answers an apphost.request_contract that would file
 // a contract request while the calling app, or this node, holds as many
 // requests whose Timeout has not passed as it may.
@@ -86,7 +90,7 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 		return ch.Send(auth.ErrNotPermitted)
 	}
 	if mod.User == nil || mod.User.Identity() == nil {
-		return ch.Send(astral.Err(errUnclaimed))
+		return ch.Send(astral.Err(ErrNoUser))
 	}
 	asked, err := receivePermits(ch)
 	if err != nil {
