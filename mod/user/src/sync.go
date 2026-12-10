@@ -58,18 +58,18 @@ func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err 
 }
 
 // aliasPulls bounds the pulls of the alias of one member.
-// note: provisional, like followRetryMax.
+// note: provisional, like swarmRetryMax.
 const aliasPulls = 5
 
 // pullAlias pulls the alias of node, a member the swarm has just gained, and
-// pulls again after a backoff that doubles from followRetryFirst while the
-// pull fails, up to aliasPulls pulls.
+// pulls again after the swarm retry backoff while the pull fails, up to
+// aliasPulls pulls.
 //
 // why again: node refuses user.info until it holds the membership of this
 // node, which reaches it by its own follow of this node, and nothing reports
 // when that happens.
 func (mod *Module) pullAlias(node *astral.Identity) {
-	delay := followRetryFirst
+	delay := swarmRetryFirst
 	for pull := 1; ; pull++ {
 		err := mod.syncAlias(mod.ctx, node)
 		if err == nil {
@@ -86,7 +86,7 @@ func (mod *Module) pullAlias(node *astral.Identity) {
 			return
 		case <-mod.after(delay):
 		}
-		delay *= 2
+		delay = nextSwarmRetry(delay)
 	}
 }
 

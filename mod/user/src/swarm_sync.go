@@ -13,15 +13,22 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmsync"
 )
 
-// A follow of a peer's SwarmState that ends while the peer stays linked
-// reopens after a backoff that doubles from followRetryFirst up to
-// followRetryMax. A failed load of the set at start is retried on the same
-// backoff (loadSwarmFiles).
+// The swarm retries wait on one backoff that doubles from swarmRetryFirst up
+// to swarmRetryMax (nextSwarmRetry): the reopen of a follow of a peer's
+// SwarmState that ends while the peer stays linked (followPeer), the load of
+// the set at start (loadSwarmFiles) and the pull of a new member's alias
+// (pullAlias).
 // note: provisional values, like the ones of the services swarm carry.
 const (
-	followRetryFirst = time.Second
-	followRetryMax   = time.Minute
+	swarmRetryFirst = time.Second
+	swarmRetryMax   = time.Minute
 )
+
+// nextSwarmRetry returns the wait of the swarm retry that follows a wait of
+// delay.
+func nextSwarmRetry(delay time.Duration) time.Duration {
+	return min(2*delay, swarmRetryMax)
+}
 
 // swarmChanged reports that the SwarmState of node may have grown. For this
 // node it rescans the files of the set; for a peer it follows the peer's set
@@ -66,17 +73,17 @@ func (mod *Module) rescanSwarmState() {
 // followPeer keeps a follow of the SwarmState of peer open while shouldFollow
 // holds, and adds the entries this node lacks.
 //
-// why the reset: a follow that stayed open longer than followRetryMax was
+// why the reset: a follow that stayed open longer than swarmRetryMax was
 // healthy, so its end starts the backoff anew.
 func (mod *Module) followPeer(peer *astral.Identity) {
-	delay := followRetryFirst
+	delay := swarmRetryFirst
 	for mod.shouldFollow(peer) {
 		opened := mod.now()
 		if !mod.shouldReopen(peer, mod.swarmPuller.Pull(mod.ctx, peer)) {
 			return
 		}
-		if mod.now().Sub(opened) > followRetryMax {
-			delay = followRetryFirst
+		if mod.now().Sub(opened) > swarmRetryMax {
+			delay = swarmRetryFirst
 		}
 
 		select {
@@ -84,7 +91,7 @@ func (mod *Module) followPeer(peer *astral.Identity) {
 			return
 		case <-mod.after(delay):
 		}
-		delay = min(2*delay, followRetryMax)
+		delay = nextSwarmRetry(delay)
 	}
 }
 

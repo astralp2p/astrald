@@ -194,7 +194,7 @@ func TestAliasPulledAgainWhenTheMemberRefuses(t *testing.T) {
 	member := f.linkedPeer(t)
 
 	f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: member.identity})
-	for _, want := range []time.Duration{followRetryFirst, 2 * followRetryFirst} {
+	for _, want := range []time.Duration{swarmRetryFirst, 2 * swarmRetryFirst} {
 		if got := f.clock.wait(t); got != want {
 			t.Fatalf("waited %v before the next pull; want %v", got, want)
 		}

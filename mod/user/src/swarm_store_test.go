@@ -634,7 +634,7 @@ func (f *listFailingFiles) List(ctx *astral.Context) ([]string, error) {
 }
 
 // TestFailedLoadIsRetriedBeforeReady: a load whose listing fails is retried
-// after followRetryFirst, and the set is applied only once a load succeeds.
+// after swarmRetryFirst, and the set is applied only once a load succeeds.
 // Before the retry the bans are unknown, so every peer reads as banned, a
 // stored subject included, and a follow sends nothing; after it the stored
 // ban holds alone and the follow lists the set.
@@ -655,8 +655,8 @@ func TestFailedLoadIsRetriedBeforeReady(t *testing.T) {
 		defer close(loaded)
 		f.mod.loadSwarmState()
 	}()
-	if d := clock.wait(t); d != followRetryFirst {
-		t.Fatalf("waited %v before the retry; want %v", d, followRetryFirst)
+	if d := clock.wait(t); d != swarmRetryFirst {
+		t.Fatalf("waited %v before the retry; want %v", d, swarmRetryFirst)
 	}
 
 	rig := startFollow(t, f.mod, false)

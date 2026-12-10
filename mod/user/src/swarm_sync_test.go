@@ -371,7 +371,7 @@ func TestNewlyClaimedNodeBootstrapsFromLinkedPeerKnowingNoMember(t *testing.T) {
 }
 
 // TestFollowReopensWithBackoffAfterLinkDrop: a follow cut while its peer stays
-// linked reopens after a backoff that doubles up to followRetryMax; a follow
+// linked reopens after a backoff that doubles up to swarmRetryMax; a follow
 // cut with the last link waits for the next link-up.
 func TestFollowReopensWithBackoffAfterLinkDrop(t *testing.T) {
 	f := newSwarmSyncFixture(t)
@@ -427,8 +427,8 @@ func TestMemberThatRefusesFollowIsRetriedWithBackoff(t *testing.T) {
 
 	f.linkUp(t, p)
 	p.requireOpened(t)
-	if got := f.clock.wait(t); got != followRetryFirst {
-		t.Fatalf("waited %v before the reopen; want %v", got, followRetryFirst)
+	if got := f.clock.wait(t); got != swarmRetryFirst {
+		t.Fatalf("waited %v before the reopen; want %v", got, swarmRetryFirst)
 	}
 	p.refuse(nil)
 	f.clock.step(t)
@@ -456,8 +456,8 @@ func TestPeerThatRejectsFollowIsRetriedWithBackoff(t *testing.T) {
 
 			f.linkUp(t, p)
 			p.requireOpened(t)
-			if got := f.clock.wait(t); got != followRetryFirst {
-				t.Fatalf("waited %v before the reopen; want %v", got, followRetryFirst)
+			if got := f.clock.wait(t); got != swarmRetryFirst {
+				t.Fatalf("waited %v before the reopen; want %v", got, swarmRetryFirst)
 			}
 			p.refuse(nil)
 			f.clock.step(t)
@@ -594,7 +594,7 @@ func TestPullErrorMarksStoreRefusals(t *testing.T) {
 }
 
 // TestFollowBackoffResetsAfterHealthyFollow: the end of a follow that stayed
-// open longer than followRetryMax reopens after followRetryFirst, and the
+// open longer than swarmRetryMax reopens after swarmRetryFirst, and the
 // backoff doubles from there again.
 func TestFollowBackoffResetsAfterHealthyFollow(t *testing.T) {
 	f := newSwarmSyncFixture(t)
@@ -613,17 +613,17 @@ func TestFollowBackoffResetsAfterHealthyFollow(t *testing.T) {
 		p.requireOpened(t)
 	}
 
-	elapsed.Add(int64(followRetryMax + time.Second))
+	elapsed.Add(int64(swarmRetryMax + time.Second))
 	p.cutStream(t, io.ErrUnexpectedEOF)
-	if got := f.clock.wait(t); got != followRetryFirst {
-		t.Fatalf("after a healthy follow waited %v before the reopen; want %v", got, followRetryFirst)
+	if got := f.clock.wait(t); got != swarmRetryFirst {
+		t.Fatalf("after a healthy follow waited %v before the reopen; want %v", got, swarmRetryFirst)
 	}
 	f.clock.step(t)
 	p.requireOpened(t)
 
 	p.cutStream(t, io.ErrUnexpectedEOF)
-	if got := f.clock.wait(t); got != 2*followRetryFirst {
-		t.Fatalf("after a short follow waited %v before the reopen; want %v", got, 2*followRetryFirst)
+	if got := f.clock.wait(t); got != 2*swarmRetryFirst {
+		t.Fatalf("after a short follow waited %v before the reopen; want %v", got, 2*swarmRetryFirst)
 	}
 }
 
