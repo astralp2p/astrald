@@ -192,6 +192,7 @@ func linkCode(err error) uint8 {
 }
 
 // Handle dispatches one inbound frame; query frames are handled in their own goroutine, the rest inline on the read loop.
+// note: a frame the read loop answers goes out through sendAside, so the read loop never waits on a write.
 func (m *Mux) Handle(obj astral.Object) error {
 	frame, ok := obj.(frames.Frame)
 	if !ok {
@@ -348,7 +349,7 @@ func (m *Mux) handleResponse(f *frames.Response) {
 func (m *Mux) handleData(f *frames.Data) {
 	session, ok := m.sessions.Get(f.Nonce)
 	if !ok {
-		m.ch.Send(&frames.Reset{Nonce: f.Nonce})
+		m.sendAside(&frames.Reset{Nonce: f.Nonce})
 		return
 	}
 
@@ -356,7 +357,7 @@ func (m *Mux) handleData(f *frames.Data) {
 	case stateOpen, stateMigrating:
 	default:
 		m.mod.log.Errorv(1, "received data frame from %v in state %v", m.RemoteIdentity(), session.getState())
-		m.ch.Send(&frames.Reset{Nonce: f.Nonce})
+		m.sendAside(&frames.Reset{Nonce: f.Nonce})
 		return
 	}
 
@@ -372,7 +373,8 @@ func (m *Mux) handleData(f *frames.Data) {
 
 	if err := reader.Push(f.Payload); err != nil {
 		m.mod.log.Errorv(1, "failed to push read frame: %v", err)
-		session.Close()
+		// why a goroutine: the close sends the session's Reset, and the read loop never waits on a write (sendAside).
+		go session.Close()
 		return
 	}
 }
@@ -380,7 +382,7 @@ func (m *Mux) handleData(f *frames.Data) {
 func (m *Mux) handleRead(f *frames.Read) {
 	session, ok := m.sessions.Get(f.Nonce)
 	if !ok {
-		m.ch.Send(&frames.Reset{Nonce: f.Nonce})
+		m.sendAside(&frames.Reset{Nonce: f.Nonce})
 		return
 	}
 	// why: a migrating writer already holds the new link's buffer, whose credit is
@@ -420,10 +422,19 @@ func (m *Mux) handlePing(f *frames.Ping) {
 		return
 	}
 
-	m.ch.Send(&frames.Ping{
+	m.sendAside(&frames.Ping{
 		Nonce: f.Nonce,
 		Pong:  true,
 	})
+}
+
+// sendAside sends f, an answer of the read loop, from a goroutine of its own.
+// why: a transport with a bounded send window, such as kcp, takes no write
+// while its peer reads nothing. A read loop that waits for a write stops
+// reading for its peer, and two such ends wait on each other until the write
+// watchdog closes the link at both (e2e swarm-apps-talk, kcp phase).
+func (m *Mux) sendAside(f frames.Frame) {
+	go m.ch.Send(f)
 }
 
 func (m *Mux) handleMigrate(f *frames.Migrate) {
