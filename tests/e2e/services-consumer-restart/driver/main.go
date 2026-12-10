@@ -1,13 +1,15 @@
 // Command driver is the app side of services-consumer-restart.
 //
+//	driver register  registers a provider app and prints its identity and token
+//	                 as one JSON line
 //	driver provide   a long-lived provider app (started by tests/lib/apps.py)
+//	                 that serves as the app whose token APP_TOKEN holds
 //	driver watch     a long-lived consumer app that follows the service with a
 //	                 reconnecting Watcher (astral-go servicescli.WithReconnect)
 //
-// Each reads the node it acts on from APP_NODE_ENDPOINT and APP_NODE_TOKEN (the
-// node's admin token: the apps register themselves, the consumer with a
-// discovery permit for the service) and writes what it sees to the JSON file
-// named by ASTRAL_TESTS_APP_STATE.
+// Each reads the node it acts on from APP_NODE_ENDPOINT. register and watch
+// register an app with APP_NODE_TOKEN, the node's admin token. provide and
+// watch write what they see to the JSON file named by ASTRAL_TESTS_APP_STATE.
 package main
 
 import (
@@ -33,11 +35,13 @@ const service = "services-consumer-restart-echo"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: driver provide | watch")
+		fmt.Fprintln(os.Stderr, "usage: driver register | provide | watch")
 		os.Exit(2)
 	}
 	var err error
 	switch os.Args[1] {
+	case "register":
+		err = registerProvider()
 	case "provide":
 		err = provide()
 	case "watch":
@@ -55,14 +59,27 @@ func connect(token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token))
 }
 
-// register mints an app identity on the node and returns it with a client of
-// its own token.
-func register(ctx *astral.Context) (*astral.Identity, *astrald.Client, error) {
+// register mints an app identity on the node and returns it with its token.
+func register(ctx *astral.Context) (*astral.Identity, string, error) {
 	token, err := apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).Register(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("registering: %w", err)
+		return nil, "", fmt.Errorf("registering: %w", err)
 	}
-	return token.Identity, connect(string(token.Token)), nil
+	return token.Identity, string(token.Token), nil
+}
+
+// registerProvider registers a provider app and prints its identity and token
+// for a later provide.
+//
+// why apart from provide: on a Member, apphost.register waits for the approval
+// of a Privileged node, so a provider that starts while that node is down
+// registers before it stops.
+func registerProvider() error {
+	id, token, err := register(astral.NewContext(nil))
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]string{"identity": id.String(), "token": token})
 }
 
 // stateFile rewrites its whole JSON file, by rename, after every update, on a
@@ -122,14 +139,20 @@ type providerState struct {
 	Advertised bool   `json:"advertised"` // the node acknowledged the binding
 }
 
-// provide registers a provider app, which holds ServeApps, and keeps one open
-// advertise binding of the service until signalled.
+// provide serves as the provider app whose token APP_TOKEN holds, and keeps one
+// open advertise binding of the service until signalled.
 func provide() error {
 	ctx := astral.NewContext(nil)
-	id, cli, err := register(ctx)
-	if err != nil {
-		return err
+	token := os.Getenv("APP_TOKEN")
+	if token == "" {
+		return errors.New("APP_TOKEN is not set")
 	}
+	router := apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token)
+	id, err := router.GuestIDContext(ctx)
+	if err != nil {
+		return fmt.Errorf("authenticating with APP_TOKEN: %w", err)
+	}
+	cli := astrald.New(router)
 	ps := &providerState{Identity: id.String(), Pid: os.Getpid()}
 	st, err := newStateFile(ps)
 	if err != nil {
@@ -171,10 +194,11 @@ type watcherState struct {
 // the SDK's default reconnect backoff until signalled.
 func watch() error {
 	ctx := astral.NewContext(nil)
-	id, cli, err := register(ctx)
+	id, token, err := register(ctx)
 	if err != nil {
 		return err
 	}
+	cli := connect(token)
 	ws := &watcherState{Identity: id.String(), Pid: os.Getpid(), Offerings: []string{}}
 	st, err := newStateFile(ws)
 	if err != nil {

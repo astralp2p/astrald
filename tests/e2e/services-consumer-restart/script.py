@@ -8,8 +8,13 @@ service; the consumer on node1 follows it with reach=swarm through the SDK's
 Watcher started with WithReconnect, and records the Watcher's offerings,
 Stale, Synced and the number of follow ends in its state file. The driver
 waits until the Watcher holds provider A after a boundary, not stale, and
-records what while_down.py and the oracle compare against.
+records what while_down.py and the oracle compare against. It also registers
+provider B on node2, which while_down.py serves with B's token.
 """
+import json
+import os
+import subprocess
+
 from lib import apps
 from lib.sessionio import load, write_facts
 
@@ -26,8 +31,21 @@ def env(node):
     return {"APP_NODE_ENDPOINT": node["endpoint"], "APP_NODE_TOKEN": node["token"]}
 
 
+def register(node):
+    """A provider app registered on node: its identity and token."""
+    p = subprocess.run([binary, "register"], env={**os.environ, **env(node)},
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, f"driver register: exit {p.returncode}\n{p.stderr}"
+    return json.loads(p.stdout)
+
+
 binary = apps.build_go(PKG, BIN)
-provider = apps.spawn(PROVIDER_A, [binary, "provide"], env=env(node2))
+# why B now: node2 is a Member, and apphost.register there waits for the
+# approval of node1, the only Privileged node, which is down while
+# while_down.py runs
+app_a, app_b = register(node2), register(node2)
+provider = apps.spawn(PROVIDER_A, [binary, "provide"], env={
+    "APP_NODE_ENDPOINT": node2["endpoint"], "APP_TOKEN": app_a["token"]})
 a = provider.wait_state(lambda s: s.get("advertised"), timeout=60)
 
 consumer = apps.spawn(CONSUMER, [binary, "watch"], env=env(node1))
@@ -38,6 +56,8 @@ held = consumer.wait_state(
 write_facts({"services_consumer_restart": {
     "provider_a": a["identity"],
     "provider_a_pid": provider.pid,
+    "provider_b": app_b["identity"],
+    "provider_b_token": app_b["token"],
     "consumer": held["identity"],
     "consumer_pid": consumer.pid,
     "node1_endpoint": node1["endpoint"],
