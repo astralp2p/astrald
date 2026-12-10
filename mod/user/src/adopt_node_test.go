@@ -7,12 +7,16 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	usersrc "github.com/astralp2p/astrald/mod/user/src"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // note: these tests run the adopting member and the adopted node in one
@@ -235,4 +239,124 @@ func TestAdoptOfClaimedNodeIsRefused(t *testing.T) {
 	if ids := joinRequestsOf(swarmStoreOf(t, a), b.Identity()); len(ids) != 0 {
 		t.Fatalf("the member filed %v; want nothing", ids)
 	}
+}
+
+// TestAdoptEndsWhenTheCallerDisconnects: the user calls user.adopt on a
+// member without the user key and leaves while the request waits for the
+// user. The user.join the member opened on the node ends within a bound, the
+// request stays open, and nobody signs it as the user.
+//
+// why the session: the adoption keeps no state, so only the join it carries
+// shows that it stopped with the caller.
+func TestAdoptEndsWhenTheCallerDisconnects(t *testing.T) {
+	a := runClaimed(t, "")
+	userID := activeContractOf(a).Issuer
+	c := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	c.AddEndpoint(a)
+	joinWhileUserAnswers(t, c, a, a)
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	c.AddEndpoint(b)
+
+	ctx, cancel := netContext()
+	defer cancel()
+	callCtx, leave := ctx.WithCancel()
+	defer leave()
+	result := make(chan error, 1)
+	go func() {
+		_, err := userOn(c, c, userID).Adopt(callCtx, b.Identity().String(), user.TierMember)
+		result <- err
+	}()
+
+	store := swarmStoreOf(t, c)
+	var request, proposal *astral.ObjectID
+	nodetest.WaitFor(t, "the node signs the proposal of its membership on the member", func() bool {
+		ids := joinRequestsOf(store, b.Identity())
+		if len(ids) != 1 {
+			return false
+		}
+		request = ids[0]
+		if p := proposalIn(store, c.Identity(), request); p != nil {
+			proposal = resolveID(t, p)
+		}
+		return proposal != nil && signatureIn(store, proposal, b.Identity()) != nil
+	})
+	if n := joinSessionsTo(t, c, b.Identity()); n != 1 {
+		t.Fatalf("the member holds %d user.join sessions to the node while the request waits; want 1", n)
+	}
+
+	leave()
+	select {
+	case <-result:
+	case <-time.After(nodetest.Timeout):
+		t.Fatal("user.adopt did not return after the caller left")
+	}
+	nodetest.WaitFor(t, "the user.join of the member on the node ends", func() bool {
+		return joinSessionsTo(t, c, b.Identity()) == 0
+	})
+	if status := requestStatus(store, request); status != user.RequestOpen {
+		t.Fatalf("the request is %v after the caller left; want %v", status, user.RequestOpen)
+	}
+	if signatureIn(store, proposal, userID) != nil {
+		t.Fatal("the member signed the request as the user after the caller left")
+	}
+	settleJoins(t, a, c)
+}
+
+// TestAdoptOfUnreachableNodeAnswersRouteNotFound: user.adopt of a node the
+// member knows no endpoint for answers route not found once the route wait
+// passes, and the member files no join request for it.
+func TestAdoptOfUnreachableNodeAnswersRouteNotFound(t *testing.T) {
+	a := runClaimed(t, "")
+	userID := activeContractOf(a).Issuer
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+
+	ctx, cancel := netContext()
+	defer cancel()
+	start := time.Now()
+	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierMember)
+	if err == nil || !strings.Contains(err.Error(), "route not found") {
+		t.Fatalf("user.adopt of an unreachable node answered %v; want route not found", err)
+	}
+	if took := time.Since(start); took < usersrc.JoinWaitForTest {
+		t.Fatalf("the refusal came after %v; want after the %v route wait", took, usersrc.JoinWaitForTest)
+	}
+	if ids := joinRequestsOf(swarmStoreOf(t, a), b.Identity()); len(ids) != 0 {
+		t.Fatalf("the member filed %v; want nothing", ids)
+	}
+}
+
+// joinSessionsTo returns how many open user.join sessions n holds to target
+// (nodes.sessions, as n).
+func joinSessionsTo(t *testing.T, n *nodetest.Node, target *astral.Identity) (count int) {
+	t.Helper()
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	ch, err := clientOn(n, n, n.Identity()).QueryChannel(ctx, nodes.MethodSessions, nil)
+	if err != nil {
+		t.Fatalf("nodes.sessions on %v: %v", n.Identity(), err)
+	}
+	defer ch.Close()
+	err = ch.Switch(func(s *nodes.SessionInfo) error {
+		if bool(s.Outbound) && s.RemoteIdentity.IsEqual(target) && strings.HasPrefix(string(s.Query), user.OpJoin+"?") {
+			count++
+		}
+		return nil
+	}, channel.BreakOnEOS, channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
+	if err != nil {
+		t.Fatalf("nodes.sessions on %v: %v", n.Identity(), err)
+	}
+	return count
+}
+
+// requestStatus returns the status of the request id in store, or the empty
+// status when store holds no such request.
+func requestStatus(store *swarmstate.Store, id *astral.ObjectID) (found user.RequestStatus) {
+	swarmstate.EachRequest(store, time.Now(), func(rid *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
+		if rid.IsEqual(id) {
+			found = status
+			return false
+		}
+		return true
+	})
+	return found
 }
