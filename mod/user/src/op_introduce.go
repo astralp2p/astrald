@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -55,12 +54,9 @@ func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, ar
 	}
 
 	// why: the action carries the node, so resolution runs before authorization.
-	nodeID, err := mod.Dir.ResolveIdentity(args.Identity)
+	nodeID, err := mod.resolveNode(args.Identity)
 	if err != nil {
-		return ch.Send(dir.ErrUnknownIdentity)
-	}
-	if nodeID.IsZero() {
-		return ch.Send(astral.ErrZeroIdentity)
+		return ch.Send(astral.Err(err))
 	}
 	if nodeID.IsEqual(mod.node.Identity()) || nodeID.IsEqual(ac.Issuer) {
 		return ch.Send(user.ErrIntroduceSelf)

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -63,12 +62,10 @@ func (mod *Module) OpFileExpelRequest(ctx *astral.Context, q *routing.IncomingQu
 		return ch.Send(user.ErrNoActiveContract)
 	}
 
-	subject, err := mod.Dir.ResolveIdentity(args.Identity)
+	subject, err := mod.resolveNode(args.Identity)
 	switch {
 	case err != nil:
-		return ch.Send(dir.ErrUnknownIdentity)
-	case subject.IsZero():
-		return ch.Send(astral.ErrZeroIdentity)
+		return ch.Send(astral.Err(err))
 	case subject.IsEqual(mod.Identity()):
 		return ch.Send(astral.Err(usermod.ErrExpelSwarmUser))
 	}

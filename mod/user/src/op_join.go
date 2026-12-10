@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
@@ -110,8 +109,8 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 // naming.
 func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Identity, error) {
 	self := mod.node.Identity()
-	nodeID, err := mod.Dir.ResolveIdentity(node)
-	if err == nil && !nodeID.IsZero() && !nodeID.IsEqual(self) && q.Caller().IsEqual(nodeID) &&
+	nodeID, err := mod.resolveNode(node)
+	if err == nil && !nodeID.IsEqual(self) && q.Caller().IsEqual(nodeID) &&
 		q.Origin() == astral.OriginNetwork && mod.Nodes.IsLinked(q.Caller()) {
 		if err := mod.admitInvitation(); err != nil {
 			return nil, err
@@ -127,9 +126,7 @@ func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Ide
 	case mod.ActiveContract() != nil:
 		return nil, user.ErrAlreadyClaimed
 	case err != nil:
-		return nil, dir.ErrUnknownIdentity
-	case nodeID.IsZero():
-		return nil, astral.ErrZeroIdentity
+		return nil, err
 	case nodeID.IsEqual(self):
 		return nil, user.ErrJoinSelf
 	}

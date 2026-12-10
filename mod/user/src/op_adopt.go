@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -95,12 +94,10 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 		return nil, user.ErrNoActiveContract
 	}
 
-	nodeID, err := mod.Dir.ResolveIdentity(node)
+	nodeID, err := mod.resolveNode(node)
 	switch {
 	case err != nil:
-		return nil, dir.ErrUnknownIdentity
-	case nodeID.IsZero():
-		return nil, astral.ErrZeroIdentity
+		return nil, err
 	case nodeID.IsEqual(mod.node.Identity()):
 		return nil, user.ErrJoinSelf
 	case !mod.Auth.Authorize(ctx, &user.AdminSwarmAction{Action: auth.NewAction(q.Caller()), Subject: nodeID}):

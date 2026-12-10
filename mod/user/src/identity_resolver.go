@@ -3,6 +3,7 @@ package user
 import (
 	"errors"
 
+	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	dirmod "github.com/astralp2p/astrald/mod/dir"
@@ -29,6 +30,21 @@ func (mod *Module) ResolveIdentity(s string) (*astral.Identity, error) {
 		return nil, user.ErrNoActiveContract
 	}
 
+	return id, nil
+}
+
+// resolveNode resolves name, the node an op names, through Dir. It returns
+// dir.ErrUnknownIdentity when name does not resolve, and
+// astral.ErrZeroIdentity when name resolves to the zero identity, which names
+// no node.
+func (mod *Module) resolveNode(name string) (*astral.Identity, error) {
+	id, err := mod.Dir.ResolveIdentity(name)
+	switch {
+	case err != nil:
+		return nil, dir.ErrUnknownIdentity
+	case id.IsZero():
+		return nil, astral.ErrZeroIdentity
+	}
 	return id, nil
 }
 

@@ -2,7 +2,6 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -37,12 +36,9 @@ func (mod *Module) OpExpel(ctx *astral.Context, q *routing.IncomingQuery, args o
 	// why: the action carries the node, so resolution runs before authorization.
 	// The empty name and "anyone" resolve to the zero identity, which names no
 	// node, so the name is refused here instead of banned.
-	nodeID, err := mod.Dir.ResolveIdentity(args.Identity)
+	nodeID, err := mod.resolveNode(args.Identity)
 	if err != nil {
-		return ch.Send(dir.ErrUnknownIdentity)
-	}
-	if nodeID.IsZero() {
-		return ch.Send(astral.ErrZeroIdentity)
+		return ch.Send(astral.Err(err))
 	}
 
 	if !mod.Auth.Authorize(ctx, &user.AdminSwarmAction{
