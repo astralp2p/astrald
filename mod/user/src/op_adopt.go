@@ -140,7 +140,8 @@ func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, t
 //
 // why after the joiner's signature: approveJoinRequest refuses a proposal
 // the joiner has not signed.
-// note: the join of the target reports how the request ends.
+// note: the outcome and any expiry reach the caller through the target's
+// Join, so the result of SwarmAwait is dropped.
 func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Identity, tier user.Tier) {
 	id := mod.awaitJoinRequest(ctx, joiner, tier)
 	if id == nil {

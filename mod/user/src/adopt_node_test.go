@@ -13,6 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core/nodetest"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 )
 
@@ -96,12 +97,46 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 // membership that answer signed.
 func TestAdoptThroughMemberWithoutKeyWaitsForTheUser(t *testing.T) {
 	a := runClaimed(t, "")
-	userID := activeContractOf(a).Issuer
 	c := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	c.AddEndpoint(a)
 	joinWhileUserAnswers(t, c, a, a)
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	c.AddEndpoint(b)
+
+	requireAdoptWaitsForTheUser(t, c, a, activeContractOf(a).Issuer, b.Identity())
+	settleJoins(t, a, c, b)
+}
+
+// TestAdoptByAnotherCallerWaitsForTheUser: a caller other than the user, whom
+// the member that holds the user key grants the AdminSwarm action, calls
+// user.adopt on that member. The member does not sign as the user: the
+// request stays open, with no answer of the user, until the user approves it
+// with user.answer_request.
+//
+// why: only the user's own call is the approval; an approval for every
+// caller that passes AdminSwarm would give a delegate the user's signature
+// on a membership of its choosing.
+func TestAdoptByAnotherCallerWaitsForTheUser(t *testing.T) {
+	a := runClaimed(t, "")
+	delegate := astral.GenerateIdentity()
+	authOf(a).Add(authmod.Func[*user.AdminSwarmAction](func(_ *astral.Context, action *user.AdminSwarmAction) bool {
+		return action.Actor().IsEqual(delegate)
+	}))
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	a.AddEndpoint(b)
+
+	requireAdoptWaitsForTheUser(t, a, a, delegate, b.Identity())
+	settleJoins(t, a, b)
+}
+
+// requireAdoptWaitsForTheUser calls user.adopt of target at the member tier
+// on carrier as caller. It fails unless target signs the proposal of its
+// membership on carrier, the request then stays open with no answer of the
+// user until the user approves it on keyNode, and user.adopt returns the
+// membership that answer signed.
+func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, caller, target *astral.Identity) {
+	t.Helper()
+	userID := activeContractOf(keyNode).Issuer
 
 	ctx, cancel := netContext()
 	defer cancel()
@@ -111,44 +146,43 @@ func TestAdoptThroughMemberWithoutKeyWaitsForTheUser(t *testing.T) {
 	}
 	result := make(chan adopted, 1)
 	go func() {
-		m, err := adoptOn(ctx, c, userID, b.Identity(), user.TierMember)
+		m, err := adoptOn(ctx, carrier, caller, target, user.TierMember)
 		result <- adopted{m, err}
 	}()
 
-	cStore := swarmStoreOf(t, c)
+	store := swarmStoreOf(t, carrier)
 	var proposal *astral.ObjectID
 	nodetest.WaitFor(t, "the node signs the proposal of its membership on the member", func() bool {
-		ids := joinRequestsOf(cStore, b.Identity())
+		ids := joinRequestsOf(store, target)
 		if len(ids) != 1 {
 			return false
 		}
-		if p := proposalIn(cStore, c.Identity(), ids[0]); p != nil {
+		if p := proposalIn(store, carrier.Identity(), ids[0]); p != nil {
 			proposal = resolveID(t, p)
 		}
-		return proposal != nil && signatureIn(cStore, proposal, b.Identity()) != nil
+		return proposal != nil && signatureIn(store, proposal, target) != nil
 	})
 	select {
 	case r := <-result:
 		t.Fatalf("user.adopt returned %v, %v before the user answered", r.m, r.err)
 	case <-time.After(500 * time.Millisecond):
 	}
-	if signatureIn(cStore, proposal, userID) != nil {
-		t.Fatal("the member signed as the user without the user key")
+	if signatureIn(store, proposal, userID) != nil {
+		t.Fatal("the member signed as the user before the user answered")
 	}
 
-	answer, ok := a.AnswerAsUser(userID, b.Identity(), user.TierMember, true).(*user.ContractSignature)
+	answer, ok := keyNode.AnswerAsUser(userID, target, user.TierMember, true).(*user.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}
 	r := <-result
 	if r.err != nil {
-		t.Fatalf("user.adopt of %v on %v: %v", b.Identity(), c.Identity(), r.err)
+		t.Fatalf("user.adopt of %v on %v: %v", target, carrier.Identity(), r.err)
 	}
-	requireMembership(t, r.m, userID, b.Identity(), user.TierMember)
+	requireMembership(t, r.m, userID, target, user.TierMember)
 	if !bytes.Equal(r.m.IssuerSig.Data, answer.Sig.Data) {
 		t.Fatal("the membership does not carry the signature the user answered with")
 	}
-	settleJoins(t, a, c, b)
 }
 
 // TestAdoptOfExpelledNodeIsRefused: a node that holds its own expulsion by

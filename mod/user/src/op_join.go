@@ -101,13 +101,17 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 // user.adopt keeps that step-free claim.
 // why the invitation bypasses nothing: this node still signs its own
 // proposal, and the user key still signs the membership, both in SwarmState.
-// why the caller check before the origin: a network caller that does not
-// invite is refused as not permitted.
+// why the caller check before the origin: the invitation is the only network
+// query this op admits, so a caller that does not invite has no origin worth
+// naming.
 func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Identity, error) {
 	self := mod.node.Identity()
 	nodeID, err := mod.Dir.ResolveIdentity(node)
 	if err == nil && !nodeID.IsZero() && !nodeID.IsEqual(self) && q.Caller().IsEqual(nodeID) {
-		return nodeID, mod.admitInvitation()
+		if err := mod.admitInvitation(); err != nil {
+			return nil, err
+		}
+		return nodeID, nil
 	}
 
 	switch {
