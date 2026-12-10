@@ -180,7 +180,7 @@ passes alone and fails in the shared run, a test before it changed its world.
 | `swarm-comms.suite` | apps and nodes of one swarm reach each other on the first attempt and stay reachable through restarts, joins, leaves, a freeze and an expel: flows F1-F4 and the local edge cases of the E2E tests exhibit | local (any host) | about 1-2 h estimated (not measured) |
 | `swarm-comms-netsim.suite` | the swarm-comms flows that need a real network: LAN, Tor and back to LAN, a swarm that forms by itself across subnets and a bridge, a peer that moves, Tor restarting under a node, no bridge or link-local endpoint advertised | VM (netsim) | about 4-8 h estimated (not measured) |
 | `agent.suite` | the flows an AI operator can drive (`--driver agent`) | VM (netsim), or Docker without netsim | not measured |
-| `docker-agent.suite` | the operator flows only a Docker world runs: a roster the VM lab lacks, or a world of their own (`--driver agent --docker`) | Docker | not measured |
+| `docker-agent.suite` | the operator flows that each start a world of their own (`--driver agent --docker`) | Docker | not measured |
 | `integration.suite` | full-integration flows in throwaway containers (`--docker`) | Docker, or local without `--docker` | not measured |
 
 The plans of the shipped suites are pinned under `selftest/golden/`, so a
@@ -315,6 +315,10 @@ same way in both:
   It gives `{<node>.lan_endpoint}` when the flow links to a peer, and it
   never says hostname, local network or this node: `selftest/test_prompts.py`
   holds every prompt to that;
+- a prompt asks only for what the operator can do on `node1`. A node joins a
+  swarm only by its own `user.join`, so no prompt asks to bring a node into
+  the swarm, and `adopt-node` and the flows that join `node3` or `acn-b2`
+  ship no prompt;
 - a footer asks for exactly the test's `facts`, in `~/.facts/<test>.json`.
   That file alone is collected, and a declared fact missing from it is a
   `driver` failure. It is removed before the session, so no earlier copy

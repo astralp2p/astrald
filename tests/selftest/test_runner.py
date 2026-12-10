@@ -393,13 +393,15 @@ class TestAgentRuns(unittest.TestCase):
     def test_prereqs_run_by_script_and_the_selected_test_by_the_operator(self):
         # why: rule 7 — an agent run follows the plan, so its prereqs build
         # the world by script unless --prereqs agent asks otherwise
-        _, doc, _, _, _ = run(["adopt-node"], driver="agent")
+        _, doc, _, _, _ = run(["object-store"], driver="agent")
         self.assertEqual([(e["test"], e["kind"], e["env"], e["driver"],
                            e["status"], e.get("failure_kind"))
                           for e in doc["entries"]],
                          [("bootstrap-user-software-key", "prereq", "netsim",
                            "script", "pass", None),
-                          ("adopt-node", "test", "netsim", "agent", "fail",
+                          ("adopt-node", "prereq", "netsim", "script", "pass",
+                           None),
+                          ("object-store", "test", "netsim", "agent", "fail",
                            "environment")])
 
 
@@ -419,16 +421,22 @@ class RecordingOperator:
 
 
 class TestKeptFacts(unittest.TestCase):
-    def told(self, **kw) -> dict:
+    def told(self, selection, **kw) -> dict:
         RecordingOperator.told = {}
         with mock.patch.object(runner.agent, "Operator", RecordingOperator):
-            run(["read-remote-peer"], driver="agent", **kw)
+            run(selection, driver="agent", **kw)
         return RecordingOperator.told
 
     def test_each_session_is_told_the_files_its_operator_left(self):
-        self.assertEqual(self.told(prereqs="agent"), {
+        self.assertEqual(self.told(["claimed-node-keeps-owner"],
+                                   prereqs="agent"), {
             "bootstrap-user-software-key": [],
-            "adopt-node": ["bootstrap-user-software-key"],
+            "claimed-node-keeps-owner": ["bootstrap-user-software-key"]})
+        # note: adopt-node ships no prompt.md, so it runs by script between
+        # the operator's sessions and leaves no file
+        self.assertEqual(self.told(["bootstrap-user-software-key",
+                                    "object-store-peer", "read-remote-peer"]), {
+            "bootstrap-user-software-key": [],
             "object-store-peer": ["bootstrap-user-software-key"],
             "read-remote-peer": ["bootstrap-user-software-key",
                                  "object-store-peer"]})
@@ -436,7 +444,8 @@ class TestKeptFacts(unittest.TestCase):
     def test_a_step_run_by_script_left_no_file(self):
         # why: only an operator session writes ~/.facts/, so a lineage
         # built by script leaves the operator nothing to be pointed at
-        self.assertEqual(self.told(), {"read-remote-peer": []})
+        self.assertEqual(self.told(["read-remote-peer"]),
+                         {"read-remote-peer": []})
 
 
 class PushingWorld(FakeWorld):

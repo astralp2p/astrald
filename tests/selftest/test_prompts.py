@@ -45,7 +45,7 @@ class TestPrompts(unittest.TestCase):
                           for f in self.all[n].facts}}
 
     def test_every_operator_test_ships_a_prompt(self):
-        self.assertEqual(len(self.agent_tests), 16)
+        self.assertEqual(len(self.agent_tests), 12)
 
     def test_every_prompt_renders_with_nothing_left_unfilled(self):
         for t in self.agent_tests:
@@ -80,6 +80,16 @@ class TestPrompts(unittest.TestCase):
             with self.subTest(test=t.name):
                 text = (t.dir / "prompt.md").read_text()
                 self.assertNotRegex(text, vm_only)
+
+    def test_no_prompt_asks_to_bring_a_node_into_the_swarm(self):
+        # why: a node joins a swarm only by its own user.join, which admits a
+        # local caller alone (mod/user/src/op_join.go), and the operator sits
+        # on node1 with no node token. Four prompts asked for an adoption
+        # after user.adopt was gone, and no operator could perform them
+        asks = re.compile(r"\badopt|\binto\s+your\s+swarm\b", re.I)
+        for t in self.agent_tests:
+            with self.subTest(test=t.name):
+                self.assertNotRegex((t.dir / "prompt.md").read_text(), asks)
 
     def test_every_prompt_names_its_nodes_by_placeholder(self):
         # why: a roster name typed into a prompt means something only where a

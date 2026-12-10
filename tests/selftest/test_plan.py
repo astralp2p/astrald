@@ -30,8 +30,8 @@ SUITES = {"main": "script", "tor": "script", "nat": "script",
           "endpoint": "script", "swarm-comms": "script",
           "swarm-comms-netsim": "script"}
 # suite -> the heavy world its agent plan is drawn in, where not a VM
-# why: docker-agent.suite holds operator flows a VM world cannot run (a
-# roster the lab lacks) or would open a world of its own for
+# why: docker-agent.suite holds operator flows a VM world would open a world
+# of its own for
 HEAVY = {"docker-agent": "docker"}
 
 
@@ -416,11 +416,16 @@ class TestShippedPlans(Invariants, unittest.TestCase):
         self.assertEqual([(s.test, s.driver) for s in w.steps],
                          [("bootstrap-user-software-key", "script"),
                           ("adopt-node", "script"), ("object-store", "agent")])
-        w, = plan(self.tests, ["object-store"], driver="agent",
+        w, = plan(self.tests, ["claimed-node-keeps-owner"], driver="agent",
                   prereqs_agent=True)
         self.assertEqual({s.driver for s in w.steps}, {"agent"})
         with self.assertRaisesRegex(PlanError, "no prompt.md"):
             plan(self.tests, ["smoke"], driver="agent")
+        # why: a node joins only by its own user.join, so no operator on
+        # node1 drives adopt-node, and no prereq after it is operated
+        with self.assertRaisesRegex(PlanError, "adopt-node ships no prompt.md"):
+            plan(self.tests, ["object-store"], driver="agent",
+                 prereqs_agent=True)
 
     def test_attach_plans_one_world_and_builds_nothing(self):
         w, = plan(self.tests, ["smoke"], target="attach")

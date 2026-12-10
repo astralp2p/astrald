@@ -3,9 +3,9 @@
 
 Judged from the driver's recorded outcome and the nodes' own state:
 
-- acn-b2's `user.join` through node1 was refused, as "node already claimed"
+- acn-b2's `user.join` through node1 was refused as "node already claimed"
   (user.ErrAlreadyClaimed, which OpJoin answers while the node holds an active
-  contract, before it asks node1) or as "session closed" (see REFUSALS);
+  contract, before it asks node1);
 - acn-b2 is still `claimed` under User B, holds the contract it held before
   (same contract id, issued by B) and lists acn-b1, never node1;
 - acn-b1 still lists acn-b2 in B's roster;
@@ -19,13 +19,7 @@ import astral
 from lib import joinreq
 from lib.sessionio import load
 
-# why two messages: the scripted join is refused by the op itself, as the
-# first. The second is what an operator's `user.adopt` of acn-b2 can answer
-# when acn-b2 has closed the session before node1 has written the contract
-# (prompt.md still asks for an adoption). Either way the node refused; a join
-# that succeeds, or fails for another reason (unreachable, not permitted), is
-# neither.
-REFUSALS = ("node already claimed", "session closed")
+REFUSAL = "node already claimed"
 
 
 def roster(members) -> set:
@@ -40,14 +34,11 @@ async def main():
     out = facts["acn_adopt_outcome"]
     print(f"oracle: driver recorded {out}")
 
-    # why text: the fact is what an operator can write too, the answer astral
-    # gave it, so the driver's "refused: <error>" and an operator's own
-    # words are judged the same way
     assert not out.startswith("answered"), (
         f"acn-b2's join of the first User's swarm was answered ({out}); a "
         "claimed node must refuse")
-    assert any(r in out for r in REFUSALS), (
-        f"the join of a claimed node was refused, but not as one of {REFUSALS}: "
+    assert REFUSAL in out, (
+        f"the join of a claimed node was refused, but not as {REFUSAL!r}: "
         f"{out!r}")
 
     # acn-b2, with its own token: the question is what the node holds

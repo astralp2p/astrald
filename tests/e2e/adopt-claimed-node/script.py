@@ -6,9 +6,6 @@ can be reached. acn-b2 then calls user.join through node1 while the first User
 answers on node1 (lib.swarm.admit). The outcome, the refusal or the contract
 that came back, as text, is the `acn_adopt_outcome` fact; the oracle judges it
 and the nodes' own state.
-
-why the fact keeps its name: the operator of prompt.md writes it too, and its
-footer asks for exactly the fact the manifest declares.
 """
 import asyncio
 
