@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
+	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 )
@@ -18,11 +19,21 @@ import (
 // indexes the node->app permit contract that ProvisionApp writes, the path
 // sys.register_manager takes on a fresh node, although its store anchors
 // nothing.
+//
+// why a permit: ProvisionApp writes the contract only for the permits it is
+// given, as sys.register_manager gives it the manager's.
 func TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode(t *testing.T) {
 	n := nodetest.Run(t, connectConfig)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
 
-	// note: provisionApp fails the test when the index refuses a contract.
-	app := provisionApp(t, n)
+	// note: ProvisionApp fails when the index refuses the contract.
+	permits := []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}}
+	token, err := n.Modules().Find("apphost").(apphostmod.Module).ProvisionApp(ctx, permits, false)
+	if err != nil {
+		t.Fatalf("provision an app with a permit: %v", err)
+	}
+	app := token.Identity
 
 	contracts, err := authOf(n).SignedContracts().
 		WithIssuer(n.Identity()).
