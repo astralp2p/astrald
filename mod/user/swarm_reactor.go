@@ -16,7 +16,7 @@ type SwarmView interface {
 	// Get returns the entry with the ID if the set holds it.
 	Get(id *astral.ObjectID) (astral.Object, bool)
 	// Expelled reports whether the set holds an expulsion of id that the
-	// swarm's user issued.
+	// swarm's user issued. On a node with no user, it reports every id.
 	Expelled(id *astral.Identity) bool
 }
 

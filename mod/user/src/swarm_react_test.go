@@ -335,7 +335,7 @@ func TestReactorSkipsEntryOfExpelledActor(t *testing.T) {
 // TestSwarmViewExpelledUsesTheSwarmUser checks that the view counts only the
 // expulsions of the swarm's user at the time of the call: after another user
 // claims the node, the former user's expulsion stays in the set and expels
-// no one.
+// no one. A node with no user, as leaveSwarm leaves it, expels everyone.
 func TestSwarmViewExpelledUsesTheSwarmUser(t *testing.T) {
 	former, current, subject := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	swarmUser := former
@@ -361,5 +361,9 @@ func TestSwarmViewExpelledUsesTheSwarmUser(t *testing.T) {
 	}
 	if !v.Expelled(subject) {
 		t.Error("the new user's expulsion does not count")
+	}
+	swarmUser = nil
+	if !v.Expelled(subject) || !v.Expelled(current) || !v.Expelled(astral.GenerateIdentity()) {
+		t.Error("a node with no user does not report every id expelled")
 	}
 }

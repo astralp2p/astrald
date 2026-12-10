@@ -126,9 +126,18 @@ type swarmView struct {
 	swarmUser func() *astral.Identity
 }
 
-// Expelled reports whether the swarm's user expelled id.
+// Expelled reports whether the swarm's user expelled id. With no user, it
+// reports every id.
+//
+// why every id: a node with no user is in no swarm, and nobody is in it.
+// note: leaveSwarm leaves an expelled node with no user, and a reactor such
+// as MintApp acts locally, with no admission step to stop it.
 func (v swarmView) Expelled(id *astral.Identity) bool {
-	return swarmstate.Expelled(v.View, v.swarmUser(), id)
+	swarmUser := v.swarmUser()
+	if swarmUser.IsZero() {
+		return true
+	}
+	return swarmstate.Expelled(v.View, swarmUser, id)
 }
 
 // AddSwarmReactor attaches r under name to the reactor loop.
