@@ -5,14 +5,19 @@
 // request the carrier files with user.answer_request, so a driver that calls
 // JoinAndAnswer waits for both and gets the membership the join answers.
 //
+// AwaitHost waits until a member holds an app's relay contract: the
+// counterpart of await_host in tests/lib/swarm.py.
+//
 // A driver imports it as github.com/astralp2p/astrald/tests/e2e/internal/swarm.
 package swarm
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
@@ -164,4 +169,56 @@ func notYet(err error) bool {
 		}
 	}
 	return false
+}
+
+// syncWait bounds AwaitHost.
+//
+// why: the swarm state sync delivers a relay contract to a member a moment
+// after the host indexes it; 30 s is the scenarios' own bound for it.
+const syncWait = 30 * time.Second
+
+// hostPoll is how often AwaitHost reads apphost.hosts.
+const hostPoll = 250 * time.Millisecond
+
+// AwaitHost waits at most 30 s until apphost.hosts on the node peerAdmin
+// reaches names host for app.
+//
+// why: a member admits a query relayed in an app's name, and answers a
+// discovery carried in it, only once it holds the app's relay contract. The
+// contract reaches the member by the swarm state sync alone, so a call or a
+// reach=swarm follow made right after the registration races the sync.
+func AwaitHost(ctx *astral.Context, peerAdmin *astrald.Client, app *astral.Identity, host string) error {
+	if err := awaitHost(ctx, hostsOf(peerAdmin, app), host, syncWait); err != nil {
+		return fmt.Errorf("the hosts of %v: %w", app, err)
+	}
+	return nil
+}
+
+// hostsOf reads the nodes apphost.hosts on admin's node names for app.
+func hostsOf(admin *astrald.Client, app *astral.Identity) func(*astral.Context) ([]string, error) {
+	return func(ctx *astral.Context) ([]string, error) {
+		out, errp := apphostcli.New(nil, admin).Hosts(ctx, app.String())
+		var hosts []string
+		for h := range out {
+			hosts = append(hosts, h.String())
+		}
+		return hosts, *errp
+	}
+}
+
+// awaitHost reads hosts until they name host, at most wait.
+func awaitHost(ctx *astral.Context, hosts func(*astral.Context) ([]string, error), host string, wait time.Duration) error {
+	ctx, cancel := ctx.WithTimeout(wait)
+	defer cancel()
+	for {
+		named, err := hosts(ctx)
+		if err == nil && slices.Contains(named, host) {
+			return nil
+		}
+		select {
+		case <-time.After(hostPoll):
+		case <-ctx.Done():
+			return fmt.Errorf("apphost.hosts named %v (err %v), not %v, within %v", named, err, host, wait)
+		}
+	}
 }

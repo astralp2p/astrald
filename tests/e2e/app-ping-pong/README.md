@@ -32,9 +32,11 @@ for the `route_not_found` race
 (https://wiki.satforge.dev/doc/swarm-discovery-first-connection-to-a-new-provider-fails-with-route_not_found-taD5d1d8Zn)
 until push-before-emit lands.
 
-The serving node sees the pinging player as the caller because the calling
-node attaches that player's own relay contract to the query
-(`query_preprocessor.go`).
+The calling node relays a ping in the pinging player's name, and the serving
+node admits the relay only under the relay contract that player issued to the
+calling node (`mod/nodes/src/mux.go` `handleRelayQuery`). The same wait covers
+it: each node holds the other player's contract, so the serving node sees the
+pinging player as the caller.
 
 The driver pings once both players' registration hooks have run: the
 registrar reports `Ready` as soon as it binds, before it attaches a handler,

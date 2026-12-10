@@ -16,11 +16,17 @@ stranger guard (IiDlv0Ksyz).
   - `f2stranger` is claimed by a second User through a token-less
     `user.bootstrap` and links to node1 from its own side, as
     `swarm-authz-matrix`'s stranger does;
-  - a mesh app (`lib/meshapps.py`, service `f2`, `period=0`) starts on node1
-    to node4; each probes the other three node identities once with
-    `apphost.whoami` and calls each provider its `reach=swarm` follow reports
-    once. One more starts on `f2stranger`. The driver waits at most 60 s
-    until every swarm app finished each first call and probe;
+  - the driver registers an app on node1 to node4 with each node's token
+    (`lib/meshapps.py` `register`) and waits, within 30 s, until
+    `apphost.hosts` on every other node names its host: a node admits a query
+    relayed in an app's name only under the app's relay contract, which sync
+    alone delivers;
+  - a mesh app (`lib/meshapps.py`, service `f2`, `period=0`) then starts on
+    node1 to node4 as the app the driver registered there (`APP_TOKEN`); each
+    probes the other three node identities once with `apphost.whoami` and
+    calls each provider its `reach=swarm` follow reports once. One more starts
+    on `f2stranger`. The driver waits at most 60 s until every swarm app
+    finished each first call and probe;
   - node→node: each node's token queries `user.info` on each other node;
   - node→app: each node's token calls `hello` on each remote swarm app;
   - the stranger's node token calls `hello` on each swarm app and
@@ -41,7 +47,7 @@ stranger guard (IiDlv0Ksyz).
   - no swarm app served the stranger's node or any of its apps.
 
 The routing rules are astral-docs `topics/app-routing.md`: Resolving the host,
-Sending to a node over its own link, Answering and Reach ("an `App` outside
+Authorizing the relay, Answering and Reach ("an `App` outside
 the `Swarm` addresses none"). The stranger's reach is `topics/node-exposure.md`,
 Linked peers, and its follow's is `protocols/services/ops/services.discover.md`,
 Visibility. The 10 s bound is the umbrella's discovery-to-first-query bound

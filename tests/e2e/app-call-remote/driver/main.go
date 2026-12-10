@@ -22,6 +22,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/apps"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 type node struct {
@@ -79,15 +80,24 @@ func run(path string) (map[string]bool, error) {
 
 	// why the wait: node1 routes to the greeter through the greeter's relay
 	// contract, which reaches node1 by the swarm state sync alone.
-	facts["node1_knows_the_greeter"] = waitHost(ctx, admin1, greeter.Identity, n2.Identity)
-	if !facts["node1_knows_the_greeter"] {
-		return facts, fmt.Errorf("apphost.hosts on node1 never named node2 for the greeter %v", greeter.Identity)
+	err = swarm.AwaitHost(ctx, admin1, greeter.Identity, n2.Identity)
+	facts["node1_knows_the_greeter"] = err == nil
+	if err != nil {
+		return facts, fmt.Errorf("node1 never named node2 as the greeter's host: %w", err)
 	}
 
 	// the visitor app on node1: another identity, token and client
 	visitor, err := apphostcli.New(nil, admin1).Register(ctx)
 	if err != nil {
 		return facts, fmt.Errorf("registering the visitor on node1: %w", err)
+	}
+	// why the wait: node2 admits the query node1 relays in the visitor's name
+	// only under the visitor's relay contract, which reaches node2 by the
+	// swarm state sync alone.
+	err = swarm.AwaitHost(ctx, admin2, visitor.Identity, n1.Identity)
+	facts["node2_knows_the_visitor"] = err == nil
+	if err != nil {
+		return facts, fmt.Errorf("node2 never named node1 as the visitor's host: %w", err)
 	}
 	visitorCli := connect(n1.Endpoint, string(visitor.Token))
 
@@ -147,24 +157,6 @@ func serve(ctx *astral.Context, n node, token string) (func(), error) {
 		cancel()
 		return nil, errors.New("the app's handler was not attached within 30s")
 	}
-}
-
-// waitHost polls apphost.hosts on the admin's node until it names host for
-// app, within 30 seconds.
-func waitHost(ctx *astral.Context, admin *astrald.Client, app *astral.Identity, host string) bool {
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		hosts, errp := apphostcli.New(nil, admin).Hosts(ctx, app.String())
-		found := false
-		for h := range hosts {
-			found = found || h.String() == host
-		}
-		if *errp == nil && found {
-			return true
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	return false
 }
 
 // hello queries app:hello as the client's app and returns the reply.

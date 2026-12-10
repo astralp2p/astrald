@@ -5,12 +5,16 @@ node and app, and a linked node of another User probes the swarm's apps.
 1. `f2stranger` is claimed by a second User through a token-less
    `user.bootstrap` and links to node1 from its own side, as
    swarm-authz-matrix's stranger does.
-2. A mesh app (lib/meshapps.py, service `f2`, `period=0`) starts on node1 to
-   node4, each probing the other three node identities once with
-   `apphost.whoami` (app→node) and calling each provider its reach=swarm
-   follow reports once (app→app). One more starts on `f2stranger`; its
-   follow can see no swarm offering. The driver waits at most 60 s until
-   every swarm app finished each first call and probe.
+2. The driver registers an app on node1 to node4 with each node's token and
+   waits, at most 30 s, until every other node names its host: a node admits
+   a query relayed in an app's name only under the app's relay contract,
+   which sync alone delivers. A mesh app (lib/meshapps.py, service `f2`,
+   `period=0`) then starts on each of them as that app, probing the other
+   three node identities once with `apphost.whoami` (app→node) and calling
+   each provider its reach=swarm follow reports once (app→app). One more
+   starts on `f2stranger`; its follow can see no swarm offering. The driver
+   waits at most 60 s until every swarm app finished each first call and
+   probe.
 3. node→node: each node's token queries `<other node>:user.info`.
 4. node→app: each node's token calls `hello` on each remote swarm app.
 5. The stranger's node token calls `hello` on each swarm app and
@@ -96,7 +100,13 @@ async def main():
     ids = {n: nodes[n]["identity"] for n in [*NAMES, STRANGER]}
     await claim_and_link(nodes[STRANGER], nodes["node1"])
     probe = {n: [ids[p] for p in NAMES if p != n] for n in NAMES}
-    meshapps.spawn(PREFIX, nodes, NAMES, service=PREFIX, period=0, probe_nodes=probe)
+    tokens = await meshapps.register(nodes, NAMES)
+    unsynced = await meshapps.wait_synced(nodes, NAMES, {n: str(t.identity) for n, t in tokens.items()})
+    if unsynced:
+        raise SystemExit(f"driver: nodes that held no relay contract of a remote app within "
+                         f"30 s: {[f'{c}->{p}' for c, p in unsynced]}")
+    meshapps.spawn(PREFIX, nodes, NAMES, service=PREFIX, period=0, probe_nodes=probe,
+                   app_tokens={n: t.token for n, t in tokens.items()})
     meshapps.spawn(PREFIX, nodes, [STRANGER], service=PREFIX, period=0)
     everyone = [*NAMES, STRANGER]
     try:

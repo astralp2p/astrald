@@ -11,7 +11,8 @@ each, and each provider answers its own call alone.
      ServeApps; each serves itself through `apps.ServeWith` with its own
      client, answers the `echo` op with the `msg` it receives, and
      advertises the `echo-pair` service;
-  2. the consumer app registers on node1;
+  2. the consumer app registers on node1, and `apphost.hosts` on node2
+     names node1 as its host;
   3. the consumer runs a one-shot `services.discover` of `echo-pair` with
      `reach=swarm` and finds exactly the two providers, with a complete
      initial outcome (`consumer_found_both`);
@@ -36,13 +37,19 @@ each, and each provider answers its own call alone.
 - **oracle** `verify.py` — every step held, plus the whole story again with
   fresh identities (`driver verify`).
 
+The consumer's discovery is carried to node2 in the consumer's name, and node2
+answers it only once it holds the consumer's relay contract, which reaches
+node2 by the swarm state sync alone (`mod/user/src/swarm_sync.go`
+`followPeer`). Before that the carried discovery comes back incomplete, so the
+driver waits, within 30 s, until `apphost.hosts` on node2 names node1 for the
+consumer (`tests/e2e/internal/swarm` `AwaitHost`).
+
 A discovery update does not wait for a sibling provider's relay contract: the
-contract reaches node1 by the best-effort push of `apphost.register`
-(`mod/apphost/src/op_register.go`), on its own goroutine. Until discovery
-pushes before it emits, a call made right after discovery can fail with
-`route_not_found`, so the driver polls `apphost.hosts` on node1 until it
-names each provider's node, for up to 60 s per provider, and only then calls
-each provider, exactly once.
+contract reaches node1 by the same sync. Until discovery waits for it before
+it emits, a call made right after discovery can fail with `route_not_found`,
+so the driver polls `apphost.hosts` on node1 until it names each provider's
+node, for up to 60 s per provider, and only then calls each provider, exactly
+once.
 
 The service name is unique to this test, so no other test in the world
 observes the providers.

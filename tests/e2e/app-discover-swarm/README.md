@@ -9,7 +9,8 @@ An app on node1 finds a provider app on node2 through services discovery with
   1. the provider app registers on node2 with ServeApps and serves itself
      through `apps.ServeWith` with its own client: it answers the `echo` op
      with the `msg` it receives and advertises the `echo-swarm` service;
-  2. the consumer app registers on node1;
+  2. the consumer app registers on node1, and `apphost.hosts` on node2
+     names node1 as its host;
   3. the consumer runs a one-shot `services.discover` of `echo-swarm` with
      `reach=swarm` and finds the provider alone, with a complete initial
      outcome (`consumer_found_the_provider`);
@@ -21,12 +22,18 @@ An app on node1 finds a provider app on node2 through services discovery with
 - **oracle** `verify.py` — every step held, plus the whole story again with
   fresh identities (`driver verify`).
 
+The consumer's discovery is carried to node2 in the consumer's name, and node2
+answers it only once it holds the consumer's relay contract, which reaches
+node2 by the swarm state sync alone (`mod/user/src/swarm_sync.go`
+`followPeer`). Before that the carried discovery comes back incomplete, so the
+driver waits, within 30 s, until `apphost.hosts` on node2 names node1 for the
+consumer (`tests/e2e/internal/swarm` `AwaitHost`).
+
 A discovery update does not wait for the provider's relay contract: the
-contract reaches node1 by the best-effort push of `apphost.register`
-(`mod/apphost/src/op_register.go`), on its own goroutine. Until discovery
-pushes before it emits, a call made right after discovery can fail with
-`route_not_found`, so the driver polls `apphost.hosts` on node1 until it
-names node2, for up to 60 s, and only then calls, exactly once.
+contract reaches node1 by the same sync. Until discovery waits for it before
+it emits, a call made right after discovery can fail with `route_not_found`,
+so the driver polls `apphost.hosts` on node1 until it names node2, for up to
+60 s, and only then calls, exactly once.
 
 `services-app-call` covers the same route with one process-global app and a
 call it retries for 15 s; here each app runs on a client of its own through

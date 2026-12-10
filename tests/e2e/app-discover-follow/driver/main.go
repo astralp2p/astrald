@@ -16,6 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 const service = "echo-follow"
@@ -49,10 +50,13 @@ func story(path string, facts map[string]bool) error {
 	}
 	ctx := astral.NewContext(nil)
 
-	// the consumer: an app on node1 registered with a discovery permit for
-	// echo-follow in its contract
+	// the consumer: an app on node1; node2 answers the follow node1 carries in
+	// its name only once node2 holds the consumer's relay contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
+		return err
+	}
+	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
 		return err
 	}
 	f, err := follow(ctx, consumer, services.ReachSwarm, service)

@@ -7,9 +7,10 @@
 //	meshapp call -target ID [-op hello] [-as-app] [-timeout 15s]
 //
 // Both read the node from APP_NODE_ENDPOINT and APP_NODE_TOKEN (the node's
-// admin token); serve binds its handler at APP_HOST_IP and writes its state to
-// ASTRAL_TESTS_APP_STATE. tests/lib/meshapps.py starts it; README.md holds the
-// state file's fields.
+// admin token); serve binds its handler at APP_HOST_IP, writes its state to
+// ASTRAL_TESTS_APP_STATE, and serves as the app APP_TOKEN names when it is
+// set. tests/lib/meshapps.py starts it; README.md holds the state file's
+// fields.
 package main
 
 import (
@@ -53,6 +54,7 @@ func main() {
 type env struct {
 	endpoint  string
 	token     string
+	appToken  string
 	hostIP    string
 	statePath string
 }
@@ -61,7 +63,8 @@ type env struct {
 // the state file too.
 func readEnv(serving bool) (env, error) {
 	e := env{endpoint: os.Getenv("APP_NODE_ENDPOINT"), token: os.Getenv("APP_NODE_TOKEN"),
-		hostIP: os.Getenv("APP_HOST_IP"), statePath: os.Getenv("ASTRAL_TESTS_APP_STATE")}
+		appToken: os.Getenv("APP_TOKEN"), hostIP: os.Getenv("APP_HOST_IP"),
+		statePath: os.Getenv("ASTRAL_TESTS_APP_STATE")}
 	required := map[string]string{"APP_NODE_ENDPOINT": e.endpoint, "APP_NODE_TOKEN": e.token}
 	if serving {
 		required["APP_HOST_IP"], required["ASTRAL_TESTS_APP_STATE"] = e.hostIP, e.statePath

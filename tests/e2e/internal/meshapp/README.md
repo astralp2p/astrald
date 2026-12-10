@@ -20,6 +20,10 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
 * The environment names the node: `APP_NODE_ENDPOINT`, `APP_NODE_TOKEN` (the
   node's admin token), `APP_HOST_IP` (the node's `host_ip`) and
   `ASTRAL_TESTS_APP_STATE` (the state file).
+* With `APP_TOKEN` set, the app serves as the app that token names and
+  registers none: a driver that must see the app's relay contract reach the
+  other nodes before the app calls registers the app, waits
+  (`tests/lib/swarm.py` `await_host`), and then starts it.
 * The app registers a fresh identity on its node with `ServeApps`
   (`apphost.register`). It asks for no `ServiceDiscovery` permit: a permit in
   the node contract never authorized discovery, since the walk ends at the

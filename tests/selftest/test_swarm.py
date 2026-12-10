@@ -182,6 +182,50 @@ class TestLink(unittest.IsolatedAsyncioTestCase):
                                    ("y-token", x["identity"], "tcp:1.1.1.1:1", {"experimental": True})])
 
 
+class TestAwaitHost(unittest.IsolatedAsyncioTestCase):
+    peer = {"endpoint": "unix:/tmp/peer.sock", "token": "peer-token", "identity": CARRIER}
+    app, host, other = "03" + "33" * 32, JOINER, "02" + "44" * 32
+
+    def answering(self, *answers):
+        """Each apphost.hosts read gets the next of `answers`, and the last one
+        once they run out."""
+        self.dialled, queue = [], list(answers)
+
+        def script(qs):
+            return queue.pop(0) if len(queue) > 1 else queue[0]
+
+        async def connect(endpoint, token=None):
+            self.dialled.append((endpoint, token, FakeClient(script)))
+            return self.dialled[-1][2]
+
+        return mock.patch.object(swarm.astral, "connect", connect)
+
+    def named(self, *hosts) -> bytes:
+        return lines(*({"Type": "identity", "Object": h} for h in hosts),
+                     {"Type": "eos", "Object": None})
+
+    async def test_returns_once_the_peer_names_the_host(self):
+        with self.answering(envelope("error_message", "not permitted"), self.named(self.other),
+                            self.named(self.other, self.host)), \
+                mock.patch.object(swarm, "HOST_POLL", 0):
+            await swarm.await_host(self.peer, self.app, self.host)
+        self.assertEqual(len(self.dialled), 3)
+        for endpoint, token, c in self.dialled:
+            self.assertEqual((endpoint, token), (self.peer["endpoint"], "peer-token"))
+            self.assertEqual([qs for qs, _ in c.calls], [f"apphost.hosts?app={self.app}&out=json"])
+            self.assertTrue(c.closed)
+
+    async def test_raises_at_the_deadline_naming_what_the_peer_named(self):
+        loop = asyncio.get_running_loop()
+        with self.answering(self.named(self.other)), mock.patch.object(swarm, "HOST_POLL", 0.01):
+            start = loop.time()
+            with self.assertRaises(TimeoutError) as caught:
+                await swarm.await_host(self.peer, self.app, self.host, timeout=0.05)
+        self.assertGreaterEqual(loop.time() - start, 0.05)
+        self.assertIn(self.other, str(caught.exception))
+        self.assertIn(self.host, str(caught.exception))
+
+
 class TestShipped(unittest.TestCase):
     def test_no_driver_or_oracle_calls_a_removed_membership_client(self):
         # why: astral-py has no client for the adopt, request and accept

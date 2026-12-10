@@ -10,9 +10,11 @@ has its own identity, token and client.
   - node2 registers the greeter (`apphost.register`), and the greeter serves
     `hello` through `apps.ServeWith` on a client of its own token on node2;
   - `apphost.hosts` on node1 names node2 as the greeter's host within 30 s;
-  - node1 registers the visitor, and the visitor queries `hello` with the
-    greeter's app identity as target, once; the greeter answers
-    `hello, <caller>` with the caller node2 delivered.
+  - node1 registers the visitor, and `apphost.hosts` on node2 names node1 as
+    the visitor's host within 30 s;
+  - the visitor queries `hello` with the greeter's app identity as target,
+    once; the greeter answers `hello, <caller>` with the caller node2
+    delivered.
 - **oracle** `verify.py` — every step held, plus the same story with fresh
   identities (`driver verify`).
 
@@ -25,8 +27,13 @@ contract to node1, so a call made before it arrives fails with
 `route_not_found`. The driver waits, within 30 s, until `apphost.hosts` on
 node1 names node2 for the greeter, and then calls once, with no retry.
 
-node2 sees the visitor as the caller because node1 attaches the visitor's own
-relay contract to the query (`query_preprocessor.go`).
+node1 relays the visitor's query to node2 in the visitor's name, and node2
+admits the relay only under the relay contract the visitor issued to node1
+(`mod/nodes/src/mux.go` `handleRelayQuery`). That contract also reaches node2
+by the sync alone, and a relay node2 cannot authorize is refused with code 1.
+The driver therefore also waits, within 30 s, until `apphost.hosts` on node2
+names node1 for the visitor, and node2 then delivers the visitor as the
+caller.
 
 The driver calls the greeter once its registration hook has run: the
 registrar reports `Ready` as soon as it binds, before it attaches a handler,

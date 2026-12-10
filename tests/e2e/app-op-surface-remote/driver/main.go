@@ -36,6 +36,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/apps"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 const (
@@ -103,10 +104,11 @@ func run(path string) (map[string]any, error) {
 	defer stop()
 
 	// note: node1 routes to the provider through its relay contract, which
-	// apphost.register pushes to the siblings in the background.
-	facts["node1_knows_provider"] = waitHost(ctx, admin1, provider.Identity, n2.Identity)
-	if facts["node1_knows_provider"] != true {
-		return facts, fmt.Errorf("apphost.hosts on node1 never named node2 for the provider %v", provider.Identity)
+	// reaches node1 by the swarm state sync alone.
+	err = swarm.AwaitHost(ctx, admin1, provider.Identity, n2.Identity)
+	facts["node1_knows_provider"] = err == nil
+	if err != nil {
+		return facts, fmt.Errorf("node1 never named node2 as the provider's host: %w", err)
 	}
 
 	// the caller app on node1: another identity, token and client
@@ -115,6 +117,13 @@ func run(path string) (map[string]any, error) {
 		return facts, fmt.Errorf("registering the caller on node1: %w", err)
 	}
 	facts["caller"] = caller.Identity.String()
+	// note: node2 admits a query node1 relays in the caller's name only under
+	// the caller's relay contract, which reaches node2 by the sync alone.
+	err = swarm.AwaitHost(ctx, admin2, caller.Identity, n1.Identity)
+	facts["node2_knows_caller"] = err == nil
+	if err != nil {
+		return facts, fmt.Errorf("node2 never named node1 as the caller's host: %w", err)
+	}
 	cli := connect(n1.Endpoint, string(caller.Token)).WithTarget(provider.Identity)
 	// why: a query for an app on another node needs the network zone.
 	ctx = ctx.IncludeZone(astral.ZoneNetwork)
@@ -300,24 +309,6 @@ func serve(ctx *astral.Context, n node, token string) (func(), error) {
 		cancel()
 		return nil, errors.New("the app's handler was not attached within 30s")
 	}
-}
-
-// waitHost polls apphost.hosts on the admin's node until it names host for
-// app, within 30 seconds.
-func waitHost(ctx *astral.Context, admin *astrald.Client, app *astral.Identity, host string) bool {
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		hosts, errp := apphostcli.New(nil, admin).Hosts(ctx, app.String())
-		found := false
-		for h := range hosts {
-			found = found || h.String() == host
-		}
-		if *errp == nil && found {
-			return true
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	return false
 }
 
 // open queries op with args and returns a channel to the provider.

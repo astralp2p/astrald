@@ -1,7 +1,6 @@
 // Command driver tells one story across node1 and node2: a provider app on
 // node2 advertises the echo-swarm service and serves the echo op; a consumer
-// app on node1, registered with a discovery permit for echo-swarm, finds the
-// provider with reach=swarm and calls it on node2.
+// app on node1 finds the provider with reach=swarm and calls it on node2.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -14,6 +13,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 const service = "echo-swarm"
@@ -58,10 +58,13 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer provider.stop()
 
-	// the consumer: an app on node1 that asks for discovery of echo-swarm in
-	// its contract
+	// the consumer: an app on node1; node2 answers the discovery node1 carries
+	// in its name only once node2 holds the consumer's relay contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
+		return err
+	}
+	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
 		return err
 	}
 

@@ -13,10 +13,12 @@ it as the generic refusal, code 1, never as a missing route.
     provider serves two ops: `reject_code_seven` rejects every query with code
     7, and `reject_code_reserved` with 255 (`IncomingQuery.RejectWithCode`);
   - `apphost.hosts` on node1 names node2 as the provider's host;
-  - node2 registers a caller app, and node1 registers another; each queries
-    both ops with the provider's app identity as target, once each, and the
-    driver records whether each query ended in an `astral.ErrRejected`, its
-    code, and the error text.
+  - node2 registers a caller app, and node1 registers another; for the
+    caller on node1 the driver waits, within 30 s, until `apphost.hosts` on
+    node2 names node1;
+  - each caller queries both ops with the provider's app identity as target,
+    once each, and the driver records whether each query ended in an
+    `astral.ErrRejected`, its code, and the error text.
 - **oracle** `verify.py` — judges the recorded facts: both callers ended in a
   rejection for each op, with code 7 for `reject_code_seven` and code 1 for
   `reject_code_reserved`. It repeats nothing.
@@ -33,10 +35,13 @@ link's response frame (`mod/nodes/src/mux.go`, `handleInboundQuery`) and the
 relaying router on node1 (`query_router.go`).
 
 node1 routes a query for the provider through the provider's relay contract,
-which `apphost.register` pushes to the linked siblings in a background
-goroutine (`mod/apphost/src/op_register.go`). The driver waits, within 30 s,
-until `apphost.hosts` on node1 names node2 for the provider, then calls once,
-with no retry, as `app-call-remote` does.
+and node2 admits the query node1 relays in the caller's name only under the
+caller's relay contract (`mod/nodes/src/mux.go` `handleRelayQuery`). Each
+contract reaches the other node by the swarm state sync alone, and a relay
+node2 cannot authorize is refused with code 1, which a caller would read as
+the provider's choice. The driver waits, within 30 s, until `apphost.hosts` on
+node1 names node2 for the provider and on node2 names node1 for the caller,
+then calls once, with no retry, as `app-call-remote` does.
 
 The provider's handler ends with the driver, as `apphost.bind` removes it when
 its session closes. The apps' identities and tokens stay on node1 and node2.

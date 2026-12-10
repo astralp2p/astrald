@@ -52,6 +52,7 @@ def call(name):
 
 need("provider_serves")
 need("node1_knows_provider")
+need("node2_knows_caller")
 provider, caller = facts["provider"], facts["caller"]
 assert provider and caller and provider != caller, f"apps {provider!r} {caller!r}"
 for ident in (provider, caller):

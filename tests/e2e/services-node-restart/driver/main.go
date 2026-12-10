@@ -6,9 +6,9 @@
 //	driver discover [s]        a fresh app runs a one-shot swarm discovery, retrying
 //
 // Each reads the node it acts on from APP_NODE_ENDPOINT and APP_NODE_TOKEN (the
-// node's admin token: the apps register themselves, the consumers with a
-// discovery permit for the service). provide binds its handler at APP_HOST_IP,
-// the node's host_ip. provide and follow write what they see to the JSON file
+// node's admin token: the apps register themselves), and acts as the app
+// APP_TOKEN names when it is set. provide binds its handler at APP_HOST_IP, the
+// node's host_ip. provide and follow write what they see to the JSON file
 // named by ASTRAL_TESTS_APP_STATE; call and discover print one JSON line.
 package main
 
@@ -72,9 +72,19 @@ func connect(token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token))
 }
 
-// register mints an app identity on the node and returns it with a client of
-// its own token.
+// register mints an app identity on the node, or takes the app APP_TOKEN
+// names, and returns it with a client of its own token.
+//
+// why APP_TOKEN: the script registers the consumer itself, so that it can wait
+// for node2 to hold the consumer's relay contract before the follow opens.
 func register(ctx *astral.Context) (*astral.Identity, *astrald.Client, error) {
+	if token := os.Getenv("APP_TOKEN"); token != "" {
+		id, err := apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token).GuestIDContext(ctx)
+		if err != nil {
+			return nil, nil, fmt.Errorf("the identity of APP_TOKEN: %w", err)
+		}
+		return id, connect(token), nil
+	}
 	token, err := apphostcli.New(nil, connect(os.Getenv("APP_NODE_TOKEN"))).Register(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("registering: %w", err)
@@ -252,9 +262,9 @@ type event struct {
 	At       int64  `json:"at"`               // unix milliseconds
 }
 
-// follow registers a consumer app with a discovery permit for the service, and
-// follows it with reach=swarm on its own node until signalled, recording every
-// event.
+// follow registers a consumer app, or takes the one APP_TOKEN names, and
+// follows the service with reach=swarm on its own node until signalled,
+// recording every event.
 func follow() error {
 	ctx := astral.NewContext(nil)
 	id, cli, err := register(ctx)

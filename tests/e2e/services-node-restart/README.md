@@ -17,10 +17,13 @@ ended, receives the same provider's offering available once more.
     `services-node-restart-echo` (open) on every attach, and the app's state
     file records the attach count, the advertise count and every ask the node
     sent it to evaluate the offering.
-  - `driver follow` on node1: registers a consumer app, and follows it with
-    `reach=swarm`. Every
-    event of the stream (an update, a Removed, the initial outcome, an error)
-    goes into the app's state file, in order, with the offerings it holds.
+  - `driver follow` on node1: follows the service with `reach=swarm` as a
+    consumer app the driver registered on node1, once `apphost.hosts` on
+    node2 names node1 for it, within 30 s (`APP_TOKEN`): node2 answers the
+    follow node1 carries in the consumer's name only once it holds the
+    consumer's relay contract, which sync alone delivers. Every event of the
+    stream (an update, a Removed, the initial outcome, an error) goes into
+    the app's state file, in order, with the offerings it holds.
   The driver waits until the follow holds the provider, calls the provider once
   from a fresh app on node1 (`driver call`), and records the apps' identities
   and pids, node2's restart count and endpoint, the provider's attach and

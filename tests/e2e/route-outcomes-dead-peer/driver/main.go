@@ -94,7 +94,7 @@ func run(path string) (map[string]any, error) {
 		return facts, fmt.Errorf("registering the caller on node1: %w", err)
 	}
 	// why: node2 admits a relay for the app only once it holds the app's
-	// relay contract, which apphost.register pushes in the background.
+	// relay contract, which reaches node2 by the swarm state sync alone.
 	facts["node2_knows_the_caller"] = waitHost(ctx, admin2, app.Identity, n1.Identity)
 	caller := connect(n1.Endpoint, string(app.Token))
 	facts["live"] = ask(ctx, caller, node2, "no.such.op")

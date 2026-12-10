@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
-"""Oracle: on four siblings joined by kcp links only, with no relay contract
-pushed, each of the 12 first calls answers through the provider's node once
-sync delivered the provider's relay contract.
+"""Oracle: on four siblings joined by kcp links only, each of the 12 first
+calls answers through the provider's node once sync delivered the provider's
+and the consumer's relay contracts.
 
 - the kcp join settled, and every link each node listed after the join and
   after the calls is kcp;
 - the four providers became ready, and no app opened a follow;
 - within 30 s, `apphost.hosts` on every node named each remote provider's
-  node: neither apphost.register nor a follow pushes a relay contract, so
-  sync delivered each contract, and a node routes an app's query through
-  the subjects of the app's relay contracts it holds
-  (topics/app-routing.md:33-35, Resolving the host);
+  and each remote consumer's node: no step pushes a relay contract, so sync
+  delivered each one (topics/app-routing.md, Reach); a node routes an app's
+  query through the subjects of the app's relay contracts it holds
+  (Resolving the host), and admits a relayed call only under the caller's
+  (Authorizing the relay);
 - every consumer finished a first call to each remote provider; 12 of 12
   answered `ok`, each within 1.5 s, a relayed round trip as in
   `relay-contract-race`;
 - each consumer called each remote provider once, and each provider served
-  each remote consumer exactly once and called no app: a call pushes the
-  caller's contract to the callee's node (topics/app-routing.md:128-129),
-  so no call carried a provider's contract.
+  each remote consumer exactly once and called no app.
 """
 from lib import meshapps
 from lib.sessionio import load
@@ -73,7 +72,7 @@ def main():
     check_links(f)
     check_apps(f)
     assert not f["unsynced"], (
-        f"nodes that held no relay contract of a remote provider within 30 s: {f['unsynced']}")
+        f"nodes that held no relay contract of a remote app within 30 s: {f['unsynced']}")
     assert f["complete"], "not every first call finished within the driver's 60 s"
     ms = sorted(check_calls(f))
     print(f"oracle: 12/12 first calls answered over kcp links alone once sync delivered "

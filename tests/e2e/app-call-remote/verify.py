@@ -14,7 +14,7 @@ from lib.sessionio import load
 
 ROOT = Path(__file__).resolve().parents[3]
 STEPS = ["greeter_serves_on_node2", "node1_knows_the_greeter",
-         "visitor_greeted_across_nodes"]
+         "node2_knows_the_visitor", "visitor_greeted_across_nodes"]
 
 facts = load()["facts"].get("app_call_remote", {})
 missing = [s for s in STEPS if not facts.get(s)]

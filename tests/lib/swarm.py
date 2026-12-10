@@ -20,7 +20,16 @@ raises the astral-py exception it always did.
 
 why `link`: a loopback world has no discovery, so a node learns a peer's
 endpoint from the driver before it joins through that peer.
+
+why `await_host`: a member admits a query relayed in an app's name, and
+answers a discovery carried in it, only once it holds the app's relay
+contract. The contract reaches the member by the swarm state sync alone, so a
+driver that registers an app and calls across the link or follows with
+reach=swarm at once races the sync. `await_host` is the counterpart of
+`AwaitHost` in tests/e2e/internal/swarm.
 """
+import asyncio
+
 import astral
 from astral.errors import RemoteError
 
@@ -29,6 +38,11 @@ from lib import joinreq, jsonops
 # why: a join waits for the User's answer, and the answer waits for the joiner
 # to sign; a minute is the join scenarios' own deadline (join-pending-setup).
 JOIN_WINDOW = 60.0
+
+# why: the swarm state sync delivers a relay contract to a member a moment
+# after its host indexes it; 30 s is the scenarios' own bound for it.
+SYNC_WAIT = 30.0
+HOST_POLL = 0.25
 
 
 async def link(x: dict, y: dict) -> None:
@@ -57,3 +71,30 @@ async def admit(carrier: dict, joiner: dict, user_token: str,
     except jsonops.OpError as e:
         qs = f"user.join?node={carrier['identity']}&tier={tier}"
         raise RemoteError(str(e), query=qs) from None
+
+
+async def hosts(node: dict, app: str) -> list:
+    """The nodes `apphost.hosts` on the session-view `node` names for `app`,
+    asked with the node's token."""
+    async with await astral.connect(node["endpoint"], token=node["token"]) as c:
+        docs = await jsonops.stream(c, f"apphost.hosts?app={app}&out=json")
+    return [d["Object"] for d in docs]
+
+
+async def await_host(peer: dict, app: str, host: str, timeout: float = SYNC_WAIT) -> None:
+    """Wait until `apphost.hosts` on the session-view `peer` names `host` for
+    `app`. A refusal of the op is read again; `TimeoutError` once `timeout`
+    passes."""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        named, err = [], None
+        try:
+            named = await hosts(peer, app)
+        except jsonops.OpError as e:
+            err = e
+        if host in named:
+            return
+        if asyncio.get_running_loop().time() >= deadline:
+            raise TimeoutError(f"apphost.hosts on {peer['identity']} named {named} (err {err}) "
+                               f"for {app}, not {host}, within {timeout} s")
+        await asyncio.sleep(HOST_POLL)

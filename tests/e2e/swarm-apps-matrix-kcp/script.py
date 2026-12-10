@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Driver: relay-contract-race's matrix over kcp alone: four siblings joined
-by kcp links only, no relay contract pushed, 12 first calls once sync
-delivered every provider's relay contract.
+by kcp links only, 12 first calls once sync delivered every provider's and
+every consumer's relay contract.
 
 lib/kcponly.py turns tcp dial and listen off on every node, gives each node
 the others' kcp rows, closes every link that is not kcp and links each pair
@@ -9,26 +9,29 @@ over kcp. The driver then starts two mesh apps on each node (lib/meshapps.py,
 `period=0`, no follow):
 
 - a provider (`m14p-<node>`), which registers, serves `hello` and advertises
-  `m14`; once all four are ready and `apphost.hosts` on every node names
-  each remote provider's node,
-- a consumer (`m14c-<node>`), whose targets are the three remote providers;
-  it calls each once.
+  `m14`; once all four are ready, the driver registers a consumer app on each
+  node with the node's token, and once `apphost.hosts` on every node names
+  each remote provider's and each remote consumer's node,
+- a consumer (`m14c-<node>`), which serves as the app the driver registered,
+  and whose targets are the three remote providers; it calls each once.
 
-It waits at most 30 s for the providers' relay contracts to reach every
-node, at most 60 s until every consumer finished a first call to each remote
-provider, and stops the apps.
+It waits at most 30 s for the relay contracts to reach every node, at most
+60 s until every consumer finished a first call to each remote provider, and
+stops the apps.
 
-why two identities: a node's call pushes the caller's contract to the
-callee's node (topics/app-routing.md, Sending to a node over its own link),
-so a provider that called would push its contract to the consumers' nodes.
-Neither apphost.register nor a follow pushes a relay contract, so no push
-carries a provider's contract either: sync alone delivers it to the
-consumers' nodes.
+why the consumers' contracts too: a provider's node admits a call the
+consumer's node relays only under the consumer's relay contract
+(topics/app-routing.md, Authorizing the relay). No step pushes a relay
+contract: sync alone delivers each one (Reach), and a consumer calls as soon
+as it starts.
+
+why two identities: the consumers call and the providers never do, so a
+provider's served calls name the consumers alone.
 
 The driver records the `apps_matrix_kcp` fact: {join, providers_ready,
 unsynced, complete, providers, consumers, links_end}, where unsynced lists
-each "c->p" for which node c held no relay contract of the provider on node p
-in time, and providers and consumers are the apps' last states by node name.
+each "<app>: c->p" for which node c held no relay contract of the app on node
+p in time, and providers and consumers are the apps' last states by node name.
 It judges nothing.
 """
 import asyncio
@@ -36,7 +39,7 @@ import time
 
 import astral
 
-from lib import jsonops, kcponly, linkview, meshapps
+from lib import kcponly, linkview, meshapps
 from lib.sessionio import load, write_facts
 
 SERVICE = "m14"
@@ -44,7 +47,6 @@ PROVIDERS = "m14p"
 CONSUMERS = "m14c"
 NAMES = ["node1", "node2", "node3", "node4"]
 READY = 30.0
-SYNC = 30.0
 FIRST_CALLS = 60.0
 POLL = 0.5
 
@@ -72,32 +74,17 @@ async def until(done, timeout: float) -> bool:
     return True
 
 
-async def hosts(node: dict, app: str) -> list:
-    """The nodes `apphost.hosts` on node names for app."""
-    async with await astral.connect(node["endpoint"], token=node["token"]) as c:
-        docs = await jsonops.call(c, f"apphost.hosts?app={app}&out=json")
-    return [d["Object"] for d in docs if d["Type"] == "identity"]
-
-
-async def unsynced(nodes: dict, app: dict) -> list:
-    """Every "c->p" whose node c names no host p for the provider on p."""
-    return [f"{c}->{p}" for c, p in meshapps.pairs(NAMES)
-            if nodes[p]["identity"] not in await hosts(nodes[c], app[p])]
-
-
-async def wait_synced(nodes: dict, app: dict) -> list:
-    """Poll until every node holds each remote provider's relay contract, at
-    most SYNC; the pairs still missing."""
-    deadline = time.monotonic() + SYNC
-    while (missing := await unsynced(nodes, app)) and time.monotonic() < deadline:
-        await asyncio.sleep(POLL)
-    return missing
+async def unsynced(nodes: dict, prefix: str, app: dict) -> list:
+    """Wait until every node holds each remote app's relay contract; each
+    "<app>: c->p" still missing."""
+    return [f"{meshapps.app_name(prefix, p)}: {c}->{p}"
+            for c, p in await meshapps.wait_synced(nodes, NAMES, app)]
 
 
 async def start(nodes: dict, spawned: list) -> dict:
     """Start the providers, then, once all are ready and every node holds each
-    remote provider's relay contract, the consumers; {providers_ready,
-    unsynced}. spawned gets each prefix started."""
+    remote provider's and each remote consumer's relay contract, the
+    consumers; {providers_ready, unsynced}. spawned gets each prefix started."""
     spawned.append(PROVIDERS)
     meshapps.spawn(PROVIDERS, nodes, NAMES, service=SERVICE, period=0, follow=False)
     ready = await until(lambda: all(meshapps.ready(s) for s in
@@ -105,12 +92,14 @@ async def start(nodes: dict, spawned: list) -> dict:
     if not ready:
         return {"providers_ready": False, "unsynced": []}
     app = meshapps.ids(meshapps.states(PROVIDERS, NAMES))
-    missing = await wait_synced(nodes, app)
+    tokens = await meshapps.register(nodes, NAMES)
+    consumer = {n: str(t.identity) for n, t in tokens.items()}
+    missing = await unsynced(nodes, PROVIDERS, app) + await unsynced(nodes, CONSUMERS, consumer)
     if not missing:
         targets = {c: [app[p] for p in NAMES if p != c] for c in NAMES}
         spawned.append(CONSUMERS)
         meshapps.spawn(CONSUMERS, nodes, NAMES, service=SERVICE, period=0, follow=False,
-                       targets=targets)
+                       targets=targets, app_tokens={n: t.token for n, t in tokens.items()})
     return {"providers_ready": True, "unsynced": missing}
 
 

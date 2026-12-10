@@ -169,6 +169,24 @@ class StoppedApp(unittest.TestCase):
             self.assertEqual(meshapps.calls("f3", "node2"), [])
 
 
+class WaitSynced(unittest.IsolatedAsyncioTestCase):
+    NODES = {n: {"identity": f"03{n}"} for n in NAMES}
+
+    async def test_names_each_pair_whose_node_never_held_the_app(self):
+        asked = []
+
+        async def await_host(peer, app, host, timeout=None):
+            asked.append((peer["identity"], app, host))
+            if (peer["identity"], app) == ("03node3", APP["node1"]):
+                raise TimeoutError("not within 30 s")
+
+        with mock.patch.object(meshapps.swarm, "await_host", await_host):
+            missing = await meshapps.wait_synced(self.NODES, NAMES, APP)
+        self.assertEqual(missing, [("node3", "node1")])
+        self.assertEqual(sorted(asked), sorted((f"03{c}", APP[p], f"03{p}")
+                                               for c, p in meshapps.pairs(NAMES)))
+
+
 class KcpOnly(unittest.TestCase):
     IDS = {"node1": "02aa", "node2": "02bb", "node3": "02cc"}
 

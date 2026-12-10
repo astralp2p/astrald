@@ -81,18 +81,30 @@ func serve(f serveFlags) error {
 	return err
 }
 
-// registerApp mints the app on its node.
+// registerApp mints the app on its node, or takes the app APP_TOKEN names.
+//
+// why APP_TOKEN: an app calls at once, and a driver that must first see its
+// relay contract reach the other nodes registers the app itself, waits, and
+// then starts it.
 func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
-	tok, err := apphostcli.New(nil, provider.Connect(e.endpoint, e.token)).Register(ctx)
+	token := e.appToken
+	if token == "" {
+		tok, err := apphostcli.New(nil, provider.Connect(e.endpoint, e.token)).Register(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("apphost.register: %w", err)
+		}
+		token = string(tok.Token)
+	}
+	id, err := apphost.NewRouter(e.endpoint, token).GuestIDContext(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("apphost.register: %w", err)
+		return nil, fmt.Errorf("app identity: %w", err)
 	}
 	return &provider.App{
-		ID:       tok.Identity,
-		Token:    string(tok.Token),
+		ID:       id,
+		Token:    token,
 		Endpoint: e.endpoint,
 		HostIP:   e.hostIP,
-		Client:   provider.Connect(e.endpoint, string(tok.Token)),
+		Client:   provider.Connect(e.endpoint, token),
 	}, nil
 }
 

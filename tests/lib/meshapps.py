@@ -20,13 +20,16 @@ answering since t when its last ok call ended after t.
 The functions below `call` are pure: they read states and call logs the
 caller passes, and tests/selftest/test_meshapps.py runs them on synthetic ones.
 """
+import asyncio
 import json
 import os
 import subprocess
 import time
 from pathlib import Path
 
-from lib import apps
+import astral
+
+from lib import apps, swarm
 
 PACKAGE = "tests/e2e/internal/meshapp"
 POLL = 0.5
@@ -81,11 +84,13 @@ def node_env(node: dict, token: str | None = None) -> dict:
 
 def spawn(prefix: str, nodes: dict, names, *, service: str,
           period: float = 1.0, keep_removed: bool = False, follow: bool = True,
-          targets=(), probe_nodes=None) -> dict:
+          targets=(), probe_nodes=None, app_tokens=None) -> dict:
     """Start one app per node name, in one pass; {name: App}.
 
     `nodes` is the session view's nodes. `targets` and `probe_nodes` are
     identity lists, the same for every app, or dicts of lists by node name.
+    `app_tokens` maps a node name to the token of an app the driver registered
+    there, which the app on that node serves as (`APP_TOKEN`).
     """
     exe = binary()
     started = {}
@@ -93,9 +98,36 @@ def spawn(prefix: str, nodes: dict, names, *, service: str,
         argv = serve_argv(service, period=period, keep_removed=keep_removed,
                           follow=follow, targets=_per_app(targets, name),
                           probe_nodes=_per_app(probe_nodes, name))
-        started[name] = apps.spawn(app_name(prefix, name), [exe, *argv],
-                                   env=node_env(nodes[name]))
+        env = node_env(nodes[name])
+        if app_tokens:
+            env["APP_TOKEN"] = app_tokens[name]
+        started[name] = apps.spawn(app_name(prefix, name), [exe, *argv], env=env)
     return started
+
+
+async def register(nodes: dict, names) -> dict:
+    """A fresh app on each named node, registered with the node's token, for
+    `spawn`'s `app_tokens`; {name: astral-py AccessToken}."""
+    async def one(name: str):
+        n = nodes[name]
+        async with await astral.connect(n["endpoint"], token=n["token"]) as c:
+            return name, await c.apphost.register()
+
+    return dict(await asyncio.gather(*(one(name) for name in names)))
+
+
+async def wait_synced(nodes: dict, names, app: dict) -> list:
+    """Wait, at most lib.swarm.SYNC_WAIT, until each named node holds the relay
+    contract of every other named node's app in `app` ({name: identity}); the
+    pairs (c, p) whose node c still names no host p for app[p]."""
+    async def missing(c: str, p: str):
+        try:
+            await swarm.await_host(nodes[c], app[p], nodes[p]["identity"])
+        except TimeoutError:
+            return c, p
+        return None
+
+    return [m for m in await asyncio.gather(*(missing(c, p) for c, p in pairs(names))) if m]
 
 
 def ready(state: dict) -> bool:

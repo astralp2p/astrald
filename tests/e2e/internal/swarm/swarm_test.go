@@ -3,6 +3,7 @@ package swarm
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,5 +143,52 @@ func TestNotYetIsTheTextOfTheTwoRefusalsTheAnswerWaitsOut(t *testing.T) {
 		if notYet(err) {
 			t.Errorf("notYet(%q) = true; want false", err)
 		}
+	}
+}
+
+// listing answers each read of apphost.hosts with the next of its answers,
+// and with the last one once they run out.
+type listing struct {
+	answers []func() ([]string, error)
+	reads   int
+}
+
+func (l *listing) hosts(*astral.Context) ([]string, error) {
+	l.reads++
+	return l.answers[min(l.reads, len(l.answers))-1]()
+}
+
+func names(hosts ...string) func() ([]string, error) {
+	return func() ([]string, error) { return hosts, nil }
+}
+
+func TestAwaitHostReturnsOnceThePeerListsTheAppOnHost(t *testing.T) {
+	host, other := astral.GenerateIdentity().String(), astral.GenerateIdentity().String()
+	l := &listing{answers: []func() ([]string, error){
+		func() ([]string, error) { return nil, errors.New("route not found") },
+		names(other),
+		names(other, host),
+	}}
+	if err := awaitHost(astral.NewContext(nil), l.hosts, host, 10*time.Second); err != nil {
+		t.Fatalf("awaitHost = %v; want nil once the peer names the host", err)
+	}
+	if l.reads != 3 {
+		t.Errorf("apphost.hosts read %v times; want 3, the last naming the host", l.reads)
+	}
+}
+
+func TestAwaitHostFailsAtTheDeadline(t *testing.T) {
+	host, other := astral.GenerateIdentity().String(), astral.GenerateIdentity().String()
+	l := &listing{answers: []func() ([]string, error){names(other)}}
+	wait := 100 * time.Millisecond
+
+	start := time.Now()
+	err := awaitHost(astral.NewContext(nil), l.hosts, host, wait)
+	took := time.Since(start)
+	if err == nil || !strings.Contains(err.Error(), other) {
+		t.Errorf("awaitHost = %v; want an error naming the hosts the peer named", err)
+	}
+	if took < wait || took > wait+time.Second {
+		t.Errorf("awaitHost returned after %v; want it at the deadline of %v", took, wait)
 	}
 }

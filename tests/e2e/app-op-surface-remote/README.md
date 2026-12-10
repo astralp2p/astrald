@@ -13,8 +13,10 @@ has its own identity, token and client.
     its ops through `apps.ServeWith` on a client of its own token on node2;
   - the driver waits, within 30 s, until `apphost.hosts` on node1 names node2
     for the provider (see below);
-  - node1 registers the caller, and the caller queries the provider's ops by
-    the provider's app identity, once each, with no retry, in the network zone:
+  - node1 registers the caller, and the driver waits, within 30 s, until
+    `apphost.hosts` on node2 names node1 for the caller (see below);
+  - the caller queries the provider's ops by the provider's app identity,
+    once each, with no retry, in the network zone:
     - `opsurface_echo` takes a typed struct: text with spaces, `&`, `=`, `%`,
       `+`, `;`, `?`, `#`, quotes, a backslash, a tab, capitals and non-ASCII
       letters; the smallest `int64` and the largest `uint64`; a negative
@@ -54,7 +56,9 @@ app as the caller. node2 adds that contract to its swarm state when
 provider registers can race the sync and fail with `route_not_found`. The wait
 for `apphost.hosts` is the workaround, as in `app-call-remote`
 (https://wiki.satforge.dev/doc/swarm-discovery-first-connection-to-a-new-provider-fails-with-route_not_found-taD5d1d8Zn),
-until push-before-emit lands.
+until push-before-emit lands. node2 admits the relay only under the relay
+contract the caller issued to node1, which reaches node2 by the same sync, so
+the driver waits for that contract on node2 too.
 
 The driver calls once the provider's registration hook has run: the registrar
 reports `Ready` as soon as it binds, before it attaches a handler, and a hook

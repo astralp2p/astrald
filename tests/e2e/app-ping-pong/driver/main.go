@@ -85,8 +85,9 @@ func run(path string) (map[string]bool, error) {
 	}
 	defer stop2()
 
-	// note: each node routes to the other's player through the player's relay
-	// contract, which apphost.register pushes to the siblings in the background.
+	// note: each node routes to the other's player, and admits a ping relayed
+	// in its name, through the player's relay contract, which reaches the
+	// sibling by the swarm state sync alone.
 	facts["node1_knows_player2"] = waitHost(ctx, admin1, p2.id, n2.Identity)
 	facts["node2_knows_player1"] = waitHost(ctx, admin2, p1.id, n1.Identity)
 	if !facts["node1_knows_player2"] || !facts["node2_knows_player1"] {
