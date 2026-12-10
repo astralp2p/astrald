@@ -14,9 +14,12 @@ A link carries queries between its two parties (astral-docs
 core-definitions/link.md:4; topics/link-mux.md:306-316, Sessions), and route
 not found means no node on the path routes the query
 (core-definitions/query.md:51-53), so it is never the outcome of a query to a
-node the caller's node holds a live link to. A
-sibling reaches `user.info` and `objects.contains` on a member
-(tests/e2e/swarm-authz-matrix/README.md:30; mod/user/src/authorizers.go).
+node the caller's node holds a live link to. node1, a Privileged sibling,
+reaches `user.info` and `objects.contains` on node2. node2, a Member, reaches
+`user.info` on node1, and `objects.contains` there through its app, which holds
+SeeObjects through the chain node1 → node2 → app
+(tests/e2e/swarm-authz-matrix/README.md, The contract;
+mod/user/src/authorize_see_objects.go).
 The 2 s bound is derived: a loopback round trip with wide slack, far below the
 5 s deadline; no source bounds the answer time of these ops.
 """

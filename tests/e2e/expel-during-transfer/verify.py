@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Oracle: the ban lands while node2 reads, and node2 cannot read again.
+"""Oracle: the ban lands while node2's app reads, and the app cannot read again.
 
 Every check is the oracle's own read, never the driver's facts, except the
 transfer record, which is printed and never judged:
@@ -9,16 +9,18 @@ transfer record, which is printed and never judged:
 - node1 lists node2 as expelled by the User and drops it from its roster;
   the object is still held in node1's `local`;
 - the ban reached node2: it settles as `unclaimed`, never `fresh`;
-- a new read by node2 of the same object from node1 is refused by node1, as a
-  query rejection (the see-objects authorizer excludes the expelled subject),
-  not as an unreachable node and not at node2's own gate;
+- a new read by the reader, the app of node2 that read before the ban, of the
+  same object from node1 is a query rejection, never an answer and not a
+  denial at node2's own gate: node1 refuses node2's links once node2 answered
+  its ban (astral-docs protocols/user/README.md, Link admission), so the read
+  ends unavailable (code 7);
 - control: the User still reads the object's first bytes from node1.
 
-Open question, deliberately not asserted: whether the stream node2 opened
+Open question, deliberately not asserted: whether the stream the reader opened
 before the ban may finish. astral-docs (user-and-swarm.md, user.expel) are
 silent on in-flight streams. astrald authorizes a query when it arrives and
-never re-checks a running one (mod/user/src/authorizers.go); node2, on
-receiving the ban, closes its links to its former siblings (expel.go
+never re-checks a running one (mod/objects/src/op_read.go); the ban closes the
+links between node1 and node2 from both sides (expel.go applyExpulsion and
 leaveSwarm), which carries the stream with them. The `transfer` fact says
 which of the two happened in this run.
 """
@@ -104,16 +106,18 @@ async def main():
             f"node2 is {s2!r} {CONVERGE:.0f} s after the ban; an expelled "
             "node must be 'unclaimed' (contract cleared), never 'fresh'")
 
+    # --- node2's reader: the app that read before the ban -------------------
+    async with await astral.connect(n2["endpoint"], token=facts["reader_token"]) as c:
         read = await refusal(c.objects.read(object_id, limit=1, target=n1["identity"]))
     assert read is not None, (
-        "node1 served node2 a new read of the object after the ban")
+        "node1 served node2's app a new read of the object after the ban")
     assert isinstance(read, astral.QueryRejected), (
-        f"node2's new read failed, but not as node1's rejection: {read!r}")
+        f"the new read of node2's app failed, but not as a query rejection: {read!r}")
 
     ended = transfer.get("ended")
     print(f"oracle: User {user_id[:8]}… banned node2 {id2[:8]}… {before} of "
           f"{size} B into its read; node1 lists the ban and dropped node2; "
-          f"node2 is unclaimed; node1 rejects its new read "
+          f"node2 is unclaimed; its app's new read is rejected "
           f"({type(read).__name__})")
     print(f"oracle: note: the in-flight stream ended {ended!r} with "
           f"{transfer.get('received')} of {size} B, "

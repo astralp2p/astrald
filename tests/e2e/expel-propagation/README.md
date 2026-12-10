@@ -34,7 +34,10 @@ itself.
     way, a refusal and never a membership, and node1 holds no open join
     request of node3, since `user.carry_join` files none for a banned node
     (`mod/user/src/op_carry_join.go`);
-  - control: node2 is still linked to node1 and reads the same bait.
+  - control: node2 is still linked to node1, and its app reads the same bait
+    through the chain node1 → node2 → app, which the User approves on node1
+    (`lib/permits.py` `object_reader`): node2, a Member, reads no object of
+    node1 as itself.
 
 ## Suspected astrald defect: a sibling re-links to the banned node
 

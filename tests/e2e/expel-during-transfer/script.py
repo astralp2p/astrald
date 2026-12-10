@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Driver: the User bans node2 while node2 is reading a large object from node1.
+"""Driver: the User bans node2 while its app is reading a large object from node1.
 
 1. The User stores a large object on node1, in its `local` repository.
-2. node2, a swarm member with its own token, opens a streaming read of it
-   from node1 and takes the first megabyte at a throttled pace.
+2. node2 registers the reader, an app that holds SeeObjects through the chain
+   node1 → node2 → app (lib/permits.py `object_reader`): node2, a Member,
+   reads no object of node1 as itself. The reader opens a streaming read of
+   the object from node1 and takes the first megabyte at a throttled pace.
 3. The User expels node2 on node1, with the read still open.
-4. node2 keeps reading at the same pace until the stream ends, breaks or
+4. The reader keeps reading at the same pace until the stream ends, breaks or
    stalls. What happened is the `transfer` fact: recorded for the report,
    never judged. The docs do not say whether a stream authorized before the
    ban may finish.
 
-The oracle judges the ban and a fresh read by its own calls.
+The oracle judges the ban and a fresh read of the reader by its own calls.
 """
 import asyncio
 import hashlib
@@ -18,6 +20,7 @@ import time
 
 import astral
 
+from lib import permits
 from lib.sessionio import load, write_facts
 
 SIZE = 32 * 1024 * 1024    # large enough that the link cannot buffer it whole
@@ -42,10 +45,11 @@ async def main():
             for i in range(SIZE // CHUNK):
                 await w.write(block(i))
             object_id = str(await w.commit())
+    reader = await permits.object_reader(n2, n1, user_token, "expel-during-transfer-reader")
 
     got = 0
     transfer = {"size": SIZE, "ended": None}
-    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
+    async with await astral.connect(n2["endpoint"], token=reader) as c2:
         async with c2.objects.open_read(object_id, target=n1["identity"]) as s:
             while got < BEFORE:
                 data = await s.read_bytes(CHUNK, timeout=STALL)
@@ -78,7 +82,7 @@ async def main():
     transfer["received"] = got
     transfer["complete"] = got == SIZE
     write_facts({"expelled_id": expelled, "object_id": object_id,
-                 "transfer": transfer})
+                 "transfer": transfer, "reader_token": reader})
     print(f"driver: node2 {expelled[:16]}… expelled after {transfer['before_ban']} "
           f"of {SIZE} B; stream ended {transfer['ended']} with {got} B")
 

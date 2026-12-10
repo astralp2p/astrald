@@ -1,8 +1,8 @@
 w0 local:  app-preexisting-provider-sync → app-handler-unroute
            → bootstrap-user-software-key → basic-strategy-gw-cycle → adopt-node
-           → messaging-two-node → node-query-sibling-app
-           → sibling-query-live-link → app-call-remote → app-ping-pong
-           → swarm-authz-matrix → swarm-roster-sync → link-self-heal
+           → messaging-two-node → node-query-sibling-app → app-call-remote
+           → app-ping-pong → swarm-authz-matrix → swarm-roster-sync
+           → link-self-heal
            config node1.apphost.register_self_approve = true
            config ppsyncjoiner.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
@@ -36,11 +36,12 @@ w17 local: bootstrap-user-software-key* → adopt-node*
            → services-advertise-identity
 w18 local: bootstrap-user-software-key* → adopt-node*
            → relay-contract-forwarding
-w19 local: bootstrap-user-software-key* → adopt-node* → two-swarms-side-by-side
-w20 local: bootstrap-user-software-key* → adopt-node* → route-outcomes
-w21 local: bootstrap-user-software-key* → adopt-node*
+w19 local: bootstrap-user-software-key* → adopt-node* → sibling-query-live-link
+w20 local: bootstrap-user-software-key* → adopt-node* → two-swarms-side-by-side
+w21 local: bootstrap-user-software-key* → adopt-node* → route-outcomes
+w22 local: bootstrap-user-software-key* → adopt-node*
            → app-contract-late-sibling
-w22 local: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
+w23 local: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
            → link-dead-peer-keepalive
            config node1.kcp.link_idle_ping = "2s"
            config node1.kcp.link_ping_timeout = "2s"
@@ -52,7 +53,7 @@ w22 local: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
            config node2.nodes.log_pings = true
            config node2.tcp.link_idle_ping = "2s"
            config node2.tcp.link_ping_timeout = "2s"
-w23 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
+w24 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
            config node1.kcp.link_idle_ping = "4s"
            config node1.kcp.link_ping_timeout = "10s"
            config node1.tcp.link_idle_ping = "4s"
@@ -61,14 +62,14 @@ w23 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
            config node2.kcp.link_ping_timeout = "10s"
            config node2.tcp.link_idle_ping = "4s"
            config node2.tcp.link_ping_timeout = "10s"
-w24 local: bootstrap-user-software-key* → adopt-node* → kcp-only-restart-relink
-w25 local: bootstrap-user-software-key* → adopt-node*
-           → services-carry-eos-retry
+w25 local: bootstrap-user-software-key* → adopt-node* → kcp-only-restart-relink
 w26 local: bootstrap-user-software-key* → adopt-node*
+           → services-carry-eos-retry
+w27 local: bootstrap-user-software-key* → adopt-node*
            → route-outcomes-dead-peer
            config node1.kcp.link_idle_ping = "300s"
            config node1.tcp.link_idle_ping = "300s"
-w27 local: bootstrap-user-software-key* → adopt-node*
+w28 local: bootstrap-user-software-key* → adopt-node*
            → reconnect-sync-after-dead-link
            config node1.kcp.link_idle_ping = "600s"
            config node1.kcp.link_ping_timeout = "3s"
@@ -78,31 +79,31 @@ w27 local: bootstrap-user-software-key* → adopt-node*
            config node2.kcp.link_ping_timeout = "3s"
            config node2.tcp.link_idle_ping = "600s"
            config node2.tcp.link_ping_timeout = "3s"
-w28 local: bootstrap-user-software-key* → adopt-node* → link-session-migrate
-w29 local: bootstrap-user-software-key* → adopt-node*
-           → link-session-migrate-serving-side
+w29 local: bootstrap-user-software-key* → adopt-node* → link-session-migrate
 w30 local: bootstrap-user-software-key* → adopt-node*
+           → link-session-migrate-serving-side
+w31 local: bootstrap-user-software-key* → adopt-node*
            → app-node-restart-reconnect
-w31 local: bootstrap-user-software-key* → adopt-node* → services-node-restart
-w32 local: bootstrap-user-software-key* → adopt-node* → services-provider-gone
-w33 local: bootstrap-user-software-key* → adopt-node*
+w32 local: bootstrap-user-software-key* → adopt-node* → services-node-restart
+w33 local: bootstrap-user-software-key* → adopt-node* → services-provider-gone
+w34 local: bootstrap-user-software-key* → adopt-node*
            → services-swarm-membership
            config ssm_late.apphost.register_self_approve = true
-w34 local: bootstrap-user-software-key* → adopt-node*
+w35 local: bootstrap-user-software-key* → adopt-node*
            → services-consumer-restart
-w35 local: bootstrap-user-software-key* → adopt-node* → expel-node
-w36 local: bootstrap-user-software-key* → adopt-node*
-           → route-outcomes-expelled-host
+w36 local: bootstrap-user-software-key* → adopt-node* → expel-node
 w37 local: bootstrap-user-software-key* → adopt-node*
+           → route-outcomes-expelled-host
+w38 local: bootstrap-user-software-key* → adopt-node*
            → relay-contract-reindex-after-expel
-w38 local: bootstrap-user-software-key* → adopt-node* → join-via-member
-w39 local: bootstrap-user-software-key* → adopt-node*
+w39 local: bootstrap-user-software-key* → adopt-node* → join-via-member
+w40 local: bootstrap-user-software-key* → adopt-node*
            → basic-strategy-dead-rows
            config node2.kcp.listen = false
-w40 local: bootstrap-user-software-key* → adopt-node*
-           → basic-strategy-excess-link-pruning
 w41 local: bootstrap-user-software-key* → adopt-node*
+           → basic-strategy-excess-link-pruning
+w42 local: bootstrap-user-software-key* → adopt-node*
            → basic-strategy-stalled-endpoint-released
-w42 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w43 local: bootstrap-user-software-key* → indexer-cursor
-w44 local: introduce-node-setup → introduce-node
+w43 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
+w44 local: bootstrap-user-software-key* → indexer-cursor
+w45 local: introduce-node-setup → introduce-node

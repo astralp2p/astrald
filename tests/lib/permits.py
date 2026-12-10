@@ -31,11 +31,16 @@ why raw queries: astral-py binds neither `apphost.request_contract`,
 why the answer polls: the request of an app on a Member host reaches the
 answering node through the sync, and a host that already holds a live chain
 for the permits files no request at all.
+
+`object_reader` makes the reader of a sibling's objects on a Member node: an
+app of the Member that holds SeeObjects through a chain, the Python form of
+e2e/internal/appchain.
 """
 import asyncio
 import time
 
 import astral
+from astral.objectid import object_id_of_bytes
 
 from lib import joinreq, jsonops
 
@@ -44,11 +49,15 @@ CONTRACT = joinreq.CONTRACT
 PERMIT = "mod.auth.permit"
 SERVICE_DISCOVERY = "mod.services.service_discovery_action"
 DISCOVERY_SCOPE = "mod.services.discovery_scope"
+SEE_OBJECTS = "mod.auth.see_objects_action"
 
 # why a minute: the request waits for the sync and for the answer, and a
 # minute is the join scenarios' own deadline (lib/swarm.py).
 WINDOW = 60.0
 POLL = 0.5
+# why absent: objects.contains answers false for it once the target admits the
+# caller, and an answer is all the wait asks for.
+PROBE = str(object_id_of_bytes(b"lib/permits object_reader probe"))
 
 
 def permit(action: str) -> dict:
@@ -143,3 +152,46 @@ async def grant(endpoint: str, token: str, app: str, user_token: str, actions: l
         ask.cancel()
         reply.cancel()
         await asyncio.gather(ask, reply, return_exceptions=True)
+
+
+async def object_reader(host: dict, target: dict, user_token: str, name: str) -> str:
+    """The token of a new app named `name` on the node `host` that reads the
+    objects of the node `target`, returned once `target` answers it.
+
+    The app registers through the host's own token with no VFS and asks its
+    host for SeeObjects (`grant`), and the User approves on `target`, the node
+    `user_token` is a token of. `target` heads the chain target → host → app,
+    as in app-chain-reach (`appchain.Register` and `App.Request`).
+
+    why an app: a Member node reads no object of a sibling as itself, and its
+    app reads one through the chain.
+    why the wait: the host signs the app link after the grant, and `target`
+    admits the app once the sync brings the link there.
+    note: the host link (target → host, SeeObjects at delegation 1) gives the
+    host itself SeeObjects wherever `target` heads a chain, so a test that
+    calls this leaves a Member that reads objects, and destroys its world.
+    """
+    async with await astral.connect(host["endpoint"], token=host["token"]) as c:
+        app = await c.apphost.register(name=name, vfs=False)
+    await grant(host["endpoint"], app.token, str(app.identity), user_token,
+                [SEE_OBJECTS], key_endpoint=target["endpoint"])
+    await admitted(host["endpoint"], app.token, target["identity"])
+    return app.token
+
+
+async def admitted(endpoint: str, token: str, target: str, window: float = WINDOW) -> None:
+    """Wait until the node `target` answers `objects.contains` to the app that
+    holds `token` on the node at `endpoint`. The last failure raises
+    `TimeoutError` after `window` seconds.
+    """
+    deadline = time.monotonic() + window
+    async with await astral.connect(endpoint, token=token) as c:
+        while True:
+            try:
+                await c.objects.contains("local", PROBE, target=target)
+                return
+            except astral.errors.AstralError as e:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"{target} did not answer objects.contains to the app "
+                                       f"within {window:.0f} s: {e!r}") from e
+            await asyncio.sleep(POLL)

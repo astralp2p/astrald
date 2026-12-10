@@ -23,7 +23,9 @@ Every check is the oracle's own read, never the driver's `probes`:
 - node3's join through node1, with the User answering on node1, ends the same
   way (a refusal, never a membership), and node1 holds no open join request of
   node3: it files none for a banned node (mod/user/src/op_carry_join.go);
-- control: node2 is still a linked member and reads the same bait from node1.
+- control: node2 is still a linked member, and its app reads the same bait
+  from node1 through the chain node1 → node2 → app (lib/permits.py
+  `object_reader`): node2, a Member, reads no object of node1 as itself.
 
 note: link state between node2 and node3 is NOT asserted. Suspected astrald
 defect: applyExpulsion (mod/user/src/expel.go:90-100) should sever ties to
@@ -47,7 +49,7 @@ import time
 
 import astral
 
-from lib import joinreq
+from lib import joinreq, permits
 from lib.sessionio import load
 from lib.swarm import admit
 from lib.swarmstate import expulsions
@@ -144,11 +146,15 @@ async def main():
         b2, members2, s2 = await until(
             view2, lambda v: v[0].get(id3) == user_id and entry in v[2]
             and id3 not in roster(v[1]) and id1 in linked(v[1]))
-        bait_via_node2 = await refusal(c.objects.read(bait, target=id1))
         # reported, never judged: see the note on the re-link race above
         stale = sum(1 for l in await c.nodes.links(experimental=True)
                     if str(l.remote_identity) == id3)
     print(f"oracle: note: node2 holds {stale} link(s) to expelled node3")
+    # why an app of node2 for the control read: node2, a Member, reads no
+    # object of node1 as itself, and its app reads through the chain.
+    reader = await permits.object_reader(n2, n1, user_token, "expel-propagation-reader")
+    async with await astral.connect(n2["endpoint"], token=reader) as c:
+        bait_via_node2 = await refusal(c.objects.read(bait, target=id1))
     r2 = roster(members2)
     assert s2.get(entry) == user_id, (
         f"node2's SwarmState does not hold node1's ban {entry} of node3 "
@@ -163,7 +169,7 @@ async def main():
         f"control: node2 no longer holds a live link to node1; "
         f"linked: {sorted(linked(members2))}")
     assert bait_via_node2 is None, (
-        f"control: node2 cannot read the bait from node1 either "
+        f"control: node2's app cannot read the bait from node1 either "
         f"({bait_via_node2!r}), so node3's refusal below proves nothing")
 
     # --- node3: the banned node ------------------------------------------

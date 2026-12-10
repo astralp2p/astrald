@@ -8,13 +8,19 @@ route_not_found over a live link" (tVd1tG8js0, AC1) and of its diagnosis
 ticket 0k6LsRMRBY. The netsim reproduction stays with that ticket.
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm, linked).
-- **destroys** nothing: the new link it opens and the older link it closes
-  leave one link between node1 and node2, as `adopt-node` left them.
+- **destroys** `true`: the reader's chain stays in every set, and its host
+  link (node1 → node2, SeeObjects at delegation 1) gives node2 itself
+  SeeObjects on node1, which `swarm-authz-matrix` refuses a Member. The new
+  link it opens and the older link it closes leave one link between node1 and
+  node2, as `adopt-node` left them.
 - **driver** `script.py` (astral-py), 20 rounds, 0.5 s apart:
   - before each round it reads both nodes' links to each other;
+  - before the rounds node2 registers an app that holds SeeObjects through
+    the chain node1 → node2 → app, which the User approves on node1
+    (`lib/permits.py` `object_reader`);
   - each round sends four queries, each with a 5 s deadline: node1's node
     token to `node2:user.info` and `node2:objects.contains` (an absent
-    object), and node2's node token to `node1:user.info` and
+    object), node2's node token to `node1:user.info`, and the app of node2 to
     `node1:objects.contains`;
   - before round 10 the User on node1 opens a second link to node2's
     `lan_endpoint` (`nodes.new_link`);
@@ -34,13 +40,18 @@ A link carries queries between its two parties (astral-docs
 `core-definitions/link.md`; `topics/link-mux.md`, Sessions). Route not found
 means no node on the path routes the query (`core-definitions/query.md`,
 Routing outcomes), so a query to a node over a live link never ends with it.
-A sibling reaches `user.info` and `objects.contains`
-(`swarm-authz-matrix`, The contract). A link `nodes.new_link` dials to an
-explicit endpoint skips the strategy settlement, the only step that prunes
-duplicate links (`mod/nodes/src/create_link_task.go`;
-`mod/nodes/src/link_duplicates.go`, `offerStrategyLink`), so both links stay
-up until node1 closes the older one. An older link a node closed by
-itself before round 15 is recorded in `closed.gone_before`.
+A sibling reaches `user.info` (`swarm-authz-matrix`, The contract), and node1,
+a Privileged sibling, reaches `objects.contains` on node2. A Member reads no
+object of a sibling as itself (`mod/user/src/authorize_see_objects.go`), so
+node2 asks `node1:objects.contains` through its app, as in `app-chain-reach`.
+The app's query rides the same link from node2 to node1.
+
+A link `nodes.new_link` dials to an explicit endpoint skips the strategy
+settlement, the only step that prunes duplicate links
+(`mod/nodes/src/create_link_task.go`; `mod/nodes/src/link_duplicates.go`,
+`offerStrategyLink`), so both links stay up until node1 closes the older one.
+An older link a node closed by itself before round 15 is recorded in
+`closed.gone_before`.
 
 The 2 s bound is derived: a loopback round trip with wide slack. No source
 bounds the answer time of these ops.

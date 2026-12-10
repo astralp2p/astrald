@@ -157,5 +157,75 @@ class TestGrant(unittest.IsolatedAsyncioTestCase):
                 await permits.grant("host", "app-token", APP, USER_TOKEN, ["mod.auth.a"], key_endpoint="key", window=0.3)
 
 
+class FakeObjects:
+    """objects.contains that refuses `refusals` times, then answers false."""
+
+    def __init__(self, refusals: int):
+        self.refusals, self.calls = refusals, []
+
+    async def contains(self, repo, id_, target=None):
+        self.calls.append((repo, id_, target))
+        if len(self.calls) <= self.refusals:
+            raise permits.astral.errors.RemoteError("not permitted")
+        return False
+
+
+class FakeApphost:
+    async def register(self, name=None, vfs=None):
+        self.asked = (name, vfs)
+        return mock.Mock(token="app-token", identity=APP)
+
+
+class FakeNode:
+    """A client of one node: its objects and apphost, and the tokens it was
+    connected with."""
+
+    def __init__(self, refusals: int = 0):
+        self.objects, self.apphost, self.tokens = FakeObjects(refusals), FakeApphost(), []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def connecting_nodes(nodes: dict):
+    async def connect(endpoint, token=None):
+        nodes[endpoint].tokens.append(token)
+        return nodes[endpoint]
+    return mock.patch.object(permits.astral, "connect", connect)
+
+
+class TestAdmitted(unittest.IsolatedAsyncioTestCase):
+    async def test_a_refusal_is_retried_until_the_target_answers(self):
+        host = FakeNode(refusals=2)
+        with connecting_nodes({"host": host}), mock.patch.object(permits, "POLL", 0.01):
+            await permits.admitted("host", "app-token", "target-id", window=5)
+        self.assertEqual(host.objects.calls, [("local", permits.PROBE, "target-id")] * 3)
+        self.assertEqual(host.tokens, ["app-token"])
+
+    async def test_no_answer_within_the_window_raises_the_last_refusal(self):
+        with connecting_nodes({"host": FakeNode(refusals=10**6)}), mock.patch.object(permits, "POLL", 0.01):
+            with self.assertRaisesRegex(TimeoutError, "not permitted"):
+                await permits.admitted("host", "app-token", "target-id", window=0.1)
+
+
+class TestObjectReader(unittest.IsolatedAsyncioTestCase):
+    async def test_the_host_registers_the_app_and_the_target_approves_and_answers_it(self):
+        host = FakeNode()
+        granted = mock.AsyncMock(return_value=CONTRACT)
+        with connecting_nodes({"host": host}), mock.patch.object(permits, "grant", granted):
+            got = await permits.object_reader({"endpoint": "host", "token": "host-token"},
+                                              {"endpoint": "key", "identity": "target-id"},
+                                              USER_TOKEN, "reader")
+        self.assertEqual(got, "app-token")
+        self.assertEqual(host.apphost.asked, ("reader", False))
+        granted.assert_awaited_once_with("host", "app-token", APP, USER_TOKEN,
+                                         [permits.SEE_OBJECTS], key_endpoint="key")
+        self.assertEqual(host.tokens, ["host-token", "app-token"])
+        self.assertEqual(host.objects.calls, [("local", permits.PROBE, "target-id")])
+
+
 if __name__ == "__main__":
     unittest.main()

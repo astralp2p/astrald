@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Driver: the User bans node3 from a three-node swarm, and node3 tries back.
 
-1. The User stores a bait object on node1, readable by any member.
+1. The User stores a bait object on node1.
 2. The User expels node3 on node1.
 3. node3, with its own token, waits until it no longer reads itself as
    `claimed`, then probes: read the bait from node1, join node1's swarm,

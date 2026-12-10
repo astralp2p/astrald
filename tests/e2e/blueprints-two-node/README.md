@@ -3,7 +3,10 @@
 A type no SDK shipped is registered on node1, and an object of it crosses to a
 reader through node2 — but only once that reader has learned the schema.
 
-- **env** node · **start** `two-nodes` · **saves** —
+- **env** node · **start** `two-nodes` · **saves** — · **destroys** `true`:
+  the reader's chain stays in every set, and its host link (node1 → node2,
+  SeeObjects at delegation 1) gives node2 itself SeeObjects on node1, which
+  `swarm-authz-matrix` refuses a Member.
 - **driver** `script.py` — register a blueprint on node1, store one object of
   that type, and touch node2 not at all. The first registration tolerates an
   already-registered type so a reused world (`--keep`, `--target stage:`) does
@@ -47,11 +50,20 @@ node1 admitted as a swarm node relaying for the User. Relaying as the User ends
 for every tier, and a query that rides that path is then rejected before any op
 answers. Nothing else reads a blueprint on node1 over the link: `UseBlueprints`
 admits the User, the node itself and a Privileged sibling, and adopt-node makes
-node2 a Member. So the oracle learns the
-schema from node1 as the User there, and reads the object through node2 with
-node2's own token, as a swarm member asking for itself. The negative, the
-shape check, the decode and node2 never holding the type are unchanged; the one
-step that no longer happens is the schema crossing the link.
+node2 a Member. So the oracle learns the schema from node1 as the User there.
+The negative, the shape check, the decode and node2 never holding the type are
+unchanged; the one step that no longer happens is the schema crossing the
+link.
+
+## Why an app of node2 reads the object
+
+A Member reads no object of a sibling as itself: `objects.load` asks
+`mod.auth.see_objects_action`, which node1 grants the User, itself and a
+Privileged or Trusted sibling. The reader is therefore an app of node2 that
+holds SeeObjects through the chain node1 → node2 → app: it asks node2 with
+`apphost.request_contract` and the User approves on node1
+(`lib/permits.py` `object_reader`, as in `app-chain-reach`). Its query still
+crosses the link from node2 to node1, so the object still crosses.
 
 ## Settled while writing this
 

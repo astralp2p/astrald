@@ -8,20 +8,23 @@ on itself rather than a claim it inherits: read the object first and fail, learn
 the schema from node1, read it again and succeed. One process, one
 difference.
 
-The object is read through node2 with node2's own token, and node2 is never
-taught the type. Its registry is checked before and after and does not hold the
-type either time: nothing replicates a blueprint between nodes, and nothing
-needs to — node2 forwards the query and carries the answer back as opaque
-bytes, decoding neither. What has to learn the schema is whoever decodes, and
-here that is this process. It learns the schema from node1, as the User there:
-UseBlueprints admits the User, the node itself and a Privileged sibling, and
-node2 is a Member, so no query over the link reads a blueprint on node1.
+The object is read through node2 by an app of node2 that holds SeeObjects
+through the chain node1 → node2 → app (lib/permits.py `object_reader`), and
+node2 is never taught the type. Its registry is checked before and after and
+does not hold the type either time: nothing replicates a blueprint between
+nodes, and nothing needs to — node2 forwards the query and carries the answer
+back as opaque bytes, decoding neither. What has to learn the schema is
+whoever decodes, and here that is this process. It learns the schema from
+node1, as the User there: UseBlueprints admits the User, the node itself and a
+Privileged sibling, and node2 is a Member, so no query over the link reads a
+blueprint on node1.
 """
 import asyncio
 
 import astral
 from astral.errors import BlueprintNotFound
 
+from lib import permits
 from lib.sessionio import load
 
 # The schema the driver registered, as this oracle expects to find it.
@@ -46,13 +49,17 @@ async def main():
         "takes the second definition lets any caller redefine a live type's "
         "wire shape")
 
-    # why node2's own token for the read: node1 answers node2 as a swarm member
-    # asking for itself (objects.read asks mod.auth.see_objects_action).
+    # why an app of node2 for the read: node2, a Member, reads no object of
+    # node1 as itself (objects.load asks mod.auth.see_objects_action, which no
+    # Member holds), and its app reads through the chain node1 → node2 → app.
     # why the User on node1 for the schema: node2, a Member, reads no
     # blueprint on node1 as itself (objects.get_blueprint asks
     # mod.auth.use_blueprints_action, which a Privileged sibling holds), and
     # relaying as the User ends for every tier.
+    reader = await permits.object_reader(n2, n1, facts["user_token"],
+                                         "blueprints-two-node-reader")
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
+            await astral.connect(n2["endpoint"], token=reader) as app, \
             await astral.connect(n1["endpoint"],
                                  token=facts["user_token"]) as c1:
         before = await c2.objects.blueprints()
@@ -66,7 +73,7 @@ async def main():
         # genuinely truncated frame raises, so catching it here would swallow a
         # real framing fault as the expected negative.
         try:
-            got = await c2.objects.load(object_id, target=n1["identity"])
+            got = await app.objects.load(object_id, target=n1["identity"])
         except BlueprintNotFound as e:
             assert type_name in str(e), (
                 f"the decode failed with {e!r}, which does not name "
@@ -87,7 +94,7 @@ async def main():
             f"the schema pulled for {type_name} is {shape}, not {WANT_FIELDS}")
 
         # 3. The same read, now that the schema is here.
-        decoded = await c2.objects.load(object_id, target=n1["identity"])
+        decoded = await app.objects.load(object_id, target=n1["identity"])
 
         after = await c2.objects.blueprints()
 

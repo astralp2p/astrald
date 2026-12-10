@@ -7,7 +7,10 @@ Each round sends four queries, each with a 5 s deadline:
 
 - node1's node token: `node2:user.info`, `node2:objects.contains` of an
   absent object;
-- node2's node token: `node1:user.info`, `node1:objects.contains`.
+- node2's node token: `node1:user.info`;
+- an app of node2 that holds SeeObjects through the chain node1 → node2 → app
+  (lib/permits.py `object_reader`): `node1:objects.contains`. node2, a Member,
+  reads no object of node1 as itself.
 
 Before round 10 the User on node1 opens a second link to node2's
 `lan_endpoint`; before round 15 node1 closes every link to node2 it held
@@ -23,7 +26,7 @@ from astral.errors import (QueryCanceled, QueryRejected, QueryTimeout,
                            RemoteError, RouteNotFound)
 from astral.objectid import object_id_of_bytes
 
-from lib import linkview
+from lib import linkview, permits
 from lib.sessionio import load, write_facts
 
 ROUNDS = 20
@@ -108,9 +111,9 @@ async def close_older(c1, id2: str, older: set) -> dict:
 
 async def one_round(clients: dict, ids: dict) -> list:
     """The four queries of one round, in order."""
-    c1, c2 = clients["node1"], clients["node2"]
+    c1, c2, app = clients["node1"], clients["node2"], clients["node2-app"]
     plan = [("node1", c1, "user.info", "node2"), ("node1", c1, "objects.contains", "node2"),
-            ("node2", c2, "user.info", "node1"), ("node2", c2, "objects.contains", "node1")]
+            ("node2", c2, "user.info", "node1"), ("node2-app", app, "objects.contains", "node1")]
     return [{"asker": a, "op": op, "to": to, **await ask(c, op, ids[to])}
             for a, c, op, to in plan]
 
@@ -135,13 +138,17 @@ async def run(clients: dict, nodes: dict) -> dict:
 
 async def main():
     doc = load()
-    nodes = doc["nodes"]
+    nodes, user_token = doc["nodes"], doc["facts"]["user_token"]
+    reader = await permits.object_reader(nodes["node2"], nodes["node1"], user_token,
+                                         "sibling-query-live-link-reader")
     async with AsyncExitStack() as stack:
         clients = {n: await stack.enter_async_context(
             await astral.connect(nodes[n]["endpoint"], token=nodes[n]["token"]))
             for n in ("node1", "node2")}
+        clients["node2-app"] = await stack.enter_async_context(
+            await astral.connect(nodes["node2"]["endpoint"], token=reader))
         clients["user"] = await stack.enter_async_context(
-            await astral.connect(nodes["node1"]["endpoint"], token=doc["facts"]["user_token"]))
+            await astral.connect(nodes["node1"]["endpoint"], token=user_token))
         facts = await run(clients, nodes)
     write_facts({"sibling_query_live_link": facts})
     qs = [q for r in facts["rounds"] for q in r["queries"]]

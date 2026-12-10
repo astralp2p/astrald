@@ -1,4 +1,7 @@
 nodes   = ["node1", "node2"]
 after   = "adopt-node"
+# why destroys: the reader's chain stays in every set, and its host link gives
+# node2 itself SeeObjects on node1, which swarm-authz-matrix refuses a Member
+destroys = true
 timeout = 180
 facts   = ["sibling_query_live_link"]
