@@ -25,6 +25,21 @@ type chainIssuer interface{ ChainIssuer() }
 // issuer alone, so it never admits the caller. A veto (AddVeto) refuses an
 // identity at every level it names, before anything else is asked.
 func (mod *Module) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+	return mod.walk(ctx, action, 0)
+}
+
+// AuthorizeIssuer checks whether the actor may issue the action: the walk
+// Authorize runs for the issuer of a contract whose subject is the caller. It
+// starts one chain link above the caller, so a ChainIssuer handler answers, a
+// NodeLocal one does not, a contract must carry the permit delegable one hop
+// further, and a veto refuses as at every level.
+func (mod *Module) AuthorizeIssuer(ctx *astral.Context, action auth.ActionObject) bool {
+	return mod.walk(ctx, action, 1)
+}
+
+// walk starts the chain walk for the action's actor, hopsBelow chain links
+// above the caller.
+func (mod *Module) walk(ctx *astral.Context, action auth.ActionObject, hopsBelow int) bool {
 	// why: the anonymous identity is not a party, so nothing grants it an action.
 	// note: a contract lookup for a zero subject drops its subject filter.
 	if action.Actor().IsZero() {
@@ -32,7 +47,7 @@ func (mod *Module) Authorize(ctx *astral.Context, action auth.ActionObject) bool
 	}
 
 	visited := map[string]struct{}{action.Actor().String(): {}}
-	return mod.authorize(ctx, action, 0, visited)
+	return mod.authorize(ctx, action, hopsBelow, visited)
 }
 
 // authorize runs one step of the chain walk. hopsBelow is the number of chain

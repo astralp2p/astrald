@@ -30,6 +30,13 @@ type Module interface {
 	// Authorize checks whether the action is permitted.
 	Authorize(ctx *astral.Context, action auth.ActionObject) bool
 
+	// AuthorizeIssuer checks whether the actor may issue the action to another
+	// identity: the walk Authorize runs for the issuer of a contract whose
+	// subject is the caller. A ChainIssuer handler answers, a NodeLocal one
+	// does not, a contract must carry the permit delegable one hop further,
+	// and a veto refuses.
+	AuthorizeIssuer(ctx *astral.Context, action auth.ActionObject) bool
+
 	// Add registers typed handlers; the action type is inferred from each handler.
 	Add(handlers ...TypedHandler)
 

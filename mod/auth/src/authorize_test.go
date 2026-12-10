@@ -339,6 +339,53 @@ func TestChainIssuerHandlerAdmitsIssuerOneHopUp(t *testing.T) {
 	}
 }
 
+// TestAuthorizeIssuerStartsAtIssuerLevel: AuthorizeIssuer asks the walk one
+// chain link above the caller. A chain-issuer handler answers there and a
+// node-local one does not, a plain one answers at both levels, a contract
+// passes its subject on only when its permit is delegable one hop further,
+// and a veto refuses the identity it names.
+func TestAuthorizeIssuerStartsAtIssuerLevel(t *testing.T) {
+	ctx := astral.NewContext(nil)
+	for _, c := range []struct {
+		name     string
+		register func(*Module, *astral.Identity)
+		vetoed   bool
+		issuer   bool
+	}{
+		{"chain-issuer handler", func(m *Module, id *astral.Identity) { issueRoot(m, id) }, false, true},
+		{"node-local handler", grantRoot, false, false},
+		{"plain handler", allowRoot, false, true},
+		{"vetoed chain-issuer handler", func(m *Module, id *astral.Identity) { issueRoot(m, id) }, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			mod := testModule(t)
+			root := astral.GenerateIdentity()
+			c.register(mod, root)
+			if c.vetoed {
+				vetoing(mod, root)
+			}
+			if got := mod.AuthorizeIssuer(ctx, action(root)); got != c.issuer {
+				t.Fatalf("AuthorizeIssuer(root) = %v; want %v", got, c.issuer)
+			}
+		})
+	}
+
+	mod := testModule(t)
+	root, holder, delegate := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	allowRoot(mod, root)
+	seedContract(t, mod, root, holder, permit(0))
+	seedContract(t, mod, root, delegate, permit(1))
+	if mod.AuthorizeIssuer(ctx, action(holder)) {
+		t.Error("holder: want deny - its permit is not delegable, so it issues nothing")
+	}
+	if !mod.Authorize(ctx, action(holder)) {
+		t.Error("holder: want allow as the caller")
+	}
+	if !mod.AuthorizeIssuer(ctx, action(delegate)) {
+		t.Error("delegate: want allow - its permit is delegable one hop")
+	}
+}
+
 func TestAuthorizeActorRestored(t *testing.T) {
 	mod := testModule(t)
 	ctx := astral.NewContext(nil)
