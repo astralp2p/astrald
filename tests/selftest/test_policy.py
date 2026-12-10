@@ -11,7 +11,6 @@ from selftest.test_swarm import FakeClient, envelope
 NODE = "02" + "ab" * 32
 SETTERS = {
     "user.set_swarm_join_policy": policy.set_swarm_join_policy,
-    "user.set_contract_accept_policy": policy.set_contract_accept_policy,
 }
 
 

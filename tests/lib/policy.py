@@ -28,14 +28,6 @@ async def set_swarm_join_policy(client, identity: str = "", operation: str = "",
                delegate_timeout, kw)
 
 
-async def set_contract_accept_policy(client, identity: str = "", operation: str = "",
-                                     delegate_timeout: str = "", **kw) -> None:
-    """`user.set_contract_accept_policy`: the delegate that decides a contract
-    `user.accept_contract` activates."""
-    await _set(client, "user.set_contract_accept_policy", identity, operation,
-               delegate_timeout, kw)
-
-
 async def _set(client, op: str, identity: str, operation: str,
                delegate_timeout: str, kw: dict) -> None:
     """Send `op` with the arguments given, the empty ones left out; the node's
