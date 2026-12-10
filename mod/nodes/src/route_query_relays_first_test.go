@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	apinodes "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/mod/nodes"
@@ -103,14 +101,6 @@ type routeResult struct {
 
 func networkCtx() *astral.Context {
 	return astral.NewContext(nil).IncludeZone(astral.ZoneNetwork)
-}
-
-func relayContractOf(issuer, subject *astral.Identity) *auth.SignedContract {
-	return &auth.SignedContract{Contract: &auth.Contract{
-		Issuer:  issuer,
-		Subject: subject,
-		Permits: []*auth.Permit{{Action: astral.String8(apinodes.RelayForAction{}.ObjectType())}},
-	}}
 }
 
 // retrievalProbe replaces the module's link retrieval (Module.retrieve): it
