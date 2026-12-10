@@ -100,37 +100,6 @@ func TestNewNodeContractBuildsTheRequestedTier(t *testing.T) {
 	}
 }
 
-// TestPushedMembershipFromAnotherIssuerIsRefusedAtEveryTier: a membership that
-// the current user did not issue is refused on push, whatever its tier, and
-// the same membership from the user is admitted.
-func TestPushedMembershipFromAnotherIssuerIsRefusedAtEveryTier(t *testing.T) {
-	for _, tier := range user.Tiers {
-		t.Run(tier.String(), func(t *testing.T) {
-			userID := astral.GenerateIdentity()
-			f := newReceiverFixture(t, userID)
-			sibling := astral.GenerateIdentity()
-			f.auth.seed(contractWith(userID, sibling, tier.Action()))
-
-			for _, issuer := range []*astral.Identity{astral.GenerateIdentity(), sibling, f.nodeID} {
-				sc := contractWith(issuer, astral.GenerateIdentity(), tier.Action())
-				if err := f.mod.checkNodeContract(sc); err == nil {
-					t.Fatalf("checkNodeContract admitted a %v membership issued by %v", tier, issuer)
-				}
-
-				drop := &recordingDrop{sender: sibling, object: sc}
-				if err := f.mod.ReceiveObject(drop); err != nil {
-					t.Fatalf("ReceiveObject: %v", err)
-				}
-				f.requireNoEffect(t, drop)
-			}
-
-			if err := f.mod.checkNodeContract(contractWith(userID, astral.GenerateIdentity(), tier.Action())); err != nil {
-				t.Fatalf("checkNodeContract refused the user's %v membership: %v", tier, err)
-			}
-		})
-	}
-}
-
 // TestMemberSetHoldsOnlyUserIssuedMemberships: the member set lists the subject
 // of every membership the user issued, at any tier, and leaves out a
 // membership of any tier from another issuer, a contract with two tier

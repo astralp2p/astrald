@@ -120,8 +120,8 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 // that host.
 // note: the store indexes each entry it adds, and the index runs no callback
 // for a contract it holds, so the mirror and the store end after one round.
-// why the linker: a membership pulled from SwarmState or issued by an op, not
-// only a pushed one, must give its subject a link task.
+// why the linker: a membership pulled from SwarmState or issued by an op must
+// give its subject a link task.
 // why not before ready: the auth indexer may index before Run sets the context
 // the linker queries with, and Run runs the linker for the active contract.
 // fixme: a membership indexed between that linker run and ready gets its link

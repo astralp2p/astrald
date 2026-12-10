@@ -17,9 +17,10 @@ and judges four things, collecting every failure before it exits:
    link to the other swarm, and across the link node2 and tssb1 are refused
    the other swarm's `user.list_siblings` and `user.swarm_status` (SeeSwarm
    grants a member of the asked node's own swarm, not any linked node).
-4. No foreign contract: of the four contracts the driver offered, the two
-   crossing the swarms were refused and the two inside a swarm were taken
-   (mod/user/src/object_receiver.go checkNodeContract).
+4. No pushed contract: of the four contracts the driver offered, the two
+   crossing the swarms and the two inside a swarm were all refused, because
+   the receiver of mod/user takes no pushed contract
+   (mod/user/src/object_receiver.go).
 """
 import asyncio
 import contextlib
@@ -168,20 +169,17 @@ async def main():
 
     # 4. contracts the driver offered
     pushes = facts["pushes"]
-    for key in ("a_contract_to_b_node", "b_contract_to_a_node"):
+    for key in ("a_contract_to_b_node", "b_contract_to_a_node",
+                "a_contract_to_a_node", "b_contract_to_b_node"):
         if pushes.get(key) is not False:
-            failures.append(f"{key}: a node took a contract issued by the other "
-                            f"User (push answered {pushes.get(key)!r})")
-    for key in ("a_contract_to_a_node", "b_contract_to_b_node"):
-        if pushes.get(key) is not True:
-            failures.append(f"{key}: a node refused a contract of its own swarm "
-                            f"(push answered {pushes.get(key)!r}), so the "
-                            "refusals prove nothing")
+            failures.append(f"{key}: a node took a pushed contract "
+                            f"(push answered {pushes.get(key)!r})")
 
     if failures:
         raise SystemExit("oracle: " + "; ".join(failures))
     print(f"oracle: swarms {sorted(swarm_a)} and {sorted(swarm_b)} exact over "
-          f"{polls} polls, bridged once, no foreign contract, no SeeSwarm across it")
+          f"{polls} polls, bridged once, no pushed contract taken, no SeeSwarm "
+          "across it")
 
 
 asyncio.run(main())

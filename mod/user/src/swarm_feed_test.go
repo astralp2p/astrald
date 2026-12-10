@@ -62,19 +62,6 @@ func TestClaimAddsMembershipToStore(t *testing.T) {
 	f.requireStored(t, signed)
 }
 
-func TestPushedMembershipAddsToStore(t *testing.T) {
-	f := newStoreFixture(t, true)
-	sender := f.addSibling()
-	f.addActive(t)
-	pushed := nodeContract(f.userID, astral.GenerateIdentity())
-
-	if err := f.mod.receiveSignedContract(sender, pushed); err != nil {
-		t.Fatalf("receive: %v", err)
-	}
-
-	f.requireStored(t, pushed)
-}
-
 func TestRelayForIndexedForThisNodeIsMirrored(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.addActive(t)

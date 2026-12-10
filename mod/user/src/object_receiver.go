@@ -1,11 +1,8 @@
 package user
 
 import (
-	"errors"
-	"slices"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/nodes"
@@ -16,24 +13,19 @@ import (
 
 var _ objects.Receiver = &Module{}
 
-// ReceiveObject handles pushed objects: indexes a signed node or relay-for contract,
-// adds to SwarmState the expulsion of this node, follows the SwarmState of the peer of a
-// local LinkCreatedEvent (onLinkCreated), forgets a peer a local LinkClosedEvent
-// leaves without a link, follows the SwarmState of the node of a local
-// SwarmMemberJoined and pulls its alias, contacts a peer of a local nearby
-// PeerSeen, and wakes the link task of a sibling named by a local
-// EndpointsUpdatedEvent.
+// ReceiveObject accepts one pushed object: the Expulsion that names this node
+// as its subject, which it adds to SwarmState. A pushed contract is not
+// accepted; a contract reaches a node through SwarmState alone.
+// It also handles the local events: follows the SwarmState of the peer of a
+// LinkCreatedEvent (onLinkCreated), forgets a peer a LinkClosedEvent leaves
+// without a link, follows the SwarmState of the node of a SwarmMemberJoined
+// and pulls its endpoints and alias, contacts a peer of a nearby PeerSeen, and
+// wakes the link task of a sibling named by an EndpointsUpdatedEvent.
 // Every object is checked before any effect; a rejected object is not accepted.
-func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
+func (mod *Module) ReceiveObject(drop objects.Drop) error {
 	switch o := drop.Object().(type) {
-	case *auth.SignedContract:
-		err = mod.receiveSignedContract(drop.SenderID(), o)
-		if err == nil {
-			drop.Accept(true)
-		}
 	case *user.SignedExpulsion:
-		err = mod.receiveExpulsion(o)
-		if err == nil {
+		if mod.receiveExpulsion(o) == nil {
 			drop.Accept(true)
 		}
 	case *events.Event:
@@ -50,8 +42,9 @@ func (mod *Module) ReceiveObject(drop objects.Drop) (err error) {
 		case *user.SwarmMemberJoined:
 			// why: a member learned while linked gets no link-up of its own.
 			mod.swarmChanged(e.NodeID)
-			// why: the pull queries the peer, which must not hold up the receivers.
+			// why: the pulls query the peers, which must not hold up the receivers.
 			if !e.NodeID.IsEqual(mod.node.Identity()) {
+				go mod.pullMemberEndpoints(e.NodeID)
 				go mod.pullAlias(e.NodeID)
 			}
 		case *nearby.PeerSeen:
@@ -81,123 +74,39 @@ func (mod *Module) onLinkCreated(peer *astral.Identity) {
 	}
 }
 
-// receiveSignedContract indexes a pushed contract that passes checkPushedContract.
-// A membership also enters SwarmState, syncs the subject's endpoints and runs the sibling linker.
-func (mod *Module) receiveSignedContract(sender *astral.Identity, signed *auth.SignedContract) error {
-	if err := mod.checkPushedContract(sender, signed); err != nil {
-		mod.log.Errorv(1, "rejecting pushed contract from %v: %v", sender, err)
-		return objects.ErrPushRejected
-	}
+// memberEndpointsPullTimeout bounds one pull of the endpoints of a new member.
+// note: the bound of the endpoint pulls of mod/nodes (endpointsPullTimeout).
+const memberEndpointsPullTimeout = 20 * time.Second
 
-	// note: "newMember", not "fresh": fresh names a node state.
-	newMember := isMembership(signed.Contract) &&
-		!signed.Subject.IsEqual(mod.node.Identity()) &&
-		!slices.ContainsFunc(mod.LocalSwarm(), signed.Subject.IsEqual)
-
-	err := mod.Auth.IndexContract(mod.ctx, signed)
-	if err != nil {
-		mod.log.Errorv(1, "indexing signed contract failed: %v", err)
-		return objects.ErrPushRejected
-	}
-
-	if !isMembership(signed.Contract) {
-		return nil
-	}
-	// note: a pushed relay-for contract enters the set through the mirror of
-	// its host (onContractIndexed), not here.
-	mod.addSwarmEntry(signed)
-
-	go func() {
-		mod.pullSubjectEndpoints(sender, signed, newMember)
-		mod.runSiblingLinker()
-	}()
-
-	return nil
-}
-
-// pullSubjectEndpoints pulls the endpoints of signed's subject after its node
-// contract arrived from sender.
-// why: a pull from the subject itself is first-hand, so for a new member it is
-// forwarded to the other siblings, which list the member once SwarmState reaches
-// them and reject the notice until then. A contract the node already held, or
-// one from any other sender, is not forwarded.
-func (mod *Module) pullSubjectEndpoints(sender *astral.Identity, signed *auth.SignedContract, newMember bool) {
-	subject := signed.Subject
-	if newMember && sender.IsEqual(subject) {
-		mod.Nodes.RefreshMemberEndpoints(subject)
+// pullMemberEndpoints pulls the endpoints of node, a member the swarm has just
+// gained. A linked node answers for itself, and the refresh forwards the
+// first-hand notice to the linked siblings. Any other node is asked of the
+// linked members in turn until one holds endpoints of it, and its link task
+// then links at once.
+//
+// why the members: SwarmState names no sender to ask, as a pushed contract did.
+func (mod *Module) pullMemberEndpoints(node *astral.Identity) {
+	if mod.Nodes.IsLinked(node) {
+		mod.Nodes.RefreshMemberEndpoints(node)
 		return
 	}
 
-	if _, err := mod.Nodes.UpdateNodeEndpoints(mod.ctx, sender, subject); err != nil {
-		mod.log.Error("syncEndpoints: %v", err)
+	self := mod.node.Identity()
+	for _, member := range mod.LocalSwarm() {
+		if member.IsEqual(self) || !mod.Nodes.IsLinked(member) {
+			continue
+		}
+
+		ctx, cancel := mod.ctx.WithTimeout(memberEndpointsPullTimeout)
+		added, err := mod.Nodes.UpdateNodeEndpoints(ctx, member, node)
+		cancel()
+
+		switch {
+		case err != nil:
+			mod.log.Errorv(1, "pull the endpoints of %v from %v: %v", node, member, err)
+		case added > 0:
+			mod.wakeSibling(node)
+			return
+		}
 	}
-}
-
-// checkPushedContract accepts two kinds of contract: a membership issued by the
-// current user, and a relay-for contract that passes AdmitRelayContract.
-// Both parties must have signed it and it must not be expired.
-// note: no Auth.Authorize call; a contract is checked by its parties and signatures.
-func (mod *Module) checkPushedContract(sender *astral.Identity, signed *auth.SignedContract) error {
-	if signed.IsNil() || signed.Issuer.IsZero() || signed.Subject.IsZero() {
-		return errors.New("incomplete contract")
-	}
-
-	var err error
-	switch {
-	case isMembership(signed.Contract):
-		err = mod.checkNodeContract(signed)
-	case isRelayForContract(signed.Contract):
-		err = mod.AdmitRelayContract(sender, signed)
-	default:
-		err = errors.New("neither a membership nor a relay-for contract")
-	}
-	if err != nil {
-		return err
-	}
-
-	if err = mod.Auth.VerifyContract(signed); err != nil {
-		return err
-	}
-
-	if signed.ExpiresAt.Time().Before(time.Now()) {
-		return auth.ErrContractExpired
-	}
-
-	return nil
-}
-
-// checkNodeContract requires the current user as the issuer and a subject the user has not expelled.
-// why: the subject need not be a swarm member yet, because this contract is what admits it.
-func (mod *Module) checkNodeContract(signed *auth.SignedContract) error {
-	ac := mod.ActiveContract()
-	if ac == nil {
-		return user.ErrNoActiveContract
-	}
-
-	if !signed.Issuer.IsEqual(ac.Issuer) {
-		return errors.New("issuer is not the current user")
-	}
-
-	// why: refuse to re-index a contract for a subject the user has expelled —
-	// so a push cannot re-seat a banned node, with the ban filter of
-	// ActiveNodeContracts only hiding it.
-	switch {
-	case !mod.bansBuilt():
-		return errBansUnknown
-	case mod.isExpelled(ac.Issuer, signed.Subject):
-		return user.ErrExpelled
-	}
-
-	return nil
-}
-
-// isRelayForContract reports whether c carries permits and every permit is RelayForAction.
-// note: this is the shape one node delivers to another; the admission rule
-// covers every contract with a relay-for permit (grantsRelayFor).
-func isRelayForContract(c *auth.Contract) bool {
-	relayFor := nodes.RelayForAction{}.ObjectType()
-
-	return len(c.Permits) > 0 && !slices.ContainsFunc(c.Permits, func(p *auth.Permit) bool {
-		return p == nil || string(p.Action) != relayFor
-	})
 }

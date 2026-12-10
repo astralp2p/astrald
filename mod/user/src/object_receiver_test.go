@@ -399,224 +399,182 @@ func relayForContract(issuer, subject *astral.Identity) *auth.SignedContract {
 	return contractWith(issuer, subject, nodes.RelayForAction{}.ObjectType())
 }
 
-// TestReceiveSignedContractRejects covers every refused contract: each is pushed by
-// a swarm sibling, which the replaced rule admitted for any contract, and each
-// must leave no index entry, no persistence, no endpoint sync and no sibling link.
-func TestReceiveSignedContractRejects(t *testing.T) {
-	cases := []struct {
-		name     string
-		noUser   bool
-		contract func(f *receiverFixture, sender *astral.Identity) *auth.SignedContract
-	}{
-		{"node contract without a current user", true, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			return nodeContract(astral.GenerateIdentity(), astral.GenerateIdentity())
-		}},
-		{"node contract from another user", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			return nodeContract(astral.GenerateIdentity(), astral.GenerateIdentity())
-		}},
-		{"node contract issued by a sibling", false, func(f *receiverFixture, sender *astral.Identity) *auth.SignedContract {
-			return nodeContract(sender, astral.GenerateIdentity())
-		}},
-		{"node contract without the issuer signature", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			sc := nodeContract(f.userID, astral.GenerateIdentity())
-			sc.IssuerSig = nil
-			return sc
-		}},
-		{"node contract without the subject signature", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			sc := nodeContract(f.userID, astral.GenerateIdentity())
-			sc.SubjectSig = nil
-			return sc
-		}},
-		{"node contract with a forged signature", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			sc := nodeContract(f.userID, astral.GenerateIdentity())
-			sc.SubjectSig = forgedSig()
-			return sc
-		}},
-		{"expired node contract", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			sc := nodeContract(f.userID, astral.GenerateIdentity())
-			sc.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
-			return sc
-		}},
-		{"node contract for an expelled subject", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			subject := astral.GenerateIdentity()
-			f.seedBan(subject)
-			return nodeContract(f.userID, subject)
-		}},
-		{"node contract without a subject", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			return nodeContract(f.userID, nil)
-		}},
-		{"signed contract without a contract", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			return &auth.SignedContract{IssuerSig: validSig(), SubjectSig: validSig()}
-		}},
-		{"contract from the user granting another action", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			return contractWith(f.userID, astral.GenerateIdentity(), auth.SeeObjectsAction{}.ObjectType())
-		}},
-		{"relay-for contract with another permit", false, func(f *receiverFixture, sender *astral.Identity) *auth.SignedContract {
-			return contractWith(astral.GenerateIdentity(), sender, nodes.RelayForAction{}.ObjectType(), auth.SeeObjectsAction{}.ObjectType())
-		}},
-		{"relay-for contract for a subject outside the swarm", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			return relayForContract(astral.GenerateIdentity(), astral.GenerateIdentity())
-		}},
-		{"relay-for contract for an expelled subject", false, func(f *receiverFixture, _ *astral.Identity) *auth.SignedContract {
-			return relayForContract(astral.GenerateIdentity(), f.expelSibling())
-		}},
-		{"relay-for contract with a forged signature", false, func(f *receiverFixture, sender *astral.Identity) *auth.SignedContract {
-			sc := relayForContract(astral.GenerateIdentity(), sender)
-			sc.IssuerSig = forgedSig()
-			return sc
-		}},
-		{"expired relay-for contract", false, func(f *receiverFixture, sender *astral.Identity) *auth.SignedContract {
-			sc := relayForContract(astral.GenerateIdentity(), sender)
-			sc.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
-			return sc
-		}},
+// TestPushedSignedContractIsRejected: a contract reaches a node through
+// SwarmState alone. Each contract below passed the receiver while contracts
+// were pushed: it is valid, and it is a membership of the current user or the
+// relay-for contract of a member, pushed by its subject, by a sibling or by a
+// stranger. The receiver now takes none: it indexes, saves, pulls and
+// schedules nothing, and SwarmState stays empty.
+func TestPushedSignedContractIsRejected(t *testing.T) {
+	type push struct {
+		sender   *astral.Identity
+		contract *auth.SignedContract
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var userID *astral.Identity
-			if !tc.noUser {
-				userID = astral.GenerateIdentity()
-			}
-			f := newReceiverFixture(t, userID)
+	cases := map[string]func(f *receiverFixture) push{
+		"a membership from a sibling": func(f *receiverFixture) push {
+			return push{f.addSibling(), nodeContract(f.userID, astral.GenerateIdentity())}
+		},
+		"a membership from a stranger": func(f *receiverFixture) push {
+			return push{astral.GenerateIdentity(), nodeContract(f.userID, astral.GenerateIdentity())}
+		},
+		"a relay-for contract from its host": func(f *receiverFixture) push {
+			host := f.addSibling()
+			return push{host, relayForContract(astral.GenerateIdentity(), host)}
+		},
+		"a relay-for contract forwarded by a sibling": func(f *receiverFixture) push {
+			return push{f.addSibling(), relayForContract(astral.GenerateIdentity(), f.addSibling())}
+		},
+	}
+	for _, tier := range user.Tiers {
+		cases["a "+tier.String()+" membership from its subject"] = func(f *receiverFixture) push {
+			subject := astral.GenerateIdentity()
+			return push{subject, contractWith(f.userID, subject, tier.Action())}
+		}
+	}
 
-			sender := astral.GenerateIdentity()
-			if userID != nil {
-				f.auth.seed(nodeContract(userID, sender))
-			}
+	for name, build := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newReceiverFixture(t, astral.GenerateIdentity())
+			p := build(f)
 
-			drop := &recordingDrop{sender: sender, object: tc.contract(f, sender)}
+			drop := &recordingDrop{sender: p.sender, object: p.contract}
 			if err := f.mod.ReceiveObject(drop); err != nil {
 				t.Fatalf("ReceiveObject: %v", err)
 			}
 
+			time.Sleep(absenceWindow)
 			f.requireNoEffect(t, drop)
+			if head := f.mod.swarmState.Head(); head != 0 {
+				t.Fatalf("the swarm state holds %d entries; want none", head)
+			}
 		})
 	}
 }
 
-// TestReceiveRelayForContractRequiresSiblingSender covers the sender half of the
-// relay-for rule: a contract for a member's app is refused while its sender is
-// not in the local swarm.
-func TestReceiveRelayForContractRequiresSiblingSender(t *testing.T) {
-	f := newReceiverFixture(t, astral.GenerateIdentity())
+// TestNewMemberEndpointsPulledOnAdd: the member-added hook pulls the endpoints
+// of a member the swarm gains, as the pull a pushed contract started did. A
+// linked member answers for itself first-hand. Any other member is asked of the
+// linked members in turn until one holds its endpoints, and its link task then
+// links at once. This node pulls none for itself.
+func TestNewMemberEndpointsPulledOnAdd(t *testing.T) {
+	t.Run("a linked member refreshes first-hand", func(t *testing.T) {
+		f := newSwarmSyncFixture(t)
+		member := f.linkedPeer(t)
+		f.auth.seed(nodeContract(f.userID, member.identity))
 
-	stranger := astral.GenerateIdentity()
-	drop := &recordingDrop{sender: stranger, object: relayForContract(astral.GenerateIdentity(), f.addSibling())}
+		f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: member.identity})
 
-	if err := f.mod.ReceiveObject(drop); err != nil {
-		t.Fatalf("ReceiveObject: %v", err)
-	}
-
-	f.requireNoEffect(t, drop)
-}
-
-// TestReceiveNodeContractAdmitsUnknownSubject covers the valid node contract: its
-// subject is in no swarm yet and a third node delivers it. The contract is indexed
-// and saved, the subject's endpoints are synced through the sender, and the
-// sibling linker starts maintaining a link to the subject.
-func TestReceiveNodeContractAdmitsUnknownSubject(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	f := newReceiverFixture(t, userID)
-
-	relay := astral.GenerateIdentity()
-	subject := astral.GenerateIdentity()
-	signed := nodeContract(userID, subject)
-
-	drop := &recordingDrop{sender: relay, object: signed}
-	if err := f.mod.ReceiveObject(drop); err != nil {
-		t.Fatalf("ReceiveObject: %v", err)
-	}
-
-	if got := f.auth.received(); len(got) != 1 || got[0] != signed {
-		t.Fatalf("indexed %d contracts; want the pushed node contract", len(got))
-	}
-
-	if a := drop.accepted(); len(a) != 1 || !a[0] {
-		t.Fatalf("Accept calls %v; want one Accept(true)", a)
-	}
-
-	select {
-	case s := <-f.nodes.syncs:
-		if !s.resolver.IsEqual(relay) || !s.target.IsEqual(subject) {
-			t.Fatalf("synced endpoints of %v through %v; want %v through %v", s.target, s.resolver, subject, relay)
+		requireEventually(t, "a first-hand refresh of the member", func() bool {
+			got := f.links.refreshes()
+			return len(got) == 1 && got[0].IsEqual(member.identity)
+		})
+		time.Sleep(absenceWindow)
+		if got := f.links.refreshes(); len(got) != 1 {
+			t.Fatalf("refreshed %v; want the member once", got)
 		}
-	case <-time.After(effectTimeout):
-		t.Fatal("subject endpoints were never synced")
-	}
-
-	select {
-	case task := <-f.scheduler.tasks:
-		link, ok := task.(*linkTask)
-		if !ok || !link.Target.IsEqual(subject) {
-			t.Fatalf("scheduled %v; want a link maintained to the subject %v", task, subject)
+		if got := f.links.pulls(); len(got) != 0 {
+			t.Fatalf("pulled %v; a linked member is refreshed, not asked of the others", got)
 		}
-	case <-time.After(effectTimeout):
-		t.Fatal("the sibling linker scheduled nothing for the new subject")
-	}
-}
+	})
 
-// awaitLinkTask drains tasks until the link task that targets subject arrives.
-// note: the sibling linker also schedules the link of every seeded sibling, so
-// tasks for other targets come first and are skipped.
-func awaitLinkTask(t *testing.T, tasks <-chan scheduler.Task, subject *astral.Identity) {
-	t.Helper()
-	for {
-		select {
-		case task := <-tasks:
-			if link, ok := task.(*linkTask); ok && link.Target.IsEqual(subject) {
-				return
+	t.Run("an unlinked member is asked of the linked members until one holds it", func(t *testing.T) {
+		f := newSwarmSyncFixture(t)
+		linked := []*swarmPeer{f.linkedPeer(t), f.linkedPeer(t), f.linkedPeer(t)}
+		for _, p := range linked {
+			f.auth.seed(nodeContract(f.userID, p.identity))
+		}
+		offline := f.addUnlinkedMember()
+		joined := f.addUnlinkedMember()
+		task := newLinkTask(joined)
+		f.mod.addSibling(joined, func() {}, task.Wake)
+		f.links.holdEndpoints(linked[1].identity)
+
+		f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: joined})
+
+		requireWoken(t, task, effectTimeout)
+		time.Sleep(absenceWindow)
+		pulls := f.links.pulls()
+		if len(pulls) == 0 || !pulls[len(pulls)-1].resolver.IsEqual(linked[1].identity) {
+			t.Fatalf("pulled %v; want the pulls to end at the member that holds the endpoints", pulls)
+		}
+		seen := map[string]bool{}
+		for _, pull := range pulls {
+			switch {
+			case !pull.target.IsEqual(joined):
+				t.Fatalf("pulled the endpoints of %v; want %v", pull.target, joined)
+			case pull.resolver.IsEqual(offline), pull.resolver.IsEqual(f.nodeID), pull.resolver.IsEqual(joined):
+				t.Fatalf("asked %v; want a linked member", pull.resolver)
+			case seen[pull.resolver.String()]:
+				t.Fatalf("asked %v twice", pull.resolver)
 			}
-		case <-time.After(effectTimeout):
-			t.Fatalf("the sibling linker scheduled no link task for %v", subject)
+			seen[pull.resolver.String()] = true
 		}
-	}
+		if got := f.links.refreshes(); len(got) != 0 {
+			t.Fatalf("refreshed %v; an unlinked member answers no pull for itself", got)
+		}
+	})
+
+	t.Run("an unlinked member no linked member holds is asked of each, and nothing wakes", func(t *testing.T) {
+		f := newSwarmSyncFixture(t)
+		linked := []*swarmPeer{f.linkedPeer(t), f.linkedPeer(t)}
+		for _, p := range linked {
+			f.auth.seed(nodeContract(f.userID, p.identity))
+		}
+		joined := f.addUnlinkedMember()
+		task := newLinkTask(joined)
+		f.mod.addSibling(joined, func() {}, task.Wake)
+
+		f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: joined})
+
+		requireEventually(t, "a pull from each linked member", func() bool {
+			return len(f.links.pulls()) == len(linked)
+		})
+		time.Sleep(absenceWindow)
+		if got := f.links.pulls(); len(got) != len(linked) {
+			t.Fatalf("pulled %v; want one pull from each linked member", got)
+		}
+		select {
+		case <-task.woken:
+			t.Fatal("woke the link task of a member that no one holds endpoints of")
+		default:
+		}
+	})
+
+	t.Run("this node pulls nothing for itself", func(t *testing.T) {
+		f := newSwarmSyncFixture(t)
+		member := f.linkedPeer(t)
+		f.auth.seed(nodeContract(f.userID, member.identity))
+
+		f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: f.nodeID})
+
+		time.Sleep(absenceWindow)
+		if got := f.links.refreshes(); len(got) != 0 {
+			t.Fatalf("refreshed %v; want none", got)
+		}
+		if got := f.links.pulls(); len(got) != 0 {
+			t.Fatalf("pulled %v; want none", got)
+		}
+	})
 }
 
-// TestReceiveNodeContractFromSubjectRefreshesFirstHand (EP5 criterion 1, the
-// user half): a node contract pushed by its own subject refreshes the subject's
-// endpoints first-hand once, through RefreshMemberEndpoints, which forwards the
-// notice to the linked siblings (mod/nodes
-// TestRefreshMemberEndpointsForwardsToLinkedSiblings). The contract starts no
-// pull through the sender and is not pushed to the siblings, which get it
-// through SwarmState.
-func TestReceiveNodeContractFromSubjectRefreshesFirstHand(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	f := newReceiverFixture(t, userID)
+// addUnlinkedMember makes a new node a member of the fixture's swarm and
+// returns it. The fixture holds no link to it.
+func (f *swarmSyncFixture) addUnlinkedMember() *astral.Identity {
+	member := astral.GenerateIdentity()
+	f.auth.seed(nodeContract(f.userID, member))
+	return member
+}
 
-	sibling := f.addSibling()
-	subject := astral.GenerateIdentity()
-	f.nodes.linked = []*astral.Identity{sibling, subject}
-
-	pusher := &recordingPusher{}
-	f.mod.Objects = pusher
-
-	drop := &recordingDrop{sender: subject, object: nodeContract(userID, subject)}
-	if err := f.mod.ReceiveObject(drop); err != nil {
-		t.Fatalf("ReceiveObject: %v", err)
-	}
-
-	select {
-	case id := <-f.nodes.refreshes:
-		if !id.IsEqual(subject) {
-			t.Fatalf("refreshed endpoints of %v; want the subject %v", id, subject)
+// requireEventually fails unless cond holds within effectTimeout.
+func requireEventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(effectTimeout)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("no %v within %v", what, effectTimeout)
 		}
-	case <-time.After(effectTimeout):
-		t.Fatal("the subject's endpoints were never refreshed first-hand")
-	}
-
-	awaitLinkTask(t, f.scheduler.tasks, subject)
-
-	time.Sleep(absenceWindow)
-	select {
-	case s := <-f.nodes.syncs:
-		t.Fatalf("synced endpoints of %v through %v; a pull from the subject is RefreshMemberEndpoints alone", s.target, s.resolver)
-	case id := <-f.nodes.refreshes:
-		t.Fatalf("refreshed endpoints of %v twice; want once", id)
-	default:
-	}
-	if n := len(pusher.pushed()); n != 0 {
-		t.Fatalf("pushed %d objects to the siblings; want none", n)
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -639,129 +597,6 @@ func (p *recordingPusher) pushed() []*astral.Identity {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([]*astral.Identity(nil), p.targets...)
-}
-
-// TestReceiveHeldNodeContractFromSubjectForwardsNothing (EP5, nit): a node
-// contract from its subject that the node already holds, as a link-time contract
-// push repeats, is not a join. It pulls the subject's endpoints as before and
-// neither pushes the contract to the siblings nor forwards a notice.
-func TestReceiveHeldNodeContractFromSubjectForwardsNothing(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	a := newReceiverFixture(t, userID)
-	sibling := a.addSibling()
-	subject := a.addSibling()
-	a.nodes.linked = []*astral.Identity{sibling, subject}
-
-	pusher := &recordingPusher{}
-	a.mod.Objects = pusher
-
-	drop := &recordingDrop{sender: subject, object: nodeContract(userID, subject)}
-	if err := a.mod.ReceiveObject(drop); err != nil {
-		t.Fatalf("ReceiveObject: %v", err)
-	}
-
-	select {
-	case s := <-a.nodes.syncs:
-		if !s.resolver.IsEqual(subject) || !s.target.IsEqual(subject) {
-			t.Fatalf("synced endpoints of %v through %v; want the subject's through itself", s.target, s.resolver)
-		}
-	case <-time.After(effectTimeout):
-		t.Fatal("the subject's endpoints were never pulled")
-	}
-
-	time.Sleep(absenceWindow)
-	select {
-	case id := <-a.nodes.refreshes:
-		t.Fatalf("refreshed endpoints of %v first-hand; a held contract is not a join", id)
-	default:
-	}
-	if n := len(pusher.pushed()); n != 0 {
-		t.Fatalf("pushed %d objects to the siblings; want none", n)
-	}
-}
-
-// TestReceiveNodeContractFromOtherSenderForwardsNothing (EP5 criterion 2): a
-// node contract pushed by a sender that is not its subject pulls the subject's
-// endpoints from the sender, as before, and refreshes nothing first-hand.
-func TestReceiveNodeContractFromOtherSenderForwardsNothing(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	f := newReceiverFixture(t, userID)
-
-	sender := f.addSibling()
-	subject := astral.GenerateIdentity()
-	drop := &recordingDrop{sender: sender, object: nodeContract(userID, subject)}
-	if err := f.mod.ReceiveObject(drop); err != nil {
-		t.Fatalf("ReceiveObject: %v", err)
-	}
-
-	select {
-	case s := <-f.nodes.syncs:
-		if !s.resolver.IsEqual(sender) || !s.target.IsEqual(subject) {
-			t.Fatalf("synced endpoints of %v through %v; want %v through %v", s.target, s.resolver, subject, sender)
-		}
-	case <-time.After(effectTimeout):
-		t.Fatal("the subject's endpoints were never pulled from the sender")
-	}
-
-	time.Sleep(absenceWindow)
-	select {
-	case id := <-f.nodes.refreshes:
-		t.Fatalf("refreshed endpoints of %v first-hand; a sender that is not the subject forwards nothing", id)
-	default:
-	}
-}
-
-// TestReceiveRelayForContractFromSibling covers the valid relay-for contract: the
-// caller proof a sibling pushes for an app it hosts is indexed and saved, and
-// starts no endpoint sync and no sibling link.
-func TestReceiveRelayForContractFromSibling(t *testing.T) {
-	f := newReceiverFixture(t, astral.GenerateIdentity())
-
-	sibling := f.addSibling()
-	signed := relayForContract(astral.GenerateIdentity(), sibling)
-
-	drop := &recordingDrop{sender: sibling, object: signed}
-	if err := f.mod.ReceiveObject(drop); err != nil {
-		t.Fatalf("ReceiveObject: %v", err)
-	}
-
-	if got := f.auth.received(); len(got) != 1 || got[0] != signed {
-		t.Fatalf("indexed %d contracts; want the pushed relay-for contract", len(got))
-	}
-
-	if a := drop.accepted(); len(a) != 1 || !a[0] {
-		t.Fatalf("Accept calls %v; want one Accept(true)", a)
-	}
-
-	select {
-	case s := <-f.nodes.syncs:
-		t.Fatalf("synced endpoints of %v; a relay-for contract admits no node", s.target)
-	case task := <-f.scheduler.tasks:
-		t.Fatalf("scheduled %v; a relay-for contract admits no node", task)
-	default:
-	}
-}
-
-// TestReceiveRelayForContractForwardedByMember covers a forwarded relay-for
-// contract: a sibling delivers the contract of an app another sibling hosts, and
-// it is indexed and saved like one its host pushed.
-func TestReceiveRelayForContractForwardedByMember(t *testing.T) {
-	f := newReceiverFixture(t, astral.GenerateIdentity())
-
-	forwarder, host := f.addSibling(), f.addSibling()
-	signed := relayForContract(astral.GenerateIdentity(), host)
-
-	drop := &recordingDrop{sender: forwarder, object: signed}
-	if err := f.mod.ReceiveObject(drop); err != nil {
-		t.Fatalf("ReceiveObject: %v", err)
-	}
-
-	if got := f.auth.received(); len(got) != 1 || got[0] != signed {
-		t.Fatalf("indexed %d contracts; want the forwarded relay-for contract", len(got))
-	}
-	if a := drop.accepted(); len(a) != 1 || !a[0] {
-		t.Fatalf("Accept calls %v; want one Accept(true)", a)
-	}
 }
 
 // TestReceiverAcceptsOnlyOwnExpulsion: a pushed ban that names this node,

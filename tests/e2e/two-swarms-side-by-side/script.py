@@ -5,15 +5,14 @@ adopt-node left User A's swarm: node1 and node2. This driver claims `tssb1`
 for a second User B with a token-less bootstrap, has `tssb2` join B's swarm
 through `tssb1` while B answers there, and links node2 to `tssb1` from node2's
 side. Then it offers each swarm's node contracts to a node of the other swarm
-over that link, and the same contracts to a node of their own swarm as a
-control. It records what each node answered; the oracle judges, and polls the
-live swarms itself.
+over that link, and the same contracts to a node of their own swarm. It
+records what each node answered; the oracle judges, and polls the live swarms
+itself.
 
-why a push: nothing in a healthy node sends a contract of one User to another
-User's node, and an accepted foreign contract changes no sibling list (every
-list filters on the active contract's issuer). The push is the only way to
-make a node decide whether to take one, and the answer is the only place the
-decision shows.
+why a push: nothing in a healthy node sends a contract to another node, and a
+contract a node took would change no sibling list (every list filters on the
+active contract's issuer). The push is the only way to offer a node a contract,
+and the answer is the only place the decision shows.
 """
 import asyncio
 
@@ -76,10 +75,10 @@ async def main():
             DEADLINE)
 
     pushes = {
-        # into the other swarm: each must be refused
+        # into the other swarm
         "a_contract_to_b_node": await push(n2, b1, a2_contract),
         "b_contract_to_a_node": await push(b1, n2, b2_contract),
-        # into the own swarm: each must be taken, or a refusal says nothing
+        # into the own swarm
         "a_contract_to_a_node": await push(n1, n2, a2_contract),
         "b_contract_to_b_node": await push(b1, b2, b2_contract),
     }

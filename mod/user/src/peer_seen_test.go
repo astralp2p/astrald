@@ -26,6 +26,12 @@ type linkNodes struct {
 
 	mu     sync.Mutex
 	linked map[string]bool
+	// refreshed lists the subject of every RefreshMemberEndpoints call.
+	refreshed []*astral.Identity
+	// pulled lists every UpdateNodeEndpoints call; a resolver in holders
+	// answers that it stored one endpoint, any other that it stored none.
+	pulled  []endpointSync
+	holders map[string]bool
 }
 
 func newLinkNodes() *linkNodes {
@@ -36,6 +42,46 @@ func (n *linkNodes) setLinked(id *astral.Identity, linked bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.linked[id.String()] = linked
+}
+
+// holdEndpoints makes resolver answer every pull with one stored endpoint.
+func (n *linkNodes) holdEndpoints(resolver *astral.Identity) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.holders == nil {
+		n.holders = make(map[string]bool)
+	}
+	n.holders[resolver.String()] = true
+}
+
+func (n *linkNodes) UpdateNodeEndpoints(_ *astral.Context, resolver, target *astral.Identity) (int, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.pulled = append(n.pulled, endpointSync{resolver: resolver, target: target})
+	if n.holders[resolver.String()] {
+		return 1, nil
+	}
+	return 0, nil
+}
+
+func (n *linkNodes) RefreshMemberEndpoints(subject *astral.Identity) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.refreshed = append(n.refreshed, subject)
+}
+
+// refreshes returns the subjects of the RefreshMemberEndpoints calls so far.
+func (n *linkNodes) refreshes() []*astral.Identity {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]*astral.Identity(nil), n.refreshed...)
+}
+
+// pulls returns the UpdateNodeEndpoints calls so far.
+func (n *linkNodes) pulls() []endpointSync {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]endpointSync(nil), n.pulled...)
 }
 
 func (n *linkNodes) IsLinked(id *astral.Identity) bool {
