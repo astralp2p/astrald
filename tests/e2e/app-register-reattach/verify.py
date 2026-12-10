@@ -18,10 +18,9 @@ import hashlib
 
 import astral
 
-from lib import jsonops
+from lib import swarmstate
 from lib.sessionio import load
 
-REQUESTS = "user.swarm_requests?out=json"
 REGISTRATION = "mod.user.signed_apphost_register_identity_request"
 DEADLINE = 30
 
@@ -35,16 +34,14 @@ def registrant_hash(nonce: str | None) -> str:
 
 async def filed(c, node: str, name: str) -> list:
     """(status, request) of each registration request `node` filed under
-    `name`, from user.swarm_requests: an entry ID, a status and a request per
-    request."""
-    docs = await jsonops.stream(c, REQUESTS, timeout=DEADLINE)
+    `name`, from user.swarm_requests."""
     out = []
-    for _, status, req in zip(docs[0::3], docs[1::3], docs[2::3]):
+    for _, status, req in await swarmstate.requests(c, timeout=DEADLINE):
         if req["Type"] != REGISTRATION:
             continue
         body = req["Object"]["ApphostRegisterIdentityRequest"]
         if body["FiledBy"] == node and body["Name"] == name:
-            out.append((status["Object"], body))
+            out.append((status, body))
     return out
 
 

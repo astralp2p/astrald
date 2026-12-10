@@ -54,6 +54,17 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(jsonops.OpError):
             await swarmstate.entries(c)
 
+    async def test_the_keywords_go_to_the_listing_and_to_every_read(self):
+        c = answering({
+            LIST: envelopes(("object_id.sha256", "id-ban"), ("eos", None)),
+            read("id-ban"): envelopes(
+                (swarmstate.EXPULSION, {"Expulsion": BAN, "IssuerSig": "sig"})),
+        })
+        await swarmstate.entries(c, timeout=30)
+        self.assertEqual(c.calls, [LIST, read("id-ban")])
+        self.assertEqual([s.kw for s in c.streams],
+                         [{"raw": True, "timeout": 30}] * 2)
+
 
 class TestFiledExpelRequests(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_requests_of_the_filer_for_the_subject_are_answered(self):
@@ -133,6 +144,11 @@ class TestRequests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_node_that_lists_nothing_lists_no_request(self):
         self.assertEqual(await swarmstate.requests(answering({swarmstate.REQUESTS: listing()})), [])
+
+    async def test_the_keywords_go_to_the_query(self):
+        c = answering({swarmstate.REQUESTS: listing()})
+        await swarmstate.requests(c, timeout=30)
+        self.assertEqual(c.streams[0].kw, {"raw": True, "timeout": 30})
 
     async def test_a_refused_listing_raises(self):
         c = answering({swarmstate.REQUESTS: envelopes(

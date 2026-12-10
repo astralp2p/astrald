@@ -15,15 +15,12 @@ over its own registration. The oracle reads node2 itself, with node2's token:
 import asyncio
 import base64
 import hashlib
-from urllib.parse import urlencode
 
 import astral
 
-from lib import jsonops
+from lib import swarmstate
 from lib.sessionio import load
 
-REQUESTS = "user.swarm_requests?out=json"
-ENTRY_IDS = "user.follow_swarm_state?out=json"
 REGISTRATION = "mod.user.signed_apphost_register_identity_request"
 APPROVAL = "mod.user.signed_approval"
 CONTRACT = "mod.auth.signed_contract"
@@ -32,27 +29,22 @@ DEADLINE = 30
 
 async def filed(c, node: str, name: str) -> list:
     """(entry ID, status, request) of each registration request `node` filed
-    under `name`, from user.swarm_requests: an entry ID, a status and a request
-    per request."""
-    docs = await jsonops.stream(c, REQUESTS, timeout=DEADLINE)
+    under `name`, from user.swarm_requests."""
     out = []
-    for id_, status, req in zip(docs[0::3], docs[1::3], docs[2::3]):
+    for id_, status, req in await swarmstate.requests(c, timeout=DEADLINE):
         if req["Type"] != REGISTRATION:
             continue
         body = req["Object"]["ApphostRegisterIdentityRequest"]
         if body["FiledBy"] == node and body["Name"] == name:
-            out.append((id_["Object"], status["Object"], body))
+            out.append((id_, status, body))
     return out
 
 
 async def naming(c, request: str) -> tuple:
     """The issuers of the Approvals of `request`, and the (issuer, subject) of
-    each contract whose RequestID is `request`, read entry by entry."""
+    each contract whose RequestID is `request`, read from the SwarmState."""
     approvers, results = [], []
-    for id_ in await jsonops.stream(c, ENTRY_IDS, timeout=DEADLINE):
-        qs = "user.read_swarm_state_entry?" + urlencode(
-            {"id": id_["Object"], "out": "json"})
-        entry, = await jsonops.call(c, qs, timeout=DEADLINE)
+    for entry in (await swarmstate.entries(c, timeout=DEADLINE)).values():
         if entry["Type"] == APPROVAL:
             a = entry["Object"]["Approval"]
             if a["RequestID"] == request:

@@ -20,17 +20,17 @@ EXPEL_REQUEST = "mod.user.signed_expel_request"
 REQUESTS = "user.swarm_requests?out=json"
 
 
-async def entries(client) -> dict:
+async def entries(client, **kw) -> dict:
     """The SwarmState of the node `client` is connected to: entry ID -> the
     envelope `{Type, Object}` of the signed entry. An error_message raises
-    `jsonops.OpError`.
+    `jsonops.OpError`. `kw` goes to every query, as `timeout=` does.
     """
     ids = [d["Object"] for d in
-           await jsonops.stream(client, "user.follow_swarm_state?out=json")]
+           await jsonops.stream(client, "user.follow_swarm_state?out=json", **kw)]
     out = {}
     for id_ in ids:
         qs = "user.read_swarm_state_entry?" + urlencode({"id": id_, "out": "json"})
-        (doc,) = await jsonops.call(client, qs)
+        (doc,) = await jsonops.call(client, qs, **kw)
         if doc["Type"] == "error_message":
             raise jsonops.OpError(f"{qs}: {doc['Object']}")
         out[id_] = doc
@@ -57,16 +57,16 @@ async def filed_expel_requests(client, filer: str, subject: str) -> dict:
             and doc["Object"]["ExpelRequest"]["Subject"] == subject}
 
 
-async def requests(client) -> list:
+async def requests(client, **kw) -> list:
     """Every request the node `client` is connected to lists, in the order it
     lists them: `(entry ID, status, the envelope of the signed request)`. The
     status is `open`, `fulfilled` or `expired`. An error_message raises
-    `jsonops.OpError`.
+    `jsonops.OpError`. `kw` goes to the query, as `timeout=` does.
 
     `user.swarm_requests` answers three envelopes per request, in insertion
     order: its entry ID, its status and the stored signed request.
     """
-    docs = await jsonops.stream(client, REQUESTS)
+    docs = await jsonops.stream(client, REQUESTS, **kw)
     return [(id_["Object"], status["Object"], req)
             for id_, status, req in zip(docs[0::3], docs[1::3], docs[2::3])]
 
