@@ -35,8 +35,7 @@ type Files interface {
 // bytes, so every node and every restart admit the same set.
 type Verify func(obj astral.Object) error
 
-// Store is SwarmState. Entries are only added, never overwritten or removed,
-// except that Rescan forgets an entry whose file is gone.
+// Store is SwarmState. Entries are only added, never overwritten or removed.
 type Store struct {
 	files  Files
 	verify Verify
@@ -89,7 +88,8 @@ func New(files Files, verify Verify, admit Admit) *Store {
 
 // Add stores obj and returns its ID. Adding an entry the set holds is a no-op.
 // A NotYet verdict returns ErrNotYet; a refusal by the entry's own bytes or by
-// Admit returns ErrRejected; any other error comes from Files.
+// Admit returns ErrRejected; a written file whose ID is not the entry's returns
+// ErrWrongID; any other error comes from Files.
 func (s *Store) Add(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
 	id, err := astral.ResolveObjectID(obj)
 	if err != nil {
@@ -171,18 +171,14 @@ func (s *Store) check(data []byte) (astral.Object, error) {
 }
 
 // index adds the entry to the set and marks it applying until its caller
-// calls applied.
+// calls applied. Its callers hold addMu and pass an ID the set lacks.
 func (s *Store) index(id astral.ObjectID, obj astral.Object) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.entries = append(s.entries, entry{id: id, obj: obj})
 	s.byID[id] = obj
 	s.added = s.added.Push(&id)
-	// note: an entry Rescan forgot and indexes again while the hooks of its
-	// first Add still run keeps the first channel, so no waiter is left on it.
-	if s.applying[id] == nil {
-		s.applying[id] = make(chan struct{})
-	}
+	s.applying[id] = make(chan struct{})
 }
 
 // applied marks the OnAdded hooks of the entry id as finished.
@@ -236,8 +232,7 @@ func (s *Store) IDs() []*astral.ObjectID {
 	return ids
 }
 
-// Head returns the number of entries. It only grows, except when Rescan
-// forgets an entry whose file was removed.
+// Head returns the number of entries. It only grows.
 func (s *Store) Head() uint64 {
 	return uint64(len(s.snapshot()))
 }
@@ -297,8 +292,8 @@ func (s *Store) Scan(ctx *astral.Context, follow bool) <-chan *astral.ObjectID {
 	return out
 }
 
-// why: entries grow by append and forget replaces the slice, so a copy of the
-// slice header is a stable snapshot.
+// why: entries only grow by append, so a copy of the slice header is a stable
+// snapshot.
 func (s *Store) snapshot() []entry {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

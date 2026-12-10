@@ -60,6 +60,13 @@ func (f *memFiles) count() int {
 	return len(f.data)
 }
 
+// remove deletes the named file, as a root caller of the VFS can.
+func (f *memFiles) remove(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.data, name)
+}
+
 // put writes obj as Add writes it, but runs no hook: the state a crash after
 // the write leaves.
 func (f *memFiles) put(t *testing.T, obj astral.Object) *astral.ObjectID {
@@ -187,6 +194,31 @@ func TestAddedExpulsionBansSubject(t *testing.T) {
 		}
 	default:
 		t.Error("the links with the subject stay open")
+	}
+}
+
+// TestRemovedExpulsionFileKeepsTheBan: a root caller of the VFS removes the
+// file of an expulsion; the rescan writes it back, so the ban set built at the
+// next ban still bans the subject.
+func TestRemovedExpulsionFileKeepsTheBan(t *testing.T) {
+	f := newStoreFixture(t, true)
+	subject := f.addSibling()
+	ban, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, subject))
+	if err != nil {
+		t.Fatalf("Add the ban: %v", err)
+	}
+
+	f.files.remove(ban.String())
+	f.mod.rescanSwarmState()
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, astral.GenerateIdentity())); err != nil {
+		t.Fatalf("Add the next ban: %v", err)
+	}
+
+	if !f.mod.isBanned(subject) {
+		t.Error("the subject of the removed file is not banned")
+	}
+	if _, err := f.files.Read(nil, ban.String()); err != nil {
+		t.Errorf("the file of the ban is not back: %v", err)
 	}
 }
 

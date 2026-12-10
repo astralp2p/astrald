@@ -1,6 +1,7 @@
 package swarmstate
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -285,72 +286,44 @@ func TestRescanPicksUpDirectWrite(t *testing.T) {
 	}
 }
 
-// why: a VFS root caller, the user or the node itself, can delete a file.
-// Rescan forgets the entry, so sync pulls it back and Add writes it again.
-func TestRescanForgetsFileRemovedFromDisk(t *testing.T) {
+// TestRescanWritesBackFileRemovedFromDisk: a VFS root caller, the user, the
+// node or a Privileged node, can delete a file. Rescan writes it back from the
+// index and keeps the entry in its place, without hooks; a failed write leaves
+// the entry and is tried again at the next Rescan.
+func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 	files := newMemFiles()
-	objs := map[astral.ObjectID]astral.Object{}
 	for range 3 {
-		sc := signedContract(t, newKey(), newKey(), 1)
-		objs[*putEntry(t, files, sc)] = sc
+		putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
 	}
 	s, hooks := loadStore(t, files, acceptAll)
 	ctx := astral.NewContext(nil)
 	before := s.IDs()
 	gone := before[1]
+	stored := files.snapshot()[gone.String()]
 
-	// why: the snapshot Each iterates must survive a Rescan that forgets an
-	// entry it has not reached yet.
-	var seen []*astral.ObjectID
-	s.Each(func(id *astral.ObjectID, _ astral.Object) bool {
-		if len(seen) == 0 {
-			files.remove(gone.String())
-			if err := s.Rescan(ctx); err != nil {
-				t.Fatal(err)
-			}
+	files.remove(gone.String())
+	files.failErr = ErrFull
+	if err := s.Rescan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Read(ctx, gone.String()); err == nil || !s.Has(gone) {
+		t.Errorf("after a failed write: file read error %v, has %v; want an error, true", err, s.Has(gone))
+	}
+
+	files.failErr = nil
+	for range 2 {
+		if err := s.Rescan(ctx); err != nil {
+			t.Fatal(err)
 		}
-		seen = append(seen, id)
-		return true
-	})
-	if fmt.Sprint(seen) != fmt.Sprint(before) {
-		t.Errorf("Each saw %v across a Rescan, want %v", seen, before)
 	}
-
-	after := s.IDs()
-	if s.Head() != 2 || s.Has(gone) || len(after) != 2 || *after[0] != *before[0] || *after[1] != *before[2] {
-		t.Errorf("head %v, has removed %v, IDs %v; want 2, false, %v without %v", s.Head(), s.Has(gone), after, before, gone)
+	if data, err := files.Read(ctx, gone.String()); err != nil || !bytes.Equal(data, stored) {
+		t.Errorf("file of the removed entry after Rescan: %x, %v; want %x", data, err, stored)
 	}
-
-	if _, err := s.Add(ctx, objs[*gone]); err != nil {
-		t.Fatal(err)
+	if after := s.IDs(); fmt.Sprint(after) != fmt.Sprint(before) {
+		t.Errorf("IDs %v after Rescan, want %v", after, before)
 	}
-	if _, err := files.Read(ctx, gone.String()); err != nil {
-		t.Errorf("file not written back: %v", err)
-	}
-	if s.Head() != 3 || !s.Has(gone) || hooks.count() != 1 {
-		t.Errorf("after Add: head %v, has %v, hooks %v; want 3, true, 1", s.Head(), s.Has(gone), hooks.count())
-	}
-}
-
-// TestRescanWithNothingGoneKeepsEntries fails if a Rescan that forgets nothing
-// replaces the entry slice.
-func TestRescanWithNothingGoneKeepsEntries(t *testing.T) {
-	files := newMemFiles()
-	for range 3 {
-		putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
-	}
-	s, _ := loadStore(t, files, acceptAll)
-	before := s.snapshot()
-
-	if err := s.Rescan(astral.NewContext(nil)); err != nil {
-		t.Fatal(err)
-	}
-	after := s.snapshot()
-	if len(before) != 3 || len(after) != 3 {
-		t.Fatalf("entries %v before and %v after Rescan, want 3", len(before), len(after))
-	}
-	if &after[0] != &before[0] {
-		t.Error("Rescan with nothing gone replaced the entry slice")
+	if files.writes != 1 || hooks.count() != 0 {
+		t.Errorf("writes %v, hooks %v; want 1, 0", files.writes, hooks.count())
 	}
 }
 
@@ -369,9 +342,9 @@ func (f *racingFiles) List(ctx *astral.Context) ([]string, error) {
 	return names, err
 }
 
-// TestRescanDuringAddForgetsNothing fails if an Add can write and index
-// between Rescan's listing and its comparison with the index.
-func TestRescanDuringAddForgetsNothing(t *testing.T) {
+// TestRescanDuringAddWritesNothingBack fails if an Add can write and index
+// between Rescan's listing and its read of the index.
+func TestRescanDuringAddWritesNothingBack(t *testing.T) {
 	files := &racingFiles{memFiles: newMemFiles()}
 	s, _ := loadStore(t, files, acceptAll)
 	ctx := astral.NewContext(nil)
@@ -397,7 +370,8 @@ func TestRescanDuringAddForgetsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !s.Has(mustID(t, sc)) || s.Head() != 1 {
-		t.Errorf("has %v, head %v after an Add during Rescan; want true, 1", s.Has(mustID(t, sc)), s.Head())
+	if !s.Has(mustID(t, sc)) || s.Head() != 1 || files.writes != 1 {
+		t.Errorf("has %v, head %v, writes %v after an Add during Rescan; want true, 1, 1",
+			s.Has(mustID(t, sc)), s.Head(), files.writes)
 	}
 }
