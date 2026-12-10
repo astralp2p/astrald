@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Oracle: a node claimed with the User's words stays out of the swarm until it joins.
+"""Oracle: a node claimed with the User's words enters the swarm when the User introduces it.
 
 `first`, the node that generated the words, is stopped (introduce-node-setup).
 Right after its claim `replacement` lists itself alone and no member lists it,
 though the same User claimed it: its membership is one no peer holds. A
 user.info across the link is refused both ways, since SeeSwarm admits a member
-of the swarm asked and neither node is a member of the other's. Afterwards
-`member` and `sibling` still list each other and `first`, `first` unlinked,
-hold the ban of `banned`, and list nothing of `replacement`, which lists
-itself alone.
+of the swarm asked and neither node is a member of the other's.
 
-The node joins again through user.carry_join with itself as the joiner and the
-User's key answering; that recovery is proved in process by
+Then the User asks user.introduce of `member` on `replacement`. The ack comes,
+and the sync that follows leaves `member`, `sibling` and `replacement` each
+listing the same four nodes: themselves, the others and `first`, `first`
+unlinked, never the expelled `banned`, whose ban each holds. `member` and
+`replacement` hold each other's membership as an entry of their own sets, and
+no node logged a contract it was pushed. The introductions of `replacement`
+itself, of the User, of the expelled `banned`, and of `sibling` over the link
+are refused, each with its own text.
+
+The node can also join again through user.carry_join with itself as the joiner
+and the User's key answering; that recovery is proved in process by
 TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest (mod/user/src), since no
 op lets a claimed node carry its own join.
 """
@@ -19,9 +25,20 @@ import asyncio
 
 import astral
 
+from lib import joinreq
 from lib.sessionio import load
 
 PAIR = ("member", "sibling")
+TAPPED = ("member", "sibling", "replacement")
+# What each introduction the driver asked for must be refused with: the
+# ErrIntroduceSelf of mod/user, the ErrExpelled of astral-go, and the origin
+# refusal that precedes every other check of the op (mod/user/src/op_introduce.go).
+REFUSED = {
+    "self": "cannot introduce to self",
+    "user": "cannot introduce to self",
+    "expelled": "identity expelled from swarm",
+    "network": "origin not allowed: network",
+}
 
 
 async def view(node: dict) -> dict:
@@ -36,27 +53,28 @@ async def view(node: dict) -> dict:
     return {"roster": roster, "linked": linked, "bans": bans}
 
 
+async def holds(node: dict, subject: dict, user: str) -> int:
+    """How many memberships of `subject` the User issued that the SwarmState
+    of `node` holds."""
+    async with await astral.connect(node["endpoint"], token=node["token"]) as c:
+        return len(await joinreq.memberships(c, subject["identity"], user))
+
+
 def gaps(views: dict, nodes: dict, first: str) -> list:
-    """Every way the views differ from a swarm that left `replacement` out."""
+    """Every way the views differ from a swarm that took `replacement` in."""
     ids = {k: nodes[k]["identity"] for k in (*PAIR, "replacement", "banned")}
+    names = {i: k for k, i in ids.items()} | {first: "first"}
+    want = {ids[k] for k in (*PAIR, "replacement")} | {first}
     out = []
-    for k in PAIR:
-        v = views[k]
-        missing = [name for name in PAIR if ids[name] not in v["roster"]]
-        if missing:
-            out.append(f"{k} does not list {missing}")
-        if first not in v["roster"]:
-            out.append(f"{k} does not list the stopped first")
-        elif first in v["linked"]:
+    for k, v in views.items():
+        missing = sorted(names[i] for i in want - v["roster"])
+        extra = sorted(names.get(i, i) for i in v["roster"] - want)
+        if missing or extra:
+            out.append(f"{k} does not list {missing} and lists {extra} besides")
+        if first in v["linked"]:
             out.append(f"{k} lists the stopped first linked")
-        if ids["replacement"] in v["roster"]:
-            out.append(f"{k} lists replacement, which no peer holds a membership of")
-        if ids["banned"] in v["roster"]:
-            out.append(f"{k} lists the expelled banned")
         if ids["banned"] not in v["bans"]:
             out.append(f"{k} does not hold the ban of banned")
-    if views["replacement"]["roster"] != {ids["replacement"]}:
-        out.append(f"replacement lists {sorted(views['replacement']['roster'])}; want itself alone")
     return out
 
 
@@ -80,6 +98,40 @@ def check_cross_info(f: dict) -> None:
             f"user.info across the link ({key}) was refused as {i['detail']!r}; want not permitted")
 
 
+def check_introduced(f: dict) -> None:
+    """The control of the refusals: the User's introduction of member went through."""
+    i = f["introduce"]
+    assert not i["refused"], f"user.introduce of member as the User on replacement was refused: {i['detail']}"
+    assert f["synced"], ("member, sibling and replacement did not list the same four nodes, "
+                         "or replacement did not hold the ban of banned, within the driver's window")
+
+
+def check_refusals(f: dict) -> None:
+    """Each introduction that must fail was refused, with the text of its own guard."""
+    assert set(f["refusals"]) == set(REFUSED), (
+        f"the driver asked for {sorted(f['refusals'])}, want {sorted(REFUSED)}")
+    for k, want in REFUSED.items():
+        r = f["refusals"][k]
+        assert r["refused"], f"user.introduce ({k}) was acked; want {want!r}"
+        assert want in r["detail"], f"user.introduce ({k}) was refused as {r['detail']!r}; want {want!r}"
+
+
+def check_no_push(f: dict) -> None:
+    """No node logged a pushed contract, and every tap saw its node's log."""
+    assert set(f["taps"]) == set(TAPPED), f"the driver tapped {sorted(f['taps'])}, want {sorted(TAPPED)}"
+    for k, tap in f["taps"].items():
+        assert tap["refused"] is None and tap["broken"] is None and tap["entries"] > 0, (
+            f"the log tap of {k} is incomplete: {tap}")
+        assert not f["pushed"][k], f"{k} logged a pushed contract: {f['pushed'][k]}"
+
+
+async def check_sets(nodes: dict, user: str) -> None:
+    """member and replacement hold each other's membership as an entry of their own set."""
+    member, replacement = nodes["member"], nodes["replacement"]
+    assert await holds(member, replacement, user), "the SwarmState of member holds no membership of replacement"
+    assert await holds(replacement, member, user), "the SwarmState of replacement holds no membership of member"
+
+
 async def main():
     doc = load()
     nodes, facts = doc["nodes"], doc["facts"]
@@ -87,13 +139,18 @@ async def main():
 
     check_claim(f, swarm["user"], nodes)
     check_cross_info(f)
-    views = {k: await view(nodes[k]) for k in (*PAIR, "replacement")}
+    check_introduced(f)
+    check_refusals(f)
+    check_no_push(f)
+    views = {k: await view(nodes[k]) for k in TAPPED}
     left = gaps(views, nodes, swarm["first"])
-    assert not left, "the swarm took replacement in, or lost a member: " + "; ".join(left)
+    assert not left, "the swarm did not take replacement in as the introduction should: " + "; ".join(left)
+    await check_sets(nodes, swarm["user"])
 
-    print("oracle: with first stopped, replacement started alone and stayed alone; "
-          "member and sibling list nothing of it, hold the ban and list each other, "
-          "and user.info across the link is refused both ways")
+    print("oracle: replacement started alone and user.info across the link was refused; the "
+          "User's user.introduce of member took it in, member, sibling and replacement list the "
+          "same four nodes and hold the ban, no contract was pushed, and the introduction of "
+          "itself, of the User, of the expelled banned and over the link was refused")
 
 
 asyncio.run(main())

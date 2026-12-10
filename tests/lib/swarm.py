@@ -5,6 +5,10 @@
 files with `user.answer_request` (lib/joinreq.py), so a driver that calls
 `admit` waits for both and gets the membership the join answers.
 
+`introduce` is the one call that makes two nodes meet that already hold the
+User's membership, as the User on one of them: no join, no push, one read of
+the other's SwarmState.
+
 `adopt` is the other way in: the User calls `user.adopt` on a member for a
 fresh node, and the member asks the node to join through it. The call is one
 query. On the member that holds the User's key it is also the User's answer,
@@ -77,6 +81,22 @@ async def admit(carrier: dict, joiner: dict, user_token: str,
     except jsonops.OpError as e:
         qs = f"user.join?node={carrier['identity']}&tier={tier}"
         raise RemoteError(str(e), query=qs) from None
+
+
+async def introduce(node: dict, user_token: str, target: str, **kw) -> None:
+    """The User asks the session-view `node` to meet `target`; returns on the
+    ack, which comes once `node` counts `target` as a member.
+
+    `user_token` is the User's token on `node`, which holds the User's key.
+    `target` is an identity or a name `node` resolves. `kw` goes to the query,
+    as `timeout=` does. A refusal raises `RemoteError`.
+    """
+    qs = f"user.introduce?identity={target}"
+    async with await astral.connect(node["endpoint"], token=user_token) as c:
+        try:
+            await jsonops.value(c, qs + "&out=json", **kw)
+        except jsonops.OpError as e:
+            raise RemoteError(str(e), query=qs) from None
 
 
 async def adopt(carrier: dict, user_token: str, joiner: dict,

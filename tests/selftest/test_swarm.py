@@ -1,4 +1,4 @@
-"""lib/swarm: the join and the answer `admit` sends, the call `adopt` makes, and the endpoints `link` teaches."""
+"""lib/swarm: the join and the answer `admit` sends, the calls `introduce` and `adopt` make, and the endpoints `link` teaches."""
 import asyncio
 import unittest
 from unittest import mock
@@ -98,6 +98,39 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
         for name in (JOINER, ".some-alias"):
             with self.assertRaises(TypeError):
                 await swarm.admit(self.carrier, name, "user-token")
+
+
+class TestIntroduce(unittest.IsolatedAsyncioTestCase):
+    node = {"endpoint": "unix:/tmp/node.sock", "token": "node-token", "identity": JOINER}
+
+    def connecting(self, script):
+        """The one connection is a client over `script`; keeps (endpoint, token, client)."""
+        self.dialled = []
+
+        async def connect(endpoint, token=None):
+            self.dialled.append((endpoint, token, FakeClient(script)))
+            return self.dialled[-1][2]
+
+        return mock.patch.object(swarm.astral, "connect", connect)
+
+    async def test_the_user_asks_the_node_and_the_ack_ends_the_call(self):
+        with self.connecting([envelope("ack", None)]):
+            await swarm.introduce(self.node, "user-token", CARRIER, timeout=5)
+        (endpoint, token, client), = self.dialled
+        self.assertEqual((endpoint, token), (self.node["endpoint"], "user-token"))
+        self.assertEqual(client.calls, [f"user.introduce?identity={CARRIER}&out=json"])
+        self.assertEqual(client.streams[0].kw, {"raw": True, "timeout": 5})
+        self.assertTrue(client.closed)
+
+    async def test_a_refusal_raises_what_the_astral_py_client_raised(self):
+        with self.connecting([envelope("error_message", "cannot introduce to self")]):
+            with self.assertRaises(RemoteError) as caught:
+                await swarm.introduce(self.node, "user-token", JOINER)
+        e = caught.exception
+        self.assertIsInstance(e, AstralError)
+        self.assertEqual(e.message, "cannot introduce to self")
+        self.assertIn(f"user.introduce?identity={JOINER}", str(e))
+        self.assertTrue(self.dialled[0][2].closed)
 
 
 class TestAdopt(Dialling, unittest.IsolatedAsyncioTestCase):

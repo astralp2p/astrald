@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver: claim a node with the User's words after `first` is gone, and read what each side lists.
+"""Driver: claim a node with the User's words after `first` is gone, and have the User introduce it.
 
 The driver acts and judges nothing. It continues introduce-node-setup's
 world, where `first`, the node that generated the words, is stopped. It
@@ -9,16 +9,24 @@ right after. Then it asks user.info across the link both ways with each
 node's own token: from `replacement` of `member`, and from `member` of
 `replacement`.
 
+With the logs of the three nodes tapped, it asks user.introduce of `member`
+as the User on `replacement`, waits until the sync has run, and asks for the
+introductions that must be refused: of `replacement` itself, of the User, of
+the expelled `banned`, and of `sibling` as `member`, whose query reaches
+`replacement` over the link.
+
 why jsonops: astral-py has no binding for sys.register_manager or
 user.bootstrap, and the ops' JSON form is the node's own.
 """
 import asyncio
 import time
+from contextlib import AsyncExitStack
 
 import astral
 from astral.errors import AstralError
 
-from lib import jsonops
+from lib import jsonops, swarm
+from lib.nodelog import LogTap
 from lib.sessionio import load, write_facts
 
 MANAGER = {"Type": "mod.sys.register_manager_request", "Object": {"Name": "manager"}}
@@ -26,9 +34,15 @@ MANAGER = {"Type": "mod.sys.register_manager_request", "Object": {"Name": "manag
 # the client's default is 60 s.
 DEADLINE = 30
 # why a window: the first query across a link dials it, and a dial that fails
-# for any other reason than the refusal is asked again.
+# for any other reason than the refusal is asked again; the sync after an
+# introduction reaches the nodes in turn.
 CONVERGE = 60.0
 POLL = 1.0
+TAPPED = ("member", "sibling", "replacement")
+# why these needles: objects.push logs every object it receives or rejects
+# with its type (mod/objects/src/op_push.go), so a contract pushed to a node
+# shows in its log.
+PUSHED = ("received mod.auth.signed_contract", "rejected mod.auth.signed_contract")
 
 
 def connect(node: dict, token: str | None = "node"):
@@ -39,6 +53,12 @@ def connect(node: dict, token: str | None = "node"):
 async def members(node: dict) -> set:
     async with await connect(node) as c:
         return {str(m.identity) for m in await c.user.swarm_status() if m.identity is not None}
+
+
+async def expelled(node: dict) -> set:
+    async with await connect(node) as c:
+        return {str(e.expulsion.subject) for e in await c.user.list_expelled()
+                if e.expulsion is not None and e.expulsion.subject is not None}
 
 
 async def claim_replacement(replacement: dict, member: dict, words: str) -> dict:
@@ -88,19 +108,78 @@ async def cross_info(member: dict, replacement: dict) -> dict:
     return {"replacement_of_member": of_member, "member_of_replacement": of_replacement}
 
 
+async def attempt(coro) -> dict:
+    """Run one introduction; report whether the node refused it, and how it read."""
+    try:
+        await coro
+    except (AstralError, jsonops.OpError) as e:
+        return {"refused": True, "detail": f"{type(e).__name__}: {e}"}
+    return {"refused": False, "detail": "ack"}
+
+
+async def synced(n: dict, first: str) -> bool:
+    """Whether the tapped nodes list the same four nodes, `first` among them,
+    and `replacement` holds the ban of `banned`; false once the window ends.
+
+    why the ban: it reaches `replacement` in the sync that follows `member`, so
+    a node that holds it has the set, and the introduction of `banned` is then
+    refused as expelled.
+    """
+    want = {n[k]["identity"] for k in TAPPED} | {first}
+    deadline = time.monotonic() + CONVERGE
+    while True:
+        rosters = [await members(n[k]) for k in TAPPED]
+        if all(r == want for r in rosters) and n["banned"]["identity"] in await expelled(n["replacement"]):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(POLL)
+
+
+async def refusals(n: dict, user: str, user_token: str) -> dict:
+    """The introductions the node must refuse, and how each was refused.
+
+    why `member`'s own token for the last: relaying as the User ends for every
+    tier, so the query that reaches `replacement` over the link is the
+    member's own, and it arrives with the network origin.
+    """
+    replacement = n["replacement"]
+    async with await connect(n["member"]) as c:
+        network = await attempt(jsonops.value(
+            c, f"user.introduce?identity={n['sibling']['identity']}&out=json",
+            target=replacement["identity"], timeout=DEADLINE))
+    return {
+        "self": await attempt(swarm.introduce(replacement, user_token, replacement["identity"])),
+        "user": await attempt(swarm.introduce(replacement, user_token, user)),
+        "expelled": await attempt(swarm.introduce(replacement, user_token, n["banned"]["identity"])),
+        "network": network,
+    }
+
+
 async def main():
     doc = load()
-    n, swarm = doc["nodes"], doc["facts"]["introduce_swarm"]
-    member, sibling, replacement = (n[k] for k in ("member", "sibling", "replacement"))
+    n, swarm_facts = doc["nodes"], doc["facts"]["introduce_swarm"]
+    member, replacement = n["member"], n["replacement"]
 
-    replaced = await claim_replacement(replacement, member, swarm["words"])
+    replaced = await claim_replacement(replacement, member, swarm_facts["words"])
     before = {k: sorted(await members(n[k])) for k in ("member", "sibling", "replacement")}
     cross = await cross_info(member, replacement)
 
+    async with AsyncExitStack() as stack:
+        taps = {k: await stack.enter_async_context(LogTap(n[k])) for k in TAPPED}
+        introduce = await attempt(swarm.introduce(replacement, replaced["Token"], member["identity"]))
+        in_sync = await synced(n, swarm_facts["first"])
+        refused = await refusals(n, replaced["Identity"], replaced["Token"])
+
     write_facts({"introduce_node": {
-        "replacement_user": replaced["Identity"], "before": before, "cross_info": cross}})
-    print(f"driver: replacement claimed for {replaced['Identity']}; user.info across "
-          f"the link refused {[k for k, v in cross.items() if not v['answered']]}")
+        "replacement_user": replaced["Identity"], "before": before, "cross_info": cross,
+        "introduce": introduce, "synced": in_sync, "refusals": refused,
+        "pushed": {k: [e["text"] for e in t.find(*PUSHED)] for k, t in taps.items()},
+        "taps": {k: t.state() for k, t in taps.items()}}})
+    print(f"driver: replacement claimed for {replaced['Identity']}; user.info across the link "
+          f"refused {[k for k, v in cross.items() if not v['answered']]}; user.introduce of "
+          f"member {'refused' if introduce['refused'] else 'acked'}, synced {in_sync}; "
+          f"refused {[k for k, v in refused.items() if v['refused']]}")
 
 
 asyncio.run(main())

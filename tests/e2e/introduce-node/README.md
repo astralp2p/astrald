@@ -3,7 +3,8 @@
 A node claimed with the User's words, after the node that generated them is
 gone, stays out of the User's swarm until its membership reaches a member. Its
 membership is one no peer holds, and every peer refuses it until it joins or
-`user.introduce` presents that membership.
+`user.introduce` presents that membership. The User's `user.introduce` on the
+restored node takes it in through SwarmState and pushes nothing.
 
 - **world** continues `introduce-node-setup`: `member`, `sibling` and
   `banned` joined `first`, the User expelled `banned`, and the world stopped
@@ -12,14 +13,27 @@ membership is one no peer holds, and every peer refuses it until it joins or
 - **driver** `script.py` — a manager claims the fresh `replacement` with the
   words `introduce-node-setup` recorded, and `replacement` knows `member`'s
   endpoint alone. Then user.info across the link with each node's own token:
-  from `replacement` of `member`, and from `member` of `replacement`.
+  from `replacement` of `member`, and from `member` of `replacement`. With the
+  logs of `member`, `sibling` and `replacement` tapped, it asks
+  `user.introduce` of `member` as the User on `replacement`
+  (`lib/swarm.py` `introduce`), waits until the three list the same four nodes
+  and `replacement` holds the ban of `banned`, and asks for the introductions
+  that must be refused: of `replacement` itself, of the User, of the expelled
+  `banned`, and of `sibling` as `member`, whose query reaches `replacement`
+  over the link.
 - **oracle** `verify.py` — `first` is not in the session view; right after the
   claim no member lists `replacement` and `replacement` lists itself alone.
   Both user.info answers are `not permitted`: SeeSwarm admits a member of the
-  swarm asked, and neither node is a member of the other's. Afterwards
-  `member` and `sibling` list each other and `first`, `first` unlinked, hold
-  the ban of `banned` and list nothing of `replacement`, which lists itself
-  alone.
+  swarm asked, and neither node is a member of the other's. The introduction of
+  `member` is acked, and afterwards `member`, `sibling` and `replacement` each
+  list the same four nodes, themselves, the others and `first`, `first`
+  unlinked, never `banned`, and each holds the ban of `banned`. `member` and
+  `replacement` hold each other's membership as an entry of their own
+  SwarmState. No tapped node logged a `mod.auth.signed_contract` that
+  `objects.push` received or rejected, and each tap saw its node's log whole.
+  The four refusals read as their own guards: `cannot introduce to self` for
+  `replacement` and for the User, `identity expelled from swarm` for `banned`,
+  and `origin not allowed: network` for the query `member` sends as itself.
 
 ## Restoring from the words
 
@@ -29,15 +43,13 @@ scheduled a sync, so a node restored from the words entered the swarm after
 member, it reads the member's SwarmState and presents the restored node's
 membership first, and the member admits that membership because the User's key
 signed it. `TestIntroduceTakesInNodeClaimedAgainWithTheWords`
-(`mod/user/src/introduce_node_test.go`) proves that in process.
+(`mod/user/src/introduce_node_test.go`) proves that in process, and this
+scenario proves it across daemons. The introduction runs as the User on
+`replacement`, the node that holds the User's key.
 
 A restored node also joins like any other node: it calls `user.carry_join` on a
 member as the joiner, and the User's key, which it holds, answers its own
 request. `TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest`
 (`mod/user/src/join_restart_test.go`) proves that in process, with the
-joiner's side of `user.carry_join` played by the test.
-
-This scenario has no join step, because `user.join` refuses a claimed node, and
-it does not call `user.introduce` yet. It asserts what holds until a join or an
-introduction runs: no member admits the node on its own. The scenario gains the
-introduce step in a later change.
+joiner's side of `user.carry_join` played by the test. This scenario has no
+join step, because `user.join` refuses a claimed node.
