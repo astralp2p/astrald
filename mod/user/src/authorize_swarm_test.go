@@ -121,14 +121,17 @@ func route(t *testing.T, fn any, caller *astral.Identity, queryString string, w 
 }
 
 // swarmModule is claimedModule with the two dependencies the swarm ops reach
-// before they authorize. Every other field stays the zero value, so an op that
-// got past its authorization check panics on a nil field — "performs no work" is
-// enforced by construction as well as by the byte count.
+// before they authorize, ready as Run leaves it. Every other field stays the
+// zero value, so an op that got past its authorization check panics on a nil
+// field — "performs no work" is enforced by construction as well as by the
+// byte count.
 func swarmModule(t *testing.T, authority authmod.Module, userID *astral.Identity) *Module {
 	t.Helper()
 
 	mod := claimedModule(t, userID)
 	mod.Deps = Deps{Auth: authority, Dir: &resolvingDir{id: userID}, Apphost: &tokenIssuer{state: user.StateClaimed}, Sys: &tokenIssuer{state: user.StateClaimed}}
+	mod.ready = make(chan struct{})
+	close(mod.ready)
 
 	return mod
 }

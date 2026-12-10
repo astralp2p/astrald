@@ -28,11 +28,16 @@ type opReadSwarmStateEntryArgs struct {
 //
 // why: entries come from the store's index, never from its files, so the op
 // serves only entries the store has verified and admitted.
-// note: before the store loads, the index is empty and every ID is not found.
+// why the wait for ready first: SeeSwarm needs the active contract and the
+// index needs the store's files, which Run loads before ready; a puller that
+// asks right after a start is served instead of refused.
 func (mod *Module) OpReadSwarmStateEntry(ctx *astral.Context, q *routing.IncomingQuery, args opReadSwarmStateEntryArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out), channel.AllowUnparsed(args.Unparsed))
 	defer ch.Close()
 
+	if err := mod.waitReady(ctx); err != nil {
+		return err
+	}
 	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

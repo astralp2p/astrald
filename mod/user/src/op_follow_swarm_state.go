@@ -21,11 +21,18 @@ type opFollowSwarmStateArgs struct {
 // With membership, the caller sends its own membership first, which the op
 // adds to SwarmState before it authorizes (admitPresentedMembership).
 //
+// why the wait for ready first: SeeSwarm needs the active contract and the
+// store needs its files, which Run loads before ready; a follower that asks
+// right after a start is served instead of refused.
+//
 // Design: https://wiki.satforge.dev/doc/sync-swarmstate-between-members-by-pulling-what-is-missing-Pj9gdsrdC0
 func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQuery, args opFollowSwarmStateArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
+	if err := mod.waitReady(ctx); err != nil {
+		return err
+	}
 	if args.Membership {
 		if err := mod.admitPresentedMembership(ctx, ch, q.Caller()); err != nil {
 			return ch.Send(astral.Err(err))
@@ -91,10 +98,6 @@ func (mod *Module) admitPresentedMembership(ctx *astral.Context, ch *channel.Cha
 	}
 	if m.IsNil() || !m.Subject.IsEqual(caller) || !isMembership(m.Contract) {
 		return nil
-	}
-	// why: the store indexes its files once Run has loaded them.
-	if err := mod.waitReady(ctx); err != nil {
-		return err
 	}
 	if _, err := mod.swarmState.Add(ctx, m); err != nil {
 		mod.log.Logv(1, "the swarm state refused the membership %v presented: %v", caller, err)

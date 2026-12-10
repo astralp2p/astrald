@@ -673,6 +673,9 @@ func (f *listFailingFiles) List(ctx *astral.Context) ([]string, error) {
 func TestFailedLoadIsRetriedBeforeReady(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.mod.Auth = &grantingIndexAuth{indexAuth: f.auth}
+	// note: ready, so the follow's wait is the store's own.
+	f.mod.ready = make(chan struct{})
+	close(f.mod.ready)
 	clock := newStepClock()
 	f.mod.after = clock.after
 	files := &listFailingFiles{memFiles: f.files}

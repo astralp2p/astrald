@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // followRig runs user.follow_swarm_state over a pipe. objs carries what the op
@@ -108,13 +110,15 @@ func (rig *followRig) returned(t *testing.T) error {
 	}
 }
 
-// newFollowFixture is a claimed store fixture with a loaded store and an
-// authority that grants every action.
+// newFollowFixture is a claimed, ready store fixture with a loaded store and
+// an authority that grants every action.
 func newFollowFixture(t *testing.T) *storeFixture {
 	t.Helper()
 	f := newStoreFixture(t, true)
 	f.mod.Auth = &grantingIndexAuth{indexAuth: f.auth}
 	f.mod.loadSwarmState()
+	f.mod.ready = make(chan struct{})
+	close(f.mod.ready)
 	return f
 }
 
@@ -213,6 +217,9 @@ func TestFollowEndsOnDisconnect(t *testing.T) {
 func TestFollowAnswersAfterLoad(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.mod.Auth = &grantingIndexAuth{indexAuth: f.auth}
+	// note: ready, so the wait is the store's own.
+	f.mod.ready = make(chan struct{})
+	close(f.mod.ready)
 	stored := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
 
 	rig := startFollow(t, f.mod, false)
@@ -255,8 +262,6 @@ func TestFollowAdmitsOnlyThePresentedMembershipOfTheCaller(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFollowFixture(t)
-			f.mod.ready = make(chan struct{})
-			close(f.mod.ready)
 			presented := c.present(f)
 			before := SwarmIDsForTest(f.mod.swarmState)
 
@@ -274,4 +279,99 @@ func TestFollowAdmitsOnlyThePresentedMembershipOfTheCaller(t *testing.T) {
 			}
 		})
 	}
+}
+
+// readyGatedAuth grants every action once ready is closed and refuses every
+// action before, as SeeSwarm refuses a member before Run applies the active
+// contract.
+type readyGatedAuth struct {
+	authmod.Module
+	ready <-chan struct{}
+}
+
+func (a *readyGatedAuth) Authorize(*astral.Context, auth.ActionObject) bool {
+	select {
+	case <-a.ready:
+		return true
+	default:
+		return false
+	}
+}
+
+// TestSyncOpsWaitForReady: user.follow_swarm_state and
+// user.read_swarm_state_entry answer nothing before the module is ready, then
+// authorize the caller as the ready module does and serve the set; a context
+// that ends first ends the wait, with nothing answered.
+func TestSyncOpsWaitForReady(t *testing.T) {
+	caller := astral.GenerateIdentity()
+	followOp := func(mod *Module) func(*astral.Context, *routing.IncomingQuery) error {
+		return func(ctx *astral.Context, q *routing.IncomingQuery) error {
+			return mod.OpFollowSwarmState(ctx, q, opFollowSwarmStateArgs{})
+		}
+	}
+	readOp := func(mod *Module, id *astral.ObjectID) func(*astral.Context, *routing.IncomingQuery) error {
+		return func(ctx *astral.Context, q *routing.IncomingQuery) error {
+			return mod.OpReadSwarmStateEntry(ctx, q, opReadSwarmStateEntryArgs{ID: id})
+		}
+	}
+	// notReady returns a follow fixture with one entry, its ID, and a module
+	// that is not ready yet.
+	notReady := func(t *testing.T) (*storeFixture, *astral.ObjectID) {
+		f := newFollowFixture(t)
+		id := f.addMember(t)
+		f.mod.ready = make(chan struct{})
+		f.mod.Auth = &readyGatedAuth{Module: f.auth, ready: f.mod.ready}
+		return f, id
+	}
+
+	t.Run("follow", func(t *testing.T) {
+		f, id := notReady(t)
+		op := startOp(t, query.New(caller, f.nodeID, user.OpFollowSwarmState, nil), astral.OriginNetwork, followOp(f.mod))
+		op.requireWaiting(t, 200*time.Millisecond)
+
+		close(f.mod.ready)
+		objs, err := op.answered(t, 10*time.Second)
+		if err != nil || len(objs) != 2 {
+			t.Fatalf("the op returned %v after it answered %v; want the entry ID and eos", err, objs)
+		}
+		if got, ok := objs[0].(*astral.ObjectID); !ok || !got.IsEqual(id) {
+			t.Fatalf("the op answered %v first; want the entry ID %v", objs[0], id)
+		}
+		if _, ok := objs[1].(*astral.EOS); !ok {
+			t.Fatalf("the op answered %v last; want eos", objs[1])
+		}
+	})
+
+	t.Run("read", func(t *testing.T) {
+		entry := astral.NewString8("entry")
+		mod := readModule(t, newMemFiles(), entry)
+		mod.ready = make(chan struct{})
+		mod.Auth = &readyGatedAuth{ready: mod.ready}
+		op := startOp(t, query.New(caller, caller, user.OpReadSwarmStateEntry, nil), astral.OriginNetwork, readOp(mod, mustID(t, entry)))
+		op.requireWaiting(t, 200*time.Millisecond)
+
+		close(mod.ready)
+		objs, err := op.answered(t, 10*time.Second)
+		if err != nil || len(objs) != 1 {
+			t.Fatalf("the op returned %v after it answered %v; want the entry", err, objs)
+		}
+		requireEntry(t, objs[0], mustID(t, entry))
+	})
+
+	t.Run("cancelled", func(t *testing.T) {
+		f, id := notReady(t)
+		for name, run := range map[string]func(*astral.Context, *routing.IncomingQuery) error{
+			"follow": followOp(f.mod),
+			"read":   readOp(f.mod, id),
+		} {
+			op := startOp(t, query.New(caller, f.nodeID, name, nil), astral.OriginNetwork, run)
+			op.requireWaiting(t, 100*time.Millisecond)
+
+			op.cancel()
+			objs, err := op.answered(t, 10*time.Second)
+			if !errors.Is(err, context.Canceled) || len(objs) != 0 {
+				t.Fatalf("%v returned %v after it answered %v; want %v and nothing", name, err, objs, context.Canceled)
+			}
+		}
+	})
 }
