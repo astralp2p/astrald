@@ -11,7 +11,7 @@ spans = 13              # spans from base: 13 concurrent runs, 20800-24699
 path = "~/work/astralp2p/astral-py/master"
 # The oldest astral-py commit these tests run against; a checkout without it
 # is refused before the first query. 216c0b4 binds no op this node deleted
-# (user.introduce, user.accept_contract, user.new_node_contract) and sends the
+# (user.accept_contract, user.new_node_contract) and sends the
 # tier argument of user.join. It holds 4e621f8, which sends the registrant
 # nonce and no permit lists in apphost.register, and builds
 # mod.sys.register_manager_request with one permit list, the shape this node

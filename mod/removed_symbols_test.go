@@ -60,11 +60,14 @@ var policySymbols = []symbol{
 	{byImport, "github.com/astralp2p/astrald/lib/policyconf"},
 }
 
-// removedOps are the claim, join, introduction and policy setter ops that the
-// join through a carrier and SwarmState requests replaced, and the Go names
-// that served, called or pushed for them.
+// removedOps are the claim, join and policy setter ops that the join through
+// a carrier and SwarmState requests replaced, and the Go names that served,
+// called or pushed for them.
+//
+// note: user.introduce returned as a SwarmState sync that pushes no contract
+// (D125, operator 2026-12-10), so it is on no list; the contact and the pushes
+// it once used stay below.
 var removedOps = []symbol{
-	{byOp, "user.introduce"},
 	{byOp, "user.accept_contract"},
 	{byOp, "user.new_node_contract"},
 	{byOp, "user.request_membership"},
@@ -75,7 +78,6 @@ var removedOps = []symbol{
 	{byOp, "user.set_contract_accept_policy"},
 	// note: AddStructPrefix(mod, "Op") registers these methods as the ops
 	// above, with no string literal that names the op.
-	{byName, "OpIntroduce"},
 	{byName, "OpAcceptContract"},
 	{byName, "OpNewNodeContract"},
 	{byName, "OpRequestMembership"},
@@ -89,8 +91,8 @@ var removedOps = []symbol{
 	{byName, "NewNodeContract"},
 	{byName, "RequestMembership"},
 	{byName, "AcceptMembership"},
-	// note: the contact of user.introduce, and the pushes of contracts and
-	// caller proofs that SwarmState sync replaced.
+	// note: the nearby contact that read a peer's contract, and the pushes of
+	// contracts and caller proofs that SwarmState sync replaced.
 	{byName, "contactPeer"},
 	{byName, "receiveSignedContract"},
 	{byName, "checkPushedContract"},
@@ -157,7 +159,7 @@ func TestFindRemovedSymbolsReportsEachKind(t *testing.T) {
 		"func f() {\n\tpolicy.Ask(nil)\n\t_ = \"user.relay_digest?issuer=x\"\n}\n"
 	nearMisses := "package a\n\nimport \"github.com/astralp2p/astral-go/api/policyx\"\n\n" +
 		"func g() {\n\tPushToSiblings()\n\tpolicies.Ask()\n\t_ = \"user.relay_digests\"\n}\n"
-	script := "async def run(n):\n    await n.user.introduce(peer)\n    await n.user.introduce_all()\n"
+	script := "async def run(n):\n    await n.user.accept_membership(peer)\n    await n.user.accept_membership_all()\n"
 	write(t, filepath.Join(root, "a", "removed.go"), removed)
 	write(t, filepath.Join(root, "a", "near_misses.go"), nearMisses)
 	write(t, filepath.Join(root, "a", "skipped.go"), removed)
@@ -188,7 +190,7 @@ func TestFindRemovedSymbolsReportsEachKind(t *testing.T) {
 		"main.go:5 identifier SyncNodesTask",
 		"main.go:8 selector policy.Ask",
 		"main.go:9 op name user.relay_digest",
-		"script.py:2 op name user.introduce",
+		"script.py:2 op name user.accept_membership",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("hits = %q, want %q", got, want)

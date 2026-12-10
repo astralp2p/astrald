@@ -6,8 +6,11 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 	"github.com/astralp2p/astrald/mod/user/src/swarmsync"
@@ -183,6 +186,34 @@ func pullError(err error) error {
 func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
 	client := userClient.New(peer, core.NewClientAs(mod.node, mod.node.Identity()))
 	return client.FollowSwarmState(ctx.WithIdentity(mod.node.Identity()), true)
+}
+
+// presentMembership reads the SwarmState of peer (user.follow_swarm_state with
+// membership) as this node, and sends m, the membership of this node, first.
+// It returns nil once peer serves the read, which peer does only to a member
+// whose membership it holds, or peer's refusal.
+//
+// why the first ID or eos alone: peer authorizes before it lists, and the
+// follow (followPeer) pulls the set.
+func (mod *Module) presentMembership(ctx *astral.Context, peer *astral.Identity, m *auth.SignedContract) error {
+	self := mod.node.Identity()
+	ch, err := core.NewClientAs(mod.node, self).WithTarget(peer).QueryChannel(
+		ctx.WithIdentity(self), user.OpFollowSwarmState, query.Args{"membership": true})
+	if err != nil {
+		return err
+	}
+	defer ch.Close()
+
+	if err := ch.Send(m); err != nil {
+		return err
+	}
+	return ch.Switch(
+		func(*astral.ObjectID) error { return channel.ErrBreak },
+		channel.BreakOnEOS,
+		channel.PassErrors,
+		channel.FailOnEOF(),
+		channel.WithContext(ctx),
+	)
 }
 
 // readSwarmStateOf reads the entries of ids from peer
