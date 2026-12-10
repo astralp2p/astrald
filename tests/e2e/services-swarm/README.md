@@ -6,9 +6,9 @@ which evaluates its providers for the app.
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go)
   in `drive` mode. The app registers on node1. The
-  steps: node2's private member provider kept from the app, the same
-  discovery from the User finding it (the control), local reach, a
-  two-service binding, node2's evaluation of the app, a swarm follow of
+  steps: node2's private member provider kept from the app, node2's
+  evaluation of the app, the same discovery from the User finding it (the
+  control), local reach, a two-service binding, a swarm follow of
   node1's providers, Change, a silent provider's incomplete outcome, and an
   unregistered service's bare `eos`.
 - **oracle** `verify.py` — every step held, plus one independent swarm round
@@ -47,7 +47,12 @@ without a working permit; it does not judge the permit's node-scoped rule
 `user_sees_private_player` runs the same swarm discovery as the User, with the
 `user_token` fact of `bootstrap-user-software-key`, and finds node1's `player`
 and node2's private one. The User is a swarm caller and
-`AuthorizeServiceDiscovery` returns true for it. The control also gives
+`AuthorizeServiceDiscovery` returns true for it. node1 carries the User's
+swarm discovery in node1's own name, as no node relays as the User
+(`mod/services/src/swarm.go` `carryOnce`), so node2's provider evaluates
+node1 for the control. `member_evaluates_the_app` therefore runs before the
+control: it judges that node2's provider evaluated the app and never node1.
+The control also gives
 `swarm_follow_initial` its meaning: node2's private provider is advertised and
 reaches node1 earlier in the same run, so the follow's two offerings omit it
 because it is hidden, not because it never arrived.

@@ -66,16 +66,18 @@ func scenarios(w *world, facts map[string]bool) error {
 		return err
 	}
 
+	// why before the control: node1 carries the User's swarm discovery in its
+	// own name, so node2's provider evaluates node1 once the control ran.
+	if err := step(facts, "member_evaluates_the_app", expect(remote.saw(app) && !remote.saw(w.node1), "node2's provider evaluated %v", remote.callers)); err != nil {
+		return err
+	}
+
 	if err := userSeesPrivate(w, id1, id2, facts); err != nil {
 		return err
 	}
 
 	r = oneShot(f.Discover(w.ctx, []string{"player", "wallet"}, false))
 	if err := step(facts, "local_two_service_binding", expect(r.complete() && len(r.providers) == 2, "local discovery: %+v", r)); err != nil {
-		return err
-	}
-
-	if err := step(facts, "member_evaluates_the_app", expect(remote.saw(app) && !remote.saw(w.node1), "node2's provider evaluated %v", remote.callers)); err != nil {
 		return err
 	}
 
