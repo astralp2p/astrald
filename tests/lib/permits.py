@@ -42,6 +42,8 @@ from lib import joinreq, jsonops
 CONTRACT_REQUEST = "mod.user.signed_contract_request"
 CONTRACT = joinreq.CONTRACT
 PERMIT = "mod.auth.permit"
+SERVICE_DISCOVERY = "mod.services.service_discovery_action"
+DISCOVERY_SCOPE = "mod.services.discovery_scope"
 
 # why a minute: the request waits for the sync and for the answer, and a
 # minute is the join scenarios' own deadline (lib/swarm.py).
@@ -54,16 +56,28 @@ def permit(action: str) -> dict:
     return {"Type": PERMIT, "Object": {"Action": action}}
 
 
-async def request_contract(endpoint: str, token: str, actions: list[str]) -> dict:
+def discovery_permit(*names: str) -> dict:
+    """The envelope of a ServiceDiscovery permit for `names` on any node.
+
+    why scoped: an unconstrained discovery permit covers nothing, and
+    `apphost.request_contract` refuses it. No node in the rule is any node.
+    """
+    scope = {"Type": DISCOVERY_SCOPE, "Object": {"Rules": [{"Nodes": [], "Services": list(names)}]}}
+    return {"Type": PERMIT, "Object": {"Action": SERVICE_DISCOVERY, "Constraints": [scope]}}
+
+
+async def request_contract(endpoint: str, token: str, actions: list[str | dict]) -> dict:
     """`apphost.request_contract` as the app that holds `token` on the node at
-    `endpoint`: the signed contract the host answers.
+    `endpoint`: the signed contract the host answers. An entry of `actions` is
+    an action name, asked unconstrained, or a permit envelope such as
+    `discovery_permit`.
 
     An error_message the host sent, or an answer with no contract, raises
     `jsonops.OpError`.
     """
     async with await astral.connect(endpoint, token=token) as c:
         docs = await jsonops.call(c, "apphost.request_contract?in=json&out=json",
-                                  [permit(a) for a in actions], eos=True)
+                                  [permit(a) if isinstance(a, str) else a for a in actions], eos=True)
     for doc in docs:
         if doc["Type"] == "error_message":
             raise jsonops.OpError(doc["Object"])
@@ -106,7 +120,7 @@ async def answer(endpoint: str, user_token: str, app: str, window: float = WINDO
                        + (f"; the last answer was refused: {refusal}" if refusal else ""))
 
 
-async def grant(endpoint: str, token: str, app: str, user_token: str, actions: list[str],
+async def grant(endpoint: str, token: str, app: str, user_token: str, actions: list[str | dict],
                 key_endpoint: str | None = None, window: float = WINDOW) -> dict:
     """The app `app`, which holds `token` on the node at `endpoint`, asks its
     host for permits for `actions` while the User, `user_token`, answers on

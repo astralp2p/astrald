@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
+	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
 )
@@ -32,6 +33,30 @@ func ServeObjectsPermit(roles ...astral.String8) (*auth.Permit, error) {
 	}
 	p.Constraints = cs
 	return p, nil
+}
+
+// DiscoveryPermit is a ServiceDiscovery permit for names on any node.
+//
+// why scoped: an unconstrained discovery permit covers nothing, and
+// apphost.request_contract refuses it.
+func DiscoveryPermit(names ...string) *auth.Permit {
+	return DiscoveryPermitOn(nil, names...)
+}
+
+// DiscoveryPermitOn is a ServiceDiscovery permit for names on nodes alone; no
+// node is every node.
+func DiscoveryPermitOn(nodes []*astral.Identity, names ...string) *auth.Permit {
+	rule := &services.DiscoveryRule{Nodes: nodes}
+	for _, name := range names {
+		rule.Services = append(rule.Services, astral.String8(name))
+	}
+	cs := astral.NewBundle()
+	// why panic: Append into an empty bundle fails only on an object that
+	// cannot encode, and a DiscoveryScope always encodes.
+	if err := cs.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
+		panic(err)
+	}
+	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}
 }
 
 // StoreObjectsPermit is an unconstrained StoreObjects permit.

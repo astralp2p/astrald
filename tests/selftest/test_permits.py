@@ -79,6 +79,15 @@ class TestRequestContract(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(host.calls, ["apphost.request_contract?in=json&out=json"])
         self.assertEqual(host.sent, [permits.permit("mod.auth.a"), permits.permit("mod.auth.b"), jsonops.EOS])
 
+    async def test_a_permit_envelope_is_sent_as_it_is(self):
+        async def script(qs):
+            return [envelope("object_id.sha256", REQ1), envelope(permits.CONTRACT, CONTRACT), jsonops.EOS]
+        host = FakeClient(script)
+        discovery = permits.discovery_permit("echo", "echo-2")
+        with connecting({"host": host}):
+            await permits.request_contract("host", "app-token", ["mod.auth.a", discovery])
+        self.assertEqual(host.sent, [permits.permit("mod.auth.a"), discovery, jsonops.EOS])
+
     async def test_a_refusal_raises(self):
         async def script(qs):
             return [envelope("error_message", "action not requestable")]
@@ -92,6 +101,15 @@ class TestRequestContract(unittest.IsolatedAsyncioTestCase):
         with connecting({"host": FakeClient(script)}):
             with self.assertRaisesRegex(jsonops.OpError, "no contract"):
                 await permits.request_contract("host", "app-token", ["mod.auth.a"])
+
+
+class TestDiscoveryPermit(unittest.TestCase):
+    def test_it_scopes_the_services_to_any_node_with_one_rule(self):
+        self.assertEqual(permits.discovery_permit("a", "b"), {
+            "Type": "mod.auth.permit",
+            "Object": {"Action": "mod.services.service_discovery_action",
+                       "Constraints": [{"Type": "mod.services.discovery_scope",
+                                        "Object": {"Rules": [{"Nodes": [], "Services": ["a", "b"]}]}}]}})
 
 
 class TestOpenRequests(unittest.IsolatedAsyncioTestCase):

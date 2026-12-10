@@ -84,6 +84,20 @@ func (s *Session) UserToken() (string, error) {
 	return t, nil
 }
 
+// User returns a client of node1 that acts as the User: the answerer of the
+// contract requests of the apps the drivers register.
+func (s *Session) User() (*astrald.Client, error) {
+	token, err := s.UserToken()
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.Node("node1")
+	if err != nil {
+		return nil, err
+	}
+	return Connect(n.Endpoint, token), nil
+}
+
 // Connect returns a client of the apphost at endpoint authenticated with token.
 func Connect(endpoint, token string) *astrald.Client {
 	return astrald.New(apphost.NewRouter(endpoint, token))
