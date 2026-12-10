@@ -3,7 +3,6 @@ package user
 import (
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
@@ -102,54 +101,6 @@ func (mod *Module) relaysForSwarmIdentity(sc *auth.SignedContract) bool {
 	swarmUser := mod.Identity()
 	return sc.Issuer.IsEqual(mod.node.Identity()) || sc.Issuer.IsEqual(swarmUser) ||
 		swarmstate.IsMember(mod.swarmState, swarmUser, sc.Issuer)
-}
-
-// AdmitRelayContract is the rule for a relay-for contract (astral-docs
-// topics/app-routing.md, Reach). A relay-for contract is any contract with a
-// relay-for permit, alone or beside other permits. It answers nil for any other
-// contract: those keep their own rules.
-//
-// A relay-for contract is admitted when its subject is this node or a member of
-// the local swarm, both signatures verify, and it has not expired.
-//
-// note: the auth index applies admitToIndex.
-// why the self clause: an unclaimed node has no swarm, yet indexes the relay
-// contracts of the apps it hosts.
-// why a relay-for permit beside others counts: routing finds hosts by the
-// relay-for permit alone (apphost PreprocessQuery), so such a contract routes too.
-func (mod *Module) AdmitRelayContract(sc *auth.SignedContract) error {
-	if sc.IsNil() || !grantsRelayFor(sc.Contract) {
-		return nil
-	}
-
-	if sc.Issuer.IsZero() || sc.Subject.IsZero() {
-		return errIncompleteContract
-	}
-
-	self := sc.Subject.IsEqual(mod.node.Identity())
-	// why: the bans live in SwarmState, which Run loads after the auth indexer
-	// starts, and a contract the index takes outlives the start; the load
-	// indexes the relay-for contracts SwarmState holds once the bans are known.
-	if !mod.bansBuilt() && !self {
-		return errBansUnknown
-	}
-
-	// note: LocalSwarm leaves out expelled nodes, and is empty when its query fails.
-	swarm := mod.LocalSwarm()
-
-	if !self && !slices.ContainsFunc(swarm, sc.Subject.IsEqual) {
-		return errors.New("subject is not a swarm member")
-	}
-
-	if err := mod.Auth.VerifyContract(sc); err != nil {
-		return err
-	}
-
-	if sc.ExpiresAt.Time().Before(time.Now()) {
-		return auth.ErrContractExpired
-	}
-
-	return nil
 }
 
 // grantsRelayFor reports whether c carries a relay-for permit.

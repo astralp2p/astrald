@@ -533,13 +533,12 @@ func (a admittingAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContrac
 }
 
 // TestLoadIndexesRelayContractsWithTheBansKnown: the load builds the ban set
-// before it indexes the stored contracts, so the relay admission admits the
-// app contract of a member's host and refuses the one of an expelled host.
+// before it indexes the stored contracts, so the rule of the auth index
+// (admitToIndex) admits the app contract of a member's host and refuses the one
+// of an expelled host.
 func TestLoadIndexesRelayContractsWithTheBansKnown(t *testing.T) {
-	f := newStoreFixture(t, true)
-	f.mod.Auth = admittingAuth{indexAuth: f.auth, admit: func(sc *auth.SignedContract) error {
-		return f.mod.AdmitRelayContract(sc)
-	}}
+	f := newIndexFixture(t, true)
+	f.mod.Auth = admittingAuth{indexAuth: f.auth, admit: f.mod.admitToIndex}
 	host, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
 	hosted, banned := relayForContract(astral.GenerateIdentity(), host), relayForContract(astral.GenerateIdentity(), expelled)
 	for _, e := range []astral.Object{nodeContract(f.userID, host), nodeContract(f.userID, expelled),
