@@ -64,13 +64,15 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	a := nodetest.Run(t, connectConfig)
 	p, m, app := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
 	userID := a.Bootstrap("").Identity
+	// why the swarm state: a indexes a contract p or m issued only once that
+	// sibling's membership is in a's set.
 	for sibling, tier := range map[*nodetest.Node]user.Tier{p: user.TierPrivilegedMember, m: user.TierMember} {
 		sibling.AddEndpoint(a)
 		membership, err := user.NewMembership(userID, sibling.Identity(), tier, nil, time.Hour)
 		if err != nil {
 			t.Fatalf("new %v membership: %v", tier, err)
 		}
-		indexSigned(t, membership, a, sibling, a)
+		storeSigned(t, membership, a, sibling, a)
 	}
 	app.AddEndpoint(a)
 
