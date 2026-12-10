@@ -1,8 +1,8 @@
-// Command driver binds the key of the User a node belongs to, which only this
-// process holds, to an app with a crypto.register_signer binding, has the User
-// sign through it, and probes the binding's rules.
+// Command driver claims a node for a User whose key only this process holds,
+// through the manager's crypto.register_signer binding and user.bootstrap in
+// key mode, has the User sign through the binding, and probes its rules.
 //
-//	SIGNER_APP_USER_KEY=<hex> driver <session.json>   prints facts as JSON
+//	driver <session.json>   prints facts as JSON
 package main
 
 import (
@@ -10,7 +10,6 @@ import (
 	stdecdsa "crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,9 +24,15 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	cryptocli "github.com/astralp2p/astral-go/api/crypto/client"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	sysapi "github.com/astralp2p/astral-go/api/sys"
+	syscli "github.com/astralp2p/astral-go/api/sys/client"
+	userapi "github.com/astralp2p/astral-go/api/user"
+	usercli "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/ecdsa"
@@ -165,7 +170,7 @@ type world struct {
 	ctx        *astral.Context
 	endpoint   string
 	apps       *apphostcli.Client
-	answerer   *astrald.Client // the User's power on signer-key
+	answerer   *astrald.Client // the User's power on signer1
 	userKey    *crypto.PublicKey
 	nodeKey    *crypto.PublicKey
 	signer     *recordingSigner
@@ -174,7 +179,7 @@ type world struct {
 }
 
 // appClient registers one app, which asks its host for permits and gets them
-// from the User on signer-key, and returns its session and identity.
+// from the User, and returns its session and identity.
 func (w *world) appClient(permits ...*auth.Permit) (*astrald.Client, *astral.Identity, error) {
 	token, err := w.apps.Register(w.ctx)
 	if err != nil {
@@ -205,7 +210,7 @@ func run(path string, facts map[string]bool) (string, error) {
 	if err = json.Unmarshal(raw, &s); err != nil {
 		return "", err
 	}
-	n, keyNode := s.Nodes["signer1"], s.Nodes["signer-key"]
+	n := s.Nodes["signer1"]
 	ctx := astral.NewContext(nil)
 	admin := connect(n.Endpoint, n.Token)
 
@@ -214,10 +219,7 @@ func run(path string, facts map[string]bool) (string, error) {
 		return "", err
 	}
 
-	userPrivate, err := userKey()
-	if err != nil {
-		return "", err
-	}
+	userPrivate := secp256k1.New()
 	w := &world{
 		ctx:      ctx,
 		endpoint: n.Endpoint,
@@ -228,18 +230,13 @@ func run(path string, facts map[string]bool) (string, error) {
 	}
 	userID := secp256k1.Identity(w.userKey)
 
-	// why a token for the User on signer-key: the node of the User's key
-	// answers the requests that signer1 files, which reach it through the sync.
-	answerToken, err := apphostcli.New(nil, connect(keyNode.Endpoint, keyNode.Token)).CreateToken(ctx, userID, 0)
+	// why the manager: on an unclaimed node only the manager holds
+	// mod.auth.register_signer_action (AuthorizeRegisterSigner in mod/sys).
+	manager, err := syscli.New(nil, admin).RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "signer"})
 	if err != nil {
-		return userID.String(), fmt.Errorf("user token on signer-key: %w", err)
+		return userID.String(), fmt.Errorf("register manager: %w", err)
 	}
-	w.answerer = connect(keyNode.Endpoint, string(answerToken.Token))
-
-	w.signerApp, _, err = w.appClient(registerSigner)
-	if err != nil {
-		return userID.String(), err
-	}
+	w.signerApp = connect(n.Endpoint, string(manager.Token))
 
 	binding, err := w.bindUserKey()
 	if err != nil {
@@ -247,13 +244,20 @@ func run(path string, facts map[string]bool) (string, error) {
 	}
 	facts["bound"] = true
 
-	token, err := w.apps.CreateToken(ctx, userID, 0)
+	token, err := claimNode(w, admin, userID, facts)
 	if err != nil {
-		return userID.String(), fmt.Errorf("user token: %w", err)
+		return userID.String(), err
 	}
-	w.userCrypto = cryptocli.New(nil, connect(n.Endpoint, string(token.Token)))
+	w.answerer = connect(n.Endpoint, token)
+	w.userCrypto = cryptocli.New(nil, w.answerer)
 
 	if err = signAsUser(w, facts); err != nil {
+		return userID.String(), err
+	}
+
+	// why a permit after the claim: the manager holds the action only while
+	// the node is unclaimed, and the probes below bind again.
+	if err = provider.RequestPermits(ctx, w.signerApp, w.answerer, registerSigner); err != nil {
 		return userID.String(), err
 	}
 	if err = signHashAsUser(w, facts); err != nil {
@@ -271,18 +275,43 @@ func run(path string, facts map[string]bool) (string, error) {
 		return userID.String(), err
 	}
 
-	return userID.String(), probeClose(w, binding, userID, connect(n.Endpoint, string(token.Token)), facts)
+	return userID.String(), probeClose(w, binding, userID, w.answerer, facts)
 }
 
-// userKey is the private key of the User the node belongs to, which the driver
-// holds and the node does not: the script made the User on another node and
-// passes its key in hex.
-func userKey() (*crypto.PrivateKey, error) {
-	raw, err := hex.DecodeString(os.Getenv("SIGNER_APP_USER_KEY"))
-	if err != nil || len(raw) == 0 {
-		return nil, fmt.Errorf("SIGNER_APP_USER_KEY is not the User's key in hex: %v", err)
+// claimNode claims the node for userID as the manager with user.bootstrap in
+// key mode, which the binding signs, and returns the User's token from the
+// reply.
+func claimNode(w *world, admin *astrald.Client, userID *astral.Identity, facts map[string]bool) (string, error) {
+	result, err := bootstrapWithKey(w.ctx, w.signerApp, userID)
+	if err != nil {
+		return "", fmt.Errorf("bootstrap with the user key: %w", err)
 	}
-	return &crypto.PrivateKey{Type: secp256k1.KeyType, Key: raw}, nil
+	facts["claim_accepted"] = result.Identity.IsEqual(userID) && result.Token != ""
+	facts["claim_signed"] = len(w.signer.seen()) == 1
+
+	info, err := usercli.New(nil, admin).Info(w.ctx)
+	if err != nil {
+		return "", fmt.Errorf("user info: %w", err)
+	}
+	c := info.Contract
+	facts["claim_issuer_is_bip137"] = c != nil && c.IssuerSig != nil && c.IssuerSig.Scheme == crypto.SchemeBIP137
+	facts["claim_subject_is_asn1"] = c != nil && c.SubjectSig != nil && c.SubjectSig.Scheme == crypto.SchemeASN1
+
+	return string(result.Token), nil
+}
+
+// bootstrapWithKey calls user.bootstrap in key mode for userID as client.
+//
+// why a raw query: the astral-go client's Bootstrap sends no key argument.
+func bootstrapWithKey(ctx *astral.Context, client *astrald.Client, userID *astral.Identity) (result *userapi.BootstrapResult, err error) {
+	ch, err := client.QueryChannel(ctx, userapi.OpBootstrap, query.Args{"key": userID.String()})
+	if err != nil {
+		return nil, err
+	}
+	defer ch.Close()
+
+	err = ch.Switch(channel.Expect(&result), channel.PassErrors, channel.WithContext(ctx))
+	return result, err
 }
 
 func signAsUser(w *world, facts map[string]bool) error {

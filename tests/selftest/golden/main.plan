@@ -31,7 +31,6 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            config nomcp1.mcp.bind_mcp = ""
            config ppsyncjoiner.apphost.register_self_approve = true
            config selfapprove-on.apphost.register_self_approve = true
-           config signer1.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node*
            → route-outcomes-expelled-host
 w2 local:  bootstrap-user-software-key* → adopt-node*

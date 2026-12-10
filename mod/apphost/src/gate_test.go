@@ -117,8 +117,8 @@ func TestGateAdmitsDefaults(t *testing.T) {
 
 // TestRegisterSignerAllowedWhileUnclaimed: the default gate admits
 // crypto.register_signer from a session with a token on an unclaimed node,
-// where a signer binds the user's key before user.bootstrap claims the node in
-// key mode, and on a claimed node. It refuses the op on a fresh node, and to a
+// where the manager binds the user's key before user.bootstrap claims the node
+// in key mode, and on a claimed node. It refuses the op on a fresh node, and to a
 // session without a token in every state.
 func TestRegisterSignerAllowedWhileUnclaimed(t *testing.T) {
 	ctx := astral.NewContext(nil)

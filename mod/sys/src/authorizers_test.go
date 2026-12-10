@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -34,6 +35,46 @@ func TestManagerHoldsConfigureNodeState(t *testing.T) {
 	}
 	if mod.AuthorizeConfigureNodeState(ctx, configureNodeState(astral.GenerateIdentity())) {
 		t.Fatal("another identity holds the action")
+	}
+}
+
+func registerSigner(actor *astral.Identity) *auth.RegisterSignerAction {
+	return &auth.RegisterSignerAction{Action: auth.NewAction(actor), Key: secp256k1.PublicKey(secp256k1.New())}
+}
+
+// TestManagerHoldsRegisterSignerWhileUnclaimed: the manager holds the action
+// while the node is unclaimed, and not once the node is claimed; an ended claim
+// gives it back, as it gives back user.bootstrap. A node without a manager
+// grants it to nobody, and nobody else holds it through sys.
+func TestManagerHoldsRegisterSignerWhileUnclaimed(t *testing.T) {
+	ctx := astral.NewContext(nil)
+	mod, _, u := freshModule()
+	manager := astral.GenerateIdentity()
+
+	if mod.AuthorizeRegisterSigner(ctx, registerSigner(manager)) {
+		t.Fatal("a node without a manager granted the action")
+	}
+
+	mod.appointment.Manager.Set(ctx, manager) // unclaimed
+	if !mod.AuthorizeRegisterSigner(ctx, registerSigner(manager)) {
+		t.Fatal("the manager of an unclaimed node does not hold the action")
+	}
+	for _, actor := range []*astral.Identity{astral.GenerateIdentity(), astral.Anyone} {
+		if mod.AuthorizeRegisterSigner(ctx, registerSigner(actor)) {
+			t.Fatalf("%v holds the action through sys", actor)
+		}
+	}
+
+	u.id = astral.GenerateIdentity() // claimed
+	for _, actor := range []*astral.Identity{manager, u.id} {
+		if mod.AuthorizeRegisterSigner(ctx, registerSigner(actor)) {
+			t.Fatalf("%v holds the action on a claimed node", actor)
+		}
+	}
+
+	u.id, u.owned = nil, true // the claim ended
+	if !mod.AuthorizeRegisterSigner(ctx, registerSigner(manager)) {
+		t.Fatal("the manager does not hold the action after the claim ended")
 	}
 }
 

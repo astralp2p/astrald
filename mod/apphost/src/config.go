@@ -79,8 +79,10 @@ func defaultConfig() Config {
 		// op checks nodes.ConnectAction itself.
 		//
 		// why crypto.register_signer before the claim: user.bootstrap in key mode
-		// signs the claim through a signer, such as a Coldcard's app, that binds
-		// the user's key first. The op checks RegisterSignerAction itself.
+		// signs the claim through a binding of the user's key, such as a
+		// Coldcard's app, that the manager opens first. The op checks
+		// RegisterSignerAction itself, which an unclaimed node grants the
+		// manager alone (AuthorizeRegisterSigner in mod/sys).
 		Gate: Gate{
 			Tokenless: []string{
 				".spec",

@@ -34,6 +34,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 		authmod.NodeLocal(authmod.Func[*auth.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState)),
 		authmod.NodeLocal(authmod.Func[*vfsapi.ManageAction](mod.AuthorizeVFSManage)),
 		authmod.NodeLocal(authmod.Func[*vfsapi.ReadAction](mod.AuthorizeVFSRead)),
+		authmod.NodeLocal(authmod.Func[*auth.RegisterSignerAction](mod.AuthorizeRegisterSigner)),
 	)
 
 	return

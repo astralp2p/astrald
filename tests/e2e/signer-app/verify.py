@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Oracle: every step held, and the membership outlives the app that signed.
+"""Oracle: every step held, and the claim outlives the app that signed it.
 
 The app is gone by the time this runs, so the oracle judges what it left behind:
-signer1 answers as the node of the User whose key the app held, and nothing
-signs under that key.
+signer1 answers as the User's node, and nothing signs under the User's key.
 """
 import asyncio
 
@@ -14,6 +13,10 @@ from lib.sessionio import load
 
 STEPS = [
     "bound",
+    "claim_signed",
+    "claim_issuer_is_bip137",
+    "claim_subject_is_asn1",
+    "claim_accepted",
     "text_signed_and_verified",
     "app_saw_the_text",
     "hash_signed_and_verified",
@@ -60,7 +63,7 @@ async def main():
         else:
             raise AssertionError("something signed under a key nothing should hold")
 
-    print("oracle: the membership stands and the key is gone")
+    print("oracle: the claim stands and the key is gone")
 
 
 asyncio.run(main())
