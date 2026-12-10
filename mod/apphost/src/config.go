@@ -19,15 +19,18 @@ type Config struct {
 	Gate Gate `yaml:"gate,omitempty"`
 
 	// RegisterSelfApprove lets this node approve the registration of an app it
-	// hosts. Off, this node does not approve its own registrations; a
-	// Privileged node, this one included when it is Privileged, and the user
-	// still approve them.
+	// hosts. Off, this node's own handler does not approve the registrations it
+	// files. The user and every Privileged node still approve them, this node
+	// included when it is Privileged, and a Privileged peer approves the
+	// registrations of other hosts too.
 	// why off by default: a token-less local caller reaches apphost.register,
 	// so a Member or Trusted host that approves itself turns any local process
-	// into an app (held decision S7 of the SwarmState plan).
-	// note: a Privileged node approves registrations whatever this says, so the
-	// switch matters only for a host that is not Privileged, an unclaimed node
-	// included.
+	// into an app while no Privileged node answers (held decision S7 of the
+	// SwarmState plan).
+	// note: the switch changes the outcome only while no Privileged node answers
+	// this host's request: an unclaimed or isolated Member or Trusted host. In a
+	// swarm with a reachable Privileged node a token-less apphost.register is
+	// minted whatever this says.
 	RegisterSelfApprove bool `yaml:"register_self_approve,omitempty"`
 }
 
