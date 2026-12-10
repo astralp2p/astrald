@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Oracle: after a ban, no relay push, discovery or relayed query crosses it.
+"""Oracle: after a ban, no discovery or relayed query crosses it.
 
 From the driver's facts (its own reads of each node and the node logs it
 tapped):
@@ -12,9 +12,8 @@ tapped):
 - every node received the ban: node1 logged the expulsion, node2 and node3
   logged the removal of their former siblings;
 - from GRACE after the ban on each node: node1 and node2 log no
-  services.discover with node3, and no relay contract pushed by node3
-  rejected; node3 logs no services.discover with node1 or node2, and no relay
-  contract pushed by either rejected (acceptance criteria 1 and 2);
+  services.discover with node3; node3 logs no services.discover with node1 or
+  node2 (acceptance criteria 1 and 2);
 - once the ban reached node2: apphost.hosts on node2 names node1 for node1's
   app and nothing for node3's app; node1's app answers node2 within 5 s; the
   query to node3's app fails, node3's app serves nothing, and node2 opens no
@@ -33,16 +32,14 @@ tapped):
   ban enters its SwarmState while it is linked with node3
   (mod/user/src/swarm_store.go onExpulsionAdded) or when node3 links with it
   later (mod/user/src/object_receiver.go onLinkCreated), so a node2 that
-  logged no answer is judged on pushes and discovery alone: the spec admits
-  its links.
+  logged no answer is judged on discovery alone: the spec admits its links.
 """
 from lib.sessionio import load
 
-# why a grace: a push or a discovery already in flight when the ban lands
-# ends after it, and only a new one is a failure.
+# why a grace: a discovery already in flight when the ban lands ends after
+# it, and only a new one is a failure.
 GRACE = 1.0
 REACH = 5.0          # acceptance criterion 7: a member host answers within 5 s
-PUSH_REJECTED = "rejecting pushed contract from "
 # astrald mod/user/src/link_admitter.go onBanAnswered
 BAN_ANSWERED = " answered its ban, refusing its links"
 # astrald mod/nodes/src/link_pool.go: "added %v-link with %v (%v)", logged
@@ -66,18 +63,10 @@ def last(entries: list, *needles: str) -> float | None:
 
 
 def crossing(entries: list, since: float, peers: list) -> list:
-    """Entries at or after since that tell a discovery with a peer or a
-    rejected push from a peer."""
-    out = []
-    for e in entries:
-        if e["t"] < since:
-            continue
-        text = e["text"]
-        discovery = "services.discover" in text and any(p in text for p in peers)
-        push = any(PUSH_REJECTED + p in text for p in peers)
-        if discovery or push:
-            out.append(e)
-    return out
+    """Entries at or after since that tell a discovery with a peer."""
+    return [e for e in entries
+            if e["t"] >= since and "services.discover" in e["text"]
+            and any(p in e["text"] for p in peers)]
 
 
 def judge_log(log: dict, id1: str, id2: str, id3: str) -> None:
@@ -105,8 +94,8 @@ def judge_log(log: dict, id1: str, id2: str, id3: str) -> None:
                                  ("node3", n3, [id1, id2])):
         late = crossing(entries, bans[node] + GRACE, peers)
         assert not late, (
-            f"{node} logged a discovery or a rejected relay push across the "
-            f"ban, more than {GRACE} s after it landed there: "
+            f"{node} logged a discovery across the ban, more than {GRACE} s "
+            f"after it landed there: "
             f"{[(round(e['t'] - bans[node], 3), e['text'][:200]) for e in late]}")
 
 
@@ -187,7 +176,7 @@ def main():
     print(f"oracle: node2 reached node1's app in {p['app_node1_seconds']:.2f} s, "
           f"found no route to the expelled node's app "
           f"({p['app_node3_err']!r} after {p['app_node3_seconds']:.2f} s), and "
-          "no node logged a discovery or a rejected relay push across the ban")
+          "no node logged a discovery across the ban")
     print(f"oracle: links judged on {judged} (node3 answered its ban "
           "there); none relinked node3 after the answer, none held a link at the end")
 

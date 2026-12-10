@@ -29,15 +29,14 @@ NAMES = ["node1", "node2", "node3", "node4"]
 MEMBERS = ["node1", "node2", "node3"]
 PREFIX = "f4"
 READY = 60.0
-# why 30 s: the watch window of the E2E tests exhibit's F4 (no push, discovery
-# or link crosses the ban for 30 s)
+# why 30 s: the watch window of the E2E tests exhibit's F4 (no discovery or
+# link crosses the ban for 30 s)
 HOLD = 30.0
 POLL = 0.5
-# the entries that tell a push, a discovery, a relay or a link, the moments
-# the ban landed, and the ban answers (the needles of expel-cross-traffic)
-KEEP = ("services.discover", "rejecting pushed contract", "push relay contract",
-        "refused relay", "removing sibling", "expelled", "-link with",
-        "answered its ban")
+# the entries that tell a discovery, a relay or a link, the moments the ban
+# landed, and the ban answers (the needles of expel-cross-traffic)
+KEEP = ("services.discover", "refused relay", "removing sibling", "expelled",
+        "-link with", "answered its ban")
 # astrald mod/user/src/expel.go leaveSwarm: the expelled node's own removal
 LEFT = "this node is expelled"
 

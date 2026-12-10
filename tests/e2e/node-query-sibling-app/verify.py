@@ -11,9 +11,10 @@ as the caller, and never hangs.
   relay);
 - each app counted the remote node as a `hello` caller exactly 3 times.
 
-The 5 s bound is derived: the 3 s wait for a pull on a miss
-(topics/app-routing.md:69-70) plus one relayed round trip on loopback; the
-adoption pushed or synced each app's contract, so no pull is expected.
+The 5 s bound is one relayed round trip on loopback plus margin. Resolution
+asks no member for a contract it lacks (topics/app-routing.md, Resolving the
+host), so each node's SwarmState follow of its sibling must have delivered
+each app's contract before the calls.
 """
 from lib.sessionio import load
 

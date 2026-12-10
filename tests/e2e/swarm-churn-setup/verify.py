@@ -5,9 +5,9 @@
   bound per step), read again live from the apps' state files;
 - every pair's first call answered `ok`: a swarm member routes a call to an
   app hosted on another member on the first attempt (astral-docs
-  topics/app-routing.md:157-168, Reach: a node gives the members it is linked
-  to the contract of an app it hosts when the app registers, and a member
-  that missed it pulls it on the miss);
+  topics/app-routing.md, Reach: a host adds the relay contract of each app it
+  hosts to its SwarmState at registration, and every member pulls what it
+  lacks from the peers it is linked to);
 - every app still runs: the rest of the chain depends on them.
 """
 from lib import apps, meshapps

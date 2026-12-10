@@ -3,9 +3,9 @@
 
 The Go program in driver/ builds them with the keys of the scene, which no node
 holds, and the User's key, which node1 holds, and writes each into node2's
-/swarmstate folder with vfs.write, as the holder of node2's token. The runner
-restarts node2 after this driver (test.toml `restart`), and its set admits the
-files when it starts.
+/swarmstate folder with vfs.write, as the holder of node2's token. The node's
+30 s poll rescans the folder; the runner restarts node2 after this driver
+(test.toml `restart`), so Load re-checks the files at once.
 """
 from lib import godriver
 from lib.sessionio import write_facts

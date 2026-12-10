@@ -5,9 +5,9 @@ node>` alone: the swarm node broadcasts in Stealth on the same LAN, nothing
 gives the new node an endpoint, and the only call on the swarm node is the
 User's answer to the join request.
 
-**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and
-E2E-MIG-5 migrated it to the join the User answers (`user.answer_request`)
-without running it. Expect red until the operator runs the nearby suite.
+**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and its
+join the User answers (`user.answer_request`) has not been run there. Expect
+red until the operator runs the nearby suite.
 
 - **start** `nearby-adopt`: `node1` holds the User's key and a contract, and
   broadcasts in Stealth; the reflector is fresh. **roster** `node1`,

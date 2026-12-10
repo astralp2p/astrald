@@ -5,11 +5,10 @@ nearby alone: the User's node broadcasts Stealth, its status carries its listen
 ports sealed under its identity, and nothing gives the joining node an
 endpoint.
 
-**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and
-E2E-MIG-5 migrated it from the User's adoption to the join the User answers
-(`user.join`, `user.answer_request`) without running it. It moved the custom
-ports from `node2` to `node1`, because the node that joins now dials the node
-it joins. Expect red until the operator runs the nearby suite.
+**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and its
+join the User answers (`user.join`, `user.answer_request`) has not been run
+there. The custom ports sit on `node1`, because the node that joins dials the
+node it joins. Expect red until the operator runs the nearby suite.
 
 - **roster** `node1`, `node2` · a VM world (`ops = ["noop"]`): nearby needs a
   LAN, and a local world has none. `node1` listens on `tcp 1800` and

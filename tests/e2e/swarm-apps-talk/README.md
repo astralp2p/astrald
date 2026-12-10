@@ -4,9 +4,9 @@ Four apps started together on four siblings find each other through a
 `reach=swarm` follow, and each first call to each reported provider answers,
 over tcp and again over kcp alone. This is F1 of the E2E tests exhibit, the
 flow of the report "first connection to a new provider fails with
-`route_not_found`" (taD5d1d8Zn) with the relay-contract push on
-(zuIhqtHhEG, DFOeFfSVqd). The push-off half is `relay-contract-race` (M1) and,
-over kcp, `swarm-apps-matrix-kcp` (M14).
+`route_not_found`" (taD5d1d8Zn; zuIhqtHhEG, DFOeFfSVqd). `relay-contract-race`
+(M1) makes the same calls once each consumer's node holds the provider's
+contract and, over kcp, `swarm-apps-matrix-kcp` (M14).
 
 - **after** `swarm-four-siblings` (four siblings, every pair linked) ·
   **destroys** `true` — the kcp phase turns tcp dial and listen off on every
@@ -41,12 +41,11 @@ over kcp, `swarm-apps-matrix-kcp` (M14).
   - phase `kcp`: the join settled, every link at the phase's start and end is
     kcp, and tcp dial and listen read false on every node.
 
-A call routes through the relay contract the consumer's node holds, by the
-registration push or the first-link sync, or pulls on a miss (astral-docs
-`topics/app-routing.md`, Resolving the host; Reach). The 10 s bound is the
-umbrella's discovery-to-first-query bound (operator decision D11,
-2026-11-20); it has margin against the 3 s pull wait. A mesh app records a
-call `ok` only when the reply is `hello, <the calling app>`.
+A call routes through the relay contract the consumer's node holds, which its
+SwarmState follow of the host delivers (astral-docs `topics/app-routing.md`,
+Resolving the host; Reach). The 10 s bound is the umbrella's
+discovery-to-first-query bound (operator decision D11, 2026-11-20). A mesh app
+records a call `ok` only when the reply is `hello, <the calling app>`.
 
 **Known red: the kcp phase.** After the kcp join the links of the four nodes
 keep flapping: a duplicate link is closed as excess, a write stalls for about

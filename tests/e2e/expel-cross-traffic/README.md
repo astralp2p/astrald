@@ -1,8 +1,8 @@
 # expel-cross-traffic
 
-After the User bans node3, no relay contract push, no swarm discovery and no
-relayed query crosses the ban, in either direction, while apps and swarm
-follows that used those paths stay live through it.
+After the User bans node3, no swarm discovery and no relayed query crosses the
+ban, in either direction, while apps and swarm follows that used those paths
+stay live through it.
 
 - **after** `swarm-roster-sync` (node1, node2, node3 in the User's swarm) ·
   **destroys** `true` — a ban cannot be lifted · **host_listener** — the apps
@@ -22,9 +22,8 @@ follows that used those paths stay live through it.
   - setup was live: node3's carry ran `services.discover` on node1, and
     node2's carry ran it on node3, before the ban;
   - every node logged the ban; from 1 s after it on each node, node1 and node2
-    log no `services.discover` with node3 and reject no pushed contract from
-    node3, and node3 logs no `services.discover` with node1 or node2 and
-    rejects no pushed contract from them;
+    log no `services.discover` with node3, and node3 logs no
+    `services.discover` with node1 or node2;
   - node2's `apphost.hosts` names node1 for node1's app and no host for node3's
     app; node1's app answers node2 within 5 s; the query to node3's app fails,
     node3's app serves nothing, and node2 opens no new link to node3 while it
@@ -37,7 +36,7 @@ follows that used those paths stay live through it.
     30 s window it lists no link to node3. node2 pushes the ban to node3 only
     when the ban enters its SwarmState while it is linked with node3, or at
     node3's next link with it, so a node2 that logged no answer is
-    judged on pushes and discovery alone: a node admits an expelled node's
+    judged on discovery alone: a node admits an expelled node's
     links until that node answers a push of its own ban from it
     (`.ai/system/protocols/user/README.md`, link admission). A link node2
     holds to node3 in the milliseconds before the answer is therefore not a
@@ -51,9 +50,8 @@ https://wiki.satforge.dev/doc/LIPwsObl5m
 ## What it does not judge
 
 - The inbound relay check (`mod/nodes` `admitsRelayer`). A relayed query from
-  node3 reaches a member's check and is refused there, and no caller proof
-  push comes first; the oracle reads no log of that refusal, and the unit tests
-  in `mod/nodes/src` hold the check.
+  node3 reaches a member's check and is refused there; the oracle reads no log
+  of that refusal, and the unit tests in `mod/nodes/src` hold the check.
 - One app identity hosted on two nodes. `apphost.register` mints an identity
   per node (`topics/app-routing.md`, The contract an app signs), so the probe
   uses one app on node1 and one on node3.
@@ -62,6 +60,6 @@ https://wiki.satforge.dev/doc/LIPwsObl5m
 
 A member's follow may retry its carry to node3 once in the first tens of
 milliseconds after the ban, when node2 re-links to node3 before its member
-set refreshes: a run logged `push relay contract … route not found` and one
-`services.discover` on node3 26 ms after node2 removed node3. The 1 s grace
-leaves that in-flight retry out; a carry that keeps retrying shows within it.
+set refreshes: a run logged one `services.discover` on node3 26 ms after node2
+removed node3. The 1 s grace leaves that in-flight retry out; a carry that
+keeps retrying shows within it.

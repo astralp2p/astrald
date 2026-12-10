@@ -26,5 +26,4 @@ request and nothing pushes it: SwarmState sync is the only path to node3.
 pushes the ban to its subject at the first link, so it does not show that
 SwarmState carries an entry to a node that was down.
 
-Design: https://wiki.satforge.dev/doc/sync-swarmstate-between-members-by-pulling-what-is-missing-Pj9gdsrdC0
-(E2E-SYNC).
+Design: https://wiki.satforge.dev/doc/sync-swarmstate-between-members-by-pulling-what-is-missing-Pj9gdsrdC0.

@@ -4,10 +4,9 @@ An unowned node on the LAN is listed by a User's node, which names it by the
 alias its nearby status carries, and joins that node's swarm through nearby
 alone: nothing gives either node an endpoint or an alias.
 
-**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and
-E2E-MIG-5 migrated it from the User's adoption to the join the User answers
-(`user.join`, `user.answer_request`) without running it. Expect red until the
-operator runs the nearby suite.
+**UNVERIFIED LOCALLY.** This scenario runs only in the Linux VM lab, and its
+join the User answers (`user.join`, `user.answer_request`) has not been run
+there. Expect red until the operator runs the nearby suite.
 
 - **roster** `node1`, `node2` · a VM world (`ops = ["noop"]`): nearby needs a
   LAN, and a local world has none.

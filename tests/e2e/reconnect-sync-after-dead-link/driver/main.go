@@ -3,11 +3,12 @@
 //
 // node2 links to node1 through a TCP relay on the test host, and every other
 // link between them is closed. Once the relay has been quiet for a second, it
-// drops every byte while keeping both connections open, so each node holds a link that takes bytes and never
-// answers. An app registers on node1, and its relay contract push to node2
-// goes into the dead link. node2 then links to node1 directly. node1 must close
-// the relayed link within its ping timeout and push the app's relay contract to
-// node2 over the new link.
+// drops every byte while keeping both connections open, so each node holds a
+// link that takes bytes and never answers. An app registers on node1;
+// node2's SwarmState follow of node1 rides the dead link, so node2 does not
+// learn the app. node2 then links to node1 directly. node1 closes the relayed
+// link within its ping timeout, and the follow reopens over the new link and
+// delivers the app's relay contract.
 //
 //	driver <session.json>
 package main
@@ -39,15 +40,16 @@ import (
 // converge bounds every wait for a link change or a sync.
 const converge = 30 * time.Second
 
-// pushSettle outlasts the 15 s bound of a sibling push (astrald mod/user/src/sync.go,
-// siblingPushTimeout), so the registration's push has failed before node2 relinks.
-const pushSettle = 17 * time.Second
+// deadWindow is how long node2 must not learn the app over the black-holed
+// link. It outlasts the 3 s ping timeout and a follow round, so a node2 that
+// the follow could still reach would know the app by its end.
+const deadWindow = 17 * time.Second
 
 // relayQuiet is how long the relay forwards nothing before it black-holes.
 // why: the syncs a new link starts (LinkCreated, partial close) are still in
 // flight when relayOnly returns; a query over the link that times out
 // wakes its ping (mux.go onSilentTimeout), the 3 s ping timeout then closes the
-// link inside pushSettle, and node2 relinks directly and learns the app.
+// link inside deadWindow, and node2 relinks directly and learns the app.
 const relayQuiet = time.Second
 
 type node struct {
@@ -127,13 +129,13 @@ func run(path string, facts map[string]any) error {
 }
 
 // registerUnreached registers an app on node1 while node2 is out of reach, and
-// checks that node2 has not learned it once the registration's push failed.
+// checks that node2 has not learned it within deadWindow.
 func registerUnreached(ctx *astral.Context, p pair) (*astral.Identity, error) {
 	app, err := apphostcli.New(nil, p.admin1).Register(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("registering the app on node1: %w", err)
 	}
-	time.Sleep(pushSettle)
+	time.Sleep(deadWindow)
 	known, err := knowsHost(ctx, p.admin2, app.Identity, p.n1.Identity)
 	if err != nil {
 		return app.Identity, err

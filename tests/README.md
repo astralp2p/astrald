@@ -363,6 +363,15 @@ request's contracts in a node's swarm state. `lib/godriver.py` runs a Go
 driver's `drive` and `verify` for a scenario whose flow needs an astral-go
 client. `e2e/internal/appchain/README.md` lists the calls.
 
+`e2e/internal/swarmplant` is the Go helper of the SwarmState drivers
+`swarm-answers-diverge` and `swarm-admission-drop`: it signs entries as the
+User or as throwaway keys, writes them into the `/swarmstate` folder of a
+node's VFS and reads what the node's set holds. No op adds an arbitrary entry
+to a set. A node indexes files written outside `Add` at its next rescan
+(`swarmsync.Poll`, every 30 s) and at its start, so a scenario plants entries
+and restarts the node, and `Load` re-checks them at once.
+`e2e/internal/swarmplant/README.md` lists the calls.
+
 ## Long-lived apps
 
 A driver's own processes end with it, and a manifest's `restart` restarts

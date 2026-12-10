@@ -11,7 +11,7 @@ why a raw query: the astral-py `apphost.register` this suite pins sends no
 `nonce` argument. When it does, only this body changes.
 
 why `RemoteError` on a refusal: the drivers and oracles that judge a refusal
-read `.message` for the node's own text, as they do for `lib/swarm.adopt`.
+read `.message` for the node's own text, as they do for `lib/swarm.admit`.
 """
 from urllib.parse import urlencode
 

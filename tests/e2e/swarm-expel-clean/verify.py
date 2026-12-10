@@ -24,8 +24,8 @@ From the `expel_clean` fact and the `f4` apps' state files and call logs
   its links down first) (protocols/services/types/services.removed.md:14-22;
   a key retracted twice keeps its first cause);
 - logs, per member X, from t0(X) = max(ban on X, node4's ban answer on X) +
-  GRACE to the window's end: no services.discover naming node4, no rejected
-  contract pushed by node4; node1, the expelling node, logged node4's ban
+  GRACE to the window's end: no services.discover naming node4; node1, the
+  expelling node, logged node4's ban
   answer, since it pushes the ban to node4 until node4 answers
   (mod/user/src/expel.go Expel); and on node1, and on another member that
   logged the answer, no new link with node4 after the answer + GRACE and
@@ -40,8 +40,8 @@ from lib.sessionio import load
 NAMES = ["node1", "node2", "node3", "node4"]
 MEMBERS = ["node1", "node2", "node3"]
 PREFIX = "f4"
-# why a grace: a push, a discovery or a call already in flight when the ban
-# lands ends after it, and only a new one is a failure
+# why a grace: a discovery or a call already in flight when the ban lands ends
+# after it, and only a new one is a failure
 GRACE = 1.0
 # why 15 s: node1 republishes its member set on the ban, and
 # services-swarm-membership bounds a member change on an open follow to 15 s
@@ -50,7 +50,6 @@ FOLLOW = 15.0
 MIN_CALLS = 10
 BAN_ANSWERED = " answered its ban, refusing its links"
 LINK_ADDED = ("added ", "-link with ")
-PUSH_REJECTED = "rejecting pushed contract from "
 LEFT = "this node is expelled"
 CUT = ("route_not_found",)
 
@@ -143,8 +142,8 @@ def judge_log(f: dict, ids: dict, ban: dict) -> list:
             "within the window, so its links to node4 were never refused")
         t0 = max(ban[x], answer or ban[x]) + GRACE
         late = [e for e in logs[x] if e["t"] >= t0 and id4 in e["text"]
-                and ("services.discover" in e["text"] or PUSH_REJECTED + id4 in e["text"])]
-        assert not late, (f"{x} logged a discovery or a rejected push of node4 after the ban: "
+                and "services.discover" in e["text"]]
+        assert not late, (f"{x} logged a discovery naming node4 after the ban: "
                           f"{[(round(e['t'] - t0, 2), e['text'][:200]) for e in late][:5]}")
         if answer is None:
             continue

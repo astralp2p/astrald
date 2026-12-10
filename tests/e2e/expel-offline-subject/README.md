@@ -2,8 +2,8 @@
 
 The User expels node3 while node3 is down. When node3 comes back it learns its
 ban, leaves the swarm, and the swarm follow it held stops reaching its former
-siblings: no `services.discover` and no relay contract push from node3 reaches
-node1 or node2 after the leave.
+siblings: no `services.discover` with node3 reaches node1 or node2 after the
+leave.
 
 - **after** `swarm-roster-sync` (node1, node2, node3 in the User's swarm) ·
   **destroys** `true`: a ban cannot be lifted · **restart** `node3`.
@@ -24,8 +24,7 @@ node1 or node2 after the leave.
   - node3 reads itself `unclaimed` within 60 s of the oracle's start, and its
     log holds `leaving the swarm: this node is expelled` (leaveSwarm);
   - from 1 s after node3 reads unclaimed, for 15 s, node1 and node2 log no
-    `services.discover` with node3 and reject no contract pushed by node3,
-    while the follower still runs.
+    `services.discover` with node3, while the follower still runs.
 
 When node3 comes back it still holds its contract and links node1 and node2.
 The ban reaches it when it links with a node that holds the ban: that node

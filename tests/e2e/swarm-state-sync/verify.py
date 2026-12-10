@@ -27,9 +27,11 @@ CONVERGE = 60.0    # node3 links a holder after its start, then pulls the entry
 POLL = 1.0
 
 
-async def until_held(node: dict, filer: str, subject: str) -> tuple:
+async def until_held(node: dict, filer: str, subject: str,
+                     deadline: float) -> tuple:
     """The expel requests of filer for subject in node's SwarmState, once
-    there are any or at the deadline, and the last refusal of a read.
+    there are any or at the deadline, and the last refusal of a read. It reads
+    at least once.
 
     why the refusals: SeeSwarm refuses a node until it has loaded its active
     contract (AuthorizeSeeSwarm), and user.follow_swarm_state does not wait
@@ -37,14 +39,14 @@ async def until_held(node: dict, filer: str, subject: str) -> tuple:
     """
     held, refused = {}, None
     async with await astral.connect(node["endpoint"], token=node["token"]) as c:
-        deadline = time.monotonic() + CONVERGE
-        while not held and time.monotonic() < deadline:
+        while True:
             try:
                 held = await filed_expel_requests(c, filer, subject)
             except jsonops.OpError as e:
                 refused = e
-            if not held:
-                await asyncio.sleep(POLL)
+            if held or time.monotonic() >= deadline:
+                break
+            await asyncio.sleep(POLL)
     return held, refused
 
 
@@ -57,9 +59,12 @@ async def main():
     restarts = (nodes["node3"].get("restarts") or 0) - facts["node3_restarts_before"]
     assert restarts == 1, f"node3 was restarted {restarts} times, not once"
 
+    # why one deadline: CONVERGE counts from the oracle's start, not from each
+    # node's turn
+    deadline = time.monotonic() + CONVERGE
     held = {}
     for name, node in nodes.items():
-        held[name], refused = await until_held(node, filer, subject)
+        held[name], refused = await until_held(node, filer, subject, deadline)
         assert len(held[name]) == 1, (
             f"{name}'s SwarmState holds {sorted(held[name])} as node1's expel "
             f"requests for {subject} {CONVERGE:.0f} s after the oracle's "

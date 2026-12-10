@@ -24,5 +24,4 @@ needs no ExpelRequest.
 
 `expel-push-subject` is the same flow with node3 up at the expel.
 
-Design: https://wiki.satforge.dev/doc/expel-through-swarmstate-12-Wlm9X7JYrI
-(EXP-1).
+Design: https://wiki.satforge.dev/doc/expel-through-swarmstate-12-Wlm9X7JYrI.

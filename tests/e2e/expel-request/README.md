@@ -25,5 +25,4 @@ its ban and leaves the swarm.
     the swarm: this node is expelled` (`leaveSwarm`). node1 was linked with
     node3, so its store's hook pushed the ban to node3.
 
-Design: https://wiki.satforge.dev/doc/expel-through-swarmstate-12-Wlm9X7JYrI
-(EXP-3).
+Design: https://wiki.satforge.dev/doc/expel-through-swarmstate-12-Wlm9X7JYrI.

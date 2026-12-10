@@ -2,8 +2,8 @@
 
 While four siblings' apps talk, the User expels node4. The other three keep
 answering each other, node4 and its app are unreachable in both directions,
-and over a 30 s window no relay-contract push, swarm discovery or new link
-crosses the ban once node4 answered it. This is flow F4 of the E2E tests
+and over a 30 s window no swarm discovery or new link crosses the ban once
+node4 answered it. This is flow F4 of the E2E tests
 exhibit (https://wiki.satforge.dev/doc/e2e-tests-X3LHjItA2b).
 
 - **after** `swarm-four-siblings` (node1-node4 in the User's swarm, every
@@ -29,9 +29,9 @@ exhibit (https://wiki.satforge.dev/doc/e2e-tests-X3LHjItA2b).
     its node, with cause `member_left`, or `member_lost` when the carry
     ended before the ban landed there, and never showed it again;
   - from 1 s after the later of the ban and node4's ban answer on each
-    member: no `services.discover` naming node4 and no rejected contract
-    pushed by node4; node1, the expelling node, logged node4's answer, since
-    it pushes the ban to node4 until node4 answers; on node1, and on another
+    member: no `services.discover` naming node4; node1, the expelling node,
+    logged node4's answer, since it pushes the ban to node4 until node4
+    answers; on node1, and on another
     member that logged the answer, no `added …-link with <id4>` after it and
     no link to node4 at the end; node4 logs no `services.discover` naming a
     member from 1 s after its removal.

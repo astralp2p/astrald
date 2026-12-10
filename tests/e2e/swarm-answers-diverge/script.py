@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Driver: node1's User adopts node3 as a Privileged node, then node2 files a
+"""Driver: node1's User admits node3 as a Privileged node, then node2 files a
 request that node1 approves and node3 declines.
 
-Python links and adopts, as swarm-roster-sync does for its node3, with the tier
+Python links and admits, as swarm-roster-sync does for its node3, with the tier
 of node3 as the one difference. The Go program in driver/ does the rest: it
 registers an app on node2, finds the request that files, has node3 decline it
 through user.answer_request, and prints the IDs of both.
@@ -56,7 +56,7 @@ async def main():
                                    experimental=True)
     await admit(n1, n3, doc["facts"]["user_token"], tier=PRIVILEGED)
     await await_whole(nodes)
-    print("driver: node3 adopted as a Privileged node; the three nodes are linked")
+    print("driver: node3 admitted as a Privileged node; the three nodes are linked")
 
 
 asyncio.run(main())

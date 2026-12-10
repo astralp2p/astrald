@@ -3,9 +3,10 @@
 // files of a node's swarm state as a root caller of its VFS can, and reads
 // what a node's set holds.
 //
-// why a plant: no op adds an entry to a set, and a node reads the files of
-// its set only when it starts, so a scenario plants entries into a node and
-// restarts it.
+// why a plant: no op adds an arbitrary entry to a set. A node indexes files
+// written outside Add at its next rescan (swarmsync.Poll, every PollInterval)
+// and at its start, so a scenario plants entries into a node and restarts it,
+// and Load re-checks them at once.
 // note: nothing here is a test; a scenario's driver and oracle call it. The
 // session view comes from the provider package.
 package swarmplant

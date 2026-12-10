@@ -30,5 +30,6 @@ Those calls are counted under the apps' identities and are not judged.
 The caller rule is astral-docs `topics/app-routing.md`: a relay frame names
 the original caller (Resolving the host), and a relayed query whose caller is
 the relaying node itself is not a relay and is not checked (Authorizing the
-relay). The 5 s bound is the 3 s pull wait of Resolving the host plus a
-relayed round trip on loopback.
+relay). The 5 s bound is one relayed round trip on loopback plus margin:
+resolution asks no member for a contract it lacks, so each node's SwarmState
+follow of its sibling delivers each app's contract before the calls.

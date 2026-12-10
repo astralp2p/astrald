@@ -5,12 +5,12 @@ every node, with the contract that follows the Approval.
 
 - **after** `adopt-node` (node1 the User's, node2 a Member) · **destroys**
   `true` — node3 joins as a Privileged node, a tier of its own, so no test may
-  adopt node3 as a Member in this world afterwards. `swarm-admission-drop`
+  admit node3 as a Member in this world afterwards. `swarm-admission-drop`
   continues the world.
 - **roster** node1, node2 and node3. node1 holds the Privileged membership of
   the claim, node3 a Privileged one the User gives it, node2 a Member one.
 - **driver** `script.py` with the Go program `driver/` — the User on node1
-  adopts node3 with `tier=privileged_member`, and the script waits until the
+  admits node3 with `tier=privileged_member`, and the script waits until the
   three nodes list each other and link. The program registers an app on node2
   (`apphost.register`), which files an `ApphostRegisterIdentityRequest` and
   waits for its result. node1 approves it on its own, node2, a Member that may

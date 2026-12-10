@@ -31,8 +31,8 @@ async def main():
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c:
         local_app = str((await c.apphost.register()).identity)
 
-        # why a wait: apphost.register on node2 pushes its contract to node1 in
-        # the background (mod/apphost/src/op_register.go).
+        # why a wait: node1 learns node2's app through its SwarmState follow
+        # of node2.
         deadline = time.monotonic() + CONVERGE
         known = await hosts(c, remote_app)
         while n2["identity"] not in known and time.monotonic() < deadline:

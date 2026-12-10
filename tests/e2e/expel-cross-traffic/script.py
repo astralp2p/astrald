@@ -13,7 +13,7 @@
    retrying a former member, or a link task that kept relinking it, would
    show. At the end node1's and node2's links to node3 are listed.
 
-Every node's log is tapped across the flow. The entries that tell a push, a
+Every node's log is tapped across the flow. The entries that tell a
 discovery, a relay, a link or a ban answer between node3 and the members, and
 the links at the end, are the `cross_ban_log` fact; the probe is the
 `routing_probe` fact. The oracle judges both.
@@ -39,12 +39,11 @@ CONVERGE = 30.0    # how long the ban may take to reach node2
 # why 30 s: the watch window of the E2E tests exhibit's M11 (no relink for
 # 30 s after an expel).
 HOLD = 30.0
-# the entries that tell a push, a discovery, a relay or a link, the moments
-# the ban landed on each node, and the moment node3 answered its ban there
+# the entries that tell a discovery, a relay or a link, the moments the ban
+# landed on each node, and the moment node3 answered its ban there
 # (mod/user/src/link_admitter.go onBanAnswered)
-KEEP = ("services.discover", "rejecting pushed contract", "push relay contract",
-        "refused relay", "removing sibling", "expelled", "-link with",
-        "answered its ban")
+KEEP = ("services.discover", "refused relay", "removing sibling", "expelled",
+        "-link with", "answered its ban")
 
 
 class Driver:

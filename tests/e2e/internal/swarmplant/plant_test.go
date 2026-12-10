@@ -19,7 +19,8 @@ func as(n *nodetest.Node, caller *astral.Identity) *swarmplant.Node {
 }
 
 // TestPlantedSceneIsAdmittedOrDroppedWhenTheNodeStarts: a node holds the
-// entries planted into its files only after it restarts. Then its set holds
+// entries planted into its files only after its first rescan, which comes
+// 30 s after it starts, or after it restarts. Then its set holds
 // every entry of the scene but the foreign one, whose file stays in the
 // folder, and the contract of the approver the user did not expel, and not the
 // contract of the one it expelled, although the set holds every entry of
@@ -43,7 +44,7 @@ func TestPlantedSceneIsAdmittedOrDroppedWhenTheNodeStarts(t *testing.T) {
 		t.Fatalf("plant the scene: %v", err)
 	}
 	if set, err := node.Set(ctx); err != nil || len(planted.Problems(set)) < len(planted.Kept) {
-		t.Fatalf("the node holds the planted entries before it restarts: %v, %v", planted.Problems(set), err)
+		t.Fatalf("the node holds the planted entries before its first rescan: %v, %v", planted.Problems(set), err)
 	}
 
 	n.Restart()

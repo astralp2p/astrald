@@ -28,5 +28,4 @@ member: the endpoint pulls and the first-hand notice of astral-docs
 
 The 30 s mesh bound is derived: one forwarded notice and one pull bounded to
 20 s, with slack. `relay-contract-race` holds four nodes to the same 30 s
-(`driver/main.go`, `converge`). The bound was set for the adoption's contract
-push; no run has measured it for a join.
+(`driver/main.go`, `converge`). No run has measured the bound for a join.

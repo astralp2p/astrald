@@ -2,9 +2,9 @@
 
 An app registered on node1 while node2 is down is reachable from an app on
 node2 on that app's first query after node2 returns. This is M2 of the E2E
-tests exhibit. It covers the pull on a miss (tyUYbuZqVI, jw9TUNNdUH) and the
-swarm state sync, which carries the app's relay contract to a member that was
-down at the registration.
+tests exhibit. It covers the swarm state sync, which carries the app's relay
+contract to a member that was down at the registration (tyUYbuZqVI,
+jw9TUNNdUH).
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm, linked) ·
   **restart** `node2` · **destroys** `true` — a provider app stays registered
@@ -30,8 +30,7 @@ down at the registration.
 
 A member that is not linked when an app registers receives the app's contract
 once it follows the swarm state of a member that holds it
-(`mod/user/src/swarm_sync.go` `followPeer`), and a member that queries the
-app before that obtains it by asking its linked members (astral-docs
-`topics/app-routing.md`, Reach; Resolving the host). The 5 s bound is the 3 s
-wait for that pull plus a relayed round trip on loopback. Either path passes;
-the oracle judges the first query, not the path.
+(`mod/user/src/swarm_sync.go` `followPeer`); resolution asks no member for a
+contract it lacks (astral-docs `topics/app-routing.md`, Reach; Resolving the
+host). The 5 s bound is a relayed round trip on loopback plus margin. The
+oracle judges the first query, not the moment node2 learned the contract.

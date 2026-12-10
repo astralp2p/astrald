@@ -20,5 +20,4 @@ set, and node3 learns it and leaves the swarm.
 
 `expel-push-subject-offline` is the same flow with node3 down at the expel.
 
-Design: https://wiki.satforge.dev/doc/expel-through-swarmstate-12-Wlm9X7JYrI
-(EXP-1).
+Design: https://wiki.satforge.dev/doc/expel-through-swarmstate-12-Wlm9X7JYrI.

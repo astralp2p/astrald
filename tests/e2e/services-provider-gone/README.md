@@ -54,8 +54,8 @@ shows it again each time it comes back.
   facts only.
 
 The test judges discovery updates only. It never calls the provider, so the
-first-connection `route_not_found` race (relay contract pushed on its own
-goroutine; see `app-discover-follow`) does not enter. The service name is
+first-connection `route_not_found` race (a contract SwarmState has not yet
+delivered; see `app-discover-follow`) does not enter. The service name is
 unique to this test, and no provider or binding is left behind.
 
 Not covered: a second advertisement of a name already in use (`ErrOwned`) and

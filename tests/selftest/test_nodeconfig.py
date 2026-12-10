@@ -150,7 +150,7 @@ class TestNodeConfig(unittest.TestCase):
 
     def test_harness_config_writes_no_apphost_policies_key(self):
         # why: astrald decodes apphost.yaml strictly and no longer knows the
-        # key, so a node started with it stops (REG-3)
+        # key, so a node started with it stops
         self.assertNotIn("policies",
                          nodeconfig.harness_configs([], "t")["apphost"])
         self.assertNotIn("policies", rendered()["apphost"])

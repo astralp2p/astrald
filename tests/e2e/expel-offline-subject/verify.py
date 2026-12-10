@@ -14,8 +14,8 @@ and node3 started again, still holding its contract. Claims:
   ban there), and its log holds the
   leave (`mod/user/src/expel.go`, leaveSwarm);
 - from GRACE after node3 reads unclaimed, for HOLD seconds, node1 and node2
-  log no services.discover with node3 and reject no contract pushed by node3,
-  while the follower app on node3 still runs and reopens its follow.
+  log no services.discover with node3, while the follower app on node3 still
+  runs and reopens its follow.
 
 note: a carry that node3 starts in the moments before its ban arrives is not
 judged; only what follows the leave is.
@@ -32,12 +32,11 @@ from lib.sessionio import load
 
 LEAVE = 60.0       # node3 reaches a holder of its ban at its first link
 HOLD = 15.0        # a carry retries on a backoff from 1 s (mod/services/src/swarm.go)
-# why a grace: a push or a discovery already in flight when node3 leaves ends
-# after it, and only a new one is a failure.
+# why a grace: a discovery already in flight when node3 leaves ends after it,
+# and only a new one is a failure.
 GRACE = 1.0
 POLL = 0.5
 LEFT = "leaving the swarm: this node is expelled"
-PUSH_REJECTED = "rejecting pushed contract from "
 
 
 async def banned_by(node: dict, subject: str) -> str | None:
@@ -76,11 +75,9 @@ async def until_left(node: dict) -> tuple[str, float]:
 
 
 def crossing(entries: list, since: float, id3: str) -> list:
-    """Entries at or after since that tell a discovery with node3 or a
-    rejected push from node3."""
-    return [e for e in entries if e["t"] >= since and (
-        ("services.discover" in e["text"] and id3 in e["text"])
-        or PUSH_REJECTED + id3 in e["text"])]
+    """Entries at or after since that tell a discovery with node3."""
+    return [e for e in entries if e["t"] >= since
+            and "services.discover" in e["text"] and id3 in e["text"]]
 
 
 async def judge_after_leave(nodes: dict, id3: str, follower) -> dict:
@@ -101,8 +98,8 @@ async def judge_after_leave(nodes: dict, id3: str, follower) -> dict:
                 f"{n}'s log tap is incomplete: {s}")
             late = crossing(t.entries, left_at + GRACE, id3)
             assert not late, (
-                f"{n} logged a discovery with or a rejected push from node3 "
-                f"more than {GRACE} s after node3 left the swarm: "
+                f"{n} logged a discovery with node3 more than {GRACE} s "
+                f"after node3 left the swarm: "
                 f"{[(round(e['t'] - left_at, 3), e['text'][:200]) for e in late]}")
         return {"boundaries_since_restart": follower.state().get("boundaries", 0) - before,
                 "retries_on_node1": [e["text"][:160] for e in
@@ -135,7 +132,7 @@ async def main():
     assert LEFT in nodefs.log(nodes["node3"]), (
         f"node3's log holds no {LEFT!r}: leaveSwarm never ran")
     print(f"oracle: node3 learned its ban after its restart and left; no "
-          f"discovery or relay push from it reached node1 or node2 for {HOLD:.0f} s "
+          f"discovery with it reached node1 or node2 for {HOLD:.0f} s "
           f"after (follows reopened since the restart: "
           f"{seen['boundaries_since_restart']}; node1 ban push log: "
           f"{seen['retries_on_node1']})")
