@@ -216,7 +216,9 @@ func step(facts map[string]bool, name string, ok bool, format string, args ...an
 }
 
 // awaitHost waits until apphost.hosts on admin's node names host among the
-// hosts of app.
+// hosts of app, and returns the hosts it read so the caller can check that
+// host is the only one. The story uses it for the providers; the consumer's
+// wait is swarm.AwaitHost, which only waits.
 func awaitHost(ctx *astral.Context, admin *astrald.Client, app, host *astral.Identity) ([]*astral.Identity, error) {
 	deadline := time.Now().Add(60 * time.Second)
 	for {

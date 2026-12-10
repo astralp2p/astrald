@@ -68,7 +68,7 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
-		return err
+		return fmt.Errorf("node2 never named node1 as the consumer's host: %w", err)
 	}
 
 	d := discoverOnce(ctx, consumer.client, services.ReachSwarm, service)
