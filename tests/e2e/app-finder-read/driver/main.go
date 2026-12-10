@@ -1,6 +1,6 @@
 // Command driver runs a notes app on node2 that holds a note no repository
 // holds, serves objects.find and objects.read for it, and registers as a finder.
-// A read on node2, and a read the User makes on node1, both come back with the
+// A read on node2, and a read node1 makes for node2, both come back with the
 // note's bytes, served by the app.
 //
 //	driver drive  <session.json>   prints facts as JSON
@@ -110,11 +110,14 @@ func run(path string, facts map[string]bool) error {
 		return fmt.Errorf("objects.read on node2 answered %q (err %v); want %q", got, err, notes.text)
 	}
 
-	// the User's read on node1, for node2, comes back with the app's bytes
-	got, err = read(ctx, objectscli.New(node2, connect(n1.Endpoint, s.Facts.UserToken)), notes.id)
+	// node1's read, for node2, comes back with the app's bytes
+	// why node1's own token: no node relays a query as the User, so node1
+	// refuses to route the User's query to node2. node1 is Privileged, so node2
+	// lets it read.
+	got, err = read(ctx, objectscli.New(node2, connect(n1.Endpoint, n1.Token)), notes.id)
 	facts["node1_read_the_note"] = err == nil && bytes.Equal(got, notes.text)
 	if !facts["node1_read_the_note"] {
-		return fmt.Errorf("the User's objects.read on node1 for node2 answered %q (err %v); want %q", got, err, notes.text)
+		return fmt.Errorf("node1's objects.read for node2 answered %q (err %v); want %q", got, err, notes.text)
 	}
 
 	// both reads reached the app, each from node2
