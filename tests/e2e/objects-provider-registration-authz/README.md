@@ -4,7 +4,8 @@ node1 lets an app register as a finder, describer or searcher only when the
 app is a local, non-node caller whose ServeObjects grant covers that role. A
 refused registrant is never dialed.
 
-- **roster** node1, node2 · **after** `adopt-node` · `host_listener`
+- **roster** node1, node2 · **after** `adopt-node` · **destroys** true
+  (node1's request cap, see Lingering state) · `host_listener`
 - **driver** `script.py` runs `driver/` (Go, on `tests/e2e/internal/provider`)
   in `drive` mode:
   1. The User mints eight apps on node1 with `apphost.register`. They differ
@@ -66,3 +67,10 @@ refusal with any other text, or a contract, fails the check.
 
 Every accepted lease is 10 s and the apps exit with the driver, so node1
 drops each registration once its lease lapses.
+
+node1 files a contract request for each of the twelve apps that ask for
+ServeObjects, six per mode, and each request stays open for an hour. A node
+files at most 16 open requests (`maxOpenContractRequests` in
+`mod/apphost/src/op_request_contract.go`). The test therefore destroys its
+world: it runs on a node1 of its own, and no later test meets a node1 near
+its cap.

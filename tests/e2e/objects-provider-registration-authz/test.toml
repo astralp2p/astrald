@@ -2,4 +2,9 @@ nodes      = ["node1", "node2"]
 after      = "adopt-node"
 timeout    = 180
 host_listener = "serves its provider apps on test-host ports that node1 dials"
+# why destroys: node1 files a contract request for each of twelve apps (six
+# per mode). A node files at most 16 that are open at once, each open for an
+# hour (maxOpenContractRequests in mod/apphost/src/op_request_contract.go), so
+# the matrix needs a node1 that filed at most four others.
+destroys   = true
 facts      = ["objects_provider_registration_authz"]

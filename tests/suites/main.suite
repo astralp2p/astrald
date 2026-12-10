@@ -3,6 +3,9 @@
 #
 # The order is a preference among siblings; the planner computes the run
 # order from each test's `after`. `./tests/run --plan main.suite` shows it.
+# objects-provider-registration-authz is listed after route-outcomes-dead-peer
+# so that it, which also ends a world, forks instead of
+# route-outcomes-dead-peer: its node1 must have filed few contract requests.
 smoke
 mcp-origin
 claim-window
@@ -60,7 +63,6 @@ app-index-provider
 app-describe-provider
 app-search-provider
 app-two-providers
-objects-provider-registration-authz
 objects-provider-read-robustness
 services-provider-gone
 app-discover-follow
@@ -72,6 +74,7 @@ app-call-remote
 app-reject-code
 route-outcomes
 route-outcomes-dead-peer
+objects-provider-registration-authz
 route-outcomes-expelled-host
 app-handler-unroute
 app-call-local

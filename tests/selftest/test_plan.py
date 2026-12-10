@@ -333,6 +333,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "link-session-migrate-serving-side"),
              ("vm", "nat-punch"), ("vm", "nat-punch-double-translating"),
              ("vm", "nat-punch-translating"),
+             ("local", "objects-provider-registration-authz"),
              ("local", "reconnect-sync-after-dead-link"),
              ("local", "relay-contract-forwarding"),
              ("local", "relay-contract-race"),
