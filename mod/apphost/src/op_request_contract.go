@@ -49,11 +49,12 @@ type opRequestContractArgs struct {
 // When a live chain link covers the permits, the op answers it at once: a
 // contract from this node to the app that holds each permit and names a
 // request, whose parent link, a contract to this node from the user or a
-// swarm member that names the same request, is active too. Otherwise it files
-// a ContractRequest, FiledBy this node with Identity the app, or re-attaches
-// to the open request it filed for the app with the same permits. It sends
-// the entry ID of the request, each answer to it as it arrives, and its
-// result: the one link from this node to the app that names the request.
+// swarm member that names the same request, is active too. A link of a
+// Privileged node needs no parent. Otherwise it files a ContractRequest,
+// FiledBy this node with Identity the app, or re-attaches to the open
+// request it filed for the app with the same permits. It sends the entry ID
+// of the request, each answer to it as it arrives, and its result: the one
+// link from this node to the app that names the request.
 //
 // why: no named action guards this op; it answers only an app this node
 // hosts, and a contract reaches the app only once a node that auth allows
@@ -155,26 +156,25 @@ func undelegable(permits []*auth.Permit) []*auth.Permit {
 }
 
 // liveChain returns an active contract from this node to app that names a
-// request, holds each permit of asked, and has a live parent link, or nil.
+// request and holds each permit of asked, while this node is Privileged or
+// the link has a live parent link, or nil.
 //
-// fixme: a link whose only parent is this node's own membership, the shorter
-// chain user → Privileged host → app, is never reported live: no contract
-// to this node from the user or a swarm member names its request. Each call
-// for those permits then files a request, until the per-app cap refuses the
-// app with ErrTooManyOpenRequests for the request hour while it holds a valid
-// link. Accepting a host whose own membership from the user is Privileged
-// needs a tier lookup on usermod.Module, which it lacks.
+// why a Privileged node needs no parent: it heads the chain of a link it
+// issues, such as the direct link of the user's approval of a request this
+// node filed (mod/user approveOwnRequest), which has no parent.
 func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) *auth.SignedContract {
+	self := mod.node.Identity()
 	links, err := mod.Auth.SignedContracts().
-		WithIssuer(mod.node.Identity()).
+		WithIssuer(self).
 		WithSubject(app).
 		Find(ctx.ExcludeZone(astral.ZoneNetwork))
 	if err != nil {
 		mod.log.Errorv(1, "error finding the contracts of %v: %v", app, err)
 		return nil
 	}
+	privileged := mod.User.AtLeast(self, user.TierPrivilegedMember)
 	for _, link := range links {
-		if link.RequestID != nil && holdsPermits(link.Permits, asked) && mod.hasLiveParent(ctx, link.RequestID) {
+		if link.RequestID != nil && holdsPermits(link.Permits, asked) && (privileged || mod.hasLiveParent(ctx, link.RequestID)) {
 			return link
 		}
 	}

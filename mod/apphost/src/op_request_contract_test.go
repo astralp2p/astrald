@@ -34,7 +34,8 @@ const seeObjectsType = "mod.auth.see_objects_action"
 // apphost.request_contract. SwarmEach lists the seeded entries, then the
 // requests filed through SwarmAdd. SwarmAwait passes progress an Approval of
 // a request it lists and returns a link from the host to the app of the
-// request that names it. IsSwarmMember answers for members.
+// request that names it. IsSwarmMember answers for members, and AtLeast for
+// the host at tier.
 //
 // note: the embedded nil interface panics on any other method.
 type contractUser struct {
@@ -43,6 +44,8 @@ type contractUser struct {
 	host    *astral.Identity
 	members []*astral.Identity
 	seeded  []astral.Object
+	// tier is the tier of the host, or "" for none.
+	tier user.Tier
 
 	mu    sync.Mutex
 	calls int
@@ -57,6 +60,10 @@ func (u *contractUser) Identity() *astral.Identity { return u.owner }
 
 func (u *contractUser) IsSwarmMember(id *astral.Identity) bool {
 	return slices.ContainsFunc(u.members, id.IsEqual)
+}
+
+func (u *contractUser) AtLeast(id *astral.Identity, floor user.Tier) bool {
+	return id.IsEqual(u.host) && u.tier != "" && slices.Index(user.Tiers, u.tier) >= slices.Index(user.Tiers, floor)
 }
 
 func (u *contractUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {
@@ -464,6 +471,46 @@ func TestRequestContractRefusalRows(t *testing.T) {
 			}
 			if n := h.user.called(); n != 0 {
 				t.Fatalf("a refused call read or wrote SwarmState %d times; want none", n)
+			}
+		})
+	}
+}
+
+// TestLiveChainAcceptsPrivilegedHostLink: an active link from a Privileged
+// host to the app that names a request and holds the permits asked, with no
+// parent link, as the user's approval of the host's own request writes it,
+// answers a second call for the same permits at once, and nothing is filed.
+// On a Member host, or a host with no tier, the same link leaves the op to
+// file a request.
+func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
+	asked := permits(seeObjectsType, auth.ServeObjectsAction{}.ObjectType())
+	for _, tc := range []struct {
+		name    string
+		tier    user.Tier
+		covered bool
+	}{
+		{"a Privileged host", user.TierPrivilegedMember, true},
+		{"a Member host", user.TierMember, false},
+		{"a host with no tier", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			self := astral.GenerateIdentity()
+			h := newContractHost(t, self)
+			h.user.tier = tc.tier
+			link := indexLink(t, h.authority, self, h.app, requestIDOf(t, "request"), asked...)
+
+			answers := requestContract(t, h.mod, h.app, asked)
+
+			if !tc.covered {
+				checkFiledAndAnswered(t, h, answers, asked)
+				return
+			}
+			if n := len(h.user.filedRequests()); n != 0 {
+				t.Fatalf("filed %d requests while the host's own link covers the permits; want none", n)
+			}
+			got, ok := answers[0].(*auth.SignedContract)
+			if len(answers) != 1 || !ok || !entryID(t, got).IsEqual(entryID(t, link)) {
+				t.Fatalf("the op answered %v; want the host's link alone", answers)
 			}
 		})
 	}
