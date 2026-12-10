@@ -191,9 +191,9 @@ func (mod *Module) hasLiveParent(ctx *astral.Context, id *astral.ObjectID) bool 
 	return false
 }
 
-// openRequests is what contractRequest reads of the contract requests this
-// node filed whose Timeout has not passed.
-type openRequests struct {
+// contractRequestTally is what contractRequest reads of the contract requests
+// this node filed whose Timeout has not passed.
+type contractRequestTally struct {
 	// match is the entry ID of such a request for the app with the same
 	// permits and no result yet, or nil.
 	match  *astral.ObjectID
@@ -233,7 +233,7 @@ func (mod *Module) contractRequest(ctx *astral.Context, app *astral.Identity, as
 // why no re-attach to a request with a result: liveChain answers its link
 // while the chain is live, and a chain whose approver left needs a fresh
 // request.
-func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) (open openRequests, err error) {
+func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) (open contractRequestTally, err error) {
 	self, now := mod.node.Identity(), time.Now()
 	var matches []*astral.ObjectID
 	answered := map[astral.ObjectID]bool{}
