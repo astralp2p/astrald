@@ -64,7 +64,10 @@ func (r *result) chain(w *world) (appchain.Chain, error) {
 // app and a control app. The service node refuses the app its object, the
 // app asks its host for SeeObjects, and once the User approves the request on
 // the Privileged node, the service node serves it. The control app, which
-// asked for nothing, is still refused.
+// asked for nothing, is still refused. The story then repeats for discovery:
+// the service node hides a private provider of its own from both apps, the app
+// asks its host for discovery of it, and once the User approves, the app finds
+// the provider while the control app still does not.
 //
 // A step that fails in drive mode is recorded and the flow goes on where it
 // can; in verify mode it ends the flow.
@@ -105,5 +108,37 @@ func flow(ctx *astral.Context, w *world, checks *provider.Checks) (*result, erro
 	if err = control.AwaitKnownOn(ctx, w.service); err != nil {
 		return res, err
 	}
-	return res, control.CheckRefused(ctx, checks, "control_refused", service, bait)
+	if err = control.CheckRefused(ctx, checks, "control_refused", service, bait); err != nil {
+		return res, err
+	}
+	return res, discover(ctx, w, checks, app, control)
+}
+
+// discover judges the discovery half of the story: a private provider on the
+// service node is hidden from the apps of the Member host until one of them
+// asks its host for discovery of it and the User approves, and the other stays
+// blind.
+//
+// why private: once the host holds a discovery right on the service node, an
+// open provider there is shown to each of its apps, the control's included.
+// why a service of its own per run: the oracle runs the story again, and a
+// binding of the first run may still be closing.
+func discover(ctx *astral.Context, w *world, checks *provider.Checks, app, control *appchain.App) error {
+	service := factsKey + "-" + app.ID.String()[:8]
+	p, stop, err := appchain.Advertise(ctx, w.service, factsKey+"-provider", service)
+	if err != nil {
+		return err
+	}
+	defer stop()
+
+	if err = app.CheckDiscoveryHidden(ctx, checks, "discovery_hidden_before_request", service); err != nil {
+		return err
+	}
+	if err = app.CheckDiscoveryRequest(ctx, w.user, checks, "discovery_request_answered", service); err != nil {
+		return err
+	}
+	if err = app.CheckDiscoveryFound(ctx, checks, "discovery_through_chain", service, p.ID); err != nil {
+		return err
+	}
+	return control.CheckDiscoveryHidden(ctx, checks, "discovery_control_hidden", service)
 }

@@ -7,6 +7,7 @@ loads it.
 | file | holds |
 |------|-------|
 | `app.go` | `App`, `Register` on a node, `Request` and `CheckRequest` for SeeObjects, `StoreBait`, `Read` from another node, `AwaitRefusal` and `AwaitRead` with their `Check` forms |
+| `discovery.go` | `Advertise` a provider on a node, `Discover` as an app with `Discovery.Hidden` and `Discovery.Finds`, `AwaitDiscovery`, and the `Check` forms of the discovery steps: `CheckDiscoveryRequest`, `CheckDiscoveryHidden`, `CheckDiscoveryFound` |
 | `set.go` | `ReadSet` of a node's swarm state, `Chain`, and `Set.Problems`, the check of a request's contracts |
 | `judge.go` | `NewChain` from the strings of a fact, and `Judge`, the wait for every node's set to hold a chain |
 
