@@ -1,4 +1,8 @@
 nodes   = ["node1", "node2"]
 timeout = 300
 after   = "adopt-node"
+# why destroys: its apps' contract requests stay in node1's swarm state, and a
+# node files at most 16 open requests an hour (mod/apphost op_request_contract.go),
+# so the scenarios that share a world would exhaust node1's.
+destroys = true
 facts   = ["services_advertise_identity"]

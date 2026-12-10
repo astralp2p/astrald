@@ -1,5 +1,9 @@
 nodes   = ["node1", "node2"]
 timeout = 600
 after   = "adopt-node"
+# why destroys: its apps' contract requests stay in node1's swarm state, and a
+# node files at most 16 open requests an hour (mod/apphost op_request_contract.go),
+# so the scenarios that share a world would exhaust node1's.
+destroys = true
 host_listener = "starts its provider app as a test-host process whose handler node2 dials, and the driver kills it"
 facts   = ["services_provider_gone"]
