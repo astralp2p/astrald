@@ -122,6 +122,12 @@ type Module struct {
 	// refreshClock is the time source of the refresh task; nil is the real clock.
 	// why: a field, so tests move the task past the full-refresh period without waiting.
 	refreshClock wakeClock
+
+	// relayContractGrace is the longest wait of a member's relayed query for its caller's relay contract.
+	// why: a field, so tests shorten relayContractGrace; 0 refuses at the first check.
+	relayContractGrace time.Duration
+	// contractIndexed wakes the relayed queries that wait for a contract (authorizeWithin).
+	contractIndexed indexSignal
 }
 
 // initContext sets the module context for the node identity id. The context ends when

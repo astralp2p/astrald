@@ -39,8 +39,8 @@ type swarmView interface {
 	PushToSiblings(ctx *astral.Context, obj astral.Object)
 }
 
-// LoadDependencies injects deps and registers the "linked" directory filter and
-// the relay-for authorizer.
+// LoadDependencies injects deps and registers the "linked" directory filter,
+// the relay-for authorizer and the wake of relayed queries on a new contract.
 func (mod *Module) LoadDependencies(*astral.Context) (err error) {
 	err = core.Inject(mod.node, &mod.Deps)
 	if err != nil {
@@ -57,6 +57,7 @@ func (mod *Module) LoadDependencies(*astral.Context) (err error) {
 	})
 
 	mod.Auth.Add(auth.Func[*nodes.RelayForAction](mod.AuthorizeRelayFor))
+	mod.Auth.OnContractIndexed(mod.onContractIndexed)
 
 	return err
 }

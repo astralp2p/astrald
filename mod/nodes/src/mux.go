@@ -229,22 +229,9 @@ func (m *Mux) handleQuery(f *frames.Query) {
 }
 
 func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery) error {
-	if !relayQuery.CallerID.IsEqual(m.RemoteIdentity()) {
-		if !m.mod.admitsRelayer(m.RemoteIdentity()) {
-			m.mod.log.Logv(1, "refused relay from %v for %v: not a swarm member", m.RemoteIdentity(), relayQuery.CallerID)
-			_ = m.ch.Send(&frames.Response{Nonce: relayQuery.Query.Nonce, ErrCode: frames.CodeRejected})
-			return nil
-		}
-
-		ctx := astral.NewContext(nil).WithIdentity(m.mod.node.Identity())
-		if !m.mod.Auth.Authorize(ctx, &nodes.RelayForAction{
-			Action: auth.NewAction(m.RemoteIdentity()),
-			ForID:  relayQuery.CallerID,
-		}) {
-			m.mod.log.Logv(1, "refused relay from %v for %v: no relay contract permits it", m.RemoteIdentity(), relayQuery.CallerID)
-			_ = m.ch.Send(&frames.Response{Nonce: relayQuery.Query.Nonce, ErrCode: frames.CodeRejected})
-			return nil
-		}
+	if !relayQuery.CallerID.IsEqual(m.RemoteIdentity()) && !m.admitRelay(relayQuery.CallerID) {
+		_ = m.ch.Send(&frames.Response{Nonce: relayQuery.Query.Nonce, ErrCode: frames.CodeRejected})
+		return nil
 	}
 
 	// why: an admitted relay delivers the query as its relayed caller; the relay
@@ -262,6 +249,38 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery) error {
 	)
 
 	return nil
+}
+
+// admitRelay reports whether this node delivers a query the remote node relays
+// for caller, and logs a refusal.
+// why the wait: an app that registers on a sibling and calls at once reaches
+// this node before its relay contract, which arrives by swarm-state sync, so a
+// member's relay waits up to relayContractGrace for a newly indexed contract
+// before the refusal (D205, e2e app-contract-late-sibling).
+// note: a relayer that is not a swarm member is refused at once and never waits.
+// note: the wait runs in the query's own goroutine (Handle), never on the read loop.
+func (m *Mux) admitRelay(caller *astral.Identity) bool {
+	relayer := m.RemoteIdentity()
+	if !m.mod.admitsRelayer(relayer) {
+		m.mod.log.Logv(1, "refused relay from %v for %v: not a swarm member", relayer, caller)
+		return false
+	}
+
+	ctx := astral.NewContext(nil).WithIdentity(m.mod.node.Identity())
+	ok, waited := m.mod.authorizeWithin(m.mod.relayContractGrace, func() bool {
+		return m.mod.Auth.Authorize(ctx, &nodes.RelayForAction{
+			Action: auth.NewAction(relayer),
+			ForID:  caller,
+		})
+	})
+	if !ok {
+		m.mod.log.Logv(1, "refused relay from %v for %v: no relay contract permits it", relayer, caller)
+		return false
+	}
+	if waited > 0 {
+		m.mod.log.Logv(2, "admitted relay from %v for %v after %v waiting for its relay contract", relayer, caller, waited)
+	}
+	return true
 }
 
 func (m *Mux) handleInboundQuery(linkNonce astral.Nonce, caller, target, relayID *astral.Identity, queryStr string, initBuffer int) {
