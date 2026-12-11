@@ -280,7 +280,8 @@ func (m *Mux) admitRelay(caller *astral.Identity, reset <-chan struct{}) bool {
 	}
 
 	ctx := astral.NewContext(nil).WithIdentity(m.mod.node.Identity())
-	waited, err := m.mod.authorizeWithin(m.mod.relayGrace(caller), m.done, reset, func() bool {
+	grace := func() time.Duration { return m.mod.relayGrace(caller) }
+	waited, err := m.mod.authorizeWithin(grace, m.done, reset, func() bool {
 		return m.mod.Auth.Authorize(ctx, &nodes.RelayForAction{
 			Action: auth.NewAction(relayer),
 			ForID:  caller,
@@ -499,7 +500,7 @@ func (m *Mux) handleMigrate(f *frames.Migrate) {
 // why only the watcher deletes: handleReset only cancels, so the entry of a
 // nonce stays the watch of the frame that set it until its own unwatch.
 // note: a nonce already watched gets a nil channel, which never closes; its
-// wait still ends at the grace.
+// wait still ends at the grace or when the link closes.
 func (m *Mux) watchRelayReset(nonce astral.Nonce) (reset <-chan struct{}, unwatch func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	if _, ok := m.relayResets.Set(nonce, cancel); !ok {

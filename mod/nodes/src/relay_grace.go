@@ -65,7 +65,7 @@ func (mod *Module) onContractIndexed(*authapi.SignedContract) {
 // caller's relay contract.
 func (mod *Module) relayGrace(caller *astral.Identity) time.Duration {
 	// why 0 on an unclaimed node: it follows no SwarmState, so no relay
-	// contract reaches it during a wait.
+	// contract whose subject is the relayer reaches it during a wait.
 	if mod.User == nil || mod.User.Identity() == nil {
 		return 0
 	}
@@ -79,22 +79,27 @@ func (mod *Module) relayGrace(caller *astral.Identity) time.Duration {
 }
 
 // authorizeWithin runs authorize, and again after each contract this node
-// indexes, until authorize passes or the wait ends: at grace, when linkDone
-// closes or when reset closes. It returns how long it waited for an index, 0
-// for a pass at once, and the error that ended a wait with no pass.
+// indexes, until authorize passes or the wait ends: at the duration grace
+// reports, when linkDone closes or when reset closes. It returns how long it
+// waited for an index, 0 for a pass at once, and the error that ended a wait
+// with no pass.
+// why grace is a func, asked only after the first check fails: relayGrace
+// reads the auth index (IsSwarmMember), and a relay admitted at once, the
+// common case on every cross-sibling call, must not pay for that read.
 // note: no lock is held across authorize, which walks the contract index.
 // note: a nil linkDone or reset never closes.
-func (mod *Module) authorizeWithin(grace time.Duration, linkDone, reset <-chan struct{}, authorize func() bool) (time.Duration, error) {
+func (mod *Module) authorizeWithin(grace func() time.Duration, linkDone, reset <-chan struct{}, authorize func() bool) (time.Duration, error) {
 	start := time.Now()
 	indexed := mod.contractIndexed.next()
 	if authorize() {
 		return 0, nil
 	}
-	if grace <= 0 {
+	wait := grace()
+	if wait <= 0 {
 		return 0, errNoRelayContract
 	}
 
-	timer := time.NewTimer(grace)
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	for {
 		select {

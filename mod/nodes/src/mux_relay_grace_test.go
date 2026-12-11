@@ -365,7 +365,7 @@ func TestAuthorizeWithinEndsAtTheLinkCloseOrTheReset(t *testing.T) {
 			}
 			got := make(chan error, 1)
 			go func() {
-				_, err := mod.authorizeWithin(time.Minute, linkDone, reset, func() bool {
+				_, err := mod.authorizeWithin(fixedGrace(time.Minute), linkDone, reset, func() bool {
 					close(stop)
 					return false
 				})
@@ -392,7 +392,7 @@ func TestAuthorizeWithinSeesAnIndexDuringTheCheck(t *testing.T) {
 	var calls int
 	done := make(chan error, 1)
 	go func() {
-		_, err := mod.authorizeWithin(time.Minute, nil, nil, func() bool {
+		_, err := mod.authorizeWithin(fixedGrace(time.Minute), nil, nil, func() bool {
 			calls++
 			if calls == 1 {
 				mod.onContractIndexed(&authapi.SignedContract{})
@@ -417,7 +417,7 @@ func TestAuthorizeWithinSeesAnIndexDuringTheCheck(t *testing.T) {
 // wait, and one that passes after an index reports the time it waited.
 func TestAuthorizeWithinReportsTheWait(t *testing.T) {
 	mod := &Module{}
-	if waited, err := mod.authorizeWithin(time.Minute, nil, nil, func() bool { return true }); err != nil || waited != 0 {
+	if waited, err := mod.authorizeWithin(fixedGrace(time.Minute), nil, nil, func() bool { return true }); err != nil || waited != 0 {
 		t.Fatalf("authorizeWithin = %v, %v; want 0, nil", waited, err)
 	}
 
@@ -425,7 +425,7 @@ func TestAuthorizeWithinReportsTheWait(t *testing.T) {
 	// follows the first check and precedes the pass.
 	var passed atomic.Bool
 	var calls int
-	waited, err := mod.authorizeWithin(effectTimeout, nil, nil, func() bool {
+	waited, err := mod.authorizeWithin(fixedGrace(effectTimeout), nil, nil, func() bool {
 		calls++
 		if calls == 1 {
 			go func() {
@@ -438,5 +438,32 @@ func TestAuthorizeWithinReportsTheWait(t *testing.T) {
 	})
 	if err != nil || waited <= 0 {
 		t.Fatalf("authorizeWithin = %v, %v; want a wait and nil", waited, err)
+	}
+}
+
+// fixedGrace returns a grace func that always reports d.
+func fixedGrace(d time.Duration) func() time.Duration {
+	return func() time.Duration { return d }
+}
+
+// TestAuthorizeWithinAsksTheGraceOnlyAfterARefusal pins that a relay admitted
+// at once never reads the grace, which costs an auth index read (relayGrace).
+func TestAuthorizeWithinAsksTheGraceOnlyAfterARefusal(t *testing.T) {
+	mod := &Module{}
+	asked := 0
+	grace := func() time.Duration { asked++; return 0 }
+
+	if _, err := mod.authorizeWithin(grace, nil, nil, func() bool { return true }); err != nil {
+		t.Fatalf("a pass at once ended with %v", err)
+	}
+	if asked != 0 {
+		t.Fatalf("a pass at once asked the grace %d times; want 0", asked)
+	}
+
+	if _, err := mod.authorizeWithin(grace, nil, nil, func() bool { return false }); !errors.Is(err, errNoRelayContract) {
+		t.Fatalf("a refusal with no grace ended with %v; want errNoRelayContract", err)
+	}
+	if asked != 1 {
+		t.Fatalf("a refusal asked the grace %d times; want 1", asked)
 	}
 }
