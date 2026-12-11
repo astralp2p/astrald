@@ -91,8 +91,10 @@ type Module interface {
 
 	// WithdrawContracts takes back, on this node alone, every unexpired contract
 	// issued by issuer that carries a permit for action, and returns how many it
-	// took. The contract stays in the object store but no authorization, query
-	// or index reads it again. A copy on another node is untouched.
+	// took. The contract stays in the object store and no authorization reads
+	// it again. HoldsContract still reports it: the node counts the contract as
+	// arrived, so a relay for issuer that the contract covered is refused at
+	// once (mod/nodes/src/relay_grace.go). A copy on another node is untouched.
 	WithdrawContracts(issuer *astral.Identity, action astral.Object) (int, error)
 
 	// OnContractWithdrawn registers fn to run after each WithdrawContracts call

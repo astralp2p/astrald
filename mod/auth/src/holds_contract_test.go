@@ -4,16 +4,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 )
 
 // TestHoldsContractInAnyState: the index holds a contract from issuer to
 // subject that carries the action whether the contract is active, expired,
-// withdrawn or not yet started, and holds none for another issuer, another
-// subject or another action (D209).
+// withdrawn or not yet started, or carries the action among other permits, and
+// holds none for another issuer, another subject or another action (D209).
 func TestHoldsContractInAnyState(t *testing.T) {
 	issuer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	other := &auth.Permit{Action: "test.other_action"}
 
 	cases := []struct {
 		name  string
@@ -48,6 +50,12 @@ func TestHoldsContractInAnyState(t *testing.T) {
 		}, false},
 		{"for another action", func(t *testing.T, mod *Module) {
 			storeContract(t, mod, signedContract(issuer, subject, time.Hour, permit(0)))
+		}, false},
+		{"among several permits", func(t *testing.T, mod *Module) {
+			storeContract(t, mod, signedContract(issuer, subject, time.Hour, permit(0), relayPermit(), other))
+		}, true},
+		{"several permits for other actions", func(t *testing.T, mod *Module) {
+			storeContract(t, mod, signedContract(issuer, subject, time.Hour, permit(0), other))
 		}, false},
 	}
 
