@@ -31,6 +31,16 @@ const (
 	maxOpenPerFiler = 64
 )
 
+// minNonceLength is the length of the shortest nonce apphost.register takes:
+// the length of the nonce astral-go's rand.Text() draws. astral-py sends 32
+// hex digits.
+//
+// why a floor: every member reads the RegistrantHash of a request, so a short
+// nonce is guessed offline, and its guesser re-attaches and takes the token.
+// note: the rule is a nonce of 128 random bits; the floor is all the node
+// checks.
+const minNonceLength = 26
+
 // The refusals of apphost.register that name their reason to the caller. Each
 // wraps ErrRegistrationDeclined, so a client that matches it still does.
 var (
@@ -38,6 +48,9 @@ var (
 	errNameCap   = fmt.Errorf("%w: %v requests of this name and origin are open", apphost.ErrRegistrationDeclined, maxOpenPerName)
 	errFilerCap  = fmt.Errorf("%w: %v registration requests of this node are open", apphost.ErrRegistrationDeclined, maxOpenPerFiler)
 )
+
+// errShortNonce refuses a nonce shorter than minNonceLength.
+var errShortNonce = fmt.Errorf("nonce shorter than %v characters", minNonceLength)
 
 type opRegisterArgs struct {
 	In    string
@@ -60,9 +73,11 @@ type opRegisterArgs struct {
 // The optional nonce argument binds the call to its request, which holds the
 // SHA-256 of the nonce. A later call that presents the same nonce while the
 // request is open re-attaches to it and receives a token of the same app. A
-// call without a nonce, or with another one, files a request of its own, and
-// is declined while maxOpenPerName requests of its origin and name, or
-// maxOpenPerFiler requests in all, that this node filed are open.
+// nonce shorter than minNonceLength is refused with errShortNonce before the
+// op reads the request. A call without a nonce, or with another one, files a
+// request of its own, and is declined while maxOpenPerName requests of its
+// origin and name, or maxOpenPerFiler requests in all, that this node filed
+// are open.
 //
 // On a node no user has claimed, the op files no request: it mints the app
 // once auth lets this node approve a registration that names no request, and
@@ -86,6 +101,9 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	// why: identities minted over a link are indistinguishable from local apps.
 	if query.Origin() == astral.OriginNetwork {
 		return ch.Send(astral.NewErrOriginNotAllowed(query.Origin()))
+	}
+	if args.Nonce != "" && len(args.Nonce) < minNonceLength {
+		return ch.Send(astral.Err(errShortNonce))
 	}
 
 	req, err := receiveRegisterRequest(ch, query.QueryString())

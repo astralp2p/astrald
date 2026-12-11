@@ -346,14 +346,14 @@ func TestRegisterFilesOneRequestAndReturnsToken(t *testing.T) {
 func TestRepeatedCallWithSameNonceReattaches(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 
-	first := registerToken(t, mod, "apphost.register?nonce=k7m2q5x9", &apphost.RegisterRequest{})
-	second := registerToken(t, mod, "apphost.register?nonce=k7m2q5x9", &apphost.RegisterRequest{})
+	first := registerToken(t, mod, "apphost.register?nonce=k7m2q5x9r3v4n8p1w6c0h2j5t9", &apphost.RegisterRequest{})
+	second := registerToken(t, mod, "apphost.register?nonce=k7m2q5x9r3v4n8p1w6c0h2j5t9", &apphost.RegisterRequest{})
 
 	filed := registrarOf(mod).filed()
 	if len(filed) != 1 {
 		t.Fatalf("two calls with one nonce filed %d requests; want 1", len(filed))
 	}
-	if want := sha256.Sum256([]byte("k7m2q5x9")); !bytes.Equal(filed[0].RegistrantHash, want[:]) {
+	if want := sha256.Sum256([]byte("k7m2q5x9r3v4n8p1w6c0h2j5t9")); !bytes.Equal(filed[0].RegistrantHash, want[:]) {
 		t.Fatalf("the request holds the registrant hash %x; want %x", filed[0].RegistrantHash, want)
 	}
 	if !second.Identity.IsEqual(first.Identity) || second.Token == first.Token {
@@ -368,9 +368,9 @@ func TestRepeatedCallWithSameNonceReattaches(t *testing.T) {
 func TestCallWithOtherNonceFilesOwnRequestAndNeverGetsTheToken(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 
-	owner := registerToken(t, mod, "apphost.register?nonce=k7m2q5x9", &apphost.RegisterRequest{})
-	other := registerToken(t, mod, "apphost.register?nonce=p3w8z1c6", &apphost.RegisterRequest{})
-	again := registerToken(t, mod, "apphost.register?nonce=k7m2q5x9", &apphost.RegisterRequest{})
+	owner := registerToken(t, mod, "apphost.register?nonce=k7m2q5x9r3v4n8p1w6c0h2j5t9", &apphost.RegisterRequest{})
+	other := registerToken(t, mod, "apphost.register?nonce=p3w8z1c6m5q2r7v4k9n0h3j8s1", &apphost.RegisterRequest{})
+	again := registerToken(t, mod, "apphost.register?nonce=k7m2q5x9r3v4n8p1w6c0h2j5t9", &apphost.RegisterRequest{})
 
 	if n := len(registrarOf(mod).filed()); n != 2 {
 		t.Fatalf("two nonces filed %d requests; want 2", n)
@@ -387,7 +387,7 @@ func TestCallWithOtherNonceFilesOwnRequestAndNeverGetsTheToken(t *testing.T) {
 // of its own when the request that holds the hash of its nonce has timed out,
 // or was filed by another node, and that request gets no result.
 func TestRegisterReattachesOnlyToAnOpenRequestOfThisNode(t *testing.T) {
-	const nonce = "k7m2q5x9"
+	const nonce = "k7m2q5x9r3v4n8p1w6c0h2j5t9"
 	for name, seed := range map[string]func(self *astral.Identity) *user.SignedApphostRegisterIdentityRequest{
 		"timed out": func(self *astral.Identity) *user.SignedApphostRegisterIdentityRequest {
 			r := registrationFiledBy(self)
@@ -449,7 +449,7 @@ func TestTwoCallsWithOneNonceFileOneRequest(t *testing.T) {
 		}
 	}
 
-	const q = "apphost.register?nonce=k7m2q5x9"
+	const q = "apphost.register?nonce=k7m2q5x9r3v4n8p1w6c0h2j5t9"
 	first, second := newRecordingWriter(), newRecordingWriter()
 	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), q, &apphost.RegisterRequest{}, first); err != nil {
 		t.Fatalf("route the first call: %v", err)
@@ -500,6 +500,34 @@ func TestRegisterWithoutNonceNeverReattaches(t *testing.T) {
 	}
 }
 
+// TestRegisterRefusesAShortNonce: a call whose nonce is one character
+// shorter than minNonceLength is refused with errShortNonce, and the set
+// holds no request; a call whose nonce is minNonceLength characters long files
+// one request.
+func TestRegisterRefusesAShortNonce(t *testing.T) {
+	mod := serveAppsRegistrar(t)
+	long := "k7m2q5x9r3v4n8p1w6c0h2j5t9"
+	if len(long) != minNonceLength {
+		t.Fatalf("the test nonce has %d characters; want %d", len(long), minNonceLength)
+	}
+
+	short := newRecordingWriter()
+	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), "apphost.register?nonce="+long[1:], &apphost.RegisterRequest{}, short); err != nil {
+		t.Fatalf("route the short nonce: %v", err)
+	}
+	if got, want := short.refusal(t), errShortNonce.Error(); got != want {
+		t.Fatalf("a %d-character nonce answered %q; want %q", len(long)-1, got, want)
+	}
+	if n := len(registrarOf(mod).filed()); n != 0 {
+		t.Fatalf("a short nonce filed %d requests", n)
+	}
+
+	registerToken(t, mod, "apphost.register?nonce="+long, &apphost.RegisterRequest{})
+	if n := len(registrarOf(mod).filed()); n != 1 {
+		t.Fatalf("a %d-character nonce filed %d requests; want 1", len(long), n)
+	}
+}
+
 // TestRegisterFillsNameAndOriginOfTheRequest: the request carries the name the
 // app gives itself, the web origin of the caller, and the VFS asks of the
 // call, and the app is provisioned as the request asks.
@@ -530,7 +558,7 @@ func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
 func TestRegisterRefusesNetworkOrigin(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	caller := astral.GenerateIdentity()
-	q := astral.Launch(query.New(caller, caller, "apphost.register?nonce=k7m2q5x9", nil))
+	q := astral.Launch(query.New(caller, caller, "apphost.register?nonce=k7m2q5x9r3v4n8p1w6c0h2j5t9", nil))
 	q.Extra.Set("origin", astral.OriginNetwork)
 	w := newRecordingWriter()
 

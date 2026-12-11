@@ -119,10 +119,10 @@ func registeredApps(t *testing.T, n *nodetest.Node) (count int) {
 func TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.Bootstrap("")
-	first := registerOn(t, n, "k7m2q5x9")
+	first := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9")
 
 	n.Restart()
-	second := registerOn(t, n, "k7m2q5x9")
+	second := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9")
 
 	if !second.Identity.IsEqual(first.Identity) || second.Token == first.Token {
 		t.Fatalf("the calls received tokens of %v and %v; want two tokens of one app", first.Identity, second.Identity)

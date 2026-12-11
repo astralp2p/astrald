@@ -42,7 +42,7 @@ func requestContractOn(t *testing.T, n *nodetest.Node, app *astral.Identity, per
 func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.Bootstrap("")
-	app := registerOn(t, n, "k7m2q5x9").Identity
+	app := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
 	permits := []*auth.Permit{{Action: "mod.auth.see_objects_action"}}
 
 	first := requestContractOn(t, n, app, permits)
@@ -73,7 +73,7 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 func TestUserApprovesPrivilegedHostsOwnRequestWithAppLink(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	userID := n.Bootstrap("").Identity
-	app := registerOn(t, n, "h3n8v2c6").Identity
+	app := registerOn(t, n, "h3n8v2c6p4w9z1k7m5q2r8t0x3").Identity
 	permits := []*auth.Permit{
 		{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())},
 		{Action: astral.String8(auth.ServeObjectsAction{}.ObjectType())},
