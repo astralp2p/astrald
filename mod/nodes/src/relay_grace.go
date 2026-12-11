@@ -6,6 +6,7 @@ import (
 	"time"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -62,8 +63,8 @@ func (mod *Module) onContractIndexed(*authapi.SignedContract) {
 }
 
 // relayGrace returns how long a member's relay for caller waits for the
-// caller's relay contract.
-func (mod *Module) relayGrace(caller *astral.Identity) time.Duration {
+// caller's relay contract to relayer.
+func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
 	// why 0 on an unclaimed node: it follows no SwarmState, so no relay
 	// contract whose subject is the relayer reaches it during a wait.
 	if mod.User == nil || mod.User.Identity() == nil {
@@ -75,6 +76,20 @@ func (mod *Module) relayGrace(caller *astral.Identity) time.Duration {
 	if caller.IsEqual(mod.User.Identity()) || caller.IsEqual(mod.node.Identity()) || mod.User.IsSwarmMember(caller) {
 		return 0
 	}
+	// why 0 when the caller's relay contract to relayer is indexed, active or
+	// not: that contract already arrived, so no sync is pending and the wait
+	// ends in the same refusal (D209, e2e route-outcomes relay_refused).
+	// why only a contract to relayer: a contract to another relayer is not the
+	// one this relay needs, and the one it needs can still be in flight.
+	held, err := mod.Auth.HoldsContract(caller, relayer, &nodes.RelayForAction{})
+	if err != nil {
+		// why 0: a fault of the read refuses at once, as before the grace (D205).
+		mod.log.Errorv(1, "cannot read the relay contracts of %v to %v: %v", caller, relayer, err)
+		return 0
+	}
+	if held {
+		return 0
+	}
 	return mod.relayContractGrace
 }
 
@@ -84,8 +99,9 @@ func (mod *Module) relayGrace(caller *astral.Identity) time.Duration {
 // waited for an index, 0 for a pass at once, and the error that ended a wait
 // with no pass.
 // why grace is a func, asked only after the first check fails: relayGrace
-// reads the auth index (IsSwarmMember), and a relay admitted at once, the
-// common case on every cross-sibling call, must not pay for that read.
+// reads the auth index (IsSwarmMember, HoldsContract), and a relay admitted
+// at once, the common case on every cross-sibling call, must not pay for
+// those reads.
 // note: no lock is held across authorize, which walks the contract index.
 // note: a nil linkDone or reset never closes.
 func (mod *Module) authorizeWithin(grace func() time.Duration, linkDone, reset <-chan struct{}, authorize func() bool) (time.Duration, error) {

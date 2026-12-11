@@ -280,7 +280,7 @@ func (m *Mux) admitRelay(caller *astral.Identity, reset <-chan struct{}) bool {
 	}
 
 	ctx := astral.NewContext(nil).WithIdentity(m.mod.node.Identity())
-	grace := func() time.Duration { return m.mod.relayGrace(caller) }
+	grace := func() time.Duration { return m.mod.relayGrace(relayer, caller) }
 	waited, err := m.mod.authorizeWithin(grace, m.done, reset, func() bool {
 		return m.mod.Auth.Authorize(ctx, &nodes.RelayForAction{
 			Action: auth.NewAction(relayer),

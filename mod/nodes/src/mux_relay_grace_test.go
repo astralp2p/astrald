@@ -8,6 +8,7 @@ import (
 	"time"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -22,10 +23,30 @@ type contractAuth struct {
 	indexed atomic.Bool
 	calls   atomic.Int32
 	checks  chan struct{}
+	// held is a relay contract the index holds and Authorize never accepts,
+	// as a withdrawn or an expired one; nil holds none.
+	held *heldContract
+	// holdErr fails every HoldsContract call when set.
+	holdErr error
+}
+
+// heldContract is a relay contract from issuer to subject.
+type heldContract struct {
+	issuer, subject *astral.Identity
 }
 
 func newContractAuth() *contractAuth {
 	return &contractAuth{checks: make(chan struct{}, 16)}
+}
+
+// HoldsContract reports whether held is a relay contract from issuer to subject.
+func (a *contractAuth) HoldsContract(issuer, subject *astral.Identity, action astral.Object) (bool, error) {
+	if a.holdErr != nil {
+		return false, a.holdErr
+	}
+	h := a.held
+	isRelay := action.ObjectType() == nodes.RelayForAction{}.ObjectType()
+	return isRelay && h != nil && h.issuer.IsEqual(issuer) && h.subject.IsEqual(subject), nil
 }
 
 func (a *contractAuth) Authorize(*astral.Context, authapi.ActionObject) bool {
@@ -280,6 +301,74 @@ func TestRelayForTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace(t *testing.T) 
 			awaitImmediateRefusal(t, sendRelay(t, peer, caller, self), auth)
 		})
 	}
+}
+
+// TestRelayForACallerWhoseContractArrivedIsRefusedWithoutTheGrace: this node
+// already holds the caller's relay contract to the relayer, withdrawn or
+// expired, so no swarm-state sync is pending; a relay that contract no longer
+// permits is refused after one check, under a 1 min grace (D209, e2e
+// route-outcomes relay_refused).
+// note: the fake answers HoldsContract alike for each state; mod/auth/src
+// TestHoldsContractInAnyState pins that the index holds each one.
+func TestRelayForACallerWhoseContractArrivedIsRefusedWithoutTheGrace(t *testing.T) {
+	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	for _, state := range []string{"withdrawn", "expired"} {
+		t.Run(state, func(t *testing.T) {
+			auth := newContractAuth()
+			auth.held = &heldContract{issuer: app, subject: relayer}
+			mod := graceModule(self, relayer, auth, time.Minute)
+			peer, _ := graceRelay(t, mod, relayer)
+
+			awaitImmediateRefusal(t, sendRelay(t, peer, app, self), auth)
+		})
+	}
+}
+
+// TestRelayForACallerWithAContractToAnotherRelayerWaits: the only relay
+// contract of the caller this node holds names another relayer, so its
+// contract to this relayer may still be in flight; the relay waits and is
+// admitted when that contract is indexed during the grace (D209).
+func TestRelayForACallerWithAContractToAnotherRelayerWaits(t *testing.T) {
+	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	auth := newContractAuth()
+	auth.held = &heldContract{issuer: app, subject: astral.GenerateIdentity()}
+	mod := graceModule(self, relayer, auth, time.Minute)
+	peer, router := graceRelay(t, mod, relayer)
+
+	answer := sendRelay(t, peer, app, self)
+	auth.awaitCheck(t)
+	auth.indexed.Store(true)
+	mod.onContractIndexed(&authapi.SignedContract{})
+
+	select {
+	case a := <-answer:
+		if a.code != 0 {
+			t.Fatalf("response code %v; want 0, the query routed after the wait", a.code)
+		}
+	case <-time.After(effectTimeout):
+		t.Fatal("no response to the relay query after its contract was indexed")
+	}
+	select {
+	case q := <-router.routed:
+		if !q.Caller.IsEqual(app) {
+			t.Fatalf("routed as %v; want the app %v", q.Caller, app)
+		}
+	case <-time.After(effectTimeout):
+		t.Fatal("the admitted relay query was never routed")
+	}
+}
+
+// TestRelayRefusedWithoutTheGraceWhenTheContractLookupFails: a fault of the
+// index read for the caller's relay contract refuses the relay after one
+// check, as before the grace existed, under a 1 min grace (D209).
+func TestRelayRefusedWithoutTheGraceWhenTheContractLookupFails(t *testing.T) {
+	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	auth := newContractAuth()
+	auth.holdErr = errors.New("index read failed")
+	mod := graceModule(self, relayer, auth, time.Minute)
+	peer, _ := graceRelay(t, mod, relayer)
+
+	awaitImmediateRefusal(t, sendRelay(t, peer, app, self), auth)
 }
 
 // TestRelayWaitEndsAtTheCallersReset: the caller's node resets a relayed

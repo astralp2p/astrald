@@ -26,6 +26,11 @@ func (a *refusingAuth) Authorize(*astral.Context, authapi.ActionObject) bool {
 	return false
 }
 
+// HoldsContract holds no contract, so a member's refused relay asks the grace.
+func (a *refusingAuth) HoldsContract(*astral.Identity, *astral.Identity, astral.Object) (bool, error) {
+	return false, nil
+}
+
 // relayVerdict sends one RelayQuery frame for caller from the remote end of a
 // mux on a node with user, and returns the response code and the number of
 // Authorize calls the node made.
