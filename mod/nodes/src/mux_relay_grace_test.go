@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"errors"
 	"net"
 	"sync/atomic"
 	"testing"
@@ -80,18 +81,29 @@ func graceRelay(t *testing.T, mod *Module, remoteID *astral.Identity) (*channel.
 	return channel.New(b, channel.WithLockedWrites()), router
 }
 
+// relayFrame is a RelayQuery frame for caller to target with a fresh nonce.
+func relayFrame(caller, target *astral.Identity) *frames.RelayQuery {
+	return &frames.RelayQuery{
+		CallerID: caller,
+		TargetID: target,
+		Query:    frames.Query{Nonce: astral.NewNonce(), Query: "ping"},
+	}
+}
+
 // sendRelay sends one RelayQuery frame for caller over peer and returns the
 // channel that receives its Response.
 func sendRelay(t *testing.T, peer *channel.Channel, caller, target *astral.Identity) <-chan relayAnswer {
 	t.Helper()
-	nonce := astral.NewNonce()
+	return sendRelayFrame(t, peer, relayFrame(caller, target))
+}
+
+// sendRelayFrame sends f over peer and returns the channel that receives its
+// Response.
+func sendRelayFrame(t *testing.T, peer *channel.Channel, f *frames.RelayQuery) <-chan relayAnswer {
+	t.Helper()
+	nonce := f.Query.Nonce
 	sent := time.Now()
-	err := peer.Send(&frames.RelayQuery{
-		CallerID: caller,
-		TargetID: target,
-		Query:    frames.Query{Nonce: nonce, Query: "ping"},
-	})
-	if err != nil {
+	if err := peer.Send(f); err != nil {
 		t.Fatalf("send relay query: %v", err)
 	}
 
@@ -159,7 +171,7 @@ func TestRelayAdmittedWhenTheContractArrivesDuringTheGrace(t *testing.T) {
 // caller no contract permits is checked again after each index and refused
 // with CodeRejected once the grace ends.
 func TestRelayRefusedWhenTheGraceEndsWithoutAContract(t *testing.T) {
-	const grace = 300 * time.Millisecond
+	const grace = time.Second
 	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	auth := newContractAuth()
 	mod := graceModule(self, relayer, auth, grace)
@@ -208,15 +220,179 @@ func TestRelayFromANonMemberIsRefusedWithoutTheGrace(t *testing.T) {
 	}
 }
 
+// awaitImmediateRefusal fails unless answer is CodeRejected within
+// effectTimeout, a fraction of the 1 min grace, after one Authorize call.
+func awaitImmediateRefusal(t *testing.T, answer <-chan relayAnswer, auth *contractAuth) {
+	t.Helper()
+	select {
+	case a := <-answer:
+		if a.code != astral.Uint8(frames.CodeRejected) {
+			t.Fatalf("response code %v; want CodeRejected %v", a.code, frames.CodeRejected)
+		}
+	case <-time.After(effectTimeout):
+		t.Fatal("the relay waited; want an immediate refusal")
+	}
+	if n := auth.calls.Load(); n != 1 {
+		t.Fatalf("Authorize called %d times; want 1, the check at arrival", n)
+	}
+}
+
+// TestRelayOnAnUnclaimedNodeIsRefusedWithoutTheGrace: an unclaimed node
+// admits every relayer but follows no SwarmState, so no relay contract can
+// arrive; a relay no contract permits is refused after one check, under a
+// 1 min grace.
+func TestRelayOnAnUnclaimedNodeIsRefusedWithoutTheGrace(t *testing.T) {
+	self, stranger, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	for name, user := range map[string]swarmView{
+		"unclaimed node": claimedBy(nil),
+		"no user module": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			auth := newContractAuth()
+			mod := graceModule(self, stranger, auth, time.Minute)
+			mod.User = user
+			peer, _ := graceRelay(t, mod, stranger)
+
+			awaitImmediateRefusal(t, sendRelay(t, peer, app, self), auth)
+		})
+	}
+}
+
+// TestRelayForTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace: the auth
+// index never indexes a relay-for contract that the user, this node or a
+// member issued (mod/user/src/relay_admission.go admitToIndex), so a member's
+// relay for one of them is refused after one check, under a 1 min grace.
+func TestRelayForTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace(t *testing.T) {
+	self, relayer := astral.GenerateIdentity(), astral.GenerateIdentity()
+	user, member := astral.GenerateIdentity(), astral.GenerateIdentity()
+	for name, caller := range map[string]*astral.Identity{
+		"the user":  user,
+		"this node": self,
+		"a member":  member,
+	} {
+		t.Run(name, func(t *testing.T) {
+			auth := newContractAuth()
+			mod := graceModule(self, relayer, auth, time.Minute)
+			// note: self is left out of the members, so "this node" exercises its own check.
+			mod.User = claimedBy(user, relayer, member)
+			peer, _ := graceRelay(t, mod, relayer)
+
+			awaitImmediateRefusal(t, sendRelay(t, peer, caller, self), auth)
+		})
+	}
+}
+
+// TestRelayWaitEndsAtTheCallersReset: the caller's node resets a relayed
+// query that waits for its caller's relay contract, as at the caller's
+// deadline; the wait ends at once and the relay is refused, under a 1 min
+// grace.
+func TestRelayWaitEndsAtTheCallersReset(t *testing.T) {
+	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	auth := newContractAuth()
+	mod := graceModule(self, relayer, auth, time.Minute)
+	peer, router := graceRelay(t, mod, relayer)
+
+	f := relayFrame(app, self)
+	answer := sendRelayFrame(t, peer, f)
+	auth.awaitCheck(t)
+	if err := peer.Send(&frames.Reset{Nonce: f.Query.Nonce}); err != nil {
+		t.Fatalf("send reset: %v", err)
+	}
+
+	awaitImmediateRefusal(t, answer, auth)
+	select {
+	case q := <-router.routed:
+		t.Fatalf("a reset relay was routed as %v", q.Caller)
+	default:
+	}
+}
+
+// relayerConn is the end of a pipe link from the relaying node remote at the
+// node local.
+type relayerConn struct {
+	keepaliveConn
+	local, remote *astral.Identity
+}
+
+func (c relayerConn) LocalIdentity() *astral.Identity  { return c.local }
+func (c relayerConn) RemoteIdentity() *astral.Identity { return c.remote }
+
+// TestRelayWaitEndsWhenTheLinkCloses: a member's relay that waits for its
+// caller's relay contract stops waiting when its link closes, under a 1 min
+// grace.
+func TestRelayWaitEndsWhenTheLinkCloses(t *testing.T) {
+	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	auth := newContractAuth()
+	mod := graceModule(self, relayer, auth, time.Minute)
+	local, remote := net.Pipe()
+	t.Cleanup(func() { local.Close(); remote.Close() })
+	conn := relayerConn{keepaliveConn{pipeIdentityConn{local}, quietKeepalive}, self, relayer}
+	link := newLink(mod, conn, astral.NewNonce(), false)
+	t.Cleanup(func() { link.Close() })
+	mux := link.GetMux()
+
+	sendRelay(t, channel.New(remote, channel.WithLockedWrites()), app, self)
+	auth.awaitCheck(t)
+	if n := mux.relayResets.Len(); n != 1 {
+		t.Fatalf("%d relayed queries wait; want 1", n)
+	}
+
+	remote.Close()
+	waitDone(t, link, effectTimeout, "link after its peer closed")
+	// note: the watch of a relayed query ends when its wait ends (handleRelayQuery).
+	eventually(t, "the end of the relay wait after the link closed", func() bool {
+		return mux.relayResets.Len() == 0
+	})
+	if n := auth.calls.Load(); n != 1 {
+		t.Fatalf("Authorize called %d times; want 1, the check at arrival", n)
+	}
+}
+
+// TestAuthorizeWithinEndsAtTheLinkCloseOrTheReset: a wait ends at once with
+// the matching error when its link closes or its caller resets the query,
+// under a 1 min grace.
+func TestAuthorizeWithinEndsAtTheLinkCloseOrTheReset(t *testing.T) {
+	for name, want := range map[string]error{
+		"link closed": errRelayLinkClosed,
+		"reset":       errRelayReset,
+	} {
+		t.Run(name, func(t *testing.T) {
+			mod := &Module{}
+			linkDone, reset := make(chan struct{}), make(chan struct{})
+			stop := reset
+			if want == errRelayLinkClosed {
+				stop = linkDone
+			}
+			got := make(chan error, 1)
+			go func() {
+				_, err := mod.authorizeWithin(time.Minute, linkDone, reset, func() bool {
+					close(stop)
+					return false
+				})
+				got <- err
+			}()
+
+			select {
+			case err := <-got:
+				if !errors.Is(err, want) {
+					t.Fatalf("authorizeWithin ended with %v; want %v", err, want)
+				}
+			case <-time.After(effectTimeout):
+				t.Fatal("the wait outlived its stop")
+			}
+		})
+	}
+}
+
 // TestAuthorizeWithinSeesAnIndexDuringTheCheck: a contract indexed while a
 // check runs, after the check read the index, wakes the wait for one more
 // check, so the wait never sleeps past it.
 func TestAuthorizeWithinSeesAnIndexDuringTheCheck(t *testing.T) {
 	mod := &Module{}
 	var calls int
-	done := make(chan bool, 1)
+	done := make(chan error, 1)
 	go func() {
-		ok, _ := mod.authorizeWithin(time.Minute, func() bool {
+		_, err := mod.authorizeWithin(time.Minute, nil, nil, func() bool {
 			calls++
 			if calls == 1 {
 				mod.onContractIndexed(&authapi.SignedContract{})
@@ -224,13 +400,13 @@ func TestAuthorizeWithinSeesAnIndexDuringTheCheck(t *testing.T) {
 			}
 			return true
 		})
-		done <- ok
+		done <- err
 	}()
 
 	select {
-	case ok := <-done:
-		if !ok {
-			t.Fatal("authorizeWithin refused; want the check after the index to pass")
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("authorizeWithin refused: %v; want the check after the index to pass", err)
 		}
 	case <-time.After(effectTimeout):
 		t.Fatal("the wait missed an index that landed during the check")
@@ -241,18 +417,26 @@ func TestAuthorizeWithinSeesAnIndexDuringTheCheck(t *testing.T) {
 // wait, and one that passes after an index reports the time it waited.
 func TestAuthorizeWithinReportsTheWait(t *testing.T) {
 	mod := &Module{}
-	if ok, waited := mod.authorizeWithin(time.Minute, func() bool { return true }); !ok || waited != 0 {
-		t.Fatalf("authorizeWithin = %v, %v; want true, 0", ok, waited)
+	if waited, err := mod.authorizeWithin(time.Minute, nil, nil, func() bool { return true }); err != nil || waited != 0 {
+		t.Fatalf("authorizeWithin = %v, %v; want 0, nil", waited, err)
 	}
 
+	// note: the first check, which fails, starts the index, so the wait always
+	// follows the first check and precedes the pass.
 	var passed atomic.Bool
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		passed.Store(true)
-		mod.onContractIndexed(&authapi.SignedContract{})
-	}()
-	ok, waited := mod.authorizeWithin(effectTimeout, passed.Load)
-	if !ok || waited <= 0 {
-		t.Fatalf("authorizeWithin = %v, %v; want true after a wait", ok, waited)
+	var calls int
+	waited, err := mod.authorizeWithin(effectTimeout, nil, nil, func() bool {
+		calls++
+		if calls == 1 {
+			go func() {
+				passed.Store(true)
+				mod.onContractIndexed(&authapi.SignedContract{})
+			}()
+			return false
+		}
+		return passed.Load()
+	})
+	if err != nil || waited <= 0 {
+		t.Fatalf("authorizeWithin = %v, %v; want a wait and nil", waited, err)
 	}
 }

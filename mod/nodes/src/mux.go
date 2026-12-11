@@ -36,6 +36,12 @@ type Mux struct {
 
 	sessions sig.Map[astral.Nonce, *session]
 
+	// done closes when the link of this mux dies; nil, which never closes, for a mux with no link.
+	done <-chan struct{}
+	// relayResets holds, per nonce, the cancel that the caller's Reset runs
+	// while the relayed query waits in admitRelay (watchRelayReset).
+	relayResets sig.Map[astral.Nonce, context.CancelFunc]
+
 	router     astral.Router
 	routerSet  chan struct{}
 	routerOnce atomic.Bool
@@ -202,7 +208,9 @@ func (m *Mux) Handle(obj astral.Object) error {
 	case *frames.Query:
 		go m.handleQuery(f)
 	case *frames.RelayQuery:
-		go m.handleRelayQuery(f)
+		// why the watch on the read loop: a Reset that follows the frame must find the wait.
+		reset, unwatch := m.watchRelayReset(f.Query.Nonce)
+		go m.handleRelayQuery(f, reset, unwatch)
 	case *frames.Response:
 		m.handleResponse(f)
 	case *frames.Ping:
@@ -228,8 +236,12 @@ func (m *Mux) handleQuery(f *frames.Query) {
 	m.handleInboundQuery(f.Nonce, m.RemoteIdentity(), m.LocalIdentity(), nil, f.Query.String(), int(f.Buffer))
 }
 
-func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery) error {
-	if !relayQuery.CallerID.IsEqual(m.RemoteIdentity()) && !m.admitRelay(relayQuery.CallerID) {
+// handleRelayQuery admits a relayed query and delivers it; reset closes at the
+// caller's Reset during the admission, and unwatch ends that watch.
+func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery, reset <-chan struct{}, unwatch func()) error {
+	admitted := relayQuery.CallerID.IsEqual(m.RemoteIdentity()) || m.admitRelay(relayQuery.CallerID, reset)
+	unwatch()
+	if !admitted {
 		_ = m.ch.Send(&frames.Response{Nonce: relayQuery.Query.Nonce, ErrCode: frames.CodeRejected})
 		return nil
 	}
@@ -255,11 +267,12 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery) error {
 // for caller, and logs a refusal.
 // why the wait: an app that registers on a sibling and calls at once reaches
 // this node before its relay contract, which arrives by swarm-state sync, so a
-// member's relay waits up to relayContractGrace for a newly indexed contract
-// before the refusal (D205, e2e app-contract-late-sibling).
+// member's relay waits up to relayGrace for a newly indexed contract before
+// the refusal (D205, e2e app-contract-late-sibling).
 // note: a relayer that is not a swarm member is refused at once and never waits.
+// note: the wait ends early when the link closes or reset closes.
 // note: the wait runs in the query's own goroutine (Handle), never on the read loop.
-func (m *Mux) admitRelay(caller *astral.Identity) bool {
+func (m *Mux) admitRelay(caller *astral.Identity, reset <-chan struct{}) bool {
 	relayer := m.RemoteIdentity()
 	if !m.mod.admitsRelayer(relayer) {
 		m.mod.log.Logv(1, "refused relay from %v for %v: not a swarm member", relayer, caller)
@@ -267,14 +280,14 @@ func (m *Mux) admitRelay(caller *astral.Identity) bool {
 	}
 
 	ctx := astral.NewContext(nil).WithIdentity(m.mod.node.Identity())
-	ok, waited := m.mod.authorizeWithin(m.mod.relayContractGrace, func() bool {
+	waited, err := m.mod.authorizeWithin(m.mod.relayGrace(caller), m.done, reset, func() bool {
 		return m.mod.Auth.Authorize(ctx, &nodes.RelayForAction{
 			Action: auth.NewAction(relayer),
 			ForID:  caller,
 		})
 	})
-	if !ok {
-		m.mod.log.Logv(1, "refused relay from %v for %v: no relay contract permits it", relayer, caller)
+	if err != nil {
+		m.mod.log.Logv(1, "refused relay from %v for %v: %v", relayer, caller, err)
 		return false
 	}
 	if waited > 0 {
@@ -422,6 +435,10 @@ func (m *Mux) handleRead(f *frames.Read) {
 func (m *Mux) handleReset(f *frames.Reset) {
 	session, ok := m.sessions.Get(f.Nonce)
 	if !ok {
+		// note: a relayed query that waits in admitRelay has no session yet.
+		if cancel, ok := m.relayResets.Get(f.Nonce); ok {
+			cancel()
+		}
 		return
 	}
 
@@ -475,6 +492,24 @@ func (m *Mux) handleMigrate(f *frames.Migrate) {
 	}
 
 	reader.Advance()
+}
+
+// watchRelayReset starts a watch for the caller's Reset of the relayed query
+// nonce. The returned channel closes at that Reset, and unwatch ends the watch.
+// why only the watcher deletes: handleReset only cancels, so the entry of a
+// nonce stays the watch of the frame that set it until its own unwatch.
+// note: a nonce already watched gets a nil channel, which never closes; its
+// wait still ends at the grace.
+func (m *Mux) watchRelayReset(nonce astral.Nonce) (reset <-chan struct{}, unwatch func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	if _, ok := m.relayResets.Set(nonce, cancel); !ok {
+		cancel()
+		return nil, func() {}
+	}
+	return ctx.Done(), func() {
+		m.relayResets.Delete(nonce)
+		cancel()
+	}
 }
 
 // waitRouter blocks until the mux has a router or ctx is cancelled.

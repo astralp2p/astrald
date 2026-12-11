@@ -124,7 +124,7 @@ type Module struct {
 	refreshClock wakeClock
 
 	// relayContractGrace is the longest wait of a member's relayed query for its caller's relay contract.
-	// why: a field, so tests shorten relayContractGrace; 0 refuses at the first check.
+	// why: a field, so tests shorten the 5 s grace; 0 refuses at the first check.
 	relayContractGrace time.Duration
 	// contractIndexed wakes the relayed queries that wait for a contract (authorizeWithin).
 	contractIndexed indexSignal

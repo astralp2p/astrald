@@ -1,19 +1,30 @@
 package nodes
 
 import (
+	"errors"
 	"sync"
 	"time"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/astral"
 )
 
-// relayContractGrace bounds the wait of a swarm member's relayed query for the
-// relay contract of its caller (D205).
+// defaultRelayContractGrace bounds the wait of a swarm member's relayed query
+// for the relay contract of its caller (D205).
 // why 5 s: the contract reaches this node by a live swarm-state follow
 // (mod/user/src/swarm_sync.go followPeer), which delivers in milliseconds over
 // a link; the bound covers that delivery and one reopen of the follow after
 // swarmRetryFirst (1 s). The caller's own query timeout still applies.
-const relayContractGrace = 5 * time.Second
+const defaultRelayContractGrace = 5 * time.Second
+
+var (
+	// errNoRelayContract ends a wait whose grace passed with no contract that permits the relay.
+	errNoRelayContract = errors.New("no relay contract permits it")
+	// errRelayReset ends a wait at the caller's Reset of the relayed query.
+	errRelayReset = errors.New("the caller reset the query during the wait")
+	// errRelayLinkClosed ends a wait at the close of the link the relay came over.
+	errRelayLinkClosed = errors.New("the link closed during the wait")
+)
 
 // indexSignal wakes every waiter at the next contract the auth index adds.
 // note: the zero value is ready to use.
@@ -50,15 +61,37 @@ func (mod *Module) onContractIndexed(*authapi.SignedContract) {
 	mod.contractIndexed.fire()
 }
 
+// relayGrace returns how long a member's relay for caller waits for the
+// caller's relay contract.
+func (mod *Module) relayGrace(caller *astral.Identity) time.Duration {
+	// why 0 on an unclaimed node: it follows no SwarmState, so no relay
+	// contract reaches it during a wait.
+	if mod.User == nil || mod.User.Identity() == nil {
+		return 0
+	}
+	// why 0 for the user, this node or a member: the auth index never indexes
+	// a relay-for contract that one of them issued
+	// (mod/user/src/relay_admission.go admitToIndex).
+	if caller.IsEqual(mod.User.Identity()) || caller.IsEqual(mod.node.Identity()) || mod.User.IsSwarmMember(caller) {
+		return 0
+	}
+	return mod.relayContractGrace
+}
+
 // authorizeWithin runs authorize, and again after each contract this node
-// indexes, until authorize passes or grace ends. It returns whether authorize
-// passed and how long it waited for an index; a pass at once waited 0.
+// indexes, until authorize passes or the wait ends: at grace, when linkDone
+// closes or when reset closes. It returns how long it waited for an index, 0
+// for a pass at once, and the error that ended a wait with no pass.
 // note: no lock is held across authorize, which walks the contract index.
-func (mod *Module) authorizeWithin(grace time.Duration, authorize func() bool) (bool, time.Duration) {
+// note: a nil linkDone or reset never closes.
+func (mod *Module) authorizeWithin(grace time.Duration, linkDone, reset <-chan struct{}, authorize func() bool) (time.Duration, error) {
 	start := time.Now()
 	indexed := mod.contractIndexed.next()
 	if authorize() {
-		return true, 0
+		return 0, nil
+	}
+	if grace <= 0 {
+		return 0, errNoRelayContract
 	}
 
 	timer := time.NewTimer(grace)
@@ -66,12 +99,16 @@ func (mod *Module) authorizeWithin(grace time.Duration, authorize func() bool) (
 	for {
 		select {
 		case <-timer.C:
-			return false, time.Since(start)
+			return time.Since(start), errNoRelayContract
+		case <-linkDone:
+			return time.Since(start), errRelayLinkClosed
+		case <-reset:
+			return time.Since(start), errRelayReset
 		case <-indexed:
 		}
 		indexed = mod.contractIndexed.next()
 		if authorize() {
-			return true, time.Since(start)
+			return time.Since(start), nil
 		}
 	}
 }
