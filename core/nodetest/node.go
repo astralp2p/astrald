@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -208,21 +207,10 @@ func (n *Node) start(port int) {
 		n.t.Fatalf("new node: %v", err)
 	}
 
-	ctx, cancel := astral.NewContext(nil).WithCancel()
-	done := make(chan error, 1)
 	// fixme: the nodes of one process share astrald.Default(), which core.Node.Run sets, so a
 	// module call through it leaves through the last-started node, not its own.
-	go func() { done <- node.Run(ctx) }()
-	var once sync.Once
-	stop := func() {
-		once.Do(func() {
-			cancel()
-			<-done
-		})
-	}
-	n.t.Cleanup(stop)
-
-	waitRunning(n.t, ctx, endpoint, done)
+	run := func(ctx *astral.Context) error { return node.Run(ctx) }
+	stop := launch(n.t, run, func(ctx *astral.Context) bool { return acceptsSession(ctx, endpoint) })
 	n.Node, n.port, n.stop = node, port, stop
 }
 
@@ -252,28 +240,54 @@ func freePort(t testing.TB) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-// waitRunning waits until apphost accepts a session.
-// why apphost: modules run only after every module loaded its dependencies.
-func waitRunning(t testing.TB, ctx *astral.Context, endpoint string, done <-chan error) {
+// launch runs run until the test ends and returns once ready reports true. It fails t when run
+// returns first, with the error run returned, and when ready does not report true within Timeout.
+// It returns the stop func, which it also registers as a cleanup of t: stop cancels run and waits
+// for it to return, and is safe to call twice.
+//
+// why done is closed, not sent on: a wait that saw run return must not take the one value the
+// cleanup's stop waits for, or the cleanup blocks until the go test timeout.
+func launch(t testing.TB, run func(*astral.Context) error, ready func(*astral.Context) bool) (stop func()) {
 	t.Helper()
+
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	done := make(chan struct{})
+	var runErr error
+	go func() {
+		runErr = run(ctx)
+		close(done)
+	}()
+	stop = func() {
+		cancel()
+		<-done
+	}
+	t.Cleanup(stop)
 
 	deadline := time.Now().Add(Timeout)
 	for time.Now().Before(deadline) {
 		select {
-		case err := <-done:
-			t.Fatalf("the node ended: %v", err)
+		case <-done:
+			t.Fatalf("the node ended: %v", runErr)
 		default:
 		}
-
-		host, err := apphostclient.Connect(ctx, endpoint)
-		if err == nil {
-			host.Close()
-			return
+		if ready(ctx) {
+			return stop
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-
 	t.Fatal("the node did not run")
+	return stop
+}
+
+// acceptsSession reports whether apphost on endpoint accepts a session.
+// why apphost: modules run only after every module loaded its dependencies.
+func acceptsSession(ctx *astral.Context, endpoint string) bool {
+	host, err := apphostclient.Connect(ctx, endpoint)
+	if err != nil {
+		return false
+	}
+	host.Close()
+	return true
 }
 
 // nodeResources returns the resources of a node: the config in root, the data in root/data.
