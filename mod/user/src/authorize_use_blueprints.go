@@ -16,6 +16,9 @@ import (
 // contract chain for the rights of its matrix row (operator, 2026-12-08).
 // note: an app this node hosts holds the action as itself through apphost's
 // own handler.
+// note: a blueprint registered with the action keeps its type name taken
+// until the node restarts: the registry is in memory, and no op unregisters a
+// name (mod/objects/src/op_register_blueprint.go).
 func (mod *Module) AuthorizeUseBlueprints(ctx *astral.Context, a *auth.UseBlueprintsAction) bool {
 	return mod.authorizeUserNodeOrPrivileged(a.Actor())
 }
