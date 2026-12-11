@@ -306,14 +306,7 @@ func TestRelayFromANonMemberIsRefusedWithoutTheGrace(t *testing.T) {
 	mod := graceModule(self, astral.GenerateIdentity(), auth, time.Minute)
 	peer, _ := graceRelay(t, mod, stranger)
 
-	select {
-	case a := <-sendRelay(t, peer, app, self):
-		if a.code != astral.Uint8(frames.CodeRejected) {
-			t.Fatalf("response code %v; want CodeRejected %v", a.code, frames.CodeRejected)
-		}
-	case <-time.After(effectTimeout):
-		t.Fatal("a non-member's relay waited; want an immediate refusal")
-	}
+	awaitRefusal(t, sendRelay(t, peer, app, self))
 	if n := auth.calls.Load(); n != 0 {
 		t.Fatalf("Authorize called %d times for a non-member relayer; want 0", n)
 	}
