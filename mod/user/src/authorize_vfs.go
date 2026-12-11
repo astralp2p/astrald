@@ -20,8 +20,9 @@ import (
 // note: the vfs module registers its own read handler concurrently, so that
 // handler may ask the VFS's evaluator about a Privileged node before this one
 // runs.
+// note: a zero or nil VFSID names no VFS, and is refused (mod/vfs isOwnerOrRoot).
 func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) bool {
-	return mod.AtLeast(a.Actor(), user.TierPrivileged)
+	return !a.VFSID.IsZero() && mod.AtLeast(a.Actor(), user.TierPrivileged)
 }
 
 // AuthorizeVFSWrite grants changing every VFS of this node to every Privileged
@@ -36,6 +37,7 @@ func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) b
 // SwarmState files (swarmstate_files.go).
 // note: vfs.write stores content in the local repository, which the indexers
 // follow, so a Privileged node stores objects here without StoreObjects.
+// note: a zero or nil VFSID names no VFS, and is refused (mod/vfs isOwnerOrRoot).
 func (mod *Module) AuthorizeVFSWrite(ctx *astral.Context, a *vfsapi.WriteAction) bool {
-	return mod.AtLeast(a.Actor(), user.TierPrivileged)
+	return !a.VFSID.IsZero() && mod.AtLeast(a.Actor(), user.TierPrivileged)
 }

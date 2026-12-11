@@ -124,3 +124,30 @@ func TestMemberTrustedSeeObjectsAndVFSNodeLocal(t *testing.T) {
 		})
 	}
 }
+
+// TestPrivilegedVFSClausesRefuseAZeroVFS: the Privileged VFS read and write
+// clauses refuse an action whose VFSID is nil or zero, as the zero identity is
+// never a VFS identity (mod/vfs isOwnerOrRoot), and admit the same Privileged
+// node for a named VFS.
+func TestPrivilegedVFSClausesRefuseAZeroVFS(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	privileged := astral.GenerateIdentity()
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
+
+	ctx := astral.NewContext(nil)
+	for name, c := range map[string]struct {
+		vfsID *astral.Identity
+		want  bool
+	}{
+		"a named VFS":  {astral.GenerateIdentity(), true},
+		"a nil VFSID":  {nil, false},
+		"a zero VFSID": {&astral.Identity{}, false},
+	} {
+		read := mod.AuthorizeVFSRead(ctx, &vfsapi.ReadAction{Action: auth.NewAction(privileged), VFSID: c.vfsID})
+		write := mod.AuthorizeVFSWrite(ctx, &vfsapi.WriteAction{Action: auth.NewAction(privileged), VFSID: c.vfsID})
+		if read != c.want || write != c.want {
+			t.Errorf("VFS read and write of %s by a Privileged node: %v and %v; want %v", name, read, write, c.want)
+		}
+	}
+}
