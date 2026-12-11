@@ -12,8 +12,9 @@ import (
 	"github.com/astralp2p/astrald/resources"
 )
 
-// defaultSet reports whether a node of this process has set the default client of lib/astrald.
-var defaultSet atomic.Bool
+// defaultOwner is the running node whose client is the default client of lib/astrald, or nil
+// when no running node set it.
+var defaultOwner atomic.Pointer[Node]
 
 // Run starts the node, waits for it to finish and returns an error if any
 func (node *Node) Run(nctx context.Context) (err error) {
@@ -35,14 +36,18 @@ func (node *Node) Run(nctx context.Context) (err error) {
 		node.log.Log("data root: %v", res.DataRoot())
 	}
 
-	// why once per process: the default client is a process-global, so a node that set it
-	// later would route every call through the default through itself, the calls of the
-	// nodes that started before it included. A node's own modules never read the default;
+	// why one owner at a time: the default client is a process-global, so a node that set it
+	// while another runs would route every call through the default through itself, the calls
+	// of the node that started before it included. A node's own modules never read the default;
 	// each builds a client of its own node with NewClientAs.
-	// note: a process that runs a second node, such as a mobile host that restarts its node,
-	// keeps the default client of the first.
-	if defaultSet.CompareAndSwap(false, true) {
+	// why released when Run returns: a node that starts after the owner stopped, such as a
+	// mobile host that restarts its node, takes the default, so the default never stays on a
+	// stopped node once a node starts after it.
+	// note: a node that already runs when the owner stops does not take the default; only a
+	// node that starts later does.
+	if defaultOwner.CompareAndSwap(nil, node) {
 		astrald.SetDefault(NewClientAs(node, node.identity))
+		defer defaultOwner.CompareAndSwap(node, nil)
 	}
 
 	var wg sync.WaitGroup

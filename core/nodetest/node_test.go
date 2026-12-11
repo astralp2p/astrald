@@ -1,11 +1,13 @@
 package nodetest
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	userClient "github.com/astralp2p/astral-go/api/user/client"
@@ -100,6 +102,44 @@ func TestASecondNodeLeavesTheDefaultClient(t *testing.T) {
 		t.Fatalf("after %v started, the default client routes through %v; want %v as before", b.Identity(), got, first)
 	}
 }
+
+// A node that starts after the node that set the default client stopped takes the default, so a
+// restarted node, which runs as a new core.Node, never leaves the default on the stopped one.
+func TestARestartedNodeTakesTheDefaultClient(t *testing.T) {
+	n := Run(t, config)
+	n.Restart()
+
+	target := astral.GenerateIdentity()
+	blocked := &targetCounter{target: target}
+	if err := n.AddQueryPreprocessor(blocked); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := astral.NewContext(nil).WithTimeout(Timeout)
+	defer cancel()
+	if _, err := userClient.New(target, astrald.Default()).Info(ctx); err == nil {
+		t.Fatal("user.info on a blocked target through the default client succeeded")
+	}
+	if got := blocked.count.Load(); got != 1 {
+		t.Fatalf("the restarted node routed %v queries of the default client; want 1", got)
+	}
+}
+
+// targetCounter counts the queries a node routes to target, and blocks each of them, so no route
+// is looked up for it.
+type targetCounter struct {
+	target *astral.Identity
+	count  atomic.Uint64
+}
+
+func (c *targetCounter) PreprocessQuery(m *core.QueryModifier) error {
+	if !m.Query().Target.IsEqual(c.target) {
+		return nil
+	}
+	c.count.Add(1)
+	return errCounted
+}
+
+var errCounted = errors.New("counted and blocked")
 
 // fatalT records the fatal error of a test and ends the goroutine that raised it, as testing.T
 // does.
