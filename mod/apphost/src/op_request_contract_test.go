@@ -509,7 +509,7 @@ func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
 		tier    user.Tier
 		covered bool
 	}{
-		{"a Privileged host", user.TierPrivilegedMember, true},
+		{"a Privileged host", user.TierPrivileged, true},
 		{"a Member host", user.TierMember, false},
 		{"a host with no tier", "", false},
 	} {

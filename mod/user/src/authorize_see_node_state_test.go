@@ -89,11 +89,11 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 	mod.node = &identityNode{id: f.node}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(f.user, f.node),
-		{Contract: membershipOf(t, f.user, f.privileged, user.TierPrivilegedMember, time.Hour)},
+		{Contract: membershipOf(t, f.user, f.privileged, user.TierPrivileged, time.Hour)},
 		{Contract: membershipOf(t, f.user, f.trusted, user.TierTrusted, time.Hour)},
 		adminNetworkMembership(f.user, f.member),
-		{Contract: membershipOf(t, f.user, f.expelled, user.TierPrivilegedMember, time.Hour)},
-		{Contract: membershipOf(t, astral.GenerateIdentity(), f.outsider, user.TierPrivilegedMember, time.Hour)},
+		{Contract: membershipOf(t, f.user, f.expelled, user.TierPrivileged, time.Hour)},
+		{Contract: membershipOf(t, astral.GenerateIdentity(), f.outsider, user.TierPrivileged, time.Hour)},
 	}}
 	seedBans(t, mod, sampleSigned(f.user, f.expelled))
 
@@ -102,7 +102,7 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 	if !slicesContainsIdentity(mod.LocalSwarm(), f.member) {
 		t.Fatal("fixture: the current member is not in LocalSwarm")
 	}
-	if !mod.AtLeast(f.privileged, user.TierPrivilegedMember) {
+	if !mod.AtLeast(f.privileged, user.TierPrivileged) {
 		t.Fatal("fixture: the Privileged node holds no Privileged tier")
 	}
 

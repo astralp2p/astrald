@@ -284,10 +284,10 @@ func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 	authority.Add(mod.seeSwarmAuthorizers()...)
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
 	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
 
 	cells := []struct {
 		caller            string
@@ -355,7 +355,7 @@ func TestPrivilegedSeeSwarmClauseRootsChain(t *testing.T) {
 	authority.Add(mod.seeSwarmAuthorizers()...)
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
 	indexPermit(t, authority, privileged, subject, seeSwarmType, 0)
 	indexPermit(t, authority, host, app, seeSwarmType, 0)

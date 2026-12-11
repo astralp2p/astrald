@@ -216,7 +216,7 @@ func TestPrivateProviderNeedsAPermit(t *testing.T) {
 // sends A every offering, and A filters them for its caller.
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.a.User.(*swarmUser).setTier(v.a.node.Identity(), userapi.TierPrivilegedMember)
+	v.a.User.(*swarmUser).setTier(v.a.node.Identity(), userapi.TierPrivileged)
 	advertise(t, v.a, "player", available)
 	advertise(t, v.a, "wallet&open=false", available)
 	advertise(t, v.a, "secret&open=false", available)
@@ -399,7 +399,7 @@ func TestPrivateListChangeOnAMemberRetagsItsFollow(t *testing.T) {
 // outside the swarm.
 func TestIsSwarmCaller(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.a.User.(*swarmUser).setTier(v.b.node.Identity(), userapi.TierPrivilegedMember)
+	v.a.User.(*swarmUser).setTier(v.b.node.Identity(), userapi.TierPrivileged)
 	usr := astral.GenerateIdentity()
 	v.a.User.(*swarmUser).user = usr
 	ctx := astral.NewContext(nil)

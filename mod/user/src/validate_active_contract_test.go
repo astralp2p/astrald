@@ -55,7 +55,7 @@ func TestValidateActiveContract(t *testing.T) {
 		}, notMembership, notMembershipText},
 
 		{"two tier permits", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.TierMember.Action(), user.TierPrivilegedMember.Action())
+			return contractWith(userID, nodeID, user.TierMember.Action(), user.TierPrivileged.Action())
 		}, notMembership, notMembershipText},
 
 		{"one tier permit twice", func() *auth.SignedContract {

@@ -90,9 +90,9 @@ func TestPrivilegedSeeObjectsAndVFSClausesRootChain(t *testing.T) {
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	outsider, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
 	indexReads(t, authority, privileged, subject, vfsID, 0)
 	indexReads(t, authority, host, app, vfsID, 0)
 

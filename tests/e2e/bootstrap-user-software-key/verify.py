@@ -19,7 +19,7 @@ from lib.sessionio import load
 
 # why one permit: a membership carries exactly its tier's permit
 # (api/user/membership.go), so the tier is the action of the one permit.
-PRIVILEGED = "mod.user.privileged_member_action"
+PRIVILEGED = "mod.user.privileged_action"
 
 
 async def main():

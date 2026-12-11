@@ -42,7 +42,7 @@ func (mod *Module) AuthorizeServiceDiscovery(ctx *astral.Context, a *services.Se
 	if mod.authorizeUser(actor) {
 		return true
 	}
-	return !actor.IsEqual(mod.node.Identity()) && mod.AtLeast(actor, user.TierPrivilegedMember)
+	return !actor.IsEqual(mod.node.Identity()) && mod.AtLeast(actor, user.TierPrivileged)
 }
 
 // AuthorizeServiceDiscoveryAsIssuer allows this node, as the issuer of a
@@ -54,5 +54,5 @@ func (mod *Module) AuthorizeServiceDiscovery(ctx *astral.Context, a *services.Se
 // chain that a Privileged node heads would hold on every node but its own.
 func (mod *Module) AuthorizeServiceDiscoveryAsIssuer(ctx *astral.Context, a *services.ServiceDiscoveryAction) bool {
 	node := mod.node.Identity()
-	return a.Actor().IsEqual(node) && mod.AtLeast(node, user.TierPrivilegedMember)
+	return a.Actor().IsEqual(node) && mod.AtLeast(node, user.TierPrivileged)
 }

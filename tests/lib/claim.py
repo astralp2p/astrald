@@ -16,7 +16,7 @@ from astral.types import Identity, Time
 
 from lib import jsonops
 
-PRIVILEGED = "mod.user.privileged_member_action"
+PRIVILEGED = "mod.user.privileged_action"
 # The validity a membership gets by default (astrald `mod/user/module.go`,
 # DefaultContractValidity).
 DEFAULT_HOURS = 365 * 24

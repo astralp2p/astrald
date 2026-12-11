@@ -37,7 +37,7 @@ func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req 
 	// why the timeout first: an expired request stays in the set, and every
 	// pass reads every request.
 	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) ||
-		!mod.AtLeast(req.FiledBy, user.TierPrivilegedMember) {
+		!mod.AtLeast(req.FiledBy, user.TierPrivileged) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)

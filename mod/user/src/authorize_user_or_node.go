@@ -40,5 +40,5 @@ func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 // Privileged node heads an app's contract chain for these actions (operator,
 // 2026-12-08). A Trusted node and a Member are refused.
 func (mod *Module) authorizeUserNodeOrPrivileged(actor *astral.Identity) bool {
-	return mod.authorizeUserOrNode(actor) || mod.AtLeast(actor, user.TierPrivilegedMember)
+	return mod.authorizeUserOrNode(actor) || mod.AtLeast(actor, user.TierPrivileged)
 }

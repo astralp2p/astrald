@@ -19,11 +19,11 @@ var tierArgs = []struct {
 	{"", user.TierMember},
 	{"member", user.TierMember},
 	{"trusted", user.TierTrusted},
-	{"privileged_member", user.TierPrivilegedMember},
+	{"privileged", user.TierPrivileged},
 }
 
 // invalidTierArgs name no tier.
-var invalidTierArgs = []string{"owner", "Member", "privileged", "swarm_membership"}
+var invalidTierArgs = []string{"owner", "Member", "privileged_member", "swarm_membership"}
 
 // requireRefusal fails unless objs is one error that reads want.
 func requireRefusal(t *testing.T, objs []astral.Object, want string) {
@@ -77,7 +77,7 @@ func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 		outside(astral.GenerateIdentity(), tier.Action())
 		outside(members[0], tier.Action())
 	}
-	outside(userID, user.TierMember.Action(), user.TierPrivilegedMember.Action())
+	outside(userID, user.TierMember.Action(), user.TierPrivileged.Action())
 	// note: the action of the node contract that a membership replaced.
 	outside(userID, "mod.user.swarm_membership_action")
 

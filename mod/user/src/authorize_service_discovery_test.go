@@ -105,11 +105,11 @@ func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 	authority := discoveryWalk(t, userID, nodeID)
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, nodeID, user.TierPrivilegedMember, time.Hour)
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, nodeID, user.TierPrivileged, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
 	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
 
 	for _, c := range []struct {
 		name string
@@ -143,7 +143,7 @@ func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
 	authority := discoveryWalk(t, userID, host)
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	app, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
 	indexDiscovery(t, authority, privileged, subject, "player", 0)
 	indexDiscovery(t, authority, host, app, "player", 0)
@@ -178,7 +178,7 @@ func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
 // (AuthorizeServiceDiscoveryAsIssuer). The same chain on a node that is only
 // a Member admits nothing, and p as the caller discovers nothing.
 func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
-	for _, tier := range []user.Tier{user.TierPrivilegedMember, user.TierMember} {
+	for _, tier := range []user.Tier{user.TierPrivileged, user.TierMember} {
 		t.Run(string(tier), func(t *testing.T) {
 			userID, approver := astral.GenerateIdentity(), astral.GenerateIdentity()
 			authority := discoveryWalk(t, userID, approver)
@@ -188,7 +188,7 @@ func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
 			indexDiscovery(t, authority, approver, host, "player", 1)
 			indexDiscovery(t, authority, host, app, "player", 0)
 
-			want := tier == user.TierPrivilegedMember
+			want := tier == user.TierPrivileged
 			for _, node := range []*astral.Identity{approver, other} {
 				if got := discovers(authority, app, "player", node); got != want {
 					t.Errorf("the app discovers player on %v through app ← host ← this node: %v; want %v", node, got, want)
@@ -208,7 +208,7 @@ func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
 func TestServiceDiscoveryRefusesThisNode(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority := discoveryWalk(t, userID, nodeID)
-	indexMembership(t, authority, userID, nodeID, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, nodeID, user.TierPrivileged, time.Hour)
 
 	for _, node := range []*astral.Identity{nodeID, astral.GenerateIdentity(), nil} {
 		if discovers(authority, nodeID, "player", node) {

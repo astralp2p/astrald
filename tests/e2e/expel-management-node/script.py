@@ -34,7 +34,7 @@ from lib.sessionio import load, write_facts
 from lib.swarm import admit, link
 
 DEADLINE = 20
-TIER = "privileged_member"
+TIER = "privileged"
 
 
 async def attempt(coro) -> dict:

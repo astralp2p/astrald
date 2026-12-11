@@ -115,8 +115,8 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	id := mustID(t, req)
 
 	privileged := astral.GenerateIdentity()
-	indexMembership(t, authority, userID, nodeID, user.TierPrivilegedMember, time.Hour)
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, nodeID, user.TierPrivileged, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, req.FiledBy, user.TierTrusted, time.Hour)
 
 	approve := func(caller *astral.Identity) []astral.Object {

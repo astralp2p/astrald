@@ -127,7 +127,7 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 			signed = sc.IssuerSig != nil && sc.SubjectSig != nil
 		}
 		if tier, ok := user.ContractTier(sc.Contract); ok && sc.Issuer.IsEqual(w.user) && sc.Subject.IsEqual(node3) {
-			privileged = privileged || tier == user.TierPrivilegedMember
+			privileged = privileged || tier == user.TierPrivileged
 		}
 	})
 	if !approved {

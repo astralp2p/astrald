@@ -46,7 +46,7 @@ func TestIsSwarmApp(t *testing.T) {
 		swarm: []*astral.Identity{self, privileged, trusted, member},
 		tiers: map[string]user.Tier{
 			self.String():       user.TierMember,
-			privileged.String(): user.TierPrivilegedMember,
+			privileged.String(): user.TierPrivileged,
 			trusted.String():    user.TierTrusted,
 			member.String():     user.TierMember,
 		},

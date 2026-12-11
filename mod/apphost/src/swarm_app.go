@@ -40,7 +40,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 		if host == nil || !slices.ContainsFunc(swarm, host.IsEqual) {
 			continue
 		}
-		if host.IsEqual(mod.node.Identity()) || mod.User.AtLeast(host, user.TierPrivilegedMember) {
+		if host.IsEqual(mod.node.Identity()) || mod.User.AtLeast(host, user.TierPrivileged) {
 			return true
 		}
 	}

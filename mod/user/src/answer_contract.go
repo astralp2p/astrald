@@ -98,7 +98,7 @@ func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectI
 // never approves its own request.
 func (mod *Module) approveOwnRequest(ctx *astral.Context, id *astral.ObjectID, r *user.ContractRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
-	if !mod.AtLeast(self, user.TierPrivilegedMember) || slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {
+	if !mod.AtLeast(self, user.TierPrivileged) || slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {
 		return !mod.holdsPermit(ctx, self, p)
 	}) {
 		return nil, usermod.ErrNoPower
@@ -213,7 +213,7 @@ func (mod *Module) privilegedUntil() (until astral.Time) {
 	memberships, _ := mod.ActiveNodeContracts(userID)
 	for _, c := range memberships {
 		tier, _ := user.ContractTier(c.Contract)
-		if tier == user.TierPrivilegedMember && c.Subject.IsEqual(node) && c.ExpiresAt.Time().After(until.Time()) {
+		if tier == user.TierPrivileged && c.Subject.IsEqual(node) && c.ExpiresAt.Time().After(until.Time()) {
 			until = c.ExpiresAt
 		}
 	}

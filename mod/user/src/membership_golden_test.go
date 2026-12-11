@@ -23,14 +23,14 @@ var goldenMemberships = []struct {
 }{
 	{
 		name:    "nil request id",
-		encoded: "116d6f642e617574682e636f6e7472616374010279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817980102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee50000000101216d6f642e757365722e70726976696c656765645f6d656d6265725f616374696f6e0000195f280aa9d8000000",
-		id:      "data1ear73ftzzqitgrsneg4osijwkup9g6uiffotic6q64uw91xqhfu3g",
+		encoded: "116d6f642e617574682e636f6e7472616374010279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817980102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee500000001011a6d6f642e757365722e70726976696c656765645f616374696f6e0000195f280aa9d8000000",
+		id:      "data1emjdskqaakxt5rd1k74s5oot7xq74ohmzde86itxzc9qau44fkgfq",
 	},
 	{
 		name:      "set request id",
 		requestID: goldenRequestID(),
-		encoded:   "116d6f642e617574682e636f6e7472616374010279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817980102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee50000000101216d6f642e757365722e70726976696c656765645f6d656d6265725f616374696f6e0000195f280aa9d800000100000000000004d2abababababababababababababababababababababababababababababababab",
-		id:        "data1mjttfaf9gwswock4i7zhgheosfx3fuegqpfx4c9k8papd8azw1igi",
+		encoded:   "116d6f642e617574682e636f6e7472616374010279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817980102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee500000001011a6d6f642e757365722e70726976696c656765645f616374696f6e0000195f280aa9d800000100000000000004d2abababababababababababababababababababababababababababababababab",
+		id:        "data1k5tzjxyta1e3nzfdzd53o1nq8zsst51kodhcyt4cawknr8kibuwn1",
 	},
 }
 
@@ -55,7 +55,7 @@ func TestMembershipGoldenBytes(t *testing.T) {
 
 	for _, g := range goldenMemberships {
 		t.Run(g.name, func(t *testing.T) {
-			c, err := user.NewMembership(issuer, subject, user.TierPrivilegedMember, g.requestID, time.Hour)
+			c, err := user.NewMembership(issuer, subject, user.TierPrivileged, g.requestID, time.Hour)
 			if err != nil {
 				t.Fatalf("new membership: %v", err)
 			}

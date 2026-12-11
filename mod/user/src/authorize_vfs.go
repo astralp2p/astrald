@@ -21,7 +21,7 @@ import (
 // handler may ask the VFS's evaluator about a Privileged node before this one
 // runs.
 func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) bool {
-	return mod.AtLeast(a.Actor(), user.TierPrivilegedMember)
+	return mod.AtLeast(a.Actor(), user.TierPrivileged)
 }
 
 // AuthorizeVFSWrite grants changing every VFS of this node to every Privileged
@@ -37,5 +37,5 @@ func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) b
 // note: vfs.write stores content in the local repository, which the indexers
 // follow, so a Privileged node stores objects here without StoreObjects.
 func (mod *Module) AuthorizeVFSWrite(ctx *astral.Context, a *vfsapi.WriteAction) bool {
-	return mod.AtLeast(a.Actor(), user.TierPrivilegedMember)
+	return mod.AtLeast(a.Actor(), user.TierPrivileged)
 }

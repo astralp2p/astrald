@@ -587,7 +587,7 @@ func TestJoinRefusesProposalWithWrongIssuerOrTier(t *testing.T) {
 			return membership(t, astral.GenerateIdentity(), f.nodeID, user.TierTrusted, rid)
 		}},
 		{"another tier", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
-			return membership(t, f.userID, f.nodeID, user.TierPrivilegedMember, rid)
+			return membership(t, f.userID, f.nodeID, user.TierPrivileged, rid)
 		}},
 		{"a delegable tier", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
 			m := membership(t, f.userID, f.nodeID, user.TierTrusted, rid)

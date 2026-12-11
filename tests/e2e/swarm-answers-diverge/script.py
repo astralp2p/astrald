@@ -17,7 +17,7 @@ from lib.sessionio import load, write_facts
 from lib.swarm import admit
 
 NAME = "swarm-answers-diverge"
-PRIVILEGED = "privileged_member"
+PRIVILEGED = "privileged"
 CONVERGE = 30.0
 POLL = 1.0
 

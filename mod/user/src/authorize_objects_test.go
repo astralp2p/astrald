@@ -110,10 +110,10 @@ func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects), mod.trustedSeeObjectsAuthorizer())
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
 	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
 
 	ctx := astral.NewContext(nil)
 	for _, c := range []struct {

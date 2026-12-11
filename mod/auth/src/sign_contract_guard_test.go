@@ -101,7 +101,7 @@ func sudoOf(issuer, subject *astral.Identity) *auth.Contract {
 }
 
 func claimOf(issuer, subject *astral.Identity) *auth.Contract {
-	c, err := user.NewMembership(issuer, subject, user.TierPrivilegedMember, nil, 24*time.Hour)
+	c, err := user.NewMembership(issuer, subject, user.TierPrivileged, nil, 24*time.Hour)
 	if err != nil {
 		panic(err)
 	}

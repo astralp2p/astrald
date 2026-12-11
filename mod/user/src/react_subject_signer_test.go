@@ -175,7 +175,7 @@ func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 		}},
 		{"tier permit the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
-			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, user.PrivilegedMemberAction{}.ObjectType()))
+			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, user.PrivilegedAction{}.ObjectType()))
 		}},
 		{"issuer is the subject, the node", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())

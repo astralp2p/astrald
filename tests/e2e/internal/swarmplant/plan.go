@@ -63,8 +63,8 @@ func NewScene(ctx *astral.Context, userSigner Signer) (*Scene, error) {
 		}
 	}
 	add(Membership(ctx, userSigner, filer, user.TierMember))
-	add(Membership(ctx, userSigner, depowered, user.TierPrivilegedMember))
-	add(Membership(ctx, userSigner, powered, user.TierPrivilegedMember))
+	add(Membership(ctx, userSigner, depowered, user.TierPrivileged))
+	add(Membership(ctx, userSigner, powered, user.TierPrivileged))
 	add(request, nil)
 	add(Expulsion(ctx, userSigner, depowered.ID))
 	add(Decline(ctx, userSigner, requestID))

@@ -44,7 +44,7 @@ func TestDenyListTable(t *testing.T) {
 		{"relay for", permitFor(nodes.RelayForAction{}.ObjectType()), ErrNotRequestable},
 		{"member tier", permitFor(user.MemberAction{}.ObjectType()), ErrNotRequestable},
 		{"trusted tier", permitFor(user.TrustedAction{}.ObjectType()), ErrNotRequestable},
-		{"privileged tier", permitFor(user.PrivilegedMemberAction{}.ObjectType()), ErrNotRequestable},
+		{"privileged tier", permitFor(user.PrivilegedAction{}.ObjectType()), ErrNotRequestable},
 		{"swarm administration", permitFor(user.AdminSwarmAction{}.ObjectType()), ErrNotRequestable},
 		{"join answer", permitFor(user.ApproveJoinAction{}.ObjectType()), ErrNotRequestable},
 		{"expel answer", permitFor(user.ApproveExpelAction{}.ObjectType()), ErrNotRequestable},

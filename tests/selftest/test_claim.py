@@ -22,7 +22,7 @@ class TestClaimContract(unittest.TestCase):
         c = claim.claim_contract(USER, NODE)
         self.assertEqual((str(c.issuer), str(c.subject)), (USER, NODE))
         self.assertEqual([(p.action, p.delegation, p.constraints) for p in c.permits],
-                         [("mod.user.privileged_member_action", 0, None)])
+                         [("mod.user.privileged_action", 0, None)])
         self.assertIsNone(c.request_id)
 
     def test_the_default_expiry_is_the_default_validity_of_a_membership(self):

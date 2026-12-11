@@ -117,8 +117,8 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipOf(t, userID, privileged, user.TierPrivilegedMember, time.Hour)},
-		{Contract: membershipOf(t, userID, expelled, user.TierPrivilegedMember, time.Hour)},
+		{Contract: membershipOf(t, userID, privileged, user.TierPrivileged, time.Hour)},
+		{Contract: membershipOf(t, userID, expelled, user.TierPrivileged, time.Hour)},
 	}}
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
@@ -157,10 +157,10 @@ func TestMatrixTable(t *testing.T) {
 	authority, _ := connectWalk(t, userID, nodeID)
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
 	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
 
 	cells := []struct {
 		caller                string
@@ -196,7 +196,7 @@ func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
 	authority, _ := connectWalk(t, userID, nodeID)
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
 	indexPermit(t, authority, privileged, subject, adminNetworkType, 0)
 	indexPermit(t, authority, host, app, adminNetworkType, 0)

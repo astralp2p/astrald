@@ -369,8 +369,8 @@ func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identi
 	if len(ac.Permits) != 1 {
 		t.Fatalf("active contract carries %d permits; want exactly the tier permit", len(ac.Permits))
 	}
-	if tier, ok := user.ContractTier(ac.Contract); !ok || tier != user.TierPrivilegedMember {
-		t.Fatalf("active contract tier %q (%v); want %q", tier, ok, user.TierPrivilegedMember)
+	if tier, ok := user.ContractTier(ac.Contract); !ok || tier != user.TierPrivileged {
+		t.Fatalf("active contract tier %q (%v); want %q", tier, ok, user.TierPrivileged)
 	}
 }
 

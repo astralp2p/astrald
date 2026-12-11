@@ -405,7 +405,7 @@ func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
 		}
 	}
 
-	s.a.User.(*swarmUser).setTier(s.nodeA.id, userapi.TierPrivilegedMember)
+	s.a.User.(*swarmUser).setTier(s.nodeA.id, userapi.TierPrivileged)
 
 	providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 	for _, want := range []*astral.Identity{localP, playerP, radioP} {
@@ -426,7 +426,7 @@ func TestThisNodeCarriesNoDiscoveryWithoutNames(t *testing.T) {
 	s := newSwarm()
 	advertise(t, s.b, "player", available)
 	self := s.b.node.Identity()
-	s.b.User.(*swarmUser).setTier(self, userapi.TierPrivilegedMember)
+	s.b.User.(*swarmUser).setTier(self, userapi.TierPrivileged)
 
 	c := open(t, s.b.OpDiscover, self, "services.discover?for="+astral.GenerateIdentity().String(), true)
 	if err := expect[*astral.ErrorMessage](t, c); err.Error() != errCarryWithoutNames.Error() {

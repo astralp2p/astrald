@@ -32,5 +32,5 @@ func (mod *Module) answerAuthorizers() []authmod.TypedHandler {
 // extend the right with a contract that names the action.
 // note: an expelled node has no tier, and the ban veto refuses it first.
 func (mod *Module) AuthorizeApproveAppRegistration(_ *astral.Context, a *user.ApproveAppRegistrationAction) bool {
-	return mod.authorizeUser(a.Actor()) || mod.AtLeast(a.Actor(), user.TierPrivilegedMember)
+	return mod.authorizeUser(a.Actor()) || mod.AtLeast(a.Actor(), user.TierPrivileged)
 }

@@ -84,7 +84,7 @@ func TestPrivilegedMayApprove(t *testing.T) {
 	privileged, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
 
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexPermit(t, authority, privileged, app, approveRegistration.name, 0)
 
 	checkAnswer(t, authority, approveRegistration, "a Privileged node", privileged, true)
@@ -114,7 +114,7 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	}
 
 	lapsed := astral.GenerateIdentity()
-	indexMembership(t, authority, userID, lapsed, user.TierPrivilegedMember, -time.Minute)
+	indexMembership(t, authority, userID, lapsed, user.TierPrivileged, -time.Minute)
 	indexMembership(t, authority, userID, lapsed, user.TierMember, time.Hour)
 	checkAnswer(t, authority, approveRegistration, "a Member whose Privileged membership expired", lapsed, false)
 }
@@ -128,8 +128,8 @@ func TestOnlyUserMayApproveJoinAndExpel(t *testing.T) {
 	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	userManager, privilegedManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	indexMembership(t, authority, userID, nodeID, user.TierPrivilegedMember, time.Hour)
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, nodeID, user.TierPrivileged, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
 	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
 
@@ -154,7 +154,7 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 	userID, nodeID, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
 
-	indexMembership(t, authority, userID, expelled, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, expelled, user.TierPrivileged, time.Hour)
 	for _, a := range answerActions() {
 		indexPermit(t, authority, userID, expelled, a.name, 0)
 	}

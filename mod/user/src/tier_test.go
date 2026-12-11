@@ -46,19 +46,19 @@ func TestTierOfHighestActive(t *testing.T) {
 	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
 	indexMembership(t, authority, userID, trusted, user.TierMember, time.Hour)
 	indexMembership(t, authority, userID, privileged, user.TierMember, time.Hour)
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, privileged, user.TierTrusted, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), foreign, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, astral.GenerateIdentity(), foreign, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, foreign, user.TierMember, -time.Minute)
 	err := authority.IndexContract(astral.NewContext(nil), contractWith(userID, twoPermits,
-		user.TierMember.Action(), user.TierPrivilegedMember.Action()))
+		user.TierMember.Action(), user.TierPrivileged.Action()))
 	if err != nil {
 		t.Fatalf("index a contract with two tier permits: %v", err)
 	}
 
 	checkTier(t, mod, "a member", member, user.TierMember)
 	checkTier(t, mod, "a trusted node", trusted, user.TierTrusted)
-	checkTier(t, mod, "a privileged node", privileged, user.TierPrivilegedMember)
+	checkTier(t, mod, "a privileged node", privileged, user.TierPrivileged)
 	checkTier(t, mod, "a node of another issuer", foreign, "")
 	checkTier(t, mod, "a contract with two tier permits", twoPermits, "")
 	checkTier(t, mod, "a stranger", stranger, "")
@@ -77,10 +77,10 @@ func TestTierOfIgnoresExpiredAndExpelled(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	demoted, lapsed, expelled, sibling := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	indexMembership(t, authority, userID, demoted, user.TierPrivilegedMember, -time.Minute)
+	indexMembership(t, authority, userID, demoted, user.TierPrivileged, -time.Minute)
 	indexMembership(t, authority, userID, demoted, user.TierMember, time.Hour)
 	indexMembership(t, authority, userID, lapsed, user.TierTrusted, -time.Minute)
-	indexMembership(t, authority, userID, expelled, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, expelled, user.TierPrivileged, time.Hour)
 	indexMembership(t, authority, userID, sibling, user.TierTrusted, time.Hour)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
@@ -99,7 +99,7 @@ func TestAtLeastOrder(t *testing.T) {
 	member, trusted, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
 	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
-	indexMembership(t, authority, userID, privileged, user.TierPrivilegedMember, time.Hour)
+	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
 
 	for _, c := range []struct {
 		name string
@@ -108,10 +108,10 @@ func TestAtLeastOrder(t *testing.T) {
 	}{
 		{"a member", member, map[user.Tier]bool{user.TierMember: true}},
 		{"a trusted node", trusted, map[user.Tier]bool{user.TierMember: true, user.TierTrusted: true}},
-		{"a privileged node", privileged, map[user.Tier]bool{user.TierMember: true, user.TierTrusted: true, user.TierPrivilegedMember: true}},
+		{"a privileged node", privileged, map[user.Tier]bool{user.TierMember: true, user.TierTrusted: true, user.TierPrivileged: true}},
 		{"a stranger", astral.GenerateIdentity(), map[user.Tier]bool{}},
 	} {
-		for _, floor := range []user.Tier{user.TierMember, user.TierTrusted, user.TierPrivilegedMember, "", "owner"} {
+		for _, floor := range []user.Tier{user.TierMember, user.TierTrusted, user.TierPrivileged, "", "owner"} {
 			if got := mod.AtLeast(c.id, floor); got != c.want[floor] {
 				t.Errorf("%s: AtLeast(%q) = %v, want %v", c.name, floor, got, c.want[floor])
 			}

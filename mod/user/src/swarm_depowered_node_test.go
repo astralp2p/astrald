@@ -93,7 +93,7 @@ func holdsAll(store *swarmstate.Store, entries []astral.Object) bool {
 func privilegedMembershipOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, key *crypto.PrivateKey) *auth.SignedContract {
 	t.Helper()
 
-	c, err := user.NewMembership(userID, secp256k1.Identity(secp256k1.PublicKey(key)), user.TierPrivilegedMember, nil, time.Hour)
+	c, err := user.NewMembership(userID, secp256k1.Identity(secp256k1.PublicKey(key)), user.TierPrivileged, nil, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -241,7 +241,7 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 // itself, and the claiming caller is the node or the manager; the op signs one
 // contract, the claim of this node, and asks no signer rule.
 func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signUser func(*auth.Contract) (*crypto.Signature, error)) (*auth.SignedContract, error) {
-	contract, err := user.NewMembership(userID, mod.node.Identity(), user.TierPrivilegedMember, nil, usermod.DefaultContractValidity)
+	contract, err := user.NewMembership(userID, mod.node.Identity(), user.TierPrivileged, nil, usermod.DefaultContractValidity)
 	if err != nil {
 		return nil, err
 	}

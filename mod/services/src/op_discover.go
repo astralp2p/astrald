@@ -215,7 +215,7 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 // token issued to it; a link never connects a node to itself.
 func (mod *Module) authorizeDiscovery(ctx *astral.Context, actor *astral.Identity, names []string) error {
 	if len(names) == 0 {
-		if !actor.IsEqual(mod.node.Identity()) && mod.User.AtLeast(actor, user.TierPrivilegedMember) {
+		if !actor.IsEqual(mod.node.Identity()) && mod.User.AtLeast(actor, user.TierPrivileged) {
 			return nil
 		}
 		return errCarryWithoutNames

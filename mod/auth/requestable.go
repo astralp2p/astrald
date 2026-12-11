@@ -49,7 +49,7 @@ var notRequestable = []string{
 	nodes.RelayForAction{}.ObjectType(),
 	user.MemberAction{}.ObjectType(),
 	user.TrustedAction{}.ObjectType(),
-	user.PrivilegedMemberAction{}.ObjectType(),
+	user.PrivilegedAction{}.ObjectType(),
 	user.AdminSwarmAction{}.ObjectType(),
 	user.ApproveJoinAction{}.ObjectType(),
 	user.ApproveExpelAction{}.ObjectType(),

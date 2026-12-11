@@ -195,7 +195,7 @@ func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContr
 	contracts, err := mod.Auth.
 		SignedContracts().
 		WithIssuer(userID).
-		WithAction(&user.MemberAction{}, &user.TrustedAction{}, &user.PrivilegedMemberAction{}).
+		WithAction(&user.MemberAction{}, &user.TrustedAction{}, &user.PrivilegedAction{}).
 		Find(mod.ctx)
 	if err != nil {
 		return nil, err
