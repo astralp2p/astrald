@@ -10,6 +10,7 @@ import (
 	natclient "github.com/astralp2p/astral-go/api/nat/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/nodes"
 )
 
@@ -59,7 +60,7 @@ func (s *NATLinkStrategy) attempt(ctx *astral.Context) error {
 	// the target's services.
 	s.log.Log("%v starting traversal", s.target)
 
-	natClient := natclient.New(selfID, s.mod.nodeClient())
+	natClient := natclient.New(selfID, core.NewNodeClient(s.mod.node))
 	hole, err := natClient.Punch(ctx, s.target)
 	if err != nil {
 		return fmt.Errorf("traverse: %w", err)
@@ -75,7 +76,7 @@ func (s *NATLinkStrategy) attempt(ctx *astral.Context) error {
 	peerEndpoint, peerBindPort := ports.peerEndpoint, ports.peerBindPort
 	localEndpoint, localBindPort := ports.localEndpoint, ports.localBindPort
 
-	kcpClient := kcpclient.New(selfID, s.mod.nodeClient())
+	kcpClient := kcpclient.New(selfID, core.NewNodeClient(s.mod.node))
 
 	// note: one flag per created resource, so cleanup undoes only what exists.
 	var remoteListener, remoteMapping, localMapping, linked bool

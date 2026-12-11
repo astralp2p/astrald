@@ -25,6 +25,15 @@ func NewClientAs(node astral.Node, caller *astral.Identity) *astrald.Client {
 	return astrald.New(&routerAdapter{Router: node, guest: caller, host: node.Identity()})
 }
 
+// NewNodeClient returns a lib/astrald client that routes through node as node.
+//
+// why not astrald.Default(): the default client is the client of one node of
+// the process (Node.Run), and a module of another node must not route through
+// it.
+func NewNodeClient(node astral.Node) *astrald.Client {
+	return NewClientAs(node, node.Identity())
+}
+
 func (r *routerAdapter) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery) (astral.Conn, error) {
 	// why: a link sends a query as a relay only when its caller differs from the
 	// context's identity (mod/nodes/src/mux.go). A client acting for another caller

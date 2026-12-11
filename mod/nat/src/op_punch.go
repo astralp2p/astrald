@@ -6,6 +6,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/core"
 )
 
 type opPunchArgs struct {
@@ -41,7 +42,7 @@ func (mod *Module) OpPunch(ctx *astral.Context, q *routing.IncomingQuery, args o
 
 	// why: the peer is asked as this node; NAT traversal runs between nodes, and
 	// mod.auth.admin_network_action above decides who starts it (decided 2026-11-06).
-	client := natclient.New(target, mod.nodeClient())
+	client := natclient.New(target, core.NewNodeClient(mod.node))
 	hole, err := client.NodePunch(ctx, target, localIP, puncher, mod.reflectorFor(ctx, puncher, target))
 	if err != nil {
 		mod.log.Error("NAT traversal failed with %v: %v", target, err)

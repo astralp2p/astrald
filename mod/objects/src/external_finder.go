@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	log "github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
+	"github.com/astralp2p/astrald/core"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 )
 
@@ -25,7 +26,7 @@ func NewExternalFinder(mod *Module, id *astral.Identity, lease *externalLease) *
 	return &ExternalFinder{
 		mod:     mod,
 		id:      id,
-		client:  objectscli.New(id, mod.nodeClient()),
+		client:  objectscli.New(id, core.NewNodeClient(mod.node)),
 		log:     mod.log.AppendTag(log.Tag(id.Fingerprint())),
 		timeout: defaultExternalDiscovererTimeout,
 		lease:   lease,

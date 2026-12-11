@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/core"
 )
 
 const takeExchangeTimeout = 5 * time.Second
@@ -161,5 +162,5 @@ func (mod *Module) consumeRemoteHole(ctx *astral.Context, peer *astral.Identity,
 
 	// why: the peer is asked as this node; NAT traversal runs between nodes, and
 	// mod.nodes.connect_action on the peer's responder path decides who drives it.
-	return natclient.New(peer, mod.nodeClient()).NodeConsumeHole(ctx, pair, nil)
+	return natclient.New(peer, core.NewNodeClient(mod.node)).NodeConsumeHole(ctx, pair, nil)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/api/nodes"
 	nodescli "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/core"
 )
 
 // ResolveEndpoints fans out to all registered resolvers and merges their results
@@ -86,7 +87,7 @@ func (mod *Module) UpdateNodeEndpoints(ctx *astral.Context, resolver *astral.Ide
 
 // resolveRemoteEndpoints calls nodes.resolve_endpoints on resolver for identity.
 func (mod *Module) resolveRemoteEndpoints(ctx *astral.Context, resolver *astral.Identity, identity *astral.Identity) ([]*nodes.EndpointWithTTL, error) {
-	return nodescli.New(resolver, mod.nodeClient()).ResolveEndpoints(ctx, identity)
+	return nodescli.New(resolver, core.NewNodeClient(mod.node)).ResolveEndpoints(ctx, identity)
 }
 
 // storeEndpoints stores endpoints of identity and returns how many of them had

@@ -5,6 +5,7 @@ import (
 	nodesClient "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astrald/core"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 )
 
@@ -15,7 +16,7 @@ func (mod *Module) migrateSession(ctx *astral.Context, session *session, targetL
 		return err
 	}
 
-	ch, err := nodesClient.New(responder, mod.nodeClient()).MigrateSession(ctx, nodesClient.MigrateSessionArgs{
+	ch, err := nodesClient.New(responder, core.NewNodeClient(mod.node)).MigrateSession(ctx, nodesClient.MigrateSessionArgs{
 		SessionID: session.Nonce,
 		LinkID:    targetLink.id,
 	})

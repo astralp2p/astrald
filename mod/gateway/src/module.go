@@ -14,6 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
+	"github.com/astralp2p/astrald/core"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/mod/gateway"
@@ -107,7 +108,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	defer cancel()
 
 	for _, gatewayID := range mod.gateways.Clone() {
-		var client = gatewayClient.New(gatewayID, mod.nodeClient())
+		var client = gatewayClient.New(gatewayID, core.NewNodeClient(mod.node))
 		if err := client.Unregister(astral.NewContext(sctx)); err != nil {
 			mod.log.Error("failed to unregister from gateway: %v", err)
 		}

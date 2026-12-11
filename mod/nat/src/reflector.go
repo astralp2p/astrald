@@ -10,6 +10,7 @@ import (
 	nodesclient "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astrald/core"
 )
 
 // reflectTries is how many times the token leaves the punch socket.
@@ -44,7 +45,7 @@ func (r *udpReflector) Reflect(ctx *astral.Context) (*nat.Endpoint, error) {
 // reflectorFor picks the node to reflect a punch with peer off, or returns nil
 // when this node dialed no linked node at a public IPv4.
 func (mod *Module) reflectorFor(ctx *astral.Context, puncher *conePuncher, peer *astral.Identity) nat.Reflector {
-	client := mod.nodeClient()
+	client := core.NewNodeClient(mod.node)
 	links, err := nodesclient.New(nil, client).Links(ctx)
 	if err != nil {
 		mod.log.Logv(1, "no reflector for the punch with %v: %v", peer, err)
