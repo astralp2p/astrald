@@ -89,7 +89,7 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 
 	ids, streamErr := p.Follow(ctx, peer)
 
-	s := &pull{p: p, peer: peer, pending: map[astral.ObjectID]astral.Object{}, tried: p.Head()}
+	s := &pull{p: p, peer: peer, pending: map[astral.ObjectID]astral.Object{}, overflow: map[astral.ObjectID]struct{}{}, tried: p.Head()}
 	defer s.end()
 	for {
 		batch, open, err := s.collect(ctx, ids)
@@ -112,6 +112,10 @@ type pull struct {
 	// pending holds up to maxPending entries Add refused as not yet in this pull.
 	// why in memory: an anchor later in the stream admits them without a refetch.
 	pending map[astral.ObjectID]astral.Object
+	// overflow holds the IDs that hold sent to notYet because pending was full.
+	// why: the stream lists an ID once, so an ID dropped for the cap is fetched
+	// again only by this rule (overdue) while the follow stays open.
+	overflow map[astral.ObjectID]struct{}
 	// tried is the Head at which every pending entry was last added.
 	tried uint64
 	// live is set once the snapshot has ended.
@@ -165,38 +169,82 @@ func (s *pull) wanted(id *astral.ObjectID) bool {
 }
 
 // fetch reads batch from the peer and adds each entry asked for, then adds
-// the pending entries again.
+// the pending entries again and reads the overdue overflow entries, until no
+// overflow entry is overdue.
 func (s *pull) fetch(ctx *astral.Context, batch []*astral.ObjectID) error {
-	if len(batch) > 0 {
-		asked := make(map[astral.ObjectID]bool, len(batch))
-		for _, id := range batch {
-			asked[*id] = true
+	if err := s.read(ctx, batch); err != nil {
+		return err
+	}
+	for {
+		if err := s.retry(ctx); err != nil {
+			return err
 		}
-
-		// why: after a failed Add the rest of the batch is not worth receiving.
-		ctx, cancel := ctx.WithCancel()
-		defer cancel()
-
-		var addErr error
-		err := s.p.Read(ctx, s.peer, batch, func(obj astral.Object) {
-			// why: the ID is computed here, since a peer can send any object.
-			id, err := astral.ResolveObjectID(obj)
-			if addErr != nil || err != nil || !asked[*id] {
-				return
-			}
-			delete(asked, *id)
-			if addErr = s.add(ctx, *id, obj); addErr != nil {
-				cancel()
-			}
-		})
-		if addErr != nil {
-			return addErr
+		due := s.overdue()
+		if len(due) == 0 {
+			return nil
 		}
-		if err != nil {
+		if err := s.read(ctx, due); err != nil {
 			return err
 		}
 	}
-	return s.retry(ctx)
+}
+
+// read reads batch from the peer and adds each entry asked for.
+func (s *pull) read(ctx *astral.Context, batch []*astral.ObjectID) error {
+	if len(batch) == 0 {
+		return nil
+	}
+	asked := make(map[astral.ObjectID]bool, len(batch))
+	for _, id := range batch {
+		asked[*id] = true
+	}
+
+	// why: after a failed Add the rest of the batch is not worth receiving.
+	ctx, cancel := ctx.WithCancel()
+	defer cancel()
+
+	var addErr error
+	err := s.p.Read(ctx, s.peer, batch, func(obj astral.Object) {
+		// why: the ID is computed here, since a peer can send any object.
+		id, err := astral.ResolveObjectID(obj)
+		if addErr != nil || err != nil || !asked[*id] {
+			return
+		}
+		delete(asked, *id)
+		if addErr = s.add(ctx, *id, obj); addErr != nil {
+			cancel()
+		}
+	})
+	if addErr != nil {
+		return addErr
+	}
+	return err
+}
+
+// overdue returns up to Batch overflow IDs whose not-yet Head is not the
+// current Head, no more than pending has room for, and records the current
+// Head for each. It drops an overflow ID the local set holds or rejected.
+//
+// why the Head is recorded before the Read: a peer that withholds an entry
+// is asked for it again only once Head moves, so the loop of fetch ends.
+func (s *pull) overdue() (due []*astral.ObjectID) {
+	room := min(Batch, maxPending-len(s.pending))
+	head := s.p.Head()
+	for id := range s.overflow {
+		if len(due) >= room {
+			break
+		}
+		if s.p.Has(&id) || s.p.rejected.Contains(id) {
+			delete(s.overflow, id)
+			continue
+		}
+		if at, ok := s.p.notYet.Get(id); ok && at == head {
+			continue
+		}
+		s.p.notYet.Replace(id, head)
+		due = append(due, &id)
+	}
+	return due
 }
 
 // retry adds the pending entries again while the local set grows.
@@ -233,18 +281,22 @@ func (s *pull) add(ctx *astral.Context, id astral.ObjectID, obj astral.Object) e
 		_ = s.p.rejected.Add(id)
 	}
 	delete(s.pending, id)
+	delete(s.overflow, id)
 	s.p.notYet.Delete(id)
 	return nil
 }
 
 // hold keeps obj, which Add refused as not yet at head, for the rest of the
-// pull. Once maxPending entries are held, it records id for a later pull
-// instead, which fetches it again once Head moves.
+// pull. Once maxPending entries are held, it records id in notYet and in
+// overflow instead: this pull reads it again once Head moves and pending has
+// room (overdue), and a later pull once Head moves.
 func (s *pull) hold(id astral.ObjectID, obj astral.Object, head uint64) {
 	if _, held := s.pending[id]; !held && len(s.pending) >= maxPending {
 		s.p.notYet.Replace(id, head)
+		s.overflow[id] = struct{}{}
 		return
 	}
+	delete(s.overflow, id)
 	s.pending[id] = obj
 }
 

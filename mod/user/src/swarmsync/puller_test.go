@@ -679,6 +679,55 @@ func TestNotYetEntryOverMaxPendingRetriedOnlyWhenHeadMoves(t *testing.T) {
 	}
 }
 
+// TestNotYetEntryOverMaxPendingRefetchedWhileTheFollowStaysOpen: a follow
+// that lists maxPending+1 entries whose anchor comes after them, then the
+// anchor, and stays open, adds the entry held over the cap once the anchor is
+// in, before the stream ends.
+func TestNotYetEntryOverMaxPendingRefetchedWhileTheFollowStaysOpen(t *testing.T) {
+	orphans := entries(0, maxPending+1)
+	anchorEntry := entry(-2)
+	anchorID := idOf(t, anchorEntry)
+	set := newLocalSet()
+	waiting := map[astral.ObjectID]bool{}
+	for _, obj := range orphans {
+		waiting[idOf(t, obj)] = true
+	}
+	set.refuse = func(id astral.ObjectID) error {
+		if waiting[id] && !set.held[anchorID] {
+			return fmt.Errorf("anchor missing: %w", ErrNotYet)
+		}
+		return nil
+	}
+	peer := newRemotePeer(t, append(slices.Clone(orphans), anchorEntry)...)
+	peer.stream = make(chan *astral.ObjectID, len(peer.order)+1)
+	for _, id := range peer.order {
+		peer.stream <- id
+	}
+	peer.stream <- nil
+	p := newPuller(set, newStepClock(), peer)
+	ctx := newContext(t)
+
+	done := make(chan error, 1)
+	go func() { done <- p.Pull(ctx, peer.identity) }()
+
+	over := idOf(t, orphans[maxPending])
+	for deadline := time.Now().Add(testTimeout); !set.has(&over); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the entry held over the cap is not added while the follow stays open")
+		}
+	}
+	for _, obj := range orphans {
+		if id := idOf(t, obj); !set.has(&id) {
+			t.Fatalf("entry %v is not added", obj)
+		}
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("Pull returned %v while the follow stays open", err)
+	default:
+	}
+}
+
 // TestPullReturnsTheErrorTheStreamEndedWith: a caller decides on a reopen by
 // why the stream ended, so Pull returns that error after it has added what
 // the stream listed, and a refusal sent as the only answer fetches nothing.
