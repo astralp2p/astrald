@@ -35,12 +35,13 @@ type opIntroduceArgs struct {
 // (auth.ErrNotPermitted otherwise).
 // Spec: .ai/system/protocols/user/ops/user.introduce.md
 //
-// why no network origin: a swarm member could otherwise relay the query as the
-// user and make this node read and follow any target, also through an expelled
-// node's delegated authority.
+// why no network origin: the op makes this node read and follow any target,
+// so only a caller on this node starts it.
+// note: no node relays as the user since AUTH-RELAY #693 (handleRelayQuery in
+// mod/nodes/src/mux.go), so the check is defence in depth.
 // note: a shell.shell command carries its session's origin
-// (mod/shell/src/session.go), so a member that relays shell.shell as the user
-// is refused too.
+// (mod/shell/src/session.go), so a command of a shell session over a link is
+// refused too.
 func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, args opIntroduceArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
