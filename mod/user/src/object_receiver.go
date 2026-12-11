@@ -44,8 +44,8 @@ func (mod *Module) ReceiveObject(drop objects.Drop) error {
 			mod.swarmChanged(e.NodeID)
 			// why: the pulls query the peers, which must not hold up the receivers.
 			if !e.NodeID.IsEqual(mod.node.Identity()) {
-				go mod.pullMemberEndpoints(e.NodeID)
-				go mod.pullAlias(e.NodeID)
+				mod.pulls.start(func() { mod.pullMemberEndpoints(e.NodeID) })
+				mod.pulls.start(func() { mod.pullAlias(e.NodeID) })
 			}
 		case *nearby.PeerSeen:
 			// why: onPeerSeen waits for the module to be ready, which must not hold up the receivers.
@@ -81,7 +81,12 @@ func (mod *Module) onLinkCreated(peer *astral.Identity) {
 // then links at once.
 //
 // why the members: SwarmState names no sender to ask, as a pushed contract did.
+// why the context before each call: the module's stop waits for this pull
+// (pullGroup), so a pull of a stopping module calls nothing more.
 func (mod *Module) pullMemberEndpoints(node *astral.Identity) {
+	if mod.ctx.Err() != nil {
+		return
+	}
 	if mod.Nodes.IsLinked(node) {
 		mod.Nodes.RefreshMemberEndpoints(node)
 		return
@@ -89,6 +94,9 @@ func (mod *Module) pullMemberEndpoints(node *astral.Identity) {
 
 	self := mod.node.Identity()
 	for _, member := range mod.LocalSwarm() {
+		if mod.ctx.Err() != nil {
+			return
+		}
 		if member.IsEqual(self) || !mod.Nodes.IsLinked(member) {
 			continue
 		}

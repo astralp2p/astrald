@@ -88,6 +88,10 @@ type Module struct {
 	// expulsionPushes holds the subjects this node is pushing their own ban
 	// to, or pushed it to and got an answer from; see pushOwnExpulsion.
 	expulsionPushes sig.Set[string]
+
+	// pulls runs the endpoint and alias pulls of the members the swarm gains;
+	// see ReceiveObject.
+	pulls pullGroup
 }
 
 func (mod *Module) Run(ctx *astral.Context) error {
@@ -114,12 +118,20 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	}()
 
 	<-ctx.Done()
+	mod.stop()
+	return nil
+}
+
+// stop ends the module once its context has ended.
+//
+// why the pulls first, before the swarm lock: a member pull reads LocalSwarm
+// and writes the database, so it ends before the module stops.
+func (mod *Module) stop() {
+	mod.pulls.stop()
 
 	mod.swarm.mu.Lock()
 	defer mod.swarm.mu.Unlock()
 	mod.stopExpiry()
-
-	return nil
 }
 
 func (mod *Module) Router() astral.Router {
