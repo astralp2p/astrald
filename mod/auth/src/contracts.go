@@ -244,6 +244,15 @@ func (mod *Module) SignedContracts() authmod.ContractQueryBuilder {
 	return &contractQuery{DB: mod.db}
 }
 
+// HoldsContract reports whether the index holds a contract from issuer to
+// subject that carries a permit for action, active or not.
+func (mod *Module) HoldsContract(issuer, subject *astral.Identity, action astral.Object) (bool, error) {
+	if issuer == nil || subject == nil {
+		return false, fmt.Errorf("missing issuer or subject")
+	}
+	return mod.db.holdsContract(issuer, subject, action.ObjectType())
+}
+
 func encodeSignature(sig astral.Object) ([]byte, error) {
 	var buf bytes.Buffer
 	_, err := astral.Encode(&buf, sig)

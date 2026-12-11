@@ -64,6 +64,25 @@ func (db *DB) activeContractExists(objectID *astral.ObjectID) (exists bool, err 
 	return
 }
 
+// holdsContract reports whether a contract from issuer to subject that carries
+// a permit named action is indexed, whatever its start, expiry or withdrawal.
+func (db *DB) holdsContract(issuer, subject *astral.Identity, action string) (exists bool, err error) {
+	permitted := db.DB.
+		Model(&dbContractPermit{}).
+		Select("object_id").
+		Where("name = ?", action)
+
+	err = db.DB.
+		Model(&dbContract{}).
+		Where("issuer_id = ?", issuer).
+		Where("subject_id = ?", subject).
+		Where("object_id IN (?)", permitted).
+		Select("count(*) > 0").
+		First(&exists).
+		Error
+	return
+}
+
 // withdrawContracts marks every unexpired, unwithdrawn contract issued by issuer
 // that carries a permit named action, and returns how many it marked.
 func (db *DB) withdrawContracts(issuer *astral.Identity, action string) (int64, error) {

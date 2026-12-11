@@ -84,6 +84,11 @@ type Module interface {
 	// SignedContracts returns a query builder for finding active signed contracts.
 	SignedContracts() ContractQueryBuilder
 
+	// HoldsContract reports whether the index holds a contract issued by issuer
+	// to subject that carries a permit for action, in any state: active, not
+	// yet started, expired or withdrawn.
+	HoldsContract(issuer, subject *astral.Identity, action astral.Object) (bool, error)
+
 	// WithdrawContracts takes back, on this node alone, every unexpired contract
 	// issued by issuer that carries a permit for action, and returns how many it
 	// took. The contract stays in the object store but no authorization, query
