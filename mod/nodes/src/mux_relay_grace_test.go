@@ -33,6 +33,9 @@ type contractAuth struct {
 	// indexOnHold runs in each HoldsContract call before its answer, as a
 	// swarm-state sync that indexes a contract during the read; nil runs nothing.
 	indexOnHold func()
+	// only is the one caller whose relay the indexed contract permits; nil
+	// permits every caller.
+	only *astral.Identity
 }
 
 // heldContract is a relay contract from issuer to subject.
@@ -59,9 +62,13 @@ func (a *contractAuth) HoldsContract(issuer, subject *astral.Identity, action as
 	return isRelay && h != nil && h.issuer.IsEqual(issuer) && h.subject.IsEqual(subject), nil
 }
 
-func (a *contractAuth) Authorize(*astral.Context, authapi.ActionObject) bool {
+func (a *contractAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	a.calls.Add(1)
 	ok := a.indexed.Load()
+	if a.only != nil {
+		relay, isRelay := action.(*nodes.RelayForAction)
+		ok = ok && isRelay && relay.ForID.IsEqual(a.only)
+	}
 	select {
 	case a.checks <- struct{}{}:
 	default:
@@ -85,9 +92,9 @@ type relayAnswer struct {
 	elapsed time.Duration
 }
 
-// graceRelay runs a mux of mod for the relaying node remoteID and returns the
-// relaying end and the router that receives the admitted queries.
-func graceRelay(t *testing.T, mod *Module, remoteID *astral.Identity) (*channel.Channel, *answeringRouter) {
+// graceMux returns a mux of mod for the relaying node remoteID with no read
+// loop, the relaying end, and the router that receives the admitted queries.
+func graceMux(t *testing.T, mod *Module, remoteID *astral.Identity) (*Mux, *channel.Channel, *answeringRouter) {
 	t.Helper()
 	a, b := net.Pipe()
 	t.Cleanup(func() { a.Close(); b.Close() })
@@ -101,6 +108,15 @@ func graceRelay(t *testing.T, mod *Module, remoteID *astral.Identity) (*channel.
 	}
 	router := &answeringRouter{reply: "answer", routed: make(chan *astral.InFlightQuery, 1)}
 	m.SetRouter(router)
+	return m, channel.New(b, channel.WithLockedWrites()), router
+}
+
+// graceRelay runs a mux of mod for the relaying node remoteID, with its read
+// loop, and returns the relaying end and the router that receives the
+// admitted queries.
+func graceRelay(t *testing.T, mod *Module, remoteID *astral.Identity) (*channel.Channel, *answeringRouter) {
+	t.Helper()
+	m, peer, router := graceMux(t, mod, remoteID)
 	go func() {
 		for {
 			obj, err := m.ch.Receive()
@@ -109,7 +125,7 @@ func graceRelay(t *testing.T, mod *Module, remoteID *astral.Identity) (*channel.
 			}
 		}
 	}()
-	return channel.New(b, channel.WithLockedWrites()), router
+	return peer, router
 }
 
 // relayFrame is a RelayQuery frame for caller to target with a fresh nonce.
@@ -132,13 +148,18 @@ func sendRelay(t *testing.T, peer *channel.Channel, caller, target *astral.Ident
 // Response.
 func sendRelayFrame(t *testing.T, peer *channel.Channel, f *frames.RelayQuery) <-chan relayAnswer {
 	t.Helper()
-	nonce := f.Query.Nonce
-	sent := time.Now()
+	answers := answersTo(peer, f.Query.Nonce)
 	if err := peer.Send(f); err != nil {
 		t.Fatalf("send relay query: %v", err)
 	}
+	return answers
+}
 
-	got := make(chan relayAnswer, 1)
+// answersTo returns the channel that receives every Response to nonce that
+// arrives over peer, with the time since the call.
+func answersTo(peer *channel.Channel, nonce astral.Nonce) <-chan relayAnswer {
+	start := time.Now()
+	got := make(chan relayAnswer, 2)
 	go func() {
 		for {
 			obj, err := peer.Receive()
@@ -146,8 +167,7 @@ func sendRelayFrame(t *testing.T, peer *channel.Channel, f *frames.RelayQuery) <
 				return
 			}
 			if r, ok := obj.(*frames.Response); ok && r.Nonce == nonce {
-				got <- relayAnswer{code: astral.Uint8(r.ErrCode), elapsed: time.Since(sent)}
-				return
+				got <- relayAnswer{code: astral.Uint8(r.ErrCode), elapsed: time.Since(start)}
 			}
 		}
 	}()
@@ -443,6 +463,69 @@ func TestRelayWaitEndsAtTheCallersReset(t *testing.T) {
 	case q := <-router.routed:
 		t.Fatalf("a reset relay was routed as %v", q.Caller)
 	default:
+	}
+}
+
+// handleFrames hands each of fs to m.Handle in order, as its read loop does.
+func handleFrames(t *testing.T, m *Mux, fs ...frames.Frame) {
+	t.Helper()
+	for _, f := range fs {
+		if err := m.Handle(f); err != nil {
+			t.Fatalf("handle %T: %v", f, err)
+		}
+	}
+}
+
+// TestRelayResetRightAfterTheQueryEndsTheWait: the read loop hands a
+// RelayQuery and its Reset to Handle back to back, before the query's own
+// goroutine runs. Handle starts the Reset watch on the read loop, so the
+// Reset finds the wait and the relay is refused long before the 1 min grace
+// ends.
+func TestRelayResetRightAfterTheQueryEndsTheWait(t *testing.T) {
+	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := graceModule(self, relayer, newContractAuth(), time.Minute)
+	m, peer, _ := graceMux(t, mod, relayer)
+
+	f := relayFrame(app, self)
+	answer := answersTo(peer, f.Query.Nonce)
+	handleFrames(t, m, f, &frames.Reset{Nonce: f.Query.Nonce})
+
+	awaitRefusal(t, answer)
+}
+
+// TestRelayResetOfADuplicateNonceEndsTheFirstWait: two relayed queries share
+// one nonce. The second gets no Reset watch of its own (watchRelayReset), so
+// the caller's Reset ends the wait of the first, whose end removes the watch
+// of the nonce, and the second waits on until its caller's contract arrives.
+func TestRelayResetOfADuplicateNonceEndsTheFirstWait(t *testing.T) {
+	self, relayer := astral.GenerateIdentity(), astral.GenerateIdentity()
+	first, second := astral.GenerateIdentity(), astral.GenerateIdentity()
+	auth := newContractAuth()
+	// note: only the second caller's contract arrives, so its admission shows which wait the Reset left.
+	auth.only = second
+	mod := graceModule(self, relayer, auth, time.Minute)
+	m, peer, router := graceMux(t, mod, relayer)
+
+	nonce := astral.NewNonce()
+	answers := answersTo(peer, nonce)
+	for _, caller := range []*astral.Identity{first, second} {
+		f := relayFrame(caller, self)
+		f.Query.Nonce = nonce
+		handleFrames(t, m, f)
+		auth.awaitCheck(t)
+	}
+	handleFrames(t, m, &frames.Reset{Nonce: nonce})
+
+	awaitRefusal(t, answers)
+	if n := m.relayResets.Len(); n != 0 {
+		t.Fatalf("%d Reset watches after the first wait ended; want 0", n)
+	}
+
+	auth.indexed.Store(true)
+	mod.onContractIndexed(&authapi.SignedContract{})
+	awaitAdmitted(t, answers, router, second)
+	if n := m.relayResets.Len(); n != 0 {
+		t.Fatalf("%d Reset watches after both waits ended; want 0", n)
 	}
 }
 
