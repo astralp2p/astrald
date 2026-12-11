@@ -196,8 +196,9 @@ func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.Register
 
 // awaitMint returns once no app is being minted.
 //
-// why: the result of a request is in SwarmState before its app's key is held
-// (mint), and the app acts as itself once it holds its token.
+// why: the result of a request is in SwarmState once the mint indexes its
+// contract, and the mint stores the contract after that (storeAppContract),
+// so an answer at once would hand out the token of a mint that still writes.
 func (mod *Module) awaitMint() {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
@@ -374,14 +375,15 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, er
 }
 
 // storeAppContract signs the relay contract between the identity of key and
-// the node as both parties, with requestID as its RequestID, indexes it, and
-// stores it and key. It returns the signed contract.
+// the node as both parties, with requestID as its RequestID, stores and
+// indexes key, then indexes and stores the contract. It returns the signed
+// contract.
 // note: a sibling learns the contract through the swarm state (user.onContractIndexed).
-// why the contract before the key: a failed index leaves no key behind.
-// fixme: the contract is visible before its key is held. Indexing adds it to
-// the swarm state, where it is the result of requestID, so a crash or a write
-// error before the key is stored and indexed leaves an app whose key this
-// node does not hold.
+// why the key before the contract: indexing makes the contract the result of
+// requestID in the swarm state, and a result whose key is lost is never minted
+// again. A failed index leaves an unused key and no result, and the next pass
+// mints a fresh app. This reverses the order 81b510b0 chose (D71); see
+// https://wiki.satforge.dev/doc/apphost-a-reactor-minted-app-can-be-visible-before-its-key-is-held-23SYkEFfkb
 func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID) (*auth.SignedContract, error) {
 	contract, err := apphost.NewAppContract(secp256k1.Identity(secp256k1.PublicKey(key)), mod.node.Identity(), RegisterDuration)
 	if err != nil {
@@ -396,13 +398,13 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 	if _, err = mod.Auth.SignSubject(ctx, signed); err != nil {
 		return nil, err
 	}
-	if err = mod.Auth.IndexContract(ctx, signed); err != nil {
-		return nil, err
-	}
 	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), key); err != nil {
 		return nil, err
 	}
 	if err = mod.Crypto.AddToIndex(key); err != nil {
+		return nil, err
+	}
+	if err = mod.Auth.IndexContract(ctx, signed); err != nil {
 		return nil, err
 	}
 	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed); err != nil {

@@ -24,22 +24,26 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// The steps apphost.register takes that decide whether a failed registration
-// leaves an orphan key: the relay contract entering the auth index, and the key
-// entering the store or the crypto index.
+// The steps apphost.register takes that decide whether a registration can be
+// visible before its key is held: the key entering the store and the crypto
+// index, and the relay contract entering the auth index, which makes it the
+// result of its request.
 const (
 	stepIndexRelay = "index relay contract"
 	stepStoreKey   = "store key"
 	stepIndexKey   = "index key"
 	stepSignPermit = "sign permit contract"
+	stepStoreRelay = "store relay contract"
 )
 
 // registerSteps records, in order, the steps apphost.register takes. It
-// refuses to index a relay contract when indexErr is set.
+// refuses to index a relay contract when indexErr is set, and to store a key
+// when keyErr is set.
 type registerSteps struct {
 	mu       sync.Mutex
 	steps    []string
 	indexErr error
+	keyErr   error
 }
 
 func (r *registerSteps) record(step string) {
@@ -90,7 +94,8 @@ func (k registerKeys) AddToIndex(obj astral.Object) error {
 	return nil
 }
 
-// registerStore records every key it stores and keeps nothing.
+// registerStore records every key it stores and keeps nothing. It refuses
+// a key while steps.keyErr is set.
 type registerStore struct {
 	serveAppsStore
 	steps *registerSteps
@@ -98,9 +103,19 @@ type registerStore struct {
 
 func (s registerStore) Store(_ *astral.Context, _ objectsmod.Repository, obj astral.Object) (*astral.ObjectID, error) {
 	if _, ok := obj.(*crypto.PrivateKey); ok {
+		if err := s.steps.failKey(); err != nil {
+			return nil, err
+		}
 		s.steps.record(stepStoreKey)
 	}
 	return &astral.ObjectID{}, nil
+}
+
+// failKey returns keyErr.
+func (r *registerSteps) failKey() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.keyErr
 }
 
 // registerWith answers a module that completes apphost.register and records
@@ -122,14 +137,15 @@ func registerWith(t *testing.T, steps *registerSteps) *Module {
 	return mod
 }
 
-// TestRegisterIndexesTheRelayContractBeforeTheKey: the key apphost.register
-// mints enters the store and the crypto index only once its relay contract to
-// the node is indexed, and it signs no permit contract.
-func TestRegisterIndexesTheRelayContractBeforeTheKey(t *testing.T) {
+// TestRegisterStoresTheKeyBeforeTheRelayContract: the key apphost.register
+// mints enters the store and the crypto index before its relay contract to
+// the node is indexed, which makes the contract the result of its request,
+// and it signs no permit contract.
+func TestRegisterStoresTheKeyBeforeTheRelayContract(t *testing.T) {
 	steps := &registerSteps{}
 	registerWith(t, steps)
 
-	want := []string{stepIndexRelay, stepStoreKey, stepIndexKey}
+	want := []string{stepStoreKey, stepIndexKey, stepIndexRelay}
 	if got := steps.taken(); !slices.Equal(got, want) {
 		t.Fatalf("apphost.register took steps %q; want %q", got, want)
 	}
@@ -168,15 +184,15 @@ func TestRegisterPushesNothing(t *testing.T) {
 	}
 }
 
-// TestRegisterLeavesNoKeyWhenTheRelayContractFails injects a failure between
-// minting the key and indexing its relay contract: the registration stores and
-// indexes no key, and issues no token.
-func TestRegisterLeavesNoKeyWhenTheRelayContractFails(t *testing.T) {
+// TestRegisterIssuesNoTokenWhenTheRelayContractFails injects a failure of the
+// index of the relay contract: the registration indexes no relay contract and
+// issues no token. The key it stored before may stay, unused.
+func TestRegisterIssuesNoTokenWhenTheRelayContractFails(t *testing.T) {
 	steps := &registerSteps{indexErr: errors.New("index refused")}
 	mod := registerWith(t, steps)
 
-	if got := steps.taken(); len(got) != 0 {
-		t.Fatalf("a failed relay contract left steps %q; want no key stored or indexed", got)
+	if got := steps.taken(); slices.Contains(got, stepIndexRelay) {
+		t.Fatalf("a failed relay contract left steps %q; want no relay contract indexed", got)
 	}
 
 	var tokens []dbAccessToken
@@ -650,7 +666,7 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 				if !ok {
 					t.Fatalf("answered %v; want an access token", answer)
 				}
-				want := []string{stepIndexRelay, stepStoreKey, stepIndexKey}
+				want := []string{stepStoreKey, stepIndexKey, stepIndexRelay}
 				if got := steps.taken(); !slices.Equal(got, want) {
 					t.Fatalf("took steps %q; want %q", got, want)
 				}
@@ -785,21 +801,25 @@ func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	if token == nil || token.Identity.IsZero() {
 		t.Fatalf("ProvisionApp answered %v; want an access token", token)
 	}
-	want := []string{stepIndexRelay, stepStoreKey, stepIndexKey, stepSignPermit}
+	want := []string{stepStoreKey, stepIndexKey, stepIndexRelay, stepSignPermit}
 	if got := steps.taken(); !slices.Equal(got, want) {
 		t.Fatalf("ProvisionApp took steps %q; want %q", got, want)
 	}
 }
 
-// heldKeys records keys as registerKeys does, once release is closed.
-type heldKeys struct {
-	registerKeys
+// heldStore stores as registerStore does, and stores a relay contract only
+// once release is closed.
+type heldStore struct {
+	registerStore
 	release chan struct{}
 }
 
-func (k heldKeys) AddToIndex(obj astral.Object) error {
-	<-k.release
-	return k.registerKeys.AddToIndex(obj)
+func (s heldStore) Store(ctx *astral.Context, repo objectsmod.Repository, obj astral.Object) (*astral.ObjectID, error) {
+	if _, ok := obj.(*auth.SignedContract); ok {
+		<-s.release
+		s.steps.record(stepStoreRelay)
+	}
+	return s.registerStore.Store(ctx, repo, obj)
 }
 
 // visibleAuth is mintAuth that passes each relay contract it indexes to
@@ -833,43 +853,44 @@ func (u *mintingUser) SwarmAwait(ctx *astral.Context, id *astral.ObjectID, _ fun
 	return <-u.visible, nil
 }
 
-// TestRegisterAnswersOnceTheMintHoldsItsKey: the result of a request is in
-// SwarmState once the MintApp reactor indexes it, before the app's key is
-// indexed, and apphost.register answers the token only after the reactor has
-// indexed the key.
-func TestRegisterAnswersOnceTheMintHoldsItsKey(t *testing.T) {
+// TestRegisterAnswersOnceTheMintIsDone: the result of a request is in
+// SwarmState once the MintApp reactor indexes it, after the app's key is
+// stored and indexed and before the reactor stores the contract, and
+// apphost.register answers the token only once the reactor has stored it.
+func TestRegisterAnswersOnceTheMintIsDone(t *testing.T) {
 	steps := &registerSteps{}
 	approver := astral.GenerateIdentity()
 	mod := serveAppsRegistrar(t)
 	visible := make(chan *auth.SignedContract, 1)
 	mod.Auth = visibleAuth{mintAuth: mintAuth{registerAuth: registerAuth{steps: steps}, host: mod, approvers: []*astral.Identity{approver}}, visible: visible}
-	keys := heldKeys{registerKeys: registerKeys{steps: steps}, release: make(chan struct{})}
-	mod.Crypto = keys
-	mod.Objects = registerStore{steps: steps}
+	mod.Crypto = registerKeys{steps: steps}
+	store := heldStore{registerStore: registerStore{steps: steps}, release: make(chan struct{})}
+	mod.Objects = store
 	mod.User = &mintingUser{registrarUser: newRegistrarUser(mod), approver: approver, visible: visible}
 	w := newRecordingWriter()
 
 	if err := register(t, mod, &apphost.RegisterRequest{}, w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	// why the wait: the key is stored once the result is indexed, and its
-	// index waits for release, so the op has the result and no key.
-	for deadline := time.Now().Add(10 * time.Second); !slices.Contains(steps.taken(), stepStoreKey); {
+	// why the wait: the result is visible once it is indexed, and the store of
+	// the contract waits for release, so the op has the result while the mint
+	// still writes.
+	for deadline := time.Now().Add(10 * time.Second); !slices.Contains(steps.taken(), stepIndexRelay); {
 		if time.Now().After(deadline) {
-			t.Fatal("the reactor stored no key")
+			t.Fatal("the reactor indexed no relay contract")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	time.Sleep(200 * time.Millisecond)
 	if w.written() != 0 {
-		t.Fatal("apphost.register answered before the mint held the key")
+		t.Fatal("apphost.register answered before the mint was done")
 	}
-	close(keys.release)
+	close(store.release)
 
 	if _, ok := answerOf(t, w).(*apphost.AccessToken); !ok {
 		t.Fatal("apphost.register answered no access token")
 	}
-	want := []string{stepIndexRelay, stepStoreKey, stepIndexKey}
+	want := []string{stepStoreKey, stepIndexKey, stepIndexRelay, stepStoreRelay}
 	if got := steps.taken(); !slices.Equal(got, want) {
 		t.Fatalf("apphost.register took steps %q; want %q", got, want)
 	}

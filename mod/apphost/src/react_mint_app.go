@@ -25,9 +25,9 @@ import (
 // why an expired request is left: a wait on it ends at its Timeout, so nobody
 // would receive the app's token.
 //
-// fixme: the result is visible before the app's key is held (storeAppContract),
-// and the stored result ends the rule, so an app whose key a crash or a write
-// error lost is never minted again.
+// note: the key is stored and indexed before the result is indexed
+// (storeAppContract), so a pass that fails leaves no result, and the next
+// pass mints a fresh app.
 // note: the design is https://wiki.satforge.dev/doc/app-registration-and-the-permit-api-13-fJCWm9LKtX
 func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *user.SignedApphostRegisterIdentityRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
@@ -55,8 +55,8 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *user.S
 // request id, while it holds mu.
 //
 // why mu: indexing the contract adds the result of the request to SwarmState
-// before the key is held, and apphost.register takes mu after the result
-// before it signs as the app (awaitApp).
+// before the contract is stored, and apphost.register takes mu after the
+// result before it answers (awaitMint).
 func (mod *Module) mint(ctx *astral.Context, id *astral.ObjectID) (*auth.SignedContract, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()

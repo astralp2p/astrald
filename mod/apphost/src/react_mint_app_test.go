@@ -1,6 +1,7 @@
 package apphost
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -103,7 +104,7 @@ func TestReactorSignsRelayForWithRequestID(t *testing.T) {
 
 // TestStoreAppContractRelayFor: storeAppContract signs with the key a contract
 // from the key's identity to this node that permits RelayForAction alone and
-// names the request it is given, and indexes the contract before the key is
+// names the request it is given, and indexes the contract after the key is
 // stored and indexed. Salvaged from #655.
 func TestStoreAppContractRelayFor(t *testing.T) {
 	steps := &registerSteps{}
@@ -132,9 +133,34 @@ func TestStoreAppContractRelayFor(t *testing.T) {
 	if err := secp256k1sig.VerifyASN1(secp256k1.PublicKey(key), sc.Contract.SignableHash(), sc.IssuerSig); err != nil {
 		t.Fatalf("the issuer signature does not verify against the key: %v", err)
 	}
-	if want := []string{stepIndexRelay, stepStoreKey, stepIndexKey}; !slices.Equal(steps.taken(), want) {
+	if want := []string{stepStoreKey, stepIndexKey, stepIndexRelay}; !slices.Equal(steps.taken(), want) {
 		t.Fatalf("storeAppContract took steps %q; want %q", steps.taken(), want)
 	}
+}
+
+// TestMintRetriesAfterAFailedKeyWrite: a pass whose store of the app's key
+// fails returns the error and leaves the request with no result, since the
+// relay contract is not indexed; the next pass, with a working store, mints
+// the app and returns its relay contract, which names the request.
+func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
+	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	req := registrationFiledBy(self)
+	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req)}}
+	mod, steps := minter(t, self, v, privileged)
+	steps.keyErr = errors.New("disk full")
+
+	out, err := usermod.ReactOn(mod.mintApp).React(astral.NewContext(nil), v)
+	if err == nil || len(out) != 0 {
+		t.Fatalf("a pass with a failing key store answered %v, %v; want an error and no result", out, err)
+	}
+	if got := steps.taken(); slices.Contains(got, stepIndexRelay) {
+		t.Fatalf("a failed key store took steps %q; want no relay contract indexed", got)
+	}
+
+	steps.mu.Lock()
+	steps.keyErr = nil
+	steps.mu.Unlock()
+	requireMinted(t, mints(t, mod, v), req)
 }
 
 // TestOnlyOwnRequestsAreAnswered: of two approved registrations, the reactor
