@@ -1,6 +1,7 @@
 package user
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -25,6 +26,10 @@ func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err 
 		return err
 	}
 	defer ch.Close()
+	// why: the module's stop waits for the alias pull (pullGroup), so a peer
+	// that withholds its answer must not hold the receive until the link closes.
+	stopClose := context.AfterFunc(ctx, func() { ch.Close() })
+	defer stopClose()
 
 	obj, err := ch.Receive()
 	if err != nil {

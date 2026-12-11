@@ -3,6 +3,7 @@ package user
 import (
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -226,5 +227,65 @@ func TestAliasPullsAreBounded(t *testing.T) {
 	}
 	if alias := f.dir.aliasOf(member.identity); alias != "" {
 		t.Fatalf("set the alias %q of a member that refused every pull", alias)
+	}
+}
+
+// withholdingNode is the local node; it accepts every query and never
+// answers it, and signals routed at each user.info.
+type withholdingNode struct {
+	astral.Node
+	id     *astral.Identity
+	routed chan struct{}
+}
+
+func (n *withholdingNode) Identity() *astral.Identity { return n.id }
+
+func (n *withholdingNode) RouteQuery(_ *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
+	if strings.HasPrefix(q.QueryString.String(), user.OpInfo) {
+		select {
+		case n.routed <- struct{}{}:
+		default:
+		}
+	}
+	return withheldSession{answers: w}, nil
+}
+
+// withheldSession discards what the caller writes. Its Close ends answers,
+// the caller's read side, as the close of a mux session does
+// (mod/nodes/src/mux.go RouteQuery).
+type withheldSession struct{ answers io.WriteCloser }
+
+func (s withheldSession) Write(p []byte) (int, error) { return len(p), nil }
+func (s withheldSession) Close() error                { return s.answers.Close() }
+
+// TestAliasPullEndsAtTheStopWhileTheMemberWithholdsItsAnswer: a member that
+// accepts user.info and never answers holds the alias pull in its receive;
+// the module's stop ends the receive and returns, with no link closed.
+func TestAliasPullEndsAtTheStopWhileTheMemberWithholdsItsAnswer(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	node := &withholdingNode{id: f.nodeID, routed: make(chan struct{}, 1)}
+	f.mod.node = node
+	member := f.linkedPeer(t)
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	defer cancel()
+	f.mod.ctx = ctx
+
+	f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: member.identity})
+	select {
+	case <-node.routed:
+	case <-time.After(effectTimeout):
+		t.Fatal("the joined event asked no user.info")
+	}
+
+	cancel()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		f.mod.stop()
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(effectTimeout):
+		t.Fatal("the module did not stop while the member withholds its user.info answer")
 	}
 }
