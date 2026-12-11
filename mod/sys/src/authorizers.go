@@ -5,6 +5,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // AuthorizeConfigureNodeState grants changes to this node's tree, its mounts
@@ -49,6 +50,22 @@ func (mod *Module) AuthorizeVFSRead(_ *astral.Context, a *vfsapi.ReadAction) boo
 // the claim serves after it until its channel closes.
 func (mod *Module) AuthorizeRegisterSigner(ctx *astral.Context, a *auth.RegisterSignerAction) bool {
 	return mod.NodeState(ctx) == user.StateUnclaimed && mod.isManager(a.Actor())
+}
+
+// AuthorizeAdminManageApps grants the administration of this node's app and
+// agent credentials to the appointed manager, in every node state, for a
+// query that originates on this node.
+//
+// why the manager: it provisions the apps of the node it manages, the user's
+// token included (D134, operator decision of 2026-12-11:
+// https://wiki.satforge.dev/doc/control-plane-astrald-decide-how-the-apps-page-and-as-user-ops-get-admin_manage_apps-on-the-tip-LmUTfsi5HA).
+// It holds the action by appointment, not by contract, so the action stays on
+// the notRequestable list of mod/auth.
+// why local queries only: a token minted here authenticates as any identity it
+// names, so a query from a link or an mcp listener is refused, and so is a
+// context that names no origin (authmod.IsLocalQuery).
+func (mod *Module) AuthorizeAdminManageApps(ctx *astral.Context, a *auth.AdminManageAppsAction) bool {
+	return authmod.IsLocalQuery(ctx) && mod.isManager(a.Actor())
 }
 
 // isManager reports whether actor is the non-zero appointed manager.

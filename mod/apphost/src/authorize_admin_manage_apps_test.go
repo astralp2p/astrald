@@ -151,7 +151,8 @@ func TestAdminManageAppsRefusesEveryTokenOpOffALink(t *testing.T) {
 }
 
 // checkAdminManageAppsAsked asserts exactly one authorization call, naming
-// AdminManageApps with the query's caller as the actor.
+// AdminManageApps with the query's caller as the actor, on a context that
+// carries the origin of the local query.
 func checkAdminManageAppsAsked(t *testing.T, name string, authority *recordingAuth, caller *astral.Identity) {
 	t.Helper()
 
@@ -167,6 +168,9 @@ func checkAdminManageAppsAsked(t *testing.T, name string, authority *recordingAu
 
 	if !action.Actor().IsEqual(caller) {
 		t.Fatalf("%s named actor %v; want the caller %v", name, action.Actor(), caller)
+	}
+	if !authority.localQuery(0) {
+		t.Fatalf("%s asked without the origin of the local query", name)
 	}
 }
 

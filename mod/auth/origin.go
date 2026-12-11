@@ -1,0 +1,36 @@
+package auth
+
+import (
+	"context"
+
+	"github.com/astralp2p/astral-go/astral"
+)
+
+// queryOriginKey is the context key of the query origin mark.
+type queryOriginKey struct{}
+
+// WithQueryOrigin returns a copy of ctx marked with origin, the origin of the
+// query an op serves (routing.IncomingQuery.Origin). An authorizer reads the
+// mark with IsLocalQuery.
+//
+// note: the mark is a context value of the node process. It is never sent on
+// the wire, so an app or another node cannot set it.
+// note: ctx.Detach() drops the mark, because it rebuilds the context from
+// identity, filters and zone. An op marks the context it was handed, which
+// routing.Op has detached already.
+func WithQueryOrigin(ctx *astral.Context, origin string) *astral.Context {
+	marked := ctx.WithFilters(ctx.Filters()...)
+	marked.Context = context.WithValue(marked.Context, queryOriginKey{}, origin)
+	return marked
+}
+
+// IsLocalQuery reports whether ctx carries the mark of a query that originates
+// on this node: an empty origin or astral.OriginLocal. An unmarked context is
+// not a local query.
+//
+// why an unmarked context is refused: a caller that marks no origin, such as
+// an internal caller, must not pass a rule that a local query passes.
+func IsLocalQuery(ctx *astral.Context) bool {
+	origin, marked := ctx.Value(queryOriginKey{}).(string)
+	return marked && (origin == "" || origin == astral.OriginLocal)
+}

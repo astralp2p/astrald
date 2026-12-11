@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 func configureNodeState(actor *astral.Identity) *auth.ConfigureNodeStateAction {
@@ -128,5 +129,47 @@ func TestManagerHoldsVFSManageAndRead(t *testing.T) {
 	}
 	if !mod.AuthorizeVFSManage(ctx, vfsManage(successor)) || !mod.AuthorizeVFSRead(ctx, vfsRead(successor, vfsID)) {
 		t.Fatal("the new manager does not hold the vfs actions")
+	}
+}
+
+func adminManageApps(actor *astral.Identity) *auth.AdminManageAppsAction {
+	return &auth.AdminManageAppsAction{Action: auth.NewAction(actor)}
+}
+
+// TestManagerHoldsAdminManageAppsOnLocalQueriesOnly: the appointed manager
+// holds admin_manage_apps for a query that originates on this node, and for
+// no query from a link or an mcp listener, nor for a context that names no
+// origin. Another identity, and the manager of a node without a manager, hold
+// it through sys for no query (D134).
+func TestManagerHoldsAdminManageAppsOnLocalQueriesOnly(t *testing.T) {
+	manager, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	query := func(origin string) *astral.Context {
+		return authmod.WithQueryOrigin(astral.NewContext(nil), origin)
+	}
+
+	for _, c := range []struct {
+		name      string
+		appointed bool
+		actor     *astral.Identity
+		ctx       *astral.Context
+		want      bool
+	}{
+		{"manager, empty origin", true, manager, query(""), true},
+		{"manager, local origin", true, manager, query(astral.OriginLocal), true},
+		{"manager, network origin", true, manager, query(astral.OriginNetwork), false},
+		{"manager, mcp origin", true, manager, query(astral.OriginMCP), false},
+		{"manager, unmarked context", true, manager, astral.NewContext(nil), false},
+		{"another app, local origin", true, other, query(astral.OriginLocal), false},
+		{"no manager appointed", false, manager, query(astral.OriginLocal), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			mod, _, _ := freshModule()
+			if c.appointed {
+				mod.appointment.Manager.Set(astral.NewContext(nil), manager)
+			}
+			if got := mod.AuthorizeAdminManageApps(c.ctx, adminManageApps(c.actor)); got != c.want {
+				t.Fatalf("admin_manage_apps for %v: %v; want %v", c.name, got, c.want)
+			}
+		})
 	}
 }

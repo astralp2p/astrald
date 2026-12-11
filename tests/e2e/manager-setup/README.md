@@ -1,8 +1,9 @@
 # manager-setup — a fresh node appoints one manager, and the manager claims it
 
 `sys.register_manager` appoints the manager of a fresh node. The manager
-claims the node with its App token, and the claim keeps the appointment. An
-app registered later is no manager.
+claims the node with its App token, and the claim keeps the appointment. The
+manager then administers the node's app credentials. An app registered later
+is no manager.
 
 - **env** node · **start** `null` · **saves** — · **host_listener** — the
   manager's handler listens at the node's `host_ip`
@@ -12,8 +13,9 @@ app registered later is no manager.
   serve an op as the manager on the `unclaimed` node and query it with the node's
   token, resolve the node's endpoints with `nodes.resolve_endpoints` as the
   manager and as an ordinary app, ask the ordinary app to claim, claim as the manager with
-  `user.bootstrap`, then read `user.info` with the User token and ask for a
-  third appointment.
+  `user.bootstrap`, list the tokens and mint a token of the User as the
+  manager, have the ordinary app ask to mint one, then read `user.info` with
+  the User token and ask for a third appointment.
 - **oracle** `verify.py` — the node read `fresh` with no manager, then
   `unclaimed` naming the manager, then `claimed` naming the same manager; the
   gate denied the second appointment on the `unclaimed` node, and the
@@ -23,7 +25,11 @@ app registered later is no manager.
   manager, appointed with an `admin_network` contract permit, resolved the node's
   endpoints on the `unclaimed` node; the gate admitted the ordinary app's
   `nodes.resolve_endpoints` and the op answered `not permitted`; the ordinary app was not
-  permitted to claim; the manager's claim answered a User and a token.
+  permitted to claim; the manager's claim answered a User and a token; on the
+  `claimed` node the manager's `apphost.list_tokens` answered and its
+  `apphost.create_token` answered a token of the User, because the manager holds
+  `admin_manage_apps` on its own node by appointment for local queries (D134),
+  and the ordinary app's `apphost.create_token` answered `not permitted`.
 
 ## What this proves that the unit tests do not
 

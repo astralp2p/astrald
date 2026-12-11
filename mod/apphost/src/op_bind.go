@@ -32,7 +32,7 @@ func (mod *Module) OpBind(ctx *astral.Context, q *routing.IncomingQuery, args op
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	scope := bindScope{owner: owner, anyOwner: mod.mayManageApps(ctx, owner)}
+	scope := bindScope{owner: owner, anyOwner: mod.mayManageApps(ctx, owner, q.Origin())}
 
 	if err := ch.Send(&astral.Ack{}); err != nil {
 		return err

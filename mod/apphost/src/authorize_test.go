@@ -29,13 +29,24 @@ type recordingAuth struct {
 
 	mu      sync.Mutex
 	actions []auth.ActionObject
+	// local records, per call, whether its context carried the mark of a
+	// local query (authmod.IsLocalQuery).
+	local []bool
 }
 
-func (a *recordingAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *recordingAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
+	a.local = append(a.local, authmod.IsLocalQuery(ctx))
 	return a.verdict
+}
+
+// localQuery reports whether the context of call i carried the local query mark.
+func (a *recordingAuth) localQuery(i int) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.local[i]
 }
 
 func (a *recordingAuth) recorded() []auth.ActionObject {

@@ -7,7 +7,9 @@ appointment, asks
 as the manager for an op the unclaimed gate list omits, serves an op as the
 manager on the unclaimed node and queries it, resolves the node's endpoints
 as the manager and as an ordinary app, has the ordinary app ask to claim,
-claims as the manager, and asks for a third appointment.
+claims as the manager, lists the tokens and mints a token of the user as the
+manager, has the ordinary app ask to mint one, and asks for a third
+appointment.
 
 why jsonops: astral-py has no binding for sys.register_manager or
 user.bootstrap, and the ops' JSON form is the node's own.
@@ -38,6 +40,15 @@ async def attempt(coro) -> dict:
     except (AstralError, jsonops.OpError) as e:
         return {"refused": True, "detail": f"{type(e).__name__}: {e}"}
     return {"refused": False, "detail": "answered", "answer": answer}
+
+
+async def mint_user_token(c, user: str) -> dict:
+    """Mint a token of user; report the identity the answered token names."""
+    result = await attempt(c.apphost.create_token(user))
+    token = result.pop("answer", None)
+    if token is not None:
+        result["identity"] = token.identity.text()
+    return result
 
 
 async def info(c) -> dict:
@@ -105,6 +116,12 @@ async def main():
                 jsonops.value(a, "user.bootstrap?generate=true&out=json"))
             facts["app_claim"].pop("answer", None)
         claim = await jsonops.value(m, "user.bootstrap?generate=true&out=json")
+        # why after the claim: the unclaimed gate list omits the token ops.
+        facts["manager_list_tokens"] = await attempt(m.apphost.list_tokens())
+        facts["manager_list_tokens"].pop("answer", None)
+        facts["manager_create_token"] = await mint_user_token(m, claim["Identity"])
+        async with await astral.connect(n["endpoint"], token=app["Token"]) as a:
+            facts["app_create_token"] = await mint_user_token(a, claim["Identity"])
     facts["claim"] = {"user": claim["Identity"], "token": bool(claim["Token"])}
 
     async with await astral.connect(n["endpoint"], token=claim["Token"]) as u:

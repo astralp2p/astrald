@@ -36,7 +36,7 @@ func (mod *Module) OpCancel(ctx *astral.Context, q *routing.IncomingQuery, args 
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	allowed := found && mod.mayCancel(ctx, owner, enRoute)
+	allowed := found && mod.mayCancel(ctx, owner, enRoute, q.Origin())
 
 	// note: a query this session may not cancel answers as a missing one, so a
 	// caller learns nothing about the nonces other apps hold en route.
@@ -55,14 +55,15 @@ func (mod *Module) OpCancel(ctx *astral.Context, q *routing.IncomingQuery, args 
 	return ch.Send(&astral.Ack{})
 }
 
-// mayCancel reports whether principal may cancel the en-route entry.
+// mayCancel reports whether principal may cancel the en-route entry, for a
+// query of origin.
 //
 // why: an entry launched by a token-less session records no owner, and no
 // session proves it launched that entry. Only the administrative path reaches it.
-func (mod *Module) mayCancel(ctx *astral.Context, principal *astral.Identity, e *queryEnRoute) bool {
+func (mod *Module) mayCancel(ctx *astral.Context, principal *astral.Identity, e *queryEnRoute, origin string) bool {
 	if !e.owner.IsZero() && principal.IsEqual(e.owner) {
 		return true
 	}
 
-	return mod.mayManageApps(ctx, principal)
+	return mod.mayManageApps(ctx, principal, origin)
 }

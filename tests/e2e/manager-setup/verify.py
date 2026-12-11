@@ -55,10 +55,27 @@ def main():
 
     assert f["claim"]["user"] and f["claim"]["token"], f"the manager's claim: {f['claim']}"
 
+    # why the manager: it holds admin_manage_apps on its own node by
+    # appointment, for a query that originates on the node (D134). An app
+    # holds it by nothing, and the gate of a claimed node admits every op, so
+    # the op itself refuses the app.
+    lt = f["manager_list_tokens"]
+    assert not lt["refused"], f"the manager's apphost.list_tokens on the claimed node: {lt['detail']}"
+    ct = f["manager_create_token"]
+    assert not ct["refused"] and ct.get("identity") == f["claim"]["user"], (
+        f"the manager's apphost.create_token for the user: {ct['detail']}, "
+        f"{ct.get('identity')}; want a token of {f['claim']['user']}")
+    at = f["app_create_token"]
+    assert at["refused"] and "not permitted" in at["detail"] \
+        and not at["detail"].startswith("Denied"), (
+        f"an ordinary app's apphost.create_token on the claimed node: {at['detail']} "
+        "— want the op's not permitted")
+
     print(f"oracle: one manager {manager[:8]}… appointed; fresh → unclaimed → claimed; "
           "the manager served and resolved the node's endpoints before the claim, "
           "and an ordinary app was not permitted to; later appointments refused; "
-          "an ordinary app could not claim")
+          "an ordinary app could not claim; after the claim the manager listed the "
+          "tokens and minted the user's, and an ordinary app was not permitted to")
 
 
 main()
