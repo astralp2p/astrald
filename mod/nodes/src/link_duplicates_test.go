@@ -670,6 +670,9 @@ func TestCrossDialSettlesWhileAbandonedNegotiationLingers(t *testing.T) {
 	defer lower.mod.inboundNegotiations.begin(higher.id)()
 
 	own := higher.dial(t, lower)
+	// why both copies: either end may close the losing link first, and the
+	// other end then reads the peer's close.
+	ownAtLower := lower.find(own.id)
 	go higher.mod.linkPool.offerStrategyLink(own, nodesmod.StrategyBasic)
 	rival := lower.dial(t, higher)
 	go lower.mod.linkPool.offerStrategyLink(rival, nodesmod.StrategyBasic)
@@ -677,7 +680,7 @@ func TestCrossDialSettlesWhileAbandonedNegotiationLingers(t *testing.T) {
 	if survivor := requireOneSharedLink(t, lower, higher); survivor != rival.id {
 		t.Fatalf("both ends kept %v; want the lower identity's link %v", survivor, rival.id)
 	}
-	requireExcess(t, own)
+	requireExcess(t, own, ownAtLower)
 }
 
 // retrieve returns the link a caller at e gets to peer without asking for a new one.
