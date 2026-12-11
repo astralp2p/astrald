@@ -115,8 +115,8 @@ func TestRelayFromAMemberOrToAnUnclaimedNodeReachesTheChainWalk(t *testing.T) {
 		"no user module":           nil,
 	} {
 		code, calls := relayVerdict(t, user, self, relayer, app)
-		if calls != 1 {
-			t.Errorf("%s: Authorize called %d times; want 1", name, calls)
+		if calls != 2 {
+			t.Errorf("%s: Authorize called %d times; want 2, the check at arrival and the one after the grace read", name, calls)
 		}
 		if code != astral.Uint8(frames.CodeRejected) {
 			t.Errorf("%s: response code %v; want the chain walk's CodeRejected", name, code)

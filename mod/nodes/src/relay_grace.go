@@ -81,6 +81,8 @@ func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
 	// ends in the same refusal (D209, e2e route-outcomes relay_refused).
 	// why only a contract to relayer: a contract to another relayer is not the
 	// one this relay needs, and the one it needs can still be in flight.
+	// note: a contract indexed after the first check is held here too;
+	// authorizeWithin checks once more when this reports no wait.
 	held, err := mod.Auth.HoldsContract(caller, relayer, &nodes.RelayForAction{})
 	if err != nil {
 		// why 0: a fault of the read refuses at once, as before the grace (D205).
@@ -95,8 +97,9 @@ func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
 
 // authorizeWithin runs authorize, and again after each contract this node
 // indexes, until authorize passes or the wait ends: at the duration grace
-// reports, when linkDone closes or when reset closes. It returns how long it
-// waited for an index, 0 for a pass at once, and the error that ended a wait
+// reports, when linkDone closes or when reset closes. A grace of 0 or less
+// runs authorize once more and never waits. It returns how long it waited for
+// an index, 0 for a pass with no wait, and the error that ended the check
 // with no pass.
 // why grace is a func, asked only after the first check fails: relayGrace
 // reads the auth index (IsSwarmMember, HoldsContract), and a relay admitted
@@ -112,6 +115,12 @@ func (mod *Module) authorizeWithin(grace func() time.Duration, linkDone, reset <
 	}
 	wait := grace()
 	if wait <= 0 {
+		// why one more check: swarm-state sync can index the contract between
+		// the first check and the grace read, which then finds it held and
+		// reports no wait (D209, e2e app-contract-late-sibling).
+		if authorize() {
+			return 0, nil
+		}
 		return 0, errNoRelayContract
 	}
 
