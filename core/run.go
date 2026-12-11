@@ -4,12 +4,16 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astrald/resources"
 )
+
+// defaultSet reports whether a node of this process has set the default client of lib/astrald.
+var defaultSet atomic.Bool
 
 // Run starts the node, waits for it to finish and returns an error if any
 func (node *Node) Run(nctx context.Context) (err error) {
@@ -31,8 +35,15 @@ func (node *Node) Run(nctx context.Context) (err error) {
 		node.log.Log("data root: %v", res.DataRoot())
 	}
 
-	// set this node as the default router for lib/astrald
-	astrald.SetDefault(NewClientAs(node, node.identity))
+	// why once per process: the default client is a process-global, so a node that set it
+	// later would route every call through the default through itself, the calls of the
+	// nodes that started before it included. A node's own modules never read the default;
+	// each builds a client of its own node with NewClientAs.
+	// note: a process that runs a second node, such as a mobile host that restarts its node,
+	// keeps the default client of the first.
+	if defaultSet.CompareAndSwap(false, true) {
+		astrald.SetDefault(NewClientAs(node, node.identity))
+	}
 
 	var wg sync.WaitGroup
 	var errCh = make(chan error, 32)

@@ -9,7 +9,6 @@ import (
 	"github.com/astralp2p/astral-go/api/nodes"
 	nodescli "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astrald/core"
 )
 
 // ResolveEndpoints fans out to all registered resolvers and merges their results
@@ -86,13 +85,8 @@ func (mod *Module) UpdateNodeEndpoints(ctx *astral.Context, resolver *astral.Ide
 }
 
 // resolveRemoteEndpoints calls nodes.resolve_endpoints on resolver for identity.
-//
-// why a client of this node and not astrald.Default(): Default is the client of
-// the node that started last, so nodes that share a process pull through each
-// other, and a read of it races the start of the next node.
 func (mod *Module) resolveRemoteEndpoints(ctx *astral.Context, resolver *astral.Identity, identity *astral.Identity) ([]*nodes.EndpointWithTTL, error) {
-	client := core.NewClientAs(mod.node, mod.node.Identity())
-	return nodescli.New(resolver, client).ResolveEndpoints(ctx, identity)
+	return nodescli.New(resolver, mod.nodeClient()).ResolveEndpoints(ctx, identity)
 }
 
 // storeEndpoints stores endpoints of identity and returns how many of them had

@@ -207,8 +207,6 @@ func (n *Node) start(port int) {
 		n.t.Fatalf("new node: %v", err)
 	}
 
-	// fixme: the nodes of one process share astrald.Default(), which core.Node.Run sets, so a
-	// module call through it leaves through the last-started node, not its own.
 	run := func(ctx *astral.Context) error { return node.Run(ctx) }
 	stop := launch(n.t, run, func(ctx *astral.Context) bool { return acceptsSession(ctx, endpoint) })
 	n.Node, n.port, n.stop = node, port, stop

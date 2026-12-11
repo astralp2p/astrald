@@ -135,7 +135,7 @@ func TestRunStoresConfiguredGatewayEndpointsAfterReady(t *testing.T) {
 	}
 
 	// note: the context is never cancelled: Run's shutdown unregisters through
-	// astrald.Default(), which would reach a real apphost on this host.
+	// the module's node, and identityNode routes no query.
 	go mod.Run(astral.NewContext(context.Background()))
 
 	// why: a Run that parsed before Ready would do so within this window.

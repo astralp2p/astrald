@@ -20,7 +20,8 @@ const reflectTries = 3
 type udpReflector struct {
 	puncher *conePuncher
 	node    *astral.Identity
-	addr    net.IP // the node's IPv4, from its link's remote endpoint
+	addr    net.IP          // the node's IPv4, from its link's remote endpoint
+	client  *astrald.Client // routes through the node of the puncher
 }
 
 var _ nat.Reflector = &udpReflector{}
@@ -28,7 +29,7 @@ var _ nat.Reflector = &udpReflector{}
 // Reflect opens nat.reflect_udp on the node, sends the token from the punch
 // socket, and returns the endpoint the node saw.
 func (r *udpReflector) Reflect(ctx *astral.Context) (*nat.Endpoint, error) {
-	sess, err := natclient.New(r.node, astrald.Default()).ReflectUDP(ctx)
+	sess, err := natclient.New(r.node, r.client).ReflectUDP(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +44,8 @@ func (r *udpReflector) Reflect(ctx *astral.Context) (*nat.Endpoint, error) {
 // reflectorFor picks the node to reflect a punch with peer off, or returns nil
 // when this node dialed no linked node at a public IPv4.
 func (mod *Module) reflectorFor(ctx *astral.Context, puncher *conePuncher, peer *astral.Identity) nat.Reflector {
-	links, err := nodesclient.New(nil, astrald.Default()).Links(ctx)
+	client := mod.nodeClient()
+	links, err := nodesclient.New(nil, client).Links(ctx)
 	if err != nil {
 		mod.log.Logv(1, "no reflector for the punch with %v: %v", peer, err)
 		return nil
@@ -56,7 +58,7 @@ func (mod *Module) reflectorFor(ctx *astral.Context, puncher *conePuncher, peer 
 	}
 
 	mod.log.Log("reflecting the punch with %v off %v at %v", peer, node, addr)
-	return &udpReflector{puncher: puncher, node: node, addr: addr}
+	return &udpReflector{puncher: puncher, node: node, addr: addr, client: client}
 }
 
 // pickReflector returns peer when this node dialed it at a public IPv4, else the

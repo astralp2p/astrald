@@ -10,6 +10,7 @@ import (
 
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astrald/core"
 )
 
@@ -82,6 +83,21 @@ func TestAddEndpointLetsAQueryLink(t *testing.T) {
 	}
 	if !a.IsLinked(b.Identity()) {
 		t.Fatal("a answered by b holds no link to b")
+	}
+}
+
+// A node that starts while another runs in the process leaves the default client as it was, so
+// the default never routes through the node that started last.
+func TestASecondNodeLeavesTheDefaultClient(t *testing.T) {
+	Run(t, config)
+	first := astrald.HostID()
+	if first.IsZero() {
+		t.Fatal("no node set the default client")
+	}
+
+	b := Run(t, config)
+	if got := astrald.HostID(); !got.IsEqual(first) || got.IsEqual(b.Identity()) {
+		t.Fatalf("after %v started, the default client routes through %v; want %v as before", b.Identity(), got, first)
 	}
 }
 

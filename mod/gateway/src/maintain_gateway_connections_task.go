@@ -10,7 +10,6 @@ import (
 	gatewayClient "github.com/astralp2p/astral-go/api/gateway/client"
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
@@ -45,7 +44,7 @@ func (mod *Module) NewMaintainGatewayConnectionsTask(gatewayID *astral.Identity,
 		wakeCh:          make(chan struct{}, 1),
 		refreshInterval: endpointRefreshInterval,
 		register: func(ctx *astral.Context) (*gateway.Socket, error) {
-			client := gatewayClient.New(gatewayID, astrald.Default())
+			client := gatewayClient.New(gatewayID, mod.nodeClient())
 			return client.Register(ctx.IncludeZone(astral.ZoneNetwork), visibility)
 		},
 		holdPool: func(ctx *astral.Context, socket gateway.Socket) error {

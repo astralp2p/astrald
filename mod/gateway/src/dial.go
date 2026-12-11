@@ -6,7 +6,6 @@ import (
 	gatewayClient "github.com/astralp2p/astral-go/api/gateway/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
-	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	gatewaymod "github.com/astralp2p/astrald/mod/gateway"
@@ -33,7 +32,7 @@ func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (exonetmo
 
 	ctx = ctx.IncludeZone(astral.ZoneNetwork)
 
-	client := gatewayClient.New(gwEndpoint.GatewayID, astrald.Default())
+	client := gatewayClient.New(gwEndpoint.GatewayID, mod.nodeClient())
 	socket, err := client.Connect(ctx, gwEndpoint.TargetID)
 	if err != nil {
 		return mod.route(ctx, gwEndpoint)

@@ -140,7 +140,7 @@ func newConfiguredGateway(t *testing.T, endpoints []string) *configuredGateway {
 	}
 
 	// note: the context is never cancelled: Run's shutdown unregisters through
-	// astrald.Default(), which would reach a real apphost on this host.
+	// the module's node, and identityNode routes no query.
 	go f.client.Run(astral.NewContext(context.Background()))
 	close(sched.ready)
 	select {

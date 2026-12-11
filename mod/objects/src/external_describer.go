@@ -9,7 +9,6 @@ import (
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/sig"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 )
@@ -27,7 +26,7 @@ func NewExternalDescriber(mod *Module, id *astral.Identity, lease *externalLease
 	return &ExternalDescriber{
 		mod:     mod,
 		id:      id,
-		client:  objectscli.New(id, astrald.Default()),
+		client:  objectscli.New(id, mod.nodeClient()),
 		log:     mod.log.AppendTag(log.Tag(id.Fingerprint())),
 		timeout: defaultExternalDiscovererTimeout,
 		lease:   lease,

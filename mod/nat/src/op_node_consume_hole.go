@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
-	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
@@ -162,5 +161,5 @@ func (mod *Module) consumeRemoteHole(ctx *astral.Context, peer *astral.Identity,
 
 	// why: the peer is asked as this node; NAT traversal runs between nodes, and
 	// mod.nodes.connect_action on the peer's responder path decides who drives it.
-	return natclient.New(peer, astrald.Default()).NodeConsumeHole(ctx, pair, nil)
+	return natclient.New(peer, mod.nodeClient()).NodeConsumeHole(ctx, pair, nil)
 }
