@@ -799,6 +799,39 @@ func newKeyModeFixture() (*bootstrapFixture, *keySigner, *astral.Identity) {
 	return f, signer, secp256k1.Identity(secp256k1.PublicKey(signer.key))
 }
 
+// otherKeySigner is keySigner that signs with its own key whatever key it is
+// asked to sign with.
+type otherKeySigner struct{ *keySigner }
+
+func (c otherKeySigner) Sign(_ *astral.Context, _ *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
+	return secp256k1sig.SignASN1(c.key, obj.SignableHash())
+}
+
+// TestBootstrapKeyModeRefusesASignatureByAnotherKey: user.bootstrap in key
+// mode answers an error when the crypto module signs the claim with a key
+// other than the user's. The node stays unclaimed, SwarmState holds no entry,
+// and no token is issued.
+func TestBootstrapKeyModeRefusesASignatureByAnotherKey(t *testing.T) {
+	f, signer, _ := newKeyModeFixture()
+	f.mod.Crypto = otherKeySigner{signer}
+	userID := secp256k1.Identity(secp256k1.PublicKey(secp256k1.New()))
+
+	objs, err := routeBootstrap(t, f, f.nodeID, "", "user.bootstrap?key="+userID.String(), nil)
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	// why the verify error: the claim's issuer signature is checked against
+	// the user's key before the node claims (validateActiveContract).
+	requireRefusal(t, objs, "verify: invalid signature")
+	checkUnchanged(t, f)
+	if head := f.mod.swarmState.Head(); head != 0 {
+		t.Fatalf("SwarmState holds %d entries; want none", head)
+	}
+	if n := len(f.apphost.tokens()); n != 0 {
+		t.Fatalf("the node issued %d access tokens; want none", n)
+	}
+}
+
 // TestBootstrapKeyModeSignsThroughCrypto: user.bootstrap with a key claims the
 // node for that user with a Privileged membership that the crypto module
 // signs as the user, reads no words and needs no bip137sig module. The node
