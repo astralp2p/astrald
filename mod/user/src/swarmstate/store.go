@@ -21,14 +21,27 @@ const MaxEntrySize = 64 << 10
 
 // Files is the flat directory that holds the set: one file per entry, named
 // by the entry's ID and holding its canonical encoding.
+//
+// A name is the path of a file relative to the root of the set:
+// "<kind>/<entry ID>", where the kind is the entry's object type (Name).
 type Files interface {
-	// List returns the names of all files.
+	// List returns the names of all files in the kind folders.
 	List(ctx *astral.Context) ([]string, error)
 	// Read returns the content of the named file.
 	Read(ctx *astral.Context, name string) ([]byte, error)
 	// Write creates the named file and returns the ID of its content. It
 	// returns ErrFull when the files have no room left.
 	Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error)
+}
+
+// Name returns the name of the file that holds the entry obj with the ID id:
+// "<object type>/<entry ID>".
+//
+// why the object type as the folder: a reader of one kind lists one folder,
+// and a new kind gets its folder with no table to keep.
+// Design: https://wiki.satforge.dev/doc/swarmstate-store-each-entry-under-a-folder-of-its-kind-I6jZytNSdU
+func Name(id astral.ObjectID, obj astral.Object) string {
+	return obj.ObjectType() + "/" + id.String()
 }
 
 // Verify checks the signatures of an entry. It reads only the entry's own
@@ -140,7 +153,7 @@ func (s *Store) store(ctx *astral.Context, id astral.ObjectID, obj astral.Object
 		return nil, ErrRejected
 	}
 
-	written, err := s.files.Write(ctx, id.String(), data)
+	written, err := s.files.Write(ctx, Name(id, stored), data)
 	if err != nil {
 		return nil, err
 	}

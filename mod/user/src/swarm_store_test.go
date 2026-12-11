@@ -76,7 +76,7 @@ func (f *memFiles) put(t *testing.T, obj astral.Object) *astral.ObjectID {
 		t.Fatal(err)
 	}
 	id := mustID(t, obj)
-	if _, err := f.Write(nil, id.String(), data); err != nil {
+	if _, err := f.Write(nil, swarmstate.Name(*id, obj), data); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -203,12 +203,14 @@ func TestAddedExpulsionBansSubject(t *testing.T) {
 func TestRemovedExpulsionFileKeepsTheBan(t *testing.T) {
 	f := newStoreFixture(t, true)
 	subject := f.addSibling()
-	ban, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, subject))
+	expulsion := sampleSignedValid(f.userID, subject)
+	ban, err := f.mod.swarmState.Add(f.mod.ctx, expulsion)
 	if err != nil {
 		t.Fatalf("Add the ban: %v", err)
 	}
+	name := swarmstate.Name(*ban, expulsion)
 
-	f.files.remove(ban.String())
+	f.files.remove(name)
 	f.mod.rescanSwarmState()
 	if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, astral.GenerateIdentity())); err != nil {
 		t.Fatalf("Add the next ban: %v", err)
@@ -217,7 +219,7 @@ func TestRemovedExpulsionFileKeepsTheBan(t *testing.T) {
 	if !f.mod.isBanned(subject) {
 		t.Error("the subject of the removed file is not banned")
 	}
-	if _, err := f.files.Read(nil, ban.String()); err != nil {
+	if _, err := f.files.Read(nil, name); err != nil {
 		t.Errorf("the file of the ban is not back: %v", err)
 	}
 }
@@ -237,7 +239,7 @@ func TestActiveContractReAddedAtLoad(t *testing.T) {
 	if !f.mod.swarmState.Has(id) {
 		t.Error("the store lacks the active contract")
 	}
-	if _, err := f.files.Read(nil, id.String()); err != nil {
+	if _, err := f.files.Read(nil, swarmstate.Name(*id, active)); err != nil {
 		t.Errorf("the files lack the active contract: %v", err)
 	}
 }

@@ -207,7 +207,10 @@ func TestFilesWriteReturnsContentID(t *testing.T) {
 	}
 }
 
-func TestFilesListIsFlatDir(t *testing.T) {
+// TestFilesListReadsKindFolders: List names the files of the folders of the
+// known kinds only; a file at the root, as the flat layout left it, in a
+// folder of no kind, or deeper than a kind folder is not listed.
+func TestFilesListReadsKindFolders(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
 	files := swarmFiles{node: vfs, repos: vfs}
 	ctx := astral.NewContext(nil)
@@ -217,11 +220,18 @@ func TestFilesListIsFlatDir(t *testing.T) {
 		t.Fatalf("List of a VFS with no folder = %v, %v; want none", names, err)
 	}
 
-	for _, file := range []string{"/swarmstate/b", "/swarmstate/a", "/swarmstate/sub/c", "/other/d"} {
+	k1, k2 := swarmstate.Kinds[0], swarmstate.Kinds[1]
+	for _, file := range []string{
+		"/swarmstate/flat", "/swarmstate/" + k2 + "/b", "/swarmstate/" + k1 + "/a",
+		"/swarmstate/" + k1 + "/sub/c", "/swarmstate/no.such_kind/e", "/other/d",
+	} {
 		vfs.files.Set(file, []byte(file))
 	}
 	names, err = files.List(ctx)
-	if want := []string{"a", "b"}; err != nil || !slices.Equal(names, want) {
+	slices.Sort(names)
+	want := []string{k1 + "/a", k2 + "/b"}
+	slices.Sort(want)
+	if err != nil || !slices.Equal(names, want) {
 		t.Errorf("List = %v, %v; want %v", names, err, want)
 	}
 }

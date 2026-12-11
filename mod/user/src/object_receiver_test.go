@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
+
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/events"
@@ -335,7 +337,7 @@ func (f *receiverFixture) seedBan(subject *astral.Identity) *user.SignedExpulsio
 	if err != nil {
 		panic(err)
 	}
-	if _, err = f.files.Write(nil, id.String(), data); err != nil {
+	if _, err = f.files.Write(nil, swarmstate.Name(*id, ban), data); err != nil {
 		panic(err)
 	}
 	if err = f.mod.swarmState.Load(f.mod.ctx); err != nil {

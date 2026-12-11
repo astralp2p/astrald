@@ -60,7 +60,7 @@ func TestSwarmAddStoresAndReturnsID(t *testing.T) {
 	if !f.mod.swarmState.Has(id) {
 		t.Error("the store lacks the entry")
 	}
-	if _, err := f.files.Read(nil, id.String()); err != nil {
+	if _, err := f.files.Read(nil, swarmstate.Name(*id, req)); err != nil {
 		t.Errorf("the files lack the entry: %v", err)
 	}
 
