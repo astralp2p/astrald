@@ -11,5 +11,5 @@ func (mod *Module) Push(ctx *astral.Context, targetID *astral.Identity, obj astr
 		return mod.Receive(obj, ctx.Identity())
 	}
 
-	return objectscli.New(targetID, nil).Push(ctx, obj)
+	return objectscli.New(targetID, mod.nodeClient()).Push(ctx, obj)
 }
