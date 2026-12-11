@@ -2,38 +2,22 @@ package nodetest
 
 import (
 	"errors"
-	"fmt"
-	"runtime"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// recordingTB records the fatal error of a test and the cleanups it registers, and runs no
-// cleanup itself. Fatalf ends the goroutine that raised it, as testing.T does.
+// recordingTB is fatalT that also records the cleanups a test registers, and runs no cleanup
+// itself.
+// why no lock: the test reads both records only after the goroutine that wrote them ended.
 type recordingTB struct {
-	testing.TB
-
-	mu       sync.Mutex
-	fatal    string
+	fatalT
 	cleanups []func()
 }
 
-func (t *recordingTB) Helper() {}
-
-func (t *recordingTB) Fatalf(format string, args ...any) {
-	t.mu.Lock()
-	t.fatal = fmt.Sprintf(format, args...)
-	t.mu.Unlock()
-	runtime.Goexit()
-}
-
 func (t *recordingTB) Cleanup(fn func()) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	t.cleanups = append(t.cleanups, fn)
 }
 
@@ -41,7 +25,7 @@ func (t *recordingTB) Cleanup(fn func()) {
 // fails the test with the run's error, and every cleanup it registered still returns, so the
 // test ends instead of waiting for the go test timeout.
 func TestNodeThatEndsDuringStartReleasesItsCleanup(t *testing.T) {
-	rec := &recordingTB{TB: t}
+	rec := &recordingTB{fatalT: fatalT{TB: t}}
 	run := func(*astral.Context) error { return errors.New("no config") }
 	ready := func(*astral.Context) bool { return false }
 
