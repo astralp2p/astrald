@@ -297,6 +297,11 @@ type serveAppsKeys struct{ cryptomod.Module }
 
 func (serveAppsKeys) AddToIndex(astral.Object) error { return nil }
 
+// PrivateKeyID holds the key of every identity.
+func (serveAppsKeys) PrivateKeyID(*crypto.PublicKey) (*astral.ObjectID, error) {
+	return &astral.ObjectID{}, nil
+}
+
 func (serveAppsKeys) Sign(*astral.Context, *crypto.PublicKey, crypto.SignableTextObject) (*crypto.Signature, error) {
 	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("test")}, nil
 }

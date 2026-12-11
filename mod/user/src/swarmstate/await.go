@@ -141,6 +141,9 @@ type request struct {
 	// expel is set for an ExpelRequest, which an Expulsion answers; a
 	// contract answers every other kind.
 	expel bool
+	// issuer is the Issuer its result names, or nil when any issuer may: the
+	// filer of a ContractRequest for another identity.
+	issuer *astral.Identity
 }
 
 // requestOf returns the request obj with the ID id, or nil when obj is not a
@@ -149,7 +152,14 @@ func requestOf(id *astral.ObjectID, obj astral.Object) *request {
 	s, _ := SigningOf(obj)
 	switch r := s.Body.(type) {
 	case *user.ContractRequest:
-		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Identity}
+		req := &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Identity}
+		// why the filer: a host files the request of an app it hosts, and its
+		// link to the app is the result; a member's own contract to the app
+		// names the request and is not.
+		if !r.Identity.IsEqual(r.FiledBy) {
+			req.issuer = r.FiledBy
+		}
+		return req
 	case *user.ExpelRequest:
 		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Subject, expel: true}
 	case *user.JoinRequest:
@@ -163,16 +173,19 @@ func requestOf(id *astral.ObjectID, obj astral.Object) *request {
 
 // isResult reports whether obj ends the request: a contract, or for an
 // ExpelRequest an expulsion, that names the request as RequestID and its
-// subject as Subject.
+// subject as Subject, and its issuer as Issuer when the request names one.
 //
 // why the subject: the approver's link to the host and the host's link to
 // the app both name the app's ContractRequest, and any two parties can sign
 // a contract that names any request; only the party the request is for
 // completes its result.
+// why the issuer: any member can sign its own contract to the app that names
+// the app's request, and only the host's link is its result.
 func (r *request) isResult(obj astral.Object) bool {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
-		return !r.expel && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject)
+		return !r.expel && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject) &&
+			(r.issuer == nil || e.Issuer.IsEqual(r.issuer))
 	case *user.SignedExpulsion:
 		return r.expel && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject)
 	}

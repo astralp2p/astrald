@@ -422,6 +422,46 @@ func TestAwaitResultNamesRequestSubject(t *testing.T) {
 	assertResult(t, awaited{out, err}, result)
 }
 
+// openWait reports whether Await on req, with every entry the set holds
+// read, still waits: it ends only at ctx's short deadline.
+func openWait(f *awaitFixture, req *astral.ObjectID) bool {
+	ctx, cancel := f.background.WithTimeout(50 * time.Millisecond)
+	defer cancel()
+	_, err := f.s.Await(ctx, req, f.progress.report)
+	return errors.Is(err, context.DeadlineExceeded)
+}
+
+// TestAwaitForAnAppEndsOnlyOnItsHostsLink checks that the request a host filed
+// for an app ends only on the host's link to the app: another member's own
+// contract to the app that names the request leaves the wait open.
+func TestAwaitForAnAppEndsOnlyOnItsHostsLink(t *testing.T) {
+	f := newAwaitFixture(t)
+	other := newKey()
+	f.add(t, membership(t, f.u, other))
+
+	f.add(t, contractFor(t, other, f.app, otherAction, f.req))
+	if !openWait(f, f.req) {
+		t.Fatal("a member's own contract to the app ended the wait of the host's request")
+	}
+
+	link := contractFor(t, f.m, f.app, otherAction, f.req)
+	f.add(t, link)
+	out, err := f.s.Await(f.background, f.req, f.progress.report)
+	assertResult(t, awaited{out, err}, link)
+}
+
+// TestAwaitForANodesOwnRequestEndsOnAnApproversContract checks that a request
+// a node filed for itself ends on the contract an approver issues to it.
+func TestAwaitForANodesOwnRequestEndsOnAnApproversContract(t *testing.T) {
+	f := newAwaitFixture(t)
+	own := f.add(t, requestOpenFor(t, f.m, f.m.id, user.RequestTimeout))
+
+	result := contractFor(t, f.u, f.m, otherAction, own)
+	f.add(t, result)
+	out, err := f.s.Await(f.background, own, f.progress.report)
+	assertResult(t, awaited{out, err}, result)
+}
+
 func TestAwaitRefusesUnknownRequest(t *testing.T) {
 	f := newAwaitFixture(t)
 	answer := f.add(t, approval(t, f.u, f.req))

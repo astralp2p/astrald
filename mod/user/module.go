@@ -65,10 +65,11 @@ type Module interface {
 	// A request the set does not hold returns an error.
 	//
 	// note: a Decline does not end the wait.
-	// note: a result is matched by its RequestID and its Subject only, and
-	// any two parties can sign a contract that names req, so a caller checks
-	// the result against the request, as ContractRequest.Covers does, before
-	// it acts on it.
+	// note: a result is matched by its RequestID and its Subject, and, for a
+	// ContractRequest filed for another identity, by its Issuer, which must be
+	// the filer. Any two parties can sign a contract that names req, so a
+	// caller still checks the result against the request, as
+	// ContractRequest.Covers does, before it acts on it.
 	SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progress func(answer astral.Object)) (astral.Object, error)
 	// SwarmEach calls fn for every SwarmState entry in insertion order until
 	// fn returns false. It blocks until Ready or ctx ends. fn must not modify

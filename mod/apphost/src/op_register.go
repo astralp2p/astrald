@@ -52,6 +52,10 @@ var (
 // errShortNonce refuses a nonce shorter than minNonceLength.
 var errShortNonce = fmt.Errorf("nonce shorter than %v characters", minNonceLength)
 
+// errForeignResult refuses the result of a registration that is no relay
+// contract to this node from an app whose key this node holds.
+var errForeignResult = errors.New("the registration result names no app of this node")
+
 type opRegisterArgs struct {
 	In    string
 	Out   string
@@ -161,6 +165,12 @@ func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest
 	sc, ok := res.(*auth.SignedContract)
 	if !ok || sc.IsNil() {
 		return nil, nil, astral.NewErrUnexpectedObject(res)
+	}
+	// why: any two parties can sign a contract that names the request, and a
+	// token of an app whose key this node does not hold authenticates as an
+	// identity this node cannot act for.
+	if !sc.Subject.IsEqual(mod.node.Identity()) || !mod.holdsKey(sc.Issuer) {
+		return nil, nil, errForeignResult
 	}
 	return filed.ApphostRegisterIdentityRequest, sc.Issuer, nil
 }

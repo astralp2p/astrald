@@ -20,6 +20,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -566,6 +567,56 @@ func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
 	}
 	if len(rec.ids) != 1 || len(rec.evaluators) != 0 {
 		t.Fatalf("created %d VFSes and named %d evaluators; want 1 and none", len(rec.ids), len(rec.evaluators))
+	}
+}
+
+// foreignResultUser is registrarUser whose SwarmAwait returns, for every
+// request, the contract from issuer to subject that names it.
+type foreignResultUser struct {
+	*registrarUser
+	issuer, subject *astral.Identity
+}
+
+func (u *foreignResultUser) SwarmAwait(_ *astral.Context, id *astral.ObjectID, _ func(astral.Object)) (astral.Object, error) {
+	return &auth.SignedContract{Contract: &auth.Contract{Issuer: u.issuer, Subject: u.subject, RequestID: id}}, nil
+}
+
+// unheldKeys signs as serveAppsKeys does and holds no private key.
+type unheldKeys struct{ serveAppsKeys }
+
+func (unheldKeys) PrivateKeyID(*crypto.PublicKey) (*astral.ObjectID, error) {
+	return nil, errors.New("key not held")
+}
+
+// TestRegisterRefusesAResultWhoseKeyIsNotHeld: apphost.register refuses a
+// result that names its request when this node holds no key of its issuer,
+// or when its subject is another node, with errForeignResult, and issues no
+// token for it.
+func TestRegisterRefusesAResultWhoseKeyIsNotHeld(t *testing.T) {
+	for name, c := range map[string]struct {
+		keys    cryptomod.Module
+		foreign bool
+	}{
+		"an issuer whose key is not held": {keys: unheldKeys{}},
+		"a subject other than this node":  {keys: serveAppsKeys{}, foreign: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mod := serveAppsRegistrar(t)
+			mod.Crypto = c.keys
+			subject := mod.node.Identity()
+			if c.foreign {
+				subject = astral.GenerateIdentity()
+			}
+			mod.User = &foreignResultUser{registrarUser: registrarOf(mod), issuer: astral.GenerateIdentity(), subject: subject}
+
+			answer := registerFrom(t, mod, "", &apphost.RegisterRequest{})
+			if msg, ok := answer.(*astral.ErrorMessage); !ok || msg.Error() != errForeignResult.Error() {
+				t.Fatalf("answered %v; want %q", answer, errForeignResult)
+			}
+			if tokens := issuedTokens(t, mod); len(tokens) != 0 {
+				t.Fatalf("a foreign result was issued %d tokens", len(tokens))
+			}
+		})
 	}
 }
 

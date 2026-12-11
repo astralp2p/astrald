@@ -3,6 +3,7 @@ package apphost
 import (
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,13 +51,23 @@ func (k linkKeys) PrivateKeyID(key *crypto.PublicKey) (*astral.ObjectID, error) 
 
 // linkFixture is a host self that filed req for app, whose set holds req and
 // the host link from issuer to linked that names req. Auth lets approvers
-// approve, the crypto index holds the keys of held, and the set expels
-// expelled.
+// approve, the crypto index holds the keys of held, the set expels expelled,
+// and swarmUser, when set, is the user that claimed the host.
 type linkFixture struct {
 	self, app, issuer, linked *astral.Identity
 	req                       *user.SignedContractRequest
 	approvers, held, expelled []*astral.Identity
+	swarmUser                 *astral.Identity
 }
+
+// claimedBy is a user module that answers only Identity.
+// note: the embedded nil interface panics on any other method.
+type claimedBy struct {
+	usermod.Module
+	id *astral.Identity
+}
+
+func (u claimedBy) Identity() *astral.Identity { return u.id }
 
 // newLinkFixture returns a fixture whose host link a Privileged node signed
 // for a request of an app the host holds the key of.
@@ -81,8 +92,9 @@ func (f *linkFixture) links(t *testing.T) []*auth.SignedContract {
 // module returns the module of the host of f.
 func (f *linkFixture) module() *Module {
 	return &Module{
-		node: &serveAppsNode{id: f.self},
-		Deps: Deps{Auth: linkAuth{approvers: f.approvers}, Crypto: linkKeys{held: f.held}},
+		node:         &serveAppsNode{id: f.self},
+		Deps:         Deps{Auth: linkAuth{approvers: f.approvers}, Crypto: linkKeys{held: f.held}},
+		OptionalDeps: OptionalDeps{User: claimedBy{id: f.swarmUser}},
 	}
 }
 
@@ -249,6 +261,49 @@ func TestAppLinkLeavesRequestsItMayNotLink(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestLinkAppSkipsARequestForTheSwarmUser: the host signs no app link for a
+// request that names the user that claimed it, though it holds the user's
+// key, as a node claimed with the words does.
+func TestLinkAppSkipsARequestForTheSwarmUser(t *testing.T) {
+	f := newLinkFixture()
+	f.swarmUser = f.app
+	if got := f.links(t); len(got) != 0 {
+		t.Fatalf("signed %d app links for a request of the swarm user; want none", len(got))
+	}
+}
+
+// failingSigner is linkAuth whose SignContract fails while fails is above
+// zero, one call at a time.
+type failingSigner struct {
+	linkAuth
+	fails *atomic.Int32
+}
+
+func (s failingSigner) SignContract(ctx *astral.Context, sc *auth.SignedContract) error {
+	if s.fails.Add(-1) >= 0 {
+		return errors.New("signer unavailable")
+	}
+	return s.linkAuth.SignContract(ctx, sc)
+}
+
+// TestLinkAppSignFailureLinksOnTheNextPass: a pass whose signature of the app
+// link fails returns the error and no link, and the next pass over the same
+// set signs the link.
+func TestLinkAppSignFailureLinksOnTheNextPass(t *testing.T) {
+	f := newLinkFixture()
+	mod := f.module()
+	fails := &atomic.Int32{}
+	fails.Store(1)
+	mod.Auth = failingSigner{linkAuth: linkAuth{approvers: f.approvers}, fails: fails}
+	v := &answerView{entries: []astral.Object{f.req, hostLinkFor(t, f.issuer, f.self, f.req)}}
+
+	out, err := usermod.ReactOn(mod.linkApp).React(astral.NewContext(nil), v)
+	if err == nil || len(out) != 0 {
+		t.Fatalf("a pass whose signature failed answered %v, %v; want the error and no link", out, err)
+	}
+	requireLinks(t, links(t, mod, v), f.self, f.req)
 }
 
 // expire moves the request of f two request lifetimes into the past.

@@ -22,8 +22,8 @@ import (
 // app link is the request's result.
 //
 // why this node signs as the app too: it holds the key of every app it hosts,
-// so it signs both sides and adds the link with no proposal (open question
-// S12 of the chain ticket, at the plan's proposed default).
+// so it signs both sides and adds the link with no proposal (the decided
+// default of the chain ticket).
 // why the issuer is authorized at read: the subject signer signs, as this
 // node, the proposal of any member that names the request, so without the
 // check the link of a member that may not approve would take the one app link
@@ -34,6 +34,9 @@ import (
 // each link this node for one request, and the stored app link ends the rule,
 // across restarts too.
 // why not a request for this node: its host link is its result.
+// why not a request for the swarm user: this node signs the link as its
+// subject too, and a node claimed with the words holds the user's key, so it
+// would sign as the user.
 // why an expired request is left: a wait on it ends at its Timeout, and every
 // pass reads every request.
 //
@@ -43,7 +46,7 @@ import (
 func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *user.SignedContractRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
 	if req.IsNil() || !req.FiledBy.IsEqual(self) || req.Identity.IsZero() || req.Identity.IsEqual(self) ||
-		!time.Now().Before(req.Timeout.Time()) {
+		mod.isSwarmUser(req.Identity) || !time.Now().Before(req.Timeout.Time()) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)
@@ -98,6 +101,11 @@ func (mod *Module) hostLink(ctx *astral.Context, v usermod.SwarmView, id *astral
 		return found != nil
 	})
 	return found
+}
+
+// isSwarmUser reports whether id is the user that claimed this node.
+func (mod *Module) isSwarmUser(id *astral.Identity) bool {
+	return !mod.unclaimed() && id.IsEqual(mod.User.Identity())
 }
 
 // holdsKey reports whether the crypto index of this node holds the private

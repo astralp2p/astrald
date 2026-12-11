@@ -91,7 +91,8 @@ func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectI
 //
 // why a direct link: no other node may approve a request this node filed
 // while it is the only Privileged one, as in a one-node world, and this node
-// holds the key of each app it hosts (chain ticket, S12).
+// holds the key of each app it hosts (the decided default of the chain
+// ticket).
 // why only the user's answer reaches it: AuthorizeApproveContractRequest
 // refuses the filer as the actor, so the AnswerContract reactor of this node
 // never approves its own request.
