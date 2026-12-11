@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -51,11 +52,12 @@ func canonical(t *testing.T, obj astral.Object) []byte {
 	return data
 }
 
-// putEntry writes obj directly under its ID and returns the ID.
+// putEntry writes obj directly under its name, its kind folder and ID, and
+// returns the ID.
 func putEntry(t *testing.T, files *memFiles, obj astral.Object) *astral.ObjectID {
 	t.Helper()
 	id := mustID(t, obj)
-	files.put(id.String(), canonical(t, obj))
+	files.put(Name(*id, obj), canonical(t, obj))
 	return id
 }
 
@@ -116,8 +118,10 @@ func TestLoadSkipsNameMismatch(t *testing.T) {
 	good := putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
 	moved := signedContract(t, newKey(), newKey(), 1)
 	other := mustID(t, signedContract(t, newKey(), newKey(), 1))
-	files.put(other.String(), canonical(t, moved))
+	files.put(Name(*other, moved), canonical(t, moved))
 	files.put("entry", canonical(t, moved))
+	files.put(mustID(t, moved).String(), canonical(t, moved))
+	files.put("mod.user.signed_approval/"+mustID(t, moved).String(), canonical(t, moved))
 
 	s, _ := loadStore(t, files, acceptAll)
 
@@ -125,7 +129,7 @@ func TestLoadSkipsNameMismatch(t *testing.T) {
 		t.Errorf("head %v, has good %v; want 1, true", s.Head(), s.Has(good))
 	}
 	if s.Has(mustID(t, moved)) || s.Has(other) {
-		t.Errorf("a file not named by its entry's ID was indexed")
+		t.Errorf("a file not named by its entry's kind and ID was indexed")
 	}
 }
 
@@ -190,10 +194,13 @@ func TestLoadResolvesAnchorAfterEntryInThreePasses(t *testing.T) {
 		chain = append(chain, id)
 	}
 	a, b, c, d := chain[0], chain[1], chain[2], chain[3]
+	name := func(id *astral.ObjectID) string {
+		return Name(*id, &auth.SignedContract{})
+	}
 
 	// why: each entry is listed before the entry it rests on, so every pass
 	// admits one level.
-	listed := &orderedFiles{memFiles: files, names: []string{c.String(), b.String(), a.String()}}
+	listed := &orderedFiles{memFiles: files, names: []string{name(c), name(b), name(a)}}
 	s, _ := loadStore(t, listed, restsOn(t, anchors))
 
 	ids := idsOf(s)
@@ -203,7 +210,7 @@ func TestLoadResolvesAnchorAfterEntryInThreePasses(t *testing.T) {
 
 	// note: a fourth level needs a fourth pass, so Load leaves it out and the
 	// next Rescan admits it.
-	listed.names = []string{d.String(), c.String(), b.String(), a.String()}
+	listed.names = []string{name(d), name(c), name(b), name(a)}
 	s, hooks := loadStore(t, listed, restsOn(t, anchors))
 	if s.Head() != 3 || s.Has(d) {
 		t.Errorf("head %v, has fourth level %v; want 3, false", s.Head(), s.Has(d))
@@ -299,14 +306,16 @@ func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 	ctx := astral.NewContext(nil)
 	before := idsOf(s)
 	gone := before[1]
-	stored := files.snapshot()[gone.String()]
+	obj, _ := s.Get(gone)
+	goneName := Name(*gone, obj)
+	stored := files.snapshot()[goneName]
 
-	files.remove(gone.String())
+	files.remove(goneName)
 	files.failErr = ErrFull
 	if err := s.Rescan(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Read(ctx, gone.String()); err == nil || !s.Has(gone) {
+	if _, err := files.Read(ctx, goneName); err == nil || !s.Has(gone) {
 		t.Errorf("after a failed write: file read error %v, has %v; want an error, true", err, s.Has(gone))
 	}
 
@@ -316,7 +325,7 @@ func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if data, err := files.Read(ctx, gone.String()); err != nil || !bytes.Equal(data, stored) {
+	if data, err := files.Read(ctx, goneName); err != nil || !bytes.Equal(data, stored) {
 		t.Errorf("file of the removed entry after Rescan: %x, %v; want %x", data, err, stored)
 	}
 	if after := idsOf(s); fmt.Sprint(after) != fmt.Sprint(before) {

@@ -192,7 +192,7 @@ func TestAddStoresOnceSecondIsNoop(t *testing.T) {
 	if !ok || *mustID(t, got) != *first {
 		t.Errorf("Get(%v) = %v, %v", first, got, ok)
 	}
-	data, err := files.Read(ctx, first.String())
+	data, err := files.Read(ctx, Name(*first, sc))
 	if err != nil {
 		t.Fatal(err)
 	}

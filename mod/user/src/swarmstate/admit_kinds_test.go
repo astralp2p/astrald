@@ -383,7 +383,7 @@ func loadAll(t *testing.T, admit Admit, entries []astral.Object) []string {
 	t.Helper()
 	files := &orderedFiles{memFiles: newMemFiles()}
 	for _, obj := range entries {
-		files.names = append(files.names, putEntry(t, files.memFiles, obj).String())
+		files.names = append(files.names, Name(*putEntry(t, files.memFiles, obj), obj))
 	}
 	s := New(files, verifyEntry, admit)
 	if err := s.Load(astral.NewContext(nil)); err != nil {
@@ -399,4 +399,18 @@ func sortedIDs(s *Store) []string {
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+// TestKindsNameEveryAdmittedKind: every kind of entry a swarm admits is in
+// Kinds, so List reads its folder.
+func TestKindsNameEveryAdmittedKind(t *testing.T) {
+	entries, _ := swarmEntries(t, newKey())
+	for _, obj := range entries {
+		if !slices.Contains(Kinds, obj.ObjectType()) {
+			t.Errorf("Kinds lacks %v", obj.ObjectType())
+		}
+	}
+	if len(Kinds) != len(slices.Compact(slices.Sorted(slices.Values(Kinds)))) {
+		t.Errorf("Kinds %v names a kind twice", Kinds)
+	}
 }

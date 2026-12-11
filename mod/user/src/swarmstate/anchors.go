@@ -6,6 +6,24 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
+// Kinds are the object types of the entries AdmitAnchored has a rule for, and
+// so the names of the kind folders of the set (Name).
+//
+// note: it follows the cases of AdmitAnchored; TestKindsNameEveryAdmittedKind
+// checks the two against each other.
+var Kinds = []string{
+	(&auth.SignedContract{}).ObjectType(),
+	(&user.SignedExpulsion{}).ObjectType(),
+	(&user.SignedContractRequest{}).ObjectType(),
+	(&user.SignedExpelRequest{}).ObjectType(),
+	(&user.SignedApphostRegisterIdentityRequest{}).ObjectType(),
+	(&user.SignedJoinRequest{}).ObjectType(),
+	(&user.SignedApproval{}).ObjectType(),
+	(&user.SignedDecline{}).ObjectType(),
+	(&user.SignedContractProposal{}).ObjectType(),
+	(&user.ContractSignature{}).ObjectType(),
+}
+
 // AdmitAnchored returns the Admit of the swarm of swarmUser. It accepts an
 // entry once the set holds its anchor, the user or a member the rule of the
 // entry's kind names, or the proposal a signature signs, and rejects a kind

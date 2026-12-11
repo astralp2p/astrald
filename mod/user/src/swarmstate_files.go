@@ -36,33 +36,53 @@ type repoFinder interface {
 
 var _ swarmstate.Files = swarmFiles{}
 
-// List returns the names of the files in the folder. A node that has written
-// no entry has no folder, and lists none.
+// List returns the names of the files in the kind folders of the set, as
+// "<kind>/<entry ID>", for every kind in swarmstate.Kinds. A kind folder that
+// does not exist lists none.
+//
+// why the known kinds and not a listing of the root: vfs.ls answers each
+// folder it lists with its ObjectID, which computes and stores the directory
+// of a changed folder on every poll; a kind folder holds only files.
+// why no other folder: an entry of a kind with no rule is never admitted, and
+// a file at the root, left by the flat layout, holds no entry; the node
+// resyncs its set from its peers.
 func (f swarmFiles) List(ctx *astral.Context) ([]string, error) {
-	conn, err := f.route(ctx, vfsapi.MethodLs, query.Args{"path": swarmStateDir})
+	var names []string
+	for _, kind := range swarmstate.Kinds {
+		files, err := f.ls(ctx, swarmStateDir+"/"+kind)
+		if errors.Is(err, vfsapi.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range files {
+			if !file.IsFolder() {
+				names = append(names, kind+"/"+string(file.Name))
+			}
+		}
+	}
+	return names, nil
+}
+
+// ls returns the entries of the folder at path.
+func (f swarmFiles) ls(ctx *astral.Context, path string) ([]*vfsapi.Entry, error) {
+	conn, err := f.route(ctx, vfsapi.MethodLs, query.Args{"path": path})
 	if err != nil {
 		return nil, err
 	}
 	ch := channel.New(conn)
 	defer ch.Close()
 
-	var names []string
+	var entries []*vfsapi.Entry
 	err = ch.Switch(
-		func(e *vfsapi.Entry) {
-			// why: the set is a flat folder, so a folder inside it holds no entry.
-			if !e.IsFolder() {
-				names = append(names, string(e.Name))
-			}
-		},
+		func(e *vfsapi.Entry) { entries = append(entries, e) },
 		channel.BreakOnEOS,
 		channel.PassErrors,
 		channel.FailOnEOF(),
 		channel.WithContext(ctx),
 	)
-	if errors.Is(err, vfsapi.ErrNotFound) {
-		return nil, nil
-	}
-	return names, err
+	return entries, err
 }
 
 // Read returns the content of the named file, cut after swarmstate.MaxEntrySize+1
@@ -111,8 +131,9 @@ func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, er
 	return &entry.ID, nil
 }
 
-// Write creates the named file and returns the ID of its content. A refusal by
-// the limits of the VFS returns swarmstate.ErrFull.
+// Write creates the named file, and its kind folder when missing, and returns
+// the ID of its content. A refusal by the limits of the VFS returns
+// swarmstate.ErrFull.
 func (f swarmFiles) Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error) {
 	id, err := f.write(ctx, swarmStateDir+"/"+name, data)
 	if errors.Is(err, vfsapi.ErrQuotaExceeded) || errors.Is(err, vfsapi.ErrNoInodesLeft) {

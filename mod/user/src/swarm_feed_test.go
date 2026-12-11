@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
+
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -26,7 +28,7 @@ func (f *storeFixture) requireStored(t *testing.T, contracts ...*auth.SignedCont
 		if !f.mod.swarmState.Has(id) {
 			t.Errorf("the store lacks the contract %v -> %v", sc.Issuer, sc.Subject)
 		}
-		if _, err := f.files.Read(nil, id.String()); err != nil {
+		if _, err := f.files.Read(nil, swarmstate.Name(*id, sc)); err != nil {
 			t.Errorf("the files lack the contract %v -> %v: %v", sc.Issuer, sc.Subject, err)
 		}
 	}

@@ -2,6 +2,7 @@ package user
 
 import (
 	"errors"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 	"io"
 	"strings"
 	"sync/atomic"
@@ -798,7 +799,7 @@ func TestJoinCrashBetweenClaimAndAddRecovered(t *testing.T) {
 	if !f.mod.swarmState.Has(id) {
 		t.Error("the store lacks the membership")
 	}
-	if _, err := f.files.Read(nil, id.String()); err != nil {
+	if _, err := f.files.Read(nil, swarmstate.Name(*id, m)); err != nil {
 		t.Errorf("the files lack the membership: %v", err)
 	}
 	if f.mod.swarmState.Has(rid) {

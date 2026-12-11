@@ -12,8 +12,8 @@ const loadPasses = 3
 
 // Load indexes the entries in Files without firing hooks, then closes loaded,
 // which Scan waits on. A file is skipped when it cannot be read, fails the
-// checks of Add, is not named by its entry's ID, or is not accepted by Admit
-// within three passes.
+// checks of Add, is not named by its entry's kind and ID (Name), or is not
+// accepted by Admit within three passes.
 // Load fails only when the listing fails or ctx ends; loaded stays open then.
 func (s *Store) Load(ctx *astral.Context) error {
 	added, err := s.reindex(ctx)
@@ -88,7 +88,7 @@ func (s *Store) restore(ctx *astral.Context, names []string) map[string]bool {
 
 	indexed := map[string]bool{}
 	for _, e := range s.snapshot() {
-		name := e.id.String()
+		name := Name(e.id, e.obj)
 		indexed[name] = true
 		if listed[name] {
 			continue
@@ -101,7 +101,8 @@ func (s *Store) restore(ctx *astral.Context, names []string) map[string]bool {
 }
 
 // readFile returns the entry in the named file, or nil when the file cannot
-// be read, fails the checks of Add, or is not named by its entry's ID.
+// be read, fails the checks of Add, or is not named by its entry's kind and
+// ID (Name).
 //
 // note: root callers can write the directory without Add, so a file is never
 // trusted.
@@ -117,7 +118,7 @@ func (s *Store) readFile(ctx *astral.Context, name string) *entry {
 		return nil
 	}
 	id, err := astral.ResolveObjectID(obj)
-	if err != nil || id.String() != name {
+	if err != nil || Name(*id, obj) != name {
 		return nil
 	}
 	return &entry{id: *id, obj: obj}

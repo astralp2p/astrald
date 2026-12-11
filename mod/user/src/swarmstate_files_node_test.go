@@ -29,14 +29,15 @@ func TestFilesRoundTripOnRealVFS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, err := files.Write(ctx, want.String(), data)
+		name := swarmstate.Kinds[0] + "/" + want.String()
+		id, err := files.Write(ctx, name, data)
 		if err != nil {
 			t.Fatalf("write %v: %v", want, err)
 		}
 		if *id != *want {
 			t.Fatalf("write %v returned %v", want, id)
 		}
-		written[want.String()] = data
+		written[name] = data
 	}
 
 	n.Restart()
