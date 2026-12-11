@@ -16,7 +16,6 @@ import (
 	"github.com/astralp2p/astrald/core/nodetest"
 	"github.com/astralp2p/astrald/mod/dir"
 	usermod "github.com/astralp2p/astrald/mod/user"
-	"github.com/astralp2p/astrald/mod/vfs"
 )
 
 // note: these tests run two nodes of one user in the process (core/nodetest), claimed from the
@@ -135,9 +134,6 @@ func TestMemberCannotWriteOrDeleteVFSOnPeerThroughRelayAsUser(t *testing.T) {
 	ctx, cancel := netContext()
 	defer cancel()
 
-	if err := a.Modules().Find("vfs").(vfs.Module).CreateVFS(a.Identity()); err != nil {
-		t.Fatalf("create a's VFS: %v", err)
-	}
 	local := clientOn(a, a, a.Identity())
 	if err := writeFile(ctx, local, a.Identity(), []byte("entry")); err != nil {
 		t.Fatalf("vfs.write on a as a: %v", err)

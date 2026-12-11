@@ -40,8 +40,8 @@ type Deps struct {
 	Sys       sysmod.Module
 	Nearby    nearby.Module
 	Tree      tree.Module
-	// why required: SwarmState lives in the node's own VFS; a module list
-	// without vfs stops the node at load.
+	// why required: SwarmState lives in the node's own VFS, which the vfs
+	// module creates; a module list without vfs stops the node at load.
 	VFS vfs.Module
 }
 

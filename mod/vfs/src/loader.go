@@ -2,6 +2,7 @@ package vfs
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -13,8 +14,9 @@ import (
 
 type Loader struct{}
 
-// Load reads the config, migrates the tables, registers the Op-prefixed methods of the module as operations, and
-// makes every VFS whose root ObjectID is cleared pending for the background compute.
+// Load reads the config, migrates the tables, registers the Op-prefixed methods of the module as operations,
+// makes every VFS whose root ObjectID is cleared pending for the background compute, and creates the VFS of the
+// node.
 func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (core.Module, error) {
 	mod := &Module{
 		config:   defaultConfig,
@@ -44,6 +46,14 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 
 	if err := mod.seedPending(); err != nil {
 		return nil, err
+	}
+
+	// why in Load: every module loads before any module runs (core/modules.go), so the node's VFS exists when
+	// the modules that keep state in it start; mod/user keeps SwarmState there.
+	// why a failure stops the load: a node without its own VFS would run its modules against a VFS that is not
+	// there.
+	if err := mod.CreateVFS(mod.identity); err != nil {
+		return nil, fmt.Errorf("create the vfs of the node: %w", err)
 	}
 
 	return mod, nil

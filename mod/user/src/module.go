@@ -96,10 +96,8 @@ type Module struct {
 
 func (mod *Module) Run(ctx *astral.Context) error {
 	mod.ctx = ctx.IncludeZone(astral.ZoneNetwork)
-	// why: SwarmState lives in the node's own VFS, and no other path creates it.
-	if err := mod.VFS.CreateVFS(mod.node.Identity()); err != nil {
-		mod.log.Error("create the vfs of the node: %v", err)
-	}
+	// note: SwarmState lives in the node's own VFS, which the vfs module creates in its Load, before any module
+	// runs.
 	<-mod.Scheduler.Ready()
 
 	// why before Follow: the first value of Follow adds the active contract to

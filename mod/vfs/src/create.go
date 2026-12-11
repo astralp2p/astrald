@@ -14,7 +14,7 @@ import (
 // vfsapi.ErrNotPermitted.
 //
 // note: operator decision 2026-11-13: the node's identity is accepted.
-// note: mod/user creates the VFS of the node at start, because SwarmState lives there. The decision is recorded in
+// note: Load creates the VFS of the node, so it exists before any module runs. mod/user keeps SwarmState in it:
 // https://wiki.satforge.dev/doc/keep-swarmstate-in-moduser-stored-in-the-nodes-own-vfs-DQgEzBmGb6
 func (mod *Module) CreateVFS(id *astral.Identity) error {
 	if id.IsZero() {

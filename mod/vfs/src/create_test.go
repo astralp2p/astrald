@@ -6,6 +6,9 @@ import (
 
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
 )
 
 func TestCreateVFSDefaults(t *testing.T) {
@@ -128,5 +131,36 @@ func TestLimitColumnClamps(t *testing.T) {
 	mod := testModule(t)
 	if err := mod.db.createVolume(astral.GenerateIdentity(), 1<<64-1, 5); err != nil {
 		t.Fatalf("createVolume with a huge limit: %v", err)
+	}
+}
+
+// TestLoadCreatesTheNodeVFS: Load creates the VFS of the node, so it exists before any module runs.
+func TestLoadCreatesTheNodeVFS(t *testing.T) {
+	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+
+	node := astral.GenerateIdentity()
+	l := log.New(node)
+	l.SetFilter(func(*log.Entry) bool { return false })
+
+	loaded, err := Loader{}.Load(authzNode{id: node}, authzAssets{db: gdb}, l)
+	if err != nil {
+		t.Fatalf("Load = %v, want nil", err)
+	}
+	mod := loaded.(*Module)
+
+	vol, err := mod.db.findVolume(node)
+	if err != nil {
+		t.Fatalf("findVolume(node) = %v, want the node's VFS", err)
+	}
+	if vol.byteLimit() != defaultConfig.ByteLimit || vol.inodeLimit() != defaultConfig.InodeLimit {
+		t.Errorf("node VFS limits = %v/%v, want the defaults", vol.byteLimit(), vol.inodeLimit())
 	}
 }

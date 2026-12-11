@@ -110,11 +110,12 @@ func findVolumes(t *testing.T, gdb *gorm.DB, id *astral.Identity) []volume {
 	return rows
 }
 
-func countVolumes(t *testing.T, gdb *gorm.DB) int64 {
+// countAppVolumes counts the VFSes other than the node's own, which the vfs module creates in its Load.
+func countAppVolumes(t *testing.T, mod *Module, gdb *gorm.DB) int64 {
 	t.Helper()
 
 	var n int64
-	if err := gdb.Table(vfs.DBPrefix + "volumes").Count(&n).Error; err != nil {
+	if err := gdb.Table(vfs.DBPrefix+"volumes").Where("identity <> ?", mod.node.Identity()).Count(&n).Error; err != nil {
 		t.Fatalf("count volumes: %v", err)
 	}
 	return n
@@ -167,7 +168,7 @@ func TestRegisterTwiceIsHarmless(t *testing.T) {
 	}
 
 	registerApp(t, mod)
-	if n := countVolumes(t, gdb); n != 2 {
+	if n := countAppVolumes(t, mod, gdb); n != 2 {
 		t.Fatalf("two registrations left %d VFSes; want 2", n)
 	}
 }
@@ -241,7 +242,7 @@ func TestRegisterWithTheVFSOffLeavesNoVFS(t *testing.T) {
 	registerAppWith(t, mod, &apphost.RegisterRequest{Vfs: astral.NewBool(false)})
 	registerAppWith(t, mod, &apphost.RegisterRequest{Vfs: astral.NewBool(false), Evaluator: astral.NewBool(true)})
 
-	if n := countVolumes(t, gdb); n != 0 {
+	if n := countAppVolumes(t, mod, gdb); n != 0 {
 		t.Fatalf("registrations without a VFS left %d VFSes", n)
 	}
 }
@@ -269,7 +270,7 @@ func TestProvisionAppCreatesNoVFS(t *testing.T) {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 
-	if n := countVolumes(t, gdb); n != 0 {
+	if n := countAppVolumes(t, mod, gdb); n != 0 {
 		t.Fatalf("ProvisionApp left %d VFSes; want none", n)
 	}
 }
