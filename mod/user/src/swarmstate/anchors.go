@@ -13,7 +13,8 @@ import (
 // signature that only the set can check.
 //
 // note: admission never reads the clock, expulsions or who may answer;
-// readers decide the power of an entry, so every node keeps the same set.
+// readers decide the power of an entry, so every node with the same kind
+// table keeps the same set.
 func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Admit {
 	return func(set View, obj astral.Object) Verdict {
 		// why: an unclaimed node has no user and anchors nothing; NotYet, not

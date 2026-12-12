@@ -28,8 +28,9 @@ const Batch = 64
 const maxPending = 4 * Batch
 
 var (
-	// ErrNotYet marks an Add refusal of an entry whose anchor is not in the set yet.
-	ErrNotYet = errors.New("entry anchor not in the set yet")
+	// ErrNotYet marks an Add refusal of an entry whose anchor is not in the set
+	// yet, or whose kind the local kind table lacks.
+	ErrNotYet = errors.New("entry not admissible yet")
 	// ErrRejected marks an Add refusal that the entry's own bytes decide.
 	ErrRejected = errors.New("entry rejected")
 	// ErrBackedOff refuses a pull from a peer within PollInterval of an Add
@@ -58,8 +59,10 @@ type Puller struct {
 	// Read fetches the entries of ids from peer (user.read_swarm_state_entry)
 	// and calls got for each entry that arrives, one at a time, before it
 	// returns.
-	// note: an entry of a kind this node does not know must reach got
-	// unparsed, so Add rejects it once and the Puller stops fetching it.
+	// note: an entry of a type with no blueprint here must reach got
+	// unparsed, so Add rejects it once and the Puller stops fetching it. An
+	// entry of a type the kind table lacks is ErrNotYet and is fetched again
+	// when Head moves.
 	Read func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error
 	// Now is the clock of the peer backoff.
 	Now func() time.Time
