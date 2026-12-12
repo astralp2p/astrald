@@ -71,9 +71,10 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, r
 	}
 	// why: a tier never changes while a membership is in force, and TierOf
 	// takes the highest tier among a node's memberships, so a second
-	// membership would promote the joiner. A member that writes its own
-	// request, proposal and signature into the set passes the filing-side
-	// checks of user.adopt and user.carry_join.
+	// membership would promote the joiner. A carrier that writes the request
+	// and proposal for a member into the set itself, and the member that signs
+	// them, pass the filing-side checks of user.adopt and user.carry_join;
+	// admission rejects only a request a node carries for itself.
 	// why here and not in admission: "in force" reads the clock, and a
 	// membership can reach the set after the request.
 	// why after the lookup: an approval the set holds is answered again, also
