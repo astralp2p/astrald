@@ -47,9 +47,10 @@ signed it. `TestIntroduceTakesInNodeClaimedAgainWithTheWords`
 scenario proves it across daemons. The introduction runs as the User on
 `replacement`, the node that holds the User's key.
 
-A restored node also joins like any other node: it calls `user.carry_join` on a
-member as the joiner, and the User's key, which it holds, answers its own
-request. `TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest`
+A restored node needs no join: its claim is its membership, signed with the
+User's key it holds. When it carries its own join through `user.carry_join` and
+answers it with that key, the answer is refused with `node is already a swarm
+member`. `TestRestoredFromWordsNodeIsRefusedASecondMembership`
 (`mod/user/src/join_restart_test.go`) proves that in process, with the
 joiner's side of `user.carry_join` played by the test. This scenario has no
 join step, because `user.join` refuses a claimed node.
