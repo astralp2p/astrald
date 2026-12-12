@@ -72,7 +72,10 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	if err != nil {
 		return
 	}
-	mod.swarmState = mod.newSwarmState(swarmFiles{node: mod.node, repos: mod.Objects})
+	// why before the store: every module is loaded before this stage, so the
+	// table is complete before any entry is admitted.
+	mod.kinds = mod.newSwarmKinds(loadedModules(mod.node))
+	mod.swarmState = mod.newSwarmState(swarmFiles{node: mod.node, repos: mod.Objects, kinds: mod.kinds.swarm.Names()})
 	mod.swarmPuller = mod.newSwarmPuller(mod.swarmState)
 	signer := &subjectSigner{node: mod.node.Identity(), sign: mod.signAsNode}
 	mod.AddSwarmReactor("subject_signer", usermod.ReactOn(signer.react))

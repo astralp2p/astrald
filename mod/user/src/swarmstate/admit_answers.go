@@ -13,7 +13,7 @@ import (
 // note: whether the issuer may answer the request is Authorize with the
 // answer action at read, so the answer of any member enters.
 func admitAnswer(set View, swarmUser *astral.Identity, obj astral.Object) Verdict {
-	s, _ := SigningOf(obj)
+	s, _ := answerSigning(obj)
 	switch {
 	case s.Signer.IsZero():
 		return Reject

@@ -20,9 +20,17 @@ var (
 )
 
 // newSwarmState returns the SwarmState of the module over files, with the
-// hook that applies each added entry.
+// hook that applies each added entry. A module whose kind table is not built
+// gets the table of its own kinds.
+//
+// why the fallback: LoadDependencies builds the table from the loaded modules
+// first, and a module built without it, as in the unit tests, still holds its
+// own kinds.
 func (mod *Module) newSwarmState(files swarmstate.Files) *swarmstate.Store {
-	store := swarmstate.New(files, mod.verifySwarmEntry, mod.admitSwarmEntry)
+	if mod.kinds == nil {
+		mod.kinds = mod.newSwarmKinds(nil)
+	}
+	store := swarmstate.New(files, mod.kinds.swarm, mod.verifySwarmEntry, mod.admitSwarmEntry)
 	store.OnAdded(mod.onSwarmEntryAdded)
 	return store
 }
@@ -49,7 +57,7 @@ func (mod *Module) verifySwarmEntry(obj astral.Object) error {
 		return nil
 	}
 
-	s, ok := swarmstate.SigningOf(obj)
+	s, ok := mod.kinds.swarm.SigningOf(obj)
 	switch {
 	case !ok:
 		return fmt.Errorf("%w: %v", errUnknownEntryKind, obj.ObjectType())
@@ -70,7 +78,7 @@ func (mod *Module) verifySignature(signer *astral.Identity, sig *cryptoapi.Signa
 // note: an unclaimed node has no user, so its store admits nothing and stays
 // empty until a claim.
 func (mod *Module) admitSwarmEntry(set swarmstate.View, obj astral.Object) swarmstate.Verdict {
-	return swarmstate.AdmitAnchored(mod.Identity(), mod.verifySignature)(set, obj)
+	return swarmstate.AdmitAnchored(mod.kinds.swarm, mod.Identity(), mod.verifySignature)(set, obj)
 }
 
 // onSwarmEntryAdded applies an entry the store has just indexed: a contract

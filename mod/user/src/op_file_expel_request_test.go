@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	usermod "github.com/astralp2p/astrald/mod/user"
-	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // allowingIndexAuth is indexAuth that allows every action.
@@ -286,7 +285,7 @@ func (f *fileFixture) awaitRequest(t *testing.T) *astral.ObjectID {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		var found *astral.ObjectID
-		swarmstate.EachRequest(f.mod.swarmState, time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
+		f.mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
 			if _, ok := obj.(*user.SignedExpelRequest); ok {
 				found = id
 			}

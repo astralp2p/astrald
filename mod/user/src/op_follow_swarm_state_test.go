@@ -389,7 +389,7 @@ func TestSyncOpsWaitForReady(t *testing.T) {
 	})
 
 	t.Run("read", func(t *testing.T) {
-		entry := astral.NewString8("entry")
+		entry := newKindRequest(astral.GenerateIdentity())
 		mod := readModule(t, newMemFiles(), entry)
 		mod.ready = make(chan struct{})
 		mod.Auth = &readyGatedAuth{ready: mod.ready}

@@ -110,7 +110,7 @@ func (f *joinAnswerFixture) join(t *testing.T, filedAt time.Time) (*astral.Objec
 // when the set holds no request with that ID.
 func (f *joinAnswerFixture) requestStatus(id *astral.ObjectID) user.RequestStatus {
 	var got user.RequestStatus
-	swarmstate.EachRequest(f.mod.swarmState, time.Now(), func(rid *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
+	f.mod.swarmState.EachRequest(time.Now(), func(rid *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
 		if rid.IsEqual(id) {
 			got = status
 			return false

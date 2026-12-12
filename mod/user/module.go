@@ -57,18 +57,20 @@ type Module interface {
 	SwarmAdd(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, error)
 	// SwarmAwait blocks until the request req in SwarmState has a result or
 	// ctx ends, and returns the result: the SignedContract or SignedExpulsion
-	// that answers req, once its effects, such as the contract in the auth
-	// index, are applied. It blocks until Ready first. It passes progress
-	// every other answer to req, an Approval, a Decline, a proposal or a
-	// signature on one, in insertion order; a nil progress reports nothing. A
-	// request whose Timeout passes with no result returns ErrRequestExpired.
-	// A request the set does not hold returns an error.
+	// that answers req, or the entry of a SwarmResultKind that ends it, once
+	// its effects, such as the contract in the auth index, are applied. It
+	// blocks until Ready first. It passes progress every other answer to req,
+	// an Approval, a Decline, a proposal or a signature on one, in insertion
+	// order; a nil progress reports nothing. A request whose Timeout passes
+	// with no result returns ErrRequestExpired. A request the set does not
+	// hold returns an error.
 	//
 	// note: a Decline does not end the wait.
-	// note: a result is matched by its RequestID and its Subject, and, for a
-	// ContractRequest filed for another identity, by its Issuer, which must be
-	// the filer. Any two parties can sign a contract that names req, so a
-	// caller still checks the result against the request, as
+	// note: a contract or an expulsion is matched by its RequestID and its
+	// Subject, and, for a ContractRequest filed for another identity, by its
+	// Issuer, which must be the filer. A result of a SwarmResultKind is
+	// matched by its kind's Ends. Any two parties can sign a contract that
+	// names req, so a caller still checks the result against the request, as
 	// ContractRequest.Covers does, before it acts on it.
 	SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progress func(answer astral.Object)) (astral.Object, error)
 	// SwarmEach calls fn for every SwarmState entry in insertion order until
@@ -88,9 +90,10 @@ type Module interface {
 	// none of them: user.answer_request adds them, and a SwarmReactor returns
 	// them.
 	//
-	// Either answer needs the answer action of the request's kind for actor;
+	// Either answer needs the answer action of the request's kind for actor,
+	// from the user module or the SwarmKindProvider that owns the kind;
 	// without it AnswerAs returns ErrNoPower, and for a kind with no answer
-	// action ErrNotAnswerable. A decline is a Decline signed by this node. A
+	// kind ErrNotAnswerable. A decline is a Decline signed by this node. A
 	// kind whose approval this node signs returns ErrNoPower too when the
 	// action is not this node's, such as an app registration. A contract
 	// request this node filed is the exception: this node approves it when it
@@ -102,4 +105,11 @@ type Module interface {
 	// why one function: user.answer_request and the reactors that answer on
 	// their own write the same entries for the same request.
 	AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error)
+	// NodeApproval returns this node's Approval of the request id: the one
+	// SwarmState holds, else a new one the node key signs. It adds nothing.
+	//
+	// why public: the AnswerKind of a SwarmKindProvider approves with it, and
+	// the lookup keeps a second Approval out, since an ASN.1 signature is
+	// randomized.
+	NodeApproval(ctx *astral.Context, id *astral.ObjectID) (*user.SignedApproval, error)
 }

@@ -27,6 +27,9 @@ const swarmStateDir = "/swarmstate"
 type swarmFiles struct {
 	node  astral.Node
 	repos repoFinder
+	// kinds names the kind folders List reads: swarmstate.Kinds.Names of the
+	// kind table.
+	kinds []string
 }
 
 // repoFinder is the part of the objects module swarmFiles reads content from.
@@ -37,18 +40,18 @@ type repoFinder interface {
 var _ swarmstate.Files = swarmFiles{}
 
 // List returns the names of the files in the kind folders of the set, as
-// "<kind>/<entry ID>", for every kind in swarmstate.Kinds. A kind folder that
-// does not exist lists none.
+// "<kind>/<entry ID>", for every kind in kinds. A kind folder that does not
+// exist lists none.
 //
 // why the known kinds and not a listing of the root: vfs.ls answers each
 // folder it lists with its ObjectID, which computes and stores the directory
 // of a changed folder on every poll; a kind folder holds only files.
-// why no other folder: an entry of a kind with no rule is never admitted, and
-// a file at the root, left by the flat layout, holds no entry; the node
+// why no other folder: an entry of a kind not in the table is not admitted,
+// and a file at the root, left by the flat layout, holds no entry; the node
 // resyncs its set from its peers.
 func (f swarmFiles) List(ctx *astral.Context) ([]string, error) {
 	var names []string
-	for _, kind := range swarmstate.Kinds {
+	for _, kind := range f.kinds {
 		files, err := f.ls(ctx, swarmStateDir+"/"+kind)
 		if errors.Is(err, vfsapi.ErrNotFound) {
 			continue

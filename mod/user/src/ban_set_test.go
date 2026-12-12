@@ -45,7 +45,7 @@ func sampleSigned(issuer, subject *astral.Identity) *user.SignedExpulsion {
 // entry and runs no hook.
 func bareStore() *swarmstate.Store {
 	accept := func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept }
-	return swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, accept)
+	return swarmstate.New(newMemFiles(), swarmstate.UserKinds(), func(astral.Object) error { return nil }, accept)
 }
 
 // withoutBans gives mod the empty ban set that Run builds from an empty

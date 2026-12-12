@@ -99,9 +99,6 @@ func answerRequestsFiledAt(filedAt astral.Time) []astral.Object {
 		&user.SignedJoinRequest{JoinRequest: &user.JoinRequest{
 			Joiner: subject, Carrier: filer, Tier: user.TierMember, FiledAt: filedAt, Timeout: user.RequestDeadline(filedAt),
 		}, CarrierSig: validSig()},
-		&user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: &user.ApphostRegisterIdentityRequest{
-			FiledBy: filer, Name: "app", FiledAt: filedAt, Timeout: user.RequestDeadline(filedAt),
-		}, FiledBySig: validSig()},
 	}
 }
 
@@ -133,12 +130,14 @@ func stubKind(calls *int) answerKind {
 	}
 }
 
-// withAnswerKinds replaces the dispatch table with kinds until the test ends.
+// withAnswerKinds replaces the module's own answer kinds with kinds until the
+// test ends. A module whose kind table is built after the call answers with
+// them.
 func withAnswerKinds(t *testing.T, kinds map[string]answerKind) {
 	t.Helper()
-	saved := answerKinds
-	answerKinds = kinds
-	t.Cleanup(func() { answerKinds = saved })
+	saved := ownAnswerKinds
+	ownAnswerKinds = kinds
+	t.Cleanup(func() { ownAnswerKinds = saved })
 }
 
 // requireAsked fails unless a asked auth once, for an action of the type
@@ -159,7 +158,7 @@ func requireAsked(t *testing.T, a *recordingAuth, actor *astral.Identity, want s
 func TestDeclineAsksTheKindAction(t *testing.T) {
 	for _, req := range answerRequests() {
 		t.Run(req.ObjectType(), func(t *testing.T) {
-			kind, ok := answerKinds[req.ObjectType()]
+			kind, ok := ownAnswerKinds[req.ObjectType()]
 			if !ok {
 				t.Fatalf("no answer kind for %v", req.ObjectType())
 			}
@@ -415,7 +414,7 @@ func TestAnswerIdempotent(t *testing.T) {
 // of each kind runs before and after its kind is registered.
 func TestApproveWithoutPowerReportsNoPower(t *testing.T) {
 	calls := 0
-	kinds := maps.Clone(answerKinds)
+	kinds := maps.Clone(ownAnswerKinds)
 	requests := answerRequests()
 	for _, req := range requests {
 		if _, ok := kinds[req.ObjectType()]; !ok {

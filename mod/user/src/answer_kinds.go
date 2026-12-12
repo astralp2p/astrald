@@ -4,9 +4,10 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// answerKind is how AnswerAs approves one kind of request.
+// answerKind is how AnswerAs approves one kind of the module's own requests.
 type answerKind struct {
 	// action returns the answer action actor needs to answer the request id.
 	action func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject
@@ -19,14 +20,25 @@ type answerKind struct {
 	approve func(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error)
 }
 
-// answerKinds maps the object type of a stored signed request to its kind. A
-// request of a type the map does not hold is never answered.
+// bind returns k as the answer kind of mod.
+func (k answerKind) bind(mod *Module) usermod.AnswerKind {
+	approve := k.approve
+	return usermod.AnswerKind{
+		Action: k.action,
+		Approve: func(ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
+			return approve(mod, ctx, id, req)
+		},
+	}
+}
+
+// ownAnswerKinds maps the object type of each of the module's own signed
+// requests to its kind. The kind table adds the answer kinds of the
+// SwarmKindProviders (newSwarmKinds).
 //
 // why one map: each kind adds one entry here and its approve function in a
 // file of its own.
-var answerKinds = map[string]answerKind{
-	user.SignedApphostRegisterIdentityRequest{}.ObjectType(): appRegistrationKind,
-	user.SignedJoinRequest{}.ObjectType():                    joinKind,
-	user.SignedExpelRequest{}.ObjectType():                   expelKind,
-	user.SignedContractRequest{}.ObjectType():                contractRequestKind,
+var ownAnswerKinds = map[string]answerKind{
+	user.SignedJoinRequest{}.ObjectType():     joinKind,
+	user.SignedExpelRequest{}.ObjectType():    expelKind,
+	user.SignedContractRequest{}.ObjectType(): contractRequestKind,
 }

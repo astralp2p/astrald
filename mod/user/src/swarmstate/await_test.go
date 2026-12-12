@@ -197,11 +197,10 @@ func TestAwaitReturnsExistingResult(t *testing.T) {
 			func(t *testing.T, f *awaitFixture, req *astral.ObjectID) astral.Object {
 				return membershipFor(t, f.u, x, req)
 			}},
-		// note: the app's RelayFor contract names the filing host as subject.
-		{"ApphostRegisterIdentityRequest",
-			func(t *testing.T, f *awaitFixture) astral.Object { return registerRequest(t, f.m) },
+		{"ModuleRequest",
+			func(t *testing.T, f *awaitFixture) astral.Object { return moduleRequest(t, f.m) },
 			func(t *testing.T, f *awaitFixture, req *astral.ObjectID) astral.Object {
-				return contractFor(t, x, f.m, relayForAction, req)
+				return moduleResult(t, f.m, req)
 			}},
 	}
 	for _, tt := range tests {
@@ -565,7 +564,7 @@ func TestAwaitReturnsResultLoadOrRescanIndexed(t *testing.T) {
 			if !tt.rescan {
 				putEntry(t, files, result)
 			}
-			s := New(files, verifyEntry, AdmitAnchored(u.id, verifySig))
+			s := New(files, testKinds(), verifyEntry, AdmitAnchored(testKinds(), u.id, verifySig))
 			ctx, cancel := astral.NewContext(nil).WithTimeout(awaitTimeout)
 			defer cancel()
 			if err := s.Load(ctx); err != nil {

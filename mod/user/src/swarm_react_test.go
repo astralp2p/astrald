@@ -66,7 +66,7 @@ func startReactors(t *testing.T, r *swarmReactors, view usermod.SwarmView, add a
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		r.run(ctx, view, add)
+		r.run(ctx, view, bareStore().Window, add)
 	}()
 	stop = func() {
 		cancel()
@@ -289,7 +289,7 @@ func TestReactorSeesFakeViewOnly(t *testing.T) {
 // TestSwarmViewHidesAdd checks that the view of the store a reactor reads
 // does not reach the store's Add.
 func TestSwarmViewHidesAdd(t *testing.T) {
-	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(astral.GenerateIdentity(), nil))
+	store := swarmstate.New(newMemFiles(), swarmstate.UserKinds(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(swarmstate.UserKinds(), astral.GenerateIdentity(), nil))
 	var v usermod.SwarmView = swarmView{View: store}
 
 	if _, ok := v.(interface {
@@ -304,7 +304,7 @@ func TestSwarmViewHidesAdd(t *testing.T) {
 // expelled member, which stays in the set.
 func TestReactorSkipsEntryOfExpelledActor(t *testing.T) {
 	userID := astral.GenerateIdentity()
-	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(userID, nil))
+	store := swarmstate.New(newMemFiles(), swarmstate.UserKinds(), func(astral.Object) error { return nil }, swarmstate.AdmitAnchored(swarmstate.UserKinds(), userID, nil))
 	expelled := nodeContract(userID, astral.GenerateIdentity())
 	kept := nodeContract(userID, astral.GenerateIdentity())
 	for _, obj := range []astral.Object{expelled, kept, sampleSignedValid(userID, expelled.Subject)} {
@@ -341,9 +341,9 @@ func TestSwarmViewExpelledUsesTheSwarmUser(t *testing.T) {
 	swarmUser := former
 	userOf := func() *astral.Identity { return swarmUser }
 	admit := func(set swarmstate.View, obj astral.Object) swarmstate.Verdict {
-		return swarmstate.AdmitAnchored(userOf(), nil)(set, obj)
+		return swarmstate.AdmitAnchored(swarmstate.UserKinds(), userOf(), nil)(set, obj)
 	}
-	store := swarmstate.New(newMemFiles(), func(astral.Object) error { return nil }, admit)
+	store := swarmstate.New(newMemFiles(), swarmstate.UserKinds(), func(astral.Object) error { return nil }, admit)
 	if _, err := store.Add(nil, sampleSignedValid(former, subject)); err != nil {
 		t.Fatalf("Add: %v", err)
 	}

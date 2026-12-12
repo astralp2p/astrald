@@ -10,7 +10,7 @@ import (
 
 // SwarmFilesForTest returns the files of the SwarmState of the node, in its own VFS.
 func (mod *Module) SwarmFilesForTest() swarmstate.Files {
-	return swarmFiles{node: mod.node, repos: mod.Objects}
+	return swarmFiles{node: mod.node, repos: mod.Objects, kinds: mod.kinds.swarm.Names()}
 }
 
 // SwarmStoreForTest returns the SwarmState of the node.

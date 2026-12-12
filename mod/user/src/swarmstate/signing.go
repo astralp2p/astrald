@@ -14,31 +14,31 @@ type Signing struct {
 	Body   crypto.SignableTextObject
 }
 
-// SigningOf returns the signer, the signature and the signed body of a
-// request, an answer or a proposal, and false for any other kind. An entry
-// without a body gives the zero Signing.
+// SigningOf returns the signer, the signature and the signed body of an
+// answer, a proposal, or a request or a result of a kind in the table, and
+// false for any other kind. An entry without a body gives the zero Signing.
 //
 // why one accessor: admission anchors an entry on the key that signs it, so
 // the store's Verify and the anchor rules read the signer from one place.
-func SigningOf(obj astral.Object) (Signing, bool) {
+func (k Kinds) SigningOf(obj astral.Object) (Signing, bool) {
+	if s, ok := answerSigning(obj); ok {
+		return s, true
+	}
+	if kind, ok := k.Requests[obj.ObjectType()]; ok {
+		return kind.Signing(obj), true
+	}
+	if kind, ok := k.Results[obj.ObjectType()]; ok {
+		return kind.Signing(obj), true
+	}
+	return Signing{}, false
+}
+
+// answerSigning returns the signing of an Approval, a Decline or a proposal,
+// and false for any other kind. An entry without a body gives the zero
+// Signing.
+func answerSigning(obj astral.Object) (Signing, bool) {
 	var s Signing
 	switch e := obj.(type) {
-	case *user.SignedContractRequest:
-		if !e.IsNil() {
-			s = Signing{e.FiledBy, e.FiledBySig, e.ContractRequest}
-		}
-	case *user.SignedExpelRequest:
-		if !e.IsNil() {
-			s = Signing{e.FiledBy, e.FiledBySig, e.ExpelRequest}
-		}
-	case *user.SignedApphostRegisterIdentityRequest:
-		if !e.IsNil() {
-			s = Signing{e.FiledBy, e.FiledBySig, e.ApphostRegisterIdentityRequest}
-		}
-	case *user.SignedJoinRequest:
-		if !e.IsNil() {
-			s = Signing{e.Carrier, e.CarrierSig, e.JoinRequest}
-		}
 	case *user.SignedApproval:
 		if !e.IsNil() {
 			s = Signing{e.Issuer, e.IssuerSig, e.Approval}

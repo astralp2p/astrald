@@ -1,4 +1,4 @@
-package user
+package apphost
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
@@ -6,13 +6,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
-
-// appRegistrationKind approves an app's registration under
-// ApproveAppRegistrationAction with an Approval this node signs.
-var appRegistrationKind = answerKind{
-	action:  appRegistrationAction,
-	approve: approveAppRegistration,
-}
 
 // appRegistrationAction returns the action actor needs to approve the app
 // registration request id.
@@ -29,11 +22,11 @@ func appRegistrationAction(actor *astral.Identity, id *astral.ObjectID) auth.Act
 // may not give would be stored and ignored.
 // note: the user, too, gets "no power" on a Member host with
 // register_self_approve off, and approves through a node that may approve.
-func approveAppRegistration(mod *Module, ctx *astral.Context, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
+func (mod *Module) approveAppRegistration(ctx *astral.Context, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
 	if !mod.Auth.Authorize(ctx, appRegistrationAction(mod.node.Identity(), id)) {
 		return nil, usermod.ErrNoPower
 	}
-	a, err := mod.approval(ctx, id)
+	a, err := mod.User.NodeApproval(ctx, id)
 	if err != nil {
 		return nil, err
 	}

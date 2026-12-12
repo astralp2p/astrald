@@ -10,19 +10,22 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/core"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // readModule is a ready module whose caller may see the swarm and whose
-// SwarmState, held in files, admits every entry. It holds entries.
+// SwarmState, held in files, admits every entry of its own kinds and of the
+// test kinds of kindModule. It holds entries.
 func readModule(t *testing.T, files *memFiles, entries ...astral.Object) *Module {
 	t.Helper()
 
 	accept := func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept }
 	mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}, ready: make(chan struct{})}
 	close(mod.ready)
-	mod.swarmState = swarmstate.New(files, func(astral.Object) error { return nil }, accept)
+	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{user: mod}})
+	mod.swarmState = swarmstate.New(files, mod.kinds.swarm, func(astral.Object) error { return nil }, accept)
 	for _, e := range entries {
 		if _, err := mod.swarmState.Add(nil, e); err != nil {
 			t.Fatalf("add %v: %v", e, err)
@@ -105,7 +108,7 @@ func requireNotFound(t *testing.T, got astral.Object) {
 }
 
 func TestReadEntryServesStoredObject(t *testing.T) {
-	entry := astral.NewString8("entry")
+	entry := newKindRequest(astral.GenerateIdentity())
 	mod := readModule(t, newMemFiles(), entry)
 
 	objs := readEntry(t, mod, mustID(t, entry))
@@ -136,7 +139,7 @@ func TestReadUnknownIDReportsNotFound(t *testing.T) {
 // in their order, one answer each, an error for a missing one, then eos; an
 // entry nobody asked for is not sent.
 func TestReadBatchStreamsRequestedIDsOnly(t *testing.T) {
-	a, b, c := astral.NewString8("a"), astral.NewString8("b"), astral.NewString8("c")
+	a, b, c := newKindRequest(astral.GenerateIdentity()), newKindRequest(astral.GenerateIdentity()), newKindRequest(astral.GenerateIdentity())
 	mod := readModule(t, newMemFiles(), a, b, c)
 	missing := mustID(t, astral.NewString8("missing"))
 

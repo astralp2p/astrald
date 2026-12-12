@@ -212,7 +212,8 @@ func TestFilesWriteReturnsContentID(t *testing.T) {
 // folder of no kind, or deeper than a kind folder is not listed.
 func TestFilesListReadsKindFolders(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
-	files := swarmFiles{node: vfs, repos: vfs}
+	kinds := swarmstate.UserKinds().Names()
+	files := swarmFiles{node: vfs, repos: vfs, kinds: kinds}
 	ctx := astral.NewContext(nil)
 
 	names, err := files.List(ctx)
@@ -220,7 +221,7 @@ func TestFilesListReadsKindFolders(t *testing.T) {
 		t.Fatalf("List of a VFS with no folder = %v, %v; want none", names, err)
 	}
 
-	k1, k2 := swarmstate.Kinds[0], swarmstate.Kinds[1]
+	k1, k2 := kinds[0], kinds[1]
 	for _, file := range []string{
 		"/swarmstate/flat", "/swarmstate/" + k2 + "/b", "/swarmstate/" + k1 + "/a",
 		"/swarmstate/" + k1 + "/sub/c", "/swarmstate/no.such_kind/e", "/other/d",
@@ -265,7 +266,9 @@ func TestFilesReadIsHousekeeping(t *testing.T) {
 // error the puller backs off on.
 func TestFilesQuotaRefusalIsErrFull(t *testing.T) {
 	vfs := newFakeVFS(t, 2)
-	store := swarmstate.New(swarmFiles{node: vfs, repos: vfs},
+	// note: the entries are strings, so the table holds their kind.
+	kinds := swarmstate.Kinds{Requests: map[string]swarmstate.RequestKind{astral.String8("").ObjectType(): {}}}
+	store := swarmstate.New(swarmFiles{node: vfs, repos: vfs}, kinds,
 		func(astral.Object) error { return nil },
 		func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept })
 	ctx := astral.NewContext(nil)

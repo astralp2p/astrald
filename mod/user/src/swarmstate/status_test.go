@@ -10,9 +10,9 @@ import (
 
 // statusOf returns the status EachRequest gives req at now, or "" when set
 // holds no request with that ID.
-func statusOf(set View, req *astral.ObjectID, now time.Time) user.RequestStatus {
+func statusOf(set *Store, req *astral.ObjectID, now time.Time) user.RequestStatus {
 	var got user.RequestStatus
-	EachRequest(set, now, func(id *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
+	set.EachRequest(now, func(id *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
 		if id.IsEqual(req) {
 			got = status
 			return false
@@ -23,7 +23,7 @@ func statusOf(set View, req *astral.ObjectID, now time.Time) user.RequestStatus 
 }
 
 // assertStatus checks that EachRequest gives req the status want at now.
-func assertStatus(t *testing.T, set View, req *astral.ObjectID, now time.Time, want user.RequestStatus) {
+func assertStatus(t *testing.T, set *Store, req *astral.ObjectID, now time.Time, want user.RequestStatus) {
 	t.Helper()
 	if got := statusOf(set, req, now); got != want {
 		t.Errorf("status at %v = %q; want %q", now, got, want)
@@ -57,11 +57,10 @@ func TestStatusOpenFulfilledExpired(t *testing.T) {
 			func(t *testing.T, f *awaitFixture, req *astral.ObjectID) astral.Object {
 				return membershipFor(t, f.u, x, req)
 			}},
-		// note: the app's RelayFor contract names the filing host as subject.
-		{"ApphostRegisterIdentityRequest",
-			func(t *testing.T, f *awaitFixture) astral.Object { return registerRequest(t, f.m) },
+		{"ModuleRequest",
+			func(t *testing.T, f *awaitFixture) astral.Object { return moduleRequest(t, f.m) },
 			func(t *testing.T, f *awaitFixture, req *astral.ObjectID) astral.Object {
-				return contractFor(t, x, f.m, relayForAction, req)
+				return moduleResult(t, f.m, req)
 			}},
 	}
 	for _, tt := range tests {
@@ -69,7 +68,7 @@ func TestStatusOpenFulfilledExpired(t *testing.T) {
 			f := newAwaitFixture(t)
 			obj := tt.request(t, f)
 			req := f.add(t, obj)
-			timeout := requestOf(req, obj).timeout
+			timeout := testKinds().requestOf(req, obj).timeout
 
 			assertStatus(t, f.s, req, timeout.Add(-time.Second), user.RequestOpen)
 			assertStatus(t, f.s, req, timeout, user.RequestExpired)
@@ -132,7 +131,7 @@ func TestEachRequestListsRequestsInOrder(t *testing.T) {
 	f.add(t, contractFor(t, f.m, f.app, otherAction, f.req))
 
 	var ids []*astral.ObjectID
-	EachRequest(f.s, time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
+	f.s.EachRequest(time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
 		if stored, _ := f.s.Get(id); stored != obj {
 			t.Errorf("EachRequest passed %v for %v; want the stored entry", obj, id)
 		}
@@ -144,7 +143,7 @@ func TestEachRequestListsRequestsInOrder(t *testing.T) {
 	}
 
 	calls := 0
-	EachRequest(f.s, time.Now(), func(*astral.ObjectID, user.RequestStatus, astral.Object) bool {
+	f.s.EachRequest(time.Now(), func(*astral.ObjectID, user.RequestStatus, astral.Object) bool {
 		calls++
 		return false
 	})

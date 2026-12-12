@@ -13,6 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/core"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -59,6 +60,9 @@ func newWalkFixture(t *testing.T, tier user.Tier, entries ...astral.Object) *wal
 	authority, mod := answerWalk(t, userID, f.nodeID)
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	indexMembership(t, authority, userID, f.nodeID, tier, time.Hour)
+	// why a table of its own: the answer kinds of the table call the module
+	// they were built for.
+	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{user: mod}})
 	mod.swarmState = f.mod.swarmState
 	mod.Crypto = f.mod.Crypto
 	mod.ready = f.mod.ready
@@ -431,15 +435,15 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 
 // TestAnswerIgnoresStoredAnswerWithoutRequestID: an Approval, a Decline and a
 // proposal of this node that name no request stay in the set and answer no
-// request: the user's approval and decline of a registration write new
-// entries, and the reactor still answers the contract request of a Privileged
-// filer.
+// request: the user's approval and decline of a request of a module's kind
+// write new entries, and the reactor still answers the contract request of a
+// Privileged filer.
 //
 // why: a member may sign an entry with a nil RequestID, and a lookup that
 // compared it panicked.
 func TestAnswerIgnoresStoredAnswerWithoutRequestID(t *testing.T) {
-	registration := registrationRequest()
-	f := newWalkFixture(t, user.TierPrivileged, registration)
+	other := newKindRequest(astral.GenerateIdentity())
+	f := newWalkFixture(t, user.TierPrivileged, other)
 	contract := f.file(t, user.TierPrivileged, adminNetworkType)
 	noRequest := &auth.Contract{Issuer: f.nodeID, Subject: astral.GenerateIdentity()}
 	for _, e := range []astral.Object{
@@ -453,7 +457,7 @@ func TestAnswerIgnoresStoredAnswerWithoutRequestID(t *testing.T) {
 	}
 
 	for _, word := range []string{"approve", "decline"} {
-		objs := f.answer(t, f.userID, mustID(t, registration), word, "")
+		objs := f.answer(t, f.userID, mustID(t, other), word, "")
 		if len(objs) != 1 {
 			t.Fatalf("%v answered %v; want one entry", word, objs)
 		}
@@ -468,9 +472,9 @@ func TestAnswerIgnoresStoredAnswerWithoutRequestID(t *testing.T) {
 // the set does not hold and the ID of a request of another kind, for the user
 // too.
 func TestApproveContractRequestUnknownRequest(t *testing.T) {
-	registration := registrationRequest()
-	f := newWalkFixture(t, user.TierPrivileged, registration)
-	for _, id := range []*astral.ObjectID{nil, mustID(t, astral.NewString8("never stored")), mustID(t, registration)} {
+	other := newKindRequest(astral.GenerateIdentity())
+	f := newWalkFixture(t, user.TierPrivileged, other)
+	for _, id := range []*astral.ObjectID{nil, mustID(t, astral.NewString8("never stored")), mustID(t, other)} {
 		for _, actor := range []*astral.Identity{f.userID, f.nodeID} {
 			if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id)) {
 				t.Errorf("%v may approve %v; want no contract request to approve", actor, id)

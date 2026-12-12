@@ -8,7 +8,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
-	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 type opSwarmRequestsArgs struct {
@@ -35,7 +34,7 @@ func (mod *Module) OpSwarmRequests(ctx *astral.Context, q *routing.IncomingQuery
 		return err
 	}
 
-	swarmstate.EachRequest(mod.swarmState, time.Now(), func(id *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
+	mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
 		for _, o := range []astral.Object{id, &status, obj} {
 			if err = ch.Send(o); err != nil {
 				return false

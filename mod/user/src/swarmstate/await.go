@@ -11,8 +11,8 @@ import (
 
 // Outcome is how a request ends: with its result, or expired without one.
 type Outcome struct {
-	// Result is the SignedContract or SignedExpulsion that answers the
-	// request, or nil when Expired.
+	// Result is the entry that ends the request, a SignedContract, a
+	// SignedExpulsion or a result of a module's kind, or nil when Expired.
 	Result astral.Object
 	// Expired reports that the request's Timeout passed with no result.
 	Expired bool
@@ -48,7 +48,7 @@ func (s *Store) Await(ctx *astral.Context, req *astral.ObjectID, progress func(a
 	entries, added, obj := s.entries, s.added, s.byID[*req]
 	s.mu.RUnlock()
 
-	r := requestOf(req, obj)
+	r := s.kinds.requestOf(req, obj)
 	if r == nil {
 		return Outcome{}, ErrNoRequest
 	}
@@ -121,7 +121,7 @@ func (s *Store) resultOf(ctx *astral.Context, id *astral.ObjectID, result astral
 // settle reports whether obj is the result of r, and passes obj to progress
 // when it answers r.
 func (s *Store) settle(r *request, obj astral.Object, progress func(astral.Object)) bool {
-	if r.isResult(obj) {
+	if r.isResult(s.kinds, obj) {
 		return true
 	}
 	if r.isAnswer(s, obj) {
@@ -138,42 +138,18 @@ type request struct {
 	// subject is the Subject its result names: the identity a contract is
 	// for, or the identity an expulsion bans.
 	subject *astral.Identity
-	// expel is set for an ExpelRequest, which an Expulsion answers; a
-	// contract answers every other kind.
-	expel bool
 	// issuer is the Issuer its result names, or nil when any issuer may: the
 	// filer of a ContractRequest for another identity.
 	issuer *astral.Identity
+	// result is the kind of entry that ends it.
+	result Result
 }
 
-// requestOf returns the request obj with the ID id, or nil when obj is not a
-// request.
-func requestOf(id *astral.ObjectID, obj astral.Object) *request {
-	s, _ := SigningOf(obj)
-	switch r := s.Body.(type) {
-	case *user.ContractRequest:
-		req := &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Identity}
-		// why the filer: a host files the request of an app it hosts, and its
-		// link to the app is the result; a member's own contract to the app
-		// names the request and is not.
-		if !r.Identity.IsEqual(r.FiledBy) {
-			req.issuer = r.FiledBy
-		}
-		return req
-	case *user.ExpelRequest:
-		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Subject, expel: true}
-	case *user.JoinRequest:
-		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.Joiner}
-	case *user.ApphostRegisterIdentityRequest:
-		// why the filer: the app's RelayFor contract names its host as subject.
-		return &request{id: id, filedAt: r.FiledAt.Time(), timeout: r.Timeout.Time(), subject: r.FiledBy}
-	}
-	return nil
-}
-
-// isResult reports whether obj ends the request: a contract, or for an
-// ExpelRequest an expulsion, that names the request as RequestID and its
-// subject as Subject, and its issuer as Issuer when the request names one.
+// isResult reports whether obj ends the request: an entry of the kind of its
+// result that names the request. A contract or an expulsion also names its
+// subject as Subject, and a contract its issuer as Issuer when the request
+// names one; a result of a module's kind names the request through the
+// kind's Ends.
 //
 // why the subject: the approver's link to the host and the host's link to
 // the app both name the app's ContractRequest, and any two parties can sign
@@ -181,15 +157,18 @@ func requestOf(id *astral.ObjectID, obj astral.Object) *request {
 // completes its result.
 // why the issuer: any member can sign its own contract to the app that names
 // the app's request, and only the host's link is its result.
-func (r *request) isResult(obj astral.Object) bool {
+// note: a result of a module's kind names no party here, so the kind's Admit
+// checks its issuer.
+func (r *request) isResult(kinds Kinds, obj astral.Object) bool {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
-		return !r.expel && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject) &&
+		return r.result == ResultContract && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject) &&
 			(r.issuer == nil || e.Issuer.IsEqual(r.issuer))
 	case *user.SignedExpulsion:
-		return r.expel && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject)
+		return r.result == ResultExpulsion && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject)
 	}
-	return false
+	kind, ok := kinds.Results[obj.ObjectType()]
+	return r.result == ResultEntry && ok && names(kind.Ends(obj), r.id)
 }
 
 // isAnswer reports whether obj answers the request without ending it: an

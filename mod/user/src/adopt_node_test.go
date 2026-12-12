@@ -351,7 +351,7 @@ func joinSessionsTo(t *testing.T, n *nodetest.Node, target *astral.Identity) (co
 // requestStatus returns the status of the request id in store, or the empty
 // status when store holds no such request.
 func requestStatus(store *swarmstate.Store, id *astral.ObjectID) (found user.RequestStatus) {
-	swarmstate.EachRequest(store, time.Now(), func(rid *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
+	store.EachRequest(time.Now(), func(rid *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
 		if rid.IsEqual(id) {
 			found = status
 			return false

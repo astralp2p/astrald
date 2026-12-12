@@ -67,7 +67,7 @@ func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectI
 		}
 	}
 
-	a, err := mod.approval(ctx, id)
+	a, err := mod.NodeApproval(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func (mod *Module) approveOwnRequest(ctx *astral.Context, id *astral.ObjectID, r
 		return nil, usermod.ErrNoPower
 	}
 
-	a, err := mod.approval(ctx, id)
+	a, err := mod.NodeApproval(ctx, id)
 	if err != nil {
 		return nil, err
 	}

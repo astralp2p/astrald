@@ -13,6 +13,10 @@ import (
 // addEntryFunc adds an entry to SwarmState; swarmstate.Store.Add in a node.
 type addEntryFunc func(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, error)
 
+// windowFunc returns the FiledAt and the Timeout of the request obj, and
+// false when obj is not a request; swarmstate.Store.Window in a node.
+type windowFunc func(obj astral.Object) (filedAt, timeout time.Time, ok bool)
+
 // swarmReactors runs the attached reactors in one goroutine: one pass at
 // start, one after each poke, and one at the FiledAt of a request that was
 // in the future at the last pass.
@@ -50,29 +54,30 @@ func (r *swarmReactors) poke() {
 }
 
 // run passes every reactor over view, adds their entries with add, and
-// waits for a poke or the next FiledAt in view, until ctx ends.
-func (r *swarmReactors) run(ctx *astral.Context, view user.SwarmView, add addEntryFunc) {
+// waits for a poke or the next FiledAt in view that window reads, until ctx
+// ends.
+func (r *swarmReactors) run(ctx *astral.Context, view user.SwarmView, window windowFunc, add addEntryFunc) {
 	for {
 		r.pass(ctx, view, add)
 		select {
 		case <-ctx.Done():
 			return
 		case <-r.wake:
-		case <-nextFiledAt(view, time.Now()):
+		case <-nextFiledAt(view, window, time.Now()):
 		}
 	}
 }
 
 // nextFiledAt returns a channel that receives at the earliest FiledAt after
-// now of a request in view, or nil, which never receives, when view holds
-// none.
+// now of a request in view, as window reads it, or nil, which never receives,
+// when view holds none.
 //
 // note: the timer of a wait that a poke ends is never stopped; since Go 1.23
 // an unreferenced timer is collected before it fires.
-func nextFiledAt(view user.SwarmView, now time.Time) <-chan time.Time {
+func nextFiledAt(view user.SwarmView, window windowFunc, now time.Time) <-chan time.Time {
 	var next time.Time
 	view.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		filedAt, _, ok := swarmstate.Window(obj)
+		filedAt, _, ok := window(obj)
 		if ok && filedAt.After(now) && (next.IsZero() || filedAt.Before(next)) {
 			next = filedAt
 		}
@@ -151,5 +156,5 @@ func (mod *Module) AddSwarmReactor(name string, r user.SwarmReactor) {
 // why the hook here: an entry added before the hook is in the first pass.
 func (mod *Module) runSwarmReactors(ctx *astral.Context) {
 	mod.swarmState.OnAdded(func(*astral.ObjectID, astral.Object) { mod.reactors.poke() })
-	mod.reactors.run(ctx, swarmView{mod.swarmState, mod.Identity}, mod.swarmState.Add)
+	mod.reactors.run(ctx, swarmView{mod.swarmState, mod.Identity}, mod.swarmState.Window, mod.swarmState.Add)
 }

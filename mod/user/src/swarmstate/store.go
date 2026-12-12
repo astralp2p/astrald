@@ -38,8 +38,8 @@ type Files interface {
 // "<object type>/<entry ID>".
 //
 // why the object type as the folder: a reader of one kind lists one folder,
-// and a folder name needs no mapping table. List reads the folders Kinds
-// names.
+// and a folder name needs no mapping table. List reads the folders
+// Kinds.Names names.
 // Design: https://wiki.satforge.dev/doc/swarmstate-store-each-entry-under-a-folder-of-its-kind-I6jZytNSdU
 func Name(id astral.ObjectID, obj astral.Object) string {
 	return obj.ObjectType() + "/" + id.String()
@@ -52,6 +52,7 @@ type Verify func(obj astral.Object) error
 // Store is SwarmState. Entries are only added, never overwritten or removed.
 type Store struct {
 	files  Files
+	kinds  Kinds
 	verify Verify
 	admit  Admit
 
@@ -87,9 +88,12 @@ type entry struct {
 
 var _ View = (*Store)(nil)
 
-func New(files Files, verify Verify, admit Admit) *Store {
+// New returns the store of the set in files, whose entries are of the kinds
+// in kinds, checked by verify and admitted by admit.
+func New(files Files, kinds Kinds, verify Verify, admit Admit) *Store {
 	return &Store{
 		files:    files,
+		kinds:    kinds,
 		verify:   verify,
 		admit:    admit,
 		loaded:   make(chan struct{}),
@@ -101,9 +105,10 @@ func New(files Files, verify Verify, admit Admit) *Store {
 }
 
 // Add stores obj and returns its ID. Adding an entry the set holds is a no-op.
-// A NotYet verdict returns ErrNotYet; a refusal by the entry's own bytes or by
-// Admit returns ErrRejected; a written file whose ID is not the entry's returns
-// ErrWrongID; any other error comes from Files.
+// A NotYet verdict, or a kind not in the table, returns ErrNotYet; a refusal
+// by the entry's own bytes or by Admit returns ErrRejected; a written file
+// whose ID is not the entry's returns ErrWrongID; any other error comes from
+// Files.
 func (s *Store) Add(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
 	id, err := astral.ResolveObjectID(obj)
 	if err != nil {
@@ -143,7 +148,7 @@ func (s *Store) store(ctx *astral.Context, id astral.ObjectID, obj astral.Object
 	}
 	stored, err := s.check(data)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrRejected, err)
+		return nil, err
 	}
 
 	switch s.admit(s, stored) {
@@ -170,18 +175,29 @@ func (s *Store) store(ctx *astral.Context, id astral.ObjectID, obj astral.Object
 
 // check decodes the entry from its canonical encoding and verifies it. The
 // store keeps the decoded copy, so the set holds exactly what was written.
+// An entry of a kind not in the table returns ErrNotYet, unverified; any
+// other refusal returns ErrRejected.
 func (s *Store) check(data []byte) (astral.Object, error) {
 	if len(data) > MaxEntrySize {
-		return nil, fmt.Errorf("entry has %v bytes, more than %v", len(data), MaxEntrySize)
+		return nil, fmt.Errorf("%w: entry has %v bytes, more than %v", ErrRejected, len(data), MaxEntrySize)
 	}
 
-	// why: decoding needs the type's blueprint, so an entry of an unknown kind,
+	// why: decoding needs the type's blueprint, so an entry of an unknown type,
 	// which no node could read back, is refused here.
 	obj, _, err := astral.Decode(bytes.NewReader(data), astral.Canonical())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrRejected, err)
 	}
-	return obj, s.verify(obj)
+
+	// why before verify: Verify reads the signatures through the table, and a
+	// node that loads the module owning the kind may admit the entry.
+	if !s.kinds.Known(obj.ObjectType()) {
+		return nil, fmt.Errorf("%w: kind %v is not in the table", ErrNotYet, obj.ObjectType())
+	}
+	if err := s.verify(obj); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRejected, err)
+	}
+	return obj, nil
 }
 
 // index adds the entry to the set and marks it applying until its caller

@@ -153,7 +153,7 @@ func (a *added) count() int {
 
 func newStore(admit Admit) (*Store, *memFiles, *added) {
 	files := newMemFiles()
-	s := New(files, verifyContract, admit)
+	s := New(files, testKinds(), verifyContract, admit)
 	hooks := &added{}
 	s.OnAdded(hooks.hook)
 	return s, files, hooks

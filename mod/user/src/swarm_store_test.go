@@ -425,8 +425,6 @@ func signedEntries(signer *astral.Identity, sig *crypto.Signature) []astral.Obje
 	return []astral.Object{
 		&user.SignedContractRequest{ContractRequest: user.NewContractRequest(signer, signer, nil), FiledBySig: sig},
 		&user.SignedExpelRequest{ExpelRequest: user.NewExpelRequest(signer, signer), FiledBySig: sig},
-		&user.SignedApphostRegisterIdentityRequest{
-			ApphostRegisterIdentityRequest: &user.ApphostRegisterIdentityRequest{FiledBy: signer}, FiledBySig: sig},
 		&user.SignedJoinRequest{JoinRequest: &user.JoinRequest{Carrier: signer}, CarrierSig: sig},
 		&user.SignedApproval{Approval: user.NewApproval(signer, nil), IssuerSig: sig},
 		&user.SignedDecline{Decline: user.NewDecline(signer, nil), IssuerSig: sig},

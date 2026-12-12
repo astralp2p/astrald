@@ -88,7 +88,7 @@ func verifyEntry(obj astral.Object) error {
 	if _, ok := obj.(*user.ContractSignature); ok {
 		return nil
 	}
-	if s, ok := SigningOf(obj); ok {
+	if s, ok := testKinds().SigningOf(obj); ok {
 		if s.Signer.IsZero() {
 			return errors.New("no signer")
 		}
@@ -105,7 +105,7 @@ func verifySig(signer *astral.Identity, sig *crypto.Signature, obj crypto.Signab
 // setOf returns a set that holds objs, each admitted without an anchor.
 func setOf(t *testing.T, objs ...astral.Object) *Store {
 	t.Helper()
-	s := New(newMemFiles(), verifyEntry, acceptAll)
+	s := New(newMemFiles(), testKinds(), verifyEntry, acceptAll)
 	for _, obj := range objs {
 		if _, err := s.Add(astral.NewContext(nil), obj); err != nil {
 			t.Fatal(err)
@@ -146,7 +146,9 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
 		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},
 		{"ExpulsionOfUserRejected", nil, expulsion(t, u, u.id), Reject},
-		{"KindWithoutRuleRejected", nil, memberM.Contract, Reject},
+		// why NotYet: a node that loads the module owning the kind may admit
+		// the entry.
+		{"KindNotInTableNotYet", nil, memberM.Contract, NotYet},
 		{"ContractWithoutSubjectRejected", nil,
 			&auth.SignedContract{Contract: &auth.Contract{Issuer: u.id}}, Reject},
 		{"ContractWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
@@ -158,7 +160,7 @@ func TestAnchorsByKind(t *testing.T) {
 	tests = append(tests, answerCases(t, u, m)...)
 	tests = append(tests, signatureCases(t, u, m)...)
 
-	admit := AdmitAnchored(u.id, verifySig)
+	admit := AdmitAnchored(testKinds(), u.id, verifySig)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := admit(setOf(t, tt.set...), tt.entry); got != tt.want {
@@ -170,7 +172,7 @@ func TestAnchorsByKind(t *testing.T) {
 
 func TestContractNotYetUntilMembershipArrivesThenAccept(t *testing.T) {
 	u, m := newKey(), newKey()
-	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id, verifySig))
+	s := New(newMemFiles(), testKinds(), verifyEntry, AdmitAnchored(testKinds(), u.id, verifySig))
 	ctx := astral.NewContext(nil)
 	sc := contract(t, m, newKey(), otherAction, time.Now().Add(time.Hour))
 
@@ -195,7 +197,7 @@ func TestContractNotYetUntilMembershipArrivesThenAccept(t *testing.T) {
 
 func TestExpelledMemberEntriesStillAdmitted(t *testing.T) {
 	u, m := newKey(), newKey()
-	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id, verifySig))
+	s := New(newMemFiles(), testKinds(), verifyEntry, AdmitAnchored(testKinds(), u.id, verifySig))
 	ctx := astral.NewContext(nil)
 
 	// note: the expulsion enters before the membership it voids, as a pull
@@ -216,7 +218,7 @@ func TestExpelledMemberEntriesStillAdmitted(t *testing.T) {
 
 func TestNothingAnchoredWithoutUser(t *testing.T) {
 	u, m := newKey(), newKey()
-	admit := AdmitAnchored(nil, verifySig)
+	admit := AdmitAnchored(testKinds(), nil, verifySig)
 	for _, obj := range []astral.Object{membership(t, u, m), expulsion(t, u, m.id), contractRequest(t, m)} {
 		if got := admit(setOf(t), obj); got != NotYet {
 			t.Errorf("%T: verdict %v, want NotYet", obj, got)

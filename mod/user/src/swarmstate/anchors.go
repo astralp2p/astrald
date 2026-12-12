@@ -6,33 +6,15 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// Kinds are the object types of the entries AdmitAnchored has a rule for, and
-// so the names of the kind folders of the set (Name).
-//
-// note: it follows the cases of AdmitAnchored; TestKindsNameEveryAdmittedKind
-// checks the two against each other.
-var Kinds = []string{
-	(&auth.SignedContract{}).ObjectType(),
-	(&user.SignedExpulsion{}).ObjectType(),
-	(&user.SignedContractRequest{}).ObjectType(),
-	(&user.SignedExpelRequest{}).ObjectType(),
-	(&user.SignedApphostRegisterIdentityRequest{}).ObjectType(),
-	(&user.SignedJoinRequest{}).ObjectType(),
-	(&user.SignedApproval{}).ObjectType(),
-	(&user.SignedDecline{}).ObjectType(),
-	(&user.SignedContractProposal{}).ObjectType(),
-	(&user.ContractSignature{}).ObjectType(),
-}
-
-// AdmitAnchored returns the Admit of the swarm of swarmUser. It accepts an
-// entry once the set holds its anchor, the user or a member the rule of the
-// entry's kind names, or the proposal a signature signs, and rejects a kind
-// that has no rule. verify checks the signature of a ContractSignature, the
-// one signature that only the set can check.
+// AdmitAnchored returns the Admit of the swarm of swarmUser over the kind
+// table kinds. It accepts an entry once the set holds its anchor, the user or
+// a member the rule of the entry's kind names, or the proposal a signature
+// signs. verify checks the signature of a ContractSignature, the one
+// signature that only the set can check.
 //
 // note: admission never reads the clock, expulsions or who may answer;
 // readers decide the power of an entry, so every node keeps the same set.
-func AdmitAnchored(swarmUser *astral.Identity, verify VerifySig) Admit {
+func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Admit {
 	return func(set View, obj astral.Object) Verdict {
 		// why: an unclaimed node has no user and anchors nothing; NotYet, not
 		// Reject, so no puller keeps a refusal that a claim lifts.
@@ -45,9 +27,6 @@ func AdmitAnchored(swarmUser *astral.Identity, verify VerifySig) Admit {
 			return admitContract(set, swarmUser, e)
 		case *user.SignedExpulsion:
 			return admitExpulsion(swarmUser, e)
-		case *user.SignedContractRequest, *user.SignedExpelRequest,
-			*user.SignedApphostRegisterIdentityRequest, *user.SignedJoinRequest:
-			return admitRequest(set, swarmUser, obj)
 		case *user.SignedApproval, *user.SignedDecline:
 			return admitAnswer(set, swarmUser, obj)
 		case *user.SignedContractProposal:
@@ -55,7 +34,16 @@ func AdmitAnchored(swarmUser *astral.Identity, verify VerifySig) Admit {
 		case *user.ContractSignature:
 			return admitSignature(set, verify, e)
 		}
-		return Reject
+		if kind, ok := kinds.Requests[obj.ObjectType()]; ok {
+			return admitRequest(set, swarmUser, kind, obj)
+		}
+		if kind, ok := kinds.Results[obj.ObjectType()]; ok {
+			return admitResult(set, swarmUser, kind, obj)
+		}
+		// why NotYet: a kind not in the table belongs to a module this node
+		// does not load, and a node that loads it may admit the entry
+		// (operator, 2026-12-12).
+		return NotYet
 	}
 }
 

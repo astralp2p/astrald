@@ -21,7 +21,7 @@ import (
 // dates its request ahead would extend it.
 func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
 	req, _ := mod.swarmState.Get(id)
-	filedAt, timeout, ok := swarmstate.Window(req)
+	filedAt, timeout, ok := mod.swarmState.Window(req)
 	now := time.Now()
 	switch {
 	case !ok:
@@ -32,16 +32,16 @@ func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *ast
 		return nil, usermod.ErrRequestFromFuture
 	}
 
-	kind, ok := answerKinds[req.ObjectType()]
+	kind, ok := mod.kinds.answers[req.ObjectType()]
 	switch {
 	case !ok:
 		return nil, usermod.ErrNotAnswerable
-	case !mod.Auth.Authorize(ctx, kind.action(actor, id)):
+	case !mod.Auth.Authorize(ctx, kind.Action(actor, id)):
 		return nil, usermod.ErrNoPower
 	case !approve:
 		return mod.decline(ctx, id)
 	}
-	return kind.approve(mod, ctx, id, req)
+	return kind.Approve(ctx, id, req)
 }
 
 // decline returns this node's Decline of the request id: the one the set
@@ -63,12 +63,12 @@ func (mod *Module) decline(ctx *astral.Context, id *astral.ObjectID) ([]astral.O
 	return []astral.Object{&user.SignedDecline{Decline: d, IssuerSig: sig}}, nil
 }
 
-// approval returns this node's Approval of the request id: the one the set
-// holds, else a new one signed by the node key.
+// NodeApproval returns this node's Approval of the request id: the one the
+// set holds, else a new one signed by the node key; see usermod.Module.
 //
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
 // the same Approval is a second entry.
-func (mod *Module) approval(ctx *astral.Context, id *astral.ObjectID) (*user.SignedApproval, error) {
+func (mod *Module) NodeApproval(ctx *astral.Context, id *astral.ObjectID) (*user.SignedApproval, error) {
 	node := mod.node.Identity()
 	if a := approvalOf(mod.swarmState, node, id); a != nil {
 		return a, nil

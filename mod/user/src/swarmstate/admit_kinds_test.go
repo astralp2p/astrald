@@ -44,13 +44,6 @@ func expelRequest(t *testing.T, filer key, subject *astral.Identity) *user.Signe
 	return &user.SignedExpelRequest{ExpelRequest: r, FiledBySig: sign(t, filer, r)}
 }
 
-func registerRequest(t *testing.T, filer key) *user.SignedApphostRegisterIdentityRequest {
-	t.Helper()
-	now := astral.Now()
-	r := &user.ApphostRegisterIdentityRequest{FiledBy: filer.id, Name: "app", FiledAt: now, Timeout: user.RequestDeadline(now)}
-	return &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: r, FiledBySig: sign(t, filer, r)}
-}
-
 // joinRequest returns the request carrier files and signs for joiner.
 func joinRequest(t *testing.T, carrier key, joiner *astral.Identity) *user.SignedJoinRequest {
 	t.Helper()
@@ -93,8 +86,9 @@ func partySig(t *testing.T, signer key, p *user.SignedContractProposal) *user.Co
 	return &user.ContractSignature{ProposalID: mustID(t, p), Signer: signer.id, Sig: sign(t, signer, p.Contract)}
 }
 
-// requestCases cover the four request kinds, which rest on their signer, the
-// filer or the carrier of a JoinRequest, as a member.
+// requestCases cover the request kinds of the user module and of a module,
+// which rest on their signer, the filer or the carrier of a JoinRequest, as a
+// member.
 func requestCases(t *testing.T, u, m key) []anchorCase {
 	x := newKey()
 	inSet := []astral.Object{membership(t, u, m)}
@@ -103,8 +97,8 @@ func requestCases(t *testing.T, u, m key) []anchorCase {
 		{"ContractRequestFiledByNonMemberNotYet", inSet, contractRequest(t, x), NotYet},
 		{"ExpelRequestFiledByMember", inSet, expelRequest(t, m, x.id), Accept},
 		{"ExpelRequestFiledByNonMemberNotYet", inSet, expelRequest(t, x, m.id), NotYet},
-		{"RegisterRequestFiledByMember", inSet, registerRequest(t, m), Accept},
-		{"RegisterRequestFiledByNonMemberNotYet", inSet, registerRequest(t, x), NotYet},
+		{"ModuleRequestFiledByMember", inSet, moduleRequest(t, m), Accept},
+		{"ModuleRequestFiledByNonMemberNotYet", inSet, moduleRequest(t, x), NotYet},
 		{"JoinRequestCarriedByMember", inSet, joinRequest(t, m, x.id), Accept},
 		// why: the joiner is named and does not sign, so a member as joiner
 		// anchors nothing.
@@ -175,7 +169,7 @@ func signatureCases(t *testing.T, u, m key) []anchorCase {
 // user module does and holds the membership of m.
 func anchoredStore(t *testing.T, u, m key) *Store {
 	t.Helper()
-	s := New(newMemFiles(), verifyEntry, AdmitAnchored(u.id, verifySig))
+	s := New(newMemFiles(), testKinds(), verifyEntry, AdmitAnchored(testKinds(), u.id, verifySig))
 	if _, err := s.Add(astral.NewContext(nil), membership(t, u, m)); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +234,7 @@ func TestSignatureBySignerNotAPartyRejected(t *testing.T) {
 func TestApprovalFromNonMemberDropped(t *testing.T) {
 	u, m, x := newKey(), newKey(), newKey()
 	files := newMemFiles()
-	s := New(files, verifyEntry, AdmitAnchored(u.id, verifySig))
+	s := New(files, testKinds(), verifyEntry, AdmitAnchored(testKinds(), u.id, verifySig))
 	hooks := &added{}
 	s.OnAdded(hooks.hook)
 	ctx := astral.NewContext(nil)
@@ -271,7 +265,7 @@ func TestEntrySignedByAnotherKeyRejected(t *testing.T) {
 	u, m, x := newKey(), newKey(), newKey()
 	requestID := mustID(t, contractRequest(t, m))
 	entries := []astral.Object{
-		contractRequest(t, m), expelRequest(t, m, x.id), registerRequest(t, m), joinRequest(t, m, x.id),
+		contractRequest(t, m), expelRequest(t, m, x.id), moduleRequest(t, m), joinRequest(t, m, x.id),
 		approval(t, m, requestID), decline(t, m, requestID), proposal(t, m, proposedContract(m, x)),
 	}
 
@@ -290,15 +284,15 @@ func TestEntrySignedByAnotherKeyRejected(t *testing.T) {
 // body in place of its own.
 func signedBy(t *testing.T, obj astral.Object, k key) astral.Object {
 	t.Helper()
-	s, _ := SigningOf(obj)
+	s, _ := testKinds().SigningOf(obj)
 	sig := sign(t, k, s.Body)
 	switch e := obj.(type) {
 	case *user.SignedContractRequest:
 		return &user.SignedContractRequest{ContractRequest: e.ContractRequest, FiledBySig: sig}
 	case *user.SignedExpelRequest:
 		return &user.SignedExpelRequest{ExpelRequest: e.ExpelRequest, FiledBySig: sig}
-	case *user.SignedApphostRegisterIdentityRequest:
-		return &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: e.ApphostRegisterIdentityRequest, FiledBySig: sig}
+	case *testRequest:
+		return &testRequest{ModuleBody: e.ModuleBody, Sig: sig}
 	case *user.SignedJoinRequest:
 		return &user.SignedJoinRequest{JoinRequest: e.JoinRequest, CarrierSig: sig}
 	case *user.SignedApproval:
@@ -319,7 +313,7 @@ func signedBy(t *testing.T, obj astral.Object, k key) astral.Object {
 func TestAnyPullOrderConverges(t *testing.T) {
 	u := newKey()
 	entries, want := swarmEntries(t, u)
-	admit := AdmitAnchored(u.id, verifySig)
+	admit := AdmitAnchored(testKinds(), u.id, verifySig)
 	rng := rand.New(rand.NewPCG(1, 2))
 
 	for run := range 16 {
@@ -341,9 +335,10 @@ func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
 	request := contractRequest(t, m)
 	requestID := mustID(t, request)
 	p := proposal(t, m, proposedContract(m, x))
+	modReq := moduleRequest(t, m)
 	admitted := []astral.Object{
 		membership(t, u, m), expulsion(t, u, m.id), request, approval(t, u, requestID),
-		decline(t, m, requestID), expelRequest(t, m, x.id), registerRequest(t, m),
+		decline(t, m, requestID), expelRequest(t, m, x.id), modReq, moduleResult(t, m, mustID(t, modReq)),
 		joinRequest(t, m, x.id), p, partySig(t, m, p), partySig(t, x, p),
 	}
 	never := []astral.Object{
@@ -363,7 +358,7 @@ func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
 // after each pass while the pass admits any. It returns the sorted IDs.
 func pullAll(t *testing.T, admit Admit, entries []astral.Object) []string {
 	t.Helper()
-	s := New(newMemFiles(), verifyEntry, admit)
+	s := New(newMemFiles(), testKinds(), verifyEntry, admit)
 	for pending := entries; ; {
 		var notYet []astral.Object
 		for _, obj := range pending {
@@ -386,7 +381,7 @@ func loadAll(t *testing.T, admit Admit, entries []astral.Object) []string {
 	for _, obj := range entries {
 		files.names = append(files.names, Name(*putEntry(t, files.memFiles, obj), obj))
 	}
-	s := New(files, verifyEntry, admit)
+	s := New(files, testKinds(), verifyEntry, admit)
 	if err := s.Load(astral.NewContext(nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -400,18 +395,4 @@ func sortedIDs(s *Store) []string {
 	}
 	slices.Sort(ids)
 	return ids
-}
-
-// TestKindsNameEveryAdmittedKind: every kind of entry a swarm admits is in
-// Kinds, so List reads its folder.
-func TestKindsNameEveryAdmittedKind(t *testing.T) {
-	entries, _ := swarmEntries(t, newKey())
-	for _, obj := range entries {
-		if !slices.Contains(Kinds, obj.ObjectType()) {
-			t.Errorf("Kinds lacks %v", obj.ObjectType())
-		}
-	}
-	if len(Kinds) != len(slices.Compact(slices.Sorted(slices.Values(Kinds)))) {
-		t.Errorf("Kinds %v names a kind twice", Kinds)
-	}
 }

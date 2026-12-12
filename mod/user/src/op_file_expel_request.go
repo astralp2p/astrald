@@ -12,7 +12,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	usermod "github.com/astralp2p/astrald/mod/user"
-	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // maxOpenExpelRequests caps the open expel requests this node files.
@@ -118,7 +117,7 @@ func (mod *Module) openExpelRequest(ctx *astral.Context, subject *astral.Identit
 	filer := mod.node.Identity()
 	var found *astral.ObjectID
 	open := 0
-	swarmstate.EachRequest(mod.swarmState, time.Now(), func(id *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
+	mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
 		r, ok := obj.(*user.SignedExpelRequest)
 		if !ok || status != user.RequestOpen || !r.FiledBy.IsEqual(filer) {
 			return true

@@ -37,6 +37,8 @@ type Module struct {
 	// swarm is the member set publishSwarm last emitted events for.
 	swarm memberSet
 
+	// kinds is the kind table of swarmState and AnswerAs; see newSwarmKinds.
+	kinds *swarmKinds
 	// swarmState is SwarmState, the set of signed entries the swarm shares.
 	swarmState *swarmstate.Store
 	// reactors runs the reactors attached with AddSwarmReactor over swarmState.

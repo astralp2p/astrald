@@ -64,7 +64,7 @@ func putEntry(t *testing.T, files *memFiles, obj astral.Object) *astral.ObjectID
 // loadStore loads a new store over files and records its hooks.
 func loadStore(t *testing.T, files Files, admit Admit) (*Store, *added) {
 	t.Helper()
-	s := New(files, verifyContract, admit)
+	s := New(files, testKinds(), verifyContract, admit)
 	hooks := &added{}
 	s.OnAdded(hooks.hook)
 	if err := s.Load(astral.NewContext(nil)); err != nil {
@@ -91,7 +91,7 @@ func TestLoadRebuildsIndexAndHeadAfterRestart(t *testing.T) {
 		}
 	}
 
-	after := New(files, verifyContract, acceptAll)
+	after := New(files, testKinds(), verifyContract, acceptAll)
 	if isClosed(after.loaded) {
 		t.Fatal("loaded closed before Load")
 	}
@@ -240,7 +240,7 @@ func TestLoadFiresNoHooks(t *testing.T) {
 func TestLoadedStaysOpenUntilLoadSucceeds(t *testing.T) {
 	files := &orderedFiles{memFiles: newMemFiles(), listErr: errors.New("test: list failed")}
 	putEntry(t, files.memFiles, signedContract(t, newKey(), newKey(), 1))
-	s := New(files, verifyContract, acceptAll)
+	s := New(files, testKinds(), verifyContract, acceptAll)
 
 	if err := s.Load(astral.NewContext(nil)); !errors.Is(err, files.listErr) {
 		t.Errorf("err = %v, want %v", err, files.listErr)

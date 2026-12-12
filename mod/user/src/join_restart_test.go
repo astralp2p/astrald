@@ -280,7 +280,7 @@ func fileJoinRequestExpiringIn(t *testing.T, carrier *nodetest.Node, joiner *ast
 
 // joinRequestsOf returns the IDs of the join requests of joiner in store, whatever their status.
 func joinRequestsOf(store *swarmstate.Store, joiner *astral.Identity) (ids []*astral.ObjectID) {
-	swarmstate.EachRequest(store, time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
+	store.EachRequest(time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
 		if r, ok := obj.(*user.SignedJoinRequest); ok && !r.IsNil() && r.Joiner.IsEqual(joiner) {
 			ids = append(ids, id)
 		}

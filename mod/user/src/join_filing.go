@@ -41,7 +41,7 @@ func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 	carrier := mod.node.Identity()
 	var found *user.SignedJoinRequest
 	perCaller, perCarrier := 0, 0
-	swarmstate.EachRequest(mod.swarmState, time.Now(), func(_ *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
+	mod.swarmState.EachRequest(time.Now(), func(_ *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
 		r, ok := obj.(*user.SignedJoinRequest)
 		if !ok || status != user.RequestOpen || !r.Carrier.IsEqual(carrier) {
 			return true
