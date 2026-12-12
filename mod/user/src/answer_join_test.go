@@ -396,3 +396,65 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 		t.Fatalf("the request is %q; want %v", status, user.RequestFulfilled)
 	}
 }
+
+// TestApproveJoinOfMemberRefused: the user's approval of a join request whose
+// joiner holds a membership in force answers "node is already a swarm member",
+// signs and writes nothing, and leaves the joiner's tier as it was.
+//
+// why: a member that wrote its own request, proposal and signature into the
+// set was promoted by an approval that looked like a routine join.
+func TestApproveJoinOfMemberRefused(t *testing.T) {
+	for _, tier := range []user.Tier{user.TierTrusted, user.TierPrivileged} {
+		t.Run(tier.String(), func(t *testing.T) {
+			f := newJoinAnswerFixture(t)
+			joiner := f.member(t)
+			r := joinRequestAt(f.carrier, joiner, tier, time.Now())
+			id := f.add(t, r)
+			f.sign(t, f.propose(t, id, r.JoinRequest), joiner)
+			before := SwarmIDsForTest(f.mod.swarmState)
+
+			requireRefusal(t, f.approve(t, id), usermod.ErrNodeAlreadyMember.Error())
+
+			if len(f.crypto.calls) != 0 {
+				t.Fatalf("signed %d times; want none", len(f.crypto.calls))
+			}
+			f.requireUnchanged(t, before)
+			checkTier(t, f.mod, "the joiner", joiner, user.TierMember)
+		})
+	}
+}
+
+// TestSelfCarriedJoinRequestNeverEntersTheSet: a member's join request that
+// names the member as both carrier and joiner, the scenario of the report, is
+// rejected by admission, so no node holds it and nobody can approve it.
+func TestSelfCarriedJoinRequestNeverEntersTheSet(t *testing.T) {
+	f := newJoinAnswerFixture(t)
+	joiner := f.member(t)
+	before := SwarmIDsForTest(f.mod.swarmState)
+
+	_, err := f.mod.swarmState.Add(f.mod.ctx, joinRequestAt(joiner, joiner, user.TierPrivileged, time.Now()))
+
+	if !errors.Is(err, swarmstate.ErrRejected) {
+		t.Fatalf("Add = %v; want %v", err, swarmstate.ErrRejected)
+	}
+	f.requireUnchanged(t, before)
+	checkTier(t, f.mod, "the joiner", joiner, user.TierMember)
+}
+
+// TestApproveJoinAfterMembershipExpired: the user's approval of a join request
+// whose joiner's only membership has expired signs the membership it asks
+// for.
+func TestApproveJoinAfterMembershipExpired(t *testing.T) {
+	f := newJoinAnswerFixture(t)
+	expired := nodeContract(f.userID, f.joiner)
+	expired.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
+	f.add(t, expired)
+	id, p := f.join(t, time.Now())
+
+	objs := f.approve(t, id)
+
+	if len(objs) != 1 {
+		t.Fatalf("answered %v; want the user's signature", objs)
+	}
+	f.requireUserSignature(t, objs[0], p)
+}

@@ -2,7 +2,7 @@
 
 A node claimed with the User's words, after the node that generated them is
 gone, stays out of the User's swarm until its membership reaches a member. Its
-membership is one no peer holds, and every peer refuses it until it joins or
+membership is one no peer holds, and every peer refuses it until
 `user.introduce` presents that membership. The User's `user.introduce` on the
 restored node takes it in through SwarmState and pushes nothing.
 
@@ -47,9 +47,10 @@ signed it. `TestIntroduceTakesInNodeClaimedAgainWithTheWords`
 scenario proves it across daemons. The introduction runs as the User on
 `replacement`, the node that holds the User's key.
 
-A restored node also joins like any other node: it calls `user.carry_join` on a
-member as the joiner, and the User's key, which it holds, answers its own
-request. `TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest`
+A restored node needs no join: its claim is its membership, signed with the
+User's key it holds. When it asks a member to carry its join (`user.carry_join`) and
+answers the request with that key, the answer is refused with `node is already a swarm
+member`. `TestRestoredFromWordsNodeIsRefusedASecondMembership`
 (`mod/user/src/join_restart_test.go`) proves that in process, with the
 joiner's side of `user.carry_join` played by the test. This scenario has no
 join step, because `user.join` refuses a claimed node.

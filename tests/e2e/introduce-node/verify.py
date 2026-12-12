@@ -16,10 +16,10 @@ no node logged a contract it was pushed. The introductions of `replacement`
 itself, of the User, of the expelled `banned`, and of `sibling` over the link
 are refused, each with its own text.
 
-The node can also join again through user.carry_join with itself as the joiner
-and the User's key answering; that recovery is proved in process by
-TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest (mod/user/src), since no
-op lets a claimed node carry its own join.
+The restored node needs no join: its claim is its membership. Its own join,
+carried through user.carry_join and answered with the User's key, is refused;
+TestRestoredFromWordsNodeIsRefusedASecondMembership (mod/user/src) proves that
+in process, since no op lets a claimed node carry its own join.
 """
 import asyncio
 

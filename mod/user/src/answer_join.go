@@ -2,6 +2,7 @@ package user
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -30,8 +31,9 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 // approveJoinRequest returns the user's signature on the membership that
 // answers the join request req, whose entry ID is id: the one the set holds,
 // else a new one the user key signs. It refuses an expelled joiner or
-// carrier, a request whose proposal the set lacks, and a proposal the joiner
-// has not signed.
+// carrier, a request whose proposal the set lacks, a proposal the joiner has
+// not signed, and a new signature for a joiner whose membership in force the
+// set holds.
 //
 // why the one body joinProposal builds: it fixes the issuer, the joiner, the
 // tier, the expiry and the carrier as proposer, so the user signs what the
@@ -66,6 +68,19 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, r
 	}
 	if s := signatureOf(mod.swarmState, proposalID, swarmUser); s != nil {
 		return []astral.Object{s}, nil
+	}
+	// why: a tier never changes while a membership is in force, and TierOf
+	// takes the highest tier among a node's memberships, so a second
+	// membership would promote the joiner. A carrier that writes the request
+	// and proposal for a member into the set itself, and the member that signs
+	// them, pass the filing-side checks of user.adopt and user.carry_join;
+	// admission rejects only a request a node carries for itself.
+	// why here and not in admission: "in force" reads the clock, and a
+	// membership can reach the set after the request.
+	// why after the lookup: an approval the set holds is answered again, also
+	// once its membership is in force.
+	if membershipIn(mod.swarmState, r.Joiner, time.Now()) != nil {
+		return nil, usermod.ErrNodeAlreadyMember
 	}
 
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(swarmUser), p.Contract)

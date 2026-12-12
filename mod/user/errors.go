@@ -31,7 +31,8 @@ var ErrNoPower = errors.New("no power")
 var ErrAlreadyMember = errors.New("caller is already a swarm member")
 
 // ErrNodeAlreadyMember answers user.adopt for a node whose membership in
-// force SwarmState holds.
+// force SwarmState holds, and the approval of a join request for such a
+// joiner while SwarmState holds no signature of the user on its proposal.
 var ErrNodeAlreadyMember = errors.New("node is already a swarm member")
 
 // ErrTooManyJoinRequests answers user.carry_join when a new join request

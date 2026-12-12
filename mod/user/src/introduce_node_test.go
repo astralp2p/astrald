@@ -87,9 +87,9 @@ func TestIntroduceToNonMemberAdmitsNothing(t *testing.T) {
 // membership by its anchor, and the two list each other.
 //
 // why this is intended: nothing in the membership tells it from the one of the
-// node that generated the words, and r holds the user key, with which it can
-// answer its own join through user.carry_join as well
-// (TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest).
+// node that generated the words, and r holds the user key that signed it. Its
+// claim is its membership, so r needs no join, and its own join is refused
+// (TestRestoredFromWordsNodeIsRefusedASecondMembership).
 func TestIntroduceTakesInNodeClaimedAgainWithTheWords(t *testing.T) {
 	m := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := m.Bootstrap("")

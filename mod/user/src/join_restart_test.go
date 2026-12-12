@@ -1,7 +1,6 @@
 package user_test
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -301,20 +300,17 @@ func signaturesOf(store *swarmstate.Store, signer *astral.Identity) (n int) {
 	return n
 }
 
-// TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest: the node that generated the user's words
-// is gone, and a node claimed from the same words holds the user's key and a membership no peer
-// holds. It calls user.carry_join on a member as the joiner, signs the proposal of its membership,
-// and answers its own request as the user. The member pulls that answer, assembles the
-// membership and hands it over on the next call.
+// TestRestoredFromWordsNodeIsRefusedASecondMembership: the node that generated the user's words
+// is gone, and a node claimed from the same words holds the user's key and the privileged
+// membership of its own claim. A member carries its join, which the test plays by hand at
+// trusted; it signs the proposal and answers the request as the user. The answer is refused with "node is
+// already a swarm member", and no membership answers the request.
 //
-// note: the test plays the joiner's side of user.carry_join: user.join refuses a claimed node, and
-// its session does not keep the carrier's membership in the joiner's set.
-// why the restart: the member asked the restored node for its set when their link formed, before
-// the restored node held the member's membership, and was refused. It asks again only when a link
-// forms, and the restart forms one.
-// fixme: a restored node completes its join only through a new link; the carrier does not pull
-// the set of a joiner again once the joiner signed.
-func TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest(t *testing.T) {
+// why: the claim is the restored node's membership, signed with the user key it holds, so it
+// needs no join (operator, 2026-12-12); it enters the swarm through user.introduce
+// (TestIntroduceTakesInNodeClaimedAgainWithTheWords). user.join refuses a claimed node, and a
+// second membership in force is what promoted a member that filed its own join.
+func TestRestoredFromWordsNodeIsRefusedASecondMembership(t *testing.T) {
 	first := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := first.Bootstrap("")
 	waitActiveContract(t, first)
@@ -327,10 +323,7 @@ func TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest(t *testing.T) {
 	restored.Bootstrap(string(claim.Mnemonic))
 	waitActiveContract(t, restored)
 	restored.AddEndpoint(member)
-	memberStore := swarmStoreOf(t, member)
-	if got := membershipsOf(memberStore, restored.Identity()); got != 0 {
-		t.Fatalf("the member holds %d memberships of the restored node before it joins; want none", got)
-	}
+	restoredStore := swarmStoreOf(t, restored)
 
 	ctx, cancel := netContext()
 	defer cancel()
@@ -339,37 +332,28 @@ func TestRestoredFromWordsNodeJoinsAndAnswersItsOwnRequest(t *testing.T) {
 		_, err := carryJoinOn(ctx, restored, member, joinerStores(t, ctx, restored))
 		call <- err
 	}()
-	answer, ok := restored.AnswerAsUser(claim.Identity, restored.Identity(), user.TierTrusted, true).(*user.ContractSignature)
-	if !ok || !answer.Signer.IsEqual(claim.Identity) {
-		t.Fatalf("the restored node answered %v; want the signature of the user", answer)
-	}
+
+	var refusal error
+	nodetest.WaitFor(t, "an answer to the join request of the restored node", func() bool {
+		ids := joinRequestsOf(restoredStore, restored.Identity())
+		if len(ids) != 1 {
+			return false
+		}
+		_, err := restored.User(claim.Identity).AnswerRequest(ctx, ids[0], true)
+		if usermod.IsNotYetAnswerable(err) {
+			return false
+		}
+		refusal = err
+		return true
+	})
 	cancel()
 	<-call
 
-	ids := joinRequestsOf(memberStore, restored.Identity())
-	if len(ids) != 1 {
-		t.Fatalf("the member holds %d join requests of the restored node; want one", len(ids))
+	if refusal == nil || !strings.Contains(refusal.Error(), usermod.ErrNodeAlreadyMember.Error()) {
+		t.Fatalf("the restored node's answer = %v; want %q", refusal, usermod.ErrNodeAlreadyMember)
 	}
-	restored.Restart()
-	nodetest.WaitFor(t, "the member holds the membership that answers the request", func() bool {
-		return membershipFor(memberStore, restored.Identity(), ids[0]) != nil
-	})
-
-	ctx, cancel = netContext()
-	defer cancel()
-	objs, err := carryJoinOn(ctx, restored, member, joinerStores(t, ctx, restored))
-	if err != nil || len(objs) != 2 {
-		t.Fatalf("carry_join = %v, got %v; want the membership of the member and the restored node's", err, objs)
-	}
-	m, ok := objs[1].(*auth.SignedContract)
-	if !ok || !m.Issuer.IsEqual(claim.Identity) || !m.Subject.IsEqual(restored.Identity()) || !user.TierOnly(m.Contract, user.TierTrusted) {
-		t.Fatalf("handed over %v; want a trusted membership of the restored node issued by the user", objs[1])
-	}
-	if m.RequestID == nil || !m.RequestID.IsEqual(ids[0]) || !bytes.Equal(m.IssuerSig.Data, answer.Sig.Data) {
-		t.Errorf("the membership answers %v with another signature than the user's; want the request %v and the user's answer", m.RequestID, ids[0])
-	}
-	if got := joinRequestsOf(swarmStoreOf(t, restored), restored.Identity()); len(got) != 1 {
-		t.Errorf("the restored node holds %d join requests of its own; want one", len(got))
+	if ids := joinRequestsOf(restoredStore, restored.Identity()); membershipFor(restoredStore, restored.Identity(), ids[0]) != nil {
+		t.Error("a membership answers the restored node's join request; want none")
 	}
 }
 
