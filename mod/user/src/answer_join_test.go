@@ -399,28 +399,16 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 
 // TestApproveJoinOfMemberRefused: the user's approval of a join request whose
 // joiner holds a membership in force answers "node is already a swarm member",
-// signs and writes nothing, and leaves the joiner's tier as it was, also when
-// the joiner carries its own request.
+// signs and writes nothing, and leaves the joiner's tier as it was.
 //
-// why: a member that writes its own request, proposal and signature into the
+// why: a member that wrote its own request, proposal and signature into the
 // set was promoted by an approval that looked like a routine join.
 func TestApproveJoinOfMemberRefused(t *testing.T) {
-	for _, c := range []struct {
-		name    string
-		carrier func(f *joinAnswerFixture, joiner *astral.Identity) *astral.Identity
-		tier    user.Tier
-	}{
-		{"carried by the joiner", func(_ *joinAnswerFixture, joiner *astral.Identity) *astral.Identity {
-			return joiner
-		}, user.TierPrivileged},
-		{"carried by another member", func(f *joinAnswerFixture, _ *astral.Identity) *astral.Identity {
-			return f.carrier
-		}, user.TierTrusted},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	for _, tier := range []user.Tier{user.TierTrusted, user.TierPrivileged} {
+		t.Run(tier.String(), func(t *testing.T) {
 			f := newJoinAnswerFixture(t)
 			joiner := f.member(t)
-			r := joinRequestAt(c.carrier(f, joiner), joiner, c.tier, time.Now())
+			r := joinRequestAt(f.carrier, joiner, tier, time.Now())
 			id := f.add(t, r)
 			f.sign(t, f.propose(t, id, r.JoinRequest), joiner)
 			before := SwarmIDsForTest(f.mod.swarmState)
@@ -434,6 +422,23 @@ func TestApproveJoinOfMemberRefused(t *testing.T) {
 			checkTier(t, f.mod, "the joiner", joiner, user.TierMember)
 		})
 	}
+}
+
+// TestSelfCarriedJoinRequestNeverEntersTheSet: a member's join request that
+// names the member as both carrier and joiner, the scenario of the report, is
+// rejected by admission, so no node holds it and nobody can approve it.
+func TestSelfCarriedJoinRequestNeverEntersTheSet(t *testing.T) {
+	f := newJoinAnswerFixture(t)
+	joiner := f.member(t)
+	before := SwarmIDsForTest(f.mod.swarmState)
+
+	_, err := f.mod.swarmState.Add(f.mod.ctx, joinRequestAt(joiner, joiner, user.TierPrivileged, time.Now()))
+
+	if !errors.Is(err, swarmstate.ErrRejected) {
+		t.Fatalf("Add = %v; want %v", err, swarmstate.ErrRejected)
+	}
+	f.requireUnchanged(t, before)
+	checkTier(t, f.mod, "the joiner", joiner, user.TierMember)
 }
 
 // TestApproveJoinAfterMembershipExpired: the user's approval of a join request

@@ -109,6 +109,7 @@ func requestCases(t *testing.T, u, m key) []anchorCase {
 		// why: the joiner is named and does not sign, so a member as joiner
 		// anchors nothing.
 		{"JoinRequestOfMemberCarriedByNonMemberNotYet", inSet, joinRequest(t, x, m.id), NotYet},
+		{"JoinRequestCarriedByItsJoinerRejected", inSet, joinRequest(t, m, m.id), Reject},
 		{"RequestOpenPastRequestTimeoutRejected", inSet, requestOpenFor(t, m, newKey().id, 2*user.RequestTimeout), Reject},
 		{"RequestTimingOutBeforeFilingRejected", inSet, requestOpenFor(t, m, newKey().id, -time.Minute), Reject},
 		{"RequestWithoutBodyRejected", inSet, &user.SignedExpelRequest{}, Reject},
