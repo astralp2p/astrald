@@ -10,7 +10,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	if err = core.Inject(mod.node, &mod.Deps); err != nil {
 		return
 	}
-	mod.Auth.Add(mod.approveAppRegistrationAuthorizer())
+	mod.Auth.Add(mod.approveAppRegistrationAuthorizer(), mod.userApproveAppRegistrationAuthorizer())
 
 	mod.addAuthorizers()
 

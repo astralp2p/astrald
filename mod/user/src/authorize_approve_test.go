@@ -7,10 +7,13 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	apphostsrc "github.com/astralp2p/astrald/mod/apphost/src"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 )
 
-// answerAction is one answer action this module has a handler for.
+// answerAction is one answer action this module, or mod/apphost for the app
+// registration, has a handler for.
 type answerAction struct {
 	name   string
 	action func(actor *astral.Identity) auth.ActionObject
@@ -39,7 +42,7 @@ var (
 	}
 )
 
-// answerActions are the answer actions this module has a handler for.
+// answerActions are the answer actions answerHandlers holds a handler for.
 func answerActions() []answerAction {
 	return []answerAction{approveRegistration, approveJoin, approveExpel}
 }
@@ -49,11 +52,23 @@ func userOnlyActions() []answerAction {
 	return []answerAction{approveJoin, approveExpel}
 }
 
-// answerWalk is connectWalk with the answer handlers this module registers.
+// answerHandlers returns the answer handlers mod registers, and the clause of
+// the app registration that mod/apphost registers for the user and every
+// Privileged node, read from mod.
+//
+// why apphost's clause here: it reads the tiers of mod, which the walk
+// indexes.
+func answerHandlers(mod *Module) []authmod.TypedHandler {
+	host := &apphostsrc.Module{OptionalDeps: apphostsrc.OptionalDeps{User: mod}}
+	return append(mod.answerAuthorizers(),
+		authmod.Func[*user.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration))
+}
+
+// answerWalk is connectWalk with answerHandlers.
 func answerWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *Module) {
 	t.Helper()
 	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(mod.answerAuthorizers()...)
+	authority.Add(answerHandlers(mod)...)
 	return authority, mod
 }
 
@@ -202,9 +217,9 @@ func TestRefusalTableRow(t *testing.T) {
 	}
 }
 
-// handlersAllow reports whether any answer handler of mod allows action.
+// handlersAllow reports whether any of answerHandlers of mod allows action.
 func handlersAllow(mod *Module, action auth.ActionObject) bool {
-	for _, h := range mod.answerAuthorizers() {
+	for _, h := range answerHandlers(mod) {
 		if h.ActionType() == action.ObjectType() && h.Authorize(astral.NewContext(nil), action) {
 			return true
 		}

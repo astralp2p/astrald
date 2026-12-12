@@ -1,6 +1,7 @@
 package apphost
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -148,5 +149,63 @@ func TestHostMayNotApproveWhenSwitchOffDefault(t *testing.T) {
 	}
 	if !cfg.RegisterSelfApprove {
 		t.Fatal("register_self_approve: true did not turn the switch on")
+	}
+}
+
+// tierUser is the user module of a claimed node whose user is owner and whose
+// node tiers are fixed.
+type tierUser struct {
+	usermod.Module
+	owner *astral.Identity
+	tiers map[string]user.Tier // node identity → the tier the test set
+}
+
+func (u *tierUser) Identity() *astral.Identity { return u.owner }
+
+// AtLeast ranks the tier the test set for id against floor in the order of
+// user.Tiers, as the user module does.
+func (u *tierUser) AtLeast(id *astral.Identity, floor user.Tier) bool {
+	tier, ok := u.tiers[id.String()]
+	return ok && floor.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, floor)
+}
+
+// TestUserAndPrivilegedMayApproveAppRegistration: the user's clause allows the
+// user and a Privileged node, and no Member, Trusted node, zero identity or
+// node without a user module. It is not node-local, so a contract that the
+// user or a Privileged node signs hands the right on.
+func TestUserAndPrivilegedMayApproveAppRegistration(t *testing.T) {
+	owner, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := &Module{OptionalDeps: OptionalDeps{User: &tierUser{owner: owner, tiers: map[string]user.Tier{
+		privileged.String(): user.TierPrivileged,
+		trusted.String():    user.TierTrusted,
+		member.String():     user.TierMember,
+	}}}}
+	clause := mod.userApproveAppRegistrationAuthorizer()
+	approves := func(actor *astral.Identity) bool {
+		return clause.Authorize(astral.NewContext(nil), &user.ApproveAppRegistrationAction{Action: auth.NewAction(actor)})
+	}
+
+	for _, c := range []struct {
+		name  string
+		actor *astral.Identity
+		want  bool
+	}{
+		{"the user", owner, true},
+		{"a Privileged node", privileged, true},
+		{"a Trusted node", trusted, false},
+		{"a Member", member, false},
+		{"the zero identity", &astral.Identity{}, false},
+	} {
+		if got := approves(c.actor); got != c.want {
+			t.Errorf("%s: approves = %v, want %v", c.name, got, c.want)
+		}
+	}
+	mod.User = nil
+	if approves(owner) {
+		t.Error("a node without a user module allowed the user")
+	}
+	if _, ok := clause.(interface{ NodeLocal() }); ok {
+		t.Error("the user's clause is node-local, so no contract hands the right on")
 	}
 }
