@@ -6,7 +6,7 @@ every byte, and an app registered on node1 while node2 was out of reach. When
 node2 linked to node1 directly, node1 pinged the older link once
 (astrald mod/nodes/src/link_pool.go, probeOlderLinks) and closed it within its
 3 s ping timeout; the SwarmState follow of node1 that the dead link carried
-ended with it and reopened over the new link, which carried the app's relay
+ended with it and reopened over the new link, which carried the app's hosted_app
 contract to node2. The oracle reads the driver's facts, checks in node1's log
 that the black-holed link closed on its ping timeout, and asks node2 for the
 hosts of the app and for its SwarmState (`user.follow_swarm_state`).
@@ -34,12 +34,12 @@ def check_closed_on_ping_timeout(log: dict) -> None:
         "node1 logged no close of a link to node2 on its ping timeout")
 
 
-async def holds_relay_contract(c, app: str, host: str) -> bool:
+async def holds_hosted_app_contract(c, app: str, host: str) -> bool:
     """Whether the SwarmState of the node `c` is connected to holds a contract
-    that `app` issued to `host`, as an app's relay contract is."""
+    that `host` issued to `app`, as an app's hosted_app contract is."""
     return any(doc["Type"] == joinreq.CONTRACT
-               and doc["Object"]["Contract"]["Issuer"] == app
-               and doc["Object"]["Contract"]["Subject"] == host
+               and doc["Object"]["Contract"]["Issuer"] == host
+               and doc["Object"]["Contract"]["Subject"] == app
                for doc in await joinreq.entries(c))
 
 
@@ -62,8 +62,8 @@ async def main():
         assert n1["identity"] in hosts, (
             f"apphost.hosts on node2 named {hosts} for the app; want node1 "
             f"{n1['identity']}: {docs}")
-        assert await holds_relay_contract(c, facts["app"], n1["identity"]), (
-            f"node2's swarm state holds no relay contract of the app "
+        assert await holds_hosted_app_contract(c, facts["app"], n1["identity"]), (
+            f"node2's swarm state holds no hosted_app contract of the app "
             f"{facts['app']} for node1 {n1['identity']}")
 
     print(f"oracle: node1 dropped the black-holed link {facts['seconds_to_drop']:.1f} s "

@@ -26,7 +26,7 @@ from pinned words. The gate's lists run end to end for the first time.
   manager and the contract `User → node1`; a second `user.bootstrap` answers
   `node already claimed` and changes nothing; with no token, `user.info`
   answers `claimed`, `sys.register_manager` answers `node is not fresh`,
-  `apphost.register` answers a token, since node1 is the User's Privileged
+  `apphost.register` answers a token, since node1 is the User's ManageSwarm
   node and approves the registration it files, `.spec` answers,
   and `user.bootstrap`, `user.derive_identity`, `user.join`,
   `apphost.list_tokens` and `shell.spec` are denied; the node's own token now

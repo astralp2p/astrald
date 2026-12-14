@@ -16,7 +16,7 @@ nodes, and nothing needs to — node2 forwards the query and carries the answer
 back as opaque bytes, decoding neither. What has to learn the schema is
 whoever decodes, and here that is this process. It learns the schema from
 node1, as the User there: UseBlueprints admits the User, the node itself and a
-Privileged sibling, and node2 is a Member, so no query over the link reads a
+ManageSwarm sibling, and node2 is a Member, so no query over the link reads a
 blueprint on node1.
 """
 import asyncio
@@ -54,7 +54,7 @@ async def main():
     # Member holds), and its app reads through the chain node1 → node2 → app.
     # why the User on node1 for the schema: node2, a Member, reads no
     # blueprint on node1 as itself (objects.get_blueprint asks
-    # mod.auth.use_blueprints_action, which a Privileged sibling holds), and
+    # mod.auth.use_blueprints_action, which a ManageSwarm sibling holds), and
     # relaying as the User ends for every tier.
     reader = await permits.object_reader(n2, n1, facts["user_token"],
                                          "blueprints-two-node-reader")

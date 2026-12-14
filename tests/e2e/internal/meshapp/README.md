@@ -23,7 +23,7 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   `APP_ANSWER_TOKEN` name the User's power that answers the app's request for
   discovery.
 * With `APP_TOKEN` set, the app serves as the app that token names and
-  registers none: a driver that must see the app's relay contract reach the
+  registers none: a driver that must see the app's hosted_app contract reach the
   other nodes before the app calls registers the app, waits
   (`tests/lib/swarm.py` `await_host`), and then starts it.
 * The app registers a fresh identity on its node with `ServeApps`
@@ -33,7 +33,7 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   that node answers the request (`tests/e2e/internal/provider`
   `RequestPermits`). An app hosted on a Member is no swarm caller on the other
   nodes, so its follow sees their open providers of `S` only through the
-  permit's chain; an app hosted on a Privileged node sees them without it
+  permit's chain; an app hosted on a ManageSwarm node sees them without it
   (astral-docs `protocols/services/ops/services.discover.md`, Visibility).
   `tests/lib/meshapps.py` `spawn` sets the two variables when it is given the
   User's token.
@@ -46,7 +46,7 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   `FollowReconnecting`, which reopens the follow with backoff (1 s doubling to
   30 s).
 * `-no-follow` opens no follow. The app then calls only `-targets` and
-  `-probe-nodes`, and its node pushes the app's relay contract to no swarm
+  `-probe-nodes`, and its node pushes the app's hosted_app contract to no swarm
   member for a follow (astral-docs `protocols/services/ops/services.discover.md`,
   Discovery in an app's name).
 * Each provider the follow reports, other than the app itself, gets one caller.

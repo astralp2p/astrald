@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Oracle: on four siblings joined by kcp links only, each of the 12 first
 calls answers through the provider's node once sync delivered the provider's
-and the consumer's relay contracts.
+and the consumer's hosted_app contracts.
 
 - the kcp join settled, and every link each node listed after the join and
   after the calls is kcp;
 - the four providers became ready, and no app opened a follow;
 - within 30 s, `apphost.hosts` on every node named each remote provider's
-  and each remote consumer's node: no step pushes a relay contract, so sync
+  and each remote consumer's node: no step pushes a hosted_app contract, so sync
   delivered each one (topics/app-routing.md, Reach); a node routes an app's
-  query through the subjects of the app's relay contracts it holds
+  query through the issuers of the app's hosted_app contracts it holds
   (Resolving the host), and admits a relayed call only under the caller's
   (Authorizing the relay);
 - every consumer finished a first call to each remote provider; 12 of 12
@@ -72,11 +72,11 @@ def main():
     check_links(f)
     check_apps(f)
     assert not f["unsynced"], (
-        f"nodes that held no relay contract of a remote app within 30 s: {f['unsynced']}")
+        f"nodes that held no hosted_app contract of a remote app within 30 s: {f['unsynced']}")
     assert f["complete"], "not every first call finished within the driver's 60 s"
     ms = sorted(check_calls(f))
     print(f"oracle: 12/12 first calls answered over kcp links alone once sync delivered "
-          f"the relay contracts, {ms[0]:.0f}-{ms[-1]:.0f} ms")
+          f"the hosted_app contracts, {ms[0]:.0f}-{ms[-1]:.0f} ms")
 
 
 main()

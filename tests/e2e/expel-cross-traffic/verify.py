@@ -131,7 +131,7 @@ def judge_routing(routing: dict, id1: str, id3: str) -> None:
     ready, probe = routing["ready"], routing["probe"]
     assert id3 in ready["hosts_before_node3_app"], (
         f"node2 named {ready['hosts_before_node3_app']} as hosts of node3's "
-        "app before the ban; node3's relay contract never reached node2")
+        "app before the ban; node3's hosted_app contract never reached node2")
     assert routing["ban_on_node2"], "node2 never held the ban on node3"
 
     assert probe["hosts_app_node1"] == [id1], (

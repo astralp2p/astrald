@@ -15,7 +15,7 @@ const factsKey = "app_chain_moved"
 // flowTimeout bounds one run of the story.
 const flowTimeout = 5 * time.Minute
 
-// world is the nodes of the scenario: the Privileged node that answers, the
+// world is the nodes of the scenario: the ManageSwarm node that answers, the
 // Member that hosts the app first, the Member it moves to, and the Member
 // whose object it reads. user holds the User's power on the approver.
 type world struct {
@@ -72,7 +72,7 @@ func (r *result) chains(w *world) (old, moved appchain.Chain, err error) {
 // moves: the new host registers it under its name, which mints a new
 // identity, since the key of the old one stays with the old host. The new
 // identity is refused the object until its new host files a request for it,
-// and the User approves it on the Privileged node.
+// and the User approves it on the ManageSwarm node.
 //
 // A step that fails in drive mode is recorded and the flow goes on where it
 // can; in verify mode it ends the flow.

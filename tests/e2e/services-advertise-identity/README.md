@@ -41,7 +41,7 @@ over a link, or checks that a taken name is refused.
 The provider identity is stamped by the node from the binding
 (`mod/services/src/coordinator/source_messages.go`, `Answer`); the SDK leaves
 it empty, so only a hand-written binding can name another. Discovery does not
-depend on the provider's relay contract reaching node1, and this test makes no
+depend on the provider's hosted_app contract reaching node1, and this test makes no
 call to a provider, so it does not meet the route_not_found race on a first
 connection to a new provider.
 

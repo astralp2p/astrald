@@ -15,7 +15,7 @@ const factsKey = "app_chain_reach"
 // flowTimeout bounds one run of the story.
 const flowTimeout = 5 * time.Minute
 
-// world is the nodes of the scenario: the Privileged node that answers, the
+// world is the nodes of the scenario: the ManageSwarm node that answers, the
 // Member that hosts the app, and the Member whose object the app reads. user
 // holds the User's power on the approver.
 type world struct {
@@ -63,7 +63,7 @@ func (r *result) chain(w *world) (appchain.Chain, error) {
 // flow runs the story once with fresh identities. A Member host registers an
 // app and a control app. The service node refuses the app its object, the
 // app asks its host for SeeObjects, and once the User approves the request on
-// the Privileged node, the service node serves it. The control app, which
+// the ManageSwarm node, the service node serves it. The control app, which
 // asked for nothing, is still refused. The story then repeats for discovery:
 // the service node hides a private provider of its own from both apps, the app
 // asks its host for discovery of it, and once the User approves, the app finds

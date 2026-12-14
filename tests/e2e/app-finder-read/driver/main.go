@@ -112,7 +112,7 @@ func run(path string, facts map[string]bool) error {
 
 	// node1's read, for node2, comes back with the app's bytes
 	// why node1's own token: no node relays a query as the User, so node1
-	// refuses to route the User's query to node2. node1 is Privileged, so node2
+	// refuses to route the User's query to node2. node1 holds ManageSwarm, so node2
 	// lets it read.
 	got, err = read(ctx, objectscli.New(node2, connect(n1.Endpoint, n1.Token)), notes.id)
 	facts["node1_read_the_note"] = err == nil && bytes.Equal(got, notes.text)

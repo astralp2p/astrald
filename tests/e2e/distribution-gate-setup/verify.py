@@ -121,7 +121,7 @@ async def main():
     r = out["register_manager"]
     assert r["refused"] and NOT_FRESH in r["detail"], (
         f"sys.register_manager on the claimed node: {r['detail']} — want {NOT_FRESH!r}")
-    # why a token: node1 is the User's node, a Privileged member, and approves
+    # why a token: node1 is the User's node, a ManageSwarm member, and approves
     # a registration it files itself; no policy is asked (held decision S7)
     r = out["register"]
     assert not r["refused"], (

@@ -30,20 +30,20 @@ func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits 
 
 // RequestContract gives the app behind app permits. The app asks its host with
 // apphost.request_contract, and answerer, a client that acts as the User on a
-// Privileged node, approves the request with user.answer_request as soon as
+// ManageSwarm node, approves the request with user.answer_request as soon as
 // that node holds it. It returns the contract the host answers for the app:
 // the link from the host to the app, which names the request.
 //
 // Who answers (astrald mod/user/src/answer_contract.go):
-//   - The User through a Privileged node that did not file the request, such
+//   - The User through a ManageSwarm node that did not file the request, such
 //     as node1 for an app on a Member host: node1 links the host and the host
-//     links its app. The reactor of a Privileged node answers there without
-//     the User, but for a Privileged filer only.
-//   - The User on the Privileged host that filed the request, such as node1
+//     links its app. The reactor of a ManageSwarm node answers there without
+//     the User, but for a ManageSwarm filer only.
+//   - The User on the ManageSwarm host that filed the request, such as node1
 //     in a one-node world: the host links its app directly. No reactor
 //     answers there.
 //
-// The User's answer on a Member or Trusted node, and on a Member host that
+// The User's answer on a node without ManageSwarm, and on a Member host that
 // filed the request, is refused "no power". A permit for an action on the
 // deny-list of astrald mod/auth/requestable.go, StoreObjects among them, is
 // refused by apphost.request_contract at once with "action not requestable",

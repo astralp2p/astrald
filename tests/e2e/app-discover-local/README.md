@@ -37,7 +37,7 @@ observes the provider.
 
 `apphost.request_contract` files its request in the swarm state, so a node with
 no User refuses it (`ErrNoUser`). node1 is therefore claimed, and the User, as
-the only Privileged node's answerer, approves the consumer's request on node1
+the only ManageSwarm node's answerer, approves the consumer's request on node1
 itself.
 
 On a claimed node every app hosted there is a swarm caller and sees the open

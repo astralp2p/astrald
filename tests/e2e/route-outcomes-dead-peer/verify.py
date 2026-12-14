@@ -10,7 +10,7 @@ DEADLINE_MS = 60_000  # astrald's routing deadline (core/router.go)
 
 facts = load()["facts"].get("dead_peer", {})
 
-assert facts.get("node2_knows_the_caller") is True, "node2 never held the caller's relay contract"
+assert facts.get("node2_knows_the_caller") is True, "node2 never held the caller's hosted_app contract"
 
 
 def ended(name):

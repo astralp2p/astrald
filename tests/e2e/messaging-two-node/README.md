@@ -41,9 +41,9 @@ and not a refusal.
 
 ## Why each node knows where the other's participants are hosted
 
-node1 routes to an identity it does not host through a relay contract that
-identity issued: mod/apphost's query preprocessor names the contract's subject
-as a relay. `messaging.create_mailbox` on node2 signs and indexes one for each
+node1 routes to an identity it does not host through a hosted_app contract
+issued to that identity: mod/apphost's query preprocessor names the
+contract's issuer as a relay. `messaging.create_mailbox` on node2 signs and indexes one for each
 participant, node2 adds it to its swarm state, and node1 follows that swarm
 state (mod/user's `onContractIndexed` and `followPeer`). No step of the test
 hands node1 either contract. The sync runs on its own goroutines, so the
@@ -51,7 +51,7 @@ driver waits until `apphost.hosts` on node1 names node2, and the oracle checks
 those hosts first: without them neither send had a route.
 
 The way back is the same sync the other way. `messaging.create_mailbox` on node1
-indexes ann's relay contract, node1 adds it to its swarm state, and node2
+indexes ann's hosted_app contract, node1 adds it to its swarm state, and node2
 follows that swarm state. The driver waits until `apphost.hosts` on node2 names
 node1 for ann, so node2 already knows where ann is hosted when the receipt and
 the answer leave. A node pushes no contract with the query.

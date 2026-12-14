@@ -59,11 +59,11 @@ func Register(ctx *astral.Context, host provider.Node, name string) (*App, error
 }
 
 // Request asks the host of a, as a, for SeeObjects, and has user, a client
-// that holds the User's power on a Privileged node, approve the request there.
+// that holds the User's power on a ManageSwarm node, approve the request there.
 // It returns the contract from the host to a that answers it, which names the
 // request.
 //
-// why the User: a Privileged node answers the request of a Member host only
+// why the User: a ManageSwarm node answers the request of a Member host only
 // when the User asks it to.
 func (a *App) Request(ctx *astral.Context, user *astrald.Client) (*auth.SignedContract, error) {
 	link, err := provider.RequestContract(ctx, a.Client, user, &auth.Permit{Action: astral.String8(seeObjects)})
@@ -96,7 +96,7 @@ func Refused(err error) bool {
 }
 
 // AwaitKnownOn waits until apphost.hosts on n names the host of a for a. n
-// then holds the relay-for contract of a, so a query of a reaches n through
+// then holds the hosted_app contract of a, so a query of a reaches n through
 // its host and a refusal of n is its authorizers'.
 func (a *App) AwaitKnownOn(ctx *astral.Context, n provider.Node) error {
 	deadline := time.Now().Add(Within)

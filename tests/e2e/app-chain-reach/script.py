@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Driver: an app of the Member node2 asks for the right to read the objects of
-the Member node3 and to discover its services, and node1, a Privileged node,
+the Member node3 and to discover its services, and node1, a ManageSwarm node,
 answers.
 
 The flow runs in a Go program (driver/), built from this repository's pinned

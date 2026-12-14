@@ -87,7 +87,7 @@ func serve(f serveFlags) error {
 // registerApp mints the app on its node, or takes the app APP_TOKEN names.
 //
 // why APP_TOKEN: an app calls at once, and a driver that must first see its
-// relay contract reach the other nodes registers the app itself, waits, and
+// hosted_app contract reach the other nodes registers the app itself, waits, and
 // then starts it.
 func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
 	token := e.appToken

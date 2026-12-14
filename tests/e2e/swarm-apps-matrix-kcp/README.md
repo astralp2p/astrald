@@ -1,7 +1,7 @@
 # swarm-apps-matrix-kcp
 
 `relay-contract-race`'s matrix over kcp alone. On four siblings joined by kcp
-links only, sync delivers every provider's and every consumer's relay contract
+links only, sync delivers every provider's and every consumer's hosted_app contract
 to the other nodes, and each of the 12 first calls then answers through the
 provider's node. This is M14 of the E2E tests exhibit, the
 "transports" gap: app routing and the kcp resolver (faKZf4rCzt, related)
@@ -32,20 +32,20 @@ carried by kcp links.
   - the join settled, and every link after the join and after the calls is
     kcp;
   - the providers became ready, and no app opened a follow;
-  - every node held each remote provider's and each remote consumer's relay
+  - every node held each remote provider's and each remote consumer's hosted_app
     contract within 30 s;
   - 12 of 12 first calls answered `ok`, each within 1.5 s;
   - each consumer called each remote provider once, and each provider served
     each remote consumer exactly once and called no app.
 
-No step pushes a relay contract. An app's node adds the app's relay contract
+No step pushes a hosted_app contract. An app's node adds the app's hosted_app contract
 to its swarm state, and every node follows the swarm state of each node it is
 linked to (astrald `mod/user/src/swarm_members.go` `onContractIndexed`,
 `mod/user/src/swarm_sync.go` `followPeer`; astral-docs
 `topics/app-routing.md`, Reach). A node routes a query for an app through the
-subjects of the app's relay contracts it holds (Resolving the host), and the
+issuers of the app's hosted_app contracts it holds (Resolving the host), and the
 provider's node admits the query the consumer's node relays only under the
-consumer's relay contract (Authorizing the relay). A consumer calls as soon as
+consumer's hosted_app contract (Authorizing the relay). A consumer calls as soon as
 it starts, so the driver registers the consumers itself and starts them only
 once every node holds both sets of contracts. The consumers and providers are
 separate apps, and none of them follows, so a provider's served calls name

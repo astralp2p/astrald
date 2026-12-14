@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Driver: relay-contract-race's matrix over kcp alone: four siblings joined
 by kcp links only, 12 first calls once sync delivered every provider's and
-every consumer's relay contract.
+every consumer's hosted_app contract.
 
 lib/kcponly.py turns tcp dial and listen off on every node, gives each node
 the others' kcp rows, closes every link that is not kcp and links each pair
@@ -15,13 +15,13 @@ over kcp. The driver then starts two mesh apps on each node (lib/meshapps.py,
 - a consumer (`m14c-<node>`), which serves as the app the driver registered,
   and whose targets are the three remote providers; it calls each once.
 
-It waits at most 30 s for the relay contracts to reach every node, at most
+It waits at most 30 s for the hosted_app contracts to reach every node, at most
 60 s until every consumer finished a first call to each remote provider, and
 stops the apps.
 
 why the consumers' contracts too: a provider's node admits a call the
-consumer's node relays only under the consumer's relay contract
-(topics/app-routing.md, Authorizing the relay). No step pushes a relay
+consumer's node relays only under the consumer's hosted_app contract
+(topics/app-routing.md, Authorizing the relay). No step pushes a hosted_app
 contract: sync alone delivers each one (Reach), and a consumer calls as soon
 as it starts.
 
@@ -30,7 +30,7 @@ provider's served calls name the consumers alone.
 
 The driver records the `apps_matrix_kcp` fact: {join, providers_ready,
 unsynced, complete, providers, consumers, links_end}, where unsynced lists
-each "<app>: c->p" for which node c held no relay contract of the app on node
+each "<app>: c->p" for which node c held no hosted_app contract of the app on node
 p in time, and providers and consumers are the apps' last states by node name.
 It judges nothing.
 """
@@ -75,7 +75,7 @@ async def until(done, timeout: float) -> bool:
 
 
 async def unsynced(nodes: dict, prefix: str, app: dict) -> list:
-    """Wait until every node holds each remote app's relay contract; each
+    """Wait until every node holds each remote app's hosted_app contract; each
     "<app>: c->p" still missing."""
     return [f"{meshapps.app_name(prefix, p)}: {c}->{p}"
             for c, p in await meshapps.wait_synced(nodes, NAMES, app)]
@@ -83,7 +83,7 @@ async def unsynced(nodes: dict, prefix: str, app: dict) -> list:
 
 async def start(nodes: dict, spawned: list) -> dict:
     """Start the providers, then, once all are ready and every node holds each
-    remote provider's and each remote consumer's relay contract, the
+    remote provider's and each remote consumer's hosted_app contract, the
     consumers; {providers_ready, unsynced}. spawned gets each prefix started."""
     spawned.append(PROVIDERS)
     meshapps.spawn(PROVIDERS, nodes, NAMES, service=SERVICE, period=0, follow=False)
@@ -138,7 +138,7 @@ async def main():
               for c, p in meshapps.pairs(NAMES)]
     ok = sum(1 for f in firsts if f and f["outcome"] == "ok")
     print(f"driver: kcp join settled {facts['join']['settled']}; "
-          f"providers ready {facts['providers_ready']}; relay contracts not synced "
+          f"providers ready {facts['providers_ready']}; hosted_app contracts not synced "
           f"{facts['unsynced']}; {ok} of 12 first calls ok")
 
 

@@ -1,14 +1,15 @@
 # app-chain-reach
 
 An app on a Member node reads an object of another node once the User approves
-its request on a Privileged node, and no contract from the User or from a
-Privileged node names the app.
+its request on a ManageSwarm node, and no contract from the User or from a
+ManageSwarm node names the app.
 
 - **after** `swarm-four-siblings` · **destroys** `true` — the apps it registers
   and the contracts they request stay in every set, and `app-chain-moved`
   continues the world.
-- **roster** node1, node2 and node3. node1 holds the Privileged membership of
-  the claim, node2 and node3 are Members.
+- **roster** node1, node2 and node3. node1 holds the three contracts of the
+  claim (a Membership, ManageSwarm and ManageUserData), node2 and node3 are
+  Members.
 - **driver** `script.py` with the Go program `driver/` — node2 registers two
   apps, the app and a control app, and node3 stores a bait object. Each step
   below is a fact:
@@ -55,13 +56,13 @@ A read of node3's object is what a chain reaches today and a node answers on
 its own: `objects.read` asks node3 for SeeObjects of the caller, which is the
 app, relayed through node2. node3 allows the app only through the chain, since
 the Member-wide SeeObjects row is gone: node2 is a Member, so its link to the
-app heads nothing, and the Privileged clause of SeeObjects answers for node1
-on every node. The check runs on node3, which neither answered the request nor
+app heads nothing, and the ManageUserData clause of SeeObjects answers for
+node1 on every node. The check runs on node3, which neither answered the request nor
 signed a link, so the contracts reach it through the swarm state alone.
 
 The first request pins SeeObjects, and the chain the oracle judges in every set
 is that request's. The discovery steps ask a second request of the same app for
-a scoped `ServiceDiscovery` permit, which a Privileged node approves as its
+a scoped `ServiceDiscovery` permit, which a ManageSwarm node approves as its
 issuer (`TestApproveScopedDiscoveryRequest`). The oracle judges the second
 request by its effect only, not by the contracts it leaves: they name the second
 request, and the judged chain names the first.
@@ -80,10 +81,10 @@ link to the app is not a right of the host's other apps.
 
 ## Why the User answers
 
-node1 answers on its own only the request of a Privileged filer. The host link
+node1 answers on its own only the request of a ManageSwarm filer. The host link
 names its filer with delegation 1, so an automatic answer to the request of a
-Member would give node2 the Privileged row on every node, the User's key object
-included. The request of node2 therefore waits for the User, and node1 writes
+Member would give node2 the powers of a ManageSwarm node on every node, the
+User's key object included. The request of node2 therefore waits for the User, and node1 writes
 the Approval, the host link and its signature when the User asks it to. The
 in-process tests `TestReactorLeavesMemberFilerToTheUser` and
 `TestMemberCannotReadUserKeyByFilingARequest` hold that node1 does not answer on

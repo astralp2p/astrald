@@ -9,7 +9,7 @@ decision S8).
 - **driver** `script.py` — with no token, registers on node1 under one name
   through `lib/registration.py`, which passes the `nonce` argument the pinned
   astral-py client does not send: with nonce A, with nonce A again, with nonce
-  B, and twice with no nonce. node1 is the User's node, a Privileged member,
+  B, and twice with no nonce. node1 is the User's node, a ManageSwarm member,
   so it approves each request it files. The driver records each call's nonce
   and the token it was answered.
 - **oracle** `verify.py` — the two calls with nonce A were answered two

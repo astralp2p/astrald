@@ -4,7 +4,7 @@
 // A greeter app registers on node2 and node1 learns it. Dialing is switched
 // off on node2 and node3, so no link between them can form. Node3 joins
 // through node1 and the User answers there, and node3 must name node2 as the
-// greeter's host from the relay contract it syncs from node1, with no link to
+// greeter's host from the hosted_app contract it syncs from node1, with no link to
 // node2. Then node3 may
 // dial again, and a visitor app on node3 calls the greeter through node2.
 //
@@ -136,7 +136,7 @@ func run(path string, facts map[string]any) error {
 // app on node3, which node3 routes through node2.
 //
 // why the wait: node2 admits a call relayed for the visitor only once it holds
-// the visitor's relay contract, which reaches it by the swarm state sync.
+// the visitor's hosted_app contract, which reaches it by the swarm state sync.
 func callThroughNode2(ctx *astral.Context, admin2, admin3 *astrald.Client, n3 node, greeter *astral.Identity, facts map[string]any) error {
 	if err := setDial(ctx, admin3, true); err != nil {
 		return err

@@ -2,7 +2,7 @@
 """Oracle: node1's rebuilt auth index leaves out the expelled host's app.
 
 node1 rebuilt its auth index from its repository and its SwarmState at
-start-up. The index admits a relay contract through the user module's rule
+start-up. The index admits a hosted_app contract through the user module's rule
 (astrald mod/user/src/relay_admission.go admitToIndex, registered with
 Auth.AddAdmitter in mod/user/src/deps.go): its subject must be node1 itself or
 a member in SwarmState, and must not be a node the User banned; node2 is

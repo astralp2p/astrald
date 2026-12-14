@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Oracle: node1, the Privileged node, approved node2's registration, and
+"""Oracle: node1, the ManageSwarm node, approved node2's registration, and
 node2 approved nothing.
 
 node2 is a Member with register_self_approve off, so no clause gives it power

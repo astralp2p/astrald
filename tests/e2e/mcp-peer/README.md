@@ -31,10 +31,10 @@ node1 is a sibling in node2's swarm, so node2 answers node1 `nodes.links` and
 both. The driver asks both as node1 over apphost in this run, so a refusal to
 the agent is evidence about the caller node2 read.
 
-## Why the driver waits for the relay contract
+## Why the driver waits for the hosted_app contract
 
-node2 admits a relay query naming the agent only under the relay contract the
-agent issued to node1. `mcp.create_agent` signs and indexes one on node1, node1
+node2 admits a relay query naming the agent only under the hosted_app contract
+node1 issued the agent. `mcp.create_agent` signs and indexes one on node1, node1
 adds it to its swarm state, and node2 follows that swarm state (mod/user's
 `onContractIndexed` and `followPeer`). No step of the test hands node2 the
 contract. The sync runs on its own goroutines, so the driver waits until

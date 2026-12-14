@@ -2,7 +2,7 @@
 """Driver: five token-less registrations on node1 under one name, two of them
 with one nonce.
 
-The driver acts and judges nothing. node1 is the User's node, a Privileged
+The driver acts and judges nothing. node1 is the User's node, a ManageSwarm
 member, so it approves each registration it files. The driver registers with
 nonce A, again with nonce A, with nonce B, and twice with no nonce, and records
 each call's nonce and the token it was answered in the `register_reattach`

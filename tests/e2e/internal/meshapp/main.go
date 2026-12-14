@@ -58,7 +58,7 @@ type env struct {
 	appToken  string
 	hostIP    string
 	statePath string
-	// answerEndpoint and answerToken reach the User's power on the Privileged
+	// answerEndpoint and answerToken reach the User's power on the ManageSwarm
 	// node that answers the app's request for discovery; empty, the app asks
 	// for none.
 	answerEndpoint string

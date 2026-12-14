@@ -5,7 +5,7 @@
   bound per step), read again live from the apps' state files;
 - every pair's first call answered `ok`: a swarm member routes a call to an
   app hosted on another member on the first attempt (astral-docs
-  topics/app-routing.md, Reach: a host adds the relay contract of each app it
+  topics/app-routing.md, Reach: a host adds the hosted_app contract of each app it
   hosts to its SwarmState at registration, and every member pulls what it
   lacks from the peers it is linked to);
 - every app still runs: the rest of the chain depends on them.

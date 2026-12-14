@@ -5,7 +5,7 @@
 // request the carrier files with user.answer_request, so a driver that calls
 // JoinAndAnswer waits for both and gets the membership the join answers.
 //
-// AwaitHost waits until a member holds an app's relay contract: the
+// AwaitHost waits until a member holds an app's hosted_app contract: the
 // counterpart of await_host in tests/lib/swarm.py.
 //
 // A driver imports it as github.com/astralp2p/astrald/tests/e2e/internal/swarm.
@@ -158,7 +158,7 @@ func (o *openJoin) see(id *astral.ObjectID, status user.RequestStatus, request a
 
 // syncWait bounds AwaitHost.
 //
-// why: the swarm state sync delivers a relay contract to a member a moment
+// why: the swarm state sync delivers a hosted_app contract to a member a moment
 // after the host indexes it; 30 s is the scenarios' own bound for it.
 const syncWait = 30 * time.Second
 
@@ -169,7 +169,7 @@ const hostPoll = 250 * time.Millisecond
 // reaches names host for app.
 //
 // why: a member admits a query relayed in an app's name, and answers a
-// discovery carried in it, only once it holds the app's relay contract. The
+// discovery carried in it, only once it holds the app's hosted_app contract. The
 // contract reaches the member by the swarm state sync alone, so a call or a
 // reach=swarm follow made right after the registration races the sync.
 func AwaitHost(ctx *astral.Context, peerAdmin *astrald.Client, app *astral.Identity, host string) error {

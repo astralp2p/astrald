@@ -8,7 +8,7 @@ oracle judges who approved.
 
 why node2: adopt-node admits node2 as a Member, so node2 has no power to
 approve its own registration while the switch is off, and node1, the User's
-Privileged node, is linked to it.
+ManageSwarm node, is linked to it.
 """
 import asyncio
 import secrets

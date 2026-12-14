@@ -15,7 +15,7 @@ shows it again each time it comes back.
      answers on node1 (`tests/e2e/internal/provider` `RequestPermits`), and
      waits at most 30 s until `apphost.hosts` on node2 names node1 for it,
      since node2 answers a discovery carried in the app's name only once it
-     holds the app's relay contract, which reaches it by the swarm state sync;
+     holds the app's hosted_app contract, which reaches it by the swarm state sync;
      it then opens a `services.discover` follow with `reach=swarm`; the first
      event is a complete initial outcome with no offering, and no
      `services.not_granted` (`follow_starts_empty`);

@@ -5,7 +5,7 @@ in each direction: node→node, node→app, app→node and app→app. A linked n
 another User reaches no app and no swarm read of it. This is F2 of the E2E
 tests exhibit. It covers a node's own query to an app (fWdffmESP1,
 tSct4beHzm), sibling-targeted queries (tVd1tG8js0, 0k6LsRMRBY), the relay of
-an app's query to a node under its synced relay contract (fd9pACrwVt) and the
+an app's query to a node under its synced hosted_app contract (fd9pACrwVt) and the
 stranger guard (IiDlv0Ksyz).
 
 - **after** `swarm-four-siblings` (four siblings, every pair linked) ·
@@ -19,7 +19,7 @@ stranger guard (IiDlv0Ksyz).
   - the driver registers an app on node1 to node4 with each node's token
     (`lib/meshapps.py` `register`) and waits, within 30 s, until
     `apphost.hosts` on every other node names its host: a node admits a query
-    relayed in an app's name only under the app's relay contract, which sync
+    relayed in an app's name only under the app's hosted_app contract, which sync
     alone delivers;
   - a mesh app (`lib/meshapps.py`, service `f2`, `period=0`) then starts on
     node1 to node4 as the app the driver registered there (`APP_TOKEN`); each

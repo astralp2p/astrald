@@ -27,7 +27,7 @@ type app struct {
 
 // register mints a fresh app identity on n through the node's admin token.
 //
-// note: no push carries the app's relay contract to the other nodes; sync
+// note: no push carries the app's hosted_app contract to the other nodes; sync
 // does.
 func register(ctx *astral.Context, n node) (*app, error) {
 	tok, err := apphostcli.New(nil, admin(n)).Register(ctx)

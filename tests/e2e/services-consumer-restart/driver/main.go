@@ -75,7 +75,7 @@ func register(ctx *astral.Context) (*astral.Identity, string, error) {
 // for a later provide.
 //
 // why apart from provide: on a Member, apphost.register waits for the approval
-// of a Privileged node, so a provider that starts while that node is down
+// of a ManageSwarm node, so a provider that starts while that node is down
 // registers before it stops.
 func registerProvider() error {
 	id, token, err := register(astral.NewContext(nil))

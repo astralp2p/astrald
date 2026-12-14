@@ -8,7 +8,7 @@ cause calls for.
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go).
   node1 registers a caller app, which asks its host for discovery of
   `route-outcomes-echo`, and the driver
-  waits until node2 holds its relay contract (`apphost.hosts` on node2 names
+  waits until node2 holds its hosted_app contract (`apphost.hosts` on node2 names
   node1), so node2 admits relays for it. The caller then queries, recording the
   outcome, the time node1 took to answer the route request (the apphost session
   is connected and authenticated before the clock starts) and
@@ -44,7 +44,7 @@ The caller asks its host for a `ServiceDiscovery` permit scoped to
 `route-outcomes-echo` with `apphost.request_contract`, and the User answers on
 node1 (`tests/e2e/internal/provider` `RequestPermits`), so the swarm
 discovery in `handler_gone` lists the provider under the caller's permit. The
-provider's binding is open and the caller is hosted on a Privileged node, so it
+provider's binding is open and the caller is hosted on a ManageSwarm node, so it
 would list it without one (`isSwarmCaller`, `mod/services/src/visibility.go`).
 
 Spec: astral-docs `core-definitions/query.md`, Routing outcomes.

@@ -5,8 +5,9 @@ on its new host.
 
 - **after** `app-chain-reach` · **destroys** `true` — its chains stay in every
   set.
-- **roster** node1 to node4. node1 holds the Privileged membership of the
-  claim, node2, node3 and node4 are Members.
+- **roster** node1 to node4. node1 holds the three contracts of the claim
+  (a Membership, ManageSwarm and ManageUserData), node2, node3 and node4 are
+  Members.
 - **driver** `script.py` with the Go program `driver/` — node4 stores a bait
   object. The app registers on node2 and each step below is a fact:
   - `old_request_answered`, `old_read_through_chain`: the app asks node2 for
@@ -38,7 +39,7 @@ on its new host.
 
 An app's key never leaves its host, so an app that runs on another node is a
 new identity there. It starts with no permit, whatever its old identity held.
-Its new host files a request for it, and the User approves it on a Privileged
+Its new host files a request for it, and the User approves it on a ManageSwarm
 node, as for any app of a Member host (`app-chain-reach`, Why the User answers).
 The driver approves each request with `user.answer_request` on node1, through
 the session's User token. The old chain stays in the sets, since the set only

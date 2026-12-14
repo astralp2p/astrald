@@ -41,7 +41,7 @@ def register(binary, node):
 
 binary = apps.build_go(PKG, BIN)
 # why B now: node2 is a Member, and apphost.register there waits for the
-# approval of node1, the only Privileged node, which is down while
+# approval of node1, the only ManageSwarm node, which is down while
 # while_down.py runs
 app_a, app_b = register(binary, node2), register(binary, node2)
 provider = apps.spawn(PROVIDER_A, [binary, "provide"], env={

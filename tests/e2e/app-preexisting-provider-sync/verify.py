@@ -3,7 +3,7 @@
 
 Judges the recorded steps and the live state of both nodes: the joiner was
 outside the swarm when the provider registered and is a linked member now, and
-the User's node holds the provider's relay contract for the joiner. The
+the User's node holds the provider's hosted_app contract for the joiner. The
 provider is stopped by then, so the story is not replayed.
 """
 import asyncio
@@ -43,7 +43,7 @@ async def main():
         assert str(info.user_id) == facts["user_id"], "the User's node answers for another User"
 
     # live: the User's node names the joiner as the host of the provider app,
-    # which it learns only from the provider's relay contract
+    # which it learns only from the provider's hosted_app contract
     async with await astral.connect(home["endpoint"], token=home["token"]) as c:
         docs = await jsonops.call(c, f"apphost.hosts?app={facts['provider']}&out=json")
     hosts = [d["Object"] for d in docs if d["Type"] == "identity"]

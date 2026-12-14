@@ -32,7 +32,7 @@ why `link`: a loopback world has no discovery, so a node learns a peer's
 endpoint from the driver before it joins through that peer.
 
 why `await_host`: a member admits a query relayed in an app's name, and
-answers a discovery carried in it, only once it holds the app's relay
+answers a discovery carried in it, only once it holds the app's hosted_app
 contract. The contract reaches the member by the swarm state sync alone, so a
 driver that registers an app and calls across the link or follows with
 reach=swarm at once races the sync. `await_host` is the counterpart of
@@ -49,7 +49,7 @@ from lib import joinreq, jsonops
 # to sign; a minute is the join scenarios' own deadline (join-pending-setup).
 JOIN_WINDOW = 60.0
 
-# why: the swarm state sync delivers a relay contract to a member a moment
+# why: the swarm state sync delivers a hosted_app contract to a member a moment
 # after its host indexes it; 30 s is the scenarios' own bound for it.
 SYNC_WAIT = 30.0
 HOST_POLL = 0.25

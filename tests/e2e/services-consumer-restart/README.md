@@ -39,7 +39,7 @@ was down, with `Stale()` false, within 60 s.
   B; it depends on node1's boot, its link to node2 and the Watcher's backoff.
 
 Provider B registers before node1 stops: node2 is a Member, and
-`apphost.register` on a Member waits for the approval of a Privileged node,
+`apphost.register` on a Member waits for the approval of a ManageSwarm node,
 and node1 is the User's only one. B's advertise binding starts while node1 is
 down.
 
@@ -52,5 +52,5 @@ service with `apphost.request_contract` before it follows, and the User
 answers on node1 with the token the driver passes (`APP_USER_TOKEN`). The
 contracts of the request survive node1's restart, so the reopened follow runs
 under the same permit. Both providers' bindings are open and the consumer is an
-app hosted on a Privileged node, so the Watcher would list the providers
+app hosted on a ManageSwarm node, so the Watcher would list the providers
 without a permit (`isSwarmCaller`, `mod/services/src/visibility.go`).

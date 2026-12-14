@@ -57,17 +57,17 @@ User, a swarm node, nor an app hosted on one, and holds no permit
 (`isSwarmCaller`, `callerView.sees`). node1's node token is a swarm node, so it
 sees the open provider; that control shows the stranger's empty answer comes
 from who asks, not from the provider. The refusal of a `for` discovery has two layers in `admitCarry`: only a node
-that holds the app's relay contract may relay for the app, and the sending node
+that issued the app's hosted_app contract may relay for the app, and the sending node
 needs discovery permission for each requested service (`authorizeDiscovery`).
 Either refuses the stranger with a message that begins "not permitted", so the
 test pins the prefix and the refusal, not which layer spoke.
 
 Changed assertion: the `for` rows used to name the User, which node2 admitted
 from a swarm node as a node relaying for the User (`mod/user`
-`AuthorizeRelayFor`). Relaying as the User ends for every tier, and a discovery
-that rides that path is then refused before it is evaluated. They name the
+`AuthorizeRelayFor`, since removed). Relaying as the User ends for every node,
+and a discovery that rides that path is then refused before it is evaluated. They name the
 consumer app instead, the form node1 sends for an app of its own, and they run
-after the app's first swarm discovery, because node1 shows node2 the app's relay
+after the app's first swarm discovery, because node1 shows node2 the app's hosted_app
 contract only when it carries that discovery. The member's tagged offering and
 the stranger's refusal read the same.
 
@@ -75,7 +75,7 @@ The app on node1 asks its host for a `ServiceDiscovery` permit scoped to
 `ssor-open`, `ssor-slow` and `ssor-gone` with `apphost.request_contract`, and
 the User answers on node1 (`tests/e2e/internal/provider` `RequestPermits`).
 Its three swarm outcomes therefore carry no `services.not_granted`, which the
-oracle judges. node2's bindings are open and the app is hosted on a Privileged
+oracle judges. node2's bindings are open and the app is hosted on a ManageSwarm
 node, so it would see node2's offerings without the permit (`isSwarmCaller`,
 `mod/services/src/visibility.go`).
 

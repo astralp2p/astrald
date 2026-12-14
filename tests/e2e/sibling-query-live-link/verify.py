@@ -14,7 +14,7 @@ A link carries queries between its two parties (astral-docs
 core-definitions/link.md:4; topics/link-mux.md:306-316, Sessions), and route
 not found means no node on the path routes the query
 (core-definitions/query.md:51-53), so it is never the outcome of a query to a
-node the caller's node holds a live link to. node1, a Privileged sibling,
+node the caller's node holds a live link to. node1, a ManageSwarm sibling,
 reaches `user.info` and `objects.contains` on node2. node2, a Member, reaches
 `user.info` on node1, and `objects.contains` there through its app, which holds
 SeeObjects through the chain node1 → node2 → app

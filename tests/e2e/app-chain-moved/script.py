@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Driver: an app that reads an object of node4 through its host node2 moves to
-node3, and node1, a Privileged node, answers the request of its new host.
+node3, and node1, a ManageSwarm node, answers the request of its new host.
 
 The flow runs in a Go program (driver/), built from this repository's pinned
 astral-go: astral-py has no client for apphost.request_contract and no codec

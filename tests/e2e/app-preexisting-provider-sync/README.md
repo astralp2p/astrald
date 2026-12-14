@@ -40,11 +40,11 @@ app on the User's node once the node has joined.
   joiner was `fresh` before and is `claimed` after; the provider served the
   consumer alone; `ppsyncuser` lists the joiner as a linked swarm member;
   `apphost.hosts` on `ppsyncuser` still names the joiner for the provider
-  (the relay contract is in the User node's index); the joiner answers
+  (the hosted_app contract is in the User node's index); the joiner answers
   `user.info` for the same User. The provider is stopped by then, so the
   story is not replayed.
 
-The provider's relay contract reaches `ppsyncuser` through the swarm state:
+The provider's hosted_app contract reaches `ppsyncuser` through the swarm state:
 the joiner adds the contracts of the apps it registered before the claim to
 its swarm state at the claim, and `ppsyncuser` follows the joiner's swarm
 state once they link (`mod/user/src/contracts.go` `backfillSwarmState`,
@@ -52,7 +52,7 @@ state once they link (`mod/user/src/contracts.go` `backfillSwarmState`,
 discovery through the member carry in `mod/services/src/swarm.go`.
 
 **Known race, not depended on.** The first call after discovery can fail with
-`route_not_found` while the provider's relay contract trails the discovery
+`route_not_found` while the provider's hosted_app contract trails the discovery
 update
 (https://wiki.satforge.dev/doc/swarm-discovery-first-connection-to-a-new-provider-fails-with-route_not_found-taD5d1d8Zn).
 The consumer calls once straight after discovery. If that call fails with
@@ -62,7 +62,7 @@ joiner, and retries once. The oracle does not judge the fact; a run of this
 host records it as `false`, so the retry is a guard only.
 
 The provider's binding is open and the consumer is an app hosted on a
-Privileged node, so it would find the provider without a permit
+ManageSwarm node, so it would find the provider without a permit
 (`isSwarmCaller`, `mod/services/src/visibility.go`); the permit shows in the
 absence of `services.not_granted`.
 

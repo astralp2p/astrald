@@ -5,7 +5,7 @@ entry anchored to neither is dropped and never passed on. An entry whose
 issuer lost its power stays in every set and no node acts on it.
 
 - **after** `swarm-answers-diverge` (node1, node2 and node3 in the User's swarm,
-  node3 Privileged) · **restart** `node2` · **destroys** `true` — the scene
+  node3 holding ManageSwarm) · **restart** `node2` · **destroys** `true` — the scene
   holds an expulsion.
 - **driver** `script.py` with the Go program `driver/` — plants the scene into
   node2's `/swarmstate` folder with `vfs.write`, as the holder of node2's
@@ -30,7 +30,7 @@ else.
 
 | entry | signed by | anchor | result |
 |-------|-----------|--------|--------|
-| three memberships: a Member filer, two Privileged approvers | the User and the key | the User | kept |
+| three Memberships: a Member filer, two approvers; a ManageSwarm contract to each approver | the User and the key | the User | kept |
 | a request for `sudo`, filed by the filer | the filer | a member | kept |
 | an expulsion of the first approver | the User | the User | kept |
 | a Decline of the request | the User | the User | kept (the control that spreads) |

@@ -2,7 +2,7 @@
 """Oracle: mail crosses the link, and so do its receipt and its refusal.
 
 Six judgements, and the order matters. node1 must have taken ben's and cal's
-relay contracts and node2 ann's, or neither send had a route. Each authority's record comes
+hosted_app contracts and node2 ann's, or neither send had a route. Each authority's record comes
 next: the sender's side is asked on the sender's node and the recipient's side
 on the recipient's, and an exchange proves nothing about reach unless both
 were asked and admitted it, nor a refusal unless node2 was asked and refused.
@@ -40,7 +40,7 @@ def check_hosts(nodes, facts):
         hosts = facts["hosts"][who]
         assert nodes[host]["identity"].lower() in hosts, (
             f"{namer} named {hosts!r} as {who}'s hosts, not {host} — "
-            f"{namer} never synced {who}'s relay contract from {host}'s swarm "
+            f"{namer} never synced {who}'s hosted_app contract from {host}'s swarm "
             f"state, so the delivery had no route")
 
 

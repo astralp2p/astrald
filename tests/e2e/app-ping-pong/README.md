@@ -19,7 +19,7 @@ serve and to call.
 - **oracle** `verify.py` — every step held, plus the same story with fresh
   identities (`driver verify`).
 
-A node routes a query for an app on its sibling through the app's relay
+A node routes a query for an app on its sibling through the app's hosted_app
 contract (`mod/apphost/src/query_preprocessor.go`). The player's node adds
 that contract to its swarm state when `apphost.register` indexes it, and the
 sibling follows that swarm state (`mod/user/src/swarm_members.go`
@@ -33,8 +33,8 @@ for the `route_not_found` race
 until push-before-emit lands.
 
 The calling node relays a ping in the pinging player's name, and the serving
-node admits the relay only under the relay contract that player issued to the
-calling node (`mod/nodes/src/mux.go` `handleRelayQuery`). The same wait covers
+node admits the relay only under the hosted_app contract the calling node
+issued that player (`mod/nodes/src/mux.go` `handleRelayQuery`). The same wait covers
 it: each node holds the other player's contract, so the serving node sees the
 pinging player as the caller.
 
@@ -46,5 +46,5 @@ and a hook runs only after the attach (astral-go `lib/apps/registrar.go`).
 node2 to node1, made by an app that also serves.
 
 The players' handlers end with the driver, as `apphost.bind` removes them when
-its session closes. The players' identities, tokens and relay contracts stay
+its session closes. The players' identities, tokens and hosted_app contracts stay
 on node1 and node2.

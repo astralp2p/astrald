@@ -34,7 +34,7 @@ never resolved to.
 
 Reaching an app under an identity **of its own** is deferred, and it is a
 contract question rather than a routing one: a peer can only route to an app
-identity that a `mod.nodes.relay_for_action` contract names, and the
+identity that a `mod.apphost.hosted_app_action` contract names, and the
 `two-nodes` state has none, so `query_preprocessor.go` runs here with both
 branches inert. This test is about apps; it is not about app identity.
 

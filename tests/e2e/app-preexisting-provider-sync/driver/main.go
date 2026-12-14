@@ -137,7 +137,7 @@ func consume(_ string, nodes map[string]node, providerID string, facts map[strin
 	}
 
 	// note: the first call after discovery can fail with route_not_found (the
-	// provider's relay contract may trail the discovery update). The failure is
+	// provider's hosted_app contract may trail the discovery update). The failure is
 	// a fact, not a verdict; the call is retried once, after apphost.hosts on
 	// the User's node names the joiner.
 	answer, err := call(ctx, consumer, prov, "hello")

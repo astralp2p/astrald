@@ -3,7 +3,7 @@
 
 The runner runs this between stopping node2 and starting it again. A mesh app
 (lib/meshapps.py) serving `hello` registers on node1 and advertises
-`m2-late`. node2 is not linked, so node1 adds the app's relay contract to its
+`m2-late`. node2 is not linked, so node1 adds the app's hosted_app contract to its
 swarm state while node2 cannot follow it. It writes no facts: the oracle
 reads the app's state.
 """

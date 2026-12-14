@@ -27,7 +27,7 @@ type consumer struct {
 
 // openConsumer registers a consumer app on the named node, has it ask its host
 // for discovery of the service while the User answers on node1, waits until
-// every other node holds its relay contract, and opens its swarm follow. It
+// every other node holds its hosted_app contract, and opens its swarm follow. It
 // returns once the follow's initial outcome arrived complete.
 func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, error) {
 	a, err := register(ctx, s.Nodes[name])
@@ -59,7 +59,7 @@ func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, erro
 // the named node for a, at most converge on each node.
 //
 // why: a member answers a discovery its node carries in the app's name only
-// once it holds the app's relay contract, which reaches it by sync; a follow
+// once it holds the app's hosted_app contract, which reaches it by sync; a follow
 // opened before that has an incomplete initial outcome.
 func awaitSynced(ctx *astral.Context, s *session, name string, a *app) error {
 	for _, other := range names {
@@ -152,12 +152,12 @@ func (c *consumer) remoteProvider(ev servicescli.Event, dir *directory) (*astral
 	return ev.Update.ProviderID, node
 }
 
-// call waits until the consumer's node holds the provider's relay contract,
+// call waits until the consumer's node holds the provider's hosted_app contract,
 // then calls provider:echo once with the consumer's node name and times the
 // call.
 //
-// why the wait: a node routes to an app through the hosts its relay contracts
-// name (astral-docs topics/app-routing.md, Resolving the host), and sync may
+// why the wait: a node routes to an app through the hosts that issued its
+// hosted_app contracts (astral-docs topics/app-routing.md, Resolving the host), and sync may
 // deliver the provider's contract after the discovery update.
 func (c *consumer) call(ctx *astral.Context, provider *astral.Identity, node string) pair {
 	p := pair{Consumer: c.name, Provider: node}

@@ -140,7 +140,7 @@ func drive(path string, facts map[string]any) error {
 		return err
 	}
 
-	// note: discovery does not wait for the provider's relay contract to reach
+	// note: discovery does not wait for the provider's hosted_app contract to reach
 	// node1, so nothing is called before node1 names node2 as the host.
 	if _, err := awaitHost(ctx, connect(n1.Endpoint, n1.Token), providerID, node2); err != nil {
 		return err

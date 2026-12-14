@@ -1,6 +1,6 @@
 // Command driver checks that an app discovered on another swarm node can be
 // called by its app identity, with no relink, once apphost.register has pushed
-// its relay contract to the sibling.
+// its hosted_app contract to the sibling.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same round trip with fresh identities
@@ -101,7 +101,7 @@ func run(path string) (map[string]bool, error) {
 	}
 
 	// note: the provider registered after the link came up, so only the push
-	// apphost.register makes carries its relay contract to node1.
+	// apphost.register makes carries its hosted_app contract to node1.
 	var seen string
 	deadline := time.Now().Add(15 * time.Second)
 	for {
@@ -120,7 +120,7 @@ func run(path string) (map[string]bool, error) {
 		return facts, fmt.Errorf("the provider saw caller %v; want the app %v", seen, front.Identity)
 	}
 
-	// note: the call routed, so node1 holds the provider's relay contract.
+	// note: the call routed, so node1 holds the provider's hosted_app contract.
 	hosts, err := hostsOf(ctx, admin1, prov.Identity)
 	facts["hosts_names_node2"] = err == nil && len(hosts) == 1 && hosts[0].String() == n2.Identity
 	if !facts["hosts_names_node2"] {

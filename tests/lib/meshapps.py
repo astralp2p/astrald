@@ -128,7 +128,7 @@ async def register(nodes: dict, names) -> dict:
 
 
 async def wait_synced(nodes: dict, names, app: dict) -> list:
-    """Wait, at most lib.swarm.SYNC_WAIT, until each named node holds the relay
+    """Wait, at most lib.swarm.SYNC_WAIT, until each named node holds the hosted_app
     contract of every other named node's app in `app` ({name: identity}); the
     pairs (c, p) whose node c still names no host p for app[p]."""
     async def missing(c: str, p: str):

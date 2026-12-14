@@ -60,10 +60,10 @@ reads them on node2 itself, and the consumer's process registers them.
 Changed assertion: the driver used to ask node2 for the blueprints from node1 as
 the User, which node2 admitted as a swarm node relaying for the User, and the
 oracle read node2's blueprints through a User token it minted on node2. Relaying
-as the User ends for every tier, and a query that rides that path is then
+as the User ends for every node, and a query that rides that path is then
 rejected before any op answers. `UseBlueprints` admits the User, the node
-itself and, since AUTH-P3a #727, a Privileged sibling. The driver and the
-oracle read node2 with node2's own token, locally. The schemas the consumer
+itself and, since AUTH-P3a #727, a sibling that holds ManageSwarm. The driver
+and the oracle read node2 with node2's own token, locally. The schemas the consumer
 learns and what the nodes hold are unchanged.
 
 ## Out of scope

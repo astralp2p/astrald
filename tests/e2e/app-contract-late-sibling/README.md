@@ -2,7 +2,7 @@
 
 An app registered on node1 while node2 is down is reachable from an app on
 node2 on that app's first query after node2 returns. This is M2 of the E2E
-tests exhibit. It covers the swarm state sync, which carries the app's relay
+tests exhibit. It covers the swarm state sync, which carries the app's hosted_app
 contract to a member that was down at the registration (tyUYbuZqVI,
 jw9TUNNdUH).
 

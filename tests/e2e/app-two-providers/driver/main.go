@@ -65,7 +65,7 @@ func story(path string, facts map[string]bool) error {
 
 	// the consumer: an app on node1 that asks its host for discovery of the
 	// service, which the User answers on node1; node2 answers the discovery
-	// node1 carries in its name only once node2 holds the consumer's relay
+	// node1 carries in its name only once node2 holds the consumer's hosted_app
 	// contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
@@ -85,7 +85,7 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 
-	// note: discovery does not wait for a sibling provider's relay contract to
+	// note: discovery does not wait for a sibling provider's hosted_app contract to
 	// reach node1 (the route_not_found race), so the calls wait until node1
 	// names each provider's node as its host.
 	admin1 := connect(n1.Endpoint, n1.Token)

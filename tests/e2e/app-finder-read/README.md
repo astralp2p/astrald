@@ -34,7 +34,7 @@ app by targeting node2. node2 answers a query from the network from its own
 finders, the notes app among them.
 
 node1 reads with its own token. No node relays a query as the User, so node1
-refuses to route the User's query to node2. node1 is Privileged, so node2
+refuses to route the User's query to node2. node1 holds ManageSwarm, so node2
 lets it read (`AuthorizeSeeObjects` in `mod/user`).
 
 The app asks for a two-minute finder lease. The lease outlasts the flow and

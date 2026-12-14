@@ -11,21 +11,21 @@ exchange: node1 lets ann send to ben and cal and receive from ben, node2 lets
 ben receive from ann and send to her. node2 lets cal receive from nobody.
 
 why the driver waits for node1 to name node2 as ben's and cal's host: node1
-finds the node that hosts an identity through a relay contract that identity
-issued (mod/apphost/src/query_preprocessor.go). messaging.create_mailbox on
-node2 indexes each new participant's relay contract
+finds the node that hosts an identity through the hosted_app contract that
+node issued it (mod/apphost/src/query_preprocessor.go). messaging.create_mailbox on
+node2 indexes each new participant's hosted_app contract
 (mod/messaging/src/identities.go), node2 adds it to its swarm state, and node1
 follows that swarm state (mod/user/src/swarm_members.go onContractIndexed,
 swarm_sync.go followPeer). The sync runs on its own goroutines, so a send
 issued at once can precede it. The way back is the same sync the other way:
-node1 indexes ann's relay contract, and node2 follows node1's swarm state, so
+node1 indexes ann's hosted_app contract, and node2 follows node1's swarm state, so
 the driver also waits until apphost.hosts on node2 names node1 for ann.
 
 why cal is a third participant and not ben refused later: the oracle reads one
 answer per question from each authority, and a refusal of ben would put a
 second answer to a question the exchange already asked.
 
-why the unknown path goes to ben: ben is reached only through his relay
+why the unknown path goes to ben: ben is reached only through his hosted_app
 contract, so node1 asks it through the same relay path as the send to cal, and
 node2 has no route for it.
 
@@ -48,7 +48,7 @@ TURNED_AWAY = "ann-writes-to-cal-0xDEAD"
 UNKNOWN_PATH = "e2e.no_such_path"
 WAIT = "10s"
 
-# why a deadline on the hosts: a node indexes the relay contract when it syncs
+# why a deadline on the hosts: a node indexes the hosted_app contract when it syncs
 # the other's swarm state, a moment after the create.
 HOST_DEADLINE = 30.0
 
@@ -74,7 +74,7 @@ async def hosts_of(admin, participant: dict, host: str) -> list:
 async def mint(n1: dict, n2: dict) -> tuple:
     """ann on node1, ben and cal on node2, the hosts node1 names for ben and
     cal, and the hosts node2 names for ann. No step hands either node the
-    other's relay contracts."""
+    other's hosted_app contracts."""
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as a1:
         ann = await mail.create_mailbox(a1, "two-ann")
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as a2:

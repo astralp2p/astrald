@@ -41,7 +41,7 @@ A link carries queries between its two parties (astral-docs
 means no node on the path routes the query (`core-definitions/query.md`,
 Routing outcomes), so a query to a node over a live link never ends with it.
 A sibling reaches `user.info` (`swarm-authz-matrix`, The contract), and node1,
-a Privileged sibling, reaches `objects.contains` on node2. A Member reads no
+a ManageSwarm sibling, reaches `objects.contains` on node2. A Member reads no
 object of a sibling as itself (`mod/user/src/authorize_see_objects.go`), so
 node2 asks `node1:objects.contains` through its app, as in `app-chain-reach`.
 The app's query rides the same link from node2 to node1.

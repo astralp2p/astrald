@@ -8,7 +8,7 @@
 // node2's SwarmState follow of node1 rides the dead link, so node2 does not
 // learn the app. node2 then links to node1 directly. node1 closes the relayed
 // link within its ping timeout, and the follow reopens over the new link and
-// delivers the app's relay contract.
+// delivers the app's hosted_app contract.
 //
 //	driver <session.json>
 package main
