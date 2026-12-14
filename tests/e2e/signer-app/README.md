@@ -9,8 +9,9 @@ binding, and signs for it. This is the path a hardware signer takes.
   math without `coincurve`. The driver appoints the manager of `signer1` with
   `sys.register_manager`, binds a User key that only the driver holds as the
   manager, and claims `signer1` for that User with `user.bootstrap` in key
-  mode. The binding signs the claim, so the contract carries mixed schemes:
-  `bip137` from the app and `asn1` from the node. The User then signs a text
+  mode. The binding signs the claim, a Membership and one management contract
+  per management permit, so each contract carries mixed schemes: `bip137`
+  from the app and `asn1` from the node. The User then signs a text
   through the app, and a hash through a second binding of the same key for
   `asn1`; the node verifies each signature. It then probes the rules of a
   binding.
