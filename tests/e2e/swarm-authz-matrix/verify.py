@@ -37,14 +37,14 @@ ALIAS = "hijack"
 
 CONTROLS = {"apphost.whoami", "dir.resolve", "shell.spec"}
 SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings"}
-# why apart from the swarm reads: SeeObjects admits Trusted and Privileged
-# siblings only, and node2 is a Member, which keeps connectivity and not object
-# reads (astrald, the tier matrix).
+# why apart from the swarm reads: SeeObjects admits ManageUserDataAction
+# holders only, and node2 is a Member, which keeps connectivity and not object
+# reads (astrald, the management contracts).
 OBJECT_READS = {"objects.read", "objects.contains", "objects.load",
                 "objects.repositories"}
-# why apart from the swarm reads: AdminNetwork admits Privileged siblings only,
-# and node2 is a Member, which keeps connectivity and not network
-# administration (astrald, the tier matrix).
+# why apart from the swarm reads: AdminNetwork admits ManageSwarmAction
+# holders only, and node2 is a Member, which keeps connectivity and not network
+# administration (astrald, the management contracts).
 NETWORK_ADMIN = {"nodes.links"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "dir.set_alias", "apphost.create_token", "apphost.hold_object",
@@ -55,13 +55,13 @@ PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
 # The contract under test: what node1 answers each asker over the link.
 # why a User is granted nothing over the link, the controls included: node1
 # admits no relay whose caller is a User. The stranger is no swarm member, and
-# no member relays as the User at any tier (mod/nodes/src/mux.go
+# no member relays as the User, whatever it holds (mod/nodes/src/mux.go
 # handleRelayQuery), so node1 rejects the query before any op sees it.
 # why the sibling gets the swarm's roster reads and nothing else: SeeSwarm
-# grants the local swarm; SeeObjects grants Trusted and Privileged siblings and
-# AdminNetwork Privileged ones, and node2 is a Member; StoreObjects,
-# AdminObjects, AdminSwarm and the apphost ops grant no sibling
-# (mod/user/src/authorizers.go, mod/user/src/authorize_trusted_see_objects.go,
+# grants the local swarm; SeeObjects grants ManageUserDataAction holders,
+# AdminNetwork and AdminSwarm ManageSwarmAction holders, and node2 is a Member
+# without either; StoreObjects, AdminObjects and the apphost ops grant no
+# sibling (mod/user/src/authorizers.go, mod/user/src/authorize_see_objects.go,
 # mod/user/src/authorize_admin_network.go).
 ALLOWED = {
     "stranger_node": CONTROLS,

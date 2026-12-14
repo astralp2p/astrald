@@ -210,9 +210,9 @@ func TestPrivateProviderNeedsAPermit(t *testing.T) {
 // A discovery without names returns exactly what the caller may see: open
 // providers for a swarm app, plus the private ones it holds permits for.
 //
-// note: A is Privileged in B's swarm, because only a Privileged node carries
-// a discovery without names (TestPrivilegedCarrierDiscoversWithoutNames). B
-// sends A every offering, and A filters them for its caller.
+// note: A holds ManageSwarmAction in B's swarm, because only a holder carries
+// a discovery without names (TestEmptyDiscoveryNeedsManageSwarm). B sends A
+// every offering, and A filters them for its caller.
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
 	v.a.User.(*swarmUser).setPowers(v.a.node.Identity(), manageSwarmAction)
@@ -394,8 +394,8 @@ func TestPrivateListChangeOnAMemberRetagsItsFollow(t *testing.T) {
 }
 
 // Who sees open offerings: a swarm app and the user; never a swarm node, a
-// Privileged one included, the node itself, the zero identity, or an identity
-// outside the swarm.
+// ManageSwarmAction holder included, the node itself, the zero identity, or an
+// identity outside the swarm.
 func TestIsSwarmCaller(t *testing.T) {
 	v := newVisibilitySwarm()
 	v.a.User.(*swarmUser).setPowers(v.b.node.Identity(), manageSwarmAction)
@@ -409,7 +409,7 @@ func TestIsSwarmCaller(t *testing.T) {
 	}{
 		{"swarm app", v.app, true},
 		{"user", usr, true},
-		{"Privileged swarm node", v.b.node.Identity(), false},
+		{"ManageSwarmAction holder", v.b.node.Identity(), false},
 		{"this node", v.a.node.Identity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

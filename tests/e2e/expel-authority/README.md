@@ -11,14 +11,15 @@ Who may call `user.expel`, what it refuses, and what a ban made twice does.
   answers (`lib/swarm.py` `admit`), then five callers expel, each recorded
   with node1's roster and bans read after it: a token minted for a fresh app
   identity on node1, node1's own node token (the node the User claimed, which
-  holds a Privileged membership), node2's node token on node2, the User's
+  holds ManageSwarmAction), node2's node token on node2, the User's
   identity on node2 (a token minted there; node2 holds no User key), and the
   User on node1 naming the User. Then the User expels `ea-target` twice.
 - **oracle** `verify.py` —
-  - the three non-User callers read `not permitted`: AdminSwarm is the
-    User's alone (`AuthorizeAdminSwarm`, `authorizers.go`: the active
-    contract's issuer), and a Privileged membership carries its tier permit
-    and no AdminSwarm, so the claimed node's own token is refused like any
+  - the three non-User callers read `not permitted`: AdminSwarm admits the
+    User and every ManageSwarmAction holder but this node
+    (`AuthorizeAdminSwarm`, `authorizers.go`), the app and node2, a Member,
+    hold no ManageSwarmAction, and the holder clause leaves out the node it
+    runs on, so the claimed node's own token is refused like any
     other node's;
   - the User on a node without the key reads `no signing scheme available`:
     the node holds the contract, so the call is authorized and fails when

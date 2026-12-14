@@ -347,9 +347,9 @@ func TestSwarmHostFiltersWhatItCarries(t *testing.T) {
 
 // TestMemberDiscoveryReachSwarmEmpty: an app on node A discovers with
 // reach=swarm, and B refuses A the discovery of its services, as it refuses
-// every node of its swarm below Privileged. B contributes nothing, with names
-// or without, and its providers are never asked; the app still sees A's own
-// provider. A asking B directly is no swarm caller there, so B's open provider
+// every node of its swarm without ManageSwarmAction. B contributes nothing,
+// with names or without, and its providers are never asked; the app still sees
+// A's own provider. A asking B directly is no swarm caller there, so B's open provider
 // stays hidden from it.
 func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
 	s := newSwarm()
@@ -384,12 +384,13 @@ func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
 	expect[*astral.EOS](t, c)
 }
 
-// TestPrivilegedCarrierDiscoversWithoutNames: an app on node A discovers every
-// service with reach=swarm. B refuses the carry while A holds no tier, or is a
-// Member or Trusted, in B's swarm, though B's auth admits A to the discovery of
-// every named service, and admits it once A is Privileged: no service is named
-// to authorize, so the carry without names reads the tier.
-func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
+// TestEmptyDiscoveryNeedsManageSwarm: an app on node A discovers every service
+// with reach=swarm. B refuses the carry while A, in B's swarm, holds no
+// management contract or ManageUserDataAction alone, though B's auth admits A
+// to the discovery of every named service, and admits it once A holds
+// ManageSwarmAction: no service is named to authorize, so the carry without
+// names reads Holds.
+func TestEmptyDiscoveryNeedsManageSwarm(t *testing.T) {
 	s := newSwarm()
 	_, localP := advertise(t, s.a, "player", available)
 	_, playerP := advertise(t, s.b, "player", available)
@@ -410,18 +411,18 @@ func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
 	providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 	for _, want := range []*astral.Identity{localP, playerP, radioP} {
 		if !slices.ContainsFunc(providers, want.IsEqual) {
-			t.Errorf("A Privileged: offered %v; want %v among them", providers, want)
+			t.Errorf("A holding ManageSwarmAction: offered %v; want %v among them", providers, want)
 		}
 	}
 	if len(providers) != 3 || incomplete {
-		t.Fatalf("A Privileged: offered %v, incomplete %v; want three providers, complete", providers, incomplete)
+		t.Fatalf("A holding ManageSwarmAction: offered %v, incomplete %v; want three providers, complete", providers, incomplete)
 	}
 }
 
 // TestThisNodeCarriesNoDiscoveryWithoutNames: a remote HTTP client holding a
 // token issued to node B reaches B's discover op with network origin, as B. B
-// refuses it a discovery without names for an app, though B is Privileged in
-// its own swarm.
+// refuses it a discovery without names for an app, though B holds
+// ManageSwarmAction in its own swarm.
 func TestThisNodeCarriesNoDiscoveryWithoutNames(t *testing.T) {
 	s := newSwarm()
 	advertise(t, s.b, "player", available)

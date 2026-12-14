@@ -20,17 +20,17 @@ type Config struct {
 
 	// RegisterSelfApprove lets this node approve the registration of an app it
 	// hosts. Off, this node's own handler does not approve the registrations it
-	// files. The user and every Privileged node still approve them, this node
-	// included when it is Privileged, and a Privileged peer approves the
-	// registrations of other hosts too.
+	// files. The user and every ManageSwarmAction holder still approve them,
+	// this node included when it holds ManageSwarmAction, and a holder peer
+	// approves the registrations of other hosts too.
 	// why off by default: a token-less local caller reaches apphost.register,
-	// so a Member or Trusted host that approves itself turns any local process
-	// into an app while no Privileged node answers (held decision S7 of the
+	// so a host without ManageSwarmAction that approves itself turns any local
+	// process into an app while no holder answers (held decision S7 of the
 	// SwarmState plan).
-	// note: the switch changes the outcome only while no Privileged node answers
-	// this host's request: an unclaimed or isolated Member or Trusted host. In a
-	// swarm with a reachable Privileged node a token-less apphost.register is
-	// minted whatever this says.
+	// note: the switch changes the outcome only while no ManageSwarmAction
+	// holder answers this host's request: an unclaimed or isolated host without
+	// ManageSwarmAction. In a swarm with a reachable holder a token-less
+	// apphost.register is minted whatever this says.
 	RegisterSelfApprove bool `yaml:"register_self_approve,omitempty"`
 }
 

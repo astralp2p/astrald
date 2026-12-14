@@ -9,14 +9,16 @@ Judged from the driver's record and the oracle's own reads:
   ManageUserDataAction contract, one permit each;
 - emn1's own node token, the node the User claimed, was refused the answer of
   emn3's join with "no power", and emn3 stayed out of emn1's roster: a node's
-  own token signs no membership, though its claim gave it ManageSwarmAction;
+  own token signs no membership, though its claim gave it ManageSwarmAction,
+  since the holder clauses leave this node out;
 - the baseline, read before any call: emn1's roster is emn1, emn2 and emn3,
   and it holds no ban;
 - the controls, made with a token for emn2's identity while emn2 was a member:
   `user.list_expelled` and `user.list_siblings` answered, which shows the
   token acts as a member, so the refusals of the reads below are the ban's
-  doing; `user.expel` naming the User read "not permitted", since AdminSwarm
-  admits the User alone;
+  doing; `user.expel` naming the User read "cannot expel the swarm user":
+  AdminSwarm admits a ManageSwarmAction holder (c9_addnodes), and `Expel`
+  refuses the User as its subject;
 - after the User expelled emn2: emn1's roster is emn1 and emn3, and its one
   ban names emn2;
 - the four calls made then, with the same token, are each refused "not
@@ -35,6 +37,9 @@ from lib.sessionio import load
 
 CALLS = ("list_expelled", "list_siblings", "expel_user")
 DENIED = "not permitted"
+# mod/user errors.go ErrExpelSwarmUser: Expel refuses the User as its subject,
+# after AdminSwarm admitted the caller
+SWARM_USER = "cannot expel the swarm user"
 # mod/user errors.go ErrNoPower: AnswerAs refuses an answer auth does not allow
 NO_POWER = "no power"
 # why one permit each: a Membership carries exactly the member permit
@@ -67,7 +72,7 @@ async def main():
     na = f["node_answer"]
     assert na["outcome"] == "refused" and NO_POWER in na["detail"], (
         f"emn1's node token answering emn3's join: {na['outcome']}: {na['detail']}; "
-        f"wanted {NO_POWER!r}, since only the User answers a join")
+        f"wanted {NO_POWER!r}, since the holder clauses leave this node out")
     assert id3 not in na["after"]["roster"] and na["after"]["bans"] == [], (
         f"emn1 reads {na['after']} after its node token's answer; emn3 joined")
 
@@ -82,9 +87,9 @@ async def main():
         assert ctl[name]["outcome"] == "answered", (
             f"control {name}: {ctl[name]['outcome']}: {ctl[name]['detail']}; emn2 "
             "was a member and should have been answered")
-    assert ctl["expel_user"]["outcome"] == "refused" and DENIED in ctl["expel_user"]["detail"], (
+    assert ctl["expel_user"]["outcome"] == "refused" and SWARM_USER in ctl["expel_user"]["detail"], (
         f"control expel_user: {ctl['expel_user']['outcome']}: {ctl['expel_user']['detail']!r}; "
-        f"wanted {DENIED!r}, since AdminSwarm admits the User alone")
+        f"wanted {SWARM_USER!r}, since AdminSwarm admits a ManageSwarmAction holder")
 
     settled = f["expelled"]
     assert set(settled["roster"]) == {id1, id3} and settled["bans"] == [id2], (

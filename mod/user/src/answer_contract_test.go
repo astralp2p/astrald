@@ -835,8 +835,9 @@ func TestReactorNeverApprovesOwnRequest(t *testing.T) {
 // not issue a permit the request asks for, and on a Privileged host that does
 // not hold the app's key. The reactor of the host writes nothing either.
 //
-// why a Member or a Trusted host: it holds its tier rights for itself alone
-// (NodeLocal), so its link to the app would head no chain.
+// why a Member or a ManageUserDataAction holder host: approveOwnRequest
+// links the app directly only from a ManageSwarmAction holder, the power that
+// approving a request needs (AuthorizeApproveContractRequest).
 // why a permit only the user may issue: the handler admits the user's
 // approval, so the refusal is approveOwnRequest's, because the host issues
 // the link. A permit nobody may issue is refused at the handler.

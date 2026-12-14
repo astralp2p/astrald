@@ -98,11 +98,13 @@ func TestApproveRefusesExpelOfTheUser(t *testing.T) {
 	f.requireUnchanged(t, before)
 }
 
-// TestOnlyUserMayApproveExpelRequest runs the auth walk with the handlers
-// this module registers: the user approves an expel request, and this node,
-// a Privileged node, the request's filer and the manager get "no power" and
-// write nothing.
-func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
+// TestUserAndHolderApproveExpelRequest runs the auth walk with the handlers
+// this module registers: a ManageSwarmAction holder approves an expel request
+// with the ban the user key signs, and the user's approval returns that ban.
+// This node, though it holds ManageSwarmAction, the request's filer, a
+// ManageUserDataAction holder, and the manager get "no power" and write
+// nothing.
+func TestUserAndHolderApproveExpelRequest(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
 	mod.Crypto = signingCrypto{}
@@ -114,9 +116,9 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	}
 	id := mustID(t, req)
 
-	privileged := astral.GenerateIdentity()
+	swarmManager := astral.GenerateIdentity()
 	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, req.FiledBy, time.Hour, manageUserDataAction)
 
 	approve := func(caller *astral.Identity) []astral.Object {
@@ -132,9 +134,8 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 		name string
 		id   *astral.Identity
 	}{
-		{"this Privileged node", nodeID},
-		{"a Privileged node", privileged},
-		{"the filer", req.FiledBy},
+		{"this node, a ManageSwarmAction holder", nodeID},
+		{"the filer, a ManageUserDataAction holder", req.FiledBy},
 		{"a manager no user contract names", astral.GenerateIdentity()},
 	} {
 		before := SwarmIDsForTest(mod.swarmState)
@@ -144,15 +145,20 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 		}
 	}
 
-	objs := approve(userID)
+	objs := approve(swarmManager)
 	if len(objs) != 1 {
-		t.Fatalf("the user's approval answered %v; want the ban", objs)
+		t.Fatalf("the holder's approval answered %v; want the ban", objs)
 	}
 	e, ok := objs[0].(*user.SignedExpulsion)
 	if !ok || e.IsNil() || !e.Issuer.IsEqual(userID) || !e.Subject.IsEqual(req.Subject) {
-		t.Fatalf("the user's approval answered %v; want the user's ban of %v", objs[0], req.Subject)
+		t.Fatalf("the holder's approval answered %v; want the user's ban of %v", objs[0], req.Subject)
 	}
 	if _, stored := mod.swarmState.Get(mustID(t, e)); !stored {
 		t.Fatal("the set does not hold the ban")
+	}
+
+	objs = approve(userID)
+	if len(objs) != 1 || mustID(t, objs[0]).String() != mustID(t, e).String() {
+		t.Fatalf("the user's approval answered %v; want the stored ban %v", objs, e)
 	}
 }

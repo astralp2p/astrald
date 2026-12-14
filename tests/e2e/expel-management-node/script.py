@@ -8,7 +8,8 @@ ManageUserDataAction contract the User signed, and the User on emn1 introduces
 it (lib/swarm.py `introduce`). emn3 joins through emn1 as a plain member, the
 User answering on emn1 (lib/swarm.py `admit`). Before the User answers emn3's
 join, emn1's own node token tries to answer it and is refused: this node's
-own token approves no join, though the claim gave emn1 ManageSwarmAction.
+own token approves no join, though the claim gave emn1 ManageSwarmAction, since
+the holder clauses leave this node out.
 
 why a restore from the words: no op gives a member a management contract after
 it joined (user.grant: pending operator decision), so a claim is the one way a
@@ -18,8 +19,8 @@ below go out with a token for emn2's node identity, never as the User.
 Controls first: with a token minted on emn1 for emn2's identity, the calls
 the report names while emn2 is a member: `user.list_siblings` and
 `user.list_expelled`, which every member is allowed, and `user.expel` naming
-the User, which AdminSwarm refuses a ManageSwarm node (`AuthorizeAdminSwarm`
-admits the User alone).
+the User, which AdminSwarm admits for a ManageSwarm node
+(`AuthorizeAdminSwarm`, c9_addnodes) and `Expel` refuses for its subject.
 
 Then the User on emn1 expels emn2, and the same three calls are made with the
 same token, plus `user.expel` naming emn3. The token is local to emn1, so no

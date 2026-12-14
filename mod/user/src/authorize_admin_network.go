@@ -6,8 +6,8 @@ import (
 )
 
 // AuthorizeAdminNetwork grants network administration to the user identity, to
-// this node itself, and to every Privileged node of this node's swarm, and to
-// nobody else. A contract chain reaches it.
+// this node itself, and to every ManageSwarmAction holder of this node's swarm,
+// and to nobody else. A contract chain reaches it.
 //
 // why the user: the six other node-wide actions grant it, and a user who admits
 // and expels swarm members already reshapes the network more than these ops do.
@@ -17,11 +17,14 @@ import (
 // calls as this node (core/run.go).
 // why before swarm membership: a node links and punches before any user exists,
 // when LocalSwarm is empty and Identity() answers nil.
-// why Privileged only: a sibling keeps connectivity through nodes.ConnectAction,
-// and the ops left here administer this node's network (authorizers matrix,
-// operator 2026-12-01). A Trusted node and a Member are refused.
-// why a chain reaches the Privileged clause: a Privileged node heads an app's
-// contract chain for the rights of its matrix row (operator, 2026-12-08).
+// why ManageSwarmAction holders only: a sibling keeps connectivity through
+// nodes.ConnectAction, and the ops left here administer this node's network
+// (authorizers matrix, operator 2026-12-01). The former Privileged row is
+// ManageSwarmAction's (operator, 2026-12-14). A Member and a
+// ManageUserDataAction holder are refused.
+// why a chain reaches the holder clause: a ManageSwarmAction holder heads an
+// app's contract chain for the powers of ManageSwarmAction (operator,
+// 2026-12-08, 2026-12-14).
 // note: a network link or an app registration is not membership. Holds reads
 // only the management contracts of a member in force and not expelled.
 // why not outsiders: the rows this node holds about links, sessions and other

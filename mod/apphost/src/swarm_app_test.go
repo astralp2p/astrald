@@ -27,27 +27,29 @@ func (u *swarmUser) Holds(id *astral.Identity, action string) bool {
 	return slices.Contains(u.powers[id.String()], action)
 }
 
-// TestIsSwarmApp: an app hosted on this node or on a Privileged sibling is a
-// swarm app, and an app hosted on a Trusted or Member sibling is not. This node
-// is a Member here, so an app hosted on it counts whatever its host's tier.
-func TestIsSwarmApp(t *testing.T) {
-	self, privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+// TestIsSwarmAppThroughManageSwarmHost: an app hosted on this node or on a
+// ManageSwarmAction holder sibling is a swarm app, and an app hosted on a
+// ManageUserDataAction holder or Member sibling is not. This node is a Member
+// here, so an app hosted on it counts whatever its host's management
+// contracts.
+func TestIsSwarmAppThroughManageSwarmHost(t *testing.T) {
+	self, swarmManager, dataManager := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, friend := astral.GenerateIdentity(), astral.GenerateIdentity()
-	onPrivileged, onTrusted, onMember := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	onSwarmManager, onDataManager, onMember := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	local, foreign, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod, _ := hostsModule(self,
 		relayContract(local, self),
-		relayContract(onPrivileged, privileged),
-		relayContract(onTrusted, trusted),
+		relayContract(onSwarmManager, swarmManager),
+		relayContract(onDataManager, dataManager),
 		relayContract(onMember, member),
 		relayContract(foreign, friend),
 		contractFor(other, self, "mod.auth.serve_apps_action"),
 	)
 	mod.User = &swarmUser{
-		swarm: []*astral.Identity{self, privileged, trusted, member},
+		swarm: []*astral.Identity{self, swarmManager, dataManager, member},
 		powers: map[string][]string{
-			privileged.String(): {manageSwarmAction},
-			trusted.String():    {manageUserDataAction},
+			swarmManager.String(): {manageSwarmAction},
+			dataManager.String():  {manageUserDataAction},
 		},
 	}
 	ctx := astral.NewContext(nil)
@@ -58,8 +60,8 @@ func TestIsSwarmApp(t *testing.T) {
 		want bool
 	}{
 		{"hosted on this node", local, true},
-		{"hosted on a Privileged sibling", onPrivileged, true},
-		{"hosted on a Trusted sibling", onTrusted, false},
+		{"hosted on a ManageSwarmAction holder", onSwarmManager, true},
+		{"hosted on a ManageUserDataAction holder", onDataManager, false},
 		{"hosted on a Member sibling", onMember, false},
 		{"hosted on a friend's node", foreign, false},
 		{"no relay contract", other, false},

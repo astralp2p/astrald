@@ -230,17 +230,41 @@ func TestAuthorizeSwarmAllowsTheUser(t *testing.T) {
 	}
 }
 
-// TestAuthorizeAdminSwarmRefusesEveryoneElse is the property that keeps
-// user.expel where it was: a caller carrying no identity is promoted to this
-// node's identity, so admitting anything but the issuer would let an
-// unauthenticated local caller expel.
-func TestAuthorizeAdminSwarmRefusesEveryoneElse(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	mod := claimedModule(t, userID)
+func adminSwarmAction(actor *astral.Identity) *user.AdminSwarmAction {
+	return &user.AdminSwarmAction{Action: auth.NewAction(actor)}
+}
 
-	for _, actor := range []*astral.Identity{astral.GenerateIdentity(), {}, nil} {
-		if mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: auth.NewAction(actor)}) {
-			t.Fatalf("%v is not the issuer and must not administer the swarm", actor)
+// TestAuthorizeAdminSwarmAllowsUserAndHolders: the user and a
+// ManageSwarmAction holder administer the swarm (c9_addnodes); this node does
+// not, though it holds ManageSwarmAction, since a caller carrying no identity
+// is promoted to it and would expel unauthenticated. A Member, a
+// ManageUserDataAction holder, a stranger and a zero or nil actor are
+// refused.
+func TestAuthorizeAdminSwarmAllowsUserAndHolders(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	swarmManager, dataManager, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	seedMember(t, authority, userID, nodeID, time.Hour, user.ManagementActions...)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
+	seedMembership(t, authority, userID, member, time.Hour)
+
+	for _, c := range []struct {
+		name string
+		id   *astral.Identity
+		want bool
+	}{
+		{"the user", userID, true},
+		{"a ManageSwarmAction holder", swarmManager, true},
+		{"this node, a ManageSwarmAction holder", nodeID, false},
+		{"a ManageUserDataAction holder", dataManager, false},
+		{"a Member", member, false},
+		{"a stranger", astral.GenerateIdentity(), false},
+		{"a zero actor", &astral.Identity{}, false},
+		{"a nil actor", nil, false},
+	} {
+		if got := mod.AuthorizeAdminSwarm(nil, adminSwarmAction(c.id)); got != c.want {
+			t.Errorf("AdminSwarm for %s: authorized %v; want %v", c.name, got, c.want)
 		}
 	}
 }
@@ -271,21 +295,21 @@ func seeSwarmAction(actor *astral.Identity) *user.SeeSwarmAction {
 }
 
 // TestMemberSeeSwarmNodeLocal pins the SeeSwarm row of the authorizers matrix
-// through the real auth walk: a node of every tier reads the swarm as itself,
-// and a mod.user.see_swarm_action contract that a Trusted node or a Member
-// signs gives its subject nothing. The user, this node and a Privileged node
-// read the swarm and hand the read on.
+// through the real auth walk: every member reads the swarm as itself, and a
+// mod.user.see_swarm_action contract that a ManageUserDataAction holder or a
+// Member signs gives its subject nothing. The user, this node and a
+// ManageSwarmAction holder read the swarm and hand the read on.
 //
-// note: the outsider holds a Privileged membership from another user, so its
-// cells show that only this swarm's tiers count.
+// note: the outsider holds a Membership and ManageSwarmAction from another
+// user, so its cells show that only this swarm's contracts count.
 func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(mod.seeSwarmAuthorizers()...)
-	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, dataManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
 	seedMembership(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
@@ -294,8 +318,8 @@ func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 		id                *astral.Identity
 		asItself, handsOn bool
 	}{
-		{"Privileged", privileged, true, true},
-		{"Trusted", trusted, true, false},
+		{"ManageSwarmAction holder", swarmManager, true, true},
+		{"ManageUserDataAction holder", dataManager, true, false},
 		{"Member", member, true, false},
 		{"outsider", outsider, false, false},
 		{"user", userID, true, true},
@@ -321,7 +345,7 @@ func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 // mod.user.see_swarm_action. On this node, a third node to that link, the host
 // reads the swarm as itself and the app is refused, though the host's permit
 // is delegable. The same link from this node admits its app, so the refusal
-// comes from the host's tier clause and not from the contract.
+// comes from the host's membership clause and not from the contract.
 func TestMemberSeeSwarmNotPassedInChain(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
@@ -343,47 +367,46 @@ func TestMemberSeeSwarmNotPassedInChain(t *testing.T) {
 	}
 }
 
-// TestPrivilegedSeeSwarmClauseRootsChain: a Privileged node heads a SeeSwarm
-// chain on this node. Its mod.user.see_swarm_action permit lets its subject
-// read the swarm here. A host→app link from a Member host gives the app
-// nothing, and a delegable permit from the Privileged node to that host
-// carries the read on to the app, so the right comes from the Privileged
-// link.
-func TestPrivilegedSeeSwarmClauseRootsChain(t *testing.T) {
+// TestSwarmManagerSeeSwarmClauseRootsChain: a ManageSwarmAction holder heads a
+// SeeSwarm chain on this node. Its mod.user.see_swarm_action permit lets its
+// subject read the swarm here. A host→app link from a Member host gives the
+// app nothing, and a delegable permit from the holder to that host carries
+// the read on to the app, so the right comes from the holder's link.
+func TestSwarmManagerSeeSwarmClauseRootsChain(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(mod.seeSwarmAuthorizers()...)
-	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
 	seedMembership(t, authority, userID, host, time.Hour)
-	indexPermit(t, authority, privileged, subject, seeSwarmType, 0)
+	indexPermit(t, authority, swarmManager, subject, seeSwarmType, 0)
 	indexPermit(t, authority, host, app, seeSwarmType, 0)
 	ctx := astral.NewContext(nil)
 
 	if !authority.Authorize(ctx, seeSwarmAction(subject)) {
-		t.Fatal("the subject of a Privileged node's permit must read the swarm")
+		t.Fatal("the subject of a ManageSwarmAction holder's permit must read the swarm")
 	}
 	if authority.Authorize(ctx, seeSwarmAction(app)) {
 		t.Fatal("a host→app link from a Member must give the app nothing here")
 	}
 
-	indexPermit(t, authority, privileged, host, seeSwarmType, 1)
+	indexPermit(t, authority, swarmManager, host, seeSwarmType, 1)
 
 	if !authority.Authorize(ctx, seeSwarmAction(app)) {
-		t.Fatal("the app must read the swarm through the Privileged link")
+		t.Fatal("the app must read the swarm through the holder's link")
 	}
 }
 
-// TestMemberTrustedSeeSwarmNodeLocal: a Trusted node and a Member read the
-// swarm on this node as themselves, and a delegable mod.user.see_swarm_action
-// permit either signs gives its subject nothing.
-func TestMemberTrustedSeeSwarmNodeLocal(t *testing.T) {
+// TestMemberDataManagerSeeSwarmNodeLocal: a ManageUserDataAction holder and a
+// Member read the swarm on this node as themselves, and a delegable
+// mod.user.see_swarm_action permit either signs gives its subject nothing.
+func TestMemberDataManagerSeeSwarmNodeLocal(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		powers []string
 	}{
-		{"trusted", []string{manageUserDataAction}},
+		{"ManageUserDataAction holder", []string{manageUserDataAction}},
 		{"member", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -46,8 +46,8 @@ func (mod *Module) AuthorizeServeObjects(ctx *astral.Context, a *auth.ServeObjec
 // why: an app takes a role through a contract this node signed for it: the
 // app link of an apphost.request_contract (mod/apphost/src/react_chain.go),
 // or the node→app contract ProvisionApp signs for the manager. The user or a
-// Privileged node approves such a request because this clause answers for the
-// node that issues each link of it (holdsPermit).
+// ManageSwarmAction holder approves such a request because this clause answers
+// for the node that issues each link of it (holdsPermit).
 // why every role: the permit narrows the role at its link, and without this
 // clause no chain reaches the describer, finder or searcher role.
 func (mod *Module) AuthorizeServeObjectsAsIssuer(ctx *astral.Context, a *auth.ServeObjectsAction) bool {

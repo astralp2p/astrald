@@ -8,8 +8,8 @@ tries, and the driver records how each came back, with node1's roster and ban
 list read after each try:
 
 - a token minted for a fresh app identity on node1;
-- node1's node token on node1: the node the User claimed, which holds a
-  Privileged membership and no AdminSwarm, since the User's key alone holds it;
+- node1's node token on node1: the node the User claimed, which holds
+  ManageSwarmAction, and which AdminSwarm leaves out as the node it runs on;
 - node2's node token on node2: a member, calling its own node;
 - the User's identity on node2, which holds no User key: node2 holds the
   contract, so the call is authorized and fails when it signs;

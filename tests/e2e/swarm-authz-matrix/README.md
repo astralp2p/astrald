@@ -35,19 +35,19 @@ node1 holds nothing any of them tried to write.
 The stranger's row is astral-docs `topics/node-exposure.md`, "Linked peers": a
 peer with no grant reaches the listed ops and is refused everything else. The
 second and fourth rows hold because node1 admits no relay whose caller is a
-User: the stranger is no swarm member, and no member relays as the User at any
-tier (`mod/nodes/src/mux.go` `handleRelayQuery`). node1 rejects the query
+User: the stranger is no swarm member, and no member relays as the User,
+whatever it holds (`mod/nodes/src/mux.go` `handleRelayQuery`). node1 rejects the query
 before an op sees it, so each probe reads `query rejected with code 1`. The
 fourth row runs last, so a relay node1 wrongly admitted cannot change what the
 other rows read. The sibling's row is `mod/user/src/authorizers.go`: SeeSwarm
 grants the local swarm; SeeObjects, which `objects.read`, `objects.contains`,
-`objects.load` and `objects.repositories` check, grants Trusted and Privileged
-siblings only (`authorize_trusted_see_objects.go`); AdminNetwork, which
-`nodes.links` checks, grants Privileged siblings only; adopt-node makes node2
-a Member;
-StoreObjects, AdminObjects, AdminSwarm and ConfigureNodeState, which
-`dir.set_alias` checks, grant the User and node1 only, and the apphost token
-ops refuse a network origin. `dir.set_alias` has no origin guard, so only the
+`objects.load` and `objects.repositories` check, grants ManageUserDataAction
+holders only (`authorize_see_objects.go`); AdminNetwork, which `nodes.links`
+checks, and AdminSwarm grant ManageSwarmAction holders only; adopt-node makes
+node2 a Member without either management contract;
+StoreObjects, AdminObjects and ConfigureNodeState, which `dir.set_alias`
+checks, grant the User and node1 only, and the apphost token ops refuse a
+network origin. `dir.set_alias` has no origin guard, so only the
 relay refusal the fourth row reads keeps a sibling acting as the User from it.
 
 The guarded probes are `tree.list`, `apphost.list_tokens`, `objects.store`,

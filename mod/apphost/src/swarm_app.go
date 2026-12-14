@@ -7,16 +7,17 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// IsSwarmApp reports whether app is hosted on this node or on a Privileged
-// node of the local swarm. A host is the subject of an active relay-for
+// IsSwarmApp reports whether app is hosted on this node or on a
+// ManageSwarmAction holder of the local swarm. A host is the subject of an active relay-for
 // contract the app issued, the same lookup OpHosts answers.
 //
 // why: a contract is indexed only when issuer and subject both signed it, so
 // only a swarm node can be the subject of an app's contract naming it.
-// why this node or a Privileged host: an app sees open offerings through its
-// host's standing, and service discovery is in the Privileged row of the
-// authorizers matrix alone (operator, 2026-12-01). An app hosted here keeps its
-// view whatever this node's tier.
+// why this node or a ManageSwarmAction holder: an app sees open offerings
+// through its host's standing, and service discovery was in the Privileged
+// row of the authorizers matrix alone (operator, 2026-12-01), which
+// ManageSwarmAction carries (operator, 2026-12-14). An app hosted here keeps
+// its view whatever this node's management contracts.
 func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	if app == nil || app.IsZero() || mod.User == nil {
 		return false
@@ -56,9 +57,9 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 //
 // why: claimed is read from the user identity and not from an empty swarm, so
 // a swarm lookup fault on a claimed node never reads as no filter.
-// why a host of any tier: reaching an app on a sibling is connectivity, which a
-// Member keeps (authorizers matrix); the app and its host still authorize what
-// the caller does there.
+// why any member as host: reaching an app on a sibling is connectivity, which
+// a Member keeps (authorizers matrix); the app and its host still authorize
+// what the caller does there.
 func (mod *Module) isAppHost(host *astral.Identity) bool {
 	if mod.User == nil || mod.User.Identity() == nil {
 		return true

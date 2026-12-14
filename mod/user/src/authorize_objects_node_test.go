@@ -30,16 +30,16 @@ func readOn(from, target *nodetest.Node, id *astral.ObjectID) ([]byte, error) {
 
 // TestMemberCannotReadUserKeyObjectOnSibling: after its claim, a holds the user's private key as
 // an ordinary object (op_bootstrap.go). A sibling m that the user made a Member is refused
-// objects.read of that key on a, as itself. A sibling that the user made Trusted reads the same
-// object over the same path, so the refusal comes from m's tier and not from the route.
+// objects.read of that key on a, as itself. A sibling that the user gave ManageUserDataAction reads the same
+// object over the same path, so the refusal comes from m's lack of ManageUserDataAction and not from the route.
 //
-// note: the Trusted read is the known exposure of a software key (operator, 2026-12-08), kept
+// note: the ManageUserDataAction read is the known exposure of a software key (operator, 2026-12-08), kept
 // here as the control.
 func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 	a := nodetest.Run(t, connectConfig)
-	m, trusted := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
+	m, dataManager := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
 	userID := a.Bootstrap("").Identity
-	for _, sibling := range []*nodetest.Node{m, trusted} {
+	for _, sibling := range []*nodetest.Node{m, dataManager} {
 		sibling.AddEndpoint(a)
 		membership, err := user.NewMembership(userID, sibling.Identity(), nil, time.Hour)
 		if err != nil {
@@ -52,7 +52,7 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 	}
 	// why the swarm state: a indexes a management contract only once the set
 	// holds the Membership of its subject.
-	storeSigned(t, powerTo(t, userID, trusted.Identity(), manageUserDataAction), a, trusted, a)
+	storeSigned(t, powerTo(t, userID, dataManager.Identity(), manageUserDataAction), a, dataManager, a)
 
 	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(userID))
 	if err != nil {
@@ -65,11 +65,11 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 		t.Fatalf("the Member m reads the user's key on a: %v; want the query rejected with code %v", err, astral.CodeRejected)
 	}
 
-	key, err := readOn(trusted, a, keyID)
+	key, err := readOn(dataManager, a, keyID)
 	if err != nil {
-		t.Fatalf("the Trusted sibling reads the user's key on a: %v", err)
+		t.Fatalf("the ManageUserDataAction holder sibling reads the user's key on a: %v", err)
 	}
 	if len(key) == 0 || keyID.Size != uint64(len(key)) {
-		t.Fatalf("the Trusted sibling read %d bytes of the user's key; want %d", len(key), keyID.Size)
+		t.Fatalf("the ManageUserDataAction holder sibling read %d bytes of the user's key; want %d", len(key), keyID.Size)
 	}
 }

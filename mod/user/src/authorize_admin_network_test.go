@@ -102,27 +102,27 @@ func TestAdminNetworkGrantsThisNodeBeforeAUserExists(t *testing.T) {
 	}
 }
 
-// TestAdminNetworkGrantsThisNodeAndPrivilegedNodes pins the direct grant on a
+// TestAdminNetworkGrantsThisNodeAndSwarmManagers pins the direct grant on a
 // claimed node for the cells TestMatrixTable leaves out: this node, an expelled
-// Privileged node, and the zero and nil actors.
+// ManageSwarmAction holder, and the zero and nil actors.
 //
-// note: TestMatrixTable carries the tier cells and the user through a walk
+// note: TestMatrixTable carries the power cells and the user through a walk
 // that asks this handler for AdminNetwork.
 // why the expelled and zero cells here: the walk refuses them before it asks
 // any handler, so only a direct call reaches this handler with them.
-// note: the Privileged node is the control for the expelled one.
+// note: the ManageSwarmAction holder is the control for the expelled one.
 // note: this node holds a Member membership, so its cell shows that the node
-// clause does not read the tier.
-func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
+// clause does not read the management contracts.
+func TestAdminNetworkGrantsThisNodeAndSwarmManagers(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	privileged, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipContract(t, userID, privileged, time.Hour)},
-		{Contract: powerContract(t, userID, privileged, manageSwarmAction, time.Hour)},
+		{Contract: membershipContract(t, userID, swarmManager, time.Hour)},
+		{Contract: powerContract(t, userID, swarmManager, manageSwarmAction, time.Hour)},
 		{Contract: membershipContract(t, userID, expelled, time.Hour)},
 		{Contract: powerContract(t, userID, expelled, manageSwarmAction, time.Hour)},
 	}}
@@ -134,8 +134,8 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 		want  bool
 	}{
 		{"this node", nodeID, true},
-		{"a Privileged node", privileged, true},
-		{"an expelled Privileged node", expelled, false},
+		{"a ManageSwarmAction holder", swarmManager, true},
+		{"an expelled ManageSwarmAction holder", expelled, false},
 		// note: a zero actor must not match the nil identity an unclaimed node answers.
 		{"a zero actor", &astral.Identity{}, false},
 		{"a nil actor", nil, false},
@@ -150,21 +150,21 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 
 // TestMatrixTable pins the network rows of the authorizers matrix through the
 // real auth walk: each cell is one caller acting as itself. A Member keeps
-// ConnectAction only, and AdminNetwork admits the user and Privileged nodes.
+// ConnectAction only, and AdminNetwork admits the user and ManageSwarmAction holders.
 //
 // note: the user administers the network directly, as it does for the other
 // node-wide actions.
-// note: the outsider holds a Privileged membership from another user, so its
-// cells show that only this swarm's tiers count.
+// note: the outsider holds a Membership and ManageSwarmAction from another user, so its
+// cells show that only this swarm's contracts count.
 // note: the authorizers read no link table, so a linked peer holds only what
-// its tier in this swarm gives it.
+// its contracts in this swarm gives it.
 func TestMatrixTable(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := connectWalk(t, userID, nodeID)
-	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, dataManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
 	seedMembership(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
@@ -173,8 +173,8 @@ func TestMatrixTable(t *testing.T) {
 		id                    *astral.Identity
 		adminNetwork, connect bool
 	}{
-		{"Privileged", privileged, true, true},
-		{"Trusted", trusted, false, true},
+		{"ManageSwarmAction holder", swarmManager, true, true},
+		{"ManageUserDataAction holder", dataManager, false, true},
 		{"Member", member, false, true},
 		{"outsider", outsider, false, false},
 		{"user", userID, true, true},
@@ -191,48 +191,48 @@ func TestMatrixTable(t *testing.T) {
 	}
 }
 
-// TestPrivilegedAdminNetworkClauseRootsChain: a Privileged node heads an
+// TestSwarmManagerAdminNetworkClauseRootsChain: a ManageSwarmAction holder heads an
 // AdminNetwork chain on this node. Its mod.auth.admin_network_action permit
 // gives its subject AdminNetwork and, with it, ConnectAction. A host→app link
 // from a Member host gives the app neither, and a delegable permit from the
-// Privileged node to that host carries both on to the app, so the right comes
-// from the Privileged link.
-func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
+// ManageSwarmAction holder to that host carries both on to the app, so the right comes
+// from the holder's link.
+func TestSwarmManagerAdminNetworkClauseRootsChain(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := connectWalk(t, userID, nodeID)
-	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
 	seedMembership(t, authority, userID, host, time.Hour)
-	indexPermit(t, authority, privileged, subject, adminNetworkType, 0)
+	indexPermit(t, authority, swarmManager, subject, adminNetworkType, 0)
 	indexPermit(t, authority, host, app, adminNetworkType, 0)
 	ctx := astral.NewContext(nil)
 
 	if !authority.Authorize(ctx, adminNetworkAction(subject)) || !authority.Authorize(ctx, connectAction(subject)) {
-		t.Fatal("the subject of a Privileged node's permit must hold AdminNetwork and ConnectAction")
+		t.Fatal("the subject of a ManageSwarmAction holder's permit must hold AdminNetwork and ConnectAction")
 	}
 	if authority.Authorize(ctx, adminNetworkAction(app)) || authority.Authorize(ctx, connectAction(app)) {
 		t.Fatal("a host→app link from a Member must give the app nothing here")
 	}
 
-	indexPermit(t, authority, privileged, host, adminNetworkType, 1)
+	indexPermit(t, authority, swarmManager, host, adminNetworkType, 1)
 
 	if !authority.Authorize(ctx, adminNetworkAction(app)) || !authority.Authorize(ctx, connectAction(app)) {
-		t.Fatal("the app must hold AdminNetwork and ConnectAction through the Privileged link")
+		t.Fatal("the app must hold AdminNetwork and ConnectAction through the holder's link")
 	}
 }
 
-// TestMemberTrustedAdminNetworkNodeLocal: a Trusted node and a Member hold no
+// TestMemberDataManagerAdminNetworkNodeLocal: a ManageUserDataAction holder and a Member hold no
 // AdminNetwork, and hold ConnectAction as themselves alone. A delegable
 // mod.auth.admin_network_action permit either signs gives its subject neither
 // action, and a delegable mod.nodes.connect_action permit gives its subject no
 // ConnectAction.
-func TestMemberTrustedAdminNetworkNodeLocal(t *testing.T) {
+func TestMemberDataManagerAdminNetworkNodeLocal(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		powers []string
 	}{
-		{"trusted", []string{manageUserDataAction}},
+		{"ManageUserDataAction holder", []string{manageUserDataAction}},
 		{"member", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

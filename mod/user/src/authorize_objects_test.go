@@ -9,6 +9,12 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
+var seeObjectsType = auth.SeeObjectsAction{}.ObjectType()
+
+func seeObjectsAction(actor *astral.Identity) *auth.SeeObjectsAction {
+	return &auth.SeeObjectsAction{Action: auth.NewAction(actor)}
+}
+
 // identityNode is an astral.Node that only answers Identity. Every other method
 // panics on the embedded nil interface, so a handler that reaches past the
 // identity check fails loudly rather than silently.
@@ -54,23 +60,20 @@ func TestAuthorizeObjectAccessGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 	}
 }
 
-// TestObjectsGrantUserNodeAndPrivilegedReads pins the plain holders of the
-// three object actions on a claimed node: the user identity and this node, and
-// for SeeObjects a Privileged node too. A Trusted node, a current swarm
-// member, an expelled Privileged node and a node of another user's swarm are
-// refused.
-//
-// note: a Trusted node reads objects as itself through the NodeLocal clause
-// that TestTrustedSeesObjectsOnThisNodeOnly pins.
-func TestObjectsGrantUserNodeAndPrivilegedReads(t *testing.T) {
+// TestObjectsGrantUserNodeAndDataManagerReads pins the holders of the three
+// object actions on a claimed node: the user identity and this node, and for
+// SeeObjects a ManageUserDataAction holder too. A holder of ManageSwarmAction
+// alone, a current swarm member, an expelled holder and a holder of another
+// user's swarm are refused.
+func TestObjectsGrantUserNodeAndDataManagerReads(t *testing.T) {
 	mod, f := swarmFixture(t)
 
-	for action, admitsPrivileged := range map[string]bool{
-		"SeeObjects":   true,
-		"StoreObjects": false,
-		"AdminObjects": false,
+	for action, admitted := range map[string]string{
+		"SeeObjects":   manageUserDataAction,
+		"StoreObjects": "",
+		"AdminObjects": "",
 	} {
-		for _, c := range f.cases(admitsPrivileged) {
+		for _, c := range f.cases(admitted) {
 			if got := authorizeObjects(mod, c.actor)[action]; got != c.want {
 				t.Errorf("%v for %s: authorized %v; want %v", action, c.name, got, c.want)
 			}
@@ -96,23 +99,26 @@ func TestAuthorizeObjectAccessRefusesZeroActorOnUnclaimedNode(t *testing.T) {
 	}
 }
 
-// TestMemberLosesObjectReadsOnSiblings pins the SeeObjects row of the
-// authorizers matrix through the real auth walk, with both SeeObjects handlers
-// registered as LoadDependencies registers them. The user, this node, a
-// Privileged and a Trusted node read objects as themselves; a Member and a
-// Privileged node of another user's swarm are refused. A see_objects contract
-// that a Member signs gives its subject nothing, and the same contract signed
-// by the user carries.
+// TestMemberLosesObjectReadsOnSiblings pins the SeeObjects row through the
+// real auth walk, with the SeeObjects handler registered as LoadDependencies
+// registers it. The user, this node, a ManageUserDataAction holder and a
+// holder of both management permits read objects as themselves; a Member, a
+// holder of ManageSwarmAction alone and a ManageUserDataAction holder of
+// another user's swarm are refused. A see_objects contract that a Member or a
+// holder of ManageSwarmAction alone signs gives its subject nothing; the same
+// contract signed by the user or by a ManageUserDataAction holder carries,
+// since the holder clause answers at every hop (operator, 2026-12-14).
 func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects), mod.trustedSeeObjectsAuthorizer())
-	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
+	swarmManager, dataManager, both := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, both, time.Hour, manageSwarmAction, manageUserDataAction)
 	seedMembership(t, authority, userID, member, time.Hour)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageUserDataAction)
 
 	ctx := astral.NewContext(nil)
 	for _, c := range []struct {
@@ -122,23 +128,31 @@ func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	}{
 		{"the user", userID, true},
 		{"this node", nodeID, true},
-		{"a Privileged node", privileged, true},
-		{"a Trusted node", trusted, true},
+		{"a ManageUserDataAction holder", dataManager, true},
+		{"a holder of both management permits", both, true},
+		{"a holder of ManageSwarmAction alone", swarmManager, false},
 		{"a Member", member, false},
-		{"a Privileged node of another user's swarm", outsider, false},
+		{"a ManageUserDataAction holder of another user's swarm", outsider, false},
 	} {
 		if got := authority.Authorize(ctx, seeObjectsAction(c.id)); got != c.want {
 			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
 		}
 	}
 
-	fromMember, fromUser := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexPermit(t, authority, member, fromMember, seeObjectsType, 0)
-	indexPermit(t, authority, userID, fromUser, seeObjectsType, 0)
-	if authority.Authorize(ctx, seeObjectsAction(fromMember)) {
-		t.Error("a see_objects contract from a Member authorized its subject")
-	}
-	if !authority.Authorize(ctx, seeObjectsAction(fromUser)) {
-		t.Error("a see_objects contract from the user must carry")
+	for _, c := range []struct {
+		name   string
+		signer *astral.Identity
+		want   bool
+	}{
+		{"the user", userID, true},
+		{"a ManageUserDataAction holder", dataManager, true},
+		{"a holder of ManageSwarmAction alone", swarmManager, false},
+		{"a Member", member, false},
+	} {
+		subject := astral.GenerateIdentity()
+		indexPermit(t, authority, c.signer, subject, seeObjectsType, 0)
+		if got := authority.Authorize(ctx, seeObjectsAction(subject)); got != c.want {
+			t.Errorf("a see_objects contract from %s: authorized %v; want %v", c.name, got, c.want)
+		}
 	}
 }

@@ -17,11 +17,12 @@ import (
 // why: a zero actor is refused first. The user identity is nil on an unclaimed
 // node, and Identity.IsEqual reports a zero identity equal to nil.
 //
-// why no Privileged clause here: Shell, ConfigureNodeState and AdminManageApps
-// share this rule, and no tier holds them. An action whose matrix row admits
-// Privileged nodes calls authorizeUserNodeOrSwarmManager from its own handler
-// (AuthorizeAdminNetwork, AuthorizeSeeNodeState, AuthorizeUseBlueprints,
-// AuthorizeSeeObjects, AuthorizeSeeSwarm).
+// why no management clause here: Shell, ConfigureNodeState and AdminManageApps
+// share this rule, and no management contract holds them. An action that a
+// ManageSwarmAction holder holds calls authorizeUserNodeOrSwarmManager from its
+// own handler (AuthorizeAdminNetwork, AuthorizeSeeNodeState,
+// AuthorizeUseBlueprints, AuthorizeSeeSwarm), and object reads add the
+// ManageUserDataAction clause (AuthorizeSeeObjects).
 func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 	if actor.IsZero() {
 		return false
@@ -30,15 +31,17 @@ func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 }
 
 // authorizeUserNodeOrSwarmManager allows the user identity, this node's own
-// identity and every ManageSwarmAction holder of this node's swarm (a
-// Privileged node, see Holds), and nobody else.
+// identity and every ManageSwarmAction holder of this node's swarm (Holds), and
+// nobody else.
 //
-// why a rule of its own: the node-wide actions whose matrix row admits
-// Privileged nodes share it, and the actions of authorizeUserOrNode stay
-// without the Privileged clause.
+// why a rule of its own: every power of the former Privileged row is
+// ManageSwarmAction's (operator, 2026-12-14), the node-wide actions of that
+// row share it, and the actions of authorizeUserOrNode stay without the
+// holder clause.
 // note: the handlers that call it are registered without NodeLocal, so a
-// Privileged node heads an app's contract chain for these actions (operator,
-// 2026-12-08). A Trusted node and a Member are refused.
+// ManageSwarmAction holder heads an app's contract chain for these actions
+// (operator, 2026-12-08). A Member and a ManageUserDataAction holder are
+// refused.
 func (mod *Module) authorizeUserNodeOrSwarmManager(actor *astral.Identity) bool {
 	return mod.authorizeUserOrNode(actor) || mod.Holds(actor, manageSwarmAction)
 }

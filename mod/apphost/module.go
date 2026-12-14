@@ -42,8 +42,8 @@ type Module interface {
 	ProvisionApp(ctx *astral.Context, permits []*auth.Permit, allowSudo bool) (*apphost.AccessToken, error)
 
 	// IsSwarmApp reports whether app is an app hosted on this node or on a
-	// Privileged node of the local swarm: the issuer of an active relay-for
-	// contract whose subject is such a node. A node without a user has no
+	// ManageSwarmAction holder of the local swarm: the issuer of an active
+	// relay-for contract whose subject is such a node. A node without a user has no
 	// swarm apps.
 	IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool
 }

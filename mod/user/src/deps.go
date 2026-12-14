@@ -107,7 +107,6 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.Auth.AddVeto(mod.isBanned)
 
 	mod.Auth.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
-	mod.Auth.Add(mod.trustedSeeObjectsAuthorizer())
 	mod.Auth.Add(objectsAuthorizer[*auth.StoreObjectsAction](mod))
 	mod.Auth.Add(objectsAuthorizer[*auth.AdminObjectsAction](mod))
 	mod.Auth.Add(mod.serveObjectsAuthorizers()...)

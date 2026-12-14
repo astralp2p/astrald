@@ -168,16 +168,17 @@ func (u *powerUser) Holds(id *astral.Identity, action string) bool {
 	return slices.Contains(u.powers[id.String()], action)
 }
 
-// TestUserAndPrivilegedMayApproveAppRegistration: the user's clause allows the
-// user and a Privileged node, and no Member, Trusted node, zero identity or
-// node without a user module. It is not node-local, so a contract that the
-// user or a Privileged node signs hands the right on.
-func TestUserAndPrivilegedMayApproveAppRegistration(t *testing.T) {
-	owner, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
-	trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity()
+// TestUserAndSwarmManagerMayApproveAppRegistration: the user's clause allows
+// the user and a ManageSwarmAction holder, and no Member, ManageUserDataAction
+// holder, zero identity or node without a user module. It is not node-local,
+// so a contract that the user or a ManageSwarmAction holder signs hands the
+// right on.
+func TestUserAndSwarmManagerMayApproveAppRegistration(t *testing.T) {
+	owner, swarmManager := astral.GenerateIdentity(), astral.GenerateIdentity()
+	dataManager, member := astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod := &Module{OptionalDeps: OptionalDeps{User: &powerUser{owner: owner, powers: map[string][]string{
-		privileged.String(): {manageSwarmAction},
-		trusted.String():    {manageUserDataAction},
+		swarmManager.String(): {manageSwarmAction},
+		dataManager.String():  {manageUserDataAction},
 	}}}}
 	clause := mod.userApproveAppRegistrationAuthorizer()
 	approves := func(actor *astral.Identity) bool {
@@ -190,8 +191,8 @@ func TestUserAndPrivilegedMayApproveAppRegistration(t *testing.T) {
 		want  bool
 	}{
 		{"the user", owner, true},
-		{"a Privileged node", privileged, true},
-		{"a Trusted node", trusted, false},
+		{"a ManageSwarmAction holder", swarmManager, true},
+		{"a ManageUserDataAction holder", dataManager, false},
 		{"a Member", member, false},
 		{"the zero identity", &astral.Identity{}, false},
 	} {

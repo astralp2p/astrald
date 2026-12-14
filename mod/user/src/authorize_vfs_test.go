@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -22,7 +23,6 @@ func readsWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Module {
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(
 		authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects),
-		mod.trustedSeeObjectsAuthorizer(),
 		authmod.Func[*vfsapi.ReadAction](mod.AuthorizeVFSRead),
 		authmod.Func[*vfsapi.WriteAction](mod.AuthorizeVFSWrite),
 	)
@@ -76,45 +76,52 @@ func checkReads(t *testing.T, authority *authsrc.Module, who string, actor, vfsI
 	}
 }
 
-// TestPrivilegedSeeObjectsAndVFSClausesRootChain: a Privileged node heads a
-// SeeObjects, VFS read and VFS write chain on this node. Its permits give
-// their subject the three actions, the VFS ones for the VFS they list alone. A
-// host→app link from a Member host gives the app none, and a delegable permit
-// from the Privileged node to that host carries the three on to the app, so
-// the rights come from the Privileged link. A Privileged node of another
-// user's swarm holds none.
-func TestPrivilegedSeeObjectsAndVFSClausesRootChain(t *testing.T) {
+// TestManagementSeeObjectsAndVFSClausesRootChain: a holder of both management
+// permits, as a claimed node is, heads a SeeObjects, VFS read and VFS write
+// chain on this node. Its permits give their subject the three actions, the
+// VFS ones for the VFS they list alone. A holder of ManageSwarmAction alone
+// heads the VFS chain and not the SeeObjects one. A host→app link from a
+// Member host gives the app none, and a delegable permit from the holder to
+// that host carries the three on to the app, so the rights come from the
+// holder's link. A holder of another user's swarm holds none.
+func TestManagementSeeObjectsAndVFSClausesRootChain(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority := readsWalk(t, userID, nodeID)
-	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	holder, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, managed := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	outsider, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, holder, time.Hour, user.ManagementActions...)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
 	seedMembership(t, authority, userID, host, time.Hour)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
-	indexReads(t, authority, privileged, subject, vfsID, 0)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, user.ManagementActions...)
+	indexReads(t, authority, holder, subject, vfsID, 0)
+	indexReads(t, authority, swarmManager, managed, vfsID, 0)
 	indexReads(t, authority, host, app, vfsID, 0)
 
-	checkReads(t, authority, "the Privileged node", privileged, vfsID, true, true)
+	checkReads(t, authority, "the holder of both", holder, vfsID, true, true)
 	checkReads(t, authority, "the subject of its permits", subject, vfsID, true, true)
 	checkReads(t, authority, "the subject, on a VFS its permits do not list", subject, astral.GenerateIdentity(), true, false)
-	checkReads(t, authority, "a Privileged node of another user's swarm", outsider, vfsID, false, false)
+	checkReads(t, authority, "the holder of ManageSwarmAction alone", swarmManager, vfsID, false, true)
+	checkReads(t, authority, "the subject of its permits", managed, vfsID, false, true)
+	checkReads(t, authority, "a holder of another user's swarm", outsider, vfsID, false, false)
 	checkReads(t, authority, "the app of a Member host", app, vfsID, false, false)
 
-	indexReads(t, authority, privileged, host, vfsID, 1)
+	indexReads(t, authority, holder, host, vfsID, 1)
 
-	checkReads(t, authority, "the app through the Privileged link", app, vfsID, true, true)
+	checkReads(t, authority, "the app through the holder's link", app, vfsID, true, true)
 }
 
-// TestMemberTrustedSeeObjectsAndVFSNodeLocal: a Trusted node reads objects as
-// itself and a Member does not, and neither reads or writes a VFS. A delegable
-// permit for the three actions that either signs gives its subject none.
-func TestMemberTrustedSeeObjectsAndVFSNodeLocal(t *testing.T) {
+// TestManageUserDataReadsObjectsNotVFS: a ManageUserDataAction holder reads
+// objects and neither reads nor writes a VFS (c9_userdata); a delegable permit
+// for the three actions that it signs gives its subject object reads alone. A
+// Member holds none of the three, and its permit gives its subject none.
+func TestManageUserDataReadsObjectsNotVFS(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		powers []string
 	}{
-		{"trusted", []string{manageUserDataAction}},
+		{"ManageUserDataAction holder", []string{manageUserDataAction}},
 		{"member", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -124,21 +131,22 @@ func TestMemberTrustedSeeObjectsAndVFSNodeLocal(t *testing.T) {
 			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
 			indexReads(t, authority, signer, subject, vfsID, 1)
 
-			checkReads(t, authority, "the signer", signer, vfsID, len(c.powers) > 0, false)
-			checkReads(t, authority, "the subject of its permits", subject, vfsID, false, false)
+			holds := len(c.powers) > 0
+			checkReads(t, authority, "the signer", signer, vfsID, holds, false)
+			checkReads(t, authority, "the subject of its permits", subject, vfsID, holds, false)
 		})
 	}
 }
 
-// TestPrivilegedVFSClausesRefuseAZeroVFS: the Privileged VFS read and write
-// clauses refuse an action whose VFSID is nil or zero, as the zero identity is
-// never a VFS identity (mod/vfs isOwnerOrRoot), and admit the same Privileged
-// node for a named VFS.
-func TestPrivilegedVFSClausesRefuseAZeroVFS(t *testing.T) {
+// TestSwarmManagerVFSClausesRefuseAZeroVFS: the VFS read and write clauses
+// refuse an action whose VFSID is nil or zero, as the zero identity is never a
+// VFS identity (mod/vfs isOwnerOrRoot), and admit the same ManageSwarmAction
+// holder for a named VFS.
+func TestSwarmManagerVFSClausesRefuseAZeroVFS(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
-	privileged := astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	swarmManager := astral.GenerateIdentity()
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
 
 	ctx := astral.NewContext(nil)
 	for name, c := range map[string]struct {
@@ -149,10 +157,10 @@ func TestPrivilegedVFSClausesRefuseAZeroVFS(t *testing.T) {
 		"a nil VFSID":  {nil, false},
 		"a zero VFSID": {&astral.Identity{}, false},
 	} {
-		read := mod.AuthorizeVFSRead(ctx, &vfsapi.ReadAction{Action: auth.NewAction(privileged), VFSID: c.vfsID})
-		write := mod.AuthorizeVFSWrite(ctx, &vfsapi.WriteAction{Action: auth.NewAction(privileged), VFSID: c.vfsID})
+		read := mod.AuthorizeVFSRead(ctx, &vfsapi.ReadAction{Action: auth.NewAction(swarmManager), VFSID: c.vfsID})
+		write := mod.AuthorizeVFSWrite(ctx, &vfsapi.WriteAction{Action: auth.NewAction(swarmManager), VFSID: c.vfsID})
 		if read != c.want || write != c.want {
-			t.Errorf("VFS read and write of %s by a Privileged node: %v and %v; want %v", name, read, write, c.want)
+			t.Errorf("VFS read and write of %s by a ManageSwarmAction holder: %v and %v; want %v", name, read, write, c.want)
 		}
 	}
 }

@@ -19,8 +19,8 @@ func (mod *Module) approveAppRegistrationAuthorizer() authmod.TypedHandler {
 // AuthorizeApproveAppRegistration allows this node to approve a registration
 // it filed, for an app it hosts, while register_self_approve is on. On an
 // unclaimed node, the registration names no request.
-// AuthorizeUserApproveAppRegistration allows the user and every Privileged
-// node.
+// AuthorizeUserApproveAppRegistration allows the user and every
+// ManageSwarmAction holder.
 //
 // why the filer is read: every member holds every request, so without it a
 // node with the switch on would approve the registrations of other hosts.
@@ -42,23 +42,26 @@ func (mod *Module) AuthorizeApproveAppRegistration(_ *astral.Context, a *apphost
 }
 
 // userApproveAppRegistrationAuthorizer returns the clause of
-// ApproveAppRegistrationAction that allows the user and every Privileged node,
-// as auth registers it.
+// ApproveAppRegistrationAction that allows the user and every
+// ManageSwarmAction holder, as auth registers it.
 //
-// why not NodeLocal: the user and a Privileged node head contract chains
-// (authorizers ticket, operator 2026-12-08), so either may extend the right
-// with a contract that names the action.
+// why not NodeLocal: the user and a ManageSwarmAction holder head contract
+// chains (authorizers ticket, operator 2026-12-08), so either may extend the
+// right with a contract that names the action.
 func (mod *Module) userApproveAppRegistrationAuthorizer() authmod.TypedHandler {
 	return authmod.Func[*apphostapi.ApproveAppRegistrationAction](mod.AuthorizeUserApproveAppRegistration)
 }
 
-// AuthorizeUserApproveAppRegistration allows the user and every Privileged
-// node to approve an app's registration. A node without the user module
-// allows nobody.
+// AuthorizeUserApproveAppRegistration allows the user and every
+// ManageSwarmAction holder to approve an app's registration. A node without
+// the user module allows nobody.
 //
-// why Privileged and not Member or Trusted: any Privileged node may accept a
-// registration (operator, 2026-12-08).
-// note: an expelled node has no tier, and the ban veto refuses it first.
+// why ManageSwarmAction: any Privileged node could accept a registration
+// (operator, 2026-12-08), and ManageSwarmAction carries every power of that
+// row (operator, 2026-12-14). A Member and a ManageUserDataAction holder are
+// refused.
+// note: an expelled node holds nothing (Holds), and the ban veto refuses it
+// first.
 func (mod *Module) AuthorizeUserApproveAppRegistration(_ *astral.Context, a *apphostapi.ApproveAppRegistrationAction) bool {
 	actor := a.Actor()
 	switch {

@@ -46,9 +46,10 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) auth.Act
 // why the deny-list here too: an external authority answers the action
 // without its handler, and the link is signed here.
 //
-// note: the user gets "no power" on a Member or Trusted node, and on the
-// filer's node except through approveOwnRequest. On any other Privileged node
-// the user's answer writes what this node's reactor writes.
+// note: the user gets "no power" on a node without ManageSwarmAction, and on
+// the filer's node except through approveOwnRequest. On any other
+// ManageSwarmAction holder the user's answer writes what this node's reactor
+// writes.
 // note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r, _ := req.(*user.SignedContractRequest)
@@ -86,13 +87,13 @@ func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectI
 // that it filed, r: its Approval and the contract from this node to the
 // identity r asks for, each permit undelegable, signed by this node as both
 // parties. Each entry the set holds is returned as stored. It answers
-// ErrNoPower unless this node is Privileged and may issue each permit of r,
-// and when this node holds no key of that identity.
+// ErrNoPower unless this node holds ManageSwarmAction and may issue each
+// permit of r, and when this node holds no key of that identity.
 //
 // why a direct link: no other node may approve a request this node filed
-// while it is the only Privileged one, as in a one-node world, and this node
-// holds the key of each app it hosts (the decided default of the chain
-// ticket).
+// while it is the only ManageSwarmAction holder, as in a one-node world, and
+// this node holds the key of each app it hosts (the decided default of the
+// chain ticket).
 // why only the user's answer reaches it: AuthorizeApproveContractRequest
 // refuses the filer as the actor, so the AnswerContract reactor of this node
 // never approves its own request.

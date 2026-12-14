@@ -18,20 +18,22 @@ func (mod *Module) serviceDiscoveryAuthorizers() []authmod.TypedHandler {
 }
 
 // AuthorizeServiceDiscovery allows the user identity to discover every service,
-// and every Privileged node of this node's swarm to discover every service on
-// every node. It refuses every other identity, this node included. A contract
-// chain reaches it.
+// and every ManageSwarmAction holder of this node's swarm to discover every
+// service on every node. It refuses every other identity, this node included.
+// A contract chain reaches it.
 //
-// why Privileged only: ServiceDiscovery is in the Privileged row of the
-// authorizers matrix alone (operator, 2026-12-01).
-// why a chain reaches the Privileged clause: a Privileged node heads an app's
-// contract chain for the rights of its matrix row (operator, 2026-12-08).
-// why every node: every node of the swarm reads the same tiers, and a host
-// filters the offerings it carries from another node with this rule
-// (mod/services callerView), so the chain a Privileged node heads reaches the
-// services of every node.
-// why this node's own identity is refused before the tier, though it is
-// Privileged on a claimed node, unlike authorizeUserOrNode: a local caller
+// why ManageSwarmAction holders only: ServiceDiscovery was in the Privileged
+// row of the authorizers matrix alone (operator, 2026-12-01), and every power
+// of that row is ManageSwarmAction's (operator, 2026-12-14).
+// why a chain reaches the holder clause: a ManageSwarmAction holder heads an
+// app's contract chain for the powers of ManageSwarmAction (operator,
+// 2026-12-08, 2026-12-14).
+// why every node: every node of the swarm reads the same management contracts,
+// and a host filters the offerings it carries from another node with this rule
+// (mod/services callerView), so the chain a ManageSwarmAction holder heads
+// reaches the services of every node.
+// why this node's own identity is refused before Holds, though it holds
+// ManageSwarmAction once claimed, unlike authorizeUserOrNode: a local caller
 // carrying no identity is promoted to it (core/router.go), so granting the node
 // would let any unauthenticated local process discover every service.
 // note: an app or a node discovers a service through a signed contract carrying
@@ -45,12 +47,13 @@ func (mod *Module) AuthorizeServiceDiscovery(ctx *astral.Context, a *services.Se
 }
 
 // AuthorizeServiceDiscoveryAsIssuer allows this node, as the issuer of a
-// contract, every service on every node while it is Privileged.
+// contract, every service on every node while it holds ManageSwarmAction.
 // serviceDiscoveryAuthorizers registers it ChainIssuer, so it admits the
 // subject of a contract this node signed and never this node as the caller.
 //
 // why: AuthorizeServiceDiscovery refuses this node, so without this clause a
-// chain that a Privileged node heads would hold on every node but its own.
+// chain that a ManageSwarmAction holder heads would hold on every node but its
+// own.
 func (mod *Module) AuthorizeServiceDiscoveryAsIssuer(ctx *astral.Context, a *services.ServiceDiscoveryAction) bool {
 	node := mod.node.Identity()
 	return a.Actor().IsEqual(node) && mod.Holds(node, manageSwarmAction)

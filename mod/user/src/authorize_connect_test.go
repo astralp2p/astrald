@@ -27,20 +27,20 @@ func connectAction(actor *astral.Identity) *nodes.ConnectAction {
 // AdminNetwork narrowed: the user-or-node rule and the member rule admit every
 // caller AdminNetwork admits, and also a Member, which AdminNetwork refuses.
 //
-// why the tier cells of TestMatrixTable again: the walk there also asks
+// why the power cells of TestMatrixTable again: the walk there also asks
 // AuthorizeConnectAsNetworkAdmin, which admits whom AdminNetwork admits. This
 // test asks the two direct rules alone.
 func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	privileged, member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	outsider := astral.GenerateIdentity()
 
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipContract(t, userID, privileged, time.Hour)},
-		{Contract: powerContract(t, userID, privileged, manageSwarmAction, time.Hour)},
+		{Contract: membershipContract(t, userID, swarmManager, time.Hour)},
+		{Contract: powerContract(t, userID, swarmManager, manageSwarmAction, time.Hour)},
 		adminNetworkMembership(userID, member),
 		adminNetworkMembership(userID, expelled),
 		adminNetworkMembership(astral.GenerateIdentity(), outsider),
@@ -54,7 +54,7 @@ func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 	}{
 		{"the user identity", userID, true, true},
 		{"this node", nodeID, true, true},
-		{"a Privileged node", privileged, true, true},
+		{"a ManageSwarmAction holder", swarmManager, true, true},
 		{"a Member", member, true, false},
 		{"an expelled member", expelled, false, false},
 		{"a node in another user's swarm", outsider, false, false},
@@ -201,7 +201,7 @@ func TestConnectAdmitsAnAdminNetworkContract(t *testing.T) {
 }
 
 // TestAdminNetworkLinkGivesConnectAction pins what the deny-list of
-// authmod.RequestablePermit leaves open: Privileged node p answers a request
+// authmod.RequestablePermit leaves open: ManageSwarmAction holder p answers a request
 // of host h for AdminNetwork with the link p → h, delegable one hop. On p, h
 // and the app h passes the permit to then hold ConnectAction, which no request
 // may name.

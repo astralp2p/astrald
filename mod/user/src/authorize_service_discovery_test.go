@@ -32,7 +32,7 @@ func TestServiceDiscoveryAllowsTheUser(t *testing.T) {
 // actor hold nothing by default. A local caller carrying no identity arrives as
 // this node (core/router.go).
 //
-// why the walk's module: the rule reads the tier of every actor but the user
+// why the walk's module: the rule reads the management contracts of every actor but the user
 // and this node.
 func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
 	nodeID := astral.GenerateIdentity()
@@ -94,19 +94,19 @@ func discovers(authority *authsrc.Module, actor *astral.Identity, service astral
 	return authority.Authorize(astral.NewContext(nil), a)
 }
 
-// TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes pins the ServiceDiscovery
+// TestServiceDiscoveryGrantsTheUserAndSwarmManagers pins the ServiceDiscovery
 // row of the authorizers matrix through the real auth walk: the user and a
-// Privileged node discover a service on this node, and a Trusted node, a
-// Member and a Privileged node of another user's swarm do not. This node is
-// refused though it holds a Privileged membership, as a claimed node does.
-func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
+// ManageSwarmAction holder discover a service on this node, and a ManageUserDataAction holder, a
+// Member and a ManageSwarmAction holder of another user's swarm do not. This node is
+// refused though it holds ManageSwarmAction, as a claimed node does.
+func TestServiceDiscoveryGrantsTheUserAndSwarmManagers(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority := discoveryWalk(t, userID, nodeID)
-	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, dataManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
 	seedMembership(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
@@ -117,10 +117,10 @@ func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 	}{
 		{"the user", userID, true},
 		{"this node", nodeID, false},
-		{"a Privileged node", privileged, true},
-		{"a Trusted node", trusted, false},
+		{"a ManageSwarmAction holder", swarmManager, true},
+		{"a ManageUserDataAction holder", dataManager, false},
 		{"a Member", member, false},
-		{"a Privileged node of another user's swarm", outsider, false},
+		{"a ManageSwarmAction holder of another user's swarm", outsider, false},
 	} {
 		if got := discovers(authority, c.id, "player", nodeID); got != c.want {
 			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
@@ -128,8 +128,8 @@ func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 	}
 }
 
-// TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode: on Member host h, a
-// Privileged node p heads a ServiceDiscovery chain for the services of every
+// TestSwarmManagerDiscoveryChainAdmittedOnHostForOtherNode: on Member host h, a
+// ManageSwarmAction holder p heads a ServiceDiscovery chain for the services of every
 // node. p discovers a service of another node, and the subject of its permit
 // discovers the service it names, there and on h, and no other service. A
 // host→app link from h gives the app nothing, and a delegable permit from p
@@ -137,22 +137,22 @@ func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 //
 // why another node: h filters the offerings it carries from another node with
 // this rule (mod/services callerView).
-func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
+func TestSwarmManagerDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
 	userID, host := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority := discoveryWalk(t, userID, host)
-	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
+	swarmManager, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	app, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
 	seedMembership(t, authority, userID, host, time.Hour)
-	indexDiscovery(t, authority, privileged, subject, "player", 0)
+	indexDiscovery(t, authority, swarmManager, subject, "player", 0)
 	indexDiscovery(t, authority, host, app, "player", 0)
 
 	for _, node := range []*astral.Identity{host, other} {
-		if !discovers(authority, privileged, "player", node) {
-			t.Errorf("the Privileged node must discover player on %v", node)
+		if !discovers(authority, swarmManager, "player", node) {
+			t.Errorf("the ManageSwarmAction holder must discover player on %v", node)
 		}
 		if !discovers(authority, subject, "player", node) {
-			t.Errorf("the subject of a Privileged node's permit must discover player on %v", node)
+			t.Errorf("the subject of a ManageSwarmAction holder's permit must discover player on %v", node)
 		}
 		if discovers(authority, subject, "radio", node) {
 			t.Errorf("the subject discovers radio on %v, which its permit does not name", node)
@@ -162,26 +162,26 @@ func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
 		}
 	}
 
-	indexDiscovery(t, authority, privileged, host, "player", 1)
+	indexDiscovery(t, authority, swarmManager, host, "player", 1)
 
 	for _, node := range []*astral.Identity{host, other} {
 		if !discovers(authority, app, "player", node) {
-			t.Errorf("the app must discover player on %v through the Privileged link", node)
+			t.Errorf("the app must discover player on %v through the holder's link", node)
 		}
 	}
 }
 
-// TestPrivilegedDiscoveryChainAdmittedOnApprover: on Privileged node p, the
+// TestSwarmManagerDiscoveryChainAdmittedOnApprover: on ManageSwarmAction holder p, the
 // chain app ← h ← p that p's approval built admits the app to the service its
 // permits name, on p and on another node, through the issuer clause of p
 // (AuthorizeServiceDiscoveryAsIssuer). The same chain on a node that is only
 // a Member admits nothing, and p as the caller discovers nothing.
-func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
+func TestSwarmManagerDiscoveryChainAdmittedOnApprover(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		powers []string
 	}{
-		{"privileged", []string{manageSwarmAction}},
+		{"ManageSwarmAction holder", []string{manageSwarmAction}},
 		{"member", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -207,7 +207,7 @@ func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
 }
 
 // TestServiceDiscoveryRefusesThisNode: this node as the caller discovers no
-// service on any node, though it is Privileged and its issuer clause admits it
+// service on any node, though it holds ManageSwarmAction and its issuer clause admits it
 // at a chain link. A local caller carrying no identity arrives as this node
 // (core/router.go).
 func TestServiceDiscoveryRefusesThisNode(t *testing.T) {
@@ -222,15 +222,15 @@ func TestServiceDiscoveryRefusesThisNode(t *testing.T) {
 	}
 }
 
-// TestMemberTrustedServiceDiscoveryNodeLocal: neither a Trusted node nor a
+// TestMemberDataManagerServiceDiscoveryNodeLocal: neither a ManageUserDataAction holder nor a
 // Member discovers a service on this node as itself, and a delegable
 // discovery permit either signs gives its subject nothing.
-func TestMemberTrustedServiceDiscoveryNodeLocal(t *testing.T) {
+func TestMemberDataManagerServiceDiscoveryNodeLocal(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		powers []string
 	}{
-		{"trusted", []string{manageUserDataAction}},
+		{"ManageUserDataAction holder", []string{manageUserDataAction}},
 		{"member", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

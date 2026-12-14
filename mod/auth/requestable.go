@@ -41,10 +41,10 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // a request passes them through its own node clause alone, and its link would
 // give the filer's app that node's own rights (authorizers matrix, 2026-12-08).
 // note: the connect entry stops only a request that names ConnectAction. A
-// Privileged chain that carries AdminNetwork carries ConnectAction as well
-// (AuthorizeConnectAsNetworkAdmin in mod/user), so the ops that check
-// ConnectAction, the kcp listener and port ops included, are open to such a
-// chain.
+// chain that a ManageSwarmAction holder heads and that carries AdminNetwork
+// carries ConnectAction as well (AuthorizeConnectAsNetworkAdmin in mod/user),
+// so the ops that check ConnectAction, the kcp listener and port ops included,
+// are open to such a chain.
 // why the registration and contract request answers: a link carrying one would
 // let its subject approve requests, its own host's registration included.
 var notRequestable = []string{
@@ -96,10 +96,10 @@ func RequestablePermit(p *auth.Permit) error {
 // plus validity, but no later than issuerExpiry, the expiry of the link the
 // issuer holds its authority by. A zero issuerExpiry sets no bound.
 //
-// Both links of a request take their expiry from it. The Privileged node →
-// host link passes the expiry of the Privileged node's membership, and the
-// host → app link passes the expiry of the Privileged node → host link, so a
-// link never outlives its parent (chain decision 9, proposed). The result is
+// Both links of a request take their expiry from it. The ManageSwarmAction
+// holder → host link passes the end of the holder's ManageSwarmAction, and
+// the host → app link passes the expiry of the holder → host link, so a link
+// never outlives its parent (chain decision 9, proposed). The result is
 // a function of its arguments alone, so every node that builds or checks a
 // link of req builds the same body.
 func PermitExpiry(req *user.ContractRequest, validity time.Duration, issuerExpiry astral.Time) astral.Time {

@@ -12,8 +12,11 @@ import (
 // why no Approval: the Expulsion, which names the request, is both the answer
 // and the result, and an Approval would ask the user key for a second
 // signature that grants nothing.
-// why the action decides who answers: its handler allows the user alone, and
-// a contract the user signs is the only way to hand the right on.
+// why the action decides who answers: its handler allows the user and every
+// ManageSwarmAction holder other than this node (AuthorizeApproveExpel), and a
+// contract the user signs hands the right on. The Expulsion is signed with the
+// user key either way (a ManageSwarm holder's expel: pending operator
+// decision).
 var expelKind = answerKind{
 	action:  expelAction,
 	approve: approveExpelRequest,

@@ -7,13 +7,14 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// TestUseBlueprintsGrantsUserNodeAndPrivileged pins the default holders of
+// TestUseBlueprintsGrantsUserNodeAndSwarmManager pins the default holders of
 // UseBlueprints on a claimed node: the user identity, this node and a
-// Privileged node, and nobody else. A Trusted node and a Member are refused.
-func TestUseBlueprintsGrantsUserNodeAndPrivileged(t *testing.T) {
+// ManageSwarmAction holder, and nobody else. A ManageUserDataAction holder and
+// a Member are refused.
+func TestUseBlueprintsGrantsUserNodeAndSwarmManager(t *testing.T) {
 	mod, f := swarmFixture(t)
 
-	for _, c := range f.cases(true) {
+	for _, c := range f.cases(manageSwarmAction) {
 		action := &auth.UseBlueprintsAction{Action: auth.NewAction(c.actor)}
 		if got := mod.AuthorizeUseBlueprints(nil, action); got != c.want {
 			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)

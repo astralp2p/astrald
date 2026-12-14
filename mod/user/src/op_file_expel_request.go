@@ -36,7 +36,8 @@ type opFileExpelRequestArgs struct {
 //
 // why: no named action guards this op. The caller is this node or its
 // manager (isNodeOrManager), and SwarmState admits the request only while
-// this node is a member. The user alone approves it (ApproveExpelAction).
+// this node is a member. The user or a ManageSwarmAction holder approves it
+// (ApproveExpelAction).
 // why no network origin: the request carries this node's signature, so a
 // remote caller relaying as this node could otherwise file one.
 // why the wait ends with the connection: nobody else reads its outcome, and a

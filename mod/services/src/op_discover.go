@@ -30,7 +30,7 @@ var (
 	errForIsLocal         = errors.New("a discovery for an app is not carried further")
 	errSwarmFromLink      = errors.New("reach=swarm is accepted only from a local app")
 	errRelayForRefused    = errors.New("not permitted to discover for this app")
-	errCarryWithoutNames  = errors.New("a discovery for an app without services requires a Privileged node")
+	errCarryWithoutNames  = errors.New("a discovery for an app without services requires a ManageSwarmAction holder")
 	errFollowWithoutNames = errors.New("follow requires services")
 	errTaggedWithoutFor   = errors.New("tagged is accepted only with for")
 )
@@ -203,13 +203,14 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 
 // authorizeDiscovery checks the actor may discover every named service on this
 // node. One refusal refuses the request. An empty list asks for every service
-// here, which only a Privileged node of this node's swarm may discover.
+// here, which only a ManageSwarmAction holder of this node's swarm may
+// discover.
 //
-// why the tier for an empty list: no service is named to ask ServiceDiscovery
-// about, and its Privileged clause admits a Privileged node for every service
-// on this node (authorizers matrix, operator 2026-12-01).
-// why not this node: ServiceDiscovery refuses it, though it is Privileged on a
-// claimed node.
+// why Holds for an empty list: no service is named to ask ServiceDiscovery
+// about, and its holder clause admits a ManageSwarmAction holder for every
+// service on this node (authorizers matrix, operator 2026-12-01, 2026-12-14).
+// why not this node: ServiceDiscovery refuses it, though it holds
+// ManageSwarmAction once claimed.
 // note: this node arrives as a carrier from a remote HTTP client that holds a
 // token issued to it; a link never connects a node to itself.
 func (mod *Module) authorizeDiscovery(ctx *astral.Context, actor *astral.Identity, names []string) error {

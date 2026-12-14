@@ -54,7 +54,7 @@ type opRequestContractArgs struct {
 // contract from this node to the app that holds each permit and names a
 // request, whose parent link, a contract to this node from the user or a
 // swarm member that names the same request, is active too. A link of a
-// Privileged node needs no parent. Otherwise it files a ContractRequest,
+// ManageSwarmAction holder needs no parent. Otherwise it files a ContractRequest,
 // FiledBy this node with Identity the app, or re-attaches to the open
 // request it filed for the app with the same permits. It sends the entry ID
 // of the request, each answer to it as it arrives, and its result: the one
@@ -160,11 +160,11 @@ func undelegable(permits []*auth.Permit) []*auth.Permit {
 }
 
 // liveChain returns an active contract from this node to app that names a
-// request and holds each permit of asked, while this node is Privileged or
-// the link has a live parent link, or nil.
+// request and holds each permit of asked, while this node holds
+// ManageSwarmAction or the link has a live parent link, or nil.
 //
-// why a Privileged node needs no parent: it heads the chain of a link it
-// issues, such as the direct link of the user's approval of a request this
+// why a ManageSwarmAction holder needs no parent: it heads the chain of a link
+// it issues, such as the direct link of the user's approval of a request this
 // node filed (mod/user approveOwnRequest), which has no parent.
 func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) *auth.SignedContract {
 	self := mod.node.Identity()
@@ -176,9 +176,9 @@ func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []
 		mod.log.Errorv(1, "error finding the contracts of %v: %v", app, err)
 		return nil
 	}
-	privileged := mod.User.Holds(self, manageSwarmAction)
+	managesSwarm := mod.User.Holds(self, manageSwarmAction)
 	for _, link := range links {
-		if link.RequestID != nil && holdsPermits(link.Permits, asked) && (privileged || mod.hasLiveParent(ctx, link.RequestID)) {
+		if link.RequestID != nil && holdsPermits(link.Permits, asked) && (managesSwarm || mod.hasLiveParent(ctx, link.RequestID)) {
 			return link
 		}
 	}

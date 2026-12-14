@@ -11,19 +11,20 @@ import (
 )
 
 // answerContract is the AnswerContract reactor: it approves, as this node, an
-// open ContractRequest of a Privileged filer that is not expelled and that
-// this node has not answered, through AnswerAs. Auth decides whether this node
-// may: a refusal writes nothing.
+// open ContractRequest of a ManageSwarmAction holder that is not expelled and
+// that this node has not answered, through AnswerAs. Auth decides whether this
+// node may: a refusal writes nothing.
 //
-// why only a Privileged filer: the link names the filer as its subject with
-// delegation 1, so the filer holds every permit itself. Answered on its own
-// for a Member or Trusted filer, the link would give that filer, and any app
-// it hosts, the Privileged row, the user's key object included, with no
-// person involved. Such a request waits for the user's user.answer_request on
-// a Privileged node that did not file it.
+// why only a ManageSwarmAction holder as filer: the link names the filer as
+// its subject with delegation 1, so the filer holds every permit itself.
+// Answered on its own for a filer without ManageSwarmAction, the link would
+// give that filer, and any app it hosts, the powers of ManageSwarmAction, the
+// user's key object included, with no person involved. Such a request waits
+// for the user's user.answer_request on a ManageSwarmAction holder that did
+// not file it.
 // why no other check of its own: power comes only from the handlers of
-// ApproveContractRequestAction, so the tier of this node and the permits it
-// holds decide (AuthorizeApproveContractRequest).
+// ApproveContractRequestAction, so the management contracts of this node and
+// the permits it holds decide (AuthorizeApproveContractRequest).
 // why a request filed in the future writes nothing and reports no error: it
 // is early, not wrong, and the reactor loop passes again at its FiledAt.
 // why a Decline of this node ends the rule: a Decline written through

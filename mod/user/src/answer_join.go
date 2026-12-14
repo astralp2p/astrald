@@ -16,8 +16,9 @@ import (
 //
 // why no Approval: the user's signature is the answer, and with the joiner's
 // it completes the membership (join decision 2a).
-// why the action decides who answers: its handler allows the user alone, and
-// a contract the user signs is the only way to hand the right on.
+// why the action decides who answers: its handler allows the user and every
+// ManageSwarmAction holder other than this node (AuthorizeApproveJoin), and a
+// contract the user signs hands the right on.
 var joinKind = answerKind{
 	action:  joinAction,
 	approve: approveJoinRequest,
@@ -36,8 +37,8 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 // set holds.
 //
 // why the one body joinProposal builds: it fixes the issuer, the joiner, the
-// tier, the expiry and the carrier as proposer, so the user signs what the
-// request asks for or declines (join decision 9).
+// expiry and the carrier as proposer, so the user signs what the request asks
+// for or declines (join decision 9).
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
 // the user is a second entry and can assemble a second membership.
 // note: admission checked the joiner's signature against the contract of the
