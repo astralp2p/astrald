@@ -10,6 +10,11 @@ import (
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
+// opReadSwarmStateEntry is the name of OpReadSwarmStateEntry, which astral-go
+// no longer names.
+// todo: removed by child 6 stage 1 (bundle D), with the op.
+const opReadSwarmStateEntry = "user.read_swarm_state_entry"
+
 // ErrEntryNotFound answers an ID that the checked index of SwarmState does
 // not hold.
 var ErrEntryNotFound = errors.New("swarm state entry not found")

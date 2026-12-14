@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -41,6 +42,13 @@ func idOf(t *testing.T, obj astral.Object) astral.ObjectID {
 		t.Fatal(err)
 	}
 	return *id
+}
+
+// refOf returns the ref a peer lists for obj: its kind and its ID.
+func refOf(t *testing.T, obj astral.Object) *user.SwarmStateRef {
+	t.Helper()
+	id := idOf(t, obj)
+	return &user.SwarmStateRef{Kind: obj.ObjectType(), ID: &id}
 }
 
 // localSet is the local set. Add stores an entry unless refuse returns an
@@ -108,22 +116,22 @@ func (l *localSet) addsOf(id astral.ObjectID) (n int) {
 	return n
 }
 
-// remotePeer serves its snapshot over Follow and its entries over Read, and
-// records what it is asked. With stream set, Follow returns stream instead.
+// remotePeer serves its snapshot over Follow and its entries over Read, by
+// their refs, and records what it is asked. With stream set, Follow returns stream instead.
 type remotePeer struct {
 	identity *astral.Identity
-	order    []*astral.ObjectID
+	order    []*user.SwarmStateRef
 	objs     map[astral.ObjectID]astral.Object
-	stream   chan *astral.ObjectID
+	stream   chan *user.SwarmStateRef
 	// endErr is the error the snapshot stream ends with.
 	endErr error
 	// serve replaces the lookup of the asked entries in objs.
-	serve func(ids []*astral.ObjectID, got func(astral.Object))
+	serve func(refs []*user.SwarmStateRef, got func(astral.Object))
 
 	mu        sync.Mutex
 	follows   int
 	followCtx *astral.Context
-	reads     [][]*astral.ObjectID
+	reads     [][]*user.SwarmStateRef
 }
 
 func newRemotePeer(t *testing.T, objs ...astral.Object) *remotePeer {
@@ -131,13 +139,13 @@ func newRemotePeer(t *testing.T, objs ...astral.Object) *remotePeer {
 	r := &remotePeer{identity: astral.GenerateIdentity(), objs: map[astral.ObjectID]astral.Object{}}
 	for _, obj := range objs {
 		id := idOf(t, obj)
-		r.order = append(r.order, &id)
+		r.order = append(r.order, refOf(t, obj))
 		r.objs[id] = obj
 	}
 	return r
 }
 
-func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *error) {
+func (r *remotePeer) follow(ctx *astral.Context) (<-chan *user.SwarmStateRef, *error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.follows++
@@ -146,9 +154,9 @@ func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *erro
 		return r.stream, new(error)
 	}
 
-	ch := make(chan *astral.ObjectID, len(r.order)+1)
-	for _, id := range r.order {
-		ch <- id
+	ch := make(chan *user.SwarmStateRef, len(r.order)+1)
+	for _, ref := range r.order {
+		ch <- ref
 	}
 	ch <- nil
 	close(ch)
@@ -156,20 +164,21 @@ func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *erro
 	return ch, &endErr
 }
 
-func (r *remotePeer) read(ctx *astral.Context, ids []*astral.ObjectID, got func(astral.Object)) error {
+func (r *remotePeer) read(ctx *astral.Context, refs []*user.SwarmStateRef, got func(astral.Object)) error {
 	r.mu.Lock()
-	r.reads = append(r.reads, slices.Clone(ids))
+	r.reads = append(r.reads, slices.Clone(refs))
 	r.mu.Unlock()
 
 	if r.serve != nil {
-		r.serve(ids, got)
+		r.serve(refs, got)
 		return nil
 	}
-	for _, id := range ids {
+	for _, ref := range refs {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if obj, ok := r.objs[*id]; ok {
+		// note: a ref of another kind names another file, so it reads nothing.
+		if obj, ok := r.objs[*ref.ID]; ok && obj.ObjectType() == ref.Kind {
 			got(obj)
 		}
 	}
@@ -182,7 +191,7 @@ func (r *remotePeer) asked(id astral.ObjectID) (n int) {
 	defer r.mu.Unlock()
 	for _, batch := range r.reads {
 		for _, a := range batch {
-			if *a == id {
+			if *a.ID == id {
 				n++
 			}
 		}
@@ -270,11 +279,11 @@ func newPuller(set *localSet, clock *stepClock, peers ...*remotePeer) *Puller {
 		Has:  set.has,
 		Add:  set.add,
 		Head: set.head,
-		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
+		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
 			return find(peer).follow(ctx)
 		},
-		Read: func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
-			return find(peer).read(ctx, ids, got)
+		Read: func(ctx *astral.Context, peer *astral.Identity, refs []*user.SwarmStateRef, got func(astral.Object)) error {
+			return find(peer).read(ctx, refs, got)
 		},
 		Now: clock.now,
 	}
@@ -292,7 +301,7 @@ func TestPullFetchesOnlyMissingInBatchesOf64(t *testing.T) {
 	set.put(t, objs[:10]...)
 	peer := newRemotePeer(t, objs...)
 	oversize := &astral.ObjectID{Size: MaxSize + 1, Hash: [32]byte{1}}
-	peer.order = append(peer.order, oversize)
+	peer.order = append(peer.order, &user.SwarmStateRef{Kind: entry(0).ObjectType(), ID: oversize})
 
 	if err := newPuller(set, newStepClock(), peer).Pull(newContext(t), peer.identity); err != nil {
 		t.Fatal(err)
@@ -388,7 +397,7 @@ func TestPullRecomputesIDAndDropsUnrequested(t *testing.T) {
 	stray, forged := entry(2), entry(3)
 	set := newLocalSet()
 	peer := newRemotePeer(t, asked, swapped)
-	peer.serve = func(_ []*astral.ObjectID, got func(astral.Object)) {
+	peer.serve = func(_ []*user.SwarmStateRef, got func(astral.Object)) {
 		got(stray)
 		got(asked)
 		got(asked)
@@ -457,11 +466,11 @@ func TestPullStopsOnCtx(t *testing.T) {
 	early, live := entry(0), entry(1)
 	set := newLocalSet()
 	peer := newRemotePeer(t, early, live)
-	earlyID, liveID := idOf(t, early), idOf(t, live)
-	peer.stream = make(chan *astral.ObjectID, 3)
-	peer.stream <- &earlyID
+	liveID := idOf(t, live)
+	peer.stream = make(chan *user.SwarmStateRef, 3)
+	peer.stream <- refOf(t, early)
 	peer.stream <- nil
-	peer.stream <- &liveID
+	peer.stream <- refOf(t, live)
 	ctx, cancel := newContext(t).WithCancel()
 	result := make(chan error, 1)
 	go func() { result <- newPuller(set, newStepClock(), peer).Pull(ctx, peer.identity) }()
@@ -699,9 +708,9 @@ func TestNotYetEntryOverMaxPendingRefetchedWhileTheFollowStaysOpen(t *testing.T)
 		return nil
 	}
 	peer := newRemotePeer(t, append(slices.Clone(orphans), anchorEntry)...)
-	peer.stream = make(chan *astral.ObjectID, len(peer.order)+1)
-	for _, id := range peer.order {
-		peer.stream <- id
+	peer.stream = make(chan *user.SwarmStateRef, len(peer.order)+1)
+	for _, ref := range peer.order {
+		peer.stream <- ref
 	}
 	peer.stream <- nil
 	p := newPuller(set, newStepClock(), peer)

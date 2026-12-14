@@ -57,7 +57,8 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
     def holding(entries: dict) -> FakeClient:
         def script(qs):
             if qs.startswith("user.follow_swarm_state"):
-                return [envelope("object_id.sha256", i) for i in entries] + [jsonops.EOS]
+                return [envelope("string16", f"{e['Type']}/{i}")
+                        for i, e in entries.items()] + [jsonops.EOS]
             return [entries[qs.split("id=")[1].split("&")[0]]]
         return FakeClient(script)
 

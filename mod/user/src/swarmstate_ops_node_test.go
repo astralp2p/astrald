@@ -27,16 +27,19 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	store := swarmStoreOf(t, a)
 	want := sortedIDs(store)
 
-	ids, errp := clientTo(b, a).FollowSwarmState(ctx, true)
+	refs, errp := clientTo(b, a).FollowSwarmState(ctx, true)
 
 	var got []string
 	eos := false
-	for id := range ids {
-		if id == nil {
+	for ref := range refs {
+		if ref == nil {
 			eos = true
 			break
 		}
-		got = append(got, id.String())
+		if obj, _ := store.Get(ref.ID); obj == nil || ref.Kind != obj.ObjectType() {
+			t.Errorf("the name of %v names the kind %q; want the type of the entry", ref.ID, ref.Kind)
+		}
+		got = append(got, ref.ID.String())
 	}
 	if !eos {
 		t.Fatalf("the stream ended before eos: %v", *errp)
@@ -53,8 +56,8 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add a membership: %v", err)
 	}
-	if id, ok := <-ids; !ok || !id.IsEqual(added) {
-		t.Fatalf("the live ID = %v (open %v); want %v", id, ok, added)
+	if ref, ok := <-refs; !ok || ref == nil || !ref.ID.IsEqual(added) {
+		t.Fatalf("the live ref = %v (open %v); want the ID %v", ref, ok, added)
 	}
 }
 
@@ -83,7 +86,7 @@ func TestReadEntryBatchOverRealLink(t *testing.T) {
 	want = append(want, usersrc.ErrEntryNotFound.Error())
 
 	var got []string
-	err = clientTo(b, a).ReadSwarmStateEntries(ctx, ids, func(entry astral.Object, err error) {
+	err = readEntries(ctx, b, a, ids, func(entry astral.Object, err error) {
 		if err != nil {
 			got = append(got, err.Error())
 			return
@@ -121,17 +124,15 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	client := clientTo(from, to)
-
-	ids, errp := client.FollowSwarmState(ctx, false)
-	for id := range ids {
-		t.Errorf("follow on %v sent %v", to.Identity(), id)
+	refs, errp := clientTo(from, to).FollowSwarmState(ctx, false)
+	for ref := range refs {
+		t.Errorf("follow on %v sent %v", to.Identity(), ref)
 	}
 	if !errors.Is(*errp, auth.ErrNotPermitted) {
 		t.Errorf("follow on %v = %v; want %v", to.Identity(), *errp, auth.ErrNotPermitted)
 	}
 
-	err := client.ReadSwarmStateEntries(ctx, usersrc.SwarmIDsForTest(swarmStoreOf(t, to)), func(entry astral.Object, _ error) {
+	err := readEntries(ctx, from, to, usersrc.SwarmIDsForTest(swarmStoreOf(t, to)), func(entry astral.Object, _ error) {
 		if entry != nil {
 			t.Errorf("read on %v sent a %v", to.Identity(), entry.ObjectType())
 		}
@@ -148,6 +149,13 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 // The query goes out through the router of from, so it travels a real link.
 func clientTo(from, to *nodetest.Node) *userClient.Client {
 	return userClient.New(to.Identity(), core.NewClientAs(from.Node, from.Identity()))
+}
+
+// readEntries reads the entries of ids from the node to as the node from, over
+// the raw user.read_swarm_state_entry read of from, which travels a real link.
+// todo: removed by child 6 stage 1 (bundle D), with the op.
+func readEntries(ctx *astral.Context, from, to *nodetest.Node, ids []*astral.ObjectID, got func(entry astral.Object, err error)) error {
+	return from.Modules().Find("user").(*usersrc.Module).ReadSwarmStateEntriesForTest(ctx, to.Identity(), ids, got)
 }
 
 // waitActiveContract waits until the SwarmState of the claimed node n holds

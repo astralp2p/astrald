@@ -1,7 +1,8 @@
 """How a test reads a node's SwarmState, the set of signed entries a swarm
 shares (mod/user/src/swarmstate).
 
-`user.follow_swarm_state` lists the IDs of the entries a node holds,
+`user.follow_swarm_state` lists the entries a node holds by their names
+`<kind>/<id>` (a `string16` each: the entry's object type and its ID),
 `user.read_swarm_state_entry` answers one entry by its ID, and
 `user.swarm_requests` lists the requests with their status. All three
 authorize SeeSwarm, so the User's token or a member's own token reads them.
@@ -24,11 +25,15 @@ async def entries(client, **kw) -> dict:
     """The SwarmState of the node `client` is connected to: entry ID -> the
     envelope `{Type, Object}` of the signed entry. An error_message raises
     `jsonops.OpError`. `kw` goes to every query, as `timeout=` does.
+
+    todo: child 6 stage 1 (bundle D) reads the entries with `objects.load`,
+    once `user.read_swarm_state_entry` is removed.
     """
-    ids = [d["Object"] for d in
-           await jsonops.stream(client, "user.follow_swarm_state?out=json", **kw)]
+    names = [d["Object"] for d in
+             await jsonops.stream(client, "user.follow_swarm_state?out=json", **kw)]
     out = {}
-    for id_ in ids:
+    for name in names:
+        _, _, id_ = name.rpartition("/")
         qs = "user.read_swarm_state_entry?" + urlencode({"id": id_, "out": "json"})
         (doc,) = await jsonops.call(client, qs, **kw)
         if doc["Type"] == "error_message":

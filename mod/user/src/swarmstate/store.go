@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -35,14 +36,16 @@ type Files interface {
 }
 
 // Name returns the name of the file that holds the entry obj with the ID id:
-// "<object type>/<entry ID>".
+// "<object type>/<entry ID>", the name user.follow_swarm_state sends.
 //
 // why the object type as the folder: a reader of one kind lists one folder,
 // and a folder name needs no mapping table. List reads the folders
 // Kinds.Names names.
+// why user.SwarmStateRef: a follower parses the name with
+// user.ParseSwarmStateRef, so the file and the wire share one definition.
 // Design: https://wiki.satforge.dev/doc/swarmstate-store-each-entry-under-a-folder-of-its-kind-I6jZytNSdU
 func Name(id astral.ObjectID, obj astral.Object) string {
-	return obj.ObjectType() + "/" + id.String()
+	return (&user.SwarmStateRef{Kind: obj.ObjectType(), ID: &id}).Name()
 }
 
 // Verify checks the signatures of an entry. It reads only the entry's own

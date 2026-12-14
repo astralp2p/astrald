@@ -6,6 +6,7 @@ import (
 	"io"
 
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -15,7 +16,7 @@ import (
 )
 
 // swarmStateDir is the folder of the node's own VFS that holds SwarmState.
-const swarmStateDir = "/swarmstate"
+const swarmStateDir = user.SwarmStateDir
 
 // swarmFiles is swarmstate.Files over the node's own VFS: vfs.ls, vfs.stat and
 // vfs.write sent to the node, as the node, and the content of a file read from

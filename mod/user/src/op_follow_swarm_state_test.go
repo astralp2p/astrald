@@ -16,6 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // followRig runs user.follow_swarm_state over a pipe. objs carries what the op
@@ -86,15 +87,31 @@ func (rig *followRig) next(t *testing.T) astral.Object {
 	}
 }
 
-// nextID returns the next object the op sends, which must be an entry ID.
+// nextRef returns the ref of the next object the op sends, which must be the
+// name of an entry.
+func (rig *followRig) nextRef(t *testing.T) *user.SwarmStateRef {
+	t.Helper()
+	return parseName(t, rig.next(t))
+}
+
+// nextID returns the entry ID of the next name the op sends.
 func (rig *followRig) nextID(t *testing.T) *astral.ObjectID {
 	t.Helper()
-	obj := rig.next(t)
-	id, ok := obj.(*astral.ObjectID)
+	return rig.nextRef(t).ID
+}
+
+// parseName returns the ref that obj, a name the op sends, names.
+func parseName(t *testing.T, obj astral.Object) *user.SwarmStateRef {
+	t.Helper()
+	name, ok := obj.(*astral.String16)
 	if !ok {
-		t.Fatalf("the op sent %v; want an object ID", obj.ObjectType())
+		t.Fatalf("the op sent %v; want a string16 name", obj.ObjectType())
 	}
-	return id
+	ref, err := user.ParseSwarmStateRef(name.String())
+	if err != nil {
+		t.Fatalf("the op sent the name %q: %v", name.String(), err)
+	}
+	return ref
 }
 
 // nextEOS fails unless the next object the op sends is an EOS.
@@ -148,6 +165,29 @@ func TestFollowStreamsAdmittedThenEosThenLive(t *testing.T) {
 	}
 }
 
+// TestFollowSendsKindAndID: the op names each entry "<kind>/<id>", its file
+// in the node VFS: the name parses with user.ParseSwarmStateRef into the
+// entry's object type and its full ID.
+func TestFollowSendsKindAndID(t *testing.T) {
+	f := newFollowFixture(t)
+	stored := f.addMember(t)
+	obj, ok := f.mod.swarmState.Get(stored)
+	if !ok {
+		t.Fatal("the set does not hold the added entry")
+	}
+
+	rig := startFollow(t, f.mod, false)
+
+	ref := rig.nextRef(t)
+	if !ref.ID.IsEqual(stored) || ref.Kind != obj.ObjectType() {
+		t.Fatalf("the op named %v; want %v/%v", ref.Name(), obj.ObjectType(), stored)
+	}
+	if want := swarmStateDir + "/" + swarmstate.Name(*stored, obj); ref.Path() != want {
+		t.Fatalf("the ref names the file %v; want %v", ref.Path(), want)
+	}
+	rig.nextEOS(t)
+}
+
 func TestFollowFalseEndsAfterEos(t *testing.T) {
 	f := newFollowFixture(t)
 	stored := f.addMember(t)
@@ -192,8 +232,8 @@ func TestFollowNoGapBetweenListAndLive(t *testing.T) {
 		switch obj := rig.next(t).(type) {
 		case *astral.EOS:
 			eos = true
-		case *astral.ObjectID:
-			seen[*obj]++
+		case *astral.String16:
+			seen[*parseName(t, obj).ID]++
 		}
 	}
 	for _, id := range want {
@@ -378,10 +418,10 @@ func TestSyncOpsWaitForReady(t *testing.T) {
 		close(f.mod.ready)
 		objs, err := op.answered(t, 10*time.Second)
 		if err != nil || len(objs) != 2 {
-			t.Fatalf("the op returned %v after it answered %v; want the entry ID and eos", err, objs)
+			t.Fatalf("the op returned %v after it answered %v; want the entry name and eos", err, objs)
 		}
-		if got, ok := objs[0].(*astral.ObjectID); !ok || !got.IsEqual(id) {
-			t.Fatalf("the op answered %v first; want the entry ID %v", objs[0], id)
+		if got := parseName(t, objs[0]); !got.ID.IsEqual(id) {
+			t.Fatalf("the op answered %v first; want the name of the entry %v", got.Name(), id)
 		}
 		if _, ok := objs[1].(*astral.EOS); !ok {
 			t.Fatalf("the op answered %v last; want eos", objs[1])
@@ -393,7 +433,7 @@ func TestSyncOpsWaitForReady(t *testing.T) {
 		mod := readModule(t, newMemFiles(), entry)
 		mod.ready = make(chan struct{})
 		mod.Auth = &readyGatedAuth{ready: mod.ready}
-		op := startOp(t, query.New(caller, caller, user.OpReadSwarmStateEntry, nil), astral.OriginNetwork, readOp(mod, mustID(t, entry)))
+		op := startOp(t, query.New(caller, caller, opReadSwarmStateEntry, nil), astral.OriginNetwork, readOp(mod, mustID(t, entry)))
 		op.requireWaiting(t, 200*time.Millisecond)
 
 		close(mod.ready)

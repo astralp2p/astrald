@@ -61,9 +61,12 @@ func approvalsBy(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer *a
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	ids, errp := n.User(n.Identity()).FollowSwarmState(ctx, false)
-	for id := range ids {
-		obj, _ := userOf(n).SwarmGet(id)
+	refs, errp := n.User(n.Identity()).FollowSwarmState(ctx, false)
+	for ref := range refs {
+		if ref.Kind != (&user.SignedApproval{}).ObjectType() {
+			continue
+		}
+		obj, _ := userOf(n).SwarmGet(ref.ID)
 		a, ok := obj.(*user.SignedApproval)
 		if ok && a.Issuer.IsEqual(issuer) && a.RequestID != nil && a.RequestID.IsEqual(req) {
 			count++

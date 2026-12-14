@@ -273,7 +273,7 @@ func requireEntryNotServed(t *testing.T, from, to *nodetest.Node, id *astral.Obj
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	var answers []string
-	err := clientTo(from, to).ReadSwarmStateEntries(ctx, []*astral.ObjectID{id}, func(entry astral.Object, err error) {
+	err := readEntries(ctx, from, to, []*astral.ObjectID{id}, func(entry astral.Object, err error) {
 		if entry != nil {
 			t.Errorf("%v served %v as a %v", to.Identity(), id, entry.ObjectType())
 		}

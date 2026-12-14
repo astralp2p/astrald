@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // presentWait bounds the read of the membership a caller presents in
@@ -25,7 +26,8 @@ type opFollowSwarmStateArgs struct {
 }
 
 // OpFollowSwarmState authorizes the caller under SeeSwarm, then streams the
-// IDs of the SwarmState entries, terminated by EOS. With follow, the ID of
+// name "<kind>/<id>" of each SwarmState entry as an astral.String16 (the name
+// of its file, swarmstate.Name), terminated by EOS. With follow, the name of
 // each entry added later follows the EOS until the caller closes the stream.
 // With membership, the caller sends its own membership first, which the op
 // adds to SwarmState before it authorizes (admitPresentedMembership).
@@ -69,7 +71,9 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 		if id == nil {
 			err = ch.Send(&astral.EOS{})
 		} else {
-			err = ch.Send(id)
+			// note: Scan lists only indexed entries, and none is removed.
+			obj, _ := mod.swarmState.Get(id)
+			err = ch.Send(astral.NewString16(swarmstate.Name(*id, obj)))
 		}
 		if err != nil {
 			return err

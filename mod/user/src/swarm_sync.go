@@ -3,6 +3,7 @@ package user
 import (
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -183,7 +184,7 @@ func pullError(err error) error {
 // as this node.
 // note: the context identity must be the node too, or the link relays for the
 // caller (core/router_adapter.go).
-func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
+func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
 	client := userClient.New(peer, core.NewClientAs(mod.node, mod.node.Identity()))
 	return client.FollowSwarmState(ctx.WithIdentity(mod.node.Identity()), true)
 }
@@ -194,7 +195,8 @@ func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity
 // whose membership it holds.
 // It returns peer's refusal when peer refuses the read.
 //
-// note: the read stops at the first ID or EOS, because followPeer pulls the set.
+// note: the read stops at the first name or EOS, because followPeer pulls the
+// set.
 // todo: move the call into userClient once astral-go has a FollowSwarmState
 // that presents a membership.
 func (mod *Module) presentMembership(ctx *astral.Context, peer *astral.Identity, m *auth.SignedContract) error {
@@ -210,7 +212,7 @@ func (mod *Module) presentMembership(ctx *astral.Context, peer *astral.Identity,
 		return err
 	}
 	return ch.Switch(
-		func(*astral.ObjectID) error { return channel.ErrBreak },
+		func(*astral.String16) error { return channel.ErrBreak },
 		channel.BreakOnEOS,
 		channel.PassErrors,
 		channel.FailOnEOF(),
@@ -218,14 +220,81 @@ func (mod *Module) presentMembership(ctx *astral.Context, peer *astral.Identity,
 	)
 }
 
-// readSwarmStateOf reads the entries of ids from peer
-// (user.read_swarm_state_entry) as this node. An ID the peer answers with an
-// error is skipped.
-func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
-	client := userClient.New(peer, core.NewClientAs(mod.node, mod.node.Identity()))
-	return client.ReadSwarmStateEntries(ctx.WithIdentity(mod.node.Identity()), ids, func(entry astral.Object, err error) {
+// readSwarmStateOf reads the entries of refs from peer as this node
+// (readSwarmStateEntries). An entry the peer answers with an error is
+// skipped.
+func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, refs []*user.SwarmStateRef, got func(astral.Object)) error {
+	ids := make([]*astral.ObjectID, len(refs))
+	for i, ref := range refs {
+		ids[i] = ref.ID
+	}
+	return mod.readSwarmStateEntries(ctx, peer, ids, func(entry astral.Object, err error) {
 		if err == nil {
 			got(entry)
 		}
 	})
+}
+
+// readSwarmStateEntries reads the entries of ids from peer over
+// user.read_swarm_state_entry as this node, in one batch: the IDs, then eos.
+// got runs once for each answer, in the order of ids: with the entry, or with
+// the error peer answered for that ID. An entry of a type with no blueprint
+// here arrives as an *astral.UnparsedObject. A stream peer ends before its eos
+// returns the last error it answered, such as a refusal, or
+// io.ErrUnexpectedEOF.
+//
+// why IDs and not refs: the op reads entries by ID alone.
+// note: the context identity must be the node too, or the link relays for the
+// caller (core/router_adapter.go).
+// todo: removed by child 6 stage 1 (bundle D), with the op.
+func (mod *Module) readSwarmStateEntries(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(entry astral.Object, err error)) error {
+	self := mod.node.Identity()
+	ctx = ctx.WithIdentity(self)
+	ch, err := core.NewClientAs(mod.node, self).WithTarget(peer).QueryChannel(
+		ctx, opReadSwarmStateEntry, nil, channel.AllowUnparsed(true))
+	if err != nil {
+		return err
+	}
+	defer ch.Close()
+
+	// why: the peer answers an ID before it reads the next one, so a reader
+	// that sent every ID before reading would stall on an unbuffered
+	// transport, such as an in-process pipe.
+	go func() {
+		for _, id := range ids {
+			if ch.Send(id) != nil {
+				return
+			}
+		}
+		_ = ch.Send(&astral.EOS{})
+	}()
+
+	var last error
+	var sawEOS bool
+	err = ch.Switch(
+		func(e astral.Error) error {
+			last = e
+			got(nil, e)
+			return nil
+		},
+		func(entry astral.Object) error {
+			got(entry, nil)
+			return nil
+		},
+		channel.MarkEOS(&sawEOS),
+		channel.WithContext(ctx),
+	)
+	switch {
+	// why ctx first: WithContext ends the read by closing the channel, which
+	// Switch reads as a clean end.
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		return err
+	case sawEOS:
+		return nil
+	case last != nil:
+		return last
+	}
+	return io.ErrUnexpectedEOF
 }

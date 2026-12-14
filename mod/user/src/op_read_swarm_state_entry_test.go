@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -39,7 +38,7 @@ func readEntry(t *testing.T, mod *Module, id *astral.ObjectID) []astral.Object {
 	t.Helper()
 
 	caller := astral.GenerateIdentity()
-	q := query.New(caller, caller, user.OpReadSwarmStateEntry+"?id="+id.String(), nil)
+	q := query.New(caller, caller, opReadSwarmStateEntry+"?id="+id.String(), nil)
 	objs, err := routeOp(t, mod.OpReadSwarmStateEntry, q, "", nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -64,7 +63,7 @@ func readBatch(t *testing.T, mod *Module, ids ...*astral.ObjectID) []astral.Obje
 
 	caller := astral.GenerateIdentity()
 	w := &answerWriter{}
-	requester, err := op.RouteQuery(ctx, astral.Launch(query.New(caller, caller, user.OpReadSwarmStateEntry, nil)), w)
+	requester, err := op.RouteQuery(ctx, astral.Launch(query.New(caller, caller, opReadSwarmStateEntry, nil)), w)
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -157,15 +156,15 @@ func TestReadBatchStreamsRequestedIDsOnly(t *testing.T) {
 }
 
 // TestReadSwarmStateEntryIsMounted: the module serves the op under the name
-// the astral-go client queries.
+// readSwarmStateEntries queries.
 func TestReadSwarmStateEntryIsMounted(t *testing.T) {
 	mod := &Module{}
 	if err := mod.router.AddStructPrefix(mod, "Op"); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 
-	name, ok := strings.CutPrefix(user.OpReadSwarmStateEntry, usermod.ModuleName+".")
+	name, ok := strings.CutPrefix(opReadSwarmStateEntry, usermod.ModuleName+".")
 	if !ok || !mod.router.HasRoute(name) {
-		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, user.OpReadSwarmStateEntry)
+		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, opReadSwarmStateEntry)
 	}
 }

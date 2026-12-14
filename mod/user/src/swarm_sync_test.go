@@ -19,11 +19,12 @@ import (
 )
 
 // swarmPeer is the SwarmState of a peer as its follow and read ops serve it
-// to this node. A follow sends the IDs of the entries, then the end of the
+// to this node. A follow sends the refs of the entries, then the end of the
 // snapshot, and stays open until the test cuts it or the follower ends it.
 type swarmPeer struct {
 	identity *astral.Identity
 	ids      []*astral.ObjectID
+	refs     []*user.SwarmStateRef
 	byID     map[astral.ObjectID]astral.Object
 	// opened receives once for each follow the peer serves.
 	opened chan struct{}
@@ -48,6 +49,7 @@ func newSwarmPeer(t *testing.T, identity *astral.Identity, entries ...astral.Obj
 	for _, obj := range entries {
 		id := mustID(t, obj)
 		p.ids = append(p.ids, id)
+		p.refs = append(p.refs, &user.SwarmStateRef{Kind: obj.ObjectType(), ID: id})
 		p.byID[*id] = obj
 	}
 	return p
@@ -59,13 +61,13 @@ func (p *swarmPeer) refuse(err error) {
 	p.refusal = err
 }
 
-func (p *swarmPeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *error) {
+func (p *swarmPeer) follow(ctx *astral.Context) (<-chan *user.SwarmStateRef, *error) {
 	p.mu.Lock()
 	refusal := p.refusal
 	p.mu.Unlock()
 	p.opened <- struct{}{}
 
-	out, end := make(chan *astral.ObjectID), new(error)
+	out, end := make(chan *user.SwarmStateRef), new(error)
 	go func() {
 		defer close(out)
 		*end = p.stream(ctx, out, refusal)
@@ -74,12 +76,12 @@ func (p *swarmPeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *error
 }
 
 // stream sends the snapshot to out and returns the error the follow ends with.
-func (p *swarmPeer) stream(ctx *astral.Context, out chan<- *astral.ObjectID, refusal error) error {
+func (p *swarmPeer) stream(ctx *astral.Context, out chan<- *user.SwarmStateRef, refusal error) error {
 	if refusal != nil {
 		return refusal
 	}
-	for _, id := range append(p.ids, nil) {
-		if err := sig.Send(ctx, out, id); err != nil {
+	for _, ref := range append(p.refs, nil) {
+		if err := sig.Send(ctx, out, ref); err != nil {
 			return err
 		}
 	}
@@ -91,12 +93,12 @@ func (p *swarmPeer) stream(ctx *astral.Context, out chan<- *astral.ObjectID, ref
 	}
 }
 
-func (p *swarmPeer) read(_ *astral.Context, ids []*astral.ObjectID, got func(astral.Object)) error {
-	for _, id := range ids {
+func (p *swarmPeer) read(_ *astral.Context, refs []*user.SwarmStateRef, got func(astral.Object)) error {
+	for _, ref := range refs {
 		p.mu.Lock()
-		p.reads[*id]++
+		p.reads[*ref.ID]++
 		p.mu.Unlock()
-		if obj, ok := p.byID[*id]; ok {
+		if obj, ok := p.byID[*ref.ID]; ok {
 			got(obj)
 		}
 	}
@@ -176,11 +178,11 @@ func newSwarmSyncFixture(t *testing.T) *swarmSyncFixture {
 func (f *swarmSyncFixture) setStore(store *swarmstate.Store) {
 	f.mod.swarmState = store
 	f.mod.swarmPuller = f.mod.newSwarmPuller(store)
-	f.mod.swarmPuller.Follow = func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
+	f.mod.swarmPuller.Follow = func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
 		return f.peer(peer).follow(ctx)
 	}
-	f.mod.swarmPuller.Read = func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
-		return f.peer(peer).read(ctx, ids, got)
+	f.mod.swarmPuller.Read = func(ctx *astral.Context, peer *astral.Identity, refs []*user.SwarmStateRef, got func(astral.Object)) error {
+		return f.peer(peer).read(ctx, refs, got)
 	}
 }
 
