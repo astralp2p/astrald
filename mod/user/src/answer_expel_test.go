@@ -115,9 +115,9 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	id := mustID(t, req)
 
 	privileged := astral.GenerateIdentity()
-	indexMembership(t, authority, userID, nodeID, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, req.FiledBy, user.TierTrusted, time.Hour)
+	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, req.FiledBy, time.Hour, manageUserDataAction)
 
 	approve := func(caller *astral.Identity) []astral.Object {
 		q := query.New(caller, nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer=approve", nil)

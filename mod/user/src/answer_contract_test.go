@@ -47,20 +47,20 @@ func permitsRequest(permits ...*auth.Permit) *user.SignedContractRequest {
 
 // walkFixture is an answerFixture whose auth is a real walk with the answer,
 // network and SeeObjects handlers of the module, and whose node holds a
-// membership of a tier from the user.
+// Membership from the user and the management permits of powers.
 type walkFixture struct {
 	*answerFixture
 	authority *authsrc.Module
 	userID    *astral.Identity
 }
 
-func newWalkFixture(t *testing.T, tier user.Tier, entries ...astral.Object) *walkFixture {
+func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *walkFixture {
 	t.Helper()
 	f := newAnswerFixture(t, true, entries...)
 	userID := astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, f.nodeID)
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
-	indexMembership(t, authority, userID, f.nodeID, tier, time.Hour)
+	seedMember(t, authority, userID, f.nodeID, time.Hour, powers...)
 	// why a table of its own: the answer kinds of the table call the module
 	// they were built for.
 	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{user: mod}})
@@ -71,19 +71,19 @@ func newWalkFixture(t *testing.T, tier user.Tier, entries ...astral.Object) *wal
 	return &walkFixture{answerFixture: f, authority: authority, userID: userID}
 }
 
-// file adds to the set of f a request that a filer holding a membership at
-// tier files for a new app, asking for a permit for each of actions, and
-// returns it.
-func (f *walkFixture) file(t *testing.T, tier user.Tier, actions ...string) *user.SignedContractRequest {
+// file adds to the set of f a request that a filer holding a Membership and
+// the management permits of powers files for a new app, asking for a permit
+// for each of actions, and returns it.
+func (f *walkFixture) file(t *testing.T, powers []string, actions ...string) *user.SignedContractRequest {
 	t.Helper()
-	return f.fileRequest(t, tier, permitRequest(actions...))
+	return f.fileRequest(t, powers, permitRequest(actions...))
 }
 
-// fileRequest adds req to the set of f, its filer holding a membership at
-// tier, and returns it.
-func (f *walkFixture) fileRequest(t *testing.T, tier user.Tier, req *user.SignedContractRequest) *user.SignedContractRequest {
+// fileRequest adds req to the set of f, its filer holding a Membership and
+// the management permits of powers, and returns it.
+func (f *walkFixture) fileRequest(t *testing.T, powers []string, req *user.SignedContractRequest) *user.SignedContractRequest {
 	t.Helper()
-	indexMembership(t, f.authority, f.userID, req.FiledBy, tier, time.Hour)
+	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, powers...)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
@@ -161,8 +161,8 @@ func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRe
 // with the node's membership, which ends before the request's validity. A
 // second approval answers the same Approval and writes nothing.
 func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
-	f := newWalkFixture(t, user.TierPrivileged)
-	req := f.file(t, user.TierMember, adminNetworkType, seeObjectsType)
+	f := newWalkFixture(t, managesSwarm)
+	req := f.file(t, nil, adminNetworkType, seeObjectsType)
 	id := mustID(t, req)
 
 	first := f.answer(t, f.userID, id, "approve", "")
@@ -197,17 +197,17 @@ func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 	for _, c := range []struct {
 		name    string
-		tier    user.Tier
+		powers  []string
 		action  string
 		answers bool
 	}{
-		{"a Privileged node without the permit", user.TierPrivileged, seeNodeStateType, false},
-		{"a Member holding the permit on its own node", user.TierMember, adminNetworkType, false},
-		{"a Privileged node holding the permit", user.TierPrivileged, adminNetworkType, true},
+		{"a Privileged node without the permit", managesSwarm, seeNodeStateType, false},
+		{"a Member holding the permit on its own node", nil, adminNetworkType, false},
+		{"a Privileged node holding the permit", managesSwarm, adminNetworkType, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newWalkFixture(t, c.tier)
-			req := f.file(t, user.TierPrivileged, c.action)
+			f := newWalkFixture(t, c.powers)
+			req := f.file(t, managesSwarm, c.action)
 			before := SwarmIDsForTest(f.mod.swarmState)
 
 			out := react(t, f.mod)
@@ -239,19 +239,19 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 	scoped := discoveryPermit(t, "player", 0)
 	for _, c := range []struct {
 		name    string
-		tier    user.Tier
+		powers  []string
 		permit  *auth.Permit
 		reactor bool
 		byUser  bool
 	}{
-		{"a Privileged filer, by the reactor", user.TierPrivileged, scoped, true, false},
-		{"a Member filer, by the user", user.TierMember, scoped, false, true},
-		{"an unscoped permit", user.TierPrivileged, &auth.Permit{Action: scoped.Action}, false, false},
+		{"a Privileged filer, by the reactor", managesSwarm, scoped, true, false},
+		{"a Member filer, by the user", nil, scoped, false, true},
+		{"an unscoped permit", managesSwarm, &auth.Permit{Action: scoped.Action}, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newWalkFixture(t, user.TierPrivileged)
+			f := newWalkFixture(t, managesSwarm)
 			f.authority.Add(f.mod.serviceDiscoveryAuthorizers()...)
-			req := f.fileRequest(t, c.tier, permitsRequest(c.permit))
+			req := f.fileRequest(t, c.powers, permitsRequest(c.permit))
 			before := SwarmIDsForTest(f.mod.swarmState)
 
 			out := react(t, f.mod)
@@ -286,11 +286,11 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 // why: a filer whose clock runs ahead files such a request, and AnswerAs
 // refuses it until its FiledAt.
 func TestAnswerContractWaitsForFiledAt(t *testing.T) {
-	f := newWalkFixture(t, user.TierPrivileged)
+	f := newWalkFixture(t, managesSwarm)
 	req := permitRequest(adminNetworkType)
 	filedAt := time.Now().Add(200 * time.Millisecond)
 	req.FiledAt, req.Timeout = astral.Time(filedAt), user.RequestDeadline(astral.Time(filedAt))
-	indexMembership(t, f.authority, f.userID, req.FiledBy, user.TierPrivileged, time.Hour)
+	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
@@ -328,8 +328,8 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 		apphost.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),
 	} {
 		t.Run(denied, func(t *testing.T) {
-			walk := newWalkFixture(t, user.TierPrivileged)
-			req := walk.file(t, user.TierPrivileged, adminNetworkType, denied)
+			walk := newWalkFixture(t, managesSwarm)
+			req := walk.file(t, managesSwarm, adminNetworkType, denied)
 			allowAll := newAnswerFixture(t, true, req)
 			before := SwarmIDsForTest(allowAll.mod.swarmState)
 			var signed atomic.Int32
@@ -359,11 +359,11 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 // answers, and a later pass of either reactor writes nothing: each node has
 // answered.
 func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
-	first, second := newWalkFixture(t, user.TierPrivileged), newWalkFixture(t, user.TierPrivileged)
-	req := first.file(t, user.TierPrivileged, adminNetworkType)
+	first, second := newWalkFixture(t, managesSwarm), newWalkFixture(t, managesSwarm)
+	req := first.file(t, managesSwarm, adminNetworkType)
 	id := mustID(t, req)
 	second.mod.swarmState = first.mod.swarmState
-	indexMembership(t, second.authority, second.userID, req.FiledBy, user.TierPrivileged, time.Hour)
+	seedMember(t, second.authority, second.userID, req.FiledBy, time.Hour, manageSwarmAction)
 
 	approved := first.answer(t, first.userID, id, "approve", "")
 	declined := second.answer(t, second.userID, id, "decline", "")
@@ -444,8 +444,8 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 // compared it panicked.
 func TestAnswerIgnoresStoredAnswerWithoutRequestID(t *testing.T) {
 	other := newKindRequest(astral.GenerateIdentity())
-	f := newWalkFixture(t, user.TierPrivileged, other)
-	contract := f.file(t, user.TierPrivileged, adminNetworkType)
+	f := newWalkFixture(t, managesSwarm, other)
+	contract := f.file(t, managesSwarm, adminNetworkType)
 	noRequest := &auth.Contract{Issuer: f.nodeID, Subject: astral.GenerateIdentity()}
 	for _, e := range []astral.Object{
 		&user.SignedApproval{Approval: user.NewApproval(f.nodeID, nil), IssuerSig: validSig()},
@@ -474,7 +474,7 @@ func TestAnswerIgnoresStoredAnswerWithoutRequestID(t *testing.T) {
 // too.
 func TestApproveContractRequestUnknownRequest(t *testing.T) {
 	other := newKindRequest(astral.GenerateIdentity())
-	f := newWalkFixture(t, user.TierPrivileged, other)
+	f := newWalkFixture(t, managesSwarm, other)
 	for _, id := range []*astral.ObjectID{nil, mustID(t, astral.NewString8("never stored")), mustID(t, other)} {
 		for _, actor := range []*astral.Identity{f.userID, f.nodeID} {
 			if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id)) {
@@ -488,7 +488,7 @@ func TestApproveContractRequestUnknownRequest(t *testing.T) {
 // request, and holds every permit it asks for, may not approve it, while the
 // user may.
 func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
-	f := newWalkFixture(t, user.TierPrivileged)
+	f := newWalkFixture(t, managesSwarm)
 	body := user.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*auth.Permit{{Action: astral.String8(adminNetworkType)}})
 	req := &user.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
@@ -515,10 +515,16 @@ func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 // why: the link names the filer with delegation 1, so an automatic answer
 // would give the filer the Privileged row, the user's key object included.
 func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
-	for _, tier := range []user.Tier{user.TierMember, user.TierTrusted} {
-		t.Run(string(tier), func(t *testing.T) {
-			f := newWalkFixture(t, user.TierPrivileged)
-			req := f.file(t, tier, seeObjectsType)
+	for _, c := range []struct {
+		name   string
+		powers []string
+	}{
+		{"member", nil},
+		{"trusted", []string{manageUserDataAction}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newWalkFixture(t, managesSwarm)
+			req := f.file(t, c.powers, seeObjectsType)
 			before := SwarmIDsForTest(f.mod.swarmState)
 
 			if out := react(t, f.mod); len(out) != 0 {
@@ -553,10 +559,10 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 		{"no membership", 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newWalkFixture(t, user.TierPrivileged)
+			f := newWalkFixture(t, managesSwarm)
 			req := permitRequest(adminNetworkType)
 			if c.validity != 0 {
-				indexMembership(t, f.authority, f.userID, req.FiledBy, user.TierPrivileged, c.validity)
+				seedMember(t, f.authority, f.userID, req.FiledBy, c.validity, manageSwarmAction)
 			}
 			if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 				t.Fatalf("add the request: %v", err)
@@ -584,9 +590,9 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 // once the membership lapses, so the host links no app through it.
 func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 	const membership = 500 * time.Millisecond
-	f := newWalkFixture(t, user.TierPrivileged)
+	f := newWalkFixture(t, managesSwarm)
 	req := permitRequest(seeObjectsType)
-	indexMembership(t, f.authority, f.userID, req.FiledBy, user.TierMember, membership)
+	seedMembership(t, f.authority, f.userID, req.FiledBy, membership)
 	lapsed := time.Now().Add(membership)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
@@ -611,8 +617,8 @@ func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 // Timeout has passed.
 func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 	t.Run("expelled filer", func(t *testing.T) {
-		f := newWalkFixture(t, user.TierPrivileged)
-		req := f.file(t, user.TierPrivileged, adminNetworkType)
+		f := newWalkFixture(t, managesSwarm)
+		req := f.file(t, managesSwarm, adminNetworkType)
 		expulsion := &user.SignedExpulsion{Expulsion: &user.Expulsion{Issuer: f.userID, Subject: req.FiledBy}, IssuerSig: validSig()}
 		if _, err := f.mod.swarmState.Add(nil, expulsion); err != nil {
 			t.Fatalf("add the expulsion: %v", err)
@@ -625,11 +631,11 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 		f.requireUnchanged(t, before)
 	})
 	t.Run("expired request", func(t *testing.T) {
-		f := newWalkFixture(t, user.TierPrivileged)
+		f := newWalkFixture(t, managesSwarm)
 		req := permitRequest(adminNetworkType)
 		filedAt := astral.Time(time.Now().Add(-2 * user.RequestTimeout))
 		req.FiledAt, req.Timeout = filedAt, user.RequestDeadline(filedAt)
-		indexMembership(t, f.authority, f.userID, req.FiledBy, user.TierPrivileged, time.Hour)
+		seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
 		if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 			t.Fatalf("add the request: %v", err)
 		}
@@ -650,8 +656,8 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 // why the stored ones: an ASN.1 signature is randomized, so a new Approval or
 // proposal would be a second entry, and the filer would sign both proposals.
 func TestAnswerContractFinishesCutBatch(t *testing.T) {
-	f := newWalkFixture(t, user.TierPrivileged)
-	req := f.file(t, user.TierPrivileged, adminNetworkType)
+	f := newWalkFixture(t, managesSwarm)
+	req := f.file(t, managesSwarm, adminNetworkType)
 	batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true)
 	if err != nil || len(batch) != 3 {
 		t.Fatalf("approve: %v, %v; want a batch of three", batch, err)
@@ -775,7 +781,7 @@ func requireAppLink(t *testing.T, f *walkFixture, objs []astral.Object, req *use
 // why ServeObjects: the host grants it only as the issuer of the app link
 // (AuthorizeServeObjectsAsIssuer), and the filer's request had no answerer.
 func TestUserApprovesServeObjectsOnFilingHost(t *testing.T) {
-	f := newWalkFixture(t, user.TierPrivileged)
+	f := newWalkFixture(t, managesSwarm)
 	appKey := secp256k1.New()
 	req := f.fileOwn(t, secp256k1.Identity(secp256k1.PublicKey(appKey)), []*crypto.PrivateKey{appKey}, ownPermits()...)
 	id := mustID(t, req)
@@ -802,7 +808,7 @@ func TestUserApprovesServeObjectsOnFilingHost(t *testing.T) {
 // why: the handler refuses the filer as the actor, so the direct link to the
 // app needs the user's consent.
 func TestReactorNeverApprovesOwnRequest(t *testing.T) {
-	f := newWalkFixture(t, user.TierPrivileged)
+	f := newWalkFixture(t, managesSwarm)
 	appKey := secp256k1.New()
 	req := f.fileOwn(t, secp256k1.Identity(secp256k1.PublicKey(appKey)), []*crypto.PrivateKey{appKey}, ownPermits()...)
 	id, before := mustID(t, req), SwarmIDsForTest(f.mod.swarmState)
@@ -846,20 +852,20 @@ func TestOwnRequestOfMemberHostStaysUnanswerable(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name   string
-		tier   user.Tier
+		powers []string
 		action string
 		grant  func(*walkFixture)
 		keys   []*crypto.PrivateKey
 		want   string
 	}{
-		{"a Member host", user.TierMember, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Trusted host", user.TierTrusted, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host and a permit only the user may issue", user.TierPrivileged, seeNodeStateType, userIssues, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host and a permit nobody may issue", user.TierPrivileged, seeNodeStateType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host without the app key", user.TierPrivileged, seeObjectsType, nil, nil, notHeld.Error()},
+		{"a Member host", nil, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Trusted host", []string{manageUserDataAction}, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Privileged host and a permit only the user may issue", managesSwarm, seeNodeStateType, userIssues, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Privileged host and a permit nobody may issue", managesSwarm, seeNodeStateType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a Privileged host without the app key", managesSwarm, seeObjectsType, nil, nil, notHeld.Error()},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newWalkFixture(t, c.tier)
+			f := newWalkFixture(t, c.powers)
 			if c.grant != nil {
 				c.grant(f)
 			}

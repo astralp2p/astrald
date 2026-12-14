@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -110,10 +109,10 @@ func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects), mod.trustedSeeObjectsAuthorizer())
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
-	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
 	ctx := astral.NewContext(nil)
 	for _, c := range []struct {

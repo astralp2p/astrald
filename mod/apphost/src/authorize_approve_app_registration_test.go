@@ -1,6 +1,7 @@
 package apphost
 
 import (
+	"slices"
 	"testing"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
@@ -152,20 +153,19 @@ func TestHostMayNotApproveWhenSwitchOffDefault(t *testing.T) {
 	}
 }
 
-// tierUser is the user module of a claimed node whose user is owner and whose
-// node tiers are fixed.
-type tierUser struct {
+// powerUser is the user module of a claimed node whose user is owner and
+// whose node powers are fixed.
+type powerUser struct {
 	usermod.Module
-	owner *astral.Identity
-	tiers map[string]user.Tier // node identity → the tier the test set
+	owner  *astral.Identity
+	powers map[string][]string // node identity → the management permits the test set
 }
 
-func (u *tierUser) Identity() *astral.Identity { return u.owner }
+func (u *powerUser) Identity() *astral.Identity { return u.owner }
 
-// Holds reads the tier the test set for id as the user module does.
-func (u *tierUser) Holds(id *astral.Identity, action string) bool {
-	tier, ok := u.tiers[id.String()]
-	return ok && tierHolds(tier, action)
+// Holds reports whether the test gave id action.
+func (u *powerUser) Holds(id *astral.Identity, action string) bool {
+	return slices.Contains(u.powers[id.String()], action)
 }
 
 // TestUserAndPrivilegedMayApproveAppRegistration: the user's clause allows the
@@ -175,10 +175,9 @@ func (u *tierUser) Holds(id *astral.Identity, action string) bool {
 func TestUserAndPrivilegedMayApproveAppRegistration(t *testing.T) {
 	owner, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
 	trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod := &Module{OptionalDeps: OptionalDeps{User: &tierUser{owner: owner, tiers: map[string]user.Tier{
-		privileged.String(): user.TierPrivileged,
-		trusted.String():    user.TierTrusted,
-		member.String():     user.TierMember,
+	mod := &Module{OptionalDeps: OptionalDeps{User: &powerUser{owner: owner, powers: map[string][]string{
+		privileged.String(): {manageSwarmAction},
+		trusted.String():    {manageUserDataAction},
 	}}}}
 	clause := mod.userApproveAppRegistrationAuthorizer()
 	approves := func(actor *astral.Identity) bool {

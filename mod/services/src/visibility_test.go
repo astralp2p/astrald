@@ -9,7 +9,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
-	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -216,7 +215,7 @@ func TestPrivateProviderNeedsAPermit(t *testing.T) {
 // sends A every offering, and A filters them for its caller.
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.a.User.(*swarmUser).setTier(v.a.node.Identity(), userapi.TierPrivileged)
+	v.a.User.(*swarmUser).setPowers(v.a.node.Identity(), manageSwarmAction)
 	advertise(t, v.a, "player", available)
 	advertise(t, v.a, "wallet&open=false", available)
 	advertise(t, v.a, "secret&open=false", available)
@@ -399,7 +398,7 @@ func TestPrivateListChangeOnAMemberRetagsItsFollow(t *testing.T) {
 // outside the swarm.
 func TestIsSwarmCaller(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.a.User.(*swarmUser).setTier(v.b.node.Identity(), userapi.TierPrivileged)
+	v.a.User.(*swarmUser).setPowers(v.b.node.Identity(), manageSwarmAction)
 	usr := astral.GenerateIdentity()
 	v.a.User.(*swarmUser).user = usr
 	ctx := astral.NewContext(nil)

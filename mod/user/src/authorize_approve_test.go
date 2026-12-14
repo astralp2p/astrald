@@ -100,7 +100,7 @@ func TestPrivilegedMayApprove(t *testing.T) {
 	privileged, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
 
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
 	indexPermit(t, authority, privileged, app, approveRegistration.name, 0)
 
 	checkAnswer(t, authority, approveRegistration, "a Privileged node", privileged, true)
@@ -115,14 +115,14 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	authority, _ := answerWalk(t, userID, nodeID)
 
 	for _, c := range []struct {
-		name string
-		tier user.Tier
+		name   string
+		powers []string
 	}{
-		{"a Member", user.TierMember},
-		{"a Trusted node", user.TierTrusted},
+		{"a Member", nil},
+		{"a Trusted node", []string{manageUserDataAction}},
 	} {
 		node, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-		indexMembership(t, authority, userID, node, c.tier, time.Hour)
+		seedMember(t, authority, userID, node, time.Hour, c.powers...)
 		indexPermit(t, authority, node, app, approveRegistration.name, 0)
 
 		checkAnswer(t, authority, approveRegistration, c.name, node, false)
@@ -130,8 +130,8 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	}
 
 	lapsed := astral.GenerateIdentity()
-	indexMembership(t, authority, userID, lapsed, user.TierPrivileged, -time.Minute)
-	indexMembership(t, authority, userID, lapsed, user.TierMember, time.Hour)
+	seedMembership(t, authority, userID, lapsed, time.Hour)
+	seedPower(t, authority, userID, lapsed, manageSwarmAction, -time.Minute)
 	checkAnswer(t, authority, approveRegistration, "a Member whose Privileged membership expired", lapsed, false)
 }
 
@@ -144,10 +144,10 @@ func TestOnlyUserMayApproveJoinAndExpel(t *testing.T) {
 	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	userManager, privilegedManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	indexMembership(t, authority, userID, nodeID, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
-	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
+	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMembership(t, authority, userID, member, time.Hour)
 
 	for _, a := range userOnlyActions() {
 		indexPermit(t, authority, userID, userManager, a.name, 0)
@@ -170,7 +170,7 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 	userID, nodeID, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
 
-	indexMembership(t, authority, userID, expelled, user.TierPrivileged, time.Hour)
+	seedMember(t, authority, userID, expelled, time.Hour, manageSwarmAction)
 	for _, a := range answerActions() {
 		indexPermit(t, authority, userID, expelled, a.name, 0)
 	}

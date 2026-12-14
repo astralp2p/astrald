@@ -66,31 +66,35 @@ func (n *swarmNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w i
 	return op.RouteQuery(ctx, q, w)
 }
 
+// manageUserDataAction is the wire name of the ManageUserDataAction
+// management permit.
+// todo: a literal until astral-go has the management contracts (next bump).
+const manageUserDataAction = "mod.user.manage_user_data_action"
+
 type swarmUser struct {
 	user.Module
-	mu    sync.Mutex
-	swarm []*astral.Identity
-	user  *astral.Identity        // nil: the node has no user
-	tiers map[string]userapi.Tier // node identity → the tier the test set
+	mu     sync.Mutex
+	swarm  []*astral.Identity
+	user   *astral.Identity    // nil: the node has no user
+	powers map[string][]string // node identity → the management permits the test set
 }
 
-// Holds reads the tier the test set for id as the user module does: the
-// ManageSwarmAction is Privileged. An identity without a tier holds nothing.
+// Holds reports whether the test gave id action.
 func (u *swarmUser) Holds(id *astral.Identity, action string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	tier, ok := u.tiers[id.String()]
-	return ok && action == manageSwarmAction && tier == userapi.TierPrivileged
+	return slices.Contains(u.powers[id.String()], action)
 }
 
-// setTier gives node the tier in the swarm.
-func (u *swarmUser) setTier(node *astral.Identity, tier userapi.Tier) {
+// setPowers gives node the management permits powers in the swarm, in place
+// of those it held.
+func (u *swarmUser) setPowers(node *astral.Identity, powers ...string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.tiers == nil {
-		u.tiers = map[string]userapi.Tier{}
+	if u.powers == nil {
+		u.powers = map[string][]string{}
 	}
-	u.tiers[node.String()] = tier
+	u.powers[node.String()] = powers
 }
 
 // swarmApps is an apphost module whose swarm apps a test sets.
@@ -394,17 +398,15 @@ func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
 	app := astral.GenerateIdentity()
 	const query = "services.discover?reach=swarm"
 
-	for _, tier := range []userapi.Tier{"", userapi.TierMember, userapi.TierTrusted} {
-		if tier != "" {
-			s.a.User.(*swarmUser).setTier(s.nodeA.id, tier)
-		}
+	for _, powers := range [][]string{nil, {manageUserDataAction}} {
+		s.a.User.(*swarmUser).setPowers(s.nodeA.id, powers...)
 		providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 		if len(providers) != 1 || !providers[0].IsEqual(localP) || !incomplete {
-			t.Fatalf("A at tier %q: offered %v, incomplete %v; want A's provider %v alone, incomplete", tier, providers, incomplete, localP)
+			t.Fatalf("A holding %q: offered %v, incomplete %v; want A's provider %v alone, incomplete", powers, providers, incomplete, localP)
 		}
 	}
 
-	s.a.User.(*swarmUser).setTier(s.nodeA.id, userapi.TierPrivileged)
+	s.a.User.(*swarmUser).setPowers(s.nodeA.id, manageSwarmAction)
 
 	providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 	for _, want := range []*astral.Identity{localP, playerP, radioP} {
@@ -425,7 +427,7 @@ func TestThisNodeCarriesNoDiscoveryWithoutNames(t *testing.T) {
 	s := newSwarm()
 	advertise(t, s.b, "player", available)
 	self := s.b.node.Identity()
-	s.b.User.(*swarmUser).setTier(self, userapi.TierPrivileged)
+	s.b.User.(*swarmUser).setPowers(self, manageSwarmAction)
 
 	c := open(t, s.b.OpDiscover, self, "services.discover?for="+astral.GenerateIdentity().String(), true)
 	if err := expect[*astral.ErrorMessage](t, c); err.Error() != errCarryWithoutNames.Error() {

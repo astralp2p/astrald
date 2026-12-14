@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -90,9 +89,9 @@ func TestPrivilegedSeeObjectsAndVFSClausesRootChain(t *testing.T) {
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	outsider, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMembership(t, authority, userID, host, time.Hour)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 	indexReads(t, authority, privileged, subject, vfsID, 0)
 	indexReads(t, authority, host, app, vfsID, 0)
 
@@ -111,15 +110,21 @@ func TestPrivilegedSeeObjectsAndVFSClausesRootChain(t *testing.T) {
 // itself and a Member does not, and neither reads or writes a VFS. A delegable
 // permit for the three actions that either signs gives its subject none.
 func TestMemberTrustedSeeObjectsAndVFSNodeLocal(t *testing.T) {
-	for _, tier := range []user.Tier{user.TierTrusted, user.TierMember} {
-		t.Run(string(tier), func(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		powers []string
+	}{
+		{"trusted", []string{manageUserDataAction}},
+		{"member", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 			authority := readsWalk(t, userID, nodeID)
 			signer, subject, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-			indexMembership(t, authority, userID, signer, tier, time.Hour)
+			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
 			indexReads(t, authority, signer, subject, vfsID, 1)
 
-			checkReads(t, authority, "the signer", signer, vfsID, tier == user.TierTrusted, false)
+			checkReads(t, authority, "the signer", signer, vfsID, len(c.powers) > 0, false)
 			checkReads(t, authority, "the subject of its permits", subject, vfsID, false, false)
 		})
 	}
@@ -133,7 +138,7 @@ func TestPrivilegedVFSClausesRefuseAZeroVFS(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
 	privileged := astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
 
 	ctx := astral.NewContext(nil)
 	for name, c := range map[string]struct {

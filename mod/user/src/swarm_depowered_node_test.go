@@ -43,7 +43,9 @@ func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 			defer cancel()
 
 			xKey := secp256k1.New()
-			addEntry(t, ctx, storeB, privilegedMembershipOf(t, ctx, a, userID, xKey))
+			for _, c := range managerContractsOf(t, ctx, a, userID, xKey) {
+				addEntry(t, ctx, storeB, c)
+			}
 			if expelled {
 				addEntry(t, ctx, storeB, expulsionOf(t, ctx, a, userID, secp256k1.Identity(secp256k1.PublicKey(xKey))))
 			}
@@ -87,24 +89,29 @@ func holdsAll(store *swarmstate.Store, entries []astral.Object) bool {
 	return true
 }
 
-// privilegedMembershipOf returns the Privileged membership that userID issues
-// to the identity of key, signed by node n, which holds the key of userID, and
-// by key.
-func privilegedMembershipOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, key *crypto.PrivateKey) *auth.SignedContract {
+// managerContractsOf returns the Membership and the ManageSwarmAction contract
+// that userID issues to the identity of key, in that order, each signed by
+// node n, which holds the key of userID, and by key.
+func managerContractsOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, key *crypto.PrivateKey) []*auth.SignedContract {
 	t.Helper()
 
-	c, err := user.NewMembership(userID, secp256k1.Identity(secp256k1.PublicKey(key)), user.TierPrivileged, nil, time.Hour)
+	subject := secp256k1.Identity(secp256k1.PublicKey(key))
+	m, err := user.NewMembership(userID, subject, user.TierMember, nil, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc := &auth.SignedContract{Contract: c}
-	if _, err := n.Modules().Find("auth").(authmod.Module).SignIssuer(ctx, sc); err != nil {
-		t.Fatalf("sign as the user: %v", err)
+	var out []*auth.SignedContract
+	for _, c := range []*auth.Contract{m, powerTo(t, userID, subject, manageSwarmAction)} {
+		sc := &auth.SignedContract{Contract: c}
+		if _, err := n.Modules().Find("auth").(authmod.Module).SignIssuer(ctx, sc); err != nil {
+			t.Fatalf("sign as the user: %v", err)
+		}
+		if sc.SubjectSig, err = secp256k1sig.SignASN1(key, sc.SignableHash()); err != nil {
+			t.Fatalf("sign as the member: %v", err)
+		}
+		out = append(out, sc)
 	}
-	if sc.SubjectSig, err = secp256k1sig.SignASN1(key, sc.SignableHash()); err != nil {
-		t.Fatalf("sign as the member: %v", err)
-	}
-	return sc
+	return out
 }
 
 // expulsionOf returns the expulsion of subject that userID issues, signed by

@@ -4,36 +4,27 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// swarmUser is a user module whose local swarm and node tiers are fixed.
+// manageUserDataAction is the wire name of the ManageUserDataAction
+// management permit.
+// todo: a literal until astral-go has the management contracts (next bump).
+const manageUserDataAction = "mod.user.manage_user_data_action"
+
+// swarmUser is a user module whose local swarm and node powers are fixed.
 type swarmUser struct {
 	usermod.Module
-	swarm []*astral.Identity
-	tiers map[string]user.Tier // node identity → the tier the test set
+	swarm  []*astral.Identity
+	powers map[string][]string // node identity → the management permits the test set
 }
 
 func (u *swarmUser) LocalSwarm() []*astral.Identity { return u.swarm }
 
-// Holds reads the tier the test set for id as the user module does. An
-// identity without a tier holds nothing.
+// Holds reports whether the test gave id action.
 func (u *swarmUser) Holds(id *astral.Identity, action string) bool {
-	tier, ok := u.tiers[id.String()]
-	return ok && tierHolds(tier, action)
-}
-
-// tierHolds reports whether a node of tier holds action, as mod/user Holds
-// reads the tiers: ManageSwarmAction is Privileged, ManageUserDataAction is
-// Trusted or Privileged.
-func tierHolds(tier user.Tier, action string) bool {
-	floor := map[string]user.Tier{
-		manageSwarmAction:                  user.TierPrivileged,
-		"mod.user.manage_user_data_action": user.TierTrusted,
-	}[action]
-	return floor.IsValid() && tier.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, floor)
+	return slices.Contains(u.powers[id.String()], action)
 }
 
 // TestIsSwarmApp: an app hosted on this node or on a Privileged sibling is a
@@ -54,11 +45,9 @@ func TestIsSwarmApp(t *testing.T) {
 	)
 	mod.User = &swarmUser{
 		swarm: []*astral.Identity{self, privileged, trusted, member},
-		tiers: map[string]user.Tier{
-			self.String():       user.TierMember,
-			privileged.String(): user.TierPrivileged,
-			trusted.String():    user.TierTrusted,
-			member.String():     user.TierMember,
+		powers: map[string][]string{
+			privileged.String(): {manageSwarmAction},
+			trusted.String():    {manageUserDataAction},
 		},
 	}
 	ctx := astral.NewContext(nil)

@@ -117,8 +117,10 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipOf(t, userID, privileged, user.TierPrivileged, time.Hour)},
-		{Contract: membershipOf(t, userID, expelled, user.TierPrivileged, time.Hour)},
+		{Contract: membershipContract(t, userID, privileged, time.Hour)},
+		{Contract: powerContract(t, userID, privileged, manageSwarmAction, time.Hour)},
+		{Contract: membershipContract(t, userID, expelled, time.Hour)},
+		{Contract: powerContract(t, userID, expelled, manageSwarmAction, time.Hour)},
 	}}
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
@@ -157,10 +159,10 @@ func TestMatrixTable(t *testing.T) {
 	authority, _ := connectWalk(t, userID, nodeID)
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
-	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
 	cells := []struct {
 		caller                string
@@ -196,8 +198,8 @@ func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
 	authority, _ := connectWalk(t, userID, nodeID)
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, host, user.TierMember, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMembership(t, authority, userID, host, time.Hour)
 	indexPermit(t, authority, privileged, subject, adminNetworkType, 0)
 	indexPermit(t, authority, host, app, adminNetworkType, 0)
 	ctx := astral.NewContext(nil)
@@ -222,13 +224,19 @@ func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
 // action, and a delegable mod.nodes.connect_action permit gives its subject no
 // ConnectAction.
 func TestMemberTrustedAdminNetworkNodeLocal(t *testing.T) {
-	for _, tier := range []user.Tier{user.TierTrusted, user.TierMember} {
-		t.Run(string(tier), func(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		powers []string
+	}{
+		{"trusted", []string{manageUserDataAction}},
+		{"member", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 			authority, _ := connectWalk(t, userID, nodeID)
 			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 			connectSubject := astral.GenerateIdentity()
-			indexMembership(t, authority, userID, signer, tier, time.Hour)
+			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
 			indexPermit(t, authority, signer, subject, adminNetworkType, 1)
 			indexPermit(t, authority, signer, connectSubject, connectType, 1)
 			ctx := astral.NewContext(nil)
