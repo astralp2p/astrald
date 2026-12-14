@@ -182,60 +182,42 @@ func restsOn(t *testing.T, anchors map[astral.ObjectID]*astral.ObjectID) Admit {
 	}
 }
 
-func TestLoadResolvesAnchorAfterEntryInFivePasses(t *testing.T) {
+// TestLoadResolvesAnchorsAfterEntriesAtAnyDepth: Load admits a chain listed
+// each entry before the entry it rests on, however deep the chain runs.
+func TestLoadResolvesAnchorsAfterEntriesAtAnyDepth(t *testing.T) {
+	// why 7 levels: a Membership, a ManageSwarmAction contract of the user,
+	// then five links of holders, two beyond the three Holds counts (c9_grant)
+	// that admission does not bound.
+	const depth = 7
 	files := newMemFiles()
 	var chain []*astral.ObjectID
 	anchors := map[astral.ObjectID]*astral.ObjectID{}
-	for i := range loadPasses + 1 {
+	for i := range depth {
 		id := putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
 		if i > 0 {
 			anchors[*id] = chain[i-1]
 		}
 		chain = append(chain, id)
 	}
-	name := func(id *astral.ObjectID) string {
-		return Name(*id, &auth.SignedContract{})
-	}
-	// reversed lists the names of the first n entries of the chain, each
-	// before the entry it rests on.
-	reversed := func(n int) (names []string) {
-		for i := n - 1; i >= 0; i-- {
-			names = append(names, name(chain[i]))
-		}
-		return names
+	var names []string
+	for i := depth - 1; i >= 0; i-- {
+		names = append(names, Name(*chain[i], &auth.SignedContract{}))
 	}
 
 	// why: each entry is listed before the entry it rests on, so every pass
-	// admits one level: a Membership, a ManageSwarmAction contract of the
-	// user, then three management links of holders (c9_grant).
-	listed := &orderedFiles{memFiles: files, names: reversed(loadPasses)}
+	// admits one level.
+	listed := &orderedFiles{memFiles: files, names: names}
 	s, _ := loadStore(t, listed, restsOn(t, anchors))
 
 	ids := idsOf(s)
-	if len(ids) != loadPasses {
-		t.Fatalf("ids = %v, want %v", ids, chain[:loadPasses])
+	if len(ids) != depth {
+		t.Fatalf("ids = %v, want %v", ids, chain)
 	}
 	for i, id := range ids {
 		if *id != *chain[i] {
-			t.Errorf("ids = %v, want %v", ids, chain[:loadPasses])
+			t.Errorf("ids = %v, want %v", ids, chain)
 			break
 		}
-	}
-
-	// note: a sixth level needs a sixth pass, so Load leaves it out and the
-	// next Rescan admits it.
-	last := chain[loadPasses]
-	listed.names = reversed(loadPasses + 1)
-	s, hooks := loadStore(t, listed, restsOn(t, anchors))
-	if s.Head() != loadPasses || s.Has(last) {
-		t.Errorf("head %v, has sixth level %v; want %v, false", s.Head(), s.Has(last), loadPasses)
-	}
-	if err := s.Rescan(astral.NewContext(nil)); err != nil {
-		t.Fatal(err)
-	}
-	if s.Head() != loadPasses+1 || !s.Has(last) || hooks.count() != 1 {
-		t.Errorf("after Rescan: head %v, has sixth level %v, hooks %v; want %v, true, 1",
-			s.Head(), s.Has(last), hooks.count(), loadPasses+1)
 	}
 }
 
@@ -309,7 +291,7 @@ func TestRescanPicksUpDirectWrite(t *testing.T) {
 }
 
 // TestRescanWritesBackFileRemovedFromDisk: a VFS root caller, the user, the
-// node or a Privileged node, can delete a file. Rescan writes it back from the
+// node or a ManageSwarm node, can delete a file. Rescan writes it back from the
 // index and keeps the entry in its place, without hooks; a failed write leaves
 // the entry and is tried again at the next Rescan.
 func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {

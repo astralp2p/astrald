@@ -330,11 +330,11 @@ func TestAnyPullOrderConverges(t *testing.T) {
 
 // swarmEntries returns entries of every kind, some of them never admissible,
 // and the sorted IDs of the set they converge to. A management chain runs
-// from the user through three holders (c9_grant): the deepest anchors a load
-// resolves (loadPasses).
+// from the user through four holders: one link beyond the three Holds counts
+// (c9_grant), which admission does not bound.
 func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
 	m, x := newKey(), newKey()
-	a, b, c, d := newKey(), newKey(), newKey(), newKey()
+	a, b, c, d, e := newKey(), newKey(), newKey(), newKey(), newKey()
 	until := time.Now().Add(30 * time.Minute)
 	request := contractRequest(t, m)
 	requestID := mustID(t, request)
@@ -345,15 +345,17 @@ func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
 		decline(t, m, requestID), expelRequest(t, m, x.id), modReq, moduleResult(t, m, mustID(t, modReq)),
 		joinRequest(t, m, x.id), p, partySig(t, m, p), partySig(t, x, p),
 		membership(t, u, a), membership(t, u, b), membership(t, u, c), membership(t, u, d),
+		membership(t, u, e),
 		management(t, u, a, manageSwarmAction, until), management(t, a, b, manageSwarmAction, until),
-		management(t, b, c, manageSwarmAction, until), management(t, c, d, manageUserDataAction, until),
+		management(t, b, c, manageSwarmAction, until), management(t, c, d, manageSwarmAction, until),
+		management(t, d, e, manageUserDataAction, until),
 	}
 	never := []astral.Object{
 		contractRequest(t, x), approval(t, x, requestID), partySig(t, newKey(), p),
 		&user.ContractSignature{ProposalID: mustID(t, p), Signer: m.id, Sig: sign(t, x, p.Contract)},
-		// why never: m holds no ManageSwarmAction, d's power is ManageUserData
+		// why never: m holds no ManageSwarmAction, e's power is ManageUserData
 		// alone, and no Membership of m lasts two hours.
-		management(t, m, a, manageUserDataAction, until), management(t, d, m, manageUserDataAction, until),
+		management(t, m, a, manageUserDataAction, until), management(t, e, m, manageUserDataAction, until),
 		management(t, u, m, manageSwarmAction, time.Now().Add(2*time.Hour)),
 		withPermits(t, u, x, until, memberAction, manageSwarmAction),
 	}

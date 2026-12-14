@@ -2,21 +2,10 @@ package swarmstate
 
 import "github.com/astralp2p/astral-go/astral"
 
-// loadPasses is the number of admission passes over the files Load and Rescan
-// read.
-//
-// why: the deepest entry is the third management contract in a row that
-// holders issue (c9_grant). It rests on the one before, that on the first,
-// the first on a ManageSwarmAction contract the user issued, and that on a
-// Membership: five levels, one per pass. A signature rests on a proposal,
-// which rests on a membership. So five passes admit every entry whose anchors
-// are on disk, in any listing order.
-const loadPasses = 5
-
 // Load indexes the entries in Files without firing hooks, then closes loaded,
 // which Scan waits on. A file is skipped when it cannot be read, fails the
 // checks of Add, is not named by its entry's kind and ID (Name), or is not
-// accepted by Admit within loadPasses passes.
+// accepted by Admit (admitPasses).
 // Load fails only when the listing fails or ctx ends; loaded stays open then.
 func (s *Store) Load(ctx *astral.Context) error {
 	added, err := s.reindex(ctx)
@@ -128,10 +117,18 @@ func (s *Store) readFile(ctx *astral.Context, name string) *entry {
 }
 
 // admitPasses indexes the pending entries Admit accepts and returns them in
-// the order indexed. A NotYet entry is tried again in the next pass.
+// the order indexed. A NotYet entry is tried again in the next pass, until a
+// pass admits nothing.
+//
+// why a fixed point and not a fixed number of passes: an entry rests on a
+// chain of anchors whose depth Admit does not bound. A management contract
+// that a holder issues rests on its issuer's ManageSwarmAction contract, which
+// may itself be a holder's, any number of links deep (the 3-link bound is
+// Holds'). A pass admits at least one level of each chain whose anchors are on
+// disk, so Load and Rescan admit what a pull admits, in any listing order.
 func (s *Store) admitPasses(pending []entry) []entry {
 	var added []entry
-	for pass := 0; pass < loadPasses && len(pending) > 0; pass++ {
+	for len(pending) > 0 {
 		var notYet []entry
 		for _, e := range pending {
 			switch s.admit(s, e.obj) {
@@ -141,6 +138,9 @@ func (s *Store) admitPasses(pending []entry) []entry {
 			case NotYet:
 				notYet = append(notYet, e)
 			}
+		}
+		if len(notYet) == len(pending) {
+			break
 		}
 		pending = notYet
 	}
