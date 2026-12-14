@@ -32,11 +32,21 @@ type Module interface {
 	// IsSwarmMember reports whether id is a current member of the local swarm.
 	// It reports false on an unclaimed node and when the swarm cannot be read.
 	IsSwarmMember(id *astral.Identity) bool
-	// AtLeast reports whether the highest tier among the active memberships
-	// the local user issued to id ranks at floor or above. It reports false on
-	// an unclaimed node, for an expelled id, for a floor that is no tier, and
-	// when the memberships cannot be read.
-	AtLeast(id *astral.Identity, floor user.Tier) bool
+	// Holds reports whether id holds action, a management permit
+	// (mod.user.manage_swarm_action or mod.user.manage_user_data_action): an
+	// active management contract of action to id, id a member of the local
+	// swarm and not expelled, its issuer the user or a ManageSwarmAction
+	// holder at read, at most three node-issued links from the user. It
+	// reports false on an unclaimed node, for any other action, and when the
+	// contracts cannot be read.
+	//
+	// why the management permits are never asked for themselves: the handler
+	// of a concrete action asks whether its actor holds one (operator,
+	// 2026-12-14).
+	// todo: reads the tiers until astral-go has the management contracts
+	// (next bump): ManageSwarmAction is Privileged, ManageUserDataAction is
+	// Trusted or Privileged.
+	Holds(id *astral.Identity, action string) bool
 	// PushToSiblings sends obj to every linked sibling, each push on its own
 	// and bounded; delivery is best-effort.
 	PushToSiblings(ctx *astral.Context, obj astral.Object)
@@ -97,7 +107,7 @@ type Module interface {
 	// kind whose approval this node signs returns ErrNoPower too when the
 	// action is not this node's, such as an app registration. A contract
 	// request this node filed is the exception: this node approves it when it
-	// is Privileged and may issue each permit. An expired request returns
+	// holds ManageSwarmAction and may issue each permit. An expired request returns
 	// ErrRequestExpired, and a request filed later than now
 	// ErrRequestFromFuture. A repeated answer returns the entries of the
 	// first.

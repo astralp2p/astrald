@@ -20,5 +20,5 @@ import (
 // until the node restarts: the registry is in memory, and no op unregisters a
 // name (mod/objects/src/op_register_blueprint.go).
 func (mod *Module) AuthorizeUseBlueprints(ctx *astral.Context, a *auth.UseBlueprintsAction) bool {
-	return mod.authorizeUserNodeOrPrivileged(a.Actor())
+	return mod.authorizeUserNodeOrSwarmManager(a.Actor())
 }

@@ -112,8 +112,8 @@ func TestAtLeastOrder(t *testing.T) {
 		{"a stranger", astral.GenerateIdentity(), map[user.Tier]bool{}},
 	} {
 		for _, floor := range []user.Tier{user.TierMember, user.TierTrusted, user.TierPrivileged, "", "owner"} {
-			if got := mod.AtLeast(c.id, floor); got != c.want[floor] {
-				t.Errorf("%s: AtLeast(%q) = %v, want %v", c.name, floor, got, c.want[floor])
+			if got := mod.atLeast(c.id, floor); got != c.want[floor] {
+				t.Errorf("%s: atLeast(%q) = %v, want %v", c.name, floor, got, c.want[floor])
 			}
 		}
 	}

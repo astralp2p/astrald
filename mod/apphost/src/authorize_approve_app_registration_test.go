@@ -1,7 +1,6 @@
 package apphost
 
 import (
-	"slices"
 	"testing"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
@@ -163,11 +162,10 @@ type tierUser struct {
 
 func (u *tierUser) Identity() *astral.Identity { return u.owner }
 
-// AtLeast ranks the tier the test set for id against floor in the order of
-// user.Tiers, as the user module does.
-func (u *tierUser) AtLeast(id *astral.Identity, floor user.Tier) bool {
+// Holds reads the tier the test set for id as the user module does.
+func (u *tierUser) Holds(id *astral.Identity, action string) bool {
 	tier, ok := u.tiers[id.String()]
-	return ok && floor.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, floor)
+	return ok && tierHolds(tier, action)
 }
 
 // TestUserAndPrivilegedMayApproveAppRegistration: the user's clause allows the

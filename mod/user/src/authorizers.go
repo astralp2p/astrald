@@ -34,7 +34,7 @@ func (mod *Module) seeSwarmAuthorizers() []authmod.TypedHandler {
 // and a Member read the swarm as themselves alone.
 // why only on a claimed node: an unclaimed node has no swarm to read.
 func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
-	return mod.ActiveContract() != nil && mod.authorizeUserNodeOrPrivileged(a.Actor())
+	return mod.ActiveContract() != nil && mod.authorizeUserNodeOrSwarmManager(a.Actor())
 }
 
 // AuthorizeMemberSeeSwarm allows every current member of this node's swarm, of

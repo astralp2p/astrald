@@ -1,7 +1,6 @@
 package user
 
 import (
-	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -22,7 +21,7 @@ import (
 // runs.
 // note: a zero or nil VFSID names no VFS, and is refused (mod/vfs isOwnerOrRoot).
 func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) bool {
-	return !a.VFSID.IsZero() && mod.AtLeast(a.Actor(), user.TierPrivileged)
+	return !a.VFSID.IsZero() && mod.Holds(a.Actor(), manageSwarmAction)
 }
 
 // AuthorizeVFSWrite grants changing every VFS of this node to every Privileged
@@ -39,5 +38,5 @@ func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) b
 // follow, so a Privileged node stores objects here without StoreObjects.
 // note: a zero or nil VFSID names no VFS, and is refused (mod/vfs isOwnerOrRoot).
 func (mod *Module) AuthorizeVFSWrite(ctx *astral.Context, a *vfsapi.WriteAction) bool {
-	return !a.VFSID.IsZero() && mod.AtLeast(a.Actor(), user.TierPrivileged)
+	return !a.VFSID.IsZero() && mod.Holds(a.Actor(), manageSwarmAction)
 }

@@ -37,9 +37,9 @@ func (mod *Module) TierOf(id *astral.Identity) (tier user.Tier, ok bool) {
 	return tier, tier != ""
 }
 
-// AtLeast reports whether TierOf(id) ranks at floor or above, in the order of
+// atLeast reports whether TierOf(id) ranks at floor or above, in the order of
 // user.Tiers. It reports false for a floor that is no tier.
-func (mod *Module) AtLeast(id *astral.Identity, floor user.Tier) bool {
+func (mod *Module) atLeast(id *astral.Identity, floor user.Tier) bool {
 	tier, ok := mod.TierOf(id)
 	return ok && floor.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, floor)
 }

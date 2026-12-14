@@ -33,5 +33,5 @@ import (
 // note: a local caller carrying no identity also arrives as this node
 // (core/router.go), so that branch is no proof that a call is internal.
 func (mod *Module) AuthorizeAdminNetwork(ctx *astral.Context, a *auth.AdminNetworkAction) bool {
-	return mod.authorizeUserNodeOrPrivileged(a.Actor())
+	return mod.authorizeUserNodeOrSwarmManager(a.Actor())
 }

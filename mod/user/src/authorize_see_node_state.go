@@ -21,5 +21,5 @@ import (
 // node reads that token too; a holder of SeeNodeState reads it by decision
 // (operator, 2026-10-19).
 func (mod *Module) AuthorizeSeeNodeState(ctx *astral.Context, a *auth.SeeNodeStateAction) bool {
-	return mod.authorizeUserNodeOrPrivileged(a.Actor())
+	return mod.authorizeUserNodeOrSwarmManager(a.Actor())
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -215,7 +214,7 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 // token issued to it; a link never connects a node to itself.
 func (mod *Module) authorizeDiscovery(ctx *astral.Context, actor *astral.Identity, names []string) error {
 	if len(names) == 0 {
-		if !actor.IsEqual(mod.node.Identity()) && mod.User.AtLeast(actor, user.TierPrivileged) {
+		if !actor.IsEqual(mod.node.Identity()) && mod.User.Holds(actor, manageSwarmAction) {
 			return nil
 		}
 		return errCarryWithoutNames

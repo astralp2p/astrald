@@ -98,7 +98,7 @@ func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectI
 // never approves its own request.
 func (mod *Module) approveOwnRequest(ctx *astral.Context, id *astral.ObjectID, r *user.ContractRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
-	if !mod.AtLeast(self, user.TierPrivileged) || slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {
+	if !mod.Holds(self, manageSwarmAction) || slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {
 		return !mod.holdsPermit(ctx, self, p)
 	}) {
 		return nil, usermod.ErrNoPower
@@ -194,18 +194,20 @@ func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest, subject *a
 		Issuer:    mod.node.Identity(),
 		Subject:   subject,
 		Permits:   permits,
-		ExpiresAt: authmod.PermitExpiry(r, authmod.PermitValidity, mod.privilegedUntil()),
+		ExpiresAt: authmod.PermitExpiry(r, authmod.PermitValidity, mod.manageSwarmUntil()),
 		RequestID: id,
 	}
 }
 
-// privilegedUntil returns the latest expiry of the active Privileged
+// manageSwarmUntil returns the latest expiry of the active Privileged
 // memberships of this node, or the zero time when it holds none or they
 // cannot be read.
+// todo: reads the tiers until astral-go has the management contracts (next
+// bump), which rebuild it on the ManageSwarmAction contracts of this node.
 //
 // note: a node that approves through a contract rather than its tier sets no
 // bound; the walk still ends its link with that contract.
-func (mod *Module) privilegedUntil() (until astral.Time) {
+func (mod *Module) manageSwarmUntil() (until astral.Time) {
 	userID, node := mod.Identity(), mod.node.Identity()
 	if userID.IsZero() {
 		return until

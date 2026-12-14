@@ -2,7 +2,6 @@ package apphost
 
 import (
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -68,5 +67,5 @@ func (mod *Module) AuthorizeUserApproveAppRegistration(_ *astral.Context, a *app
 	case actor.IsEqual(mod.User.Identity()):
 		return true
 	}
-	return mod.User.AtLeast(actor, user.TierPrivileged)
+	return mod.User.Holds(actor, manageSwarmAction)
 }

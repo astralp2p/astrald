@@ -102,8 +102,8 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 	if !slicesContainsIdentity(mod.LocalSwarm(), f.member) {
 		t.Fatal("fixture: the current member is not in LocalSwarm")
 	}
-	if !mod.AtLeast(f.privileged, user.TierPrivileged) {
-		t.Fatal("fixture: the Privileged node holds no Privileged tier")
+	if !mod.Holds(f.privileged, manageSwarmAction) {
+		t.Fatal("fixture: the Privileged node holds no ManageSwarmAction")
 	}
 
 	return mod, f

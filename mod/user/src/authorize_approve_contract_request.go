@@ -39,12 +39,12 @@ import (
 // (authmod.RequestablePermit).
 func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
 	actor := a.Actor()
-	if !mod.authorizeUser(actor) && !mod.AtLeast(actor, user.TierPrivileged) {
+	if !mod.authorizeUser(actor) && !mod.Holds(actor, manageSwarmAction) {
 		return false
 	}
 	obj, _ := mod.swarmState.Get(a.RequestID)
 	r, ok := obj.(*user.SignedContractRequest)
-	if !ok || r.IsNil() || r.FiledBy.IsEqual(actor) || !mod.AtLeast(r.FiledBy, user.TierMember) {
+	if !ok || r.IsNil() || r.FiledBy.IsEqual(actor) || !mod.IsSwarmMember(r.FiledBy) {
 		return false
 	}
 	return !slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {

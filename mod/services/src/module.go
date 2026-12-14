@@ -18,6 +18,12 @@ const ModuleName = "services"
 // https://wiki.satforge.dev/doc/services-api-implementation-plan-zah9USQT2q
 const writeTimeout = 10 * time.Second
 
+// manageSwarmAction is the wire name of the ManageSwarmAction management
+// permit, which mod/user Holds reads.
+// todo: a literal until astral-go has the management contracts (next bump);
+// it then becomes the ObjectType of user.ManageSwarmAction.
+const manageSwarmAction = "mod.user.manage_swarm_action"
+
 type Module struct {
 	Deps
 

@@ -18,12 +18,22 @@ type swarmUser struct {
 
 func (u *swarmUser) LocalSwarm() []*astral.Identity { return u.swarm }
 
-// AtLeast ranks the tier the test set for id against floor in the order of
-// user.Tiers, as the user module does. An identity without a tier is below
-// every floor.
-func (u *swarmUser) AtLeast(id *astral.Identity, floor user.Tier) bool {
+// Holds reads the tier the test set for id as the user module does. An
+// identity without a tier holds nothing.
+func (u *swarmUser) Holds(id *astral.Identity, action string) bool {
 	tier, ok := u.tiers[id.String()]
-	return ok && floor.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, floor)
+	return ok && tierHolds(tier, action)
+}
+
+// tierHolds reports whether a node of tier holds action, as mod/user Holds
+// reads the tiers: ManageSwarmAction is Privileged, ManageUserDataAction is
+// Trusted or Privileged.
+func tierHolds(tier user.Tier, action string) bool {
+	floor := map[string]user.Tier{
+		manageSwarmAction:                  user.TierPrivileged,
+		"mod.user.manage_user_data_action": user.TierTrusted,
+	}[action]
+	return floor.IsValid() && tier.IsValid() && slices.Index(user.Tiers, tier) >= slices.Index(user.Tiers, floor)
 }
 
 // TestIsSwarmApp: an app hosted on this node or on a Privileged sibling is a

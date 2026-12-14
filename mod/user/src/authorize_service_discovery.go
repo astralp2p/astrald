@@ -2,7 +2,6 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/services"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -42,7 +41,7 @@ func (mod *Module) AuthorizeServiceDiscovery(ctx *astral.Context, a *services.Se
 	if mod.authorizeUser(actor) {
 		return true
 	}
-	return !actor.IsEqual(mod.node.Identity()) && mod.AtLeast(actor, user.TierPrivileged)
+	return !actor.IsEqual(mod.node.Identity()) && mod.Holds(actor, manageSwarmAction)
 }
 
 // AuthorizeServiceDiscoveryAsIssuer allows this node, as the issuer of a
@@ -54,5 +53,5 @@ func (mod *Module) AuthorizeServiceDiscovery(ctx *astral.Context, a *services.Se
 // chain that a Privileged node heads would hold on every node but its own.
 func (mod *Module) AuthorizeServiceDiscoveryAsIssuer(ctx *astral.Context, a *services.ServiceDiscoveryAction) bool {
 	node := mod.node.Identity()
-	return a.Actor().IsEqual(node) && mod.AtLeast(node, user.TierPrivileged)
+	return a.Actor().IsEqual(node) && mod.Holds(node, manageSwarmAction)
 }
