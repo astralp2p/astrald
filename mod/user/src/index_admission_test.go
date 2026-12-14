@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
@@ -13,7 +14,8 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// readAction is a permit action outside the relay-for and tier permits.
+// readAction is a permit action outside the relay-for, member and management
+// permits.
 const readAction = "mod.objects.read_action"
 
 // heldKeysCrypto is markerCrypto with a key index that holds the keys of held.
@@ -128,6 +130,43 @@ func TestIndexAdmitsAnchorOnceInTheSet(t *testing.T) {
 	}
 	if err := f.mod.admitToIndex(sc); err != nil {
 		t.Fatalf("admitToIndex after the membership: %v; want admitted", err)
+	}
+}
+
+// TestManagementEntersIndexOnlyThroughSwarmState: a management contract
+// enters the index only when SwarmState would admit it, though it names this
+// node or passes between held keys: it waits for the Membership of its
+// subject, and one that outlasts that Membership never enters. A contract of
+// another permit to this node is node-local and enters at once.
+func TestManagementEntersIndexOnlyThroughSwarmState(t *testing.T) {
+	f := newIndexFixture(t, true)
+	membership := nodeContract(f.userID, f.nodeID)
+	power := contractWith(f.userID, f.nodeID, manageSwarmAction)
+	power.ExpiresAt = membership.ExpiresAt
+	longer := contractWith(f.userID, f.nodeID, manageUserDataAction)
+	longer.ExpiresAt = astral.Time(membership.ExpiresAt.Time().Add(time.Hour))
+	held, other := f.hold(), f.hold()
+	between := contractWith(held, other, manageUserDataAction)
+
+	if err := f.mod.admitToIndex(contractWith(f.userID, f.nodeID, readAction)); err != nil {
+		t.Fatalf("admitToIndex of a node-local read permit: %v; want admitted", err)
+	}
+	for name, sc := range map[string]*auth.SignedContract{
+		"to this node": power, "between held keys": between,
+	} {
+		if err := f.mod.admitToIndex(sc); !errors.Is(err, swarmstate.ErrNotYet) {
+			t.Errorf("admitToIndex of a management contract %v before the Membership: %v; want %v", name, err, swarmstate.ErrNotYet)
+		}
+	}
+
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, membership); err != nil {
+		t.Fatalf("add the Membership of this node: %v", err)
+	}
+	if err := f.mod.admitToIndex(power); err != nil {
+		t.Errorf("admitToIndex once the Membership is in the set: %v; want admitted", err)
+	}
+	if err := f.mod.admitToIndex(longer); !errors.Is(err, swarmstate.ErrNotYet) {
+		t.Errorf("admitToIndex of a contract that outlasts the Membership: %v; want %v", err, swarmstate.ErrNotYet)
 	}
 }
 

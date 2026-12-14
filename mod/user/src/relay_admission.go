@@ -25,10 +25,11 @@ var (
 )
 
 // admitToIndex is the rule of the auth index, which every path into it
-// passes, the indexer included. A node-local contract enters it (isNodeLocal);
-// any other contract enters it when SwarmState would admit it. A relay-for
-// contract that this node, the swarm's user or a member issued never enters it,
-// nor one whose host the user expelled.
+// passes, the indexer included. A node-local contract enters it (isNodeLocal),
+// unless it names a management permit; any other contract enters it when
+// SwarmState would admit it. A relay-for contract that this node, the swarm's
+// user or a member issued never enters it, nor one whose host the user
+// expelled.
 //
 // why the anchor: an app that stores objects and a peer that pushes them reach
 // the index too, and the index holds no swarm contract that SwarmState refuses.
@@ -38,6 +39,9 @@ var (
 // why the expelled host: the set keeps the membership of an expelled host, and
 // an index rebuilt from the repository or the set must not bring back its apps;
 // the index is node-local, so it may read the ban the store must not.
+// why a management contract only through SwarmState: the expiry cap and the
+// issuer rule hold for this node's own powers too (admitManagement). The claim
+// adds its contracts to the store, so they still reach the index.
 // note: the rule reads no clock and no other ban; the walk and the vetoes
 // decide the power of an indexed contract.
 func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
@@ -50,7 +54,7 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 		return errNilPermit
 	case mod.relaysForSwarmIdentity(sc):
 		return errRelayForSwarmIdentity
-	case mod.isNodeLocal(sc):
+	case !swarmstate.NamesManagement(sc.Contract) && mod.isNodeLocal(sc):
 		return nil
 	case grantsRelayFor(sc.Contract) && mod.isBanned(sc.Subject):
 		return errRelayForExpelledHost

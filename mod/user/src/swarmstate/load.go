@@ -5,15 +5,18 @@ import "github.com/astralp2p/astral-go/astral"
 // loadPasses is the number of admission passes over the files Load and Rescan
 // read.
 //
-// why: an entry rests on at most two levels of anchors (a membership, then a
-// proposal under a signature), so three passes admit every entry whose
-// anchors are on disk, in any listing order.
-const loadPasses = 3
+// why: the deepest entry is the third management contract in a row that
+// holders issue (c9_grant). It rests on the one before, that on the first,
+// the first on a ManageSwarmAction contract the user issued, and that on a
+// Membership: five levels, one per pass. A signature rests on a proposal,
+// which rests on a membership. So five passes admit every entry whose anchors
+// are on disk, in any listing order.
+const loadPasses = 5
 
 // Load indexes the entries in Files without firing hooks, then closes loaded,
 // which Scan waits on. A file is skipped when it cannot be read, fails the
 // checks of Add, is not named by its entry's kind and ID (Name), or is not
-// accepted by Admit within three passes.
+// accepted by Admit within loadPasses passes.
 // Load fails only when the listing fails or ctx ends; loaded stays open then.
 func (s *Store) Load(ctx *astral.Context) error {
 	added, err := s.reindex(ctx)

@@ -16,13 +16,20 @@ var (
 	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
 )
 
+// powerValidity is how long a management contract of the node tests lasts.
+//
+// why shorter than the hour of a test Membership: admission refuses a
+// management contract that outlasts every Membership of its subject
+// (admitManagement), and the Membership is built a moment earlier.
+const powerValidity = 30 * time.Minute
+
 // powerTo is the management contract by which userID gives subject action, a
-// management permit (Holds), for an hour. The power counts only while subject
-// also holds a Membership in force.
+// management permit (Holds), for powerValidity. The power counts only while
+// subject also holds a Membership in force.
 func powerTo(t *testing.T, userID, subject *astral.Identity, action string) *auth.Contract {
 	t.Helper()
 
-	c, err := user.NewManagementContract(userID, subject, action, astral.Time(time.Now().Add(time.Hour)))
+	c, err := user.NewManagementContract(userID, subject, action, astral.Time(time.Now().Add(powerValidity)))
 	if err != nil {
 		t.Fatalf("new power contract: %v", err)
 	}

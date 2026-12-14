@@ -48,18 +48,27 @@ func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Ad
 	}
 }
 
+// Memberships returns every Membership swarmUser issued to id that the set
+// holds, in insertion order (c8_member: the one definition of a Membership).
+//
+// note: a Membership stays in the list after it expires or its subject is
+// expelled; readers apply the clock and the bans.
+func Memberships(set View, swarmUser, id *astral.Identity) (found []*auth.SignedContract) {
+	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		sc, ok := obj.(*auth.SignedContract)
+		if ok && user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) {
+			found = append(found, sc)
+		}
+		return true
+	})
+	return found
+}
+
 // IsMember reports whether the set holds a membership swarmUser issued to id.
-// It stops at the first one.
 //
 // note: a member stays one after its membership expires or it is expelled.
 func IsMember(set View, swarmUser, id *astral.Identity) bool {
-	found := false
-	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		sc, ok := obj.(*auth.SignedContract)
-		found = ok && user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id)
-		return !found
-	})
-	return found
+	return len(Memberships(set, swarmUser, id)) > 0
 }
 
 // Expelled reports whether the set holds an expulsion of id that swarmUser

@@ -11,9 +11,15 @@ import (
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
-// validity is how long a membership, a management contract or a link a
-// scenario builds lasts.
+// validity is how long a membership or a link a scenario builds lasts.
 const validity = time.Hour
+
+// powerValidity is how long a management contract a scenario builds lasts.
+//
+// why shorter than validity: admission refuses a management contract that
+// outlasts every Membership of its subject (admitManagement), and the
+// Membership of a scenario is built a moment earlier.
+const powerValidity = validity / 2
 
 // Signer signs as one identity.
 type Signer struct {
@@ -145,7 +151,7 @@ func Membership(ctx *astral.Context, userSigner, subject Signer) (*auth.SignedCo
 // Management returns the management contract of action, a management permit,
 // that userSigner issues to subject, signed by both.
 func Management(ctx *astral.Context, userSigner, subject Signer, action string) (*auth.SignedContract, error) {
-	c, err := user.NewManagementContract(userSigner.ID, subject.ID, action, astral.Time(time.Now().Add(validity)))
+	c, err := user.NewManagementContract(userSigner.ID, subject.ID, action, astral.Time(time.Now().Add(powerValidity)))
 	if err != nil {
 		return nil, err
 	}

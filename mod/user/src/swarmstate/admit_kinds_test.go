@@ -329,9 +329,13 @@ func TestAnyPullOrderConverges(t *testing.T) {
 }
 
 // swarmEntries returns entries of every kind, some of them never admissible,
-// and the sorted IDs of the set they converge to.
+// and the sorted IDs of the set they converge to. A management chain runs
+// from the user through three holders (c9_grant): the deepest anchors a load
+// resolves (loadPasses).
 func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
 	m, x := newKey(), newKey()
+	a, b, c, d := newKey(), newKey(), newKey(), newKey()
+	until := time.Now().Add(30 * time.Minute)
 	request := contractRequest(t, m)
 	requestID := mustID(t, request)
 	p := proposal(t, m, proposedContract(m, x))
@@ -340,10 +344,18 @@ func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
 		membership(t, u, m), expulsion(t, u, m.id), request, approval(t, u, requestID),
 		decline(t, m, requestID), expelRequest(t, m, x.id), modReq, moduleResult(t, m, mustID(t, modReq)),
 		joinRequest(t, m, x.id), p, partySig(t, m, p), partySig(t, x, p),
+		membership(t, u, a), membership(t, u, b), membership(t, u, c), membership(t, u, d),
+		management(t, u, a, manageSwarmAction, until), management(t, a, b, manageSwarmAction, until),
+		management(t, b, c, manageSwarmAction, until), management(t, c, d, manageUserDataAction, until),
 	}
 	never := []astral.Object{
 		contractRequest(t, x), approval(t, x, requestID), partySig(t, newKey(), p),
 		&user.ContractSignature{ProposalID: mustID(t, p), Signer: m.id, Sig: sign(t, x, p.Contract)},
+		// why never: m holds no ManageSwarmAction, d's power is ManageUserData
+		// alone, and no Membership of m lasts two hours.
+		management(t, m, a, manageUserDataAction, until), management(t, d, m, manageUserDataAction, until),
+		management(t, u, m, manageSwarmAction, time.Now().Add(2*time.Hour)),
+		withPermits(t, u, x, until, memberAction, manageSwarmAction),
 	}
 
 	var want []string

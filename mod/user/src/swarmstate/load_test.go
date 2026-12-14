@@ -182,45 +182,60 @@ func restsOn(t *testing.T, anchors map[astral.ObjectID]*astral.ObjectID) Admit {
 	}
 }
 
-func TestLoadResolvesAnchorAfterEntryInThreePasses(t *testing.T) {
+func TestLoadResolvesAnchorAfterEntryInFivePasses(t *testing.T) {
 	files := newMemFiles()
 	var chain []*astral.ObjectID
 	anchors := map[astral.ObjectID]*astral.ObjectID{}
-	for i := range 4 {
+	for i := range loadPasses + 1 {
 		id := putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
 		if i > 0 {
 			anchors[*id] = chain[i-1]
 		}
 		chain = append(chain, id)
 	}
-	a, b, c, d := chain[0], chain[1], chain[2], chain[3]
 	name := func(id *astral.ObjectID) string {
 		return Name(*id, &auth.SignedContract{})
 	}
+	// reversed lists the names of the first n entries of the chain, each
+	// before the entry it rests on.
+	reversed := func(n int) (names []string) {
+		for i := n - 1; i >= 0; i-- {
+			names = append(names, name(chain[i]))
+		}
+		return names
+	}
 
 	// why: each entry is listed before the entry it rests on, so every pass
-	// admits one level.
-	listed := &orderedFiles{memFiles: files, names: []string{name(c), name(b), name(a)}}
+	// admits one level: a Membership, a ManageSwarmAction contract of the
+	// user, then three management links of holders (c9_grant).
+	listed := &orderedFiles{memFiles: files, names: reversed(loadPasses)}
 	s, _ := loadStore(t, listed, restsOn(t, anchors))
 
 	ids := idsOf(s)
-	if len(ids) != 3 || *ids[0] != *a || *ids[1] != *b || *ids[2] != *c {
-		t.Errorf("ids = %v, want %v", ids, chain[:3])
+	if len(ids) != loadPasses {
+		t.Fatalf("ids = %v, want %v", ids, chain[:loadPasses])
+	}
+	for i, id := range ids {
+		if *id != *chain[i] {
+			t.Errorf("ids = %v, want %v", ids, chain[:loadPasses])
+			break
+		}
 	}
 
-	// note: a fourth level needs a fourth pass, so Load leaves it out and the
+	// note: a sixth level needs a sixth pass, so Load leaves it out and the
 	// next Rescan admits it.
-	listed.names = []string{name(d), name(c), name(b), name(a)}
+	last := chain[loadPasses]
+	listed.names = reversed(loadPasses + 1)
 	s, hooks := loadStore(t, listed, restsOn(t, anchors))
-	if s.Head() != 3 || s.Has(d) {
-		t.Errorf("head %v, has fourth level %v; want 3, false", s.Head(), s.Has(d))
+	if s.Head() != loadPasses || s.Has(last) {
+		t.Errorf("head %v, has sixth level %v; want %v, false", s.Head(), s.Has(last), loadPasses)
 	}
 	if err := s.Rescan(astral.NewContext(nil)); err != nil {
 		t.Fatal(err)
 	}
-	if s.Head() != 4 || !s.Has(d) || hooks.count() != 1 {
-		t.Errorf("after Rescan: head %v, has fourth level %v, hooks %v; want 4, true, 1",
-			s.Head(), s.Has(d), hooks.count())
+	if s.Head() != loadPasses+1 || !s.Has(last) || hooks.count() != 1 {
+		t.Errorf("after Rescan: head %v, has sixth level %v, hooks %v; want %v, true, 1",
+			s.Head(), s.Has(last), hooks.count(), loadPasses+1)
 	}
 }
 

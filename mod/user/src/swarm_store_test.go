@@ -529,10 +529,11 @@ func TestExpelledMemberEntriesStayInSetAndAreIgnored(t *testing.T) {
 		ExpelRequest: user.NewExpelRequest(member, astral.GenerateIdentity()),
 		FiledBySig:   validSig(),
 	}
-	entries := []astral.Object{
-		nodeContract(f.userID, member), contractWith(f.userID, member, manageSwarmAction),
-		sampleSignedValid(f.userID, member), request,
-	}
+	membership, power := nodeContract(f.userID, member), contractWith(f.userID, member, manageSwarmAction)
+	// why: admission refuses a management contract that outlasts every
+	// Membership of its subject.
+	power.ExpiresAt = membership.ExpiresAt
+	entries := []astral.Object{membership, power, sampleSignedValid(f.userID, member), request}
 	for _, e := range entries {
 		if _, err := f.mod.swarmState.Add(f.mod.ctx, e); err != nil {
 			t.Fatalf("Add %v: %v", e.ObjectType(), err)

@@ -45,12 +45,14 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 		if err != nil {
 			t.Fatalf("new membership: %v", err)
 		}
-		indexSigned(t, membership, a, sibling, a)
+		storeSigned(t, membership, a, sibling, a)
 		if !a.InSwarm(sibling.Identity()) {
 			t.Fatalf("the sibling %v is not in a's swarm", sibling.Identity())
 		}
 	}
-	indexSigned(t, powerTo(t, userID, trusted.Identity(), manageUserDataAction), a, trusted, a)
+	// why the swarm state: a indexes a management contract only once the set
+	// holds the Membership of its subject.
+	storeSigned(t, powerTo(t, userID, trusted.Identity(), manageUserDataAction), a, trusted, a)
 
 	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(userID))
 	if err != nil {
