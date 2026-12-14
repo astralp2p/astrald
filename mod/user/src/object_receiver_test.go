@@ -430,11 +430,11 @@ func TestPushedSignedContractIsRejected(t *testing.T) {
 		"a membership from a stranger": func(f *receiverFixture) push {
 			return push{astral.GenerateIdentity(), nodeContract(f.userID, astral.GenerateIdentity())}
 		},
-		"a relay-for contract from its host": func(f *receiverFixture) push {
+		"a hosted_app contract from its host": func(f *receiverFixture) push {
 			host := f.addSibling()
 			return push{host, hostedAppContract(host, astral.GenerateIdentity())}
 		},
-		"a relay-for contract forwarded by a sibling": func(f *receiverFixture) push {
+		"a hosted_app contract forwarded by a sibling": func(f *receiverFixture) push {
 			return push{f.addSibling(), hostedAppContract(f.addSibling(), astral.GenerateIdentity())}
 		},
 	}

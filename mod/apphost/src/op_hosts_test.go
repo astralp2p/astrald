@@ -323,7 +323,7 @@ func TestHostsRefusesACallerWithoutSeeSwarm(t *testing.T) {
 	}
 }
 
-// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's relay
+// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's hosted_app
 // contract stays indexed, and apphost.hosts on a claimed node leaves it out;
 // this node, a member of its own swarm, stays listed (A2G8).
 func TestHostsOnAClaimedNodeNamesOnlySwarmMembers(t *testing.T) {

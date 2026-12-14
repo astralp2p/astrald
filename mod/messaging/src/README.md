@@ -88,7 +88,7 @@ tools call the `messaging.Module` methods under the bearer's identity.
 * The sending node writes the outbox row, then routes a `messaging.message`
   query from the sender to the recipient on the node's own context.
 * A recipient on another node is reached over a link as a relay query. The
-  sending node finds the recipient's node through the recipient's relay
+  sending node finds the recipient's node through the recipient's hosted_app
   contract, which it must hold.
 * The recipient's node asks `mod.messaging.receive_action` with the recipient
   as actor and the sender as `FromID`. A refusal rejects the query with

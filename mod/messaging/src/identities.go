@@ -13,9 +13,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// CreateMailbox mints a new participant: a fresh identity with a signed relay
-// contract, a signed hosting contract, an optional alias and an access token,
-// and indexes its mailbox. A zero duration takes Config.TokenDuration.
+// CreateMailbox mints a new participant: a fresh identity with the signed
+// hosted_app and hosting contracts this node issues it, an optional alias and
+// an access token, and indexes its mailbox. A zero duration takes
+// Config.TokenDuration.
 //
 // why the index row is written last: the row is what serves the mailbox, so a
 // create that fails at any earlier step leaves no served mailbox behind.

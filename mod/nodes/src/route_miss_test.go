@@ -8,7 +8,7 @@ import (
 
 // A query whose q.Extra lists no relay, to a target with no link: a link is
 // retrieved to the target once and, when that fails, the query answers at
-// once and nothing reaches the linked sibling. An app this node holds no relay
+// once and nothing reaches the linked sibling. An app this node holds no hosted_app
 // contract for is a missing route; a node identity this node holds an
 // endpoint for is unavailable, since a later attempt may link to it.
 func TestRouteMissWithoutRelayFailsFast(t *testing.T) {
