@@ -4,23 +4,24 @@ An app registers with no permits (`apphost.register`). It asks its host for
 them with `apphost.request_contract`: the host files a contract request in its
 SwarmState and waits, and the call ends with the contract once a node that may
 answer has approved the request. `grant` runs the two sides together, the app's
-call and the User's `user.answer_request` on a Privileged node, which is the
-host itself by default.
+call and the User's `user.answer_request` on a node that holds a
+ManageSwarmAction contract (a ManageSwarm node), which is the host itself by
+default.
 
 Who answers (astrald `mod/user/src/answer_contract.go`):
 
-- The User through a Privileged node that did not file the request, such as
-  node1 for an app on a Member host: node1 links the host and the host links
-  its app. The reactor of a Privileged node answers there without the User,
-  but for a Privileged filer only.
-- The User on the Privileged host that filed the request, such as node1 in a
+- The User through a ManageSwarm node that did not file the request, such as
+  node1 for an app on a host that holds only its Membership: node1 links the
+  host and the host links its app. The reactor of a ManageSwarm node answers
+  there without the User, but for a ManageSwarm filer only.
+- The User on the ManageSwarm host that filed the request, such as node1 in a
   one-node world: the host links its app directly. No reactor answers there.
 
-The User's answer on a Member or Trusted node, and on a Member host that filed
-the request, is refused `no power`. A permit for an action on the deny-list of
-astrald `mod/auth/requestable.go`, StoreObjects among them, is refused by
-`apphost.request_contract` at once with `action not requestable`, and no
-answer gives it.
+The User's answer on a node without ManageSwarm, and on a host without it that
+filed the request, is refused `no power`. A permit for an action on the
+deny-list of astrald `mod/auth/requestable.go`, StoreObjects among them, is
+refused by `apphost.request_contract` at once with `action not requestable`,
+and no answer gives it.
 
 why raw queries: astral-py binds neither `apphost.request_contract`,
 `user.swarm_requests` nor `user.answer_request`, and the node's own JSON form
@@ -28,13 +29,13 @@ why raw queries: astral-py binds neither `apphost.request_contract`,
 `{"ContractRequest": {"FiledBy", "Identity", "Permits", "FiledAt", "Timeout"},
 "FiledBySig"}`, and a permit is `{"Action", "Delegation", "Constraints"}`.
 
-why the answer polls: the request of an app on a Member host reaches the
-answering node through the sync, and a host that already holds a live chain
-for the permits files no request at all.
+why the answer polls: the request of an app on a host without ManageSwarm
+reaches the answering node through the sync, and a host that already holds a
+live chain for the permits files no request at all.
 
-`object_reader` makes the reader of a sibling's objects on a Member node: an
-app of the Member that holds SeeObjects through a chain, the Python form of
-e2e/internal/appchain.
+`object_reader` makes the reader of a sibling's objects on a node that holds
+only its Membership: an app of that node that holds SeeObjects through a
+chain, the Python form of e2e/internal/appchain.
 """
 import asyncio
 import time
@@ -128,7 +129,7 @@ async def grant(endpoint: str, token: str, app: str, user_token: str, actions: l
                 key_endpoint: str | None = None, window: float = WINDOW) -> dict:
     """The app `app`, which holds `token` on the node at `endpoint`, asks its
     host for permits for `actions` while the User, `user_token`, answers on
-    `key_endpoint`, a Privileged node (the host by default); the contract.
+    `key_endpoint`, a ManageSwarm node (the host by default); the contract.
 
     why both calls end with this one: a request that failed has nothing for
     the answer to approve, and an answer that was refused leaves the request
@@ -158,13 +159,14 @@ async def object_reader(host: dict, target: dict, user_token: str, name: str) ->
     `user_token` is a token of. `target` heads the chain target → host → app,
     as in app-chain-reach (`appchain.Register` and `App.Request`).
 
-    why an app: a Member node reads no object of a sibling as itself, and its
-    app reads one through the chain.
+    why an app: a node that holds only its Membership reads no object of a
+    sibling as itself, and its app reads one through the chain.
     why the wait: the host signs the app link after the grant, and `target`
     admits the app once the sync brings the link there.
     note: the host link (target → host, SeeObjects at delegation 1) gives the
     host itself SeeObjects wherever `target` heads a chain, so a test that
-    calls this leaves a Member that reads objects, and destroys its world.
+    calls this leaves a plain member that reads objects, and destroys its
+    world.
     """
     async with await astral.connect(host["endpoint"], token=host["token"]) as c:
         app = await c.apphost.register(name=name, vfs=False)

@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Driver: a Privileged node of the User is expelled, and acts on node1 anyway.
+"""Driver: a ManageSwarm node of the User is expelled, and acts on node1 anyway.
 
 emn1 claims itself for a User made from new words (`user.bootstrap`), so it
-holds the User's key. emn2 joins through emn1 at the Privileged tier, and emn3
-at the Member tier, the User answering on emn1 each time (lib/swarm.py
-`admit`): emn2 holds a Privileged membership the User's key signed, which
-carries its tier permit and no AdminSwarm. Before the User answers emn3's join,
-emn1's own node token tries to answer it and is refused: the right to answer a
-join is the User's alone, as AdminSwarm is.
+holds the User's key. emn2 claims itself from the same words, which gives it
+the three contracts of a claim, a Membership, a ManageSwarmAction and a
+ManageUserDataAction contract the User signed, and the User on emn1 introduces
+it (lib/swarm.py `introduce`). emn3 joins through emn1 as a plain member, the
+User answering on emn1 (lib/swarm.py `admit`). Before the User answers emn3's
+join, emn1's own node token tries to answer it and is refused: this node's
+own token approves no join, though the claim gave emn1 ManageSwarmAction.
+
+why a restore from the words: no op gives a member a management contract after
+it joined (user.grant: pending operator decision), so a claim is the one way a
+node holds ManageSwarmAction. It also puts the User's key on emn2; the calls
+below go out with a token for emn2's node identity, never as the User.
 
 Controls first: with a token minted on emn1 for emn2's identity, the calls
 the report names while emn2 is a member: `user.list_siblings` and
 `user.list_expelled`, which every member is allowed, and `user.expel` naming
-the User, which a Privileged member is refused.
+the User, which AdminSwarm refuses a ManageSwarm node (`AuthorizeAdminSwarm`
+admits the User alone).
 
 Then the User on emn1 expels emn2, and the same three calls are made with the
 same token, plus `user.expel` naming emn3. The token is local to emn1, so no
@@ -30,11 +37,16 @@ import asyncio
 import astral
 from astral.api.bip137sig import mnemonic_local, new_entropy_local
 
+from lib import swarmstate
 from lib.sessionio import load, write_facts
-from lib.swarm import admit, link
+from lib.swarm import admit, introduce, link
 
 DEADLINE = 20
-TIER = "privileged"
+CONTRACT = "mod.auth.signed_contract"
+# why: the three contracts of a claim reach emn1 in the read user.introduce
+# makes, which returns once emn1 counts the Membership; the other two may
+# follow it a moment later.
+CLAIM_CONTRACTS = 3
 
 
 async def attempt(coro) -> dict:
@@ -53,9 +65,20 @@ async def view(u) -> dict:
                            for e in await u.user.list_expelled())}
 
 
-def permits(membership: dict) -> list:
-    """The actions a membership the User signed permits: its tier."""
-    return [p["Action"] for p in membership["Contract"]["Permits"]]
+async def claim_permits(u, user_id: str, node: str, tries: int = 30) -> list:
+    """The actions of each contract from the User to `node` in the SwarmState
+    of the node `u` is connected to, sorted; read until the set holds the
+    three contracts of a claim or `tries` seconds pass."""
+    for _ in range(tries):
+        held = sorted([p["Action"] for p in e["Object"]["Contract"]["Permits"]]
+                      for e in (await swarmstate.entries(u)).values()
+                      if e["Type"] == CONTRACT
+                      and e["Object"]["Contract"]["Issuer"].lower() == user_id.lower()
+                      and e["Object"]["Contract"]["Subject"].lower() == node.lower())
+        if len(held) >= CLAIM_CONTRACTS:
+            break
+        await asyncio.sleep(1)
+    return held
 
 
 async def swarm_has(u, identity: str, tries: int = 30) -> bool:
@@ -84,11 +107,15 @@ async def main():
         boot = await c.user.bootstrap(words)
     user_id, user_token = str(boot.identity), str(boot.token)
 
+    async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
+        await c.user.bootstrap(words)
+
     await link(n1, n2)
     await link(n1, n3)
-    joined = await admit(n1, n2, user_token, tier=TIER)
+    await introduce(n1, user_token, n2["identity"])
     async with await astral.connect(n1["endpoint"], token=user_token) as u:
         assert await swarm_has(u, n2["identity"]), "emn2 never joined emn1's swarm"
+        holder = await claim_permits(u, user_id, n2["identity"])
         node_answer = await attempt(admit(n1, n3, n1["token"]))
         node_answer["after"] = await view(u)
         # note: an answered join already put emn3 in the roster, and the
@@ -114,7 +141,7 @@ async def main():
                 r["after"] = await view(u)
                 refusals[name] = r
 
-    write_facts({"user_id": user_id, "member_permits": permits(joined),
+    write_facts({"user_id": user_id, "holder_permits": holder,
                  "node_answer": node_answer, "controls": controls,
                  "refusals": refusals, "baseline": baseline, "banned_id": n2["identity"],
                  "member_id": n3["identity"], "expelled": expelled})

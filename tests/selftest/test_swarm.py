@@ -20,7 +20,7 @@ REQUEST = "data1" + "x" * 4
 
 def open_request() -> list:
     """What user.swarm_requests sends for one open join request of JOINER."""
-    request = {"JoinRequest": {"Joiner": JOINER, "Carrier": CARRIER, "Tier": "member"}}
+    request = {"JoinRequest": {"Joiner": JOINER, "Carrier": CARRIER}}
     return listing((REQUEST, "open", envelope(joinreq.JOIN_REQUEST, request)))
 
 
@@ -53,10 +53,10 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
             return [envelope("mod.auth.signed_contract", SIGNED)]
 
         with self.connecting(script), mock.patch.object(joinreq, "POLL", 0):
-            signed = await swarm.admit(self.carrier, self.joiner, "user-token", "trusted", timeout=30.0)
+            signed = await swarm.admit(self.carrier, self.joiner, "user-token", timeout=30.0)
         self.assertEqual(signed, SIGNED)
         self.assertEqual(self.queries(self.joiner["endpoint"]),
-                         [f"user.join?node={CARRIER}&tier=trusted&out=json"])
+                         [f"user.join?node={CARRIER}&out=json"])
         self.assertEqual(self.queries(self.carrier["endpoint"]),
                          ["user.swarm_requests?out=json",
                           f"user.answer_request?id={REQUEST}&answer=approve&out=json"])
@@ -77,7 +77,7 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
         e = caught.exception
         self.assertIsInstance(e, AstralError)
         self.assertEqual(e.message, "join request declined")
-        self.assertIn(f"user.join?node={CARRIER}&tier=member", str(e))
+        self.assertIn(f"user.join?node={CARRIER}", str(e))
 
     async def test_a_refusal_of_the_answer_raises_and_the_join_is_left(self):
         def script(qs):
@@ -133,17 +133,12 @@ class TestIntroduce(Dialling, unittest.IsolatedAsyncioTestCase):
 class TestAdopt(Dialling, unittest.IsolatedAsyncioTestCase):
     async def test_the_user_calls_user_adopt_on_the_carrier_and_gets_the_membership(self):
         with self.connecting(lambda qs: [envelope("mod.auth.signed_contract", SIGNED)]):
-            signed = await swarm.adopt(self.carrier, "user-token", self.joiner, "trusted")
+            signed = await swarm.adopt(self.carrier, "user-token", self.joiner)
         self.assertEqual(signed, SIGNED)
         (endpoint, token, c), = self.dialled
         self.assertEqual((endpoint, token), (self.carrier["endpoint"], "user-token"))
-        self.assertEqual(c.calls, [f"user.adopt?node={JOINER}&tier=trusted&out=json"])
+        self.assertEqual(c.calls, [f"user.adopt?node={JOINER}&out=json"])
         self.assertTrue(c.closed)
-
-    async def test_the_tier_is_member_unless_the_caller_names_one(self):
-        with self.connecting(lambda qs: [envelope("mod.auth.signed_contract", SIGNED)]):
-            await swarm.adopt(self.carrier, "user-token", self.joiner)
-        self.assertEqual(self.dialled[0][2].calls, [f"user.adopt?node={JOINER}&tier=member&out=json"])
 
     async def test_a_refusal_raises_what_the_astral_py_client_raised(self):
         with self.connecting(lambda qs: [envelope("error_message", "node is already a swarm member")]):
@@ -152,7 +147,7 @@ class TestAdopt(Dialling, unittest.IsolatedAsyncioTestCase):
         e = caught.exception
         self.assertIsInstance(e, AstralError)
         self.assertEqual(e.message, "node is already a swarm member")
-        self.assertIn(f"user.adopt?node={JOINER}&tier=member", str(e))
+        self.assertIn(f"user.adopt?node={JOINER}", str(e))
         self.assertTrue(self.dialled[0][2].closed)
 
     async def test_a_call_that_outlasts_the_timeout_raises_and_leaves(self):

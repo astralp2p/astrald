@@ -22,15 +22,15 @@ const (
 	syncWait = 30 * time.Second
 )
 
-// drive registers an app on node2, a Member that hosts it, and has node3, a
-// Privileged node, decline the request that files. node1, the third node,
-// approves it through its own reactor, and node2 mints the app on that
+// drive registers an app on node2, a plain member that hosts it, and has
+// node3, a ManageSwarm node, decline the request that files. node1, the third
+// node, approves it through its own reactor, and node2 mints the app on that
 // Approval, so the request holds both answers.
 //
-// why the Decline of node3 whatever its reactor did: node3 is Privileged, so
-// its reactor approves a registration on its own, and may do so before the
-// Decline. A Decline stays beside an Approval of the same node, and the
-// scenario claims only that every answer is in every set.
+// why the Decline of node3 whatever its reactor did: node3 holds
+// ManageSwarmAction, so its reactor approves a registration on its own, and
+// may do so before the Decline. A Decline stays beside an Approval of the same
+// node, and the scenario claims only that every answer is in every set.
 func drive(path string) error {
 	s, err := provider.Load(path)
 	if err != nil {

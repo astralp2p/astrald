@@ -64,7 +64,7 @@ async def link(x: dict, y: dict) -> None:
 
 
 async def admit(carrier: dict, joiner: dict, user_token: str,
-                tier: str = "member", timeout: float = JOIN_WINDOW) -> dict:
+                timeout: float = JOIN_WINDOW) -> dict:
     """`joiner` joins through `carrier` and the User answers on `carrier`; the
     signed membership the join answers.
 
@@ -77,9 +77,9 @@ async def admit(carrier: dict, joiner: dict, user_token: str,
     if not isinstance(joiner, dict):
         raise TypeError(f"admit: {joiner!r} cannot join as itself; pass its session node")
     try:
-        return await joinreq.admit(carrier, user_token, joiner, timeout, tier)
+        return await joinreq.admit(carrier, user_token, joiner, timeout)
     except jsonops.OpError as e:
-        qs = f"user.join?node={carrier['identity']}&tier={tier}"
+        qs = f"user.join?node={carrier['identity']}"
         raise RemoteError(str(e), query=qs) from None
 
 
@@ -101,7 +101,7 @@ async def introduce(node: dict, user_token: str, identity: str, **kw) -> None:
 
 
 async def adopt(carrier: dict, user_token: str, joiner: dict,
-                tier: str = "member", timeout: float = JOIN_WINDOW) -> dict:
+                timeout: float = JOIN_WINDOW) -> dict:
     """The User calls `user.adopt` on `carrier` for `joiner`; the signed
     membership the call answers.
 
@@ -111,7 +111,7 @@ async def adopt(carrier: dict, user_token: str, joiner: dict,
     `TimeoutError` ends it; the client leaves then, which ends the call on the
     node. A refusal raises `RemoteError`.
     """
-    qs = f"user.adopt?node={joiner['identity']}&tier={tier}"
+    qs = f"user.adopt?node={joiner['identity']}"
     try:
         async with await astral.connect(carrier["endpoint"], token=user_token) as c:
             try:

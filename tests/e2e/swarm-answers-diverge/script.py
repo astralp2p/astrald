@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
-"""Driver: node1's User admits node3 as a Privileged node, then node2 files a
-request that node1 approves and node3 declines.
+"""Driver: node3 claims itself from the User's words and node1's User
+introduces it, then node2 files a request that node1 approves and node3
+declines.
 
-Python links and admits, as swarm-roster-sync does for its node3, with the tier
-of node3 as the one difference. The Go program in driver/ does the rest: it
-registers an app on node2, finds the request that files, has node3 decline it
-through user.answer_request, and prints the IDs of both.
+Python links node1 and node3, reads the User's words on node1
+(`user.mnemonic`), claims node3 with them (`user.bootstrap`), which gives it
+a Membership, a ManageSwarmAction and a ManageUserDataAction contract the User
+signed, and has the User on node1 introduce node3. The Go program in driver/
+does the rest: it registers an app on node2, finds the request that files, has
+node3 decline it through user.answer_request, and prints the IDs of both.
+
+why a restore from the words and not a join: no op gives a member a
+management contract after it joined (user.grant: pending operator decision),
+so a claim is the one way node3 holds ManageSwarmAction. It also puts the
+User's key on node3; the program acts as node3 with node3's own token.
 """
 import asyncio
 import time
 
 import astral
 
-from lib import godriver
+from lib import godriver, jsonops
 from lib.sessionio import load, write_facts
-from lib.swarm import admit
+from lib.swarm import introduce
 
 NAME = "swarm-answers-diverge"
-PRIVILEGED = "privileged"
 CONVERGE = 30.0
 POLL = 1.0
 
@@ -54,9 +61,14 @@ async def main():
     async with await astral.connect(n3["endpoint"], token=n3["token"]) as c:
         await c.nodes.add_endpoint(n1["identity"], n1["lan_endpoint"],
                                    experimental=True)
-    await admit(n1, n3, doc["facts"]["user_token"], tier=PRIVILEGED)
+    user_token = doc["facts"]["user_token"]
+    async with await astral.connect(n1["endpoint"], token=user_token) as c:
+        words = (await jsonops.value(c, "user.mnemonic?out=json"))["Words"]
+    async with await astral.connect(n3["endpoint"], token=n3["token"]) as c:
+        await c.user.bootstrap(words)
+    await introduce(n1, user_token, n3["identity"])
     await await_whole(nodes)
-    print("driver: node3 admitted as a Privileged node; the three nodes are linked")
+    print("driver: node3 claimed from the User's words and introduced; the three nodes are linked")
 
 
 asyncio.run(main())

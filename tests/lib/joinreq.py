@@ -9,7 +9,7 @@ is, and the next call finds it again.
 why raw queries: astral-py binds none of `user.join`'s answer, `user.swarm_requests`,
 `user.answer_request` or the SwarmState reads, and the node's own JSON form
 (lib/jsonops.py) carries every object whole: a join request is
-`{"JoinRequest": {"Joiner", "Carrier", "Tier", "FiledAt", "Timeout"}, "CarrierSig"}`
+`{"JoinRequest": {"Joiner", "Carrier", "FiledAt", "Timeout"}, "CarrierSig"}`
 and a membership is `{"Contract": {"Issuer", "Subject", "Permits", "RequestID"},
 "IssuerSig", "SubjectSig"}`.
 """
@@ -27,6 +27,7 @@ JOIN_REQUEST = "mod.user.signed_join_request"
 CONTRACT = "mod.auth.signed_contract"
 SIGNATURE = "mod.user.contract_signature"
 DECLINE = "mod.user.signed_decline"
+MEMBER = "mod.user.member_action"
 
 # why: the user's answer is refused until the carrier's set holds the proposal
 # of the membership and the joiner's signature on it, and the sets of the key
@@ -61,15 +62,17 @@ async def entries(c) -> list:
 
 
 async def memberships(c, subject: str, issuer: str) -> list:
-    """Every contract of the SwarmState of the node `c` is connected to that
+    """Every Membership of the SwarmState of the node `c` is connected to that
     `issuer` signed for `subject`: `{"Contract", "IssuerSig", "SubjectSig"}`.
 
-    why every contract: a node's SwarmState holds one membership per join of
-    the node, and nothing else the User issues to a node.
+    why the permit: a Membership carries exactly the member permit
+    (api/user/membership.go), and the User also issues a claimed node a
+    ManageSwarmAction and a ManageUserDataAction contract, one permit each.
     """
     return [doc["Object"] for doc in await entries(c) if doc["Type"] == CONTRACT
             and doc["Object"]["Contract"]["Issuer"] == issuer
-            and doc["Object"]["Contract"]["Subject"] == subject]
+            and doc["Object"]["Contract"]["Subject"] == subject
+            and [p["Action"] for p in doc["Object"]["Contract"]["Permits"]] == [MEMBER]]
 
 
 async def signatures(c, signer: str) -> list:
@@ -91,14 +94,14 @@ async def declines(c, request: str) -> list:
             and doc["Object"]["Decline"]["RequestID"] == request]
 
 
-async def join_until(joiner: dict, carrier: dict, seconds: float, tier: str = "member"):
+async def join_until(joiner: dict, carrier: dict, seconds: float):
     """`user.join` on `joiner` through `carrier`, as the joiner node itself.
 
     It answers the membership when the call ends within `seconds`, and None
     when it still waits then: the client leaves, which ends the call on the
     node and keeps its request.
     """
-    qs = f"user.join?node={carrier['identity']}&tier={tier}&out=json"
+    qs = f"user.join?node={carrier['identity']}&out=json"
     async with await astral.connect(joiner["endpoint"], token=joiner["token"]) as c:
         try:
             return await asyncio.wait_for(jsonops.value(c, qs), seconds)
@@ -129,7 +132,7 @@ async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "ap
             await asyncio.sleep(POLL)
 
 
-async def admit(key: dict, user_token: str, joiner: dict, seconds: float, tier: str = "member",
+async def admit(key: dict, user_token: str, joiner: dict, seconds: float,
                 carrier: dict | None = None):
     """`joiner` joins through `carrier` while the User answers on `key`; the
     membership the join answers.
@@ -142,7 +145,7 @@ async def admit(key: dict, user_token: str, joiner: dict, seconds: float, tier: 
     for a membership that never comes. The call that is left would go on
     polling, and could approve the next request the joiner files.
     """
-    join = asyncio.ensure_future(join_until(joiner, carrier or key, seconds, tier))
+    join = asyncio.ensure_future(join_until(joiner, carrier or key, seconds))
     answer = asyncio.ensure_future(answer_join(key, user_token, joiner["identity"], window=seconds))
     try:
         joined, _ = await asyncio.gather(join, answer)

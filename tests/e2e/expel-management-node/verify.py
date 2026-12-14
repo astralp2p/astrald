@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Oracle: an expelled Privileged node is refused every swarm call on node1,
+"""Oracle: an expelled ManageSwarm node is refused every swarm call on node1,
 and node1's roster and bans stay as the expulsion left them.
 
 Judged from the driver's record and the oracle's own reads:
 
-- emn2's membership, the answer of its join, permits the Privileged tier
-  alone;
+- emn1 holds three contracts from the User to emn2, the claim emn2 made from
+  the User's words: a Membership, a ManageSwarmAction and a
+  ManageUserDataAction contract, one permit each;
 - emn1's own node token, the node the User claimed, was refused the answer of
-  emn3's join with "no power", and emn3 stayed out of emn1's roster: the right
-  to answer a join is the User's alone, so a node's own token signs no
-  membership;
+  emn3's join with "no power", and emn3 stayed out of emn1's roster: a node's
+  own token signs no membership, though its claim gave it ManageSwarmAction;
 - the baseline, read before any call: emn1's roster is emn1, emn2 and emn3,
   and it holds no ban;
 - the controls, made with a token for emn2's identity while emn2 was a member:
   `user.list_expelled` and `user.list_siblings` answered, which shows the
   token acts as a member, so the refusals of the reads below are the ban's
-  doing; `user.expel` naming the User read "not permitted", since the
-  Privileged emn2 holds no AdminSwarm;
+  doing; `user.expel` naming the User read "not permitted", since AdminSwarm
+  admits the User alone;
 - after the User expelled emn2: emn1's roster is emn1 and emn3, and its one
   ban names emn2;
 - the four calls made then, with the same token, are each refused "not
@@ -30,13 +30,17 @@ import asyncio
 
 import astral
 
-from lib.claim import PRIVILEGED
+from lib.claim import MEMBER
 from lib.sessionio import load
 
 CALLS = ("list_expelled", "list_siblings", "expel_user")
 DENIED = "not permitted"
 # mod/user errors.go ErrNoPower: AnswerAs refuses an answer auth does not allow
 NO_POWER = "no power"
+# why one permit each: a Membership carries exactly the member permit
+# (api/user/membership.go), and a management contract one management permit
+# (api/user/management.go).
+CLAIM = sorted([[MEMBER], ["mod.user.manage_swarm_action"], ["mod.user.manage_user_data_action"]])
 
 
 async def refusal(coro) -> str:
@@ -56,9 +60,9 @@ async def main():
     assert (f["banned_id"], f["member_id"]) == (id2, id3)
 
     # --- the record: node token, baseline, controls, expulsion, refusals -
-    # why one permit: a membership carries exactly its tier's permit
-    assert f["member_permits"] == [PRIVILEGED], (
-        f"emn2 joined with {f['member_permits']}, not the Privileged tier alone")
+    assert f["holder_permits"] == CLAIM, (
+        f"emn1 holds contracts of emn2 with the permits {f['holder_permits']}, "
+        f"not the claim {CLAIM}")
 
     na = f["node_answer"]
     assert na["outcome"] == "refused" and NO_POWER in na["detail"], (
@@ -80,7 +84,7 @@ async def main():
             "was a member and should have been answered")
     assert ctl["expel_user"]["outcome"] == "refused" and DENIED in ctl["expel_user"]["detail"], (
         f"control expel_user: {ctl['expel_user']['outcome']}: {ctl['expel_user']['detail']!r}; "
-        f"wanted {DENIED!r}, since a Privileged member holds no AdminSwarm")
+        f"wanted {DENIED!r}, since AdminSwarm admits the User alone")
 
     settled = f["expelled"]
     assert set(settled["roster"]) == {id1, id3} and settled["bans"] == [id2], (
@@ -121,7 +125,7 @@ async def main():
     assert bans == [id2], f"emn1 holds bans on {bans}, not on emn2 alone"
 
     print("oracle: emn1's node token was refused the join's answer and expel; "
-          f"the expelled Privileged node read each swarm call as {DENIED!r} on "
+          f"the expelled ManageSwarm node read each swarm call as {DENIED!r} on "
           "emn1 after its reads were answered before the ban; emn1's roster and "
           "bans stayed as the expulsion left them")
 
