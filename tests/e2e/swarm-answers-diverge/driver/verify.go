@@ -93,7 +93,7 @@ func (w *world) problems(ctx *astral.Context, f facts) (all []string) {
 
 // problemsOf returns what the node name lacks or holds beyond the
 // expectation: the request, the Approval of node1 and the Decline of node3,
-// one contract of the request to node2, a Membership and a ManageSwarmAction
+// one contract of the request from node2, a Membership and a ManageSwarmAction
 // contract the user issued to node3, and the status fulfilled.
 //
 // note: a second Approval by node3 is no problem; see drive.
@@ -123,7 +123,7 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 		if sc.IsNil() {
 			return
 		}
-		if sc.RequestID != nil && sc.RequestID.String() == f.RequestID && sc.Subject.IsEqual(node2) {
+		if sc.RequestID != nil && sc.RequestID.String() == f.RequestID && sc.Issuer.IsEqual(node2) {
 			contracts++
 			signed = sc.IssuerSig != nil && sc.SubjectSig != nil
 		}
