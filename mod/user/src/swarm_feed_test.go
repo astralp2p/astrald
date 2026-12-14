@@ -76,6 +76,22 @@ func TestHostedAppIssuedByThisNodeIsMirrored(t *testing.T) {
 	f.requireStored(t, relay)
 }
 
+// TestMailboxHostingIsNotMirrored checks that the mirror leaves out the
+// hosting contract this node issued a mailbox: only its host serves the
+// mailbox. The store would admit it.
+func TestMailboxHostingIsNotMirrored(t *testing.T) {
+	f := newStoreFixture(t, true)
+	f.addActive(t)
+	hosting := mailboxHostingContract(f.nodeID, astral.GenerateIdentity())
+
+	f.mod.onContractIndexed(hosting)
+
+	f.requireNotStored(t, hosting)
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, hosting); err != nil {
+		t.Errorf("the store refuses the contract the mirror left out: %v", err)
+	}
+}
+
 // TestHostedAppOfAnotherHostIsNotMirrored checks that the mirror leaves out
 // the hosted_app contract of another member's app, which the store would
 // admit.

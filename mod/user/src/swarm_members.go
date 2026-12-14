@@ -117,6 +117,8 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 // why the mirror: apphost and messaging index the hosted_app contracts of the
 // identities this node hosts and know nothing of SwarmState, so their host
 // adds them; the hosted_app contract of another host comes from that host.
+// why not a mailbox's hosting contract: only its host serves the mailbox, so
+// no sibling reads it (mod/messaging indexes only what it provisioned).
 // note: the store indexes each entry it adds, and the index runs no callback
 // for a contract it holds, so the mirror and the store end after one round.
 // why the linker: a membership pulled from SwarmState or issued by an op must
@@ -126,7 +128,7 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 // fixme: a membership indexed between that linker run and ready gets its link
 // task only at the next linker run.
 func (mod *Module) onContractIndexed(signed *auth.SignedContract) {
-	if grantsHosting(signed.Contract) && signed.Issuer.IsEqual(mod.node.Identity()) {
+	if grantsAppHosting(signed.Contract) && signed.Issuer.IsEqual(mod.node.Identity()) {
 		mod.addSwarmEntry(signed)
 	}
 	if !user.IsMembership(signed.Contract) {

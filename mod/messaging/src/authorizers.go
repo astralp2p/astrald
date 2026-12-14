@@ -6,27 +6,27 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// AuthorizeHostMailbox is the root every hosting chain ends at: an identity may
-// host its own mailbox and nobody else's.
+// AuthorizeHostMailbox allows a HostMailboxAction once the walk, which starts
+// at the mailbox, has reached Host as the issuer of the mailbox's hosting
+// contract. Registered ChainIssuer, so it never answers for the mailbox itself
+// and never lets the mailbox act as the node (child 10).
 //
-// A node holds the action for a mailbox only under a contract the mailbox
-// identity issued to it. auth re-enters a chain as each contract's issuer, and
-// only the mailbox identity passes here, so a contract from any other identity,
-// or one a node issues to itself, authorizes nothing.
+// A node hosts a mailbox only under a hosting contract it issued to the
+// mailbox identity. A contract another node issued, or one the mailbox issued,
+// authorizes nothing for this node.
 //
-// why the zero mailbox is refused before the self test: Identity.IsEqual
-// answers true when both sides are zero, and the anonymous identity holds no
-// mailbox.
+// why the zero host is refused before the equality: Identity.IsEqual answers
+// true when both sides are zero.
+// Spec: .ai/system/protocols/messaging/types/mod.messaging.host_mailbox_action.md
 func (mod *Module) AuthorizeHostMailbox(_ *astral.Context, a *messaging.HostMailboxAction) bool {
-	// todo: flipped in the next commit (the hosting node issues the mailbox
-	// contract); until then Host carries the mailbox identity.
 	return !a.Host.IsZero() && a.Actor().IsEqual(a.Host)
 }
 
 // addAuthorizers registers the rules this module answers for with auth.
 //
-// why the hosting root is not NodeLocal: its authority is a contract any node
-// can verify, so a chain of contracts must be able to reach it.
+// why the hosting root is ChainIssuer: its authority is a contract any node
+// can verify, and the rule must answer only for the contract's issuer, never
+// for the mailbox as the caller.
 //
 // why no rule answers mod.messaging.read_mailbox_action:
 // an own read never asks the action.
@@ -40,5 +40,5 @@ func (mod *Module) AuthorizeHostMailbox(_ *astral.Context, a *messaging.HostMail
 // auth.sign_contract signs one only for a caller already entitled to both parties;
 // apphost.register still grants an app the sudo permits it asks for.
 func (mod *Module) addAuthorizers() {
-	mod.Auth.Add(authmod.Func[*messaging.HostMailboxAction](mod.AuthorizeHostMailbox))
+	mod.Auth.Add(authmod.ChainIssuer(authmod.Func[*messaging.HostMailboxAction](mod.AuthorizeHostMailbox)))
 }

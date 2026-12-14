@@ -120,8 +120,8 @@ OBJECTS = {"external_registration_sweep_interval": "1s"}
 # a delegated read here.
 #
 # why mod.messaging.host_mailbox_action is not listed: a node hosts a mailbox
-# under the contract the mailbox's identity signs, and auth's chain walk
-# answers that without leaving the node.
+# under the hosting contract it issues the mailbox's identity, and auth's chain
+# walk answers that without leaving the node.
 AUTH_ACTIONS = [
     "mod.messaging.send_action",
     "mod.messaging.receive_action",

@@ -47,7 +47,7 @@ func (s *stubApphost) CreateAccessToken(id *astral.Identity, d astral.Duration) 
 }
 
 // A participant create_mailbox mints has a mailbox the moment it is answered:
-// the node hosts it under the hosting contract the identity signed, a delivery
+// the node hosts it under the hosting contract it issued the identity, a delivery
 // to it lands and it reads the message, with nothing else on the node knowing
 // it exists.
 func TestACreatedIdentityReceivesMail(t *testing.T) {
@@ -84,11 +84,11 @@ func TestACreatedIdentityReceivesMail(t *testing.T) {
 	}
 }
 
-// create_mailbox provisions two separate contracts: the hosted_app contract
-// from this node to the new identity, and a hosting contract from the new
-// identity to this node carrying one non-delegable host_mailbox_action permit
-// that expires after the module's hostingDuration. Both are signed, indexed and
-// stored, and the index row names the hosting one.
+// create_mailbox provisions two separate contracts from this node to the new
+// identity: the hosted_app contract, and a hosting contract carrying one
+// non-delegable host_mailbox_action permit that expires after the module's
+// hostingDuration. Both are signed, indexed and stored, and the index row names
+// the hosting one.
 func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
 	mod.hostingDuration = 48 * time.Hour
@@ -103,8 +103,8 @@ func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	if len(hosting) != 1 {
 		t.Fatalf("%v hosting contracts indexed, want 1", len(hosting))
 	}
-	if !hosting[0].Issuer.IsEqual(cred.Identity) {
-		t.Fatalf("the hosting contract is issued by %v, want the new identity %v", hosting[0].Issuer, cred.Identity)
+	if !hosting[0].Subject.IsEqual(cred.Identity) {
+		t.Fatalf("the hosting contract is issued to %v, want the new identity %v", hosting[0].Subject, cred.Identity)
 	}
 	checkHostingContract(t, mod, hosting[0], before)
 
@@ -172,14 +172,14 @@ func TestParticipantGetsHostedAppContract(t *testing.T) {
 	}
 }
 
-// checkHostingContract asserts the hosting contract's shape: subject this node,
+// checkHostingContract asserts the hosting contract's shape: issuer this node,
 // one permit for host_mailbox_action with no constraint and no delegation,
 // expiring the module's hostingDuration after before.
 func checkHostingContract(t *testing.T, mod *Module, sc *auth.SignedContract, before time.Time) {
 	t.Helper()
 
-	if !sc.Subject.IsEqual(mod.node.Identity()) {
-		t.Fatalf("the contract's subject is %v, want this node %v", sc.Subject, mod.node.Identity())
+	if !sc.Issuer.IsEqual(mod.node.Identity()) {
+		t.Fatalf("the contract's issuer is %v, want this node %v", sc.Issuer, mod.node.Identity())
 	}
 	if len(sc.Permits) != 1 {
 		t.Fatalf("%v permits, want exactly the hosting one", len(sc.Permits))

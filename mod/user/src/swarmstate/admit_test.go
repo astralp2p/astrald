@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -15,9 +16,10 @@ import (
 )
 
 var (
-	memberAction    = user.MemberAction{}.ObjectType()
-	hostedAppAction = apphost.HostedAppAction{}.ObjectType()
-	otherAction     = "mod.test.action"
+	memberAction      = user.MemberAction{}.ObjectType()
+	hostedAppAction   = apphost.HostedAppAction{}.ObjectType()
+	hostMailboxAction = messaging.HostMailboxAction{}.ObjectType()
+	otherAction       = "mod.test.action"
 )
 
 // signContract signs c by issuer and by subject.
@@ -143,6 +145,9 @@ func TestAnchorsByKind(t *testing.T) {
 		{"HostedAppAnchoredOnIssuer", []astral.Object{memberM}, contract(t, m, x, hostedAppAction, later), Accept},
 		{"HostedAppOfNonMemberToMember", []astral.Object{memberM}, contract(t, x, m, hostedAppAction, later), NotYet},
 		{"HostedAppOfUserToNonMember", nil, contract(t, u, x, hostedAppAction, later), NotYet},
+		{"HostMailboxAnchoredOnIssuer", []astral.Object{memberM}, contract(t, m, x, hostMailboxAction, later), Accept},
+		{"HostMailboxOfNonMemberToMember", []astral.Object{memberM}, contract(t, x, m, hostMailboxAction, later), NotYet},
+		{"HostMailboxOfUserToNonMember", nil, contract(t, u, x, hostMailboxAction, later), NotYet},
 		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
 		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},
 		{"ExpulsionOfUserRejected", nil, expulsion(t, u, u.id), Reject},
@@ -170,11 +175,12 @@ func TestAnchorsByKind(t *testing.T) {
 	}
 }
 
-// TestHostedAppToUserOrIssuerRejected: a hosted_app contract whose Subject is
-// the user or its own Issuer is rejected, a fixed fact of the entry, and so is
-// one that is not exactly the hosted_app shape: one permit, Delegation 0, no
-// constraints (child 10). A member subject is the index guard's: refusing it
-// here would turn Accept into Reject as the set grows.
+// TestHostedAppToUserOrIssuerRejected: a hosting contract, hosted_app or a
+// mailbox's host_mailbox, whose Subject is the user or its own Issuer is
+// rejected, a fixed fact of the entry, and so is one that is not exactly the
+// hosting shape: one permit, Delegation 0, no constraints (child 10,
+// c10_mailbox). A member subject is the index guard's: refusing it here would
+// turn Accept into Reject as the set grows.
 func TestHostedAppToUserOrIssuerRejected(t *testing.T) {
 	u, m := newKey(), newKey()
 	later := time.Now().Add(time.Hour)
@@ -188,16 +194,22 @@ func TestHostedAppToUserOrIssuerRejected(t *testing.T) {
 	}
 
 	admit := AdmitAnchored(testKinds(), u.id, verifySig)
-	for name, sc := range map[string]*auth.SignedContract{
-		"to the user":       contract(t, m, u, hostedAppAction, later),
-		"to its issuer":     contract(t, m, m, hostedAppAction, later),
-		"beside a permit":   shaped(newKey(), &auth.Permit{Action: astral.String8(hostedAppAction)}, &auth.Permit{Action: astral.String8(otherAction)}),
-		"delegable":         shaped(newKey(), &auth.Permit{Action: astral.String8(hostedAppAction), Delegation: 1}),
-		"with a constraint": shaped(newKey(), &auth.Permit{Action: astral.String8(hostedAppAction), Constraints: constraints}),
-	} {
-		if got := admit(set, sc); got != Reject {
-			t.Errorf("%s: verdict %v, want %v", name, got, Reject)
+	for _, action := range []string{hostedAppAction, hostMailboxAction} {
+		for name, sc := range map[string]*auth.SignedContract{
+			"to the user":       contract(t, m, u, action, later),
+			"to its issuer":     contract(t, m, m, action, later),
+			"beside a permit":   shaped(newKey(), &auth.Permit{Action: astral.String8(action)}, &auth.Permit{Action: astral.String8(otherAction)}),
+			"delegable":         shaped(newKey(), &auth.Permit{Action: astral.String8(action), Delegation: 1}),
+			"with a constraint": shaped(newKey(), &auth.Permit{Action: astral.String8(action), Constraints: constraints}),
+		} {
+			if got := admit(set, sc); got != Reject {
+				t.Errorf("%s %s: verdict %v, want %v", action, name, got, Reject)
+			}
 		}
+	}
+	both := shaped(newKey(), &auth.Permit{Action: astral.String8(hostedAppAction)}, &auth.Permit{Action: astral.String8(hostMailboxAction)})
+	if got := admit(set, both); got != Reject {
+		t.Errorf("hosted_app beside host_mailbox: verdict %v, want %v", got, Reject)
 	}
 }
 

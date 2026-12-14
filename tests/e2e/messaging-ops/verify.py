@@ -202,21 +202,18 @@ def check_deletion(facts):
 
 
 async def check_contracts(admin, facts):
-    """Every participant's mailbox is hosted under a contract of its own, each
-    participant holds the hosted_app contract this node issued it, and the
-    deletion withdrew bob's without revoking it."""
+    """Every participant's mailbox is hosted under a contract of its own that
+    this node issued it, each participant holds the hosted_app contract this
+    node issued it, and the deletion withdrew bob's without revoking it."""
     node = facts["node"]
     for name in ("ada", "bob", "cleo", "app"):
-        held = await mail.contracts_of(admin, facts[name])
+        held = [c for c in await mail.contracts_to(admin, facts[name])
+                if c["Object"]["Contract"]["Issuer"].lower() == node]
         hosting = [c for c in held if mail.permits(c) == [(HOST, 0, None)]]
-        hosted = [c for c in await mail.contracts_to(admin, facts[name])
-                  if mail.permits(c) == [(HOSTED_APP, 0, None)]
-                  and c["Object"]["Contract"]["Issuer"].lower() == node]
+        hosted = [c for c in held if mail.permits(c) == [(HOSTED_APP, 0, None)]]
         want = 0 if name == "app" else 1
-        assert len(hosting) == want and all(
-            c["Object"]["Contract"]["Subject"].lower() == node
-            for c in hosting), (
-            f"{name} issued {len(hosting)} hosting contract(s) to this node, "
+        assert len(hosting) == want, (
+            f"this node issued {name} {len(hosting)} hosting contract(s), "
             f"not {want}; it issued {[mail.permits(c) for c in held]}")
         assert len(hosted) == 1, (
             f"{name} holds {len(hosted)} hosted_app contracts from this node, "

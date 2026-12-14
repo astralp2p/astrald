@@ -2,7 +2,7 @@
 
 messaging hosts mailboxes and carries mail between them. A participant is an
 identity with an inbox and an outbox. This node hosts a participant's mailbox
-under a hosting contract the participant signs. The protocol is
+under a hosting contract it issues to the participant. The protocol is
 [messaging](../../../.ai/system/protocols/messaging/README.md).
 
 mod/mcp is one client of this module: its agents are participants, and its mail
@@ -26,28 +26,34 @@ tools call the `messaging.Module` methods under the bearer's identity.
   withdrawal, or writes nothing.
 * A withdrawal is local and is not a revocation. The hosted_app contract and the
   hosting contract stay valid until they expire, wherever they are held.
-* The hosting contract names this node as its subject and grants nothing on
+* The hosting contract names this node as its issuer and grants nothing on
   another node. `mod/auth` holds no revocation path for a signed contract.
 
 ## Hosting
 
-* A hosting contract has the participant `U` as issuer and this node `N` as
+* A hosting contract has this node `N` as issuer and the participant `U` as
   subject. The contract carries one permit for
   `mod.messaging.host_mailbox_action`, with delegation `0` and no constraints.
-  The contract expires after `ContractDuration`, ten 365-day years. The length
-  is not configurable.
-* The hosting contract is separate from the hosted_app contract. A hosted_app
-  permit never authorizes hosting, and a hosting permit never authorizes
-  relaying.
+  `N` signs as the issuer with its own key and as the subject with `U`'s key,
+  which it holds. The contract expires after `ContractDuration`, ten 365-day
+  years. The length is not configurable.
+* The hosting contract is a contract of its own beside the hosted_app
+  contract. A hosted_app permit never authorizes hosting, and a hosting permit
+  never authorizes relaying.
 * The module registers the root rule for `mod.messaging.host_mailbox_action`:
-  allow when `Host` is nonzero and equals the actor. The rule is not
-  node-local, so auth's chain walk reaches it through `U`'s contract.
+  allow when `Host` is nonzero and equals the actor. The rule is registered
+  `ChainIssuer`: auth's chain walk starts at `U`, reaches the rule as `N`
+  through `U`'s hosting contract, and the rule never answers for `U` itself.
+* `mod/user` guards the hosting contract as it guards the hosted_app contract:
+  the auth index refuses one whose subject is this node, the user or a member,
+  or whose issuer the user expelled, and SwarmState admits one only when its
+  issuer is a member.
 * `messaging__mailboxes` is the hosting index: `identity`, `contract_id`,
   `expires_at` and `created_at`. Every column is required.
 * The index is mirrored into memory at load.
 * This node hosts `U` while the index names an unexpired contract for `U` and
-  auth authorizes `HostMailboxAction{Actor: N, MailboxID: U}`. The node
-  identity is never hosted.
+  auth authorizes `HostMailboxAction{Actor: U, Host: N}`. The node identity is
+  never hosted.
 * Every eligibility decision asks the hosting question: the routing of
   `messaging.message` and `messaging.receipt`, every mail operation and every
   mail method, and whether a sender is local when its message is fetched.

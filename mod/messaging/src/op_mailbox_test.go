@@ -11,8 +11,9 @@ import (
 )
 
 // messaging.create_mailbox mints a participant whose mailbox this node hosts
-// from the moment it answers: a hosting contract the identity signed is
-// indexed, and a message sent to its alias lands in the inbox it lists.
+// from the moment it answers: the hosting contract this node issued the
+// identity is indexed, and a message sent to its alias lands in the inbox it
+// lists.
 func TestTheCreateMailboxOpMintsAServedMailbox(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
 	peer := hostedParticipant(t, mod)

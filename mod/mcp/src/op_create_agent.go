@@ -17,8 +17,8 @@ type opCreateAgentArgs struct {
 	Out      string
 }
 
-// OpCreateAgent mints a new agent: a messaging participant with a signed relay
-// contract, a signed hosting contract for its mailbox, an alias and an access
+// OpCreateAgent mints a new agent: a messaging participant with the signed
+// hosted_app and hosting contracts this node issues it, an alias and an access
 // token the agent uses as its PAT, and the agent row that keeps the token for
 // list_agents.
 //

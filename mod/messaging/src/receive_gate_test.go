@@ -27,10 +27,11 @@ func TestReceiveGateRefusesWhatTheAuthorityRefuses(t *testing.T) {
 }
 
 // TestReceiveGateAsksAboutTheCalledParticipant pins the order and the actors.
-// Hosting is asked first, with this node as the actor. Then the receive
-// question, whose actor is the called participant: auth walks the contracts the
-// actor is subject to, so naming the caller would search a stranger's
-// delegations for a permission this participant's side holds.
+// Hosting is asked first, with the participant as the actor and this node as
+// Host. Then the receive question, whose actor is the called participant: auth
+// walks the contracts the actor is subject to, so naming the caller would
+// search a stranger's delegations for a permission this participant's side
+// holds.
 func TestReceiveGateAsksAboutTheCalledParticipant(t *testing.T) {
 	auth := &fakeAuth{allow: false}
 	mod := testRouterModuleWithAuth(t, auth)
@@ -48,8 +49,8 @@ func TestReceiveGateAsksAboutTheCalledParticipant(t *testing.T) {
 	if !ok {
 		t.Fatalf("first question: got %T, want *messaging.HostMailboxAction", asked[0])
 	}
-	if !hosting.Actor().IsEqual(mod.node.Identity()) || !hosting.Host.IsEqual(participant) {
-		t.Fatalf("hosting asked for %v by %v, want %v by the node", hosting.Host, hosting.Actor(), participant)
+	if !hosting.Actor().IsEqual(participant) || !hosting.Host.IsEqual(mod.node.Identity()) {
+		t.Fatalf("hosting asked for %v by host %v, want %v by the node", hosting.Actor(), hosting.Host, participant)
 	}
 
 	action, ok := asked[1].(*messaging.ReceiveAction)

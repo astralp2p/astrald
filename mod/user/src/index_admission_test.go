@@ -173,7 +173,8 @@ func TestManagementEntersIndexOnlyThroughSwarmState(t *testing.T) {
 // TestHostedAppToNodeUserOrMemberNotIndexed: the index refuses a hosted_app
 // contract to the user, a member or this node, whoever issued it, since its
 // issuer would relay as that identity (child 10); the self clause and the held
-// keys do not open it.
+// keys do not open it. A mailbox's hosting contract takes the same guard
+// (c10_mailbox).
 func TestHostedAppToNodeUserOrMemberNotIndexed(t *testing.T) {
 	hostedApp := apphost.HostedAppAction{}.ObjectType()
 	cases := []struct {
@@ -206,6 +207,18 @@ func TestHostedAppToNodeUserOrMemberNotIndexed(t *testing.T) {
 		{"a host to this node on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return hostedAppContract(astral.GenerateIdentity(), f.nodeID)
 		}},
+		{"a mailbox hosting contract of a member to the user", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return mailboxHostingContract(f.storeMember(t), f.userID)
+		}},
+		{"a mailbox hosting contract of this node to the user", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return mailboxHostingContract(f.nodeID, f.userID)
+		}},
+		{"a mailbox hosting contract of this node to a member", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return mailboxHostingContract(f.nodeID, f.storeMember(t))
+		}},
+		{"a mailbox hosting contract to this node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return mailboxHostingContract(astral.GenerateIdentity(), f.nodeID)
+		}},
 	}
 
 	for _, tc := range cases {
@@ -237,6 +250,18 @@ func TestIndexStillAdmitsHostedAppContract(t *testing.T) {
 		}, false},
 		{"app on another node, this node unclaimed", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return hostedAppContract(astral.GenerateIdentity(), astral.GenerateIdentity())
+		}, false},
+		{"mailbox on this unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return mailboxHostingContract(f.nodeID, astral.GenerateIdentity())
+		}, true},
+		{"mailbox on this claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return mailboxHostingContract(f.nodeID, astral.GenerateIdentity())
+		}, true},
+		{"mailbox on a member", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return mailboxHostingContract(f.storeMember(t), astral.GenerateIdentity())
+		}, true},
+		{"mailbox on a node outside the set", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+			return mailboxHostingContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
 	})
 }
@@ -308,6 +333,9 @@ func TestHostedAppOfExpelledIssuerNotIndexed(t *testing.T) {
 	}
 	if err := f.mod.admitToIndex(hostedAppContract(member, astral.GenerateIdentity())); err != nil {
 		t.Errorf("hosted_app of an app on a member: %v; want admitted", err)
+	}
+	if err := f.mod.admitToIndex(mailboxHostingContract(expelled, astral.GenerateIdentity())); !errors.Is(err, errHostingExpelledHost) {
+		t.Errorf("hosting contract of a mailbox on the expelled host: %v; want %v", err, errHostingExpelledHost)
 	}
 	if err := f.mod.admitToIndex(contractWith(expelled, astral.GenerateIdentity(), readAction)); err != nil {
 		t.Errorf("another contract of the expelled host: %v; want admitted", err)

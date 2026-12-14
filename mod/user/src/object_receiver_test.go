@@ -13,6 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/events"
+	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -402,6 +403,12 @@ func nodeContract(issuer, subject *astral.Identity) *auth.SignedContract {
 // The hosted_app contract: Issuer host, Subject app.
 func hostedAppContract(host, app *astral.Identity) *auth.SignedContract {
 	return contractWith(host, app, apphost.HostedAppAction{}.ObjectType())
+}
+
+// mailboxHostingContract returns the contract under which host hosts the
+// mailbox of mailbox: Issuer host, Subject mailbox, one host_mailbox permit.
+func mailboxHostingContract(host, mailbox *astral.Identity) *auth.SignedContract {
+	return contractWith(host, mailbox, messaging.HostMailboxAction{}.ObjectType())
 }
 
 // TestPushedSignedContractIsRejected: a contract reaches a node through

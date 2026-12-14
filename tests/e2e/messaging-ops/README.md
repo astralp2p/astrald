@@ -46,11 +46,11 @@ authority admits ada and bob to each other in both directions, lets cleo read
 ada's mailbox, and grants nothing else. cleo is hosted like them, so ada's
 refused send to cleo is the authority's refusal and not the node's.
 
-The node asks no authority whether it hosts a mailbox. Each participant signs a
-hosting contract naming this node, and auth's chain walk answers
+The node asks no authority whether it hosts a mailbox. The node issues each
+participant a hosting contract, and auth's chain walk answers
 `mod.messaging.host_mailbox_action` from it. The oracle finds exactly one such
 contract per participant in the node's `local` repository, separate from the
-participant's relay contract, and none for the app identity.
+participant's hosted_app contract, and none for the app identity.
 
 ## Why cleo reads ada's mailbox
 

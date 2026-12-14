@@ -81,33 +81,34 @@ func mustRecord(t *testing.T, mod *Module, identity *astral.Identity, entry mail
 }
 
 // askHosting asks the authority directly whether node may host mailbox's
-// mailbox.
+// mailbox: the mailbox is the actor, node the Host.
 func askHosting(mod *Module, node, mailbox *astral.Identity) bool {
 	return authorityOf(mod).Authorize(mod.ctx, &messaging.HostMailboxAction{
-		Action: auth.NewAction(node),
-		Host:   mailbox,
+		Action: auth.NewAction(mailbox),
+		Host:   node,
 	})
 }
 
-// The root rule allows an identity to host its own mailbox and nothing else,
-// and never the anonymous one.
-func TestTheHostingRootAllowsOnlyTheMailboxIdentity(t *testing.T) {
+// TestHostMailboxRuleOnlyIssuerNode: the root rule allows only when the
+// identity the walk reached is the nonzero Host, the hosting node; never for
+// another identity, and never for the anonymous one.
+func TestHostMailboxRuleOnlyIssuerNode(t *testing.T) {
 	mod := &Module{}
-	u, v := astral.GenerateIdentity(), astral.GenerateIdentity()
+	n, u := astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	for _, c := range []struct {
-		name          string
-		actor, target *astral.Identity
-		allow         bool
+		name        string
+		actor, host *astral.Identity
+		allow       bool
 	}{
-		{"own mailbox", u, u, true},
-		{"another mailbox", u, v, false},
-		{"zero mailbox", &astral.Identity{}, &astral.Identity{}, false},
-		{"zero actor", &astral.Identity{}, u, false},
+		{"the host reached", n, n, true},
+		{"another identity", u, n, false},
+		{"zero host", &astral.Identity{}, &astral.Identity{}, false},
+		{"zero actor", &astral.Identity{}, n, false},
 	} {
 		got := mod.AuthorizeHostMailbox(nil, &messaging.HostMailboxAction{
 			Action: auth.NewAction(c.actor),
-			Host:   c.target,
+			Host:   c.host,
 		})
 		if got != c.allow {
 			t.Fatalf("%v: got %v, want %v", c.name, got, c.allow)
@@ -115,23 +116,59 @@ func TestTheHostingRootAllowsOnlyTheMailboxIdentity(t *testing.T) {
 	}
 }
 
-// A contract U→N permitting host_mailbox_action lets N host U's mailbox. The
-// chain walk reaches the root rule as U, a hop from the node, so this also
-// shows the root is not node-local.
-func TestAContractFromTheMailboxIdentityHostsItsMailbox(t *testing.T) {
+// TestHostMailboxRuleNeverAnswersForTheMailbox: the rule is registered
+// ChainIssuer, so auth never asks it for the caller. A mailbox naming itself
+// as Host is refused, with or without its hosting contract, and so is the node
+// naming itself: the rule answers only for the issuer of a hosting contract.
+func TestHostMailboxRuleNeverAnswersForTheMailbox(t *testing.T) {
 	mod := testMessagingModule(t)
-	u := hostedParticipant(t, mod)
+	node := mod.node.Identity()
+	bare, hosted := keysOf(mod).mint(), hostedParticipant(t, mod)
 
-	if !askHosting(mod, mod.node.Identity(), u) {
-		t.Fatal("the authority refuses the node hosting U under U's contract")
+	if askHosting(mod, bare, bare) {
+		t.Fatal("a mailbox with no hosting contract hosts itself")
 	}
-	if !mod.hosts(u) {
-		t.Fatal("the node does not host U's mailbox under U's contract")
+	if askHosting(mod, hosted, hosted) {
+		t.Fatal("a mailbox hosts itself through the hosting contract this node issued it")
+	}
+	if askHosting(mod, node, node) {
+		t.Fatal("the node hosts its own identity")
+	}
+	if !askHosting(mod, node, hosted) {
+		t.Fatal("the node does not host the mailbox it issued a hosting contract; the checks above prove nothing")
 	}
 }
 
-// The contract U issued does not host V's mailbox, even when an index row for
-// V names it.
+// TestHostingContractIsNodeToMailbox: the hosting contract signHosting
+// provisions has this node as issuer and the mailbox as subject, both
+// signatures verify, and it lets the node host U's mailbox. The walk starts at
+// U and reaches the root rule as the node, a hop above U.
+func TestHostingContractIsNodeToMailbox(t *testing.T) {
+	mod := testMessagingModule(t)
+	u := hostedParticipant(t, mod)
+
+	hosting := hostingContracts(t, mod, u)
+	if len(hosting) != 1 {
+		t.Fatalf("%v hosting contracts from this node to U, want 1", len(hosting))
+	}
+	sc := hosting[0]
+	if !sc.Issuer.IsEqual(mod.node.Identity()) || !sc.Subject.IsEqual(u) {
+		t.Fatalf("the hosting contract is %v -> %v, want this node -> U", sc.Issuer, sc.Subject)
+	}
+	if err := authorityOf(mod).VerifyContract(sc); err != nil {
+		t.Fatalf("the hosting contract's signatures: %v; want the node and U signed", err)
+	}
+
+	if !askHosting(mod, mod.node.Identity(), u) {
+		t.Fatal("the authority refuses the node hosting U under the contract it issued U")
+	}
+	if !mod.hosts(u) {
+		t.Fatal("the node does not host U's mailbox under the contract it issued U")
+	}
+}
+
+// The contract the node issued U does not host V's mailbox, even when an index
+// row for V names it.
 func TestTheSameContractDoesNotHostAnotherMailbox(t *testing.T) {
 	mod := testMessagingModule(t)
 	u, v := hostedParticipant(t, mod), keysOf(mod).mint()
@@ -149,29 +186,33 @@ func TestTheSameContractDoesNotHostAnotherMailbox(t *testing.T) {
 	}
 }
 
-// A hosting contract U issued to another node does not authorize this one,
-// and neither does a contract this node issues to itself.
-func TestAContractNamingAnotherNodeDoesNotAuthorize(t *testing.T) {
+// A hosting contract another node issued U does not authorize this one, nor
+// does one U issued this node (the direction before child 10), nor one this
+// node issues to itself.
+func TestAHostingContractFromAnotherIssuerDoesNotAuthorize(t *testing.T) {
 	mod := testMessagingModule(t)
 	node := mod.node.Identity()
 	u, other := keysOf(mod).mint(), keysOf(mod).mint()
 	later := time.Now().Add(time.Hour)
 
-	elsewhere := signContract(t, mod, newContract(u, other, later, hostingPermit()))
-	if err := authorityOf(mod).IndexContract(mod.ctx, elsewhere); err != nil {
-		t.Fatalf("index: %v", err)
-	}
+	elsewhere := signContract(t, mod, newContract(other, u, later, hostingPermit()))
+	reversed := signContract(t, mod, newContract(u, node, later, hostingPermit()))
 	self := signContract(t, mod, newContract(node, node, later, hostingPermit()))
-	if err := authorityOf(mod).IndexContract(mod.ctx, self); err != nil {
-		t.Fatalf("index: %v", err)
+	for _, sc := range []*auth.SignedContract{elsewhere, reversed, self} {
+		if err := authorityOf(mod).IndexContract(mod.ctx, sc); err != nil {
+			t.Fatalf("index: %v", err)
+		}
 	}
-	mustRecord(t, mod, u, entryNaming(t, elsewhere, later))
+	mustRecord(t, mod, u, entryNaming(t, reversed, later))
 
 	if !askHosting(mod, other, u) {
-		t.Fatal("the contract does not authorize the node it names; the check below proves nothing")
+		t.Fatal("the contract does not authorize the node that issued it; the checks below prove nothing")
 	}
 	if askHosting(mod, node, u) || mod.hosts(u) {
-		t.Fatal("a contract naming another node, or one the node issued itself, lets this node host U")
+		t.Fatal("a contract another node issued, or one U issued this node, lets this node host U")
+	}
+	if askHosting(mod, node, node) {
+		t.Fatal("a contract the node issued itself lets the node host its own identity")
 	}
 }
 
@@ -202,7 +243,7 @@ func TestAConstrainedHostingPermitDoesNotAuthorize(t *testing.T) {
 	u := keysOf(mod).mint()
 	later := time.Now().Add(time.Hour)
 
-	sc := signContract(t, mod, newContract(u, mod.node.Identity(), later, hostingPermit(&astral.Ack{})))
+	sc := signContract(t, mod, newContract(mod.node.Identity(), u, later, hostingPermit(&astral.Ack{})))
 	if err := authorityOf(mod).IndexContract(mod.ctx, sc); err != nil {
 		t.Fatalf("index: %v", err)
 	}
@@ -220,7 +261,7 @@ func TestAnUnindexableContractDoesNotAuthorize(t *testing.T) {
 	u := keysOf(mod).mint()
 	later := time.Now().Add(time.Hour)
 
-	sc := signContract(t, mod, newContract(u, mod.node.Identity(), later, hostingPermit()))
+	sc := signContract(t, mod, newContract(mod.node.Identity(), u, later, hostingPermit()))
 	sc.ExpiresAt = astral.Time(later.Add(time.Hour)) // the signatures no longer cover it
 	if err := authorityOf(mod).IndexContract(mod.ctx, sc); err == nil {
 		t.Fatal("the auth index took a contract whose signatures do not verify")
@@ -239,7 +280,7 @@ func TestAnExpiredContractDoesNotAuthorize(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := keysOf(mod).mint()
 
-	expired := signContract(t, mod, newContract(u, mod.node.Identity(), time.Now().Add(-time.Minute), hostingPermit()))
+	expired := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(-time.Minute), hostingPermit()))
 	if err := authorityOf(mod).IndexContract(mod.ctx, expired); err != nil {
 		t.Fatalf("index: %v", err)
 	}
@@ -482,7 +523,7 @@ func checkLastHostingQuestion(t *testing.T, mod *Module, owner *astral.Identity,
 		t.Fatalf("%v asked auth nothing", path)
 	}
 	hosting, ok := asked[len(asked)-1].(*messaging.HostMailboxAction)
-	if !ok || !hosting.Host.IsEqual(owner) || !hosting.Actor().IsEqual(mod.node.Identity()) {
+	if !ok || !hosting.Actor().IsEqual(owner) || !hosting.Host.IsEqual(mod.node.Identity()) {
 		t.Fatalf("%v last asked %T, want whether the node hosts %v", path, asked[len(asked)-1], owner)
 	}
 }
