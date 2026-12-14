@@ -206,7 +206,7 @@ func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest, subject *a
 // note: a node that approves through another contract than ManageSwarmAction
 // sets no bound; the walk still ends its link with that contract.
 func (mod *Module) manageSwarmUntil() astral.Time {
-	return mod.heldUntil(mod.node.Identity(), manageSwarmAction)
+	return mod.heldUntil(mod.node.Identity(), manageSwarmAction, 0)
 }
 
 // proposalOf returns the proposal by proposer that v holds for the request

@@ -43,8 +43,6 @@ type Module interface {
 	// why the management permits are never asked for themselves: the handler
 	// of a concrete action asks whether its actor holds one (operator,
 	// 2026-12-14).
-	// todo: counts only the contracts the user issued until node-issued links
-	// are read (c9_grant).
 	Holds(id *astral.Identity, action string) bool
 	// PushToSiblings sends obj to every linked sibling, each push on its own
 	// and bounded; delivery is best-effort.
