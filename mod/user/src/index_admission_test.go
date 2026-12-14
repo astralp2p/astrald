@@ -104,7 +104,7 @@ func TestIndexRefusesForeignContract(t *testing.T) {
 			return nodeContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
 		{"relay-for of an app a stranger hosts", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(astral.GenerateIdentity(), astral.GenerateIdentity())
+			return hostedAppContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
 		{"control: the user issued it", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return contractWith(f.userID, astral.GenerateIdentity(), readAction)
@@ -180,29 +180,29 @@ func TestIndexRefusesRelayForTheUser(t *testing.T) {
 		build   func(t *testing.T, f *indexFixture) *auth.SignedContract
 	}{
 		{"the user to a member", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.userID, f.storeMember(t))
+			return hostedAppContract(f.storeMember(t), f.userID)
 		}},
 		{"the user to this node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.userID, f.nodeID)
+			return hostedAppContract(f.nodeID, f.userID)
 		}},
 		{"the user beside another permit", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return contractWith(f.userID, f.storeMember(t), readAction, nodes.RelayForAction{}.ObjectType())
 		}},
 		{"the user, whose key this node holds, to an app it holds", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			f.keys.held = append(f.keys.held, f.userID)
-			return relayForContract(f.userID, f.hold())
+			return hostedAppContract(f.hold(), f.userID)
 		}},
 		{"a member to another member", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.storeMember(t), f.storeMember(t))
+			return hostedAppContract(f.storeMember(t), f.storeMember(t))
 		}},
 		{"a member to this node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.storeMember(t), f.nodeID)
+			return hostedAppContract(f.nodeID, f.storeMember(t))
 		}},
 		{"this node to an app on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.nodeID, astral.GenerateIdentity())
+			return hostedAppContract(astral.GenerateIdentity(), f.nodeID)
 		}},
 		{"this node to an app on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.nodeID, astral.GenerateIdentity())
+			return hostedAppContract(astral.GenerateIdentity(), f.nodeID)
 		}},
 	}
 
@@ -222,19 +222,19 @@ func TestIndexRefusesRelayForTheUser(t *testing.T) {
 func TestIndexStillAdmitsHostedAppRelayFor(t *testing.T) {
 	runIndexCases(t, []indexCase{
 		{"app on this unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(astral.GenerateIdentity(), f.nodeID)
+			return hostedAppContract(f.nodeID, astral.GenerateIdentity())
 		}, true},
 		{"app on this claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(astral.GenerateIdentity(), f.nodeID)
+			return hostedAppContract(f.nodeID, astral.GenerateIdentity())
 		}, true},
 		{"app on a member", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(astral.GenerateIdentity(), f.storeMember(t))
+			return hostedAppContract(f.storeMember(t), astral.GenerateIdentity())
 		}, true},
 		{"app on a node outside the set", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(astral.GenerateIdentity(), astral.GenerateIdentity())
+			return hostedAppContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
 		{"app on another node, this node unclaimed", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(astral.GenerateIdentity(), astral.GenerateIdentity())
+			return hostedAppContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
 	})
 }
@@ -273,13 +273,13 @@ func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 			return contractWith(f.hold(), f.hold(), readAction)
 		}, true},
 		{"relay-for held to held on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.hold(), f.hold())
+			return hostedAppContract(f.hold(), f.hold())
 		}, false},
 		{"relay-for held to held on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.hold(), f.hold())
+			return hostedAppContract(f.hold(), f.hold())
 		}, false},
 		{"relay-for of a held app to a stranger", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return relayForContract(f.hold(), astral.GenerateIdentity())
+			return hostedAppContract(astral.GenerateIdentity(), f.hold())
 		}, false},
 		{"held to a stranger", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return contractWith(f.hold(), astral.GenerateIdentity(), readAction)
@@ -301,10 +301,10 @@ func TestIndexRefusesRelayForOfExpelledHost(t *testing.T) {
 		t.Fatalf("add the expulsion: %v", err)
 	}
 
-	if err := f.mod.admitToIndex(relayForContract(astral.GenerateIdentity(), expelled)); !errors.Is(err, errRelayForExpelledHost) {
+	if err := f.mod.admitToIndex(hostedAppContract(expelled, astral.GenerateIdentity())); !errors.Is(err, errRelayForExpelledHost) {
 		t.Errorf("relay-for of an app on the expelled host: %v; want %v", err, errRelayForExpelledHost)
 	}
-	if err := f.mod.admitToIndex(relayForContract(astral.GenerateIdentity(), member)); err != nil {
+	if err := f.mod.admitToIndex(hostedAppContract(member, astral.GenerateIdentity())); err != nil {
 		t.Errorf("relay-for of an app on a member: %v; want admitted", err)
 	}
 	if err := f.mod.admitToIndex(contractWith(expelled, astral.GenerateIdentity(), readAction)); err != nil {
@@ -319,7 +319,7 @@ func TestIndexRefusesRelayForOfExpelledHost(t *testing.T) {
 func TestIndexRefusesContractWithNilPermit(t *testing.T) {
 	for _, claimed := range []bool{false, true} {
 		f := newIndexFixture(t, claimed)
-		sc := relayForContract(astral.GenerateIdentity(), f.nodeID)
+		sc := hostedAppContract(f.nodeID, astral.GenerateIdentity())
 		sc.Permits = append(sc.Permits, nil)
 
 		if err := f.mod.admitToIndex(sc); !errors.Is(err, errNilPermit) {

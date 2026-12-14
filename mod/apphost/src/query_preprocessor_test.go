@@ -48,7 +48,7 @@ func relaysOf(t *testing.T, mod *Module, caller, target *astral.Identity) []*ast
 // (A2G8, astral-docs topics/app-routing.md, Resolving the host).
 func TestPreprocessQueryRelaysOnlyThroughSwarmMembers(t *testing.T) {
 	self, a, b, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, _ := hostsModule(self, relayContract(app, b), relayContract(app, a), relayContract(app, self))
+	mod, _ := hostsModule(self, hostedAppContract(b, app), hostedAppContract(a, app), hostedAppContract(self, app))
 	mod.User = &memberUser{user: astral.GenerateIdentity(), members: []*astral.Identity{self, a}}
 
 	got := relaysOf(t, mod, self, app)
@@ -66,7 +66,7 @@ func TestPreprocessQueryOnAnUnclaimedNodeRelaysThroughEveryHost(t *testing.T) {
 		"no user module":  nil,
 		"no active claim": &memberUser{members: []*astral.Identity{a}},
 	} {
-		mod, _ := hostsModule(self, relayContract(app, a), relayContract(app, b), relayContract(app, self))
+		mod, _ := hostsModule(self, hostedAppContract(a, app), hostedAppContract(b, app), hostedAppContract(self, app))
 		mod.User = user
 
 		got := relaysOf(t, mod, self, app)
@@ -81,7 +81,7 @@ func TestPreprocessQueryOnAnUnclaimedNodeRelaysThroughEveryHost(t *testing.T) {
 // route not found without a dial.
 func TestPreprocessQueryWithNoMemberHostAddsNoRelay(t *testing.T) {
 	self, b, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, _ := hostsModule(self, relayContract(app, b))
+	mod, _ := hostsModule(self, hostedAppContract(b, app))
 	mod.User = &memberUser{user: astral.GenerateIdentity(), members: []*astral.Identity{self}}
 
 	if got := relaysOf(t, mod, self, app); len(got) != 0 {

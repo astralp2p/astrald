@@ -45,7 +45,9 @@ type SwarmKind struct {
 	// Window returns the FiledAt and the Timeout of the body.
 	Window func(body crypto.SignableTextObject) (filedAt, timeout time.Time)
 	// Parties returns the Subject a result names, and the Issuer it names, or
-	// nil when any issuer may.
+	// nil when any issuer may. The subject is nil when the result's Subject is
+	// not known at filing; the issuer then binds. A contract result whose
+	// request names neither ends nothing.
 	Parties func(body crypto.SignableTextObject) (subject, issuer *astral.Identity)
 	// Result is the kind of entry that ends a request of the kind.
 	Result ResultKind

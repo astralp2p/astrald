@@ -38,11 +38,11 @@ func TestIsSwarmAppThroughManageSwarmHost(t *testing.T) {
 	onSwarmManager, onDataManager, onMember := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	local, foreign, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod, _ := hostsModule(self,
-		relayContract(local, self),
-		relayContract(onSwarmManager, swarmManager),
-		relayContract(onDataManager, dataManager),
-		relayContract(onMember, member),
-		relayContract(foreign, friend),
+		hostedAppContract(self, local),
+		hostedAppContract(swarmManager, onSwarmManager),
+		hostedAppContract(dataManager, onDataManager),
+		hostedAppContract(member, onMember),
+		hostedAppContract(friend, foreign),
 		contractFor(other, self, "mod.auth.serve_apps_action"),
 	)
 	mod.User = &swarmUser{

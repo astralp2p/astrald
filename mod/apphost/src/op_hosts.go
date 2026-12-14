@@ -2,7 +2,6 @@ package apphost
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -16,8 +15,9 @@ type opHostsArgs struct {
 
 // OpHosts sends each node that hosts the app once, as an astral.Identity, then EOS.
 // An app with no known host, or a name that resolves to no app, gets EOS alone.
-// A host is the subject of an active relay-for contract the app issued, the same lookup
-// PreprocessQuery routes by (query_preprocessor.go), with this node included when it hosts the app.
+// A host is the host an active contract of the app names (appContracts, hostOf), the same
+// lookup PreprocessQuery routes by (query_preprocessor.go), with this node included when it
+// hosts the app.
 // On a claimed node only current swarm members are listed (isAppHost).
 // note: a sibling's app is known once its relay contract reaches this node's auth
 // index through the swarm state sync (mod/user/src/swarm_members.go onContractIndexed,
@@ -45,10 +45,7 @@ func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return ch.Send(&astral.EOS{})
 	}
 
-	contracts, err := mod.Auth.SignedContracts().
-		WithIssuer(app).
-		WithAction(&nodes.RelayForAction{}).
-		Find(ctx.ExcludeZone(astral.ZoneNetwork))
+	contracts, err := mod.appContracts(ctx, app)
 	if err != nil {
 		mod.log.Errorv(1, "error finding hosts of %v: %v", app, err)
 		return ch.Send(astral.Err(err))
@@ -58,7 +55,7 @@ func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args o
 	// host is named once.
 	sent := map[string]bool{}
 	for _, contract := range contracts {
-		host := contract.Subject
+		host := hostOf(contract)
 		if host.IsZero() || sent[host.String()] || !mod.isAppHost(host) {
 			continue
 		}

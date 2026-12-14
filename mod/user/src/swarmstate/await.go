@@ -136,7 +136,8 @@ type request struct {
 	filedAt time.Time
 	timeout time.Time
 	// subject is the Subject its result names: the identity a contract is
-	// for, or the identity an expulsion bans.
+	// for, or the identity an expulsion bans. A contract's subject is nil when
+	// it is not known at filing; issuer then binds.
 	subject *astral.Identity
 	// issuer is the Issuer its result names, or nil when any issuer may: the
 	// filer of a ContractRequest for another identity.
@@ -148,8 +149,9 @@ type request struct {
 // isResult reports whether obj ends the request: an entry of the kind of its
 // result that names the request. A contract or an expulsion also names its
 // subject as Subject, and a contract its issuer as Issuer when the request
-// names one; a result of a module's kind names the request through the
-// kind's Ends.
+// names one; a contract whose request names no subject is bound by its issuer
+// alone. A result of a module's kind names the request through the kind's
+// Ends.
 //
 // why the subject: the approver's link to the host and the host's link to
 // the app both name the app's ContractRequest, and any two parties can sign
@@ -157,12 +159,16 @@ type request struct {
 // completes its result.
 // why the issuer: any member can sign its own contract to the app that names
 // the app's request, and only the host's link is its result.
+// why a contract that names neither party ends nothing: a result would then
+// be any contract that names the request.
 // note: a result of a module's kind names no party here, so the kind's Admit
 // checks its issuer.
 func (r *request) isResult(kinds Kinds, obj astral.Object) bool {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
-		return r.result == ResultContract && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject) &&
+		return r.result == ResultContract && !e.IsNil() && names(e.RequestID, r.id) &&
+			(r.subject != nil || r.issuer != nil) &&
+			(r.subject == nil || e.Subject.IsEqual(r.subject)) &&
 			(r.issuer == nil || e.Issuer.IsEqual(r.issuer))
 	case *user.SignedExpulsion:
 		return r.result == ResultExpulsion && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject)

@@ -461,6 +461,39 @@ func TestAwaitForANodesOwnRequestEndsOnAnApproversContract(t *testing.T) {
 	assertResult(t, awaited{out, err}, result)
 }
 
+// TestResultMatchedByIssuerWhenNoSubject: a contract request whose kind names
+// no subject, only the issuer, ends on a contract from that issuer that names
+// it, whatever its Subject; a contract from another issuer, or one that names
+// another request, does not end it.
+func TestResultMatchedByIssuerWhenNoSubject(t *testing.T) {
+	host, other, app := newKey(), newKey(), newKey()
+	req := mustID(t, astral.NewString8("request"))
+	r := &request{id: req, issuer: host.id, result: ResultContract}
+
+	if !r.isResult(Kinds{}, contractFor(t, host, app, otherAction, req)) {
+		t.Error("the issuer's contract that names the request does not end it")
+	}
+	if r.isResult(Kinds{}, contractFor(t, other, app, otherAction, req)) {
+		t.Error("another issuer's contract ended the request")
+	}
+	if r.isResult(Kinds{}, contractFor(t, host, app, otherAction, mustID(t, astral.NewString8("another")))) {
+		t.Error("the issuer's contract for another request ended the request")
+	}
+}
+
+// TestKindWithNoPartyRefused: a contract request whose kind names neither a
+// subject nor an issuer ends on no contract, so not every contract that
+// names the request is its result.
+func TestKindWithNoPartyRefused(t *testing.T) {
+	issuer, subject := newKey(), newKey()
+	req := mustID(t, astral.NewString8("request"))
+	r := &request{id: req, result: ResultContract}
+
+	if r.isResult(Kinds{}, contractFor(t, issuer, subject, otherAction, req)) {
+		t.Fatal("a contract ended a request that names no party")
+	}
+}
+
 func TestAwaitRefusesUnknownRequest(t *testing.T) {
 	f := newAwaitFixture(t)
 	answer := f.add(t, approval(t, f.u, f.req))

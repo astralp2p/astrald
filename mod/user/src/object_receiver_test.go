@@ -397,8 +397,11 @@ func nodeContract(issuer, subject *astral.Identity) *auth.SignedContract {
 	return contractWith(issuer, subject, user.MemberAction{}.ObjectType())
 }
 
-func relayForContract(issuer, subject *astral.Identity) *auth.SignedContract {
-	return contractWith(issuer, subject, nodes.RelayForAction{}.ObjectType())
+// hostedAppContract returns the contract that makes host the host of app.
+// todo: the relay-for contract, Issuer app and Subject host, until child 10
+// makes it the hosted_app contract, Issuer host and Subject app.
+func hostedAppContract(host, app *astral.Identity) *auth.SignedContract {
+	return contractWith(app, host, nodes.RelayForAction{}.ObjectType())
 }
 
 // TestPushedSignedContractIsRejected: a contract reaches a node through
@@ -422,10 +425,10 @@ func TestPushedSignedContractIsRejected(t *testing.T) {
 		},
 		"a relay-for contract from its host": func(f *receiverFixture) push {
 			host := f.addSibling()
-			return push{host, relayForContract(astral.GenerateIdentity(), host)}
+			return push{host, hostedAppContract(host, astral.GenerateIdentity())}
 		},
 		"a relay-for contract forwarded by a sibling": func(f *receiverFixture) push {
-			return push{f.addSibling(), relayForContract(astral.GenerateIdentity(), f.addSibling())}
+			return push{f.addSibling(), hostedAppContract(f.addSibling(), astral.GenerateIdentity())}
 		},
 	}
 	cases["a membership from its subject"] = func(f *receiverFixture) push {

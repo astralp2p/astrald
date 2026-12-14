@@ -130,3 +130,51 @@ func TestWithdrawContractsRunsOnContractWithdrawn(t *testing.T) {
 		t.Fatalf("a withdrawal that took back nothing ran a callback")
 	}
 }
+
+// TestWithdrawContractsToTakesOnlySubject: a withdrawal by subject takes back
+// the subject's contracts for the action and no other: not one the subject
+// issued, not one to another subject of the same issuer, and not one of the
+// subject for another action. It runs the callbacks once with the subject.
+func TestWithdrawContractsToTakesOnlySubject(t *testing.T) {
+	mod := testModule(t)
+	ctx := astral.NewContext(nil)
+	host, app, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	otherAction := &auth.Permit{Action: "test.other_action"}
+	storeContract(t, mod, signedContract(host, app, time.Hour, permit(0)))
+	kept := []*auth.SignedContract{
+		signedContract(host, other, time.Hour, permit(0)),
+		signedContract(app, host, time.Hour, permit(0)),
+		signedContract(host, app, time.Hour, otherAction),
+	}
+	for _, sc := range kept {
+		storeContract(t, mod, sc)
+	}
+	var named []*astral.Identity
+	mod.OnContractWithdrawn(func(id *astral.Identity) { named = append(named, id) })
+
+	n, err := mod.WithdrawContractsTo(app, &testAction{})
+	if err != nil || n != 1 {
+		t.Fatalf("WithdrawContractsTo = %v, %v; want 1, nil", n, err)
+	}
+	if len(named) != 1 || !named[0].IsEqual(app) {
+		t.Fatalf("callbacks ran with %v; want once with the subject %v", named, app)
+	}
+
+	found, err := mod.SignedContracts().WithSubject(app).Find(ctx)
+	if err != nil || len(found) != 1 || len(found[0].HasPermit("test.other_action")) == 0 {
+		t.Fatalf("active contracts to the subject = %v, %v; want only the test.other_action one", len(found), err)
+	}
+	for _, sc := range kept[:2] {
+		got, err := mod.SignedContracts().WithIssuer(sc.Issuer).WithSubject(sc.Subject).Find(ctx)
+		if err != nil || len(got) != 1 {
+			t.Errorf("active contracts %v -> %v = %v, %v; want 1", sc.Issuer, sc.Subject, len(got), err)
+		}
+	}
+
+	if n, err := mod.WithdrawContractsTo(app, &testAction{}); err != nil || n != 0 {
+		t.Fatalf("second WithdrawContractsTo = %v, %v; want 0, nil", n, err)
+	}
+	if _, err := mod.WithdrawContractsTo(nil, &testAction{}); err == nil {
+		t.Fatal("WithdrawContractsTo without a subject succeeded")
+	}
+}

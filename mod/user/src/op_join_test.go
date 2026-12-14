@@ -744,7 +744,7 @@ func TestJoinRefusesCarrierWithoutItsOwnMembership(t *testing.T) {
 			return membership(t, f.userID, astral.GenerateIdentity(), nil)
 		}},
 		{"no membership", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
-			return relayForContract(f.userID, f.carrier)
+			return hostedAppContract(f.carrier, f.userID)
 		}},
 		{"forged", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
 			m := membership(t, f.userID, f.carrier, nil)

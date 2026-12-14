@@ -86,6 +86,19 @@ func (db *DB) holdsContract(issuer, subject *astral.Identity, action string) (ex
 // withdrawContracts marks every unexpired, unwithdrawn contract issued by issuer
 // that carries a permit named action, and returns how many it marked.
 func (db *DB) withdrawContracts(issuer *astral.Identity, action string) (int64, error) {
+	return db.withdrawContractsOf("issuer_id", issuer, action)
+}
+
+// withdrawContractsTo marks every unexpired, unwithdrawn contract issued to
+// subject that carries a permit named action, and returns how many it marked.
+func (db *DB) withdrawContractsTo(subject *astral.Identity, action string) (int64, error) {
+	return db.withdrawContractsOf("subject_id", subject, action)
+}
+
+// withdrawContractsOf marks every unexpired, unwithdrawn contract whose party
+// column, issuer_id or subject_id, names id and that carries a permit named
+// action, and returns how many it marked.
+func (db *DB) withdrawContractsOf(party string, id *astral.Identity, action string) (int64, error) {
 	now := time.Now().UTC()
 	permitted := db.DB.
 		Model(&dbContractPermit{}).
@@ -94,7 +107,7 @@ func (db *DB) withdrawContracts(issuer *astral.Identity, action string) (int64, 
 
 	res := db.DB.
 		Model(&dbContract{}).
-		Where("issuer_id = ?", issuer).
+		Where(party+" = ?", id).
 		Where("expires_at > ?", now).
 		Where("withdrawn_at IS NULL").
 		Where("object_id IN (?)", permitted).

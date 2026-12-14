@@ -363,7 +363,7 @@ func TestNewlyClaimedNodeBootstrapsFromLinkedPeerKnowingNoMember(t *testing.T) {
 	peerID := astral.GenerateIdentity()
 	// why first: the app rests on the membership of its host, so the pull
 	// holds it as not yet until the membership arrives.
-	app := relayForContract(astral.GenerateIdentity(), peerID)
+	app := hostedAppContract(peerID, astral.GenerateIdentity())
 	p := f.addPeer(newSwarmPeer(t, peerID, app, nodeContract(f.userID, peerID), nodeContract(f.userID, astral.GenerateIdentity())))
 
 	f.linkUp(t, p)
@@ -545,7 +545,7 @@ func TestStoreFullDoesNotBusyLoopThePeer(t *testing.T) {
 func TestNotYetEntriesRetriedOnlyWhenHeadMoves(t *testing.T) {
 	f := newSwarmSyncFixture(t)
 	host := astral.GenerateIdentity()
-	app := relayForContract(astral.GenerateIdentity(), host)
+	app := hostedAppContract(host, astral.GenerateIdentity())
 	appID := mustID(t, app)
 	p := f.linkedPeer(t, app)
 	f.linkUp(t, p)

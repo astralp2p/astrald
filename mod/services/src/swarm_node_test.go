@@ -38,7 +38,7 @@ func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
 	// why: b answers a carry in the app's name once it holds the app's relay contract, which
 	// reaches b through the swarm state.
 	nodetest.WaitFor(t, "b holds the app's relay contract", func() bool {
-		return holdsRelayContract(b, app, a.Identity())
+		return holdsHostedAppContract(b, a.Identity(), app)
 	})
 	if got := discoverOn(t, a, app); !sameIDs(got, open) {
 		t.Fatalf("the app's swarm discovery on a lists %v; want b's open %v alone", got, open)
@@ -161,8 +161,11 @@ func indexSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodete
 	}
 }
 
-// holdsRelayContract reports whether n indexed the relay contract app signed with host.
-func holdsRelayContract(n *nodetest.Node, app, host *astral.Identity) bool {
+// holdsHostedAppContract reports whether n indexed the contract that makes host
+// the host of app.
+// todo: the relay-for contract, Issuer app and Subject host, until child 10
+// makes it the hosted_app contract, Issuer host and Subject app.
+func holdsHostedAppContract(n *nodetest.Node, host, app *astral.Identity) bool {
 	contracts, err := authOf(n).SignedContracts().
 		WithIssuer(app).
 		WithSubject(host).

@@ -3,13 +3,13 @@ package apphost
 import (
 	"slices"
 
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 )
 
 // IsSwarmApp reports whether app is hosted on this node or on a
-// ManageSwarmAction holder of the local swarm. A host is the subject of an active relay-for
-// contract the app issued, the same lookup OpHosts answers.
+// ManageSwarmAction holder of the local swarm. A host is the host an active
+// contract of the app names (appContracts, hostOf), the same lookup OpHosts
+// answers.
 //
 // why: a contract is indexed only when issuer and subject both signed it, so
 // only a swarm node can be the subject of an app's contract naming it.
@@ -26,17 +26,14 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	if len(swarm) == 0 {
 		return false
 	}
-	contracts, err := mod.Auth.SignedContracts().
-		WithIssuer(app).
-		WithAction(&nodes.RelayForAction{}).
-		Find(ctx.ExcludeZone(astral.ZoneNetwork))
+	contracts, err := mod.appContracts(ctx, app)
 	if err != nil {
 		// why: a lookup fault must not read as membership.
 		mod.log.Errorv(1, "error finding hosts of %v: %v", app, err)
 		return false
 	}
 	for _, c := range contracts {
-		host := c.Subject
+		host := hostOf(c)
 		if host == nil || !slices.ContainsFunc(swarm, host.IsEqual) {
 			continue
 		}

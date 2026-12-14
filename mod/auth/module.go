@@ -97,10 +97,18 @@ type Module interface {
 	// once (mod/nodes/src/relay_grace.go). A copy on another node is untouched.
 	WithdrawContracts(issuer *astral.Identity, action astral.Object) (int, error)
 
-	// OnContractWithdrawn registers fn to run after each WithdrawContracts call
-	// that took back at least one contract, with the issuer it named. fn runs
-	// synchronously inside the call, once per call, and must not block.
-	OnContractWithdrawn(fn func(issuer *astral.Identity))
+	// WithdrawContractsTo takes back, on this node alone, every unexpired
+	// contract issued to subject that carries a permit for action, and returns
+	// how many it took. As with WithdrawContracts, the contract stays in the
+	// object store, no authorization reads it again, HoldsContract still
+	// reports it, and a copy on another node is untouched.
+	WithdrawContractsTo(subject *astral.Identity, action astral.Object) (int, error)
+
+	// OnContractWithdrawn registers fn to run after each WithdrawContracts or
+	// WithdrawContractsTo call that took back at least one contract, with the
+	// identity it named: the issuer, or the subject. fn runs synchronously
+	// inside the call, once per call, and must not block.
+	OnContractWithdrawn(fn func(named *astral.Identity))
 
 	// SetAuthorizer persists an external authorizer assignment, replacing the
 	// one with the same action and actor, and applies it to the next

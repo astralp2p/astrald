@@ -578,7 +578,7 @@ func TestLoadIndexesRelayContractsWithTheBansKnown(t *testing.T) {
 	f := newIndexFixture(t, true)
 	f.mod.Auth = admittingAuth{indexAuth: f.auth, admit: f.mod.admitToIndex}
 	host, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
-	hosted, banned := relayForContract(astral.GenerateIdentity(), host), relayForContract(astral.GenerateIdentity(), expelled)
+	hosted, banned := hostedAppContract(host, astral.GenerateIdentity()), hostedAppContract(expelled, astral.GenerateIdentity())
 	for _, e := range []astral.Object{nodeContract(f.userID, host), nodeContract(f.userID, expelled),
 		hosted, banned, sampleSignedValid(f.userID, expelled)} {
 		f.files.put(t, e)

@@ -219,6 +219,25 @@ func (mod *Module) WithdrawContracts(issuer *astral.Identity, action astral.Obje
 	}
 
 	n, err := mod.db.withdrawContracts(issuer, action.ObjectType())
+	return mod.withdrawn(issuer, n, err)
+}
+
+// WithdrawContractsTo takes back, on this node, every unexpired contract
+// issued to subject that carries a permit for action. The next authorization
+// no longer finds the contract, and indexing it again changes nothing.
+func (mod *Module) WithdrawContractsTo(subject *astral.Identity, action astral.Object) (int, error) {
+	if subject == nil || subject.IsZero() {
+		return 0, fmt.Errorf("missing subject")
+	}
+
+	n, err := mod.db.withdrawContractsTo(subject, action.ObjectType())
+	return mod.withdrawn(subject, n, err)
+}
+
+// withdrawn runs the OnContractWithdrawn callbacks with named, the identity a
+// withdrawal named, once it took back n > 0 contracts without error, and
+// returns n and err.
+func (mod *Module) withdrawn(named *astral.Identity, n int64, err error) (int, error) {
 	if err != nil || n == 0 {
 		return int(n), err
 	}
@@ -226,13 +245,13 @@ func (mod *Module) WithdrawContracts(issuer *astral.Identity, action astral.Obje
 	callbacks := mod.onWithdrawn
 	mod.onWithdrawnMu.Unlock()
 	for _, fn := range callbacks {
-		fn(issuer)
+		fn(named)
 	}
 	return int(n), nil
 }
 
-// OnContractWithdrawn registers fn to run after each WithdrawContracts call
-// that took back a contract.
+// OnContractWithdrawn registers fn to run after each WithdrawContracts or
+// WithdrawContractsTo call that took back a contract.
 func (mod *Module) OnContractWithdrawn(fn func(issuer *astral.Identity)) {
 	mod.onWithdrawnMu.Lock()
 	defer mod.onWithdrawnMu.Unlock()
