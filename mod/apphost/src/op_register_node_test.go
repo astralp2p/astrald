@@ -6,7 +6,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -14,6 +13,8 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
+	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	apphostsrc "github.com/astralp2p/astrald/mod/apphost/src"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 )
@@ -96,13 +97,13 @@ func awaitPending(t *testing.T, n *nodetest.Node, answer <-chan registration, wa
 }
 
 // registeredApps returns the number of apps n minted for a registration
-// request: the RelayFor contracts to n that name a request.
+// request: the hosted_app contracts n issued that name a request.
 func registeredApps(t *testing.T, n *nodetest.Node) (count int) {
 	t.Helper()
 	list, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
-		WithSubject(n.Identity()).WithAction(&nodes.RelayForAction{}).Find(astral.NewContext(nil))
+		WithIssuer(n.Identity()).WithAction(&apphost.HostedAppAction{}).Find(astral.NewContext(nil))
 	if err != nil {
-		t.Fatalf("find the relay contracts of %v: %v", n.Identity(), err)
+		t.Fatalf("find the hosted_app contracts of %v: %v", n.Identity(), err)
 	}
 	for _, sc := range list {
 		if sc.RequestID != nil {
@@ -110,6 +111,33 @@ func registeredApps(t *testing.T, n *nodetest.Node) (count int) {
 		}
 	}
 	return count
+}
+
+// TestRegisteredAppHoldsHostedAppContract: a registration gives the app one
+// contract: Issuer the node, Subject the app, one hosted_app permit with
+// Delegation 0 and no constraints, valid for RegisterDuration, signed by both
+// parties (child 10).
+func TestRegisteredAppHoldsHostedAppContract(t *testing.T) {
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	n.Bootstrap("")
+	token := registerOn(t, n, "")
+	authority := n.Modules().Find("auth").(authmod.Module)
+
+	list, err := authority.SignedContracts().WithSubject(token.Identity).Find(astral.NewContext(nil))
+	if err != nil || len(list) != 1 {
+		t.Fatalf("contracts to the app %v: %d, %v; want one", token.Identity, len(list), err)
+	}
+	sc := list[0]
+	if !sc.Issuer.IsEqual(n.Identity()) || !apphostmod.IsHostedAppContract(sc.Contract) {
+		t.Fatalf("the app holds %v from %v; want one hosted_app contract from %v", sc.Permits, sc.Issuer, n.Identity())
+	}
+	if err := authority.VerifyContract(sc); err != nil {
+		t.Fatalf("verify both signatures: %v", err)
+	}
+	want := time.Now().Add(apphostsrc.RegisterDuration)
+	if got := sc.ExpiresAt.Time(); got.Before(want.Add(-time.Hour)) || got.After(want) {
+		t.Fatalf("the contract expires at %v; want about %v", got, want)
+	}
 }
 
 // TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart: the node of the user
@@ -145,7 +173,7 @@ func TestUnclaimedNodeSelfApprovesAndTheClaimAddsTheApp(t *testing.T) {
 		found := false
 		_ = userOf(n).SwarmEach(astral.NewContext(nil), func(_ *astral.ObjectID, obj astral.Object) bool {
 			sc, ok := obj.(*auth.SignedContract)
-			found = ok && sc.Issuer.IsEqual(token.Identity) && sc.Subject.IsEqual(n.Identity()) && sc.RequestID == nil
+			found = ok && sc.Issuer.IsEqual(n.Identity()) && sc.Subject.IsEqual(token.Identity) && sc.RequestID == nil
 			return !found
 		})
 		return found
@@ -173,7 +201,7 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 	swarmAdd(t, n, &user.SignedApproval{Approval: approval, IssuerSig: sig})
 
 	token := receiveToken(t, n, answer)
-	if app := awaitResult(t, n, id).Issuer; !token.Identity.IsEqual(app) {
+	if app := awaitResult(t, n, id).Subject; !token.Identity.IsEqual(app) {
 		t.Fatalf("answered a token of %v; want the app %v of the result", token.Identity, app)
 	}
 }
@@ -212,8 +240,8 @@ func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.
 
 	token := receiveToken(t, b, answer)
 	app := awaitResult(t, b, id)
-	if !token.Identity.IsEqual(app.Issuer) {
-		t.Fatalf("answered a token of %v; want the app %v of the result", token.Identity, app.Issuer)
+	if !token.Identity.IsEqual(app.Subject) {
+		t.Fatalf("answered a token of %v; want the app %v of the result", token.Identity, app.Subject)
 	}
 	if got := approvalsBy(t, b, id, a.Identity(), 0); got != 1 {
 		t.Fatalf("%v holds %d Approvals of %v by %v; want 1", b.Identity(), got, id, a.Identity())

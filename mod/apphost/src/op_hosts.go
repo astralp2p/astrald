@@ -19,7 +19,7 @@ type opHostsArgs struct {
 // lookup PreprocessQuery routes by (query_preprocessor.go), with this node included when it
 // hosts the app.
 // On a claimed node only current swarm members are listed (isAppHost).
-// note: a sibling's app is known once its relay contract reaches this node's auth
+// note: a sibling's app is known once its hosted_app contract reaches this node's auth
 // index through the swarm state sync (mod/user/src/swarm_members.go onContractIndexed,
 // swarm_sync.go followPeer).
 func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args opHostsArgs) error {
@@ -51,7 +51,7 @@ func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return ch.Send(astral.Err(err))
 	}
 
-	// why: an app may hold several active relay contracts with one node, and a
+	// why: an app may hold several active hosted_app contracts from one node, and a
 	// host is named once.
 	sent := map[string]bool{}
 	for _, contract := range contracts {

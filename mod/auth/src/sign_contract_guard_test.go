@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -128,7 +128,7 @@ func TestAuthorizeContractParties(t *testing.T) {
 		{"an app forges user→app sudo", r.app, sudoOf(r.userKey, r.app), cryptomod.ErrForeignKey, "issuer"},
 		{"an app forges node→app sudo", r.app, sudoOf(r.node, r.app), cryptomod.ErrForeignKey, "issuer"},
 		{"an app names the user as subject", r.app, sudoOf(r.app, r.userKey), cryptomod.ErrForeignKey, "subject"},
-		{"an app forges an agent's relay contract", r.app, contractOf(agent, r.node, &nodes.RelayForAction{}), cryptomod.ErrForeignKey, "issuer"},
+		{"an app forges the node's hosted_app contract to an agent", r.app, contractOf(r.node, agent, &apphost.HostedAppAction{}), cryptomod.ErrForeignKey, "issuer"},
 		{"the node forges user→app sudo", r.node, sudoOf(r.userKey, r.app), cryptomod.ErrForeignKey, "issuer"},
 		{"the node signs as itself", r.node, sudoOf(r.node, r.app), cryptomod.ErrNodeKeyNotSignable, "issuer"},
 		{"a zero issuer", r.app, sudoOf(nil, r.app), auth.ErrInvalidContract, ""},

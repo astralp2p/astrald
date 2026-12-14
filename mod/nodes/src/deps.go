@@ -1,7 +1,6 @@
 package nodes
 
 import (
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/auth"
@@ -39,8 +38,11 @@ type swarmView interface {
 	PushToSiblings(ctx *astral.Context, obj astral.Object)
 }
 
-// LoadDependencies injects deps and registers the "linked" directory filter,
-// the relay-for authorizer and the wake of relayed queries on a new contract.
+// LoadDependencies injects deps and registers the "linked" directory filter
+// and the wake of relayed queries on a new contract.
+//
+// note: the root rule of a relay, the hosted_app contract's issuer, is
+// apphost's (AuthorizeHostedAppIssuer).
 func (mod *Module) LoadDependencies(*astral.Context) (err error) {
 	err = core.Inject(mod.node, &mod.Deps)
 	if err != nil {
@@ -56,7 +58,6 @@ func (mod *Module) LoadDependencies(*astral.Context) (err error) {
 		return mod.IsLinked(identity)
 	})
 
-	mod.Auth.Add(auth.Func[*nodes.RelayForAction](mod.AuthorizeRelayFor))
 	mod.Auth.OnContractIndexed(mod.onContractIndexed)
 
 	return err

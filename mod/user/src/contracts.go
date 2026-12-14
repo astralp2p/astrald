@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -82,12 +82,14 @@ func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, m
 
 // backfillSwarmState adds the claim membership and the management contracts
 // of this node to the store, then every indexed membership of its user and
-// every indexed relay-for contract the store admits.
+// every indexed hosted_app contract this node issued that the store admits.
 //
 // why: an unclaimed node's store admits nothing, while the node registers and
 // indexes the apps it hosts; the claim anchors them.
-// why the claim and the memberships first: a relay-for contract rests on the
-// membership of its host.
+// why the claim and the memberships first: a hosted_app contract rests on the
+// membership of its host, its issuer.
+// why this node's only: the hosted_app contract of another host comes from
+// that host (onContractIndexed).
 // note: only at a claim, never at a load; a node claimed since the store
 // exists has fed it from its claim on.
 // fixme: a crash between the set of the active contract and this pass leaves
@@ -103,11 +105,11 @@ func (mod *Module) backfillSwarmState(claim *auth.SignedContract, management []*
 	if err != nil {
 		mod.log.Error("find the memberships to add to the swarm state: %v", err)
 	}
-	relays, err := mod.Auth.SignedContracts().WithAction(&nodes.RelayForAction{}).Find(mod.ctx)
+	hosted, err := mod.Auth.SignedContracts().WithIssuer(mod.node.Identity()).WithAction(&apphost.HostedAppAction{}).Find(mod.ctx)
 	if err != nil {
-		mod.log.Error("find the relay-for contracts to add to the swarm state: %v", err)
+		mod.log.Error("find the hosted_app contracts to add to the swarm state: %v", err)
 	}
-	for _, sc := range slices.Concat(memberships, relays) {
+	for _, sc := range slices.Concat(memberships, hosted) {
 		mod.addSwarmEntry(sc)
 	}
 }

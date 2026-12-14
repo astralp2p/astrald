@@ -15,6 +15,8 @@ github.com/astralp2p/astral-go v0.0.0-20261214172911-7751cc2062bc h1:ptkckptION2
 github.com/astralp2p/astral-go v0.0.0-20261214172911-7751cc2062bc/go.mod h1:0RkgSTvrWKxE99xE2apSwtnDDhFFDK9jwBQfE8PQrZ4=
 github.com/astralp2p/astral-go v0.0.0-20261214173243-770a807e995d h1:kAnMNRPv5x7wYJ+cZgrmOWQ4NyB5OMBzKNJAixAdecw=
 github.com/astralp2p/astral-go v0.0.0-20261214173243-770a807e995d/go.mod h1:0RkgSTvrWKxE99xE2apSwtnDDhFFDK9jwBQfE8PQrZ4=
+github.com/astralp2p/astral-go v0.0.0-20261214173753-e5bdcfd50367 h1:FvvWYAgsi1NU+eLAEz4X/NLUs2nKXdI9UgGSsKs8eCs=
+github.com/astralp2p/astral-go v0.0.0-20261214173753-e5bdcfd50367/go.mod h1:0RkgSTvrWKxE99xE2apSwtnDDhFFDK9jwBQfE8PQrZ4=
 github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiErDT4WkJ2k=
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
 github.com/bitonicnl/verify-signed-message v0.7.4 h1:qHLngHOLkyjKRLejnTCj33vqbL7gudLagoAZmW3HTjY=

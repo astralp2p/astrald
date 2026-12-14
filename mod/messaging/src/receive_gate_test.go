@@ -48,8 +48,8 @@ func TestReceiveGateAsksAboutTheCalledParticipant(t *testing.T) {
 	if !ok {
 		t.Fatalf("first question: got %T, want *messaging.HostMailboxAction", asked[0])
 	}
-	if !hosting.Actor().IsEqual(mod.node.Identity()) || !hosting.MailboxID.IsEqual(participant) {
-		t.Fatalf("hosting asked for %v by %v, want %v by the node", hosting.MailboxID, hosting.Actor(), participant)
+	if !hosting.Actor().IsEqual(mod.node.Identity()) || !hosting.Host.IsEqual(participant) {
+		t.Fatalf("hosting asked for %v by %v, want %v by the node", hosting.Host, hosting.Actor(), participant)
 	}
 
 	action, ok := asked[1].(*messaging.ReceiveAction)

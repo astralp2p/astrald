@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -23,19 +23,19 @@ func TestHoldsContractInAnyState(t *testing.T) {
 		want  bool
 	}{
 		{"active", func(t *testing.T, mod *Module) {
-			storeContract(t, mod, signedContract(issuer, subject, time.Hour, relayPermit()))
+			storeContract(t, mod, signedContract(issuer, subject, time.Hour, hostedAppPermit()))
 		}, true},
 		{"expired", func(t *testing.T, mod *Module) {
-			storeContract(t, mod, signedContract(issuer, subject, -time.Hour, relayPermit()))
+			storeContract(t, mod, signedContract(issuer, subject, -time.Hour, hostedAppPermit()))
 		}, true},
 		{"withdrawn", func(t *testing.T, mod *Module) {
-			storeContract(t, mod, signedContract(issuer, subject, time.Hour, relayPermit()))
-			if n, err := mod.WithdrawContracts(issuer, &nodes.RelayForAction{}); err != nil || n != 1 {
-				t.Fatalf("WithdrawContracts = %v, %v; want 1, nil", n, err)
+			storeContract(t, mod, signedContract(issuer, subject, time.Hour, hostedAppPermit()))
+			if n, err := mod.WithdrawContractsTo(subject, &apphost.HostedAppAction{}); err != nil || n != 1 {
+				t.Fatalf("WithdrawContractsTo = %v, %v; want 1, nil", n, err)
 			}
 		}, true},
 		{"not yet started", func(t *testing.T, mod *Module) {
-			id := storeContract(t, mod, signedContract(issuer, subject, time.Hour, relayPermit()))
+			id := storeContract(t, mod, signedContract(issuer, subject, time.Hour, hostedAppPermit()))
 			err := mod.db.Model(&dbContract{}).Where("object_id = ?", id).Update("starts_at", time.Now().Add(time.Minute).UTC()).Error
 			if err != nil {
 				t.Fatalf("set starts_at: %v", err)
@@ -43,16 +43,16 @@ func TestHoldsContractInAnyState(t *testing.T) {
 		}, true},
 		{"no contract", func(*testing.T, *Module) {}, false},
 		{"from another issuer", func(t *testing.T, mod *Module) {
-			storeContract(t, mod, signedContract(astral.GenerateIdentity(), subject, time.Hour, relayPermit()))
+			storeContract(t, mod, signedContract(astral.GenerateIdentity(), subject, time.Hour, hostedAppPermit()))
 		}, false},
 		{"to another subject", func(t *testing.T, mod *Module) {
-			storeContract(t, mod, signedContract(issuer, astral.GenerateIdentity(), time.Hour, relayPermit()))
+			storeContract(t, mod, signedContract(issuer, astral.GenerateIdentity(), time.Hour, hostedAppPermit()))
 		}, false},
 		{"for another action", func(t *testing.T, mod *Module) {
 			storeContract(t, mod, signedContract(issuer, subject, time.Hour, permit(0)))
 		}, false},
 		{"among several permits", func(t *testing.T, mod *Module) {
-			storeContract(t, mod, signedContract(issuer, subject, time.Hour, permit(0), relayPermit(), other))
+			storeContract(t, mod, signedContract(issuer, subject, time.Hour, permit(0), hostedAppPermit(), other))
 		}, true},
 		{"several permits for other actions", func(t *testing.T, mod *Module) {
 			storeContract(t, mod, signedContract(issuer, subject, time.Hour, permit(0), other))
@@ -64,7 +64,7 @@ func TestHoldsContractInAnyState(t *testing.T) {
 			mod := testModule(t)
 			c.store(t, mod)
 
-			got, err := mod.HoldsContract(issuer, subject, &nodes.RelayForAction{})
+			got, err := mod.HoldsContract(issuer, subject, &apphost.HostedAppAction{})
 			if err != nil || got != c.want {
 				t.Fatalf("HoldsContract = %v, %v; want %v, nil", got, err, c.want)
 			}

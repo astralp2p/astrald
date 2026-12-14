@@ -147,8 +147,8 @@ func (mod *Module) indexer(ctx *astral.Context) {
 	}
 
 	// note: deferred holds the snapshot's contracts an admitter refused.
-	// why: the scan order is the repository's, so a relay contract can come
-	// before the membership that makes its subject a member.
+	// why: the scan order is the repository's, so a hosted_app contract can
+	// come before the membership that makes its issuer a member.
 	// note: live is set once the snapshot ends. A live contract an admitter
 	// refuses is not deferred, since nothing retries it after the snapshot.
 	var deferred []*auth.SignedContract
@@ -210,18 +210,6 @@ func (mod *Module) indexIfContract(ctx *astral.Context, repo objectsmod.Reposito
 	return nil
 }
 
-// WithdrawContracts takes back, on this node, every unexpired contract issued by
-// issuer that carries a permit for action. The next authorization no longer
-// finds the contract, and indexing it again changes nothing.
-func (mod *Module) WithdrawContracts(issuer *astral.Identity, action astral.Object) (int, error) {
-	if issuer == nil || issuer.IsZero() {
-		return 0, fmt.Errorf("missing issuer")
-	}
-
-	n, err := mod.db.withdrawContracts(issuer, action.ObjectType())
-	return mod.withdrawn(issuer, n, err)
-}
-
 // WithdrawContractsTo takes back, on this node, every unexpired contract
 // issued to subject that carries a permit for action. The next authorization
 // no longer finds the contract, and indexing it again changes nothing.
@@ -234,7 +222,7 @@ func (mod *Module) WithdrawContractsTo(subject *astral.Identity, action astral.O
 	return mod.withdrawn(subject, n, err)
 }
 
-// withdrawn runs the OnContractWithdrawn callbacks with named, the identity a
+// withdrawn runs the OnContractWithdrawn callbacks with named, the subject a
 // withdrawal named, once it took back n > 0 contracts without error, and
 // returns n and err.
 func (mod *Module) withdrawn(named *astral.Identity, n int64, err error) (int, error) {
@@ -250,9 +238,9 @@ func (mod *Module) withdrawn(named *astral.Identity, n int64, err error) (int, e
 	return int(n), nil
 }
 
-// OnContractWithdrawn registers fn to run after each WithdrawContracts or
-// WithdrawContractsTo call that took back a contract.
-func (mod *Module) OnContractWithdrawn(fn func(issuer *astral.Identity)) {
+// OnContractWithdrawn registers fn to run after each WithdrawContractsTo call
+// that took back a contract, with the subject it named.
+func (mod *Module) OnContractWithdrawn(fn func(subject *astral.Identity)) {
 	mod.onWithdrawnMu.Lock()
 	defer mod.onWithdrawnMu.Unlock()
 	// why: a new slice, so a reader iterating the old one never sees it change.

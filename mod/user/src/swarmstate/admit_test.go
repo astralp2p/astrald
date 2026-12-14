@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -15,9 +15,9 @@ import (
 )
 
 var (
-	memberAction   = user.MemberAction{}.ObjectType()
-	relayForAction = nodes.RelayForAction{}.ObjectType()
-	otherAction    = "mod.test.action"
+	memberAction    = user.MemberAction{}.ObjectType()
+	hostedAppAction = apphost.HostedAppAction{}.ObjectType()
+	otherAction     = "mod.test.action"
 )
 
 // signContract signs c by issuer and by subject.
@@ -140,9 +140,9 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ContractOfMemberWithExpiredMembership",
 			[]astral.Object{contract(t, u, m, memberAction, earlier)},
 			contract(t, m, x, otherAction, later), Accept},
-		{"RelayForSubjectMustBeMemberHost", []astral.Object{memberM}, contract(t, x, m, relayForAction, later), Accept},
-		{"RelayForOfMemberToNonMember", []astral.Object{memberM}, contract(t, m, x, relayForAction, later), NotYet},
-		{"RelayForOfUserToNonMember", nil, contract(t, u, x, relayForAction, later), NotYet},
+		{"HostedAppAnchoredOnIssuer", []astral.Object{memberM}, contract(t, m, x, hostedAppAction, later), Accept},
+		{"HostedAppOfNonMemberToMember", []astral.Object{memberM}, contract(t, x, m, hostedAppAction, later), NotYet},
+		{"HostedAppOfUserToNonMember", nil, contract(t, u, x, hostedAppAction, later), NotYet},
 		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
 		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},
 		{"ExpulsionOfUserRejected", nil, expulsion(t, u, u.id), Reject},
@@ -167,6 +167,37 @@ func TestAnchorsByKind(t *testing.T) {
 				t.Errorf("verdict %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestHostedAppToUserOrIssuerRejected: a hosted_app contract whose Subject is
+// the user or its own Issuer is rejected, a fixed fact of the entry, and so is
+// one that is not exactly the hosted_app shape: one permit, Delegation 0, no
+// constraints (child 10). A member subject is the index guard's: refusing it
+// here would turn Accept into Reject as the set grows.
+func TestHostedAppToUserOrIssuerRejected(t *testing.T) {
+	u, m := newKey(), newKey()
+	later := time.Now().Add(time.Hour)
+	set := setOf(t, membership(t, u, m))
+	shaped := func(subject key, permits ...*auth.Permit) *auth.SignedContract {
+		return signContract(t, &auth.Contract{Issuer: m.id, Subject: subject.id, Permits: permits, ExpiresAt: astral.Time(later)}, m, subject)
+	}
+	constraints := &astral.Bundle{}
+	if err := constraints.Append(astral.NewString8("x")); err != nil {
+		t.Fatal(err)
+	}
+
+	admit := AdmitAnchored(testKinds(), u.id, verifySig)
+	for name, sc := range map[string]*auth.SignedContract{
+		"to the user":       contract(t, m, u, hostedAppAction, later),
+		"to its issuer":     contract(t, m, m, hostedAppAction, later),
+		"beside a permit":   shaped(newKey(), &auth.Permit{Action: astral.String8(hostedAppAction)}, &auth.Permit{Action: astral.String8(otherAction)}),
+		"delegable":         shaped(newKey(), &auth.Permit{Action: astral.String8(hostedAppAction), Delegation: 1}),
+		"with a constraint": shaped(newKey(), &auth.Permit{Action: astral.String8(hostedAppAction), Constraints: constraints}),
+	} {
+		if got := admit(set, sc); got != Reject {
+			t.Errorf("%s: verdict %v, want %v", name, got, Reject)
+		}
 	}
 }
 

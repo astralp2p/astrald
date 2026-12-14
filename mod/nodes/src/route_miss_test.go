@@ -17,7 +17,7 @@ func TestRouteMissWithoutRelayFailsFast(t *testing.T) {
 		endpoint bool
 		assert   func(t *testing.T, err error)
 	}{
-		{"an app without a relay contract", false, assertRouteNotFound},
+		{"an app without a hosted_app contract", false, assertRouteNotFound},
 		{"a node with a stored endpoint", true, func(t *testing.T, err error) {
 			assertRejectedWith(t, err, astral.CodeUnavailable)
 		}},

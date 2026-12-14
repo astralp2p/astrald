@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/services/src/coordinator"
@@ -206,8 +205,9 @@ func removeFrom[T comparable](m map[string]map[T]struct{}, k string, v T) {
 
 // watchAuthority registers the change callbacks that schedule re-checks.
 func (mod *Module) watchAuthority() {
-	// why: the withdrawn contracts' subjects are not reported, and withdrawals
-	// are rare operator actions, so every follow is re-checked.
+	// why: a withdrawal ends every chain that passes through the subject it
+	// names, and withdrawals are rare operator actions, so every follow is
+	// re-checked.
 	mod.Auth.OnContractWithdrawn(func(*astral.Identity) { mod.authority.scheduleAll() })
 	mod.Auth.OnContractIndexed(func(sc *auth.SignedContract) {
 		if sc == nil || sc.Contract == nil {
@@ -313,10 +313,10 @@ func (mod *Module) changedNotGranted(ctx *astral.Context, d *discovery) *service
 }
 
 // carryAllowed reports whether the node carrying d to this node may still do
-// so: it holds the relay right for the app and discovery of every named
+// so: it represents the app (represents) and holds discovery of every named
 // service.
 func (mod *Module) carryAllowed(ctx *astral.Context, d *discovery) bool {
-	if !mod.Auth.Authorize(ctx, &nodes.RelayForAction{Action: auth.NewAction(d.carrier), ForID: d.request.Caller}) {
+	if !mod.represents(ctx, d.carrier, d.request.Caller) {
 		return false
 	}
 	return mod.authorizeDiscovery(ctx, d.carrier, d.request.Names) == nil

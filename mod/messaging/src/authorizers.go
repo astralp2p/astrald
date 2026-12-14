@@ -18,7 +18,9 @@ import (
 // answers true when both sides are zero, and the anonymous identity holds no
 // mailbox.
 func (mod *Module) AuthorizeHostMailbox(_ *astral.Context, a *messaging.HostMailboxAction) bool {
-	return !a.MailboxID.IsZero() && a.Actor().IsEqual(a.MailboxID)
+	// todo: flipped in the next commit (the hosting node issues the mailbox
+	// contract); until then Host carries the mailbox identity.
+	return !a.Host.IsZero() && a.Actor().IsEqual(a.Host)
 }
 
 // addAuthorizers registers the rules this module answers for with auth.

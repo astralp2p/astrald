@@ -42,8 +42,8 @@ func TestRegistrationKindDescribesTheRequest(t *testing.T) {
 	if filedAt, timeout := k.Window(body); !filedAt.Equal(body.FiledAt.Time()) || !timeout.Equal(body.Timeout.Time()) {
 		t.Errorf("window %v-%v; want %v-%v", filedAt, timeout, body.FiledAt.Time(), body.Timeout.Time())
 	}
-	if subject, issuer := k.Parties(body); !subject.IsEqual(host) || issuer != nil {
-		t.Errorf("parties %v, %v; want the host and no issuer", subject, issuer)
+	if subject, issuer := k.Parties(body); subject != nil || !issuer.IsEqual(host) {
+		t.Errorf("parties %v, %v; want no subject and the host as issuer", subject, issuer)
 	}
 	if !k.Valid(body) {
 		t.Error("a registration open for user.RequestTimeout is invalid")

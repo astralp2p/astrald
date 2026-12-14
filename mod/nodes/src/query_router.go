@@ -20,8 +20,8 @@ import (
 // relay, a link to the target is retrieved, and when none is, the answer
 // follows unrelayed.
 //
-// why no ask for a missing relay contract and no caller proof: the swarm state
-// sync delivers relay contracts, so a query routed before it delivered one stays
+// why no ask for a missing hosted_app contract and no caller proof: the swarm
+// state sync delivers hosted_app contracts, so a query routed before it delivered one stays
 // a missing route, and the relay refuses a caller whose contract it does not
 // hold.
 //
@@ -116,7 +116,7 @@ func (mod *Module) routeRelayed(ctx *astral.Context, q *astral.InFlightQuery, w 
 // context ended answers that end, not the retrieval's failure.
 //
 // why not for an identity without endpoints: a typo in a node identity, or an
-// app this node holds no relay contract for, stays a missing route.
+// app this node holds no hosted_app contract of, stays a missing route.
 func (mod *Module) unrelayed(ctx *astral.Context, target *astral.Identity) (io.WriteCloser, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

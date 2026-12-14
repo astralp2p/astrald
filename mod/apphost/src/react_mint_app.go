@@ -14,8 +14,8 @@ import (
 
 // mintApp is the MintApp reactor: once an open registration request this node
 // filed holds an Approval that auth allows now, it mints the app's key and
-// returns the app's RelayFor contract to this node, which names the request as
-// RequestID. The contract is the request's result.
+// returns the hosted_app contract from this node to the app, which names the
+// request as RequestID. The contract is the request's result.
 //
 // why the issuer is authorized at read: admission anchors an Approval on any
 // member, so without the check any member would approve the registration of
@@ -52,7 +52,7 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *apphos
 	return []astral.Object{signed}, nil
 }
 
-// mint mints an app's key and stores its RelayFor contract, which names the
+// mint mints an app's key and stores its hosted_app contract, which names the
 // request id, while it holds mu.
 //
 // why mu: indexing the contract adds the result of the request to SwarmState
@@ -77,12 +77,12 @@ func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral
 }
 
 // hasResult reports whether v holds the result of the request id: a contract
-// that names it, with host as its subject.
+// that names it, with host as its issuer.
 //
-// note: only host signs as the subject, so no other node completes it.
+// note: only host signs as the issuer, so no other node completes it.
 func hasResult(v usermod.SwarmView, id *astral.ObjectID, host *astral.Identity) bool {
 	return holds(v, func(sc *auth.SignedContract) bool {
-		return !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) && sc.Subject.IsEqual(host)
+		return !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) && sc.Issuer.IsEqual(host)
 	})
 }
 

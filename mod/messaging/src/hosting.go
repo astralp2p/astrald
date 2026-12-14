@@ -41,9 +41,11 @@ func (mod *Module) hosts(identity *astral.Identity) bool {
 		return false
 	}
 
+	// todo: flipped in the next commit: the actor becomes the mailbox and
+	// Host this node.
 	return mod.Auth.Authorize(mod.ctx, &messaging.HostMailboxAction{
-		Action:    auth.NewAction(mod.node.Identity()),
-		MailboxID: identity,
+		Action: auth.NewAction(mod.node.Identity()),
+		Host:   identity,
 	})
 }
 
@@ -53,8 +55,8 @@ func (mod *Module) hosts(identity *astral.Identity) bool {
 // host_mailbox_action with no delegation, valid for ContractDuration. The
 // contract is signed, indexed with auth and stored.
 //
-// why a contract of its own and not a permit in the relay contract: relaying
-// and hosting are separate authority, and neither grants the other.
+// why a contract of its own and not a permit in the hosted_app contract:
+// relaying and hosting are separate authority, and neither grants the other.
 //
 // why Delegation 0: the node hosts the mailbox itself and hands the authority
 // to nobody.

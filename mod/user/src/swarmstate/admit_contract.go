@@ -3,8 +3,8 @@ package swarmstate
 import (
 	"slices"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -12,7 +12,7 @@ import (
 // admitContract admits a signed contract. A membership rests on the swarm's
 // user as its issuer, and a contract that names the member permit is a
 // Membership or nothing. A management contract rests on its own rule
-// (admitManagement). A contract with a relay-for permit rests on its subject,
+// (admitManagement). A contract with a hosted_app permit rests on its issuer,
 // the app's host, as a member. Any other contract rests on a party that is the
 // user or a member.
 func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
@@ -41,14 +41,35 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return admitManagement(set, swarmUser, sc)
 	}
 
-	// why: routing finds an app's host by the subject of its relay-for
-	// contract, so only a member hosts an app.
-	if len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) > 0 {
-		return anchoredIf(IsMember(set, swarmUser, sc.Subject))
+	// why the issuer: routing finds an app's host by the issuer of its
+	// hosted_app contract (child 10), so only a member hosts an app.
+	// why not the user or the issuer as subject: no node makes the user, or
+	// itself, its app. A member subject is refused by the index guard, which may
+	// read the set; refusing it here would turn Accept into Reject as the set
+	// grows.
+	if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 {
+		if !isHostingContract(sc.Contract) || sc.Subject.IsEqual(swarmUser) || sc.Subject.IsEqual(sc.Issuer) {
+			return Reject
+		}
+		return anchoredIf(IsMember(set, swarmUser, sc.Issuer))
 	}
 
 	if sc.Issuer.IsEqual(swarmUser) || sc.Subject.IsEqual(swarmUser) {
 		return Accept
 	}
 	return anchoredIf(IsMember(set, swarmUser, sc.Issuer) || IsMember(set, swarmUser, sc.Subject))
+}
+
+// isHostingContract reports whether c is exactly the shape of a hosted_app
+// contract: one hosted_app permit, Delegation 0, no constraints.
+//
+// why a local copy of apphost.IsHostedAppContract: swarmstate imports only
+// astral-go, never mod/apphost.
+func isHostingContract(c *auth.Contract) bool {
+	if len(c.Permits) != 1 {
+		return false
+	}
+	p := c.Permits[0]
+	return string(p.Action) == apphost.HostedAppAction{}.ObjectType() && p.Delegation == 0 &&
+		(p.Constraints == nil || len(p.Constraints.Objects()) == 0)
 }

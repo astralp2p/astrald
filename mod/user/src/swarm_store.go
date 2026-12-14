@@ -118,7 +118,7 @@ func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 // why: Load fires no hooks, and a crash between the write of an entry and its
 // hook leaves an entry that was never applied; every effect here is
 // idempotent, so applying each entry at every start closes that window.
-// why the ban set first: indexing a relay-for contract reads the bans
+// why the ban set first: indexing a hosted_app contract reads the bans
 // (admitToIndex), and it is built once, not once per stored ban.
 func (mod *Module) loadSwarmState() {
 	if !mod.loadSwarmFiles() {

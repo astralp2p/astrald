@@ -4,8 +4,8 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
@@ -16,26 +16,30 @@ var (
 	errIncompleteContract = errors.New("incomplete contract")
 	// errNilPermit answers a contract that holds a nil permit.
 	errNilPermit = errors.New("contract holds a nil permit")
-	// errRelayForSwarmIdentity answers a relay-for contract that this node,
-	// the swarm's user or a member issued.
-	errRelayForSwarmIdentity = errors.New("relay-for contract issued by this node, the user or a member")
-	// errRelayForExpelledHost answers a relay-for contract whose subject, the
+	// errHostsSwarmIdentity answers a hosted_app contract whose subject is
+	// this node, the swarm's user or a member: no node makes one of them its app.
+	errHostsSwarmIdentity = errors.New("hosted_app contract to this node, the user or a member")
+	// errHostingExpelledHost answers a hosted_app contract whose issuer, the
 	// app's host, the user expelled.
-	errRelayForExpelledHost = errors.New("relay-for contract of an expelled host")
+	errHostingExpelledHost = errors.New("hosted_app contract of an expelled host")
 )
 
 // admitToIndex is the rule of the auth index, which every path into it
 // passes, the indexer included. A node-local contract enters it (isNodeLocal),
 // unless it names a management permit; any other contract enters it when
-// SwarmState would admit it. A relay-for contract that this node, the swarm's
-// user or a member issued never enters it, nor one whose host the user
+// SwarmState would admit it. A hosted_app contract to this node, the swarm's
+// user or a member never enters it, nor one whose issuer, the host, the user
 // expelled.
 //
 // why the anchor: an app that stores objects and a peer that pushes them reach
 // the index too, and the index holds no swarm contract that SwarmState refuses.
-// why the relay-for refusal: a relay-for contract lets its subject relay as
-// its issuer; no node relays as the user (authorizers ticket, decided
-// 2026-12-01), nor as a node of the swarm.
+// why the hosted_app refusal: a hosted_app contract lets its issuer relay as
+// its subject; no node relays as the user (authorizers ticket, decided
+// 2026-12-01), nor as a node of the swarm. The guard reads the subject: the
+// relay contract it replaces was issued by the app, the hosted_app contract
+// is issued to it (child 10).
+// why before isNodeLocal: a node holding the user key could otherwise sign a
+// node-local hosted_app contract to the user and relay as the user.
 // why the expelled host: the set keeps the membership of an expelled host, and
 // an index rebuilt from the repository or the set must not bring back its apps;
 // the index is node-local, so it may read the ban the store must not.
@@ -52,12 +56,12 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 		// why: HasPermit and the auth index read every permit, and the
 		// indexer meets any object an app stores.
 		return errNilPermit
-	case mod.relaysForSwarmIdentity(sc):
-		return errRelayForSwarmIdentity
+	case mod.hostsSwarmIdentity(sc):
+		return errHostsSwarmIdentity
 	case !swarmstate.NamesManagement(sc.Contract) && mod.isNodeLocal(sc):
 		return nil
-	case grantsRelayFor(sc.Contract) && mod.isBanned(sc.Subject):
-		return errRelayForExpelledHost
+	case grantsHosting(sc.Contract) && mod.isBanned(sc.Issuer):
+		return errHostingExpelledHost
 	}
 
 	switch mod.admitSwarmEntry(mod.swarmState, sc) {
@@ -70,7 +74,7 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 }
 
 // isNodeLocal reports whether this node issued or received sc, or sc passes
-// between two identities whose keys this node holds and grants no relay-for.
+// between two identities whose keys this node holds and grants no hosting.
 //
 // why this node: an unclaimed node has no swarm, yet indexes the contracts of
 // the apps it hosts, the manager sys.register_manager appoints among them; the
@@ -78,15 +82,15 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 // why the held keys: an app or a VFS this node holds the key of grants another
 // such identity part of what it holds, as a VFS shared with another app; the
 // grant never leaves the identities of this node.
-// why no relay-for between held keys: routing finds an app's host by the
-// subject of its relay-for contract, so the subject is this node or a member.
+// why no hosted_app between held keys: routing finds an app's host by the
+// issuer of its hosted_app contract, so the issuer is this node or a member.
 // note: such a contract is a path into the index outside SwarmState.
 func (mod *Module) isNodeLocal(sc *auth.SignedContract) bool {
 	node := mod.node.Identity()
 	if sc.Issuer.IsEqual(node) || sc.Subject.IsEqual(node) {
 		return true
 	}
-	return !grantsRelayFor(sc.Contract) && mod.holdsKeyOf(sc.Issuer) && mod.holdsKeyOf(sc.Subject)
+	return !grantsHosting(sc.Contract) && mod.holdsKeyOf(sc.Issuer) && mod.holdsKeyOf(sc.Subject)
 }
 
 // holdsKeyOf reports whether the key index of this node holds the private key
@@ -96,20 +100,24 @@ func (mod *Module) holdsKeyOf(id *astral.Identity) bool {
 	return err == nil
 }
 
-// relaysForSwarmIdentity reports whether sc is a relay-for contract that this
-// node, the swarm's user or a member in SwarmState issued.
-func (mod *Module) relaysForSwarmIdentity(sc *auth.SignedContract) bool {
-	if !grantsRelayFor(sc.Contract) {
+// hostsSwarmIdentity reports whether sc is a hosted_app contract to this
+// node, the swarm's user or a member in SwarmState.
+//
+// security: the guard keeps a node holding the user key, or a member's key,
+// from making that identity an app it relays for; the relay would then carry
+// the user's, or the member's, authority to every peer.
+func (mod *Module) hostsSwarmIdentity(sc *auth.SignedContract) bool {
+	if !grantsHosting(sc.Contract) {
 		return false
 	}
 	swarmUser := mod.Identity()
-	return sc.Issuer.IsEqual(mod.node.Identity()) || sc.Issuer.IsEqual(swarmUser) ||
-		swarmstate.IsMember(mod.swarmState, swarmUser, sc.Issuer)
+	return sc.Subject.IsEqual(mod.node.Identity()) || sc.Subject.IsEqual(swarmUser) ||
+		swarmstate.IsMember(mod.swarmState, swarmUser, sc.Subject)
 }
 
-// grantsRelayFor reports whether c carries a relay-for permit.
+// grantsHosting reports whether c carries a hosted_app permit.
 //
 // note: c must hold no nil permit; HasPermit reads every permit.
-func grantsRelayFor(c *auth.Contract) bool {
-	return c != nil && len(c.HasPermit(nodes.RelayForAction{}.ObjectType())) > 0
+func grantsHosting(c *auth.Contract) bool {
+	return c != nil && len(c.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0
 }

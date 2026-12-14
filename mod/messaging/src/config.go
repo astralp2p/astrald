@@ -2,9 +2,9 @@ package messaging
 
 import "time"
 
-// ContractDuration is the validity of the node→participant relay contract,
-// mirroring apphost's RegisterDuration, and of the hosting contract a mailbox
-// is provisioned under.
+// ContractDuration is the validity of the node→participant hosted_app
+// contract, mirroring apphost's RegisterDuration, and of the hosting contract
+// a mailbox is provisioned under.
 //
 // note: nothing renews a hosting contract. A mailbox whose contract expires
 // stops being served, and its stored mail stays.

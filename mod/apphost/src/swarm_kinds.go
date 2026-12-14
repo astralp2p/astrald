@@ -18,8 +18,8 @@ func (mod *Module) SwarmKinds() []usermod.SwarmKind {
 	return []usermod.SwarmKind{registrationKind}
 }
 
-// SwarmResultKinds returns no kind: the app's RelayFor contract, a contract,
-// ends a registration.
+// SwarmResultKinds returns no kind: the app's hosted_app contract, a
+// contract, ends a registration.
 func (mod *Module) SwarmResultKinds() []usermod.SwarmResultKind {
 	return nil
 }
@@ -39,7 +39,7 @@ func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 }
 
 // registrationKind is an app's registration request, which its host files and
-// signs, and which the app's RelayFor contract to the host ends.
+// signs, and which the hosted_app contract from the host to the app ends.
 var registrationKind = usermod.SwarmKind{
 	Type: apphostapi.SignedRegisterIdentityRequest{}.ObjectType(),
 	Signing: func(obj astral.Object) usermod.SwarmSigning {
@@ -57,9 +57,10 @@ var registrationKind = usermod.SwarmKind{
 		r := body.(*apphostapi.RegisterIdentityRequest)
 		return r.FiledAt.Time(), r.Timeout.Time()
 	},
-	// why the filer: the app's RelayFor contract names its host as subject.
+	// why the filer as issuer: the app is not known when the host files the
+	// request, and the host issues the app's hosted_app contract.
 	Parties: func(body crypto.SignableTextObject) (*astral.Identity, *astral.Identity) {
-		return body.(*apphostapi.RegisterIdentityRequest).FiledBy, nil
+		return nil, body.(*apphostapi.RegisterIdentityRequest).FiledBy
 	},
 	Result: usermod.ResultContract,
 }

@@ -29,7 +29,7 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // notRequestable lists the actions RequestablePermit refuses.
 //
 // why sudo: the permit acts and signs as its issuer.
-// why relay_for: it makes an identity an app.
+// why hosted_app: it makes an identity an app; only its host issues it.
 // why the Membership and management permits: they make an identity a swarm
 // member or give it a power.
 // why swarm administration, join and expel: only the user adds and removes
@@ -49,7 +49,7 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // let its subject approve requests, its own host's registration included.
 var notRequestable = []string{
 	auth.SudoAction{}.ObjectType(),
-	nodes.RelayForAction{}.ObjectType(),
+	apphost.HostedAppAction{}.ObjectType(),
 	user.MemberAction{}.ObjectType(),
 	user.ManageSwarmAction{}.ObjectType(),
 	user.ManageUserDataAction{}.ObjectType(),

@@ -23,7 +23,7 @@ from lib.authority import READ, RECEIVE, SEND, answers
 from lib.sessionio import load
 
 HOST = "mod.messaging.host_mailbox_action"
-RELAY = "mod.nodes.relay_for_action"
+HOSTED_APP = "mod.apphost.hosted_app_action"
 
 # What a refusal of a caller must read like: the op accepts the query and
 # answers an error_message reading `not permitted` before it reads a request
@@ -202,21 +202,25 @@ def check_deletion(facts):
 
 
 async def check_contracts(admin, facts):
-    """Every participant's mailbox is hosted under a contract of its own, and
-    the deletion withdrew bob's without revoking it."""
+    """Every participant's mailbox is hosted under a contract of its own, each
+    participant holds the hosted_app contract this node issued it, and the
+    deletion withdrew bob's without revoking it."""
     node = facts["node"]
     for name in ("ada", "bob", "cleo", "app"):
         held = await mail.contracts_of(admin, facts[name])
         hosting = [c for c in held if mail.permits(c) == [(HOST, 0, None)]]
-        relay = [c for c in held if mail.permits(c) == [(RELAY, 0, None)]]
+        hosted = [c for c in await mail.contracts_to(admin, facts[name])
+                  if mail.permits(c) == [(HOSTED_APP, 0, None)]
+                  and c["Object"]["Contract"]["Issuer"].lower() == node]
         want = 0 if name == "app" else 1
         assert len(hosting) == want and all(
             c["Object"]["Contract"]["Subject"].lower() == node
             for c in hosting), (
             f"{name} issued {len(hosting)} hosting contract(s) to this node, "
             f"not {want}; it issued {[mail.permits(c) for c in held]}")
-        assert len(relay) == 1, (
-            f"{name} issued {len(relay)} relay contracts, not one of its own")
+        assert len(hosted) == 1, (
+            f"{name} holds {len(hosted)} hosted_app contracts from this node, "
+            "not one of its own")
 
 
 async def check_records(n, facts):

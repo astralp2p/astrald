@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
@@ -26,7 +26,7 @@ type provisionCall struct {
 func deniedProvisionCalls() (calls []provisionCall) {
 	sudo := auth.SudoAction{}.ObjectType()
 	for _, action := range []string{
-		sudo, nodes.RelayForAction{}.ObjectType(),
+		sudo, apphostapi.HostedAppAction{}.ObjectType(),
 		user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType(), user.ManageUserDataAction{}.ObjectType(),
 		user.AdminSwarmAction{}.ObjectType(), user.ApproveJoinAction{}.ObjectType(), user.ApproveExpelAction{}.ObjectType(),
 		shell.ShellAction{}.ObjectType(), auth.ConfigureNodeStateAction{}.ObjectType(),

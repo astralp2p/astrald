@@ -64,7 +64,9 @@ func TestClaimAddsMembershipToStore(t *testing.T) {
 	f.requireStored(t, signed)
 }
 
-func TestRelayForIndexedForThisNodeIsMirrored(t *testing.T) {
+// TestHostedAppIssuedByThisNodeIsMirrored checks that the mirror adds the
+// hosted_app contract this node issued an app it hosts.
+func TestHostedAppIssuedByThisNodeIsMirrored(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.addActive(t)
 	relay := hostedAppContract(f.nodeID, astral.GenerateIdentity())
@@ -74,9 +76,10 @@ func TestRelayForIndexedForThisNodeIsMirrored(t *testing.T) {
 	f.requireStored(t, relay)
 }
 
-// TestRelayForOfAnotherHostIsNotMirrored checks that the mirror leaves out the
-// relay-for contract of another member's app, which the store would admit.
-func TestRelayForOfAnotherHostIsNotMirrored(t *testing.T) {
+// TestHostedAppOfAnotherHostIsNotMirrored checks that the mirror leaves out
+// the hosted_app contract of another member's app, which the store would
+// admit.
+func TestHostedAppOfAnotherHostIsNotMirrored(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.addActive(t)
 	member := astral.GenerateIdentity()
@@ -95,7 +98,8 @@ func TestRelayForOfAnotherHostIsNotMirrored(t *testing.T) {
 
 // TestBackfillAddsExistingContractsAtClaim covers an app registered before a
 // claim: the unclaimed store admits nothing, and the claim adds every indexed
-// membership of the user and every relay-for contract of a member host.
+// membership of the user and every hosted_app contract this node issued. The
+// hosted_app contract of another host is that host's to add.
 func TestBackfillAddsExistingContractsAtClaim(t *testing.T) {
 	f := newUnclaimedStoreFixture(t)
 	member, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -103,7 +107,7 @@ func TestBackfillAddsExistingContractsAtClaim(t *testing.T) {
 	membership := nodeContract(f.userID, member)
 	memberApp := hostedAppContract(member, astral.GenerateIdentity())
 	strangerApp := hostedAppContract(stranger, astral.GenerateIdentity())
-	// note: seeded in an order that puts each relay-for ahead of its anchor.
+	// note: seeded in an order that puts each hosted_app ahead of its anchor.
 	for _, sc := range []*auth.SignedContract{ownApp, memberApp, strangerApp, membership} {
 		f.auth.seed(sc)
 	}
@@ -117,8 +121,8 @@ func TestBackfillAddsExistingContractsAtClaim(t *testing.T) {
 		t.Fatalf("claim: %v", err)
 	}
 
-	f.requireStored(t, claim, membership, ownApp, memberApp)
-	f.requireNotStored(t, strangerApp)
+	f.requireStored(t, claim, membership, ownApp)
+	f.requireNotStored(t, memberApp, strangerApp)
 }
 
 // TestMirrorLoopTerminates checks that an entry the store indexes, and a

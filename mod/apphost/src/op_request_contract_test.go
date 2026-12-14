@@ -13,7 +13,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
@@ -132,7 +131,7 @@ func (u *contractUser) called() int {
 }
 
 // contractHost is a module on a claimed node self over the real auth index,
-// with app hosted on it: the app's relay contract to self is indexed.
+// with app hosted on it: self's hosted_app contract to the app is indexed.
 type contractHost struct {
 	mod       *Module
 	authority *authsrc.Module
@@ -147,7 +146,7 @@ func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 	u := newContractUser(self)
 	mod.User = u
 	app := astral.GenerateIdentity()
-	indexContract(t, authority, app, self, relayForType)
+	indexContract(t, authority, self, app, hostedAppType)
 	return &contractHost{mod: mod, authority: authority, user: u, app: app}
 }
 
@@ -362,7 +361,7 @@ func TestRequestContractFilesRequestOnce(t *testing.T) {
 	}
 
 	other := astral.GenerateIdentity()
-	indexContract(t, h.authority, other, h.mod.node.Identity(), relayForType)
+	indexContract(t, h.authority, h.mod.node.Identity(), other, hostedAppType)
 	requestContract(t, h.mod, other, asked)
 	requestContract(t, h.mod, h.app, want[:1])
 	if n := len(h.user.filedRequests()); n != 3 {
@@ -397,7 +396,7 @@ func TestRequestContractRefusesDeniedPermit(t *testing.T) {
 		want   error
 	}{
 		"sudo":                {permits(auth.SudoAction{}.ObjectType())[0], authmod.ErrNotRequestable},
-		"relay_for":           {permits(nodes.RelayForAction{}.ObjectType())[0], authmod.ErrNotRequestable},
+		"hosted_app":          {permits(hostedAppType)[0], authmod.ErrNotRequestable},
 		"shell":               {permits(shell.ShellAction{}.ObjectType())[0], authmod.ErrNotRequestable},
 		"an unknown action":   {permits("test.unknown_action")[0], auth.ErrInvalidPermit},
 		"constraints ignored": {withConstraints(permits(shell.ShellAction{}.ObjectType())[0]), auth.ErrInvalidPermit},
@@ -452,7 +451,7 @@ func TestRequestContractRefusalRows(t *testing.T) {
 		}, auth.ErrNotPermitted.Error()},
 		"an app of another host": {func(t *testing.T, h *contractHost) []astral.Object {
 			app := astral.GenerateIdentity()
-			indexContract(t, h.authority, app, astral.GenerateIdentity(), relayForType)
+			indexContract(t, h.authority, astral.GenerateIdentity(), app, hostedAppType)
 			return requestContract(t, h.mod, app, asked)
 		}, auth.ErrNotPermitted.Error()},
 		"an unclaimed node": {func(t *testing.T, h *contractHost) []astral.Object {
@@ -655,7 +654,7 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 	self := secp256k1.Identity(secp256k1.PublicKey(hostKey))
 	h := newContractHost(t, self)
 	h.app = secp256k1.Identity(secp256k1.PublicKey(appKey))
-	indexContract(t, h.authority, h.app, self, relayForType)
+	indexContract(t, h.authority, self, h.app, hostedAppType)
 	h.user.members = []*astral.Identity{secp256k1.Identity(secp256k1.PublicKey(approverKey))}
 
 	request := requestIDOf(t, "request")

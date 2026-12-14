@@ -110,14 +110,13 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 }
 
 // onContractIndexed runs after a contract enters the auth index, on any path
-// that indexes it. A relay-for contract whose subject is this node enters
+// that indexes it. A hosted_app contract whose issuer is this node enters
 // SwarmState. A membership republishes the member set and runs the sibling
 // linker.
 //
-// why the mirror: apphost, messaging and services index the relay-for
-// contracts of the identities this node hosts and know nothing of SwarmState,
-// so their host adds them; the relay-for contract of another host comes from
-// that host.
+// why the mirror: apphost and messaging index the hosted_app contracts of the
+// identities this node hosts and know nothing of SwarmState, so their host
+// adds them; the hosted_app contract of another host comes from that host.
 // note: the store indexes each entry it adds, and the index runs no callback
 // for a contract it holds, so the mirror and the store end after one round.
 // why the linker: a membership pulled from SwarmState or issued by an op must
@@ -127,7 +126,7 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 // fixme: a membership indexed between that linker run and ready gets its link
 // task only at the next linker run.
 func (mod *Module) onContractIndexed(signed *auth.SignedContract) {
-	if grantsRelayFor(signed.Contract) && signed.Subject.IsEqual(mod.node.Identity()) {
+	if grantsHosting(signed.Contract) && signed.Issuer.IsEqual(mod.node.Identity()) {
 		mod.addSwarmEntry(signed)
 	}
 	if !user.IsMembership(signed.Contract) {

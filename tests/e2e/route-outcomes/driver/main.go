@@ -149,16 +149,17 @@ func handlerGone(ctx *astral.Context, facts map[string]any, nodes map[string]nod
 	facts["handler_gone"] = ask(ctx, as, provider.Identity, "echo")
 	facts["provider_still_listed"] = listed(ctx, caller, provider.Identity)
 
-	// node2 takes back the caller's relay contract, so it refuses to relay
-	// for the caller: a relay's refusal, not a missing route
-	facts["caller_relay_withdrawn"] = withdrawRelay(ctx, admin2, appID) == nil
+	// node2 takes back its hosted_app contract to the caller, so it refuses
+	// to relay for the caller: a relay's refusal, not a missing route
+	facts["caller_relay_withdrawn"] = withdrawHostedApp(ctx, admin2, appID) == nil
 	facts["relay_refused"] = ask(ctx, as, provider.Identity, "echo")
 	return nil
 }
 
-// withdrawRelay takes back app's relay contract on the admin's node.
-func withdrawRelay(ctx *astral.Context, admin *astrald.Client, app *astral.Identity) error {
-	ch, err := admin.QueryChannel(ctx, "apphost.withdraw_relay", query.Args{"identity": app.String()})
+// withdrawHostedApp takes back the hosted_app contract the admin's node
+// issued app.
+func withdrawHostedApp(ctx *astral.Context, admin *astrald.Client, app *astral.Identity) error {
+	ch, err := admin.QueryChannel(ctx, "apphost.withdraw_hosted_app", query.Args{"identity": app.String()})
 	if err != nil {
 		return err
 	}

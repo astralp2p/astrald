@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -29,7 +29,7 @@ var (
 	errForOverLink        = errors.New("for is accepted only over a link")
 	errForIsLocal         = errors.New("a discovery for an app is not carried further")
 	errSwarmFromLink      = errors.New("reach=swarm is accepted only from a local app")
-	errRelayForRefused    = errors.New("not permitted to discover for this app")
+	errHostedAppRefused   = errors.New("not permitted to discover for this app")
 	errCarryWithoutNames  = errors.New("a discovery for an app without services requires a ManageSwarmAction holder")
 	errFollowWithoutNames = errors.New("follow requires services")
 	errTaggedWithoutFor   = errors.New("tagged is accepted only with for")
@@ -172,6 +172,18 @@ func (mod *Module) admitDiscovery(ctx *astral.Context, q *routing.IncomingQuery,
 	return d, nil
 }
 
+// represents reports whether carrier may carry a discovery for app: carrier is
+// app itself, or it issued app an active hosted_app contract (child 10).
+//
+// why carrier itself: no node relays as the user, so a node carries the user's
+// discovery naming itself in for (carryOnce), as a link delivers a query whose
+// caller is its relayer (mod/nodes/src/mux.go handleRelayQuery). The hosted_app
+// root rule never answers for the app itself.
+func (mod *Module) represents(ctx *astral.Context, carrier, app *astral.Identity) bool {
+	return app.IsEqual(carrier) ||
+		mod.Auth.Authorize(ctx, &apphost.HostedAppAction{Action: auth.NewAction(app), Host: carrier})
+}
+
 // admitCarry admits a swarm member's query carrying an app's discovery: the
 // sending node must represent the app and may discover every named service
 // here. The stream is not filtered; the sending node filters for its caller.
@@ -186,8 +198,8 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 	if err != nil || app.IsZero() {
 		return nil, fmt.Errorf("invalid for: %q", args.For)
 	}
-	if !mod.Auth.Authorize(ctx, &nodes.RelayForAction{Action: auth.NewAction(q.Caller()), ForID: app}) {
-		return nil, errRelayForRefused
+	if !mod.represents(ctx, q.Caller(), app) {
+		return nil, errHostedAppRefused
 	}
 
 	if err := mod.authorizeDiscovery(ctx, q.Caller(), names); err != nil {

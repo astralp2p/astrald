@@ -64,7 +64,7 @@ func TestIsSwarmAppThroughManageSwarmHost(t *testing.T) {
 		{"hosted on a ManageUserDataAction holder", onDataManager, false},
 		{"hosted on a Member sibling", onMember, false},
 		{"hosted on a friend's node", foreign, false},
-		{"no relay contract", other, false},
+		{"no hosted_app contract", other, false},
 		{"unknown", astral.GenerateIdentity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

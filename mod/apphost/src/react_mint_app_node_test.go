@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -127,14 +127,14 @@ func awaitResult(t *testing.T, n *nodetest.Node, req *astral.ObjectID) *auth.Sig
 	return sc
 }
 
-// appsMinted returns the number of RelayFor contracts to n that name the
-// request req in the auth index of n.
+// appsMinted returns the number of hosted_app contracts n issued that name
+// the request req in the auth index of n.
 func appsMinted(t *testing.T, n *nodetest.Node, req *astral.ObjectID) (count int) {
 	t.Helper()
 	list, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
-		WithSubject(n.Identity()).WithAction(&nodes.RelayForAction{}).Find(astral.NewContext(nil))
+		WithIssuer(n.Identity()).WithAction(&apphost.HostedAppAction{}).Find(astral.NewContext(nil))
 	if err != nil {
-		t.Fatalf("find the relay contracts of %v: %v", n.Identity(), err)
+		t.Fatalf("find the hosted_app contracts of %v: %v", n.Identity(), err)
 	}
 	for _, sc := range list {
 		if sc.RequestID != nil && sc.RequestID.IsEqual(req) {
@@ -213,8 +213,8 @@ func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 
 	awaitApproval(t, b, id, a.Identity())
 	app := awaitResult(t, b, id)
-	if !app.Subject.IsEqual(b.Identity()) || app.Issuer.IsEqual(b.Identity()) || app.RequestID == nil || !app.RequestID.IsEqual(id) {
-		t.Fatalf("%v minted a contract from %v to %v for %v; want from a new app to %v for %v",
+	if !app.Issuer.IsEqual(b.Identity()) || app.Subject.IsEqual(b.Identity()) || app.RequestID == nil || !app.RequestID.IsEqual(id) {
+		t.Fatalf("%v minted a contract from %v to %v for %v; want from %v to a new app for %v",
 			b.Identity(), app.Issuer, app.Subject, app.RequestID, b.Identity(), id)
 	}
 

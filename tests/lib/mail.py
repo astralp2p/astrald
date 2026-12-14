@@ -91,6 +91,18 @@ async def contracts_of(admin, issuer: str) -> list:
     why the repository and not auth: auth serves no read of its index, and
     every contract this node signs is stored where objects.scan reaches it.
     """
+    return await _stored_contracts(admin, "Issuer", issuer)
+
+
+async def contracts_to(admin, subject: str) -> list:
+    """The signed contracts issued to `subject`, read as contracts_of reads
+    them."""
+    return await _stored_contracts(admin, "Subject", subject)
+
+
+async def _stored_contracts(admin, party: str, identity: str) -> list:
+    """The signed contracts in the node's local repository whose `party`,
+    Issuer or Subject, is `identity`."""
     out = []
     for doc in await jsonops.stream(admin, "objects.scan?repo=local&out=json"):
         loaded = await jsonops.call(admin, querystring.build(
@@ -98,7 +110,7 @@ async def contracts_of(admin, issuer: str) -> list:
         if not loaded or loaded[0]["Type"] != SIGNED_CONTRACT:
             continue
         contract = loaded[0]["Object"]["Contract"]
-        if contract["Issuer"].lower() == issuer.lower():
+        if contract[party].lower() == identity.lower():
             out.append(loaded[0])
     return out
 

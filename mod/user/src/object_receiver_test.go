@@ -9,6 +9,7 @@ import (
 
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/events"
@@ -398,16 +399,15 @@ func nodeContract(issuer, subject *astral.Identity) *auth.SignedContract {
 }
 
 // hostedAppContract returns the contract that makes host the host of app.
-// todo: the relay-for contract, Issuer app and Subject host, until child 10
-// makes it the hosted_app contract, Issuer host and Subject app.
+// The hosted_app contract: Issuer host, Subject app.
 func hostedAppContract(host, app *astral.Identity) *auth.SignedContract {
-	return contractWith(app, host, nodes.RelayForAction{}.ObjectType())
+	return contractWith(host, app, apphost.HostedAppAction{}.ObjectType())
 }
 
 // TestPushedSignedContractIsRejected: a contract reaches a node through
 // SwarmState alone. Each contract below passed the receiver while contracts
 // were pushed: it is valid, and it is a membership of the current user or the
-// relay-for contract of a member, pushed by its subject, by a sibling or by a
+// hosted_app contract of a member, pushed by its issuer, by a sibling or by a
 // stranger. The receiver now takes none: it indexes, saves, pulls and
 // schedules nothing, and SwarmState stays empty.
 func TestPushedSignedContractIsRejected(t *testing.T) {

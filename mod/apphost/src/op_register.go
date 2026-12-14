@@ -52,8 +52,8 @@ var (
 // errShortNonce refuses a nonce shorter than minNonceLength.
 var errShortNonce = fmt.Errorf("nonce shorter than %v characters", minNonceLength)
 
-// errForeignResult refuses the result of a registration that is no relay
-// contract to this node from an app whose key this node holds.
+// errForeignResult refuses the result of a registration that is no hosted_app
+// contract from this node to an app whose key this node holds.
 var errForeignResult = errors.New("the registration result names no app of this node")
 
 type opRegisterArgs struct {
@@ -64,15 +64,16 @@ type opRegisterArgs struct {
 
 // OpRegister registers an app on this node: it files an
 // RegisterIdentityRequest that this node signs, waits for the result of
-// the request, the app's RelayFor contract that the MintApp reactor signs once
-// an approver auth allows approves, and answers an access token of the app.
+// the request, the hosted_app contract from this node to the app that the
+// MintApp reactor signs once an approver auth allows approves, and answers an
+// access token of the app.
 //
 // The op reads one mod.apphost.register_request after accept. Its Name and the
 // caller's web origin are display fields of the request for the approver, and
 // the node verifies neither. Its Vfs and Evaluator, both on when omitted, are
 // asks of the request: a VFS of the app, and the app as the evaluator of that
-// VFS. The request asks for no permits: the app gets its RelayFor contract to
-// this node alone, and asks for others with apphost.request_contract.
+// VFS. The request asks for no permits: the app gets its hosted_app contract
+// from this node alone, and asks for others with apphost.request_contract.
 //
 // The optional nonce argument binds the call to its request, which holds the
 // SHA-256 of the nonce. A later call that presents the same nonce while the
@@ -169,10 +170,10 @@ func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest
 	// why: any two parties can sign a contract that names the request, and a
 	// token of an app whose key this node does not hold authenticates as an
 	// identity this node cannot act for.
-	if !sc.Subject.IsEqual(mod.node.Identity()) || !mod.holdsKey(sc.Issuer) {
+	if !apphost.IsHostedAppContract(sc.Contract) || !sc.Issuer.IsEqual(mod.node.Identity()) || !mod.holdsKey(sc.Subject) {
 		return nil, nil, errForeignResult
 	}
-	return filed.RegisterIdentityRequest, sc.Issuer, nil
+	return filed.RegisterIdentityRequest, sc.Subject, nil
 }
 
 // unclaimed reports whether no user has claimed this node, or the node runs
@@ -193,7 +194,7 @@ func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.Register
 	if !mod.Auth.Authorize(ctx, approve) {
 		return nil, nil, errUnclaimed
 	}
-	relay, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
+	hosted, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -201,7 +202,7 @@ func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.Register
 		RequestsVFS:       astral.Bool(req.RequestsVFS()),
 		RequestsEvaluator: astral.Bool(req.RequestsEvaluator()),
 	}
-	return asks, relay.Issuer, nil
+	return asks, hosted.Subject, nil
 }
 
 // awaitMint returns once no app is being minted.
@@ -284,7 +285,9 @@ func (mod *Module) countOpen(ctx *astral.Context, origin string, name astral.Str
 				open[*id] = string(e.Origin) == origin && e.Name == name
 			}
 		case *auth.SignedContract:
-			if !e.IsNil() && e.RequestID != nil && e.Subject.IsEqual(self) {
+			// why the issuer: this node issues the hosted_app contract that
+			// ends its registration.
+			if !e.IsNil() && e.RequestID != nil && e.Issuer.IsEqual(self) {
 				done[*e.RequestID] = true
 			}
 		}
@@ -348,23 +351,23 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 }
 
 // provisionApp creates an App identity with no registration request: a key
-// pair, a signed app contract, a node→app contract of permits, and an access
-// token.
+// pair, a signed hosted_app contract, a node→app contract of permits, and an
+// access token.
 //
 // A write failure returns the error rather than a token, because a token for
 // an identity holding less than it was given is a registration the app cannot
 // detect went wrong.
 func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*apphostapi.AccessToken, error) {
-	// why: every app receives the relay contract; the contract is part of
-	// registration (decided 2026-11-06).
-	relay, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
+	// why: every app receives the hosted_app contract; the contract is part
+	// of registration (decided 2026-11-06).
+	hosted, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
 	if err != nil {
 		return nil, err
 	}
-	if err = mod.writeAppAuthority(ctx, relay.Issuer, permits); err != nil {
+	if err = mod.writeAppAuthority(ctx, hosted.Subject, permits); err != nil {
 		return nil, err
 	}
-	return mod.issueToken(relay.Issuer)
+	return mod.issueToken(hosted.Subject)
 }
 
 // issueToken returns an access token of app.
@@ -384,10 +387,10 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, er
 	return token, nil
 }
 
-// storeAppContract signs the relay contract between the identity of key and
-// the node as both parties, with requestID as its RequestID, stores and
-// indexes key, then indexes and stores the contract. It returns the signed
-// contract.
+// storeAppContract signs the hosted_app contract from this node to the
+// identity of key as both parties, with requestID as its RequestID: the node
+// key as the issuer, key in memory as the subject. It stores and indexes key,
+// then indexes and stores the contract, and returns the signed contract.
 // note: a sibling learns the contract through the swarm state (user.onContractIndexed).
 // why the key before the contract: indexing makes the contract the result of
 // requestID in the swarm state, and a result whose key is lost is never minted
@@ -395,17 +398,15 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, er
 // mints a fresh app. This reverses the order 81b510b0 chose (D71); see
 // https://wiki.satforge.dev/doc/apphost-a-reactor-minted-app-can-be-visible-before-its-key-is-held-23SYkEFfkb
 func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID) (*auth.SignedContract, error) {
-	contract, err := apphost.NewAppContract(secp256k1.Identity(secp256k1.PublicKey(key)), mod.node.Identity(), RegisterDuration)
-	if err != nil {
-		return nil, err
-	}
+	contract := apphost.NewHostedAppContract(mod.node.Identity(), secp256k1.Identity(secp256k1.PublicKey(key)), RegisterDuration)
 	contract.RequestID = requestID
 
+	var err error
 	signed := &auth.SignedContract{Contract: contract}
-	if signed.IssuerSig, err = secp256k1sig.SignASN1(key, contract.SignableHash()); err != nil {
+	if _, err = mod.Auth.SignIssuer(ctx, signed); err != nil {
 		return nil, err
 	}
-	if _, err = mod.Auth.SignSubject(ctx, signed); err != nil {
+	if signed.SubjectSig, err = secp256k1sig.SignASN1(key, contract.SignableHash()); err != nil {
 		return nil, err
 	}
 	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), key); err != nil {

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/events"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -145,9 +145,14 @@ func (u *swarmUser) Ready() <-chan struct{} {
 type swarmAuth struct {
 	authmod.Module
 	refuse map[string]bool // action type → refused
+	// hosted answers every HostedAppAction when set.
+	hosted func(*apphost.HostedAppAction) bool
 }
 
 func (a *swarmAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	if h, ok := action.(*apphost.HostedAppAction); ok && a.hosted != nil {
+		return a.hosted(h)
+	}
 	return !a.refuse[action.ObjectType()]
 }
 
@@ -206,9 +211,43 @@ func TestSwarmDiscoveryCarriesTheAppToAMember(t *testing.T) {
 	}
 }
 
+// TestCarryNeedsHostedAppContract: a member admits node A's carry for an app
+// only when auth finds that A issued the app a hosted_app contract: the app is
+// the actor and A the host, never the reverse (child 10). A carry auth refuses
+// leaves the app's outcome incomplete.
+func TestCarryNeedsHostedAppContract(t *testing.T) {
+	app := astral.GenerateIdentity()
+	for name, c := range map[string]struct {
+		host     func(*swarm) *astral.Identity
+		admitted bool
+	}{
+		"node A hosts the app":       {func(s *swarm) *astral.Identity { return s.nodeA.id }, true},
+		"another node hosts the app": {func(*swarm) *astral.Identity { return astral.GenerateIdentity() }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSwarm()
+			host := c.host(s)
+			s.authB.hosted = func(a *apphost.HostedAppAction) bool {
+				return a.Actor().IsEqual(app) && a.Host.IsEqual(host)
+			}
+			_, remoteP := advertise(t, s.b, "player", available)
+
+			ch := open(t, s.a.OpDiscover, app, "services.discover?services=player&reach=swarm", false)
+			if c.admitted {
+				if u := expect[*services.Update](t, ch); !u.ProviderID.IsEqual(remoteP) {
+					t.Fatalf("got %v; want the member's provider", u.ProviderID)
+				}
+			} else if in := expect[*services.Incomplete](t, ch); len(in.Services) != 1 || in.Services[0] != "player" {
+				t.Fatalf("incomplete %+v; want player", in.Services)
+			}
+			expect[*astral.EOS](t, ch)
+		})
+	}
+}
+
 // TestServicesSwarmPushesNothing: node A carries an app's swarm discovery to a
-// member with the discovery alone, and pushes the member no relay contract
-// first; the member learns the contract through the swarm state.
+// member with the discovery alone, and pushes the member no hosted_app
+// contract first; the member learns the contract through the swarm state.
 func TestServicesSwarmPushesNothing(t *testing.T) {
 	s := newSwarm()
 	_, remoteP := advertise(t, s.b, "player", available)
@@ -288,7 +327,7 @@ func TestSwarmFollowCarriesMemberRemovals(t *testing.T) {
 // app with an incomplete outcome rather than a false complete one.
 func TestSwarmMemberFailureIsIncomplete(t *testing.T) {
 	for name, fail := range map[string]func(*swarm){
-		"refuses relay": func(s *swarm) { s.authB.refuse[nodes.RelayForAction{}.ObjectType()] = true },
+		"refuses relay": func(s *swarm) { s.authB.refuse[apphost.HostedAppAction{}.ObjectType()] = true },
 		"unreachable":   func(s *swarm) { s.nodeA.down.Store(true) },
 	} {
 		t.Run(name, func(t *testing.T) {

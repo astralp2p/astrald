@@ -94,8 +94,9 @@ refuse it. A target on this node reads the agent as the caller.
 
 The query is routed on the node's context, as a delivery is in
 [messaging](../../messaging/src/README.md). A link carries it as a relay query
-naming the agent and the target. The far node admits it only under the agent's
-relay contract, and then reads the agent as the caller. A query routed on a
+naming the agent and the target. The far node admits it only under the
+hosted_app contract this node issued to the agent, and then reads the agent as
+the caller. A query routed on a
 context naming the agent would cross the link as a plain query, and the far
 node would answer it with this node's authority.
 

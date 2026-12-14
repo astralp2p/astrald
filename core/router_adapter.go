@@ -37,7 +37,8 @@ func NewNodeClient(node astral.Node) *astrald.Client {
 func (r *routerAdapter) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery) (astral.Conn, error) {
 	// why: a link sends a query as a relay only when its caller differs from the
 	// context's identity (mod/nodes/src/mux.go). A client acting for another caller
-	// routes as this node, so the peer receives the caller and checks RelayFor.
+	// routes as this node, so the peer receives the caller and checks the
+	// hosted_app contract this node issued it.
 	if r.guest != nil && !r.guest.IsEqual(r.host) {
 		ctx = ctx.WithIdentity(r.host)
 	}

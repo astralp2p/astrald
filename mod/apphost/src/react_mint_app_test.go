@@ -8,10 +8,10 @@ import (
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -83,10 +83,10 @@ func approvalBy(t *testing.T, issuer *astral.Identity, req astral.Object) *user.
 	return &user.SignedApproval{Approval: user.NewApproval(issuer, entryID(t, req))}
 }
 
-// TestReactorSignsRelayForWithRequestID: the reactor answers an approved
+// TestReactorSignsHostedAppWithRequestID: the reactor answers an approved
 // registration of this node with a contract that names the request, has this
-// node as subject, and has as issuer a new app that signed it.
-func TestReactorSignsRelayForWithRequestID(t *testing.T) {
+// node as issuer, and has as subject a new app that signed it.
+func TestReactorSignsHostedAppWithRequestID(t *testing.T) {
 	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
 	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req)}}
@@ -95,19 +95,19 @@ func TestReactorSignsRelayForWithRequestID(t *testing.T) {
 	minted := mints(t, mod, v)
 	requireMinted(t, minted, req)
 	sc := minted[0]
-	if !sc.Subject.IsEqual(self) || sc.Issuer.IsZero() || sc.Issuer.IsEqual(self) || sc.Issuer.IsEqual(privileged) {
-		t.Fatalf("minted a contract from %v to %v; want from a new app to %v", sc.Issuer, sc.Subject, self)
+	if !sc.Issuer.IsEqual(self) || sc.Subject.IsZero() || sc.Subject.IsEqual(self) || sc.Subject.IsEqual(privileged) {
+		t.Fatalf("minted a contract from %v to %v; want from %v to a new app", sc.Issuer, sc.Subject, self)
 	}
-	if err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Issuer), sc.Contract.SignableHash(), sc.IssuerSig); err != nil {
+	if err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Subject), sc.Contract.SignableHash(), sc.SubjectSig); err != nil {
 		t.Fatalf("the app's signature does not verify: %v", err)
 	}
 }
 
-// TestStoreAppContractRelayFor: storeAppContract signs with the key a contract
-// from the key's identity to this node that permits RelayForAction alone and
-// names the request it is given, and indexes the contract after the key is
-// stored and indexed. Salvaged from #655.
-func TestStoreAppContractRelayFor(t *testing.T) {
+// TestStoreAppContractHostedApp: storeAppContract signs with the key, as the
+// subject, a contract from this node to the key's identity that is a
+// hosted_app contract and names the request it is given, and indexes the
+// contract after the key is stored and indexed. Salvaged from #655.
+func TestStoreAppContractHostedApp(t *testing.T) {
 	steps := &registerSteps{}
 	mod := serveAppsRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
@@ -122,17 +122,17 @@ func TestStoreAppContractRelayFor(t *testing.T) {
 		t.Fatalf("storeAppContract: %v", err)
 	}
 
-	if !sc.Issuer.IsEqual(guestID) || !sc.Subject.IsEqual(mod.node.Identity()) {
-		t.Fatalf("signed a contract from %v to %v; want from %v to %v", sc.Issuer, sc.Subject, guestID, mod.node.Identity())
+	if !sc.Issuer.IsEqual(mod.node.Identity()) || !sc.Subject.IsEqual(guestID) {
+		t.Fatalf("signed a contract from %v to %v; want from %v to %v", sc.Issuer, sc.Subject, mod.node.Identity(), guestID)
 	}
-	if len(sc.Permits) != 1 || sc.Permits[0].Action != astral.String8(nodes.RelayForAction{}.ObjectType()) {
-		t.Fatalf("the contract permits %v; want RelayForAction alone", sc.Permits)
+	if !apphostmod.IsHostedAppContract(sc.Contract) {
+		t.Fatalf("the contract permits %v; want one hosted_app permit", sc.Permits)
 	}
 	if sc.RequestID == nil || !sc.RequestID.IsEqual(requestID) {
 		t.Fatalf("the contract names request %v; want %v", sc.RequestID, requestID)
 	}
-	if err := secp256k1sig.VerifyASN1(secp256k1.PublicKey(key), sc.Contract.SignableHash(), sc.IssuerSig); err != nil {
-		t.Fatalf("the issuer signature does not verify against the key: %v", err)
+	if err := secp256k1sig.VerifyASN1(secp256k1.PublicKey(key), sc.Contract.SignableHash(), sc.SubjectSig); err != nil {
+		t.Fatalf("the subject signature does not verify against the key: %v", err)
 	}
 	if want := []string{stepStoreKey, stepIndexKey, stepIndexRelay}; !slices.Equal(steps.taken(), want) {
 		t.Fatalf("storeAppContract took steps %q; want %q", steps.taken(), want)
@@ -141,8 +141,8 @@ func TestStoreAppContractRelayFor(t *testing.T) {
 
 // TestMintRetriesAfterAFailedKeyWrite: a pass whose store of the app's key
 // fails returns the error and leaves the request with no result, since the
-// relay contract is not indexed; the next pass, with a working store, mints
-// the app and returns its relay contract, which names the request.
+// hosted_app contract is not indexed; the next pass, with a working store,
+// mints the app and returns its hosted_app contract, which names the request.
 func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
 	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
@@ -155,7 +155,7 @@ func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
 		t.Fatalf("a pass with a failing key store answered %v, %v; want an error and no result", out, err)
 	}
 	if got := steps.taken(); slices.Contains(got, stepIndexRelay) {
-		t.Fatalf("a failed key store took steps %q; want no relay contract indexed", got)
+		t.Fatalf("a failed key store took steps %q; want no hosted_app contract indexed", got)
 	}
 
 	steps.mu.Lock()

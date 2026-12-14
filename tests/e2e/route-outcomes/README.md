@@ -22,8 +22,9 @@ cause calls for.
     discovery from node1 lists it and a call is accepted (`provider_served`),
     the provider's handler ends while its advertisement stays, and the
     caller queries it again. Discovery still lists the provider afterwards.
-  - `relay_refused`: node2 takes back the caller's relay contract
-    (`apphost.withdraw_relay`), and the caller queries the provider again;
+  - `relay_refused`: node2 takes back its copy of the caller's hosted_app
+    contract (`apphost.withdraw_hosted_app`), and the caller queries the
+    provider again;
     node2, the provider's host and the caller's relay, refuses the relay.
 - **oracle** `verify.py` — `unknown_identity`, `no_such_op` and `handler_gone`
   read `route_not_found`, `refused` and `relay_refused` read rejection code 1,

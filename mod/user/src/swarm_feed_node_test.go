@@ -3,8 +3,8 @@ package user_test
 import (
 	"testing"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
@@ -13,20 +13,20 @@ import (
 )
 
 // TestAppRegisteredBeforeClaimEntersStoreAtClaim checks that the claim adds
-// the relay-for contract of an app the node registered while unclaimed.
+// the hosted_app contract of an app the node registered while unclaimed.
 func TestAppRegisteredBeforeClaimEntersStoreAtClaim(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	store := swarmStoreOf(t, n)
 
 	app := provisionApp(t, n)
-	if holdsRelayFor(store, app) {
-		t.Fatal("the unclaimed node's swarm state holds the relay-for contract of its app")
+	if holdsHostedApp(store, app) {
+		t.Fatal("the unclaimed node's swarm state holds the hosted_app contract of its app")
 	}
 
 	n.Bootstrap("")
 
-	if !holdsRelayFor(store, app) {
-		t.Error("the swarm state lacks the relay-for contract of the app after the claim")
+	if !holdsHostedApp(store, app) {
+		t.Error("the swarm state lacks the hosted_app contract of the app after the claim")
 	}
 }
 
@@ -44,27 +44,27 @@ func provisionApp(t *testing.T, n *nodetest.Node) *astral.Identity {
 	return token.Identity
 }
 
-// holdsRelayFor reports whether store holds a relay-for contract that app
-// issued.
-func holdsRelayFor(store *swarmstate.Store, app *astral.Identity) (found bool) {
+// holdsHostedApp reports whether store holds a hosted_app contract issued to
+// app.
+func holdsHostedApp(store *swarmstate.Store, app *astral.Identity) (found bool) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		found = ok && sc.Issuer.IsEqual(app) && len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) > 0
+		found = ok && sc.Subject.IsEqual(app) && len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0
 		return !found
 	})
 	return found
 }
 
-// indexHoldsRelayFor reports whether the auth index of n holds a relay-for
-// contract that app issued.
-func indexHoldsRelayFor(t *testing.T, n *nodetest.Node, app *astral.Identity) bool {
+// indexHoldsHostedApp reports whether the auth index of n holds a hosted_app
+// contract issued to app.
+func indexHoldsHostedApp(t *testing.T, n *nodetest.Node, app *astral.Identity) bool {
 	t.Helper()
 	contracts, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
-		WithIssuer(app).
-		WithAction(&nodes.RelayForAction{}).
+		WithSubject(app).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(astral.NewContext(nil))
 	if err != nil {
-		t.Fatalf("find the relay-for contracts of %v: %v", app, err)
+		t.Fatalf("find the hosted_app contracts of %v: %v", app, err)
 	}
 	return len(contracts) > 0
 }

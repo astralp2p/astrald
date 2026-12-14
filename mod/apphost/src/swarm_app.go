@@ -11,8 +11,9 @@ import (
 // contract of the app names (appContracts, hostOf), the same lookup OpHosts
 // answers.
 //
-// why: a contract is indexed only when issuer and subject both signed it, so
-// only a swarm node can be the subject of an app's contract naming it.
+// why: a contract is indexed only when issuer and subject both signed it, and
+// the index admits a hosted_app contract only from this node or a member, so
+// only a swarm node can be the issuer of an app's hosted_app contract.
 // why this node or a ManageSwarmAction holder: an app sees open offerings
 // through its host's standing, and service discovery was in the Privileged
 // row of the authorizers matrix alone (operator, 2026-12-01), which
@@ -49,7 +50,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 // or lapsed former member is no host. An unclaimed node counts every host.
 // Spec: .ai/system/topics/app-routing.md, Resolving the host.
 //
-// why: a former member's relay contract stays indexed after it leaves, and
+// why: a former member's hosted_app contract stays indexed after it leaves, and
 // the reach of an app is its host's swarm.
 //
 // why: claimed is read from the user identity and not from an empty swarm, so

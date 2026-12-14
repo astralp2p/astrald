@@ -286,7 +286,7 @@ func TestServeAppsRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 type serveAppsSigner struct{ authmod.Module }
 
 func (serveAppsSigner) SignContract(*astral.Context, *auth.SignedContract) error { return nil }
-func (serveAppsSigner) SignSubject(*astral.Context, *auth.SignedContract) (*crypto.Signature, error) {
+func (serveAppsSigner) SignIssuer(*astral.Context, *auth.SignedContract) (*crypto.Signature, error) {
 	return nil, nil
 }
 func (serveAppsSigner) IndexContract(*astral.Context, *auth.SignedContract) error { return nil }

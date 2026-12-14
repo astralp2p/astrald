@@ -11,12 +11,12 @@ tools call the `messaging.Module` methods under the bearer's identity.
 ## Participants
 
 * `messaging.create_mailbox` mints a participant: a key this node stores and
-  indexes, a relay contract, a hosting contract, an optional alias, an apphost
+  indexes, a hosted_app contract, a hosting contract, an optional alias, an apphost
   access token, and a row in the hosting index.
 * The index row is written last. A create that fails at an earlier step leaves
   no served mailbox.
-* The relay contract is pushed to no sibling. `mod/user` adds the indexed
-  relay contract to the swarm state, and a sibling learns it by sync.
+* The hosted_app contract is pushed to no sibling. `mod/user` adds the indexed
+  hosted_app contract to the swarm state, and a sibling learns it by sync.
 * `mcp.create_agent` mints its agent through `CreateMailbox`.
 * `messaging.delete_mailbox` revokes every apphost token of the identity,
   unsets its alias, and withdraws its mailbox.
@@ -24,7 +24,7 @@ tools call the `messaging.Module` methods under the bearer's identity.
   transaction. A correspondent's copy of a message stays.
 * A delivery or a send admitted before a withdrawal writes its row before the
   withdrawal, or writes nothing.
-* A withdrawal is local and is not a revocation. The relay contract and the
+* A withdrawal is local and is not a revocation. The hosted_app contract and the
   hosting contract stay valid until they expire, wherever they are held.
 * The hosting contract names this node as its subject and grants nothing on
   another node. `mod/auth` holds no revocation path for a signed contract.
@@ -36,10 +36,11 @@ tools call the `messaging.Module` methods under the bearer's identity.
   `mod.messaging.host_mailbox_action`, with delegation `0` and no constraints.
   The contract expires after `ContractDuration`, ten 365-day years. The length
   is not configurable.
-* The hosting contract is separate from the relay contract. A relay permit
-  never authorizes hosting, and a hosting permit never authorizes relaying.
+* The hosting contract is separate from the hosted_app contract. A hosted_app
+  permit never authorizes hosting, and a hosting permit never authorizes
+  relaying.
 * The module registers the root rule for `mod.messaging.host_mailbox_action`:
-  allow when `MailboxID` is nonzero and equals the actor. The rule is not
+  allow when `Host` is nonzero and equals the actor. The rule is not
   node-local, so auth's chain walk reaches it through `U`'s contract.
 * `messaging__mailboxes` is the hosting index: `identity`, `contract_id`,
   `expires_at` and `created_at`. Every column is required.

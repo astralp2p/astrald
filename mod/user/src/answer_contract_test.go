@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -25,7 +24,7 @@ import (
 var (
 	seeNodeStateType = auth.SeeNodeStateAction{}.ObjectType()
 	sudoType         = auth.SudoAction{}.ObjectType()
-	relayForType     = nodes.RelayForAction{}.ObjectType()
+	hostedAppType    = apphost.HostedAppAction{}.ObjectType()
 )
 
 // permitRequest returns a stored ContractRequest that a new host files for
@@ -322,7 +321,7 @@ func (c signCounter) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto
 // the answering node passes, and the answer actions are among them.
 func TestDeniedPermitNeverSigned(t *testing.T) {
 	for _, denied := range []string{
-		sudoType, relayForType,
+		sudoType, hostedAppType,
 		auth.StoreObjectsAction{}.ObjectType(), auth.AdminObjectsAction{}.ObjectType(),
 		auth.ServeAppsAction{}.ObjectType(), connectType,
 		apphost.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -152,7 +152,7 @@ func TestIndexingWhileTheIndexIsReadEnds(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for range perWorker {
-					sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, relayPermit())
+					sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, hostedAppPermit())
 					if err := mod.IndexContract(ctx, sc); err != nil {
 						t.Errorf("IndexContract: %v", err)
 					}
@@ -202,34 +202,35 @@ func (o *orderedObjects) Load(_ *astral.Context, _ objectsmod.Repository, id *as
 	return o.objects[id.String()], nil
 }
 
-// memberRule stands in for the user admitter: a relay-for contract is admitted
-// only while the index holds a "membership" contract (permit) for its subject,
-// and never for a banned subject.
+// memberRule stands in for the user admitter: a hosted_app contract is
+// admitted only while the index holds a "membership" contract (permit) for its
+// issuer, the host, and never for a banned issuer.
 func memberRule(mod *Module, banned *astral.Identity) func(*auth.SignedContract) error {
 	return func(sc *auth.SignedContract) error {
-		if len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) == 0 {
+		if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) == 0 {
 			return nil
 		}
-		if sc.Subject.IsEqual(banned) {
-			return errors.New("subject expelled")
+		if sc.Issuer.IsEqual(banned) {
+			return errors.New("issuer expelled")
 		}
-		members, err := mod.SignedContracts().WithSubject(sc.Subject).WithAction(&testAction{}).Find(astral.NewContext(nil))
+		members, err := mod.SignedContracts().WithSubject(sc.Issuer).WithAction(&testAction{}).Find(astral.NewContext(nil))
 		if err != nil {
 			return err
 		}
 		if len(members) == 0 {
-			return errors.New("subject is not a member")
+			return errors.New("issuer is not a member")
 		}
 		return nil
 	}
 }
 
-// TestIndexerRetriesRefusedContractsAfterTheSnapshot: a relay contract that the
-// repository lists before the membership contract of its subject is refused on
-// the first pass and indexed by the retry at the end of the snapshot.
+// TestIndexerRetriesRefusedContractsAfterTheSnapshot: a hosted_app contract
+// that the repository lists before the membership contract of its issuer is
+// refused on the first pass and indexed by the retry at the end of the
+// snapshot.
 func TestIndexerRetriesRefusedContractsAfterTheSnapshot(t *testing.T) {
 	user, host := astral.GenerateIdentity(), astral.GenerateIdentity()
-	relay := signedContract(astral.GenerateIdentity(), host, time.Hour, relayPermit())
+	relay := signedContract(host, astral.GenerateIdentity(), time.Hour, hostedAppPermit())
 	member := signedContract(user, host, time.Hour, permit(0))
 
 	o := newOrderedObjects(t, relay, member)
@@ -243,17 +244,17 @@ func TestIndexerRetriesRefusedContractsAfterTheSnapshot(t *testing.T) {
 		t.Fatal("the membership contract was not indexed")
 	}
 	if !mod.db.contractExists(objectIDOf(t, relay)) {
-		t.Fatal("the relay contract listed before its subject's membership was not indexed after the snapshot")
+		t.Fatal("the hosted_app contract listed before its issuer's membership was not indexed after the snapshot")
 	}
 }
 
 // TestIndexerKeepsAnExpelledHostOutAfterAWipe: an empty index rebuilt from a
-// repository that still holds an expelled host's membership and relay
-// contracts does not index the relay contract, not even on the retry.
+// repository that still holds an expelled host's membership and hosted_app
+// contracts does not index the hosted_app contract, not even on the retry.
 func TestIndexerKeepsAnExpelledHostOutAfterAWipe(t *testing.T) {
 	user, expelled, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	expelledRelay := signedContract(astral.GenerateIdentity(), expelled, time.Hour, relayPermit())
-	memberRelay := signedContract(astral.GenerateIdentity(), member, time.Hour, relayPermit())
+	expelledRelay := signedContract(expelled, astral.GenerateIdentity(), time.Hour, hostedAppPermit())
+	memberRelay := signedContract(member, astral.GenerateIdentity(), time.Hour, hostedAppPermit())
 	contracts := []*auth.SignedContract{
 		signedContract(user, expelled, time.Hour, permit(0)),
 		signedContract(user, member, time.Hour, permit(0)),
@@ -268,9 +269,9 @@ func TestIndexerKeepsAnExpelledHostOutAfterAWipe(t *testing.T) {
 	mod.indexer(astral.NewContext(nil))
 
 	if mod.db.contractExists(objectIDOf(t, expelledRelay)) {
-		t.Fatal("the expelled host's relay contract was indexed again")
+		t.Fatal("the expelled host's hosted_app contract was indexed again")
 	}
 	if !mod.db.contractExists(objectIDOf(t, memberRelay)) {
-		t.Fatal("a member's relay contract was not indexed")
+		t.Fatal("a member's hosted_app contract was not indexed")
 	}
 }

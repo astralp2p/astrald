@@ -17,9 +17,8 @@ const (
 )
 
 const (
-	ModuleName     = "nodes"
-	DBPrefix       = "nodes__"
-	ActionRelayFor = "mod.nodes.relay_for_action" // equals RelayForAction{}.ObjectType()
+	ModuleName = "nodes"
+	DBPrefix   = "nodes__"
 
 	CleanupGrace    = 30 * 24 * time.Hour
 	CleanupInterval = 24 * time.Hour

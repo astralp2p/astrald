@@ -14,9 +14,10 @@ type opCreateMailboxArgs struct {
 	Out      string
 }
 
-// OpCreateMailbox mints a new participant: a fresh identity with a signed
-// relay contract, an optional alias and an access token, with a mailbox this
-// node hosts under a hosting contract the identity signs.
+// OpCreateMailbox mints a new participant: a fresh identity with the signed
+// hosted_app contract this node issues it, an optional alias and an access
+// token, with a mailbox this node hosts under a hosting contract the identity
+// signs.
 //
 // The participant it mints takes mail from nobody until something permits it.
 // The node holds no reachability of its own, so a participant is reachable

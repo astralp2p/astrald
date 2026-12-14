@@ -10,9 +10,9 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/messaging"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
+	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 )
@@ -84,11 +84,11 @@ func TestACreatedIdentityReceivesMail(t *testing.T) {
 	}
 }
 
-// create_mailbox provisions two separate contracts from the new identity to
-// this node: the relay contract, unchanged, and a hosting contract carrying one
-// non-delegable host_mailbox_action permit that expires after the module's
-// hostingDuration. Both are signed, indexed and stored, and the index row names
-// the hosting one.
+// create_mailbox provisions two separate contracts: the hosted_app contract
+// from this node to the new identity, and a hosting contract from the new
+// identity to this node carrying one non-delegable host_mailbox_action permit
+// that expires after the module's hostingDuration. Both are signed, indexed and
+// stored, and the index row names the hosting one.
 func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
 	mod.hostingDuration = 48 * time.Hour
@@ -108,15 +108,15 @@ func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	}
 	checkHostingContract(t, mod, hosting[0], before)
 
-	relay, err := authorityOf(mod).SignedContracts().
-		WithIssuer(cred.Identity).
-		WithAction(&nodes.RelayForAction{}).
+	hosted, err := authorityOf(mod).SignedContracts().
+		WithSubject(cred.Identity).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(mod.ctx)
-	if err != nil || len(relay) != 1 {
-		t.Fatalf("relay contracts: %v, err %v; want 1", len(relay), err)
+	if err != nil || len(hosted) != 1 {
+		t.Fatalf("hosted_app contracts: %v, err %v; want 1", len(hosted), err)
 	}
-	if len(relay[0].HasPermit(messaging.HostMailboxAction{}.ObjectType())) != 0 {
-		t.Fatal("the relay contract carries the hosting permit; the two must be separate")
+	if len(hosted[0].HasPermit(messaging.HostMailboxAction{}.ObjectType())) != 0 {
+		t.Fatal("the hosted_app contract carries the hosting permit; the two must be separate")
 	}
 
 	row, err := mod.db.FindMailbox(cred.Identity)
@@ -133,11 +133,12 @@ func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	}
 }
 
-// TestMailboxCreateIndexesRelayContractOnly: create_mailbox indexes the new
-// participant's relay-for contract to this node, signed by both parties, and
-// pushes it to no sibling: it calls nothing on the objects module but Store
-// and WriteDefault. A sibling learns the contract through the swarm state.
-func TestMailboxCreateIndexesRelayContractOnly(t *testing.T) {
+// TestParticipantGetsHostedAppContract: create_mailbox indexes the hosted_app
+// contract this node issues the new participant, of the hosted_app shape,
+// valid for ContractDuration and signed by both parties, and pushes it to no
+// sibling: it calls nothing on the objects module but Store and WriteDefault.
+// A sibling learns the contract through the swarm state (child 10).
+func TestParticipantGetsHostedAppContract(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
 	defer func() {
 		// note: stubObjects embeds a nil module, so a push panics.
@@ -151,16 +152,23 @@ func TestMailboxCreateIndexesRelayContractOnly(t *testing.T) {
 		t.Fatalf("create mailbox: %v", err)
 	}
 
-	relay, err := authorityOf(mod).SignedContracts().
-		WithIssuer(cred.Identity).
-		WithSubject(mod.node.Identity()).
-		WithAction(&nodes.RelayForAction{}).
+	hosted, err := authorityOf(mod).SignedContracts().
+		WithIssuer(mod.node.Identity()).
+		WithSubject(cred.Identity).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(mod.ctx)
-	if err != nil || len(relay) != 1 {
-		t.Fatalf("relay contracts of the participant to this node: %v, err %v; want 1", len(relay), err)
+	if err != nil || len(hosted) != 1 {
+		t.Fatalf("hosted_app contracts of this node to the participant: %v, err %v; want 1", len(hosted), err)
 	}
-	if relay[0].IssuerSig == nil || relay[0].SubjectSig == nil {
-		t.Fatal("the indexed relay contract lacks a signature; a sibling admits a contract both parties signed")
+	if !apphostmod.IsHostedAppContract(hosted[0].Contract) {
+		t.Fatalf("the contract permits %v; want one hosted_app permit", hosted[0].Permits)
+	}
+	if hosted[0].IssuerSig == nil || hosted[0].SubjectSig == nil {
+		t.Fatal("the indexed hosted_app contract lacks a signature; a sibling admits a contract both parties signed")
+	}
+	want := time.Now().Add(ContractDuration)
+	if got := hosted[0].ExpiresAt.Time(); got.Before(want.Add(-time.Hour)) || got.After(want) {
+		t.Fatalf("the contract expires at %v; want about %v", got, want)
 	}
 }
 
@@ -208,7 +216,7 @@ func TestAFailedCreateLeavesNoServedMailbox(t *testing.T) {
 	}
 }
 
-// relayIndexWatch is the test's auth module, watching the relay contract
+// relayIndexWatch is the test's auth module, watching the hosted_app contract
 // create_mailbox indexes: whether the new identity's key was already stored
 // or indexed at that moment, and refusing the contract when err is set.
 type relayIndexWatch struct {
@@ -217,16 +225,16 @@ type relayIndexWatch struct {
 	keys    *keyring
 
 	err     error
-	indexed bool // a relay contract reached the index
-	keyHeld bool // its issuer's key was stored or indexed when it did
+	indexed bool // a hosted_app contract reached the index
+	keyHeld bool // its subject's key was stored or indexed when it did
 }
 
 func (w *relayIndexWatch) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
-	if len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) == 0 {
+	if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) == 0 {
 		return w.Module.IndexContract(ctx, sc)
 	}
 
-	_, indexedKey := w.keys.find(secp256k1.FromIdentity(sc.Issuer))
+	_, indexedKey := w.keys.find(secp256k1.FromIdentity(sc.Subject))
 	w.keyHeld = indexedKey || storedKey(w.objects)
 
 	if w.err != nil {
@@ -259,8 +267,8 @@ func watchRelayIndex(mod *Module, err error) *relayIndexWatch {
 }
 
 // The key create_mailbox mints enters the store and the crypto index only
-// once its relay contract to the node is indexed.
-func TestCreateMailboxIndexesTheRelayContractBeforeTheKey(t *testing.T) {
+// once the node's hosted_app contract to it is indexed.
+func TestCreateMailboxIndexesTheHostedAppContractBeforeTheKey(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
 	keys := keysOf(mod)
 	watch := watchRelayIndex(mod, nil)
@@ -271,33 +279,34 @@ func TestCreateMailboxIndexesTheRelayContractBeforeTheKey(t *testing.T) {
 	}
 
 	if !watch.indexed {
-		t.Fatal("create_mailbox indexed no relay contract")
+		t.Fatal("create_mailbox indexed no hosted_app contract")
 	}
 	if watch.keyHeld {
-		t.Fatal("the key was stored or indexed before its relay contract was indexed")
+		t.Fatal("the key was stored or indexed before its hosted_app contract was indexed")
 	}
 	if _, ok := keys.find(secp256k1.FromIdentity(cred.Identity)); !ok {
 		t.Fatal("the created identity's key is not indexed")
 	}
 }
 
-// A failure injected between minting the key and indexing its relay contract
-// leaves no key: none is stored, none is indexed, and no mailbox is served.
-func TestAFailedRelayContractLeavesNoKey(t *testing.T) {
+// A failure injected between minting the key and indexing its hosted_app
+// contract leaves no key: none is stored, none is indexed, and no mailbox is
+// served.
+func TestAFailedHostedAppContractLeavesNoKey(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
 	keys := keysOf(mod)
 	before := len(keys.keys)
 	watchRelayIndex(mod, errors.New("index refused"))
 
 	if _, err := mod.CreateMailbox(mod.ctx, "", 0); err == nil {
-		t.Fatal("the create answered no error when the relay contract could not be indexed")
+		t.Fatal("the create answered no error when the hosted_app contract could not be indexed")
 	}
 
 	if n := len(keys.keys); n != before {
-		t.Fatalf("%v keys indexed after a failed relay contract, want %v", n, before)
+		t.Fatalf("%v keys indexed after a failed hosted_app contract, want %v", n, before)
 	}
 	if storedKey(mod.Objects.(*stubObjects)) {
-		t.Fatal("a key was stored after a failed relay contract")
+		t.Fatal("a key was stored after a failed hosted_app contract")
 	}
 
 	rows, err := mod.db.ListMailboxes()
