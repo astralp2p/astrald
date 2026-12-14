@@ -12,7 +12,7 @@ two ops do for the User locally on node1, because "refused" and "broken" leave
 a caller holding the same nothing.
 
 why node2's own token and not a User token minted on node2: relaying as the
-User ends for every tier, and then node1 rejects such a query before any guard
+User ends for every node, and then node1 rejects such a query before any guard
 sees it.
 """
 import asyncio

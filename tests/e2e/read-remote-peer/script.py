@@ -3,7 +3,7 @@
 
 Port of the netsim read-remote-object flow. The read is issued with node1's own
 token: an anonymous query keeps no network zone and would never route to the
-peer, and relaying as the User ends for every tier, so node2 answers node1 as a
+peer, and relaying as the User ends for every node, so node2 answers node1 as a
 swarm member that asks for itself.
 """
 import asyncio

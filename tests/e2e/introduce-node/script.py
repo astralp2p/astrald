@@ -97,7 +97,7 @@ async def info_of(c, target: str) -> dict:
 async def cross_info(member: dict, replacement: dict) -> dict:
     """user.info across the link, from each node of the other, as the asking node.
 
-    why each node's own token: relaying as the User ends for every tier, and
+    why each node's own token: relaying as the User ends for every node, and
     SeeSwarm admits the asking node only once it is a member of the swarm
     asked, which neither is of the other's.
     """
@@ -140,7 +140,7 @@ async def refusals(n: dict, user: str, user_token: str) -> dict:
     """The introductions the node must refuse, and how each was refused.
 
     why `member`'s own token for the last: relaying as the User ends for every
-    tier, so the query that reaches `replacement` over the link is the
+    node, so the query that reaches `replacement` over the link is the
     member's own, and it arrives with the network origin.
     """
     replacement = n["replacement"]

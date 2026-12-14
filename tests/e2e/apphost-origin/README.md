@@ -39,7 +39,7 @@ gone.
 
 Changed assertion: the sibling used to mint a User token on node2 and send the
 two ops to node1 as the User, which node1 admitted as a swarm node relaying for
-the User. Relaying as the User ends for every tier, and once it has ended node1
+the User. Relaying as the User ends for every node, and once it has ended node1
 rejects such a query before any guard runs. node2 asks as itself, with its own
 token, which behaves the same before and after. The assertion that remains is
 the guard's refusal text, which the oracle reads. The guard is no longer the one

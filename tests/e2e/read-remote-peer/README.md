@@ -10,7 +10,7 @@ lives on node2.
 
 The read is issued with node1's own token: node1 is a swarm member asking
 node2 for itself. The User's token on node1 used to reach node2 as a relay for
-the User, which ends for every tier. An anonymous query carries no network zone
+the User, which ends for every node. An anonymous query carries no network zone
 and never routes to the peer.
 
 No `payload.txt` of its own: the peer's copy is the ground truth, and the

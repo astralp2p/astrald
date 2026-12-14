@@ -42,7 +42,7 @@ would ride Lt itself.
 
 Changed assertion: the driver used to store the object on node2 and read it
 back as the User on node1, which node2 admitted as a swarm node relaying for the
-User. Relaying as the User ends for every tier, and a query that rides that path
+User. Relaying as the User ends for every node, and a query that rides that path
 is then rejected before any op answers. node2 stores the object with its own
 token and node1 reads it with its own, as a swarm member asking for itself; the
 oracle's judgements are unchanged.

@@ -16,7 +16,7 @@ The driver's record first:
   issuer and sa4 as subject.
 
 Then what the nodes hold now, each asked on its own token: sa2 and sa4 are
-`claimed` by the User, each with the member tier alone, and within a window
+`claimed` by the User, each with a Membership alone, and within a window
 every node lists the four, holds the User's one membership of each, and holds
 exactly one join request of each of sa2, sa3 and sa4, fulfilled, so the refused
 second adoption filed none; sa2 is linked to node1, sa3 to node1 and sa4, and
@@ -40,8 +40,8 @@ NAMES = ("node1", "sa2", "sa3", "sa4")
 LINKED = {"node1": ("sa2", "sa3"), "sa2": ("node1",),
           "sa3": ("node1", "sa4"), "sa4": ("sa3",)}
 REFUSAL = "node is already a swarm member"
-# why one permit: a membership carries exactly its tier's permit
-# (api/user/membership.go), so the tier is the action of the one permit.
+# why one permit: a Membership carries exactly one permit, for MemberAction
+# (api/user/membership.go); a management power is a contract of its own.
 MEMBER = "mod.user.member_action"
 # why a window: the swarm state reaches the other members by sync, and sa2
 # was never told where sa3 and sa4 are.
@@ -126,7 +126,7 @@ async def check_state(nodes: dict, ids: dict, user: str) -> None:
             f"{name} is {info.state!r} under {info.user_id!s}, not claimed by the User {user}")
         assert str(info.node_id) == ids[name], f"{name}'s contract names {info.node_id}, not {name}"
         actions = [p.action for p in info.contract.contract.permits]
-        assert actions == [MEMBER], f"{name}'s contract permits {actions}, not the member tier alone"
+        assert actions == [MEMBER], f"{name}'s contract permits {actions}, not a Membership alone"
 
     left = await settled(nodes, ids, user)
     assert not left, (f"the swarm is not what the adoptions made it, {CONVERGE:.0f} s after: "

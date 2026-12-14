@@ -8,7 +8,7 @@ took, and what each app was asked. It judges nothing and stops only on a
 wiring fault.
 
 why node2's own token: StoreObjects admits the User and the node itself and no
-sibling, and relaying as the User ends for every tier, so node1 holds no
+sibling, and relaying as the User ends for every node, so node1 holds no
 credential that writes on node2 (object-store-peer/script.py).
 """
 import asyncio

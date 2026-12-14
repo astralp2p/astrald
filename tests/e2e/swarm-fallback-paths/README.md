@@ -42,7 +42,7 @@ restart; the LAN returns and every query keeps answering.
   - no query outlived its 30 s deadline by more than 2 s.
 
 Changed query: node1 used to ask node2 as the User, and node2 admitted node1
-relaying for the User. Relaying as the User ends for every tier, so node1 asks
+relaying for the User. Relaying as the User ends for every node, so node1 asks
 with its node token, as node2 does.
 
 Bounds: phase A is tor-link's (tcp `N + T` 25 s, one 60 s query, 2 s;

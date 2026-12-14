@@ -32,7 +32,7 @@ records no link watch (`prompt.md` asks for `tcp` as an empty object), so the
 oracle judges those two on scripted runs alone and says so.
 
 Changed query: node1 used to ask node2 as the User, and node2 admitted node1
-relaying for the User. Relaying as the User ends for every tier, so node1 asks
+relaying for the User. Relaying as the User ends for every node, so node1 asks
 as itself, and SeeSwarm admits a sibling to `user.info`.
 
 The answer bound is ticket soYSZDACSo's acceptance (A1G2 option a): the dead

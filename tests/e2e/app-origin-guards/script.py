@@ -15,7 +15,7 @@ before and after the probes: a registration that was refused must leave no
 identity behind.
 
 why node2's own token and not a User token minted on node2: relaying as the User
-ends for every tier, and then node1 rejects such a query before any guard sees
+ends for every node, and then node1 rejects such a query before any guard sees
 it.
 """
 import asyncio

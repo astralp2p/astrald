@@ -37,7 +37,7 @@ onion and listed on both ends, is what shows the onion is reachable again;
 
 Changed query: node1 used to dial and ask node2 as the User, and node2
 admitted node1 relaying the `user.info` query for the User. Relaying as the
-User ends for every tier, so node1 dials and asks as itself.
+User ends for every node, so node1 dials and asks as itself.
 
 The spec is silent on the onion's withdrawal and re-registration
 (`mod/tor/src/server.go`, `mod/tor/src/endpoint_resolver.go`, commit

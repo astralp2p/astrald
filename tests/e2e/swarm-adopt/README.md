@@ -29,7 +29,7 @@ answers where the key is. A node that is a member already is refused.
   the adoption through sa3 waited, it had not ended, sa4 was `fresh`,
   sa3 listed one request of sa4, open, with one signature of sa4 and no
   membership of it; the answer on node1 completed it. On each node's own token,
-  within 60 s, sa2 and sa4 are `claimed` by the User with the member tier
+  within 60 s, sa2 and sa4 are `claimed` by the User with a Membership
   alone, and every node lists node1, sa2, sa3 and sa4, holds the User's one
   membership of each, and one fulfilled join request of each of sa2, sa3
   and sa4: the refused repeat filed none. sa2 is linked to node1, sa3 to

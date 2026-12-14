@@ -13,9 +13,8 @@ path = "~/work/astralp2p/astral-py/master"
 # is refused before the first query. b0a19d6 declares user.adopt and
 # user.introduce, the two ops lib/swarm.py sends in swarm-adopt and
 # introduce-node. It holds 216c0b4, which binds no op this node deleted
-# (user.accept_contract, user.new_node_contract) and sends the
-# tier argument of user.join, and 4e621f8, which sends the registrant
-# nonce and no permit lists in apphost.register, and builds
+# (user.accept_contract, user.new_node_contract), and 4e621f8, which sends
+# the registrant nonce and no permit lists in apphost.register, and builds
 # mod.sys.register_manager_request with one permit list, the shape this node
 # reads. It also decodes Contract.request_id and Expulsion.request_id (831071c).
 # note: raise it only for a commit a driver, an oracle or tests/lib needs. A

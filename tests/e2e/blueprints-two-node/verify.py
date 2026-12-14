@@ -55,7 +55,7 @@ async def main():
     # why the User on node1 for the schema: node2, a Member, reads no
     # blueprint on node1 as itself (objects.get_blueprint asks
     # mod.auth.use_blueprints_action, which a ManageSwarm sibling holds), and
-    # relaying as the User ends for every tier.
+    # relaying as the User ends for every node.
     reader = await permits.object_reader(n2, n1, facts["user_token"],
                                          "blueprints-two-node-reader")
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \

@@ -44,7 +44,7 @@ across the session's link.
 Changed assertion: node2's row used to be an inbound session of the User,
 relayed by node1, and the oracle required it, so that the move was judged on a
 session whose logical peer is no node across a link. Relaying as the User ends
-for every tier, so the driver now reads with node1's own token and node2's row
+for every node, so the driver now reads with node1's own token and node2's row
 is an inbound session from node1, which the oracle requires. The serving-side
 move itself, and every judgement on the bytes and the session views, are
 unchanged. A session relayed in for an app, whose logical peer is the app, is

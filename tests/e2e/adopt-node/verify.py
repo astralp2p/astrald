@@ -2,7 +2,7 @@
 """Oracle: symmetric swarm — port of netsim adopt-node/verify.py assertions.
 
 Both-ends check: same User issued both contracts; node2's contract names
-node2 and grants the member tier alone; each node counts the other among its
+node2 and is a Membership alone; each node counts the other among its
 linked siblings; node2 holds a live link back to node1; neither node holds an
 expulsion.
 
@@ -33,8 +33,8 @@ from lib.sessionio import load
 CONVERGE = 30.0
 POLL = 1.0
 
-# why one permit: a membership carries exactly its tier's permit
-# (api/user/membership.go), so the tier is the action of the one permit.
+# why one permit: a Membership carries exactly one permit, for MemberAction
+# (api/user/membership.go); a management power is a contract of its own.
 MEMBER = "mod.user.member_action"
 
 
@@ -54,7 +54,7 @@ async def await_sibling(c, peer: str) -> set:
     return sibs
 
 
-def tier_actions(info) -> list:
+def membership_actions(info) -> list:
     """The actions the node's active contract permits."""
     return [p.action for p in info.contract.contract.permits]
 
@@ -82,8 +82,8 @@ async def main():
         assert str(i2.user_id) == user_id, "node2 joined under a different User"
         assert str(i2.node_id) == n2["identity"], (
             f"node2's contract names {i2.node_id}, not node2")
-        assert tier_actions(i2) == [MEMBER], (
-            f"node2's contract permits {tier_actions(i2)}, not the member tier alone")
+        assert membership_actions(i2) == [MEMBER], (
+            f"node2's contract permits {membership_actions(i2)}, not a Membership alone")
         sibs2 = await await_sibling(c, n1["identity"])
         assert n1["identity"] in sibs2, (
             f"node2 has no live link to node1 {n1['identity']}; "
@@ -96,7 +96,7 @@ async def main():
                    if l.remote_identity is not None}
         assert n1["identity"] in remotes, f"no link back to node1 in {remotes}"
 
-    print("oracle: symmetric roster, same issuer, member tier, no expulsion, linkback present")
+    print("oracle: symmetric roster, same issuer, Membership alone, no expulsion, linkback present")
 
 
 asyncio.run(main())

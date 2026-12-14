@@ -21,7 +21,7 @@ interval N plus its ping timeout T, and a stream over it ends with it.
 
 Changed stream: the stream used to be `log.listen` on node2, opened as the
 User through node1, and node2 admitted node1 relaying for the User. Relaying
-as the User ends for every tier, so node1 asks as itself. node2 serves
+as the User ends for every node, so node1 asks as itself. node2 serves
 `user.follow_swarm_state` to a sibling under SeeSwarm, and with `follow` the
 stream stays open until a side closes it, as `log.listen` did.
 

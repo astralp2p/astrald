@@ -45,7 +45,7 @@ does not pass.
 ## Why a sibling over the link
 
 Changed assertion: the probe used to be the User over the link, from a User
-token node2 minted. Relaying as the User ends for every tier, and once it has
+token node2 minted. Relaying as the User ends for every node, and once it has
 ended node1 rejects that query before the op answers its origin. The probe is
 node2 asking as itself, with its own token, and it asks for the contract the
 User signs on node1 locally (the control), so the caller and its origin are the

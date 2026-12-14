@@ -110,7 +110,7 @@ async def main():
     # why a sibling over the link: the User signs this very contract on node1
     # (the control), so the caller and its origin are the only difference.
     # why node2's own token and not a User token minted on node2: relaying as the
-    # User ends for every tier, and then node1 rejects that query before the op
+    # User ends for every node, and then node1 rejects that query before the op
     # answers its origin.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2:
         probes["a sibling over the link"] = await attempt(sign_if_read(

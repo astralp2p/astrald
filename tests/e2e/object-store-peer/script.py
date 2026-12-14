@@ -5,7 +5,7 @@ Port of the netsim object-store flow, with the peer as the node written to. The
 payload lands in node2's repository, where read-remote-peer reads it from node1.
 
 why node2's own token and not node1's: StoreObjects admits the User and the node
-itself and no sibling, and relaying as the User ends for every tier, so node1
+itself and no sibling, and relaying as the User ends for every node, so node1
 holds no credential that writes to node2. The write goes to the node that
 stores it.
 """

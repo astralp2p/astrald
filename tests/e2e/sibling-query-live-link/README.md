@@ -59,6 +59,6 @@ bounds the answer time of these ops.
 Changed assertion: each round used to send a fifth query, the User's token on
 node1 to `node2:user.info`, which node1 relayed to node2 as the User and node2
 admitted as a swarm node relaying for the User. Relaying as the User ends for
-every tier, and a query that rides that path is then rejected before any op
+every node, and a query that rides that path is then rejected before any op
 answers, so the round is four queries and the oracle expects 80. The User still
 opens the new link on node1.
