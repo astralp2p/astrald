@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/shell"
@@ -56,7 +57,7 @@ func TestDenyListTable(t *testing.T) {
 		{"object administration", permitFor(auth.AdminObjectsAction{}.ObjectType()), ErrNotRequestable},
 		{"app hosting", permitFor(auth.ServeAppsAction{}.ObjectType()), ErrNotRequestable},
 		{"connect", permitFor(nodes.ConnectAction{}.ObjectType()), ErrNotRequestable},
-		{"registration answer", permitFor(user.ApproveAppRegistrationAction{}.ObjectType()), ErrNotRequestable},
+		{"registration answer", permitFor(apphost.ApproveAppRegistrationAction{}.ObjectType()), ErrNotRequestable},
 		{"contract request answer", permitFor(user.ApproveContractRequestAction{}.ObjectType()), ErrNotRequestable},
 
 		{"sudo with constraints", constrainedTo(t, sudo, id), auth.ErrInvalidPermit},

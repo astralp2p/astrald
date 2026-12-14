@@ -80,7 +80,7 @@ func awaitPending(t *testing.T, n *nodetest.Node, answer <-chan registration, wa
 	var id *astral.ObjectID
 	nodetest.WaitFor(t, "the set holds the registration request", func() bool {
 		_ = userOf(n).SwarmEach(astral.NewContext(nil), func(eid *astral.ObjectID, obj astral.Object) bool {
-			if r, ok := obj.(*user.SignedApphostRegisterIdentityRequest); ok && r.FiledBy.IsEqual(n.Identity()) {
+			if r, ok := obj.(*apphost.SignedRegisterIdentityRequest); ok && r.FiledBy.IsEqual(n.Identity()) {
 				id = eid
 			}
 			return id == nil
@@ -180,10 +180,12 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 
 // TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval: Member
 // host b, with register_self_approve in its default state and no override in
-// its config, files the request of apphost.register and waits, and approves
+// its config, files the request of apphost.register as a
+// mod.apphost.signed_register_identity_request and waits, and approves
 // nothing itself. Once Privileged node a, which carried b's join and stopped,
 // runs again, a approves the request, and the call receives a token of the
-// app b minted for it.
+// app b minted for it. b's auth allows a the ApproveAppRegistrationAction of
+// api/apphost on the request.
 func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.T) {
 	userKey := secp256k1.New()
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
@@ -196,6 +198,11 @@ func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.
 	id := awaitPending(t, b, answer, 300*time.Millisecond)
 	if got := approvalsBy(t, b, id, b.Identity(), 0); got != 0 {
 		t.Fatalf("%v holds %d of its Approvals of %v; want none", b.Identity(), got, id)
+	}
+	// why the literal: it pins the wire name of the entry the set holds.
+	const registrationType = "mod.apphost.signed_register_identity_request"
+	if entry, ok := userOf(b).SwarmGet(id); !ok || entry.ObjectType() != registrationType {
+		t.Fatalf("the set of %v holds %v as %v; want a %v", b.Identity(), id, entry, registrationType)
 	}
 
 	a.Restart()
@@ -210,6 +217,10 @@ func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.
 	}
 	if got := approvalsBy(t, b, id, a.Identity(), 0); got != 1 {
 		t.Fatalf("%v holds %d Approvals of %v by %v; want 1", b.Identity(), got, id, a.Identity())
+	}
+	approve := &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(a.Identity()), RequestID: id}
+	if !b.Modules().Find("auth").(authmod.Module).Authorize(astral.NewContext(nil), approve) {
+		t.Fatalf("auth of %v refuses %v of %v to %v; want it allowed", b.Identity(), approve.ObjectType(), id, a.Identity())
 	}
 
 	// why: a sync still running when the test ends can reach the nodes of

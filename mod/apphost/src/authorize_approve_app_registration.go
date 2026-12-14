@@ -1,6 +1,7 @@
 package apphost
 
 import (
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -13,7 +14,7 @@ import (
 // node reads, so the host never hands its self-approval on by signing a
 // contract that names the action.
 func (mod *Module) approveAppRegistrationAuthorizer() authmod.TypedHandler {
-	return authmod.NodeLocal(authmod.Func[*user.ApproveAppRegistrationAction](mod.AuthorizeApproveAppRegistration))
+	return authmod.NodeLocal(authmod.Func[*apphostapi.ApproveAppRegistrationAction](mod.AuthorizeApproveAppRegistration))
 }
 
 // AuthorizeApproveAppRegistration allows this node to approve a registration
@@ -26,7 +27,7 @@ func (mod *Module) approveAppRegistrationAuthorizer() authmod.TypedHandler {
 // node with the switch on would approve the registrations of other hosts.
 // why no request on an unclaimed node: its SwarmState admits none, so
 // apphost.register files none (selfApprovedApp).
-func (mod *Module) AuthorizeApproveAppRegistration(_ *astral.Context, a *user.ApproveAppRegistrationAction) bool {
+func (mod *Module) AuthorizeApproveAppRegistration(_ *astral.Context, a *apphostapi.ApproveAppRegistrationAction) bool {
 	self := mod.node.Identity()
 	switch {
 	case !mod.config.RegisterSelfApprove || !a.Actor().IsEqual(self):
@@ -37,7 +38,7 @@ func (mod *Module) AuthorizeApproveAppRegistration(_ *astral.Context, a *user.Ap
 		return false
 	}
 	entry, _ := mod.User.SwarmGet(a.RequestID)
-	req, ok := entry.(*user.SignedApphostRegisterIdentityRequest)
+	req, ok := entry.(*apphostapi.SignedRegisterIdentityRequest)
 	return ok && !req.IsNil() && req.FiledBy.IsEqual(self)
 }
 
@@ -49,7 +50,7 @@ func (mod *Module) AuthorizeApproveAppRegistration(_ *astral.Context, a *user.Ap
 // (authorizers ticket, operator 2026-12-08), so either may extend the right
 // with a contract that names the action.
 func (mod *Module) userApproveAppRegistrationAuthorizer() authmod.TypedHandler {
-	return authmod.Func[*user.ApproveAppRegistrationAction](mod.AuthorizeUserApproveAppRegistration)
+	return authmod.Func[*apphostapi.ApproveAppRegistrationAction](mod.AuthorizeUserApproveAppRegistration)
 }
 
 // AuthorizeUserApproveAppRegistration allows the user and every Privileged
@@ -59,7 +60,7 @@ func (mod *Module) userApproveAppRegistrationAuthorizer() authmod.TypedHandler {
 // why Privileged and not Member or Trusted: any Privileged node may accept a
 // registration (operator, 2026-12-08).
 // note: an expelled node has no tier, and the ban veto refuses it first.
-func (mod *Module) AuthorizeUserApproveAppRegistration(_ *astral.Context, a *user.ApproveAppRegistrationAction) bool {
+func (mod *Module) AuthorizeUserApproveAppRegistration(_ *astral.Context, a *apphostapi.ApproveAppRegistrationAction) bool {
 	actor := a.Actor()
 	switch {
 	case mod.User == nil || actor.IsZero():

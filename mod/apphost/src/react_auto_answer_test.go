@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -55,10 +56,10 @@ type answeringUser struct {
 
 func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, _ bool) ([]astral.Object, error) {
 	u.asked = append(u.asked, id)
-	if r, ok := u.entries[*id].(*user.SignedApphostRegisterIdentityRequest); ok && time.Now().Before(r.FiledAt.Time()) {
+	if r, ok := u.entries[*id].(*apphostapi.SignedRegisterIdentityRequest); ok && time.Now().Before(r.FiledAt.Time()) {
 		return nil, usermod.ErrRequestFromFuture
 	}
-	action := &user.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
+	action := &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
 	if !actor.IsEqual(u.privileged) && !u.host.AuthorizeApproveAppRegistration(ctx, action) {
 		return nil, usermod.ErrNoPower
 	}

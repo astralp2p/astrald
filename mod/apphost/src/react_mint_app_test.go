@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -25,7 +26,7 @@ type mintAuth struct {
 }
 
 func (a mintAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
-	approve, ok := action.(*user.ApproveAppRegistrationAction)
+	approve, ok := action.(*apphostapi.ApproveAppRegistrationAction)
 	return ok && (slices.ContainsFunc(a.approvers, approve.Actor().IsEqual) || a.host.AuthorizeApproveAppRegistration(ctx, approve))
 }
 

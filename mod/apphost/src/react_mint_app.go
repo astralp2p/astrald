@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
@@ -29,7 +30,7 @@ import (
 // (storeAppContract), so a pass that fails leaves no result, and the next
 // pass mints a fresh app.
 // note: the design is https://wiki.satforge.dev/doc/app-registration-and-the-permit-api-13-fJCWm9LKtX
-func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *user.SignedApphostRegisterIdentityRequest) ([]astral.Object, error) {
+func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *apphostapi.SignedRegisterIdentityRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
 	// why the timeout before Expelled: Expelled scans the set, and an expired
 	// request stays in it.
@@ -71,7 +72,7 @@ func (mod *Module) mint(ctx *astral.Context, id *astral.ObjectID) (*auth.SignedC
 func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) bool {
 	return holds(v, func(a *user.SignedApproval) bool {
 		return !a.IsNil() && a.RequestID != nil && a.RequestID.IsEqual(id) && !v.Expelled(a.Issuer) &&
-			mod.Auth.Authorize(ctx, &user.ApproveAppRegistrationAction{Action: auth.NewAction(a.Issuer), RequestID: id})
+			mod.Auth.Authorize(ctx, &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(a.Issuer), RequestID: id})
 	})
 }
 

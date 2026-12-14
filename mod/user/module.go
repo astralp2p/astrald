@@ -70,8 +70,8 @@ type Module interface {
 	// Subject, and, for a ContractRequest filed for another identity, by its
 	// Issuer, which must be the filer. A result of a SwarmResultKind is
 	// matched by its kind's Ends. Any two parties can sign a contract that
-	// names req, so a caller still checks the result against the request, as
-	// ContractRequest.Covers does, before it acts on it.
+	// names req, so a caller still checks the result against the request
+	// before it acts on it.
 	SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progress func(answer astral.Object)) (astral.Object, error)
 	// SwarmEach calls fn for every SwarmState entry in insertion order until
 	// fn returns false. It blocks until Ready or ctx ends. fn must not modify

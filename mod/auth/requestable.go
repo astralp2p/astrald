@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/shell"
@@ -61,7 +62,7 @@ var notRequestable = []string{
 	auth.AdminObjectsAction{}.ObjectType(),
 	auth.ServeAppsAction{}.ObjectType(),
 	nodes.ConnectAction{}.ObjectType(),
-	user.ApproveAppRegistrationAction{}.ObjectType(),
+	apphost.ApproveAppRegistrationAction{}.ObjectType(),
 	user.ApproveContractRequestAction{}.ObjectType(),
 }
 

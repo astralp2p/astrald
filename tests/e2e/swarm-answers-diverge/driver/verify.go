@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
@@ -104,7 +105,7 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 	}
 	node1, node2, node3 := w.nodes["node1"].ID, w.nodes["node2"].ID, w.nodes["node3"].ID
 
-	r, _ := set[f.RequestID].(*user.SignedApphostRegisterIdentityRequest)
+	r, _ := set[f.RequestID].(*apphost.SignedRegisterIdentityRequest)
 	if r.IsNil() || !r.FiledBy.IsEqual(node2) {
 		problems = append(problems, "holds no registration request of node2")
 	}

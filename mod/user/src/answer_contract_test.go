@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
@@ -324,7 +325,7 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 		sudoType, relayForType,
 		auth.StoreObjectsAction{}.ObjectType(), auth.AdminObjectsAction{}.ObjectType(),
 		auth.ServeAppsAction{}.ObjectType(), connectType,
-		user.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),
+		apphost.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),
 	} {
 		t.Run(denied, func(t *testing.T) {
 			walk := newWalkFixture(t, user.TierPrivileged)

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -31,14 +32,14 @@ func fileRegistration(t *testing.T, n *nodetest.Node, name string) *astral.Objec
 	defer cancel()
 
 	now := astral.Now()
-	body := &user.ApphostRegisterIdentityRequest{
+	body := &apphostapi.RegisterIdentityRequest{
 		FiledBy: n.Identity(), Name: astral.String8(name), FiledAt: now, Timeout: user.RequestDeadline(now),
 	}
 	sig, err := n.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(n.Identity()), body)
 	if err != nil {
 		t.Fatalf("sign the request as %v: %v", n.Identity(), err)
 	}
-	req := &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: body, FiledBySig: sig}
+	req := &apphostapi.SignedRegisterIdentityRequest{RegisterIdentityRequest: body, FiledBySig: sig}
 
 	var id *astral.ObjectID
 	nodetest.WaitFor(t, "the set admits the registration", func() bool {
@@ -155,7 +156,7 @@ func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astra
 	sc := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    n.Identity(),
 		Subject:   app,
-		Permits:   []*auth.Permit{{Action: astral.String8(user.ApproveAppRegistrationAction{}.ObjectType())}},
+		Permits:   []*auth.Permit{{Action: astral.String8(apphostapi.ApproveAppRegistrationAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)

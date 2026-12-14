@@ -12,7 +12,7 @@ every node, with the contract that follows the Approval.
 - **driver** `script.py` with the Go program `driver/` — the User on node1
   admits node3 with `tier=privileged`, and the script waits until the
   three nodes list each other and link. The program registers an app on node2
-  (`apphost.register`), which files an `ApphostRegisterIdentityRequest` and
+  (`apphost.register`), which files a `RegisterIdentityRequest` and
   waits for its result. node1 approves it on its own, node2, a Member that may
   not approve its own registration, mints the app on that Approval, and the
   register call returns. The program then has node3 decline the request through

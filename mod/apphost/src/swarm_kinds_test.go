@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -22,7 +23,7 @@ func TestRegistrationKindDescribesTheRequest(t *testing.T) {
 		t.Fatalf("kinds %v, result kinds %v; want one request kind and no result kind", kinds, mod.SwarmResultKinds())
 	}
 	k := kinds[0]
-	if k.Type != (user.SignedApphostRegisterIdentityRequest{}).ObjectType() || k.Result != usermod.ResultContract {
+	if k.Type != (apphostapi.SignedRegisterIdentityRequest{}).ObjectType() || k.Result != usermod.ResultContract {
 		t.Fatalf("kind %v ended by %v; want the registration request ended by a contract", k.Type, k.Result)
 	}
 
@@ -30,14 +31,14 @@ func TestRegistrationKindDescribesTheRequest(t *testing.T) {
 	req := registrationFiledBy(host)
 	req.FiledBySig = &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("sig")}
 	s := k.Signing(req)
-	if !s.Signer.IsEqual(host) || s.Sig != req.FiledBySig || s.Body != req.ApphostRegisterIdentityRequest {
+	if !s.Signer.IsEqual(host) || s.Sig != req.FiledBySig || s.Body != req.RegisterIdentityRequest {
 		t.Fatalf("signing %+v; want the host's signature on the body", s)
 	}
-	if s := k.Signing(&user.SignedApphostRegisterIdentityRequest{}); s != (usermod.SwarmSigning{}) {
+	if s := k.Signing(&apphostapi.SignedRegisterIdentityRequest{}); s != (usermod.SwarmSigning{}) {
 		t.Errorf("signing of a request without body %+v; want none", s)
 	}
 
-	body := req.ApphostRegisterIdentityRequest
+	body := req.RegisterIdentityRequest
 	if filedAt, timeout := k.Window(body); !filedAt.Equal(body.FiledAt.Time()) || !timeout.Equal(body.Timeout.Time()) {
 		t.Errorf("window %v-%v; want %v-%v", filedAt, timeout, body.FiledAt.Time(), body.Timeout.Time())
 	}

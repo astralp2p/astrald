@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -23,9 +24,9 @@ type answerAction struct {
 // cannot change which action it checks.
 var (
 	approveRegistration = answerAction{
-		name: user.ApproveAppRegistrationAction{}.ObjectType(),
+		name: apphost.ApproveAppRegistrationAction{}.ObjectType(),
 		action: func(id *astral.Identity) auth.ActionObject {
-			return &user.ApproveAppRegistrationAction{Action: auth.NewAction(id)}
+			return &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(id)}
 		},
 	}
 	approveJoin = answerAction{
@@ -61,7 +62,7 @@ func userOnlyActions() []answerAction {
 func answerHandlers(mod *Module) []authmod.TypedHandler {
 	host := &apphostsrc.Module{OptionalDeps: apphostsrc.OptionalDeps{User: mod}}
 	return append(mod.answerAuthorizers(),
-		authmod.Func[*user.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration))
+		authmod.Func[*apphost.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration))
 }
 
 // answerWalk is connectWalk with answerHandlers.

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -98,7 +99,7 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 		{"admin objects", permitOf(auth.AdminObjectsAction{}.ObjectType()), false},
 		{"serve apps", permitOf(auth.ServeAppsAction{}.ObjectType()), false},
 		{"connect", permitOf(nodes.ConnectAction{}.ObjectType()), false},
-		{"approve app registration", permitOf(user.ApproveAppRegistrationAction{}.ObjectType()), false},
+		{"approve app registration", permitOf(apphost.ApproveAppRegistrationAction{}.ObjectType()), false},
 		{"approve contract request", permitOf(user.ApproveContractRequestAction{}.ObjectType()), false},
 		{"see objects", permitOf(auth.SeeObjectsAction{}.ObjectType()), true},
 		{"admin network", permitOf(auth.AdminNetworkAction{}.ObjectType()), true},
