@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // validateActiveContract enforces the invariant of the active-contract slot:
@@ -31,29 +30,10 @@ func (mod *Module) validateActiveContract(signed *auth.SignedContract) error {
 	if signed.ExpiresAt.Time().Before(time.Now()) {
 		return auth.ErrContractExpired
 	}
-	if !isMembership(signed.Contract) {
+	if !user.IsMembership(signed.Contract) {
 		return errors.New("contract is not a membership")
 	}
 	return nil
-}
-
-// isMembership reports whether c carries exactly one tier permit.
-func isMembership(c *auth.Contract) bool {
-	_, ok := user.ContractTier(c)
-	return ok
-}
-
-// parseTier reads the tier argument of the ops that add a node. An empty
-// argument is user.TierMember.
-func parseTier(arg string) (user.Tier, error) {
-	if arg == "" {
-		return user.TierMember, nil
-	}
-	tier := user.Tier(arg)
-	if !tier.IsValid() {
-		return "", usermod.ErrInvalidTier
-	}
-	return tier, nil
 }
 
 // SetActiveContract writes the contract to the durable tree store. It validates
@@ -71,12 +51,15 @@ func (mod *Module) SetActiveContract(signed *auth.SignedContract) error {
 // errClaimed answers a claim that another claim has preceded.
 var errClaimed = errors.New("the node has an active contract")
 
-// claim stores signed and sets it as the active contract, unless the node has
-// one already, then backfills SwarmState.
+// claim stores membership and the management contracts of this node, then
+// sets membership as the active contract, unless the node has one already,
+// and backfills SwarmState.
 //
 // why mu: the check and the set are one transition; two claims would each pass
 // an unlocked check, and the second set would replace the first.
-func (mod *Module) claim(ctx *astral.Context, signed *auth.SignedContract) error {
+// why every contract before the set: a store that fails leaves the node
+// unclaimed, never claimed without its management contracts.
+func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, management ...*auth.SignedContract) error {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
@@ -84,21 +67,22 @@ func (mod *Module) claim(ctx *astral.Context, signed *auth.SignedContract) error
 		return errClaimed
 	}
 
-	_, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed)
-	if err != nil {
-		return err
+	for _, sc := range slices.Concat([]*auth.SignedContract{membership}, management) {
+		if _, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), sc); err != nil {
+			return err
+		}
 	}
 
-	if err = mod.SetActiveContract(signed); err != nil {
+	if err := mod.SetActiveContract(membership); err != nil {
 		return err
 	}
-	mod.backfillSwarmState(signed)
+	mod.backfillSwarmState(membership, management)
 	return nil
 }
 
-// backfillSwarmState adds the claim membership to the store, then every
-// indexed membership of its user and every indexed relay-for contract the
-// store admits.
+// backfillSwarmState adds the claim membership and the management contracts
+// of this node to the store, then every indexed membership of its user and
+// every indexed relay-for contract the store admits.
 //
 // why: an unclaimed node's store admits nothing, while the node registers and
 // indexes the apps it hosts; the claim anchors them.
@@ -107,9 +91,13 @@ func (mod *Module) claim(ctx *astral.Context, signed *auth.SignedContract) error
 // note: only at a claim, never at a load; a node claimed since the store
 // exists has fed it from its claim on.
 // fixme: a crash between the set of the active contract and this pass leaves
-// the earlier contracts out of the store; a load adds only the active contract.
-func (mod *Module) backfillSwarmState(claim *auth.SignedContract) {
+// the earlier contracts, the management contracts of the claim included, out
+// of the store; a load adds only the active contract.
+func (mod *Module) backfillSwarmState(claim *auth.SignedContract, management []*auth.SignedContract) {
 	mod.addSwarmEntry(claim)
+	for _, sc := range management {
+		mod.addSwarmEntry(sc)
+	}
 
 	memberships, err := mod.findMemberships(claim.Issuer)
 	if err != nil {
@@ -187,22 +175,22 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	mod.followLinkedPeers()
 }
 
-// findMemberships returns the active memberships userID issued, of any tier.
+// findMemberships returns the active Memberships userID issued.
 //
-// why the second filter: the index query matches a contract holding any tier
-// permit, and a contract with two tier permits is no membership.
+// why the second filter: the index query matches a contract holding the
+// member permit among others, and such a contract is no Membership.
 func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
 	contracts, err := mod.Auth.
 		SignedContracts().
 		WithIssuer(userID).
-		WithAction(&user.MemberAction{}, &user.TrustedAction{}, &user.PrivilegedAction{}).
+		WithAction(&user.MemberAction{}).
 		Find(mod.ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	return slices.DeleteFunc(contracts, func(c *auth.SignedContract) bool {
-		return !isMembership(c.Contract)
+		return !user.IsMembership(c.Contract)
 	}), nil
 }
 

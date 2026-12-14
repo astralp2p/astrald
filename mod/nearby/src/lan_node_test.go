@@ -191,11 +191,11 @@ func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 	}
 	result := make(chan joined, 1)
 	go func() {
-		signed, err := fresh.User(fresh.Identity()).Join(ctx, swarm.Identity().String(), user.TierMember)
+		signed, err := fresh.User(fresh.Identity()).Join(ctx, swarm.Identity().String())
 		result <- joined{signed, err}
 	}()
 
-	answer, ok := swarm.AnswerAsUser(userID, fresh.Identity(), user.TierMember, true).(*user.ContractSignature)
+	answer, ok := swarm.AnswerAsUser(userID, fresh.Identity(), true).(*user.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}

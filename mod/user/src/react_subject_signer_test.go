@@ -173,9 +173,9 @@ func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
 			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, seeObjects, storeObjects))
 		}},
-		{"tier permit the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"management permit the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
-			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, user.PrivilegedAction{}.ObjectType()))
+			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, user.ManageSwarmAction{}.ObjectType()))
 		}},
 		{"issuer is the subject, the node", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
@@ -315,7 +315,7 @@ func TestIgnoresForeignAndJoinProposal(t *testing.T) {
 	joiner := astral.GenerateIdentity()
 	now := astral.Time(time.Now())
 	join := &user.SignedJoinRequest{
-		JoinRequest: &user.JoinRequest{Joiner: joiner, Carrier: f.node, Tier: user.TierMember, FiledAt: now, Timeout: user.RequestDeadline(now)},
+		JoinRequest: &user.JoinRequest{Joiner: joiner, Carrier: f.node, FiledAt: now, Timeout: user.RequestDeadline(now)},
 		CarrierSig:  validSig(),
 	}
 	joinID := f.add(t, join)

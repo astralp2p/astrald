@@ -22,8 +22,8 @@ import (
 // operator 2026-12-01). A Trusted node and a Member are refused.
 // why a chain reaches the Privileged clause: a Privileged node heads an app's
 // contract chain for the rights of its matrix row (operator, 2026-12-08).
-// note: a network link or an app registration is not membership. TierOf reads
-// only the user's unexpelled memberships.
+// note: a network link or an app registration is not membership. Holds reads
+// only the management contracts of a member in force and not expelled.
 // why not outsiders: the rows this node holds about links, sessions and other
 // nodes are private to the user's swarm.
 // note: a user-signed contract that delegates this action to an outsider admits

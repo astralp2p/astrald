@@ -103,7 +103,7 @@ func TestMemberKeepsConnectivityBetweenRealNodes(t *testing.T) {
 	// why a membership signed here: a sibling claimed from the same words holds the claim's
 	// Privileged membership. a holds the user's key after its claim and signs as the user.
 	// why the swarm state: a indexes a contract m issued only once m's membership is in a's set.
-	membership, err := user.NewMembership(userID, m.Identity(), user.TierMember, nil, time.Hour)
+	membership, err := user.NewMembership(userID, m.Identity(), nil, time.Hour)
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}

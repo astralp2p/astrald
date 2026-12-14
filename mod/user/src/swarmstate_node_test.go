@@ -138,7 +138,9 @@ func TestFetchOnlyMissing(t *testing.T) {
 
 	held := requestOfNode(t, ctx, a)
 	addEntry(t, ctx, storeA, held)
-	addEntry(t, ctx, storeC, activeContractOf(a))
+	for _, sc := range claimOf(t, a) {
+		addEntry(t, ctx, storeC, sc)
+	}
 	addEntry(t, ctx, storeC, held)
 	var lacked []string
 	for range 2 {

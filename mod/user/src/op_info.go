@@ -13,7 +13,7 @@ type opInfoArgs struct {
 }
 
 // OpInfo returns the node's state and manager, and on a claimed node the
-// identity and contract metadata of the active contract.
+// identity and contract metadata of the active contract and the swarm user.
 //
 // A fresh or unclaimed node answers State and Manager to every caller the
 // apphost gate admits. A claimed node answers only a caller authorized for
@@ -44,5 +44,6 @@ func (mod *Module) OpInfo(ctx *astral.Context, q *routing.IncomingQuery, args op
 	info.UserAlias = astral.String8(mod.Dir.DisplayName(ac.Issuer))
 	info.ContractID, _ = astral.ResolveObjectID(ac)
 	info.Contract = ac
+	info.User = mod.Identity()
 	return ch.Send(info)
 }

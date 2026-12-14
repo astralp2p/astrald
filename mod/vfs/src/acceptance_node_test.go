@@ -270,7 +270,7 @@ func (a *acceptanceNode) claim() *astral.Identity {
 		a.t.Fatalf("store the user key: %v", err)
 	}
 
-	contract, err := userapi.NewMembership(userID, a.nodeID(), userapi.TierMember, nil, 24*time.Hour)
+	contract, err := userapi.NewMembership(userID, a.nodeID(), nil, 24*time.Hour)
 	if err != nil {
 		a.t.Fatalf("new membership: %v", err)
 	}

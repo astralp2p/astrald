@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
@@ -21,7 +22,7 @@ func TestFollowOfMemberThatDidNotKnowThisNodeReopens(t *testing.T) {
 	b.Bootstrap(string(claim.Mnemonic))
 	storeB := swarmStoreOf(t, b)
 	nodetest.WaitFor(t, "the active contracts in the swarm states", func() bool {
-		return storeA.Head() == 1 && storeB.Head() == 1
+		return storeA.Head() == claimEntries && storeB.Head() == claimEntries
 	})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -46,4 +47,22 @@ func TestFollowOfMemberThatDidNotKnowThisNodeReopens(t *testing.T) {
 
 func activeContractOf(n *nodetest.Node) *auth.SignedContract {
 	return n.Modules().Find("user").(*usersrc.Module).ActiveContract()
+}
+
+// claimEntries is how many entries a claim adds to SwarmState: the
+// Membership and one management contract of each power.
+var claimEntries = uint64(1 + len(user.ManagementActions))
+
+// claimOf returns the contracts of the claim of n that its swarm state holds:
+// those the user issued to n.
+func claimOf(t *testing.T, n *nodetest.Node) (claim []*auth.SignedContract) {
+	t.Helper()
+	userID := activeContractOf(n).Issuer
+	swarmStoreOf(t, n).Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		if sc, ok := obj.(*auth.SignedContract); ok && sc.Issuer.IsEqual(userID) && sc.Subject.IsEqual(n.Identity()) {
+			claim = append(claim, sc)
+		}
+		return true
+	})
+	return claim
 }

@@ -66,11 +66,11 @@ func newJoinAnswerFixture(t *testing.T) *joinAnswerFixture {
 	return f
 }
 
-// file adds a join request of the joiner at TierMember that the carrier
-// carries, filed at filedAt, and returns it.
+// file adds a join request of the joiner that the carrier carries, filed at
+// filedAt, and returns it.
 func (f *joinAnswerFixture) file(t *testing.T, filedAt time.Time) *user.SignedJoinRequest {
 	t.Helper()
-	r := joinRequestAt(f.carrier, f.joiner, user.TierMember, filedAt)
+	r := joinRequestAt(f.carrier, f.joiner, filedAt)
 	f.add(t, r)
 	return r
 }
@@ -162,7 +162,7 @@ func TestApproveJoinChecks(t *testing.T) {
 		want  error
 	}{
 		{"a request the set lacks", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
-			return mustID(t, joinRequestAt(f.carrier, f.joiner, user.TierMember, now))
+			return mustID(t, joinRequestAt(f.carrier, f.joiner, now))
 		}, swarmstate.ErrNoRequest},
 		{"an expired request", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
 			id, _ := f.join(t, expiredAt())
@@ -182,8 +182,8 @@ func TestApproveJoinChecks(t *testing.T) {
 			f.add(t, sampleSignedValid(f.userID, f.carrier))
 			return id
 		}, user.ErrExpelled},
-		{"a proposal at another tier", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
-			return other(t, f, func(r *user.JoinRequest) { r.Tier = user.TierTrusted })
+		{"a proposal of another expiry", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
+			return other(t, f, func(r *user.JoinRequest) { r.FiledAt = astral.Time(now.Add(time.Minute)) })
 		}, usermod.ErrNoJoinProposal},
 		{"a proposal of another member", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
 			return other(t, f, func(r *user.JoinRequest) { r.Carrier = f.member(t) })
@@ -383,8 +383,8 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 		t.Fatalf("assembled a %v; want a contract", theirs[0].ObjectType())
 	case !m.Issuer.IsEqual(f.userID) || !m.Subject.IsEqual(f.joiner):
 		t.Fatalf("assembled %v -> %v; want %v -> %v", m.Issuer, m.Subject, f.userID, f.joiner)
-	case !user.TierOnly(m.Contract, user.TierMember) || !m.RequestID.IsEqual(id):
-		t.Fatalf("assembled %v for %v; want %v alone for %v", m.Permits, m.RequestID, user.TierMember, id)
+	case !user.IsMembership(m.Contract) || !m.RequestID.IsEqual(id):
+		t.Fatalf("assembled %v for %v; want the member permit alone for %v", m.Permits, m.RequestID, id)
 	}
 	mine, err := assembler{}.React(ctx, swarmView{f.mod.swarmState, f.mod.Identity})
 	if err != nil || len(mine) != 1 || !mustID(t, mine[0]).IsEqual(mustID(t, m)) {
@@ -398,30 +398,26 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 }
 
 // TestApproveJoinOfMemberRefused: the user's approval of a join request whose
-// joiner holds a membership in force answers "node is already a swarm member",
-// signs and writes nothing, and leaves the joiner's tier as it was.
+// joiner holds a Membership in force answers "node is already a swarm
+// member", and signs and writes nothing, so the joiner keeps its one
+// Membership.
 //
-// why: a member that wrote its own request, proposal and signature into the
-// set was promoted by an approval that looked like a routine join.
+// why: one Membership in force per node; a member that wrote its own request,
+// proposal and signature into the set would only grow the set.
 func TestApproveJoinOfMemberRefused(t *testing.T) {
-	for _, tier := range []user.Tier{user.TierTrusted, user.TierPrivileged} {
-		t.Run(tier.String(), func(t *testing.T) {
-			f := newJoinAnswerFixture(t)
-			joiner := f.member(t)
-			r := joinRequestAt(f.carrier, joiner, tier, time.Now())
-			id := f.add(t, r)
-			f.sign(t, f.propose(t, id, r.JoinRequest), joiner)
-			before := SwarmIDsForTest(f.mod.swarmState)
+	f := newJoinAnswerFixture(t)
+	joiner := f.member(t)
+	r := joinRequestAt(f.carrier, joiner, time.Now())
+	id := f.add(t, r)
+	f.sign(t, f.propose(t, id, r.JoinRequest), joiner)
+	before := SwarmIDsForTest(f.mod.swarmState)
 
-			requireRefusal(t, f.approve(t, id), usermod.ErrNodeAlreadyMember.Error())
+	requireRefusal(t, f.approve(t, id), usermod.ErrNodeAlreadyMember.Error())
 
-			if len(f.crypto.calls) != 0 {
-				t.Fatalf("signed %d times; want none", len(f.crypto.calls))
-			}
-			f.requireUnchanged(t, before)
-			checkTier(t, f.mod, "the joiner", joiner, user.TierMember)
-		})
+	if len(f.crypto.calls) != 0 {
+		t.Fatalf("signed %d times; want none", len(f.crypto.calls))
 	}
+	f.requireUnchanged(t, before)
 }
 
 // TestSelfCarriedJoinRequestNeverEntersTheSet: a member's join request that
@@ -432,13 +428,12 @@ func TestSelfCarriedJoinRequestNeverEntersTheSet(t *testing.T) {
 	joiner := f.member(t)
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	_, err := f.mod.swarmState.Add(f.mod.ctx, joinRequestAt(joiner, joiner, user.TierPrivileged, time.Now()))
+	_, err := f.mod.swarmState.Add(f.mod.ctx, joinRequestAt(joiner, joiner, time.Now()))
 
 	if !errors.Is(err, swarmstate.ErrRejected) {
 		t.Fatalf("Add = %v; want %v", err, swarmstate.ErrRejected)
 	}
 	f.requireUnchanged(t, before)
-	checkTier(t, f.mod, "the joiner", joiner, user.TierMember)
 }
 
 // TestApproveJoinAfterMembershipExpired: the user's approval of a join request

@@ -93,8 +93,8 @@ func (w *world) problems(ctx *astral.Context, f facts) (all []string) {
 
 // problemsOf returns what the node name lacks or holds beyond the
 // expectation: the request, the Approval of node1 and the Decline of node3,
-// one contract of the request to node2, a Privileged membership of node3, and
-// the status fulfilled.
+// one contract of the request to node2, a Membership and a ManageSwarmAction
+// contract the user issued to node3, and the status fulfilled.
 //
 // note: a second Approval by node3 is no problem; see drive.
 func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems []string) {
@@ -114,7 +114,7 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 		problems = append(problems, "holds no Decline of the request by node3")
 	}
 
-	var approved, signed, privileged bool
+	var approved, signed, member, managesSwarm bool
 	var contracts int
 	swarmplant.Each(set, func(_ string, a *user.SignedApproval) {
 		approved = approved || (!a.IsNil() && a.Issuer.IsEqual(node1) && a.RequestID != nil && a.RequestID.String() == f.RequestID)
@@ -127,8 +127,12 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 			contracts++
 			signed = sc.IssuerSig != nil && sc.SubjectSig != nil
 		}
-		if tier, ok := user.ContractTier(sc.Contract); ok && sc.Issuer.IsEqual(w.user) && sc.Subject.IsEqual(node3) {
-			privileged = privileged || tier == user.TierPrivileged
+		if !sc.Issuer.IsEqual(w.user) || !sc.Subject.IsEqual(node3) {
+			return
+		}
+		member = member || user.IsMembership(sc.Contract)
+		if action, ok := user.ManagementOf(sc.Contract); ok && action == (user.ManageSwarmAction{}).ObjectType() {
+			managesSwarm = true
 		}
 	})
 	if !approved {
@@ -137,8 +141,8 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 	if contracts != 1 || !signed {
 		problems = append(problems, fmt.Sprintf("holds %d signed contracts of the request; want 1", contracts))
 	}
-	if !privileged {
-		problems = append(problems, "holds no Privileged membership of node3")
+	if !member || !managesSwarm {
+		problems = append(problems, fmt.Sprintf("holds of node3 a Membership %v and a ManageSwarmAction contract %v; want both", member, managesSwarm))
 	}
 
 	if status, err := statusOf(ctx, n, f.RequestID); err != nil || status != user.RequestFulfilled {

@@ -5,6 +5,7 @@ import (
 	"net"
 	"sync"
 
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -23,9 +24,7 @@ var _ apphostmod.Module = &Module{}
 
 // manageSwarmAction is the wire name of the ManageSwarmAction management
 // permit, which mod/user Holds reads.
-// todo: a literal until astral-go has the management contracts (next bump);
-// it then becomes the ObjectType of user.ManageSwarmAction.
-const manageSwarmAction = "mod.user.manage_swarm_action"
+var manageSwarmAction = userapi.ManageSwarmAction{}.ObjectType()
 
 type Deps struct {
 	Auth    auth.Module

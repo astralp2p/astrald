@@ -15,13 +15,12 @@ import (
 )
 
 type opCarryJoinArgs struct {
-	Tier string `query:"required"`
-	In   string
-	Out  string
+	In  string
+	Out string
 }
 
 // OpCarryJoin carries the join of the caller, a node linked to this claimed
-// node, to the swarm at tier. It sends this node's membership first. It then
+// node, to the swarm. It sends this node's membership first. It then
 // sends the caller's membership and EOS when SwarmState holds one in force.
 // Else it sends the open join request this node carries for the caller and,
 // while the set lacks the caller's signature on it, the proposal of the
@@ -52,10 +51,6 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 	if !mod.Nodes.IsLinked(joiner) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
-	tier, err := parseTier(args.Tier)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
 	if err := mod.waitReady(ctx); err != nil {
 		return err
 	}
@@ -68,7 +63,7 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(user.ErrExpelled)
 	}
 
-	join, err := mod.carryJoin(ctx, joiner, tier)
+	join, err := mod.carryJoin(ctx, joiner)
 	switch {
 	case errors.Is(err, usermod.ErrAlreadyMember), errors.Is(err, usermod.ErrTooManyJoinRequests):
 		return ch.Send(astral.Err(err))
@@ -188,14 +183,14 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.S
 
 // carryJoin returns what user.carry_join carries for joiner after this node's
 // membership: the membership of joiner in force in SwarmState, else the open
-// join request this node carries for joiner at tier and the proposal of the
+// join request this node carries for joiner and the proposal of the
 // membership that answers it, filing each of the two that the set lacks.
 //
 // why the membership before the member check: a joiner the user approved
 // while it was offline collects its membership here, from any member.
 // why the lock: the lookup and the filing are one step, so two calls for one
 // joiner file one request, and the caps hold for calls at once.
-func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, tier user.Tier) (carriedJoin, error) {
+func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity) (carriedJoin, error) {
 	if m := membershipIn(mod.swarmState, joiner, time.Now()); m != nil {
 		return carriedJoin{membership: m}, nil
 	}
@@ -206,7 +201,7 @@ func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, tier 
 	mod.carryMu.Lock()
 	defer mod.carryMu.Unlock()
 
-	r, err := mod.openJoinRequest(ctx, joiner, tier)
+	r, err := mod.openJoinRequest(ctx, joiner)
 	if err != nil {
 		return carriedJoin{}, err
 	}

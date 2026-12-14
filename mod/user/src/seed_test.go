@@ -18,31 +18,22 @@ func membershipContract(t testing.TB, issuer, subject *astral.Identity, validity
 
 	// why: user.NewMembership refuses a validity that is not positive, and an
 	// expired row needs one.
-	c := membershipOf(t, issuer, subject, user.TierMember, time.Hour)
+	c := membershipOf(t, issuer, subject, time.Hour)
 	c.ExpiresAt = astral.Time(time.Now().Add(validity))
 	return c
 }
 
-// powerContract is the contract by which issuer gives subject action, a
-// management permit (Holds), that expires after validity; a negative
-// validity gives one that has already expired. An error fails t as a broken
-// fixture.
-//
-// todo: a membership at the tier Holds reads for action until astral-go has
-// the management contracts (next bump): Privileged for ManageSwarmAction,
-// Trusted for ManageUserDataAction.
+// powerContract is the management contract by which issuer gives subject
+// action, a management permit (Holds), that expires after validity; a
+// negative validity gives one that has already expired. An error fails t as a
+// broken fixture.
 func powerContract(t testing.TB, issuer, subject *astral.Identity, action string, validity time.Duration) *auth.Contract {
 	t.Helper()
 
-	tier, ok := map[string]user.Tier{
-		manageSwarmAction:    user.TierPrivileged,
-		manageUserDataAction: user.TierTrusted,
-	}[action]
-	if !ok {
-		t.Fatalf("seed power: %q is no management permit", action)
+	c, err := user.NewManagementContract(issuer, subject, action, astral.Time(time.Now().Add(validity)))
+	if err != nil {
+		t.Fatalf("seed power: %v", err)
 	}
-	c := membershipOf(t, issuer, subject, tier, time.Hour)
-	c.ExpiresAt = astral.Time(time.Now().Add(validity))
 	return c
 }
 
@@ -59,9 +50,8 @@ func seedMembership(t *testing.T, authority *authsrc.Module, issuer, subject *as
 
 // seedPower indexes the contract by which issuer gives subject action, a
 // management permit, that expires after validity, unchecked
-// (indexUnchecked). Once Holds reads the management contracts, the power
-// counts only while subject also holds a Membership in force
-// (seedMembership).
+// (indexUnchecked). The power counts only while subject also holds a
+// Membership in force (seedMembership).
 func seedPower(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, validity time.Duration) {
 	t.Helper()
 	indexUnchecked(t, authority, powerContract(t, issuer, subject, action, validity))

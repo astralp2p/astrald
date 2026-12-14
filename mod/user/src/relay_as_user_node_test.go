@@ -37,7 +37,7 @@ func siblings(t *testing.T, setup ...func(a, b *nodetest.Node)) (a, b *nodetest.
 	}
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	nodetest.WaitFor(t, "the active contracts in the swarm states", func() bool {
-		return storeA.Head() == 1 && storeB.Head() == 1
+		return storeA.Head() == claimEntries && storeB.Head() == claimEntries
 	})
 
 	ctx, cancel := netContext()

@@ -42,8 +42,8 @@ type Node struct {
 	Identity string `json:"identity"`
 }
 
-// JoinAndAnswer makes joiner join through carrier at the member tier while the
-// User answers on carrier, and returns the membership the join answers.
+// JoinAndAnswer makes joiner join through carrier while the User answers on
+// carrier, and returns the membership the join answers.
 //
 // The joiner calls user.join as itself, so the call needs its node token.
 // userToken is the token the answer goes out with: the User's. A refusal of
@@ -67,9 +67,9 @@ func JoinAndAnswer(ctx *astral.Context, carrier, joiner Node, userToken string) 
 	answers := userclient.New(nil, connect(Node{Endpoint: carrier.Endpoint, Token: userToken}))
 	m, err := both(ctx,
 		func(ctx *astral.Context) (*auth.SignedContract, error) {
-			return joins.Join(ctx, carrier.Identity, user.TierMember)
+			return joins.Join(ctx, carrier.Identity)
 		},
-		func(ctx *astral.Context) error { return answerOpen(ctx, answers, joinerID, user.TierMember) })
+		func(ctx *astral.Context) error { return answerOpen(ctx, answers, joinerID) })
 	if err != nil {
 		return nil, fmt.Errorf("%v joins through %v: %w", joiner.Identity, carrier.Identity, err)
 	}
@@ -115,16 +115,16 @@ func both(ctx *astral.Context, join func(*astral.Context) (*auth.SignedContract,
 	}
 }
 
-// answerOpen approves the open join request of joiner at tier that the node
-// key reads, as the user, once the node can take the approval. It returns nil
+// answerOpen approves the open join request of joiner that the node key
+// reads, as the user, once the node can take the approval. It returns nil
 // after the approval and the node's refusal otherwise.
 //
 // why the wait: the node lists a request from its filing, and refuses to
 // approve it until its set holds the proposal of the membership and the
 // joiner's signature on it.
-func answerOpen(ctx *astral.Context, key *userclient.Client, joiner *astral.Identity, tier user.Tier) error {
+func answerOpen(ctx *astral.Context, key *userclient.Client, joiner *astral.Identity) error {
 	for {
-		found := &openJoin{joiner: joiner, tier: tier}
+		found := &openJoin{joiner: joiner}
 		if err := key.SwarmRequests(ctx, found.see); err != nil {
 			return fmt.Errorf("user.swarm_requests: %w", err)
 		}
@@ -142,17 +142,16 @@ func answerOpen(ctx *astral.Context, key *userclient.Client, joiner *astral.Iden
 	}
 }
 
-// openJoin picks the open join request of joiner at tier from the requests a
-// node lists.
+// openJoin picks the open join request of joiner from the requests a node
+// lists.
 type openJoin struct {
 	joiner *astral.Identity
-	tier   user.Tier
 	id     *astral.ObjectID
 }
 
 func (o *openJoin) see(id *astral.ObjectID, status user.RequestStatus, request astral.Object) {
 	r, ok := request.(*user.SignedJoinRequest)
-	if ok && !r.IsNil() && status == user.RequestOpen && r.Joiner.IsEqual(o.joiner) && r.Tier == o.tier {
+	if ok && !r.IsNil() && status == user.RequestOpen && r.Joiner.IsEqual(o.joiner) {
 		o.id = id
 	}
 }

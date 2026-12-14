@@ -30,14 +30,14 @@ func TestInfoReportsStateBeforeTheClaim(t *testing.T) {
 		if !ok {
 			t.Fatalf("%v: answered %v; want mod.user.info", state, objs[0])
 		}
-		if string(info.State) != state || !info.Manager.IsEqual(m) || info.Contract != nil || info.ContractID != nil {
-			t.Fatalf("%v: info %+v; want the state, the manager and no contract", state, info)
+		if string(info.State) != state || !info.Manager.IsEqual(m) || info.Contract != nil || info.ContractID != nil || info.User != nil {
+			t.Fatalf("%v: info %+v; want the state, the manager, no contract and no user", state, info)
 		}
 	}
 }
 
 // TestInfoReportsStateAndManagerOnAClaimedNode: an authorized caller reads
-// the contract, the state and the manager.
+// the contract, the swarm user, the state and the manager.
 func TestInfoReportsStateAndManagerOnAClaimedNode(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	manager := astral.GenerateIdentity()
@@ -56,6 +56,9 @@ func TestInfoReportsStateAndManagerOnAClaimedNode(t *testing.T) {
 	}
 	if info.State != user.StateClaimed || !info.Manager.IsEqual(manager) || info.Contract == nil {
 		t.Fatalf("info %+v; want claimed, the manager and the contract", info)
+	}
+	if !info.User.IsEqual(userID) {
+		t.Fatalf("info names the user %v; want %v", info.User, userID)
 	}
 }
 

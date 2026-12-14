@@ -43,9 +43,9 @@ func TestDenyListTable(t *testing.T) {
 	}{
 		{"sudo", permitFor(sudo), ErrNotRequestable},
 		{"relay for", permitFor(nodes.RelayForAction{}.ObjectType()), ErrNotRequestable},
-		{"member tier", permitFor(user.MemberAction{}.ObjectType()), ErrNotRequestable},
-		{"trusted tier", permitFor(user.TrustedAction{}.ObjectType()), ErrNotRequestable},
-		{"privileged tier", permitFor(user.PrivilegedAction{}.ObjectType()), ErrNotRequestable},
+		{"membership", permitFor(user.MemberAction{}.ObjectType()), ErrNotRequestable},
+		{"manage swarm", permitFor(user.ManageSwarmAction{}.ObjectType()), ErrNotRequestable},
+		{"manage user data", permitFor(user.ManageUserDataAction{}.ObjectType()), ErrNotRequestable},
 		{"swarm administration", permitFor(user.AdminSwarmAction{}.ObjectType()), ErrNotRequestable},
 		{"join answer", permitFor(user.ApproveJoinAction{}.ObjectType()), ErrNotRequestable},
 		{"expel answer", permitFor(user.ApproveExpelAction{}.ObjectType()), ErrNotRequestable},

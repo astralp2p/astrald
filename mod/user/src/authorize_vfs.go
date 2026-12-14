@@ -14,7 +14,7 @@ import (
 // ObjectID through SeeObjects, and not their names.
 // why a chain reaches it: a Privileged node heads an app's contract chain for
 // the rights of its matrix row (operator, 2026-12-08).
-// why in mod/user: the tier is read here (TierOf), as mod/sys keeps the
+// why in mod/user: the power is read here (Holds), as mod/sys keeps the
 // manager's read clause.
 // note: the vfs module registers its own read handler concurrently, so that
 // handler may ask the VFS's evaluator about a Privileged node before this one

@@ -4,14 +4,14 @@ import (
 	"slices"
 	"testing"
 
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // manageUserDataAction is the wire name of the ManageUserDataAction
 // management permit.
-// todo: a literal until astral-go has the management contracts (next bump).
-const manageUserDataAction = "mod.user.manage_user_data_action"
+var manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
 
 // swarmUser is a user module whose local swarm and node powers are fixed.
 type swarmUser struct {

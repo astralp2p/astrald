@@ -191,7 +191,7 @@ func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ma := claimWithKey(t, a, userKey)
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	join(t, b, a, userKey, user.TierMember)
+	join(t, b, a, userKey)
 	a.Stop()
 
 	answer := startRegister(b, "")

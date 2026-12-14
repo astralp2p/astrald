@@ -5,9 +5,6 @@ import (
 	"strings"
 )
 
-// ErrInvalidTier answers a tier argument that names no tier.
-var ErrInvalidTier = errors.New("invalid tier: want member, trusted or privileged")
-
 // ErrRequestExpired answers SwarmAwait when the request's Timeout passes with
 // no result, and an answer to a request whose Timeout has passed.
 var ErrRequestExpired = errors.New("request expired")

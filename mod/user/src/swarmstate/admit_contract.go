@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -22,7 +23,7 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Reject
 	}
 
-	if isMembership(sc) {
+	if user.IsMembership(sc.Contract) {
 		// why: the user is fixed for the swarm, so a membership of another
 		// issuer is never anchored.
 		if !sc.Issuer.IsEqual(swarmUser) {

@@ -18,7 +18,6 @@ import (
 type joinSession struct {
 	mod     *Module
 	carrier *astral.Identity
-	tier    user.Tier
 	// issuer is the issuer of the carrier's membership, nil until it arrives.
 	issuer *astral.Identity
 	// request is the ID of the join request the carrier sent, nil until then.
@@ -62,7 +61,7 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 // invites this node (user.adopt), would carry it back into the swarm that
 // expelled it, or hand over its old membership.
 func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
-	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !isMembership(mc.Contract) {
+	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !user.IsMembership(mc.Contract) {
 		return usermod.ErrCarrierNotMember
 	}
 	if err := s.mod.Auth.VerifyContract(mc); err != nil {
@@ -125,9 +124,8 @@ func (s *joinSession) readMembership(m *auth.SignedContract) error {
 	return nil
 }
 
-// check reports whether c is the membership the join asks for: the issuer of
-// the carrier's membership admits this node at the tier asked, and grants
-// nothing else.
+// check reports whether c is the membership the join asks for: a Membership
+// by which the issuer of the carrier's membership admits this node.
 func (s *joinSession) check(c *auth.Contract) error {
 	switch {
 	case c == nil:
@@ -136,8 +134,8 @@ func (s *joinSession) check(c *auth.Contract) error {
 		return fmt.Errorf("%w: issued by %v, want %v", usermod.ErrMembershipMismatch, c.Issuer, s.issuer)
 	case !c.Subject.IsEqual(s.mod.node.Identity()):
 		return fmt.Errorf("%w: issued to %v", usermod.ErrMembershipMismatch, c.Subject)
-	case !user.TierOnly(c, s.tier):
-		return fmt.Errorf("%w: want %v alone", usermod.ErrMembershipMismatch, s.tier)
+	case !user.IsMembership(c):
+		return fmt.Errorf("%w: not a Membership", usermod.ErrMembershipMismatch)
 	}
 	return nil
 }

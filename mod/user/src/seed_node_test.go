@@ -11,32 +11,18 @@ import (
 )
 
 // The management permits that Holds reads, for the node tests.
-// todo: literals until astral-go has the management contracts (next bump);
-// they then become the ObjectType of user.ManageSwarmAction and
-// user.ManageUserDataAction.
-const (
-	manageSwarmAction    = "mod.user.manage_swarm_action"
-	manageUserDataAction = "mod.user.manage_user_data_action"
+var (
+	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
+	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
 )
 
-// powerTo is the contract by which userID gives subject action, a management
-// permit (Holds), for an hour. Once Holds reads the management contracts,
-// the power counts only while subject also holds a Membership in force.
-//
-// todo: a membership at the tier Holds reads for action until astral-go has
-// the management contracts (next bump): Privileged for ManageSwarmAction,
-// Trusted for ManageUserDataAction.
+// powerTo is the management contract by which userID gives subject action, a
+// management permit (Holds), for an hour. The power counts only while subject
+// also holds a Membership in force.
 func powerTo(t *testing.T, userID, subject *astral.Identity, action string) *auth.Contract {
 	t.Helper()
 
-	tier, ok := map[string]user.Tier{
-		manageSwarmAction:    user.TierPrivileged,
-		manageUserDataAction: user.TierTrusted,
-	}[action]
-	if !ok {
-		t.Fatalf("power: %q is no management permit", action)
-	}
-	c, err := user.NewMembership(userID, subject, tier, nil, time.Hour)
+	c, err := user.NewManagementContract(userID, subject, action, astral.Time(time.Now().Add(time.Hour)))
 	if err != nil {
 		t.Fatalf("new power contract: %v", err)
 	}

@@ -21,12 +21,12 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// membership returns the membership at tier of the node with the identity
-// subject in the swarm of the user key, signed by the user.
-func membership(t *testing.T, key *crypto.PrivateKey, subject *astral.Identity, tier user.Tier) *auth.SignedContract {
+// membership returns the Membership of the node with the identity subject in
+// the swarm of the user key, signed by the user.
+func membership(t *testing.T, key *crypto.PrivateKey, subject *astral.Identity) *auth.SignedContract {
 	t.Helper()
 	userID := secp256k1.Identity(secp256k1.PublicKey(key))
-	c, err := user.NewMembership(userID, subject, tier, nil, usermod.DefaultContractValidity)
+	c, err := user.NewMembership(userID, subject, nil, usermod.DefaultContractValidity)
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}
@@ -38,7 +38,8 @@ func membership(t *testing.T, key *crypto.PrivateKey, subject *astral.Identity, 
 }
 
 // claimWithKey claims n for the user of key with user.bootstrap in key mode,
-// and returns the claim, a Privileged membership. n indexes key as a software
+// and returns the claim Membership; n also holds the ManageSwarmAction and
+// ManageUserDataAction contracts of the claim. n indexes key as a software
 // key and signs the claim as the user through it.
 //
 // why key mode: the test signs entries of the swarm with the user key, and no
@@ -75,25 +76,25 @@ func claimWithKey(t *testing.T, n *nodetest.Node, key *crypto.PrivateKey) *auth.
 	return info.Contract
 }
 
-// join makes n a node at tier in the swarm of carrier through user.join, and
+// join makes n a member of the swarm of carrier through user.join, and
 // returns its membership. The test signs the membership with the user key and
 // n signs it as the subject before the call, and the set of carrier holds it,
 // so carrier hands it over as it does to a joiner the user approved while it
 // was away.
-func join(t *testing.T, n, carrier *nodetest.Node, key *crypto.PrivateKey, tier user.Tier) *auth.SignedContract {
+func join(t *testing.T, n, carrier *nodetest.Node, key *crypto.PrivateKey) *auth.SignedContract {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	m := membership(t, key, n.Identity(), tier)
+	m := membership(t, key, n.Identity())
 	if _, err := n.Modules().Find(authmod.ModuleName).(authmod.Module).SignSubject(ctx, m); err != nil {
-		t.Fatalf("%v signs its membership as %v: %v", n.Identity(), tier, err)
+		t.Fatalf("%v signs its membership: %v", n.Identity(), err)
 	}
 	swarmAdd(t, carrier, m)
 
 	n.AddEndpoint(carrier)
-	if _, err := n.User(n.Identity()).Join(ctx, carrier.Identity().String(), tier); err != nil {
-		t.Fatalf("%v joins %v as %v: %v", n.Identity(), carrier.Identity(), tier, err)
+	if _, err := n.User(n.Identity()).Join(ctx, carrier.Identity().String()); err != nil {
+		t.Fatalf("%v joins %v: %v", n.Identity(), carrier.Identity(), err)
 	}
 	return m
 }
@@ -181,10 +182,10 @@ func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ma := claimWithKey(t, a, userKey)
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	join(t, b, a, userKey, user.TierMember)
+	join(t, b, a, userKey)
 	a.Stop()
 
-	mc := membership(t, userKey, cID, user.TierMember)
+	mc := membership(t, userKey, cID)
 	var err error
 	if mc.SubjectSig, err = secp256k1sig.SignASN1(cKey, mc.SignableHash()); err != nil {
 		t.Fatalf("sign as c: %v", err)

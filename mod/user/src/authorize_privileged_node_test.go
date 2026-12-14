@@ -165,7 +165,7 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	// sibling's membership is in a's set.
 	for _, sibling := range []*nodetest.Node{p, m} {
 		sibling.AddEndpoint(a)
-		membership, err := user.NewMembership(userID, sibling.Identity(), user.TierMember, nil, time.Hour)
+		membership, err := user.NewMembership(userID, sibling.Identity(), nil, time.Hour)
 		if err != nil {
 			t.Fatalf("new membership: %v", err)
 		}
@@ -237,7 +237,7 @@ func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	ctx := astral.NewContext(nil)
 
-	membership, err := user.NewMembership(userID, p.Identity(), user.TierMember, nil, time.Hour)
+	membership, err := user.NewMembership(userID, p.Identity(), nil, time.Hour)
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}

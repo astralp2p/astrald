@@ -105,7 +105,7 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *crypto.Privat
 	carrier := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claimWithKey(t, carrier, key)
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": apphost})
-	join(t, n, carrier, key, user.TierMember)
+	join(t, n, carrier, key)
 	carrier.Stop()
 	return n, key
 }
@@ -206,10 +206,10 @@ func TestPrivilegedNodeAnswersMemberHostRegistration(t *testing.T) {
 	// why a goroutine: user.join waits until the user answers the join request.
 	joined := make(chan error, 1)
 	go func() {
-		_, err := b.User(b.Identity()).Join(ctx, a.Identity().String(), user.TierMember)
+		_, err := b.User(b.Identity()).Join(ctx, a.Identity().String())
 		joined <- err
 	}()
-	a.AnswerAsUser(userID, b.Identity(), user.TierMember, true)
+	a.AnswerAsUser(userID, b.Identity(), true)
 	if err := <-joined; err != nil {
 		t.Fatalf("%v joins %v as a Member: %v", b.Identity(), a.Identity(), err)
 	}

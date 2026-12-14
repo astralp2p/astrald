@@ -25,19 +25,19 @@ const (
 	// maxOpenJoinRequestsPerCaller caps the open requests this node carries
 	// for one joiner.
 	//
-	// note: reuse keeps one open request per tier, so this cap trips only
+	// note: reuse keeps one open request per joiner, so this cap trips only
 	// when reuse is bypassed.
 	maxOpenJoinRequestsPerCaller = 4
 	// maxOpenJoinRequestsPerCarrier caps the open requests this node carries.
 	maxOpenJoinRequestsPerCarrier = 64
 )
 
-// openJoinRequest returns the open join request this node carries for joiner
-// at tier, else files a new one unless a cap refuses it.
+// openJoinRequest returns the open join request this node carries for joiner,
+// else files a new one unless a cap refuses it.
 //
 // why reuse: the joiner calls again after a restart of either node, and a
 // request filed per call would only grow the set.
-func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity, tier user.Tier) (*user.SignedJoinRequest, error) {
+func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity) (*user.SignedJoinRequest, error) {
 	carrier := mod.node.Identity()
 	var found *user.SignedJoinRequest
 	perCaller, perCarrier := 0, 0
@@ -49,7 +49,7 @@ func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 		perCarrier++
 		if r.Joiner.IsEqual(joiner) {
 			perCaller++
-			if r.Tier == tier && found == nil {
+			if found == nil {
 				found = r
 			}
 		}
@@ -62,17 +62,16 @@ func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 	case perCaller >= maxOpenJoinRequestsPerCaller, perCarrier >= maxOpenJoinRequestsPerCarrier:
 		return nil, usermod.ErrTooManyJoinRequests
 	}
-	return mod.fileJoinRequest(ctx, joiner, tier)
+	return mod.fileJoinRequest(ctx, joiner)
 }
 
-// fileJoinRequest files a join request this node carries for joiner at tier.
-// It is filed now and open for user.RequestTimeout.
-func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity, tier user.Tier) (*user.SignedJoinRequest, error) {
+// fileJoinRequest files a join request this node carries for joiner. It is
+// filed now and open for user.RequestTimeout.
+func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity) (*user.SignedJoinRequest, error) {
 	now := astral.Now()
 	r := &user.JoinRequest{
 		Joiner:  joiner,
 		Carrier: mod.node.Identity(),
-		Tier:    tier,
 		FiledAt: now,
 		Timeout: user.RequestDeadline(now),
 	}
@@ -119,10 +118,10 @@ func (mod *Module) proposeJoin(ctx *astral.Context, r *user.SignedJoinRequest) (
 }
 
 // joinProposal returns the one proposal that answers the join request r,
-// whose entry ID is id, in the swarm of swarmUser: swarmUser admits the
-// joiner at the tier r asks for and nothing else, until JoinMembershipExpiry
-// of r, and the carrier of r proposes it. It reads no clock, so every node
-// builds the same body for r.
+// whose entry ID is id, in the swarm of swarmUser: the Membership by which
+// swarmUser admits the joiner, until JoinMembershipExpiry of r, and the
+// carrier of r proposes it. It reads no clock, so every node builds the same
+// body for r.
 //
 // why one body: the joiner and the user sign the same contract at different
 // times and on different nodes, and the approver checks the proposal against
@@ -131,7 +130,7 @@ func joinProposal(swarmUser *astral.Identity, id *astral.ObjectID, r *user.JoinR
 	// why no issuer bound: the user key issues the membership and holds no
 	// membership itself.
 	expiry := user.JoinMembershipExpiry(r, usermod.DefaultContractValidity, astral.Time{})
-	c, err := user.NewMembershipUntil(swarmUser, r.Joiner, r.Tier, id, expiry)
+	c, err := user.NewMembershipUntil(swarmUser, r.Joiner, id, expiry)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +162,7 @@ func proposalIn(set swarmstate.View, body *user.ContractProposal) (found *user.S
 func membershipIn(set swarmstate.View, id *astral.Identity, now time.Time) (found *auth.SignedContract) {
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		if !ok || sc.IsNil() || !sc.Subject.IsEqual(id) || !isMembership(sc.Contract) {
+		if !ok || sc.IsNil() || !sc.Subject.IsEqual(id) || !user.IsMembership(sc.Contract) {
 			return true
 		}
 		expires := sc.ExpiresAt.Time()

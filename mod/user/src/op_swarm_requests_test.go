@@ -24,7 +24,7 @@ func TestSwarmRequestsStreamsTriplesThenEos(t *testing.T) {
 	expired := &user.SignedExpelRequest{ExpelRequest: expiredBody, FiledBySig: validSig()}
 	now := astral.Now()
 	fulfilled := &user.SignedJoinRequest{JoinRequest: &user.JoinRequest{
-		Joiner: joiner, Carrier: filer, Tier: user.TierMember, FiledAt: now, Timeout: user.RequestDeadline(now),
+		Joiner: joiner, Carrier: filer, FiledAt: now, Timeout: user.RequestDeadline(now),
 	}, CarrierSig: validSig()}
 	result := nodeContract(astral.GenerateIdentity(), joiner)
 	result.RequestID = mustID(t, fulfilled)

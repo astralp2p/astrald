@@ -9,14 +9,16 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/log"
 )
 
 const notMembershipText = "contract is not a membership"
 
 func notMembership(err error) bool { return err != nil && err.Error() == notMembershipText }
 
-// TestValidateActiveContract: the active contract is a membership of exactly
-// one tier, of any tier; no tier permit, two, or a node contract is refused.
+// TestValidateActiveContract: the active contract is a Membership; no member
+// permit, a second permit, a management contract, a former tier permit or a
+// node contract is refused.
 func TestValidateActiveContract(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod := &Module{Deps: Deps{Auth: &indexAuth{}}, node: &identityNode{id: nodeID}}
@@ -50,16 +52,16 @@ func TestValidateActiveContract(t *testing.T) {
 			return sc
 		}, func(err error) bool { return errors.Is(err, auth.ErrContractExpired) }, auth.ErrContractExpired.Error()},
 
-		{"no tier permit", func() *auth.SignedContract {
+		{"no member permit", func() *auth.SignedContract {
 			return contractWith(userID, nodeID, auth.SeeObjectsAction{}.ObjectType())
 		}, notMembership, notMembershipText},
 
-		{"two tier permits", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.TierMember.Action(), user.TierPrivileged.Action())
+		{"member and management permits", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType())
 		}, notMembership, notMembershipText},
 
-		{"one tier permit twice", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.TierTrusted.Action(), user.TierTrusted.Action())
+		{"member permit twice", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, user.MemberAction{}.ObjectType(), user.MemberAction{}.ObjectType())
 		}, notMembership, notMembershipText},
 
 		// note: the action of the node contract that a membership replaced.
@@ -76,15 +78,41 @@ func TestValidateActiveContract(t *testing.T) {
 		}, "an error prefixed verify:"},
 	}
 
-	for _, tier := range user.Tiers {
-		cases = append(cases, validateCase{"a " + tier.String() + " membership", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, tier.Action())
-		}, func(err error) bool { return err == nil }, "nil"})
+	for _, action := range user.ManagementActions {
+		cases = append(cases, validateCase{"a management contract of " + action, func() *auth.SignedContract {
+			return contractWith(userID, nodeID, action)
+		}, notMembership, notMembershipText})
+	}
+	// note: the permits of the tiers that the Membership and the management
+	// contracts replaced.
+	for _, action := range []string{"mod.user.trusted_action", "mod.user.privileged_action"} {
+		cases = append(cases, validateCase{"a former tier permit " + action, func() *auth.SignedContract {
+			return contractWith(userID, nodeID, action)
+		}, notMembership, notMembershipText})
 	}
 
 	for _, c := range cases {
 		if err := mod.validateActiveContract(c.contract()); !c.check(err) {
 			t.Errorf("%s: err = %v, want %s", c.name, err, c.want)
 		}
+	}
+}
+
+// TestOldTierClaimClearedAtStart: a node claimed before the tiers were
+// replaced holds an active contract whose one permit is a former tier
+// permit; the first start clears it, so the node starts unclaimed and is
+// claimed again (child 9).
+func TestOldTierClaimClearedAtStart(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := &Module{Deps: Deps{Auth: &indexAuth{}}, node: &identityNode{id: nodeID}, log: log.New(nodeID)}
+	old := contractWith(userID, nodeID, "mod.user.privileged_action")
+	if err := mod.config.ActiveContract.Set(nil, old); err != nil {
+		t.Fatalf("seed the active contract: %v", err)
+	}
+
+	mod.onActiveContractChanged(mod.ActiveContract())
+
+	if ac := mod.ActiveContract(); ac != nil {
+		t.Fatalf("the active contract is %v after the start; want none", ac.Permits)
 	}
 }

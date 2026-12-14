@@ -68,8 +68,7 @@ func (n *swarmNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w i
 
 // manageUserDataAction is the wire name of the ManageUserDataAction
 // management permit.
-// todo: a literal until astral-go has the management contracts (next bump).
-const manageUserDataAction = "mod.user.manage_user_data_action"
+var manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
 
 type swarmUser struct {
 	user.Module

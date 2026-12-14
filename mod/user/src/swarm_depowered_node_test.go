@@ -36,7 +36,7 @@ import (
 func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 	for _, expelled := range []bool{true, false} {
 		t.Run(fmt.Sprintf("expelled %v", expelled), func(t *testing.T) {
-			a, b := runJoinedPair(t, user.TierMember)
+			a, b := runJoinedPair(t)
 			userID := activeContractOf(a).Issuer
 			storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 			ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -96,7 +96,7 @@ func managerContractsOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, use
 	t.Helper()
 
 	subject := secp256k1.Identity(secp256k1.PublicKey(key))
-	m, err := user.NewMembership(userID, subject, user.TierMember, nil, time.Hour)
+	m, err := user.NewMembership(userID, subject, nil, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

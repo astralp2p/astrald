@@ -42,19 +42,18 @@ func newJoinRig(t *testing.T) *joinRig {
 	return r
 }
 
-// pendingJoin is a user.join of the joiner at the trusted tier through the carrier that nobody
-// has answered yet.
+// pendingJoin is a user.join of the joiner through the carrier that nobody has answered yet.
 type pendingJoin struct {
 	cancel func()
 	done   chan error
 }
 
-// startJoin starts user.join on the joiner through the carrier, at the trusted tier.
+// startJoin starts user.join on the joiner through the carrier.
 func (r *joinRig) startJoin() *pendingJoin {
 	ctx, cancel := netContext()
 	p := &pendingJoin{cancel: cancel, done: make(chan error, 1)}
 	go func() {
-		_, err := r.joiner.User(r.joiner.Identity()).Join(ctx, r.carrier.Identity().String(), user.TierTrusted)
+		_, err := r.joiner.User(r.joiner.Identity()).Join(ctx, r.carrier.Identity().String())
 		p.done <- err
 	}()
 	return p
@@ -185,7 +184,7 @@ func TestOfflineJoinerCollectsMembershipFromAnyMember(t *testing.T) {
 	first.drop(t)
 
 	r.joiner.Stop()
-	r.key.AnswerAsUser(r.userID, r.joiner.Identity(), user.TierTrusted, true)
+	r.key.AnswerAsUser(r.userID, r.joiner.Identity(), true)
 	otherStore := swarmStoreOf(t, other)
 	nodetest.WaitFor(t, "another member holds the membership of the joiner", func() bool {
 		return membershipsOf(otherStore, r.joiner.Identity()) == 1
@@ -198,7 +197,7 @@ func TestOfflineJoinerCollectsMembershipFromAnyMember(t *testing.T) {
 	}
 	ctx, cancel := netContext()
 	defer cancel()
-	m, err := r.joiner.User(r.joiner.Identity()).Join(ctx, other.Identity().String(), user.TierTrusted)
+	m, err := r.joiner.User(r.joiner.Identity()).Join(ctx, other.Identity().String())
 	if err != nil {
 		t.Fatalf("user.join through %v: %v", other.Identity(), err)
 	}
@@ -214,7 +213,7 @@ func TestDeclinedOrExpiredJoinLeavesNothing(t *testing.T) {
 		pending := r.startJoin()
 		id := r.waitPending(t)
 
-		if d, ok := r.key.AnswerAsUser(r.userID, r.joiner.Identity(), user.TierTrusted, false).(*user.SignedDecline); !ok || d.IsNil() {
+		if d, ok := r.key.AnswerAsUser(r.userID, r.joiner.Identity(), false).(*user.SignedDecline); !ok || d.IsNil() {
 			t.Fatalf("the user declined and got %v; want a decline", d)
 		}
 		select {
@@ -254,9 +253,8 @@ func TestDeclinedOrExpiredJoinLeavesNothing(t *testing.T) {
 	})
 }
 
-// fileJoinRequestExpiringIn adds to the set of carrier a join request of joiner at the trusted
-// tier that expires in left, signed by the carrier as user.carry_join signs it, and returns its
-// ID.
+// fileJoinRequestExpiringIn adds to the set of carrier a join request of joiner that expires in
+// left, signed by the carrier as user.carry_join signs it, and returns its ID.
 func fileJoinRequestExpiringIn(t *testing.T, carrier *nodetest.Node, joiner *astral.Identity, left time.Duration) *astral.ObjectID {
 	t.Helper()
 
@@ -266,7 +264,6 @@ func fileJoinRequestExpiringIn(t *testing.T, carrier *nodetest.Node, joiner *ast
 	body := &user.JoinRequest{
 		Joiner:  joiner,
 		Carrier: carrier.Identity(),
-		Tier:    user.TierTrusted,
 		FiledAt: filed,
 		Timeout: user.RequestDeadline(filed),
 	}

@@ -51,17 +51,11 @@ func TestJoinCompletesAcrossThreeNodes(t *testing.T) {
 	})
 }
 
-// joinWhileUserAnswers runs user.join on joiner through carrier at the
-// trusted tier, approves the join request as the user on keyNode, which holds
-// the user key, while the join blocks, and returns the membership the join
-// answers. It fails unless that membership carries the user's answer.
+// joinWhileUserAnswers runs user.join on joiner through carrier, approves the
+// join request as the user on keyNode, which holds the user key, while the
+// join blocks, and returns the membership the join answers. It fails unless
+// that membership carries the user's answer.
 func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node) *auth.SignedContract {
-	t.Helper()
-	return joinAt(t, user.TierTrusted, joiner, carrier, keyNode)
-}
-
-// joinAt is joinWhileUserAnswers at tier.
-func joinAt(t *testing.T, tier user.Tier, joiner, carrier, keyNode *nodetest.Node) *auth.SignedContract {
 	t.Helper()
 
 	ctx, cancel := netContext()
@@ -72,12 +66,12 @@ func joinAt(t *testing.T, tier user.Tier, joiner, carrier, keyNode *nodetest.Nod
 	}
 	result := make(chan joined, 1)
 	go func() {
-		m, err := joiner.User(joiner.Identity()).Join(ctx, carrier.Identity().String(), tier)
+		m, err := joiner.User(joiner.Identity()).Join(ctx, carrier.Identity().String())
 		result <- joined{m, err}
 	}()
 
 	userID := activeContractOf(keyNode).Issuer
-	answer, ok := keyNode.AnswerAsUser(userID, joiner.Identity(), tier, true).(*user.ContractSignature)
+	answer, ok := keyNode.AnswerAsUser(userID, joiner.Identity(), true).(*user.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}
@@ -85,8 +79,8 @@ func joinAt(t *testing.T, tier user.Tier, joiner, carrier, keyNode *nodetest.Nod
 	if r.err != nil {
 		t.Fatalf("user.join on %v through %v: %v", joiner.Identity(), carrier.Identity(), r.err)
 	}
-	if !r.m.Issuer.IsEqual(userID) || !r.m.Subject.IsEqual(joiner.Identity()) || !user.TierOnly(r.m.Contract, tier) {
-		t.Fatalf("joined with %v; want a membership of %v at %v issued by %v", r.m, joiner.Identity(), tier, userID)
+	if !r.m.Issuer.IsEqual(userID) || !r.m.Subject.IsEqual(joiner.Identity()) || !user.IsMembership(r.m.Contract) {
+		t.Fatalf("joined with %v; want a Membership of %v issued by %v", r.m, joiner.Identity(), userID)
 	}
 	// why: the membership carries the user's answer, so the join waited for it.
 	if r.m.IssuerSig == nil || !bytes.Equal(r.m.IssuerSig.Data, answer.Sig.Data) {
@@ -99,10 +93,8 @@ func joinAt(t *testing.T, tier user.Tier, joiner, carrier, keyNode *nodetest.Nod
 func membershipsOf(store *swarmstate.Store, id *astral.Identity) (n int) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		if ok && !sc.IsNil() && sc.Subject.IsEqual(id) {
-			if _, ok := user.ContractTier(sc.Contract); ok {
-				n++
-			}
+		if ok && !sc.IsNil() && sc.Subject.IsEqual(id) && user.IsMembership(sc.Contract) {
+			n++
 		}
 		return true
 	})
@@ -110,23 +102,23 @@ func membershipsOf(store *swarmstate.Store, id *astral.Identity) (n int) {
 }
 
 // runJoinedPair runs the key node a, claimed with generated words, and b,
-// which joins the swarm of a through a at tier, and returns once the two
-// settle (settleJoins).
-func runJoinedPair(t *testing.T, tier user.Tier) (a, b *nodetest.Node) {
+// which joins the swarm of a through a, and returns once the two settle
+// (settleJoins).
+func runJoinedPair(t *testing.T) (a, b *nodetest.Node) {
 	t.Helper()
 	a = runClaimed(t, "")
-	b = runJoiner(t, a, tier)
+	b = runJoiner(t, a)
 	settleJoins(t, a, b)
 	return a, b
 }
 
-// runJoiner runs a node that joins the swarm of keyNode through keyNode at
-// tier while keyNode answers as the user.
-func runJoiner(t *testing.T, keyNode *nodetest.Node, tier user.Tier) *nodetest.Node {
+// runJoiner runs a node that joins the swarm of keyNode through keyNode while
+// keyNode answers as the user.
+func runJoiner(t *testing.T, keyNode *nodetest.Node) *nodetest.Node {
 	t.Helper()
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.AddEndpoint(keyNode)
-	joinAt(t, tier, n, keyNode, keyNode)
+	joinWhileUserAnswers(t, n, keyNode, keyNode)
 	return n
 }
 
@@ -163,10 +155,8 @@ func settleJoins(t *testing.T, keyNode *nodetest.Node, joined ...*nodetest.Node)
 // membershipIDs returns the sorted IDs of the memberships in store.
 func membershipIDs(store *swarmstate.Store) (ids []string) {
 	store.Each(func(id *astral.ObjectID, obj astral.Object) bool {
-		if sc, ok := obj.(*auth.SignedContract); ok {
-			if _, ok := user.ContractTier(sc.Contract); ok {
-				ids = append(ids, id.String())
-			}
+		if sc, ok := obj.(*auth.SignedContract); ok && user.IsMembership(sc.Contract) {
+			ids = append(ids, id.String())
 		}
 		return true
 	})

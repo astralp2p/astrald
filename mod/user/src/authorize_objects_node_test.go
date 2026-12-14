@@ -41,7 +41,7 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	for _, sibling := range []*nodetest.Node{m, trusted} {
 		sibling.AddEndpoint(a)
-		membership, err := user.NewMembership(userID, sibling.Identity(), user.TierMember, nil, time.Hour)
+		membership, err := user.NewMembership(userID, sibling.Identity(), nil, time.Hour)
 		if err != nil {
 			t.Fatalf("new membership: %v", err)
 		}

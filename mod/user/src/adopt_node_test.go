@@ -24,12 +24,12 @@ import (
 // AddEndpoint gives it, and the node's user.join calls user.carry_join back
 // over that link.
 
-// requireMembership fails unless m is a membership of subject at tier alone,
-// issued by userID.
-func requireMembership(t *testing.T, m *auth.SignedContract, userID, subject *astral.Identity, tier user.Tier) {
+// requireMembership fails unless m is a Membership of subject issued by
+// userID.
+func requireMembership(t *testing.T, m *auth.SignedContract, userID, subject *astral.Identity) {
 	t.Helper()
-	if m.IsNil() || !m.Issuer.IsEqual(userID) || !m.Subject.IsEqual(subject) || !user.TierOnly(m.Contract, tier) {
-		t.Fatalf("got %v; want a membership of %v at %v issued by %v", m, subject, tier, userID)
+	if m.IsNil() || !m.Issuer.IsEqual(userID) || !m.Subject.IsEqual(subject) || !user.IsMembership(m.Contract) {
+		t.Fatalf("got %v; want a Membership of %v issued by %v", m, subject, userID)
 	}
 }
 
@@ -47,11 +47,11 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierTrusted)
+	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String())
 	if err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", b.Identity(), a.Identity(), err)
 	}
-	requireMembership(t, m, userID, b.Identity(), user.TierTrusted)
+	requireMembership(t, m, userID, b.Identity())
 	if active := activeContractOf(b); !resolveID(t, active).IsEqual(resolveID(t, m)) {
 		t.Fatalf("the node's active contract is %v; want the membership user.adopt returned", active)
 	}
@@ -119,11 +119,11 @@ func TestAdoptByAnotherCallerWaitsForTheUser(t *testing.T) {
 	settleJoins(t, a, b)
 }
 
-// requireAdoptWaitsForTheUser calls user.adopt of target at the member tier
-// on carrier as caller. It fails unless target signs the proposal of its
-// membership on carrier, the request then stays open with no answer of the
-// user until the user approves it on keyNode, and user.adopt returns the
-// membership that answer signed.
+// requireAdoptWaitsForTheUser calls user.adopt of target on carrier as
+// caller. It fails unless target signs the proposal of its membership on
+// carrier, the request then stays open with no answer of the user until the
+// user approves it on keyNode, and user.adopt returns the membership that
+// answer signed.
 func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, caller, target *astral.Identity) {
 	t.Helper()
 	userID := activeContractOf(keyNode).Issuer
@@ -136,7 +136,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	}
 	result := make(chan adopted, 1)
 	go func() {
-		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String(), user.TierMember)
+		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String())
 		result <- adopted{m, err}
 	}()
 
@@ -161,7 +161,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 		t.Fatal("the member signed as the user before the user answered")
 	}
 
-	answer, ok := keyNode.AnswerAsUser(userID, target, user.TierMember, true).(*user.ContractSignature)
+	answer, ok := keyNode.AnswerAsUser(userID, target, true).(*user.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}
@@ -169,7 +169,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	if r.err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", target, carrier.Identity(), r.err)
 	}
-	requireMembership(t, r.m, userID, target, user.TierMember)
+	requireMembership(t, r.m, userID, target)
 	if !bytes.Equal(r.m.IssuerSig.Data, answer.Sig.Data) {
 		t.Fatal("the membership does not carry the signature the user answered with")
 	}
@@ -205,7 +205,7 @@ func TestAdoptOfExpelledNodeIsRefused(t *testing.T) {
 	nodetest.WaitFor(t, "the node leaves the swarm", func() bool { return activeContractOf(b) == nil })
 	a.AddEndpoint(b)
 
-	_, err = userOn(a, a, claim.Identity).Adopt(ctx, b.Identity().String(), user.TierMember)
+	_, err = userOn(a, a, claim.Identity).Adopt(ctx, b.Identity().String())
 	if err == nil || !strings.Contains(err.Error(), user.ErrExpelled.Error()) {
 		t.Fatalf("user.adopt = %v; want %v", err, user.ErrExpelled)
 	}
@@ -229,7 +229,7 @@ func TestAdoptOfClaimedNodeIsRefused(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierMember)
+	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String())
 	if err == nil || !strings.Contains(err.Error(), user.ErrAlreadyClaimed.Error()) {
 		t.Fatalf("user.adopt = %v; want %v", err, user.ErrAlreadyClaimed)
 	}
@@ -263,7 +263,7 @@ func TestAdoptEndsWhenTheCallerDisconnects(t *testing.T) {
 	defer leave()
 	result := make(chan error, 1)
 	go func() {
-		_, err := userOn(c, c, userID).Adopt(callCtx, b.Identity().String(), user.TierMember)
+		_, err := userOn(c, c, userID).Adopt(callCtx, b.Identity().String())
 		result <- err
 	}()
 
@@ -313,7 +313,7 @@ func TestAdoptOfUnreachableNodeAnswersRouteNotFound(t *testing.T) {
 	ctx, cancel := netContext()
 	defer cancel()
 	start := time.Now()
-	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierMember)
+	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String())
 	if err == nil || !strings.Contains(err.Error(), "route not found") {
 		t.Fatalf("user.adopt of an unreachable node answered %v; want route not found", err)
 	}

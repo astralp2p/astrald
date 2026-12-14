@@ -130,7 +130,7 @@ func (mod *Module) onContractIndexed(signed *auth.SignedContract) {
 	if grantsRelayFor(signed.Contract) && signed.Subject.IsEqual(mod.node.Identity()) {
 		mod.addSwarmEntry(signed)
 	}
-	if !isMembership(signed.Contract) {
+	if !user.IsMembership(signed.Contract) {
 		return
 	}
 	mod.publishSwarm()

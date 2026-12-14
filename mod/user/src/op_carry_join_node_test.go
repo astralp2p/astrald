@@ -152,11 +152,10 @@ func runCarrierAndJoiner(t *testing.T) (carrier *nodetest.Node, userID *astral.I
 	return carrier, userID, joiner
 }
 
-// carryJoinOn calls user.carry_join at the trusted tier on carrier from
-// joiner, passes got each object it gets when got is set, and returns the
+// carryJoinOn calls user.carry_join on carrier from joiner, passes got each object it gets when got is set, and returns the
 // objects and the end of the call.
 func carryJoinOn(ctx *astral.Context, joiner, carrier *nodetest.Node, got func(astral.Object) (astral.Object, error)) (objs []astral.Object, err error) {
-	err = clientTo(joiner, carrier).CarryJoin(ctx, user.TierTrusted, func(obj astral.Object) (astral.Object, error) {
+	err = clientTo(joiner, carrier).CarryJoin(ctx, func(obj astral.Object) (astral.Object, error) {
 		objs = append(objs, obj)
 		if got == nil {
 			return nil, nil
@@ -166,14 +165,14 @@ func carryJoinOn(ctx *astral.Context, joiner, carrier *nodetest.Node, got func(a
 	return objs, err
 }
 
-// requireJoinRequest fails unless obj is an open trusted join request that
-// carrier carries for joiner and signed with its node key.
+// requireJoinRequest fails unless obj is an open join request that carrier
+// carries for joiner and signed with its node key.
 func requireJoinRequest(t *testing.T, obj astral.Object, carrier, joiner *astral.Identity) *user.SignedJoinRequest {
 	t.Helper()
 
 	r, ok := obj.(*user.SignedJoinRequest)
-	if !ok || r.IsNil() || !r.Carrier.IsEqual(carrier) || !r.Joiner.IsEqual(joiner) || r.Tier != user.TierTrusted {
-		t.Fatalf("got %v; want a trusted join request of %v carried by %v", obj, joiner, carrier)
+	if !ok || r.IsNil() || !r.Carrier.IsEqual(carrier) || !r.Joiner.IsEqual(joiner) {
+		t.Fatalf("got %v; want a join request of %v carried by %v", obj, joiner, carrier)
 	}
 	if !user.ValidRequestTimeout(r.FiledAt, r.Timeout) || !time.Now().Before(r.Timeout.Time()) {
 		t.Fatalf("the request is open from %v to %v; want open now", r.FiledAt, r.Timeout)
@@ -185,8 +184,8 @@ func requireJoinRequest(t *testing.T, obj astral.Object, carrier, joiner *astral
 }
 
 // requireJoinProposal fails unless obj is the carrier's proposal of the
-// membership that answers r: userID admits the joiner as trusted alone, for
-// r, until a year after r was filed.
+// Membership that answers r: userID admits the joiner, for r, until a year
+// after r was filed.
 func requireJoinProposal(t *testing.T, obj astral.Object, r *user.SignedJoinRequest, userID *astral.Identity) *user.SignedContractProposal {
 	t.Helper()
 
@@ -198,8 +197,8 @@ func requireJoinProposal(t *testing.T, obj astral.Object, r *user.SignedJoinRequ
 	switch {
 	case !c.Issuer.IsEqual(userID) || !c.Subject.IsEqual(r.Joiner):
 		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, userID, r.Joiner)
-	case !user.TierOnly(c, user.TierTrusted):
-		t.Fatalf("proposed the permits %v; want trusted alone", c.Permits)
+	case !user.IsMembership(c):
+		t.Fatalf("proposed the permits %v; want the member permit alone", c.Permits)
 	case c.RequestID == nil || !c.RequestID.IsEqual(resolveID(t, r)):
 		t.Fatalf("proposed for the request %v; want %v", c.RequestID, resolveID(t, r))
 	case !c.ExpiresAt.Time().Equal(r.FiledAt.Time().Add(usermod.DefaultContractValidity)):

@@ -69,12 +69,11 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, r
 	if s := signatureOf(mod.swarmState, proposalID, swarmUser); s != nil {
 		return []astral.Object{s}, nil
 	}
-	// why: a tier never changes while a membership is in force, and TierOf
-	// takes the highest tier among a node's memberships, so a second
-	// membership would promote the joiner. A carrier that writes the request
-	// and proposal for a member into the set itself, and the member that signs
-	// them, pass the filing-side checks of user.adopt and user.carry_join;
-	// admission rejects only a request a node carries for itself.
+	// why: one Membership in force per node; a second adds nothing and grows
+	// the set (child 9). A carrier that writes the request and proposal for a
+	// member into the set itself, and the member that signs them, pass the
+	// filing-side checks of user.adopt and user.carry_join; admission rejects
+	// only a request a node carries for itself.
 	// why here and not in admission: "in force" reads the clock, and a
 	// membership can reach the set after the request.
 	// why after the lookup: an approval the set holds is answered again, also

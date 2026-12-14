@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	memberAction   = user.TierMember.Action()
+	memberAction   = user.MemberAction{}.ObjectType()
 	relayForAction = nodes.RelayForAction{}.ObjectType()
 	otherAction    = "mod.test.action"
 )
@@ -53,11 +53,11 @@ func membership(t *testing.T, issuer, subject key) *auth.SignedContract {
 	return membershipFor(t, issuer, subject, nil)
 }
 
-// membershipFor returns the member-tier membership issuer gives subject for
-// the request req, or for no request when req is nil.
+// membershipFor returns the Membership issuer gives subject for the request
+// req, or for no request when req is nil.
 func membershipFor(t *testing.T, issuer, subject key, req *astral.ObjectID) *auth.SignedContract {
 	t.Helper()
-	c, err := user.NewMembership(issuer.id, subject.id, user.TierMember, req, time.Hour)
+	c, err := user.NewMembership(issuer.id, subject.id, req, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

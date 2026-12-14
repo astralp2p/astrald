@@ -16,7 +16,7 @@ const DBPrefix = "users__"
 // software (operator decision, 2026-10-21).
 const UserKeyPath = "m/1791'/0'/0'/0/0"
 
-// DefaultContractValidity is the validity of the claim membership that
+// DefaultContractValidity is the validity of the claim contracts that
 // user.bootstrap signs, and of the membership that answers a join request,
 // counted from its FiledAt.
 const DefaultContractValidity = 365 * 24 * time.Hour
@@ -43,9 +43,8 @@ type Module interface {
 	// why the management permits are never asked for themselves: the handler
 	// of a concrete action asks whether its actor holds one (operator,
 	// 2026-12-14).
-	// todo: reads the tiers until astral-go has the management contracts
-	// (next bump): ManageSwarmAction is Privileged, ManageUserDataAction is
-	// Trusted or Privileged.
+	// todo: counts only the contracts the user issued until node-issued links
+	// are read (c9_grant).
 	Holds(id *astral.Identity, action string) bool
 	// PushToSiblings sends obj to every linked sibling, each push on its own
 	// and bounded; delivery is best-effort.

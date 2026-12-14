@@ -11,7 +11,8 @@ import (
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
-// validity is how long a membership or a link a scenario builds lasts.
+// validity is how long a membership, a management contract or a link a
+// scenario builds lasts.
 const validity = time.Hour
 
 // Signer signs as one identity.
@@ -131,14 +132,29 @@ func Countersign(ctx *astral.Context, subject Signer, b *Batch) (*user.ContractS
 	return &user.ContractSignature{ProposalID: b.Signature.ProposalID, Signer: subject.ID, Sig: sig}, nil
 }
 
-// Membership returns the membership at tier that userSigner issues to subject,
-// signed by both.
-func Membership(ctx *astral.Context, userSigner, subject Signer, tier user.Tier) (*auth.SignedContract, error) {
-	c, err := user.NewMembership(userSigner.ID, subject.ID, tier, nil, validity)
+// Membership returns the Membership that userSigner issues to subject, signed
+// by both.
+func Membership(ctx *astral.Context, userSigner, subject Signer) (*auth.SignedContract, error) {
+	c, err := user.NewMembership(userSigner.ID, subject.ID, nil, validity)
 	if err != nil {
 		return nil, err
 	}
-	issuerSig, err := userSigner.Sign(ctx, c)
+	return signBoth(ctx, userSigner, subject, c)
+}
+
+// Management returns the management contract of action, a management permit,
+// that userSigner issues to subject, signed by both.
+func Management(ctx *astral.Context, userSigner, subject Signer, action string) (*auth.SignedContract, error) {
+	c, err := user.NewManagementContract(userSigner.ID, subject.ID, action, astral.Time(time.Now().Add(validity)))
+	if err != nil {
+		return nil, err
+	}
+	return signBoth(ctx, userSigner, subject, c)
+}
+
+// signBoth returns c signed by issuer and subject.
+func signBoth(ctx *astral.Context, issuer, subject Signer, c *auth.Contract) (*auth.SignedContract, error) {
+	issuerSig, err := issuer.Sign(ctx, c)
 	if err != nil {
 		return nil, err
 	}

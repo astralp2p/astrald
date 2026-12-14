@@ -28,18 +28,17 @@ const joinPoll = 250 * time.Millisecond
 
 type opJoinArgs struct {
 	Node string `query:"required"`
-	Tier string
 	In   string
 	Out  string
 }
 
-// OpJoin makes this unclaimed node join the swarm of Node, a member of it, at
-// Tier, user.TierMember when empty. It asks Node to carry the join
-// (user.carry_join), signs the proposal of its membership with the node key,
-// and claims this node with the membership Node hands over once the user
-// signed it. The op waits while the caller stays connected, and a later call
-// re-attaches to the same request. The reply is the membership. Node invites
-// this node when it calls the op itself, as user.adopt does.
+// OpJoin makes this unclaimed node join the swarm of Node, a member of it. It
+// asks Node to carry the join (user.carry_join), signs the proposal of its
+// membership with the node key, and claims this node with the membership Node
+// hands over once the user signed it. The op waits while the caller stays
+// connected, and a later call re-attaches to the same request. The reply is
+// the membership. Node invites this node when it calls the op itself, as
+// user.adopt does.
 // Spec: .ai/system/protocols/user/ops/user.join.md
 //
 // why the origin and caller gates of user.bootstrap: the op claims this node,
@@ -62,10 +61,6 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	tier, err := parseTier(args.Tier)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
 
 	// why: the request is this node's own query, and a session without a token
 	// has the Network zone stripped (mod/apphost/src/guest.go).
@@ -82,7 +77,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	m, err := mod.joinThrough(waitCtx, nodeID, tier)
+	m, err := mod.joinThrough(waitCtx, nodeID)
 	if err == nil {
 		err = mod.claim(ctx, m)
 	}
@@ -149,17 +144,17 @@ func (mod *Module) admitInvitation() error {
 	return nil
 }
 
-// joinThrough asks carrier, as this node, to carry this node into its swarm
-// at tier, and returns the membership carrier hands over once the user signed
-// it. Each object carrier sends goes through a joinSession.
-func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, tier user.Tier) (*auth.SignedContract, error) {
+// joinThrough asks carrier, as this node, to carry this node into its swarm,
+// and returns the membership carrier hands over once the user signed it. Each
+// object carrier sends goes through a joinSession.
+func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity) (*auth.SignedContract, error) {
 	// why: the session reads the ban set, which Run builds before ready.
 	if err := mod.waitReady(ctx); err != nil {
 		return nil, err
 	}
-	s := &joinSession{mod: mod, carrier: carrier, tier: tier}
+	s := &joinSession{mod: mod, carrier: carrier}
 	client := userClient.New(carrier, core.NewClientAs(mod.node, mod.node.Identity()))
-	err := client.CarryJoin(ctx, tier, func(obj astral.Object) (astral.Object, error) {
+	err := client.CarryJoin(ctx, func(obj astral.Object) (astral.Object, error) {
 		return s.receive(ctx, obj)
 	})
 	switch {
