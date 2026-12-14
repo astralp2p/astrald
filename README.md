@@ -90,7 +90,7 @@ $ ASTRALD_APPHOST_TOKEN=h4d8s2w6y1b9t3n7 astral-query apphost.whoami -out json
 {"Type":"identity","Object":"02f40933..."}
 ```
 
-Each further action is a contract the user signs for the agent. The agent never needs the user's token, the manager's token or the words. Apps register with [`apphost.register`](https://github.com/astralp2p/astral-docs/blob/master/protocols/apphost/ops/apphost.register.md): the node files a registration request in the user's swarm state, and the call waits until an approver answers it. The user, a Privileged node of the swarm, and a manager that holds the approve permit answer with `user.answer_request`; `user.swarm_requests` lists the open requests. A node approves the registration of an app it hosts itself only when `apphost.yaml` sets `register_self_approve: true`, which is off by default.
+Each further action is a contract the user signs for the agent. The agent never needs the user's token, the manager's token or the words. Apps register with [`apphost.register`](https://github.com/astralp2p/astral-docs/blob/master/protocols/apphost/ops/apphost.register.md): the node files a registration request in the user's swarm state, and the call waits until an approver answers it. The user, a node of the swarm that holds a ManageSwarmAction contract, and a manager that holds the approve permit answer with `user.answer_request`; `user.swarm_requests` lists the open requests. A node approves the registration of an app it hosts itself only when `apphost.yaml` sets `register_self_approve: true`, which is off by default.
 
 Tokens work over any of the supported transports (native or [HTTP](https://github.com/astralp2p/astral-docs/blob/master/topics/http-transport.md)).
 
