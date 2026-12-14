@@ -90,9 +90,10 @@ func filedAt(t time.Time) *user.ContractRequest {
 }
 
 // TestChildLinkExpiryNeverExceedsParent: the host → app link takes its expiry
-// from the Privileged node → host link, which takes its own from the
-// Privileged node's membership, so expiry(host → app) <= expiry(Privileged →
-// host) <= the membership's expiry, whatever the membership's expiry is.
+// from the ManageSwarmAction holder → host link, which takes its own from the
+// end of the holder's ManageSwarmAction (membership here), so expiry(host →
+// app) <= expiry(holder → host) <= the membership's expiry, whatever the
+// membership's expiry is.
 func TestChildLinkExpiryNeverExceedsParent(t *testing.T) {
 	filed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	req := filedAt(filed)
@@ -110,13 +111,13 @@ func TestChildLinkExpiryNeverExceedsParent(t *testing.T) {
 		parent := PermitExpiry(req, PermitValidity, c.membership)
 		child := PermitExpiry(req, PermitValidity, parent)
 		if !parent.Time().Equal(c.want) {
-			t.Errorf("%v: Privileged → host link expires %v; want %v", c.name, parent.Time(), c.want)
+			t.Errorf("%v: holder → host link expires %v; want %v", c.name, parent.Time(), c.want)
 		}
 		if child.Time().After(parent.Time()) {
 			t.Errorf("%v: host → app link expires %v, after its parent %v", c.name, child.Time(), parent.Time())
 		}
 		if m := c.membership.Time(); !m.IsZero() && parent.Time().After(m) {
-			t.Errorf("%v: Privileged → host link expires %v, after the membership %v", c.name, parent.Time(), m)
+			t.Errorf("%v: holder → host link expires %v, after the membership %v", c.name, parent.Time(), m)
 		}
 	}
 

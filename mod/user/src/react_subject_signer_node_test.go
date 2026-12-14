@@ -17,7 +17,7 @@ import (
 // TestMemberProposalToAppGetsNoAppSignature: Member c proposes a contract
 // from itself to an app that Member b hosts, which names the ContractRequest
 // b filed for the app, and signs it as the issuer. b never signs it as the
-// app: once the user approves the request on Privileged node a, SwarmAwait of
+// app: once the user approves the request on ManageSwarm node a, SwarmAwait of
 // the request on b returns b's link to the app, and no contract to the app
 // comes from c.
 //

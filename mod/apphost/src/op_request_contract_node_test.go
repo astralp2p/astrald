@@ -59,7 +59,7 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 	}
 }
 
-// TestUserApprovesPrivilegedHostsOwnRequestWithAppLink: in a one-node world,
+// TestUserApprovesManageSwarmHostsOwnRequestWithAppLink: in a one-node world,
 // an app asks its host, the claimed node, for SeeObjects and ServeObjects.
 // The user's user.answer_request on the host ends the call with the link from
 // the host to the app: it names the request, carries each permit undelegable
@@ -68,9 +68,9 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 // A second call for the same permits answers the same link and files
 // nothing.
 //
-// why: the host is the only Privileged node, so no other node may approve the
+// why: the host is the only ManageSwarm node, so no other node may approve the
 // request it filed.
-func TestUserApprovesPrivilegedHostsOwnRequestWithAppLink(t *testing.T) {
+func TestUserApprovesManageSwarmHostsOwnRequestWithAppLink(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	userID := n.Bootstrap("").Identity
 	app := registerOn(t, n, "h3n8v2c6p4w9z1k7m5q2r8t0x3").Identity

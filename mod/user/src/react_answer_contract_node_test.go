@@ -18,14 +18,14 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestPrivilegedNodeAnswersPrivilegedHostContractRequest: Privileged host b
-// files a ContractRequest for an app it hosts. The reactor of Privileged node
+// TestManageSwarmNodeAnswersManageSwarmHostContractRequest: ManageSwarm host b
+// files a ContractRequest for an app it hosts. The reactor of ManageSwarm node
 // a approves it once the request reaches a: it writes its Approval, its
 // proposal of the link a → b, each permit delegable one hop and naming the
 // request, and its signature on that link as the issuer. b receives the three
 // through sync, signs the link as its subject, and both nodes hold the
 // contract.
-func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
+func TestManageSwarmNodeAnswersManageSwarmHostContractRequest(t *testing.T) {
 	a, b := runJoinedPair(t)
 	grantPower(t, a, b, activeContractOf(a).Issuer, manageSwarmAction)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
@@ -61,8 +61,8 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 	})
 }
 
-// TestPrivilegedNodeAnswersChainableActionsOnly: Privileged node a, wired as
-// astrald wires it, may approve a ContractRequest of Privileged host b for a
+// TestManageSwarmNodeAnswersChainableActionsOnly: ManageSwarm node a, wired as
+// astrald wires it, may approve a ContractRequest of ManageSwarm host b for a
 // permit that a may issue, and for no other permit of the table. The reactor
 // of a answers the allowed requests alone, and b builds their contracts.
 //
@@ -81,7 +81,7 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 // note: the AdminNetwork link carries ConnectAction all the same. Its subject,
 // and the app it passes the permit to, hold ConnectAction wherever they hold
 // AdminNetwork (TestAdminNetworkLinkGivesConnectAction).
-func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
+func TestManageSwarmNodeAnswersChainableActionsOnly(t *testing.T) {
 	a, b := runJoinedPair(t)
 	grantPower(t, a, b, activeContractOf(a).Issuer, manageSwarmAction)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
@@ -137,14 +137,14 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	}
 }
 
-// TestHostAcceptsPrivilegedLinkForHostLocalAction: Member host b files a
+// TestHostAcceptsManageSwarmLinkForHostLocalAction: Member host b files a
 // ContractRequest for ServeObjects, narrowed to the finder role, for an app it
-// hosts, and the user approves it on Privileged node a. b reads the link
+// hosts, and the user approves it on ManageSwarm node a. b reads the link
 // a → b as its host link and signs the app link, though a holds no role as
 // itself: b may issue the right as the issuer of the app link (holdsPermit).
 // On b, the app then holds the finder role and no other, and held neither
 // before.
-func TestHostAcceptsPrivilegedLinkForHostLocalAction(t *testing.T) {
+func TestHostAcceptsManageSwarmLinkForHostLocalAction(t *testing.T) {
 	a, b := runJoinedPair(t)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -189,11 +189,11 @@ func permitOf(action string, constraints ...astral.Object) *auth.Permit {
 }
 
 // TestMemberCannotReadUserKeyByFilingARequest: Member b files a request for
-// SeeObjects for an app it hosts. The reactor of Privileged node a, which
+// SeeObjects for an app it hosts. The reactor of ManageSwarm node a, which
 // holds SeeObjects, writes nothing for it, and b is still refused
 // objects.read of the user's key object on a.
 //
-// why: the link would name b with delegation 1, and a Privileged link for
+// why: the link would name b with delegation 1, and a link of a for
 // SeeObjects reads every object of a, the user's key included
 // (answerContract).
 func TestMemberCannotReadUserKeyByFilingARequest(t *testing.T) {

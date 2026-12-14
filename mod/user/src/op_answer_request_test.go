@@ -195,8 +195,8 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 }
 
 // TestRefusedDeclineLeavesTheAutoAnswer: a decline by a caller with no power
-// over a contract request of a Privileged filer writes no Decline of this
-// node, so the AnswerContract reactor of a Privileged node that holds the
+// over a contract request of a ManageSwarm filer writes no Decline of this
+// node, so the AnswerContract reactor of a ManageSwarm node that holds the
 // permit still writes its batch.
 //
 // why: this node's Decline ends its auto-answer rules, so a decline that

@@ -19,7 +19,7 @@ import (
 )
 
 // note: these tests run two nodes of one user in the process (core/nodetest), claimed from the
-// same words, so each holds the claim's Privileged membership, the highest tier. A query from b
+// same words, so each holds the claim's Membership and management contracts. A query from b
 // to a whose caller is the user reaches a as a relay by b for the user.
 
 // siblings runs two nodes of one user, links b to a and waits until each counts the other as a

@@ -153,7 +153,7 @@ func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRe
 	return c
 }
 
-// TestApproverWritesApprovalProposalSignatureTogether: a Privileged node that
+// TestApproverWritesApprovalProposalSignatureTogether: a ManageSwarm node that
 // the user asks through user.answer_request to approve the request of a Member
 // filer writes its Approval, its proposal of the link to the filer and its
 // signature on that link at once, the Approval answered. The link expires
@@ -188,10 +188,10 @@ func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 }
 
 // TestNodeWithoutOwnPermitDoesNotAnswer: the reactor of a node that may not
-// pass on every permit of a request of a Privileged filer writes nothing, and
+// pass on every permit of a request of a ManageSwarm filer writes nothing, and
 // user.answer_request called by the user reports "no power" there: a
-// Privileged node that does not hold the permit, and a Member, which holds it
-// through its node clause on its own node alone. A Privileged node that holds
+// ManageSwarm node that does not hold the permit, and a Member, which holds it
+// through its node clause on its own node alone. A ManageSwarm node that holds
 // every permit answers on its own.
 func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 	for _, c := range []struct {
@@ -200,9 +200,9 @@ func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 		action  string
 		answers bool
 	}{
-		{"a Privileged node without the permit", managesSwarm, seeNodeStateType, false},
+		{"a ManageSwarm node without the permit", managesSwarm, seeNodeStateType, false},
 		{"a Member holding the permit on its own node", nil, adminNetworkType, false},
-		{"a Privileged node holding the permit", managesSwarm, adminNetworkType, true},
+		{"a ManageSwarm node holding the permit", managesSwarm, adminNetworkType, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, c.powers)
@@ -225,10 +225,10 @@ func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 	}
 }
 
-// TestApproveScopedDiscoveryRequest: a Privileged node may issue a scoped
+// TestApproveScopedDiscoveryRequest: a ManageSwarm node may issue a scoped
 // ServiceDiscovery permit through its issuer clause, though its discovery
 // clause refuses it as the caller. Its reactor writes the batch for the
-// request of a Privileged filer, and the user's approval through
+// request of a ManageSwarm filer, and the user's approval through
 // user.answer_request on it writes the batch for a Member filer. A request for
 // an unscoped permit is answered by neither.
 //
@@ -243,7 +243,7 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 		reactor bool
 		byUser  bool
 	}{
-		{"a Privileged filer, by the reactor", managesSwarm, scoped, true, false},
+		{"a ManageSwarm filer, by the reactor", managesSwarm, scoped, true, false},
 		{"a Member filer, by the user", nil, scoped, false, true},
 		{"an unscoped permit", managesSwarm, &auth.Permit{Action: scoped.Action}, false, false},
 	} {
@@ -277,9 +277,9 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 	}
 }
 
-// TestAnswerContractWaitsForFiledAt: the reactor of a Privileged node that
+// TestAnswerContractWaitsForFiledAt: the reactor of a ManageSwarm node that
 // holds the permit writes nothing and reports no error for a request of a
-// Privileged filer filed 200 ms ahead, and a pass after its FiledAt writes the
+// ManageSwarm filer filed 200 ms ahead, and a pass after its FiledAt writes the
 // batch.
 //
 // why: a filer whose clock runs ahead files such a request, and AnswerAs
@@ -314,8 +314,8 @@ func (c signCounter) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto
 
 // TestDeniedPermitNeverSigned: a request that asks for a permit of the
 // deny-list beside one the node holds is answered by no node, and nothing is
-// signed for it: the reactor of a Privileged node writes nothing for a
-// Privileged filer, and an approval answers "no power" and writes nothing
+// signed for it: the reactor of a ManageSwarm node writes nothing for a
+// ManageSwarm filer, and an approval answers "no power" and writes nothing
 // even when auth allows every action, as an external authority may. The
 // actions only the user and the node itself hold, which the node clause of
 // the answering node passes, and the answer actions are among them.
@@ -352,12 +352,12 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 	}
 }
 
-// TestTwoPrivilegedAnswerDifferentlyBothStored: two Privileged nodes whose
-// sets sync answer one request of a Privileged filer as the user asks them,
+// TestTwoManageSwarmAnswerDifferentlyBothStored: two ManageSwarm nodes whose
+// sets sync answer one request of a ManageSwarm filer as the user asks them,
 // the first with an approval, the second with a Decline. The set holds both
 // answers, and a later pass of either reactor writes nothing: each node has
 // answered.
-func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
+func TestTwoManageSwarmAnswerDifferentlyBothStored(t *testing.T) {
 	first, second := newWalkFixture(t, managesSwarm), newWalkFixture(t, managesSwarm)
 	req := first.file(t, managesSwarm, adminNetworkType)
 	id := mustID(t, req)
@@ -387,7 +387,7 @@ func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
 	first.requireUnchanged(t, after)
 }
 
-// TestApprovalByDepoweredIssuerNotActedOn: the batch of a Privileged node that
+// TestApprovalByDepoweredIssuerNotActedOn: the batch of a ManageSwarm node that
 // approved a request stays in the set once the node is expelled, and the
 // filer neither signs its link nor builds a contract from it. With no
 // expulsion, the same entries make the contract.
@@ -437,7 +437,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 // proposal of this node that name no request stay in the set and answer no
 // request: the user's approval and decline of a request of a module's kind
 // write new entries, and the reactor still answers the contract request of a
-// Privileged filer.
+// ManageSwarm filer.
 //
 // why: a member may sign an entry with a nil RequestID, and a lookup that
 // compared it panicked.
@@ -483,7 +483,7 @@ func TestApproveContractRequestUnknownRequest(t *testing.T) {
 	}
 }
 
-// TestFilerMayNotApproveItsOwnContractRequest: a Privileged node that filed a
+// TestFilerMayNotApproveItsOwnContractRequest: a ManageSwarm node that filed a
 // request, and holds every permit it asks for, may not approve it, while the
 // user may.
 func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
@@ -506,13 +506,13 @@ func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 	}
 }
 
-// TestReactorLeavesMemberFilerToTheUser: the reactor of a Privileged node that
-// holds SeeObjects writes nothing for the request of a Member or a Trusted
+// TestReactorLeavesMemberFilerToTheUser: the reactor of a ManageSwarm node that
+// holds SeeObjects writes nothing for the request of a Member or a ManageUserData
 // filer that asks for it, and the user's approval through
 // user.answer_request on that node writes the batch.
 //
 // why: the link names the filer with delegation 1, so an automatic answer
-// would give the filer the Privileged row, the user's key object included.
+// would give the filer every object of this node, the user's key object included.
 func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -545,7 +545,7 @@ func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
 }
 
 // TestApproveRefusesFilerWithoutActiveMembership: neither the user nor a
-// Privileged node that holds the permit may approve the request of a filer
+// ManageSwarm node that holds the permit may approve the request of a filer
 // whose membership expired, or of a filer that was never a member. The
 // reactor of the node writes nothing, and the user's approval answers "no
 // power" and writes nothing.
@@ -554,7 +554,7 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 		name     string
 		validity time.Duration
 	}{
-		{"an expired Privileged membership", -time.Minute},
+		{"an expired membership", -time.Minute},
 		{"no membership", 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -584,7 +584,7 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 
 // TestHostIgnoresLinkForLapsedFiler: the host asks ApproveContractRequestAction
 // of the issuer of its host link when it reads that link (apphost hostLink).
-// A Privileged node that approved the request of a Member host as the user
+// A ManageSwarm node that approved the request of a Member host as the user
 // asked passes that check while the host's membership is active, and fails it
 // once the membership lapses, so the host links no app through it.
 func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
@@ -611,8 +611,8 @@ func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 }
 
 // TestAnswerContractSkipsExpelledFilerAndExpiredRequest: the reactor of a
-// Privileged node that holds the permit writes nothing for the request of a
-// Privileged filer whose Expulsion the set holds, or for a request whose
+// ManageSwarm node that holds the permit writes nothing for the request of a
+// ManageSwarm filer whose Expulsion the set holds, or for a request whose
 // Timeout has passed.
 func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 	t.Run("expelled filer", func(t *testing.T) {
@@ -770,7 +770,7 @@ func requireAppLink(t *testing.T, f *walkFixture, objs []astral.Object, req *use
 	}
 }
 
-// TestUserApprovesServeObjectsOnFilingHost: a Privileged host files a request
+// TestUserApprovesServeObjectsOnFilingHost: a ManageSwarm host files a request
 // for SeeObjects and ServeObjects for an app whose key it holds. The user's
 // approval through user.answer_request on the host writes the host's
 // Approval and the link from the host to the app, each permit undelegable
@@ -798,7 +798,7 @@ func TestUserApprovesServeObjectsOnFilingHost(t *testing.T) {
 	f.requireUnchanged(t, after)
 }
 
-// TestReactorNeverApprovesOwnRequest: the reactor of a Privileged host writes
+// TestReactorNeverApprovesOwnRequest: the reactor of a ManageSwarm host writes
 // nothing for a request the host filed for an app whose key it holds, and
 // user.answer_request called by the host's own identity answers "no power"
 // and writes nothing. Once the user approves the request, a pass of the
@@ -830,8 +830,8 @@ func TestReactorNeverApprovesOwnRequest(t *testing.T) {
 
 // TestOwnRequestOfMemberHostStaysUnanswerable: the user's approval through
 // user.answer_request on the host that filed a request answers "no power" and
-// writes nothing on a Member or a Trusted host, on a Privileged host that may
-// not issue a permit the request asks for, and on a Privileged host that does
+// writes nothing on a Member or a ManageUserData host, on a ManageSwarm host that may
+// not issue a permit the request asks for, and on a ManageSwarm host that does
 // not hold the app's key. The reactor of the host writes nothing either.
 //
 // why a Member or a ManageUserDataAction holder host: approveOwnRequest
@@ -859,10 +859,10 @@ func TestOwnRequestOfMemberHostStaysUnanswerable(t *testing.T) {
 		want   string
 	}{
 		{"a Member host", nil, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Trusted host", []string{manageUserDataAction}, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host and a permit only the user may issue", managesSwarm, seeNodeStateType, userIssues, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host and a permit nobody may issue", managesSwarm, seeNodeStateType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host without the app key", managesSwarm, seeObjectsType, nil, nil, notHeld.Error()},
+		{"a ManageUserData host", []string{manageUserDataAction}, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a ManageSwarm host and a permit only the user may issue", managesSwarm, seeNodeStateType, userIssues, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a ManageSwarm host and a permit nobody may issue", managesSwarm, seeNodeStateType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
+		{"a ManageSwarm host without the app key", managesSwarm, seeObjectsType, nil, nil, notHeld.Error()},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, c.powers)

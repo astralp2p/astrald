@@ -69,14 +69,14 @@ type claimedBy struct {
 
 func (u claimedBy) Identity() *astral.Identity { return u.id }
 
-// newLinkFixture returns a fixture whose host link a Privileged node signed
+// newLinkFixture returns a fixture whose host link a ManageSwarm node signed
 // for a request of an app the host holds the key of.
 func newLinkFixture() *linkFixture {
-	self, app, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, app, holder := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	return &linkFixture{
-		self: self, app: app, issuer: privileged, linked: self,
+		self: self, app: app, issuer: holder, linked: self,
 		req:       permitRequest(self, app, auth.SeeObjectsAction{}.ObjectType()),
-		approvers: []*astral.Identity{privileged},
+		approvers: []*astral.Identity{holder},
 		held:      []*astral.Identity{app},
 	}
 }
@@ -160,7 +160,7 @@ func requireLinks(t *testing.T, got []*auth.SignedContract, host *astral.Identit
 }
 
 // TestHostLinkSignedOncePerRequest: the host signs one link to the app for a
-// request it filed, though two Privileged nodes each signed a host link for
+// request it filed, though two ManageSwarm nodes each signed a host link for
 // it, and a pass over the set that holds the app link signs no other. Another
 // request of the same app gets an app link of its own once its host link is
 // in.

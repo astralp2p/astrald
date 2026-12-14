@@ -12,15 +12,15 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestHostSignsLinkOnlyAfterPrivilegedContract: Member host b files a
-// ContractRequest for an app it hosts, the user approves it on Privileged
+// TestHostSignsLinkOnlyAfterManageSwarmContract: Member host b files a
+// ContractRequest for an app it hosts, the user approves it on ManageSwarm
 // node a, and the reactors of a and of b build the host link a → b. Only then
 // does b sign the app link b → app, once: in the set of b, which keeps the
 // order b added its entries in, no contract of b that names the request sits
 // before the host link, and exactly one sits after it. The host link carries
 // the permit delegable one hop, the app link carries it at delegation 0, and
 // the app link expires no later than the host link.
-func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
+func TestHostSignsLinkOnlyAfterManageSwarmContract(t *testing.T) {
 	a, b := runJoinedPair(t)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 
@@ -64,7 +64,7 @@ func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 	}
 }
 
-// TestChainWithoutHostLinkRefused: on Privileged node a, an app of Member host
+// TestChainWithoutHostLinkRefused: on ManageSwarm node a, an app of Member host
 // b that holds b's link to it alone is refused SeeObjects, since b's Member
 // rights head no chain. Once the user approves a request of the app on a, and
 // a's host link to b and b's app link, both for that request, are in, a allows
@@ -120,8 +120,8 @@ func fileContractRequest(t *testing.T, host *nodetest.Node, app *astral.Identity
 // the user on keyNode, which holds the user's key, once the set of keyNode
 // holds the request.
 //
-// why the user: a Privileged node answers the request of a Member or a
-// Trusted filer only when the user asks it to (answerContract).
+// why the user: a ManageSwarm node answers the request of a Member or a
+// ManageUserData filer only when the user asks it to (answerContract).
 func answerAsUser(t *testing.T, keyNode *nodetest.Node, id *astral.ObjectID) {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)

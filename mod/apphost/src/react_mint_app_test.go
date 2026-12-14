@@ -87,15 +87,15 @@ func approvalBy(t *testing.T, issuer *astral.Identity, req astral.Object) *user.
 // registration of this node with a contract that names the request, has this
 // node as issuer, and has as subject a new app that signed it.
 func TestReactorSignsHostedAppWithRequestID(t *testing.T) {
-	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, holder := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
-	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req)}}
-	mod, _ := minter(t, self, v, privileged)
+	v := &answerView{entries: []astral.Object{req, approvalBy(t, holder, req)}}
+	mod, _ := minter(t, self, v, holder)
 
 	minted := mints(t, mod, v)
 	requireMinted(t, minted, req)
 	sc := minted[0]
-	if !sc.Issuer.IsEqual(self) || sc.Subject.IsZero() || sc.Subject.IsEqual(self) || sc.Subject.IsEqual(privileged) {
+	if !sc.Issuer.IsEqual(self) || sc.Subject.IsZero() || sc.Subject.IsEqual(self) || sc.Subject.IsEqual(holder) {
 		t.Fatalf("minted a contract from %v to %v; want from %v to a new app", sc.Issuer, sc.Subject, self)
 	}
 	if err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Subject), sc.Contract.SignableHash(), sc.SubjectSig); err != nil {
@@ -144,10 +144,10 @@ func TestStoreAppContractHostedApp(t *testing.T) {
 // hosted_app contract is not indexed; the next pass, with a working store,
 // mints the app and returns its hosted_app contract, which names the request.
 func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
-	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, holder := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
-	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req)}}
-	mod, steps := minter(t, self, v, privileged)
+	v := &answerView{entries: []astral.Object{req, approvalBy(t, holder, req)}}
+	mod, steps := minter(t, self, v, holder)
 	steps.keyErr = errors.New("disk full")
 
 	out, err := usermod.ReactOn(mod.mintApp).React(astral.NewContext(nil), v)
@@ -168,12 +168,12 @@ func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
 // mints the app of the one this node filed, and nothing for the one another
 // host filed.
 func TestOnlyOwnRequestsAreAnswered(t *testing.T) {
-	self, other, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, other, holder := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	foreign, own := registrationFiledBy(other), registrationFiledBy(self)
 	v := &answerView{entries: []astral.Object{
-		foreign, own, approvalBy(t, privileged, foreign), approvalBy(t, privileged, own),
+		foreign, own, approvalBy(t, holder, foreign), approvalBy(t, holder, own),
 	}}
-	mod, _ := minter(t, self, v, privileged)
+	mod, _ := minter(t, self, v, holder)
 
 	requireMinted(t, mints(t, mod, v), own)
 }
@@ -183,44 +183,44 @@ func TestOnlyOwnRequestsAreAnswered(t *testing.T) {
 // the result of its own request only: once the other request is approved, a
 // pass mints the app of the other request, and no second app of the first.
 func TestApprovalOfOneRequestMintsOnlyIt(t *testing.T) {
-	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, holder := astral.GenerateIdentity(), astral.GenerateIdentity()
 	approved, other := registrationFiledBy(self), registrationFiledBy(self)
 	other.Name = "other app"
-	v := &answerView{entries: []astral.Object{approved, other, approvalBy(t, privileged, approved)}}
-	mod, _ := minter(t, self, v, privileged)
+	v := &answerView{entries: []astral.Object{approved, other, approvalBy(t, holder, approved)}}
+	mod, _ := minter(t, self, v, holder)
 
 	minted := mints(t, mod, v)
 	requireMinted(t, minted, approved)
 
-	v.entries = append(v.entries, minted[0], approvalBy(t, privileged, other))
+	v.entries = append(v.entries, minted[0], approvalBy(t, holder, other))
 	requireMinted(t, mints(t, mod, v), other)
 }
 
 // TestApprovalByUnauthorizedMemberIsStoredAndIgnored: an Approval whose issuer
 // auth refuses mints nothing, and does not keep a later Approval of a
-// Privileged node from minting the app.
+// ManageSwarm node from minting the app.
 func TestApprovalByUnauthorizedMemberIsStoredAndIgnored(t *testing.T) {
-	self, member, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, member, holder := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
 	v := &answerView{entries: []astral.Object{req, approvalBy(t, member, req)}}
-	mod, steps := minter(t, self, v, privileged)
+	mod, steps := minter(t, self, v, holder)
 
 	requireMinted(t, mints(t, mod, v))
 	if got := steps.taken(); len(got) != 0 {
 		t.Fatalf("an unauthorized Approval took steps %q; want none", got)
 	}
 
-	v.entries = append(v.entries, approvalBy(t, privileged, req))
+	v.entries = append(v.entries, approvalBy(t, holder, req))
 	requireMinted(t, mints(t, mod, v), req)
 }
 
-// TestApprovalByPrivilegedNodeMintsOnce: two Approvals auth allows mint one
+// TestApprovalByManageSwarmNodeMintsOnce: two Approvals auth allows mint one
 // app, and a pass over the set that holds the app's contract mints no other.
-func TestApprovalByPrivilegedNodeMintsOnce(t *testing.T) {
-	self, privileged, swarmUser := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+func TestApprovalByManageSwarmNodeMintsOnce(t *testing.T) {
+	self, holder, swarmUser := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
-	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req), approvalBy(t, swarmUser, req)}}
-	mod, _ := minter(t, self, v, privileged, swarmUser)
+	v := &answerView{entries: []astral.Object{req, approvalBy(t, holder, req), approvalBy(t, swarmUser, req)}}
+	mod, _ := minter(t, self, v, holder, swarmUser)
 
 	minted := mints(t, mod, v)
 	requireMinted(t, minted, req)
@@ -229,13 +229,13 @@ func TestApprovalByPrivilegedNodeMintsOnce(t *testing.T) {
 	requireMinted(t, mints(t, mod, v))
 }
 
-// TestApprovalByExpelledPrivilegedIsIgnored: the Approval of a node the set
+// TestApprovalByExpelledManageSwarmIsIgnored: the Approval of a node the set
 // expels mints nothing, even where auth would allow its issuer.
-func TestApprovalByExpelledPrivilegedIsIgnored(t *testing.T) {
-	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+func TestApprovalByExpelledManageSwarmIsIgnored(t *testing.T) {
+	self, holder := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
-	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req)}, expelled: []*astral.Identity{privileged}}
-	mod, _ := minter(t, self, v, privileged)
+	v := &answerView{entries: []astral.Object{req, approvalBy(t, holder, req)}, expelled: []*astral.Identity{holder}}
+	mod, _ := minter(t, self, v, holder)
 
 	requireMinted(t, mints(t, mod, v))
 }
@@ -259,10 +259,10 @@ func TestApprovalByHostWithSwitchOffIsIgnored(t *testing.T) {
 // TestRegistrationOfExpelledFilerNotActedOn: once the set expels this node,
 // an approved registration it filed mints nothing.
 func TestRegistrationOfExpelledFilerNotActedOn(t *testing.T) {
-	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, holder := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
-	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req)}, expelled: []*astral.Identity{self}}
-	mod, _ := minter(t, self, v, privileged)
+	v := &answerView{entries: []astral.Object{req, approvalBy(t, holder, req)}, expelled: []*astral.Identity{self}}
+	mod, _ := minter(t, self, v, holder)
 
 	requireMinted(t, mints(t, mod, v))
 }
@@ -270,12 +270,12 @@ func TestRegistrationOfExpelledFilerNotActedOn(t *testing.T) {
 // TestReactorLeavesAnExpiredRequest: an approved registration whose Timeout
 // has passed mints nothing.
 func TestReactorLeavesAnExpiredRequest(t *testing.T) {
-	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, holder := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
 	req.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
 	req.Timeout = user.RequestDeadline(req.FiledAt)
-	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req)}}
-	mod, _ := minter(t, self, v, privileged)
+	v := &answerView{entries: []astral.Object{req, approvalBy(t, holder, req)}}
+	mod, _ := minter(t, self, v, holder)
 
 	requireMinted(t, mints(t, mod, v))
 }
@@ -284,15 +284,15 @@ func TestReactorLeavesAnExpiredRequest(t *testing.T) {
 // name no request, which admission lets in, neither stop the pass nor count
 // for the request.
 func TestReactorReadsEntriesThatNameNoRequest(t *testing.T) {
-	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, holder := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
 	v := &answerView{entries: []astral.Object{
 		req,
-		&auth.SignedContract{Contract: &auth.Contract{Issuer: privileged, Subject: self}},
-		&user.SignedApproval{Approval: user.NewApproval(privileged, nil)},
-		approvalBy(t, privileged, req),
+		&auth.SignedContract{Contract: &auth.Contract{Issuer: holder, Subject: self}},
+		&user.SignedApproval{Approval: user.NewApproval(holder, nil)},
+		approvalBy(t, holder, req),
 	}}
-	mod, _ := minter(t, self, v, privileged)
+	mod, _ := minter(t, self, v, holder)
 
 	requireMinted(t, mints(t, mod, v), req)
 }

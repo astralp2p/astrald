@@ -100,7 +100,7 @@ func awaitApproval(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer 
 // swarm of a user whose key the test holds as a Member, and returns it with
 // the key.
 //
-// why the carrier stops: it holds the user key and is Privileged, so it would
+// why the carrier stops: it holds the user key and ManageSwarmAction, so it would
 // answer the host's requests on its own.
 func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *crypto.PrivateKey) {
 	t.Helper()
@@ -171,7 +171,7 @@ func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astra
 	}
 }
 
-// TestAutoAnswerWritesOneApprovalAcrossRestart: a Privileged node approves
+// TestAutoAnswerWritesOneApprovalAcrossRestart: a ManageSwarm node approves
 // its own registration once, and after a restart its reactor writes no second
 // Approval.
 //
@@ -193,11 +193,11 @@ func TestAutoAnswerWritesOneApprovalAcrossRestart(t *testing.T) {
 	}
 }
 
-// TestPrivilegedNodeAnswersMemberHostRegistration: Member host b files a
-// registration, and its switch is off. The reactor of Privileged node a
+// TestManageSwarmNodeAnswersMemberHostRegistration: Member host b files a
+// registration, and its switch is off. The reactor of ManageSwarm node a
 // approves it once the request reaches a, and b receives the Approval
 // through sync.
-func TestPrivilegedNodeAnswersMemberHostRegistration(t *testing.T) {
+func TestManageSwarmNodeAnswersMemberHostRegistration(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	userID := a.Bootstrap("").Identity

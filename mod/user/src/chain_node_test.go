@@ -18,13 +18,13 @@ import (
 // objects of a node, which is the service the apps reach on another node.
 //
 // note: ServiceDiscovery is not asked for, since no node approves a request
-// for it (TestPrivilegedNodeAnswersChainableActionsOnly).
+// for it (TestManageSwarmNodeAnswersChainableActionsOnly).
 var seeObjects = auth.SeeObjectsAction{}.ObjectType()
 
 // TestAppOnMemberReachesServiceThroughChain: the app of Member host b is
 // refused SeeObjects on c, a third Member, until it calls
 // apphost.request_contract on b and the user approves the request on
-// Privileged node a. The call returns the contract from b to the app, and the
+// ManageSwarm node a. The call returns the contract from b to the app, and the
 // chain holds on c: a → b carries the permit one hop, b → app carries it at
 // delegation 0, both name the request, and no contract from a or the user
 // names the app.
@@ -141,7 +141,7 @@ func TestMovedAppRegainsAccess(t *testing.T) {
 	chainOf(t, swarmStoreOf(t, b), first, a.Identity(), b.Identity(), old)
 }
 
-// runChainTrio runs the owner a, a Privileged node, and the Members b and c
+// runChainTrio runs the owner a, a ManageSwarm node, and the Members b and c
 // that join through it, and returns once their sets hold the same memberships.
 func runChainTrio(t *testing.T) (a, b, c *nodetest.Node) {
 	t.Helper()

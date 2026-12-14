@@ -45,13 +45,13 @@ func (v *answerView) Expelled(id *astral.Identity) bool {
 // answeringUser answers as AnswerAs in mod/user does for an app
 // registration: it refuses a request filed later than now with
 // ErrRequestFromFuture, approves with this node's Approval when the host
-// clause of host or the Privileged identity privileged allows the actor, and
+// clause of host or the ManageSwarm holder allows the actor, and
 // answers ErrNoPower otherwise. It records the requests it is asked about.
 type answeringUser struct {
 	*requestsUser
-	host       *Module
-	privileged *astral.Identity
-	asked      []*astral.ObjectID
+	host   *Module
+	holder *astral.Identity
+	asked  []*astral.ObjectID
 }
 
 func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, _ bool) ([]astral.Object, error) {
@@ -60,7 +60,7 @@ func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id
 		return nil, usermod.ErrRequestFromFuture
 	}
 	action := &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
-	if !actor.IsEqual(u.privileged) && !u.host.AuthorizeApproveAppRegistration(ctx, action) {
+	if !actor.IsEqual(u.holder) && !u.host.AuthorizeApproveAppRegistration(ctx, action) {
 		return nil, usermod.ErrNoPower
 	}
 	return []astral.Object{&user.SignedApproval{Approval: user.NewApproval(u.host.node.Identity(), id)}}, nil
@@ -68,11 +68,11 @@ func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id
 
 // autoAnswerHost returns the module of node self with register_self_approve
 // set to on, whose SwarmState is v, and whose user module approves for the
-// Privileged identity privileged too.
-func autoAnswerHost(t *testing.T, self *astral.Identity, on bool, privileged *astral.Identity, v *answerView) (*Module, *answeringUser) {
+// ManageSwarm holder too.
+func autoAnswerHost(t *testing.T, self *astral.Identity, on bool, holder *astral.Identity, v *answerView) (*Module, *answeringUser) {
 	t.Helper()
 	mod := hostModule(t, self, on, v.entries...)
-	u := &answeringUser{requestsUser: mod.User.(*requestsUser), host: mod, privileged: privileged}
+	u := &answeringUser{requestsUser: mod.User.(*requestsUser), host: mod, holder: holder}
 	mod.User = u
 	return mod, u
 }
@@ -104,10 +104,10 @@ func requireApprovals(t *testing.T, out []astral.Object, issuer *astral.Identity
 	}
 }
 
-// TestAutoAnswerPrivilegedNodeApprovesForeignRegistration: a Privileged node
+// TestAutoAnswerManageSwarmNodeApprovesForeignRegistration: a ManageSwarm node
 // with the switch off approves the open registration another host filed, and
 // leaves an expired one without asking.
-func TestAutoAnswerPrivilegedNodeApprovesForeignRegistration(t *testing.T) {
+func TestAutoAnswerManageSwarmNodeApprovesForeignRegistration(t *testing.T) {
 	self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
 	open, expired := registrationFiledBy(host), registrationFiledBy(host)
 	expired.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
@@ -121,8 +121,8 @@ func TestAutoAnswerPrivilegedNodeApprovesForeignRegistration(t *testing.T) {
 	}
 }
 
-// TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn: a host that is not
-// Privileged approves, with the switch on, the registration it filed, and not
+// TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn: a host that holds
+// no ManageSwarmAction approves, with the switch on, the registration it filed, and not
 // the registration of another host.
 func TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn(t *testing.T) {
 	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -133,8 +133,8 @@ func TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn(t *testing.T) {
 	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, own))
 }
 
-// TestAutoAnswerMemberWithSwitchOffWritesNothing: a host that is not
-// Privileged, with the switch off, approves no registration, its own
+// TestAutoAnswerMemberWithSwitchOffWritesNothing: a host that holds
+// no ManageSwarmAction, with the switch off, approves no registration, its own
 // included, and reports no error: no power is not a fault.
 func TestAutoAnswerMemberWithSwitchOffWritesNothing(t *testing.T) {
 	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -148,7 +148,7 @@ func TestAutoAnswerMemberWithSwitchOffWritesNothing(t *testing.T) {
 	}
 }
 
-// TestAutoAnswerSkipsRequestOfExpelledFiler: a Privileged node answers no
+// TestAutoAnswerSkipsRequestOfExpelledFiler: a ManageSwarm node answers no
 // registration whose filer is expelled, and asks nothing about it.
 func TestAutoAnswerSkipsRequestOfExpelledFiler(t *testing.T) {
 	self, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -161,7 +161,7 @@ func TestAutoAnswerSkipsRequestOfExpelledFiler(t *testing.T) {
 	}
 }
 
-// TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode: a Privileged node
+// TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode: a ManageSwarm node
 // writes nothing for a registration it approved or declined, and still
 // approves one that only another node answered.
 func TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode(t *testing.T) {
@@ -182,7 +182,7 @@ func TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode(t *testing.T) {
 	}
 }
 
-// TestAutoAnswerWaitsForFiledAt: a Privileged node writes nothing and
+// TestAutoAnswerWaitsForFiledAt: a ManageSwarm node writes nothing and
 // reports no error for a registration filed 200 ms ahead, and a pass after
 // its FiledAt approves it.
 //

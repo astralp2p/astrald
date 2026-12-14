@@ -26,8 +26,8 @@ func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
 	s := siblings(t)
 	a, b := s.a, s.b
 	private, open := advertiseOn(t, b, false), advertiseOn(t, b, true)
-	// why: no node discovers on a sibling as itself until the Privileged clause (authorizers
-	// phase 3), so a contract the user signs grants a the discovery of player on b.
+	// why: a contract the user signs grants a the discovery of player on b, so the test holds
+	// whatever management contracts a holds.
 	indexSigned(t, discoveryContract(s.user, a.Identity(), b.Identity()), b, a, b)
 
 	if got := discoverOn(t, a, s.user); !sameIDs(got, private, open) {

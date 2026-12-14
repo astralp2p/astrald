@@ -495,19 +495,19 @@ func TestRequestContractOnUnclaimedNodeNamesNoRegistration(t *testing.T) {
 	}
 }
 
-// TestLiveChainAcceptsPrivilegedHostLink: an active link from a Privileged
+// TestLiveChainAcceptsManageSwarmHostLink: an active link from a ManageSwarm
 // host to the app that names a request and holds the permits asked, with no
 // parent link, as the user's approval of the host's own request writes it,
 // answers a second call for the same permits at once, and nothing is filed.
 // On a Member host the same link leaves the op to file a request.
-func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
+func TestLiveChainAcceptsManageSwarmHostLink(t *testing.T) {
 	asked := permits(seeObjectsType, auth.ServeObjectsAction{}.ObjectType())
 	for _, tc := range []struct {
 		name    string
 		powers  []string
 		covered bool
 	}{
-		{"a Privileged host", []string{manageSwarmAction}, true},
+		{"a ManageSwarm host", []string{manageSwarmAction}, true},
 		{"a Member host", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

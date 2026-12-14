@@ -166,16 +166,16 @@ func TestReactorMintsOnceAcrossRestart(t *testing.T) {
 	}
 }
 
-// TestMemberHostMintsOnPrivilegedApprovalOnly: Member host b, its switch in
+// TestMemberHostMintsOnManageSwarmApprovalOnly: Member host b, its switch in
 // the default state, holds an Approval of its registration by Member c and
-// mints nothing. Once Privileged node a runs again and approves, b mints the
+// mints nothing. Once ManageSwarm node a runs again and approves, b mints the
 // app once, and the contract names the request.
 //
 // why c is no node: only its key signs, and b admits c's Approval on the
 // membership alone.
 // why a stops after b's join until c's Approval: a approves on its own as
 // soon as the request reaches it.
-func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
+func TestMemberHostMintsOnManageSwarmApprovalOnly(t *testing.T) {
 	userKey, cKey := secp256k1.New(), secp256k1.New()
 	cID := secp256k1.Identity(secp256k1.PublicKey(cKey))
 

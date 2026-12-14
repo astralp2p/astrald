@@ -17,12 +17,12 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestDepoweredEntryStaysInSetAndIsNotActedOn: Privileged member x answers a
+// TestDepoweredEntryStaysInSetAndIsNotActedOn: ManageSwarm member x answers a
 // request of Member host b with its Approval, its proposal of the link x → b
 // and its signature as the issuer. The three reach b, and the user's
 // Expulsion of x reaches b before the request does. Every set then holds the
 // whole batch of x, and b signs neither the proposal of x nor builds a
-// contract from it, while it builds the contract of the Privileged node a,
+// contract from it, while it builds the contract of the ManageSwarm node a,
 // which the user asks to approve the same request. With no expulsion, b signs
 // the proposal of x and the contract is built.
 //

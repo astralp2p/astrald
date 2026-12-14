@@ -206,15 +206,15 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 	}
 }
 
-// TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval: Member
+// TestRegisterOnMemberHostSwitchDefaultWaitsForManageSwarmApproval: Member
 // host b, with register_self_approve in its default state and no override in
 // its config, files the request of apphost.register as a
 // mod.apphost.signed_register_identity_request and waits, and approves
-// nothing itself. Once Privileged node a, which carried b's join and stopped,
+// nothing itself. Once ManageSwarm node a, which carried b's join and stopped,
 // runs again, a approves the request, and the call receives a token of the
 // app b minted for it. b's auth allows a the ApproveAppRegistrationAction of
 // api/apphost on the request.
-func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.T) {
+func TestRegisterOnMemberHostSwitchDefaultWaitsForManageSwarmApproval(t *testing.T) {
 	userKey := secp256k1.New()
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ma := claimWithKey(t, a, userKey)

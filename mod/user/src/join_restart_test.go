@@ -298,9 +298,9 @@ func signaturesOf(store *swarmstate.Store, signer *astral.Identity) (n int) {
 }
 
 // TestRestoredFromWordsNodeIsRefusedASecondMembership: the node that generated the user's words
-// is gone, and a node claimed from the same words holds the user's key and the privileged
-// membership of its own claim. A member carries its join, which the test plays by hand at
-// trusted; it signs the proposal and answers the request as the user. The answer is refused with "node is
+// is gone, and a node claimed from the same words holds the user's key and the
+// Membership and management contracts of its own claim. A member carries its join, which the
+// test plays by hand; it signs the proposal and answers the request as the user. The answer is refused with "node is
 // already a swarm member", and no membership answers the request.
 //
 // why: the claim is the restored node's membership, signed with the user key it holds, so it
