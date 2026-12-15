@@ -9,7 +9,8 @@
 * A change stays within the scope of its task.
 * An agent preserves the user's changes and never reverts unrelated work.
 * An agent reports every conflict between code, docs, and `.ai/` text.
-* A code change is verified by focused tests or checks.
+* A code change is verified by `go build ./...`, `go vet ./...`, and `go test` on the packages whose files it changes.
+* `./tests/run` runs only when the operator asks for it.
 
 ## Context
 
