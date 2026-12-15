@@ -1,22 +1,29 @@
 package user
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
+	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/core"
 )
 
 // introduceWait bounds the work of user.introduce after its checks: the route,
-// the read that presents this node's membership and the wait for the named
-// node's membership.
+// the exchange of the two nodes' memberships and the wait for the named node's
+// membership.
 // note: provisional, the bound of the push the op made before.
 // note: a parent deadline that comes first bounds the work too.
 const introduceWait = 30 * time.Second
+
+// errNoPeerMembership fails an exchange whose peer answered no membership of
+// its own.
+var errNoPeerMembership = errors.New("the peer answered no membership of its own")
 
 type opIntroduceArgs struct {
 	Identity string `query:"required"`
@@ -25,11 +32,11 @@ type opIntroduceArgs struct {
 }
 
 // OpIntroduce makes this node and the named node, two members of one swarm,
-// meet through SwarmState. It reads the named node's SwarmState presenting
-// this node's membership, which the named node admits by its signatures and
-// its anchor, then follows that set until this node holds the named node's
-// membership. The reply is an ack, or an error once introduceWait passes.
-// Nothing is pushed.
+// meet through SwarmState. It exchanges memberships with the named node
+// (user.exchange_membership): each node admits the other's by its signatures
+// and its anchor. Then it follows the named node's set until this node counts
+// the named node as a member. The reply is an ack, or an error once
+// introduceWait passes. Nothing is pushed.
 // Requires an active contract; the caller must be authorized for
 // user.AdminSwarmAction over the named node and must not be expelled
 // (auth.ErrNotPermitted otherwise).
@@ -84,21 +91,20 @@ func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, ar
 	return ch.Send(&astral.Ack{})
 }
 
-// introduce presents ac, this node's membership, to nodeID in a read of its
-// SwarmState, follows the set of nodeID, and returns once this node counts
-// nodeID as a member. nodeID follows this node's set once it holds ac.
+// introduce exchanges ac, this node's membership, for the membership of
+// nodeID (exchangeMembership), follows the set of nodeID, and returns once
+// this node counts nodeID as a member. nodeID follows this node's set once it
+// holds ac.
 //
-// why the read first: SeeSwarm admits a member only by the membership the
+// why the exchange first: SeeSwarm admits a member only by the membership the
 // serving node holds, and the two nodes hold none of each other's, so each
-// would refuse the other's follow. The presented membership is part of a read
-// this node makes, as user.carry_join sends the carrier's first, and nodeID
-// admits it as every entry, so neither node accepts a pushed contract.
-// why only this node presents: nodeID serves the read only once it holds ac,
-// so this node's follow then pulls the membership of nodeID; nodeID learns ac
-// while linked, and its SwarmMemberJoined starts its follow of this node
-// (object_receiver.go).
-// why no explicit link: the read routes over a direct link to nodeID, which
-// it opens when none exists (mod/nodes/src/query_router.go).
+// would refuse the other's follow. Both memberships travel in one query this
+// node makes, as user.carry_join sends the carrier's first, and each node
+// admits the other's as every entry, so neither node accepts a pushed
+// contract. The follows then pull the rest of each set; nodeID's
+// SwarmMemberJoined starts its follow of this node (object_receiver.go).
+// why no explicit link: the exchange routes over a direct link to nodeID,
+// which it opens when none exists (mod/nodes/src/query_router.go).
 func (mod *Module) introduce(ctx *astral.Context, ac *auth.SignedContract, nodeID *astral.Identity) error {
 	if ac.ExpiresAt.Time().Before(time.Now()) {
 		return auth.ErrContractExpired
@@ -107,17 +113,36 @@ func (mod *Module) introduce(ctx *astral.Context, ac *auth.SignedContract, nodeI
 		return user.ErrExpelled
 	}
 
-	// why: the read is this node's own query, and a session without a token
+	// why: the exchange is this node's own query, and a session without a token
 	// has the Network zone stripped (mod/apphost/src/guest.go).
 	ctx, cancel := ctx.IncludeZone(astral.ZoneNetwork).WithTimeout(introduceWait)
 	defer cancel()
 
 	mod.findRoute(ctx, nodeID)
-	if err := mod.presentMembership(ctx, nodeID, ac); err != nil {
+	if err := mod.exchangeMembership(ctx, nodeID, ac); err != nil {
 		return err
 	}
 	mod.swarmChanged(nodeID)
 	return mod.awaitMember(ctx, nodeID)
+}
+
+// exchangeMembership sends m, this node's Membership, to peer
+// (user.exchange_membership) as this node, and adds the Membership peer
+// answers to SwarmState. Admission checks it by its signatures and its anchor.
+// It returns peer's refusal when peer refuses the exchange.
+// note: the context identity must be the node, or the link relays for the
+// caller (core/router_adapter.go).
+func (mod *Module) exchangeMembership(ctx *astral.Context, peer *astral.Identity, m *auth.SignedContract) error {
+	self := mod.node.Identity()
+	theirs, err := userClient.New(peer, core.NewClientAs(mod.node, self)).ExchangeMembership(ctx.WithIdentity(self), m)
+	if err != nil {
+		return err
+	}
+	if theirs.IsNil() || !theirs.Subject.IsEqual(peer) || !user.IsMembership(theirs.Contract) {
+		return fmt.Errorf("%w: %v", errNoPeerMembership, peer)
+	}
+	_, err = mod.swarmState.Add(ctx, theirs)
+	return err
 }
 
 // awaitMember returns once this node counts nodeID as a member of its swarm,

@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -103,9 +104,9 @@ func (w *recordingWriter) refusal(t *testing.T) string {
 	return objs[0].(astral.Error).Error()
 }
 
-// route dispatches one query to one op and returns the router's verdict once the
-// op has resolved it.
-func route(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
+// route dispatches one query to one op, writes input to the op when it is set,
+// and returns the router's verdict once the op has resolved it.
+func route(t *testing.T, fn any, caller *astral.Identity, queryString string, input astral.Object, w io.WriteCloser) error {
 	t.Helper()
 
 	op, err := routing.NewOp(fn)
@@ -116,8 +117,14 @@ func route(t *testing.T, fn any, caller *astral.Identity, queryString string, w 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
 	defer cancel()
 
-	_, err = op.RouteQuery(ctx, astral.Launch(query.New(caller, caller, queryString, nil)), w)
-	return err
+	requester, err := op.RouteQuery(ctx, astral.Launch(query.New(caller, caller, queryString, nil)), w)
+	if err != nil || input == nil {
+		return err
+	}
+	if err := channel.NewSender(requester).Send(input); err != nil {
+		t.Fatalf("send input: %v", err)
+	}
+	return nil
 }
 
 // swarmModule is claimedModule with the two dependencies the swarm ops reach
@@ -137,8 +144,8 @@ func swarmModule(t *testing.T, authority authmod.Module, userID *astral.Identity
 }
 
 // swarmOp is one row of the swarm authorization surface: the op, a query that
-// binds its required arguments, the action it must name, and the nouns the call
-// is expected to declare.
+// binds its required arguments, the object the caller sends first if any, the
+// action it must name, and the nouns the call is expected to declare.
 //
 // wantSubj asserts the action names the node the call targeted. Every row that
 // sets it targets the same identity: user.expel resolves its argument through
@@ -147,6 +154,7 @@ type swarmOp struct {
 	name     string
 	op       func(*Module) any
 	args     string
+	input    astral.Object
 	admin    bool
 	wantSubj bool
 }
@@ -159,6 +167,10 @@ func swarmOps() []swarmOp {
 		{name: "user.list_expelled", op: func(m *Module) any { return m.OpListExpelled }},
 		{name: "user.read_swarm_state_entry", op: func(m *Module) any { return m.OpReadSwarmStateEntry }},
 		{name: "user.follow_swarm_state", op: func(m *Module) any { return m.OpFollowSwarmState }},
+		// note: a contract of other parties, which the op does not add, so it
+		// reaches its authorization with the set untouched.
+		{name: "user.exchange_membership", op: func(m *Module) any { return m.OpExchangeMembership },
+			input: contractWith(astral.GenerateIdentity(), astral.GenerateIdentity(), user.MemberAction{}.ObjectType())},
 		{name: "user.swarm_requests", op: func(m *Module) any { return m.OpSwarmRequests }},
 
 		{name: "user.expel", op: func(m *Module) any { return m.OpExpel }, args: "?identity=anything", admin: true, wantSubj: true},
@@ -178,7 +190,7 @@ func TestSwarmOpsRefuseCallerWithoutPermits(t *testing.T) {
 			mod := swarmModule(t, authority, userID)
 			w := newRecordingWriter()
 
-			err := route(t, op.op(mod), caller, op.name+op.args, w)
+			err := route(t, op.op(mod), caller, op.name+op.args, op.input, w)
 
 			if err != nil {
 				t.Fatalf("route: %v", err)

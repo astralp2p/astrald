@@ -102,3 +102,10 @@ func (mod *Module) FeedSwarmPullerForTest(peer *astral.Identity, entry astral.Ob
 	}
 	return nil
 }
+
+// ExchangeMembershipForTest sends the active contract of the node to peer and
+// adds the membership peer answers to SwarmState (exchangeMembership), as
+// user.introduce does before its follow.
+func (mod *Module) ExchangeMembershipForTest(ctx *astral.Context, peer *astral.Identity) error {
+	return mod.exchangeMembership(ctx, peer, mod.ActiveContract())
+}

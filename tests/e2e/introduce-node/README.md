@@ -3,8 +3,9 @@
 A node claimed with the User's words, after the node that generated them is
 gone, stays out of the User's swarm until its membership reaches a member. Its
 membership is one no peer holds, and every peer refuses it until
-`user.introduce` presents that membership. The User's `user.introduce` on the
-restored node takes it in through SwarmState and pushes nothing.
+`user.introduce` sends that membership in `user.exchange_membership`. The
+User's `user.introduce` on the restored node takes it in through SwarmState and
+pushes nothing.
 
 - **world** continues `introduce-node-setup`: `member`, `sibling` and
   `banned` joined `first`, the User expelled `banned`, and the world stopped
@@ -40,9 +41,10 @@ restored node takes it in through SwarmState and pushes nothing.
 `user.introduce` pushed the active contract of the claimed node to a member and
 scheduled a sync, so a node restored from the words entered the swarm after
 `first` was gone. It pushes nothing now. Asked on the restored node for a
-member, it reads the member's SwarmState and presents the restored node's
-membership first, and the member admits that membership because the User's key
-signed it. `TestIntroduceTakesInNodeClaimedAgainWithTheWords`
+member, it exchanges memberships with the member (`user.exchange_membership`):
+it sends the restored node's membership, which the member admits because the
+User's key signed it, and adds the membership the member answers.
+`TestIntroduceTakesInNodeClaimedAgainWithTheWords`
 (`mod/user/src/introduce_node_test.go`) proves that in process, and this
 scenario proves it across daemons. The introduction runs as the User on
 `replacement`, the node that holds the User's key.

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
 )
@@ -15,29 +16,63 @@ import (
 // process (core/nodetest). The member dials the node at the tcp endpoint
 // AddEndpoint gives it, and the node never dials the member.
 
-// TestIntroduceMakesTwoMembersMeetThroughSwarmState: a and b are members of
-// one user that never synced: b joined through c, a node claimed with the
-// user's words that then went away, and a knows neither. user.introduce on a
-// for b answers an ack only once both rosters list both, and each holds the
-// other's membership as a SwarmState entry, the same entry the other holds.
-func TestIntroduceMakesTwoMembersMeetThroughSwarmState(t *testing.T) {
-	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+// unsyncedMembers returns a and b, members of one user that never synced, and
+// the user: b joined through c, a node claimed with the user's words that then
+// went away, so a and b joined through different carriers. a knows the
+// endpoint of b, and neither lists the other.
+func unsyncedMembers(t *testing.T) (a, b *nodetest.Node, userID *astral.Identity) {
+	t.Helper()
+	a = nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
 	waitActiveContract(t, a)
 	c := runClaimed(t, string(claim.Mnemonic))
-	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	b = nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	b.AddEndpoint(c)
 	joinWhileUserAnswers(t, b, c, c)
 	settleJoins(t, c, b)
 	c.Stop()
 
 	if a.InSwarm(b.Identity()) || b.InSwarm(a.Identity()) {
-		t.Fatal("a and b list each other before the introduction")
+		t.Fatal("a and b list each other before they meet")
 	}
 	a.AddEndpoint(b)
+	return a, b, claim.Identity
+}
+
+// TestExchangeMembershipGivesEachMemberTheOthersBeforeAFollow: a and b, two
+// members that never synced, exchange memberships (user.exchange_membership,
+// as user.introduce runs it). Once the exchange returns, each set holds the
+// other's membership: b's from the answer, which a added, and a's from the
+// query, which b added. Neither came from a follow, which neither node could
+// run before the exchange.
+func TestExchangeMembershipGivesEachMemberTheOthersBeforeAFollow(t *testing.T) {
+	a, b, _ := unsyncedMembers(t)
+
 	ctx, cancel := netContext()
 	defer cancel()
-	if err := userOn(a, a, claim.Identity).Introduce(ctx, b.Identity()); err != nil {
+	if err := a.Modules().Find("user").(*usersrc.Module).ExchangeMembershipForTest(ctx, b.Identity()); err != nil {
+		t.Fatalf("user.exchange_membership of %v with %v: %v", a.Identity(), b.Identity(), err)
+	}
+
+	if !swarmStoreOf(t, a).Has(resolveID(t, activeContractOf(b))) {
+		t.Error("the set of a lacks the membership of b")
+	}
+	if !swarmStoreOf(t, b).Has(resolveID(t, activeContractOf(a))) {
+		t.Error("the set of b lacks the membership of a")
+	}
+}
+
+// TestIntroduceMakesTwoMembersMeetThroughSwarmState: a and b are members of
+// one user that never synced and joined through different carriers
+// (unsyncedMembers). user.introduce on a for b answers an ack only once both
+// rosters list both, and each holds the other's membership as a SwarmState
+// entry, the same entry the other holds.
+func TestIntroduceMakesTwoMembersMeetThroughSwarmState(t *testing.T) {
+	a, b, userID := unsyncedMembers(t)
+
+	ctx, cancel := netContext()
+	defer cancel()
+	if err := userOn(a, a, userID).Introduce(ctx, b.Identity()); err != nil {
 		t.Fatalf("user.introduce of %v on %v: %v", b.Identity(), a.Identity(), err)
 	}
 
