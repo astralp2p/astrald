@@ -39,27 +39,45 @@ type Module struct {
 	// membersMu makes reading the member set and handing it to the
 	// coordinator one step, so a stale read never replaces a newer set.
 	membersMu sync.Mutex
+	// seedOnce runs the first refreshMembers (seedMembers).
+	seedOnce sync.Once
 
 	visibility visibilityConfig
 }
 
 var _ services.Module = &Module{}
 
-// Run seeds the swarm member set, starts re-checking open follows and bindings
-// on authority changes, then applies every change of the private list until
-// ctx ends. Member changes arrive through ReceiveObject.
+// Run seeds the swarm member set (seedMembers), starts re-checking open
+// follows and bindings on authority changes, then applies every change of the
+// private list until ctx ends. Member changes arrive through ReceiveObject.
 func (mod *Module) Run(ctx *astral.Context) error {
-	select {
-	case <-mod.User.Ready():
-	case <-ctx.Done():
+	if err := mod.seedMembers(ctx); err != nil {
 		return nil
 	}
-	mod.refreshMembers()
 	mod.watchAuthority()
 	go mod.runRechecks(ctx)
 	for list := range mod.visibility.Private.Follow(ctx) {
 		mod.coord.SetPrivate(list)
 	}
+	return nil
+}
+
+// seedMembers hands the member set to the coordinator the first time it is
+// called, once the user module is ready, and returns nil, or the error of ctx
+// when ctx ends first. After the seed only the member events change the set
+// (ReceiveObject).
+//
+// why Run and a swarm discovery both call it: a swarm discovery admitted
+// before Run seeds the coordinator still carries.
+// why after ready: the user module reports no member before it is ready, and
+// a set seeded empty would stay so until the next member event.
+func (mod *Module) seedMembers(ctx *astral.Context) error {
+	select {
+	case <-mod.User.Ready():
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	mod.seedOnce.Do(func() { mod.refreshMembers() })
 	return nil
 }
 

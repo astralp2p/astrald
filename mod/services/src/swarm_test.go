@@ -584,10 +584,12 @@ func TestSwarmMemberLeftEventEndsTheMembersCarry(t *testing.T) {
 	}
 }
 
-// A carry that ends once the member is out of the local swarm, as when a ban
-// closes the link before this node handles SwarmMemberLeft, removes the
-// member's offerings with member_left and does not retry the member.
-func TestSwarmCarryEndedByABanReportsMemberLeft(t *testing.T) {
+// TestCarryLoopReadsMembersWithoutSettingThem: a carry that ends once the
+// member is out of the local swarm, as when a ban closes the link before this
+// node handles SwarmMemberLeft, does not retry the member and leaves the
+// member set as it was: the member's offerings stay until the SwarmMemberLeft
+// event, which removes them with member_left.
+func TestCarryLoopReadsMembersWithoutSettingThem(t *testing.T) {
 	s := newSwarm()
 	node := &countingNode{cuttableNode: newCuttableNode(s.nodeA)}
 	s.a.node = node
@@ -600,15 +602,42 @@ func TestSwarmCarryEndedByABanReportsMemberLeft(t *testing.T) {
 	expect[*astral.EOS](t, c)
 	node.waitEOS(t)
 
+	got := make(chan astral.Object, 4)
+	go func() {
+		defer close(got)
+		for {
+			obj, err := c.ch.Receive()
+			if err != nil {
+				return
+			}
+			got <- obj
+		}
+	}()
+
 	s.a.User.(*swarmUser).set([]*astral.Identity{s.nodeA.id}, nil)
 	routes := node.routes.Load()
 	node.cut()
-	r := expect[*services.Removed](t, c)
-	if len(r.Offerings) != 1 || !r.Offerings[0].ProviderID.IsEqual(remoteP) {
-		t.Fatalf("removed %+v; want the expelled member's provider only", r.Offerings)
+	select {
+	case obj := <-got:
+		t.Fatalf("received %s %v before the member left; want nothing", obj.ObjectType(), obj)
+	case <-time.After(quietWait):
 	}
-	if got := services.RemovalCause(r.Cause); got != services.CauseMemberLeft {
-		t.Fatalf("removed with cause %v; want member_left", got)
+
+	left := &events.Event{Data: &userapi.SwarmMemberLeft{NodeID: s.b.node.Identity()}}
+	if err := s.a.ReceiveObject(&linkDrop{sender: s.nodeA.id, obj: left}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case obj := <-got:
+		r, ok := obj.(*services.Removed)
+		if !ok || len(r.Offerings) != 1 || !r.Offerings[0].ProviderID.IsEqual(remoteP) {
+			t.Fatalf("received %v; want the removal of the departed member's provider only", obj)
+		}
+		if cause := services.RemovalCause(r.Cause); cause != services.CauseMemberLeft {
+			t.Fatalf("removed with cause %v; want member_left", cause)
+		}
+	case <-time.After(testWait):
+		t.Fatal("nothing removed after the member left")
 	}
 
 	s.a.links.notify(s.b.node.Identity())
@@ -616,4 +645,56 @@ func TestSwarmCarryEndedByABanReportsMemberLeft(t *testing.T) {
 	if n := node.routes.Load(); n != routes {
 		t.Fatalf("%d queries to the expelled member after its carry ended; want none", n-routes)
 	}
+}
+
+// TestMemberEventsRefreshMembers: a member that joins the local swarm after a
+// swarm follow opened reaches the follow at this node's SwarmMemberJoined
+// event, which hands the coordinator the current set.
+func TestMemberEventsRefreshMembers(t *testing.T) {
+	s := newSwarm()
+	members := s.a.User.(*swarmUser)
+	members.set([]*astral.Identity{s.nodeA.id}, nil)
+	s.a.coord.SetMembers(s.a.swarmMembers())
+	_, localP := advertise(t, s.a, "player", available)
+	_, remoteP := advertise(t, s.b, "player", available)
+
+	c := open(t, s.a.OpDiscover, astral.GenerateIdentity(), "services.discover?services=player&reach=swarm&follow=true", false)
+	if u := expect[*services.Update](t, c); !u.ProviderID.IsEqual(localP) {
+		t.Fatalf("update from %v; want the local provider %v", u.ProviderID, localP)
+	}
+	expect[*astral.EOS](t, c)
+
+	members.set([]*astral.Identity{s.nodeA.id, s.b.node.Identity()}, nil)
+	joined := &events.Event{Data: &userapi.SwarmMemberJoined{NodeID: s.b.node.Identity()}}
+	if err := s.a.ReceiveObject(&linkDrop{sender: s.nodeA.id, obj: joined}); err != nil {
+		t.Fatal(err)
+	}
+	if u := expect[*services.Update](t, c); !u.ProviderID.IsEqual(remoteP) {
+		t.Fatalf("update from %v; want the joined member's provider %v", u.ProviderID, remoteP)
+	}
+}
+
+// TestDiscoveryBeforeRunSeedsOnce: a swarm discovery admitted before Run
+// seeded the coordinator seeds it and carries to the members; a later seed,
+// as Run's, and a later discovery change nothing, so a member that left the
+// local swarm with no event yet is still carried to.
+func TestDiscoveryBeforeRunSeedsOnce(t *testing.T) {
+	s := newSwarm()
+	s.a.coord.SetMembers(nil)
+	_, remoteP := advertise(t, s.b, "player", available)
+	discover := func() {
+		t.Helper()
+		c := open(t, s.a.OpDiscover, astral.GenerateIdentity(), "services.discover?services=player&reach=swarm", false)
+		if u := expect[*services.Update](t, c); !u.ProviderID.IsEqual(remoteP) {
+			t.Fatalf("update from %v; want the member's provider %v", u.ProviderID, remoteP)
+		}
+	}
+
+	discover()
+
+	s.a.User.(*swarmUser).set([]*astral.Identity{s.nodeA.id}, nil)
+	if err := s.a.seedMembers(astral.NewContext(nil)); err != nil {
+		t.Fatal(err)
+	}
+	discover()
 }

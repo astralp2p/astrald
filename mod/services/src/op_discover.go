@@ -155,9 +155,12 @@ func (mod *Module) admitDiscovery(ctx *astral.Context, q *routing.IncomingQuery,
 			return nil, errSwarmFromLink
 		}
 		req.Swarm = true
-		// why: the coordinator carries to its own member set; refreshing it
+		// why: the coordinator carries to its own member set; seeding it
 		// here covers a discovery admitted before Run seeds it.
-		nodeIDs = append(nodeIDs, mod.refreshMembers()...)
+		if err := mod.seedMembers(ctx); err != nil {
+			return nil, err
+		}
+		nodeIDs = append(nodeIDs, mod.swarmMembers()...)
 	}
 
 	d := &discovery{view: mod.newCallerView(ctx, req.Caller)}

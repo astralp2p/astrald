@@ -6,6 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/services/src/coordinator"
 )
@@ -211,6 +212,16 @@ func (mod *Module) watchAuthority() {
 	mod.Auth.OnContractWithdrawn(func(*astral.Identity) { mod.authority.scheduleAll() })
 	mod.Auth.OnContractIndexed(func(sc *auth.SignedContract) {
 		if sc == nil || sc.Contract == nil {
+			return
+		}
+		// why: the member events re-check memberships (mod.user observer,
+		// SwarmMemberJoined and SwarmMemberLeft).
+		if user.IsMembership(sc.Contract) {
+			return
+		}
+		// why: the power event re-checks a management contract once the
+		// mod.user observer counts it (SwarmMemberPowerChanged).
+		if _, ok := user.ManagementOf(sc.Contract); ok {
 			return
 		}
 		mod.authority.schedule(sc.Issuer)

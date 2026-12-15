@@ -84,7 +84,8 @@ func (mod *Module) carry(ctx *astral.Context, c memberCarry) {
 		mod.log.Logv(2, "swarm discovery on %v ended: %v", r.Member(), err)
 		// why: a ban closes the link before the member's left event is handled;
 		// the current set drops a departed member with member_left and ends its carry.
-		if !slices.ContainsFunc(mod.refreshMembers(), r.Member().IsEqual) {
+		// note: the read sets no member set; the member events do.
+		if !slices.ContainsFunc(mod.swarmMembers(), r.Member().IsEqual) {
 			return
 		}
 		r.Lost()
@@ -142,9 +143,10 @@ func (mod *Module) carryOnce(ctx *astral.Context, c memberCarry) (bool, error) {
 }
 
 // ReceiveObject watches this node's link events, which restore lost swarm
-// contributions, and its swarm member events, which update the member set of
+// contributions, its swarm member events, which update the member set of
 // open swarm follows, close the follows a departed member carries here, and
-// re-check every open follow.
+// re-check every open follow, and its power events, which re-check every open
+// follow.
 func (mod *Module) ReceiveObject(drop objects.Drop) error {
 	e, ok := drop.Object().(*events.Event)
 	// why: link events report this node's own links; one sent by another node is forged.
@@ -163,6 +165,11 @@ func (mod *Module) ReceiveObject(drop objects.Drop) error {
 	case *user.SwarmMemberLeft:
 		mod.refreshMembers()
 		mod.closeCarriesOf(data.NodeID)
+		mod.authority.scheduleAll()
+	case *user.SwarmMemberPowerChanged:
+		// why: a management permit decides an empty discovery and the holder
+		// clauses (Holds); the mod/user observer emits this when a member's
+		// management contracts in force change, at an add or an expiry.
 		mod.authority.scheduleAll()
 	}
 	return nil
