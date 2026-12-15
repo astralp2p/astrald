@@ -99,10 +99,10 @@ func TestBothEndsBothWhenTheContextEnds(t *testing.T) {
 	finished(t, answerEnded, "the answer")
 }
 
-func TestOpenJoinPicksTheOpenRequestOfTheJoinerAtTheTier(t *testing.T) {
+func TestOpenJoinPicksTheOpenRequestOfTheJoiner(t *testing.T) {
 	joiner, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	request := func(who *astral.Identity, tier user.Tier) *user.SignedJoinRequest {
-		return &user.SignedJoinRequest{JoinRequest: &user.JoinRequest{Joiner: who, Tier: tier}}
+	request := func(who *astral.Identity) *user.SignedJoinRequest {
+		return &user.SignedJoinRequest{JoinRequest: &user.JoinRequest{Joiner: who}}
 	}
 	id := func(n byte) *astral.ObjectID { return &astral.ObjectID{Size: uint64(n)} }
 	cases := []struct {
@@ -111,17 +111,16 @@ func TestOpenJoinPicksTheOpenRequestOfTheJoinerAtTheTier(t *testing.T) {
 		request astral.Object
 		picked  bool
 	}{
-		{"open at the tier", user.RequestOpen, request(joiner, user.TierMember), true},
-		{"other joiner", user.RequestOpen, request(other, user.TierMember), false},
-		{"other tier", user.RequestOpen, request(joiner, user.TierTrusted), false},
-		{"fulfilled", user.RequestFulfilled, request(joiner, user.TierMember), false},
-		{"expired", user.RequestExpired, request(joiner, user.TierMember), false},
+		{"open", user.RequestOpen, request(joiner), true},
+		{"other joiner", user.RequestOpen, request(other), false},
+		{"fulfilled", user.RequestFulfilled, request(joiner), false},
+		{"expired", user.RequestExpired, request(joiner), false},
 		{"nil request", user.RequestOpen, &user.SignedJoinRequest{}, false},
 		{"another kind", user.RequestOpen, astral.NewString8("x"), false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			o := &openJoin{joiner: joiner, tier: user.TierMember}
+			o := &openJoin{joiner: joiner}
 			o.see(id(7), c.status, c.request)
 			if got := o.id != nil; got != c.picked {
 				t.Errorf("picked = %v; want %v", got, c.picked)

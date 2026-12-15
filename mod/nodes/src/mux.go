@@ -249,7 +249,7 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery, reset <-chan struc
 	// why: an admitted relay delivers the query as its relayed caller; the relay
 	// holds a relay-for chain that ends at that caller, such as an app's relay
 	// contract (AuthorizeRelayFor).
-	// note: no node relays as the user, at any tier (decided 2026-12-01), so a
+	// note: no node relays as the user, whatever its powers (decided 2026-12-01), so a
 	// relayed query whose caller is the user is answered CodeRejected above.
 	m.handleInboundQuery(
 		relayQuery.Query.Nonce,

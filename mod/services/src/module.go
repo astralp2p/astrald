@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -20,9 +21,7 @@ const writeTimeout = 10 * time.Second
 
 // manageSwarmAction is the wire name of the ManageSwarmAction management
 // permit, which mod/user Holds reads.
-// note: a literal, temporary until the astral-go bump; it then becomes the
-// ObjectType of user.ManageSwarmAction.
-const manageSwarmAction = "mod.user.manage_swarm_action"
+var manageSwarmAction = user.ManageSwarmAction{}.ObjectType()
 
 type Module struct {
 	Deps

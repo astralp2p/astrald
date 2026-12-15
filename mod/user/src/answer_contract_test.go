@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
@@ -324,7 +325,7 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 		sudoType, relayForType,
 		auth.StoreObjectsAction{}.ObjectType(), auth.AdminObjectsAction{}.ObjectType(),
 		auth.ServeAppsAction{}.ObjectType(), connectType,
-		user.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),
+		apphost.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),
 	} {
 		t.Run(denied, func(t *testing.T) {
 			walk := newWalkFixture(t, managesSwarm)
@@ -834,7 +835,7 @@ func TestReactorNeverApprovesOwnRequest(t *testing.T) {
 // not issue a permit the request asks for, and on a Privileged host that does
 // not hold the app's key. The reactor of the host writes nothing either.
 //
-// why a Member or a Trusted host: it holds its tier rights for itself alone
+// why a Member or a Trusted host: it holds its rights for itself alone
 // (NodeLocal), so its link to the app would head no chain.
 // why a permit only the user may issue: the handler admits the user's
 // approval, so the refusal is approveOwnRequest's, because the host issues

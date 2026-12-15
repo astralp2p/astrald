@@ -98,7 +98,7 @@ func infoOn(from, target *nodetest.Node) error {
 
 // privilegedProbes holds one op per action of the Privileged row that
 // TestPrivilegedLinkRootsAChainBetweenRealNodes pins. A Member that calls them as itself is
-// refused each but user.info, the one op it passes, since every tier reads the swarm as itself.
+// refused each but user.info, the one op it passes, since every member reads the swarm as itself.
 var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
 	"nodes.links":          linksOn,
 	"dir.alias_map":        aliasMapOn,
@@ -151,7 +151,7 @@ func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *
 
 // TestPrivilegedLinkRootsAChainBetweenRealNodes: on a, a sibling p that the user made
 // Privileged calls every op of privilegedProbes as itself, and a sibling m that the user made a
-// Member is refused each but user.info, since every tier reads the swarm as itself. A node app
+// Member is refused each but user.info, since every member reads the swarm as itself. A node app
 // that holds a contract from m for the actions of those ops is refused them on a, a third node
 // to that link. Once p signs m a delegable contract for the same actions, app calls every op
 // through the chain p→m→app, so the right comes from the Privileged link.
@@ -165,7 +165,7 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	// sibling's membership is in a's set.
 	for _, sibling := range []*nodetest.Node{p, m} {
 		sibling.AddEndpoint(a)
-		membership, err := user.NewMembership(userID, sibling.Identity(), user.TierMember, nil, time.Hour)
+		membership, err := user.NewMembership(userID, sibling.Identity(), nil, time.Hour)
 		if err != nil {
 			t.Fatalf("new membership: %v", err)
 		}
@@ -180,7 +180,7 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 		}
 		err := probe(m, a)
 		if op == "user.info" {
-			// why: every tier reads the swarm as itself (AuthorizeMemberSeeSwarm).
+			// why: every member reads the swarm as itself (AuthorizeMemberSeeSwarm).
 			if err != nil {
 				t.Errorf("%v for the Member m on a: %v; want an answer", op, err)
 			}
@@ -237,7 +237,7 @@ func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	ctx := astral.NewContext(nil)
 
-	membership, err := user.NewMembership(userID, p.Identity(), user.TierMember, nil, time.Hour)
+	membership, err := user.NewMembership(userID, p.Identity(), nil, time.Hour)
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}

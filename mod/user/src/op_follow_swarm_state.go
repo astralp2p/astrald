@@ -105,7 +105,7 @@ func (mod *Module) admitPresentedMembership(ctx *astral.Context, ch *channel.Cha
 	if err != nil {
 		return err
 	}
-	if m.IsNil() || !m.Subject.IsEqual(caller) || !isMembership(m.Contract) {
+	if m.IsNil() || !m.Subject.IsEqual(caller) || !user.IsMembership(m.Contract) {
 		return nil
 	}
 	if _, err := mod.swarmState.Add(ctx, m); err != nil {

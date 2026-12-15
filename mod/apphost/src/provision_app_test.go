@@ -27,7 +27,7 @@ func deniedProvisionCalls() (calls []provisionCall) {
 	sudo := auth.SudoAction{}.ObjectType()
 	for _, action := range []string{
 		sudo, nodes.RelayForAction{}.ObjectType(),
-		user.MemberAction{}.ObjectType(), user.TrustedAction{}.ObjectType(), user.PrivilegedAction{}.ObjectType(),
+		user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType(), user.ManageUserDataAction{}.ObjectType(),
 		user.AdminSwarmAction{}.ObjectType(), user.ApproveJoinAction{}.ObjectType(), user.ApproveExpelAction{}.ObjectType(),
 		shell.ShellAction{}.ObjectType(), auth.ConfigureNodeStateAction{}.ObjectType(),
 		auth.AdminManageAppsAction{}.ObjectType(), vfs.ManageAction{}.ObjectType(),

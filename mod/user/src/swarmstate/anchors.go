@@ -56,7 +56,7 @@ func IsMember(set View, swarmUser, id *astral.Identity) bool {
 	found := false
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		found = ok && isMembership(sc) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id)
+		found = ok && user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id)
 		return !found
 	})
 	return found
@@ -75,12 +75,6 @@ func Expelled(set View, swarmUser, id *astral.Identity) bool {
 		return !expelled
 	})
 	return expelled
-}
-
-// isMembership reports whether sc carries exactly one tier permit.
-func isMembership(sc *auth.SignedContract) bool {
-	_, ok := user.ContractTier(sc.Contract)
-	return ok
 }
 
 // anchoredIf answers Accept when the anchor is in the set and NotYet when it

@@ -19,7 +19,7 @@ import (
 )
 
 // note: these tests run two nodes of one user in the process (core/nodetest), claimed from the
-// same words, so each holds the claim's Privileged membership, the highest tier. A query from b
+// same words, so each holds the claim's Membership and both management contracts. A query from b
 // to a whose caller is the user reaches a as a relay by b for the user.
 
 // siblings runs two nodes of one user, links b to a and waits until each counts the other as a
@@ -37,7 +37,7 @@ func siblings(t *testing.T, setup ...func(a, b *nodetest.Node)) (a, b *nodetest.
 	}
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	nodetest.WaitFor(t, "the active contracts in the swarm states", func() bool {
-		return storeA.Head() == 1 && storeB.Head() == 1
+		return storeA.Head() == claimEntries && storeB.Head() == claimEntries
 	})
 
 	ctx, cancel := netContext()
@@ -88,7 +88,7 @@ func requireRejected(t *testing.T, what string, err error) {
 	}
 }
 
-// TestMemberCannotRelayAsUser: a sibling relays no query whose caller is the user, at any tier
+// TestMemberCannotRelayAsUser: a sibling relays no query whose caller is the user, whatever its powers
 // (relay as the user ends, decided 2026-12-01). The same sibling asking as itself is answered,
 // so the link and the membership hold.
 func TestMemberCannotRelayAsUser(t *testing.T) {

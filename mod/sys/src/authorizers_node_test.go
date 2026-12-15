@@ -56,8 +56,8 @@ func bootstrapWithKey(ctx *astral.Context, client *astrald.Client, node, userID 
 // TestManagerClaimsThroughASignerBinding: on an unclaimed node wired as
 // astrald wires it, the manager binds a user key that no node holds, and
 // user.bootstrap in key mode claims the node for that user through the
-// binding, which signs the claim once. Once the node is claimed, the manager
-// binds the key no more.
+// binding, which signs each of the three claim contracts once. Once the node
+// is claimed, the manager binds the key no more.
 func TestManagerClaimsThroughASignerBinding(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -86,8 +86,8 @@ func TestManagerClaimsThroughASignerBinding(t *testing.T) {
 	if err != nil || !result.Identity.IsEqual(userID) {
 		t.Fatalf("user.bootstrap with the key of %v: %v, %v; want the user", userID, result, err)
 	}
-	if got := signer.hashes.Load(); got != 1 {
-		t.Fatalf("the binding signed %d hashes; want the claim alone", got)
+	if got := signer.hashes.Load(); got != 3 {
+		t.Fatalf("the binding signed %d hashes; want the three claim contracts", got)
 	}
 	info, err := n.User(n.Identity()).Info(ctx)
 	if err != nil || info.Contract == nil || !info.Contract.Issuer.IsEqual(userID) {

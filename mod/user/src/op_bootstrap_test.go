@@ -25,6 +25,7 @@ import (
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // bootstrapWords are the words of tests/e2e/import-user-software-key.
@@ -40,13 +41,21 @@ const bootstrapUser = "02564ba75b0fc5869e12c0c89e56a9c4fbec9d23ed01e6d240aac8053
 
 // claimAuth is the auth module user.bootstrap reaches: the node signs as
 // subject with nodeKey, a contract verifies by its two signatures, and the
-// contract index is in memory.
+// contract index is in memory. While fail is set, every subject signature
+// after the first failAfter fails with it.
 type claimAuth struct {
 	*indexAuth
 	nodeKey *crypto.PrivateKey
+
+	fail      error
+	failAfter int
+	signs     int
 }
 
 func (a *claimAuth) SignSubject(_ *astral.Context, sc *auth.SignedContract) (*crypto.Signature, error) {
+	if a.signs++; a.fail != nil && a.signs > a.failAfter {
+		return nil, a.fail
+	}
 	sig, err := secp256k1sig.SignASN1(a.nodeKey, sc.SignableHash())
 	sc.SubjectSig = sig
 	return sig, err
@@ -336,9 +345,8 @@ func onlyResult(t *testing.T, objs []astral.Object) *user.BootstrapResult {
 	return result
 }
 
-// checkClaimed fails unless the active contract is a Privileged membership
-// from userID to the node, signed by both, and the node stored and indexed the
-// user's key.
+// checkClaimed fails unless the node holds the claim of userID
+// (checkClaimContract), and the node stored and indexed the user's key.
 func checkClaimed(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 	t.Helper()
 
@@ -351,8 +359,10 @@ func checkClaimed(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 	}
 }
 
-// checkClaimContract fails unless the active contract is a Privileged
-// membership from userID to the node, signed by both.
+// checkClaimContract fails unless the node stored the claim of userID, three
+// contracts from userID to the node, signed by both and expiring at once: a
+// Membership, which is the active contract, then a ManageSwarmAction and a
+// ManageUserDataAction contract; and SwarmState holds each.
 func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 	t.Helper()
 
@@ -360,18 +370,41 @@ func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identi
 	if ac == nil {
 		t.Fatal("the node is unclaimed")
 	}
-	if !ac.Issuer.IsEqual(userID) || !ac.Subject.IsEqual(f.nodeID) {
-		t.Fatalf("active contract %v -> %v; want %v -> %v", ac.Issuer, ac.Subject, userID, f.nodeID)
+	claim := storedContracts(f)
+	if len(claim) != 1+len(user.ManagementActions) {
+		t.Fatalf("the node stored %d contracts; want the three of the claim", len(claim))
 	}
-	if err := f.auth.VerifyContract(ac); err != nil {
-		t.Fatalf("active contract signatures: %v", err)
+	if !user.IsMembership(claim[0].Contract) || !mustID(t, claim[0]).IsEqual(mustID(t, ac)) {
+		t.Fatalf("the claim starts with %v; want the active contract, a Membership", claim[0].Permits)
 	}
-	if len(ac.Permits) != 1 {
-		t.Fatalf("active contract carries %d permits; want exactly the tier permit", len(ac.Permits))
+	for i, action := range user.ManagementActions {
+		if got, ok := user.ManagementOf(claim[i+1].Contract); !ok || got != action {
+			t.Fatalf("contract %d of the claim carries %v; want %v alone", i+1, claim[i+1].Permits, action)
+		}
 	}
-	if tier, ok := user.ContractTier(ac.Contract); !ok || tier != user.TierPrivileged {
-		t.Fatalf("active contract tier %q (%v); want %q", tier, ok, user.TierPrivileged)
+	for _, sc := range claim {
+		switch {
+		case !sc.Issuer.IsEqual(userID) || !sc.Subject.IsEqual(f.nodeID):
+			t.Fatalf("claim contract %v -> %v; want %v -> %v", sc.Issuer, sc.Subject, userID, f.nodeID)
+		case !sc.ExpiresAt.Time().Equal(ac.ExpiresAt.Time()):
+			t.Fatalf("claim contract expires at %v; want %v, the expiry of the Membership", sc.ExpiresAt, ac.ExpiresAt)
+		case !f.mod.swarmState.Has(mustID(t, sc)):
+			t.Fatalf("SwarmState lacks the claim contract of %v", sc.Permits[0].Action)
+		}
+		if err := f.auth.VerifyContract(sc); err != nil {
+			t.Fatalf("claim contract signatures: %v", err)
+		}
 	}
+}
+
+// storedContracts returns the contracts f stored, in the order stored.
+func storedContracts(f *bootstrapFixture) (found []*auth.SignedContract) {
+	for _, obj := range f.objects.objects() {
+		if sc, ok := obj.(*auth.SignedContract); ok {
+			found = append(found, sc)
+		}
+	}
+	return found
 }
 
 func holdsKeyOf(objs []astral.Object, userID *astral.Identity) bool {
@@ -759,21 +792,22 @@ func TestBootstrapRefusesAnAppThatIsNotTheManager(t *testing.T) {
 }
 
 // keySigner is the crypto module of key mode: it signs as the one key it
-// holds, records every object it signs, and fails every signature while fail
-// is set.
+// holds, records every object it signs, and while fail is set fails every
+// signature after the first failAfter.
 type keySigner struct {
 	*keyIndex
 	key *crypto.PrivateKey
 
-	mu     sync.Mutex
-	fail   error
-	signed []crypto.SignableTextObject
+	mu        sync.Mutex
+	fail      error
+	failAfter int
+	signed    []crypto.SignableTextObject
 }
 
 func (c *keySigner) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.fail != nil {
+	if c.fail != nil && len(c.signed) >= c.failAfter {
 		return nil, c.fail
 	}
 	if !secp256k1.Identity(key).IsEqual(secp256k1.Identity(secp256k1.PublicKey(c.key))) {
@@ -833,10 +867,11 @@ func TestBootstrapKeyModeRefusesASignatureByAnotherKey(t *testing.T) {
 }
 
 // TestBootstrapKeyModeSignsThroughCrypto: user.bootstrap with a key claims the
-// node for that user with a Privileged membership that the crypto module
-// signs as the user, reads no words and needs no bip137sig module. The node
-// stores no key and no words, adds the claim to SwarmState and answers a
-// token of the user and no words.
+// node for that user with the three claim contracts that the crypto module
+// signs as the user, one signature each, as a Coldcard asks three presses. It
+// reads no words and needs no bip137sig module. The node stores no key and no
+// words, adds the claim to SwarmState and answers a token of the user and no
+// words.
 func TestBootstrapKeyModeSignsThroughCrypto(t *testing.T) {
 	f, signer, userID := newKeyModeFixture()
 
@@ -851,19 +886,120 @@ func TestBootstrapKeyModeSignsThroughCrypto(t *testing.T) {
 	checkClaimContract(t, f, userID)
 	checkUserToken(t, f, result)
 
-	ac := f.mod.ActiveContract()
-	signed := signer.objects()
-	if len(signed) != 1 || !bytes.Equal(signed[0].SignableHash(), ac.SignableHash()) {
-		t.Fatalf("the crypto module signed %d objects; want the claim contract alone", len(signed))
+	claim, signed := storedContracts(f), signer.objects()
+	if len(signed) != len(claim) {
+		t.Fatalf("the crypto module signed %d objects; want the %d claim contracts", len(signed), len(claim))
+	}
+	for i, sc := range claim {
+		if !bytes.Equal(signed[i].SignableHash(), sc.SignableHash()) {
+			t.Fatalf("signature %d of the crypto module is not on claim contract %d", i, i)
+		}
 	}
 	if n := len(f.keys.objects()); n != 0 {
 		t.Fatalf("the node indexed %d keys; want none", n)
 	}
-	if stored := f.objects.objects(); len(stored) != 1 || stored[0].ObjectType() != ac.ObjectType() {
-		t.Fatalf("the node stored %v; want the claim contract alone", stored)
+	if stored := f.objects.objects(); len(stored) != len(claim) {
+		t.Fatalf("the node stored %v; want the claim contracts alone", stored)
 	}
-	if !f.mod.swarmState.Has(mustID(t, ac)) {
-		t.Fatal("the claim contract is not in SwarmState")
+}
+
+// TestClaimSignsThreeContracts: signClaim builds the claim of the node for
+// the user, a Membership, a ManageSwarmAction and a ManageUserDataAction
+// contract in that order, answering no request and expiring together after
+// DefaultContractValidity, and signs each once as the user and as the node.
+func TestClaimSignsThreeContracts(t *testing.T) {
+	f := newBootstrapFixture()
+	userKey := secp256k1.New()
+	userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
+	var asked []*auth.Contract
+
+	start := time.Now()
+	claim, err := f.mod.signClaim(nil, userID, func(c *auth.Contract) (*crypto.Signature, error) {
+		asked = append(asked, c)
+		return secp256k1sig.SignASN1(userKey, c.SignableHash())
+	})
+	if err != nil {
+		t.Fatalf("signClaim: %v", err)
+	}
+
+	if len(claim) != 3 || len(asked) != 3 {
+		t.Fatalf("signed %d contracts with %d user signatures; want three of each", len(claim), len(asked))
+	}
+	actions := append([]string{user.MemberAction{}.ObjectType()}, user.ManagementActions...)
+	for i, sc := range claim {
+		switch {
+		case sc.Contract != asked[i]:
+			t.Fatalf("contract %d is not the one signed as the user", i)
+		case len(sc.Permits) != 1 || string(sc.Permits[0].Action) != actions[i]:
+			t.Fatalf("contract %d carries %v; want %v alone", i, sc.Permits, actions[i])
+		case !sc.Issuer.IsEqual(userID) || !sc.Subject.IsEqual(f.nodeID) || sc.RequestID != nil:
+			t.Fatalf("contract %d is %v -> %v for %v; want %v -> %v for no request", i, sc.Issuer, sc.Subject, sc.RequestID, userID, f.nodeID)
+		case !sc.ExpiresAt.Time().Equal(claim[0].ExpiresAt.Time()):
+			t.Fatalf("contract %d expires at %v; want %v", i, sc.ExpiresAt, claim[0].ExpiresAt)
+		}
+		if err := f.auth.VerifyContract(sc); err != nil {
+			t.Fatalf("contract %d signatures: %v", i, err)
+		}
+	}
+	if expires := claim[0].ExpiresAt.Time(); expires.Before(start.Add(usermod.DefaultContractValidity)) ||
+		expires.After(time.Now().Add(usermod.DefaultContractValidity)) {
+		t.Fatalf("the claim expires at %v; want DefaultContractValidity from now", expires)
+	}
+}
+
+// TestRestoreFromWordsGetsThree: two nodes that each claim with the same words
+// each hold the three claim contracts of the one user the words derive.
+func TestRestoreFromWordsGetsThree(t *testing.T) {
+	for _, name := range []string{"the first node", "a node restored from the words"} {
+		f := newBootstrapFixture()
+		userID, err := f.mod.bootstrap(nil, strings.Fields(bootstrapWords), "")
+		if err != nil {
+			t.Fatalf("%s: bootstrap: %v", name, err)
+		}
+		if userID.String() != bootstrapUser {
+			t.Fatalf("%s: claimed for %v; want %v", name, userID, bootstrapUser)
+		}
+		checkClaimed(t, f, userID)
+	}
+}
+
+// TestClaimStoresNothingWhenASignatureFails: a signature of the second claim
+// contract that fails, as the user or as the node, fails user.bootstrap; the
+// node stays unclaimed, stores no contract, no key and no words, SwarmState
+// holds no entry, and no token is issued.
+func TestClaimStoresNothingWhenASignatureFails(t *testing.T) {
+	declined := errors.New("declined on the device")
+	for _, c := range []struct {
+		name  string
+		setup func(f *bootstrapFixture, signer *keySigner) (query string, input astral.Object)
+	}{
+		{"the user key declines", func(f *bootstrapFixture, signer *keySigner) (string, astral.Object) {
+			signer.fail, signer.failAfter = declined, 1
+			return "user.bootstrap?key=" + secp256k1.Identity(secp256k1.PublicKey(signer.key)).String(), nil
+		}},
+		{"the node fails to sign", func(f *bootstrapFixture, _ *keySigner) (string, astral.Object) {
+			f.mod.Bip137sig, f.mod.Crypto = &bip137src.Module{}, f.keys
+			f.auth.fail, f.auth.failAfter = declined, 1
+			return "user.bootstrap", astral.NewString16(bootstrapWords)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, signer, _ := newKeyModeFixture()
+			q, input := c.setup(f, signer)
+
+			objs, err := routeBootstrap(t, f, f.nodeID, "", q, input)
+			if err != nil {
+				t.Fatalf("route: %v", err)
+			}
+			requireRefusal(t, objs, declined.Error())
+			checkUnchanged(t, f)
+			if head := f.mod.swarmState.Head(); head != 0 {
+				t.Fatalf("SwarmState holds %d entries; want none", head)
+			}
+			if n := len(f.apphost.tokens()); n != 0 {
+				t.Fatalf("the node issued %d access tokens; want none", n)
+			}
+		})
 	}
 }
 

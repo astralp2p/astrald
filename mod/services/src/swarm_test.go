@@ -68,8 +68,7 @@ func (n *swarmNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w i
 
 // manageUserDataAction is the wire name of the ManageUserDataAction
 // management permit.
-// note: a literal, temporary until the astral-go bump.
-const manageUserDataAction = "mod.user.manage_user_data_action"
+var manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
 
 type swarmUser struct {
 	user.Module
@@ -386,10 +385,10 @@ func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
 }
 
 // TestPrivilegedCarrierDiscoversWithoutNames: an app on node A discovers every
-// service with reach=swarm. B refuses the carry while A holds no tier, or is a
+// service with reach=swarm. B refuses the carry while A holds no power, or is a
 // Member or Trusted, in B's swarm, though B's auth admits A to the discovery of
 // every named service, and admits it once A is Privileged: no service is named
-// to authorize, so the carry without names reads the tier.
+// to authorize, so the carry without names reads the power.
 func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
 	s := newSwarm()
 	_, localP := advertise(t, s.a, "player", available)

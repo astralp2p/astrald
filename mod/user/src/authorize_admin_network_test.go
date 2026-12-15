@@ -1,6 +1,7 @@
 package user
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -11,8 +12,8 @@ import (
 )
 
 // adminNetworkContracts is an auth module holding a fixed set of signed
-// contracts. LocalSwarm reads swarm membership from it; every other method
-// panics on the embedded nil interface.
+// contracts. LocalSwarm and Holds read them; every other method panics on the
+// embedded nil interface.
 type adminNetworkContracts struct {
 	authmod.Module
 	contracts []*auth.SignedContract
@@ -22,13 +23,13 @@ func (a *adminNetworkContracts) SignedContracts() authmod.ContractQueryBuilder {
 	return &adminNetworkContractQuery{all: a.contracts}
 }
 
-// adminNetworkContractQuery filters by issuer alone.
-//
-// note: every staged contract is a membership, so WithAction narrows nothing
-// here.
+// adminNetworkContractQuery filters by issuer, subject and action, as the
+// auth index does.
 type adminNetworkContractQuery struct {
-	all    []*auth.SignedContract
-	issuer *astral.Identity
+	all     []*auth.SignedContract
+	issuer  *astral.Identity
+	subject *astral.Identity
+	actions []astral.Object
 }
 
 func (q *adminNetworkContractQuery) WithIssuer(id *astral.Identity) authmod.ContractQueryBuilder {
@@ -36,17 +37,20 @@ func (q *adminNetworkContractQuery) WithIssuer(id *astral.Identity) authmod.Cont
 	return q
 }
 
-func (q *adminNetworkContractQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder {
-	panic("LocalSwarm does not filter by subject")
+func (q *adminNetworkContractQuery) WithSubject(id *astral.Identity) authmod.ContractQueryBuilder {
+	q.subject = id
+	return q
 }
 
-func (q *adminNetworkContractQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder {
+func (q *adminNetworkContractQuery) WithAction(actions ...astral.Object) authmod.ContractQueryBuilder {
+	q.actions = append(q.actions, actions...)
 	return q
 }
 
 func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedContract, _ error) {
 	for _, c := range q.all {
-		if c.Issuer.IsEqual(q.issuer) {
+		if (q.issuer == nil || c.Issuer.IsEqual(q.issuer)) && (q.subject == nil || c.Subject.IsEqual(q.subject)) &&
+			slices.ContainsFunc(q.actions, func(a astral.Object) bool { return len(c.HasPermit(a.ObjectType())) > 0 }) {
 			found = append(found, c)
 		}
 	}
@@ -56,7 +60,7 @@ func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedC
 // why: it panics, since its callers build contract lists with no testing.TB
 // at hand; an error is a broken fixture.
 func adminNetworkMembership(issuer, subject *astral.Identity) *auth.SignedContract {
-	c, err := user.NewMembership(issuer, subject, user.TierMember, nil, time.Hour)
+	c, err := user.NewMembership(issuer, subject, nil, time.Hour)
 	if err != nil {
 		panic(err)
 	}
@@ -65,9 +69,9 @@ func adminNetworkMembership(issuer, subject *astral.Identity) *auth.SignedContra
 
 // membershipOf is user.NewMembership answering no request. An error fails t
 // as a broken fixture.
-func membershipOf(t testing.TB, issuer, subject *astral.Identity, tier user.Tier, validity time.Duration) *auth.Contract {
+func membershipOf(t testing.TB, issuer, subject *astral.Identity, validity time.Duration) *auth.Contract {
 	t.Helper()
-	c, err := user.NewMembership(issuer, subject, tier, nil, validity)
+	c, err := user.NewMembership(issuer, subject, nil, validity)
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}
@@ -102,13 +106,13 @@ func TestAdminNetworkGrantsThisNodeBeforeAUserExists(t *testing.T) {
 // claimed node for the cells TestMatrixTable leaves out: this node, an expelled
 // Privileged node, and the zero and nil actors.
 //
-// note: TestMatrixTable carries the tier cells and the user through a walk
+// note: TestMatrixTable carries the power cells and the user through a walk
 // that asks this handler for AdminNetwork.
 // why the expelled and zero cells here: the walk refuses them before it asks
 // any handler, so only a direct call reaches this handler with them.
 // note: the Privileged node is the control for the expelled one.
 // note: this node holds a Member membership, so its cell shows that the node
-// clause does not read the tier.
+// clause does not read the powers.
 func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	privileged, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -151,9 +155,9 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 // note: the user administers the network directly, as it does for the other
 // node-wide actions.
 // note: the outsider holds a Privileged membership from another user, so its
-// cells show that only this swarm's tiers count.
+// cells show that only this swarm's contracts count.
 // note: the authorizers read no link table, so a linked peer holds only what
-// its tier in this swarm gives it.
+// its powers in this swarm give it.
 func TestMatrixTable(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := connectWalk(t, userID, nodeID)

@@ -97,7 +97,7 @@ func answerRequestsFiledAt(filedAt astral.Time) []astral.Object {
 		&user.SignedContractRequest{ContractRequest: contract, FiledBySig: validSig()},
 		&user.SignedExpelRequest{ExpelRequest: expel, FiledBySig: validSig()},
 		&user.SignedJoinRequest{JoinRequest: &user.JoinRequest{
-			Joiner: subject, Carrier: filer, Tier: user.TierMember, FiledAt: filedAt, Timeout: user.RequestDeadline(filedAt),
+			Joiner: subject, Carrier: filer, FiledAt: filedAt, Timeout: user.RequestDeadline(filedAt),
 		}, CarrierSig: validSig()},
 	}
 }

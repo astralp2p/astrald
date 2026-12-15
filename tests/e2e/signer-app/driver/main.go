@@ -287,7 +287,9 @@ func claimNode(w *world, admin *astrald.Client, userID *astral.Identity, facts m
 		return "", fmt.Errorf("bootstrap with the user key: %w", err)
 	}
 	facts["claim_accepted"] = result.Identity.IsEqual(userID) && result.Token != ""
-	facts["claim_signed"] = len(w.signer.seen()) == 1
+	// why one signature per contract: the claim is a Membership and one contract
+	// per management power, each signed as the User.
+	facts["claim_signed"] = len(w.signer.seen()) == 1+len(userapi.ManagementActions)
 
 	info, err := usercli.New(nil, admin).Info(w.ctx)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -31,14 +32,14 @@ func fileRegistration(t *testing.T, n *nodetest.Node, name string) *astral.Objec
 	defer cancel()
 
 	now := astral.Now()
-	body := &user.ApphostRegisterIdentityRequest{
+	body := &apphostapi.RegisterIdentityRequest{
 		FiledBy: n.Identity(), Name: astral.String8(name), FiledAt: now, Timeout: user.RequestDeadline(now),
 	}
 	sig, err := n.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(n.Identity()), body)
 	if err != nil {
 		t.Fatalf("sign the request as %v: %v", n.Identity(), err)
 	}
-	req := &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: body, FiledBySig: sig}
+	req := &apphostapi.SignedRegisterIdentityRequest{RegisterIdentityRequest: body, FiledBySig: sig}
 
 	var id *astral.ObjectID
 	nodetest.WaitFor(t, "the set admits the registration", func() bool {
@@ -104,7 +105,7 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *crypto.Privat
 	carrier := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claimWithKey(t, carrier, key)
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": apphost})
-	join(t, n, carrier, key, user.TierMember)
+	join(t, n, carrier, key)
 	carrier.Stop()
 	return n, key
 }
@@ -155,7 +156,7 @@ func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astra
 	sc := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    n.Identity(),
 		Subject:   app,
-		Permits:   []*auth.Permit{{Action: astral.String8(user.ApproveAppRegistrationAction{}.ObjectType())}},
+		Permits:   []*auth.Permit{{Action: astral.String8(apphostapi.ApproveAppRegistrationAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
@@ -205,10 +206,10 @@ func TestPrivilegedNodeAnswersMemberHostRegistration(t *testing.T) {
 	// why a goroutine: user.join waits until the user answers the join request.
 	joined := make(chan error, 1)
 	go func() {
-		_, err := b.User(b.Identity()).Join(ctx, a.Identity().String(), user.TierMember)
+		_, err := b.User(b.Identity()).Join(ctx, a.Identity().String(), nil)
 		joined <- err
 	}()
-	a.AnswerAsUser(userID, b.Identity(), user.TierMember, true)
+	a.AnswerAsUser(userID, b.Identity(), true)
 	if err := <-joined; err != nil {
 		t.Fatalf("%v joins %v as a Member: %v", b.Identity(), a.Identity(), err)
 	}

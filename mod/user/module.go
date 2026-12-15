@@ -16,7 +16,7 @@ const DBPrefix = "users__"
 // software (operator decision, 2026-10-21).
 const UserKeyPath = "m/1791'/0'/0'/0/0"
 
-// DefaultContractValidity is the validity of the claim membership that
+// DefaultContractValidity is the validity of the claim contracts that
 // user.bootstrap signs, and of the membership that answers a join request,
 // counted from its FiledAt.
 const DefaultContractValidity = 365 * 24 * time.Hour
@@ -34,13 +34,9 @@ type Module interface {
 	IsSwarmMember(id *astral.Identity) bool
 	// Holds reports whether id holds action, a management permit
 	// (mod.user.manage_swarm_action or mod.user.manage_user_data_action): id
-	// is a member of the local swarm, not expelled, and holds that power. It
-	// reports false on an unclaimed node, for any other action, and when the
-	// swarm cannot be read.
-	//
-	// note: temporary until the astral-go bump, Holds reads the tiers:
-	// ManageSwarmAction is Privileged, ManageUserDataAction is Trusted or
-	// Privileged.
+	// is a member of the local swarm, not expelled, and the swarm user issued
+	// it an in-force contract of that permit. It reports false on an unclaimed
+	// node, for any other action, and when the swarm cannot be read.
 	Holds(id *astral.Identity, action string) bool
 	// PushToSiblings sends obj to every linked sibling, each push on its own
 	// and bounded; delivery is best-effort.
@@ -75,8 +71,8 @@ type Module interface {
 	// Subject, and, for a ContractRequest filed for another identity, by its
 	// Issuer, which must be the filer. A result of a SwarmResultKind is
 	// matched by its kind's Ends. Any two parties can sign a contract that
-	// names req, so a caller still checks the result against the request, as
-	// ContractRequest.Covers does, before it acts on it.
+	// names req, so a caller still checks the result against the request
+	// before it acts on it.
 	SwarmAwait(ctx *astral.Context, req *astral.ObjectID, progress func(answer astral.Object)) (astral.Object, error)
 	// SwarmEach calls fn for every SwarmState entry in insertion order until
 	// fn returns false. It blocks until Ready or ctx ends. fn must not modify

@@ -26,11 +26,11 @@ func (mod *Module) serviceDiscoveryAuthorizers() []authmod.TypedHandler {
 // authorizers matrix alone (operator, 2026-12-01).
 // why a chain reaches the Privileged clause: a Privileged node heads an app's
 // contract chain for the rights of its matrix row (operator, 2026-12-08).
-// why every node: every node of the swarm reads the same tiers, and a host
+// why every node: every node of the swarm reads the same contracts, and a host
 // filters the offerings it carries from another node with this rule
 // (mod/services callerView), so the chain a Privileged node heads reaches the
 // services of every node.
-// why this node's own identity is refused before the tier, though it is
+// why this node's own identity is refused before the power, though it is
 // Privileged on a claimed node, unlike authorizeUserOrNode: a local caller
 // carrying no identity is promoted to it (core/router.go), so granting the node
 // would let any unauthenticated local process discover every service.

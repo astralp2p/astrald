@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// ErrInvalidTier answers a tier argument that names no tier.
-var ErrInvalidTier = errors.New("invalid tier: want member, trusted or privileged")
+// ErrInvalidPowers answers a powers argument that is no comma list of power
+// words.
+var ErrInvalidPowers = errors.New("invalid powers: want manage_swarm or manage_user_data, each once")
 
 // ErrRequestExpired answers SwarmAwait when the request's Timeout passes with
 // no result, and an answer to a request whose Timeout has passed.
@@ -43,11 +44,15 @@ var ErrTooManyJoinRequests = errors.New("too many open join requests")
 var ErrRequestFromFuture = errors.New("request filed in the future")
 
 // ErrNoJoinProposal answers an approval of a join request when SwarmState
-// holds no proposal of the one membership that answers it.
+// holds no proposal of one of the contracts that answer it: the Membership,
+// and the management contract of each power the request asks for.
+//
+// note: the text and its prefix stay as they were; a refusal crosses the query
+// as its text alone, and clients match it.
 var ErrNoJoinProposal = errors.New("no proposal of the membership that answers the join request")
 
 // ErrJoinerNotSigned answers an approval of a join request whose joiner has
-// not signed the proposal of its membership.
+// not signed the proposal of each of its contracts.
 var ErrJoinerNotSigned = errors.New("joiner has not signed its membership")
 
 // IsNotYetAnswerable reports whether err is ErrNoJoinProposal or

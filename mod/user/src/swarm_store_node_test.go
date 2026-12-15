@@ -25,7 +25,7 @@ func TestSwarmStateSurvivesRestart(t *testing.T) {
 
 	userID := n.Bootstrap("").Identity
 	store := swarmStoreOf(t, n)
-	nodetest.WaitFor(t, "the active contract in the swarm state", func() bool { return store.Head() == 1 })
+	nodetest.WaitFor(t, "the claim in the swarm state", func() bool { return store.Head() == claimEntries })
 
 	id, err := store.Add(ctx, membershipFrom(t, ctx, n, userID))
 	if err != nil {
@@ -39,8 +39,8 @@ func TestSwarmStateSurvivesRestart(t *testing.T) {
 	if got := sortedIDs(store); !slices.Equal(got, want) {
 		t.Errorf("entries after a restart = %v, want %v", got, want)
 	}
-	if head := store.Head(); head != 2 {
-		t.Errorf("Head after a restart = %v, want 2", head)
+	if head := store.Head(); head != claimEntries+1 {
+		t.Errorf("Head after a restart = %v, want %v", head, claimEntries+1)
 	}
 	obj, ok := store.Get(id)
 	if !ok {
@@ -57,7 +57,7 @@ func membershipFrom(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID 
 	t.Helper()
 
 	key := secp256k1.New()
-	c, err := user.NewMembership(userID, secp256k1.Identity(secp256k1.PublicKey(key)), user.TierMember, nil, time.Hour)
+	c, err := user.NewMembership(userID, secp256k1.Identity(secp256k1.PublicKey(key)), nil, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

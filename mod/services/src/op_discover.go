@@ -205,7 +205,7 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 // node. One refusal refuses the request. An empty list asks for every service
 // here, which only a Privileged node of this node's swarm may discover.
 //
-// why the tier for an empty list: no service is named to ask ServiceDiscovery
+// why the power for an empty list: no service is named to ask ServiceDiscovery
 // about, and its Privileged clause admits a Privileged node for every service
 // on this node (authorizers matrix, operator 2026-12-01).
 // why not this node: ServiceDiscovery refuses it, though it is Privileged on a

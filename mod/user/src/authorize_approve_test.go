@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -23,9 +24,9 @@ type answerAction struct {
 // cannot change which action it checks.
 var (
 	approveRegistration = answerAction{
-		name: user.ApproveAppRegistrationAction{}.ObjectType(),
+		name: apphost.ApproveAppRegistrationAction{}.ObjectType(),
 		action: func(id *astral.Identity) auth.ActionObject {
-			return &user.ApproveAppRegistrationAction{Action: auth.NewAction(id)}
+			return &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(id)}
 		},
 	}
 	approveJoin = answerAction{
@@ -56,12 +57,12 @@ func userOnlyActions() []answerAction {
 // the app registration that mod/apphost registers for the user and every
 // Privileged node, read from mod.
 //
-// why apphost's clause here: it reads the tiers of mod, which the walk
+// why apphost's clause here: it reads the powers of mod, which the walk
 // indexes.
 func answerHandlers(mod *Module) []authmod.TypedHandler {
 	host := &apphostsrc.Module{OptionalDeps: apphostsrc.OptionalDeps{User: mod}}
 	return append(mod.answerAuthorizers(),
-		authmod.Func[*user.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration))
+		authmod.Func[*apphost.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration))
 }
 
 // answerWalk is connectWalk with answerHandlers.
@@ -135,7 +136,7 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 }
 
 // TestOnlyUserMayApproveJoinAndExpel: the user alone approves a join or an
-// expulsion. No tier does, this node included when it is Privileged, and a
+// expulsion. No power does, this node included when it is Privileged, and a
 // manager holds the right only through a contract the user signs.
 func TestOnlyUserMayApproveJoinAndExpel(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -182,7 +183,7 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 
 // TestRefusalTableRow asks the registered handlers themselves, with
 // no walk: on a claimed and on an unclaimed node, no handler allows the zero
-// or nil identity, an outsider, or this node without a tier.
+// or nil identity, an outsider, or this node without a power.
 //
 // why without the walk: Authorize refuses a zero actor before any handler, and
 // a handler must still refuse it, since the user identity is nil on an
@@ -207,7 +208,7 @@ func TestRefusalTableRow(t *testing.T) {
 				{"the zero identity", &astral.Identity{}},
 				{"nil", nil},
 				{"an outsider", astral.GenerateIdentity()},
-				{"this node without a tier", nodeID},
+				{"this node without a power", nodeID},
 			} {
 				if handlersAllow(mod.mod, a.action(actor.id)) {
 					t.Errorf("%s node: %s may %s", mod.name, actor.name, a.name)

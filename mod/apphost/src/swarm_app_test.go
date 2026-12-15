@@ -4,14 +4,14 @@ import (
 	"slices"
 	"testing"
 
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // manageUserDataAction is the wire name of the ManageUserDataAction
 // management permit.
-// note: a literal, temporary until the astral-go bump.
-const manageUserDataAction = "mod.user.manage_user_data_action"
+var manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
 
 // swarmUser is a user module whose local swarm and node powers are fixed.
 type swarmUser struct {
@@ -29,7 +29,7 @@ func (u *swarmUser) Holds(id *astral.Identity, action string) bool {
 
 // TestIsSwarmApp: an app hosted on this node or on a Privileged sibling is a
 // swarm app, and an app hosted on a Trusted or Member sibling is not. This node
-// is a Member here, so an app hosted on it counts whatever its host's tier.
+// is a Member here, so an app hosted on it counts whatever powers its host holds.
 func TestIsSwarmApp(t *testing.T) {
 	self, privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, friend := astral.GenerateIdentity(), astral.GenerateIdentity()

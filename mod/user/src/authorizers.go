@@ -29,7 +29,7 @@ func (mod *Module) seeSwarmAuthorizers() []authmod.TypedHandler {
 // contract its registration wrote, control-plane included, and a local caller
 // carrying no identity is promoted to this node's identity (core/router.go).
 // why a chain reaches the Privileged clause: SeeSwarm is in the row of every
-// tier (operator, 2026-12-08), and a Privileged node heads an app's contract
+// member (operator, 2026-12-08), and a Privileged node heads an app's contract
 // chain for the rights of its matrix row (operator, 2026-12-08). A Trusted node
 // and a Member read the swarm as themselves alone.
 // why only on a claimed node: an unclaimed node has no swarm to read.
@@ -38,14 +38,14 @@ func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction
 }
 
 // AuthorizeMemberSeeSwarm allows every current member of this node's swarm, of
-// any tier, to read the swarm's state. seeSwarmAuthorizers registers it
+// whatever its powers, to read the swarm's state. seeSwarmAuthorizers registers it
 // NodeLocal.
 //
-// why every tier: a sibling pulling the alias asks user.info as itself
+// why every member: a sibling pulling the alias asks user.info as itself
 // (sync.go), and every member follows the swarm state through
 // user.follow_swarm_state and user.read_swarm_state_entry (authorizers matrix,
 // operator 2026-12-08).
-// why NodeLocal: membership is a tier clause, and a tier clause answers for the
+// why NodeLocal: membership is a node-local clause, and it answers for the
 // member acting as itself, never for a contract's issuer (authorizers ticket,
 // operator 2026-12-08). Asked at every hop, it would let any member sign
 // mod.user.see_swarm_action to any identity, an app it hosts included, and that

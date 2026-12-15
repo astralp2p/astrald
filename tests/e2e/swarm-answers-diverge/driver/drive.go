@@ -75,7 +75,7 @@ func drive(path string) error {
 // for appName.
 func findRequest(ctx *astral.Context, host *swarmplant.Node) (found *astral.ObjectID, err error) {
 	err = userclient.New(nil, host.Client).SwarmRequests(ctx, func(id *astral.ObjectID, _ user.RequestStatus, request astral.Object) {
-		r, ok := request.(*user.SignedApphostRegisterIdentityRequest)
+		r, ok := request.(*apphostapi.SignedRegisterIdentityRequest)
 		if ok && !r.IsNil() && string(r.Name) == appName && r.FiledBy.IsEqual(host.ID) {
 			found = id
 		}

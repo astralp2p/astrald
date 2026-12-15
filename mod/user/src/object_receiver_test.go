@@ -394,7 +394,7 @@ func contractWith(issuer, subject *astral.Identity, actions ...string) *auth.Sig
 }
 
 func nodeContract(issuer, subject *astral.Identity) *auth.SignedContract {
-	return contractWith(issuer, subject, user.TierMember.Action())
+	return contractWith(issuer, subject, user.MemberAction{}.ObjectType())
 }
 
 func relayForContract(issuer, subject *astral.Identity) *auth.SignedContract {
@@ -428,11 +428,9 @@ func TestPushedSignedContractIsRejected(t *testing.T) {
 			return push{f.addSibling(), relayForContract(astral.GenerateIdentity(), f.addSibling())}
 		},
 	}
-	for _, tier := range user.Tiers {
-		cases["a "+tier.String()+" membership from its subject"] = func(f *receiverFixture) push {
-			subject := astral.GenerateIdentity()
-			return push{subject, contractWith(f.userID, subject, tier.Action())}
-		}
+	cases["a membership from its subject"] = func(f *receiverFixture) push {
+		subject := astral.GenerateIdentity()
+		return push{subject, nodeContract(f.userID, subject)}
 	}
 
 	for name, build := range cases {

@@ -9,7 +9,7 @@ import (
 //
 // why the user alone: only the user adds nodes (operator, 2026-12-01), and the
 // approval signs the membership with the user key.
-// why no manager or tier clause: a manager or a Privileged node holds the right
+// why no manager or power clause: a manager or a Privileged node holds the right
 // only through a contract the user signs, never through its role.
 func (mod *Module) AuthorizeApproveJoin(_ *astral.Context, a *user.ApproveJoinAction) bool {
 	return mod.authorizeUser(a.Actor())
@@ -18,7 +18,7 @@ func (mod *Module) AuthorizeApproveJoin(_ *astral.Context, a *user.ApproveJoinAc
 // AuthorizeApproveExpel allows the user to approve an expulsion, and nobody
 // else.
 //
-// why: only the user expels (operator, 2026-12-01), so no tier is authorized.
+// why: only the user expels (operator, 2026-12-01), so no power covers it.
 func (mod *Module) AuthorizeApproveExpel(_ *astral.Context, a *user.ApproveExpelAction) bool {
 	return mod.authorizeUser(a.Actor())
 }

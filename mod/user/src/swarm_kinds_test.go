@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/user"
@@ -189,11 +190,11 @@ func (f *storeFixture) withKinds(t *testing.T, modules ...core.Module) *astral.I
 func TestApphostKindAdmittedOnlyWhereApphostLoads(t *testing.T) {
 	registration := func(filer *astral.Identity) astral.Object {
 		now := astral.Now()
-		return &user.SignedApphostRegisterIdentityRequest{ApphostRegisterIdentityRequest: &user.ApphostRegisterIdentityRequest{
+		return &apphost.SignedRegisterIdentityRequest{RegisterIdentityRequest: &apphost.RegisterIdentityRequest{
 			FiledBy: filer, Name: "app", FiledAt: now, Timeout: user.RequestDeadline(now),
 		}, FiledBySig: validSig()}
 	}
-	typ := user.SignedApphostRegisterIdentityRequest{}.ObjectType()
+	typ := apphost.SignedRegisterIdentityRequest{}.ObjectType()
 
 	with := newStoreFixture(t, true)
 	member := with.withKinds(t, &apphostsrc.Module{})

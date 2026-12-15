@@ -49,7 +49,7 @@ func (mod *Module) AuthorizeConnect(ctx *astral.Context, a *nodes.ConnectAction)
 // why the swarm's node members: a sibling resolves endpoints, punches, reflects,
 // consumes a hole, migrates a session, and sets up the kcp listener and mapping
 // on this node as itself.
-// why NodeLocal: membership is a tier clause, and a tier clause answers for the
+// why NodeLocal: membership is a node-local clause, and it answers for the
 // member acting as itself, never for a contract's issuer (authorizers ticket,
 // operator 2026-12-08). Asked at every hop, it would let any member sign
 // mod.nodes.connect_action to any identity, and that subject would reach

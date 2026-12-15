@@ -22,7 +22,7 @@ import (
 // person involved. Such a request waits for the user's user.answer_request on
 // a Privileged node that did not file it.
 // why no other check of its own: power comes only from the handlers of
-// ApproveContractRequestAction, so the tier of this node and the permits it
+// ApproveContractRequestAction, so the powers of this node and the permits it
 // holds decide (AuthorizeApproveContractRequest).
 // why a request filed in the future writes nothing and reports no error: it
 // is early, not wrong, and the reactor loop passes again at its FiledAt.

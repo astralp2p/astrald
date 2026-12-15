@@ -48,7 +48,7 @@ func expelRequest(t *testing.T, filer key, subject *astral.Identity) *user.Signe
 func joinRequest(t *testing.T, carrier key, joiner *astral.Identity) *user.SignedJoinRequest {
 	t.Helper()
 	now := astral.Now()
-	r := &user.JoinRequest{Joiner: joiner, Carrier: carrier.id, Tier: user.TierMember, FiledAt: now, Timeout: user.RequestDeadline(now)}
+	r := &user.JoinRequest{Joiner: joiner, Carrier: carrier.id, FiledAt: now, Timeout: user.RequestDeadline(now)}
 	return &user.SignedJoinRequest{JoinRequest: r, CarrierSig: sign(t, carrier, r)}
 }
 

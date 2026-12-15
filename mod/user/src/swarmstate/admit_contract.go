@@ -5,11 +5,14 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// admitContract admits a signed contract. A membership rests on the swarm's
-// user as its issuer. A contract with a relay-for permit rests on its subject,
+// admitContract admits a signed contract. A Membership rests on the swarm's
+// user as its issuer, and a contract that names the member permit is a
+// Membership or nothing. A management contract rests on its own rule
+// (admitManagement). A contract with a relay-for permit rests on its subject,
 // the app's host, as a member. Any other contract rests on a party that is the
 // user or a member.
 func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
@@ -22,13 +25,18 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Reject
 	}
 
-	if isMembership(sc) {
-		// why: the user is fixed for the swarm, so a membership of another
-		// issuer is never anchored.
-		if !sc.Issuer.IsEqual(swarmUser) {
+	// why strict: no contract carries the member permit beside another
+	// permit, and the user is fixed for the swarm, so a Membership of another
+	// issuer is never anchored.
+	if len(sc.HasPermit(user.MemberAction{}.ObjectType())) > 0 {
+		if !user.IsMembership(sc.Contract) || !sc.Issuer.IsEqual(swarmUser) {
 			return Reject
 		}
 		return Accept
+	}
+
+	if namesManagement(sc.Contract) {
+		return admitManagement(set, swarmUser, sc)
 	}
 
 	// why: routing finds an app's host by the subject of its relay-for

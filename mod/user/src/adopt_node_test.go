@@ -15,6 +15,7 @@ import (
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	usermod "github.com/astralp2p/astrald/mod/user"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -24,12 +25,12 @@ import (
 // AddEndpoint gives it, and the node's user.join calls user.carry_join back
 // over that link.
 
-// requireMembership fails unless m is a membership of subject at tier alone,
-// issued by userID.
-func requireMembership(t *testing.T, m *auth.SignedContract, userID, subject *astral.Identity, tier user.Tier) {
+// requireMembership fails unless m is a Membership of subject issued by
+// userID.
+func requireMembership(t *testing.T, m *auth.SignedContract, userID, subject *astral.Identity) {
 	t.Helper()
-	if m.IsNil() || !m.Issuer.IsEqual(userID) || !m.Subject.IsEqual(subject) || !user.TierOnly(m.Contract, tier) {
-		t.Fatalf("got %v; want a membership of %v at %v issued by %v", m, subject, tier, userID)
+	if m.IsNil() || !m.Issuer.IsEqual(userID) || !m.Subject.IsEqual(subject) || !user.IsMembership(m.Contract) {
+		t.Fatalf("got %v; want a Membership of %v issued by %v", m, subject, userID)
 	}
 }
 
@@ -47,11 +48,11 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierTrusted)
+	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), nil)
 	if err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", b.Identity(), a.Identity(), err)
 	}
-	requireMembership(t, m, userID, b.Identity(), user.TierTrusted)
+	requireMembership(t, m, userID, b.Identity())
 	if active := activeContractOf(b); !resolveID(t, active).IsEqual(resolveID(t, m)) {
 		t.Fatalf("the node's active contract is %v; want the membership user.adopt returned", active)
 	}
@@ -78,6 +79,110 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 		return bStore.Has(resolveID(t, activeContractOf(a)))
 	})
 	settleJoins(t, a, b)
+}
+
+// holdsOn reports whether n reads that id holds action, a management permit.
+func holdsOn(n *nodetest.Node, id *astral.Identity, action string) bool {
+	return n.Modules().Find("user").(usermod.Module).Holds(id, action)
+}
+
+// TestClaimedNodeHoldsBothPowers: a node the claim brought into the swarm
+// holds ManageSwarmAction and ManageUserDataAction, each through its own
+// contract of the user.
+func TestClaimedNodeHoldsBothPowers(t *testing.T) {
+	a := runClaimed(t, "")
+	for _, action := range user.ManagementActions {
+		if !holdsOn(a, a.Identity(), action) {
+			t.Errorf("the claimed node does not hold %v", action)
+		}
+	}
+}
+
+// TestAdoptWithPowersIssuesTheManagementContracts: user.adopt with powers
+// claims the node with its Membership and issues the user's management
+// contract of each power, none else, expiring with the Membership. The member
+// that adopts and the node itself read those powers; a node adopted with no
+// powers holds none.
+func TestAdoptWithPowersIssuesTheManagementContracts(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		powers []string
+		held   map[string]bool
+	}{
+		{"none", nil, map[string]bool{}},
+		{"manage_user_data", []string{"manage_user_data"}, map[string]bool{manageUserDataAction: true}},
+		{"both", []string{"manage_swarm", "manage_user_data"}, map[string]bool{manageSwarmAction: true, manageUserDataAction: true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := runClaimed(t, "")
+			userID := activeContractOf(a).Issuer
+			b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+			a.AddEndpoint(b)
+			ctx, cancel := netContext()
+			defer cancel()
+
+			m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), c.powers)
+			if err != nil {
+				t.Fatalf("user.adopt of %v with %v: %v", b.Identity(), c.powers, err)
+			}
+			requireMembership(t, m, userID, b.Identity())
+
+			for _, n := range []*nodetest.Node{a, b} {
+				nodetest.WaitFor(t, "the powers of the node in the index of "+n.Identity().String(), func() bool {
+					for action := range c.held {
+						if !holdsOn(n, b.Identity(), action) {
+							return false
+						}
+					}
+					return true
+				})
+				for _, action := range user.ManagementActions {
+					if got := holdsOn(n, b.Identity(), action); got != c.held[action] {
+						t.Errorf("%v reads Holds(%v) = %v; want %v", n.Identity(), action, got, c.held[action])
+					}
+				}
+			}
+			var issued int
+			swarmStoreOf(t, a).Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+				sc, ok := obj.(*auth.SignedContract)
+				if !ok || sc.IsNil() || !sc.Subject.IsEqual(b.Identity()) {
+					return true
+				}
+				if _, power := user.ManagementOf(sc.Contract); power {
+					issued++
+					if !sc.Issuer.IsEqual(userID) || !sc.ExpiresAt.Time().Equal(m.ExpiresAt.Time()) {
+						t.Errorf("management contract %v is issued by %v until %v; want the user, until %v", sc.Permits, sc.Issuer, sc.ExpiresAt, m.ExpiresAt)
+					}
+				}
+				return true
+			})
+			if issued != len(c.powers) {
+				t.Errorf("the set of %v holds %d management contracts of the node; want %d", a.Identity(), issued, len(c.powers))
+			}
+			settleJoins(t, a, b)
+		})
+	}
+}
+
+// TestAdoptRefusesAnInvalidPower: user.adopt with a power that is none, or
+// one twice, is refused and the node stays unclaimed.
+func TestAdoptRefusesAnInvalidPower(t *testing.T) {
+	a := runClaimed(t, "")
+	userID := activeContractOf(a).Issuer
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	a.AddEndpoint(b)
+	ctx, cancel := netContext()
+	defer cancel()
+
+	for _, powers := range [][]string{{"owner"}, {"manage_swarm", "manage_swarm"}} {
+		_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), powers)
+		if err == nil || !strings.Contains(err.Error(), usermod.ErrInvalidPowers.Error()) {
+			t.Fatalf("user.adopt with %v = %v; want %v", powers, err, usermod.ErrInvalidPowers)
+		}
+	}
+	if activeContractOf(b) != nil {
+		t.Fatal("the node is claimed")
+	}
 }
 
 // TestAdoptThroughMemberWithoutKeyWaitsForTheUser: the user calls user.adopt
@@ -119,11 +224,11 @@ func TestAdoptByAnotherCallerWaitsForTheUser(t *testing.T) {
 	settleJoins(t, a, b)
 }
 
-// requireAdoptWaitsForTheUser calls user.adopt of target at the member tier
-// on carrier as caller. It fails unless target signs the proposal of its
-// membership on carrier, the request then stays open with no answer of the
-// user until the user approves it on keyNode, and user.adopt returns the
-// membership that answer signed.
+// requireAdoptWaitsForTheUser calls user.adopt of target on carrier as
+// caller. It fails unless target signs the proposal of its membership on
+// carrier, the request then stays open with no answer of the user until the
+// user approves it on keyNode, and user.adopt returns the membership that
+// answer signed.
 func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, caller, target *astral.Identity) {
 	t.Helper()
 	userID := activeContractOf(keyNode).Issuer
@@ -136,7 +241,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	}
 	result := make(chan adopted, 1)
 	go func() {
-		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String(), user.TierMember)
+		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String(), nil)
 		result <- adopted{m, err}
 	}()
 
@@ -161,7 +266,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 		t.Fatal("the member signed as the user before the user answered")
 	}
 
-	answer, ok := keyNode.AnswerAsUser(userID, target, user.TierMember, true).(*user.ContractSignature)
+	answer, ok := keyNode.AnswerAsUser(userID, target, true).(*user.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}
@@ -169,7 +274,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	if r.err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", target, carrier.Identity(), r.err)
 	}
-	requireMembership(t, r.m, userID, target, user.TierMember)
+	requireMembership(t, r.m, userID, target)
 	if !bytes.Equal(r.m.IssuerSig.Data, answer.Sig.Data) {
 		t.Fatal("the membership does not carry the signature the user answered with")
 	}
@@ -205,7 +310,7 @@ func TestAdoptOfExpelledNodeIsRefused(t *testing.T) {
 	nodetest.WaitFor(t, "the node leaves the swarm", func() bool { return activeContractOf(b) == nil })
 	a.AddEndpoint(b)
 
-	_, err = userOn(a, a, claim.Identity).Adopt(ctx, b.Identity().String(), user.TierMember)
+	_, err = userOn(a, a, claim.Identity).Adopt(ctx, b.Identity().String(), nil)
 	if err == nil || !strings.Contains(err.Error(), user.ErrExpelled.Error()) {
 		t.Fatalf("user.adopt = %v; want %v", err, user.ErrExpelled)
 	}
@@ -229,7 +334,7 @@ func TestAdoptOfClaimedNodeIsRefused(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierMember)
+	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), nil)
 	if err == nil || !strings.Contains(err.Error(), user.ErrAlreadyClaimed.Error()) {
 		t.Fatalf("user.adopt = %v; want %v", err, user.ErrAlreadyClaimed)
 	}
@@ -263,7 +368,7 @@ func TestAdoptEndsWhenTheCallerDisconnects(t *testing.T) {
 	defer leave()
 	result := make(chan error, 1)
 	go func() {
-		_, err := userOn(c, c, userID).Adopt(callCtx, b.Identity().String(), user.TierMember)
+		_, err := userOn(c, c, userID).Adopt(callCtx, b.Identity().String(), nil)
 		result <- err
 	}()
 
@@ -313,7 +418,7 @@ func TestAdoptOfUnreachableNodeAnswersRouteNotFound(t *testing.T) {
 	ctx, cancel := netContext()
 	defer cancel()
 	start := time.Now()
-	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), user.TierMember)
+	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), nil)
 	if err == nil || !strings.Contains(err.Error(), "route not found") {
 		t.Fatalf("user.adopt of an unreachable node answered %v; want route not found", err)
 	}

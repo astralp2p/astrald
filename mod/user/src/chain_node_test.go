@@ -8,7 +8,6 @@ import (
 
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -147,8 +146,8 @@ func TestMovedAppRegainsAccess(t *testing.T) {
 func runChainTrio(t *testing.T) (a, b, c *nodetest.Node) {
 	t.Helper()
 	a = runClaimed(t, "")
-	b = runJoiner(t, a, user.TierMember)
-	c = runJoiner(t, a, user.TierMember)
+	b = runJoiner(t, a)
+	c = runJoiner(t, a)
 	settleJoins(t, a, b, c)
 	return a, b, c
 }

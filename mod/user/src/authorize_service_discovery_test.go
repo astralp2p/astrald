@@ -32,7 +32,7 @@ func TestServiceDiscoveryAllowsTheUser(t *testing.T) {
 // actor hold nothing by default. A local caller carrying no identity arrives as
 // this node (core/router.go).
 //
-// why the walk's module: the rule reads the tier of every actor but the user
+// why the walk's module: the rule reads the powers of every actor but the user
 // and this node.
 func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
 	nodeID := astral.GenerateIdentity()

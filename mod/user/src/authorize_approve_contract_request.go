@@ -19,7 +19,7 @@ import (
 // passes on only what its issuer may issue (chain ticket, auth model review
 // 2026-12-08).
 // why the user and Privileged nodes alone: a Member or a Trusted node holds its
-// tier rights for itself alone (NodeLocal), so a link it issued would head no
+// rights for itself alone (NodeLocal), so a link it issued would head no
 // chain on another node, yet would fulfil the request.
 // why not the filer: its link would name it as both issuer and subject. The
 // user's approval on the filer's node links the app directly when that node
@@ -56,7 +56,7 @@ func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.
 // may issue the action of p (authmod.Module.AuthorizeIssuer).
 //
 // why as an issuer: the walk asks the issuer of a link one hop above its
-// subject, where a ChainIssuer clause answers and a NodeLocal tier clause
+// subject, where a ChainIssuer clause answers and a NodeLocal clause
 // does not.
 // why this node too: on the approving node, this node issues the link. On the
 // host, which asks this action when it reads its host link (apphost

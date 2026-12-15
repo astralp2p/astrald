@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -25,7 +26,7 @@ import (
 // through sync, signs the link as its subject, and both nodes hold the
 // contract.
 func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
-	a, b := runJoinedPair(t, user.TierMember)
+	a, b := runJoinedPair(t)
 	grantPower(t, a, b, activeContractOf(a).Issuer, manageSwarmAction)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -81,7 +82,7 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 // and the app it passes the permit to, hold ConnectAction wherever they hold
 // AdminNetwork (TestAdminNetworkLinkGivesConnectAction).
 func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
-	a, b := runJoinedPair(t, user.TierMember)
+	a, b := runJoinedPair(t)
 	grantPower(t, a, b, activeContractOf(a).Issuer, manageSwarmAction)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -100,7 +101,7 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 		{"admin objects", permitOf(auth.AdminObjectsAction{}.ObjectType()), false},
 		{"serve apps", permitOf(auth.ServeAppsAction{}.ObjectType()), false},
 		{"connect", permitOf(nodes.ConnectAction{}.ObjectType()), false},
-		{"approve app registration", permitOf(user.ApproveAppRegistrationAction{}.ObjectType()), false},
+		{"approve app registration", permitOf(apphost.ApproveAppRegistrationAction{}.ObjectType()), false},
 		{"approve contract request", permitOf(user.ApproveContractRequestAction{}.ObjectType()), false},
 		{"see objects", permitOf(auth.SeeObjectsAction{}.ObjectType()), true},
 		{"admin network", permitOf(auth.AdminNetworkAction{}.ObjectType()), true},
@@ -144,7 +145,7 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 // On b, the app then holds the finder role and no other, and held neither
 // before.
 func TestHostAcceptsPrivilegedLinkForHostLocalAction(t *testing.T) {
-	a, b := runJoinedPair(t, user.TierMember)
+	a, b := runJoinedPair(t)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
@@ -196,7 +197,7 @@ func permitOf(action string, constraints ...astral.Object) *auth.Permit {
 // SeeObjects reads every object of a, the user's key included
 // (answerContract).
 func TestMemberCannotReadUserKeyByFilingARequest(t *testing.T) {
-	a, b := runJoinedPair(t, user.TierMember)
+	a, b := runJoinedPair(t)
 	storeA := swarmStoreOf(t, a)
 	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(activeContractOf(a).Issuer))
 	if err != nil {

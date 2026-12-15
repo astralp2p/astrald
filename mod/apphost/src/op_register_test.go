@@ -251,7 +251,7 @@ func (u *registrarUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, a
 }
 
 func (u *registrarUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
-	r, ok := obj.(*user.SignedApphostRegisterIdentityRequest)
+	r, ok := obj.(*apphost.SignedRegisterIdentityRequest)
 	if !ok {
 		return nil, astral.NewErrUnexpectedObject(obj)
 	}
@@ -284,11 +284,11 @@ func (u *registrarUser) SwarmAwait(ctx *astral.Context, id *astral.ObjectID, _ f
 }
 
 // filed returns the registration requests filed so far, in order.
-func (u *registrarUser) filed() (filed []*user.SignedApphostRegisterIdentityRequest) {
+func (u *registrarUser) filed() (filed []*apphost.SignedRegisterIdentityRequest) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for _, obj := range u.added {
-		if r, ok := obj.(*user.SignedApphostRegisterIdentityRequest); ok {
+		if r, ok := obj.(*apphost.SignedRegisterIdentityRequest); ok {
 			filed = append(filed, r)
 		}
 	}
@@ -407,14 +407,14 @@ func TestCallWithOtherNonceFilesOwnRequestAndNeverGetsTheToken(t *testing.T) {
 // of its own when the request that holds the hash of its nonce has timed out,
 // or was filed by another node, and that request gets no result.
 func TestRegisterReattachesOnlyToAnOpenRequestOfThisNode(t *testing.T) {
-	for name, seed := range map[string]func(self *astral.Identity) *user.SignedApphostRegisterIdentityRequest{
-		"timed out": func(self *astral.Identity) *user.SignedApphostRegisterIdentityRequest {
+	for name, seed := range map[string]func(self *astral.Identity) *apphost.SignedRegisterIdentityRequest{
+		"timed out": func(self *astral.Identity) *apphost.SignedRegisterIdentityRequest {
 			r := registrationFiledBy(self)
 			r.FiledAt = astral.Time(time.Now().Add(-2 * time.Hour))
 			r.Timeout = user.RequestDeadline(r.FiledAt)
 			return r
 		},
-		"filed by another node": func(*astral.Identity) *user.SignedApphostRegisterIdentityRequest {
+		"filed by another node": func(*astral.Identity) *apphost.SignedRegisterIdentityRequest {
 			return registrationFiledBy(astral.GenerateIdentity())
 		},
 	} {
@@ -791,7 +791,7 @@ func TestRegisterRefusesAboveOpenRequestCapPerNameAndOrigin(t *testing.T) {
 	self := mod.node.Identity()
 
 	requests := openRegistrations(self, origin, name, maxOpenPerName+2)
-	open, expired, answered := requests[:maxOpenPerName], requests[maxOpenPerName].(*user.SignedApphostRegisterIdentityRequest), requests[maxOpenPerName+1]
+	open, expired, answered := requests[:maxOpenPerName], requests[maxOpenPerName].(*apphost.SignedRegisterIdentityRequest), requests[maxOpenPerName+1]
 	expired.FiledAt = astral.Time(time.Now().Add(-2 * time.Hour))
 	expired.Timeout = user.RequestDeadline(expired.FiledAt)
 	result := &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity(), Subject: self, RequestID: entryID(t, answered)}}

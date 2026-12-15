@@ -31,7 +31,7 @@ func readOn(from, target *nodetest.Node, id *astral.ObjectID) ([]byte, error) {
 // TestMemberCannotReadUserKeyObjectOnSibling: after its claim, a holds the user's private key as
 // an ordinary object (op_bootstrap.go). A sibling m that the user made a Member is refused
 // objects.read of that key on a, as itself. A sibling that the user made Trusted reads the same
-// object over the same path, so the refusal comes from m's tier and not from the route.
+// object over the same path, so the refusal comes from m's powers and not from the route.
 //
 // note: the Trusted read is the known exposure of a software key (operator, 2026-12-08), kept
 // here as the control.
@@ -41,16 +41,18 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	for _, sibling := range []*nodetest.Node{m, trusted} {
 		sibling.AddEndpoint(a)
-		membership, err := user.NewMembership(userID, sibling.Identity(), user.TierMember, nil, time.Hour)
+		membership, err := user.NewMembership(userID, sibling.Identity(), nil, time.Hour)
 		if err != nil {
 			t.Fatalf("new membership: %v", err)
 		}
-		indexSigned(t, membership, a, sibling, a)
+		storeSigned(t, membership, a, sibling, a)
 		if !a.InSwarm(sibling.Identity()) {
 			t.Fatalf("the sibling %v is not in a's swarm", sibling.Identity())
 		}
 	}
-	indexSigned(t, powerTo(t, userID, trusted.Identity(), manageUserDataAction), a, trusted, a)
+	// why the swarm state: a indexes a management contract only once the set
+	// holds the Membership of its subject.
+	storeSigned(t, powerTo(t, userID, trusted.Identity(), manageUserDataAction), a, trusted, a)
 
 	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(userID))
 	if err != nil {

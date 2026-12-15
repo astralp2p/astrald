@@ -20,7 +20,7 @@ func (mod *Module) trustedSeeObjectsAuthorizer() authmod.TypedHandler {
 //
 // why: Trusted sees files, and a rule that admitted any member admits Trusted
 // and Privileged instead (authorizers ticket, operator 2026-12-08).
-// why NodeLocal: a tier clause answers for the node acting as itself, never
+// why NodeLocal: a power clause answers for the node acting as itself, never
 // for a contract's issuer (operator, 2026-12-08). Asked at every hop, it would
 // let a Trusted node hand object reads to any identity by signing a contract.
 // note: a Privileged node also reads objects through AuthorizeSeeObjects,

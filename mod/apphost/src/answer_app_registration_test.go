@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -35,7 +36,7 @@ func approvingHost(self *astral.Identity, id *astral.ObjectID, verdict bool) (*M
 // mod provides.
 func registrationAnswer(t *testing.T, mod *Module) usermod.AnswerKind {
 	t.Helper()
-	kind, ok := mod.AnswerKinds()[user.SignedApphostRegisterIdentityRequest{}.ObjectType()]
+	kind, ok := mod.AnswerKinds()[apphostapi.SignedRegisterIdentityRequest{}.ObjectType()]
 	if !ok {
 		t.Fatal("no answer kind for a registration request")
 	}
@@ -52,9 +53,9 @@ func TestApproveAppRegistrationReturnsNodeApproval(t *testing.T) {
 	mod, authority, u := approvingHost(self, id, true)
 	kind := registrationAnswer(t, mod)
 
-	action, ok := kind.Action(caller, id).(*user.ApproveAppRegistrationAction)
+	action, ok := kind.Action(caller, id).(*apphostapi.ApproveAppRegistrationAction)
 	if !ok || !action.Actor().IsEqual(caller) || !action.RequestID.IsEqual(id) {
-		t.Fatalf("answer action %v; want %v of %v for the caller", action, user.ApproveAppRegistrationAction{}.ObjectType(), id)
+		t.Fatalf("answer action %v; want %v of %v for the caller", action, apphostapi.ApproveAppRegistrationAction{}.ObjectType(), id)
 	}
 
 	objs, err := kind.Approve(astral.NewContext(nil), id, registrationFiledBy(self))
@@ -64,9 +65,9 @@ func TestApproveAppRegistrationReturnsNodeApproval(t *testing.T) {
 	if len(authority.actions) != 1 {
 		t.Fatalf("asked auth for %v; want the node's action", authority.actions)
 	}
-	asked, ok := authority.actions[0].(*user.ApproveAppRegistrationAction)
+	asked, ok := authority.actions[0].(*apphostapi.ApproveAppRegistrationAction)
 	if !ok || !asked.Actor().IsEqual(self) || !asked.RequestID.IsEqual(id) {
-		t.Fatalf("asked auth for %v; want %v of %v for the node", authority.actions[0], user.ApproveAppRegistrationAction{}.ObjectType(), id)
+		t.Fatalf("asked auth for %v; want %v of %v for the node", authority.actions[0], apphostapi.ApproveAppRegistrationAction{}.ObjectType(), id)
 	}
 }
 

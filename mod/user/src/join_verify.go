@@ -2,6 +2,7 @@ package user
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -18,13 +19,15 @@ import (
 type joinSession struct {
 	mod     *Module
 	carrier *astral.Identity
-	tier    user.Tier
+	// powers are the management actions the join asks for.
+	powers []string
 	// issuer is the issuer of the carrier's membership, nil until it arrives.
 	issuer *astral.Identity
 	// request is the ID of the join request the carrier sent, nil until then.
 	request *astral.ObjectID
-	// signed reports whether this session signed a proposal.
-	signed bool
+	// signed holds the action of each contract this session signed a proposal
+	// of.
+	signed map[string]bool
 	// membership is the joiner's membership the carrier handed over.
 	membership *auth.SignedContract
 }
@@ -62,7 +65,7 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 // invites this node (user.adopt), would carry it back into the swarm that
 // expelled it, or hand over its old membership.
 func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
-	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !isMembership(mc.Contract) {
+	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !user.IsMembership(mc.Contract) {
 		return usermod.ErrCarrierNotMember
 	}
 	if err := s.mod.Auth.VerifyContract(mc); err != nil {
@@ -75,17 +78,15 @@ func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
 	return nil
 }
 
-// sign returns the signature of this node on the membership p proposes, once
-// it is the membership the join asks for and answers the request the carrier
-// sent.
+// sign returns the signature of this node on the contract p proposes, once it
+// is the Membership or the management contract of a power the join asks for,
+// and answers the request the carrier sent.
 //
-// why once: the carrier sends a proposal only while its set lacks this node's
-// signature, so a second one in a stream is not the carrier's protocol.
+// why once per contract: the carrier sends a proposal only while its set lacks
+// this node's signature, so a second proposal of one contract in a stream is
+// not the carrier's protocol.
 func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) (astral.Object, error) {
-	switch {
-	case s.signed:
-		return nil, astral.NewErrUnexpectedObject(p)
-	case p.IsNil():
+	if p.IsNil() {
 		return nil, usermod.ErrMembershipMismatch
 	}
 	if err := s.check(p.Contract); err != nil {
@@ -94,12 +95,20 @@ func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) 
 	if rid := p.Contract.RequestID; s.request == nil || rid == nil || *rid != *s.request {
 		return nil, fmt.Errorf("%w: the proposal answers no request the carrier sent", usermod.ErrMembershipMismatch)
 	}
+	// note: check admits one permit, so its action names the contract.
+	action := string(p.Contract.Permits[0].Action)
+	if s.signed[action] {
+		return nil, astral.NewErrUnexpectedObject(p)
+	}
 
 	sig, err := s.mod.Crypto.Sign(ctx, secp256k1.FromIdentity(s.mod.node.Identity()), p.Contract)
 	if err != nil {
-		return nil, fmt.Errorf("sign the membership: %w", err)
+		return nil, fmt.Errorf("sign the contract: %w", err)
 	}
-	s.signed = true
+	if s.signed == nil {
+		s.signed = map[string]bool{}
+	}
+	s.signed[action] = true
 	return sig, nil
 }
 
@@ -125,9 +134,9 @@ func (s *joinSession) readMembership(m *auth.SignedContract) error {
 	return nil
 }
 
-// check reports whether c is the membership the join asks for: the issuer of
-// the carrier's membership admits this node at the tier asked, and grants
-// nothing else.
+// check reports whether c is a contract the join asks for: by the issuer of
+// the carrier's membership to this node, the Membership or the management
+// contract of a requested power.
 func (s *joinSession) check(c *auth.Contract) error {
 	switch {
 	case c == nil:
@@ -136,8 +145,11 @@ func (s *joinSession) check(c *auth.Contract) error {
 		return fmt.Errorf("%w: issued by %v, want %v", usermod.ErrMembershipMismatch, c.Issuer, s.issuer)
 	case !c.Subject.IsEqual(s.mod.node.Identity()):
 		return fmt.Errorf("%w: issued to %v", usermod.ErrMembershipMismatch, c.Subject)
-	case !user.TierOnly(c, s.tier):
-		return fmt.Errorf("%w: want %v alone", usermod.ErrMembershipMismatch, s.tier)
+	case user.IsMembership(c):
+		return nil
+	}
+	if action, ok := user.ManagementOf(c); !ok || !slices.Contains(s.powers, action) {
+		return fmt.Errorf("%w: neither a Membership nor a requested power", usermod.ErrMembershipMismatch)
 	}
 	return nil
 }

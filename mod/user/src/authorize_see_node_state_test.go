@@ -101,7 +101,7 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 	seedBans(t, mod, sampleSigned(f.user, f.expelled))
 
 	// note: the fixture is live only if the member is in the swarm and the
-	// Privileged node holds its tier.
+	// Privileged node holds its power.
 	if !slicesContainsIdentity(mod.LocalSwarm(), f.member) {
 		t.Fatal("fixture: the current member is not in LocalSwarm")
 	}

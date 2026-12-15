@@ -16,7 +16,7 @@ import (
 // why this node or a Privileged host: an app sees open offerings through its
 // host's standing, and service discovery is in the Privileged row of the
 // authorizers matrix alone (operator, 2026-12-01). An app hosted here keeps its
-// view whatever this node's tier.
+// view whatever powers this node holds.
 func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	if app == nil || app.IsZero() || mod.User == nil {
 		return false
@@ -56,7 +56,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 //
 // why: claimed is read from the user identity and not from an empty swarm, so
 // a swarm lookup fault on a claimed node never reads as no filter.
-// why a host of any tier: reaching an app on a sibling is connectivity, which a
+// why a host of any power: reaching an app on a sibling is connectivity, which a
 // Member keeps (authorizers matrix); the app and its host still authorize what
 // the caller does there.
 func (mod *Module) isAppHost(host *astral.Identity) bool {

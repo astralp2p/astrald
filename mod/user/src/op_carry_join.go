@@ -15,21 +15,23 @@ import (
 )
 
 type opCarryJoinArgs struct {
-	Tier string `query:"required"`
-	In   string
-	Out  string
+	Powers string
+	In     string
+	Out    string
 }
 
 // OpCarryJoin carries the join of the caller, a node linked to this claimed
-// node, to the swarm at tier. It sends this node's membership first. It then
-// sends the caller's membership and EOS when SwarmState holds one in force.
-// Else it sends the open join request this node carries for the caller and,
-// while the set lacks the caller's signature on it, the proposal of the
-// membership that answers the request; it files each of the two that the set
-// lacks. The caller replies to the proposal with its signature, which the op
-// adds. The op then streams the answers to the request while the caller stays
-// connected, and ends with the caller's membership and EOS once SwarmState
-// holds it, or with ErrRequestExpired.
+// node, to the swarm, with the management contracts of Powers, a comma list of
+// power words. It sends this node's membership first. It then sends the
+// caller's membership and EOS when SwarmState holds one in force. Else it
+// sends the open join request this node carries for the caller and, for each
+// contract that answers it (the Membership, then one per power) that the set
+// lacks the caller's signature on, the proposal of the contract; it files the
+// request and the proposals that the set lacks. The caller replies to a
+// proposal with its signature, which the op adds. The op then streams the
+// answers to the request while the caller stays connected, and ends with the
+// caller's membership and EOS once SwarmState holds it, or with
+// ErrRequestExpired.
 //
 // why: no named action guards this op; it is the network entry of a join. It
 // refuses members and expelled nodes, and files nothing the user does not
@@ -52,7 +54,7 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 	if !mod.Nodes.IsLinked(joiner) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
-	tier, err := parseTier(args.Tier)
+	powers, err := parsePowers(args.Powers)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -68,7 +70,7 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(user.ErrExpelled)
 	}
 
-	join, err := mod.carryJoin(ctx, joiner, tier)
+	join, err := mod.carryJoin(ctx, joiner, powers)
 	switch {
 	case errors.Is(err, usermod.ErrAlreadyMember), errors.Is(err, usermod.ErrTooManyJoinRequests):
 		return ch.Send(astral.Err(err))
@@ -85,16 +87,16 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 
 // carriedJoin is what user.carry_join carries for a joiner after this node's
 // membership: the joiner's membership in force, or else the open join request
-// and the proposal of the membership that answers it.
+// and the proposals of the contracts that answer it.
 type carriedJoin struct {
 	membership *auth.SignedContract
 	request    *user.SignedJoinRequest
-	proposal   *user.SignedContractProposal
+	proposals  []*user.SignedContractProposal
 }
 
 // carrySession streams what follows this node's membership in
 // user.carry_join for join: the joiner's membership it hands over, or else
-// the join request, the proposal while the joiner has not signed it, and the
+// the join request, each proposal while the joiner has not signed it, and the
 // answers to the request until SwarmState holds the joiner's membership. It
 // ends with that membership and EOS, or with an error.
 func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch *channel.Channel, join carriedJoin) error {
@@ -108,8 +110,10 @@ func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch
 	if err := ch.Send(join.request); err != nil {
 		return err
 	}
-	if err := mod.askJoinerSignature(ctx, ch, join.proposal); err != nil {
-		return ch.Send(astral.Err(err))
+	for _, p := range join.proposals {
+		if err := mod.askJoinerSignature(ctx, ch, p); err != nil {
+			return ch.Send(astral.Err(err))
+		}
 	}
 
 	// why: the joiner sends nothing more, and only the conn tells the wait
@@ -131,7 +135,7 @@ func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch
 	return ch.Send(&astral.EOS{})
 }
 
-// askJoinerSignature sends p, the proposal of a join, to the joiner, its
+// askJoinerSignature sends p, a proposal of a join, to the joiner, its
 // subject, and adds the signature the joiner replies with as its
 // ContractSignature on p. It sends nothing when the set holds a signature of
 // the joiner on p.
@@ -188,14 +192,14 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.S
 
 // carryJoin returns what user.carry_join carries for joiner after this node's
 // membership: the membership of joiner in force in SwarmState, else the open
-// join request this node carries for joiner at tier and the proposal of the
-// membership that answers it, filing each of the two that the set lacks.
+// join request this node carries for joiner that asks for powers and the
+// proposals of the contracts that answer it, filing each that the set lacks.
 //
 // why the membership before the member check: a joiner the user approved
 // while it was offline collects its membership here, from any member.
 // why the lock: the lookup and the filing are one step, so two calls for one
 // joiner file one request, and the caps hold for calls at once.
-func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, tier user.Tier) (carriedJoin, error) {
+func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, powers []string) (carriedJoin, error) {
 	if m := membershipIn(mod.swarmState, joiner, time.Now()); m != nil {
 		return carriedJoin{membership: m}, nil
 	}
@@ -206,13 +210,13 @@ func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, tier 
 	mod.carryMu.Lock()
 	defer mod.carryMu.Unlock()
 
-	r, err := mod.openJoinRequest(ctx, joiner, tier)
+	r, err := mod.openJoinRequest(ctx, joiner, powers)
 	if err != nil {
 		return carriedJoin{}, err
 	}
-	p, err := mod.proposeJoin(ctx, r)
+	proposals, err := mod.proposeJoin(ctx, r)
 	if err != nil {
 		return carriedJoin{}, err
 	}
-	return carriedJoin{request: r, proposal: p}, nil
+	return carriedJoin{request: r, proposals: proposals}, nil
 }

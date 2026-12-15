@@ -18,7 +18,7 @@ import (
 // node, and Identity.IsEqual reports a zero identity equal to nil.
 //
 // why no Privileged clause here: Shell, ConfigureNodeState and AdminManageApps
-// share this rule, and no tier holds them. An action whose matrix row admits
+// share this rule, and no power covers them. An action whose matrix row admits
 // Privileged nodes calls authorizeUserNodeOrSwarmManager from its own handler
 // (AuthorizeAdminNetwork, AuthorizeSeeNodeState, AuthorizeUseBlueprints,
 // AuthorizeSeeObjects, AuthorizeSeeSwarm).

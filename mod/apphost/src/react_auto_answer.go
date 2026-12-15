@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -16,7 +17,7 @@ import (
 //
 // why no check of its own: power comes only from the handlers of
 // ApproveAppRegistrationAction, so register_self_approve decides the host's
-// approval of its own app, and the tier decides a Privileged node's.
+// approval of its own app, and Holds decides a Privileged node's.
 // why a request filed in the future writes nothing and reports no error: it
 // is early, not wrong, and the reactor loop passes again at its FiledAt.
 // why any answer of this node ends the rule: a Decline written through
@@ -25,7 +26,7 @@ import (
 // since AnswerAs would return the same Approval.
 //
 // note: the design is https://wiki.satforge.dev/doc/answer-actions-request-status-and-the-answer-op-5-8-vKOhxbyO0n
-func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *user.SignedApphostRegisterIdentityRequest) ([]astral.Object, error) {
+func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *apphostapi.SignedRegisterIdentityRequest) ([]astral.Object, error) {
 	// why the timeout first: an expired request stays in the set, and every
 	// pass reads every request.
 	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) {

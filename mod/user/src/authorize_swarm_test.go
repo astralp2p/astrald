@@ -271,13 +271,13 @@ func seeSwarmAction(actor *astral.Identity) *user.SeeSwarmAction {
 }
 
 // TestMemberSeeSwarmNodeLocal pins the SeeSwarm row of the authorizers matrix
-// through the real auth walk: a node of every tier reads the swarm as itself,
+// through the real auth walk: a member with any powers reads the swarm as itself,
 // and a mod.user.see_swarm_action contract that a Trusted node or a Member
 // signs gives its subject nothing. The user, this node and a Privileged node
 // read the swarm and hand the read on.
 //
 // note: the outsider holds a Privileged membership from another user, so its
-// cells show that only this swarm's tiers count.
+// cells show that only this swarm's contracts count.
 func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
@@ -321,7 +321,7 @@ func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 // mod.user.see_swarm_action. On this node, a third node to that link, the host
 // reads the swarm as itself and the app is refused, though the host's permit
 // is delegable. The same link from this node admits its app, so the refusal
-// comes from the host's tier clause and not from the contract.
+// comes from the host's power clause and not from the contract.
 func TestMemberSeeSwarmNotPassedInChain(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)

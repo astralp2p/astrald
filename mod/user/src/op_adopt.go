@@ -17,28 +17,27 @@ import (
 )
 
 type opAdoptArgs struct {
-	Node string `query:"required"`
-	Tier string
-	In   string
-	Out  string
+	Node   string `query:"required"`
+	Powers string
+	In     string
+	Out    string
 }
 
-// OpAdopt brings Node, an unclaimed node, into the swarm at Tier,
-// user.TierMember when empty, through this node. It asks Node, as this node,
-// to join through this node (user.join). Node then calls user.carry_join on
-// this node, which files the join request and the proposal, and Node signs
-// the proposal. When the caller is the user, the op approves the request as
-// the user once Node has signed; on a node without the user key the request
-// waits for user.answer_request on a node that holds it. The op waits while
-// the caller stays connected. The reply is the membership Node's join
-// returns.
+// OpAdopt brings Node, an unclaimed node, into the swarm through this node,
+// with the management contracts of Powers, a comma list of power words (empty
+// for the Membership alone). It asks Node, as this node, to join through this
+// node (user.join). Node then calls user.carry_join on this node, which files
+// the join request and the proposals of the contracts, and Node signs them.
+// When the caller is the user, the op approves the request as the user once
+// Node has signed; on a node without the user key the request waits for
+// user.answer_request on a node that holds it. The op waits while the caller
+// stays connected. The reply is the membership Node's join returns.
 // Spec: .ai/system/protocols/user/ops/user.adopt.md
 //
 // why no network origin: a member could otherwise relay the query as the
 // user and add any node to the swarm.
-// why the user's call is the approval: the user names the node and the tier
-// in the call, and the request this node files for them asks for nothing
-// else.
+// why the user's call is the approval: the user names the node and its powers
+// in the call, and the request this node files for it asks for nothing else.
 // why no join protocol of its own: Node admits the invitation in user.join
 // (admitJoin), signs its own proposal, and the user key signs the membership,
 // so nothing bypasses SwarmState.
@@ -58,7 +57,7 @@ func (mod *Module) OpAdopt(ctx *astral.Context, q *routing.IncomingQuery, args o
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	tier, err := parseTier(args.Tier)
+	powers, err := parsePowers(args.Powers)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -73,7 +72,7 @@ func (mod *Module) OpAdopt(ctx *astral.Context, q *routing.IncomingQuery, args o
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	m, err := mod.adopt(waitCtx, q.Caller(), nodeID, tier)
+	m, err := mod.adopt(waitCtx, q.Caller(), nodeID, powers)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -110,10 +109,11 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 	return nodeID, nil
 }
 
-// adopt asks target, as this node, to join the swarm through this node at
-// tier, and returns the membership its join returns. When caller is the
-// user, it approves the join request as the user meanwhile (approveJoin).
-func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, tier user.Tier) (*auth.SignedContract, error) {
+// adopt asks target, as this node, to join the swarm through this node with
+// the management contracts of powers, and returns the membership its join
+// returns. When caller is the user, it approves the join request as the user
+// meanwhile (approveJoin).
+func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, powers []string) (*auth.SignedContract, error) {
 	ctx, cancel := ctx.WithCancel()
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -123,24 +123,25 @@ func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, t
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			mod.approveJoin(ctx, userID, target, tier)
+			mod.approveJoin(ctx, userID, target, powers)
 		}()
 	}
 
 	self := mod.node.Identity()
-	return userClient.New(target, core.NewClientAs(mod.node, self)).Join(ctx, self.String(), tier)
+	return userClient.New(target, core.NewClientAs(mod.node, self)).Join(ctx, self.String(), powers)
 }
 
 // approveJoin approves, as userID, the open join request this node carries
-// for joiner at tier once joiner has signed the proposal of its membership.
-// It returns when the request has its result or ctx ends.
+// for joiner that asks for powers, once joiner has signed the proposals of its
+// contracts. It returns when the request has its result or ctx ends.
 //
 // why after the joiner's signature: approveJoinRequest refuses a proposal
-// the joiner has not signed.
+// the joiner has not signed, so each signature of the joiner but the last
+// ends in a refusal that the next one retries.
 // note: the outcome and any expiry reach the caller through the target's
 // Join, so the result of SwarmAwait is dropped.
-func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Identity, tier user.Tier) {
-	id := mod.awaitJoinRequest(ctx, joiner, tier)
+func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Identity, powers []string) {
+	id := mod.awaitJoinRequest(ctx, joiner, powers)
 	if id == nil {
 		return
 	}
@@ -151,6 +152,7 @@ func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Ident
 		}
 		_, err := mod.answerRequest(ctx, userID, id, true)
 		switch {
+		case usermod.IsNotYetAnswerable(err):
 		case errors.Is(err, &cryptomod.ErrKeyNotHeld{}):
 			mod.log.Logv(1, "adopt %v: this node holds no key of the user; the request %v waits for user.answer_request", joiner, id)
 		case err != nil:
@@ -160,8 +162,9 @@ func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Ident
 }
 
 // awaitJoinRequest returns the ID of the open join request this node carries
-// for joiner at tier, once SwarmState holds it, or nil when ctx ends first.
-func (mod *Module) awaitJoinRequest(ctx *astral.Context, joiner *astral.Identity, tier user.Tier) *astral.ObjectID {
+// for joiner that asks for powers, once SwarmState holds it, or nil when ctx
+// ends first.
+func (mod *Module) awaitJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers []string) *astral.ObjectID {
 	// why: Scan sends until its ctx ends.
 	ctx, cancel := ctx.WithCancel()
 	defer cancel()
@@ -170,7 +173,7 @@ func (mod *Module) awaitJoinRequest(ctx *astral.Context, joiner *astral.Identity
 	for id := range mod.swarmState.Scan(ctx, true) {
 		obj, _ := mod.swarmState.Get(id)
 		r, ok := obj.(*user.SignedJoinRequest)
-		if ok && !r.IsNil() && r.Carrier.IsEqual(carrier) && r.Joiner.IsEqual(joiner) && r.Tier == tier &&
+		if ok && !r.IsNil() && r.Carrier.IsEqual(carrier) && r.Joiner.IsEqual(joiner) && asksPowers(r.JoinRequest, powers) &&
 			time.Now().Before(r.Timeout.Time()) {
 			return id
 		}

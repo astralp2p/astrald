@@ -13,7 +13,7 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// readAction is a permit action outside the relay-for and tier permits.
+// readAction is a permit action outside the relay-for, member and management permits.
 const readAction = "mod.objects.read_action"
 
 // heldKeysCrypto is markerCrypto with a key index that holds the keys of held.
