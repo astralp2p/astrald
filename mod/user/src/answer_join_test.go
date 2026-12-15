@@ -581,6 +581,23 @@ func TestSelfCarriedJoinRequestNeverEntersTheSet(t *testing.T) {
 	f.requireUnchanged(t, before)
 }
 
+// TestJoinRequestWithInvalidPowersNeverEntersTheSet: admission rejects a join
+// request whose Powers name a word that is no power, or a power twice, since
+// no approval can answer it.
+func TestJoinRequestWithInvalidPowersNeverEntersTheSet(t *testing.T) {
+	for _, powers := range [][]astral.String8{{"trusted"}, {"member"}, {"manage_swarm", "manage_swarm"}, {""}} {
+		f := newJoinAnswerFixture(t)
+		before := SwarmIDsForTest(f.mod.swarmState)
+		r := joinRequestAt(f.carrier, f.joiner, time.Now())
+		r.Powers = powers
+
+		if _, err := f.mod.swarmState.Add(f.mod.ctx, r); !errors.Is(err, swarmstate.ErrRejected) {
+			t.Fatalf("%v: Add = %v; want %v", powers, err, swarmstate.ErrRejected)
+		}
+		f.requireUnchanged(t, before)
+	}
+}
+
 // TestApproveJoinAfterMembershipExpired: the user's approval of a join request
 // whose joiner's only membership has expired signs the membership it asks
 // for.

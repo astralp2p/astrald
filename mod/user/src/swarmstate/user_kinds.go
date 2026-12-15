@@ -93,9 +93,11 @@ var joinRequestKind = RequestKind{
 	// does is asking the user to approve a second membership for itself
 	// (operator, 2026-12-12). A node restored from the words holds the user
 	// key and its claim, and needs no join.
+	// why the powers: a request that names no valid powers can never be
+	// answered.
 	Valid: func(body crypto.SignableTextObject) bool {
 		r, ok := body.(*user.JoinRequest)
-		return ok && user.ValidRequestTimeout(r.FiledAt, r.Timeout) && !r.Carrier.IsEqual(r.Joiner)
+		return ok && user.ValidRequestTimeout(r.FiledAt, r.Timeout) && !r.Carrier.IsEqual(r.Joiner) && r.ValidPowers()
 	},
 	Window: func(body crypto.SignableTextObject) (time.Time, time.Time) {
 		r := body.(*user.JoinRequest)
