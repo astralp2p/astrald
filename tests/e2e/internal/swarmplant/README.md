@@ -10,7 +10,7 @@ never loads it. The session view comes from `tests/e2e/internal/provider`.
 | `entries.go` | `Signer`, `Throwaway` keys, and builders of the signed entries: `Request`, `Decline`, `Approve` and its `Batch`, `Countersign`, `Membership`, `Expulsion` |
 | `plan.go` | `Scene`, the entries of `swarm-admission-drop`, `Plant` of a scene into a node, and `Planted.Problems`, which names what a set lacks or holds beyond the expectation |
 | `files.go` | `Plant` of one entry into a node's `/swarmstate` folder through `vfs.write`, and `Files` that lists the folder |
-| `read.go` | the entries a node's set holds: `Set`, `Held`, `Each` |
+| `read.go` | the entries a node's set holds, from the names `user.follow_swarm_state` lists and their files read with `vfs.read`: `Set`, `Held` (listed), `Each` |
 | `plant_test.go` | the in-process twin of the plant: one node, planted, restarted, and read back |
 
 ## What a plant is

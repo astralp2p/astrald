@@ -24,7 +24,7 @@ def name(id_: str) -> str:
 
 
 def read(id_: str) -> str:
-    return f"user.read_swarm_state_entry?id={id_}&out=json"
+    return f"objects.load?id={id_}&out=json"
 
 
 def answering(replies: dict) -> FakeClient:
@@ -124,11 +124,11 @@ class TestExpulsions(unittest.IsolatedAsyncioTestCase):
         c = answering({
             LIST: envelopes(("string16", name("gone")), ("eos", None)),
             read("gone"): envelopes(
-                ("error_message", "swarm state entry not found")),
+                ("error_message", "object not found")),
         })
         with self.assertRaises(jsonops.OpError) as caught:
             await swarmstate.expulsions(c)
-        self.assertIn("swarm state entry not found", str(caught.exception))
+        self.assertIn("object not found", str(caught.exception))
 
     async def test_a_refused_listing_raises(self):
         c = answering({LIST: envelopes(("error_message", "not permitted"))})

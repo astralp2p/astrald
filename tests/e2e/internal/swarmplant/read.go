@@ -1,117 +1,121 @@
 package swarmplant
 
 import (
+	"bytes"
+	"errors"
 	"io"
 
+	"github.com/astralp2p/astral-go/api/user"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astral-go/lib/query"
 )
 
-// NotFound is the text of the answer of a node to the read of an entry that
-// its set does not hold.
-const NotFound = "swarm state entry not found"
-
-// Set returns the entries the set of n holds, by entry ID, as n answers its
-// swarm state ops. n answers a caller of the swarm alone.
+// Set returns the entries the set of n holds, by entry ID, as n lists them
+// and serves their files. n answers a caller of the swarm alone.
 func (n *Node) Set(ctx *astral.Context) (map[string]astral.Object, error) {
 	return ReadSet(ctx, n.Client)
 }
 
 // ReadSet returns the entries the set of the node c reaches holds, by entry
-// ID, as the node answers its swarm state ops to the caller of c. An entry the
-// node lists and does not answer is left out.
+// ID: the names user.follow_swarm_state lists, each read from its file in the
+// node's /swarmstate folder with vfs.read. A file the node lists and does not
+// serve is left out.
+//
+// note: c must be the node's own token: vfs.read with no vfs argument reads
+// the VFS of the caller, which is the node's for its node token.
 func ReadSet(ctx *astral.Context, c *astrald.Client) (map[string]astral.Object, error) {
-	refs, errp := userclient.New(nil, c).FollowSwarmState(ctx, false)
-	var listed []*astral.ObjectID
-	for ref := range refs {
-		listed = append(listed, ref.ID)
-	}
-	if *errp != nil {
-		return nil, *errp
+	refs, err := list(ctx, c)
+	if err != nil {
+		return nil, err
 	}
 
-	set := make(map[string]astral.Object, len(listed))
-	err := readEntries(ctx, c, listed, func(entry astral.Object, _ error) {
-		if entry == nil {
-			return
+	set := make(map[string]astral.Object, len(refs))
+	for _, ref := range refs {
+		data, err := readFile(ctx, c, ref.Path())
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			continue
+		}
+		entry, err := decode(data)
+		if err != nil {
+			continue
 		}
 		if id, err := astral.ResolveObjectID(entry); err == nil {
 			set[id.String()] = entry
 		}
-	})
-	return set, err
-}
-
-// Held reports whether the set of n holds the entry id. An answer other than
-// NotFound is an error.
-func (n *Node) Held(ctx *astral.Context, id *astral.ObjectID) (held bool, err error) {
-	var answered error
-	err = readEntries(ctx, n.Client, []*astral.ObjectID{id}, func(entry astral.Object, e error) {
-		held, answered = entry != nil, e
-	})
-	switch {
-	case err != nil:
-		return false, err
-	case answered != nil && answered.Error() != NotFound:
-		return false, answered
 	}
-	return held, nil
+	return set, nil
 }
 
-// readEntries reads the entries that ids name from the set of the node c
-// reaches, over user.read_swarm_state_entry, in one batch: IDs, then eos. got
-// runs once for each answer, in the order of ids: with the entry, or with the
-// error the node answered for that ID. A stream the node ends before its eos
-// returns the last error it answered, or io.ErrUnexpectedEOF.
+// Held reports whether the set of n holds the entry id: whether n lists it.
 //
-// note: a copy of the raw read of the node (mod/user/src/swarm_sync.go),
-// since astral-go no longer has a client for the op.
-// todo: removed by child 6 stage 1 (bundle D), with the op.
-func readEntries(ctx *astral.Context, c *astrald.Client, ids []*astral.ObjectID, got func(entry astral.Object, err error)) error {
-	ch, err := c.QueryChannel(ctx, "user.read_swarm_state_entry", nil, channel.AllowUnparsed(true))
+// why the listing and not the file: a file stays in the folder after its
+// entry is refused, and a member's reader is served it raw and refuses it
+// again (c6_raw), so only the listing tells what the set holds.
+func (n *Node) Held(ctx *astral.Context, id *astral.ObjectID) (bool, error) {
+	refs, err := list(ctx, n.Client)
 	if err != nil {
-		return err
+		return false, err
 	}
-	defer ch.Close()
-
-	// why: the node answers an ID before it reads the next one.
-	go func() {
-		for _, id := range ids {
-			if ch.Send(id) != nil {
-				return
-			}
+	for _, ref := range refs {
+		if ref.ID.IsEqual(id) {
+			return true, nil
 		}
-		_ = ch.Send(&astral.EOS{})
-	}()
-
-	var last error
-	var sawEOS bool
-	err = ch.Switch(
-		func(e astral.Error) error {
-			last = e
-			got(nil, e)
-			return nil
-		},
-		func(entry astral.Object) error {
-			got(entry, nil)
-			return nil
-		},
-		channel.MarkEOS(&sawEOS),
-		channel.WithContext(ctx),
-	)
-	switch {
-	case ctx.Err() != nil:
-		return ctx.Err()
-	case err != nil:
-		return err
-	case sawEOS:
-		return nil
-	case last != nil:
-		return last
 	}
-	return io.ErrUnexpectedEOF
+	return false, nil
+}
+
+// list returns the names of the entries the set of the node c reaches holds,
+// as user.follow_swarm_state lists them.
+func list(ctx *astral.Context, c *astrald.Client) ([]*user.SwarmStateRef, error) {
+	refs, errp := userclient.New(nil, c).FollowSwarmState(ctx, false)
+	var listed []*user.SwarmStateRef
+	for ref := range refs {
+		listed = append(listed, ref)
+	}
+	return listed, *errp
+}
+
+// readFile returns the content of the file at path in the VFS of the caller
+// of c, read with vfs.read.
+func readFile(ctx *astral.Context, c *astrald.Client, path string) ([]byte, error) {
+	conn, err := c.Query(ctx, vfsapi.MethodRead, query.Args{"path": path})
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+
+	data, err := io.ReadAll(conn)
+	// note: a connection may wrap the end of the stream in a net.OpError.
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return data, err
+}
+
+// decode decodes the canonical encoding of an entry. An entry of a type with
+// no blueprint here comes back as an *astral.UnparsedObject, so it keeps its
+// ID.
+func decode(data []byte) (astral.Object, error) {
+	obj, _, err := astral.Decode(bytes.NewReader(data), astral.Canonical())
+	if !errors.Is(err, astral.ErrBlueprintNotFound) {
+		return obj, err
+	}
+	r := bytes.NewReader(data)
+	typ, _, err := astral.CanonicalTypeDecoder(r)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	return astral.NewUnparsedObject(typ, payload), nil
 }
 
 // Each calls fn for each entry of set of type T.

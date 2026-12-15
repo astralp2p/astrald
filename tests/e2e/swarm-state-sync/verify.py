@@ -11,7 +11,7 @@ node3 the entry. Claims:
 - node1, node2 and node3 each hold, within CONVERGE seconds of the oracle's
   start, one expel request filed by node1 for the throwaway identity, read
   with the node's own token through `user.follow_swarm_state` and
-  `user.read_swarm_state_entry` (`lib/swarmstate.py`);
+  `objects.load` (`lib/swarmstate.py`);
 - the three hold the same entry.
 """
 import asyncio

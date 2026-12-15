@@ -18,7 +18,7 @@ request and nothing pushes it: SwarmState sync is the only path to node3.
   - node3 was restarted exactly once;
   - within 60 s of the oracle's start node1, node2 and node3 each hold one
     expel request filed by node1 for the subject, read with the node's own
-    token through `user.follow_swarm_state` and `user.read_swarm_state_entry`
+    token through `user.follow_swarm_state` and `objects.load`
     (`lib/jsonops.py`, `lib/swarmstate.py`), and the three hold the same
     entry.
 

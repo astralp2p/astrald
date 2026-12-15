@@ -13,8 +13,8 @@ node approves, and the host mints the app (held decision S7).
 - **oracle** `verify.py` — on node2, with node2's token: the token
   authenticates as its app; `user.swarm_requests` lists one registration
   request node2 filed under the name, `fulfilled`, holding the SHA-256 of the
-  nonce; SwarmState (`user.follow_swarm_state`, then
-  `user.read_swarm_state_entry` per entry) holds an Approval of that request
+  nonce; SwarmState (`user.follow_swarm_state`, then `objects.load` per
+  entry) holds an Approval of that request
   signed by node1, none signed by node2, and one contract that names it, the
   hosted_app contract node2 issued the app.
 

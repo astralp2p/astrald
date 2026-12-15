@@ -11,8 +11,8 @@ set, and node3 learns it and leaves the swarm.
   - node1's SwarmState holds exactly one expulsion of node3, issued by the
     User (`mod/user/src/expel.go` `Expel`);
   - node2's SwarmState holds the same entry within 30 s, read with node2's
-    own token through `user.follow_swarm_state` and
-    `user.read_swarm_state_entry` (`lib/swarmstate.py`). node1 pushes the ban
+    own token through `user.follow_swarm_state` and `objects.load`
+    (`lib/swarmstate.py`). node1 pushes the ban
     to node3 alone, and node2's receiver keeps a pushed ban out of its
     SwarmState, so the entry reached node2 by the SwarmState sync;
   - node3 reads itself `unclaimed` within 30 s, and its log holds `leaving

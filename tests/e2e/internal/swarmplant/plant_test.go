@@ -9,7 +9,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
-	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/tests/e2e/internal/swarmplant"
 )
 
@@ -71,17 +70,12 @@ func TestPlantedSceneIsAdmittedOrDroppedWhenTheNodeStarts(t *testing.T) {
 		}
 	}
 	if held, err := node.Held(ctx, mustID(t, planted.Foreign)); err != nil || held {
-		t.Errorf("the node answers the read of the foreign entry: %v, %v; want %q", held, err, swarmplant.NotFound)
+		t.Errorf("the node lists the foreign entry: %v, %v; want it left out", held, err)
 	}
 }
 
-// TestNamesMatchTheNode: swarmplant.NotFound is what the node answers for an
-// entry its set does not hold, and the scene asks for an action no request may
-// ask for.
+// TestNamesMatchTheNode: the scene asks for an action no request may ask for.
 func TestNamesMatchTheNode(t *testing.T) {
-	if swarmplant.NotFound != usersrc.ErrEntryNotFound.Error() {
-		t.Errorf("swarmplant.NotFound = %q; want %q", swarmplant.NotFound, usersrc.ErrEntryNotFound.Error())
-	}
 	if swarmplant.Sudo != (auth.SudoAction{}).ObjectType() {
 		t.Errorf("swarmplant.Sudo = %q; want %q", swarmplant.Sudo, (auth.SudoAction{}).ObjectType())
 	}

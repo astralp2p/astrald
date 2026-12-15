@@ -59,6 +59,7 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
             if qs.startswith("user.follow_swarm_state"):
                 return [envelope("string16", f"{e['Type']}/{i}")
                         for i, e in entries.items()] + [jsonops.EOS]
+            assert qs.startswith("objects.load?"), qs
             return [entries[qs.split("id=")[1].split("&")[0]]]
         return FakeClient(script)
 
@@ -90,9 +91,9 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
     async def test_an_entry_the_node_lists_but_cannot_read_raises(self):
         # why: an oracle that skipped it would pass while the node lists an
         # entry it does not serve.
-        c = self.holding({REQ1: envelope("error_message", "swarm state entry not found"),
+        c = self.holding({REQ1: envelope("error_message", "object not found"),
                           REQ2: contract(USER, JOINER)})
-        with self.assertRaisesRegex(jsonops.OpError, "swarm state entry not found"):
+        with self.assertRaisesRegex(jsonops.OpError, "object not found"):
             await joinreq.entries(c)
         with self.assertRaises(jsonops.OpError):
             await joinreq.memberships(c, JOINER, USER)

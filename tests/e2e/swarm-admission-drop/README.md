@@ -43,10 +43,11 @@ the set holds only what the scene plants.
 ## What each half shows
 
 - **Dropped.** node2 reads the foreign Decline at its start and refuses it, so
-  its set never holds it and `user.read_swarm_state_entry` answers `swarm state
-  entry not found`. Its file stays, since nothing removes a file. node1 and
-  node3 follow node2, hold the kept Decline of the User, which proves the
-  entries reach them, and never receive the foreign one.
+  its set never admits it and `user.follow_swarm_state` never lists it. Its
+  file stays, since nothing removes a file, and is served raw to a member
+  that reads it with `vfs.read`, whose reader rejects it. node1 and node3
+  follow node2, hold the kept Decline of the User, which proves the entries
+  reach them, and never receive the foreign one.
 - **Stays, not acted on.** Both approvers' batches enter every set, the
   expelled one's too. Every node builds the contract of the approver the User
   did not expel and none builds one for the expelled approver, whose signatures
