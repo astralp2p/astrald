@@ -380,6 +380,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "indexing-fs-watch-feed"),
              ("local", "repo-removal-sticks"),
              ("local", "swarm-adopt"),
+             ("local", "app-request-approval"),
              ("local", "bootstrap-passphrase"),
              ("local", "bootstrap-user-op"),
              ("local", "claim-race"),

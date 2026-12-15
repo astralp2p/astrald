@@ -156,11 +156,12 @@ w63 docker: import-user-software-key
 w64 docker: introduce-node-setup → introduce-node
 w65 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
             → join-complete
-w66 docker: manager-answers
-w67 docker: distribution-gate-setup
+w66 docker: app-request-approval
+w67 docker: manager-answers
+w68 docker: distribution-gate-setup
             config node1.apphost.gate = {}
-w68 docker: bootstrap-passphrase
-w69 docker: claim-race
-w70 docker: expel-management-node
-w71 docker: concurrent-adoption
-w72 docker: swarm-holder-adopt
+w69 docker: bootstrap-passphrase
+w70 docker: claim-race
+w71 docker: expel-management-node
+w72 docker: concurrent-adoption
+w73 docker: swarm-holder-adopt

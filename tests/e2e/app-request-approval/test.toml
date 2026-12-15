@@ -1,0 +1,8 @@
+nodes    = ["ar1", "ar2"]
+timeout  = 300
+restart  = ["ar2"]
+# why destroys: the driver claims ar1 from new words and ar2 joins it, and
+# their sets keep the app's four requests.
+destroys = true
+host_listener = "keeps the app process on the test host, whose request_answered handler ar2 dials, across a restart of ar2"
+facts    = ["app_request_approval"]

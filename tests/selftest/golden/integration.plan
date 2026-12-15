@@ -153,11 +153,12 @@ w63 local: import-user-software-key
 w64 local: introduce-node-setup → introduce-node
 w65 local: join-pending-setup → join-restart-carrier → join-restart-joiner
            → join-complete
-w66 local: manager-answers
-w67 local: distribution-gate-setup
+w66 local: app-request-approval
+w67 local: manager-answers
+w68 local: distribution-gate-setup
            config node1.apphost.gate = {}
-w68 local: bootstrap-passphrase
-w69 local: claim-race
-w70 local: expel-management-node
-w71 local: concurrent-adoption
-w72 local: swarm-holder-adopt
+w69 local: bootstrap-passphrase
+w70 local: claim-race
+w71 local: expel-management-node
+w72 local: concurrent-adoption
+w73 local: swarm-holder-adopt

@@ -127,6 +127,7 @@ concurrent-adoption
 swarm-adopt
 swarm-holder-adopt
 app-node-restart-reconnect
+app-request-approval
 blueprint-survives-restart
 services-node-restart
 services-consumer-restart

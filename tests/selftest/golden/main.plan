@@ -166,3 +166,4 @@ w70 local: join-pending-setup → join-restart-carrier → join-restart-joiner
 w71 local: expel-management-node
 w72 local: concurrent-adoption
 w73 local: swarm-holder-adopt
+w74 local: app-request-approval

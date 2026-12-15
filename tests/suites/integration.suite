@@ -84,6 +84,7 @@ services-app-call
 services-provider-gone
 app-preexisting-provider-sync
 app-node-restart-reconnect
+app-request-approval
 services-node-restart
 services-consumer-restart
 blueprint-survives-restart
