@@ -18,7 +18,13 @@ func (mod *Module) OpLs(ctx *astral.Context, q *routing.IncomingQuery, args opLs
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessRead)
+	// note: the action names the path as sent, so an absent path asks an empty one, and lists the root.
+	var sent string
+	if args.Path != nil {
+		sent = *args.Path
+	}
+
+	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessRead, sent)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

@@ -20,7 +20,7 @@ type opReadArgs struct {
 // note: the content comes from the local group only, with the zone narrowed to the device zone. Content that is
 // missing is a failure, and no network lookup replaces it.
 func (mod *Module) OpRead(ctx *astral.Context, q *routing.IncomingQuery, args opReadArgs) error {
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessRead)
+	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessRead, args.Path)
 	if err != nil {
 		return q.Reject()
 	}

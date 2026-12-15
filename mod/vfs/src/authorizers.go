@@ -102,6 +102,7 @@ func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *apiauth.SeeObject
 // evaluator of the VFS answering yes.
 //
 // note: VFS 6, section 6 "Reading by ObjectID" names no root caller here; the permit is asked of the auth module.
+// note: the action has an empty path: a read by ObjectID names no path of the VFS.
 func (mod *Module) maySeeObjectsIn(ctx *astral.Context, actor, vfsID *astral.Identity) bool {
 	if actor.IsZero() {
 		return false

@@ -2,8 +2,10 @@ package vfs
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
+	apiauth "github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -223,5 +225,150 @@ func TestAuthorizeManage(t *testing.T) {
 	}
 	if _, ok := f.auth.asked[len(f.auth.asked)-1].(*vfsapi.ManageAction); !ok {
 		t.Error("the permit was not asked as a manage action")
+	}
+}
+
+// askedPath is one action the auth module was asked: its kind, read or write, and its path.
+type askedPath struct {
+	write bool
+	path  string
+}
+
+// askedPaths returns the read and write actions the auth module was asked, in order.
+func askedPaths(asked []apiauth.ActionObject) (list []askedPath) {
+	for _, action := range asked {
+		switch v := action.(type) {
+		case *vfsapi.ReadAction:
+			list = append(list, askedPath{path: string(v.Path)})
+		case *vfsapi.WriteAction:
+			list = append(list, askedPath{write: true, path: string(v.Path)})
+		}
+	}
+
+	return list
+}
+
+// pathAuth records every action as fakeAuth does, and allows each one unless it names the path refuse.
+type pathAuth struct {
+	*fakeAuth
+	refuse string
+}
+
+func (a *pathAuth) Authorize(_ *astral.Context, action apiauth.ActionObject) bool {
+	a.asked = append(a.asked, action)
+
+	for _, p := range askedPaths([]apiauth.ActionObject{action}) {
+		if p.path == a.refuse {
+			return false
+		}
+	}
+
+	return true
+}
+
+// TestAuthorizeAsksEachOpWithItsPath: each op asks the action of its access with the path as the query names it,
+// before it parses the path. A stranger is refused at the first action, so move records its first path here.
+func TestAuthorizeAsksEachOpWithItsPath(t *testing.T) {
+	f := newReadOpsFixture(t)
+	stranger := astral.GenerateIdentity()
+
+	cases := []struct {
+		name string
+		fn   any
+		kv   []string
+		want askedPath
+	}{
+		{"ls", f.mod.OpLs, []string{"path", "/a"}, askedPath{path: "/a"}},
+		{"ls without a path", f.mod.OpLs, nil, askedPath{path: ""}},
+		{"stat", f.mod.OpStat, []string{"path", "/a/b"}, askedPath{path: "/a/b"}},
+		{"stat of an invalid path", f.mod.OpStat, []string{"path", "no-slash"}, askedPath{path: "no-slash"}},
+		{"statfs", f.mod.OpStatfs, nil, askedPath{path: ""}},
+		{"read", f.mod.OpRead, []string{"path", "/swarmstate/../x"}, askedPath{path: "/swarmstate/../x"}},
+		{"write", f.mod.OpWrite, []string{"path", "/w"}, askedPath{write: true, path: "/w"}},
+		{"mkdir", f.mod.OpMkdir, []string{"path", "/m/n"}, askedPath{write: true, path: "/m/n"}},
+		{"remove", f.mod.OpRemove, []string{"path", "/r"}, askedPath{write: true, path: "/r"}},
+		{"touch", f.mod.OpTouch, []string{"path", "/t"}, askedPath{write: true, path: "/t"}},
+		{"move", f.mod.OpMove, []string{"from", "/from", "to", "/to"}, askedPath{write: true, path: "/from"}},
+	}
+
+	for _, tc := range cases {
+		f.auth.asked = nil
+		readOpsRoute(t, tc.fn, stranger, readOpsQuery(tc.name, append([]string{"vfs", f.vfs.String()}, tc.kv...)...))
+
+		got := askedPaths(f.auth.asked)
+		if len(got) != 1 || got[0] != tc.want {
+			t.Errorf("%s asked %+v, want one %+v", tc.name, got, tc.want)
+		}
+		if len(f.auth.asked) == 1 && !f.auth.asked[0].Actor().IsEqual(stranger) {
+			t.Errorf("%s asked for %v, want the caller", tc.name, f.auth.asked[0].Actor())
+		}
+	}
+}
+
+// TestMoveAsksAWriteForEachPath: a move asks a write for its source, then for its target, and a refusal of either
+// alone refuses the move and changes nothing.
+func TestMoveAsksAWriteForEachPath(t *testing.T) {
+	both := []askedPath{{write: true, path: "/f"}, {write: true, path: "/g"}}
+
+	for _, tc := range []struct {
+		refuse string
+		asked  []askedPath
+	}{
+		{"/g", both},
+		{"/f", both[:1]},
+	} {
+		mod, vol, _ := changeTestModule(t)
+		auth := &pathAuth{fakeAuth: newFakeAuth(), refuse: tc.refuse}
+		mod.Auth = auth
+		addFile(t, mod, vol, vol.RootID, "f", "x")
+		caller := astral.GenerateIdentity()
+		args := map[string]any{"vfs": vol.Identity.String(), "from": "/f", "to": "/g"}
+
+		changeTestErr(t, changeTestRoute(t, mod.OpMove, caller, args).receive(), vfsapi.ErrNotPermitted)
+
+		if got := askedPaths(auth.asked); !slices.Equal(got, tc.asked) {
+			t.Errorf("refusing %s: asked %+v, want %+v", tc.refuse, got, tc.asked)
+		}
+		if changeTestFind(t, mod, vol, "/f") == nil || changeTestFind(t, mod, vol, "/g") != nil {
+			t.Errorf("refusing %s: the refused move changed the VFS", tc.refuse)
+		}
+	}
+
+	mod, vol, _ := changeTestModule(t)
+	auth := &pathAuth{fakeAuth: newFakeAuth(), refuse: "/none"}
+	mod.Auth = auth
+	addFile(t, mod, vol, vol.RootID, "f", "x")
+	args := map[string]any{"vfs": vol.Identity.String(), "from": "/f", "to": "/g"}
+
+	if _, ok := changeTestRoute(t, mod.OpMove, astral.GenerateIdentity(), args).receive().(*vfsapi.Entry); !ok {
+		t.Fatal("a move with both paths allowed answered no entry")
+	}
+	if got := askedPaths(auth.asked); !slices.Equal(got, both) {
+		t.Errorf("an allowed move asked %+v, want %+v", got, both)
+	}
+}
+
+// TestStatfsAndSeeObjectsAskAnEmptyPath: statfs and a read by ObjectID name no path, so each asks one read with an
+// empty path.
+func TestStatfsAndSeeObjectsAskAnEmptyPath(t *testing.T) {
+	r := newReadOpsFixture(t)
+	stranger := astral.GenerateIdentity()
+
+	r.run(t, "statfs", stranger, "vfs", r.vfs.String()).wantError(t, vfsapi.ErrNotPermitted)
+	if got := askedPaths(r.auth.asked); !slices.Equal(got, []askedPath{{}}) {
+		t.Errorf("statfs asked %+v, want one read with an empty path", got)
+	}
+
+	s := newSeeFixture(t)
+	if s.see(stranger, s.file) {
+		t.Fatal("a stranger sees a file by ObjectID")
+	}
+
+	got := askedPaths(s.auth.asked)
+	if !slices.Equal(got, []askedPath{{}}) {
+		t.Fatalf("see objects asked %+v, want one read with an empty path", got)
+	}
+	if read := s.auth.asked[0].(*vfsapi.ReadAction); !read.VFSID.IsEqual(s.vfs) {
+		t.Errorf("see objects asked for VFS %v, want %v", read.VFSID, s.vfs)
 	}
 }

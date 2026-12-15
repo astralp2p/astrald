@@ -19,7 +19,7 @@ func (mod *Module) OpMkdir(ctx *astral.Context, q *routing.IncomingQuery, args o
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessWrite)
+	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessWrite, args.Path)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

@@ -30,22 +30,34 @@ func (mod *Module) isRootCaller(caller *astral.Identity) bool {
 }
 
 // authorizeVFS checks the caller in the order of VFS 6, section 6: authorization first, then whether the VFS
-// exists. The caller of this function checks the path after it.
+// exists. The caller of this function checks the paths after it.
 //
 // A read or a write is allowed when the caller is the VFS identity, or a root caller, or holds a permit for the
 // action with the VFS in its constraints. A write does not imply a read. The zero identity is never allowed.
 // The errors are vfsapi.ErrNotPermitted and vfsapi.ErrNoSuchVFS.
-func (mod *Module) authorizeVFS(ctx *astral.Context, caller, vfsID *astral.Identity, want access) (*dbVolume, error) {
-	if !mod.mayAccess(ctx, caller, vfsID, want) {
-		return nil, vfsapi.ErrNotPermitted
+//
+// One action is asked per path, and every path must be allowed. No path asks one action with an empty path: an
+// action on the whole VFS (vfs.statfs).
+// note: a path is asked as the query names it; the op parses it after this call.
+func (mod *Module) authorizeVFS(ctx *astral.Context, caller, vfsID *astral.Identity, want access, paths ...string) (*dbVolume, error) {
+	if len(paths) == 0 {
+		paths = []string{""}
+	}
+
+	for _, path := range paths {
+		if !mod.mayAccess(ctx, caller, vfsID, want, path) {
+			return nil, vfsapi.ErrNotPermitted
+		}
 	}
 
 	return mod.db.findVolume(vfsID)
 }
 
-// mayAccess reports whether a caller may read or write a VFS: the caller is the VFS identity, or a root caller, or
-// holds a permit for the action with the VFS in its constraints. The zero identity may do nothing.
-func (mod *Module) mayAccess(ctx *astral.Context, caller, vfsID *astral.Identity, want access) bool {
+// mayAccess reports whether a caller may read or write a path of a VFS: the caller is the VFS identity, or a root
+// caller, or holds a permit for the action with the VFS in its constraints. The zero identity may do nothing.
+//
+// note: the action carries the path, so a handler may decide by it; the constraints of a permit do not read it.
+func (mod *Module) mayAccess(ctx *astral.Context, caller, vfsID *astral.Identity, want access, path string) bool {
 	switch {
 	case caller.IsZero():
 		return false
@@ -57,9 +69,9 @@ func (mod *Module) mayAccess(ctx *astral.Context, caller, vfsID *astral.Identity
 
 	switch want {
 	case accessRead:
-		return mod.Auth.Authorize(ctx, &vfsapi.ReadAction{Action: action, VFSID: vfsID})
+		return mod.Auth.Authorize(ctx, &vfsapi.ReadAction{Action: action, VFSID: vfsID, Path: astral.String16(path)})
 	case accessWrite:
-		return mod.Auth.Authorize(ctx, &vfsapi.WriteAction{Action: action, VFSID: vfsID})
+		return mod.Auth.Authorize(ctx, &vfsapi.WriteAction{Action: action, VFSID: vfsID, Path: astral.String16(path)})
 	}
 
 	return false
@@ -81,16 +93,16 @@ func (mod *Module) authorizeManage(ctx *astral.Context, caller *astral.Identity)
 	return vfsapi.ErrNotPermitted
 }
 
-// authorizeVFSQuery authorizes the caller of a query on the VFS the query names and returns it. A nil vfsArg names
-// the caller.
+// authorizeVFSQuery authorizes the caller of a query on the VFS the query names, once per path the query names, and
+// returns the VFS. A nil vfsArg names the caller. No path asks one action with an empty path (authorizeVFS).
 //
-// The caller checks the path after this call, as VFS 6, section 6 orders it.
-func (mod *Module) authorizeVFSQuery(ctx *astral.Context, q *routing.IncomingQuery, vfsArg *astral.Identity, want access) (*dbVolume, error) {
+// The caller checks the paths after this call, as VFS 6, section 6 orders it.
+func (mod *Module) authorizeVFSQuery(ctx *astral.Context, q *routing.IncomingQuery, vfsArg *astral.Identity, want access, paths ...string) (*dbVolume, error) {
 	if vfsArg == nil {
 		vfsArg = q.Caller()
 	}
 
-	return mod.authorizeVFS(ctx, q.Caller(), vfsArg, want)
+	return mod.authorizeVFS(ctx, q.Caller(), vfsArg, want, paths...)
 }
 
 // authorizeManageQuery checks a query for a manage operation: it must not come from the network, and its caller

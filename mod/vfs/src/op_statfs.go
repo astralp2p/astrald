@@ -17,6 +17,7 @@ func (mod *Module) OpStatfs(ctx *astral.Context, q *routing.IncomingQuery, args 
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
+	// note: statfs names no path, so it asks one action with an empty path, on the whole VFS.
 	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessRead)
 	if err != nil {
 		return ch.Send(astral.Err(err))
