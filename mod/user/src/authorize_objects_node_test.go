@@ -39,17 +39,18 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 	a := nodetest.Run(t, connectConfig)
 	m, trusted := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
 	userID := a.Bootstrap("").Identity
-	for sibling, tier := range map[*nodetest.Node]user.Tier{m: user.TierMember, trusted: user.TierTrusted} {
+	for _, sibling := range []*nodetest.Node{m, trusted} {
 		sibling.AddEndpoint(a)
-		membership, err := user.NewMembership(userID, sibling.Identity(), tier, nil, time.Hour)
+		membership, err := user.NewMembership(userID, sibling.Identity(), user.TierMember, nil, time.Hour)
 		if err != nil {
-			t.Fatalf("new %v membership: %v", tier, err)
+			t.Fatalf("new membership: %v", err)
 		}
 		indexSigned(t, membership, a, sibling, a)
 		if !a.InSwarm(sibling.Identity()) {
-			t.Fatalf("the %v sibling is not in a's swarm", tier)
+			t.Fatalf("the sibling %v is not in a's swarm", sibling.Identity())
 		}
 	}
+	indexSigned(t, powerTo(t, userID, trusted.Identity(), manageUserDataAction), a, trusted, a)
 
 	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(userID))
 	if err != nil {

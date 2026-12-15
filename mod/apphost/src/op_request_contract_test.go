@@ -35,7 +35,7 @@ const seeObjectsType = "mod.auth.see_objects_action"
 // requests filed through SwarmAdd. SwarmAwait passes progress an Approval of
 // a request it lists and returns a link from the host to the app of the
 // request that names it. IsSwarmMember answers for members, and Holds for
-// the host at tier.
+// the powers of the host.
 //
 // note: the embedded nil interface panics on any other method.
 type contractUser struct {
@@ -44,8 +44,8 @@ type contractUser struct {
 	host    *astral.Identity
 	members []*astral.Identity
 	seeded  []astral.Object
-	// tier is the tier of the host, or "" for none.
-	tier user.Tier
+	// powers is the management permits of the host.
+	powers []string
 
 	mu    sync.Mutex
 	calls int
@@ -63,7 +63,7 @@ func (u *contractUser) IsSwarmMember(id *astral.Identity) bool {
 }
 
 func (u *contractUser) Holds(id *astral.Identity, action string) bool {
-	return id.IsEqual(u.host) && tierHolds(u.tier, action)
+	return id.IsEqual(u.host) && slices.Contains(u.powers, action)
 }
 
 func (u *contractUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {
@@ -500,23 +500,21 @@ func TestRequestContractOnUnclaimedNodeNamesNoRegistration(t *testing.T) {
 // host to the app that names a request and holds the permits asked, with no
 // parent link, as the user's approval of the host's own request writes it,
 // answers a second call for the same permits at once, and nothing is filed.
-// On a Member host, or a host with no tier, the same link leaves the op to
-// file a request.
+// On a Member host the same link leaves the op to file a request.
 func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
 	asked := permits(seeObjectsType, auth.ServeObjectsAction{}.ObjectType())
 	for _, tc := range []struct {
 		name    string
-		tier    user.Tier
+		powers  []string
 		covered bool
 	}{
-		{"a Privileged host", user.TierPrivileged, true},
-		{"a Member host", user.TierMember, false},
-		{"a host with no tier", "", false},
+		{"a Privileged host", []string{manageSwarmAction}, true},
+		{"a Member host", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			self := astral.GenerateIdentity()
 			h := newContractHost(t, self)
-			h.user.tier = tc.tier
+			h.user.powers = tc.powers
 			link := indexLink(t, h.authority, self, h.app, requestIDOf(t, "request"), asked...)
 
 			answers := requestContract(t, h.mod, h.app, asked)

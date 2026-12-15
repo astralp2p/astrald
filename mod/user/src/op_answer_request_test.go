@@ -202,8 +202,8 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 // why: this node's Decline ends its auto-answer rules, so a decline that
 // asked no action let any local caller veto them.
 func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
-	f := newWalkFixture(t, user.TierPrivileged)
-	req := f.file(t, user.TierPrivileged, adminNetworkType)
+	f := newWalkFixture(t, managesSwarm)
+	req := f.file(t, managesSwarm, adminNetworkType)
 
 	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
 

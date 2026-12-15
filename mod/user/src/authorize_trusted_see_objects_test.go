@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -31,12 +30,12 @@ func TestTrustedSeesObjectsOnThisNodeOnly(t *testing.T) {
 	authority.Add(mod.trustedSeeObjectsAuthorizer())
 	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	expelled, lapsed, outsider := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, privileged, user.TierPrivileged, time.Hour)
-	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
-	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
-	indexMembership(t, authority, userID, expelled, user.TierTrusted, time.Hour)
-	indexMembership(t, authority, userID, lapsed, user.TierTrusted, -time.Minute)
-	indexMembership(t, authority, astral.GenerateIdentity(), outsider, user.TierPrivileged, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, expelled, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, lapsed, -time.Minute, manageUserDataAction)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 	if mod.AuthorizeTrustedSeeObjects(astral.NewContext(nil), seeObjectsAction(expelled)) {
 		t.Fatal("the Trusted clause admits an expelled Trusted node")
@@ -79,7 +78,7 @@ func TestTrustedSeeObjectsContractCarriesWithoutNodeLocal(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeTrustedSeeObjects))
 	trusted, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexMembership(t, authority, userID, trusted, user.TierTrusted, time.Hour)
+	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
 	indexPermit(t, authority, trusted, subject, seeObjectsType, 0)
 
 	if !authority.Authorize(astral.NewContext(nil), seeObjectsAction(subject)) {

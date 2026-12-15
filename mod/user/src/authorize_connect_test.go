@@ -8,7 +8,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core/assets"
@@ -40,7 +39,8 @@ func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipOf(t, userID, privileged, user.TierPrivileged, time.Hour)},
+		{Contract: membershipContract(t, userID, privileged, time.Hour)},
+		{Contract: powerContract(t, userID, privileged, manageSwarmAction, time.Hour)},
 		adminNetworkMembership(userID, member),
 		adminNetworkMembership(userID, expelled),
 		adminNetworkMembership(astral.GenerateIdentity(), outsider),
@@ -338,7 +338,7 @@ func TestExpelledMembersContractGrantsNothing(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
-	indexMembership(t, authority, userID, member, user.TierMember, time.Hour)
+	seedMembership(t, authority, userID, member, time.Hour)
 	indexPermit(t, authority, userID, member, adminNetworkType, 1)
 	indexPermit(t, authority, member, viaMember, adminNetworkType, 0)
 	indexPermit(t, authority, userID, direct, adminNetworkType, 0)
@@ -398,7 +398,7 @@ func TestConnectActionDelegatedByMemberIsRefused(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
-	indexPermit(t, authority, userID, member, user.TierMember.Action(), 0)
+	seedMembership(t, authority, userID, member, time.Hour)
 	indexPermit(t, authority, member, outsider, connectType, 0)
 
 	if !mod.IsSwarmMember(member) {

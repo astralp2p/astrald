@@ -651,7 +651,7 @@ func TestConcurrentClaimsCommitOnce(t *testing.T) {
 	for i := range claims {
 		userKey := secp256k1.New()
 		userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
-		sc := &auth.SignedContract{Contract: membershipOf(t, userID, f.nodeID, user.TierMember, 24*time.Hour)}
+		sc := &auth.SignedContract{Contract: membershipContract(t, userID, f.nodeID, 24*time.Hour)}
 		var err error
 		if sc.IssuerSig, err = secp256k1sig.SignASN1(userKey, sc.SignableHash()); err != nil {
 			t.Fatalf("issuer sig: %v", err)

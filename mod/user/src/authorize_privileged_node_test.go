@@ -163,14 +163,15 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	// why the swarm state: a indexes a contract p or m issued only once that
 	// sibling's membership is in a's set.
-	for sibling, tier := range map[*nodetest.Node]user.Tier{p: user.TierPrivileged, m: user.TierMember} {
+	for _, sibling := range []*nodetest.Node{p, m} {
 		sibling.AddEndpoint(a)
-		membership, err := user.NewMembership(userID, sibling.Identity(), tier, nil, time.Hour)
+		membership, err := user.NewMembership(userID, sibling.Identity(), user.TierMember, nil, time.Hour)
 		if err != nil {
-			t.Fatalf("new %v membership: %v", tier, err)
+			t.Fatalf("new membership: %v", err)
 		}
 		storeSigned(t, membership, a, sibling, a)
 	}
+	storeSigned(t, powerTo(t, userID, p.Identity(), manageSwarmAction), a, p, a)
 	app.AddEndpoint(a)
 
 	for op, probe := range privilegedProbes {
@@ -236,22 +237,21 @@ func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	ctx := astral.NewContext(nil)
 
-	for i, tier := range []user.Tier{user.TierMember, user.TierPrivileged} {
-		membership, err := user.NewMembership(userID, p.Identity(), tier, nil, time.Hour)
-		if err != nil {
-			t.Fatalf("new %v membership: %v", tier, err)
+	membership, err := user.NewMembership(userID, p.Identity(), user.TierMember, nil, time.Hour)
+	if err != nil {
+		t.Fatalf("new membership: %v", err)
+	}
+	storeSigned(t, membership, a, p, a)
+	// why after the membership: a indexes a contract p issued only once p's membership is in
+	// a's swarm state.
+	indexSigned(t, privilegedLink(p.Identity(), s.Identity(), a.Identity(), 0), p, s, a)
+	for _, power := range []bool{false, true} {
+		if power {
+			storeSigned(t, powerTo(t, userID, p.Identity(), manageSwarmAction), a, p, a)
 		}
-		storeSigned(t, membership, a, p, a)
-		if i == 0 {
-			// why after the first membership: a indexes a contract p issued only once p's
-			// membership is in a's swarm state.
-			indexSigned(t, privilegedLink(p.Identity(), s.Identity(), a.Identity(), 0), p, s, a)
-		}
-
-		want := tier == user.TierPrivileged
 		for _, action := range phase3Actions(s.Identity(), a.Identity()) {
-			if got := authOf(a).Authorize(ctx, action); got != want {
-				t.Errorf("%v for s through a contract of p, %v on a: authorized %v; want %v", action.ObjectType(), tier, got, want)
+			if got := authOf(a).Authorize(ctx, action); got != power {
+				t.Errorf("%v for s through a contract of p on a, p holding ManageSwarmAction %v: authorized %v; want %v", action.ObjectType(), power, got, power)
 			}
 		}
 	}
