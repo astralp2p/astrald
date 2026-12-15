@@ -50,15 +50,21 @@ func seedMember(t *testing.T, authority *authsrc.Module, issuer, subject *astral
 // TestManageActionsWalk: the auth walk allows ManageSwarmAction and
 // ManageUserDataAction to the user and to a node that holds a user→node
 // contract carrying the permit, and refuses a node without one, a node with
-// only the other power, an expelled node and no identity.
+// only the other power, a node a Privileged node signed the permit to, an
+// expelled node and no identity.
 func TestManageActionsWalk(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
 	swarm, data, bare, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	passed := astral.GenerateIdentity()
 	seedMember(t, authority, userID, swarm, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, data, time.Hour, manageUserDataAction)
 	seedMember(t, authority, userID, bare, time.Hour)
 	seedMember(t, authority, userID, expelled, time.Hour, manageSwarmAction)
+	// why: the user's contract carries Delegation 0, so the walk refuses the
+	// hop above a contract its holder signs.
+	seedMember(t, authority, userID, passed, time.Hour)
+	indexUnchecked(t, authority, powerContract(t, swarm, passed, manageSwarmAction, time.Hour))
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	ctx := astral.NewContext(nil)
@@ -71,6 +77,7 @@ func TestManageActionsWalk(t *testing.T) {
 		{"a node with a ManageSwarmAction contract", swarm, [2]bool{true, false}},
 		{"a node with a ManageUserDataAction contract", data, [2]bool{false, true}},
 		{"a node with no management contract", bare, [2]bool{false, false}},
+		{"a node a Privileged node signed ManageSwarmAction to", passed, [2]bool{false, false}},
 		{"an expelled node", expelled, [2]bool{false, false}},
 		{"no identity", nil, [2]bool{false, false}},
 	} {

@@ -63,8 +63,8 @@ func powerActions[W ~string](powers []W) []string {
 // the swarm: the Membership, then the management contract of each of
 // actions, all for requestID and until until.
 //
-// why one expiry: a management contract may not outlast the Membership of its
-// subject (SwarmState admission).
+// why one expiry: the walk reads no Membership, so a power ends with the
+// Membership only because the two expire together.
 func memberContracts(swarmUser, node *astral.Identity, requestID *astral.ObjectID, until astral.Time, actions []string) ([]*auth.Contract, error) {
 	m, err := user.NewMembershipUntil(swarmUser, node, requestID, until)
 	if err != nil {

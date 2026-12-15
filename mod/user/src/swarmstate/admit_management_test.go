@@ -36,14 +36,14 @@ func managementCases(t *testing.T, u, m key) []anchorCase {
 	set := []astral.Object{membership(t, u, h), membership(t, u, m), withPermits(t, u, h, soon, manageSwarmAction)}
 
 	return []anchorCase{
-		{"ManagementOfUserToMember", set, withPermits(t, u, m, soon, manageSwarmAction), Accept},
+		{"ManagementFromUserToMember", set, withPermits(t, u, m, soon, manageSwarmAction), Accept},
 		{"ManagementWithoutMembershipAccepted", set, withPermits(t, u, x, soon, manageSwarmAction), Accept},
 		{"ManagementOutlastingMembershipAccepted", set, withPermits(t, u, m, late, manageUserDataAction), Accept},
-		{"ManagementOfHolderRejected", set, withPermits(t, h, m, soon, manageUserDataAction), Reject},
-		{"ManagementOfMemberRejected", set, withPermits(t, m, h, soon, manageSwarmAction), Reject},
-		{"ManagementOfStrangerRejected", set, withPermits(t, x, m, soon, manageUserDataAction), Reject},
+		{"ManagementFromHolderRejected", set, withPermits(t, h, m, soon, manageUserDataAction), Reject},
+		{"ManagementFromMemberRejected", set, withPermits(t, m, h, soon, manageSwarmAction), Reject},
+		{"ManagementFromStrangerRejected", set, withPermits(t, x, m, soon, manageUserDataAction), Reject},
 		{"ManagementToUserRejected", set, withPermits(t, u, u, soon, manageSwarmAction), Reject},
-		{"ManagementOfHolderToUserRejected", set, withPermits(t, h, u, soon, manageUserDataAction), Reject},
+		{"ManagementFromHolderToUserRejected", set, withPermits(t, h, u, soon, manageUserDataAction), Reject},
 		{"MemberAndManagementPermitsRejected", set, withPermits(t, u, x, soon, memberAction, manageSwarmAction), Reject},
 		{"MemberAndOtherPermitsRejected", set, withPermits(t, u, x, soon, memberAction, otherAction), Reject},
 		{"MemberAndOtherPermitsOfMemberRejected", set, withPermits(t, m, x, soon, otherAction, memberAction), Reject},
