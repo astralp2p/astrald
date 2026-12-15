@@ -22,19 +22,23 @@ func requireRefusal(t *testing.T, objs []astral.Object, want string) {
 }
 
 // TestMemberSetHoldsOnlyUserIssuedMemberships: the member set lists the subject
-// of every Membership the user issued, and leaves out a Membership from
-// another issuer, a contract with the member permit and another permit, a
-// management contract, and a node contract.
+// of every Membership the user issued, with or without power permits, and
+// leaves out a Membership from another issuer, a contract with a power permit
+// alone, and a node contract.
 func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	f := newReceiverFixture(t, userID)
 	member := user.MemberAction{}.ObjectType()
 
 	var members []*astral.Identity
-	for range 3 {
+	for i := range 3 {
 		id := astral.GenerateIdentity()
 		members = append(members, id)
-		f.auth.seed(contractWith(userID, id, member))
+		actions := []string{member}
+		if i == 1 {
+			actions = append(actions, user.ManageSwarmAction{}.ObjectType())
+		}
+		f.auth.seed(contractWith(userID, id, actions...))
 	}
 
 	var outsiders []*astral.Identity
@@ -45,7 +49,6 @@ func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 	}
 	outside(astral.GenerateIdentity(), member)
 	outside(members[0], member)
-	outside(userID, member, user.ManageSwarmAction{}.ObjectType())
 	for _, action := range user.ManagementActions {
 		outside(userID, action)
 	}

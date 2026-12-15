@@ -67,7 +67,7 @@ func JoinAndAnswer(ctx *astral.Context, carrier, joiner Node, userToken string) 
 	answers := userclient.New(nil, connect(Node{Endpoint: carrier.Endpoint, Token: userToken}))
 	m, err := both(ctx,
 		func(ctx *astral.Context) (*auth.SignedContract, error) {
-			return joins.Join(ctx, carrier.Identity, nil)
+			return joins.Join(ctx, carrier.Identity, "")
 		},
 		func(ctx *astral.Context) error { return answerOpen(ctx, answers, joinerID) })
 	if err != nil {

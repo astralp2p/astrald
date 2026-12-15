@@ -191,7 +191,7 @@ func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 	}
 	result := make(chan joined, 1)
 	go func() {
-		signed, err := fresh.User(fresh.Identity()).Join(ctx, swarm.Identity().String(), nil)
+		signed, err := fresh.User(fresh.Identity()).Join(ctx, swarm.Identity().String(), "")
 		result <- joined{signed, err}
 	}()
 

@@ -2,7 +2,6 @@ package user
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -26,8 +25,8 @@ const (
 	// maxOpenJoinRequestsPerCaller caps the open requests this node carries
 	// for one joiner.
 	//
-	// note: reuse keeps one open request per joiner and set of powers, and
-	// there are four sets, so this cap trips only when reuse is bypassed.
+	// note: reuse keeps one open request per set of powers, so this cap trips
+	// only when reuse is bypassed.
 	maxOpenJoinRequestsPerCaller = 4
 	// maxOpenJoinRequestsPerCarrier caps the open requests this node carries.
 	maxOpenJoinRequestsPerCarrier = 64
@@ -38,7 +37,7 @@ const (
 //
 // why reuse: the joiner calls again after a restart of either node, and a
 // request filed per call would only grow the set.
-func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers []string) (*user.SignedJoinRequest, error) {
+func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers string) (*user.SignedJoinRequest, error) {
 	carrier := mod.node.Identity()
 	var found *user.SignedJoinRequest
 	perCaller, perCarrier := 0, 0
@@ -50,7 +49,7 @@ func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 		perCarrier++
 		if r.Joiner.IsEqual(joiner) {
 			perCaller++
-			if found == nil && asksPowers(r.JoinRequest, powers) {
+			if string(r.Powers) == powers && found == nil {
 				found = r
 			}
 		}
@@ -66,15 +65,9 @@ func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 	return mod.fileJoinRequest(ctx, joiner, powers)
 }
 
-// asksPowers reports whether r asks for exactly powers, in the order
-// parsePowers gives.
-func asksPowers(r *user.JoinRequest, powers []string) bool {
-	return slices.EqualFunc(r.Powers, powers, func(a astral.String8, b string) bool { return string(a) == b })
-}
-
-// fileJoinRequest files a join request this node carries for joiner, asking
-// for powers. It is filed now and open for user.RequestTimeout.
-func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers []string) (*user.SignedJoinRequest, error) {
+// fileJoinRequest files a join request this node carries for joiner for
+// powers. It is filed now and open for user.RequestTimeout.
+func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers string) (*user.SignedJoinRequest, error) {
 	r := user.NewJoinRequest(joiner, mod.node.Identity(), powers)
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(r.Carrier), r)
 	if err != nil {
@@ -88,67 +81,62 @@ func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 	return signed, nil
 }
 
-// proposeJoin returns the proposals of the contracts that answer the join
-// request r, Membership first: the ones SwarmState holds, else new ones this
-// node signs and files.
+// proposeJoin returns the proposal of the membership that answers the join
+// request r: the one SwarmState holds, else a new one this node signs and
+// files.
 //
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
 // the same proposal is a second entry.
-func (mod *Module) proposeJoin(ctx *astral.Context, r *user.SignedJoinRequest) ([]*user.SignedContractProposal, error) {
+func (mod *Module) proposeJoin(ctx *astral.Context, r *user.SignedJoinRequest) (*user.SignedContractProposal, error) {
 	id, err := astral.ResolveObjectID(r)
 	if err != nil {
 		return nil, err
 	}
-	bodies, err := joinProposals(mod.Identity(), id, r.JoinRequest)
+	body, err := joinProposal(mod.Identity(), id, r.JoinRequest)
 	if err != nil {
 		return nil, err
 	}
-
-	proposals := make([]*user.SignedContractProposal, 0, len(bodies))
-	for _, body := range bodies {
-		p := proposalIn(mod.swarmState, body)
-		if p == nil {
-			sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(body.ProposedBy), body)
-			if err != nil {
-				return nil, fmt.Errorf("sign the join proposal: %w", err)
-			}
-			p = &user.SignedContractProposal{ContractProposal: body, ProposedBySig: sig}
-			if _, err := mod.swarmState.Add(ctx, p); err != nil {
-				return nil, fmt.Errorf("file the join proposal: %w", err)
-			}
-		}
-		proposals = append(proposals, p)
+	if p := proposalIn(mod.swarmState, body); p != nil {
+		return p, nil
 	}
-	return proposals, nil
+
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(body.ProposedBy), body)
+	if err != nil {
+		return nil, fmt.Errorf("sign the join proposal: %w", err)
+	}
+	p := &user.SignedContractProposal{ContractProposal: body, ProposedBySig: sig}
+	if _, err := mod.swarmState.Add(ctx, p); err != nil {
+		return nil, fmt.Errorf("file the join proposal: %w", err)
+	}
+	return p, nil
 }
 
-// joinProposals returns the proposals that answer the join request r, whose
-// entry ID is id, in the swarm of swarmUser: the contracts by which swarmUser
-// admits the joiner with the powers r asks for (memberContracts), until
-// JoinMembershipExpiry of r, and the carrier of r proposes them. It reads no
-// clock, so every node builds the same bodies for r, and it refuses a request
-// that asks for something other than powers.
+// joinProposal returns the one proposal that answers the join request r,
+// whose entry ID is id, in the swarm of swarmUser: swarmUser admits the
+// joiner with the powers r asks for and nothing else, until
+// JoinMembershipExpiry of r, and the carrier of r proposes it. It reads no
+// clock, so every node builds the same body for r.
 //
-// why one set of bodies: the joiner and the user sign the same contracts at
-// different times and on different nodes, and the approver checks the
-// proposals against these bodies.
-func joinProposals(swarmUser *astral.Identity, id *astral.ObjectID, r *user.JoinRequest) ([]*user.ContractProposal, error) {
-	if !r.ValidPowers() {
-		return nil, usermod.ErrInvalidPowers
-	}
-	// why no issuer bound: the user key issues the contracts and holds no
-	// membership itself.
-	expiry := user.JoinMembershipExpiry(r, usermod.DefaultContractValidity, astral.Time{})
-	contracts, err := memberContracts(swarmUser, r.Joiner, id, expiry, powerActions(r.Powers))
+// why one body: the joiner and the user sign the same contract at different
+// times and on different nodes, and the approver checks the proposal against
+// this body.
+func joinProposal(swarmUser *astral.Identity, id *astral.ObjectID, r *user.JoinRequest) (*user.ContractProposal, error) {
+	words, err := user.ParsePowers(string(r.Powers))
 	if err != nil {
 		return nil, err
 	}
-
-	bodies := make([]*user.ContractProposal, len(contracts))
-	for i, c := range contracts {
-		bodies[i] = &user.ContractProposal{Contract: c, ProposedBy: r.Carrier}
+	actions := make([]string, len(words))
+	for i, w := range words {
+		actions[i], _ = user.PowerAction(w)
 	}
-	return bodies, nil
+	// why no issuer bound: the user key issues the membership and holds no
+	// membership itself.
+	expiry := user.JoinMembershipExpiry(r, usermod.DefaultContractValidity, astral.Time{})
+	c, err := user.NewMembership(swarmUser, r.Joiner, id, expiry, actions...)
+	if err != nil {
+		return nil, err
+	}
+	return &user.ContractProposal{Contract: c, ProposedBy: r.Carrier}, nil
 }
 
 // proposalIn returns the entry of set that proposes body, or nil.

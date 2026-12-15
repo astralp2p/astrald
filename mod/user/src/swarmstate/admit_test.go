@@ -15,9 +15,10 @@ import (
 )
 
 var (
-	memberAction   = user.MemberAction{}.ObjectType()
-	relayForAction = nodes.RelayForAction{}.ObjectType()
-	otherAction    = "mod.test.action"
+	memberAction      = user.MemberAction{}.ObjectType()
+	manageSwarmAction = user.ManageSwarmAction{}.ObjectType()
+	relayForAction    = nodes.RelayForAction{}.ObjectType()
+	otherAction       = "mod.test.action"
 )
 
 // signContract signs c by issuer and by subject.
@@ -57,7 +58,7 @@ func membership(t *testing.T, issuer, subject key) *auth.SignedContract {
 // req, or for no request when req is nil.
 func membershipFor(t *testing.T, issuer, subject key, req *astral.ObjectID) *auth.SignedContract {
 	t.Helper()
-	c, err := user.NewMembership(issuer.id, subject.id, req, time.Hour)
+	c, err := user.NewMembership(issuer.id, subject.id, req, astral.Time(time.Now().Add(time.Hour)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,6 +135,10 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ContractIssuedToUser", nil, contract(t, x, u, otherAction, later), Accept},
 		{"ContractIssuedByMember", []astral.Object{memberM}, contract(t, m, x, otherAction, later), Accept},
 		{"ContractIssuedToMember", []astral.Object{memberM}, contract(t, x, m, otherAction, later), Accept},
+		// why no row of its own: a power permit takes the generic rule, so the
+		// user's contract is accepted and a stranger's is not yet.
+		{"PowerContractFromUser", nil, contract(t, u, x, manageSwarmAction, later), Accept},
+		{"PowerContractFromStrangerNotYet", []astral.Object{memberM}, contract(t, x, y, manageSwarmAction, later), NotYet},
 		// why NotYet: a membership of either key may still arrive, so the
 		// store drops the contract now and a later pull may admit it.
 		{"ForeignKeyContractNotYet", []astral.Object{memberM}, contract(t, x, y, otherAction, later), NotYet},
@@ -159,7 +164,6 @@ func TestAnchorsByKind(t *testing.T) {
 	tests = append(tests, requestCases(t, u, m)...)
 	tests = append(tests, answerCases(t, u, m)...)
 	tests = append(tests, signatureCases(t, u, m)...)
-	tests = append(tests, managementCases(t, u, m)...)
 
 	admit := AdmitAnchored(testKinds(), u.id, verifySig)
 	for _, tt := range tests {

@@ -2,7 +2,6 @@ package user
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -19,15 +18,12 @@ import (
 type joinSession struct {
 	mod     *Module
 	carrier *astral.Identity
-	// powers are the management actions the join asks for.
-	powers []string
 	// issuer is the issuer of the carrier's membership, nil until it arrives.
 	issuer *astral.Identity
 	// request is the ID of the join request the carrier sent, nil until then.
 	request *astral.ObjectID
-	// signed holds the action of each contract this session signed a proposal
-	// of.
-	signed []string
+	// signed reports whether this session signed a proposal.
+	signed bool
 	// membership is the joiner's membership the carrier handed over.
 	membership *auth.SignedContract
 }
@@ -78,15 +74,17 @@ func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
 	return nil
 }
 
-// sign returns the signature of this node on the contract p proposes, once it
-// is the Membership or the management contract of a power the join asks for,
-// and answers the request the carrier sent.
+// sign returns the signature of this node on the membership p proposes, once
+// it is the membership the join asks for and answers the request the carrier
+// sent.
 //
-// why once per contract: the carrier sends a proposal only while its set lacks
-// this node's signature, so a second proposal of one contract in a stream is
-// not the carrier's protocol.
+// why once: the carrier sends a proposal only while its set lacks this node's
+// signature, so a second one in a stream is not the carrier's protocol.
 func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) (astral.Object, error) {
-	if p.IsNil() {
+	switch {
+	case s.signed:
+		return nil, astral.NewErrUnexpectedObject(p)
+	case p.IsNil():
 		return nil, usermod.ErrMembershipMismatch
 	}
 	if err := s.check(p.Contract); err != nil {
@@ -95,17 +93,12 @@ func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) 
 	if rid := p.Contract.RequestID; s.request == nil || rid == nil || *rid != *s.request {
 		return nil, fmt.Errorf("%w: the proposal answers no request the carrier sent", usermod.ErrMembershipMismatch)
 	}
-	// note: check admits at least one permit, and the first names the contract.
-	action := string(p.Contract.Permits[0].Action)
-	if slices.Contains(s.signed, action) {
-		return nil, astral.NewErrUnexpectedObject(p)
-	}
 
 	sig, err := s.mod.Crypto.Sign(ctx, secp256k1.FromIdentity(s.mod.node.Identity()), p.Contract)
 	if err != nil {
-		return nil, fmt.Errorf("sign the contract: %w", err)
+		return nil, fmt.Errorf("sign the membership: %w", err)
 	}
-	s.signed = append(s.signed, action)
+	s.signed = true
 	return sig, nil
 }
 
@@ -131,9 +124,10 @@ func (s *joinSession) readMembership(m *auth.SignedContract) error {
 	return nil
 }
 
-// check reports whether c is a contract the join asks for: by the issuer of
-// the carrier's membership to this node, the Membership or the management
-// contract of a requested power.
+// check reports whether c is issued by the issuer of the carrier's membership
+// to this node.
+//
+// note: it reads no permit; what a permit grants is for the auth walk to decide.
 func (s *joinSession) check(c *auth.Contract) error {
 	switch {
 	case c == nil:
@@ -142,15 +136,6 @@ func (s *joinSession) check(c *auth.Contract) error {
 		return fmt.Errorf("%w: issued by %v, want %v", usermod.ErrMembershipMismatch, c.Issuer, s.issuer)
 	case !c.Subject.IsEqual(s.mod.node.Identity()):
 		return fmt.Errorf("%w: issued to %v", usermod.ErrMembershipMismatch, c.Subject)
-	case user.IsMembership(c):
-		return nil
-	}
-	// why each permit: no code enforces the shape of a management contract, so
-	// the joiner reads what it signs.
-	if len(c.Permits) == 0 || slices.ContainsFunc(c.Permits, func(p *auth.Permit) bool {
-		return p == nil || !slices.Contains(s.powers, string(p.Action))
-	}) {
-		return fmt.Errorf("%w: neither a Membership nor a requested power", usermod.ErrMembershipMismatch)
 	}
 	return nil
 }

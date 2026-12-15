@@ -14,9 +14,6 @@ import (
 // validity is how long a membership or a link a scenario builds lasts.
 const validity = time.Hour
 
-// powerValidity is how long a management contract a scenario builds lasts.
-const powerValidity = validity / 2
-
 // Signer signs as one identity.
 type Signer struct {
 	ID   *astral.Identity
@@ -134,29 +131,14 @@ func Countersign(ctx *astral.Context, subject Signer, b *Batch) (*user.ContractS
 	return &user.ContractSignature{ProposalID: b.Signature.ProposalID, Signer: subject.ID, Sig: sig}, nil
 }
 
-// Membership returns the Membership that userSigner issues to subject, signed
-// by both.
-func Membership(ctx *astral.Context, userSigner, subject Signer) (*auth.SignedContract, error) {
-	c, err := user.NewMembership(userSigner.ID, subject.ID, nil, validity)
+// Membership returns the Membership that userSigner issues to subject, with the
+// permits of actions, signed by both.
+func Membership(ctx *astral.Context, userSigner, subject Signer, actions ...string) (*auth.SignedContract, error) {
+	c, err := user.NewMembership(userSigner.ID, subject.ID, nil, astral.Time(time.Now().Add(validity)), actions...)
 	if err != nil {
 		return nil, err
 	}
-	return signBoth(ctx, userSigner, subject, c)
-}
-
-// Management returns the management contract of action, a management permit,
-// that userSigner issues to subject, signed by both.
-func Management(ctx *astral.Context, userSigner, subject Signer, action string) (*auth.SignedContract, error) {
-	c, err := user.NewManagementContract(userSigner.ID, subject.ID, action, astral.Time(time.Now().Add(powerValidity)))
-	if err != nil {
-		return nil, err
-	}
-	return signBoth(ctx, userSigner, subject, c)
-}
-
-// signBoth returns c signed by issuer and subject.
-func signBoth(ctx *astral.Context, issuer, subject Signer, c *auth.Contract) (*auth.SignedContract, error) {
-	issuerSig, err := issuer.Sign(ctx, c)
+	issuerSig, err := userSigner.Sign(ctx, c)
 	if err != nil {
 		return nil, err
 	}

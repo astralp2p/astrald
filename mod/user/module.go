@@ -16,7 +16,7 @@ const DBPrefix = "users__"
 // software (operator decision, 2026-10-21).
 const UserKeyPath = "m/1791'/0'/0'/0/0"
 
-// DefaultContractValidity is the validity of the claim contracts that
+// DefaultContractValidity is the validity of the claim membership that
 // user.bootstrap signs, and of the membership that answers a join request,
 // counted from its FiledAt.
 const DefaultContractValidity = 365 * 24 * time.Hour

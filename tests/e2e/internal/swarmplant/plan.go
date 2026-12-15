@@ -16,8 +16,7 @@ const Sudo = "mod.auth.sudo_action"
 // yet planted.
 //
 // The user admits three throwaway keys as members: a filer, an approver that
-// the user expels, and an approver that it does not. Each approver holds a
-// ManageSwarmAction contract of the user. The filer asks for a
+// the user expels, and an approver that it does not. The filer asks for a
 // permit, and each approver answers with its batch, which the filer signs as
 // the subject, so the signatures of both parties of each link are in the set.
 // No node signs any of it, since a node refuses its own key to a caller that
@@ -64,10 +63,8 @@ func NewScene(ctx *astral.Context, userSigner Signer) (*Scene, error) {
 		}
 	}
 	add(Membership(ctx, userSigner, filer))
-	for _, approver := range []Signer{depowered, powered} {
-		add(Membership(ctx, userSigner, approver))
-		add(Management(ctx, userSigner, approver, user.ManageSwarmAction{}.ObjectType()))
-	}
+	add(Membership(ctx, userSigner, depowered, user.ManageSwarmAction{}.ObjectType()))
+	add(Membership(ctx, userSigner, powered, user.ManageSwarmAction{}.ObjectType()))
 	add(request, nil)
 	add(Expulsion(ctx, userSigner, depowered.ID))
 	add(Decline(ctx, userSigner, requestID))

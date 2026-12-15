@@ -185,13 +185,6 @@ func (mod *Module) issuerSignature(ctx *astral.Context, p *user.SignedContractPr
 // link returns the contract from this node to subject that answers r, the
 // request id: every permit of r, delegable delegation hops. It expires at
 // authmod.PermitExpiry of r, bound by the expiry of this node's Membership.
-//
-// why the Membership's expiry: join and claim issue the management contracts
-// with the Membership's expiry (memberContracts), so it bounds the power this
-// node approves by.
-// note: a node that approves through another contract than ManageSwarmAction
-// sets no bound beyond its Membership; the walk still ends its link with that
-// contract.
 func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest, subject *astral.Identity, delegation astral.Uint8) *auth.Contract {
 	permits := make([]*auth.Permit, len(r.Permits))
 	for i, p := range r.Permits {

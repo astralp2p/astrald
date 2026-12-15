@@ -163,15 +163,14 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	// why the swarm state: a indexes a contract p or m issued only once that
 	// sibling's membership is in a's set.
-	for _, sibling := range []*nodetest.Node{p, m} {
+	for sibling, powers := range map[*nodetest.Node][]string{p: {manageSwarmAction}, m: nil} {
 		sibling.AddEndpoint(a)
-		membership, err := user.NewMembership(userID, sibling.Identity(), nil, time.Hour)
+		membership, err := user.NewMembership(userID, sibling.Identity(), nil, astral.Time(time.Now().Add(time.Hour)), powers...)
 		if err != nil {
 			t.Fatalf("new membership: %v", err)
 		}
 		storeSigned(t, membership, a, sibling, a)
 	}
-	storeSigned(t, powerTo(t, userID, p.Identity(), manageSwarmAction), a, p, a)
 	app.AddEndpoint(a)
 
 	for op, probe := range privilegedProbes {
@@ -237,7 +236,7 @@ func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	ctx := astral.NewContext(nil)
 
-	membership, err := user.NewMembership(userID, p.Identity(), nil, time.Hour)
+	membership, err := user.NewMembership(userID, p.Identity(), nil, astral.Time(time.Now().Add(time.Hour)))
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}
@@ -247,7 +246,14 @@ func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 	indexSigned(t, privilegedLink(p.Identity(), s.Identity(), a.Identity(), 0), p, s, a)
 	for _, power := range []bool{false, true} {
 		if power {
-			storeSigned(t, powerTo(t, userID, p.Identity(), manageSwarmAction), a, p, a)
+			// why a second contract: the user gives p the power after its Membership.
+			promotion := &auth.Contract{
+				Issuer:    userID,
+				Subject:   p.Identity(),
+				Permits:   []*auth.Permit{{Action: astral.String8(manageSwarmAction)}},
+				ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
+			}
+			storeSigned(t, promotion, a, p, a)
 		}
 		for _, action := range phase3Actions(s.Identity(), a.Identity()) {
 			if got := authOf(a).Authorize(ctx, action); got != power {

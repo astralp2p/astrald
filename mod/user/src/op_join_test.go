@@ -284,7 +284,7 @@ func TestJoinRejects(t *testing.T) {
 		{"unknown node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "nobody", dir.ErrUnknownIdentity},
 		{"anonymous node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "anyone", astral.ErrZeroIdentity},
 		{"this node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "self", user.ErrJoinSelf},
-		{"invalid powers", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm&powers=owner", astral.Err(errors.New(usermod.ErrInvalidPowers.Error() + `: "owner" is not a power`))},
+		{"invalid powers", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm&powers=owner", astral.Err(errors.New(`"owner" is not a power`))},
 	}
 
 	for _, c := range cases {
@@ -539,7 +539,7 @@ func newSessionFixture() *sessionFixture {
 // request rid, in force for an hour.
 func membership(t *testing.T, issuer, subject *astral.Identity, rid *astral.ObjectID) *auth.SignedContract {
 	t.Helper()
-	c, err := user.NewMembership(issuer, subject, rid, time.Hour)
+	c, err := user.NewMembership(issuer, subject, rid, astral.Time(time.Now().Add(time.Hour)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -561,11 +561,11 @@ func (f *sessionFixture) receive(t *testing.T, obj astral.Object) (astral.Object
 }
 
 // start passes the session the carrier's membership and a join request the
-// carrier carries for the node, as user.carry_join sends them first, and
-// returns the ID of the request.
+// carrier carries for the node, as user.carry_join sends them first,
+// and returns the ID of the request.
 func (f *sessionFixture) start(t *testing.T) *astral.ObjectID {
 	t.Helper()
-	r := joinRequestAt(f.carrier, f.nodeID, time.Now())
+	r := joinRequestAt(f.carrier, f.nodeID, "", time.Now())
 	for _, obj := range []astral.Object{membership(t, f.userID, f.carrier, nil), r} {
 		if _, err := f.receive(t, obj); err != nil {
 			t.Fatalf("receive a %v: %v", obj.ObjectType(), err)
@@ -574,12 +574,11 @@ func (f *sessionFixture) start(t *testing.T) *astral.ObjectID {
 	return mustID(t, r)
 }
 
-// TestJoinRefusesProposalWithWrongIssuerOrPermit: the joiner signs only the
-// proposal of a contract its join asks for, issued by the issuer of the
-// carrier's membership, to the joiner, for the request the carrier sent. It
-// refuses every other proposal, a management contract it did not ask for and
-// a contract with a second permit included, and signs nothing for it.
-func TestJoinRefusesProposalWithWrongIssuerOrPermit(t *testing.T) {
+// TestJoinRefusesProposalWithWrongIssuerOrSubject: the joiner signs only the
+// proposal of a contract issued by the issuer of the carrier's membership, to
+// the joiner, for the request the carrier sent. It refuses every other
+// proposal and signs nothing for it.
+func TestJoinRefusesProposalWithWrongIssuerOrSubject(t *testing.T) {
 	cases := []struct {
 		name     string
 		proposal func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract
@@ -587,26 +586,11 @@ func TestJoinRefusesProposalWithWrongIssuerOrPermit(t *testing.T) {
 		{"another issuer", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
 			return membership(t, astral.GenerateIdentity(), f.nodeID, rid)
 		}},
-		{"a management contract it did not ask for", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
-			m := membership(t, f.userID, f.nodeID, rid)
-			m.Permits[0].Action = astral.String8(manageSwarmAction)
-			return m
-		}},
-		{"a second permit", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
-			m := membership(t, f.userID, f.nodeID, rid)
-			m.Permits = append(m.Permits, &auth.Permit{Action: astral.String8(manageSwarmAction)})
-			return m
-		}},
-		{"a delegable member permit", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
-			m := membership(t, f.userID, f.nodeID, rid)
-			m.Permits[0].Delegation = 1
-			return m
-		}},
 		{"another subject", func(t *testing.T, f *sessionFixture, rid *astral.ObjectID) *auth.SignedContract {
 			return membership(t, f.userID, astral.GenerateIdentity(), rid)
 		}},
 		{"another request", func(t *testing.T, f *sessionFixture, _ *astral.ObjectID) *auth.SignedContract {
-			return membership(t, f.userID, f.nodeID, mustID(t, joinRequestAt(f.carrier, f.nodeID, time.Now())))
+			return membership(t, f.userID, f.nodeID, mustID(t, joinRequestAt(f.carrier, f.nodeID, "", time.Now())))
 		}},
 		{"no request", func(t *testing.T, f *sessionFixture, _ *astral.ObjectID) *auth.SignedContract {
 			return membership(t, f.userID, f.nodeID, nil)
@@ -630,7 +614,7 @@ func TestJoinRefusesProposalWithWrongIssuerOrPermit(t *testing.T) {
 
 	t.Run("before the carrier's membership", func(t *testing.T) {
 		f := newSessionFixture()
-		r := joinRequestAt(f.carrier, f.nodeID, time.Now())
+		r := joinRequestAt(f.carrier, f.nodeID, "", time.Now())
 		if _, err := f.receive(t, r); err != nil {
 			t.Fatal(err)
 		}
@@ -674,35 +658,12 @@ func TestJoinSignsOnce(t *testing.T) {
 	}
 }
 
-// TestJoinSignsEachRequestedPower: a joiner that asks for a power signs the
-// proposal of its management contract once, beside the proposal of its
-// Membership, and a second proposal of that contract is refused.
-func TestJoinSignsEachRequestedPower(t *testing.T) {
-	f := newSessionFixture()
-	f.s.powers = []string{manageSwarmAction}
-	rid := f.start(t)
-	management := membership(t, f.userID, f.nodeID, rid)
-	management.Permits[0].Action = astral.String8(manageSwarmAction)
-
-	for _, m := range []*auth.SignedContract{membership(t, f.userID, f.nodeID, rid), management} {
-		if reply, err := f.receive(t, f.proposal(m)); err != nil || reply == nil {
-			t.Fatalf("receive the proposal of %v = %v, %v; want the signature", m.Permits[0].Action, reply, err)
-		}
-	}
-	if reply, err := f.receive(t, f.proposal(management)); err == nil || reply != nil {
-		t.Fatalf("receive a second proposal of the power = %v, %v; want a refusal", reply, err)
-	}
-	if len(f.crypto.calls) != 2 {
-		t.Fatalf("signed %d times; want twice", len(f.crypto.calls))
-	}
-}
-
 // TestJoinVerifiesHandedOverMembership: the joiner takes the membership the
-// carrier hands over only when it is a Membership the issuer of the carrier's
-// membership issued to the joiner, both parties signed it, and it is in force;
-// a membership of an older request is taken too.
+// carrier hands over only when the issuer of the carrier's membership issued
+// it to the joiner, both parties signed it, and it is in force; a membership
+// of an older request is taken too.
 func TestJoinVerifiesHandedOverMembership(t *testing.T) {
-	older := mustID(t, joinRequestAt(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Now()))
+	older := mustID(t, joinRequestAt(astral.GenerateIdentity(), astral.GenerateIdentity(), "", time.Now()))
 
 	t.Run("a Membership", func(t *testing.T) {
 		f := newSessionFixture()
@@ -717,7 +678,7 @@ func TestJoinVerifiesHandedOverMembership(t *testing.T) {
 		name       string
 		membership func(t *testing.T, f *sessionFixture) *auth.SignedContract
 	}{
-		{"a management contract", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
+		{"a contract without the member permit", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
 			m := membership(t, f.userID, f.nodeID, older)
 			m.Permits[0].Action = astral.String8(manageSwarmAction)
 			return m
@@ -814,7 +775,7 @@ func TestJoinRefusesCarrierOfTheUserThatExpelledThisNode(t *testing.T) {
 func TestJoinCrashBetweenClaimAndAddRecovered(t *testing.T) {
 	f := newStoreFixture(t, false)
 	userID := astral.GenerateIdentity()
-	rid := mustID(t, joinRequestAt(astral.GenerateIdentity(), f.nodeID, time.Now()))
+	rid := mustID(t, joinRequestAt(astral.GenerateIdentity(), f.nodeID, "", time.Now()))
 	m := membership(t, userID, f.nodeID, rid)
 	// note: the set claim makes before it adds m to the store.
 	if err := f.mod.config.ActiveContract.Set(nil, m); err != nil {

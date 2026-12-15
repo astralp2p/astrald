@@ -28,31 +28,22 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 	return &user.ApproveJoinAction{Action: auth.NewAction(actor), RequestID: id}
 }
 
-// approveJoinRequest returns the user's signatures on the contracts that
-// answer the join request req, whose entry ID is id: the ones the set holds,
-// else new ones the user key signs. It refuses an expelled joiner or
-// carrier, a request whose proposals the set lacks, a proposal the joiner has
-// not signed, and a new Membership for a joiner whose membership in force the
+// approveJoinRequest returns the user's signature on the membership that
+// answers the join request req, whose entry ID is id: the one the set holds,
+// else a new one the user key signs. It refuses an expelled joiner or
+// carrier, a request whose proposal the set lacks, a proposal the joiner has
+// not signed, and a new signature for a joiner whose membership in force the
 // set holds.
 //
-// why the bodies joinProposals builds: they fix the issuer, the joiner, the
+// why the one body joinProposal builds: it fixes the issuer, the joiner, the
 // powers, the expiry and the carrier as proposer, so the user signs what the
 // request asks for or declines (join decision 9).
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
-// the user is a second entry and can assemble a second contract.
-// why every proposal checked before any signature: a key behind a press never
-// signs for a request that cannot end.
-// why only a new signature on the Membership is refused for a member: a second
-// Membership in force adds nothing and grows the set, and the powers of a
-// request for a member would promote it, while the management contracts that
-// a signed Membership still owes must be signed. A carrier that writes the
-// request and proposals for a member into the set itself, and the member that
-// signs them, pass the filing-side checks of user.adopt and user.carry_join;
-// admission rejects only a request a node carries for itself.
+// the user is a second entry and can assemble a second membership.
 // note: admission checked the joiner's signature against the contract of the
 // proposal, so the set holding it is the check.
 // note: a key that a signer binding holds, such as a Coldcard's, signs after
-// a press; nothing is written before the op adds the signatures.
+// a press; nothing is written before the op adds the signature.
 func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r := req.(*user.SignedJoinRequest)
 	if mod.isBanned(r.Joiner) || mod.isBanned(r.Carrier) {
@@ -60,48 +51,41 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, r
 	}
 
 	swarmUser := mod.Identity()
-	bodies, err := joinProposals(swarmUser, id, r.JoinRequest)
+	body, err := joinProposal(swarmUser, id, r.JoinRequest)
 	if err != nil {
 		return nil, err
 	}
-	type proposal struct {
-		id *astral.ObjectID
-		p  *user.SignedContractProposal
+	p := proposalIn(mod.swarmState, body)
+	if p == nil {
+		return nil, usermod.ErrNoJoinProposal
 	}
-	var answers []astral.Object
-	var unsigned []proposal
-	for i, body := range bodies {
-		p := proposalIn(mod.swarmState, body)
-		if p == nil {
-			return nil, usermod.ErrNoJoinProposal
-		}
-		proposalID, err := astral.ResolveObjectID(p)
-		if err != nil {
-			return nil, err
-		}
-		if signatureOf(mod.swarmState, proposalID, r.Joiner) == nil {
-			return nil, usermod.ErrJoinerNotSigned
-		}
-		if s := signatureOf(mod.swarmState, proposalID, swarmUser); s != nil {
-			answers = append(answers, s)
-			continue
-		}
-		// why here and not in admission: "in force" reads the clock, and a
-		// membership can reach the set after the request.
-		// why after the lookup: an approval the set holds is answered again,
-		// also once its membership is in force.
-		if i == 0 && membershipIn(mod.swarmState, r.Joiner, time.Now()) != nil {
-			return nil, usermod.ErrNodeAlreadyMember
-		}
-		unsigned = append(unsigned, proposal{proposalID, p})
+	proposalID, err := astral.ResolveObjectID(p)
+	if err != nil {
+		return nil, err
+	}
+	if signatureOf(mod.swarmState, proposalID, r.Joiner) == nil {
+		return nil, usermod.ErrJoinerNotSigned
+	}
+	if s := signatureOf(mod.swarmState, proposalID, swarmUser); s != nil {
+		return []astral.Object{s}, nil
+	}
+	// why: a join never changes the powers of a member in force, and the walk
+	// grants the powers of every contract, so a second membership would promote
+	// the joiner. A carrier that writes the request and proposal for a member
+	// into the set itself, and the member that signs them, pass the
+	// filing-side checks of user.adopt and user.carry_join; admission rejects
+	// only a request a node carries for itself.
+	// why here and not in admission: "in force" reads the clock, and a
+	// membership can reach the set after the request.
+	// why after the lookup: an approval the set holds is answered again, also
+	// once its membership is in force.
+	if membershipIn(mod.swarmState, r.Joiner, time.Now()) != nil {
+		return nil, usermod.ErrNodeAlreadyMember
 	}
 
-	for _, u := range unsigned {
-		sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(swarmUser), u.p.Contract)
-		if err != nil {
-			return nil, fmt.Errorf("sign the contract: %w", err)
-		}
-		answers = append(answers, &user.ContractSignature{ProposalID: u.id, Signer: swarmUser, Sig: sig})
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(swarmUser), p.Contract)
+	if err != nil {
+		return nil, fmt.Errorf("sign the membership: %w", err)
 	}
-	return answers, nil
+	return []astral.Object{&user.ContractSignature{ProposalID: proposalID, Signer: swarmUser, Sig: sig}}, nil
 }

@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // validateActiveContract enforces the invariant of the active-contract slot:
@@ -37,51 +36,6 @@ func (mod *Module) validateActiveContract(signed *auth.SignedContract) error {
 	return nil
 }
 
-// parsePowers reads the powers argument of the ops that add a node: a comma
-// list of power words, empty for none. It returns them sorted, so one set of
-// powers always names one join request.
-func parsePowers(arg string) ([]string, error) {
-	powers, err := user.ParsePowers(arg)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", usermod.ErrInvalidPowers, err)
-	}
-	slices.Sort(powers)
-	return powers, nil
-}
-
-// powerActions returns the management action of each power word in powers,
-// which parsePowers or JoinRequest.ValidPowers has validated.
-func powerActions[W ~string](powers []W) []string {
-	actions := make([]string, len(powers))
-	for i, w := range powers {
-		actions[i], _ = user.PowerAction(string(w))
-	}
-	return actions
-}
-
-// memberContracts returns the contracts by which swarmUser brings node into
-// the swarm: the Membership, then the management contract of each of
-// actions, all for requestID and until until.
-//
-// why one expiry: the walk reads no Membership, so a power ends with the
-// Membership only because the two expire together.
-func memberContracts(swarmUser, node *astral.Identity, requestID *astral.ObjectID, until astral.Time, actions []string) ([]*auth.Contract, error) {
-	m, err := user.NewMembershipUntil(swarmUser, node, requestID, until)
-	if err != nil {
-		return nil, err
-	}
-	contracts := []*auth.Contract{m}
-	for _, action := range actions {
-		c, err := user.NewManagementContract(swarmUser, node, action, until)
-		if err != nil {
-			return nil, err
-		}
-		c.RequestID = requestID
-		contracts = append(contracts, c)
-	}
-	return contracts, nil
-}
-
 // SetActiveContract writes the contract to the durable tree store. It validates
 // up front for a synchronous error and to keep an invalid contract out of the
 // store; the store is the source of truth and onActiveContractChanged reacts.
@@ -97,15 +51,12 @@ func (mod *Module) SetActiveContract(signed *auth.SignedContract) error {
 // errClaimed answers a claim that another claim has preceded.
 var errClaimed = errors.New("the node has an active contract")
 
-// claim stores signed, the claim Membership first and then the management
-// contracts of this node, and sets the Membership as the active contract,
-// unless the node has one already, then backfills SwarmState.
+// claim stores signed and sets it as the active contract, unless the node has
+// one already, then backfills SwarmState.
 //
 // why mu: the check and the set are one transition; two claims would each pass
 // an unlocked check, and the second set would replace the first.
-// why every contract before the set: a store that fails leaves the node
-// unclaimed, never claimed without its management contracts.
-func (mod *Module) claim(ctx *astral.Context, signed ...*auth.SignedContract) error {
+func (mod *Module) claim(ctx *astral.Context, signed *auth.SignedContract) error {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
@@ -113,22 +64,21 @@ func (mod *Module) claim(ctx *astral.Context, signed ...*auth.SignedContract) er
 		return errClaimed
 	}
 
-	for _, sc := range signed {
-		if _, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), sc); err != nil {
-			return err
-		}
-	}
-
-	if err := mod.SetActiveContract(signed[0]); err != nil {
+	_, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed)
+	if err != nil {
 		return err
 	}
-	mod.backfillSwarmState(signed...)
+
+	if err = mod.SetActiveContract(signed); err != nil {
+		return err
+	}
+	mod.backfillSwarmState(signed)
 	return nil
 }
 
-// backfillSwarmState adds the claim contracts, its Membership first, to the
-// store, then every indexed membership of its user and every indexed
-// relay-for contract the store admits.
+// backfillSwarmState adds the claim membership to the store, then every
+// indexed membership of its user and every indexed relay-for contract the
+// store admits.
 //
 // why: an unclaimed node's store admits nothing, while the node registers and
 // indexes the apps it hosts; the claim anchors them.
@@ -137,14 +87,11 @@ func (mod *Module) claim(ctx *astral.Context, signed ...*auth.SignedContract) er
 // note: only at a claim, never at a load; a node claimed since the store
 // exists has fed it from its claim on.
 // fixme: a crash between the set of the active contract and this pass leaves
-// the earlier contracts, the management contracts of the claim included, out
-// of the store; a load adds only the active contract.
-func (mod *Module) backfillSwarmState(claim ...*auth.SignedContract) {
-	for _, sc := range claim {
-		mod.addSwarmEntry(sc)
-	}
+// the earlier contracts out of the store; a load adds only the active contract.
+func (mod *Module) backfillSwarmState(claim *auth.SignedContract) {
+	mod.addSwarmEntry(claim)
 
-	memberships, err := mod.findMemberships(claim[0].Issuer)
+	memberships, err := mod.findMemberships(claim.Issuer)
 	if err != nil {
 		mod.log.Error("find the memberships to add to the swarm state: %v", err)
 	}
@@ -221,22 +168,12 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 }
 
 // findMemberships returns the active Memberships userID issued.
-//
-// why the second filter: the index query matches a contract holding the
-// member permit among others, and such a contract is no Membership.
 func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
-	contracts, err := mod.Auth.
+	return mod.Auth.
 		SignedContracts().
 		WithIssuer(userID).
 		WithAction(&user.MemberAction{}).
 		Find(mod.ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return slices.DeleteFunc(contracts, func(c *auth.SignedContract) bool {
-		return !user.IsMembership(c.Contract)
-	}), nil
 }
 
 // ActiveNodeContracts returns all active memberships issued by userID,

@@ -9,16 +9,15 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/log"
 )
 
 const notMembershipText = "contract is not a membership"
 
 func notMembership(err error) bool { return err != nil && err.Error() == notMembershipText }
 
-// TestValidateActiveContract: the active contract is a Membership; no member
-// permit, a second permit, a management contract or a node contract is
-// refused.
+// TestValidateActiveContract: the active contract is a Membership, with or
+// without power permits; a contract with no member permit, such as a management
+// contract, a former tier contract or a node contract, is refused.
 func TestValidateActiveContract(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod := &Module{Deps: Deps{Auth: &indexAuth{}}, node: &identityNode{id: nodeID}}
@@ -58,10 +57,15 @@ func TestValidateActiveContract(t *testing.T) {
 
 		{"member and management permits", func() *auth.SignedContract {
 			return contractWith(userID, nodeID, user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType())
+		}, func(err error) bool { return err == nil }, "nil"},
+
+		{"a management contract", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, user.ManageSwarmAction{}.ObjectType())
 		}, notMembership, notMembershipText},
 
-		{"member permit twice", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.MemberAction{}.ObjectType(), user.MemberAction{}.ObjectType())
+		// note: a former trusted or privileged tier contract is no Membership.
+		{"a former tier permit", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, "mod.user.trusted_action")
 		}, notMembership, notMembershipText},
 
 		// note: the action of the node contract that a membership replaced.
@@ -78,32 +82,9 @@ func TestValidateActiveContract(t *testing.T) {
 		}, "an error prefixed verify:"},
 	}
 
-	cases = append(cases, validateCase{"a management contract", func() *auth.SignedContract {
-		return contractWith(userID, nodeID, user.ManageSwarmAction{}.ObjectType())
-	}, notMembership, notMembershipText})
-
 	for _, c := range cases {
 		if err := mod.validateActiveContract(c.contract()); !c.check(err) {
 			t.Errorf("%s: err = %v, want %s", c.name, err, c.want)
 		}
-	}
-}
-
-// TestOldTierClaimClearedAtStart: a node claimed before the tiers were
-// replaced holds an active contract whose one permit is a former tier
-// permit; the first start clears it, so the node starts unclaimed and is
-// claimed again.
-func TestOldTierClaimClearedAtStart(t *testing.T) {
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod := &Module{Deps: Deps{Auth: &indexAuth{}}, node: &identityNode{id: nodeID}, log: log.New(nodeID)}
-	old := contractWith(userID, nodeID, "mod.user.privileged_action")
-	if err := mod.config.ActiveContract.Set(nil, old); err != nil {
-		t.Fatalf("seed the active contract: %v", err)
-	}
-
-	mod.onActiveContractChanged(mod.ActiveContract())
-
-	if ac := mod.ActiveContract(); ac != nil {
-		t.Fatalf("the active contract is %v after the start; want none", ac.Permits)
 	}
 }

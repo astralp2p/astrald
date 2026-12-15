@@ -2,7 +2,6 @@ package user
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -137,9 +136,9 @@ func receiveWords(ch *channel.Channel, generate bool) ([]string, error) {
 	return strings.Fields(string(*phrase)), nil
 }
 
-// bootstrap derives the user's key from words, signs the claim contracts as
-// the user and as the node, stores the user's key and the words, and claims
-// the node.
+// bootstrap derives the user's key from words, signs the claim contract as the
+// user and as the node, stores the user's key and the words, and claims the
+// node.
 //
 // why the words are kept: the user reads them back through user.mnemonic for a
 // backup; the passphrase is never stored, and the words are no user asset, so
@@ -172,17 +171,17 @@ func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase str
 		return nil, err
 	}
 
-	err = mod.storeMnemonic(ctx, userID, words)
+	err = mod.storeMnemonic(ctx, signed.Issuer, words)
 	if err != nil {
 		return nil, err
 	}
 
-	err = mod.claim(ctx, signed...)
+	err = mod.claim(ctx, signed)
 	if err != nil {
 		return nil, err
 	}
 
-	return userID, nil
+	return signed.Issuer, nil
 }
 
 // storeMnemonic stores words as the Mnemonic of userID and records it.
@@ -215,7 +214,7 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 	return mod.Bip137sig.DeriveKey(seed, usermod.UserKeyPath)
 }
 
-// bootstrapKey claims the node for userID with the claim contracts that the
+// bootstrapKey claims the node for userID with a claim contract that the
 // signer of userID's key signs as the user. The node stores no key and no
 // words.
 //
@@ -232,45 +231,36 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 	if err != nil {
 		return err
 	}
-	return mod.claim(ctx, signed...)
+	return mod.claim(ctx, signed)
 }
 
-// signClaim builds the claim contracts from userID to this node, the
-// Membership and one contract of each management action (memberContracts),
-// signs each as the user with signUser and as the node, and checks every
-// signature before it returns them, so a failed one leaves nothing to store.
+// signClaim builds the claim contract, a Membership from userID to this node
+// that carries every power, signs it as the user with signUser and as the node,
+// and validates it.
 //
 // why not auth.sign_contract: its signer rule admits a caller that signs as
-// itself, and the claiming caller is the node or the manager; the op signs the
-// claim of this node and asks no signer rule.
-func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signUser func(*auth.Contract) (*crypto.Signature, error)) ([]*auth.SignedContract, error) {
+// itself, and the claiming caller is the node or the manager; the op signs one
+// contract, the claim of this node, and asks no signer rule.
+func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signUser func(*auth.Contract) (*crypto.Signature, error)) (*auth.SignedContract, error) {
 	until := astral.Time(time.Now().Add(usermod.DefaultContractValidity))
-	contracts, err := memberContracts(userID, mod.node.Identity(), nil, until, user.ManagementActions)
+	contract, err := user.NewMembership(userID, mod.node.Identity(), nil, until, user.ManagementActions...)
 	if err != nil {
 		return nil, err
 	}
 
-	signed := make([]*auth.SignedContract, 0, len(contracts))
-	for _, c := range contracts {
-		sc := &auth.SignedContract{Contract: c}
-		if sc.IssuerSig, err = signUser(c); err != nil {
-			return nil, err
-		}
-		if _, err = mod.Auth.SignSubject(ctx, sc); err != nil {
-			return nil, err
-		}
-		signed = append(signed, sc)
-	}
+	signed := &auth.SignedContract{Contract: contract}
 
-	if err = mod.validateActiveContract(signed[0]); err != nil {
+	signed.IssuerSig, err = signUser(contract)
+	if err != nil {
 		return nil, err
 	}
-	for _, sc := range signed[1:] {
-		if err = mod.Auth.VerifyContract(sc); err != nil {
-			return nil, fmt.Errorf("verify: %w", err)
-		}
+
+	_, err = mod.Auth.SignSubject(ctx, signed)
+	if err != nil {
+		return nil, err
 	}
-	return signed, nil
+
+	return signed, mod.validateActiveContract(signed)
 }
 
 // isNodeOrManager reports whether caller is this node or its manager.

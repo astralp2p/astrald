@@ -156,8 +156,8 @@ func (u *swarmUser) Ready() <-chan struct{} {
 // swarmAuth answers Authorize per action type.
 type swarmAuth struct {
 	authmod.Module
-	*powerAuth                 // shared: the swarm reads the same powers on both nodes
-	refuse     map[string]bool // action type → refused
+	powerAuth
+	refuse map[string]bool // action type → refused
 }
 
 func (a *swarmAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
@@ -178,10 +178,11 @@ type swarm struct {
 func newSwarm() *swarm {
 	cfg := coordinator.DefaultConfig()
 	cfg.InitialBudget = time.Second
-	s := &swarm{nodeA: &swarmNode{id: astral.GenerateIdentity()}}
-	powers := &powerAuth{}
-	s.authA = &swarmAuth{powerAuth: powers, refuse: map[string]bool{}}
-	s.authB = &swarmAuth{powerAuth: powers, refuse: map[string]bool{}}
+	s := &swarm{
+		nodeA: &swarmNode{id: astral.GenerateIdentity()},
+		authA: &swarmAuth{refuse: map[string]bool{}},
+		authB: &swarmAuth{refuse: map[string]bool{}},
+	}
 	nodeB := &swarmNode{id: astral.GenerateIdentity()}
 	members := &swarmUser{swarm: []*astral.Identity{s.nodeA.id, nodeB.id}}
 	s.apps = &swarmApps{}
@@ -413,14 +414,14 @@ func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
 	const query = "services.discover?reach=swarm"
 
 	for _, powers := range [][]string{nil, {manageUserDataAction}} {
-		s.authA.setPowers(s.nodeA.id, powers...)
+		s.authB.setPowers(s.nodeA.id, powers...)
 		providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 		if len(providers) != 1 || !providers[0].IsEqual(localP) || !incomplete {
 			t.Fatalf("A holding %q: offered %v, incomplete %v; want A's provider %v alone, incomplete", powers, providers, incomplete, localP)
 		}
 	}
 
-	s.authA.setPowers(s.nodeA.id, manageSwarmAction)
+	s.authB.setPowers(s.nodeA.id, manageSwarmAction)
 
 	providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 	for _, want := range []*astral.Identity{localP, playerP, radioP} {

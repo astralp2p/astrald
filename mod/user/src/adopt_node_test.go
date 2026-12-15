@@ -47,7 +47,7 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), []string{"manage_user_data"})
+	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), "manage_user_data")
 	if err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", b.Identity(), a.Identity(), err)
 	}
@@ -142,7 +142,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	}
 	result := make(chan adopted, 1)
 	go func() {
-		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String(), nil)
+		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String(), "")
 		result <- adopted{m, err}
 	}()
 
@@ -211,7 +211,7 @@ func TestAdoptOfExpelledNodeIsRefused(t *testing.T) {
 	nodetest.WaitFor(t, "the node leaves the swarm", func() bool { return activeContractOf(b) == nil })
 	a.AddEndpoint(b)
 
-	_, err = userOn(a, a, claim.Identity).Adopt(ctx, b.Identity().String(), nil)
+	_, err = userOn(a, a, claim.Identity).Adopt(ctx, b.Identity().String(), "")
 	if err == nil || !strings.Contains(err.Error(), user.ErrExpelled.Error()) {
 		t.Fatalf("user.adopt = %v; want %v", err, user.ErrExpelled)
 	}
@@ -235,7 +235,7 @@ func TestAdoptOfClaimedNodeIsRefused(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), nil)
+	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), "")
 	if err == nil || !strings.Contains(err.Error(), user.ErrAlreadyClaimed.Error()) {
 		t.Fatalf("user.adopt = %v; want %v", err, user.ErrAlreadyClaimed)
 	}
@@ -269,7 +269,7 @@ func TestAdoptEndsWhenTheCallerDisconnects(t *testing.T) {
 	defer leave()
 	result := make(chan error, 1)
 	go func() {
-		_, err := userOn(c, c, userID).Adopt(callCtx, b.Identity().String(), nil)
+		_, err := userOn(c, c, userID).Adopt(callCtx, b.Identity().String(), "")
 		result <- err
 	}()
 
@@ -319,7 +319,7 @@ func TestAdoptOfUnreachableNodeAnswersRouteNotFound(t *testing.T) {
 	ctx, cancel := netContext()
 	defer cancel()
 	start := time.Now()
-	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), nil)
+	_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), "")
 	if err == nil || !strings.Contains(err.Error(), "route not found") {
 		t.Fatalf("user.adopt of an unreachable node answered %v; want route not found", err)
 	}

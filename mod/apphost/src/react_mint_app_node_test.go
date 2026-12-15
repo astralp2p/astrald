@@ -26,7 +26,7 @@ import (
 func membership(t *testing.T, key *crypto.PrivateKey, subject *astral.Identity) *auth.SignedContract {
 	t.Helper()
 	userID := secp256k1.Identity(secp256k1.PublicKey(key))
-	c, err := user.NewMembership(userID, subject, nil, usermod.DefaultContractValidity)
+	c, err := user.NewMembership(userID, subject, nil, astral.Time(time.Now().Add(usermod.DefaultContractValidity)))
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}
@@ -93,7 +93,7 @@ func join(t *testing.T, n, carrier *nodetest.Node, key *crypto.PrivateKey) *auth
 	swarmAdd(t, carrier, m)
 
 	n.AddEndpoint(carrier)
-	if _, err := n.User(n.Identity()).Join(ctx, carrier.Identity().String(), nil); err != nil {
+	if _, err := n.User(n.Identity()).Join(ctx, carrier.Identity().String(), ""); err != nil {
 		t.Fatalf("%v joins %v: %v", n.Identity(), carrier.Identity(), err)
 	}
 	return m

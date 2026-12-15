@@ -47,7 +47,7 @@ func permitsRequest(permits ...*auth.Permit) *user.SignedContractRequest {
 
 // walkFixture is an answerFixture whose auth is a real walk with the answer,
 // network and SeeObjects handlers of the module, and whose node holds a
-// Membership from the user and the management permits of powers.
+// Membership from the user that carries the permits of powers.
 type walkFixture struct {
 	*answerFixture
 	authority *authsrc.Module
@@ -75,16 +75,16 @@ func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *wa
 	return &walkFixture{answerFixture: f, authority: authority, userID: userID}
 }
 
-// file adds to the set of f a request that a filer holding a Membership and
-// the management permits of powers files for a new app, asking for a permit
-// for each of actions, and returns it.
+// file adds to the set of f a request that a filer holding a Membership with
+// the permits of powers files for a new app, asking for a permit for each of
+// actions, and returns it.
 func (f *walkFixture) file(t *testing.T, powers []string, actions ...string) *user.SignedContractRequest {
 	t.Helper()
 	return f.fileRequest(t, powers, permitRequest(actions...))
 }
 
-// fileRequest adds req to the set of f, its filer holding a Membership and
-// the management permits of powers, and returns it.
+// fileRequest adds req to the set of f, its filer holding a Membership with
+// the permits of powers, and returns it.
 func (f *walkFixture) fileRequest(t *testing.T, powers []string, req *user.SignedContractRequest) *user.SignedContractRequest {
 	t.Helper()
 	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, powers...)

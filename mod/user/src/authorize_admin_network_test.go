@@ -1,7 +1,6 @@
 package user
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -12,8 +11,8 @@ import (
 )
 
 // adminNetworkContracts is an auth module holding a fixed set of signed
-// contracts. LocalSwarm reads them; every other method panics on the
-// embedded nil interface.
+// contracts. LocalSwarm reads swarm membership from it; every other method
+// panics on the embedded nil interface.
 type adminNetworkContracts struct {
 	authmod.Module
 	contracts []*auth.SignedContract
@@ -27,13 +26,13 @@ func (a *adminNetworkContracts) SignedContracts() authmod.ContractQueryBuilder {
 	return &adminNetworkContractQuery{all: a.contracts}
 }
 
-// adminNetworkContractQuery filters by issuer, subject and action, as the
-// auth index does.
+// adminNetworkContractQuery filters by issuer alone.
+//
+// note: every staged contract is a membership, so WithAction narrows nothing
+// here.
 type adminNetworkContractQuery struct {
-	all     []*auth.SignedContract
-	issuer  *astral.Identity
-	subject *astral.Identity
-	actions []astral.Object
+	all    []*auth.SignedContract
+	issuer *astral.Identity
 }
 
 func (q *adminNetworkContractQuery) WithIssuer(id *astral.Identity) authmod.ContractQueryBuilder {
@@ -41,20 +40,17 @@ func (q *adminNetworkContractQuery) WithIssuer(id *astral.Identity) authmod.Cont
 	return q
 }
 
-func (q *adminNetworkContractQuery) WithSubject(id *astral.Identity) authmod.ContractQueryBuilder {
-	q.subject = id
-	return q
+func (q *adminNetworkContractQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder {
+	panic("LocalSwarm does not filter by subject")
 }
 
-func (q *adminNetworkContractQuery) WithAction(actions ...astral.Object) authmod.ContractQueryBuilder {
-	q.actions = append(q.actions, actions...)
+func (q *adminNetworkContractQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder {
 	return q
 }
 
 func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedContract, _ error) {
 	for _, c := range q.all {
-		if (q.issuer == nil || c.Issuer.IsEqual(q.issuer)) && (q.subject == nil || c.Subject.IsEqual(q.subject)) &&
-			slices.ContainsFunc(q.actions, func(a astral.Object) bool { return len(c.HasPermit(a.ObjectType())) > 0 }) {
+		if c.Issuer.IsEqual(q.issuer) {
 			found = append(found, c)
 		}
 	}
@@ -64,18 +60,18 @@ func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedC
 // why: it panics, since its callers build contract lists with no testing.TB
 // at hand; an error is a broken fixture.
 func adminNetworkMembership(issuer, subject *astral.Identity) *auth.SignedContract {
-	c, err := user.NewMembership(issuer, subject, nil, time.Hour)
+	c, err := user.NewMembership(issuer, subject, nil, astral.Time(time.Now().Add(time.Hour)))
 	if err != nil {
 		panic(err)
 	}
 	return &auth.SignedContract{Contract: c}
 }
 
-// membershipOf is user.NewMembership answering no request. An error fails t
-// as a broken fixture.
-func membershipOf(t testing.TB, issuer, subject *astral.Identity, validity time.Duration) *auth.Contract {
+// membershipOf is user.NewMembership answering no request, with the permits of
+// powers. An error fails t as a broken fixture.
+func membershipOf(t testing.TB, issuer, subject *astral.Identity, validity time.Duration, powers ...string) *auth.Contract {
 	t.Helper()
-	c, err := user.NewMembership(issuer, subject, nil, validity)
+	c, err := user.NewMembership(issuer, subject, nil, astral.Time(time.Now().Add(validity)), powers...)
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}

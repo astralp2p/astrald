@@ -19,17 +19,6 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// membershipBody returns the body of the proposal of the Membership that
-// answers r, whose entry ID is id: the first that joinProposals builds.
-func membershipBody(t *testing.T, userID *astral.Identity, id *astral.ObjectID, r *user.JoinRequest) *user.ContractProposal {
-	t.Helper()
-	bodies, err := joinProposals(userID, id, r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return bodies[0]
-}
-
 // carryFixture is a claimed carrier whose SwarmState holds its own
 // membership, whose crypto signs with the marker signature, and which is
 // linked to joiner alone. It records every push.
@@ -92,20 +81,20 @@ func (f *carryFixture) requireUnchanged(t *testing.T, ids []*astral.ObjectID) {
 }
 
 // requireFiled fails unless objs are this node's membership, an open join
-// request this node carries for joiner, the proposal joinProposal
+// request this node carries for joiner for powers, the proposal joinProposal
 // builds for it, and the end of a caller that sends no signature, and the set
 // holds the request and the proposal. It returns the request and the
 // proposal.
 //
 // note: the caller of carry sends nothing, so the op ends when it reads no
 // signature.
-func (f *carryFixture) requireFiled(t *testing.T, objs []astral.Object, joiner *astral.Identity) (*user.SignedJoinRequest, *user.SignedContractProposal) {
+func (f *carryFixture) requireFiled(t *testing.T, objs []astral.Object, joiner *astral.Identity, powers string) (*user.SignedJoinRequest, *user.SignedContractProposal) {
 	t.Helper()
 	if len(objs) != 4 {
 		t.Fatalf("answered %v; want the membership, a request, a proposal and an end", objs)
 	}
 	f.requireCarrierMembership(t, objs[0])
-	r, p := f.requireJoin(t, objs[1:3], joiner)
+	r, p := f.requireJoin(t, objs[1:3], joiner, powers)
 	if e, ok := objs[3].(astral.Error); !ok || e.Error() != io.ErrUnexpectedEOF.Error() {
 		t.Fatalf("ended with %v; want %v", objs[3], io.ErrUnexpectedEOF)
 	}
@@ -113,16 +102,16 @@ func (f *carryFixture) requireFiled(t *testing.T, objs []astral.Object, joiner *
 }
 
 // requireJoin fails unless objs are an open join request this node carries
-// for joiner and the proposal joinProposal builds for it, and the set holds
-// both. It returns the request and the proposal.
-func (f *carryFixture) requireJoin(t *testing.T, objs []astral.Object, joiner *astral.Identity) (*user.SignedJoinRequest, *user.SignedContractProposal) {
+// for joiner for powers and the proposal joinProposal builds for it, and the set
+// holds both. It returns the request and the proposal.
+func (f *carryFixture) requireJoin(t *testing.T, objs []astral.Object, joiner *astral.Identity, powers string) (*user.SignedJoinRequest, *user.SignedContractProposal) {
 	t.Helper()
 	if len(objs) != 2 {
 		t.Fatalf("got %v; want a request and a proposal", objs)
 	}
 	r, ok := objs[0].(*user.SignedJoinRequest)
-	if !ok || r.IsNil() || !r.Joiner.IsEqual(joiner) || !r.Carrier.IsEqual(f.nodeID) {
-		t.Fatalf("got %v; want a join request of %v carried by %v", objs[0], joiner, f.nodeID)
+	if !ok || r.IsNil() || !r.Joiner.IsEqual(joiner) || !r.Carrier.IsEqual(f.nodeID) || string(r.Powers) != powers {
+		t.Fatalf("got %v; want a join request of %v for %q carried by %v", objs[0], joiner, powers, f.nodeID)
 	}
 	if !user.ValidRequestTimeout(r.FiledAt, r.Timeout) || !time.Now().Before(r.Timeout.Time()) {
 		t.Fatalf("the request is open from %v to %v; want open now", r.FiledAt, r.Timeout)
@@ -131,7 +120,10 @@ func (f *carryFixture) requireJoin(t *testing.T, objs []astral.Object, joiner *a
 	if !ok || p.IsNil() {
 		t.Fatalf("got %v; want a proposal", objs[1])
 	}
-	body := membershipBody(t, f.userID, mustID(t, r), r.JoinRequest)
+	body, err := joinProposal(f.userID, mustID(t, r), r.JoinRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !mustID(t, p.ContractProposal).IsEqual(mustID(t, body)) {
 		t.Fatalf("proposed %+v; want %+v", p.Contract, body.Contract)
 	}
@@ -155,10 +147,11 @@ func (f *carryFixture) requireCarrierMembership(t *testing.T, obj astral.Object)
 // joinRequestAt returns a join request carrier carries for joiner for powers,
 // filed at filedAt and open for user.RequestTimeout, with the marker
 // signature.
-func joinRequestAt(carrier, joiner *astral.Identity, filedAt time.Time, powers ...string) *user.SignedJoinRequest {
-	r := user.NewJoinRequest(joiner, carrier, powers)
-	r.FiledAt, r.Timeout = astral.Time(filedAt), user.RequestDeadline(astral.Time(filedAt))
-	return &user.SignedJoinRequest{JoinRequest: r, CarrierSig: validSig()}
+func joinRequestAt(carrier, joiner *astral.Identity, powers string, filedAt time.Time) *user.SignedJoinRequest {
+	at := astral.Time(filedAt)
+	return &user.SignedJoinRequest{JoinRequest: &user.JoinRequest{
+		Joiner: joiner, Carrier: carrier, Powers: astral.String8(powers), FiledAt: at, Timeout: user.RequestDeadline(at),
+	}, CarrierSig: validSig()}
 }
 
 // expiredAt is a filing time whose request has expired.
@@ -175,7 +168,7 @@ func TestCarryJoinHandsOverExistingMembership(t *testing.T) {
 	f.add(t, later)
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	objs := f.carry(t, f.joiner, "")
+	objs := f.carry(t, f.joiner, "manage_user_data")
 
 	if len(objs) != 3 {
 		t.Fatalf("answered %v; want two memberships and eos", objs)
@@ -204,10 +197,10 @@ func TestCarryJoinHandsOverExistingMembership(t *testing.T) {
 func TestCarryJoinReusesOpenRequest(t *testing.T) {
 	t.Run("a second call", func(t *testing.T) {
 		f := newCarryFixture(t)
-		r, p := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner)
+		r, p := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner, "")
 		filed := SwarmIDsForTest(f.mod.swarmState)
 
-		again, againP := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner)
+		again, againP := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner, "")
 
 		if !mustID(t, again).IsEqual(mustID(t, r)) || !mustID(t, againP).IsEqual(mustID(t, p)) {
 			t.Fatal("the second call answered another request or proposal")
@@ -216,10 +209,10 @@ func TestCarryJoinReusesOpenRequest(t *testing.T) {
 	})
 	t.Run("a request without its proposal", func(t *testing.T) {
 		f := newCarryFixture(t)
-		own := f.add(t, joinRequestAt(f.nodeID, f.joiner, time.Now()))
+		own := f.add(t, joinRequestAt(f.nodeID, f.joiner, "", time.Now()))
 		before := len(SwarmIDsForTest(f.mod.swarmState))
 
-		r, _ := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner)
+		r, _ := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner, "")
 
 		if !mustID(t, r).IsEqual(own) {
 			t.Fatalf("answered the request %v; want the open one %v", mustID(t, r), own)
@@ -230,17 +223,17 @@ func TestCarryJoinReusesOpenRequest(t *testing.T) {
 	})
 	for _, old := range []struct {
 		name    string
-		powers  []string
+		powers  string
 		filedAt time.Time
 	}{
-		{"an expired request", nil, expiredAt()},
-		{"a request for other powers", []string{"manage_user_data"}, time.Now()},
+		{"an expired request", "", expiredAt()},
+		{"a request for other powers", "manage_user_data", time.Now()},
 	} {
 		t.Run(old.name, func(t *testing.T) {
 			f := newCarryFixture(t)
-			id := f.add(t, joinRequestAt(f.nodeID, f.joiner, old.filedAt, old.powers...))
+			id := f.add(t, joinRequestAt(f.nodeID, f.joiner, old.powers, old.filedAt))
 
-			r, _ := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner)
+			r, _ := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner, "")
 
 			if mustID(t, r).IsEqual(id) || !f.mod.swarmState.Has(id) {
 				t.Fatal("reused the old request, or it left the set")
@@ -296,18 +289,23 @@ func TestCarryJoinRefusesMemberAndExpelled(t *testing.T) {
 	}
 }
 
-// TestProposalBodyCanonicalForRequest: the proposals of a join request are a
-// function of the request and its entry ID alone: the Membership by which the
-// user admits the joiner, then the management contract of each power it asks
-// for, for the request, until a year after it was filed, and the carrier
-// proposes them. Another request gets another body.
+// TestProposalBodyCanonicalForRequest: the proposal of a join request is a
+// function of the request and its entry ID alone: the user admits the joiner
+// with the asked powers and nothing else, for the request, until a year after
+// it was filed, and the carrier proposes it. Another request gets another body.
 func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	userID, carrier, joiner := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	r := joinRequestAt(carrier, joiner, time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), "manage_swarm", "manage_user_data")
+	r := joinRequestAt(carrier, joiner, "manage_user_data", time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
 	id := mustID(t, r)
 
-	p := membershipBody(t, userID, id, r.JoinRequest)
-	again := membershipBody(t, userID, id, r.JoinRequest)
+	p, err := joinProposal(userID, id, r.JoinRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := joinProposal(userID, id, r.JoinRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !mustID(t, p).IsEqual(mustID(t, again)) {
 		t.Fatal("two builds of the proposal of one request differ")
 	}
@@ -316,8 +314,8 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	switch {
 	case !c.Issuer.IsEqual(userID) || !c.Subject.IsEqual(joiner):
 		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, userID, joiner)
-	case !user.IsMembership(c):
-		t.Fatalf("proposed the permits %v; want the member permit alone", c.Permits)
+	case len(c.Permits) != 2 || !user.IsMembership(c) || len(c.HasPermit(user.ManageUserDataAction{}.ObjectType())) == 0:
+		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Permits)
 	case c.RequestID == nil || !c.RequestID.IsEqual(id):
 		t.Fatalf("proposed for the request %v; want %v", c.RequestID, id)
 	case !c.ExpiresAt.Time().Equal(r.FiledAt.Time().Add(usermod.DefaultContractValidity)):
@@ -326,51 +324,14 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 		t.Fatalf("proposed by %v; want the carrier %v", p.ProposedBy, carrier)
 	}
 
-	bodies, err := joinProposals(userID, id, r.JoinRequest)
-	if err != nil || len(bodies) != 1+len(user.ManagementActions) {
-		t.Fatalf("joinProposals = %d bodies, %v; want the Membership and two management contracts", len(bodies), err)
-	}
-	for i, b := range bodies[1:] {
-		m := b.Contract
-		if len(m.Permits) != 1 || string(m.Permits[0].Action) != user.ManagementActions[i] || !m.Issuer.IsEqual(userID) || !m.Subject.IsEqual(joiner) ||
-			m.RequestID == nil || !m.RequestID.IsEqual(id) || !m.ExpiresAt.Time().Equal(c.ExpiresAt.Time()) || !b.ProposedBy.IsEqual(carrier) {
-			t.Fatalf("proposed %+v by %v; want %v alone, as the Membership", m, b.ProposedBy, user.ManagementActions[i])
-		}
-	}
-
-	other := joinRequestAt(carrier, joiner, r.FiledAt.Time().Add(time.Second))
-	otherP := membershipBody(t, userID, mustID(t, other), other.JoinRequest)
-	if mustID(t, otherP).IsEqual(mustID(t, p)) {
-		t.Fatal("two requests got one proposal")
-	}
-}
-
-// TestCarryJoinWithPowersFilesTheContractsOfTheRequest: a caller that asks for
-// powers gets one join request that names them, sorted, and the set holds the
-// proposal of each contract that answers it. A call for the same powers in
-// another order files nothing.
-func TestCarryJoinWithPowersFilesTheContractsOfTheRequest(t *testing.T) {
-	f := newCarryFixture(t)
-
-	r, ok := f.carry(t, f.joiner, "manage_user_data,manage_swarm")[1].(*user.SignedJoinRequest)
-	if !ok || !asksPowers(r.JoinRequest, []string{"manage_swarm", "manage_user_data"}) {
-		t.Fatalf("answered %v; want a join request that asks for manage_swarm and manage_user_data", r)
-	}
-	bodies, err := joinProposals(f.userID, mustID(t, r), r.JoinRequest)
+	other := joinRequestAt(carrier, joiner, "manage_user_data", r.FiledAt.Time().Add(time.Second))
+	otherP, err := joinProposal(userID, mustID(t, other), other.JoinRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, body := range bodies {
-		if p := proposalIn(f.mod.swarmState, body); p == nil {
-			t.Fatalf("the set lacks the proposal of %v", body.Contract.Permits)
-		}
+	if mustID(t, otherP).IsEqual(mustID(t, p)) {
+		t.Fatal("two requests got one proposal")
 	}
-
-	before := SwarmIDsForTest(f.mod.swarmState)
-	if again, ok := f.carry(t, f.joiner, "manage_swarm,manage_user_data")[1].(*user.SignedJoinRequest); !ok || !mustID(t, again).IsEqual(mustID(t, r)) {
-		t.Fatalf("a call for the same powers answered another request")
-	}
-	f.requireUnchanged(t, before)
 }
 
 // TestCarryJoinCapPerCallerAndPerCarrier: a new request is refused when this
@@ -379,13 +340,13 @@ func TestCarryJoinWithPowersFilesTheContractsOfTheRequest(t *testing.T) {
 // carrier and an expired request count toward no cap, and an open request is
 // still reused.
 func TestCarryJoinCapPerCallerAndPerCarrier(t *testing.T) {
-	// note: reuse answers an open request for the asked powers, so the
-	// requests that fill the per-caller cap ask for other powers.
+	// note: reuse answers an open request for the asked powers, so the requests
+	// that fill the per-caller cap are for other powers.
 	openAt := func(i int) time.Time { return time.Now().Add(-time.Duration(i) * time.Second) }
 	t.Run("the open requests this node carries for the caller", func(t *testing.T) {
 		f := newCarryFixture(t)
 		for i := range maxOpenJoinRequestsPerCaller {
-			f.add(t, joinRequestAt(f.nodeID, f.joiner, openAt(i), "manage_user_data"))
+			f.add(t, joinRequestAt(f.nodeID, f.joiner, "manage_user_data", openAt(i)))
 		}
 		before := SwarmIDsForTest(f.mod.swarmState)
 
@@ -395,27 +356,27 @@ func TestCarryJoinCapPerCallerAndPerCarrier(t *testing.T) {
 	t.Run("the open requests of other carriers", func(t *testing.T) {
 		f := newCarryFixture(t)
 		for range maxOpenJoinRequestsPerCaller {
-			f.add(t, joinRequestAt(f.member(t), f.joiner, time.Now()))
+			f.add(t, joinRequestAt(f.member(t), f.joiner, "", time.Now()))
 		}
 
-		f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner)
+		f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner, "")
 	})
 	t.Run("an expired request of the caller", func(t *testing.T) {
 		f := newCarryFixture(t)
-		f.add(t, joinRequestAt(f.nodeID, f.joiner, expiredAt(), "manage_user_data"))
+		f.add(t, joinRequestAt(f.nodeID, f.joiner, "manage_user_data", expiredAt()))
 		for i := range maxOpenJoinRequestsPerCaller - 1 {
-			f.add(t, joinRequestAt(f.nodeID, f.joiner, openAt(i), "manage_user_data"))
+			f.add(t, joinRequestAt(f.nodeID, f.joiner, "manage_user_data", openAt(i)))
 		}
 
-		f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner)
+		f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner, "")
 	})
 	t.Run("the open requests of the carrier", func(t *testing.T) {
 		f := newCarryFixture(t)
-		f.add(t, joinRequestAt(f.nodeID, astral.GenerateIdentity(), expiredAt()))
+		f.add(t, joinRequestAt(f.nodeID, astral.GenerateIdentity(), "", expiredAt()))
 		for range maxOpenJoinRequestsPerCarrier - 1 {
-			f.add(t, joinRequestAt(f.nodeID, astral.GenerateIdentity(), time.Now()))
+			f.add(t, joinRequestAt(f.nodeID, astral.GenerateIdentity(), "", time.Now()))
 		}
-		own := f.add(t, joinRequestAt(f.nodeID, f.joiner, time.Now()))
+		own := f.add(t, joinRequestAt(f.nodeID, f.joiner, "", time.Now()))
 		newcomer := astral.GenerateIdentity()
 		f.nodes.linked = append(f.nodes.linked, newcomer)
 		before := SwarmIDsForTest(f.mod.swarmState)
@@ -423,7 +384,7 @@ func TestCarryJoinCapPerCallerAndPerCarrier(t *testing.T) {
 		requireRefusal(t, f.carry(t, newcomer, ""), usermod.ErrTooManyJoinRequests.Error())
 		f.requireUnchanged(t, before)
 
-		r, _ := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner)
+		r, _ := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner, "")
 		if !mustID(t, r).IsEqual(own) {
 			t.Fatalf("answered the request %v; want the open one %v", mustID(t, r), own)
 		}
@@ -439,12 +400,12 @@ func (c slowCrypto) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto.
 	return c.signingCrypto.Sign(ctx, key, obj)
 }
 
-// carryAtOnce runs carryJoin for each of joiners at once, with
+// carryAtOnce runs carryJoin for powers for each of joiners at once, with
 // slowCrypto, and returns what each call returned, in the order of joiners.
 //
 // why carryJoin: t.Fatal, which the op route calls, runs on the test
 // goroutine alone; carryJoin holds the lock.
-func (f *carryFixture) carryAtOnce(joiners []*astral.Identity) ([]carriedJoin, []error) {
+func (f *carryFixture) carryAtOnce(joiners []*astral.Identity, powers string) ([]carriedJoin, []error) {
 	f.mod.Crypto = slowCrypto{}
 	joins := make([]carriedJoin, len(joiners))
 	errs := make([]error, len(joiners))
@@ -455,7 +416,7 @@ func (f *carryFixture) carryAtOnce(joiners []*astral.Identity) ([]carriedJoin, [
 		go func() {
 			defer wg.Done()
 			<-start
-			joins[i], errs[i] = f.mod.carryJoin(f.mod.ctx, joiner, nil)
+			joins[i], errs[i] = f.mod.carryJoin(f.mod.ctx, joiner, powers)
 		}()
 	}
 	close(start)
@@ -472,17 +433,17 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 		f := newCarryFixture(t)
 		before := len(SwarmIDsForTest(f.mod.swarmState))
 
-		joins, errs := f.carryAtOnce(slices.Repeat([]*astral.Identity{f.joiner}, calls))
+		joins, errs := f.carryAtOnce(slices.Repeat([]*astral.Identity{f.joiner}, calls), "")
 
 		first := joins[0]
 		for i, join := range joins {
-			if errs[i] != nil || join.request == nil || len(join.proposals) != 1 ||
+			if errs[i] != nil || join.request == nil || join.proposal == nil ||
 				!mustID(t, join.request).IsEqual(mustID(t, first.request)) ||
-				!mustID(t, join.proposals[0]).IsEqual(mustID(t, first.proposals[0])) {
+				!mustID(t, join.proposal).IsEqual(mustID(t, first.proposal)) {
 				t.Fatalf("call %d returned another request or proposal than the first call, or %v", i, errs[i])
 			}
 		}
-		f.requireJoin(t, []astral.Object{first.request, first.proposals[0]}, f.joiner)
+		f.requireJoin(t, []astral.Object{first.request, first.proposal}, f.joiner, "")
 		if n := len(SwarmIDsForTest(f.mod.swarmState)) - before; n != 2 {
 			t.Fatalf("the set grew by %d entries; want one request and one proposal", n)
 		}
@@ -490,7 +451,7 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 	t.Run("new joiners at the carrier cap", func(t *testing.T) {
 		f := newCarryFixture(t)
 		for range maxOpenJoinRequestsPerCarrier - 1 {
-			f.add(t, joinRequestAt(f.nodeID, astral.GenerateIdentity(), time.Now()))
+			f.add(t, joinRequestAt(f.nodeID, astral.GenerateIdentity(), "", time.Now()))
 		}
 		joiners := make([]*astral.Identity, calls)
 		for i := range joiners {
@@ -498,7 +459,7 @@ func TestCarryJoinFilesOnceForCallsAtOnce(t *testing.T) {
 		}
 		before := len(SwarmIDsForTest(f.mod.swarmState))
 
-		_, errs := f.carryAtOnce(joiners)
+		_, errs := f.carryAtOnce(joiners, "")
 
 		filed := 0
 		for i, err := range errs {
@@ -524,8 +485,8 @@ type carryRig struct {
 	reported chan error
 }
 
-// startCarry starts user.carry_join from caller.
-func (f *carryFixture) startCarry(t *testing.T, caller *astral.Identity) *carryRig {
+// startCarry starts user.carry_join for powers from caller.
+func (f *carryFixture) startCarry(t *testing.T, caller *astral.Identity, powers string) *carryRig {
 	t.Helper()
 
 	op, err := routing.NewOp(f.mod.OpCarryJoin)
@@ -535,7 +496,7 @@ func (f *carryFixture) startCarry(t *testing.T, caller *astral.Identity) *carryR
 	rig := &carryRig{objs: make(chan astral.Object), reported: make(chan error, 1)}
 	op.LogFunc = func(r *routing.Report) { rig.reported <- r.Err }
 
-	q := astral.Launch(query.New(caller, f.nodeID, user.OpCarryJoin, nil))
+	q := astral.Launch(query.New(caller, f.nodeID, user.OpCarryJoin+"?powers="+powers, nil))
 	q.Extra.Set("origin", astral.OriginNetwork)
 	outReader, outWriter := io.Pipe()
 	if rig.in, err = op.RouteQuery(astral.NewContext(nil), q, outWriter); err != nil {
@@ -625,14 +586,14 @@ func (f *carryFixture) signaturesBy(t *testing.T, p *user.SignedContractProposal
 	return found
 }
 
-// startAsked starts user.carry_join from the joiner and reads the
+// startAsked starts user.carry_join for powers from the joiner and reads the
 // carrier's membership, the request and the proposal. It returns the rig, the
 // request and the proposal.
-func (f *carryFixture) startAsked(t *testing.T) (*carryRig, *user.SignedJoinRequest, *user.SignedContractProposal) {
+func (f *carryFixture) startAsked(t *testing.T, powers string) (*carryRig, *user.SignedJoinRequest, *user.SignedContractProposal) {
 	t.Helper()
-	rig := f.startCarry(t, f.joiner)
+	rig := f.startCarry(t, f.joiner, powers)
 	f.requireCarrierMembership(t, rig.next(t))
-	r, p := f.requireJoin(t, []astral.Object{rig.next(t), rig.next(t)}, f.joiner)
+	r, p := f.requireJoin(t, []astral.Object{rig.next(t), rig.next(t)}, f.joiner, powers)
 	return rig, r, p
 }
 
@@ -642,12 +603,12 @@ func (f *carryFixture) startAsked(t *testing.T) (*carryRig, *user.SignedJoinRequ
 // is unchanged.
 func TestSignatureAlreadyInSetSkipsAsk(t *testing.T) {
 	f := newCarryFixture(t)
-	r, p := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner)
+	r, p := f.requireFiled(t, f.carry(t, f.joiner, ""), f.joiner, "")
 	signed := joinerSignature(t, f.joiner, p, validSig())
 	f.add(t, signed)
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	rig := f.startCarry(t, f.joiner)
+	rig := f.startCarry(t, f.joiner, "")
 
 	f.requireCarrierMembership(t, rig.next(t))
 	requireSame(t, rig.next(t), r)
@@ -664,7 +625,7 @@ func TestSignatureAlreadyInSetSkipsAsk(t *testing.T) {
 func TestJoinerSignatureAddedOnce(t *testing.T) {
 	t.Run("a reply", func(t *testing.T) {
 		f := newCarryFixture(t)
-		rig, _, p := f.startAsked(t)
+		rig, _, p := f.startAsked(t, "")
 
 		rig.send(t, validSig())
 
@@ -676,8 +637,8 @@ func TestJoinerSignatureAddedOnce(t *testing.T) {
 	})
 	t.Run("calls at once", func(t *testing.T) {
 		f := newCarryFixture(t)
-		first, _, p := f.startAsked(t)
-		second, _, again := f.startAsked(t)
+		first, _, p := f.startAsked(t, "")
+		second, _, again := f.startAsked(t, "")
 		requireSame(t, again, p)
 
 		// note: the marker signature verifies under any scheme, so the two
@@ -720,7 +681,7 @@ func TestRefusedReplyAddsNothing(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newCarryFixture(t)
-			rig, _, p := f.startAsked(t)
+			rig, _, p := f.startAsked(t, "")
 			before := SwarmIDsForTest(f.mod.swarmState)
 			reply := c.reply(p)
 
@@ -741,7 +702,7 @@ func TestRefusedReplyAddsNothing(t *testing.T) {
 // the proposal and the joiner's signature stay in the set for a later call.
 func TestAwaitEndsOnDisconnect(t *testing.T) {
 	f := newCarryFixture(t)
-	rig, r, p := f.startAsked(t)
+	rig, r, p := f.startAsked(t, "")
 	rig.send(t, validSig())
 	signed := rig.next(t)
 
@@ -760,10 +721,10 @@ func TestAwaitEndsOnDisconnect(t *testing.T) {
 func TestExpiredReturnsError(t *testing.T) {
 	f := newCarryFixture(t)
 	// why two seconds: the call must find the request open to wait on it.
-	own := joinRequestAt(f.nodeID, f.joiner, time.Now().Add(2*time.Second-user.RequestTimeout))
+	own := joinRequestAt(f.nodeID, f.joiner, "", time.Now().Add(2*time.Second-user.RequestTimeout))
 	f.add(t, own)
 
-	rig, r, _ := f.startAsked(t)
+	rig, r, _ := f.startAsked(t, "")
 	requireSame(t, r, own)
 	rig.send(t, validSig())
 	rig.next(t)
@@ -778,7 +739,7 @@ func TestExpiredReturnsError(t *testing.T) {
 // for the request ends the stream, before EOS.
 func TestCarryJoinStreamsAnswersUntilMembership(t *testing.T) {
 	f := newCarryFixture(t)
-	rig, r, p := f.startAsked(t)
+	rig, r, p := f.startAsked(t, "")
 	rig.send(t, validSig())
 	rig.next(t)
 

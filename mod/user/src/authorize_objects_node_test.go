@@ -39,9 +39,9 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 	a := nodetest.Run(t, connectConfig)
 	m, trusted := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
 	userID := a.Bootstrap("").Identity
-	for _, sibling := range []*nodetest.Node{m, trusted} {
+	for sibling, powers := range map[*nodetest.Node][]string{m: nil, trusted: {manageUserDataAction}} {
 		sibling.AddEndpoint(a)
-		membership, err := user.NewMembership(userID, sibling.Identity(), nil, time.Hour)
+		membership, err := user.NewMembership(userID, sibling.Identity(), nil, astral.Time(time.Now().Add(time.Hour)), powers...)
 		if err != nil {
 			t.Fatalf("new membership: %v", err)
 		}
@@ -50,9 +50,6 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 			t.Fatalf("the sibling %v is not in a's swarm", sibling.Identity())
 		}
 	}
-	// why the swarm state: a indexes a management contract only once the set
-	// holds the Membership of its subject.
-	storeSigned(t, powerTo(t, userID, trusted.Identity(), manageUserDataAction), a, trusted, a)
 
 	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(userID))
 	if err != nil {

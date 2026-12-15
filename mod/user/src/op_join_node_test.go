@@ -3,8 +3,8 @@ package user_test
 import (
 	"bytes"
 	"slices"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
@@ -68,7 +68,7 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node,
 	}
 	result := make(chan joined, 1)
 	go func() {
-		m, err := joiner.User(joiner.Identity()).Join(ctx, carrier.Identity().String(), powers)
+		m, err := joiner.User(joiner.Identity()).Join(ctx, carrier.Identity().String(), strings.Join(powers, ","))
 		result <- joined{m, err}
 	}()
 
@@ -81,8 +81,8 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node,
 	if r.err != nil {
 		t.Fatalf("user.join on %v through %v: %v", joiner.Identity(), carrier.Identity(), r.err)
 	}
-	if !r.m.Issuer.IsEqual(userID) || !r.m.Subject.IsEqual(joiner.Identity()) || !user.IsMembership(r.m.Contract) {
-		t.Fatalf("joined with %v; want a Membership of %v issued by %v", r.m, joiner.Identity(), userID)
+	if !r.m.Issuer.IsEqual(userID) || !r.m.Subject.IsEqual(joiner.Identity()) || !user.IsMembership(r.m.Contract) || len(r.m.Permits) != 1+len(powers) {
+		t.Fatalf("joined with %v; want a Membership of %v issued by %v with the powers %v", r.m, joiner.Identity(), userID, powers)
 	}
 	// why: the membership carries the user's answer, so the join waited for it.
 	if r.m.IssuerSig == nil || !bytes.Equal(r.m.IssuerSig.Data, answer.Sig.Data) {
@@ -194,15 +194,3 @@ var (
 	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
 	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
 )
-
-// powerTo is the management contract by which userID gives subject action, a
-// management permit, for half an hour.
-func powerTo(t *testing.T, userID, subject *astral.Identity, action string) *auth.Contract {
-	t.Helper()
-
-	c, err := user.NewManagementContract(userID, subject, action, astral.Time(time.Now().Add(30*time.Minute)))
-	if err != nil {
-		t.Fatalf("new power contract: %v", err)
-	}
-	return c
-}

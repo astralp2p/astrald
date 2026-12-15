@@ -56,11 +56,10 @@ func TestMembershipGoldenBytes(t *testing.T) {
 
 	for _, g := range goldenMemberships {
 		t.Run(g.name, func(t *testing.T) {
-			c, err := user.NewMembership(issuer, subject, g.requestID, time.Hour)
+			c, err := user.NewMembership(issuer, subject, g.requestID, astral.Time(time.Date(2027, 12, 8, 0, 0, 0, 0, time.UTC)))
 			if err != nil {
 				t.Fatalf("new membership: %v", err)
 			}
-			c.ExpiresAt = astral.Time(time.Date(2027, 12, 8, 0, 0, 0, 0, time.UTC))
 
 			b, err := astral.EncodeBytes(c)
 			if err != nil {

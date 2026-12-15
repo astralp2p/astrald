@@ -35,14 +35,13 @@ type opJoinArgs struct {
 
 // OpJoin makes this unclaimed node join the swarm of Node, a member of it, for
 // Powers (power words, none when empty). It asks Node to carry the join
-// (user.carry_join), signs the proposals of its contracts with the node key,
+// (user.carry_join), signs the proposal of its membership with the node key,
 // and claims this node with the membership Node hands over once the user
 // signed it. The op waits while the caller stays connected, and a later call
 // re-attaches to the same request. The reply is the membership. Node invites
 // this node when it calls the op itself, as user.adopt does.
 // Spec: .ai/system/protocols/user/ops/user.join.md
 //
-// note: the management contracts reach this node through SwarmState.
 // why the origin and caller gates of user.bootstrap: the op claims this node,
 // so it admits the same queries (isNodeOrManager), and the invitation
 // (admitJoin).
@@ -63,8 +62,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	powers, err := parsePowers(args.Powers)
-	if err != nil {
+	if _, err := user.ParsePowers(args.Powers); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 
@@ -83,7 +81,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	m, err := mod.joinThrough(waitCtx, nodeID, powers)
+	m, err := mod.joinThrough(waitCtx, nodeID, args.Powers)
 	if err == nil {
 		err = mod.claim(ctx, m)
 	}
@@ -153,12 +151,12 @@ func (mod *Module) admitInvitation() error {
 // joinThrough asks carrier, as this node, to carry this node into its swarm
 // for powers, and returns the membership carrier hands over once the user
 // signed it. Each object carrier sends goes through a joinSession.
-func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, powers []string) (*auth.SignedContract, error) {
+func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, powers string) (*auth.SignedContract, error) {
 	// why: the session reads the ban set, which Run builds before ready.
 	if err := mod.waitReady(ctx); err != nil {
 		return nil, err
 	}
-	s := &joinSession{mod: mod, carrier: carrier, powers: powerActions(powers)}
+	s := &joinSession{mod: mod, carrier: carrier}
 	client := userClient.New(carrier, core.NewClientAs(mod.node, mod.node.Identity()))
 	err := client.CarryJoin(ctx, powers, func(obj astral.Object) (astral.Object, error) {
 		return s.receive(ctx, obj)

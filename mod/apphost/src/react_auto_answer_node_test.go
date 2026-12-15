@@ -206,7 +206,7 @@ func TestPrivilegedNodeAnswersMemberHostRegistration(t *testing.T) {
 	// why a goroutine: user.join waits until the user answers the join request.
 	joined := make(chan error, 1)
 	go func() {
-		_, err := b.User(b.Identity()).Join(ctx, a.Identity().String(), nil)
+		_, err := b.User(b.Identity()).Join(ctx, a.Identity().String(), "")
 		joined <- err
 	}()
 	a.AnswerAsUser(userID, b.Identity(), true)

@@ -53,7 +53,7 @@ func (r *joinRig) startJoin() *pendingJoin {
 	ctx, cancel := netContext()
 	p := &pendingJoin{cancel: cancel, done: make(chan error, 1)}
 	go func() {
-		_, err := r.joiner.User(r.joiner.Identity()).Join(ctx, r.carrier.Identity().String(), nil)
+		_, err := r.joiner.User(r.joiner.Identity()).Join(ctx, r.carrier.Identity().String(), "")
 		p.done <- err
 	}()
 	return p
@@ -197,7 +197,7 @@ func TestOfflineJoinerCollectsMembershipFromAnyMember(t *testing.T) {
 	}
 	ctx, cancel := netContext()
 	defer cancel()
-	m, err := r.joiner.User(r.joiner.Identity()).Join(ctx, other.Identity().String(), nil)
+	m, err := r.joiner.User(r.joiner.Identity()).Join(ctx, other.Identity().String(), "")
 	if err != nil {
 		t.Fatalf("user.join through %v: %v", other.Identity(), err)
 	}
