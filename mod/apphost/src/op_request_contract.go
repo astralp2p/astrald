@@ -176,7 +176,7 @@ func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []
 		mod.log.Errorv(1, "error finding the contracts of %v: %v", app, err)
 		return nil
 	}
-	privileged := mod.User.Holds(self, user.ManageSwarmAction{}.ObjectType())
+	privileged := mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(self)})
 	for _, link := range links {
 		if link.RequestID != nil && holdsPermits(link.Permits, asked) && (privileged || mod.hasLiveParent(ctx, link.RequestID)) {
 			return link

@@ -34,8 +34,7 @@ const seeObjectsType = "mod.auth.see_objects_action"
 // apphost.request_contract. SwarmEach lists the seeded entries, then the
 // requests filed through SwarmAdd. SwarmAwait passes progress an Approval of
 // a request it lists and returns a link from the host to the app of the
-// request that names it. IsSwarmMember answers for members, and Holds for
-// the powers of the host.
+// request that names it. IsSwarmMember answers for members.
 //
 // note: the embedded nil interface panics on any other method.
 type contractUser struct {
@@ -44,7 +43,8 @@ type contractUser struct {
 	host    *astral.Identity
 	members []*astral.Identity
 	seeded  []astral.Object
-	// powers is the management permits of the host.
+	// powers is the management permits of the host, which the handler
+	// newContractHost registers allows it.
 	powers []string
 
 	mu    sync.Mutex
@@ -60,10 +60,6 @@ func (u *contractUser) Identity() *astral.Identity { return u.owner }
 
 func (u *contractUser) IsSwarmMember(id *astral.Identity) bool {
 	return slices.ContainsFunc(u.members, id.IsEqual)
-}
-
-func (u *contractUser) Holds(id *astral.Identity, action string) bool {
-	return id.IsEqual(u.host) && slices.Contains(u.powers, action)
 }
 
 func (u *contractUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {
@@ -146,6 +142,12 @@ func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 	mod.Crypto = serveAppsKeys{}
 	u := newContractUser(self)
 	mod.User = u
+	// why a handler of the test: the user module's handler and the contracts it
+	// reads are not under test; the host holds ManageSwarmAction when the test
+	// gave it.
+	authority.Add(authmod.Func[*user.ManageSwarmAction](func(_ *astral.Context, a *user.ManageSwarmAction) bool {
+		return a.Actor().IsEqual(self) && slices.Contains(u.powers, a.ObjectType())
+	}))
 	app := astral.GenerateIdentity()
 	indexContract(t, authority, app, self, relayForType)
 	return &contractHost{mod: mod, authority: authority, user: u, app: app}

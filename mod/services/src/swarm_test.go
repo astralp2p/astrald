@@ -74,28 +74,38 @@ var (
 
 type swarmUser struct {
 	user.Module
-	mu     sync.Mutex
-	swarm  []*astral.Identity
-	user   *astral.Identity    // nil: the node has no user
-	powers map[string][]string // node identity → the management permits the test set
+	mu    sync.Mutex
+	swarm []*astral.Identity
+	user  *astral.Identity // nil: the node has no user
 }
 
-// Holds reports whether the test gave id action.
-func (u *swarmUser) Holds(id *astral.Identity, action string) bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return slices.Contains(u.powers[id.String()], action)
+// powerAuth is the part of an auth fake that answers the management actions:
+// the walk allows a node the ones the test gave it, and nobody else.
+type powerAuth struct {
+	powerMu sync.Mutex
+	powers  map[string][]string // node identity → the management permits the test set
 }
 
 // setPowers gives node the management permits powers in the swarm, in place
 // of those it held.
-func (u *swarmUser) setPowers(node *astral.Identity, powers ...string) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.powers == nil {
-		u.powers = map[string][]string{}
+func (p *powerAuth) setPowers(node *astral.Identity, powers ...string) {
+	p.powerMu.Lock()
+	defer p.powerMu.Unlock()
+	if p.powers == nil {
+		p.powers = map[string][]string{}
 	}
-	u.powers[node.String()] = powers
+	p.powers[node.String()] = powers
+}
+
+// answers reports whether the walk allows action, when it is a management
+// action; ok is false for any other action.
+func (p *powerAuth) answers(action auth.ActionObject) (allowed, ok bool) {
+	if !slices.Contains(userapi.ManagementActions, action.ObjectType()) {
+		return false, false
+	}
+	p.powerMu.Lock()
+	defer p.powerMu.Unlock()
+	return slices.Contains(p.powers[action.Actor().String()], action.ObjectType()), true
 }
 
 // swarmApps is an apphost module whose swarm apps a test sets.
@@ -146,10 +156,14 @@ func (u *swarmUser) Ready() <-chan struct{} {
 // swarmAuth answers Authorize per action type.
 type swarmAuth struct {
 	authmod.Module
-	refuse map[string]bool // action type → refused
+	*powerAuth                 // shared: the swarm reads the same powers on both nodes
+	refuse     map[string]bool // action type → refused
 }
 
 func (a *swarmAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	if allowed, ok := a.answers(action); ok {
+		return allowed
+	}
 	return !a.refuse[action.ObjectType()]
 }
 
@@ -164,11 +178,10 @@ type swarm struct {
 func newSwarm() *swarm {
 	cfg := coordinator.DefaultConfig()
 	cfg.InitialBudget = time.Second
-	s := &swarm{
-		nodeA: &swarmNode{id: astral.GenerateIdentity()},
-		authA: &swarmAuth{refuse: map[string]bool{}},
-		authB: &swarmAuth{refuse: map[string]bool{}},
-	}
+	s := &swarm{nodeA: &swarmNode{id: astral.GenerateIdentity()}}
+	powers := &powerAuth{}
+	s.authA = &swarmAuth{powerAuth: powers, refuse: map[string]bool{}}
+	s.authB = &swarmAuth{powerAuth: powers, refuse: map[string]bool{}}
 	nodeB := &swarmNode{id: astral.GenerateIdentity()}
 	members := &swarmUser{swarm: []*astral.Identity{s.nodeA.id, nodeB.id}}
 	s.apps = &swarmApps{}
@@ -400,14 +413,14 @@ func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
 	const query = "services.discover?reach=swarm"
 
 	for _, powers := range [][]string{nil, {manageUserDataAction}} {
-		s.a.User.(*swarmUser).setPowers(s.nodeA.id, powers...)
+		s.authA.setPowers(s.nodeA.id, powers...)
 		providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 		if len(providers) != 1 || !providers[0].IsEqual(localP) || !incomplete {
 			t.Fatalf("A holding %q: offered %v, incomplete %v; want A's provider %v alone, incomplete", powers, providers, incomplete, localP)
 		}
 	}
 
-	s.a.User.(*swarmUser).setPowers(s.nodeA.id, manageSwarmAction)
+	s.authA.setPowers(s.nodeA.id, manageSwarmAction)
 
 	providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 	for _, want := range []*astral.Identity{localP, playerP, radioP} {
@@ -428,7 +441,7 @@ func TestThisNodeCarriesNoDiscoveryWithoutNames(t *testing.T) {
 	s := newSwarm()
 	advertise(t, s.b, "player", available)
 	self := s.b.node.Identity()
-	s.b.User.(*swarmUser).setPowers(self, manageSwarmAction)
+	s.authB.setPowers(self, manageSwarmAction)
 
 	c := open(t, s.b.OpDiscover, self, "services.discover?for="+astral.GenerateIdentity().String(), true)
 	if err := expect[*astral.ErrorMessage](t, c); err.Error() != errCarryWithoutNames.Error() {

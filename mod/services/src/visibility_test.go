@@ -21,6 +21,7 @@ import (
 // close.
 type permitAuth struct {
 	authmod.Module
+	powerAuth
 	nodes []*astral.Identity
 
 	mu          sync.Mutex
@@ -95,6 +96,9 @@ func (a *permitAuth) grant(actor *astral.Identity, service string, node *astral.
 }
 
 func (a *permitAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	if allowed, ok := a.answers(action); ok {
+		return allowed
+	}
 	a.mu.Lock()
 	block, refused := a.block, a.refused[action.ObjectType()]
 	a.mu.Unlock()
@@ -215,7 +219,7 @@ func TestPrivateProviderNeedsAPermit(t *testing.T) {
 // sends A every offering, and A filters them for its caller.
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.a.User.(*swarmUser).setPowers(v.a.node.Identity(), manageSwarmAction)
+	v.auth.setPowers(v.a.node.Identity(), manageSwarmAction)
 	advertise(t, v.a, "player", available)
 	advertise(t, v.a, "wallet&open=false", available)
 	advertise(t, v.a, "secret&open=false", available)
@@ -398,7 +402,7 @@ func TestPrivateListChangeOnAMemberRetagsItsFollow(t *testing.T) {
 // outside the swarm.
 func TestIsSwarmCaller(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.a.User.(*swarmUser).setPowers(v.b.node.Identity(), manageSwarmAction)
+	v.auth.setPowers(v.b.node.Identity(), manageSwarmAction)
 	usr := astral.GenerateIdentity()
 	v.a.User.(*swarmUser).user = usr
 	ctx := astral.NewContext(nil)

@@ -2,6 +2,7 @@ package apphost
 
 import (
 	"github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -59,14 +60,11 @@ func (mod *Module) userApproveAppRegistrationAuthorizer() authmod.TypedHandler {
 //
 // why Privileged and not Member or Trusted: any Privileged node may accept a
 // registration (operator, 2026-12-08).
-// note: an expelled node holds no power, and the ban veto refuses it first.
-func (mod *Module) AuthorizeUserApproveAppRegistration(_ *astral.Context, a *apphost.ApproveAppRegistrationAction) bool {
-	actor := a.Actor()
-	switch {
-	case mod.User == nil || actor.IsZero():
+// note: the walk allows the user and the subject of a user contract that
+// carries ManageSwarmAction, and the ban veto refuses an expelled node first.
+func (mod *Module) AuthorizeUserApproveAppRegistration(ctx *astral.Context, a *apphost.ApproveAppRegistrationAction) bool {
+	if mod.User == nil {
 		return false
-	case actor.IsEqual(mod.User.Identity()):
-		return true
 	}
-	return mod.User.Holds(actor, user.ManageSwarmAction{}.ObjectType())
+	return mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(a.Actor())})
 }

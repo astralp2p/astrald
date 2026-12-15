@@ -4,8 +4,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -15,18 +17,24 @@ var (
 	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
 )
 
-// swarmUser is a user module whose local swarm and node powers are fixed.
+// swarmUser is a user module whose local swarm is fixed.
 type swarmUser struct {
 	usermod.Module
-	swarm  []*astral.Identity
-	powers map[string][]string // node identity → the management permits the test set
+	swarm []*astral.Identity
 }
 
 func (u *swarmUser) LocalSwarm() []*astral.Identity { return u.swarm }
 
-// Holds reports whether the test gave id action.
-func (u *swarmUser) Holds(id *astral.Identity, action string) bool {
-	return slices.Contains(u.powers[id.String()], action)
+// powerAuth is an auth module whose walk allows a node the management actions
+// the test gave it, and nothing else. It reads the contracts of the module it
+// wraps.
+type powerAuth struct {
+	authmod.Module
+	powers map[string][]string // node identity → the management permits the test set
+}
+
+func (a *powerAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	return slices.Contains(a.powers[action.Actor().String()], action.ObjectType())
 }
 
 // TestIsSwarmApp: an app hosted on this node or on a Privileged sibling is a
@@ -45,13 +53,11 @@ func TestIsSwarmApp(t *testing.T) {
 		relayContract(foreign, friend),
 		contractFor(other, self, "mod.auth.serve_apps_action"),
 	)
-	mod.User = &swarmUser{
-		swarm: []*astral.Identity{self, privileged, trusted, member},
-		powers: map[string][]string{
-			privileged.String(): {manageSwarmAction},
-			trusted.String():    {manageUserDataAction},
-		},
-	}
+	mod.User = &swarmUser{swarm: []*astral.Identity{self, privileged, trusted, member}}
+	mod.Auth = &powerAuth{Module: mod.Auth, powers: map[string][]string{
+		privileged.String(): {manageSwarmAction},
+		trusted.String():    {manageUserDataAction},
+	}}
 	ctx := astral.NewContext(nil)
 
 	for _, tc := range []struct {

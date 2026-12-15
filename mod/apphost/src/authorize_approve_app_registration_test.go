@@ -1,7 +1,6 @@
 package apphost
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/apphost"
@@ -153,32 +152,22 @@ func TestHostMayNotApproveWhenSwitchOffDefault(t *testing.T) {
 	}
 }
 
-// powerUser is the user module of a claimed node whose user is owner and
-// whose node powers are fixed.
-type powerUser struct {
-	usermod.Module
-	owner  *astral.Identity
-	powers map[string][]string // node identity → the management permits the test set
-}
-
-func (u *powerUser) Identity() *astral.Identity { return u.owner }
-
-// Holds reports whether the test gave id action.
-func (u *powerUser) Holds(id *astral.Identity, action string) bool {
-	return slices.Contains(u.powers[id.String()], action)
-}
-
-// TestUserAndPrivilegedMayApproveAppRegistration: the user's clause allows the
-// user and a Privileged node, and no Member, Trusted node, zero identity or
-// node without a user module. It is not node-local, so a contract that the
-// user or a Privileged node signs hands the right on.
-func TestUserAndPrivilegedMayApproveAppRegistration(t *testing.T) {
-	owner, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
-	trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod := &Module{OptionalDeps: OptionalDeps{User: &powerUser{owner: owner, powers: map[string][]string{
-		privileged.String(): {manageSwarmAction},
-		trusted.String():    {manageUserDataAction},
-	}}}}
+// TestPrivilegedMayApproveAppRegistration: the user's clause allows what the
+// walk allows ManageSwarmAction, a Privileged node, and no Member, Trusted
+// node, zero identity or node without a user module. It is not node-local, so
+// a contract that the user or a Privileged node signs hands the right on.
+//
+// note: the walk allows the user ManageSwarmAction through the user module's
+// handler, which mod/user's TestUserMayApprove pins with this clause.
+func TestPrivilegedMayApproveAppRegistration(t *testing.T) {
+	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := &Module{
+		Deps: Deps{Auth: &powerAuth{powers: map[string][]string{
+			privileged.String(): {manageSwarmAction},
+			trusted.String():    {manageUserDataAction},
+		}}},
+		OptionalDeps: OptionalDeps{User: &swarmUser{}},
+	}
 	clause := mod.userApproveAppRegistrationAuthorizer()
 	approves := func(actor *astral.Identity) bool {
 		return clause.Authorize(astral.NewContext(nil), &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(actor)})
@@ -189,7 +178,6 @@ func TestUserAndPrivilegedMayApproveAppRegistration(t *testing.T) {
 		actor *astral.Identity
 		want  bool
 	}{
-		{"the user", owner, true},
 		{"a Privileged node", privileged, true},
 		{"a Trusted node", trusted, false},
 		{"a Member", member, false},
@@ -200,8 +188,8 @@ func TestUserAndPrivilegedMayApproveAppRegistration(t *testing.T) {
 		}
 	}
 	mod.User = nil
-	if approves(owner) {
-		t.Error("a node without a user module allowed the user")
+	if approves(privileged) {
+		t.Error("a node without a user module allowed a Privileged node")
 	}
 	if _, ok := clause.(interface{ NodeLocal() }); ok {
 		t.Error("the user's clause is node-local, so no contract hands the right on")
