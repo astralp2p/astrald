@@ -47,16 +47,11 @@ func NamesManagement(c *auth.Contract) bool {
 // managementTo returns every management contract of action to id that the
 // set holds, in insertion order, whoever issued it.
 func managementTo(set View, id *astral.Identity, action string) (found []*auth.SignedContract) {
-	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		sc, ok := obj.(*auth.SignedContract)
-		if !ok || sc.IsNil() || !sc.Subject.IsEqual(id) {
-			return true
-		}
+	for _, sc := range ContractsTo(set, id) {
 		if a, ok := user.ManagementOf(sc.Contract); ok && a == action {
 			found = append(found, sc)
 		}
-		return true
-	})
+	}
 	return found
 }
 

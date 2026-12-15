@@ -8,10 +8,12 @@ package swarmstate
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
@@ -71,7 +73,14 @@ type Store struct {
 	mu      sync.RWMutex
 	entries []entry
 	byID    map[astral.ObjectID]astral.Object
-	hooks   []func(id *astral.ObjectID, obj astral.Object)
+	// bySubject holds each signed contract under the String of its Subject,
+	// and memberships each Membership (user.IsMembership), in insertion
+	// order, whoever issued it; see ContractsTo and Memberships.
+	bySubject   map[string][]*auth.SignedContract
+	memberships []*auth.SignedContract
+	hooks       []func(id *astral.ObjectID, obj astral.Object)
+	// appliedHooks run after the OnAdded hooks of an entry; see OnApplied.
+	appliedHooks []func(id *astral.ObjectID)
 	// added is the queue element the next indexed ID fills; see Scan.
 	added *sig.Queue[*astral.ObjectID]
 	// applying holds, for each indexed entry whose OnAdded hooks have not
@@ -95,15 +104,16 @@ var _ View = (*Store)(nil)
 // in kinds, checked by verify and admitted by admit.
 func New(files Files, kinds Kinds, verify Verify, admit Admit) *Store {
 	return &Store{
-		files:    files,
-		kinds:    kinds,
-		verify:   verify,
-		admit:    admit,
-		loaded:   make(chan struct{}),
-		byID:     map[astral.ObjectID]astral.Object{},
-		added:    &sig.Queue[*astral.ObjectID]{},
-		applying: map[astral.ObjectID]chan struct{}{},
-		at:       afterTime,
+		files:     files,
+		kinds:     kinds,
+		verify:    verify,
+		admit:     admit,
+		loaded:    make(chan struct{}),
+		byID:      map[astral.ObjectID]astral.Object{},
+		bySubject: map[string][]*auth.SignedContract{},
+		added:     &sig.Queue[*astral.ObjectID]{},
+		applying:  map[astral.ObjectID]chan struct{}{},
+		at:        afterTime,
 	}
 }
 
@@ -126,13 +136,23 @@ func (s *Store) Add(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, e
 		return id, nil
 	}
 
-	// why: a hook may read the store or add to it, so hooks run after the
-	// locks are released.
+	s.runHooks(id, stored)
+	return id, nil
+}
+
+// runHooks runs the OnAdded hooks of the indexed entry obj with the ID id,
+// marks them finished, then runs the OnApplied hooks.
+//
+// why: a hook may read the store or add to it, so hooks run after the
+// locks are released.
+func (s *Store) runHooks(id *astral.ObjectID, obj astral.Object) {
 	for _, fn := range s.addedHooks() {
-		fn(id, stored)
+		fn(id, obj)
 	}
 	s.applied(*id)
-	return id, nil
+	for _, fn := range s.appliedHooksSnapshot() {
+		fn(id)
+	}
 }
 
 // store checks, admits, writes and indexes obj under addMu. It returns the
@@ -210,6 +230,13 @@ func (s *Store) index(id astral.ObjectID, obj astral.Object) {
 	defer s.mu.Unlock()
 	s.entries = append(s.entries, entry{id: id, obj: obj})
 	s.byID[id] = obj
+	if sc, ok := obj.(*auth.SignedContract); ok && !sc.IsNil() {
+		subject := sc.Subject.String()
+		s.bySubject[subject] = append(s.bySubject[subject], sc)
+		if user.IsMembership(sc.Contract) {
+			s.memberships = append(s.memberships, sc)
+		}
+	}
 	s.added = s.added.Push(&id)
 	s.applying[id] = make(chan struct{})
 }
@@ -236,6 +263,57 @@ func (s *Store) OnAdded(fn func(id *astral.ObjectID, obj astral.Object)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.hooks = append(s.hooks, fn)
+}
+
+func (s *Store) appliedHooksSnapshot() []func(*astral.ObjectID) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.appliedHooks
+}
+
+// OnApplied registers fn to run after every OnAdded hook of an entry that Add
+// or Rescan indexed has run, once Applying reports false for it. Load fires
+// no OnApplied. fn runs outside the locks, may read and add to the store, and
+// must not block.
+//
+// why: a reader that follows the set, such as the user module's member
+// events, must not act on an entry before the hooks that apply it, the ban of
+// an expulsion or the contract in the auth index, have run.
+func (s *Store) OnApplied(fn func(id *astral.ObjectID)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.appliedHooks = append(s.appliedHooks, fn)
+}
+
+// Applying reports whether the set holds the entry id and its OnAdded hooks
+// have not finished: Add or Rescan indexed it and still runs the hooks, or
+// Load is indexing it.
+func (s *Store) Applying(id *astral.ObjectID) bool {
+	if id == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.applying[*id] != nil
+}
+
+// subjectContracts returns the signed contracts whose Subject is subject, in
+// insertion order; see ContractsTo.
+//
+// why Clip: the slice shares its array with the index, so an append by the
+// caller must copy and not write past its end.
+func (s *Store) subjectContracts(subject *astral.Identity) []*auth.SignedContract {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clip(s.bySubject[subject.String()])
+}
+
+// membershipList returns every Membership in the set, in insertion order,
+// whoever issued it; see EachMembership.
+func (s *Store) membershipList() []*auth.SignedContract {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clip(s.memberships)
 }
 
 // Has reports whether the set holds the entry with the ID.

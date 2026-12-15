@@ -23,16 +23,13 @@ func (s *Store) Load(ctx *astral.Context) error {
 }
 
 // Rescan indexes the files written outside Add, as Load does, fires the
-// OnAdded hooks for each, and writes back the file of an indexed entry that is
+// OnAdded and then the OnApplied hooks for each, and writes back the file of an indexed entry that is
 // gone. It is called after Load.
 func (s *Store) Rescan(ctx *astral.Context) error {
 	added, err := s.reindex(ctx)
 	for _, e := range added {
 		id := e.id
-		for _, fn := range s.addedHooks() {
-			fn(&id, e.obj)
-		}
-		s.applied(e.id)
+		s.runHooks(&id, e.obj)
 	}
 	return err
 }
