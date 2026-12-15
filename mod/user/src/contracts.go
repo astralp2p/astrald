@@ -133,16 +133,13 @@ func (mod *Module) Identity() *astral.Identity {
 // onActiveContractChanged reacts to a change of the active-contract store,
 // driven by Follow at startup and on every write. It keeps no copy - readers
 // use ActiveContract(). A stored value that fails validation (stale, corrupt,
-// or a stray write) is scrubbed so it never stays live.
+// or a stray write) is scrubbed so it never stays live. Each change pokes the
+// reactor loop, whose observer emits the member events and links or prunes
+// the siblings (observeSwarm).
 func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
-	defer mod.publishSwarm()
+	defer mod.reactors.poke()
 	if signed.IsNil() {
 		mod.log.Info("this node runs without a user")
-		// why linkerMu: a linker run that read the old swarm before the clear
-		// would otherwise register tasks for former members after this prune.
-		mod.linkerMu.Lock()
-		mod.pruneSiblings(nil)
-		mod.linkerMu.Unlock()
 		return
 	}
 
@@ -172,7 +169,6 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	mod.addSwarmEntry(signed)
 
 	mod.Nearby.Broadcast()
-	mod.runSiblingLinker()
 	// why: a peer linked before a claim gets no link-up of its own, and no
 	// member join while this node does not know it as a member.
 	mod.followLinkedPeers()

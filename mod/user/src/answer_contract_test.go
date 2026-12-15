@@ -406,7 +406,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 				}
 			}
 
-			reactors := newSwarmReactors(silentLog(host))
+			reactors := newSwarmReactors(silentLog(host), time.Now, time.After)
 			signer := &subjectSigner{node: host, sign: (&nodeKey{key: hostKey}).sign}
 			reactors.attach("subject_signer", usermod.ReactOn(signer.react))
 			reactors.attach("assembler", assembler{})

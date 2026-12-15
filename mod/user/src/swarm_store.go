@@ -82,8 +82,11 @@ func (mod *Module) admitSwarmEntry(set swarmstate.View, obj astral.Object) swarm
 }
 
 // onSwarmEntryAdded applies an entry the store has just indexed: a contract
-// enters the auth index, and an expulsion enters the ban set and the member
-// set, and is enforced on its subject.
+// enters the auth index, and an expulsion enters the ban set and is enforced
+// on its subject.
+//
+// note: the member events follow from the reactor loop, which the store's
+// OnApplied pokes after this hook (runSwarmReactors).
 func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
@@ -104,7 +107,6 @@ func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 	linked := mod.Nodes.IsLinked(e.Subject)
 	mod.refreshBuiltBans()
-	mod.publishSwarm()
 	mod.applyExpulsion(e.Subject)
 	if linked {
 		mod.pushOwnExpulsion(e)

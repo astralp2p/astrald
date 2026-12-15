@@ -43,12 +43,14 @@ func (mod *Module) Holds(id *astral.Identity, action string) bool {
 // and skips those expired at the read, as the auth index does (expires_at >
 // now); a management contract enters the index only through SwarmState, so
 // the answers are those of the index.
+// note: the read is at mod.now, the clock of IsSwarmMember and of the
+// reactor loop, so observeSwarm reads the powers at its own clock.
 func (mod *Module) heldUntil(id *astral.Identity, action string, links int) (until astral.Time) {
 	swarmUser := mod.Identity()
 	if swarmUser.IsZero() || id.IsZero() || !mod.IsSwarmMember(id) {
 		return until
 	}
-	now := time.Now()
+	now := mod.now()
 	for _, c := range swarmstate.ContractsTo(mod.swarmState, id) {
 		if a, ok := user.ManagementOf(c.Contract); !ok || a != action || !now.Before(c.ExpiresAt.Time()) {
 			continue

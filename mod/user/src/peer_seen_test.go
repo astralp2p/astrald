@@ -294,13 +294,19 @@ func TestNearbyPeerSeenWakesLinkTaskForKnownMembersOnly(t *testing.T) {
 }
 
 // TestPeerSeenStartsALinkTask: a swarm member seen nearby without a link task
-// gets one.
+// pokes the reactor loop, and gets one at its next pass.
 func TestPeerSeenStartsALinkTask(t *testing.T) {
 	f := newNearbyFixture(t)
 	f.addMember(f.peerID)
+	f.mod.reactors = newSwarmReactors(f.mod.log, time.Now, time.After)
 
 	f.mod.onPeerSeen(f.seen(f.peerID, f.userID))
+	f.requireNothingScheduled(t)
+	if n := len(f.mod.reactors.wake); n != 1 {
+		t.Fatalf("the PeerSeen queued %d passes; want 1", n)
+	}
 
+	f.mod.observeSwarm(time.Now())
 	select {
 	case task := <-f.scheduler.tasks:
 		link, ok := task.(*linkTask)
@@ -378,7 +384,7 @@ func TestSiblingLinkerRegistersTheTaskWake(t *testing.T) {
 	sched := &keepScheduler{tasks: make(chan scheduler.Task, 4)}
 	f.mod.Scheduler = sched
 
-	f.mod.runSiblingLinker()
+	f.mod.observeSwarm(time.Now())
 	var link *linkTask
 	select {
 	case task := <-sched.tasks:
@@ -422,49 +428,31 @@ func TestPeerSeenWaitsForReady(t *testing.T) {
 	requireWoken(t, task, effectTimeout)
 }
 
-// gateScheduler records every scheduled task on scheduled and holds each
-// Schedule call until release closes.
-type gateScheduler struct {
-	scheduler.Module
-	scheduled chan scheduler.Task
-	release   chan struct{}
-}
-
-func (s *gateScheduler) Schedule(task scheduler.Task, _ ...scheduler.Done) (scheduler.ScheduledTask, error) {
-	s.scheduled <- task
-	<-s.release
-	return keptTask{}, nil
-}
-
 // TestConcurrentPeerSeenStartsOneLinkTask: two PeerSeen events of a member
-// without a link task, handled at once, start one link task.
+// without a link task, handled at once, queue one pass of the reactor loop,
+// which starts one link task.
 func TestConcurrentPeerSeenStartsOneLinkTask(t *testing.T) {
 	f := newNearbyFixture(t)
 	f.addMember(f.peerID)
-	sched := &gateScheduler{scheduled: make(chan scheduler.Task, 4), release: make(chan struct{})}
+	f.mod.reactors = newSwarmReactors(f.mod.log, time.Now, time.After)
+	sched := &keepScheduler{tasks: make(chan scheduler.Task, 4)}
 	f.mod.Scheduler = sched
 
-	first, second := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(first)
-		f.mod.onPeerSeen(f.seen(f.peerID, f.userID))
-	}()
-	<-sched.scheduled
-	go func() {
-		defer close(second)
-		f.mod.onPeerSeen(f.seen(f.peerID, f.userID))
-	}()
-
-	select {
-	case task := <-sched.scheduled:
-		t.Errorf("scheduled %v while the first link task was being registered", task)
-	case <-time.After(100 * time.Millisecond):
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() { f.mod.onPeerSeen(f.seen(f.peerID, f.userID)) })
 	}
-	close(sched.release)
-	<-first
-	<-second
+	wg.Wait()
+	if n := len(sched.tasks); n != 0 {
+		t.Fatalf("the PeerSeen events scheduled %d link tasks; want none before the pass", n)
+	}
+	if n := len(f.mod.reactors.wake); n != 1 {
+		t.Fatalf("the PeerSeen events queued %d passes; want 1", n)
+	}
 
-	if n := len(sched.scheduled); n != 0 {
-		t.Fatalf("scheduled %v more link tasks; want one in all", n)
+	f.mod.observeSwarm(time.Now())
+	f.mod.observeSwarm(time.Now())
+	if n := len(sched.tasks); n != 1 {
+		t.Fatalf("scheduled %d link tasks; want one", n)
 	}
 }

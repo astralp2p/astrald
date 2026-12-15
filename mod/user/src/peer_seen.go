@@ -35,7 +35,8 @@ func (mod *Module) onPeerSeen(e *nearby.PeerSeen) {
 }
 
 // wakeLinkTask makes the link task of a swarm member seen nearby link now,
-// unless the member is linked.
+// unless the member is linked. A member without a link task gets one at the
+// next pass of the reactor loop (observeSwarm), and a new task links at once.
 func (mod *Module) wakeLinkTask(e *nearby.PeerSeen) {
 	if mod.Nodes.IsLinked(e.NodeID) {
 		mod.log.Logv(2, "nearby peer %v is a linked sibling", e.NodeID)
@@ -44,7 +45,6 @@ func (mod *Module) wakeLinkTask(e *nearby.PeerSeen) {
 
 	mod.log.Log("sibling %v is nearby at %v, linking now", e.NodeID, e.SourceIP)
 	if !mod.wakeSibling(e.NodeID) {
-		// note: a member without a link task gets one, and a new task links at once.
-		mod.runSiblingLinker()
+		mod.reactors.poke()
 	}
 }

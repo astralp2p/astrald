@@ -161,8 +161,9 @@ func (n *Node) IsLinked(peer *astral.Identity) bool {
 	return n.Modules().Find("nodes").(nodesmod.Module).IsLinked(peer)
 }
 
-// InSwarm reports whether n counts peer as a member of its local swarm, which is when its
-// link task for peer runs.
+// InSwarm reports whether n counts peer as a member of its local swarm. The membership is
+// read at once; the link task for peer, and the member event, follow one pass of the user
+// module's reactor loop later.
 func (n *Node) InSwarm(peer *astral.Identity) bool {
 	swarm := n.Modules().Find("user").(usermod.Module).LocalSwarm()
 	return slices.ContainsFunc(swarm, peer.IsEqual)

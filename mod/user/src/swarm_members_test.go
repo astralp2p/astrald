@@ -1,8 +1,8 @@
 package user
 
 import (
+	"slices"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // eventRecorder records every emitted event's data.
@@ -34,6 +35,25 @@ func (r *eventRecorder) take() []astral.Object {
 	return d
 }
 
+// waitFor waits up to effectTimeout until the recorder holds n events, and
+// returns and forgets them.
+func (r *eventRecorder) waitFor(t *testing.T, n int) []astral.Object {
+	t.Helper()
+	deadline := time.Now().Add(effectTimeout)
+	for {
+		r.mu.Lock()
+		got := len(r.data)
+		r.mu.Unlock()
+		if got >= n {
+			return r.take()
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d events %v; want %d", got, r.take(), n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func memberContract(t testing.TB, issuer, subject *astral.Identity) *auth.SignedContract {
 	t.Helper()
 	return memberContractFor(t, issuer, subject, time.Hour)
@@ -44,27 +64,60 @@ func memberContractFor(t testing.TB, issuer, subject *astral.Identity, validity 
 	return &auth.SignedContract{Contract: membershipContract(t, issuer, subject, validity)}
 }
 
+// powerFor is the management contract by which issuer gives subject action,
+// expiring after validity, unsigned for a store that checks nothing.
+func powerFor(t testing.TB, issuer, subject *astral.Identity, action string, validity time.Duration) *auth.SignedContract {
+	t.Helper()
+	return &auth.SignedContract{Contract: powerContract(t, issuer, subject, action, validity)}
+}
+
+// handClock is a time a test sets by hand.
+type handClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *handClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *handClock) set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = t
+}
+
 // memberEnv is a claimed module whose members are the Memberships added to
-// its SwarmState (add), a bare one, with the ban set built. clock counts the
-// reads of its clock.
+// its SwarmState (add), a bare one, with the ban set built. Its clock stands
+// at the time of newMemberEnv until the test sets it; its events go to a
+// recorder and its link tasks to a scheduler that runs none.
 type memberEnv struct {
 	mod    *Module
 	events *eventRecorder
 	issuer *astral.Identity
-	clock  atomic.Uint64
+	clock  *handClock
+	sched  *linkTaskScheduler
 }
 
 func newMemberEnv(t *testing.T) *memberEnv {
 	issuer := astral.GenerateIdentity()
+	nodeID := astral.GenerateIdentity()
 	mod := banModule(t, issuer)
-	e := &memberEnv{mod: mod, events: &eventRecorder{}, issuer: issuer}
-	mod.Events = e.events
-	mod.node = &identityNode{id: astral.GenerateIdentity()}
-	mod.now = func() time.Time {
-		e.clock.Add(1)
-		return time.Now()
+	e := &memberEnv{
+		mod:    mod,
+		events: &eventRecorder{},
+		issuer: issuer,
+		clock:  &handClock{t: time.Now()},
+		sched:  &linkTaskScheduler{tasks: map[string]*cancelTask{}},
 	}
-	t.Cleanup(e.stopExpiry)
+	mod.Events = e.events
+	mod.node = &identityNode{id: nodeID}
+	mod.log = silentLog(nodeID)
+	mod.now = e.clock.now
+	mod.Scheduler = e.sched
+	mod.Nodes = newLinkNodes()
 	return e
 }
 
@@ -78,209 +131,455 @@ func (e *memberEnv) add(t testing.TB, contracts ...*auth.SignedContract) {
 	}
 }
 
-func (e *memberEnv) stopExpiry() {
-	e.mod.swarm.mu.Lock()
-	defer e.mod.swarm.mu.Unlock()
-	e.mod.stopExpiry()
+// observe runs one observer pass at the clock of the module and returns its
+// wake.
+func (e *memberEnv) observe() time.Time {
+	return e.mod.observeSwarm(e.clock.now())
 }
 
-// One event per membership change, through the indexing hook and through an
-// expulsion; none when the member set is unchanged.
-func TestPublishSwarmEmitsOneEventPerChange(t *testing.T) {
+// requireEvents fails unless the recorded events, which it forgets, are want
+// in order.
+func (e *memberEnv) requireEvents(t *testing.T, want ...astral.Object) {
+	t.Helper()
+	got := e.events.take()
+	if !slices.EqualFunc(got, want, sameEvent) {
+		t.Fatalf("events %v; want %v", got, want)
+	}
+}
+
+// requireLinked fails unless id has a registered, running link task.
+func (e *memberEnv) requireLinked(t *testing.T, id *astral.Identity) {
+	t.Helper()
+	if _, ok := e.mod.sibs.Get(id.String()); !ok {
+		t.Fatalf("%v has no registered link task", id)
+	}
+	if task := e.sched.task(id); task == nil || task.cancelled.Load() {
+		t.Fatalf("the link task of %v is missing or stopped", id)
+	}
+}
+
+// requireStopped fails unless the link task of id is cancelled and unregistered.
+func (e *memberEnv) requireStopped(t *testing.T, id *astral.Identity) {
+	t.Helper()
+	if _, ok := e.mod.sibs.Get(id.String()); ok {
+		t.Fatalf("%v still has a registered link task", id)
+	}
+	if task := e.sched.task(id); task == nil || !task.cancelled.Load() {
+		t.Fatalf("the link task of %v was not cancelled", id)
+	}
+}
+
+// sameEvent reports whether a and b are member events of one kind naming one
+// node.
+func sameEvent(a, b astral.Object) bool {
+	node := func(o astral.Object) *astral.Identity {
+		switch e := o.(type) {
+		case *user.SwarmMemberJoined:
+			return e.NodeID
+		case *user.SwarmMemberLeft:
+			return e.NodeID
+		case *user.SwarmMemberPowerChanged:
+			return e.NodeID
+		}
+		return nil
+	}
+	return a.ObjectType() == b.ObjectType() && node(a).IsEqual(node(b))
+}
+
+func joined(id *astral.Identity) astral.Object { return &user.SwarmMemberJoined{NodeID: id} }
+func left(id *astral.Identity) astral.Object   { return &user.SwarmMemberLeft{NodeID: id} }
+func powerChanged(id *astral.Identity) astral.Object {
+	return &user.SwarmMemberPowerChanged{NodeID: id}
+}
+
+// TestJoinThroughSwarmStateEmitsOneJoined: a Membership added to SwarmState
+// emits one SwarmMemberJoined at the next pass; a repeated add and a pass
+// over an unchanged set emit nothing.
+func TestJoinThroughSwarmStateEmitsOneJoined(t *testing.T) {
+	e := newMemberEnv(t)
+	e.mod.recordSwarm()
+	a := astral.GenerateIdentity()
+	ca := memberContract(t, e.issuer, a)
+
+	e.add(t, ca)
+	e.observe()
+	e.requireEvents(t, joined(a))
+
+	e.add(t, ca)
+	e.observe()
+	e.requireEvents(t)
+}
+
+// TestObserveBeforeRecordEmitsNothing: a pass before Run records a set records
+// it without events, and the next pass emits only the changes.
+func TestObserveBeforeRecordEmitsNothing(t *testing.T) {
+	e := newMemberEnv(t)
+	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
+	e.add(t, memberContract(t, e.issuer, a))
+
+	e.observe()
+	e.requireEvents(t)
+
+	e.add(t, memberContract(t, e.issuer, b))
+	e.observe()
+	e.requireEvents(t, joined(b))
+}
+
+// TestExpulsionEmitsOneLeft: a ban on a member emits one SwarmMemberLeft for
+// it and nothing for the others, once.
+func TestExpulsionEmitsOneLeft(t *testing.T) {
+	e := newMemberEnv(t)
+	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
+	e.add(t, memberContract(t, e.issuer, a), memberContract(t, e.issuer, b))
+	e.mod.recordSwarm()
+
+	seedBans(t, e.mod, sampleSigned(e.issuer, b))
+	e.observe()
+	e.requireEvents(t, left(b))
+
+	e.observe()
+	e.requireEvents(t)
+}
+
+// TestExpiryEmitsOneLeft: the pass wakes at the expiry of the member whose
+// Membership ends first, and emits one SwarmMemberLeft for it there.
+func TestExpiryEmitsOneLeft(t *testing.T) {
+	e := newMemberEnv(t)
+	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
+	ca, cb := memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, time.Minute)
+	e.add(t, ca, cb)
+	e.mod.recordSwarm()
+
+	wake := e.observe()
+	if !wake.Equal(cb.ExpiresAt.Time()) {
+		t.Fatalf("wake %v; want the expiry of b %v", wake, cb.ExpiresAt.Time())
+	}
+	e.clock.set(wake)
+	if next := e.observe(); !next.Equal(ca.ExpiresAt.Time()) {
+		t.Errorf("wake after the expiry %v; want the expiry of a %v", next, ca.ExpiresAt.Time())
+	}
+	e.requireEvents(t, left(b))
+}
+
+// TestExpiryWakesAtTheLatestMembershipOfAMember: a member with an overlapping
+// renewal arms no wake at the expiry of its earlier Membership.
+func TestExpiryWakesAtTheLatestMembershipOfAMember(t *testing.T) {
+	e := newMemberEnv(t)
+	b := astral.GenerateIdentity()
+	renewal := memberContract(t, e.issuer, b)
+	e.add(t, memberContractFor(t, e.issuer, b, time.Minute), renewal)
+
+	if wake := e.observe(); !wake.Equal(renewal.ExpiresAt.Time()) {
+		t.Fatalf("wake %v; want the expiry of the renewal %v", wake, renewal.ExpiresAt.Time())
+	}
+}
+
+// TestExpiryPrunesTheSiblingLinkTask: the pass at the expiry of a member stops
+// its link task and keeps the link task of the others.
+func TestExpiryPrunesTheSiblingLinkTask(t *testing.T) {
+	e := newMemberEnv(t)
+	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
+	e.add(t, memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, time.Minute))
+
+	e.clock.set(e.observe())
+	e.requireLinked(t, a)
+	e.requireLinked(t, b)
+	kept := e.sched.task(a)
+
+	e.observe()
+	e.requireStopped(t, b)
+	e.requireLinked(t, a)
+	if e.sched.task(a) != kept {
+		t.Error("the pass replaced the link task of a current member")
+	}
+}
+
+// TestActiveContractClearEmitsLeftForEveryMember: a pass after the active
+// contract is cleared emits SwarmMemberLeft for every member and stops every
+// link task.
+func TestActiveContractClearEmitsLeftForEveryMember(t *testing.T) {
+	e := newMemberEnv(t)
+	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
+	e.add(t, memberContract(t, e.issuer, a), memberContract(t, e.issuer, b))
+	e.mod.recordSwarm()
+	e.observe()
+
+	if err := e.mod.config.ActiveContract.Clear(nil); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	e.mod.onActiveContractChanged(nil)
+	if wake := e.observe(); !wake.IsZero() {
+		t.Errorf("an unclaimed node armed a wake at %v", wake)
+	}
+
+	got := e.events.take()
+	if len(got) != 2 || !slices.ContainsFunc(got, func(o astral.Object) bool { return sameEvent(o, left(a)) }) ||
+		!slices.ContainsFunc(got, func(o astral.Object) bool { return sameEvent(o, left(b)) }) {
+		t.Errorf("events %v; want a left and b left", got)
+	}
+	e.requireStopped(t, a)
+	e.requireStopped(t, b)
+}
+
+// TestUnknownBansEmitAndPruneNothing: a pass while the ban set is unknown, as
+// before Run builds it, emits nothing, stops no link task and arms no wake.
+func TestUnknownBansEmitAndPruneNothing(t *testing.T) {
+	e := newMemberEnv(t)
+	a := astral.GenerateIdentity()
+	e.add(t, memberContractFor(t, e.issuer, a, time.Minute))
+	e.mod.recordSwarm()
+	e.observe()
+
+	e.mod.bans.Store(nil)
+	e.add(t, memberContract(t, e.issuer, astral.GenerateIdentity()))
+	if wake := e.observe(); !wake.IsZero() {
+		t.Errorf("a pass with the bans unknown armed a wake at %v", wake)
+	}
+	e.requireEvents(t)
+	e.requireLinked(t, a)
+}
+
+// TestAnApplyingEntryCountsAfterItsOnApplied: a pass inside the OnAdded hooks
+// of a Membership or of a management contract counts nothing of it; the pass
+// its OnApplied pokes emits the change.
+func TestAnApplyingEntryCountsAfterItsOnApplied(t *testing.T) {
+	e := newMemberEnv(t)
+	a := astral.GenerateIdentity()
+	e.mod.recordSwarm()
+	var inHook []astral.Object
+	e.mod.swarmState.OnAdded(func(*astral.ObjectID, astral.Object) {
+		e.observe()
+		inHook = append(inHook, e.events.take()...)
+	})
+	e.mod.swarmState.OnApplied(func(*astral.ObjectID) { e.observe() })
+
+	e.add(t, memberContract(t, e.issuer, a))
+	if len(inHook) != 0 {
+		t.Errorf("a pass inside the hooks of the Membership emitted %v", inHook)
+	}
+	e.requireEvents(t, joined(a))
+
+	e.add(t, powerFor(t, e.issuer, a, manageSwarmAction, time.Hour))
+	if len(inHook) != 0 {
+		t.Errorf("a pass inside the hooks of the management contract emitted %v", inHook)
+	}
+	e.requireEvents(t, powerChanged(a))
+}
+
+// TestOwnMembershipExpiryArmsNoWake: the expiry of this node's own Membership
+// arms no wake; the expiry of another member's does.
+func TestOwnMembershipExpiryArmsNoWake(t *testing.T) {
+	e := newMemberEnv(t)
+	member := memberContract(t, e.issuer, astral.GenerateIdentity())
+	e.add(t, memberContractFor(t, e.issuer, e.mod.node.Identity(), time.Minute), member)
+	if wake := e.observe(); !wake.Equal(member.ExpiresAt.Time()) {
+		t.Fatalf("wake %v; want the member's expiry %v", wake, member.ExpiresAt.Time())
+	}
+
+	alone := newMemberEnv(t)
+	alone.add(t, memberContractFor(t, alone.issuer, alone.mod.node.Identity(), time.Minute))
+	if wake := alone.observe(); !wake.IsZero() {
+		t.Fatalf("this node's own Membership armed a wake at %v", wake)
+	}
+}
+
+// TestUnclaimedObservesNoMember: an unclaimed node counts no member, emits
+// nothing and arms no wake, even when its SwarmState holds Memberships.
+func TestUnclaimedObservesNoMember(t *testing.T) {
+	e := newMemberEnv(t)
+	if err := e.mod.config.ActiveContract.Clear(nil); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	e.add(t, memberContractFor(t, astral.GenerateIdentity(), astral.GenerateIdentity(), time.Minute))
+	e.mod.recordSwarm()
+
+	if wake := e.observe(); !wake.IsZero() {
+		t.Fatalf("an unclaimed node armed a wake at %v", wake)
+	}
+	e.requireEvents(t)
+}
+
+// TestManagementContractAddEmitsOnePowerChanged: a management contract added
+// for a member emits one SwarmMemberPowerChanged for it, once.
+func TestManagementContractAddEmitsOnePowerChanged(t *testing.T) {
 	e := newMemberEnv(t)
 	a := astral.GenerateIdentity()
 	e.add(t, memberContract(t, e.issuer, a))
 	e.mod.recordSwarm()
-	if got := e.events.take(); len(got) != 0 {
-		t.Fatalf("recording the first set emitted %v", got)
-	}
 
-	b := astral.GenerateIdentity()
-	cb := memberContract(t, e.issuer, b)
-	e.add(t, cb)
-	e.mod.onContractIndexed(cb)
-	got := e.events.take()
-	if len(got) != 1 {
-		t.Fatalf("%d events; want one joined", len(got))
-	}
-	if j, ok := got[0].(*user.SwarmMemberJoined); !ok || !j.NodeID.IsEqual(b) {
-		t.Fatalf("got %v; want %v joined", got[0], b)
-	}
+	e.add(t, powerFor(t, e.issuer, a, manageSwarmAction, time.Hour))
+	e.observe()
+	e.requireEvents(t, powerChanged(a))
 
-	e.mod.onContractIndexed(cb)
-	e.mod.publishSwarm()
-	if got := e.events.take(); len(got) != 0 {
-		t.Fatalf("an unchanged set emitted %v", got)
-	}
-
-	seedBans(t, e.mod, sampleSigned(e.issuer, b))
-	e.mod.publishSwarm()
-	got = e.events.take()
-	if len(got) != 1 {
-		t.Fatalf("%d events; want one left", len(got))
-	}
-	if l, ok := got[0].(*user.SwarmMemberLeft); !ok || !l.NodeID.IsEqual(b) {
-		t.Fatalf("got %v; want %v left", got[0], b)
-	}
+	e.observe()
+	e.requireEvents(t)
 }
 
-// A contract that is not a node contract never republishes the set.
-func TestIndexedNonNodeContractPublishesNothing(t *testing.T) {
+// TestJoinHoldingPowersAlsoChangesPower: a member that joins holding a
+// management permit emits SwarmMemberJoined, then SwarmMemberPowerChanged.
+func TestJoinHoldingPowersAlsoChangesPower(t *testing.T) {
 	e := newMemberEnv(t)
 	e.mod.recordSwarm()
-	e.add(t, memberContract(t, e.issuer, astral.GenerateIdentity()))
-	e.mod.onContractIndexed(&auth.SignedContract{Contract: &auth.Contract{Issuer: e.issuer, Subject: astral.GenerateIdentity()}})
-	if got := e.events.take(); len(got) != 0 {
-		t.Fatalf("a non-node contract emitted %v", got)
-	}
-}
-
-// TestOnContractIndexedStartsSiblingLinker: a membership indexed after Run,
-// on any path, gives its unlinked subject a link task.
-func TestOnContractIndexedStartsSiblingLinker(t *testing.T) {
-	e := newLinkerEnv(t)
-	e.mod.ready = make(chan struct{})
-	close(e.mod.ready)
 	a := astral.GenerateIdentity()
-	e.setSwarm(t, a, e.mod.node.Identity())
 
-	e.mod.onContractIndexed(memberContract(t, e.issuer, a))
-
-	e.requireLinked(t, a)
+	e.add(t, powerFor(t, e.issuer, a, manageUserDataAction, time.Hour), memberContract(t, e.issuer, a))
+	e.observe()
+	e.requireEvents(t, joined(a), powerChanged(a))
 }
 
-// TestOnContractIndexedIgnoresOtherContracts: a contract that is not a
-// membership runs no linker, so an unlinked member gets no link task.
-func TestOnContractIndexedIgnoresOtherContracts(t *testing.T) {
-	e := newLinkerEnv(t)
-	e.mod.ready = make(chan struct{})
-	close(e.mod.ready)
-	a := astral.GenerateIdentity()
-	e.setSwarm(t, a, e.mod.node.Identity())
-
-	e.mod.onContractIndexed(&auth.SignedContract{Contract: &auth.Contract{Issuer: e.issuer, Subject: a}})
-
-	if _, ok := e.mod.sibs.Get(a.String()); ok {
-		t.Fatalf("a non-node contract gave %v a link task", a)
-	}
-}
-
-// TestOnContractIndexedBeforeReadyStartsNoLinker: a membership indexed before
-// Run closes ready starts no link task; Run links the swarm itself.
-func TestOnContractIndexedBeforeReadyStartsNoLinker(t *testing.T) {
-	e := newLinkerEnv(t)
-	e.mod.ready = make(chan struct{})
-	a := astral.GenerateIdentity()
-	e.setSwarm(t, a, e.mod.node.Identity())
-
-	e.mod.onContractIndexed(memberContract(t, e.issuer, a))
-
-	if _, ok := e.mod.sibs.Get(a.String()); ok {
-		t.Fatalf("a membership indexed before ready gave %v a link task", a)
-	}
-}
-
-// Before Run records the first set, nothing is published.
-func TestPublishSwarmBeforeRecordEmitsNothing(t *testing.T) {
+// TestManagementExpiryWakesAndEmitsPowerChanged: the pass wakes at the end of
+// a member's management permit and emits SwarmMemberPowerChanged for it.
+func TestManagementExpiryWakesAndEmitsPowerChanged(t *testing.T) {
 	e := newMemberEnv(t)
-	e.add(t, memberContract(t, e.issuer, astral.GenerateIdentity()))
-	e.mod.publishSwarm()
-	if got := e.events.take(); len(got) != 0 {
-		t.Fatalf("publishing before Run emitted %v", got)
+	a := astral.GenerateIdentity()
+	ca, power := memberContract(t, e.issuer, a), powerFor(t, e.issuer, a, manageSwarmAction, time.Minute)
+	e.add(t, ca, power)
+	e.mod.recordSwarm()
+
+	wake := e.observe()
+	if !wake.Equal(power.ExpiresAt.Time()) {
+		t.Fatalf("wake %v; want the expiry of the power %v", wake, power.ExpiresAt.Time())
+	}
+	e.requireEvents(t)
+
+	e.clock.set(wake)
+	if next := e.observe(); !next.Equal(ca.ExpiresAt.Time()) {
+		t.Errorf("wake after the power ended %v; want the Membership's expiry %v", next, ca.ExpiresAt.Time())
+	}
+	e.requireEvents(t, powerChanged(a))
+}
+
+// TestIssuerLosingManageSwarmChangesItsGranteesPower: when the
+// ManageSwarmAction of a node ends, the management contract it issued is void
+// at read, so the pass at that end emits SwarmMemberPowerChanged for the
+// issuer and for its grantee.
+func TestIssuerLosingManageSwarmChangesItsGranteesPower(t *testing.T) {
+	e := newMemberEnv(t)
+	issuer, grantee := astral.GenerateIdentity(), astral.GenerateIdentity()
+	issuerPower := powerFor(t, e.issuer, issuer, manageSwarmAction, time.Minute)
+	e.add(t,
+		memberContract(t, e.issuer, issuer), issuerPower,
+		memberContract(t, e.issuer, grantee), powerFor(t, issuer, grantee, manageUserDataAction, time.Hour),
+	)
+	e.mod.recordSwarm()
+	if !e.mod.Holds(grantee, manageUserDataAction) {
+		t.Fatal("the grantee holds nothing before the issuer's power ends")
+	}
+
+	wake := e.observe()
+	if !wake.Equal(issuerPower.ExpiresAt.Time()) {
+		t.Fatalf("wake %v; want the end of the issuer's power %v", wake, issuerPower.ExpiresAt.Time())
+	}
+	e.clock.set(wake)
+	e.observe()
+	e.requireEvents(t, powerChanged(issuer), powerChanged(grantee))
+}
+
+// loopEnv runs the reactor loop of a memberEnv on its clock, with the waits
+// of stepClock, and reports each reactor pass on passes.
+type loopEnv struct {
+	*memberEnv
+	steps  *stepClock
+	passes chan struct{}
+}
+
+// startLoop runs the reactor loop of e, with a reactor that calls gate and
+// then reports the pass, until the end of the test. The test records the set
+// first (recordSwarm), as Run does.
+func startLoop(t *testing.T, e *memberEnv, gate func()) *loopEnv {
+	t.Helper()
+	l := &loopEnv{memberEnv: e, steps: newStepClock(), passes: make(chan struct{}, 16)}
+	e.mod.reactors = newSwarmReactors(e.mod.log, e.clock.now, l.steps.after)
+	e.mod.AddSwarmReactor("gate", reactorFunc(func(*astral.Context, usermod.SwarmView) ([]astral.Object, error) {
+		gate()
+		l.passes <- struct{}{}
+		return nil, nil
+	}))
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.mod.runSwarmReactors(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return l
+}
+
+// TestPokesCoalesceIntoOneEmit: Memberships added while a pass runs give one
+// more pass, which emits one SwarmMemberJoined for each.
+func TestPokesCoalesceIntoOneEmit(t *testing.T) {
+	e := newMemberEnv(t)
+	e.mod.recordSwarm()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	l := startLoop(t, e, func() {
+		once.Do(func() {
+			close(entered)
+			<-release
+		})
+	})
+	<-entered
+
+	added := []*astral.Identity{astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()}
+	for _, id := range added {
+		e.add(t, memberContract(t, e.issuer, id))
+	}
+	close(release)
+	recvWithin(t, l.passes) // the pass at start
+	recvWithin(t, l.passes) // the pass of the coalesced pokes
+
+	e.requireEvents(t, joined(added[0]), joined(added[1]), joined(added[2]))
+	select {
+	case <-l.passes:
+		t.Error("the pokes gave more than one pass")
+	case <-time.After(quiet):
 	}
 }
 
-// A member whose only contract expires leaves the published set at expiry:
-// one SwarmMemberLeft for it and no other event.
-func TestExpiryEmitsOneMemberLeft(t *testing.T) {
-	t.Parallel()
+// TestWakeIsRearmedAfterEachPass: the loop waits for the next expiry, passes
+// there, and waits for the expiry after it, until no member expires.
+func TestWakeIsRearmedAfterEachPass(t *testing.T) {
 	e := newMemberEnv(t)
 	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
-	e.add(t, memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, 2*time.Second))
+	ca, cb := memberContractFor(t, e.issuer, a, time.Minute), memberContractFor(t, e.issuer, b, 2*time.Minute)
+	e.add(t, ca, cb)
 	e.mod.recordSwarm()
+	l := startLoop(t, e, func() {})
+	recvWithin(t, l.passes)
 
-	time.Sleep(4 * time.Second)
-	got := e.events.take()
-	if len(got) != 1 {
-		t.Fatalf("%d events %v; want one left", len(got), got)
+	for _, c := range []*auth.SignedContract{ca, cb} {
+		if d, want := l.steps.wait(t), c.ExpiresAt.Time().Sub(e.clock.now()); d != want {
+			t.Fatalf("the loop waits %v; want %v, to the expiry of %v", d, want, c.Subject)
+		}
+		e.clock.set(c.ExpiresAt.Time())
+		l.steps.step(t)
+		recvWithin(t, l.passes)
+		e.requireEvents(t, left(c.Subject))
 	}
-	if l, ok := got[0].(*user.SwarmMemberLeft); !ok || !l.NodeID.IsEqual(b) {
-		t.Fatalf("got %v; want %v left", got[0], b)
+	select {
+	case d := <-l.steps.waits:
+		t.Errorf("the loop waits %v with no member left to expire", d)
+	default:
 	}
 }
 
-// A member with an overlapping later contract stays: the timer waits for the
-// latest contract of each subject, so no republish runs at the earlier expiry.
-func TestExpiryUsesLatestContractPerSubject(t *testing.T) {
-	t.Parallel()
+// TestObserverRunsBeforeASlowReactor: a reactor that has not returned does
+// not hold up the member events of its pass.
+func TestObserverRunsBeforeASlowReactor(t *testing.T) {
 	e := newMemberEnv(t)
-	b := astral.GenerateIdentity()
-	e.add(t, memberContractFor(t, e.issuer, b, 2*time.Second), memberContract(t, e.issuer, b))
 	e.mod.recordSwarm()
-	e.clock.Store(0)
+	a := astral.GenerateIdentity()
+	e.add(t, memberContract(t, e.issuer, a))
+	release := make(chan struct{})
+	l := startLoop(t, e, func() { <-release })
 
-	time.Sleep(3500 * time.Millisecond)
-	if got := e.events.take(); len(got) != 0 {
-		t.Fatalf("the earlier contract's expiry emitted %v", got)
+	got := e.events.waitFor(t, 1)
+	if len(got) != 1 || !sameEvent(got[0], joined(a)) {
+		t.Errorf("events %v while the reactor runs; want a joined", got)
 	}
-	if n := e.clock.Load(); n != 0 {
-		t.Fatalf("a republish ran at the earlier expiry (%d clock reads)", n)
-	}
-}
-
-// Republishing re-arms the one stored timer: many publishes before the
-// deadline give one republish at it.
-func TestRepublishKeepsOneTimer(t *testing.T) {
-	t.Parallel()
-	e := newMemberEnv(t)
-	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
-	e.add(t, memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, 2*time.Second))
-	e.mod.recordSwarm()
-	for range 100 {
-		e.mod.publishSwarm()
-	}
-	e.clock.Store(0)
-
-	time.Sleep(4 * time.Second)
-	// note: one republish reads the clock three times: LocalSwarm, and the
-	// re-arm's read of the members and its delay.
-	if n := e.clock.Load(); n != 3 {
-		t.Fatalf("%d clock reads after the deadline; want 3 (one republish)", n)
-	}
-	if got := e.events.take(); len(got) != 1 {
-		t.Fatalf("%d events %v; want one left", len(got), got)
-	}
-}
-
-// The expiry of this node's own contract arms no republish.
-func TestOwnExpiryArmsNothing(t *testing.T) {
-	e := newMemberEnv(t)
-	own := memberContractFor(t, e.issuer, e.mod.node.Identity(), 2*time.Second)
-	member := memberContract(t, e.issuer, astral.GenerateIdentity())
-	e.add(t, own, member)
-	if got, want := e.mod.nextMemberExpiry(), member.ExpiresAt.Time(); !got.Equal(want) {
-		t.Fatalf("next expiry %v; want the member's %v", got, want)
-	}
-
-	alone := newMemberEnv(t)
-	alone.add(t, memberContractFor(t, alone.issuer, alone.mod.node.Identity(), 2*time.Second))
-	alone.mod.recordSwarm()
-	if alone.mod.swarm.expiry != nil {
-		t.Fatal("this node's own contract armed the expiry timer")
-	}
-}
-
-// An unclaimed node arms no expiry timer.
-func TestUnclaimedArmsNothing(t *testing.T) {
-	store := bareStore()
-	sc := memberContractFor(t, astral.GenerateIdentity(), astral.GenerateIdentity(), 2*time.Second)
-	if _, err := store.Add(astral.NewContext(nil), sc); err != nil {
-		t.Fatal(err)
-	}
-	mod := &Module{db: testDB(t), node: &identityNode{id: astral.GenerateIdentity()}, now: time.Now, swarmState: store}
-	mod.Events = &eventRecorder{}
-	mod.recordSwarm()
-	if mod.swarm.expiry != nil {
-		t.Fatal("an unclaimed node armed the expiry timer")
-	}
+	close(release)
+	recvWithin(t, l.passes)
 }

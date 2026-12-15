@@ -58,15 +58,18 @@ func addedTo(ch chan<- astral.Object) addEntryFunc {
 	}
 }
 
-// startReactors runs r over view until the returned stop or the end of the
-// test.
+// noObserver is an observer of the reactor loop that arms no wake.
+func noObserver(time.Time) time.Time { return time.Time{} }
+
+// startReactors runs r over view, with no observer, until the returned stop
+// or the end of the test.
 func startReactors(t *testing.T, r *swarmReactors, view usermod.SwarmView, add addEntryFunc) (stop func()) {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithCancel()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		r.run(ctx, view, bareStore().Window, add)
+		r.run(ctx, view, bareStore().Window, add, noObserver)
 	}()
 	stop = func() {
 		cancel()
@@ -101,10 +104,12 @@ func passIDs(ch chan<- []string) usermod.SwarmReactor {
 }
 
 // startModuleReactors attaches r to the module of f and runs its reactor
-// loop over the store of f until the end of the test.
+// loop over the store of f until the end of the test. The member events of
+// the loop's observer go to a recorder.
 func startModuleReactors(t *testing.T, f *storeFixture, r usermod.SwarmReactor) {
 	t.Helper()
-	f.mod.reactors = newSwarmReactors(f.mod.log)
+	f.mod.Events = &eventRecorder{}
+	f.mod.reactors = newSwarmReactors(f.mod.log, time.Now, time.After)
 	f.mod.AddSwarmReactor("test", r)
 	ctx, cancel := astral.NewContext(nil).WithCancel()
 	done := make(chan struct{})
@@ -156,7 +161,7 @@ func TestAddedEntryWakesReactors(t *testing.T) {
 // TestPokeCoalesces checks that pokes never block and that pokes before a
 // pass give one pass.
 func TestPokeCoalesces(t *testing.T) {
-	r := newSwarmReactors(log.New(nil))
+	r := newSwarmReactors(log.New(nil), time.Now, time.After)
 	passes := make(chan []string, 16)
 	r.attach("count", passIDs(passes))
 
@@ -181,7 +186,7 @@ func TestPokeCoalesces(t *testing.T) {
 // the reactors again at its FiledAt, with no poke, and that the loop then
 // waits.
 func TestReactorsPassAtFiledAt(t *testing.T) {
-	r := newSwarmReactors(log.New(nil))
+	r := newSwarmReactors(log.New(nil), time.Now, time.After)
 	passes := make(chan time.Time, 8)
 	r.attach("clock", reactorFunc(func(*astral.Context, usermod.SwarmView) ([]astral.Object, error) {
 		passes <- time.Now()
@@ -209,7 +214,7 @@ func TestReactorsPassAtFiledAt(t *testing.T) {
 //
 // note: resolving the ID of a nil entry panics in the add, as in the store.
 func TestPanicInOneReactorDoesNotStopOthers(t *testing.T) {
-	r := newSwarmReactors(log.New(nil))
+	r := newSwarmReactors(log.New(nil), time.Now, time.After)
 	fromFailing, fromOK := astral.NewString8("failing"), astral.NewString8("ok")
 	r.attach("panics", reactorFunc(func(*astral.Context, usermod.SwarmView) ([]astral.Object, error) {
 		panic("boom")
@@ -273,7 +278,7 @@ func TestReactOnFiltersByType(t *testing.T) {
 func TestReactorSeesFakeViewOnly(t *testing.T) {
 	view := &fakeView{entries: []astral.Object{astral.NewString8("entry")}}
 	seen := make(chan usermod.SwarmView, 4)
-	r := newSwarmReactors(log.New(nil))
+	r := newSwarmReactors(log.New(nil), time.Now, time.After)
 	r.attach("seen", reactorFunc(func(_ *astral.Context, v usermod.SwarmView) ([]astral.Object, error) {
 		seen <- v
 		return nil, nil

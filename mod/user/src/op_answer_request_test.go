@@ -487,7 +487,7 @@ func TestAnswerAsIsTheOnlyAnswerPath(t *testing.T) {
 			byReactor := newAnswerFixture(t, true, req)
 			byReactor.mod.Crypto = signingCrypto{}
 			byReactor.mod.node = byOp.mod.node
-			reactors := newSwarmReactors(silentLog(byOp.nodeID))
+			reactors := newSwarmReactors(silentLog(byOp.nodeID), time.Now, time.After)
 			reactors.attach("answer", usermod.ReactOn(func(ctx *astral.Context, _ usermod.SwarmView, _ *user.SignedExpelRequest) ([]astral.Object, error) {
 				return byReactor.mod.AnswerAs(ctx, byReactor.mod.node.Identity(), id, approve)
 			}))

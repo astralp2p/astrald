@@ -34,7 +34,7 @@ type Module struct {
 
 	sibs sig.Map[string, Sibling]
 
-	// swarm is the member set publishSwarm last emitted events for.
+	// swarm is the member set observeSwarm last emitted events for.
 	swarm memberSet
 
 	// kinds is the kind table of swarmState and AnswerAs; see newSwarmKinds.
@@ -46,8 +46,6 @@ type Module struct {
 
 	// mu makes the claim check and the claim one transition; see claim.
 	mu sync.Mutex
-	// linkerMu makes the sibling linker's check, schedule and register one step; see runSiblingLinker.
-	linkerMu sync.Mutex
 	// carryMu makes the lookup and the filing of a join request one step; see carryJoin.
 	carryMu sync.Mutex
 	// expelRequestMu makes the lookup and the filing of an expel request one
@@ -68,11 +66,13 @@ type Module struct {
 	// why kept here: nodes.Module lists no linked peers.
 	linkedPeers sig.Map[string, *astral.Identity]
 
-	// now is the clock of the member expiry timer, of the swarm state puller
-	// and of the follow backoff reset.
+	// now is the clock of the reactor loop, so of the member and power
+	// expiries observeSwarm reads, of the swarm state puller and of the follow
+	// backoff reset.
 	now func() time.Time
-	// after is the clock of the swarm state follow and load backoff, the swarm
-	// state rescan poll and the alias pull backoff.
+	// after is the clock of the reactor loop's timed passes, the swarm state
+	// follow and load backoff, the swarm state rescan poll and the alias pull
+	// backoff.
 	after func(time.Duration) <-chan time.Time
 
 	// joinTarget is the node a running user.join is joining; nil while no join
@@ -124,14 +124,10 @@ func (mod *Module) Run(ctx *astral.Context) error {
 
 // stop ends the module once its context has ended.
 //
-// why the pulls first, before the swarm lock: a member pull reads LocalSwarm
-// and writes the database, so it ends before the module stops.
+// why the pulls: a member pull reads LocalSwarm and writes the database, so
+// it ends before the module stops.
 func (mod *Module) stop() {
 	mod.pulls.stop()
-
-	mod.swarm.mu.Lock()
-	defer mod.swarm.mu.Unlock()
-	mod.stopExpiry()
 }
 
 func (mod *Module) Router() astral.Router {
@@ -147,21 +143,14 @@ func (mod *Module) String() string {
 	return user.ModuleName
 }
 
-// runSiblingLinker starts a link task for every swarm member that has none and
-// stops the link task of every sibling that is no longer a swarm member.
+// linkSiblings starts a link task for every node in swarm, the members of the
+// local swarm, that is not this node and has none, and stops the link task of
+// every sibling not in swarm.
 //
-// why linkerMu: PeerSeen events and contract changes run the linker at once,
-// and two unserialized runs each start a task for one member.
-// why the early return: a failed contract query reads as an empty swarm, and
-// pruning on it would stop every sibling's link task.
-func (mod *Module) runSiblingLinker() {
-	mod.linkerMu.Lock()
-	defer mod.linkerMu.Unlock()
-
-	swarm, err := mod.localSwarm()
-	if err != nil {
-		return
-	}
+// note: observeSwarm calls it on the reactor loop alone, so two runs never
+// start two tasks for one member; it never runs on a failed read of the
+// members, which would stop every sibling's link task.
+func (mod *Module) linkSiblings(swarm []*astral.Identity) {
 	mod.pruneSiblings(swarm)
 
 	for _, node := range swarm {
