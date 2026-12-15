@@ -57,10 +57,9 @@ func userOnlyActions() []answerAction {
 // the app registration that mod/apphost registers for the user and every
 // Privileged node, read from mod.
 //
-// why apphost's clause here: it reads the powers of mod, which the walk
-// indexes.
+// why apphost's clause here: it asks the walk of mod for the powers.
 func answerHandlers(mod *Module) []authmod.TypedHandler {
-	host := &apphostsrc.Module{OptionalDeps: apphostsrc.OptionalDeps{User: mod}}
+	host := &apphostsrc.Module{Deps: apphostsrc.Deps{Auth: mod.Auth}, OptionalDeps: apphostsrc.OptionalDeps{User: mod}}
 	return append(mod.answerAuthorizers(),
 		authmod.Func[*apphost.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration))
 }
@@ -191,7 +190,7 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 func TestRefusalTableRow(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	_, claimed := answerWalk(t, userID, nodeID)
-	unclaimed := &Module{node: &identityNode{id: nodeID}}
+	unclaimed := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
 
 	for _, mod := range []struct {
 		name string

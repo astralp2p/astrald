@@ -12,12 +12,16 @@ import (
 )
 
 // adminNetworkContracts is an auth module holding a fixed set of signed
-// contracts. LocalSwarm and Holds read them; every other method panics on the
+// contracts. LocalSwarm reads them; every other method panics on the
 // embedded nil interface.
 type adminNetworkContracts struct {
 	authmod.Module
 	contracts []*auth.SignedContract
 }
+
+// Authorize allows nobody: the walk of a node with no handler or contract that
+// grants the action.
+func (a *adminNetworkContracts) Authorize(*astral.Context, auth.ActionObject) bool { return false }
 
 func (a *adminNetworkContracts) SignedContracts() authmod.ContractQueryBuilder {
 	return &adminNetworkContractQuery{all: a.contracts}
@@ -87,7 +91,7 @@ func adminNetworkAction(actor *astral.Identity) *auth.AdminNetworkAction {
 // queries its own nat and kcp ops as itself.
 func TestAdminNetworkGrantsThisNodeBeforeAUserExists(t *testing.T) {
 	nodeID := astral.GenerateIdentity()
-	mod := &Module{node: &identityNode{id: nodeID}}
+	mod := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
 
 	if swarm := mod.LocalSwarm(); len(swarm) != 0 {
 		t.Fatalf("an unclaimed node lists a swarm of %d; want none", len(swarm))
@@ -117,15 +121,10 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 	nodeID, userID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	privileged, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	mod := banModule(t, userID)
-	mod.node = &identityNode{id: nodeID}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipOf(t, userID, privileged, time.Hour)},
-		{Contract: powerContract(t, userID, privileged, manageSwarmAction, time.Hour)},
-		{Contract: membershipOf(t, userID, expelled, time.Hour)},
-		{Contract: powerContract(t, userID, expelled, manageSwarmAction, time.Hour)},
-	}}
+	authority, mod := connectWalk(t, userID, nodeID)
+	seedMember(t, authority, userID, nodeID, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, expelled, time.Hour, manageSwarmAction)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	cases := []struct {

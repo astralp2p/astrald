@@ -521,7 +521,7 @@ func TestBansDerivedFromStoreAfterRestart(t *testing.T) {
 // TestExpelledMemberEntriesStayInSetAndAreIgnored: the entries of an expelled
 // member stay in SwarmState, a request it files after its ban included, since
 // admission reads no expulsion; the readers ignore them: its membership makes
-// it no member and its management contract gives it no power.
+// it no member.
 func TestExpelledMemberEntriesStayInSetAndAreIgnored(t *testing.T) {
 	f := newStoreFixture(t, true)
 	member := astral.GenerateIdentity()
@@ -530,9 +530,6 @@ func TestExpelledMemberEntriesStayInSetAndAreIgnored(t *testing.T) {
 		FiledBySig:   validSig(),
 	}
 	membership, power := nodeContract(f.userID, member), contractWith(f.userID, member, manageSwarmAction)
-	// why: admission refuses a management contract that outlasts every
-	// Membership of its subject.
-	power.ExpiresAt = membership.ExpiresAt
 	entries := []astral.Object{membership, power, sampleSignedValid(f.userID, member), request}
 	for _, e := range entries {
 		if _, err := f.mod.swarmState.Add(f.mod.ctx, e); err != nil {
@@ -550,9 +547,6 @@ func TestExpelledMemberEntriesStayInSetAndAreIgnored(t *testing.T) {
 	}
 	if f.mod.IsSwarmMember(member) {
 		t.Error("the expelled member counts as a member")
-	}
-	if f.mod.Holds(member, manageSwarmAction) {
-		t.Error("the expelled member holds ManageSwarmAction")
 	}
 }
 

@@ -332,7 +332,7 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	}
 	for i, b := range bodies[1:] {
 		m := b.Contract
-		if action, _ := user.ManagementOf(m); action != user.ManagementActions[i] || !m.Issuer.IsEqual(userID) || !m.Subject.IsEqual(joiner) ||
+		if len(m.Permits) != 1 || string(m.Permits[0].Action) != user.ManagementActions[i] || !m.Issuer.IsEqual(userID) || !m.Subject.IsEqual(joiner) ||
 			m.RequestID == nil || !m.RequestID.IsEqual(id) || !m.ExpiresAt.Time().Equal(c.ExpiresAt.Time()) || !b.ProposedBy.IsEqual(carrier) {
 			t.Fatalf("proposed %+v by %v; want %v alone, as the Membership", m, b.ProposedBy, user.ManagementActions[i])
 		}

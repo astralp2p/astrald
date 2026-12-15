@@ -8,9 +8,11 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core/assets"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	"github.com/astralp2p/astrald/resources"
@@ -35,16 +37,12 @@ func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 	privileged, member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	outsider := astral.GenerateIdentity()
 
-	mod := banModule(t, userID)
-	mod.node = &identityNode{id: nodeID}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipOf(t, userID, privileged, time.Hour)},
-		{Contract: powerContract(t, userID, privileged, manageSwarmAction, time.Hour)},
-		adminNetworkMembership(userID, member),
-		adminNetworkMembership(userID, expelled),
-		adminNetworkMembership(astral.GenerateIdentity(), outsider),
-	}}
+	authority, mod := connectWalk(t, userID, nodeID)
+	seedMember(t, authority, userID, nodeID, time.Hour)
+	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, expelled, time.Hour)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	cases := []struct {
@@ -144,6 +142,10 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 	mod.log = l
 	mod.Deps.Auth = authority
 	authority.Add(mod.networkAuthorizers()...)
+	authority.Add(
+		authmod.Func[*user.ManageSwarmAction](mod.AuthorizeManageSwarm),
+		authmod.Func[*user.ManageUserDataAction](mod.AuthorizeManageUserData),
+	)
 	authority.AddVeto(mod.isBanned)
 
 	return authority, mod

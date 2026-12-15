@@ -1,6 +1,8 @@
 package user
 
 import (
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -31,7 +33,7 @@ func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 
 // authorizeUserNodeOrPrivileged allows the user identity, this node's own
 // identity and every ManageSwarmAction holder of this node's swarm (a
-// Privileged node, see Holds), and nobody else.
+// Privileged node, see AuthorizeManageSwarm), and nobody else.
 //
 // why a rule of its own: the node-wide actions whose matrix row admits
 // Privileged nodes share it, and the actions of authorizeUserOrNode stay
@@ -39,6 +41,6 @@ func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 // note: the handlers that call it are registered without NodeLocal, so a
 // Privileged node heads an app's contract chain for these actions (operator,
 // 2026-12-08). A Trusted node and a Member are refused.
-func (mod *Module) authorizeUserNodeOrPrivileged(actor *astral.Identity) bool {
-	return mod.authorizeUserOrNode(actor) || mod.Holds(actor, manageSwarmAction)
+func (mod *Module) authorizeUserNodeOrPrivileged(ctx *astral.Context, actor *astral.Identity) bool {
+	return mod.authorizeUserOrNode(actor) || mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(actor)})
 }

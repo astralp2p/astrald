@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -37,7 +38,7 @@ func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req 
 	// why the timeout first: an expired request stays in the set, and every
 	// pass reads every request.
 	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) ||
-		!mod.Holds(req.FiledBy, manageSwarmAction) {
+		!mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(req.FiledBy)}) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)

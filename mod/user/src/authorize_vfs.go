@@ -1,6 +1,8 @@
 package user
 
 import (
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -14,14 +16,14 @@ import (
 // ObjectID through SeeObjects, and not their names.
 // why a chain reaches it: a Privileged node heads an app's contract chain for
 // the rights of its matrix row (operator, 2026-12-08).
-// why in mod/user: the power is read here (Holds), as mod/sys keeps the
+// why in mod/user: the power is read here (the walk), as mod/sys keeps the
 // manager's read clause.
 // note: the vfs module registers its own read handler concurrently, so that
 // handler may ask the VFS's evaluator about a Privileged node before this one
 // runs.
 // note: a zero or nil VFSID names no VFS, and is refused (mod/vfs isOwnerOrRoot).
 func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) bool {
-	return !a.VFSID.IsZero() && mod.Holds(a.Actor(), manageSwarmAction)
+	return !a.VFSID.IsZero() && mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(a.Actor())})
 }
 
 // AuthorizeVFSWrite grants changing every VFS of this node to every Privileged
@@ -38,5 +40,5 @@ func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) b
 // follow, so a Privileged node stores objects here without StoreObjects.
 // note: a zero or nil VFSID names no VFS, and is refused (mod/vfs isOwnerOrRoot).
 func (mod *Module) AuthorizeVFSWrite(ctx *astral.Context, a *vfsapi.WriteAction) bool {
-	return !a.VFSID.IsZero() && mod.Holds(a.Actor(), manageSwarmAction)
+	return !a.VFSID.IsZero() && mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(a.Actor())})
 }

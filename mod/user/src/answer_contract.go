@@ -98,7 +98,7 @@ func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectI
 // never approves its own request.
 func (mod *Module) approveOwnRequest(ctx *astral.Context, id *astral.ObjectID, r *user.ContractRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
-	if !mod.Holds(self, manageSwarmAction) || slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {
+	if !mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(self)}) || slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {
 		return !mod.holdsPermit(ctx, self, p)
 	}) {
 		return nil, usermod.ErrNoPower
@@ -184,21 +184,28 @@ func (mod *Module) issuerSignature(ctx *astral.Context, p *user.SignedContractPr
 
 // link returns the contract from this node to subject that answers r, the
 // request id: every permit of r, delegable delegation hops. It expires at
-// authmod.PermitExpiry of r, bound by this node's ManageSwarmAction contracts
-// (heldUntil).
+// authmod.PermitExpiry of r, bound by the expiry of this node's Membership.
 //
+// why the Membership's expiry: join and claim issue the management contracts
+// with the Membership's expiry (memberContracts), so it bounds the power this
+// node approves by.
 // note: a node that approves through another contract than ManageSwarmAction
-// sets no bound; the walk still ends its link with that contract.
+// sets no bound beyond its Membership; the walk still ends its link with that
+// contract.
 func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest, subject *astral.Identity, delegation astral.Uint8) *auth.Contract {
 	permits := make([]*auth.Permit, len(r.Permits))
 	for i, p := range r.Permits {
 		permits[i] = &auth.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: delegation}
 	}
+	var until astral.Time
+	if ac := mod.ActiveContract(); ac != nil {
+		until = ac.ExpiresAt
+	}
 	return &auth.Contract{
 		Issuer:    mod.node.Identity(),
 		Subject:   subject,
 		Permits:   permits,
-		ExpiresAt: authmod.PermitExpiry(r, authmod.PermitValidity, mod.heldUntil(mod.node.Identity(), manageSwarmAction)),
+		ExpiresAt: authmod.PermitExpiry(r, authmod.PermitValidity, until),
 		RequestID: id,
 	}
 }

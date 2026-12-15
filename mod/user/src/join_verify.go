@@ -95,7 +95,7 @@ func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) 
 	if rid := p.Contract.RequestID; s.request == nil || rid == nil || *rid != *s.request {
 		return nil, fmt.Errorf("%w: the proposal answers no request the carrier sent", usermod.ErrMembershipMismatch)
 	}
-	// note: check admits one permit, so its action names the contract.
+	// note: check admits at least one permit, and the first names the contract.
 	action := string(p.Contract.Permits[0].Action)
 	if slices.Contains(s.signed, action) {
 		return nil, astral.NewErrUnexpectedObject(p)
@@ -145,7 +145,11 @@ func (s *joinSession) check(c *auth.Contract) error {
 	case user.IsMembership(c):
 		return nil
 	}
-	if action, ok := user.ManagementOf(c); !ok || !slices.Contains(s.powers, action) {
+	// why each permit: no code enforces the shape of a management contract, so
+	// the joiner reads what it signs.
+	if len(c.Permits) == 0 || slices.ContainsFunc(c.Permits, func(p *auth.Permit) bool {
+		return p == nil || !slices.Contains(s.powers, string(p.Action))
+	}) {
 		return fmt.Errorf("%w: neither a Membership nor a requested power", usermod.ErrMembershipMismatch)
 	}
 	return nil

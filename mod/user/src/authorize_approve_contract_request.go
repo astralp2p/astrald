@@ -39,7 +39,7 @@ import (
 // (authmod.RequestablePermit).
 func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
 	actor := a.Actor()
-	if !mod.authorizeUser(actor) && !mod.Holds(actor, manageSwarmAction) {
+	if !mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(actor)}) {
 		return false
 	}
 	obj, _ := mod.swarmState.Get(a.RequestID)

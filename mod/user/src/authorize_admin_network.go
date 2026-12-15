@@ -22,8 +22,9 @@ import (
 // operator 2026-12-01). A Trusted node and a Member are refused.
 // why a chain reaches the Privileged clause: a Privileged node heads an app's
 // contract chain for the rights of its matrix row (operator, 2026-12-08).
-// note: a network link or an app registration is not membership. Holds reads
-// only the management contracts of a member in force and not expelled.
+// note: a network link or an app registration is not membership. The walk
+// allows ManageSwarmAction only for the user and for the subject of a user
+// contract that carries it, and refuses an expelled node.
 // why not outsiders: the rows this node holds about links, sessions and other
 // nodes are private to the user's swarm.
 // note: a user-signed contract that delegates this action to an outsider admits
@@ -33,5 +34,5 @@ import (
 // note: a local caller carrying no identity also arrives as this node
 // (core/router.go), so that branch is no proof that a call is internal.
 func (mod *Module) AuthorizeAdminNetwork(ctx *astral.Context, a *auth.AdminNetworkAction) bool {
-	return mod.authorizeUserNodeOrPrivileged(a.Actor())
+	return mod.authorizeUserNodeOrPrivileged(ctx, a.Actor())
 }

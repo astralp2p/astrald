@@ -15,7 +15,6 @@ import (
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	usermod "github.com/astralp2p/astrald/mod/user"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -80,7 +79,7 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 	})
 	waitPowers(t, b.Identity(), []string{"manage_user_data"}, a, b)
 	for _, n := range []*nodetest.Node{a, b} {
-		if n.Modules().Find("user").(usermod.Module).Holds(b.Identity(), manageSwarmAction) {
+		if walkAllows(n, b.Identity(), manageSwarmAction) {
 			t.Errorf("%v reads that the node holds %v; want the power asked for alone", n.Identity(), manageSwarmAction)
 		}
 	}

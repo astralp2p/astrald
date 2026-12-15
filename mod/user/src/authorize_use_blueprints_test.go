@@ -25,7 +25,7 @@ func TestUseBlueprintsGrantsUserNodeAndPrivileged(t *testing.T) {
 // node's own identity still syncs blueprints, and a stranger still does not.
 func TestUseBlueprintsGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 	nodeID := astral.GenerateIdentity()
-	mod := &Module{node: &identityNode{id: nodeID}}
+	mod := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
 
 	if !mod.AuthorizeUseBlueprints(nil, &auth.UseBlueprintsAction{Action: auth.NewAction(nodeID)}) {
 		t.Fatal("the node must use its own blueprints on an unclaimed node")

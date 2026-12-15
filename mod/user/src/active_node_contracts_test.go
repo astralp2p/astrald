@@ -56,8 +56,8 @@ func subjects(contracts []*auth.SignedContract) (list []*astral.Identity) {
 }
 
 // TestActiveNodeContractsWaitForTheBans: before Run builds the ban set no
-// membership counts, so the swarm is empty and nobody is a member or holds a
-// power; once the set is built, the members count.
+// membership counts, so the swarm is empty and nobody is a member; once the
+// set is built, the members count.
 func TestActiveNodeContractsWaitForTheBans(t *testing.T) {
 	f := newReceiverFixture(t, astral.GenerateIdentity())
 	sibling := f.addSibling()
@@ -73,15 +73,9 @@ func TestActiveNodeContractsWaitForTheBans(t *testing.T) {
 	if f.mod.IsSwarmMember(sibling) {
 		t.Error("a member before the bans: want no member")
 	}
-	if f.mod.Holds(sibling, manageSwarmAction) {
-		t.Error("a member before the bans: want no power")
-	}
 
 	f.mod.refreshBans()
 	if !f.mod.IsSwarmMember(sibling) {
 		t.Error("a member after the bans: want a member")
-	}
-	if !f.mod.Holds(sibling, manageSwarmAction) {
-		t.Error("a holder after the bans: want ManageSwarmAction")
 	}
 }

@@ -2,6 +2,7 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -30,5 +31,5 @@ func (mod *Module) trustedSeeObjectsAuthorizer() authmod.TypedHandler {
 // note: it grants no vfs.ReadAction. Browsing a VFS stays Privileged only
 // (operator, 2026-12-08).
 func (mod *Module) AuthorizeTrustedSeeObjects(ctx *astral.Context, a *auth.SeeObjectsAction) bool {
-	return mod.Holds(a.Actor(), manageUserDataAction)
+	return mod.Auth.Authorize(ctx, &user.ManageUserDataAction{Action: auth.NewAction(a.Actor())})
 }

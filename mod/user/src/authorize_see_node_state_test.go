@@ -31,7 +31,7 @@ func TestSeeNodeStateGrantsUserNodeAndPrivileged(t *testing.T) {
 // node's own identity still reads its state, and a stranger still does not.
 func TestSeeNodeStateGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 	nodeID := astral.GenerateIdentity()
-	mod := &Module{node: &identityNode{id: nodeID}}
+	mod := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
 
 	if !mod.AuthorizeSeeNodeState(nil, &auth.SeeNodeStateAction{Action: auth.NewAction(nodeID)}) {
 		t.Fatal("the node must read its own state on an unclaimed node")
@@ -84,29 +84,18 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 		outsider: astral.GenerateIdentity(),
 	}
 
-	mod := banModule(t, f.user)
-	mod.node = &identityNode{id: f.node}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
-		adminNetworkMembership(f.user, f.node),
-		{Contract: membershipOf(t, f.user, f.privileged, time.Hour)},
-		{Contract: powerContract(t, f.user, f.privileged, manageSwarmAction, time.Hour)},
-		{Contract: membershipOf(t, f.user, f.trusted, time.Hour)},
-		{Contract: powerContract(t, f.user, f.trusted, manageUserDataAction, time.Hour)},
-		adminNetworkMembership(f.user, f.member),
-		{Contract: membershipOf(t, f.user, f.expelled, time.Hour)},
-		{Contract: powerContract(t, f.user, f.expelled, manageSwarmAction, time.Hour)},
-		{Contract: membershipOf(t, astral.GenerateIdentity(), f.outsider, time.Hour)},
-		{Contract: powerContract(t, astral.GenerateIdentity(), f.outsider, manageSwarmAction, time.Hour)},
-	}}
+	authority, mod := connectWalk(t, f.user, f.node)
+	seedMember(t, authority, f.user, f.node, time.Hour)
+	seedMember(t, authority, f.user, f.privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, f.user, f.trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, f.user, f.member, time.Hour)
+	seedMember(t, authority, f.user, f.expelled, time.Hour, manageSwarmAction)
+	seedMember(t, authority, astral.GenerateIdentity(), f.outsider, time.Hour, manageSwarmAction)
 	seedBans(t, mod, sampleSigned(f.user, f.expelled))
 
-	// note: the fixture is live only if the member is in the swarm and the
-	// Privileged node holds its power.
+	// note: the fixture is live only if the member is in the swarm.
 	if !slicesContainsIdentity(mod.LocalSwarm(), f.member) {
 		t.Fatal("fixture: the current member is not in LocalSwarm")
-	}
-	if !mod.Holds(f.privileged, manageSwarmAction) {
-		t.Fatal("fixture: the Privileged node holds no ManageSwarmAction")
 	}
 
 	return mod, f

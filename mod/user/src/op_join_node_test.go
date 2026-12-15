@@ -10,7 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -133,10 +133,18 @@ func waitPowers(t *testing.T, id *astral.Identity, powers []string, nodes ...*no
 		for _, power := range powers {
 			action, _ := user.PowerAction(power)
 			nodetest.WaitFor(t, power+" of "+id.String()+" on "+n.Identity().String(), func() bool {
-				return n.Modules().Find("user").(usermod.Module).Holds(id, action)
+				return walkAllows(n, id, action)
 			})
 		}
 	}
+}
+
+// walkAllows reports whether the auth walk of n allows id the management
+// action.
+func walkAllows(n *nodetest.Node, id *astral.Identity, action string) bool {
+	a, _ := astral.New(action).(auth.ActionObject)
+	a.SetActor(id)
+	return n.Modules().Find("auth").(authmod.Module).Authorize(astral.NewContext(nil), a)
 }
 
 // settleJoins waits until the swarm states of keyNode and of each joined node
@@ -181,19 +189,14 @@ func membershipIDs(store *swarmstate.Store) (ids []string) {
 	return ids
 }
 
-// The management permits that Holds reads, for the node tests.
+// The management permits, for the tests.
 var (
 	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
 	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
 )
 
 // powerTo is the management contract by which userID gives subject action, a
-// management permit (Holds), for half an hour. The power counts only while
-// subject also holds a Membership in force.
-//
-// why shorter than the hour of a test Membership: admission refuses a
-// management contract that outlasts every Membership of its subject
-// (admitManagement), and the Membership is built a moment earlier.
+// management permit, for half an hour.
 func powerTo(t *testing.T, userID, subject *astral.Identity, action string) *auth.Contract {
 	t.Helper()
 

@@ -32,12 +32,6 @@ type Module interface {
 	// IsSwarmMember reports whether id is a current member of the local swarm.
 	// It reports false on an unclaimed node and when the swarm cannot be read.
 	IsSwarmMember(id *astral.Identity) bool
-	// Holds reports whether id holds action, a management permit
-	// (mod.user.manage_swarm_action or mod.user.manage_user_data_action): id
-	// is a member of the local swarm, not expelled, and the swarm user issued
-	// it an in-force contract of that permit. It reports false on an unclaimed
-	// node, for any other action, and when the swarm cannot be read.
-	Holds(id *astral.Identity, action string) bool
 	// PushToSiblings sends obj to every linked sibling, each push on its own
 	// and bounded; delivery is best-effort.
 	PushToSiblings(ctx *astral.Context, obj astral.Object)

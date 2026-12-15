@@ -366,11 +366,10 @@ func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identi
 		t.Fatalf("the node stored %v; want the claim, the active Membership first", claim)
 	}
 	for i, sc := range claim {
-		action, _ := user.ManagementOf(sc.Contract)
 		switch {
 		case !sc.Issuer.IsEqual(userID) || !sc.Subject.IsEqual(f.nodeID):
 			t.Fatalf("claim contract %v -> %v; want %v -> %v", sc.Issuer, sc.Subject, userID, f.nodeID)
-		case i > 0 && action != user.ManagementActions[i-1]:
+		case i > 0 && (len(sc.Permits) != 1 || string(sc.Permits[0].Action) != user.ManagementActions[i-1]):
 			t.Fatalf("claim contract %d carries %v; want %v alone", i, sc.Permits, user.ManagementActions[i-1])
 		case !sc.ExpiresAt.Time().Equal(ac.ExpiresAt.Time()):
 			t.Fatalf("claim contract expires at %v; want %v, the expiry of the Membership", sc.ExpiresAt, ac.ExpiresAt)

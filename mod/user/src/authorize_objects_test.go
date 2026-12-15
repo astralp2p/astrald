@@ -39,7 +39,7 @@ func authorizeObjects(mod *Module, actor *astral.Identity) map[string]bool {
 // here) cannot match.
 func TestAuthorizeObjectAccessGrantsTheNodeOnUnclaimedNode(t *testing.T) {
 	nodeID := astral.GenerateIdentity()
-	mod := &Module{node: &identityNode{id: nodeID}}
+	mod := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
 
 	for action, ok := range authorizeObjects(mod, nodeID) {
 		if !ok {
@@ -82,7 +82,7 @@ func TestObjectsGrantUserNodeAndPrivilegedReads(t *testing.T) {
 // case: the user identity is nil before a claim, and a nil or zero actor must not
 // match it in any of the three object actions.
 func TestAuthorizeObjectAccessRefusesZeroActorOnUnclaimedNode(t *testing.T) {
-	mod := &Module{node: &identityNode{id: astral.GenerateIdentity()}}
+	mod := &Module{node: &identityNode{id: astral.GenerateIdentity()}, Deps: Deps{Auth: &adminNetworkContracts{}}}
 
 	for name, actor := range map[string]*astral.Identity{
 		"nil":  nil,

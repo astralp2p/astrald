@@ -15,10 +15,6 @@ import (
 const validity = time.Hour
 
 // powerValidity is how long a management contract a scenario builds lasts.
-//
-// why shorter than validity: admission refuses a management contract that
-// outlasts every Membership of its subject (admitManagement), and the
-// Membership of a scenario is built a moment earlier.
 const powerValidity = validity / 2
 
 // Signer signs as one identity.
