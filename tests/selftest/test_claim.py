@@ -18,11 +18,13 @@ def expires_in(contract) -> float:
 
 
 class TestClaimContract(unittest.TestCase):
-    def test_a_claim_is_one_member_permit_from_the_user_to_the_node(self):
+    def test_a_claim_is_a_membership_with_both_powers_from_the_user_to_the_node(self):
         c = claim.claim_contract(USER, NODE)
         self.assertEqual((str(c.issuer), str(c.subject)), (USER, NODE))
         self.assertEqual([(p.action, p.delegation, p.constraints) for p in c.permits],
-                         [("mod.user.member_action", 0, None)])
+                         [("mod.user.member_action", 0, None),
+                          ("mod.user.manage_swarm_action", 0, None),
+                          ("mod.user.manage_user_data_action", 0, None)])
         self.assertIsNone(c.request_id)
 
     def test_the_default_expiry_is_the_default_validity_of_a_membership(self):

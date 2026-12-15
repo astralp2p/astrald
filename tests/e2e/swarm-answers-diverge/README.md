@@ -7,9 +7,9 @@ every node, with the contract that follows the Approval.
   `true` — node3 joins with the `manage_swarm` power, so no test may admit
   node3 as a Member in this world afterwards. `swarm-admission-drop`
   continues the world.
-- **roster** node1, node2 and node3. node1 holds the Membership and both
-  management contracts of the claim, node3 a Membership and a
-  ManageSwarmAction contract the User gives it, node2 a Membership alone.
+- **roster** node1, node2 and node3. node1 holds the Membership of the claim,
+  which carries both powers, node3 a Membership with ManageSwarmAction the User
+  gives it, node2 a Membership alone.
 - **driver** `script.py` with the Go program `driver/` — the User on node1
   admits node3 with `powers=manage_swarm`, and the script waits until the
   three nodes list each other and link. The program registers an app on node2
@@ -23,8 +23,8 @@ every node, with the contract that follows the Approval.
   three nodes holds, in its own set of entries: the request of node2; an
   Approval of it by node1; the Decline by node3; exactly one signed contract
   that names the request and has node2 as its subject, the app's result, with
-  both signatures; and node3's Membership and ManageSwarmAction contract. Each node reports the
-  request `fulfilled`. After 5 s the oracle reads the sets again, so an answer
+  both signatures; and node3's Membership with ManageSwarmAction. Each node
+  reports the request `fulfilled`. After 5 s the oracle reads the sets again, so an answer
   or a second contract that arrives late fails it.
 
 ## Why a registration and not a contract request

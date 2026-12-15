@@ -20,7 +20,7 @@ REQUEST = "data1" + "x" * 4
 
 def open_request() -> list:
     """What user.swarm_requests sends for one open join request of JOINER."""
-    request = {"JoinRequest": {"Joiner": JOINER, "Carrier": CARRIER, "Powers": []}}
+    request = {"JoinRequest": {"Joiner": JOINER, "Carrier": CARRIER, "Powers": ""}}
     return listing((REQUEST, "open", envelope(joinreq.JOIN_REQUEST, request)))
 
 

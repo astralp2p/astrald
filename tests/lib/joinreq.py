@@ -66,7 +66,7 @@ async def contracts(c, subject: str, issuer: str) -> list:
     `issuer` signed for `subject`: `{"Contract", "IssuerSig", "SubjectSig"}`.
 
     why every contract: a node's SwarmState holds one Membership per join of
-    the node and the management contracts the User issued it with.
+    the node, and a later contract of the User that gives it a power.
     """
     return [doc["Object"] for doc in await entries(c) if doc["Type"] == CONTRACT
             and doc["Object"]["Contract"]["Issuer"] == issuer
@@ -75,9 +75,9 @@ async def contracts(c, subject: str, issuer: str) -> list:
 
 async def memberships(c, subject: str, issuer: str) -> list:
     """The Memberships among the `contracts` of `issuer` for `subject`: those
-    whose one permit is the member permit."""
+    that carry the member permit."""
     return [m for m in await contracts(c, subject, issuer)
-            if [p["Action"] for p in m["Contract"]["Permits"]] == [MEMBER]]
+            if MEMBER in [p["Action"] for p in m["Contract"]["Permits"]]]
 
 
 async def signatures(c, signer: str) -> list:
@@ -101,7 +101,7 @@ async def declines(c, request: str) -> list:
 
 async def join_until(joiner: dict, carrier: dict, seconds: float, powers: str = ""):
     """`user.join` on `joiner` through `carrier`, as the joiner node itself,
-    asking for the management contracts of `powers`.
+    asking for `powers`, a comma list of power words.
 
     It answers the membership when the call ends within `seconds`, and None
     when it still waits then: the client leaves, which ends the call on the

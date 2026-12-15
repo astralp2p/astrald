@@ -7,8 +7,8 @@ Privileged node names the app.
 - **after** `swarm-four-siblings` · **destroys** `true` — the apps it registers
   and the contracts they request stay in every set, and `app-chain-moved`
   continues the world.
-- **roster** node1, node2 and node3. node1 holds the Membership and both
-  management contracts of the claim, node2 and node3 are Members.
+- **roster** node1, node2 and node3. node1 holds the Membership of the claim,
+  which carries both powers, node2 and node3 are Members.
 - **driver** `script.py` with the Go program `driver/` — node2 registers two
   apps, the app and a control app, and node3 stores a bait object. Each step
   below is a fact:

@@ -4,15 +4,15 @@
 emn1 claims itself for a User made from new words (`user.bootstrap`), so it
 holds the User's key. emn2 joins through emn1 with the manage_swarm power, and
 emn3 with none, the User answering on emn1 each time (lib/swarm.py `admit`):
-emn2 holds a Membership and a ManageSwarmAction contract the User's key
-signed, and no AdminSwarm. Before the User answers emn3's join,
+emn2 holds a Membership the User's key signed, which carries the member and
+manage_swarm permits and no AdminSwarm. Before the User answers emn3's join,
 emn1's own node token tries to answer it and is refused: the right to answer a
 join is the User's alone, as AdminSwarm is.
 
 Controls first: with a token minted on emn1 for emn2's identity, the calls
 the report names while emn2 is a member: `user.list_siblings` and
 `user.list_expelled`, which every member is allowed, and `user.expel` naming
-the User, which a ManageSwarmAction holder is refused.
+the User, which a ManageSwarm member is refused.
 
 Then the User on emn1 expels emn2, and the same three calls are made with the
 same token, plus `user.expel` naming emn3. The token is local to emn1, so no
@@ -30,8 +30,6 @@ import asyncio
 import astral
 from astral.api.bip137sig import mnemonic_local, new_entropy_local
 
-from lib import joinreq
-from lib.claim import MEMBER
 from lib.sessionio import load, write_facts
 from lib.swarm import admit, link
 
@@ -55,24 +53,9 @@ async def view(u) -> dict:
                            for e in await u.user.list_expelled())}
 
 
-def permits(contract: dict) -> list:
-    """The actions a contract the User signed permits."""
-    return [p["Action"] for p in contract["Contract"]["Permits"]]
-
-
-async def power_permits(u, user_id: str, node: str, tries: int = 30) -> list:
-    """The permits of the contracts other than its Membership that the User
-    signed for `node` and emn1's SwarmState holds, once they are there.
-
-    why the wait: the management contracts are assembled once the User's
-    signatures are in the set, a moment after the join answers.
-    """
-    for _ in range(tries):
-        held = [permits(c) for c in await joinreq.contracts(u, node, user_id)]
-        if len(held) > 1:
-            return sorted(p for p in held if p != [MEMBER])
-        await asyncio.sleep(1)
-    return []
+def permits(membership: dict) -> list:
+    """The actions a membership the User signed permits."""
+    return [p["Action"] for p in membership["Contract"]["Permits"]]
 
 
 async def swarm_has(u, identity: str, tries: int = 30) -> bool:
@@ -106,7 +89,6 @@ async def main():
     joined = await admit(n1, n2, user_token, powers=POWERS)
     async with await astral.connect(n1["endpoint"], token=user_token) as u:
         assert await swarm_has(u, n2["identity"]), "emn2 never joined emn1's swarm"
-        granted = await power_permits(u, user_id, n2["identity"])
         node_answer = await attempt(admit(n1, n3, n1["token"]))
         node_answer["after"] = await view(u)
         # note: an answered join already put emn3 in the roster, and the
@@ -132,7 +114,7 @@ async def main():
                 r["after"] = await view(u)
                 refusals[name] = r
 
-    write_facts({"user_id": user_id, "member_permits": permits(joined), "power_permits": granted,
+    write_facts({"user_id": user_id, "member_permits": permits(joined),
                  "node_answer": node_answer, "controls": controls,
                  "refusals": refusals, "baseline": baseline, "banned_id": n2["identity"],
                  "member_id": n3["identity"], "expelled": expelled})

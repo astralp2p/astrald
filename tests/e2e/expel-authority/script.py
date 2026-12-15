@@ -9,8 +9,8 @@ list read after each try:
 
 - a token minted for a fresh app identity on node1;
 - node1's node token on node1: the node the User claimed, which holds a
-  Membership and both management contracts and no AdminSwarm, since the
-  User's key alone holds it;
+  Membership with both powers and no AdminSwarm, since the User's key alone
+  holds it;
 - node2's node token on node2: a member, calling its own node;
 - the User's identity on node2, which holds no User key: node2 holds the
   contract, so the call is authorized and fails when it signs;

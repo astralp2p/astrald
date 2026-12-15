@@ -103,14 +103,14 @@ async def introduce(node: dict, user_token: str, identity: str, **kw) -> None:
 
 async def adopt(carrier: dict, user_token: str, joiner: dict,
                 powers: str = "", timeout: float = JOIN_WINDOW) -> dict:
-    """The User calls `user.adopt` on `carrier` for `joiner`, with the
-    management contracts of `powers`; the signed membership the call answers.
+    """The User calls `user.adopt` on `carrier` for `joiner`, with `powers`;
+    the signed membership the call answers.
 
     `carrier` and `joiner` are session-view nodes, and the call asks only for
-    the joiner's identity and the powers. `user_token` is the token the call goes out with on
-    `carrier`: the User's. `timeout` bounds the wait for the membership, and
-    `TimeoutError` ends it; the client leaves then, which ends the call on the
-    node. A refusal raises `RemoteError`.
+    the joiner's identity and the powers. `user_token` is the token the call
+    goes out with on `carrier`: the User's. `timeout` bounds the wait for the
+    membership, and `TimeoutError` ends it; the client leaves then, which ends
+    the call on the node. A refusal raises `RemoteError`.
     """
     qs = f"user.adopt?node={joiner['identity']}&powers={powers}"
     try:

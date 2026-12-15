@@ -5,8 +5,8 @@ on its new host.
 
 - **after** `app-chain-reach` · **destroys** `true` — its chains stay in every
   set.
-- **roster** node1 to node4. node1 holds the Membership and both
-  management contracts of the claim, node2, node3 and node4 are Members.
+- **roster** node1 to node4. node1 holds the Membership of the claim, which
+  carries both powers, node2, node3 and node4 are Members.
 - **driver** `script.py` with the Go program `driver/` — node4 stores a bait
   object. The app registers on node2 and each step below is a fact:
   - `old_request_answered`, `old_read_through_chain`: the app asks node2 for

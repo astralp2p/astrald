@@ -8,8 +8,7 @@ Judged from the driver's record and the oracle's own reads:
   ea-target, and it holds no ban;
 - the five refusals, each with its stable text: three callers that are not
   the User ("not permitted"), node1's own node token among them, since the
-  claimed node holds a Membership and both management contracts and no
-  AdminSwarm; the User's identity on node2, which holds no key ("no signing
+  claimed node holds a Membership with both powers and no AdminSwarm; the User's identity on node2, which holds no key ("no signing
   scheme available"; Expel signs through crypto, so the "sign as issuer"
   prefix of the auth module does not appear); and the User named as the
   subject ("cannot expel the swarm user"); node1's roster and bans, read

@@ -18,7 +18,7 @@ REQ1, REQ2, REQ3 = ("data1" + c * 4 for c in "xyz")
 
 def join_request(joiner: str) -> dict:
     return envelope(joinreq.JOIN_REQUEST, {"JoinRequest": {
-        "Joiner": joiner, "Carrier": CARRIER, "Powers": []}, "CarrierSig": {}})
+        "Joiner": joiner, "Carrier": CARRIER, "Powers": ""}, "CarrierSig": {}})
 
 
 def contract(issuer: str, subject: str, action: str = joinreq.MEMBER) -> dict:
@@ -68,7 +68,7 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await joinreq.contracts(c, JOINER, USER),
                          [contract(USER, JOINER)["Object"]])
 
-    async def test_a_membership_is_the_contract_with_the_member_permit_alone(self):
+    async def test_a_membership_is_a_contract_with_the_member_permit(self):
         power = "mod.user.manage_swarm_action"
         c = self.holding({REQ1: contract(USER, JOINER), REQ2: contract(USER, JOINER, power)})
         self.assertEqual(len(await joinreq.contracts(c, JOINER, USER)), 2)
