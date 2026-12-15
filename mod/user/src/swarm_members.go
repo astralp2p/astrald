@@ -42,8 +42,9 @@ var errApplying = errors.New("a swarm state entry of a member is still applying"
 //
 // why one pass for every effect: the events, the link tasks and the wake
 // read one set, so no reader acts on a member the others do not count yet.
-// why a member that joins or leaves holding powers also changes power: a
-// node outside the set holds none (heldUntil).
+// why no power change for a member that joins or leaves: its Joined or Left
+// already tells every receiver to ask again (c8_power_signal; spec
+// mod.user.swarm_member_power_changed).
 // note: it runs on the reactor loop alone (runSwarmReactors), so the link
 // tasks need no lock. A pass that read the members before a change may start
 // a task for a former member; the change pokes the next pass (OnApplied,
@@ -74,8 +75,8 @@ func (mod *Module) observeSwarm(now time.Time) time.Time {
 
 // emitMemberChanges emits one SwarmMemberJoined per member of next not in
 // prev, one SwarmMemberLeft per member of prev not in next, then one
-// SwarmMemberPowerChanged per node whose powers differ, a node outside a set
-// holding none. list holds the members of next in insertion order.
+// SwarmMemberPowerChanged per member of both whose powers differ. list holds
+// the members of next in insertion order.
 func (mod *Module) emitMemberChanges(prev, next map[string]memberState, list []memberState) {
 	for _, m := range list {
 		if _, ok := prev[m.id.String()]; !ok {
@@ -88,12 +89,7 @@ func (mod *Module) emitMemberChanges(prev, next map[string]memberState, list []m
 		}
 	}
 	for _, m := range list {
-		if prev[m.id.String()].powers != m.powers {
-			mod.Events.Emit(&user.SwarmMemberPowerChanged{NodeID: m.id})
-		}
-	}
-	for k, m := range prev {
-		if _, ok := next[k]; !ok && m.powers != 0 {
+		if o, ok := prev[m.id.String()]; ok && o.powers != m.powers {
 			mod.Events.Emit(&user.SwarmMemberPowerChanged{NodeID: m.id})
 		}
 	}

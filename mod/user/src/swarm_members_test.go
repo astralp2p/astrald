@@ -415,16 +415,32 @@ func TestManagementContractAddEmitsOnePowerChanged(t *testing.T) {
 	e.requireEvents(t)
 }
 
-// TestJoinHoldingPowersAlsoChangesPower: a member that joins holding a
-// management permit emits SwarmMemberJoined, then SwarmMemberPowerChanged.
-func TestJoinHoldingPowersAlsoChangesPower(t *testing.T) {
+// TestJoinHoldingPowersEmitsJoinedAlone: a member that joins holding a
+// management permit emits SwarmMemberJoined alone.
+func TestJoinHoldingPowersEmitsJoinedAlone(t *testing.T) {
 	e := newMemberEnv(t)
 	e.mod.recordSwarm()
 	a := astral.GenerateIdentity()
 
 	e.add(t, powerFor(t, e.issuer, a, manageUserDataAction, time.Hour), memberContract(t, e.issuer, a))
 	e.observe()
-	e.requireEvents(t, joined(a), powerChanged(a))
+	e.requireEvents(t, joined(a))
+}
+
+// TestHolderLeavingEmitsLeftAlone: a ban on a member that holds a management
+// permit emits SwarmMemberLeft alone.
+func TestHolderLeavingEmitsLeftAlone(t *testing.T) {
+	e := newMemberEnv(t)
+	a := astral.GenerateIdentity()
+	e.add(t, memberContract(t, e.issuer, a), powerFor(t, e.issuer, a, manageSwarmAction, time.Hour))
+	e.mod.recordSwarm()
+	if !e.mod.Holds(a, manageSwarmAction) {
+		t.Fatal("a holds no ManageSwarmAction before its ban")
+	}
+
+	seedBans(t, e.mod, sampleSigned(e.issuer, a))
+	e.observe()
+	e.requireEvents(t, left(a))
 }
 
 // TestManagementExpiryWakesAndEmitsPowerChanged: the pass wakes at the end of

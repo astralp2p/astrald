@@ -80,6 +80,11 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 // refuses: an entry of a type with no blueprint and a request of an outsider.
 // b reads both files raw, the first as an unparsed entry that keeps its ID,
 // and admits neither.
+//
+// why b holds a Membership the user signed and no claim from the words: the
+// claim gives b ManageSwarmAction, which reads every path through
+// AuthorizeVFSRead; b pulls as a Member alone, so the member rule alone admits
+// its reads (memberOnly).
 func TestPullOverVFSReadsCopiesThePeerSet(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
@@ -103,10 +108,16 @@ func TestPullOverVFSReadsCopiesThePeerSet(t *testing.T) {
 			received.Replace(id.String(), entry)
 		}
 	})
-	b.Bootstrap(string(claim.Mnemonic))
+	membership, err := user.NewMembership(claim.Identity, b.Identity(), nil, time.Hour)
+	if err != nil {
+		t.Fatalf("new membership: %v", err)
+	}
+	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
+	if err := userB.SetActiveContract(signedBy(t, membership, a, b)); err != nil {
+		t.Fatalf("set the Membership as the active contract of b: %v", err)
+	}
 	waitActiveContract(t, b)
 
-	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	request := requestOfNode(t, ctx, a)
 	requestID := addEntry(t, ctx, storeA, request)
 	decline := user.NewDecline(claim.Identity, requestID)
@@ -135,6 +146,9 @@ func TestPullOverVFSReadsCopiesThePeerSet(t *testing.T) {
 	}
 	if !holdsHostedApp(storeB, app) {
 		t.Error("b lacks the hosted_app contract of the app a hosts")
+	}
+	if a.Modules().Find("user").(*usersrc.Module).Holds(b.Identity(), user.ManageSwarmAction{}.ObjectType()) {
+		t.Error("a counts b as a ManageSwarmAction holder; want b a Member alone")
 	}
 
 	nodetest.WaitFor(t, "b reads the two planted files of a", func() bool {

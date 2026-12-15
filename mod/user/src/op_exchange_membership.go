@@ -23,7 +23,7 @@ type opExchangeMembershipArgs struct {
 }
 
 // OpExchangeMembership reads the caller's Membership, adds it to SwarmState
-// (admitPresentedMembership), authorizes the caller under SeeSwarm and answers
+// (admitCallerMembership), authorizes the caller under SeeSwarm and answers
 // this node's Membership, the active contract.
 // Spec: .ai/system/protocols/user/ops/user.exchange_membership.md
 //
@@ -40,7 +40,7 @@ func (mod *Module) OpExchangeMembership(ctx *astral.Context, q *routing.Incoming
 	if err := mod.waitReady(ctx); err != nil {
 		return err
 	}
-	if err := mod.admitPresentedMembership(ctx, ch, q.Caller()); err != nil {
+	if err := mod.admitCallerMembership(ctx, ch, q.Caller()); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
@@ -49,7 +49,7 @@ func (mod *Module) OpExchangeMembership(ctx *astral.Context, q *routing.Incoming
 	return ch.Send(mod.ActiveContract())
 }
 
-// admitPresentedMembership reads the membership caller presents first in
+// admitCallerMembership reads the membership caller presents first in
 // user.exchange_membership and adds it to SwarmState when it is a membership
 // of caller. The store admits it by its signatures and its anchor, the user
 // key, as every entry, so a membership of another swarm stays out, and
@@ -65,7 +65,7 @@ func (mod *Module) OpExchangeMembership(ctx *astral.Context, q *routing.Incoming
 // user key signed, so it enters the swarm here as well as by a join; it holds
 // the user key and can answer its own join anyway
 // (TestIntroduceTakesInNodeClaimedAgainWithTheWords).
-func (mod *Module) admitPresentedMembership(ctx *astral.Context, ch *channel.Channel, caller *astral.Identity) error {
+func (mod *Module) admitCallerMembership(ctx *astral.Context, ch *channel.Channel, caller *astral.Identity) error {
 	m, err := readPresented(ctx, ch)
 	if err != nil {
 		return err

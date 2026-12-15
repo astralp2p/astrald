@@ -12,7 +12,7 @@ node1 holds nothing any of them tried to write.
 - **driver** `script.py` — as the User, store a bait object on node1 and pick
   the first file of node1's `/swarmstate/mod.auth.signed_contract` folder. Claim
   `stranger` for a second User with a token-less `user.bootstrap`, and link it
-  to node1 from the stranger's side. Send 26 probes to node1 over the link
+  to node1 from the stranger's side. Send 25 probes to node1 over the link
   (`target=node1`) as four askers: the stranger with its node token, the
   stranger with its User's token, node2 with its node token, and node2 with a
   token of this swarm's User that node2 mints. Record each outcome as

@@ -39,10 +39,12 @@ func (mod *Module) Holds(id *astral.Identity, action string) bool {
 // that is no management permit.
 //
 // note: links bounds the recursion, so a cycle of node-issued grants ends.
-// note: it reads the contracts to id in SwarmState (swarmstate.ContractsTo)
-// and skips those expired at the read, as the auth index does (expires_at >
-// now); a management contract enters the index only through SwarmState, so
-// the answers are those of the index.
+// note: it reads the contracts to id in SwarmState alone
+// (swarmstate.ContractsTo) and skips those expired at the read, as the auth
+// index does (expires_at > now). A management contract that only the auth
+// index holds, stored or indexed outside SwarmState, grants nothing, though
+// the index takes any contract SwarmState would admit (admitToIndex,
+// TestHoldsReadsSwarmStateNotTheIndex).
 // note: the read is at mod.now, the clock of IsSwarmMember and of the
 // reactor loop, so observeSwarm reads the powers at its own clock.
 func (mod *Module) heldUntil(id *astral.Identity, action string, links int) (until astral.Time) {

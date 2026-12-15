@@ -64,6 +64,10 @@ var errClaimed = errors.New("the node has an active contract")
 // note: a contract reaches SwarmState only through Add; the hosted_app
 // contracts of the apps this node registered before the claim enter it from
 // mod/apphost's host_relays reactor (c8_preclaim).
+// fixme: a crash between the set of the active contract and the adds below
+// leaves the management contracts of the claim out of SwarmState: a load adds
+// only the active contract (onActiveContractChanged), and Holds reads
+// SwarmState alone, so this node then holds no management permit.
 func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, management ...*auth.SignedContract) error {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()

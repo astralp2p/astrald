@@ -107,9 +107,9 @@ func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
 // an index, 0 for a pass with no wait, and the error that ended the check
 // with no pass.
 // why grace is a func, asked only after the first check fails: relayGrace
-// reads the auth index (IsSwarmMember, HoldsContract), and a relay admitted
-// at once, the common case on every cross-sibling call, must not pay for
-// those reads.
+// reads SwarmState (HeldMembership) and the auth index (HoldsContract), and a
+// relay admitted at once, the common case on every cross-sibling call, must
+// not pay for those reads.
 // note: no lock is held across authorize, which walks the contract index.
 // note: a nil linkDone or reset never closes.
 func (mod *Module) authorizeWithin(grace func() time.Duration, linkDone, reset <-chan struct{}, authorize func() bool) (time.Duration, error) {
