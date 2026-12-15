@@ -13,10 +13,17 @@ import (
 //
 // MembershipsMigrated is set once migrateIndexMemberships has moved the
 // Memberships the auth index alone held into SwarmState.
+//
+// User is the swarm's user: the root issuer of the active contract's chain,
+// which a ManageSwarmAction holder may have issued (c4_user). claim writes it
+// before the active contract, and the module clears it once the active
+// contract is gone (clearSwarmUser); Identity reads it only while an active
+// contract is set.
 type Config struct {
 	ActiveContract      tree.Value[*auth.SignedContract]
 	Owned               tree.Value[*astral.Bool]
 	MembershipsMigrated tree.Value[*astral.Bool]
+	User                tree.Value[*astral.Identity]
 }
 
 // FileConfig is read from user.yaml.

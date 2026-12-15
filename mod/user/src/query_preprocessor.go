@@ -7,18 +7,17 @@ import (
 var _ core.QueryPreprocessor = &Module{}
 
 // PreprocessQuery attaches routing context to outgoing queries based on the active contract.
-// Adds relay nodes: all linked siblings when the target is the issuer; all active nodes otherwise.
+// Adds relay nodes: all linked siblings when the target is the swarm's user; all active nodes otherwise.
 //
 // note: ActiveNodes knows the nodes of the active user alone, so a query to
 // another target gets no relays from it.
 func (mod *Module) PreprocessQuery(qm *core.QueryModifier) error {
-	// get the active contract
-	ac := mod.ActiveContract()
-	if ac == nil {
+	swarmUser := mod.Identity()
+	if swarmUser == nil {
 		return nil
 	}
 
-	if qm.Query().Target.IsEqual(ac.Issuer) {
+	if qm.Query().Target.IsEqual(swarmUser) {
 		// if the target is the active user, attach all siblings
 		for _, sib := range mod.getSiblings() {
 			qm.AddRelay(sib)

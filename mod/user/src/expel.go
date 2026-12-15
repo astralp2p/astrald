@@ -14,8 +14,9 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// Expel permanently bans nodeID from the active swarm. Only the swarm's user (the
-// active contract's issuer) may expel, and the ban cannot be undone. The signed
+// Expel permanently bans nodeID from the active swarm. Only the swarm's user
+// (Identity) signs a ban (a ManageSwarm holder's expel: pending operator
+// decision), and the ban cannot be undone. The signed
 // ban is added to SwarmState, whose hook records and enforces it
 // (onSwarmEntryAdded), and pushed to the expelled node alone; the members pull
 // it from SwarmState.
@@ -42,25 +43,26 @@ func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.Si
 	return signed, nil
 }
 
-// signExpulsion returns the ban of subject that the user of the active
-// contract signs with the user key. requestID names the expel request the ban
-// answers, or nil for none. It refuses a ban of the user.
+// signExpulsion returns the ban of subject that the swarm's user (Identity)
+// signs with the user key (a ManageSwarm holder's expel: pending operator
+// decision). requestID names the expel request the ban answers, or nil for
+// none. It refuses a ban of the user.
 func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, requestID *astral.ObjectID) (*user.SignedExpulsion, error) {
-	ac := mod.ActiveContract()
+	swarmUser := mod.Identity()
 	switch {
-	case ac == nil:
+	case swarmUser == nil:
 		return nil, user.ErrNoActiveContract
-	case subject.IsEqual(ac.Issuer):
+	case subject.IsEqual(swarmUser):
 		return nil, usermod.ErrExpelSwarmUser
 	}
 
 	e := &user.Expulsion{
-		Issuer:     ac.Issuer,
+		Issuer:     swarmUser,
 		Subject:    subject,
 		ExpelledAt: astral.Time(time.Now()),
 		RequestID:  requestID,
 	}
-	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(ac.Issuer), e)
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(swarmUser), e)
 	if err != nil {
 		return nil, err
 	}
@@ -107,18 +109,18 @@ func isPushRejected(err error) bool {
 }
 
 // receiveExpulsion accepts a pushed ban only when it names this node and the
-// active contract's user issued it, and adds it to SwarmState, whose hook
+// swarm's user (Identity) issued it, and adds it to SwarmState, whose hook
 // enforces it (leaveSwarm). The store checks the issuer signature.
 //
 // why only this node's own: a member gets every other ban from SwarmState; the
 // push is how an expelled node, which can no longer read SwarmState, learns
 // its own.
 func (mod *Module) receiveExpulsion(signed *user.SignedExpulsion) error {
-	ac := mod.ActiveContract()
+	swarmUser := mod.Identity()
 	switch {
-	case signed.IsNil(), ac == nil:
+	case signed.IsNil(), swarmUser == nil:
 		return objects.ErrPushRejected
-	case !signed.Issuer.IsEqual(ac.Issuer), !signed.Subject.IsEqual(mod.node.Identity()):
+	case !signed.Issuer.IsEqual(swarmUser), !signed.Subject.IsEqual(mod.node.Identity()):
 		return objects.ErrPushRejected
 	}
 
@@ -263,15 +265,15 @@ func (mod *Module) banOf(issuer, subject *astral.Identity) *user.SignedExpulsion
 	return nil
 }
 
-// banOn returns the ban the active contract's issuer issued on subject, or nil
+// banOn returns the ban the swarm's user (Identity) issued on subject, or nil
 // when there is no active contract or no such ban, and before Run builds the
 // ban set.
 func (mod *Module) banOn(subject *astral.Identity) *user.SignedExpulsion {
-	ac := mod.ActiveContract()
-	if ac == nil {
+	swarmUser := mod.Identity()
+	if swarmUser == nil {
 		return nil
 	}
-	return mod.banOf(ac.Issuer, subject)
+	return mod.banOf(swarmUser, subject)
 }
 
 // isExpelled reports whether issuer has banned subject. Before Run has built

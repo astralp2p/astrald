@@ -12,8 +12,8 @@ import (
 )
 
 func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err error) {
-	ac := mod.ActiveContract()
-	if ac == nil {
+	swarmUser := mod.Identity()
+	if swarmUser == nil {
 		return user.ErrNoActiveContract
 	}
 
@@ -50,8 +50,8 @@ func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err 
 		return nil
 	}
 
-	if mod.Dir.DisplayName(ac.Issuer) == "" {
-		mod.Dir.SetAlias(ac.Issuer, string(info.UserAlias))
+	if mod.Dir.DisplayName(swarmUser) == "" {
+		mod.Dir.SetAlias(swarmUser, string(info.UserAlias))
 	}
 
 	mod.log.Info("syncAlias: updating %v alias %v", nodeID, info.NodeAlias)

@@ -18,8 +18,8 @@ func (mod *Module) OpListExpelled(ctx *astral.Context, q *routing.IncomingQuery,
 	ch := q.Accept(channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	ac := mod.ActiveContract()
-	if ac == nil {
+	swarmUser := mod.Identity()
+	if swarmUser == nil {
 		return ch.Send(user.ErrNoActiveContract)
 	}
 
@@ -27,7 +27,7 @@ func (mod *Module) OpListExpelled(ctx *astral.Context, q *routing.IncomingQuery,
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
-	for _, se := range mod.expulsionsBy(ac.Issuer) {
+	for _, se := range mod.expulsionsBy(swarmUser) {
 		err = ch.Send(se)
 		if err != nil {
 			return ch.Send(astral.NewError(err.Error()))

@@ -1,6 +1,7 @@
 package swarmstate
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -147,6 +148,85 @@ func (w *chainWalk) anchors(c *auth.SignedContract, links int) bool {
 	m := rooted(w.set, w.swarmUser, c.Issuer, memberType, links, c.ExpiresAt)
 	ms := rooted(w.set, w.swarmUser, c.Issuer, manageSwarmType, links, c.ExpiresAt)
 	return m != nil && ms != nil && w.add(m, links-1) && w.add(ms, links-1)
+}
+
+// AdmitChain admits links into a set that holds nothing else, under
+// swarmUser, by the contract rules of AdmitAnchored, in passes until a pass
+// admits nothing, as Load does, so the order of links does not matter. It
+// returns them in the order admitted, each once: a set that adds them in that
+// order admits each. It returns ErrRejected when the rules refuse a link, and
+// ErrNotYet when a link rests on nothing in links (c4_chain: a joiner checks
+// the chain its carrier sends, and a claim checks the chain of its
+// Membership, before either adds anything).
+//
+// note: it verifies no signature and reads no clock; the caller verifies the
+// signatures.
+func AdmitChain(swarmUser *astral.Identity, links []*auth.SignedContract) ([]*auth.SignedContract, error) {
+	if swarmUser.IsZero() {
+		return nil, fmt.Errorf("%w: no swarm user", ErrNotYet)
+	}
+	set := &chainSet{byID: map[astral.ObjectID]astral.Object{}}
+	pending := make([]entry, 0, len(links))
+	for _, sc := range links {
+		if sc.IsNil() {
+			return nil, fmt.Errorf("%w: a nil contract", ErrRejected)
+		}
+		id, err := astral.ResolveObjectID(sc)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrRejected, err)
+		}
+		pending = append(pending, entry{id: *id, obj: sc})
+	}
+
+	var admitted []*auth.SignedContract
+	for len(pending) > 0 {
+		var notYet []entry
+		for _, e := range pending {
+			if _, ok := set.byID[e.id]; ok {
+				continue
+			}
+			sc := e.obj.(*auth.SignedContract)
+			switch admitContract(set, swarmUser, sc) {
+			case Accept:
+				set.entries = append(set.entries, e)
+				set.byID[e.id] = sc
+				admitted = append(admitted, sc)
+			case NotYet:
+				notYet = append(notYet, e)
+			default:
+				return nil, fmt.Errorf("%w: the contract from %v to %v", ErrRejected, sc.Issuer, sc.Subject)
+			}
+		}
+		if len(notYet) == len(pending) {
+			sc := notYet[0].obj.(*auth.SignedContract)
+			return nil, fmt.Errorf("%w: the contract from %v to %v rests on nothing in the chain", ErrNotYet, sc.Issuer, sc.Subject)
+		}
+		pending = notYet
+	}
+	return admitted, nil
+}
+
+// chainSet is the set of AdmitChain: the links admitted so far, in order.
+type chainSet struct {
+	entries []entry
+	byID    map[astral.ObjectID]astral.Object
+}
+
+func (s *chainSet) Each(fn func(id *astral.ObjectID, obj astral.Object) bool) {
+	for _, e := range s.entries {
+		id := e.id
+		if !fn(&id, e.obj) {
+			return
+		}
+	}
+}
+
+func (s *chainSet) Get(id *astral.ObjectID) (astral.Object, bool) {
+	if id == nil {
+		return nil, false
+	}
+	obj, ok := s.byID[*id]
+	return obj, ok
 }
 
 // VoidedBy returns s, then, in the insertion order of their Memberships,

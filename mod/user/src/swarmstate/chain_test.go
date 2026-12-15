@@ -250,6 +250,53 @@ func TestLoadResolvesDeepestChainReversed(t *testing.T) {
 	}
 }
 
+// TestAdmitChainIsOrderFree: AdmitChain admits a chain of three node-issued
+// links and the Membership below it given deepest first, each once when a
+// link repeats, and returns them in an order a new set admits; the result
+// does not depend on the order given.
+func TestAdmitChainIsOrderFree(t *testing.T) {
+	u, a, b, c, d := newKey(), newKey(), newKey(), newKey(), newKey()
+	until := time.Now().Add(time.Hour)
+	links := append(toContracts(holderChain(t, u, until, a, b, c)), membershipUntil(t, c, d, until))
+	reversed := slices.Clone(links)
+	slices.Reverse(reversed)
+
+	got, err := AdmitChain(u.id, append(reversed, links[0]))
+	if err != nil {
+		t.Fatalf("AdmitChain: %v", err)
+	}
+	if want := contractIDs(t, links); !slices.Equal(contractIDs(t, got), want) {
+		t.Fatalf("AdmitChain = %v, want %v", contractIDs(t, got), want)
+	}
+	fresh := managementStore(u)
+	for _, sc := range got {
+		addAll(t, fresh, sc)
+	}
+}
+
+// TestAdmitChainRefusesBrokenChain: AdmitChain answers ErrNotYet for a link
+// that rests on nothing in the chain, a fourth node-issued link or a second
+// root, and ErrRejected for a contract the rules refuse.
+func TestAdmitChainRefusesBrokenChain(t *testing.T) {
+	u, v, a, b, c, d, e := newKey(), newKey(), newKey(), newKey(), newKey(), newKey(), newKey()
+	until := time.Now().Add(time.Hour)
+	chain := toContracts(holderChain(t, u, until, a, b, c, d))
+
+	for name, row := range map[string]struct {
+		links []*auth.SignedContract
+		want  error
+	}{
+		"a gap":                {[]*auth.SignedContract{chain[0], chain[2], chain[3]}, ErrNotYet},
+		"a fourth node link":   {append(slices.Clone(chain), membershipUntil(t, d, e, until)), ErrNotYet},
+		"a second root":        {[]*auth.SignedContract{chain[0], management(t, v, a, manageSwarmAction, until), membershipUntil(t, a, e, until)}, ErrNotYet},
+		"a Membership to self": {[]*auth.SignedContract{chain[0], chain[1], membershipUntil(t, a, a, until)}, ErrRejected},
+	} {
+		if _, err := AdmitChain(u.id, row.links); !errors.Is(err, row.want) {
+			t.Errorf("%s: AdmitChain = %v, want %v", name, err, row.want)
+		}
+	}
+}
+
 // toContracts returns the signed contracts among objs, in order.
 func toContracts(objs []astral.Object) (list []*auth.SignedContract) {
 	for _, obj := range objs {

@@ -40,11 +40,11 @@ func (mod *Module) AdmitLink(remote *astral.Identity) error {
 //
 // note: it reads the ban set, in memory (banOf).
 func (mod *Module) isBanned(id *astral.Identity) bool {
-	ac := mod.ActiveContract()
-	if ac == nil || id.IsEqual(ac.Issuer) || id.IsEqual(mod.node.Identity()) {
+	swarmUser := mod.Identity()
+	if swarmUser == nil || id.IsEqual(swarmUser) || id.IsEqual(mod.node.Identity()) {
 		return false
 	}
-	return mod.isExpelled(ac.Issuer, id)
+	return mod.isExpelled(swarmUser, id)
 }
 
 // onBanAnswered records that subject answered the push of its own ban and

@@ -15,17 +15,17 @@ func (mod *Module) onPeerSeen(e *nearby.PeerSeen) {
 	// active contract and the bans before it closes ready.
 	<-mod.ready
 
-	ac := mod.ActiveContract()
-	if ac == nil || e == nil {
+	swarmUser := mod.Identity()
+	if swarmUser == nil || e == nil {
 		return
 	}
 
 	switch {
-	case e.UserID.IsZero() || !e.UserID.IsEqual(ac.Issuer):
+	case e.UserID.IsZero() || !e.UserID.IsEqual(swarmUser):
 		mod.log.Logv(2, "nearby peer %v is not a node of the user", e.NodeID)
 	case e.NodeID.IsZero() || e.NodeID.IsEqual(mod.node.Identity()):
 		mod.log.Logv(2, "nearby peer %v is this node", e.NodeID)
-	case mod.isExpelled(ac.Issuer, e.NodeID):
+	case mod.isExpelled(swarmUser, e.NodeID):
 		mod.log.Logv(2, "nearby peer %v is expelled", e.NodeID)
 	case !slices.ContainsFunc(mod.LocalSwarm(), e.NodeID.IsEqual):
 		mod.log.Logv(2, "nearby peer %v is not a swarm member", e.NodeID)

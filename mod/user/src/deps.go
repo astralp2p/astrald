@@ -98,6 +98,10 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 
 	// why NoLocal: a failed save of the ownership history must fail, not fall back to memory.
 	mod.config.Owned.NoLocal = true
+	// why NoLocal: a claim whose swarm user is not saved must fail; after a
+	// restart Identity would read the issuer of a holder-issued Membership as
+	// the user.
+	mod.config.User.NoLocal = true
 
 	mod.Nodes.AddLinkAdmitter(mod)
 	mod.Auth.AddAdmitter(mod.admitToIndex)

@@ -25,6 +25,8 @@ type Module interface {
 	// Ready returns a channel that is closed once the module has applied the
 	// initial active contract and is fully initialized.
 	Ready() <-chan struct{}
+	// Identity returns the swarm's user: the root issuer of the chain of this
+	// node's active contract, or nil when the node has none.
 	Identity() *astral.Identity
 	// LocalSwarm returns the identities of swarm members reachable on this
 	// device, excluding remote-only members.
@@ -55,8 +57,9 @@ type Module interface {
 	// PushToSiblings sends obj to every linked sibling, each push on its own
 	// and bounded; delivery is best-effort.
 	PushToSiblings(ctx *astral.Context, obj astral.Object)
-	// Expel permanently bans nodeID from the swarm. Only the active contract's
-	// issuer may expel and the ban is irreversible.
+	// Expel permanently bans nodeID from the swarm. Only the swarm's user
+	// (Identity) signs a ban (a ManageSwarm holder's expel: pending operator
+	// decision), and the ban is irreversible.
 	Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.SignedExpulsion, error)
 	// WasOwned reports whether a user contract has been active on this node,
 	// including one that has since expired or been expelled.

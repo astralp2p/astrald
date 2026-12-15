@@ -79,7 +79,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 
 	m, err := mod.joinThrough(waitCtx, nodeID)
 	if err == nil {
-		err = mod.claim(ctx, m)
+		err = mod.claim(ctx, nil, m)
 	}
 	if err != nil {
 		return ch.Send(astral.Err(err))

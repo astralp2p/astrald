@@ -41,9 +41,9 @@ func (mod *Module) OpInfo(ctx *astral.Context, q *routing.IncomingQuery, args op
 	}
 
 	info.NodeAlias = astral.String8(mod.Dir.DisplayName(ac.Subject))
-	info.UserAlias = astral.String8(mod.Dir.DisplayName(ac.Issuer))
+	info.User = mod.Identity()
+	info.UserAlias = astral.String8(mod.Dir.DisplayName(info.User))
 	info.ContractID, _ = astral.ResolveObjectID(ac)
 	info.Contract = ac
-	info.User = mod.Identity()
 	return ch.Send(info)
 }

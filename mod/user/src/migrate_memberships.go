@@ -17,12 +17,12 @@ import (
 // note: admission still decides; Add of an entry the set holds is a no-op.
 // todo: delete with the marker in the release after the next one.
 func (mod *Module) migrateIndexMemberships() {
-	ac := mod.ActiveContract()
-	if ac == nil || mod.membershipsMigrated() {
+	swarmUser := mod.Identity()
+	if swarmUser == nil || mod.membershipsMigrated() {
 		return
 	}
 
-	memberships, err := mod.indexedMemberships(ac.Issuer)
+	memberships, err := mod.indexedMemberships(swarmUser)
 	if err != nil {
 		mod.log.Error("find the memberships to add to the swarm state: %v", err)
 		return

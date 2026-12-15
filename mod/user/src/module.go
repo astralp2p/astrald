@@ -46,6 +46,10 @@ type Module struct {
 
 	// mu makes the claim check and the claim one transition; see claim.
 	mu sync.Mutex
+	// claimingUser is the swarm user of the claim that holds mu, nil
+	// otherwise; admitSwarmEntry admits under it while no active contract is
+	// set, so the claim adds its chain before it sets the contract.
+	claimingUser atomic.Pointer[astral.Identity]
 	// carryMu makes the lookup and the filing of a join request one step; see carryJoin.
 	carryMu sync.Mutex
 	// expelRequestMu makes the lookup and the filing of an expel request one

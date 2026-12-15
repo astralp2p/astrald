@@ -72,13 +72,18 @@ func (mod *Module) verifySignature(signer *astral.Identity, sig *cryptoapi.Signa
 	return mod.Crypto.Verify(secp256k1.FromIdentity(signer), sig, obj)
 }
 
-// admitSwarmEntry admits an entry into the swarm of the active contract's
-// user.
+// admitSwarmEntry admits an entry into the swarm of the swarm's user
+// (Identity), or, while a claim holds mu and no active contract is set, of the
+// claim's user (claimingUser).
 //
 // note: an unclaimed node has no user, so its store admits nothing and stays
 // empty until a claim.
 func (mod *Module) admitSwarmEntry(set swarmstate.View, obj astral.Object) swarmstate.Verdict {
-	return swarmstate.AdmitAnchored(mod.kinds.swarm, mod.Identity(), mod.verifySignature)(set, obj)
+	swarmUser := mod.Identity()
+	if swarmUser == nil {
+		swarmUser = mod.claimingUser.Load()
+	}
+	return swarmstate.AdmitAnchored(mod.kinds.swarm, swarmUser, mod.verifySignature)(set, obj)
 }
 
 // onSwarmEntryAdded applies an entry the store has just indexed: a contract

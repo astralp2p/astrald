@@ -14,7 +14,7 @@ type opSwarmStatusArgs struct {
 }
 
 // OpSwarmStatus authorizes the caller under SeeSwarm, then streams the status of
-// every active node in the issuer's swarm.
+// every active node in the swarm of the swarm's user.
 // Each entry includes the node identity, its display alias, and whether it is currently linked.
 func (mod *Module) OpSwarmStatus(ctx *astral.Context, q *routing.IncomingQuery, args opSwarmStatusArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))

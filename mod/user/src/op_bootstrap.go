@@ -177,7 +177,7 @@ func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase str
 		return nil, err
 	}
 
-	err = mod.claim(ctx, signed[0], signed[1:]...)
+	err = mod.claim(ctx, nil, signed[0], signed[1:]...)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +232,7 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 	if err != nil {
 		return err
 	}
-	return mod.claim(ctx, signed[0], signed[1:]...)
+	return mod.claim(ctx, nil, signed[0], signed[1:]...)
 }
 
 // signClaim builds the claim: a Membership, a ManageSwarmAction and a

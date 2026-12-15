@@ -48,48 +48,81 @@ func (mod *Module) SetActiveContract(signed *auth.SignedContract) error {
 	return mod.config.ActiveContract.Set(mod.ctx, signed)
 }
 
-// errClaimed answers a claim that another claim has preceded.
-var errClaimed = errors.New("the node has an active contract")
+var (
+	// errClaimed answers a claim that another claim has preceded.
+	errClaimed = errors.New("the node has an active contract")
+	// errClaimChain answers a claim whose chain does not make its contracts
+	// rest on one swarm user.
+	errClaimChain = errors.New("the claim's chain does not anchor its contracts")
+)
 
-// claim stores membership and the management contracts of this node, then
-// sets membership as the active contract, unless the node has one already,
-// and adds them to SwarmState.
+// claim adds chain, membership and the management contracts of this node to
+// SwarmState, then writes the swarm user, then sets membership as the active
+// contract, unless the node has one already. chain is what membership rests
+// on when a ManageSwarmAction holder issued it, root first (c4_chain), and
+// nil when the user did; the swarm user is the issuer of its root, else of
+// membership (c4_user). The claim refuses contracts whose signatures fail or
+// that do not rest on that user through chain alone (swarmstate.AdmitChain:
+// one root issuer, the expiry nesting and MaxNodeLinks).
 //
 // why mu: the check and the set are one transition; two claims would each pass
 // an unlocked check, and the second set would replace the first.
-// why every contract before the set: a store that fails leaves the node
-// unclaimed, never claimed without its management contracts.
-// why membership first: a management contract rests on the Membership of its
-// subject.
+// why every contract before the set: a store or an add that fails leaves the
+// node unclaimed, never claimed without its chain or its management
+// contracts; the adds admit under claimingUser while no active contract is
+// set.
+// why the user before the contract: Identity reads the user only while a
+// contract is set, so a crash between the two leaves no stale pairing, and
+// every claim writes the user again.
 // note: a contract reaches SwarmState only through Add; the hosted_app
 // contracts of the apps this node registered before the claim enter it from
 // mod/apphost's host_relays reactor (c8_preclaim).
-// fixme: a crash between the set of the active contract and the adds below
-// leaves the management contracts of the claim out of SwarmState: a load adds
-// only the active contract (onActiveContractChanged), and Holds reads
-// SwarmState alone, so this node then holds no management permit.
-func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, management ...*auth.SignedContract) error {
+func (mod *Module) claim(ctx *astral.Context, chain []*auth.SignedContract, membership *auth.SignedContract, management ...*auth.SignedContract) error {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
 	if mod.ActiveContract() != nil {
 		return errClaimed
 	}
+	if err := mod.validateActiveContract(membership); err != nil {
+		return err
+	}
 
-	all := slices.Concat([]*auth.SignedContract{membership}, management)
-	for _, sc := range all {
+	swarmUser := membership.Issuer
+	if len(chain) > 0 && !chain[0].IsNil() {
+		swarmUser = chain[0].Issuer
+	}
+	for _, sc := range chain {
+		if sc.IsNil() {
+			return errClaimChain
+		}
+		if err := mod.Auth.VerifyContract(sc); err != nil {
+			return fmt.Errorf("%w: %w", errClaimChain, err)
+		}
+	}
+	ordered, err := swarmstate.AdmitChain(swarmUser, slices.Concat(chain, []*auth.SignedContract{membership}, management))
+	if err != nil {
+		return fmt.Errorf("%w: %w", errClaimChain, err)
+	}
+
+	for _, sc := range ordered {
 		if _, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), sc); err != nil {
 			return err
 		}
 	}
 
-	if err := mod.SetActiveContract(membership); err != nil {
-		return err
+	mod.claimingUser.Store(swarmUser)
+	defer mod.claimingUser.Store(nil)
+	for _, sc := range ordered {
+		if _, err := mod.swarmState.Add(ctx, sc); err != nil {
+			return fmt.Errorf("add the claim to the swarm state: %w", err)
+		}
 	}
-	for _, sc := range all {
-		mod.addSwarmEntry(sc)
+
+	if err := mod.config.User.Set(mod.ctx, swarmUser); err != nil {
+		return fmt.Errorf("save the swarm user: %w", err)
 	}
-	return nil
+	return mod.SetActiveContract(membership)
 }
 
 // ActiveContract returns the active contract from the tree store - the single
@@ -98,13 +131,38 @@ func (mod *Module) ActiveContract() *auth.SignedContract {
 	return mod.config.ActiveContract.Get()
 }
 
-// Identity returns the user identity (the issuer of the active contract), not the local node identity.
+// Identity returns the swarm's user, not the local node identity: the root
+// issuer of the active contract's chain (Config.User), or nil when the node
+// has no active contract (c4_user).
+//
+// why the issuer as a fallback: a node claimed before Config.User existed
+// holds a Membership the user issued, so its issuer is the user.
 func (mod *Module) Identity() *astral.Identity {
 	ac := mod.ActiveContract()
 	if ac == nil {
 		return nil
 	}
+	if u := mod.config.User.Get(); !u.IsZero() {
+		return u
+	}
 	return ac.Issuer
+}
+
+// clearSwarmUser clears Config.User while the node has no active contract.
+//
+// why mu and the check: a claim that follows a leave writes the user and the
+// contract under mu, maybe before the change that ended the old contract
+// reaches onActiveContractChanged; clearing then would drop the new user.
+func (mod *Module) clearSwarmUser() {
+	mod.mu.Lock()
+	defer mod.mu.Unlock()
+
+	if mod.ActiveContract() != nil || mod.config.User.Get().IsZero() {
+		return
+	}
+	if err := mod.config.User.Clear(mod.ctx); err != nil {
+		mod.log.Error("clearing the swarm user: %v", err)
+	}
 }
 
 // onActiveContractChanged reacts to a change of the active-contract store,
@@ -112,10 +170,12 @@ func (mod *Module) Identity() *astral.Identity {
 // use ActiveContract(). A stored value that fails validation (stale, corrupt,
 // or a stray write) is scrubbed so it never stays live. Each change pokes the
 // reactor loop, whose observer emits the member events and links or prunes
-// the siblings (observeSwarm).
+// the siblings (observeSwarm). No contract clears the swarm user
+// (clearSwarmUser), so a scrub and a leave (leaveSwarm) clear it too.
 func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	defer mod.reactors.poke()
 	if signed.IsNil() {
+		mod.clearSwarmUser()
 		mod.log.Info("this node runs without a user")
 		return
 	}
@@ -130,7 +190,7 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 		return
 	}
 
-	mod.log.Info("hello, %v!", signed.Issuer)
+	mod.log.Info("hello, %v!", mod.Identity())
 
 	mod.recordOwnership()
 
@@ -186,16 +246,16 @@ func (mod *Module) indexedMemberships(userID *astral.Identity) ([]*auth.SignedCo
 // why the ban set and not swarmstate.Expelled: the set is built only after
 // Load ends, while SwarmState before then lacks the bans still on disk.
 func (mod *Module) activeMemberships(now time.Time) (found []*auth.SignedContract, err error) {
-	ac := mod.ActiveContract()
+	swarmUser := mod.Identity()
 	switch {
-	case ac == nil:
+	case swarmUser == nil:
 		return nil, nil
 	case !mod.bansBuilt():
 		return nil, errBansUnknown
 	}
 
-	swarmstate.EachMembership(mod.swarmState, ac.Issuer, func(sc *auth.SignedContract) bool {
-		if mod.countsAt(ac.Issuer, sc, now, swarmstate.MaxNodeLinks) {
+	swarmstate.EachMembership(mod.swarmState, swarmUser, func(sc *auth.SignedContract) bool {
+		if mod.countsAt(swarmUser, sc, now, swarmstate.MaxNodeLinks) {
 			found = append(found, sc)
 		}
 		return true
@@ -215,8 +275,8 @@ func (mod *Module) ActiveNodeContracts() ([]*auth.SignedContract, error) {
 // why nil: SwarmState holds the swarm of the active user alone, so this node
 // knows no members of another user.
 func (mod *Module) ActiveNodes(userID *astral.Identity) []*astral.Identity {
-	ac := mod.ActiveContract()
-	if ac == nil || !ac.Issuer.IsEqual(userID) {
+	swarmUser := mod.Identity()
+	if swarmUser == nil || !swarmUser.IsEqual(userID) {
 		return nil
 	}
 	return mod.LocalSwarm()
@@ -267,11 +327,11 @@ func (mod *Module) localSwarm() (nodes []*astral.Identity, err error) {
 // (swarmstate.Memberships), and the indexes of the issuers above a
 // node-issued Membership; BenchmarkIsSwarmMember measures it.
 func (mod *Module) IsSwarmMember(id *astral.Identity) bool {
-	ac := mod.ActiveContract()
-	if id.IsZero() || ac == nil || !mod.bansBuilt() {
+	swarmUser := mod.Identity()
+	if id.IsZero() || swarmUser == nil || !mod.bansBuilt() {
 		return false
 	}
-	return mod.holdsAt(ac.Issuer, id, memberAction, mod.now(), swarmstate.MaxNodeLinks)
+	return mod.holdsAt(swarmUser, id, memberAction, mod.now(), swarmstate.MaxNodeLinks)
 }
 
 // HeldMembership reports whether SwarmState holds a Membership to id that
