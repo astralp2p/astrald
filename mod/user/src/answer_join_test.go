@@ -79,7 +79,7 @@ func (f *joinAnswerFixture) file(t *testing.T, filedAt time.Time) *user.SignedJo
 // if it were asked, and returns it.
 func (f *joinAnswerFixture) propose(t *testing.T, id *astral.ObjectID, asked *user.JoinRequest) *user.SignedContractProposal {
 	t.Helper()
-	body, err := joinProposal(f.userID, id, asked)
+	body, err := joinProposal(f.userID, astral.Time{}, id, asked)
 	if err != nil {
 		t.Fatal(err)
 	}

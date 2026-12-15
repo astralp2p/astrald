@@ -49,6 +49,7 @@ func TestDenyListTable(t *testing.T) {
 		{"swarm administration", permitFor(user.AdminSwarmAction{}.ObjectType()), ErrNotRequestable},
 		{"join answer", permitFor(user.ApproveJoinAction{}.ObjectType()), ErrNotRequestable},
 		{"expel answer", permitFor(user.ApproveExpelAction{}.ObjectType()), ErrNotRequestable},
+		{"adopting a node", permitFor(user.AdoptNodeAction{}.ObjectType()), ErrNotRequestable},
 		{"shell", permitFor(shellAction), ErrNotRequestable},
 		{"node configuration", permitFor(auth.ConfigureNodeStateAction{}.ObjectType()), ErrNotRequestable},
 		{"app management", permitFor(auth.AdminManageAppsAction{}.ObjectType()), ErrNotRequestable},

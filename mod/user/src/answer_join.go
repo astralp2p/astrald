@@ -58,7 +58,7 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, _ usermod.AnswerSigner
 	}
 
 	swarmUser := mod.Identity()
-	body, err := joinProposal(swarmUser, id, r.JoinRequest)
+	body, err := joinProposal(swarmUser, astral.Time{}, id, r.JoinRequest)
 	if err != nil {
 		return nil, err
 	}

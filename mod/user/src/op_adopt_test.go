@@ -11,8 +11,9 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// adminSwarmFixture is a claimed, ready member for the ops that ask for the
-// AdminSwarm action over a node they name (user.adopt, user.introduce). Its
+// adminSwarmFixture is a claimed, ready member for the ops that ask for an
+// action over a node they name: AdoptNode for user.adopt, AdminSwarm for
+// user.introduce. Its
 // directory names another node "target", the swarm's user "user", the zero
 // identity "anyone" and itself "self", and its authority grants every action
 // and records each one. Its node routes no query, so a refusal that lets the
@@ -89,10 +90,10 @@ func TestAdoptRefusesNetworkOrigin(t *testing.T) {
 	f.requireNotAsked(t)
 }
 
-// TestAdoptRefusesCallerWithoutAdminSwarm: a caller that auth refuses the
-// AdminSwarm action on the target gets auth.ErrNotPermitted, and the action
-// it was asked names the caller and the target.
-func TestAdoptRefusesCallerWithoutAdminSwarm(t *testing.T) {
+// TestAdoptRefusesCallerWithoutAdoptNode: a caller that auth refuses the
+// AdoptNode action on the target gets auth.ErrNotPermitted, and the action it
+// was asked names the caller and the target (c4_actname).
+func TestAdoptRefusesCallerWithoutAdoptNode(t *testing.T) {
 	f := newAdminSwarmFixture(t)
 	f.authority.verdict = false
 	before := SwarmIDsForTest(f.mod.swarmState)
@@ -103,9 +104,9 @@ func TestAdoptRefusesCallerWithoutAdminSwarm(t *testing.T) {
 	if len(asked) != 1 {
 		t.Fatalf("asked %v; want one authorization", asked)
 	}
-	a, ok := asked[0].(*user.AdminSwarmAction)
+	a, ok := asked[0].(*user.AdoptNodeAction)
 	if !ok || !a.Actor().IsEqual(f.userID) || !a.Subject.IsEqual(f.target) {
-		t.Fatalf("asked %v; want the AdminSwarm action of %v on %v", asked, f.userID, f.target)
+		t.Fatalf("asked %v; want the AdoptNode action of %v on %v", asked, f.userID, f.target)
 	}
 }
 

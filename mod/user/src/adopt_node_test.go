@@ -97,16 +97,16 @@ func TestAdoptThroughMemberWithoutKeyWaitsForTheUser(t *testing.T) {
 	settleJoins(t, a, c, b)
 }
 
-// TestAdoptByAnotherCallerWaitsForTheUser: a caller other than the user, whom
-// the member that holds the user key grants the AdminSwarm action, calls
-// user.adopt on that member. The member does not sign as the user: the
-// request stays open, with no answer of the user, until the user approves it
-// with user.answer_request.
+// TestAdoptRefusesAdminSwarmDelegate: a caller that the member that holds
+// the user key grants the AdminSwarm action, and that is neither the user,
+// the member itself nor its manager, is refused user.adopt as not permitted,
+// and the member files nothing for the node (c4_actname).
 //
-// why: only the user's own call is the approval; an approval for every
-// caller that passes AdminSwarm would give a delegate the user's signature
-// on a membership of its choosing.
-func TestAdoptByAnotherCallerWaitsForTheUser(t *testing.T) {
+// why: user.adopt asks AdoptNodeAction, whose handler allows those three
+// alone; an approval for every caller that passes AdminSwarm would give a
+// delegate the user's signature, or the node key's, on a membership of its
+// choosing.
+func TestAdoptRefusesAdminSwarmDelegate(t *testing.T) {
 	a := runClaimed(t, "")
 	delegate := astral.GenerateIdentity()
 	authOf(a).Add(authmod.Func[*user.AdminSwarmAction](func(_ *astral.Context, action *user.AdminSwarmAction) bool {
@@ -115,8 +115,16 @@ func TestAdoptByAnotherCallerWaitsForTheUser(t *testing.T) {
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	a.AddEndpoint(b)
 
-	requireAdoptWaitsForTheUser(t, a, a, delegate, b.Identity())
-	settleJoins(t, a, b)
+	ctx, cancel := netContext()
+	defer cancel()
+	_, err := userOn(a, a, delegate).Adopt(ctx, b.Identity().String())
+	requireErrorText(t, "user.adopt by an AdminSwarm delegate", err, auth.ErrNotPermitted.Error())
+	if ids := joinRequestsOf(swarmStoreOf(t, a), b.Identity()); len(ids) != 0 {
+		t.Fatalf("the member filed %v for the node; want nothing", ids)
+	}
+	if activeContractOf(b) != nil {
+		t.Fatal("the node was claimed")
+	}
 }
 
 // requireAdoptWaitsForTheUser calls user.adopt of target on carrier as

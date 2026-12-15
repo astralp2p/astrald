@@ -37,6 +37,9 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // appointed manager may ask its node for the user key's signature, on a query
 // from that node, and holds the answer actions by appointment, not by
 // contract (c7_reversal, 2026-12-14).
+// why adopting a node: only this node, its appointed manager and the user
+// start user.adopt, by records of this node, so no contract hands it on
+// (c4_actname, 2026-12-14).
 // why shell, node configuration, app and VFS management: they administer the
 // node that signs the permit.
 // why object storage and administration, app hosting and connect: only the
@@ -59,6 +62,7 @@ var notRequestable = []string{
 	user.AdminSwarmAction{}.ObjectType(),
 	user.ApproveJoinAction{}.ObjectType(),
 	user.ApproveExpelAction{}.ObjectType(),
+	user.AdoptNodeAction{}.ObjectType(),
 	shell.ShellAction{}.ObjectType(),
 	auth.ConfigureNodeStateAction{}.ObjectType(),
 	auth.AdminManageAppsAction{}.ObjectType(),

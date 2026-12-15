@@ -97,7 +97,9 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 // fresh LAN node with no setup step (mod/nearby/src/module.go:73), and
 // user.adopt keeps that step-free claim.
 // why the invitation bypasses nothing: this node still signs its own
-// proposal, and the user key still signs the membership, both in SwarmState.
+// proposal, and the membership's issuer still signs it, both in SwarmState:
+// the user key, or the carrier's node key when the carrier holds
+// ManageSwarmAction and its node or manager called user.adopt.
 // why the link: a local session on an unclaimed node, such as an app that
 // serves a handler for its own identity, could otherwise pose as the carrier;
 // a remote bind_http client also carries origin network with its token's

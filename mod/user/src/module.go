@@ -82,6 +82,9 @@ type Module struct {
 	// joinTarget is the node a running user.join is joining; nil while no join
 	// runs. See recognizeJoinTarget.
 	joinTarget atomic.Pointer[astral.Identity]
+	// adoptions holds the record of each user.adopt call on the node-key path
+	// while it runs, by joiner; see pendingAdoption.
+	adoptions adoptionSet
 
 	// bans holds the bans in SwarmState; nil until Run loads SwarmState, which
 	// isExpelled reads as a ban. See refreshBans.

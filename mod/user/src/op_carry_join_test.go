@@ -120,7 +120,7 @@ func (f *carryFixture) requireJoin(t *testing.T, objs []astral.Object, joiner *a
 	if !ok || p.IsNil() {
 		t.Fatalf("got %v; want a proposal", objs[1])
 	}
-	body, err := joinProposal(f.userID, mustID(t, r), r.JoinRequest)
+	body, err := joinProposal(f.userID, astral.Time{}, mustID(t, r), r.JoinRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,11 +283,11 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	r := joinRequestAt(carrier, joiner, time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
 	id := mustID(t, r)
 
-	p, err := joinProposal(userID, id, r.JoinRequest)
+	p, err := joinProposal(userID, astral.Time{}, id, r.JoinRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := joinProposal(userID, id, r.JoinRequest)
+	again, err := joinProposal(userID, astral.Time{}, id, r.JoinRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +310,7 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	}
 
 	other := joinRequestAt(carrier, joiner, r.FiledAt.Time().Add(time.Second))
-	otherP, err := joinProposal(userID, mustID(t, other), other.JoinRequest)
+	otherP, err := joinProposal(userID, astral.Time{}, mustID(t, other), other.JoinRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +395,7 @@ func (f *carryFixture) carryAtOnce(joiners []*astral.Identity) ([]carriedJoin, [
 		go func() {
 			defer wg.Done()
 			<-start
-			joins[i], errs[i] = f.mod.carryJoin(f.mod.ctx, joiner)
+			joins[i], errs[i] = f.mod.carryJoin(f.mod.ctx, joiner, nil)
 		}()
 	}
 	close(start)

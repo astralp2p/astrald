@@ -24,12 +24,16 @@ type opCarryJoinArgs struct {
 // node, to the swarm. It sends this node's chain first, root first, then this
 // node's membership (c4_chain): the chain is what the membership rests on
 // when a ManageSwarmAction holder issued it (swarmstate.ChainOf), and empty
-// when the user did. It then
+// when the user did. When this node issues the caller's membership, it then
+// sends the contracts that membership rests on: this node's
+// ManageSwarmAction contract with its chain (carrierChain). It then
 // sends the caller's membership and EOS when SwarmState holds one in force.
 // Else it sends the open join request this node carries for the caller and,
 // while the set lacks the caller's signature on it, the proposal of the
 // membership that answers the request; it files each of the two that the set
-// lacks. The caller replies to the proposal with its signature, which the op
+// lacks. The membership is from the user, or from this node while a
+// user.adopt call on the node-key path records the caller (pendingAdoption).
+// The caller replies to the proposal with its signature, which the op
 // adds. The op then streams the answers to the request while the caller stays
 // connected, and ends with the caller's membership and EOS once SwarmState
 // holds it, or with ErrRequestExpired.
@@ -68,7 +72,8 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(user.ErrExpelled)
 	}
 
-	join, err := mod.carryJoin(ctx, joiner)
+	adoption := mod.adoptions.get(joiner)
+	join, err := mod.carryJoin(ctx, joiner, adoption)
 	switch {
 	case errors.Is(err, usermod.ErrTooManyJoinRequests):
 		return ch.Send(astral.Err(err))
@@ -77,12 +82,56 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(astral.Err(err))
 	}
 
-	for _, sc := range append(swarmstate.ChainOf(mod.swarmState, mod.Identity(), membership), membership) {
+	for _, sc := range mod.carrierChain(membership, adoption, join.membership) {
 		if err := ch.Send(sc); err != nil {
 			return err
 		}
 	}
 	return mod.carrySession(ctx, conn, ch, join)
+}
+
+// carrierChain returns what user.carry_join sends before the join, root
+// first and each once: the chain of membership, this node's own, and
+// membership; then, when this node issues the joiner's membership, the
+// contracts that membership rests on: the ManageSwarmAction contract and its
+// chain that adoption records, or the chain of handed, the joiner's
+// membership in force, when this node issued it.
+//
+// why the chain of handed: a joiner that collects a membership this node
+// issued after the adoption ended checks it against the chain it reads, as
+// it checks the proposal (joinSession.check).
+// why each once: a ManageSwarmAction contract rests on a Membership of this
+// node, often the one this node sends first.
+func (mod *Module) carrierChain(membership *auth.SignedContract, adoption *pendingAdoption, handed *auth.SignedContract) []*auth.SignedContract {
+	swarmUser := mod.Identity()
+	links := append(swarmstate.ChainOf(mod.swarmState, swarmUser, membership), membership)
+	if adoption != nil {
+		links = appendNew(links, adoption.chain...)
+	}
+	if handed != nil && handed.Issuer.IsEqual(mod.node.Identity()) {
+		links = appendNew(links, swarmstate.ChainOf(mod.swarmState, swarmUser, handed)...)
+	}
+	return links
+}
+
+// appendNew appends to links, in order, each of more whose entry ID links
+// does not hold.
+func appendNew(links []*auth.SignedContract, more ...*auth.SignedContract) []*auth.SignedContract {
+	seen := map[astral.ObjectID]bool{}
+	for _, sc := range links {
+		if id, err := astral.ResolveObjectID(sc); err == nil {
+			seen[*id] = true
+		}
+	}
+	for _, sc := range more {
+		id, err := astral.ResolveObjectID(sc)
+		if err != nil || seen[*id] {
+			continue
+		}
+		seen[*id] = true
+		links = append(links, sc)
+	}
+	return links
 }
 
 // carriedJoin is what user.carry_join carries for a joiner after this node's
@@ -191,7 +240,9 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.S
 // carryJoin returns what user.carry_join carries for joiner after this node's
 // membership: the membership of joiner in force in SwarmState, else the open
 // join request this node carries for joiner and the proposal of the
-// membership that answers it, filing each of the two that the set lacks.
+// membership that answers it, filing each of the two that the set lacks. The
+// proposal is from this node when adoption, the record of a user.adopt call
+// for joiner, is set (proposeJoin).
 //
 // why the membership first: a joiner the user approved while it was offline
 // collects its membership here, from any member.
@@ -199,7 +250,7 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.S
 // (IsSwarmMember), so the lookup answers every member.
 // why the lock: the lookup and the filing are one step, so two calls for one
 // joiner file one request, and the caps hold for calls at once.
-func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity) (carriedJoin, error) {
+func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, adoption *pendingAdoption) (carriedJoin, error) {
 	if m := mod.membershipIn(mod.Identity(), joiner, time.Now()); m != nil {
 		return carriedJoin{membership: m}, nil
 	}
@@ -211,7 +262,7 @@ func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity) (carr
 	if err != nil {
 		return carriedJoin{}, err
 	}
-	p, err := mod.proposeJoin(ctx, r)
+	p, err := mod.proposeJoin(ctx, r, adoption)
 	if err != nil {
 		return carriedJoin{}, err
 	}

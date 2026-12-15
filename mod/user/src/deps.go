@@ -117,6 +117,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.Auth.Add(mod.serviceDiscoveryAuthorizers()...)
 	mod.Auth.Add(mod.seeSwarmAuthorizers()...)
 	mod.Auth.Add(authmod.Func[*user.AdminSwarmAction](mod.AuthorizeAdminSwarm))
+	mod.Auth.Add(mod.adoptNodeAuthorizer())
 	mod.Auth.Add(mod.networkAuthorizers()...)
 	mod.Auth.Add(authmod.Func[*auth.AdminManageAppsAction](mod.AuthorizeAdminManageApps))
 	mod.Auth.Add(authmod.Func[*auth.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState))

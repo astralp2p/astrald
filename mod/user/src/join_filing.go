@@ -89,16 +89,22 @@ func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity)
 
 // proposeJoin returns the proposal of the membership that answers the join
 // request r: the one SwarmState holds, else a new one this node signs and
-// files.
+// files. The swarm's user issues the membership, or this node, bounded by
+// adoption, when adoption is the record of a user.adopt call on the
+// node-key path for the joiner of r (c4_rolepath).
 //
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
 // the same proposal is a second entry.
-func (mod *Module) proposeJoin(ctx *astral.Context, r *user.SignedJoinRequest) (*user.SignedContractProposal, error) {
+func (mod *Module) proposeJoin(ctx *astral.Context, r *user.SignedJoinRequest, adoption *pendingAdoption) (*user.SignedContractProposal, error) {
 	id, err := astral.ResolveObjectID(r)
 	if err != nil {
 		return nil, err
 	}
-	body, err := joinProposal(mod.Identity(), id, r.JoinRequest)
+	issuer, bound := mod.Identity(), astral.Time{}
+	if adoption != nil {
+		issuer, bound = mod.node.Identity(), adoption.bound
+	}
+	body, err := joinProposal(issuer, bound, id, r.JoinRequest)
 	if err != nil {
 		return nil, err
 	}
@@ -118,19 +124,21 @@ func (mod *Module) proposeJoin(ctx *astral.Context, r *user.SignedJoinRequest) (
 }
 
 // joinProposal returns the one proposal that answers the join request r,
-// whose entry ID is id, in the swarm of swarmUser: the Membership by which
-// swarmUser admits the joiner, until JoinMembershipExpiry of r, and the
-// carrier of r proposes it. It reads no clock, so every node builds the same
-// body for r.
+// whose entry ID is id, with issuer as the issuer: the Membership by which
+// issuer admits the joiner, until JoinMembershipExpiry of r and bound, and
+// the carrier of r proposes it. issuer is the swarm's user, with no bound, or
+// the carrier on the node-key path of user.adopt, with the end of its own
+// Membership and ManageSwarmAction contract as the bound. It reads no clock,
+// so every node builds the same body for r, issuer and bound.
 //
-// why one body: the joiner and the user sign the same contract at different
-// times and on different nodes, and the approver checks the proposal against
-// this body.
-func joinProposal(swarmUser *astral.Identity, id *astral.ObjectID, r *user.JoinRequest) (*user.ContractProposal, error) {
-	// why no issuer bound: the user key issues the membership and holds no
-	// membership itself.
-	expiry := user.JoinMembershipExpiry(r, usermod.DefaultContractValidity, astral.Time{})
-	c, err := user.NewMembershipUntil(swarmUser, r.Joiner, id, expiry)
+// why one body: the joiner and the issuer sign the same contract at
+// different times and on different nodes, and the approver checks the
+// proposal against this body.
+// why a bound for a node only: a node issues nothing that outlives its own
+// power (c9_end), and the user key holds no membership.
+func joinProposal(issuer *astral.Identity, bound astral.Time, id *astral.ObjectID, r *user.JoinRequest) (*user.ContractProposal, error) {
+	expiry := user.JoinMembershipExpiry(r, usermod.DefaultContractValidity, bound)
+	c, err := user.NewMembershipUntil(issuer, r.Joiner, id, expiry)
 	if err != nil {
 		return nil, err
 	}

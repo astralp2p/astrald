@@ -331,28 +331,38 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 		apphost.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),
 	} {
 		t.Run(denied, func(t *testing.T) {
-			walk := newWalkFixture(t, managesSwarm)
-			req := walk.file(t, managesSwarm, adminNetworkType, denied)
-			allowAll := newAnswerFixture(t, true, req)
-			walkBefore, before := SwarmIDsForTest(walk.mod.swarmState), SwarmIDsForTest(allowAll.mod.swarmState)
-			var signed atomic.Int32
-			for _, f := range []*answerFixture{walk.answerFixture, allowAll} {
-				f.mod.Crypto = signCounter{nodeKeyCrypto: f.mod.Crypto.(nodeKeyCrypto), signed: &signed}
-			}
-
-			if out := react(t, walk.mod); len(out) != 0 {
-				t.Errorf("the reactor wrote %v; want nothing", out)
-			}
-			objs := allowAll.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
-
-			want := fmt.Errorf("%w: %w: %v", usermod.ErrNoPower, authmod.ErrNotRequestable, denied)
-			requireRefusal(t, objs, want.Error())
-			walk.requireUnchanged(t, walkBefore)
-			allowAll.requireUnchanged(t, before)
-			if n := signed.Load(); n != 0 {
-				t.Fatalf("signed %d times for a denied permit; want never", n)
-			}
+			requireDeniedNeverSigned(t, managesSwarm, denied)
 		})
+	}
+}
+
+// requireDeniedNeverSigned fails unless a ContractRequest of a filer that
+// holds powers, for AdminNetwork and denied, a permit of the deny-list, is
+// answered by no node: the reactor of a ManageSwarm node writes nothing, an
+// approval answers "no power" for the deny-list and writes nothing even when
+// auth allows every action, and nothing is signed.
+func requireDeniedNeverSigned(t *testing.T, powers []string, denied string) {
+	t.Helper()
+	walk := newWalkFixture(t, managesSwarm)
+	req := walk.file(t, powers, adminNetworkType, denied)
+	allowAll := newAnswerFixture(t, true, req)
+	walkBefore, before := SwarmIDsForTest(walk.mod.swarmState), SwarmIDsForTest(allowAll.mod.swarmState)
+	var signed atomic.Int32
+	for _, f := range []*answerFixture{walk.answerFixture, allowAll} {
+		f.mod.Crypto = signCounter{nodeKeyCrypto: f.mod.Crypto.(nodeKeyCrypto), signed: &signed}
+	}
+
+	if out := react(t, walk.mod); len(out) != 0 {
+		t.Errorf("the reactor wrote %v; want nothing", out)
+	}
+	objs := allowAll.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
+
+	want := fmt.Errorf("%w: %w: %v", usermod.ErrNoPower, authmod.ErrNotRequestable, denied)
+	requireRefusal(t, objs, want.Error())
+	walk.requireUnchanged(t, walkBefore)
+	allowAll.requireUnchanged(t, before)
+	if n := signed.Load(); n != 0 {
+		t.Fatalf("signed %d times for a denied permit; want never", n)
 	}
 }
 
