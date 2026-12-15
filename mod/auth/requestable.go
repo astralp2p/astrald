@@ -51,8 +51,9 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // carries ConnectAction as well (AuthorizeConnectAsNetworkAdmin in mod/user),
 // so the ops that check ConnectAction, the kcp listener and port ops included,
 // are open to such a chain.
-// why the registration and contract request answers: a link carrying one would
-// let its subject approve requests, its own host's registration included.
+// why the registration, contract request and app request answers: a link
+// carrying one would let its subject approve requests, its own host's
+// registration and its own app's requests included.
 var notRequestable = []string{
 	auth.SudoAction{}.ObjectType(),
 	apphost.HostedAppAction{}.ObjectType(),
@@ -73,6 +74,7 @@ var notRequestable = []string{
 	nodes.ConnectAction{}.ObjectType(),
 	apphost.ApproveAppRegistrationAction{}.ObjectType(),
 	user.ApproveContractRequestAction{}.ObjectType(),
+	apphost.ApproveCustomRequestAction{}.ObjectType(),
 }
 
 // RequestablePermit returns the first reason no request may ask for p, or

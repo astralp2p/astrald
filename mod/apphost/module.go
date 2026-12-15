@@ -59,3 +59,10 @@ var ErrInvalidPermit = errors.New("invalid permit")
 // why astral.NewError: a client matches the refusal by its text, which
 // astral.ErrorMessage.Is compares across the wire.
 var ErrRegistrationDeclined = astral.NewError("registration declined")
+
+// ErrAppNotHosted refuses an approval of an app request whose filer issued
+// its app no hosted_app contract that SwarmState holds.
+//
+// why: the host's claim that it hosts the app is part of the request, and the
+// contract in SwarmState is the one record of it every member reads.
+var ErrAppNotHosted = errors.New("the app is not hosted by the filer")

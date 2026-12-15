@@ -15,12 +15,14 @@ import (
 // request the host signs. It reads the host's signature on the body and the
 // window of the body, names the host as the subject of its result, a
 // contract, and no issuer, and refuses a body open past user.RequestTimeout.
-// A module with no dependencies set provides it.
+// A module with no dependencies set provides it, the app request kind second
+// and the result of an app request as its one result kind.
 func TestRegistrationKindDescribesTheRequest(t *testing.T) {
 	var mod Module
-	kinds := mod.SwarmKinds()
-	if len(kinds) != 1 || mod.SwarmResultKinds() != nil {
-		t.Fatalf("kinds %v, result kinds %v; want one request kind and no result kind", kinds, mod.SwarmResultKinds())
+	kinds, results := mod.SwarmKinds(), mod.SwarmResultKinds()
+	if len(kinds) != 2 || kinds[1].Type != (apphostapi.SignedCustomRequest{}).ObjectType() ||
+		len(results) != 1 || results[0].Type != (apphostapi.SignedCustomRequestResult{}).ObjectType() {
+		t.Fatalf("kinds %v, result kinds %v; want the registration and the app request, and the app request's result", kinds, results)
 	}
 	k := kinds[0]
 	if k.Type != (apphostapi.SignedRegisterIdentityRequest{}).ObjectType() || k.Result != usermod.ResultContract {

@@ -11,6 +11,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 		return
 	}
 	mod.Auth.Add(mod.approveAppRegistrationAuthorizer(), mod.userApproveAppRegistrationAuthorizer())
+	mod.Auth.Add(mod.approveCustomRequestAuthorizer(), mod.holderApproveCustomRequestAuthorizer())
 
 	mod.addAuthorizers()
 

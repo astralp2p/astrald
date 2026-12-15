@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -60,6 +61,7 @@ func TestDenyListTable(t *testing.T) {
 		{"connect", permitFor(nodes.ConnectAction{}.ObjectType()), ErrNotRequestable},
 		{"registration answer", permitFor(apphost.ApproveAppRegistrationAction{}.ObjectType()), ErrNotRequestable},
 		{"contract request answer", permitFor(user.ApproveContractRequestAction{}.ObjectType()), ErrNotRequestable},
+		{"app request answer", permitFor(apphost.ApproveCustomRequestAction{}.ObjectType()), ErrNotRequestable},
 
 		{"sudo with constraints", constrainedTo(t, sudo, id), auth.ErrInvalidPermit},
 		{"shell with constraints", constrainedTo(t, shellAction, id), auth.ErrInvalidPermit},
@@ -82,6 +84,37 @@ func TestDenyListTable(t *testing.T) {
 		case errors.Is(c.want, auth.ErrInvalidPermit) && errors.Is(err, ErrNotRequestable):
 			t.Errorf("%v: refused as not requestable (%v); want invalid alone", c.name, err)
 		}
+	}
+}
+
+// TestNotRequestableList pins the deny-list, entry by entry and in order:
+// control-plane mirrors it (NOT_REQUESTABLE), so a change here is a change
+// there.
+func TestNotRequestableList(t *testing.T) {
+	want := []string{
+		"mod.auth.sudo_action",
+		"mod.apphost.hosted_app_action",
+		"mod.user.member_action",
+		"mod.user.manage_swarm_action",
+		"mod.user.manage_user_data_action",
+		"mod.user.admin_swarm_action",
+		"mod.user.approve_join_action",
+		"mod.user.approve_expel_action",
+		"mod.user.adopt_node_action",
+		"mod.shell.shell_action",
+		"mod.auth.configure_node_state_action",
+		"mod.auth.admin_manage_apps_action",
+		"mod.vfs.manage_action",
+		"mod.auth.store_objects_action",
+		"mod.auth.admin_objects_action",
+		"mod.auth.serve_apps_action",
+		"mod.nodes.connect_action",
+		"mod.apphost.approve_app_registration_action",
+		"mod.user.approve_contract_request_action",
+		"mod.apphost.approve_custom_request_action",
+	}
+	if !slices.Equal(notRequestable, want) {
+		t.Fatalf("notRequestable = %v; want %v", notRequestable, want)
 	}
 }
 

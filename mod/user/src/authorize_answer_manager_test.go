@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -21,10 +22,19 @@ var approveContract = answerAction{
 	},
 }
 
+// approveAppRequest is the answer action of an app request.
+var approveAppRequest = answerAction{
+	name: apphost.ApproveCustomRequestAction{}.ObjectType(),
+	action: func(id *astral.Identity) auth.ActionObject {
+		return &apphost.ApproveCustomRequestAction{Action: auth.NewAction(id)}
+	},
+}
+
 // tableAnswerActions are the answer actions of the kind table managerWalk
-// builds: the module's own kinds and apphost's app registration.
+// builds: the module's own kinds, and apphost's app registration and app
+// request.
 func tableAnswerActions() []answerAction {
-	return []answerAction{approveJoin, approveExpel, approveContract, approveRegistration}
+	return []answerAction{approveJoin, approveExpel, approveContract, approveRegistration, approveAppRequest}
 }
 
 // managerWalk is answerWalk on a claimed node with the kind table of the
