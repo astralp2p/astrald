@@ -16,7 +16,8 @@ The driver acts and judges nothing: it records each outcome for the oracle.
 
 why the token minted on sa3: a token is valid on the node that issued it, and
 the adoption is the User's call there; sa3's own token would be sa3's call,
-which holds no AdminSwarm action.
+which on a member without ManageSwarmAction also waits for the User, but is
+not the User's call this scenario judges.
 """
 import asyncio
 import time

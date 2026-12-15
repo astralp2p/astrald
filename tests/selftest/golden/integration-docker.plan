@@ -163,3 +163,4 @@ w68 docker: bootstrap-passphrase
 w69 docker: claim-race
 w70 docker: expel-management-node
 w71 docker: concurrent-adoption
+w72 docker: swarm-holder-adopt

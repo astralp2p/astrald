@@ -1,0 +1,7 @@
+nodes    = ["ha-u", "ha-a", "ha-b", "ha-c"]
+timeout  = 300
+# why destroys, and no `after`: the test claims ha-u and ha-a for a User it
+# generates, since a holder is claimed from the User's words, and it bans
+# ha-a, which cannot be lifted.
+destroys = true
+facts    = ["holder_adopt"]

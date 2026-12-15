@@ -42,8 +42,11 @@ join files the request, the proposal and both signatures in SwarmState. When the
 caller is the User, the member answers the request as the User once the node has
 signed, which needs the User's key (`user.adopt`, design D124). Without the key
 the request stays open until `user.answer_request` on a node that holds it, and
-the call returns the membership that answer signed. Another caller than the
-User is never the approval (`TestAdoptByAnotherCallerWaitsForTheUser`).
+the call returns the membership that answer signed. The call of the member or
+its manager on a member that holds ManageSwarmAction issues the membership
+with the member's node key (`swarm-holder-adopt`); on any other member it
+waits for the User, as here, and an AdminSwarm delegate is refused
+(`TestAdoptRefusesAdminSwarmDelegate`).
 
 A claimed node that no member holds is refused by the node itself, as `node
 already claimed`: `adopt-claimed-node` pins that.

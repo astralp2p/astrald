@@ -160,3 +160,4 @@ w68 local: bootstrap-passphrase
 w69 local: claim-race
 w70 local: expel-management-node
 w71 local: concurrent-adoption
+w72 local: swarm-holder-adopt

@@ -9,11 +9,14 @@ files with `user.answer_request` (lib/joinreq.py), so a driver that calls
 other's membership meet, as the User on one of them: no join, no push, one
 read of the other's SwarmState.
 
-`adopt` is the other way in: the User calls `user.adopt` on a member for a
-fresh node, and the member asks the node to join through it. The call is one
-query. On the member that holds the User's key it is also the User's answer,
-so it returns the membership; on a member without the key it waits for the
-answer a driver gives on a node that holds it (`joinreq.answer_join`).
+`adopt` is the other way in: the User, the member or its manager calls
+`user.adopt` on a member for a fresh node, and the member asks the node to
+join through it. The call is one query. The User's call on the member that
+holds the User's key is also the User's answer, so it returns the membership;
+the call of the member or its manager on a member that holds
+ManageSwarmAction returns the membership the member issues with its node key
+(`swarm-holder-adopt`); any other call waits for the answer a driver gives on
+a node that holds the key (`joinreq.answer_join`).
 
 why a raw query: astral-py binds no `user.answer_request` and no
 `user.swarm_requests`, and a typed read of `mod.auth.signed_contract` fails
@@ -103,20 +106,22 @@ async def introduce(node: dict, user_token: str, identity: str, **kw) -> None:
             raise RemoteError(str(e), query=qs) from None
 
 
-async def adopt(carrier: dict, user_token: str, joiner: dict,
+async def adopt(carrier: dict, token: str, joiner: dict,
                 timeout: float = JOIN_WINDOW) -> dict:
-    """The User calls `user.adopt` on `carrier` for `joiner`; the signed
-    membership the call answers.
+    """The caller of `token` calls `user.adopt` on `carrier` for `joiner`; the
+    signed membership the call answers.
 
     `carrier` and `joiner` are session-view nodes, and the call asks only for
-    the joiner's identity. `user_token` is the token the call goes out with on
-    `carrier`: the User's. `timeout` bounds the wait for the membership, and
-    `TimeoutError` ends it; the client leaves then, which ends the call on the
-    node. A refusal raises `RemoteError`.
+    the joiner's identity. `token` is the token the call goes out with on
+    `carrier`: the User's, the carrier's own node token or its manager's, or
+    a probe's own when the test checks that the call is refused. `timeout`
+    bounds the wait for the membership, and `TimeoutError` ends it; the client
+    leaves then, which ends the call on the node. A refusal raises
+    `RemoteError`.
     """
     qs = f"user.adopt?node={joiner['identity']}"
     try:
-        async with await astral.connect(carrier["endpoint"], token=user_token) as c:
+        async with await astral.connect(carrier["endpoint"], token=token) as c:
             try:
                 return await asyncio.wait_for(jsonops.value(c, qs + "&out=json"), timeout)
             except asyncio.TimeoutError:
