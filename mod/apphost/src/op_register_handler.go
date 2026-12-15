@@ -53,6 +53,7 @@ func (mod *Module) OpRegisterHandler(ctx *astral.Context, q *routing.IncomingQue
 	mod.ipcHandlers.Add(handler)
 
 	mod.log.Logv(3, "%v registered a handler at %v", q.Caller(), args.Endpoint)
+	mod.deliveries.poke(q.Caller())
 
 	return ch.Send(&astral.Ack{})
 }

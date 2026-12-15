@@ -11,8 +11,9 @@ import (
 
 // How an app received the outcome of an app request it filed.
 const (
-	viaStream = "stream" // on its apphost.request_approval stream
-	viaPoll   = "poll"   // on an apphost.request_outcome stream
+	viaStream   = "stream"   // on its apphost.request_approval stream
+	viaPoll     = "poll"     // on an apphost.request_outcome stream
+	viaCallback = "callback" // by apphost.request_answered (deliveries)
 )
 
 // dbRequestDelivery records that this node delivered the outcome of an app
@@ -26,7 +27,7 @@ type dbRequestDelivery struct {
 	RequestID   *astral.ObjectID `gorm:"primaryKey"`
 	App         *astral.Identity `gorm:"index"`
 	Outcome     string           // approved | declined | expired
-	Via         string           // stream | poll
+	Via         string           // stream | poll | callback
 	DeliveredAt time.Time        // UTC
 }
 

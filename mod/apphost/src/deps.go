@@ -23,6 +23,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 		mod.User.AddSwarmReactor("link_app", user.ReactOn(mod.linkApp))
 		mod.User.AddSwarmReactor("host_relays", &hostRelays{mod: mod})
 		mod.User.AddSwarmReactor("custom_request", user.ReactOn(mod.closeCustomRequest))
+		mod.deliveries = newDeliveries(mod)
 	}
 	return
 }

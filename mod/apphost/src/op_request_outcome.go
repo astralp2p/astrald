@@ -56,6 +56,8 @@ func (mod *Module) OpRequestOutcome(ctx *astral.Context, query *routing.Incoming
 
 	w := watchAck(ctx, ch)
 	defer w.stop()
+	mod.deliveries.attach(args.ID)
+	defer mod.deliveries.detach(args.ID)
 	return mod.streamOutcome(w, ch, args.ID, req.App, viaPoll)
 }
 

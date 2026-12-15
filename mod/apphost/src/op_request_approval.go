@@ -66,7 +66,7 @@ type opRequestApprovalArgs struct {
 // the request's entry ID, each answer to it as it arrives, and the outcome:
 // this node's result, or apphost.ErrRequestExpired once the Timeout passes
 // with no result. An ack of the outcome within ackTimeout records the
-// delivery.
+// delivery; while the stream lasts, no callback delivers it (deliveries).
 //
 // why: no named action guards this op; it answers only an app this node
 // hosts, as apphost.request_contract does, and only an approver
@@ -123,6 +123,8 @@ func (mod *Module) OpRequestApproval(ctx *astral.Context, query *routing.Incomin
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
+	mod.deliveries.attach(id)
+	defer mod.deliveries.detach(id)
 	if err = ch.Send(id); err != nil {
 		return err
 	}
@@ -279,5 +281,6 @@ func (mod *Module) fileAppRequest(ctx *astral.Context, body *apphostapi.CustomRe
 		return nil, fmt.Errorf("file the app request: %w", err)
 	}
 	mod.log.Logv(1, "filed app request %v for %v at level %v", id, body.App, body.Approver)
+	mod.deliveries.start(id, body)
 	return id, nil
 }

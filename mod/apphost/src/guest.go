@@ -290,6 +290,7 @@ func (guest *Guest) onRegisterServiceMsg(ctx *astral.Context, msg *apphost.Regis
 	}
 	guest.mod.serviceHandlers.Add(h)
 	guest.mod.log.Logv(3, "%v registered ws service handler for %v", guest.guestID, msg.Identity)
+	guest.mod.deliveries.poke(msg.Identity)
 
 	// remove on disconnect
 	go func() {

@@ -62,6 +62,10 @@ type Module struct {
 	// requests this node filed: apphost.register finding or filing its
 	// request, and the MintApp reactor minting an app.
 	mu sync.Mutex
+
+	// deliveries calls apps back with the outcomes of their app requests; nil
+	// without the user module.
+	deliveries *deliveries
 }
 
 func (mod *Module) Run(ctx *astral.Context) error {
@@ -71,6 +75,9 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	var workerCount = mod.config.Workers
 
 	mod.conns = mod.listen(ctx)
+	if mod.deliveries != nil {
+		go mod.deliveries.run(mod.ctx)
+	}
 	mod.log.Log("gate: tokenless ops %v, fresh ops %v, unclaimed ops %v, claimed ops %v",
 		mod.config.Gate.Tokenless, mod.config.Gate.States.Fresh,
 		mod.config.Gate.States.Unclaimed, mod.config.Gate.States.Claimed)

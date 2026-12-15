@@ -37,6 +37,7 @@ func (mod *Module) OpBind(ctx *astral.Context, q *routing.IncomingQuery, args op
 	if err := ch.Send(&astral.Ack{}); err != nil {
 		return err
 	}
+	mod.deliveries.poke(q.Caller())
 
 	sctx, cancel := ctx.WithCancel()
 	defer cancel()
