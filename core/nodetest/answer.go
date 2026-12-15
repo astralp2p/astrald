@@ -6,10 +6,10 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// AnswerAsUser answers the open join request of joiner in the SwarmState of n as userID, with
-// user.answer_request: it approves when approve is set, else declines. It waits until n lists
-// the request (user.swarm_requests) and can answer it, and returns the answer n wrote. n holds
-// the key of userID, as a node claimed with user.bootstrap does.
+// AnswerAsUser answers the open join request of joiner in the SwarmState of n as userID,
+// with user.answer_request: it approves when approve is set, else declines. It waits until n
+// lists the request (user.swarm_requests) and can answer it, and returns the answer n wrote. n
+// holds the key of userID, as a node claimed with user.bootstrap does.
 //
 // why the wait for an answer: n lists a request from its filing, and refuses to approve it
 // until its set holds the proposal of the membership and the joiner's signature on it.
@@ -39,8 +39,8 @@ func (n *Node) AnswerAsUser(userID, joiner *astral.Identity, approve bool) astra
 	return answer
 }
 
-// openJoinRequest returns the ID of the open join request of joiner that n lists to userID, or
-// nil.
+// openJoinRequest returns the ID of the open join request of joiner that n lists to
+// userID, or nil.
 func (n *Node) openJoinRequest(ctx *astral.Context, userID, joiner *astral.Identity) (found *astral.ObjectID) {
 	err := n.User(userID).SwarmRequests(ctx, func(id *astral.ObjectID, status user.RequestStatus, req astral.Object) {
 		r, ok := req.(*user.SignedJoinRequest)

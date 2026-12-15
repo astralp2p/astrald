@@ -42,8 +42,8 @@ type Node struct {
 	Identity string `json:"identity"`
 }
 
-// JoinAndAnswer makes joiner join through carrier while the User answers on
-// carrier, and returns the membership the join answers.
+// JoinAndAnswer makes joiner join through carrier while the
+// User answers on carrier, and returns the membership the join answers.
 //
 // The joiner calls user.join as itself, so the call needs its node token.
 // userToken is the token the answer goes out with: the User's. A refusal of
@@ -115,8 +115,8 @@ func both(ctx *astral.Context, join func(*astral.Context) (*auth.SignedContract,
 	}
 }
 
-// answerOpen approves the open join request of joiner that the node key
-// reads, as the user, once the node can take the approval. It returns nil
+// answerOpen approves the open join request of joiner that the node
+// key reads, as the user, once the node can take the approval. It returns nil
 // after the approval and the node's refusal otherwise.
 //
 // why the wait: the node lists a request from its filing, and refuses to
@@ -142,8 +142,8 @@ func answerOpen(ctx *astral.Context, key *userclient.Client, joiner *astral.Iden
 	}
 }
 
-// openJoin picks the open join request of joiner from the requests a node
-// lists.
+// openJoin picks the open join request of joiner from the requests a
+// node lists.
 type openJoin struct {
 	joiner *astral.Identity
 	id     *astral.ObjectID

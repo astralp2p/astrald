@@ -39,7 +39,7 @@ func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipContract(t, userID, privileged, time.Hour)},
+		{Contract: membershipOf(t, userID, privileged, time.Hour)},
 		{Contract: powerContract(t, userID, privileged, manageSwarmAction, time.Hour)},
 		adminNetworkMembership(userID, member),
 		adminNetworkMembership(userID, expelled),

@@ -121,9 +121,9 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 	mod.node = &identityNode{id: nodeID}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipContract(t, userID, privileged, time.Hour)},
+		{Contract: membershipOf(t, userID, privileged, time.Hour)},
 		{Contract: powerContract(t, userID, privileged, manageSwarmAction, time.Hour)},
-		{Contract: membershipContract(t, userID, expelled, time.Hour)},
+		{Contract: membershipOf(t, userID, expelled, time.Hour)},
 		{Contract: powerContract(t, userID, expelled, manageSwarmAction, time.Hour)},
 	}}
 	seedBans(t, mod, sampleSigned(userID, expelled))

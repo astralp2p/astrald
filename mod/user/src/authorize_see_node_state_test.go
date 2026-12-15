@@ -88,14 +88,14 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 	mod.node = &identityNode{id: f.node}
 	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
 		adminNetworkMembership(f.user, f.node),
-		{Contract: membershipContract(t, f.user, f.privileged, time.Hour)},
+		{Contract: membershipOf(t, f.user, f.privileged, time.Hour)},
 		{Contract: powerContract(t, f.user, f.privileged, manageSwarmAction, time.Hour)},
-		{Contract: membershipContract(t, f.user, f.trusted, time.Hour)},
+		{Contract: membershipOf(t, f.user, f.trusted, time.Hour)},
 		{Contract: powerContract(t, f.user, f.trusted, manageUserDataAction, time.Hour)},
 		adminNetworkMembership(f.user, f.member),
-		{Contract: membershipContract(t, f.user, f.expelled, time.Hour)},
+		{Contract: membershipOf(t, f.user, f.expelled, time.Hour)},
 		{Contract: powerContract(t, f.user, f.expelled, manageSwarmAction, time.Hour)},
-		{Contract: membershipContract(t, astral.GenerateIdentity(), f.outsider, time.Hour)},
+		{Contract: membershipOf(t, astral.GenerateIdentity(), f.outsider, time.Hour)},
 		{Contract: powerContract(t, astral.GenerateIdentity(), f.outsider, manageSwarmAction, time.Hour)},
 	}}
 	seedBans(t, mod, sampleSigned(f.user, f.expelled))

@@ -29,11 +29,11 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 }
 
 // approveJoinRequest returns the user's signatures on the contracts that
-// answer the join request req, whose entry ID is id, Membership first: the
-// ones the set holds, else new ones the user key signs. It refuses an expelled
-// joiner or carrier, a request whose proposals the set lacks, a proposal the
-// joiner has not signed, and a new signature on the Membership of a joiner
-// whose membership in force the set holds.
+// answer the join request req, whose entry ID is id: the ones the set holds,
+// else new ones the user key signs. It refuses an expelled joiner or
+// carrier, a request whose proposals the set lacks, a proposal the joiner has
+// not signed, and a new Membership for a joiner whose membership in force the
+// set holds.
 //
 // why the bodies joinProposals builds: they fix the issuer, the joiner, the
 // powers, the expiry and the carrier as proposer, so the user signs what the

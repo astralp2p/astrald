@@ -10,19 +10,6 @@ import (
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 )
 
-// membershipContract is the Membership issuer gives subject, answering no
-// request, that expires after validity; a negative validity gives one that
-// has already expired.
-func membershipContract(t testing.TB, issuer, subject *astral.Identity, validity time.Duration) *auth.Contract {
-	t.Helper()
-
-	// why: user.NewMembership refuses a validity that is not positive, and an
-	// expired row needs one.
-	c := membershipOf(t, issuer, subject, time.Hour)
-	c.ExpiresAt = astral.Time(time.Now().Add(validity))
-	return c
-}
-
 // powerContract is the management contract by which issuer gives subject
 // action that expires after validity; a negative validity gives one that has
 // already expired.
@@ -41,10 +28,14 @@ var managesSwarm = []string{manageSwarmAction}
 
 // seedMember indexes, unchecked (indexUnchecked), the Membership issuer gives
 // subject and a management contract of each of powers, all expiring after
-// validity.
+// validity; a negative validity indexes ones that have already expired.
 func seedMember(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, validity time.Duration, powers ...string) {
 	t.Helper()
-	indexUnchecked(t, authority, membershipContract(t, issuer, subject, validity))
+	// why: user.NewMembership refuses a validity that is not positive, and an
+	// expired row needs one.
+	m := membershipOf(t, issuer, subject, time.Hour)
+	m.ExpiresAt = astral.Time(time.Now().Add(validity))
+	indexUnchecked(t, authority, m)
 	for _, action := range powers {
 		indexUnchecked(t, authority, powerContract(t, issuer, subject, action, validity))
 	}
