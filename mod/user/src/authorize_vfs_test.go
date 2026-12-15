@@ -17,7 +17,7 @@ import (
 //
 // note: the vfs module's handlers are not registered, so the VFS identity and
 // the root callers hold nothing here.
-func readsWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Module {
+func readsWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *Module) {
 	t.Helper()
 
 	authority, mod := connectWalk(t, userID, nodeID)
@@ -26,7 +26,7 @@ func readsWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Module {
 		authmod.Func[*vfsapi.ReadAction](mod.AuthorizeVFSRead),
 		authmod.Func[*vfsapi.WriteAction](mod.AuthorizeVFSWrite),
 	)
-	return authority
+	return authority, mod
 }
 
 // indexReads indexes an unexpired issuer→subject contract that permits
@@ -86,15 +86,15 @@ func checkReads(t *testing.T, authority *authsrc.Module, who string, actor, vfsI
 // holder's link. A holder of another user's swarm holds none.
 func TestManagementSeeObjectsAndVFSClausesRootChain(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority := readsWalk(t, userID, nodeID)
+	authority, mod := readsWalk(t, userID, nodeID)
 	holder, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	swarmManager, managed := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	outsider, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, holder, time.Hour, user.ManagementActions...)
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMembership(t, authority, userID, host, time.Hour)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, user.ManagementActions...)
+	seedMember(t, mod, userID, holder, time.Hour, user.ManagementActions...)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMembership(t, mod, userID, host, time.Hour)
+	seedMember(t, mod, astral.GenerateIdentity(), outsider, time.Hour, user.ManagementActions...)
 	indexReads(t, authority, holder, subject, vfsID, 0)
 	indexReads(t, authority, swarmManager, managed, vfsID, 0)
 	indexReads(t, authority, host, app, vfsID, 0)
@@ -126,9 +126,9 @@ func TestManageUserDataReadsObjectsNotVFS(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-			authority := readsWalk(t, userID, nodeID)
+			authority, mod := readsWalk(t, userID, nodeID)
 			signer, subject, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
+			seedMember(t, mod, userID, signer, time.Hour, c.powers...)
 			indexReads(t, authority, signer, subject, vfsID, 1)
 
 			holds := len(c.powers) > 0
@@ -144,9 +144,9 @@ func TestManageUserDataReadsObjectsNotVFS(t *testing.T) {
 // holder for a named VFS.
 func TestSwarmManagerVFSClausesRefuseAZeroVFS(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, mod := connectWalk(t, userID, nodeID)
+	_, mod := connectWalk(t, userID, nodeID)
 	swarmManager := astral.GenerateIdentity()
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
 
 	ctx := astral.NewContext(nil)
 	for name, c := range map[string]struct {

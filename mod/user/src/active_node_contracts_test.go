@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
@@ -61,7 +62,13 @@ func subjects(contracts []*auth.SignedContract) (list []*astral.Identity) {
 func TestActiveNodeContractsWaitForTheBans(t *testing.T) {
 	f := newReceiverFixture(t, astral.GenerateIdentity())
 	sibling := f.addSibling()
-	f.auth.seed(contractWith(f.userID, sibling, manageSwarmAction))
+	power := contractWith(f.userID, sibling, manageSwarmAction)
+	// why earlier: Admit takes a management contract that ends no later than
+	// a Membership of its subject.
+	power.ExpiresAt = astral.Time(time.Now().Add(30 * time.Minute))
+	if !f.seedContract(power) {
+		t.Fatal("SwarmState refused the ManageSwarmAction contract")
+	}
 	f.mod.bans.Store(nil)
 
 	if _, err := f.mod.ActiveNodeContracts(f.userID); !errors.Is(err, errBansUnknown) {

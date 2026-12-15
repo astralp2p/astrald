@@ -253,12 +253,12 @@ func adminSwarmAction(actor *astral.Identity) *user.AdminSwarmAction {
 // refused.
 func TestAuthorizeAdminSwarmAllowsUserAndHolders(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, mod := connectWalk(t, userID, nodeID)
+	_, mod := connectWalk(t, userID, nodeID)
 	swarmManager, dataManager, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, nodeID, time.Hour, user.ManagementActions...)
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, mod, userID, nodeID, time.Hour, user.ManagementActions...)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, dataManager, time.Hour, manageUserDataAction)
+	seedMembership(t, mod, userID, member, time.Hour)
 
 	for _, c := range []struct {
 		name string
@@ -319,10 +319,10 @@ func TestMemberSeeSwarmNodeLocal(t *testing.T) {
 	authority.Add(mod.seeSwarmAuthorizers()...)
 	swarmManager, dataManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, dataManager, time.Hour, manageUserDataAction)
+	seedMembership(t, mod, userID, member, time.Hour)
+	seedMember(t, mod, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
 	cells := []struct {
 		caller            string
@@ -362,7 +362,7 @@ func TestMemberSeeSwarmNotPassedInChain(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(mod.seeSwarmAuthorizers()...)
 	host, app, localApp := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMembership(t, authority, userID, host, time.Hour)
+	seedMembership(t, mod, userID, host, time.Hour)
 	indexPermit(t, authority, host, app, seeSwarmType, 1)
 	indexPermit(t, authority, nodeID, localApp, seeSwarmType, 0)
 	ctx := astral.NewContext(nil)
@@ -389,8 +389,8 @@ func TestSwarmManagerSeeSwarmClauseRootsChain(t *testing.T) {
 	authority.Add(mod.seeSwarmAuthorizers()...)
 	swarmManager, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMembership(t, authority, userID, host, time.Hour)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMembership(t, mod, userID, host, time.Hour)
 	indexPermit(t, authority, swarmManager, subject, seeSwarmType, 0)
 	indexPermit(t, authority, host, app, seeSwarmType, 0)
 	ctx := astral.NewContext(nil)
@@ -425,7 +425,7 @@ func TestMemberDataManagerSeeSwarmNodeLocal(t *testing.T) {
 			authority, mod := connectWalk(t, userID, nodeID)
 			authority.Add(mod.seeSwarmAuthorizers()...)
 			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
+			seedMember(t, mod, userID, signer, time.Hour, c.powers...)
 			indexPermit(t, authority, signer, subject, seeSwarmType, 1)
 			ctx := astral.NewContext(nil)
 

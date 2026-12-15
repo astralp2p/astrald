@@ -52,12 +52,12 @@ func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
 
 // discoveryWalk is connectWalk with the rules of ServiceDiscovery registered
 // as LoadDependencies registers them.
-func discoveryWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Module {
+func discoveryWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *Module) {
 	t.Helper()
 
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(mod.serviceDiscoveryAuthorizers()...)
-	return authority
+	return authority, mod
 }
 
 // discoveryPermit returns a permit that covers the discovery of service on any
@@ -101,14 +101,14 @@ func discovers(authority *authsrc.Module, actor *astral.Identity, service astral
 // refused though it holds ManageSwarmAction, as a claimed node does.
 func TestServiceDiscoveryGrantsTheUserAndSwarmManagers(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority := discoveryWalk(t, userID, nodeID)
+	authority, mod := discoveryWalk(t, userID, nodeID)
 	swarmManager, dataManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, nodeID, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, dataManager, time.Hour, manageUserDataAction)
+	seedMembership(t, mod, userID, member, time.Hour)
+	seedMember(t, mod, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
 	for _, c := range []struct {
 		name string
@@ -139,11 +139,11 @@ func TestServiceDiscoveryGrantsTheUserAndSwarmManagers(t *testing.T) {
 // this rule (mod/services callerView).
 func TestSwarmManagerDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
 	userID, host := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority := discoveryWalk(t, userID, host)
+	authority, mod := discoveryWalk(t, userID, host)
 	swarmManager, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	app, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMembership(t, authority, userID, host, time.Hour)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMembership(t, mod, userID, host, time.Hour)
 	indexDiscovery(t, authority, swarmManager, subject, "player", 0)
 	indexDiscovery(t, authority, host, app, "player", 0)
 
@@ -186,10 +186,10 @@ func TestSwarmManagerDiscoveryChainAdmittedOnApprover(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			userID, approver := astral.GenerateIdentity(), astral.GenerateIdentity()
-			authority := discoveryWalk(t, userID, approver)
+			authority, mod := discoveryWalk(t, userID, approver)
 			host, app, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-			seedMember(t, authority, userID, approver, time.Hour, c.powers...)
-			seedMembership(t, authority, userID, host, time.Hour)
+			seedMember(t, mod, userID, approver, time.Hour, c.powers...)
+			seedMembership(t, mod, userID, host, time.Hour)
 			indexDiscovery(t, authority, approver, host, "player", 1)
 			indexDiscovery(t, authority, host, app, "player", 0)
 
@@ -212,8 +212,8 @@ func TestSwarmManagerDiscoveryChainAdmittedOnApprover(t *testing.T) {
 // (core/router.go).
 func TestServiceDiscoveryRefusesThisNode(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority := discoveryWalk(t, userID, nodeID)
-	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
+	authority, mod := discoveryWalk(t, userID, nodeID)
+	seedMember(t, mod, userID, nodeID, time.Hour, manageSwarmAction)
 
 	for _, node := range []*astral.Identity{nodeID, astral.GenerateIdentity(), nil} {
 		if discovers(authority, nodeID, "player", node) {
@@ -235,9 +235,9 @@ func TestMemberDataManagerServiceDiscoveryNodeLocal(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-			authority := discoveryWalk(t, userID, nodeID)
+			authority, mod := discoveryWalk(t, userID, nodeID)
 			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
+			seedMember(t, mod, userID, signer, time.Hour, c.powers...)
 			indexDiscovery(t, authority, signer, subject, "player", 1)
 
 			if discovers(authority, signer, "player", nodeID) {

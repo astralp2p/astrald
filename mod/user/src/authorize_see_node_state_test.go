@@ -88,18 +88,18 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 
 	mod := banModule(t, f.user)
 	mod.node = &identityNode{id: f.node}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
+	holdContracts(t, mod,
 		adminNetworkMembership(f.user, f.node),
-		{Contract: membershipContract(t, f.user, f.swarmManager, time.Hour)},
-		{Contract: powerContract(t, f.user, f.swarmManager, manageSwarmAction, time.Hour)},
-		{Contract: membershipContract(t, f.user, f.dataManager, time.Hour)},
-		{Contract: powerContract(t, f.user, f.dataManager, manageUserDataAction, time.Hour)},
+		&auth.SignedContract{Contract: membershipContract(t, f.user, f.swarmManager, time.Hour)},
+		&auth.SignedContract{Contract: powerContract(t, f.user, f.swarmManager, manageSwarmAction, time.Hour)},
+		&auth.SignedContract{Contract: membershipContract(t, f.user, f.dataManager, time.Hour)},
+		&auth.SignedContract{Contract: powerContract(t, f.user, f.dataManager, manageUserDataAction, time.Hour)},
 		adminNetworkMembership(f.user, f.member),
-		{Contract: membershipContract(t, f.user, f.expelled, time.Hour)},
-		{Contract: powerContract(t, f.user, f.expelled, manageSwarmAction, time.Hour)},
-		{Contract: membershipContract(t, astral.GenerateIdentity(), f.outsider, time.Hour)},
-		{Contract: powerContract(t, astral.GenerateIdentity(), f.outsider, manageSwarmAction, time.Hour)},
-	}}
+		&auth.SignedContract{Contract: membershipContract(t, f.user, f.expelled, time.Hour)},
+		&auth.SignedContract{Contract: powerContract(t, f.user, f.expelled, manageSwarmAction, time.Hour)},
+		&auth.SignedContract{Contract: membershipContract(t, astral.GenerateIdentity(), f.outsider, time.Hour)},
+		&auth.SignedContract{Contract: powerContract(t, astral.GenerateIdentity(), f.outsider, manageSwarmAction, time.Hour)},
+	)
 	seedBans(t, mod, sampleSigned(f.user, f.expelled))
 
 	// note: the fixture is live only if the member is in the swarm and the

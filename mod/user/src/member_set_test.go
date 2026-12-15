@@ -34,14 +34,15 @@ func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 	for range 3 {
 		id := astral.GenerateIdentity()
 		members = append(members, id)
-		f.auth.seed(contractWith(userID, id, member))
+		f.seedMember(id)
 	}
 
 	var outsiders []*astral.Identity
 	outside := func(issuer *astral.Identity, actions ...string) {
 		id := astral.GenerateIdentity()
 		outsiders = append(outsiders, id)
-		f.auth.seed(contractWith(issuer, id, actions...))
+		// note: SwarmState drops what Admit refuses, and the index keeps it.
+		f.seedContract(contractWith(issuer, id, actions...))
 	}
 	outside(astral.GenerateIdentity(), member)
 	outside(members[0], member)

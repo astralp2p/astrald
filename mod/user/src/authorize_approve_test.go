@@ -99,9 +99,9 @@ func TestUserMayApprove(t *testing.T) {
 func TestSwarmManagerMayApprove(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	swarmManager, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := answerWalk(t, userID, nodeID)
+	authority, mod := answerWalk(t, userID, nodeID)
 
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
 	indexPermit(t, authority, swarmManager, app, approveRegistration.name, 0)
 
 	checkAnswer(t, authority, approveRegistration, "a ManageSwarmAction holder", swarmManager, true)
@@ -113,7 +113,7 @@ func TestSwarmManagerMayApprove(t *testing.T) {
 // lapsed ManageSwarmAction contract counts for nothing.
 func TestMemberAndDataManagerMayNot(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := answerWalk(t, userID, nodeID)
+	authority, mod := answerWalk(t, userID, nodeID)
 
 	for _, c := range []struct {
 		name   string
@@ -123,7 +123,7 @@ func TestMemberAndDataManagerMayNot(t *testing.T) {
 		{"a ManageUserDataAction holder", []string{manageUserDataAction}},
 	} {
 		node, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-		seedMember(t, authority, userID, node, time.Hour, c.powers...)
+		seedMember(t, mod, userID, node, time.Hour, c.powers...)
 		indexPermit(t, authority, node, app, approveRegistration.name, 0)
 
 		checkAnswer(t, authority, approveRegistration, c.name, node, false)
@@ -131,8 +131,8 @@ func TestMemberAndDataManagerMayNot(t *testing.T) {
 	}
 
 	lapsed := astral.GenerateIdentity()
-	seedMembership(t, authority, userID, lapsed, time.Hour)
-	seedPower(t, authority, userID, lapsed, manageSwarmAction, -time.Minute)
+	seedMembership(t, mod, userID, lapsed, time.Hour)
+	seedPower(t, mod, userID, lapsed, manageSwarmAction, -time.Minute)
 	checkAnswer(t, authority, approveRegistration, "a Member whose ManageSwarmAction contract expired", lapsed, false)
 }
 
@@ -142,13 +142,13 @@ func TestMemberAndDataManagerMayNot(t *testing.T) {
 // every hop. A holder within three node-issued links counts as one.
 func TestHolderApprovesJoinAndExpel(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := answerWalk(t, userID, nodeID)
+	authority, mod := answerWalk(t, userID, nodeID)
 	swarmManager, granted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	userManager, holderManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMembership(t, authority, userID, granted, time.Hour)
-	seedPower(t, authority, swarmManager, granted, manageSwarmAction, time.Hour)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMembership(t, mod, userID, granted, time.Hour)
+	seedPower(t, mod, swarmManager, granted, manageSwarmAction, time.Hour)
 
 	for _, a := range swarmActions() {
 		indexPermit(t, authority, userID, userManager, a.name, 0)
@@ -169,7 +169,7 @@ func TestHolderApprovesJoinAndExpel(t *testing.T) {
 func TestHolderClausesExcludeThisNode(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
-	seedMember(t, authority, userID, nodeID, time.Hour, user.ManagementActions...)
+	seedMember(t, mod, userID, nodeID, time.Hour, user.ManagementActions...)
 	if !mod.Holds(nodeID, manageSwarmAction) {
 		t.Fatal("fixture: this node holds no ManageSwarmAction")
 	}
@@ -188,16 +188,16 @@ func TestHolderClausesExcludeThisNode(t *testing.T) {
 // issuer holds no ManageSwarmAction.
 func TestMemberCannotApproveJoinOrExpel(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := answerWalk(t, userID, nodeID)
+	authority, mod := answerWalk(t, userID, nodeID)
 	member, dataManager, lapsed, misgranted := astral.GenerateIdentity(), astral.GenerateIdentity(),
 		astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	seedMembership(t, authority, userID, member, time.Hour)
-	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, lapsed, time.Hour)
-	seedPower(t, authority, userID, lapsed, manageSwarmAction, -time.Minute)
-	seedMembership(t, authority, userID, misgranted, time.Hour)
-	seedPower(t, authority, dataManager, misgranted, manageSwarmAction, time.Hour)
+	seedMembership(t, mod, userID, member, time.Hour)
+	seedMember(t, mod, userID, dataManager, time.Hour, manageUserDataAction)
+	seedMembership(t, mod, userID, lapsed, time.Hour)
+	seedPower(t, mod, userID, lapsed, manageSwarmAction, -time.Minute)
+	seedMembership(t, mod, userID, misgranted, time.Hour)
+	seedPower(t, mod, dataManager, misgranted, manageSwarmAction, time.Hour)
 
 	for _, a := range swarmActions() {
 		for name, id := range map[string]*astral.Identity{
@@ -221,7 +221,7 @@ func TestExpelledSwarmManagerMayNotApprove(t *testing.T) {
 	userID, nodeID, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
 
-	seedMember(t, authority, userID, expelled, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, expelled, time.Hour, manageSwarmAction)
 	for _, a := range answerActions() {
 		indexPermit(t, authority, userID, expelled, a.name, 0)
 	}

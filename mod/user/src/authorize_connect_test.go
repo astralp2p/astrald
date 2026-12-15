@@ -37,14 +37,14 @@ func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
+	holdContracts(t, mod,
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipContract(t, userID, swarmManager, time.Hour)},
-		{Contract: powerContract(t, userID, swarmManager, manageSwarmAction, time.Hour)},
+		&auth.SignedContract{Contract: membershipContract(t, userID, swarmManager, time.Hour)},
+		&auth.SignedContract{Contract: powerContract(t, userID, swarmManager, manageSwarmAction, time.Hour)},
 		adminNetworkMembership(userID, member),
 		adminNetworkMembership(userID, expelled),
 		adminNetworkMembership(astral.GenerateIdentity(), outsider),
-	}}
+	)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	cases := []struct {
@@ -169,15 +169,20 @@ func indexPermitObject(t *testing.T, authority *authsrc.Module, issuer, subject 
 }
 
 // indexUnchecked indexes c with signatures that connectVerifier accepts
-// unchecked.
+// unchecked (signedUnchecked).
 func indexUnchecked(t *testing.T, authority *authsrc.Module, c *auth.Contract) {
 	t.Helper()
 
-	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
-	sc := &auth.SignedContract{Contract: c, IssuerSig: sig, SubjectSig: sig}
-	if err := authority.IndexContract(astral.NewContext(nil), sc); err != nil {
+	if err := authority.IndexContract(astral.NewContext(nil), signedUnchecked(c)); err != nil {
 		t.Fatalf("index contract: %v", err)
 	}
+}
+
+// signedUnchecked is c with signatures that connectVerifier accepts
+// unchecked.
+func signedUnchecked(c *auth.Contract) *auth.SignedContract {
+	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
+	return &auth.SignedContract{Contract: c, IssuerSig: sig, SubjectSig: sig}
 }
 
 var (
@@ -338,7 +343,7 @@ func TestExpelledMembersContractGrantsNothing(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMembership(t, mod, userID, member, time.Hour)
 	indexPermit(t, authority, userID, member, adminNetworkType, 1)
 	indexPermit(t, authority, member, viaMember, adminNetworkType, 0)
 	indexPermit(t, authority, userID, direct, adminNetworkType, 0)
@@ -398,7 +403,7 @@ func TestConnectActionDelegatedByMemberIsRefused(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMembership(t, mod, userID, member, time.Hour)
 	indexPermit(t, authority, member, outsider, connectType, 0)
 
 	if !mod.IsSwarmMember(member) {

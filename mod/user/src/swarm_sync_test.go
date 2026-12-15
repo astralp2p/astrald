@@ -306,7 +306,7 @@ func TestSwarmChangedRunsOneSyncPerPeer(t *testing.T) {
 func TestFollowsEveryLinkedNonBannedPeer(t *testing.T) {
 	f := newSwarmSyncFixture(t)
 	member, stranger, joined := f.linkedPeer(t), f.linkedPeer(t), f.linkedPeer(t)
-	f.auth.seed(nodeContract(f.userID, member.identity))
+	f.seedMember(member.identity)
 	banned, unlinked := f.linkedPeer(t), f.linkedPeer(t)
 	f.ban(t, banned.identity)
 	f.links.setLinked(unlinked.identity, false)
@@ -334,7 +334,7 @@ func TestLinkCreatedTriggersSwarmChangedOnly(t *testing.T) {
 		pusher := &recordingPusher{}
 		f.mod.Deps.Objects = pusher
 		member := f.linkedPeer(t)
-		f.auth.seed(nodeContract(f.userID, member.identity))
+		f.seedMember(member.identity)
 
 		drop := localLinkEvent(f.receiverFixture, member.identity, linkCount)
 		if err := f.mod.ReceiveObject(drop); err != nil {
@@ -424,7 +424,7 @@ func TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp(t *testing.T) {
 func TestMemberThatRefusesFollowIsRetriedWithBackoff(t *testing.T) {
 	f := newSwarmSyncFixture(t)
 	p := f.linkedPeer(t)
-	f.auth.seed(nodeContract(f.userID, p.identity))
+	f.seedMember(p.identity)
 	p.refuse(astral.NewError(auth.ErrNotPermitted.Error()))
 
 	f.linkUp(t, p)

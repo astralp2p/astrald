@@ -7,7 +7,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 )
 
 // membershipContract is the Membership issuer gives subject, answering no
@@ -41,29 +40,62 @@ func powerContract(t testing.TB, issuer, subject *astral.Identity, action string
 // that take the management permits of a member; nil is a Member without any.
 var managesSwarm = []string{manageSwarmAction}
 
-// seedMembership indexes the Membership issuer gives subject that expires
-// after validity, unchecked (indexUnchecked).
-func seedMembership(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, validity time.Duration) {
+// seedContract adds sc to the SwarmState of mod, then indexes it through the
+// auth module of mod, as a contract that enters through SwarmState is.
+//
+// why both: the readers of the members and the powers read the set, and the
+// auth walk reads the index, so a fixture holds the contract where each looks.
+// note: the store of a fixture that seeds through it admits every entry and
+// runs no hook (bareStore, readModule).
+func seedContract(t *testing.T, mod *Module, sc *auth.SignedContract) {
 	t.Helper()
-	indexUnchecked(t, authority, membershipContract(t, issuer, subject, validity))
+	ctx := astral.NewContext(nil)
+	if _, err := mod.swarmState.Add(ctx, sc); err != nil {
+		t.Fatalf("add the contract to SwarmState: %v", err)
+	}
+	if err := mod.Auth.IndexContract(ctx, sc); err != nil {
+		t.Fatalf("index contract: %v", err)
+	}
 }
 
-// seedPower indexes the contract by which issuer gives subject action, a
-// management permit, that expires after validity, unchecked
-// (indexUnchecked). The power counts only while subject also holds a
+// seedMembership seeds (seedContract) the Membership issuer gives subject that
+// expires after validity, signed unchecked (signedUnchecked).
+func seedMembership(t *testing.T, mod *Module, issuer, subject *astral.Identity, validity time.Duration) {
+	t.Helper()
+	seedContract(t, mod, signedUnchecked(membershipContract(t, issuer, subject, validity)))
+}
+
+// seedPower seeds (seedContract) the contract by which issuer gives subject
+// action, a management permit, that expires after validity, signed unchecked
+// (signedUnchecked). The power counts only while subject also holds a
 // Membership in force (seedMembership).
-func seedPower(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, validity time.Duration) {
+func seedPower(t *testing.T, mod *Module, issuer, subject *astral.Identity, action string, validity time.Duration) {
 	t.Helper()
-	indexUnchecked(t, authority, powerContract(t, issuer, subject, action, validity))
+	seedContract(t, mod, signedUnchecked(powerContract(t, issuer, subject, action, validity)))
 }
 
-// seedMember indexes a Membership issuer gives subject and a contract of
-// each of powers, all expiring after validity: a Member without powers, a
+// seedMember seeds a Membership issuer gives subject and a contract of each
+// of powers, all expiring after validity: a Member without powers, a
 // ManageSwarmAction holder, a ManageUserDataAction holder, or both.
-func seedMember(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, validity time.Duration, powers ...string) {
+func seedMember(t *testing.T, mod *Module, issuer, subject *astral.Identity, validity time.Duration, powers ...string) {
 	t.Helper()
-	seedMembership(t, authority, issuer, subject, validity)
+	seedMembership(t, mod, issuer, subject, validity)
 	for _, action := range powers {
-		seedPower(t, authority, issuer, subject, action, validity)
+		seedPower(t, mod, issuer, subject, action, validity)
+	}
+}
+
+// holdContracts makes contracts the auth index of mod, a fixed set
+// (adminNetworkContracts), and adds each to the SwarmState of mod, which
+// admits every entry and runs no hook (bareStore).
+//
+// why both: as in seedContract.
+func holdContracts(t *testing.T, mod *Module, contracts ...*auth.SignedContract) {
+	t.Helper()
+	mod.Deps.Auth = &adminNetworkContracts{contracts: contracts}
+	for _, sc := range contracts {
+		if _, err := mod.swarmState.Add(astral.NewContext(nil), sc); err != nil {
+			t.Fatalf("add the contract to SwarmState: %v", err)
+		}
 	}
 }

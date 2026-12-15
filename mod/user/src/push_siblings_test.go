@@ -54,7 +54,7 @@ func pushFixture(t *testing.T, members, linked []*astral.Identity) *Module {
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
 	mod.log = log.New(nodeID)
-	mod.Deps.Auth = &adminNetworkContracts{contracts: contracts}
+	holdContracts(t, mod, contracts...)
 	mod.Deps.Nodes = &linkedNodes{linked: linked}
 
 	return mod

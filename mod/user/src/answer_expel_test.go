@@ -106,7 +106,7 @@ func TestApproveRefusesExpelOfTheUser(t *testing.T) {
 // nothing.
 func TestUserAndHolderApproveExpelRequest(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, mod := answerWalk(t, userID, nodeID)
+	_, mod := answerWalk(t, userID, nodeID)
 	mod.Crypto = signingCrypto{}
 	mod.ready = make(chan struct{})
 	close(mod.ready)
@@ -117,9 +117,9 @@ func TestUserAndHolderApproveExpelRequest(t *testing.T) {
 	id := mustID(t, req)
 
 	swarmManager := astral.GenerateIdentity()
-	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, req.FiledBy, time.Hour, manageUserDataAction)
+	seedMember(t, mod, userID, nodeID, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, req.FiledBy, time.Hour, manageUserDataAction)
 
 	approve := func(caller *astral.Identity) []astral.Object {
 		q := query.New(caller, nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer=approve", nil)

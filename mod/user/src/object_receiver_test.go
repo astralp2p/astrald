@@ -327,36 +327,63 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 	return f
 }
 
-// seedBan puts the current user's ban on subject into the fixture's
-// SwarmState as a start loads it, so no hook runs, and rebuilds the ban set.
-func (f *receiverFixture) seedBan(subject *astral.Identity) *user.SignedExpulsion {
-	ban := sampleSignedValid(f.userID, subject)
-	data, err := astral.EncodeBytes(ban, astral.Canonical())
+// loadEntry writes obj into the fixture's files and loads SwarmState from
+// them, as a start loads it, so no hook runs. It reports whether the set
+// holds obj: Admit drops an entry it does not accept.
+func (f *receiverFixture) loadEntry(obj astral.Object) bool {
+	data, err := astral.EncodeBytes(obj, astral.Canonical())
 	if err != nil {
 		panic(err)
 	}
-	id, err := astral.ResolveObjectID(ban)
+	id, err := astral.ResolveObjectID(obj)
 	if err != nil {
 		panic(err)
 	}
-	if _, err = f.files.Write(nil, swarmstate.Name(*id, ban), data); err != nil {
+	if _, err = f.files.Write(nil, swarmstate.Name(*id, obj), data); err != nil {
 		panic(err)
 	}
 	if err = f.mod.swarmState.Load(f.mod.ctx); err != nil {
 		panic(err)
 	}
-	if !f.mod.swarmState.Has(id) {
+	return f.mod.swarmState.Has(id)
+}
+
+// seedBan puts the current user's ban on subject into the fixture's
+// SwarmState (loadEntry) and rebuilds the ban set.
+func (f *receiverFixture) seedBan(subject *astral.Identity) *user.SignedExpulsion {
+	ban := sampleSignedValid(f.userID, subject)
+	if !f.loadEntry(ban) {
 		panic("the swarm state refused the ban")
 	}
 	f.mod.refreshBans()
 	return ban
 }
 
-// addSibling indexes a node contract from the current user for a new node and returns the node.
+// seedContract adds sc to the auth index without recording it as received
+// (indexAuth.seed) and to the fixture's SwarmState (loadEntry), as a contract
+// that entered through SwarmState. It reports whether the set holds sc.
+//
+// why both: the readers of the members and the powers read the set, and the
+// auth walk reads the index, so a fixture holds the contract where each looks.
+func (f *receiverFixture) seedContract(sc *auth.SignedContract) bool {
+	f.auth.seed(sc)
+	return f.loadEntry(sc)
+}
+
+// addSibling seeds (seedContract) a Membership from the current user for a
+// new node and returns the node.
 func (f *receiverFixture) addSibling() *astral.Identity {
 	sibling := astral.GenerateIdentity()
-	f.auth.seed(nodeContract(f.userID, sibling))
+	f.seedMember(sibling)
 	return sibling
+}
+
+// seedMember seeds (seedContract) a Membership from the current user for
+// node.
+func (f *receiverFixture) seedMember(node *astral.Identity) {
+	if !f.seedContract(nodeContract(f.userID, node)) {
+		panic("the swarm state refused the membership")
+	}
 }
 
 // requireNoEffect fails when ReceiveObject indexed, accepted, synced or scheduled anything.
@@ -416,7 +443,7 @@ func mailboxHostingContract(host, mailbox *astral.Identity) *auth.SignedContract
 // were pushed: it is valid, and it is a membership of the current user or the
 // hosted_app contract of a member, pushed by its issuer, by a sibling or by a
 // stranger. The receiver now takes none: it indexes, saves, pulls and
-// schedules nothing, and SwarmState stays empty.
+// schedules nothing, and SwarmState gains no entry.
 func TestPushedSignedContractIsRejected(t *testing.T) {
 	type push struct {
 		sender   *astral.Identity
@@ -447,6 +474,8 @@ func TestPushedSignedContractIsRejected(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newReceiverFixture(t, astral.GenerateIdentity())
 			p := build(f)
+			// note: build seeds its siblings in SwarmState.
+			before := f.mod.swarmState.Head()
 
 			drop := &recordingDrop{sender: p.sender, object: p.contract}
 			if err := f.mod.ReceiveObject(drop); err != nil {
@@ -455,8 +484,8 @@ func TestPushedSignedContractIsRejected(t *testing.T) {
 
 			time.Sleep(absenceWindow)
 			f.requireNoEffect(t, drop)
-			if head := f.mod.swarmState.Head(); head != 0 {
-				t.Fatalf("the swarm state holds %d entries; want none", head)
+			if head := f.mod.swarmState.Head(); head != before {
+				t.Fatalf("the swarm state holds %d entries; want the %d seeded", head, before)
 			}
 		})
 	}
@@ -471,7 +500,7 @@ func TestNewMemberEndpointsPulledOnAdd(t *testing.T) {
 	t.Run("a linked member refreshes first-hand", func(t *testing.T) {
 		f := newSwarmSyncFixture(t)
 		member := f.linkedPeer(t)
-		f.auth.seed(nodeContract(f.userID, member.identity))
+		f.seedMember(member.identity)
 
 		f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: member.identity})
 
@@ -492,7 +521,7 @@ func TestNewMemberEndpointsPulledOnAdd(t *testing.T) {
 		f := newSwarmSyncFixture(t)
 		linked := []*swarmPeer{f.linkedPeer(t), f.linkedPeer(t), f.linkedPeer(t)}
 		for _, p := range linked {
-			f.auth.seed(nodeContract(f.userID, p.identity))
+			f.seedMember(p.identity)
 		}
 		offline := f.addUnlinkedMember()
 		joined := f.addUnlinkedMember()
@@ -529,7 +558,7 @@ func TestNewMemberEndpointsPulledOnAdd(t *testing.T) {
 		f := newSwarmSyncFixture(t)
 		linked := []*swarmPeer{f.linkedPeer(t), f.linkedPeer(t)}
 		for _, p := range linked {
-			f.auth.seed(nodeContract(f.userID, p.identity))
+			f.seedMember(p.identity)
 		}
 		joined := f.addUnlinkedMember()
 		task := newLinkTask(joined)
@@ -554,7 +583,7 @@ func TestNewMemberEndpointsPulledOnAdd(t *testing.T) {
 	t.Run("this node pulls nothing for itself", func(t *testing.T) {
 		f := newSwarmSyncFixture(t)
 		member := f.linkedPeer(t)
-		f.auth.seed(nodeContract(f.userID, member.identity))
+		f.seedMember(member.identity)
 
 		f.receiveEvent(t, &user.SwarmMemberJoined{NodeID: f.nodeID})
 
@@ -572,7 +601,7 @@ func TestNewMemberEndpointsPulledOnAdd(t *testing.T) {
 // returns it. The fixture holds no link to it.
 func (f *swarmSyncFixture) addUnlinkedMember() *astral.Identity {
 	member := astral.GenerateIdentity()
-	f.auth.seed(nodeContract(f.userID, member))
+	f.seedMember(member)
 	return member
 }
 

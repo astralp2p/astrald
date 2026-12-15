@@ -59,11 +59,11 @@ func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *wa
 	userID := astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, f.nodeID)
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
-	seedMember(t, authority, userID, f.nodeID, time.Hour, powers...)
 	// why a table of its own: the answer kinds of the table call the module
 	// they were built for.
 	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{user: mod}})
 	mod.swarmState = f.mod.swarmState
+	seedMember(t, mod, userID, f.nodeID, time.Hour, powers...)
 	mod.Crypto = f.mod.Crypto
 	mod.ready = f.mod.ready
 	f.mod, f.auth = mod, nil
@@ -82,7 +82,7 @@ func (f *walkFixture) file(t *testing.T, powers []string, actions ...string) *us
 // the management permits of powers, and returns it.
 func (f *walkFixture) fileRequest(t *testing.T, powers []string, req *user.SignedContractRequest) *user.SignedContractRequest {
 	t.Helper()
-	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, powers...)
+	seedMember(t, f.mod, f.userID, req.FiledBy, time.Hour, powers...)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
@@ -162,23 +162,18 @@ func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRe
 func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
 	req := f.file(t, nil, adminNetworkType, seeObjectsType)
-	id := mustID(t, req)
+	id, n := mustID(t, req), len(SwarmIDsForTest(f.mod.swarmState))
 
 	first := f.answer(t, f.userID, id, "approve", "")
 	after := SwarmIDsForTest(f.mod.swarmState)
 	second := f.answer(t, f.userID, id, "approve", "")
 
-	var stored []astral.Object
-	for _, eid := range after[1:] {
-		obj, _ := f.mod.swarmState.Get(eid)
-		stored = append(stored, obj)
-	}
-	c := requireBatch(t, stored, req, f.key)
+	c := requireBatch(t, f.storedAfter(n), req, f.key)
 	if len(first) != 1 || len(second) != 1 {
 		t.Fatalf("answered %v, then %v; want one Approval each", first, second)
 	}
-	requireEntry(t, first[0], after[1])
-	requireEntry(t, second[0], after[1])
+	requireEntry(t, first[0], after[n])
+	requireEntry(t, second[0], after[n])
 	f.requireUnchanged(t, after)
 
 	expires := c.ExpiresAt.Time()
@@ -267,12 +262,7 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 				f.requireUnchanged(t, before)
 				return
 			}
-			var stored []astral.Object
-			for _, eid := range SwarmIDsForTest(f.mod.swarmState)[1:] {
-				obj, _ := f.mod.swarmState.Get(eid)
-				stored = append(stored, obj)
-			}
-			requireBatch(t, stored, req, f.key)
+			requireBatch(t, f.storedAfter(len(before)), req, f.key)
 		})
 	}
 }
@@ -289,7 +279,7 @@ func TestAnswerContractWaitsForFiledAt(t *testing.T) {
 	req := permitRequest(adminNetworkType)
 	filedAt := time.Now().Add(200 * time.Millisecond)
 	req.FiledAt, req.Timeout = astral.Time(filedAt), user.RequestDeadline(astral.Time(filedAt))
-	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
+	seedMember(t, f.mod, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
@@ -330,7 +320,7 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 			walk := newWalkFixture(t, managesSwarm)
 			req := walk.file(t, managesSwarm, adminNetworkType, denied)
 			allowAll := newAnswerFixture(t, true, req)
-			before := SwarmIDsForTest(allowAll.mod.swarmState)
+			walkBefore, before := SwarmIDsForTest(walk.mod.swarmState), SwarmIDsForTest(allowAll.mod.swarmState)
 			var signed atomic.Int32
 			for _, f := range []*answerFixture{walk.answerFixture, allowAll} {
 				f.mod.Crypto = signCounter{nodeKeyCrypto: f.mod.Crypto.(nodeKeyCrypto), signed: &signed}
@@ -343,7 +333,7 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 
 			want := fmt.Errorf("%w: %w: %v", usermod.ErrNoPower, authmod.ErrNotRequestable, denied)
 			requireRefusal(t, objs, want.Error())
-			walk.requireUnchanged(t, before)
+			walk.requireUnchanged(t, walkBefore)
 			allowAll.requireUnchanged(t, before)
 			if n := signed.Load(); n != 0 {
 				t.Fatalf("signed %d times for a denied permit; want never", n)
@@ -362,7 +352,10 @@ func TestTwoManageSwarmAnswerDifferentlyBothStored(t *testing.T) {
 	req := first.file(t, managesSwarm, adminNetworkType)
 	id := mustID(t, req)
 	second.mod.swarmState = first.mod.swarmState
-	seedMember(t, second.authority, second.userID, req.FiledBy, time.Hour, manageSwarmAction)
+	// why the node again: newWalkFixture seeded it in the set second drops.
+	seedMember(t, second.mod, second.userID, second.nodeID, time.Hour, managesSwarm...)
+	seedMember(t, second.mod, second.userID, req.FiledBy, time.Hour, manageSwarmAction)
+	n := len(SwarmIDsForTest(first.mod.swarmState))
 
 	approved := first.answer(t, first.userID, id, "approve", "")
 	declined := second.answer(t, second.userID, id, "decline", "")
@@ -371,12 +364,12 @@ func TestTwoManageSwarmAnswerDifferentlyBothStored(t *testing.T) {
 	if len(approved) != 1 || len(declined) != 1 {
 		t.Fatalf("answered %v and %v; want one answer each", approved, declined)
 	}
-	requireEntry(t, approved[0], after[1])
+	requireEntry(t, approved[0], after[n])
 	d, ok := declined[0].(*user.SignedDecline)
 	if !ok || d.IsNil() || !d.Issuer.IsEqual(second.nodeID) {
 		t.Fatalf("the second node answered %v; want its Decline", declined[0])
 	}
-	if len(after) != 5 || !after[4].IsEqual(mustID(t, d)) {
+	if len(after) != n+4 || !after[n+3].IsEqual(mustID(t, d)) {
 		t.Fatalf("the set holds %v; want the request, the batch of the first node and the Decline", after)
 	}
 	for _, f := range []*walkFixture{first, second} {
@@ -534,12 +527,7 @@ func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
 			if objs := f.answer(t, f.userID, mustID(t, req), "approve", ""); len(objs) != 1 {
 				t.Fatalf("the user's approval answered %v; want the Approval", objs)
 			}
-			var stored []astral.Object
-			for _, eid := range SwarmIDsForTest(f.mod.swarmState)[1:] {
-				obj, _ := f.mod.swarmState.Get(eid)
-				stored = append(stored, obj)
-			}
-			requireBatch(t, stored, req, f.key)
+			requireBatch(t, f.storedAfter(len(before)), req, f.key)
 		})
 	}
 }
@@ -561,7 +549,7 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
 			req := permitRequest(adminNetworkType)
 			if c.validity != 0 {
-				seedMember(t, f.authority, f.userID, req.FiledBy, c.validity, manageSwarmAction)
+				seedMember(t, f.mod, f.userID, req.FiledBy, c.validity, manageSwarmAction)
 			}
 			if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 				t.Fatalf("add the request: %v", err)
@@ -591,7 +579,7 @@ func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 	const membership = 500 * time.Millisecond
 	f := newWalkFixture(t, managesSwarm)
 	req := permitRequest(seeObjectsType)
-	seedMembership(t, f.authority, f.userID, req.FiledBy, membership)
+	seedMembership(t, f.mod, f.userID, req.FiledBy, membership)
 	lapsed := time.Now().Add(membership)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
@@ -634,7 +622,7 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 		req := permitRequest(adminNetworkType)
 		filedAt := astral.Time(time.Now().Add(-2 * user.RequestTimeout))
 		req.FiledAt, req.Timeout = filedAt, user.RequestDeadline(filedAt)
-		seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
+		seedMember(t, f.mod, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
 		if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 			t.Fatalf("add the request: %v", err)
 		}
@@ -783,18 +771,18 @@ func TestUserApprovesServeObjectsOnFilingHost(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
 	appKey := secp256k1.New()
 	req := f.fileOwn(t, secp256k1.Identity(secp256k1.PublicKey(appKey)), []*crypto.PrivateKey{appKey}, ownPermits()...)
-	id := mustID(t, req)
+	id, n := mustID(t, req), len(SwarmIDsForTest(f.mod.swarmState))
 
 	first := f.answer(t, f.userID, id, "approve", "")
 	after := SwarmIDsForTest(f.mod.swarmState)
 	second := f.answer(t, f.userID, id, "approve", "")
 
-	requireAppLink(t, f, f.storedAfter(1), req, appKey)
+	requireAppLink(t, f, f.storedAfter(n), req, appKey)
 	if len(first) != 1 || len(second) != 1 {
 		t.Fatalf("answered %v, then %v; want one Approval each", first, second)
 	}
-	requireEntry(t, first[0], after[1])
-	requireEntry(t, second[0], after[1])
+	requireEntry(t, first[0], after[n])
+	requireEntry(t, second[0], after[n])
 	f.requireUnchanged(t, after)
 }
 

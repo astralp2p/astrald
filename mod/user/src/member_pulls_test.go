@@ -50,7 +50,7 @@ func (n *stallingNodes) RefreshMemberEndpoints(subject *astral.Identity) {
 func TestMemberPullsEndBeforeTheModuleStops(t *testing.T) {
 	f := newSwarmSyncFixture(t)
 	for range 2 {
-		f.auth.seed(nodeContract(f.userID, f.linkedPeer(t).identity))
+		f.seedMember(f.linkedPeer(t).identity)
 	}
 	joined := f.addUnlinkedMember()
 	nodes := &stallingNodes{linkNodes: f.links, target: joined, entered: make(chan struct{}, 1)}

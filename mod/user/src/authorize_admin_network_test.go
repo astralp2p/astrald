@@ -119,13 +119,13 @@ func TestAdminNetworkGrantsThisNodeAndSwarmManagers(t *testing.T) {
 
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
-	mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{
+	holdContracts(t, mod,
 		adminNetworkMembership(userID, nodeID),
-		{Contract: membershipContract(t, userID, swarmManager, time.Hour)},
-		{Contract: powerContract(t, userID, swarmManager, manageSwarmAction, time.Hour)},
-		{Contract: membershipContract(t, userID, expelled, time.Hour)},
-		{Contract: powerContract(t, userID, expelled, manageSwarmAction, time.Hour)},
-	}}
+		&auth.SignedContract{Contract: membershipContract(t, userID, swarmManager, time.Hour)},
+		&auth.SignedContract{Contract: powerContract(t, userID, swarmManager, manageSwarmAction, time.Hour)},
+		&auth.SignedContract{Contract: membershipContract(t, userID, expelled, time.Hour)},
+		&auth.SignedContract{Contract: powerContract(t, userID, expelled, manageSwarmAction, time.Hour)},
+	)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	cases := []struct {
@@ -160,13 +160,13 @@ func TestAdminNetworkGrantsThisNodeAndSwarmManagers(t *testing.T) {
 // its contracts in this swarm gives it.
 func TestMatrixTable(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, nodeID)
+	authority, mod := connectWalk(t, userID, nodeID)
 	swarmManager, dataManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, dataManager, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMember(t, mod, userID, dataManager, time.Hour, manageUserDataAction)
+	seedMembership(t, mod, userID, member, time.Hour)
+	seedMember(t, mod, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
 	cells := []struct {
 		caller                string
@@ -199,11 +199,11 @@ func TestMatrixTable(t *testing.T) {
 // from the holder's link.
 func TestSwarmManagerAdminNetworkClauseRootsChain(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, nodeID)
+	authority, mod := connectWalk(t, userID, nodeID)
 	swarmManager, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMembership(t, authority, userID, host, time.Hour)
+	seedMember(t, mod, userID, swarmManager, time.Hour, manageSwarmAction)
+	seedMembership(t, mod, userID, host, time.Hour)
 	indexPermit(t, authority, swarmManager, subject, adminNetworkType, 0)
 	indexPermit(t, authority, host, app, adminNetworkType, 0)
 	ctx := astral.NewContext(nil)
@@ -237,10 +237,10 @@ func TestMemberDataManagerAdminNetworkNodeLocal(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-			authority, _ := connectWalk(t, userID, nodeID)
+			authority, mod := connectWalk(t, userID, nodeID)
 			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 			connectSubject := astral.GenerateIdentity()
-			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
+			seedMember(t, mod, userID, signer, time.Hour, c.powers...)
 			indexPermit(t, authority, signer, subject, adminNetworkType, 1)
 			indexPermit(t, authority, signer, connectSubject, connectType, 1)
 			ctx := astral.NewContext(nil)

@@ -51,9 +51,9 @@ func entryPath(t *testing.T) string {
 // this node's own VFS.
 func TestMemberSwarmStateReadAllowsTheFolderAndBelow(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := swarmStateReadWalk(t, userID, nodeID)
+	authority, mod := swarmStateReadWalk(t, userID, nodeID)
 	member := astral.GenerateIdentity()
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMembership(t, mod, userID, member, time.Hour)
 
 	ctx := astral.NewContext(nil)
 	for _, path := range []string{
@@ -71,9 +71,9 @@ func TestMemberSwarmStateReadAllowsTheFolderAndBelow(t *testing.T) {
 // outside the folder, every path the vfs would not parse, and every other VFS.
 func TestMemberSwarmStateReadRefusesOtherPaths(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := swarmStateReadWalk(t, userID, nodeID)
+	authority, mod := swarmStateReadWalk(t, userID, nodeID)
 	member := astral.GenerateIdentity()
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMembership(t, mod, userID, member, time.Hour)
 	entry := entryPath(t)
 
 	ctx := astral.NewContext(nil)
@@ -107,9 +107,9 @@ func TestMemberSwarmStateReadRefusesOtherPaths(t *testing.T) {
 // folder, the folder itself included.
 func TestMemberIsRefusedSwarmStateWrites(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := swarmStateReadWalk(t, userID, nodeID)
+	authority, mod := swarmStateReadWalk(t, userID, nodeID)
 	member := astral.GenerateIdentity()
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMembership(t, mod, userID, member, time.Hour)
 
 	ctx := astral.NewContext(nil)
 	for _, path := range []string{user.SwarmStateDir, entryPath(t)} {
@@ -128,9 +128,9 @@ func TestSwarmStateReadRefusesNonMemberExpelledAndUnknownBans(t *testing.T) {
 	authority, mod := swarmStateReadWalk(t, userID, nodeID)
 	member, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
 	stranger, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMembership(t, authority, userID, member, time.Hour)
-	seedMembership(t, authority, userID, expelled, time.Hour)
-	seedMembership(t, authority, astral.GenerateIdentity(), outsider, time.Hour)
+	seedMembership(t, mod, userID, member, time.Hour)
+	seedMembership(t, mod, userID, expelled, time.Hour)
+	seedMembership(t, mod, astral.GenerateIdentity(), outsider, time.Hour)
 	entry := entryPath(t)
 	ctx := astral.NewContext(nil)
 
@@ -167,9 +167,9 @@ func TestSwarmStateReadRefusesNonMemberExpelledAndUnknownBans(t *testing.T) {
 // the member reads it as itself.
 func TestSwarmStateReadIsNodeLocal(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := swarmStateReadWalk(t, userID, nodeID)
+	authority, mod := swarmStateReadWalk(t, userID, nodeID)
 	member, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMembership(t, mod, userID, member, time.Hour)
 	vfses := astral.NewBundle()
 	if err := vfses.Append(nodeID); err != nil {
 		t.Fatalf("list the VFS: %v", err)
