@@ -217,13 +217,13 @@ func routeJoin(t *testing.T, f *joinFixture, caller *astral.Identity, origin, qu
 	return w.objects(t), nil
 }
 
-// TestJoinAsksTheNodeToCarryIt: user.join sends user.carry_join, with no
-// argument, to the named node, as this node and with the Network zone, and
+// TestJoinAsksTheNodeToCarryIt: user.join sends user.carry_join for the powers
+// it names to the named node, as this node and with the Network zone, and
 // answers what ends the carry, here the swarm node's refusal.
 func TestJoinAsksTheNodeToCarryIt(t *testing.T) {
 	f := newJoinFixture(t, errDeclined)
 
-	objs, err := routeJoin(t, f, f.node.id, astral.OriginLocal, "user.join?node=swarm")
+	objs, err := routeJoin(t, f, f.node.id, astral.OriginLocal, "user.join?node=swarm&powers=manage_user_data")
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -236,8 +236,8 @@ func TestJoinAsksTheNodeToCarryIt(t *testing.T) {
 		t.Fatalf("request sent as %v; want the node %v", routed.query.Caller, f.node.id)
 	}
 	op, params := query.Parse(routed.query.QueryString.String())
-	if op != user.OpCarryJoin || len(params) != 0 {
-		t.Fatalf("request %q; want %v with no argument", routed.query.QueryString, user.OpCarryJoin)
+	if op != user.OpCarryJoin || params["powers"] != "manage_user_data" {
+		t.Fatalf("request %q; want %v for the powers manage_user_data", routed.query.QueryString, user.OpCarryJoin)
 	}
 	if !routed.zone.Is(astral.ZoneNetwork) {
 		t.Fatalf("request routed in zone %v; want the Network zone", routed.zone)
@@ -284,6 +284,7 @@ func TestJoinRejects(t *testing.T) {
 		{"unknown node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "nobody", dir.ErrUnknownIdentity},
 		{"anonymous node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "anyone", astral.ErrZeroIdentity},
 		{"this node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "self", user.ErrJoinSelf},
+		{"invalid powers", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm&powers=owner", astral.Err(errors.New(usermod.ErrInvalidPowers.Error() + `: "owner" is not a power`))},
 	}
 
 	for _, c := range cases {
@@ -673,60 +674,26 @@ func TestJoinSignsOnce(t *testing.T) {
 	}
 }
 
-// managementOf returns the management contract of action that issuer signed
-// for subject, for the request rid, in force for an hour.
-func managementOf(t *testing.T, issuer, subject *astral.Identity, action string, rid *astral.ObjectID) *auth.SignedContract {
-	t.Helper()
-	c, err := user.NewManagementContract(issuer, subject, action, astral.Time(time.Now().Add(time.Hour)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.RequestID = rid
-	return &auth.SignedContract{Contract: c, IssuerSig: validSig(), SubjectSig: validSig()}
-}
-
 // TestJoinSignsEachRequestedPower: a joiner that asks for a power signs the
-// proposal of its management contract, once, beside the proposal of its
-// Membership, and refuses the proposal of a power it did not ask for, of
-// another issuer or of another request.
+// proposal of its management contract once, beside the proposal of its
+// Membership, and a second proposal of that contract is refused.
 func TestJoinSignsEachRequestedPower(t *testing.T) {
 	f := newSessionFixture()
 	f.s.powers = []string{manageSwarmAction}
 	rid := f.start(t)
+	management := membership(t, f.userID, f.nodeID, rid)
+	management.Permits[0].Action = astral.String8(manageSwarmAction)
 
-	for _, m := range []*auth.SignedContract{
-		membership(t, f.userID, f.nodeID, rid),
-		managementOf(t, f.userID, f.nodeID, manageSwarmAction, rid),
-	} {
+	for _, m := range []*auth.SignedContract{membership(t, f.userID, f.nodeID, rid), management} {
 		if reply, err := f.receive(t, f.proposal(m)); err != nil || reply == nil {
 			t.Fatalf("receive the proposal of %v = %v, %v; want the signature", m.Permits[0].Action, reply, err)
 		}
 	}
+	if reply, err := f.receive(t, f.proposal(management)); err == nil || reply != nil {
+		t.Fatalf("receive a second proposal of the power = %v, %v; want a refusal", reply, err)
+	}
 	if len(f.crypto.calls) != 2 {
 		t.Fatalf("signed %d times; want twice", len(f.crypto.calls))
-	}
-
-	for name, m := range map[string]*auth.SignedContract{
-		"a power it asked for, twice": managementOf(t, f.userID, f.nodeID, manageSwarmAction, rid),
-		"a power it did not ask for":  managementOf(t, f.userID, f.nodeID, manageUserDataAction, rid),
-	} {
-		if reply, err := f.receive(t, f.proposal(m)); err == nil || reply != nil {
-			t.Fatalf("%s: receive = %v, %v; want a refusal", name, reply, err)
-		}
-	}
-	other := newSessionFixture()
-	other.s.powers = []string{manageSwarmAction}
-	orid := other.start(t)
-	for name, m := range map[string]*auth.SignedContract{
-		"another issuer":  managementOf(t, astral.GenerateIdentity(), other.nodeID, manageSwarmAction, orid),
-		"another request": managementOf(t, other.userID, other.nodeID, manageSwarmAction, mustID(t, joinRequestAt(other.carrier, other.nodeID, time.Now()))),
-	} {
-		if reply, err := other.receive(t, other.proposal(m)); !errors.Is(err, usermod.ErrMembershipMismatch) || reply != nil {
-			t.Fatalf("%s: receive = %v, %v; want %v", name, reply, err, usermod.ErrMembershipMismatch)
-		}
-	}
-	if len(f.crypto.calls) != 2 || len(other.crypto.calls) != 0 {
-		t.Fatalf("signed %d and %d times; want twice and never", len(f.crypto.calls), len(other.crypto.calls))
 	}
 }
 

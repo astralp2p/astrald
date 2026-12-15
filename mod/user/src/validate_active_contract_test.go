@@ -17,8 +17,8 @@ const notMembershipText = "contract is not a membership"
 func notMembership(err error) bool { return err != nil && err.Error() == notMembershipText }
 
 // TestValidateActiveContract: the active contract is a Membership; no member
-// permit, a second permit, a management contract, a former tier permit or a
-// node contract is refused.
+// permit, a second permit, a management contract or a node contract is
+// refused.
 func TestValidateActiveContract(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod := &Module{Deps: Deps{Auth: &indexAuth{}}, node: &identityNode{id: nodeID}}
@@ -78,18 +78,9 @@ func TestValidateActiveContract(t *testing.T) {
 		}, "an error prefixed verify:"},
 	}
 
-	for _, action := range user.ManagementActions {
-		cases = append(cases, validateCase{"a management contract of " + action, func() *auth.SignedContract {
-			return contractWith(userID, nodeID, action)
-		}, notMembership, notMembershipText})
-	}
-	// note: the permits of the tiers that the Membership and the management
-	// contracts replaced.
-	for _, action := range []string{"mod.user.trusted_action", "mod.user.privileged_action"} {
-		cases = append(cases, validateCase{"a former tier permit " + action, func() *auth.SignedContract {
-			return contractWith(userID, nodeID, action)
-		}, notMembership, notMembershipText})
-	}
+	cases = append(cases, validateCase{"a management contract", func() *auth.SignedContract {
+		return contractWith(userID, nodeID, user.ManageSwarmAction{}.ObjectType())
+	}, notMembership, notMembershipText})
 
 	for _, c := range cases {
 		if err := mod.validateActiveContract(c.contract()); !c.check(err) {

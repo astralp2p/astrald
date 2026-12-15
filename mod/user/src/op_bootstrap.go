@@ -177,7 +177,7 @@ func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase str
 		return nil, err
 	}
 
-	err = mod.claim(ctx, signed[0], signed[1:]...)
+	err = mod.claim(ctx, signed...)
 	if err != nil {
 		return nil, err
 	}
@@ -232,21 +232,20 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 	if err != nil {
 		return err
 	}
-	return mod.claim(ctx, signed[0], signed[1:]...)
+	return mod.claim(ctx, signed...)
 }
 
-// signClaim builds the claim: a Membership, a ManageSwarmAction and a
-// ManageUserDataAction contract from userID to this node, one expiry for all
-// three. It signs each as the user with signUser and as the node,
-// validates the Membership, verifies the others, and returns them Membership
-// first. A failed or invalid signature returns the error, and the caller
-// stores nothing; a Coldcard asks three presses.
+// signClaim builds the claim contracts from userID to this node, the
+// Membership and one contract of each management action (memberContracts),
+// signs each as the user with signUser and as the node, and checks every
+// signature before it returns them, so a failed one leaves nothing to store.
 //
 // why not auth.sign_contract: its signer rule admits a caller that signs as
 // itself, and the claiming caller is the node or the manager; the op signs the
 // claim of this node and asks no signer rule.
 func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signUser func(*auth.Contract) (*crypto.Signature, error)) ([]*auth.SignedContract, error) {
-	contracts, err := claimContracts(userID, mod.node.Identity())
+	until := astral.Time(time.Now().Add(usermod.DefaultContractValidity))
+	contracts, err := memberContracts(userID, mod.node.Identity(), nil, until, user.ManagementActions)
 	if err != nil {
 		return nil, err
 	}
@@ -272,27 +271,6 @@ func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signU
 		}
 	}
 	return signed, nil
-}
-
-// claimContracts returns the unsigned claim of node for userID: the
-// Membership, then one management contract of each user.ManagementActions,
-// all expiring after usermod.DefaultContractValidity.
-func claimContracts(userID, node *astral.Identity) ([]*auth.Contract, error) {
-	until := astral.Time(time.Now().Add(usermod.DefaultContractValidity))
-	m, err := user.NewMembershipUntil(userID, node, nil, until)
-	if err != nil {
-		return nil, err
-	}
-
-	contracts := []*auth.Contract{m}
-	for _, action := range user.ManagementActions {
-		c, err := user.NewManagementContract(userID, node, action, until)
-		if err != nil {
-			return nil, err
-		}
-		contracts = append(contracts, c)
-	}
-	return contracts, nil
 }
 
 // isNodeOrManager reports whether caller is this node or its manager.

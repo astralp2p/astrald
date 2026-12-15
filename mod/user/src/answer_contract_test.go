@@ -515,16 +515,10 @@ func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 // why: the link names the filer with delegation 1, so an automatic answer
 // would give the filer the Privileged row, the user's key object included.
 func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		powers []string
-	}{
-		{"member", nil},
-		{"trusted", []string{manageUserDataAction}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	for name, powers := range map[string][]string{"member": nil, "trusted": {manageUserDataAction}} {
+		t.Run(name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
-			req := f.file(t, c.powers, seeObjectsType)
+			req := f.file(t, powers, seeObjectsType)
 			before := SwarmIDsForTest(f.mod.swarmState)
 
 			if out := react(t, f.mod); len(out) != 0 {
@@ -592,7 +586,7 @@ func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 	const membership = 500 * time.Millisecond
 	f := newWalkFixture(t, managesSwarm)
 	req := permitRequest(seeObjectsType)
-	seedMembership(t, f.authority, f.userID, req.FiledBy, membership)
+	seedMember(t, f.authority, f.userID, req.FiledBy, membership)
 	lapsed := time.Now().Add(membership)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)

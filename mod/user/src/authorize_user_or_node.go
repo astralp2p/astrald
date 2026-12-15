@@ -19,7 +19,7 @@ import (
 //
 // why no Privileged clause here: Shell, ConfigureNodeState and AdminManageApps
 // share this rule, and no power covers them. An action whose matrix row admits
-// Privileged nodes calls authorizeUserNodeOrSwarmManager from its own handler
+// Privileged nodes calls authorizeUserNodeOrPrivileged from its own handler
 // (AuthorizeAdminNetwork, AuthorizeSeeNodeState, AuthorizeUseBlueprints,
 // AuthorizeSeeObjects, AuthorizeSeeSwarm).
 func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
@@ -29,7 +29,7 @@ func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 	return actor.IsEqual(mod.Identity()) || actor.IsEqual(mod.node.Identity())
 }
 
-// authorizeUserNodeOrSwarmManager allows the user identity, this node's own
+// authorizeUserNodeOrPrivileged allows the user identity, this node's own
 // identity and every ManageSwarmAction holder of this node's swarm (a
 // Privileged node, see Holds), and nobody else.
 //
@@ -39,6 +39,6 @@ func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 // note: the handlers that call it are registered without NodeLocal, so a
 // Privileged node heads an app's contract chain for these actions (operator,
 // 2026-12-08). A Trusted node and a Member are refused.
-func (mod *Module) authorizeUserNodeOrSwarmManager(actor *astral.Identity) bool {
+func (mod *Module) authorizeUserNodeOrPrivileged(actor *astral.Identity) bool {
 	return mod.authorizeUserOrNode(actor) || mod.Holds(actor, manageSwarmAction)
 }

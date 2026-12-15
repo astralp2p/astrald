@@ -26,8 +26,7 @@ import (
 // through sync, signs the link as its subject, and both nodes hold the
 // contract.
 func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
-	a, b := runJoinedPair(t)
-	grantPower(t, a, b, activeContractOf(a).Issuer, manageSwarmAction)
+	a, b := runJoinedPair(t, "manage_swarm")
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -82,8 +81,7 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 // and the app it passes the permit to, hold ConnectAction wherever they hold
 // AdminNetwork (TestAdminNetworkLinkGivesConnectAction).
 func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
-	a, b := runJoinedPair(t)
-	grantPower(t, a, b, activeContractOf(a).Issuer, manageSwarmAction)
+	a, b := runJoinedPair(t, "manage_swarm")
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()

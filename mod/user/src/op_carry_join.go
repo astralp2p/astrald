@@ -21,17 +21,15 @@ type opCarryJoinArgs struct {
 }
 
 // OpCarryJoin carries the join of the caller, a node linked to this claimed
-// node, to the swarm, with the management contracts of Powers, a comma list of
-// power words. It sends this node's membership first. It then sends the
-// caller's membership and EOS when SwarmState holds one in force. Else it
-// sends the open join request this node carries for the caller and, for each
-// contract that answers it (the Membership, then one per power) that the set
-// lacks the caller's signature on, the proposal of the contract; it files the
-// request and the proposals that the set lacks. The caller replies to a
-// proposal with its signature, which the op adds. The op then streams the
-// answers to the request while the caller stays connected, and ends with the
-// caller's membership and EOS once SwarmState holds it, or with
-// ErrRequestExpired.
+// node, to the swarm for Powers. It sends this node's membership first, then
+// the caller's membership and EOS when SwarmState holds one in force.
+// Else it sends the open join request this node carries for the caller and,
+// while the set lacks the caller's signature on them, the proposals of the
+// contracts that answer the request; it files each that the set
+// lacks. The caller replies to a proposal with its signature, which the op
+// adds. The op then streams the answers to the request while the caller stays
+// connected, and ends with the caller's membership and EOS once SwarmState
+// holds it, or with ErrRequestExpired.
 //
 // why: no named action guards this op; it is the network entry of a join. It
 // refuses members and expelled nodes, and files nothing the user does not
@@ -192,8 +190,8 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.S
 
 // carryJoin returns what user.carry_join carries for joiner after this node's
 // membership: the membership of joiner in force in SwarmState, else the open
-// join request this node carries for joiner that asks for powers and the
-// proposals of the contracts that answer it, filing each that the set lacks.
+// join request this node carries for joiner for powers and the proposals of
+// the contracts that answer it, filing each that the set lacks.
 //
 // why the membership before the member check: a joiner the user approved
 // while it was offline collects its membership here, from any member.

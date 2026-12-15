@@ -159,6 +159,7 @@ func TestAnchorsByKind(t *testing.T) {
 	tests = append(tests, requestCases(t, u, m)...)
 	tests = append(tests, answerCases(t, u, m)...)
 	tests = append(tests, signatureCases(t, u, m)...)
+	tests = append(tests, managementCases(t, u, m)...)
 
 	admit := AdmitAnchored(testKinds(), u.id, verifySig)
 	for _, tt := range tests {

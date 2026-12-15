@@ -1,8 +1,6 @@
 package swarmstate
 
 import (
-	"slices"
-
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -36,14 +34,4 @@ func membershipLasts(set View, swarmUser, id *astral.Identity, t astral.Time) bo
 		return !found
 	})
 	return found
-}
-
-// namesManagement reports whether c carries a permit for any action in
-// user.ManagementActions, whether or not c is a management contract.
-//
-// note: c must hold no nil permit; HasPermit reads every permit.
-func namesManagement(c *auth.Contract) bool {
-	return slices.ContainsFunc(user.ManagementActions, func(action string) bool {
-		return len(c.HasPermit(action)) > 0
-	})
 }

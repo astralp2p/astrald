@@ -152,8 +152,9 @@ func runCarrierAndJoiner(t *testing.T) (carrier *nodetest.Node, userID *astral.I
 	return carrier, userID, joiner
 }
 
-// carryJoinOn calls user.carry_join on carrier from joiner, passes got each object it gets when got is set, and returns the
-// objects and the end of the call.
+// carryJoinOn calls user.carry_join on carrier from joiner, passes got each
+// object it gets when got is set, and returns the objects and the end of the
+// call.
 func carryJoinOn(ctx *astral.Context, joiner, carrier *nodetest.Node, got func(astral.Object) (astral.Object, error)) (objs []astral.Object, err error) {
 	err = clientTo(joiner, carrier).CarryJoin(ctx, nil, func(obj astral.Object) (astral.Object, error) {
 		objs = append(objs, obj)

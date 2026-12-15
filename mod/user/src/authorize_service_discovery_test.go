@@ -107,7 +107,7 @@ func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
 	for _, c := range []struct {
@@ -143,7 +143,7 @@ func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	app, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMembership(t, authority, userID, host, time.Hour)
+	seedMember(t, authority, userID, host, time.Hour)
 	indexDiscovery(t, authority, privileged, subject, "player", 0)
 	indexDiscovery(t, authority, host, app, "player", 0)
 
@@ -177,23 +177,17 @@ func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
 // (AuthorizeServiceDiscoveryAsIssuer). The same chain on a node that is only
 // a Member admits nothing, and p as the caller discovers nothing.
 func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		powers []string
-	}{
-		{"privileged", []string{manageSwarmAction}},
-		{"member", nil},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	for name, powers := range map[string][]string{"privileged": {manageSwarmAction}, "member": nil} {
+		t.Run(name, func(t *testing.T) {
 			userID, approver := astral.GenerateIdentity(), astral.GenerateIdentity()
 			authority := discoveryWalk(t, userID, approver)
 			host, app, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-			seedMember(t, authority, userID, approver, time.Hour, c.powers...)
-			seedMembership(t, authority, userID, host, time.Hour)
+			seedMember(t, authority, userID, approver, time.Hour, powers...)
+			seedMember(t, authority, userID, host, time.Hour)
 			indexDiscovery(t, authority, approver, host, "player", 1)
 			indexDiscovery(t, authority, host, app, "player", 0)
 
-			want := len(c.powers) > 0
+			want := len(powers) > 0
 			for _, node := range []*astral.Identity{approver, other} {
 				if got := discovers(authority, app, "player", node); got != want {
 					t.Errorf("the app discovers player on %v through app ← host ← this node: %v; want %v", node, got, want)
@@ -226,18 +220,12 @@ func TestServiceDiscoveryRefusesThisNode(t *testing.T) {
 // Member discovers a service on this node as itself, and a delegable
 // discovery permit either signs gives its subject nothing.
 func TestMemberTrustedServiceDiscoveryNodeLocal(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		powers []string
-	}{
-		{"trusted", []string{manageUserDataAction}},
-		{"member", nil},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	for name, powers := range map[string][]string{"trusted": {manageUserDataAction}, "member": nil} {
+		t.Run(name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 			authority := discoveryWalk(t, userID, nodeID)
 			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
+			seedMember(t, authority, userID, signer, time.Hour, powers...)
 			indexDiscovery(t, authority, signer, subject, "player", 1)
 
 			if discovers(authority, signer, "player", nodeID) {

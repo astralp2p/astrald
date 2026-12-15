@@ -52,17 +52,3 @@ func activeContractOf(n *nodetest.Node) *auth.SignedContract {
 // claimEntries is how many entries a claim adds to SwarmState: the
 // Membership and one management contract of each power.
 var claimEntries = uint64(1 + len(user.ManagementActions))
-
-// claimOf returns the contracts of the claim of n that its swarm state holds:
-// those the user issued to n.
-func claimOf(t *testing.T, n *nodetest.Node) (claim []*auth.SignedContract) {
-	t.Helper()
-	userID := activeContractOf(n).Issuer
-	swarmStoreOf(t, n).Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		if sc, ok := obj.(*auth.SignedContract); ok && sc.Issuer.IsEqual(userID) && sc.Subject.IsEqual(n.Identity()) {
-			claim = append(claim, sc)
-		}
-		return true
-	})
-	return claim
-}

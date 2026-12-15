@@ -165,7 +165,7 @@ func TestMatrixTable(t *testing.T) {
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
 	cells := []struct {
@@ -203,7 +203,7 @@ func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMembership(t, authority, userID, host, time.Hour)
+	seedMember(t, authority, userID, host, time.Hour)
 	indexPermit(t, authority, privileged, subject, adminNetworkType, 0)
 	indexPermit(t, authority, host, app, adminNetworkType, 0)
 	ctx := astral.NewContext(nil)
@@ -228,19 +228,13 @@ func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
 // action, and a delegable mod.nodes.connect_action permit gives its subject no
 // ConnectAction.
 func TestMemberTrustedAdminNetworkNodeLocal(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		powers []string
-	}{
-		{"trusted", []string{manageUserDataAction}},
-		{"member", nil},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	for name, powers := range map[string][]string{"trusted": {manageUserDataAction}, "member": nil} {
+		t.Run(name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 			authority, _ := connectWalk(t, userID, nodeID)
 			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 			connectSubject := astral.GenerateIdentity()
-			seedMember(t, authority, userID, signer, time.Hour, c.powers...)
+			seedMember(t, authority, userID, signer, time.Hour, powers...)
 			indexPermit(t, authority, signer, subject, adminNetworkType, 1)
 			indexPermit(t, authority, signer, connectSubject, connectType, 1)
 			ctx := astral.NewContext(nil)

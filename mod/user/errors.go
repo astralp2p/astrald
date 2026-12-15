@@ -46,9 +46,6 @@ var ErrRequestFromFuture = errors.New("request filed in the future")
 // ErrNoJoinProposal answers an approval of a join request when SwarmState
 // holds no proposal of one of the contracts that answer it: the Membership,
 // and the management contract of each power the request asks for.
-//
-// note: the text and its prefix stay as they were; a refusal crosses the query
-// as its text alone, and clients match it.
 var ErrNoJoinProposal = errors.New("no proposal of the membership that answers the join request")
 
 // ErrJoinerNotSigned answers an approval of a join request whose joiner has

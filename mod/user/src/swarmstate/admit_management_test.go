@@ -1,7 +1,6 @@
 package swarmstate
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -15,17 +14,6 @@ var (
 	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
 )
 
-// management returns the management contract of action that issuer gives
-// subject, expiring at until.
-func management(t *testing.T, issuer, subject key, action string, until time.Time) *auth.SignedContract {
-	t.Helper()
-	c, err := user.NewManagementContract(issuer.id, subject.id, action, astral.Time(until))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return signContract(t, c, issuer, subject)
-}
-
 // withPermits returns a contract from issuer to subject that carries a
 // permit for each action, expiring at until.
 func withPermits(t *testing.T, issuer, subject key, until time.Time, actions ...string) *auth.SignedContract {
@@ -37,122 +25,32 @@ func withPermits(t *testing.T, issuer, subject key, until time.Time, actions ...
 	return signContract(t, c, issuer, subject)
 }
 
-// managementStore returns a store that admits by AdmitAnchored for the user u.
-func managementStore(u key) *Store {
-	return New(newMemFiles(), testKinds(), verifyEntry, AdmitAnchored(testKinds(), u.id, verifySig))
-}
-
-// TestManagementNeedsSubjectMembership: a management contract of the user
-// waits for a Membership of its subject, and enters once one arrives.
-func TestManagementNeedsSubjectMembership(t *testing.T) {
-	u, m := newKey(), newKey()
-	s := managementStore(u)
-	ctx := astral.NewContext(nil)
-	sc := management(t, u, m, manageSwarmAction, time.Now().Add(30*time.Minute))
-
-	if _, err := s.Add(ctx, sc); !errors.Is(err, ErrNotYet) {
-		t.Fatalf("Add before the Membership: %v, want ErrNotYet", err)
-	}
-	if _, err := s.Add(ctx, membership(t, u, m)); err != nil {
-		t.Fatal(err)
-	}
-	id, err := s.Add(ctx, sc)
-	if err != nil {
-		t.Fatalf("Add after the Membership: %v", err)
-	}
-	if !s.Has(id) {
-		t.Error("the management contract is not in the set")
-	}
-}
-
-// TestManagementLaterThanMembershipNotAdmitted: a management contract that
-// outlasts every Membership of its subject waits, and the set never holds it
-// until a Membership that lasts as long arrives.
-func TestManagementLaterThanMembershipNotAdmitted(t *testing.T) {
-	u, m := newKey(), newKey()
-	s := managementStore(u)
-	ctx := astral.NewContext(nil)
-	until := time.Now().Add(2 * time.Hour)
-	sc := management(t, u, m, manageUserDataAction, until)
-
-	if _, err := s.Add(ctx, membership(t, u, m)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Add(ctx, sc); !errors.Is(err, ErrNotYet) {
-		t.Fatalf("Add over an hour's Membership: %v, want ErrNotYet", err)
-	}
-	if s.Has(mustID(t, sc)) {
-		t.Fatal("the set holds a management contract longer than the Membership")
-	}
-
-	if _, err := s.Add(ctx, contract(t, u, m, memberAction, until)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Add(ctx, sc); err != nil {
-		t.Fatalf("Add once a Membership lasts as long: %v", err)
-	}
-}
-
-// TestManagementOnlyFromTheUser: a management contract that the user did not
-// issue never enters the set, whether a member, a holder of ManageSwarmAction
-// or a stranger issued it, and neither does one to the user.
-func TestManagementOnlyFromTheUser(t *testing.T) {
-	u, h, m, stranger := newKey(), newKey(), newKey(), newKey()
-	until := time.Now().Add(30 * time.Minute)
-	set := setOf(t, membership(t, u, h), membership(t, u, m), management(t, u, h, manageSwarmAction, until))
-	admit := AdmitAnchored(testKinds(), u.id, verifySig)
-
-	for name, sc := range map[string]*auth.SignedContract{
-		"holder to a member": management(t, h, m, manageUserDataAction, until),
-		"member to a member": management(t, m, h, manageSwarmAction, until),
-		"stranger":           management(t, stranger, m, manageUserDataAction, until),
-		"user to user":       management(t, u, u, manageSwarmAction, until),
-		"holder to the user": management(t, h, u, manageUserDataAction, until),
-	} {
-		if got := admit(set, sc); got != Reject {
-			t.Errorf("%v: verdict %v, want Reject", name, got)
-		}
-	}
-}
-
-// TestManagementWithExtraPermitRejected: a contract that names a management
-// permit beside another permit, or with a delegation, is no management
-// contract and never enters the set.
-func TestManagementWithExtraPermitRejected(t *testing.T) {
-	u, m := newKey(), newKey()
-	until := time.Now().Add(30 * time.Minute)
-	set := setOf(t, membership(t, u, m))
-	admit := AdmitAnchored(testKinds(), u.id, verifySig)
-	delegable := withPermits(t, u, m, until, manageSwarmAction)
+// managementCases: a management contract enters only from the user, with one
+// management permit and no delegation, to a subject whose Membership in the
+// set lasts as long, and waits while the set holds no such Membership. A
+// contract that names the member permit beside another permit is no
+// Membership, whoever issued it.
+func managementCases(t *testing.T, u, m key) []anchorCase {
+	h, x := newKey(), newKey()
+	soon, late := time.Now().Add(30*time.Minute), time.Now().Add(2*time.Hour)
+	set := []astral.Object{membership(t, u, h), membership(t, u, m), withPermits(t, u, h, soon, manageSwarmAction)}
+	delegable := withPermits(t, u, m, soon, manageSwarmAction).Contract
 	delegable.Permits[0].Delegation = 1
 
-	for name, sc := range map[string]*auth.SignedContract{
-		"two management permits": withPermits(t, u, m, until, manageSwarmAction, manageUserDataAction),
-		"and another permit":     withPermits(t, u, m, until, manageUserDataAction, otherAction),
-		"delegable":              signContract(t, delegable.Contract, u, m),
-	} {
-		if got := admit(set, sc); got != Reject {
-			t.Errorf("%v: verdict %v, want Reject", name, got)
-		}
-	}
-}
-
-// TestMembershipWithExtraPermitRejected: a contract that names the member
-// permit beside any other permit is no Membership and never enters the set,
-// whoever issued it.
-func TestMembershipWithExtraPermitRejected(t *testing.T) {
-	u, m, x := newKey(), newKey(), newKey()
-	until := time.Now().Add(30 * time.Minute)
-	set := setOf(t, membership(t, u, m))
-	admit := AdmitAnchored(testKinds(), u.id, verifySig)
-
-	for name, sc := range map[string]*auth.SignedContract{
-		"user, member and management": withPermits(t, u, x, until, memberAction, manageSwarmAction),
-		"user, member and other":      withPermits(t, u, x, until, memberAction, otherAction),
-		"member, member and other":    withPermits(t, m, x, until, otherAction, memberAction),
-	} {
-		if got := admit(set, sc); got != Reject {
-			t.Errorf("%v: verdict %v, want Reject", name, got)
-		}
+	return []anchorCase{
+		{"ManagementOfUserToMember", set, withPermits(t, u, m, soon, manageSwarmAction), Accept},
+		{"ManagementWithoutMembershipNotYet", set, withPermits(t, u, x, soon, manageSwarmAction), NotYet},
+		{"ManagementOutlastingMembershipNotYet", set, withPermits(t, u, m, late, manageUserDataAction), NotYet},
+		{"ManagementOfHolderRejected", set, withPermits(t, h, m, soon, manageUserDataAction), Reject},
+		{"ManagementOfMemberRejected", set, withPermits(t, m, h, soon, manageSwarmAction), Reject},
+		{"ManagementOfStrangerRejected", set, withPermits(t, x, m, soon, manageUserDataAction), Reject},
+		{"ManagementToUserRejected", set, withPermits(t, u, u, soon, manageSwarmAction), Reject},
+		{"ManagementOfHolderToUserRejected", set, withPermits(t, h, u, soon, manageUserDataAction), Reject},
+		{"TwoManagementPermitsRejected", set, withPermits(t, u, m, soon, manageSwarmAction, manageUserDataAction), Reject},
+		{"ManagementAndOtherPermitRejected", set, withPermits(t, u, m, soon, manageUserDataAction, otherAction), Reject},
+		{"DelegableManagementRejected", set, signContract(t, delegable, u, m), Reject},
+		{"MemberAndManagementPermitsRejected", set, withPermits(t, u, x, soon, memberAction, manageSwarmAction), Reject},
+		{"MemberAndOtherPermitsRejected", set, withPermits(t, u, x, soon, memberAction, otherAction), Reject},
+		{"MemberAndOtherPermitsOfMemberRejected", set, withPermits(t, m, x, soon, otherAction, memberAction), Reject},
 	}
 }

@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
+	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -51,11 +53,11 @@ func TestJoinCompletesAcrossThreeNodes(t *testing.T) {
 	})
 }
 
-// joinWhileUserAnswers runs user.join on joiner through carrier, approves the
-// join request as the user on keyNode, which holds the user key, while the
-// join blocks, and returns the membership the join answers. It fails unless
-// that membership carries the user's answer.
-func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node) *auth.SignedContract {
+// joinWhileUserAnswers runs user.join for powers on joiner through carrier,
+// approves the join request as the user on keyNode, which holds the user key,
+// while the join blocks, and returns the membership the join answers. It
+// fails unless that membership carries the user's answer.
+func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node, powers ...string) *auth.SignedContract {
 	t.Helper()
 
 	ctx, cancel := netContext()
@@ -66,7 +68,7 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node)
 	}
 	result := make(chan joined, 1)
 	go func() {
-		m, err := joiner.User(joiner.Identity()).Join(ctx, carrier.Identity().String(), nil)
+		m, err := joiner.User(joiner.Identity()).Join(ctx, carrier.Identity().String(), powers)
 		result <- joined{m, err}
 	}()
 
@@ -102,24 +104,39 @@ func membershipsOf(store *swarmstate.Store, id *astral.Identity) (n int) {
 }
 
 // runJoinedPair runs the key node a, claimed with generated words, and b,
-// which joins the swarm of a through a, and returns once the two settle
-// (settleJoins).
-func runJoinedPair(t *testing.T) (a, b *nodetest.Node) {
+// which joins the swarm of a through a for powers, and returns once the two
+// settle (settleJoins) and both read the powers of b.
+func runJoinedPair(t *testing.T, powers ...string) (a, b *nodetest.Node) {
 	t.Helper()
 	a = runClaimed(t, "")
-	b = runJoiner(t, a)
+	b = runJoiner(t, a, powers...)
 	settleJoins(t, a, b)
+	waitPowers(t, b.Identity(), powers, a, b)
 	return a, b
 }
 
-// runJoiner runs a node that joins the swarm of keyNode through keyNode while
-// keyNode answers as the user.
-func runJoiner(t *testing.T, keyNode *nodetest.Node) *nodetest.Node {
+// runJoiner runs a node that joins the swarm of keyNode through keyNode for
+// powers while keyNode answers as the user.
+func runJoiner(t *testing.T, keyNode *nodetest.Node, powers ...string) *nodetest.Node {
 	t.Helper()
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.AddEndpoint(keyNode)
-	joinWhileUserAnswers(t, n, keyNode, keyNode)
+	joinWhileUserAnswers(t, n, keyNode, keyNode, powers...)
 	return n
+}
+
+// waitPowers waits until each of nodes reads that id holds the management
+// action of each of powers.
+func waitPowers(t *testing.T, id *astral.Identity, powers []string, nodes ...*nodetest.Node) {
+	t.Helper()
+	for _, n := range nodes {
+		for _, power := range powers {
+			action, _ := user.PowerAction(power)
+			nodetest.WaitFor(t, power+" of "+id.String()+" on "+n.Identity().String(), func() bool {
+				return n.Modules().Find("user").(usermod.Module).Holds(id, action)
+			})
+		}
+	}
 }
 
 // settleJoins waits until the swarm states of keyNode and of each joined node
@@ -162,4 +179,27 @@ func membershipIDs(store *swarmstate.Store) (ids []string) {
 	})
 	slices.Sort(ids)
 	return ids
+}
+
+// The management permits that Holds reads, for the node tests.
+var (
+	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
+	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
+)
+
+// powerTo is the management contract by which userID gives subject action, a
+// management permit (Holds), for half an hour. The power counts only while
+// subject also holds a Membership in force.
+//
+// why shorter than the hour of a test Membership: admission refuses a
+// management contract that outlasts every Membership of its subject
+// (admitManagement), and the Membership is built a moment earlier.
+func powerTo(t *testing.T, userID, subject *astral.Identity, action string) *auth.Contract {
+	t.Helper()
+
+	c, err := user.NewManagementContract(userID, subject, action, astral.Time(time.Now().Add(30*time.Minute)))
+	if err != nil {
+		t.Fatalf("new power contract: %v", err)
+	}
+	return c
 }

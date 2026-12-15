@@ -27,7 +27,7 @@ type joinSession struct {
 	request *astral.ObjectID
 	// signed holds the action of each contract this session signed a proposal
 	// of.
-	signed map[string]bool
+	signed []string
 	// membership is the joiner's membership the carrier handed over.
 	membership *auth.SignedContract
 }
@@ -97,7 +97,7 @@ func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) 
 	}
 	// note: check admits one permit, so its action names the contract.
 	action := string(p.Contract.Permits[0].Action)
-	if s.signed[action] {
+	if slices.Contains(s.signed, action) {
 		return nil, astral.NewErrUnexpectedObject(p)
 	}
 
@@ -105,10 +105,7 @@ func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) 
 	if err != nil {
 		return nil, fmt.Errorf("sign the contract: %w", err)
 	}
-	if s.signed == nil {
-		s.signed = map[string]bool{}
-	}
-	s.signed[action] = true
+	s.signed = append(s.signed, action)
 	return sig, nil
 }
 

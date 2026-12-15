@@ -111,7 +111,7 @@ func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
 
 	ctx := astral.NewContext(nil)

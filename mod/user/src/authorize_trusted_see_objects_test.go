@@ -36,7 +36,7 @@ func TestTrustedSeesObjectsOnThisNodeOnly(t *testing.T) {
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction, manageUserDataAction)
 	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, userID, expelled, time.Hour, manageUserDataAction)
 	seedMember(t, authority, userID, lapsed, -time.Minute, manageUserDataAction)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)

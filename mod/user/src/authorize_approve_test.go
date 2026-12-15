@@ -130,8 +130,8 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	}
 
 	lapsed := astral.GenerateIdentity()
-	seedMembership(t, authority, userID, lapsed, time.Hour)
-	seedPower(t, authority, userID, lapsed, manageSwarmAction, -time.Minute)
+	seedMember(t, authority, userID, lapsed, -time.Minute, manageSwarmAction)
+	seedMember(t, authority, userID, lapsed, time.Hour)
 	checkAnswer(t, authority, approveRegistration, "a Member whose Privileged membership expired", lapsed, false)
 }
 
@@ -147,7 +147,7 @@ func TestOnlyUserMayApproveJoinAndExpel(t *testing.T) {
 	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, member, time.Hour)
 
 	for _, a := range userOnlyActions() {
 		indexPermit(t, authority, userID, userManager, a.name, 0)

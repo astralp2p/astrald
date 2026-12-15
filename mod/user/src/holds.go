@@ -41,10 +41,7 @@ func (mod *Module) heldUntil(id *astral.Identity, action string) (until astral.T
 		return until // why: a lookup fault holds nothing
 	}
 	for _, c := range contracts {
-		if a, ok := user.ManagementOf(c.Contract); !ok || a != action {
-			continue
-		}
-		if c.ExpiresAt.Time().After(until.Time()) {
+		if a, ok := user.ManagementOf(c.Contract); ok && a == action && c.ExpiresAt.Time().After(until.Time()) {
 			until = c.ExpiresAt
 		}
 	}

@@ -50,13 +50,36 @@ func parsePowers(arg string) ([]string, error) {
 }
 
 // powerActions returns the management action of each power word in powers,
-// which parsePowers has validated.
-func powerActions(powers []string) []string {
+// which parsePowers or JoinRequest.ValidPowers has validated.
+func powerActions[W ~string](powers []W) []string {
 	actions := make([]string, len(powers))
 	for i, w := range powers {
-		actions[i], _ = user.PowerAction(w)
+		actions[i], _ = user.PowerAction(string(w))
 	}
 	return actions
+}
+
+// memberContracts returns the contracts by which swarmUser brings node into
+// the swarm: the Membership, then the management contract of each of
+// actions, all for requestID and until until.
+//
+// why one expiry: a management contract may not outlast the Membership of its
+// subject (SwarmState admission).
+func memberContracts(swarmUser, node *astral.Identity, requestID *astral.ObjectID, until astral.Time, actions []string) ([]*auth.Contract, error) {
+	m, err := user.NewMembershipUntil(swarmUser, node, requestID, until)
+	if err != nil {
+		return nil, err
+	}
+	contracts := []*auth.Contract{m}
+	for _, action := range actions {
+		c, err := user.NewManagementContract(swarmUser, node, action, until)
+		if err != nil {
+			return nil, err
+		}
+		c.RequestID = requestID
+		contracts = append(contracts, c)
+	}
+	return contracts, nil
 }
 
 // SetActiveContract writes the contract to the durable tree store. It validates
@@ -74,15 +97,15 @@ func (mod *Module) SetActiveContract(signed *auth.SignedContract) error {
 // errClaimed answers a claim that another claim has preceded.
 var errClaimed = errors.New("the node has an active contract")
 
-// claim stores membership and the management contracts of this node, then
-// sets membership as the active contract, unless the node has one already,
-// and backfills SwarmState.
+// claim stores signed, the claim Membership first and then the management
+// contracts of this node, and sets the Membership as the active contract,
+// unless the node has one already, then backfills SwarmState.
 //
 // why mu: the check and the set are one transition; two claims would each pass
 // an unlocked check, and the second set would replace the first.
 // why every contract before the set: a store that fails leaves the node
 // unclaimed, never claimed without its management contracts.
-func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, management ...*auth.SignedContract) error {
+func (mod *Module) claim(ctx *astral.Context, signed ...*auth.SignedContract) error {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
@@ -90,22 +113,22 @@ func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, m
 		return errClaimed
 	}
 
-	for _, sc := range slices.Concat([]*auth.SignedContract{membership}, management) {
+	for _, sc := range signed {
 		if _, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), sc); err != nil {
 			return err
 		}
 	}
 
-	if err := mod.SetActiveContract(membership); err != nil {
+	if err := mod.SetActiveContract(signed[0]); err != nil {
 		return err
 	}
-	mod.backfillSwarmState(membership, management)
+	mod.backfillSwarmState(signed...)
 	return nil
 }
 
-// backfillSwarmState adds the claim membership and the management contracts
-// of this node to the store, then every indexed membership of its user and
-// every indexed relay-for contract the store admits.
+// backfillSwarmState adds the claim contracts, its Membership first, to the
+// store, then every indexed membership of its user and every indexed
+// relay-for contract the store admits.
 //
 // why: an unclaimed node's store admits nothing, while the node registers and
 // indexes the apps it hosts; the claim anchors them.
@@ -116,13 +139,12 @@ func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, m
 // fixme: a crash between the set of the active contract and this pass leaves
 // the earlier contracts, the management contracts of the claim included, out
 // of the store; a load adds only the active contract.
-func (mod *Module) backfillSwarmState(claim *auth.SignedContract, management []*auth.SignedContract) {
-	mod.addSwarmEntry(claim)
-	for _, sc := range management {
+func (mod *Module) backfillSwarmState(claim ...*auth.SignedContract) {
+	for _, sc := range claim {
 		mod.addSwarmEntry(sc)
 	}
 
-	memberships, err := mod.findMemberships(claim.Issuer)
+	memberships, err := mod.findMemberships(claim[0].Issuer)
 	if err != nil {
 		mod.log.Error("find the memberships to add to the swarm state: %v", err)
 	}

@@ -33,17 +33,16 @@ type opJoinArgs struct {
 	Out    string
 }
 
-// OpJoin makes this unclaimed node join the swarm of Node, a member of it,
-// with the management contracts of Powers, a comma list of power words (empty
-// for the Membership alone). It asks Node to carry the join
+// OpJoin makes this unclaimed node join the swarm of Node, a member of it, for
+// Powers (power words, none when empty). It asks Node to carry the join
 // (user.carry_join), signs the proposals of its contracts with the node key,
 // and claims this node with the membership Node hands over once the user
-// signed it. The management contracts reach this node through SwarmState. The
-// op waits while the caller stays connected, and a later call re-attaches to
-// the same request. The reply is the membership. Node invites this node when
-// it calls the op itself, as user.adopt does.
+// signed it. The op waits while the caller stays connected, and a later call
+// re-attaches to the same request. The reply is the membership. Node invites
+// this node when it calls the op itself, as user.adopt does.
 // Spec: .ai/system/protocols/user/ops/user.join.md
 //
+// note: the management contracts reach this node through SwarmState.
 // why the origin and caller gates of user.bootstrap: the op claims this node,
 // so it admits the same queries (isNodeOrManager), and the invitation
 // (admitJoin).
@@ -152,9 +151,8 @@ func (mod *Module) admitInvitation() error {
 }
 
 // joinThrough asks carrier, as this node, to carry this node into its swarm
-// with the management contracts of powers, and returns the membership carrier
-// hands over once the user signed it. Each object carrier sends goes through a
-// joinSession.
+// for powers, and returns the membership carrier hands over once the user
+// signed it. Each object carrier sends goes through a joinSession.
 func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, powers []string) (*auth.SignedContract, error) {
 	// why: the session reads the ban set, which Run builds before ready.
 	if err := mod.waitReady(ctx); err != nil {

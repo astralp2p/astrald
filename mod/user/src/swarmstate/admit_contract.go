@@ -35,7 +35,7 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Accept
 	}
 
-	if namesManagement(sc.Contract) {
+	if slices.ContainsFunc(user.ManagementActions, func(action string) bool { return len(sc.HasPermit(action)) > 0 }) {
 		return admitManagement(set, swarmUser, sc)
 	}
 

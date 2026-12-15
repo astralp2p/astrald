@@ -66,40 +66,18 @@ func newJoinAnswerFixture(t *testing.T) *joinAnswerFixture {
 	return f
 }
 
-// file adds a join request of the joiner that the carrier carries, filed at
-// filedAt, and returns it.
-func (f *joinAnswerFixture) file(t *testing.T, filedAt time.Time) *user.SignedJoinRequest {
+// file adds a join request of the joiner for powers that the carrier
+// carries, filed at filedAt, and returns it.
+func (f *joinAnswerFixture) file(t *testing.T, filedAt time.Time, powers ...string) *user.SignedJoinRequest {
 	t.Helper()
-	r := joinRequestAt(f.carrier, f.joiner, filedAt)
+	r := joinRequestAt(f.carrier, f.joiner, filedAt, powers...)
 	f.add(t, r)
 	return r
 }
 
-// propose adds the proposal of the Membership that joinProposals builds for
-// the request id as if it were asked, and returns it.
-func (f *joinAnswerFixture) propose(t *testing.T, id *astral.ObjectID, asked *user.JoinRequest) *user.SignedContractProposal {
-	t.Helper()
-	p := &user.SignedContractProposal{ContractProposal: membershipBody(t, f.userID, id, asked), ProposedBySig: validSig()}
-	f.add(t, p)
-	return p
-}
-
-// filePowers adds a join request of the joiner that the carrier carries, filed
-// now, that asks for powers, and returns it.
-func (f *joinAnswerFixture) filePowers(t *testing.T, powers ...string) *user.SignedJoinRequest {
-	t.Helper()
-	r := joinRequestAt(f.carrier, f.joiner, time.Now())
-	r.Powers = nil
-	for _, p := range powers {
-		r.Powers = append(r.Powers, astral.String8(p))
-	}
-	f.add(t, r)
-	return r
-}
-
-// proposeAll adds the proposals that joinProposals builds for the request id
-// as if it were asked, Membership first, and returns them.
-func (f *joinAnswerFixture) proposeAll(t *testing.T, id *astral.ObjectID, asked *user.JoinRequest) (out []*user.SignedContractProposal) {
+// propose adds the proposals that joinProposals builds for the request id as
+// if it were asked, and returns them, the Membership first.
+func (f *joinAnswerFixture) propose(t *testing.T, id *astral.ObjectID, asked *user.JoinRequest) (ps []*user.SignedContractProposal) {
 	t.Helper()
 	bodies, err := joinProposals(f.userID, id, asked)
 	if err != nil {
@@ -108,9 +86,9 @@ func (f *joinAnswerFixture) proposeAll(t *testing.T, id *astral.ObjectID, asked 
 	for _, body := range bodies {
 		p := &user.SignedContractProposal{ContractProposal: body, ProposedBySig: validSig()}
 		f.add(t, p)
-		out = append(out, p)
+		ps = append(ps, p)
 	}
-	return out
+	return ps
 }
 
 // sign adds the signature of signer on the contract of p.
@@ -126,7 +104,7 @@ func (f *joinAnswerFixture) join(t *testing.T, filedAt time.Time) (*astral.Objec
 	t.Helper()
 	r := f.file(t, filedAt)
 	id := mustID(t, r)
-	p := f.propose(t, id, r.JoinRequest)
+	p := f.propose(t, id, r.JoinRequest)[0]
 	f.sign(t, p, f.joiner)
 	return id, p
 }
@@ -171,14 +149,14 @@ func (f *joinAnswerFixture) requireUserSignature(t *testing.T, obj astral.Object
 // answered again and signs nothing.
 func TestApproveJoinChecks(t *testing.T) {
 	now := time.Now()
-	// other files a request and proposes its membership as asked, and the
-	// joiner signs that proposal.
-	other := func(t *testing.T, f *joinAnswerFixture, ask func(*user.JoinRequest)) *astral.ObjectID {
-		r := f.file(t, now)
+	// other files a request for powers and proposes its membership as asked,
+	// and the joiner signs that proposal.
+	other := func(t *testing.T, f *joinAnswerFixture, ask func(*user.JoinRequest), powers ...string) *astral.ObjectID {
+		r := f.file(t, now, powers...)
 		id := mustID(t, r)
 		asked := *r.JoinRequest
 		ask(&asked)
-		f.sign(t, f.propose(t, id, &asked), f.joiner)
+		f.sign(t, f.propose(t, id, &asked)[0], f.joiner)
 		return id
 	}
 	for _, c := range []struct {
@@ -216,6 +194,14 @@ func TestApproveJoinChecks(t *testing.T) {
 		{"no signature of the joiner", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
 			r := f.file(t, now)
 			f.propose(t, mustID(t, r), r.JoinRequest)
+			return mustID(t, r)
+		}, usermod.ErrJoinerNotSigned},
+		{"no proposal of a power", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
+			return other(t, f, func(r *user.JoinRequest) { r.Powers = nil }, "manage_user_data")
+		}, usermod.ErrNoJoinProposal},
+		{"no signature of the joiner on a power", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
+			r := f.file(t, now, "manage_user_data")
+			f.sign(t, f.propose(t, mustID(t, r), r.JoinRequest)[0], f.joiner)
 			return mustID(t, r)
 		}, usermod.ErrJoinerNotSigned},
 		{"a signature of the user in the set", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
@@ -288,123 +274,43 @@ func TestApproveSignsExactlyOneObject(t *testing.T) {
 }
 
 // TestApproveJoinWithPowersSignsEveryContract: the user's approval of a join
-// request for powers signs the contract of each proposal once with the user
-// key, the Membership first, and adds those signatures alone.
+// request for powers answers a signature of the user on each proposal, the
+// Membership first, and signs each contract still unsigned once with the user
+// key. Once the user signed the Membership and it is in force, an approval
+// still signs the management contracts, so a press that failed on a later
+// contract can be repeated.
 func TestApproveJoinWithPowersSignsEveryContract(t *testing.T) {
-	f := newJoinAnswerFixture(t)
-	r := f.filePowers(t, "manage_swarm", "manage_user_data")
-	id := mustID(t, r)
-	proposals := f.proposeAll(t, id, r.JoinRequest)
-	for _, p := range proposals {
-		f.sign(t, p, f.joiner)
-	}
-	before := SwarmIDsForTest(f.mod.swarmState)
-
-	objs := f.approve(t, id)
-
-	if len(objs) != 1 || len(f.crypto.calls) != 3 {
-		t.Fatalf("answered %v after %d signatures; want the first signature, from three", objs, len(f.crypto.calls))
-	}
-	f.requireUserSignature(t, objs[0], proposals[0])
-	for i, p := range proposals {
-		call := f.crypto.calls[i]
-		if !secp256k1.Identity(call.key).IsEqual(f.userID) || !mustID(t, call.obj).IsEqual(mustID(t, p.Contract)) {
-			t.Fatalf("signature %d is a %v as %v; want the contract of proposal %d as the user", i, call.obj.ObjectType(), secp256k1.Identity(call.key), i)
-		}
-		if got := signatureOf(f.mod.swarmState, mustID(t, p), f.userID); got == nil {
-			t.Fatalf("the set lacks the signature of the user on proposal %d", i)
-		}
-	}
-	if got := len(SwarmIDsForTest(f.mod.swarmState)) - len(before); got != 3 {
-		t.Fatalf("the set grew by %d entries; want the three signatures", got)
-	}
-}
-
-// TestApproveJoinWithPowersNeedsEveryProposalSigned: the approval of a request
-// for powers is refused, and signs nothing, while the set lacks a proposal of
-// a power or the joiner's signature on one.
-func TestApproveJoinWithPowersNeedsEveryProposalSigned(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		setup func(t *testing.T, f *joinAnswerFixture, id *astral.ObjectID, r *user.JoinRequest)
-		want  error
-	}{
-		{"a proposal of a power the set lacks", func(t *testing.T, f *joinAnswerFixture, id *astral.ObjectID, r *user.JoinRequest) {
-			f.sign(t, f.propose(t, id, r), f.joiner)
-		}, usermod.ErrNoJoinProposal},
-		{"no signature of the joiner on a power", func(t *testing.T, f *joinAnswerFixture, id *astral.ObjectID, r *user.JoinRequest) {
-			ps := f.proposeAll(t, id, r)
-			f.sign(t, ps[0], f.joiner)
-		}, usermod.ErrJoinerNotSigned},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	for _, signed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the Membership signed %v", signed), func(t *testing.T) {
 			f := newJoinAnswerFixture(t)
-			r := f.filePowers(t, "manage_user_data")
+			r := f.file(t, time.Now(), "manage_swarm", "manage_user_data")
 			id := mustID(t, r)
-			c.setup(t, f, id, r.JoinRequest)
-			before := SwarmIDsForTest(f.mod.swarmState)
-
-			_, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true)
-
-			if !errors.Is(err, c.want) || !usermod.IsNotYetAnswerable(err) {
-				t.Fatalf("AnswerAs = %v; want %v, which an approver retries", err, c.want)
+			proposals := f.propose(t, id, r.JoinRequest)
+			for _, p := range proposals {
+				f.sign(t, p, f.joiner)
 			}
-			if len(f.crypto.calls) != 0 {
-				t.Fatalf("signed %d times; want none", len(f.crypto.calls))
+			unsigned := proposals
+			if signed {
+				f.sign(t, proposals[0], f.userID)
+				f.add(t, nodeContract(f.userID, f.joiner))
+				unsigned = proposals[1:]
 			}
-			f.requireUnchanged(t, before)
+
+			objs, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true)
+
+			if err != nil || len(objs) != len(proposals) || len(f.crypto.calls) != len(unsigned) {
+				t.Fatalf("AnswerAs = %v, %v after %d signatures; want %d answers and %d signatures", objs, err, len(f.crypto.calls), len(proposals), len(unsigned))
+			}
+			for i, p := range proposals {
+				f.requireUserSignature(t, objs[i], p)
+			}
+			for i, call := range f.crypto.calls {
+				if !secp256k1.Identity(call.key).IsEqual(f.userID) || !mustID(t, call.obj).IsEqual(mustID(t, unsigned[i].Contract)) {
+					t.Fatalf("signature %d is a %v as %v; want the contract of an unsigned proposal as the user", i, call.obj.ObjectType(), secp256k1.Identity(call.key))
+				}
+			}
 		})
 	}
-}
-
-// TestApproveJoinWithPowersCompletesASignedMembership: once the user signed
-// the Membership and it is in force, an approval signs the management
-// contracts still unsigned and answers the signature the set holds for the
-// Membership, so a press that failed on a later contract can be repeated.
-func TestApproveJoinWithPowersCompletesASignedMembership(t *testing.T) {
-	f := newJoinAnswerFixture(t)
-	r := f.filePowers(t, "manage_swarm", "manage_user_data")
-	id := mustID(t, r)
-	proposals := f.proposeAll(t, id, r.JoinRequest)
-	for _, p := range proposals {
-		f.sign(t, p, f.joiner)
-	}
-	f.sign(t, proposals[0], f.userID)
-	f.add(t, nodeContract(f.userID, f.joiner))
-
-	objs, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true)
-
-	if err != nil || len(objs) != 3 {
-		t.Fatalf("AnswerAs = %v, %v; want three signatures", objs, err)
-	}
-	if got := signatureOf(f.mod.swarmState, mustID(t, proposals[0]), f.userID); !mustID(t, got).IsEqual(mustID(t, objs[0])) {
-		t.Fatal("the first answer is not the signature of the user on the Membership that the set holds")
-	}
-	if n := len(f.crypto.calls); n != 2 {
-		t.Fatalf("signed %d times; want the two management contracts", n)
-	}
-}
-
-// TestApproveJoinWithPowersOfMemberRefused: a request for powers of a joiner
-// that holds a Membership in force is refused, so a join gives a member no
-// power it did not hold.
-func TestApproveJoinWithPowersOfMemberRefused(t *testing.T) {
-	f := newJoinAnswerFixture(t)
-	joiner := f.member(t)
-	r := joinRequestAt(f.carrier, joiner, time.Now())
-	r.Powers = []astral.String8{"manage_swarm"}
-	id := f.add(t, r)
-	for _, p := range f.proposeAll(t, id, r.JoinRequest) {
-		f.sign(t, p, joiner)
-	}
-	before := SwarmIDsForTest(f.mod.swarmState)
-
-	requireRefusal(t, f.approve(t, id), usermod.ErrNodeAlreadyMember.Error())
-
-	if len(f.crypto.calls) != 0 {
-		t.Fatalf("signed %d times; want none", len(f.crypto.calls))
-	}
-	f.requireUnchanged(t, before)
 }
 
 // pausingCrypto pauses for its pause before each signature and gives each
@@ -543,26 +449,29 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 }
 
 // TestApproveJoinOfMemberRefused: the user's approval of a join request whose
-// joiner holds a Membership in force answers "node is already a swarm
-// member", and signs and writes nothing, so the joiner keeps its one
-// Membership.
+// joiner holds a membership in force answers "node is already a swarm member",
+// and signs and writes nothing, so the joiner gains no power.
 //
-// why: one Membership in force per node; a member that wrote its own request,
-// proposal and signature into the set would only grow the set.
+// why: a member that wrote its own request, proposal and signature into the
+// set was given powers by an approval that looked like a routine join.
 func TestApproveJoinOfMemberRefused(t *testing.T) {
-	f := newJoinAnswerFixture(t)
-	joiner := f.member(t)
-	r := joinRequestAt(f.carrier, joiner, time.Now())
-	id := f.add(t, r)
-	f.sign(t, f.propose(t, id, r.JoinRequest), joiner)
-	before := SwarmIDsForTest(f.mod.swarmState)
+	for _, power := range []string{"manage_user_data", "manage_swarm"} {
+		t.Run(power, func(t *testing.T) {
+			f := newJoinAnswerFixture(t)
+			joiner := f.member(t)
+			r := joinRequestAt(f.carrier, joiner, time.Now(), power)
+			id := f.add(t, r)
+			f.sign(t, f.propose(t, id, r.JoinRequest)[0], joiner)
+			before := SwarmIDsForTest(f.mod.swarmState)
 
-	requireRefusal(t, f.approve(t, id), usermod.ErrNodeAlreadyMember.Error())
+			requireRefusal(t, f.approve(t, id), usermod.ErrNodeAlreadyMember.Error())
 
-	if len(f.crypto.calls) != 0 {
-		t.Fatalf("signed %d times; want none", len(f.crypto.calls))
+			if len(f.crypto.calls) != 0 {
+				t.Fatalf("signed %d times; want none", len(f.crypto.calls))
+			}
+			f.requireUnchanged(t, before)
+		})
 	}
-	f.requireUnchanged(t, before)
 }
 
 // TestSelfCarriedJoinRequestNeverEntersTheSet: a member's join request that
@@ -573,7 +482,7 @@ func TestSelfCarriedJoinRequestNeverEntersTheSet(t *testing.T) {
 	joiner := f.member(t)
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	_, err := f.mod.swarmState.Add(f.mod.ctx, joinRequestAt(joiner, joiner, time.Now()))
+	_, err := f.mod.swarmState.Add(f.mod.ctx, joinRequestAt(joiner, joiner, time.Now(), "manage_swarm"))
 
 	if !errors.Is(err, swarmstate.ErrRejected) {
 		t.Fatalf("Add = %v; want %v", err, swarmstate.ErrRejected)
@@ -585,13 +494,11 @@ func TestSelfCarriedJoinRequestNeverEntersTheSet(t *testing.T) {
 // request whose Powers name a word that is no power, or a power twice, since
 // no approval can answer it.
 func TestJoinRequestWithInvalidPowersNeverEntersTheSet(t *testing.T) {
-	for _, powers := range [][]astral.String8{{"trusted"}, {"member"}, {"manage_swarm", "manage_swarm"}, {""}} {
+	for _, powers := range [][]string{{"trusted"}, {"member"}, {"manage_swarm", "manage_swarm"}, {""}} {
 		f := newJoinAnswerFixture(t)
 		before := SwarmIDsForTest(f.mod.swarmState)
-		r := joinRequestAt(f.carrier, f.joiner, time.Now())
-		r.Powers = powers
 
-		if _, err := f.mod.swarmState.Add(f.mod.ctx, r); !errors.Is(err, swarmstate.ErrRejected) {
+		if _, err := f.mod.swarmState.Add(f.mod.ctx, joinRequestAt(f.carrier, f.joiner, time.Now(), powers...)); !errors.Is(err, swarmstate.ErrRejected) {
 			t.Fatalf("%v: Add = %v; want %v", powers, err, swarmstate.ErrRejected)
 		}
 		f.requireUnchanged(t, before)

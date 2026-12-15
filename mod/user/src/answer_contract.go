@@ -184,7 +184,11 @@ func (mod *Module) issuerSignature(ctx *astral.Context, p *user.SignedContractPr
 
 // link returns the contract from this node to subject that answers r, the
 // request id: every permit of r, delegable delegation hops. It expires at
-// authmod.PermitExpiry of r, bound by this node's ManageSwarmAction contract.
+// authmod.PermitExpiry of r, bound by this node's ManageSwarmAction contracts
+// (heldUntil).
+//
+// note: a node that approves through another contract than ManageSwarmAction
+// sets no bound; the walk still ends its link with that contract.
 func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest, subject *astral.Identity, delegation astral.Uint8) *auth.Contract {
 	permits := make([]*auth.Permit, len(r.Permits))
 	for i, p := range r.Permits {
@@ -194,19 +198,9 @@ func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest, subject *a
 		Issuer:    mod.node.Identity(),
 		Subject:   subject,
 		Permits:   permits,
-		ExpiresAt: authmod.PermitExpiry(r, authmod.PermitValidity, mod.manageSwarmUntil()),
+		ExpiresAt: authmod.PermitExpiry(r, authmod.PermitValidity, mod.heldUntil(mod.node.Identity(), manageSwarmAction)),
 		RequestID: id,
 	}
-}
-
-// manageSwarmUntil returns the latest end of the ManageSwarmAction contracts
-// this node holds (heldUntil), or the zero time when it holds none or they
-// cannot be read.
-//
-// note: a node that approves through another contract than ManageSwarmAction
-// sets no bound; the walk still ends its link with that contract.
-func (mod *Module) manageSwarmUntil() astral.Time {
-	return mod.heldUntil(mod.node.Identity(), manageSwarmAction)
 }
 
 // proposalOf returns the proposal by proposer that v holds for the request

@@ -338,7 +338,7 @@ func TestExpelledMembersContractGrantsNothing(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, member, time.Hour)
 	indexPermit(t, authority, userID, member, adminNetworkType, 1)
 	indexPermit(t, authority, member, viaMember, adminNetworkType, 0)
 	indexPermit(t, authority, userID, direct, adminNetworkType, 0)
@@ -398,7 +398,7 @@ func TestConnectActionDelegatedByMemberIsRefused(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
-	seedMembership(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, member, time.Hour)
 	indexPermit(t, authority, member, outsider, connectType, 0)
 
 	if !mod.IsSwarmMember(member) {

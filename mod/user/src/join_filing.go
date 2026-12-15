@@ -34,12 +34,10 @@ const (
 )
 
 // openJoinRequest returns the open join request this node carries for joiner
-// that asks for powers, else files a new one unless a cap refuses it.
+// for powers, else files a new one unless a cap refuses it.
 //
 // why reuse: the joiner calls again after a restart of either node, and a
 // request filed per call would only grow the set.
-// why the powers: a request names what the user is asked to issue, so a call
-// for other powers is another request.
 func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers []string) (*user.SignedJoinRequest, error) {
 	carrier := mod.node.Identity()
 	var found *user.SignedJoinRequest
@@ -125,17 +123,15 @@ func (mod *Module) proposeJoin(ctx *astral.Context, r *user.SignedJoinRequest) (
 }
 
 // joinProposals returns the proposals that answer the join request r, whose
-// entry ID is id, in the swarm of swarmUser: the Membership by which
-// swarmUser admits the joiner, then the management contract of each power r
-// asks for, all until JoinMembershipExpiry of r, and the carrier of r proposes
-// them. It reads no clock, so every node builds the same bodies for r, and it
-// refuses a request that asks for something other than powers.
+// entry ID is id, in the swarm of swarmUser: the contracts by which swarmUser
+// admits the joiner with the powers r asks for (memberContracts), until
+// JoinMembershipExpiry of r, and the carrier of r proposes them. It reads no
+// clock, so every node builds the same bodies for r, and it refuses a request
+// that asks for something other than powers.
 //
 // why one set of bodies: the joiner and the user sign the same contracts at
 // different times and on different nodes, and the approver checks the
 // proposals against these bodies.
-// why one expiry: a management contract may not outlast the Membership of its
-// subject (SwarmState admission).
 func joinProposals(swarmUser *astral.Identity, id *astral.ObjectID, r *user.JoinRequest) ([]*user.ContractProposal, error) {
 	if !r.ValidPowers() {
 		return nil, usermod.ErrInvalidPowers
@@ -143,19 +139,9 @@ func joinProposals(swarmUser *astral.Identity, id *astral.ObjectID, r *user.Join
 	// why no issuer bound: the user key issues the contracts and holds no
 	// membership itself.
 	expiry := user.JoinMembershipExpiry(r, usermod.DefaultContractValidity, astral.Time{})
-	m, err := user.NewMembershipUntil(swarmUser, r.Joiner, id, expiry)
+	contracts, err := memberContracts(swarmUser, r.Joiner, id, expiry, powerActions(r.Powers))
 	if err != nil {
 		return nil, err
-	}
-	contracts := []*auth.Contract{m}
-	for _, p := range r.Powers {
-		action, _ := user.PowerAction(string(p))
-		c, err := user.NewManagementContract(swarmUser, r.Joiner, action, expiry)
-		if err != nil {
-			return nil, err
-		}
-		c.RequestID = id
-		contracts = append(contracts, c)
 	}
 
 	bodies := make([]*user.ContractProposal, len(contracts))

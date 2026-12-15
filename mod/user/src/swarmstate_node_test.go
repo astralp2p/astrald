@@ -138,9 +138,14 @@ func TestFetchOnlyMissing(t *testing.T) {
 
 	held := requestOfNode(t, ctx, a)
 	addEntry(t, ctx, storeA, held)
-	for _, sc := range claimOf(t, a) {
-		addEntry(t, ctx, storeC, sc)
-	}
+	// why every contract to a: the claim of a is its Membership and both
+	// management contracts.
+	storeA.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		if sc, ok := obj.(*auth.SignedContract); ok && sc.Subject.IsEqual(a.Identity()) {
+			addEntry(t, ctx, storeC, sc)
+		}
+		return true
+	})
 	addEntry(t, ctx, storeC, held)
 	var lacked []string
 	for range 2 {

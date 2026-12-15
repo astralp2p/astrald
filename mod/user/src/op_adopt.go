@@ -23,21 +23,22 @@ type opAdoptArgs struct {
 	Out    string
 }
 
-// OpAdopt brings Node, an unclaimed node, into the swarm through this node,
-// with the management contracts of Powers, a comma list of power words (empty
-// for the Membership alone). It asks Node, as this node, to join through this
-// node (user.join). Node then calls user.carry_join on this node, which files
-// the join request and the proposals of the contracts, and Node signs them.
-// When the caller is the user, the op approves the request as the user once
-// Node has signed; on a node without the user key the request waits for
-// user.answer_request on a node that holds it. The op waits while the caller
-// stays connected. The reply is the membership Node's join returns.
+// OpAdopt brings Node, an unclaimed node, into the swarm with Powers (power
+// words, none when empty) through this node. It asks Node, as this node,
+// to join through this node (user.join). Node then calls user.carry_join on
+// this node, which files the join request and the proposals, and Node signs
+// them. When the caller is the user, the op approves the request as
+// the user once Node has signed; on a node without the user key the request
+// waits for user.answer_request on a node that holds it. The op waits while
+// the caller stays connected. The reply is the membership Node's join
+// returns.
 // Spec: .ai/system/protocols/user/ops/user.adopt.md
 //
 // why no network origin: a member could otherwise relay the query as the
 // user and add any node to the swarm.
-// why the user's call is the approval: the user names the node and its powers
-// in the call, and the request this node files for it asks for nothing else.
+// why the user's call is the approval: the user names the node and the powers
+// in the call, and the request this node files for them asks for nothing
+// else.
 // why no join protocol of its own: Node admits the invitation in user.join
 // (admitJoin), signs its own proposal, and the user key signs the membership,
 // so nothing bypasses SwarmState.
@@ -109,10 +110,9 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 	return nodeID, nil
 }
 
-// adopt asks target, as this node, to join the swarm through this node with
-// the management contracts of powers, and returns the membership its join
-// returns. When caller is the user, it approves the join request as the user
-// meanwhile (approveJoin).
+// adopt asks target, as this node, to join the swarm through this node for
+// powers, and returns the membership its join returns. When caller is the
+// user, it approves the join request as the user meanwhile (approveJoin).
 func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, powers []string) (*auth.SignedContract, error) {
 	ctx, cancel := ctx.WithCancel()
 	var wg sync.WaitGroup
@@ -132,8 +132,8 @@ func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, p
 }
 
 // approveJoin approves, as userID, the open join request this node carries
-// for joiner that asks for powers, once joiner has signed the proposals of its
-// contracts. It returns when the request has its result or ctx ends.
+// for joiner for powers once joiner has signed the proposals of its contracts.
+// It returns when the request has its result or ctx ends.
 //
 // why after the joiner's signature: approveJoinRequest refuses a proposal
 // the joiner has not signed, so each signature of the joiner but the last
@@ -162,8 +162,7 @@ func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Ident
 }
 
 // awaitJoinRequest returns the ID of the open join request this node carries
-// for joiner that asks for powers, once SwarmState holds it, or nil when ctx
-// ends first.
+// for joiner for powers, once SwarmState holds it, or nil when ctx ends first.
 func (mod *Module) awaitJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers []string) *astral.ObjectID {
 	// why: Scan sends until its ctx ends.
 	ctx, cancel := ctx.WithCancel()

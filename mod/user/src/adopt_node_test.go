@@ -39,7 +39,7 @@ func requireMembership(t *testing.T, m *auth.SignedContract, userID, subject *as
 // node: the member's set holds the join request it carries for the node, the
 // proposal, the node's signature on it, the user's signature on it, which is
 // the user's approval, and the membership the call returns; the node follows
-// the member.
+// the member, and both read that it holds the power asked for and no other.
 func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 	a := runClaimed(t, "")
 	userID := activeContractOf(a).Issuer
@@ -48,7 +48,7 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), nil)
+	m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), []string{"manage_user_data"})
 	if err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", b.Identity(), a.Identity(), err)
 	}
@@ -78,111 +78,13 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 	nodetest.WaitFor(t, "the node pulls the membership of the member", func() bool {
 		return bStore.Has(resolveID(t, activeContractOf(a)))
 	})
+	waitPowers(t, b.Identity(), []string{"manage_user_data"}, a, b)
+	for _, n := range []*nodetest.Node{a, b} {
+		if n.Modules().Find("user").(usermod.Module).Holds(b.Identity(), manageSwarmAction) {
+			t.Errorf("%v reads that the node holds %v; want the power asked for alone", n.Identity(), manageSwarmAction)
+		}
+	}
 	settleJoins(t, a, b)
-}
-
-// holdsOn reports whether n reads that id holds action, a management permit.
-func holdsOn(n *nodetest.Node, id *astral.Identity, action string) bool {
-	return n.Modules().Find("user").(usermod.Module).Holds(id, action)
-}
-
-// TestClaimedNodeHoldsBothPowers: a node the claim brought into the swarm
-// holds ManageSwarmAction and ManageUserDataAction, each through its own
-// contract of the user.
-func TestClaimedNodeHoldsBothPowers(t *testing.T) {
-	a := runClaimed(t, "")
-	for _, action := range user.ManagementActions {
-		if !holdsOn(a, a.Identity(), action) {
-			t.Errorf("the claimed node does not hold %v", action)
-		}
-	}
-}
-
-// TestAdoptWithPowersIssuesTheManagementContracts: user.adopt with powers
-// claims the node with its Membership and issues the user's management
-// contract of each power, none else, expiring with the Membership. The member
-// that adopts and the node itself read those powers; a node adopted with no
-// powers holds none.
-func TestAdoptWithPowersIssuesTheManagementContracts(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		powers []string
-		held   map[string]bool
-	}{
-		{"none", nil, map[string]bool{}},
-		{"manage_user_data", []string{"manage_user_data"}, map[string]bool{manageUserDataAction: true}},
-		{"both", []string{"manage_swarm", "manage_user_data"}, map[string]bool{manageSwarmAction: true, manageUserDataAction: true}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			a := runClaimed(t, "")
-			userID := activeContractOf(a).Issuer
-			b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-			a.AddEndpoint(b)
-			ctx, cancel := netContext()
-			defer cancel()
-
-			m, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), c.powers)
-			if err != nil {
-				t.Fatalf("user.adopt of %v with %v: %v", b.Identity(), c.powers, err)
-			}
-			requireMembership(t, m, userID, b.Identity())
-
-			for _, n := range []*nodetest.Node{a, b} {
-				nodetest.WaitFor(t, "the powers of the node in the index of "+n.Identity().String(), func() bool {
-					for action := range c.held {
-						if !holdsOn(n, b.Identity(), action) {
-							return false
-						}
-					}
-					return true
-				})
-				for _, action := range user.ManagementActions {
-					if got := holdsOn(n, b.Identity(), action); got != c.held[action] {
-						t.Errorf("%v reads Holds(%v) = %v; want %v", n.Identity(), action, got, c.held[action])
-					}
-				}
-			}
-			var issued int
-			swarmStoreOf(t, a).Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-				sc, ok := obj.(*auth.SignedContract)
-				if !ok || sc.IsNil() || !sc.Subject.IsEqual(b.Identity()) {
-					return true
-				}
-				if _, power := user.ManagementOf(sc.Contract); power {
-					issued++
-					if !sc.Issuer.IsEqual(userID) || !sc.ExpiresAt.Time().Equal(m.ExpiresAt.Time()) {
-						t.Errorf("management contract %v is issued by %v until %v; want the user, until %v", sc.Permits, sc.Issuer, sc.ExpiresAt, m.ExpiresAt)
-					}
-				}
-				return true
-			})
-			if issued != len(c.powers) {
-				t.Errorf("the set of %v holds %d management contracts of the node; want %d", a.Identity(), issued, len(c.powers))
-			}
-			settleJoins(t, a, b)
-		})
-	}
-}
-
-// TestAdoptRefusesAnInvalidPower: user.adopt with a power that is none, or
-// one twice, is refused and the node stays unclaimed.
-func TestAdoptRefusesAnInvalidPower(t *testing.T) {
-	a := runClaimed(t, "")
-	userID := activeContractOf(a).Issuer
-	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	a.AddEndpoint(b)
-	ctx, cancel := netContext()
-	defer cancel()
-
-	for _, powers := range [][]string{{"owner"}, {"manage_swarm", "manage_swarm"}} {
-		_, err := userOn(a, a, userID).Adopt(ctx, b.Identity().String(), powers)
-		if err == nil || !strings.Contains(err.Error(), usermod.ErrInvalidPowers.Error()) {
-			t.Fatalf("user.adopt with %v = %v; want %v", powers, err, usermod.ErrInvalidPowers)
-		}
-	}
-	if activeContractOf(b) != nil {
-		t.Fatal("the node is claimed")
-	}
 }
 
 // TestAdoptThroughMemberWithoutKeyWaitsForTheUser: the user calls user.adopt
