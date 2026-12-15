@@ -111,9 +111,10 @@ func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 	}
 }
 
-// loadSwarmState indexes the stored entries, builds the ban set, then applies
-// each entry. It builds and applies nothing when ctx ends before a load
-// succeeds.
+// loadSwarmState indexes the stored entries, builds the ban set, applies
+// each entry, then adds the Memberships the auth index alone holds, once per
+// node (migrateIndexMemberships). It builds and applies nothing when ctx ends
+// before a load succeeds.
 //
 // why: Load fires no hooks, and a crash between the write of an entry and its
 // hook leaves an entry that was never applied; every effect here is
@@ -129,6 +130,7 @@ func (mod *Module) loadSwarmState() {
 		mod.settleSwarmEntry(obj)
 		return true
 	})
+	mod.migrateIndexMemberships()
 }
 
 // loadSwarmFiles runs Load until it succeeds, waiting the swarm retry

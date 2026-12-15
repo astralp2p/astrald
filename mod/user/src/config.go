@@ -10,9 +10,13 @@ import (
 //
 // Owned is set once a user contract activates and is never cleared by expiry
 // or expulsion; see WasOwned.
+//
+// MembershipsMigrated is set once migrateIndexMemberships has moved the
+// Memberships the auth index alone held into SwarmState.
 type Config struct {
-	ActiveContract tree.Value[*auth.SignedContract]
-	Owned          tree.Value[*astral.Bool]
+	ActiveContract      tree.Value[*auth.SignedContract]
+	Owned               tree.Value[*astral.Bool]
+	MembershipsMigrated tree.Value[*astral.Bool]
 }
 
 // FileConfig is read from user.yaml.

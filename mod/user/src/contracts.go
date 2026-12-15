@@ -184,7 +184,8 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 // why the second filter: the index query matches a contract holding the
 // member permit among others, and such a contract is no Membership.
 // note: no reader of the members uses it, they read SwarmState
-// (activeMemberships); it feeds the claim backfill alone.
+// (activeMemberships); it feeds the claim backfill and the one-time
+// migration (migrateIndexMemberships) alone.
 func (mod *Module) indexedMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
 	contracts, err := mod.Auth.
 		SignedContracts().
