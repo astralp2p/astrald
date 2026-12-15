@@ -17,9 +17,9 @@ import (
 // Expel permanently bans nodeID from the active swarm. Only the swarm's user
 // (Identity) signs a ban (a ManageSwarm holder's expel: pending operator
 // decision), and the ban cannot be undone. The signed
-// ban is added to SwarmState, whose hook records and enforces it
-// (onSwarmEntryAdded), and pushed to the expelled node alone; the members pull
-// it from SwarmState.
+// ban is added to SwarmState, whose hook records and enforces it on the node
+// and on every node below it (onExpulsionAdded), and pushed to the expelled
+// node; the members pull it from SwarmState.
 //
 // Expelling does not revoke the node's underlying membership;
 // the authorizers refuse the node whatever the contract permits (isBanned).
@@ -37,7 +37,7 @@ func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.Si
 	// reaches it over a new link and never rides one closed under it.
 	// why also here: the hook pushes only to a linked subject, and the issuer
 	// dials one that is not.
-	mod.pushOwnExpulsion(signed)
+	mod.pushExpulsionTo(signed.Subject, signed)
 
 	mod.log.Info("expelled %v from swarm", nodeID)
 	return signed, nil
@@ -69,28 +69,57 @@ func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, 
 	return &user.SignedExpulsion{Expulsion: e, IssuerSig: sig}, nil
 }
 
-// pushOwnExpulsion pushes e to its subject once from this node, and closes the
-// links with the subject when it answers: accepted the ban or refused it.
+// pushExpulsionTo pushes e once from this node to target, its subject or a
+// node e voids (swarmstate.VoidedBy). When the subject answers, accepting the
+// ban or refusing it, this node closes the links with it.
 //
-// why: the push is the expelled node's trigger to leave the swarm
-// (leaveSwarm), and its answer closes the links with it (AdmitLink).
-// why once: on the issuing node both Expel and the store's hook push it.
+// why: the push is the trigger of the subject and of each node below it to
+// leave the swarm (leaveSwarm), and the subject's answer closes the links with
+// it (AdmitLink).
+// why only the subject's answer: a node below the subject is not banned, and
+// AdmitLink refuses a banned node alone.
+// why once per target and subject: on the issuing node both Expel and the
+// store's hook push it, and a second expel of a node signs a second ban.
 // why a push with no answer leaves the set: nothing repeats it but the next
-// link with the subject (onLinkCreated), which pushes the ban again.
-func (mod *Module) pushOwnExpulsion(e *user.SignedExpulsion) {
-	subject := e.Subject.String()
-	if mod.expulsionPushes.Add(subject) != nil {
+// link with the target (onLinkCreated), which pushes the ban again.
+func (mod *Module) pushExpulsionTo(target *astral.Identity, e *user.SignedExpulsion) {
+	key := target.String() + "/" + e.Subject.String()
+	if mod.expulsionPushes.Add(key) != nil {
 		return
 	}
 
 	go func() {
-		if err := mod.pushOnce(mod.ctx, e.Subject, e); !isBanAnswer(err) {
-			mod.log.Logv(1, "push ban to %v: %v", e.Subject, err)
-			_ = mod.expulsionPushes.Remove(subject)
+		if err := mod.pushOnce(mod.ctx, target, e); !isBanAnswer(err) {
+			mod.log.Logv(1, "push the ban of %v to %v: %v", e.Subject, target, err)
+			_ = mod.expulsionPushes.Remove(key)
 			return
 		}
-		mod.onBanAnswered(e.Subject)
+		if target.IsEqual(e.Subject) {
+			mod.onBanAnswered(target)
+		}
 	}()
+}
+
+// voidingBan returns a ban of the swarm's user that voids peer though it names
+// another node (swarmstate.Voids), or nil. It reads the ban set and
+// SwarmState, both in memory, and returns nil before Run builds the ban set.
+//
+// why: a node below an expelled node can no longer read SwarmState, so one
+// that was offline when the ban entered it learns the ban only by a push at
+// its next link.
+func (mod *Module) voidingBan(peer *astral.Identity) *user.SignedExpulsion {
+	swarmUser, set := mod.Identity(), mod.bans.Load()
+	if swarmUser == nil || set == nil {
+		return nil
+	}
+	for _, bans := range *set {
+		for _, e := range bans {
+			if e.Issuer.IsEqual(swarmUser) && !e.Subject.IsEqual(peer) && swarmstate.Voids(mod.swarmState, swarmUser, e.Subject, peer) {
+				return e
+			}
+		}
+	}
+	return nil
 }
 
 // pushOnce pushes obj to target, bounded by siblingPushTimeout.
@@ -108,19 +137,23 @@ func isPushRejected(err error) bool {
 	return errors.Is(err, objectsapi.ErrPushRejected) || errors.Is(err, objects.ErrPushRejected)
 }
 
-// receiveExpulsion accepts a pushed ban only when it names this node and the
-// swarm's user (Identity) issued it, and adds it to SwarmState, whose hook
-// enforces it (leaveSwarm). The store checks the issuer signature.
+// receiveExpulsion accepts a pushed ban only when the swarm's user (Identity)
+// issued it (a ManageSwarm holder's expel: pending operator decision) and it
+// voids this node: names it, or names a node this node's Membership rests on
+// (swarmstate.Voids). It adds the ban to SwarmState, whose hook enforces it
+// (leaveSwarm). The store checks the issuer signature.
 //
-// why only this node's own: a member gets every other ban from SwarmState; the
-// push is how an expelled node, which can no longer read SwarmState, learns
-// its own.
+// why only a ban that voids this node: a member gets every other ban from
+// SwarmState; the push is how an expelled node, or a node below it, which can
+// no longer read SwarmState, learns the ban.
+// note: Voids reads the chain of this node's Membership in SwarmState, which
+// the claim added (claim).
 func (mod *Module) receiveExpulsion(signed *user.SignedExpulsion) error {
 	swarmUser := mod.Identity()
 	switch {
 	case signed.IsNil(), swarmUser == nil:
 		return objects.ErrPushRejected
-	case !signed.Issuer.IsEqual(swarmUser), !signed.Subject.IsEqual(mod.node.Identity()):
+	case !signed.Issuer.IsEqual(swarmUser), !swarmstate.Voids(mod.swarmState, swarmUser, signed.Subject, mod.node.Identity()):
 		return objects.ErrPushRejected
 	}
 

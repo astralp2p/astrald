@@ -126,10 +126,10 @@ var textExts = []string{".py", ".go", ".toml"}
 // returns in a script under textDirs.
 //
 // note: two paths of the legacy ticket stay by design and are on no list (S5,
-// default B). An Expulsion is pushed to its subject alone (pushOwnExpulsion),
-// and its subject accepts only its own (receiveExpulsion). user.contract
-// (OpContract) still serves the node's active contract to a directly linked
-// peer, as a read for external clients. Option A of S5 would add the push of
+// default B). An Expulsion is pushed to its subject and to the nodes it voids
+// alone (pushExpulsionTo), and a node accepts only one that voids it
+// (receiveExpulsion). user.contract (OpContract) still serves the node's
+// active contract to a directly linked peer, as a read for external clients. Option A of S5 would add the push of
 // the node's own membership, and needs the legacy Done amended first.
 func TestRemovedSymbolsAbsent(t *testing.T) {
 	hits, files, err := findRemovedSymbols("..", allowed)

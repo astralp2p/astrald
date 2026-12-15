@@ -252,6 +252,24 @@ func VoidedBy(set View, swarmUser, s *astral.Identity) []*astral.Identity {
 	return voided
 }
 
+// Voids reports whether VoidedBy(set, swarmUser, s) lists id: id is s, or id
+// holds a Membership rooted in set and holds none once every contract to s is
+// treated as absent from set. It reads no clock and no other expulsion.
+//
+// why apart from VoidedBy: a reader asking of one node walks that node's
+// chains alone, and answers a node with a Membership the user issued from its
+// own contracts.
+func Voids(set View, swarmUser, s, id *astral.Identity) bool {
+	if id.IsEqual(s) {
+		return true
+	}
+	held := Memberships(set, swarmUser, id)
+	if len(held) == 0 || slices.ContainsFunc(held, func(sc *auth.SignedContract) bool { return sc.Issuer.IsEqual(swarmUser) }) {
+		return false
+	}
+	return !IsMember(withoutSubject{set: set, id: s}, swarmUser, id)
+}
+
 // withoutSubject is set without the signed contracts to id.
 type withoutSubject struct {
 	set View

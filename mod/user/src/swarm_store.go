@@ -102,19 +102,30 @@ func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 }
 
 // onExpulsionAdded bans the subject of an added expulsion and enforces the
-// ban, then pushes it to the subject when this node was linked with it.
+// ban on each node it voids (swarmstate.VoidedBy): the subject, and every node
+// whose Membership rests on it, this node included, which leaves the swarm
+// (c4_voided). It pushes the ban to each of them this node was linked with.
 //
-// why every linked node pushes: the subject can no longer read SwarmState, and
-// a subject linked only with a node other than the issuer would learn its ban
-// from nobody.
-// why linked is read first: applyExpulsion closes the links with the subject,
+// why every linked node pushes: the subject and the nodes below it can no
+// longer read SwarmState, and one linked only with a node other than the
+// issuer would learn the ban from nobody.
+// why linked is read first: applyExpulsion closes the links with each node,
 // so the push dials a new link.
+// why the expulsion's issuer as the swarm's user: the store admits only the
+// user's expulsions (admitExpulsion), and Identity reads nil once this node
+// leaves.
 func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
-	linked := mod.Nodes.IsLinked(e.Subject)
+	voided := swarmstate.VoidedBy(mod.swarmState, e.Issuer, e.Subject)
+	linked := make([]bool, len(voided))
+	for i, id := range voided {
+		linked[i] = mod.Nodes.IsLinked(id)
+	}
 	mod.refreshBuiltBans()
-	mod.applyExpulsion(e.Subject)
-	if linked {
-		mod.pushOwnExpulsion(e)
+	for i, id := range voided {
+		mod.applyExpulsion(id)
+		if linked[i] {
+			mod.pushExpulsionTo(id, e)
+		}
 	}
 }
 
@@ -162,17 +173,18 @@ func (mod *Module) loadSwarmFiles() bool {
 }
 
 // settleSwarmEntry applies a loaded entry. An expulsion is enforced only when
-// it names this node.
+// it voids this node: names it, or names a node this node's Membership rests
+// on (swarmstate.Voids).
 //
 // why: a starting node has no sibling task yet, and the ban set and the
-// member filter already refuse a banned peer, while this node's own ban must
-// clear its active contract.
+// member filter already refuse a banned or voided peer, while a ban that
+// voids this node must clear its active contract.
 func (mod *Module) settleSwarmEntry(obj astral.Object) {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
 		mod.indexSwarmContract(e)
 	case *user.SignedExpulsion:
-		if e.Subject.IsEqual(mod.node.Identity()) {
+		if swarmstate.Voids(mod.swarmState, e.Issuer, e.Subject, mod.node.Identity()) {
 			mod.leaveSwarm()
 		}
 	}

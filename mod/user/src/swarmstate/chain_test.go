@@ -211,6 +211,14 @@ func TestVoidedByCoversMembershipAndManageSwarmTrees(t *testing.T) {
 	if !IsMember(s, u.id, c.id) {
 		t.Error("VoidedBy changed the set")
 	}
+
+	// Voids asks of one node what VoidedBy lists; a node the set holds no
+	// Membership of is not voided.
+	for _, n := range []key{a, b, c, d, e, f, newKey()} {
+		if got, want := Voids(s, u.id, a.id, n.id), slices.ContainsFunc(VoidedBy(s, u.id, a.id), n.id.IsEqual); got != want {
+			t.Errorf("Voids(a, %v) = %v; want %v, as VoidedBy lists it", n.id, got, want)
+		}
+	}
 }
 
 // TestVoidedByKeepsNodeWithUserIssuedMembership: a node that also holds a

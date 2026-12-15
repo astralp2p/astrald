@@ -12,9 +12,10 @@ import (
 
 var _ objects.Receiver = &Module{}
 
-// ReceiveObject accepts one pushed object: the Expulsion that names this node
-// as its subject, which it adds to SwarmState. A pushed contract is not
-// accepted; a contract reaches a node through SwarmState alone.
+// ReceiveObject accepts one pushed object: the Expulsion that voids this node,
+// naming it or a node its Membership rests on, which it adds to SwarmState
+// (receiveExpulsion). A pushed contract is not accepted; a contract reaches a
+// node through SwarmState alone.
 // It also handles the local events: follows the SwarmState of the peer of a
 // LinkCreatedEvent (onLinkCreated), forgets a peer a LinkClosedEvent leaves
 // without a link, follows the SwarmState of the node of a SwarmMemberJoined
@@ -59,7 +60,8 @@ func (mod *Module) ReceiveObject(drop objects.Drop) error {
 }
 
 // onLinkCreated records peer in linkedPeers and follows its SwarmState. A
-// banned subject also gets its own expulsion.
+// banned subject also gets its own expulsion, and a node below an expelled
+// node gets the ban that voids it (voidingBan).
 // why every link, not only the first: a report while a follow is open folds
 // into a rerun, which reopens the follow over the new link once the stream of
 // the old one ends.
@@ -70,7 +72,9 @@ func (mod *Module) onLinkCreated(peer *astral.Identity) {
 	// thing it still needs from this node; a subject that was offline when
 	// the ban entered SwarmState gets it here.
 	if ban := mod.banOn(peer); ban != nil {
-		mod.pushOwnExpulsion(ban)
+		mod.pushExpulsionTo(peer, ban)
+	} else if ban := mod.voidingBan(peer); ban != nil {
+		mod.pushExpulsionTo(peer, ban)
 	}
 }
 

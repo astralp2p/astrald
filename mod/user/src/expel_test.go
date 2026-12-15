@@ -212,3 +212,222 @@ func TestPushToSubjectOnlyOncePerLink(t *testing.T) {
 	case <-time.After(quiet):
 	}
 }
+
+// markedHolderLinks returns, marker-signed, the Membership and the
+// ManageSwarmAction contract issuer gives node, both ending after validity.
+func markedHolderLinks(t *testing.T, issuer, node *astral.Identity, validity time.Duration) []*auth.SignedContract {
+	t.Helper()
+	m := membershipContract(t, issuer, node, validity)
+	ms := powerContract(t, issuer, node, manageSwarmAction, validity)
+	// why: a management contract rests on a Membership of its subject that
+	// lasts as long.
+	ms.ExpiresAt = m.ExpiresAt
+	return []*auth.SignedContract{marked(m), marked(ms)}
+}
+
+// seedAll seeds (seedContract) each contract and fails t when the set
+// refuses one.
+func (f *receiverFixture) seedAll(t *testing.T, contracts ...*auth.SignedContract) {
+	t.Helper()
+	for _, sc := range contracts {
+		if !f.seedContract(sc) {
+			t.Fatalf("the swarm state refused the contract from %v to %v", sc.Issuer, sc.Subject)
+		}
+	}
+}
+
+// drainClosed returns the nodes whose links were closed until none is closed
+// within quiet.
+func drainClosed(n *recordingNodes) (closed []*astral.Identity) {
+	for {
+		select {
+		case id := <-n.closed:
+			closed = append(closed, id)
+		case <-time.After(quiet):
+			return closed
+		}
+	}
+}
+
+// sameIdentities reports whether got and want hold the same identities in any
+// order.
+func sameIdentities(got, want []*astral.Identity) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for _, w := range want {
+		if !slicesContainsIdentity(got, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// TestExpellingIssuerPushesToLinkedDescendants: when the user's ban of the
+// holder a enters SwarmState, the node closes its links with a and with every
+// node below it, c, d and e, pushes the ban once to each of them it was linked
+// with, and refuses only a's links once a answered. A member with a Membership
+// the user issued keeps its links and gets nothing (c4_voided).
+func TestExpellingIssuerPushesToLinkedDescendants(t *testing.T) {
+	f := newReceiverFixture(t, astral.GenerateIdentity())
+	pusher := f.withBanPusher()
+	a, c, d, e := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	f.seedAll(t, markedHolderLinks(t, f.userID, a, 2*time.Hour)...)
+	f.seedAll(t, markedHolderLinks(t, a, c, 90*time.Minute)...)
+	f.seedAll(t, marked(membershipContract(t, c, d, time.Hour)), marked(membershipContract(t, a, e, time.Hour)))
+	kept := f.addSibling()
+	f.nodes.linked = []*astral.Identity{a, c, d, kept}
+
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, a)); err != nil {
+		t.Fatalf("Add the ban: %v", err)
+	}
+
+	var targets []*astral.Identity
+	for _, p := range collectBanPushes(t, pusher, 3, quiet) {
+		if !p.subject.IsEqual(a) {
+			t.Fatalf("pushed the ban on %v to %v; want the ban on a", p.subject, p.target)
+		}
+		targets = append(targets, p.target)
+	}
+	if !sameIdentities(targets, []*astral.Identity{a, c, d}) {
+		t.Fatalf("pushed the ban to %v; want a, c and d, each once", targets)
+	}
+	if closed := drainClosed(f.nodes); !sameIdentities(closed, []*astral.Identity{a, c, d, e}) {
+		t.Fatalf("closed the links with %v; want a, c, d and e", closed)
+	}
+	if got := f.nodes.enforced.Load(); got != 1 {
+		t.Fatalf("EnforceLinkPolicy ran %d times; want once, at a's answer", got)
+	}
+	requireRefused(t, f.mod, a)
+	for _, id := range []*astral.Identity{c, d, kept} {
+		requireAdmitted(t, f.mod, id)
+	}
+}
+
+// TestVoidedNodeLeavesOnAncestorExpulsion: a node the holder brought in
+// accepts the pushed ban of the holder by the user, and leaves the swarm: its
+// active contract and its swarm user are cleared.
+func TestVoidedNodeLeavesOnAncestorExpulsion(t *testing.T) {
+	f, _ := newClaimFixture(t)
+	u, holder := astral.GenerateIdentity(), astral.GenerateIdentity()
+	chain, m := holderJoin(t, u, holder, f.nodeID)
+	if err := f.mod.claim(f.mod.ctx, chain, m); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+
+	drop := &recordingDrop{sender: holder, object: sampleSignedValid(u, holder)}
+	if err := f.mod.ReceiveObject(drop); err != nil {
+		t.Fatalf("ReceiveObject: %v", err)
+	}
+	if got := drop.accepted(); len(got) != 1 || !got[0] {
+		t.Fatalf("Accept calls %v; want the ban accepted once", got)
+	}
+	if f.mod.banOf(u, holder) == nil {
+		t.Fatal("the node holds no ban of the holder")
+	}
+	if ac := f.mod.ActiveContract(); ac != nil {
+		t.Fatal("the node below the expelled holder keeps its active contract")
+	}
+	f.mod.onActiveContractChanged(f.mod.ActiveContract())
+	if got := f.mod.config.User.Get(); got != nil {
+		t.Fatalf("Config.User = %v after the leave; want none", got)
+	}
+}
+
+// TestReceiveExpulsionRefusesUnrelatedAncestor: a node the holder brought in
+// refuses a pushed ban of the user that voids it not: of another holder, or of
+// a node that holder brought in; and a ban the holder signed. It stays in the
+// swarm and adds none of them.
+func TestReceiveExpulsionRefusesUnrelatedAncestor(t *testing.T) {
+	f, _ := newClaimFixture(t)
+	u, holder, other, below := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	chain, m := holderJoin(t, u, holder, f.nodeID)
+	if err := f.mod.claim(f.mod.ctx, chain, m); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	for _, sc := range append(markedHolderLinks(t, u, other, 2*time.Hour), marked(membershipContract(t, other, below, time.Hour))) {
+		if _, err := f.mod.swarmState.Add(f.mod.ctx, sc); err != nil {
+			t.Fatalf("add the contract from %v to %v: %v", sc.Issuer, sc.Subject, err)
+		}
+	}
+
+	for name, ban := range map[string]*user.SignedExpulsion{
+		"another holder":              sampleSignedValid(u, other),
+		"a node below another holder": sampleSignedValid(u, below),
+		"a ban the holder signed":     sampleSignedValid(holder, f.nodeID),
+	} {
+		drop := &recordingDrop{sender: holder, object: ban}
+		if err := f.mod.ReceiveObject(drop); err != nil {
+			t.Fatalf("%s: ReceiveObject: %v", name, err)
+		}
+		if got := drop.accepted(); len(got) != 0 {
+			t.Errorf("%s: Accept calls %v; want none", name, got)
+		}
+		if f.mod.swarmState.Has(mustID(t, ban)) {
+			t.Errorf("%s: the set holds the ban", name)
+		}
+	}
+	if f.mod.ActiveContract() == nil {
+		t.Fatal("the node left the swarm")
+	}
+}
+
+// TestSettleLeavesWhenVoidedAtLoad: at load, a stored ban of another member
+// leaves the node in the swarm, and a stored ban of the holder its Membership
+// rests on makes it leave.
+func TestSettleLeavesWhenVoidedAtLoad(t *testing.T) {
+	f, _ := newClaimFixture(t)
+	u, holder, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	chain, m := holderJoin(t, u, holder, f.nodeID)
+	if err := f.mod.claim(f.mod.ctx, chain, m); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	f.files.put(t, marked(membershipContract(t, u, member, time.Hour)))
+	f.files.put(t, sampleSignedValid(u, member))
+
+	f.mod.loadSwarmState()
+	if f.mod.banOf(u, member) == nil {
+		t.Fatal("the ban set lacks the ban of the member")
+	}
+	if f.mod.ActiveContract() == nil {
+		t.Fatal("a stored ban of another member made the node leave")
+	}
+
+	f.files.put(t, sampleSignedValid(u, holder))
+	f.mod.loadSwarmState()
+	if f.mod.ActiveContract() != nil {
+		t.Fatal("the node below the expelled holder keeps its active contract at load")
+	}
+}
+
+// TestVoidedNodeGetsBanAtLinkUp: a node below an expelled holder that was
+// offline when the ban entered SwarmState gets the ban that voids it at its
+// next link, once; a member with a Membership the user issued gets nothing.
+func TestVoidedNodeGetsBanAtLinkUp(t *testing.T) {
+	f := newReceiverFixture(t, astral.GenerateIdentity())
+	pusher := f.withBanPusher()
+	a, c := astral.GenerateIdentity(), astral.GenerateIdentity()
+	f.seedAll(t, markedHolderLinks(t, f.userID, a, 2*time.Hour)...)
+	f.seedAll(t, marked(membershipContract(t, a, c, time.Hour)))
+	member := f.addSibling()
+	f.seedBan(a)
+
+	if err := f.mod.ReceiveObject(localLinkEvent(f, member, 1)); err != nil {
+		t.Fatalf("ReceiveObject: %v", err)
+	}
+	collectBanPushes(t, pusher, 0, quiet)
+
+	for _, linkCount := range []int{1, 2} {
+		if err := f.mod.ReceiveObject(localLinkEvent(f, c, linkCount)); err != nil {
+			t.Fatalf("ReceiveObject: %v", err)
+		}
+	}
+	pushes := collectBanPushes(t, pusher, 1, quiet)
+	if !pushes[0].target.IsEqual(c) || !pushes[0].subject.IsEqual(a) {
+		t.Fatalf("pushed the ban on %v to %v; want the ban on a to c", pushes[0].subject, pushes[0].target)
+	}
+	if got := f.nodes.enforced.Load(); got != 0 {
+		t.Fatalf("EnforceLinkPolicy ran %d times; want none, c is not banned", got)
+	}
+	requireAdmitted(t, f.mod, c)
+}

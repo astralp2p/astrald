@@ -94,8 +94,9 @@ type Module struct {
 	// banAnswers holds the banned subjects that answered their own ban pushed
 	// from this node; see AdmitLink.
 	banAnswers sig.Set[string]
-	// expulsionPushes holds the subjects this node is pushing their own ban
-	// to, or pushed it to and got an answer from; see pushOwnExpulsion.
+	// expulsionPushes holds each target and ban subject pair, "target/subject",
+	// that this node is pushing the ban to, or pushed it to and got an answer
+	// from; see pushExpulsionTo.
 	expulsionPushes sig.Set[string]
 
 	// pulls runs the endpoint and alias pulls of the members the swarm gains;
