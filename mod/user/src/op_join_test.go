@@ -631,12 +631,13 @@ func TestJoinRefusesProposalWithWrongIssuerOrPermit(t *testing.T) {
 	t.Run("before the carrier's membership", func(t *testing.T) {
 		f := newSessionFixture()
 		r := joinRequestAt(f.carrier, f.nodeID, time.Now())
-		if _, err := f.receive(t, r); err != nil {
-			t.Fatal(err)
-		}
 		_, err := f.receive(t, f.proposal(membership(t, f.userID, f.nodeID, mustID(t, r))))
 		if !errors.Is(err, usermod.ErrMembershipMismatch) || len(f.crypto.calls) != 0 {
 			t.Fatalf("receive = %v after %d signatures; want %v and none", err, len(f.crypto.calls), usermod.ErrMembershipMismatch)
+		}
+		// note: a request before any chain ends the join (endChain).
+		if _, err := f.receive(t, r); !errors.Is(err, usermod.ErrCarrierNotMember) {
+			t.Fatalf("receive the request first = %v; want %v", err, usermod.ErrCarrierNotMember)
 		}
 	})
 }
@@ -733,17 +734,25 @@ func TestJoinVerifiesHandedOverMembership(t *testing.T) {
 	}
 }
 
-// TestJoinRefusesCarrierWithoutItsOwnMembership: a carrier whose first
-// object is a membership of another node, a contract that is no membership,
-// or a membership with a forged signature ends the join.
+// TestJoinRefusesCarrierWithoutItsOwnMembership: a carrier whose chain ends
+// without a membership of its own ends the join at the request; a contract
+// that is neither a Membership nor a ManageSwarmAction contract, or one with
+// a forged signature, ends it at once.
 func TestJoinRefusesCarrierWithoutItsOwnMembership(t *testing.T) {
+	t.Run("another node's", func(t *testing.T) {
+		f := newSessionFixture()
+		if _, err := f.receive(t, membership(t, f.userID, astral.GenerateIdentity(), nil)); err != nil {
+			t.Fatalf("receive a link: %v", err)
+		}
+		if _, err := f.receive(t, joinRequestAt(f.carrier, f.nodeID, time.Now())); !errors.Is(err, usermod.ErrCarrierNotMember) {
+			t.Fatalf("receive the request = %v; want %v", err, usermod.ErrCarrierNotMember)
+		}
+	})
+
 	cases := []struct {
 		name       string
 		membership func(t *testing.T, f *sessionFixture) *auth.SignedContract
 	}{
-		{"another node's", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
-			return membership(t, f.userID, astral.GenerateIdentity(), nil)
-		}},
 		{"no membership", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
 			return hostedAppContract(f.carrier, f.userID)
 		}},
@@ -775,8 +784,8 @@ func TestJoinRefusesCarrierOfTheUserThatExpelledThisNode(t *testing.T) {
 	f := newSessionFixture()
 	ban(f, f.userID)
 	_, err := f.receive(t, membership(t, f.userID, f.carrier, nil))
-	if !errors.Is(err, user.ErrExpelled) || f.s.issuer != nil {
-		t.Fatalf("receive = %v, issuer %v; want %v and no issuer", err, f.s.issuer, user.ErrExpelled)
+	if !errors.Is(err, user.ErrExpelled) || f.s.user != nil {
+		t.Fatalf("receive = %v, user %v; want %v and no user", err, f.s.user, user.ErrExpelled)
 	}
 
 	f = newSessionFixture()

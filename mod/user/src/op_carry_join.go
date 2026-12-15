@@ -12,6 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 type opCarryJoinArgs struct {
@@ -20,7 +21,10 @@ type opCarryJoinArgs struct {
 }
 
 // OpCarryJoin carries the join of the caller, a node linked to this claimed
-// node, to the swarm. It sends this node's membership first. It then
+// node, to the swarm. It sends this node's chain first, root first, then this
+// node's membership (c4_chain): the chain is what the membership rests on
+// when a ManageSwarmAction holder issued it (swarmstate.ChainOf), and empty
+// when the user did. It then
 // sends the caller's membership and EOS when SwarmState holds one in force.
 // Else it sends the open join request this node carries for the caller and,
 // while the set lacks the caller's signature on it, the proposal of the
@@ -35,8 +39,9 @@ type opCarryJoinArgs struct {
 // the user does not have to answer.
 // why a link: a joiner is a node, so it links to this node; an app a member
 // relays for and a local caller hold no link.
-// why this node's membership first: the joiner checks that its proposal and
-// its membership name the issuer of that membership, and follows this node.
+// why this node's chain and membership first: the joiner reads the swarm's
+// user from the issuer of the chain's root, checks that its proposal and its
+// membership rest on that user, and follows this node.
 // why the wait ends with the connection: nobody else reads its outcome, and
 // a joiner that calls again, after a restart of either node, re-attaches to
 // the same request.
@@ -72,8 +77,10 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(astral.Err(err))
 	}
 
-	if err := ch.Send(membership); err != nil {
-		return err
+	for _, sc := range append(swarmstate.ChainOf(mod.swarmState, mod.Identity(), membership), membership) {
+		if err := ch.Send(sc); err != nil {
+			return err
+		}
 	}
 	return mod.carrySession(ctx, conn, ch, join)
 }

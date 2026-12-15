@@ -2,13 +2,23 @@ package user
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
+
+// maxCarrierChain is the most contracts a carrier's chain and its membership
+// may hold in one user.carry_join stream.
+//
+// why: the joiner keeps the chain in memory until it ends, and a chain within
+// swarmstate.MaxNodeLinks holds far fewer: each node-issued link adds its
+// issuer's Membership and ManageSwarmAction contract.
+const maxCarrierChain = 64
 
 // joinSession is the joiner's side of one user.carry_join stream: the join it
 // asks for and what the carrier has sent so far.
@@ -18,8 +28,14 @@ import (
 type joinSession struct {
 	mod     *Module
 	carrier *astral.Identity
-	// issuer is the issuer of the carrier's membership, nil until it arrives.
-	issuer *astral.Identity
+	// user is the swarm's user, the issuer of the root of the carrier's
+	// chain; nil until it arrives.
+	user *astral.Identity
+	// chain is the carrier's chain and its membership, as sent until the
+	// chain ends, then in the order a set admits them (endChain).
+	chain []*auth.SignedContract
+	// chainRead reports whether the chain has ended and rests on user.
+	chainRead bool
 	// request is the ID of the join request the carrier sent, nil until then.
 	request *astral.ObjectID
 	// signed reports whether this session signed a proposal.
@@ -29,19 +45,27 @@ type joinSession struct {
 }
 
 // receive reads obj, the next object of the stream, and returns the reply to
-// it: the node's signature for a proposal, else nil. The carrier's membership
-// comes first; a later membership is the joiner's.
+// it: the node's signature for a proposal, else nil. The carrier's chain and
+// its membership come first, each a contract to another node; the chain ends
+// with the first object that is not one of them: the join request, or the
+// joiner's membership.
 //
 // note: an answer to the request, such as a Decline, changes nothing here,
 // and the wait goes on.
 func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Object, error) {
 	switch o := obj.(type) {
 	case *auth.SignedContract:
-		if s.issuer == nil {
-			return nil, s.readCarrierMembership(o)
+		if !s.chainRead && !o.IsNil() && !o.Subject.IsEqual(s.mod.node.Identity()) {
+			return nil, s.readCarrierLink(o)
+		}
+		if err := s.endChain(); err != nil {
+			return nil, err
 		}
 		return nil, s.readMembership(o)
 	case *user.SignedJoinRequest:
+		if err := s.endChain(); err != nil {
+			return nil, err
+		}
 		id, err := astral.ResolveObjectID(o)
 		s.request = id
 		return nil, err
@@ -51,27 +75,77 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 	return nil, nil
 }
 
-// readCarrierMembership records the issuer of mc, the carrier's membership.
-// It refuses the join when this node holds its own expulsion by that issuer.
+// readCarrierLink records c, the next contract of the carrier's chain: a
+// Membership or a ManageSwarmAction contract whose signatures verify. The
+// issuer of the first is the swarm's user; the join is refused when this node
+// holds its own expulsion by that user.
 //
 // why the signatures: the joiner checks every membership it signs or claims
-// against this issuer, so a carrier must not name one it holds no membership
-// of.
+// against this chain, so a carrier must not send a link nobody signed.
 // why the expulsion: a carrier that lacks the ban, such as a member that
 // invites this node (user.adopt), would carry it back into the swarm that
 // expelled it, or hand over its old membership.
-func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
-	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !user.IsMembership(mc.Contract) {
+func (s *joinSession) readCarrierLink(c *auth.SignedContract) error {
+	if !user.IsMembership(c.Contract) && !isManageSwarm(c.Contract) {
 		return usermod.ErrCarrierNotMember
 	}
-	if err := s.mod.Auth.VerifyContract(mc); err != nil {
+	if len(s.chain) >= maxCarrierChain {
+		return fmt.Errorf("%w: a chain of more than %d contracts", usermod.ErrCarrierNotMember, maxCarrierChain)
+	}
+	if err := s.mod.Auth.VerifyContract(c); err != nil {
 		return fmt.Errorf("%w: %w", usermod.ErrCarrierNotMember, err)
 	}
-	if s.mod.isExpelled(mc.Issuer, s.mod.node.Identity()) {
-		return user.ErrExpelled
+	if s.user == nil {
+		if s.mod.isExpelled(c.Issuer, s.mod.node.Identity()) {
+			return user.ErrExpelled
+		}
+		s.user = c.Issuer
 	}
-	s.issuer = mc.Issuer
+	s.chain = append(s.chain, c)
 	return nil
+}
+
+// endChain checks the carrier's chain once it has ended: each contract rests
+// on the swarm's user through the others (swarmstate.AdmitChain: one root,
+// the expiry nesting, MaxNodeLinks), and one of them is a Membership of the
+// carrier. It checks once.
+func (s *joinSession) endChain() error {
+	if s.chainRead {
+		return nil
+	}
+	if s.user == nil {
+		return usermod.ErrCarrierNotMember
+	}
+	admitted, err := swarmstate.AdmitChain(s.user, s.chain)
+	if err != nil {
+		return fmt.Errorf("%w: %w", usermod.ErrCarrierNotMember, err)
+	}
+	if !slices.ContainsFunc(admitted, func(sc *auth.SignedContract) bool {
+		return sc.Subject.IsEqual(s.carrier) && user.IsMembership(sc.Contract)
+	}) {
+		return usermod.ErrCarrierNotMember
+	}
+	s.chain, s.chainRead = admitted, true
+	return nil
+}
+
+// claimChain returns the chain the claim of the handed-over membership adds
+// before it: the carrier's chain when the carrier issued the membership, and
+// nil when the user did.
+//
+// why nil for the user's: a user-issued membership rests on nothing, so the
+// claim adds it alone, as before holders issued memberships.
+func (s *joinSession) claimChain() []*auth.SignedContract {
+	if s.membership == nil || !s.membership.Issuer.IsEqual(s.carrier) {
+		return nil
+	}
+	return s.chain
+}
+
+// isManageSwarm reports whether c is a ManageSwarmAction contract.
+func isManageSwarm(c *auth.Contract) bool {
+	action, ok := user.ManagementOf(c)
+	return ok && action == manageSwarmAction
 }
 
 // sign returns the signature of this node on the membership p proposes, once
@@ -125,17 +199,29 @@ func (s *joinSession) readMembership(m *auth.SignedContract) error {
 }
 
 // check reports whether c is the membership the join asks for: a Membership
-// by which the issuer of the carrier's membership admits this node.
+// by which the swarm's user, or the carrier, admits this node. A Membership
+// the carrier issues must rest on the user through the carrier's chain
+// (c4_chain): the chain holds a Membership and a ManageSwarmAction contract of
+// the carrier that last as long, within swarmstate.MaxNodeLinks.
+//
+// why no other node of the chain: the carrier proposes the membership and
+// hands it over, and a holder above it signs nothing for this node.
 func (s *joinSession) check(c *auth.Contract) error {
 	switch {
 	case c == nil:
 		return usermod.ErrMembershipMismatch
-	case s.issuer == nil || !c.Issuer.IsEqual(s.issuer):
-		return fmt.Errorf("%w: issued by %v, want %v", usermod.ErrMembershipMismatch, c.Issuer, s.issuer)
+	case !s.chainRead || (!c.Issuer.IsEqual(s.user) && !c.Issuer.IsEqual(s.carrier)):
+		return fmt.Errorf("%w: issued by %v, want %v or the carrier", usermod.ErrMembershipMismatch, c.Issuer, s.user)
 	case !c.Subject.IsEqual(s.mod.node.Identity()):
 		return fmt.Errorf("%w: issued to %v", usermod.ErrMembershipMismatch, c.Subject)
 	case !user.IsMembership(c):
 		return fmt.Errorf("%w: not a Membership", usermod.ErrMembershipMismatch)
+	}
+	if c.Issuer.IsEqual(s.carrier) {
+		links := append(slices.Clip(s.chain), &auth.SignedContract{Contract: c})
+		if _, err := swarmstate.AdmitChain(s.user, links); err != nil {
+			return fmt.Errorf("%w: %w", usermod.ErrMembershipMismatch, err)
+		}
 	}
 	return nil
 }
