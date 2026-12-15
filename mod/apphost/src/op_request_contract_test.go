@@ -34,7 +34,7 @@ const seeObjectsType = "mod.auth.see_objects_action"
 // apphost.request_contract. SwarmEach lists the seeded entries, then the
 // requests filed through SwarmAdd. SwarmAwait passes progress an Approval of
 // a request it lists and returns a link from the host to the app of the
-// request that names it. IsSwarmMember answers for members, and AtLeast for
+// request that names it. IsSwarmMember answers for members, and Holds for
 // the host at tier.
 //
 // note: the embedded nil interface panics on any other method.
@@ -62,8 +62,8 @@ func (u *contractUser) IsSwarmMember(id *astral.Identity) bool {
 	return slices.ContainsFunc(u.members, id.IsEqual)
 }
 
-func (u *contractUser) AtLeast(id *astral.Identity, floor user.Tier) bool {
-	return id.IsEqual(u.host) && u.tier != "" && slices.Index(user.Tiers, u.tier) >= slices.Index(user.Tiers, floor)
+func (u *contractUser) Holds(id *astral.Identity, action string) bool {
+	return id.IsEqual(u.host) && tierHolds(u.tier, action)
 }
 
 func (u *contractUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {

@@ -21,6 +21,12 @@ import (
 
 var _ apphostmod.Module = &Module{}
 
+// manageSwarmAction is the wire name of the ManageSwarmAction management
+// permit, which mod/user Holds reads.
+// note: a literal, temporary until the astral-go bump; it then becomes the
+// ObjectType of user.ManageSwarmAction.
+const manageSwarmAction = "mod.user.manage_swarm_action"
+
 type Deps struct {
 	Auth    auth.Module
 	Crypto  crypto.Module

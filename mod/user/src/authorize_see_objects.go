@@ -21,5 +21,5 @@ import (
 // identity a Privileged node signs mod.auth.see_objects_action to. The
 // exposure is known (operator, 2026-12-08).
 func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *auth.SeeObjectsAction) bool {
-	return mod.authorizeUserNodeOrPrivileged(a.Actor())
+	return mod.authorizeUserNodeOrSwarmManager(a.Actor())
 }

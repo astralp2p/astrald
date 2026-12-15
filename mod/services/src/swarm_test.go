@@ -74,14 +74,13 @@ type swarmUser struct {
 	tiers map[string]userapi.Tier // node identity → the tier the test set
 }
 
-// AtLeast ranks the tier the test set for id against floor in the order of
-// userapi.Tiers, as the user module does. An identity without a tier is below
-// every floor.
-func (u *swarmUser) AtLeast(id *astral.Identity, floor userapi.Tier) bool {
+// Holds reads the tier the test set for id as the user module does: the
+// ManageSwarmAction is Privileged. An identity without a tier holds nothing.
+func (u *swarmUser) Holds(id *astral.Identity, action string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	tier, ok := u.tiers[id.String()]
-	return ok && floor.IsValid() && slices.Index(userapi.Tiers, tier) >= slices.Index(userapi.Tiers, floor)
+	return ok && action == manageSwarmAction && tier == userapi.TierPrivileged
 }
 
 // setTier gives node the tier in the swarm.

@@ -67,5 +67,5 @@ func (mod *Module) AuthorizeUserApproveAppRegistration(_ *astral.Context, a *use
 	case actor.IsEqual(mod.User.Identity()):
 		return true
 	}
-	return mod.User.AtLeast(actor, user.TierPrivileged)
+	return mod.User.Holds(actor, manageSwarmAction)
 }
