@@ -99,13 +99,6 @@ async def declines(c, request: str) -> list:
             and doc["Object"]["Decline"]["RequestID"] == request]
 
 
-def powers_arg(powers: str) -> str:
-    """The `powers` argument of `user.join` and `user.adopt`: a comma list of
-    `manage_swarm` and `manage_user_data`, left out when empty (the
-    Membership alone)."""
-    return f"&powers={powers}" if powers else ""
-
-
 async def join_until(joiner: dict, carrier: dict, seconds: float, powers: str = ""):
     """`user.join` on `joiner` through `carrier`, as the joiner node itself,
     asking for the management contracts of `powers`.
@@ -114,7 +107,7 @@ async def join_until(joiner: dict, carrier: dict, seconds: float, powers: str = 
     when it still waits then: the client leaves, which ends the call on the
     node and keeps its request.
     """
-    qs = f"user.join?node={carrier['identity']}{powers_arg(powers)}&out=json"
+    qs = f"user.join?node={carrier['identity']}&powers={powers}&out=json"
     async with await astral.connect(joiner["endpoint"], token=joiner["token"]) as c:
         try:
             return await asyncio.wait_for(jsonops.value(c, qs), seconds)

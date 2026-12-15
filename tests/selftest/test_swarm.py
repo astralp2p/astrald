@@ -77,7 +77,7 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
         e = caught.exception
         self.assertIsInstance(e, AstralError)
         self.assertEqual(e.message, "join request declined")
-        self.assertIn(f"user.join?node={CARRIER}", str(e))
+        self.assertIn(f"user.join?node={CARRIER}&powers=", str(e))
 
     async def test_a_refusal_of_the_answer_raises_and_the_join_is_left(self):
         def script(qs):
@@ -143,7 +143,7 @@ class TestAdopt(Dialling, unittest.IsolatedAsyncioTestCase):
     async def test_the_membership_comes_alone_unless_the_caller_names_powers(self):
         with self.connecting(lambda qs: [envelope("mod.auth.signed_contract", SIGNED)]):
             await swarm.adopt(self.carrier, "user-token", self.joiner)
-        self.assertEqual(self.dialled[0][2].calls, [f"user.adopt?node={JOINER}&out=json"])
+        self.assertEqual(self.dialled[0][2].calls, [f"user.adopt?node={JOINER}&powers=&out=json"])
 
     async def test_a_refusal_raises_what_the_astral_py_client_raised(self):
         with self.connecting(lambda qs: [envelope("error_message", "node is already a swarm member")]):
@@ -152,7 +152,7 @@ class TestAdopt(Dialling, unittest.IsolatedAsyncioTestCase):
         e = caught.exception
         self.assertIsInstance(e, AstralError)
         self.assertEqual(e.message, "node is already a swarm member")
-        self.assertIn(f"user.adopt?node={JOINER}", str(e))
+        self.assertIn(f"user.adopt?node={JOINER}&powers=", str(e))
         self.assertTrue(self.dialled[0][2].closed)
 
     async def test_a_call_that_outlasts_the_timeout_raises_and_leaves(self):

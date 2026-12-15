@@ -80,7 +80,7 @@ async def admit(carrier: dict, joiner: dict, user_token: str,
     try:
         return await joinreq.admit(carrier, user_token, joiner, timeout, powers)
     except jsonops.OpError as e:
-        qs = f"user.join?node={carrier['identity']}{joinreq.powers_arg(powers)}"
+        qs = f"user.join?node={carrier['identity']}&powers={powers}"
         raise RemoteError(str(e), query=qs) from None
 
 
@@ -112,7 +112,7 @@ async def adopt(carrier: dict, user_token: str, joiner: dict,
     `TimeoutError` ends it; the client leaves then, which ends the call on the
     node. A refusal raises `RemoteError`.
     """
-    qs = f"user.adopt?node={joiner['identity']}{joinreq.powers_arg(powers)}"
+    qs = f"user.adopt?node={joiner['identity']}&powers={powers}"
     try:
         async with await astral.connect(carrier["endpoint"], token=user_token) as c:
             try:

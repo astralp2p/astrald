@@ -206,7 +206,7 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
         with connecting(c, dialled):
             got = await joinreq.admit(key, "user-token", {**NODE, "identity": JOINER}, 5, carrier=carrier)
         self.assertEqual(got, membership)
-        self.assertIn(f"user.join?node={OTHER}&out=json", c.calls)
+        self.assertIn(f"user.join?node={OTHER}&powers=&out=json", c.calls)
         self.assertIn((key["endpoint"], "user-token"), dialled)
         self.assertNotIn((carrier["endpoint"], "user-token"), dialled)
 
