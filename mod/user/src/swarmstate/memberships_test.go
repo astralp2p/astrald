@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -366,7 +367,9 @@ func TestLoadFiresNoOnApplied(t *testing.T) {
 }
 
 // BenchmarkIsMember reads IsMember over a set of 10k contracts that are no
-// Membership and one Membership, from the index and from a scan.
+// Membership, one user-issued Membership and a chain of three node-issued
+// links, from the index and from a scan, for the user-issued member and for
+// the deepest node of the chain.
 func BenchmarkIsMember(b *testing.B) {
 	u, m, x, y := newKey(), newKey(), newKey(), newKey()
 	s := New(newMemFiles(), testKinds(), func(astral.Object) error { return nil }, acceptAll)
@@ -392,14 +395,46 @@ func BenchmarkIsMember(b *testing.B) {
 	if _, err := s.Add(ctx, &auth.SignedContract{Contract: c}); err != nil {
 		b.Fatal(err)
 	}
+	issuer, tip := u.id, newKey().id
+	for range MaxNodeLinks {
+		subject := newKey().id
+		addChainLink(b, s, issuer, subject, base, manageSwarmAction)
+		issuer = subject
+	}
+	addChainLink(b, s, issuer, tip, base)
 
 	for name, view := range map[string]View{"index": s, "scan": scanView{s}} {
-		b.Run(name, func(b *testing.B) {
-			for b.Loop() {
-				if !IsMember(view, u.id, m.id) {
-					b.Fatal("not a member")
+		for who, id := range map[string]*astral.Identity{"user-issued": m.id, "chain": tip} {
+			b.Run(name+"/"+who, func(b *testing.B) {
+				for b.Loop() {
+					if !IsMember(view, u.id, id) {
+						b.Fatal("not a member")
+					}
 				}
-			}
-		})
+			})
+		}
+	}
+}
+
+// addChainLink adds to s, unsigned, the Membership issuer gives subject and
+// a management contract of each of actions, all expiring at until.
+func addChainLink(b *testing.B, s *Store, issuer, subject *astral.Identity, until time.Time, actions ...string) {
+	b.Helper()
+	m, err := user.NewMembershipUntil(issuer, subject, nil, astral.Time(until))
+	if err != nil {
+		b.Fatal(err)
+	}
+	contracts := []*auth.Contract{m}
+	for _, action := range actions {
+		c, err := user.NewManagementContract(issuer, subject, action, astral.Time(until))
+		if err != nil {
+			b.Fatal(err)
+		}
+		contracts = append(contracts, c)
+	}
+	for _, c := range contracts {
+		if _, err := s.Add(astral.NewContext(nil), &auth.SignedContract{Contract: c}); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

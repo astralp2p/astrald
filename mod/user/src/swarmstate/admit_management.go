@@ -11,13 +11,14 @@ import (
 // admitManagement admits a management contract: exactly one management
 // permit (user.ManagementOf), to a member that is neither the user nor the
 // issuer, lasting no longer than a Membership of its subject in the set,
-// issued by the user or by a member whose ManageSwarmAction contract in the
-// set lasts as long (c9_grant, c9_end).
+// issued by the user or by a member whose Membership and ManageSwarmAction
+// contract in the set last as long and rest on the user within the rest of
+// MaxNodeLinks (issuerRooted; c9_grant, c9_end).
 //
 // why NotYet and not Reject for a missing or shorter anchor: a fitting entry
 // may still arrive, and a verdict that turns from Accept to Reject as the set
 // grows would let two nodes keep different sets.
-// note: the 3-link bound and the clock are the reader's (Holds).
+// note: the clock and the expulsions are the reader's (Holds).
 func admitManagement(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
 	if _, ok := user.ManagementOf(sc.Contract); !ok ||
 		sc.Subject.IsEqual(swarmUser) || sc.Subject.IsEqual(sc.Issuer) {
@@ -29,9 +30,7 @@ func admitManagement(set View, swarmUser *astral.Identity, sc *auth.SignedContra
 	if sc.Issuer.IsEqual(swarmUser) {
 		return Accept
 	}
-	manageSwarm := user.ManageSwarmAction{}.ObjectType()
-	return anchoredIf(IsMember(set, swarmUser, sc.Issuer) &&
-		lastsUntil(managementTo(set, sc.Issuer, manageSwarm), sc.ExpiresAt))
+	return anchoredIf(issuerRooted(set, swarmUser, sc.Contract, MaxNodeLinks-1))
 }
 
 // NamesManagement reports whether c carries a permit for any action in
@@ -57,7 +56,17 @@ func managementTo(set View, id *astral.Identity, action string) (found []*auth.S
 
 // lastsUntil reports whether one of contracts expires at t or later.
 func lastsUntil(contracts []*auth.SignedContract, t astral.Time) bool {
-	return slices.ContainsFunc(contracts, func(sc *auth.SignedContract) bool {
+	return firstLasting(contracts, t) != nil
+}
+
+// firstLasting returns the first of contracts that expires at t or later, or
+// nil.
+func firstLasting(contracts []*auth.SignedContract, t astral.Time) *auth.SignedContract {
+	i := slices.IndexFunc(contracts, func(sc *auth.SignedContract) bool {
 		return !sc.ExpiresAt.Time().Before(t.Time())
 	})
+	if i < 0 {
+		return nil
+	}
+	return contracts[i]
 }

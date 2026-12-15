@@ -217,7 +217,8 @@ func TestMembershipWithExtraPermitRejected(t *testing.T) {
 
 // TestMembershipsListsOnlyUserIssued: Memberships lists every Membership the
 // user issued to the identity in insertion order, expired ones included, and
-// no Membership of another issuer and no other contract.
+// no Membership of an issuer that holds no ManageSwarmAction and no other
+// contract.
 func TestMembershipsListsOnlyUserIssued(t *testing.T) {
 	u, m, x := newKey(), newKey(), newKey()
 	until := time.Now().Add(30 * time.Minute)

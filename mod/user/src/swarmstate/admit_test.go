@@ -55,6 +55,17 @@ func membership(t *testing.T, issuer, subject key) *auth.SignedContract {
 	return membershipFor(t, issuer, subject, nil)
 }
 
+// membershipUntil returns the Membership issuer gives subject, answering no
+// request, that expires at until.
+func membershipUntil(t *testing.T, issuer, subject key, until time.Time) *auth.SignedContract {
+	t.Helper()
+	c, err := user.NewMembershipUntil(issuer.id, subject.id, nil, astral.Time(until))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signContract(t, c, issuer, subject)
+}
+
 // membershipFor returns the Membership issuer gives subject for the request
 // req, or for no request when req is nil.
 func membershipFor(t *testing.T, issuer, subject key, req *astral.ObjectID) *auth.SignedContract {
@@ -125,13 +136,32 @@ type anchorCase struct {
 }
 
 func TestAnchorsByKind(t *testing.T) {
-	u, m, x, y := newKey(), newKey(), newKey(), newKey()
+	u, m, x, y, former := newKey(), newKey(), newKey(), newKey(), newKey()
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	memberM := membership(t, u, m)
+	holderM := []astral.Object{memberM, management(t, u, m, manageSwarmAction, memberM.ExpiresAt.Time())}
+	soon := memberM.ExpiresAt.Time().Add(-time.Minute)
 
 	tests := []anchorCase{
 		{"MembershipAnchoredOnUser", nil, membership(t, u, m), Accept},
-		{"MembershipOfMemberRejected", []astral.Object{memberM}, membership(t, m, x), Reject},
+		// why NotYet: m may still receive a ManageSwarmAction contract.
+		{"MembershipOfPlainMemberNotYet", []astral.Object{memberM}, membershipUntil(t, m, x, soon), NotYet},
+		{"MembershipOfHolderAccepted", holderM, membershipUntil(t, m, x, soon), Accept},
+		{"MembershipOfHolderAsLongAccepted", holderM, membershipUntil(t, m, x, memberM.ExpiresAt.Time()), Accept},
+		{"MembershipOutlivingIssuerMembershipNotYet", holderM,
+			membershipUntil(t, m, x, memberM.ExpiresAt.Time().Add(time.Minute)), NotYet},
+		{"MembershipOutlivingIssuerManageSwarmNotYet",
+			[]astral.Object{memberM, management(t, u, m, manageSwarmAction, soon)},
+			membershipUntil(t, m, x, memberM.ExpiresAt.Time()), NotYet},
+		{"MembershipOfHolderWithoutMembershipNotYet",
+			[]astral.Object{management(t, u, m, manageSwarmAction, soon)}, membershipUntil(t, m, x, soon), NotYet},
+		{"MembershipRootedAtFormerUserNotYet",
+			[]astral.Object{membership(t, former, m), management(t, former, m, manageSwarmAction, soon)},
+			membershipUntil(t, m, x, soon), NotYet},
+		{"MembershipOfFormerUserNotYet", nil, membership(t, former, x), NotYet},
+		{"MembershipOfHolderToItselfRejected", holderM, membershipUntil(t, m, m, soon), Reject},
+		{"MembershipOfHolderToUserRejected", holderM, membershipUntil(t, m, u, soon), Reject},
+		{"MembershipOfHolderWithSecondPermitRejected", holderM, withPermits(t, m, x, soon, memberAction, otherAction), Reject},
 		{"ContractIssuedByUser", nil, contract(t, u, x, otherAction, later), Accept},
 		{"ContractIssuedToUser", nil, contract(t, x, u, otherAction, later), Accept},
 		{"ContractIssuedByMember", []astral.Object{memberM}, contract(t, m, x, otherAction, later), Accept},
@@ -300,8 +330,8 @@ func TestExpelledIgnoresAnotherUsersExpulsion(t *testing.T) {
 }
 
 // TestIsMemberIgnoresExpiryAndExpulsions: a member stays one after its
-// membership expires or it is expelled, and only a membership the user
-// issued makes one.
+// membership expires or it is expelled, and only a membership that rests on
+// the user makes one.
 func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 	u, m, x, y, z := newKey(), newKey(), newKey(), newKey(), newKey()
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
@@ -321,7 +351,7 @@ func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 	}{
 		{"member", m.id, true},
 		{"expired and expelled member", x.id, true},
-		{"member of another issuer", y.id, false},
+		{"member of an issuer without ManageSwarmAction", y.id, false},
 		{"subject of a contract that is no membership", z.id, false},
 		{"unknown identity", newKey().id, false},
 	}

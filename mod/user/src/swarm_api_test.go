@@ -82,7 +82,8 @@ func TestSwarmAddRefusedEntryReturnsError(t *testing.T) {
 		obj  astral.Object
 		want error
 	}{
-		"membership of another user":    {nodeContract(other, astral.GenerateIdentity()), swarmstate.ErrRejected},
+		"expulsion by another user":     {sampleSigned(other, astral.GenerateIdentity()), swarmstate.ErrRejected},
+		"membership of another user":    {nodeContract(other, astral.GenerateIdentity()), swarmstate.ErrNotYet},
 		"request filed by a non-member": {contractRequest(other, astral.GenerateIdentity()), swarmstate.ErrNotYet},
 	}
 	for name, c := range cases {

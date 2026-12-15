@@ -10,9 +10,11 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// admitContract admits a signed contract. A membership rests on the swarm's
-// user as its issuer, and a contract that names the member permit is a
-// Membership or nothing. A management contract rests on its own rule
+// admitContract admits a signed contract. A Membership rests on the swarm's
+// user as its issuer, or on a node issuer whose Membership and
+// ManageSwarmAction contract rest on the user within MaxNodeLinks (child 4),
+// and a contract that names the member permit is a Membership or nothing. A
+// management contract rests on its own rule
 // (admitManagement). A hosting contract, one with a hosted_app or a
 // host_mailbox permit, rests on its issuer, the host, as a member. Any other
 // contract rests on a party that is the user or a member.
@@ -29,13 +31,22 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 	// why strict: a contract that names the member permit is a Membership or
 	// nothing (child 9 admission), so no contract carries the member permit
 	// beside another one.
-	// why the issuer: the user is fixed for the swarm, so a membership of
-	// another issuer is never anchored.
-	if len(sc.HasPermit(user.MemberAction{}.ObjectType())) > 0 {
-		if !user.IsMembership(sc.Contract) || !sc.Issuer.IsEqual(swarmUser) {
+	// why a node-issued Membership to the user or to its issuer is refused:
+	// the user holds no Membership, and a node adds nothing by one to itself;
+	// both are fixed facts of the entry.
+	// why NotYet for any other node issuer: its Membership and its
+	// ManageSwarmAction contract may still arrive. A Membership of a former
+	// user rests on no contract of this user and stays out.
+	if len(sc.HasPermit(memberType)) > 0 {
+		switch {
+		case !user.IsMembership(sc.Contract):
+			return Reject
+		case sc.Issuer.IsEqual(swarmUser):
+			return Accept
+		case sc.Subject.IsEqual(swarmUser) || sc.Subject.IsEqual(sc.Issuer):
 			return Reject
 		}
-		return Accept
+		return anchoredIf(issuerRooted(set, swarmUser, sc.Contract, MaxNodeLinks-1))
 	}
 
 	if NamesManagement(sc.Contract) {

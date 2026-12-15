@@ -330,10 +330,11 @@ func TestAnyPullOrderConverges(t *testing.T) {
 
 // swarmEntries returns entries of every kind, some of them never admissible,
 // and the sorted IDs of the set they converge to. A management chain runs
-// from the user through four holders: one link beyond the three Holds counts
-// (c9_grant), which admission does not bound.
+// from the user through four holders, and a holder issues a Membership whose
+// subject files a request: the fourth node-issued link is one beyond
+// MaxNodeLinks (c9_grant), so it never enters.
 func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
-	m, x := newKey(), newKey()
+	m, x, y := newKey(), newKey(), newKey()
 	a, b, c, d, e := newKey(), newKey(), newKey(), newKey(), newKey()
 	until := time.Now().Add(30 * time.Minute)
 	request := contractRequest(t, m)
@@ -348,16 +349,19 @@ func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
 		membership(t, u, e),
 		management(t, u, a, manageSwarmAction, until), management(t, a, b, manageSwarmAction, until),
 		management(t, b, c, manageSwarmAction, until), management(t, c, d, manageSwarmAction, until),
-		management(t, d, e, manageUserDataAction, until),
+		membershipUntil(t, c, y, until), contractRequest(t, y),
 	}
 	never := []astral.Object{
 		contractRequest(t, x), approval(t, x, requestID), partySig(t, newKey(), p),
 		&user.ContractSignature{ProposalID: mustID(t, p), Signer: m.id, Sig: sign(t, x, p.Contract)},
 		// why never: m holds no ManageSwarmAction, e's power is ManageUserData
-		// alone, and no Membership of m lasts two hours.
+		// alone, no Membership of m lasts two hours, d's grant is a fourth
+		// node-issued link, and m issues a Membership without
+		// ManageSwarmAction.
 		management(t, m, a, manageUserDataAction, until), management(t, e, m, manageUserDataAction, until),
 		management(t, u, m, manageSwarmAction, time.Now().Add(2*time.Hour)),
 		withPermits(t, u, x, until, memberAction, manageSwarmAction),
+		management(t, d, e, manageUserDataAction, until), membershipUntil(t, m, x, until),
 	}
 
 	var want []string
