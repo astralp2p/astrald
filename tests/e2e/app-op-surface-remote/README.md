@@ -51,7 +51,7 @@ node1 routes a query for the provider through the provider's hosted_app contract
 query (`mod/nodes/src/mux.go`, `handleRelayQuery`), so node2 sees the caller
 app as the caller. node2 adds that contract to its swarm state when
 `apphost.register` indexes it, and node1 follows node2's swarm state
-(`mod/user/src/swarm_members.go` `onContractIndexed`,
+(`mod/apphost/src/op_register.go` `addToSwarm`,
 `mod/user/src/swarm_sync.go` `followPeer`), so a call made as soon as the
 provider registers can race the sync and fail with `route_not_found`. The wait
 for `apphost.hosts` is the workaround, as in `app-call-remote`

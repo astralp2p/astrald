@@ -18,7 +18,7 @@ provider's app identity, routed node1 → node2.
 A node routes to an app on another node through the app's hosted_app contract.
 The app's node adds the contract to its swarm state when `apphost.register`
 indexes it, and every linked member follows that swarm state
-(`mod/user/src/swarm_members.go` `onContractIndexed`,
+(`mod/apphost/src/op_register.go` `addToSwarm`,
 `mod/user/src/swarm_sync.go` `followPeer`). The provider here registers after
 the two-nodes link exists, so only that sync can make it reachable from
 node1.

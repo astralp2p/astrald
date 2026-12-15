@@ -190,22 +190,3 @@ func memberMap(list []memberState) map[string]memberState {
 	}
 	return set
 }
-
-// onContractIndexed runs after a contract enters the auth index, on any path
-// that indexes it. A hosted_app contract whose issuer is this node enters
-// SwarmState.
-//
-// why the mirror: apphost and messaging index the hosted_app contracts of the
-// identities this node hosts and know nothing of SwarmState, so their host
-// adds them; the hosted_app contract of another host comes from that host.
-// why not a mailbox's hosting contract: only its host serves the mailbox, so
-// no sibling reads it (mod/messaging indexes only what it provisioned).
-// note: the store indexes each entry it adds, and the index runs no callback
-// for a contract it holds, so the mirror and the store end after one round.
-// note: a Membership needs nothing here; observeSwarm reads it from
-// SwarmState, whose OnApplied pokes the pass.
-func (mod *Module) onContractIndexed(signed *auth.SignedContract) {
-	if grantsAppHosting(signed.Contract) && signed.Issuer.IsEqual(mod.node.Identity()) {
-		mod.addSwarmEntry(signed)
-	}
-}

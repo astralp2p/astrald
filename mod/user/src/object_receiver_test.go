@@ -59,9 +59,6 @@ type indexAuth struct {
 	mu      sync.Mutex
 	index   []*auth.SignedContract
 	indexed []*auth.SignedContract
-	// onIndexed runs after each contract new to the index, as an
-	// OnContractIndexed callback does; nil runs nothing.
-	onIndexed func(*auth.SignedContract)
 }
 
 func (a *indexAuth) VerifyContract(sc *auth.SignedContract) error {
@@ -72,10 +69,7 @@ func (a *indexAuth) VerifyContract(sc *auth.SignedContract) error {
 }
 
 func (a *indexAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) error {
-	if !a.add(sc) || a.onIndexed == nil {
-		return nil
-	}
-	a.onIndexed(sc)
+	a.add(sc)
 	return nil
 }
 

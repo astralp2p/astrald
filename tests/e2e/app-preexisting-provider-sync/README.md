@@ -45,10 +45,11 @@ app on the User's node once the node has joined.
   story is not replayed.
 
 The provider's hosted_app contract reaches `ppsyncuser` through the swarm state:
-the joiner adds the contracts of the apps it registered before the claim to
-its swarm state at the claim, and `ppsyncuser` follows the joiner's swarm
-state once they link (`mod/user/src/contracts.go` `backfillSwarmState`,
-`mod/user/src/swarm_sync.go` `followPeer`). The offering itself reaches swarm
+once the joiner is a member, its apphost `host_relays` reactor adds the
+contracts of the apps it registered before the claim to its swarm state, and
+`ppsyncuser` follows the joiner's swarm state once they link
+(`mod/apphost/src/react_host_relays.go`, `mod/user/src/swarm_sync.go`
+`followPeer`). The offering itself reaches swarm
 discovery through the member carry in `mod/services/src/swarm.go`.
 
 **Known race, not depended on.** The first call after discovery can fail with

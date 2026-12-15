@@ -2,7 +2,6 @@ package user
 
 import (
 	"testing"
-	"time"
 
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 
@@ -64,72 +63,17 @@ func TestClaimAddsMembershipToStore(t *testing.T) {
 	f.requireStored(t, signed)
 }
 
-// TestHostedAppIssuedByThisNodeIsMirrored checks that the mirror adds the
-// hosted_app contract this node issued an app it hosts.
-func TestHostedAppIssuedByThisNodeIsMirrored(t *testing.T) {
-	f := newStoreFixture(t, true)
-	f.addActive(t)
-	relay := hostedAppContract(f.nodeID, astral.GenerateIdentity())
-
-	f.mod.onContractIndexed(relay)
-
-	f.requireStored(t, relay)
-}
-
-// TestMailboxHostingIsNotMirrored checks that the mirror leaves out the
-// hosting contract this node issued a mailbox: only its host serves the
-// mailbox. The store would admit it.
-func TestMailboxHostingIsNotMirrored(t *testing.T) {
-	f := newStoreFixture(t, true)
-	f.addActive(t)
-	hosting := mailboxHostingContract(f.nodeID, astral.GenerateIdentity())
-
-	f.mod.onContractIndexed(hosting)
-
-	f.requireNotStored(t, hosting)
-	if _, err := f.mod.swarmState.Add(f.mod.ctx, hosting); err != nil {
-		t.Errorf("the store refuses the contract the mirror left out: %v", err)
-	}
-}
-
-// TestHostedAppOfAnotherHostIsNotMirrored checks that the mirror leaves out
-// the hosted_app contract of another member's app, which the store would
-// admit.
-func TestHostedAppOfAnotherHostIsNotMirrored(t *testing.T) {
-	f := newStoreFixture(t, true)
-	f.addActive(t)
-	member := astral.GenerateIdentity()
-	if _, err := f.mod.swarmState.Add(f.mod.ctx, nodeContract(f.userID, member)); err != nil {
-		t.Fatalf("add the membership of the host: %v", err)
-	}
-	relay := hostedAppContract(member, astral.GenerateIdentity())
-
-	f.mod.onContractIndexed(relay)
-
-	f.requireNotStored(t, relay)
-	if _, err := f.mod.swarmState.Add(f.mod.ctx, relay); err != nil {
-		t.Errorf("the store refuses the contract the mirror left out: %v", err)
-	}
-}
-
-// TestBackfillAddsExistingContractsAtClaim covers an app registered before a
-// claim: the unclaimed store admits nothing, and the claim adds every indexed
-// membership of the user and every hosted_app contract this node issued. The
-// hosted_app contract of another host is that host's to add.
-func TestBackfillAddsExistingContractsAtClaim(t *testing.T) {
+// TestClaimAddsNoIndexedContract: the claim adds its own contracts alone. A
+// Membership of the user and a hosted_app contract this node issued, both in
+// the auth index before the claim, stay out of the store: a contract reaches
+// SwarmState only through Add (c8_preclaim), and mod/apphost adds the
+// hosted_app contracts of its apps (host_relays).
+func TestClaimAddsNoIndexedContract(t *testing.T) {
 	f := newUnclaimedStoreFixture(t)
-	member, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
+	membership := nodeContract(f.userID, astral.GenerateIdentity())
 	ownApp := hostedAppContract(f.nodeID, astral.GenerateIdentity())
-	membership := nodeContract(f.userID, member)
-	memberApp := hostedAppContract(member, astral.GenerateIdentity())
-	strangerApp := hostedAppContract(stranger, astral.GenerateIdentity())
-	// note: seeded in an order that puts each hosted_app ahead of its anchor.
-	for _, sc := range []*auth.SignedContract{ownApp, memberApp, strangerApp, membership} {
+	for _, sc := range []*auth.SignedContract{membership, ownApp} {
 		f.auth.seed(sc)
-	}
-	f.mod.onContractIndexed(ownApp)
-	if head := f.mod.swarmState.Head(); head != 0 {
-		t.Fatalf("Head before the claim = %v, want 0", head)
 	}
 
 	claim := nodeContract(f.userID, f.nodeID)
@@ -137,41 +81,6 @@ func TestBackfillAddsExistingContractsAtClaim(t *testing.T) {
 		t.Fatalf("claim: %v", err)
 	}
 
-	f.requireStored(t, claim, membership, ownApp)
-	f.requireNotStored(t, memberApp, strangerApp)
-}
-
-// TestMirrorLoopTerminates checks that an entry the store indexes, and a
-// contract the index mirrors into the store, each end after one round.
-func TestMirrorLoopTerminates(t *testing.T) {
-	f := newStoreFixture(t, true)
-	f.auth.onIndexed = f.mod.onContractIndexed
-	f.addActive(t)
-	storeFirst := hostedAppContract(f.nodeID, astral.GenerateIdentity())
-	indexFirst := hostedAppContract(f.nodeID, astral.GenerateIdentity())
-
-	done := make(chan error, 1)
-	go func() {
-		_, err := f.mod.swarmState.Add(f.mod.ctx, storeFirst)
-		if err == nil {
-			err = f.auth.IndexContract(f.mod.ctx, indexFirst)
-		}
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("add: %v", err)
-		}
-	case <-time.After(effectTimeout):
-		t.Fatal("the store and the mirror did not end")
-	}
-
-	f.requireStored(t, storeFirst, indexFirst)
-	if n := f.files.count(); n != 3 {
-		t.Errorf("the files hold %v entries, want 3", n)
-	}
-	if got := f.indexedIDs(t); len(got) != 3 {
-		t.Errorf("auth index received %v, want each of the 3 entries once", got)
-	}
+	f.requireStored(t, claim)
+	f.requireNotStored(t, membership, ownApp)
 }

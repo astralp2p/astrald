@@ -6,7 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -54,12 +53,17 @@ var errClaimed = errors.New("the node has an active contract")
 
 // claim stores membership and the management contracts of this node, then
 // sets membership as the active contract, unless the node has one already,
-// and backfills SwarmState.
+// and adds them to SwarmState.
 //
 // why mu: the check and the set are one transition; two claims would each pass
 // an unlocked check, and the second set would replace the first.
 // why every contract before the set: a store that fails leaves the node
 // unclaimed, never claimed without its management contracts.
+// why membership first: a management contract rests on the Membership of its
+// subject.
+// note: a contract reaches SwarmState only through Add; the hosted_app
+// contracts of the apps this node registered before the claim enter it from
+// mod/apphost's host_relays reactor (c8_preclaim).
 func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, management ...*auth.SignedContract) error {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
@@ -68,7 +72,8 @@ func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, m
 		return errClaimed
 	}
 
-	for _, sc := range slices.Concat([]*auth.SignedContract{membership}, management) {
+	all := slices.Concat([]*auth.SignedContract{membership}, management)
+	for _, sc := range all {
 		if _, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), sc); err != nil {
 			return err
 		}
@@ -77,42 +82,10 @@ func (mod *Module) claim(ctx *astral.Context, membership *auth.SignedContract, m
 	if err := mod.SetActiveContract(membership); err != nil {
 		return err
 	}
-	mod.backfillSwarmState(membership, management)
+	for _, sc := range all {
+		mod.addSwarmEntry(sc)
+	}
 	return nil
-}
-
-// backfillSwarmState adds the claim membership and the management contracts
-// of this node to the store, then every indexed membership of its user and
-// every indexed hosted_app contract this node issued that the store admits.
-//
-// why: an unclaimed node's store admits nothing, while the node registers and
-// indexes the apps it hosts; the claim anchors them.
-// why the claim and the memberships first: a hosted_app contract rests on the
-// membership of its host, its issuer.
-// why this node's only: the hosted_app contract of another host comes from
-// that host (onContractIndexed).
-// note: only at a claim, never at a load; a node claimed since the store
-// exists has fed it from its claim on.
-// fixme: a crash between the set of the active contract and this pass leaves
-// the earlier contracts, the management contracts of the claim included, out
-// of the store; a load adds only the active contract.
-func (mod *Module) backfillSwarmState(claim *auth.SignedContract, management []*auth.SignedContract) {
-	mod.addSwarmEntry(claim)
-	for _, sc := range management {
-		mod.addSwarmEntry(sc)
-	}
-
-	memberships, err := mod.indexedMemberships(claim.Issuer)
-	if err != nil {
-		mod.log.Error("find the memberships to add to the swarm state: %v", err)
-	}
-	hosted, err := mod.Auth.SignedContracts().WithIssuer(mod.node.Identity()).WithAction(&apphost.HostedAppAction{}).Find(mod.ctx)
-	if err != nil {
-		mod.log.Error("find the hosted_app contracts to add to the swarm state: %v", err)
-	}
-	for _, sc := range slices.Concat(memberships, hosted) {
-		mod.addSwarmEntry(sc)
-	}
 }
 
 // ActiveContract returns the active contract from the tree store - the single
@@ -180,8 +153,8 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 // why the second filter: the index query matches a contract holding the
 // member permit among others, and such a contract is no Membership.
 // note: no reader of the members uses it, they read SwarmState
-// (activeMemberships); it feeds the claim backfill and the one-time
-// migration (migrateIndexMemberships) alone.
+// (activeMemberships); it feeds the one-time migration
+// (migrateIndexMemberships) alone.
 func (mod *Module) indexedMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
 	contracts, err := mod.Auth.
 		SignedContracts().

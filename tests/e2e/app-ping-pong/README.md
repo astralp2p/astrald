@@ -22,8 +22,8 @@ serve and to call.
 A node routes a query for an app on its sibling through the app's hosted_app
 contract (`mod/apphost/src/query_preprocessor.go`). The player's node adds
 that contract to its swarm state when `apphost.register` indexes it, and the
-sibling follows that swarm state (`mod/user/src/swarm_members.go`
-`onContractIndexed`, `mod/user/src/swarm_sync.go` `followPeer`), so a call
+sibling follows that swarm state (`mod/apphost/src/op_register.go`
+`addToSwarm`, `mod/user/src/swarm_sync.go` `followPeer`), so a call
 made as soon as a player registers can race the sync and fail with
 `route_not_found`. The driver waits, within 30 s per direction, until
 `apphost.hosts` on each node names the other node for the other player, and

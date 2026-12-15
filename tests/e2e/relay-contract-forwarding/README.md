@@ -27,8 +27,8 @@ host.
 node3 learns the greeter's host by sync from node1 alone: node2 and node3
 cannot dial, so no node2–node3 link carries the greeter's hosted_app contract.
 node2 adds the contract to its swarm state, node1 follows node2's swarm
-state, and node3 follows node1's (astrald `mod/user/src/swarm_members.go`
-`onContractIndexed`, `mod/user/src/swarm_sync.go` `followPeer`). A node
+state, and node3 follows node1's (astrald `mod/apphost/src/op_register.go`
+`addToSwarm`, `mod/user/src/swarm_sync.go` `followPeer`). A node
 routes a query for an app through the issuers of the app's hosted_app contracts
 it holds (astral-docs `topics/app-routing.md`, Resolving the host), so node3
 routes the visitor's call through node2. The oracle judges that node3 holds

@@ -15,8 +15,8 @@ finds the node that hosts an identity through the hosted_app contract that
 node issued it (mod/apphost/src/query_preprocessor.go). messaging.create_mailbox on
 node2 indexes each new participant's hosted_app contract
 (mod/messaging/src/identities.go), node2 adds it to its swarm state, and node1
-follows that swarm state (mod/user/src/swarm_members.go onContractIndexed,
-swarm_sync.go followPeer). The sync runs on its own goroutines, so a send
+follows that swarm state (mod/messaging/src/identities.go addToSwarm,
+mod/user/src/swarm_sync.go followPeer). The sync runs on its own goroutines, so a send
 issued at once can precede it. The way back is the same sync the other way:
 node1 indexes ann's hosted_app contract, and node2 follows node1's swarm state, so
 the driver also waits until apphost.hosts on node2 names node1 for ann.

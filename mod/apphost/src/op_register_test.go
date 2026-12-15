@@ -154,24 +154,22 @@ func TestRegisterStoresTheKeyBeforeTheHostedAppContract(t *testing.T) {
 	}
 }
 
-// unusedUser is a user module that registration must not call.
-// note: the embedded nil interface panics on any method.
-type unusedUser struct{ usermod.Module }
-
 // TestRegisterPushesNothing: the provisioning of apphost.register indexes the
-// new app's hosted_app contract and issues the token, and pushes the contract to no
-// sibling: it calls nothing on the user module, and nothing but Store and
+// new app's hosted_app contract, adds it to SwarmState and issues the token,
+// and pushes the contract to no sibling: it calls nothing on the user module
+// but Identity, IsSwarmMember and SwarmAdd, and nothing but Store and
 // WriteDefault on the objects module. A sibling learns the contract through
 // the swarm state.
 // why provisionApp and not the op: the op recovers a panic, and the push ran
 // after the token was issued.
+// note: requestsUser embeds a nil user module, so any other call panics.
 func TestRegisterPushesNothing(t *testing.T) {
 	steps := &registerSteps{}
 	mod := serveAppsRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
-	mod.User = unusedUser{}
+	mod.User = &requestsUser{owner: astral.GenerateIdentity()}
 	defer func() {
 		if r := recover(); r != nil {
 			t.Fatalf("apphost.register called the user module or pushed: %v", r)
@@ -184,6 +182,97 @@ func TestRegisterPushesNothing(t *testing.T) {
 	}
 	if !slices.Contains(steps.taken(), stepIndexRelay) {
 		t.Fatalf("apphost.register took steps %q; want the hosted_app contract indexed", steps.taken())
+	}
+}
+
+// storeRecorder is an objects module that records every object it stores,
+// and that stores each into nowhere.
+type storeRecorder struct {
+	serveAppsStore
+	mu     sync.Mutex
+	stored []astral.Object
+}
+
+func (s *storeRecorder) Store(_ *astral.Context, _ objectsmod.Repository, obj astral.Object) (*astral.ObjectID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stored = append(s.stored, obj)
+	return &astral.ObjectID{}, nil
+}
+
+// storedContract reports whether sc was stored.
+func (s *storeRecorder) storedContract(sc *auth.SignedContract) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.stored, func(obj astral.Object) bool { return obj == astral.Object(sc) })
+}
+
+// provisionWith provisions an app on a module whose user module is u, and
+// returns the module, the objects module that recorded its stores and the
+// token. It fails the test unless the provisioning answers a token.
+func provisionWith(t *testing.T, u *requestsUser) (*Module, *storeRecorder, *apphost.AccessToken) {
+	t.Helper()
+	steps := &registerSteps{}
+	mod := serveAppsRegistrar(t)
+	mod.Auth = registerAuth{steps: steps}
+	mod.Crypto = registerKeys{steps: steps}
+	store := &storeRecorder{}
+	mod.Objects = store
+	mod.User = u
+
+	token, err := mod.provisionApp(astral.NewContext(nil), nil)
+	if err != nil || token == nil {
+		t.Fatalf("provisioning answered token %v, error %v; want a token", token, err)
+	}
+	return mod, store, token
+}
+
+// TestStoreAppContractAddsToSwarmStateWhenClaimed: on a node that is a member
+// of its swarm, the provisioning adds the hosted_app contract of the new app
+// to SwarmState once, after it stored the contract, and adds nothing else.
+func TestStoreAppContractAddsToSwarmStateWhenClaimed(t *testing.T) {
+	u := &requestsUser{owner: astral.GenerateIdentity()}
+	mod, store, token := provisionWith(t, u)
+
+	added := u.swarmAdds()
+	if len(added) != 1 {
+		t.Fatalf("the provisioning added %d entries to SwarmState; want the hosted_app contract alone", len(added))
+	}
+	sc, ok := added[0].(*auth.SignedContract)
+	if !ok || !apphostmod.IsHostedAppContract(sc.Contract) || !sc.Issuer.IsEqual(mod.node.Identity()) || !sc.Subject.IsEqual(token.Identity) {
+		t.Fatalf("the provisioning added %v; want the hosted_app contract of this node to the app", added[0])
+	}
+	if !store.storedContract(sc) {
+		t.Fatal("the provisioning added a hosted_app contract it had not stored")
+	}
+}
+
+// TestStoreAppContractAddsNothingOutsideASwarm: the provisioning adds nothing
+// to SwarmState on a node that is not a member of its swarm, and on an
+// unclaimed node; host_relays adds the contract once the node is a member.
+func TestStoreAppContractAddsNothingOutsideASwarm(t *testing.T) {
+	for name, u := range map[string]*requestsUser{
+		"not a member": {owner: astral.GenerateIdentity(), outside: true},
+		"unclaimed":    {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			provisionWith(t, u)
+			if added := u.swarmAdds(); len(added) != 0 {
+				t.Fatalf("the provisioning added %v to SwarmState; want nothing", added)
+			}
+		})
+	}
+}
+
+// TestStoreAppContractToleratesARefusedAdd: a SwarmAdd that refuses the
+// hosted_app contract, as a NotYet does, fails no provisioning; the contract
+// stays indexed and stored, and host_relays adds it at the next start.
+func TestStoreAppContractToleratesARefusedAdd(t *testing.T) {
+	u := &requestsUser{owner: astral.GenerateIdentity(), addErr: errors.New("entry not admissible yet")}
+	provisionWith(t, u)
+
+	if added := u.swarmAdds(); len(added) != 1 {
+		t.Fatalf("the provisioning asked SwarmState %d times; want once", len(added))
 	}
 }
 
@@ -212,7 +301,9 @@ func TestRegisterIssuesNoTokenWhenTheHostedAppContractFails(t *testing.T) {
 // request as the MintApp reactor does, once, and returns its contract. While
 // expire is set, every request expires with no result instead. SwarmEach lists
 // the seeded entries, then the requests filed through SwarmAdd and the results
-// SwarmAwait minted, in the order they were added.
+// SwarmAwait minted, in the order they were added. This node is a member of
+// the swarm, so the mint adds its result through SwarmAdd as well, which
+// records nothing more (addToSwarm).
 //
 // note: the embedded nil interface panics on any other method.
 type registrarUser struct {
@@ -233,6 +324,8 @@ func newRegistrarUser(host *Module) *registrarUser {
 
 func (u *registrarUser) Identity() *astral.Identity { return u.owner }
 
+func (u *registrarUser) IsSwarmMember(*astral.Identity) bool { return true }
+
 func (u *registrarUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {
 	u.mu.Lock()
 	entries := slices.Concat(u.seeded, u.added)
@@ -250,6 +343,11 @@ func (u *registrarUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, a
 }
 
 func (u *registrarUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
+	// why no lock: SwarmAwait holds mu while the mint adds its result, which
+	// SwarmAwait records itself.
+	if sc, ok := obj.(*auth.SignedContract); ok && apphostmod.IsHostedAppContract(sc.Contract) {
+		return astral.ResolveObjectID(sc)
+	}
 	r, ok := obj.(*apphost.SignedRegisterIdentityRequest)
 	if !ok {
 		return nil, astral.NewErrUnexpectedObject(obj)

@@ -21,7 +21,7 @@ has its own identity, token and client.
 node1 routes a query for the greeter through the greeter's hosted_app contract
 (`mod/apphost/src/query_preprocessor.go`). node2 adds that contract to its
 swarm state when `apphost.register` indexes it, and node1 follows node2's
-swarm state (`mod/user/src/swarm_members.go` `onContractIndexed`,
+swarm state (`mod/apphost/src/op_register.go` `addToSwarm`,
 `mod/user/src/swarm_sync.go` `followPeer`). The sync is the only path of the
 contract to node1, so a call made before it arrives fails with
 `route_not_found`. The driver waits, within 30 s, until `apphost.hosts` on

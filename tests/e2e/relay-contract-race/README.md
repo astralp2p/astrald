@@ -41,7 +41,7 @@ an app through the issuers of the app's hosted_app contracts it holds
 (astral-docs `topics/app-routing.md`, Resolving the host). The provider's
 node adds the provider's hosted_app contract to its swarm state, and every node
 follows the swarm state of each node it is linked to (astrald
-`mod/user/src/swarm_members.go` `onContractIndexed`,
+`mod/apphost/src/op_register.go` `addToSwarm`,
 `mod/user/src/swarm_sync.go` `followPeer`). A consumer's node therefore
 routes the first call once sync delivered the contract, and the consumer
 waits for that before it calls, since the discovery update may arrive first.

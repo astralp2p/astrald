@@ -2,6 +2,7 @@ package apphost
 
 import (
 	"slices"
+	"sync"
 	"testing"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
@@ -11,15 +12,41 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// requestsUser is the user module of a claimed node whose SwarmState holds
-// fixed entries.
+// requestsUser is the user module of a claimed node, a member of its swarm
+// unless outside is set, whose SwarmState holds fixed entries. SwarmAdd
+// records each entry in added and leaves entries as they are; it refuses
+// every entry with addErr when that is set.
 type requestsUser struct {
 	usermod.Module
 	owner   *astral.Identity
 	entries map[astral.ObjectID]astral.Object
+	outside bool
+	addErr  error
+
+	mu    sync.Mutex
+	added []astral.Object
 }
 
 func (u *requestsUser) Identity() *astral.Identity { return u.owner }
+
+func (u *requestsUser) IsSwarmMember(*astral.Identity) bool { return !u.outside }
+
+func (u *requestsUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.added = append(u.added, obj)
+	if u.addErr != nil {
+		return nil, u.addErr
+	}
+	return astral.ResolveObjectID(obj)
+}
+
+// swarmAdds returns the entries SwarmAdd received, in order.
+func (u *requestsUser) swarmAdds() []astral.Object {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.Clone(u.added)
+}
 
 func (u *requestsUser) SwarmGet(id *astral.ObjectID) (astral.Object, bool) {
 	if id == nil {

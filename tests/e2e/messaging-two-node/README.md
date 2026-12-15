@@ -45,7 +45,7 @@ node1 routes to an identity it does not host through a hosted_app contract
 issued to that identity: mod/apphost's query preprocessor names the
 contract's issuer as a relay. `messaging.create_mailbox` on node2 signs and indexes one for each
 participant, node2 adds it to its swarm state, and node1 follows that swarm
-state (mod/user's `onContractIndexed` and `followPeer`). No step of the test
+state (mod/messaging's `addToSwarm` and mod/user's `followPeer`). No step of the test
 hands node1 either contract. The sync runs on its own goroutines, so the
 driver waits until `apphost.hosts` on node1 names node2, and the oracle checks
 those hosts first: without them neither send had a route.

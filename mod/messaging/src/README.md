@@ -15,8 +15,10 @@ tools call the `messaging.Module` methods under the bearer's identity.
   access token, and a row in the hosting index.
 * The index row is written last. A create that fails at an earlier step leaves
   no served mailbox.
-* The hosted_app contract is pushed to no sibling. `mod/user` adds the indexed
-  hosted_app contract to the swarm state, and a sibling learns it by sync.
+* The hosted_app contract is pushed to no sibling. On a node that is a swarm
+  member, messaging adds it to the swarm state (`mod/user` `SwarmAdd`), and a
+  sibling learns it by sync. `mod/apphost`'s `host_relays` reactor adds a
+  contract that add missed, such as one minted before the claim.
 * `mcp.create_agent` mints its agent through `CreateMailbox`.
 * `messaging.delete_mailbox` revokes every apphost token of the identity,
   unsets its alias, and withdraws its mailbox.

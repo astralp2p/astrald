@@ -20,8 +20,9 @@ type opHostsArgs struct {
 // hosts the app.
 // On a claimed node only current swarm members are listed (isAppHost).
 // note: a sibling's app is known once its hosted_app contract reaches this node's auth
-// index through the swarm state sync (mod/user/src/swarm_members.go onContractIndexed,
-// swarm_sync.go followPeer).
+// index through the swarm state sync: its host adds the contract to its swarm state
+// (storeAppContract, host_relays), and this node follows it (mod/user/src/swarm_sync.go
+// followPeer).
 func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args opHostsArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()

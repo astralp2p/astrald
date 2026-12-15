@@ -55,9 +55,8 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *apphos
 // mint mints an app's key and stores its hosted_app contract, which names the
 // request id, while it holds mu.
 //
-// why mu: indexing the contract adds the result of the request to SwarmState
-// before the contract is stored, and apphost.register takes mu after the
-// result before it answers (awaitMint).
+// why mu: apphost.register takes mu after the result before it answers
+// (awaitMint), so it never answers while the mint still writes.
 func (mod *Module) mint(ctx *astral.Context, id *astral.ObjectID) (*auth.SignedContract, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()

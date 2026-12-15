@@ -15,7 +15,8 @@ why the wait for the host: node2 admits a relay query naming the agent only
 under the hosted_app contract node1 issued the agent (mod/nodes/src/mux.go
 handleRelayQuery). messaging.create_mailbox signs and indexes one on node1,
 node1 adds it to its swarm state, and node2 follows that swarm state
-(mod/user/src/swarm_members.go onContractIndexed, swarm_sync.go followPeer).
+(mod/messaging/src/identities.go addToSwarm, mod/user/src/swarm_sync.go
+followPeer).
 No step hands node2 the contract. The sync runs on its own goroutines, so the
 driver waits until apphost.hosts on node2 names node1 for the agent.
 

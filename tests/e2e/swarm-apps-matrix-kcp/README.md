@@ -40,7 +40,7 @@ carried by kcp links.
 
 No step pushes a hosted_app contract. An app's node adds the app's hosted_app contract
 to its swarm state, and every node follows the swarm state of each node it is
-linked to (astrald `mod/user/src/swarm_members.go` `onContractIndexed`,
+linked to (astrald `mod/apphost/src/op_register.go` `addToSwarm`,
 `mod/user/src/swarm_sync.go` `followPeer`; astral-docs
 `topics/app-routing.md`, Reach). A node routes a query for an app through the
 issuers of the app's hosted_app contracts it holds (Resolving the host), and the

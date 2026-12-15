@@ -12,8 +12,10 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestAppRegisteredBeforeClaimEntersStoreAtClaim checks that the claim adds
-// the hosted_app contract of an app the node registered while unclaimed.
+// TestAppRegisteredBeforeClaimEntersStoreAtClaim checks that the hosted_app
+// contract of an app the node registered while unclaimed enters its swarm
+// state after the claim: mod/apphost's host_relays reactor adds it on a pass
+// of the reactor loop, which the claim pokes.
 func TestAppRegisteredBeforeClaimEntersStoreAtClaim(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	store := swarmStoreOf(t, n)
@@ -25,8 +27,23 @@ func TestAppRegisteredBeforeClaimEntersStoreAtClaim(t *testing.T) {
 
 	n.Bootstrap("")
 
+	nodetest.WaitFor(t, "the swarm state holds the hosted_app contract of the app after the claim", func() bool {
+		return holdsHostedApp(store, app)
+	})
+}
+
+// TestAppRegisteredOnAClaimedNodeEntersStoreAtOnce checks that apphost adds
+// the hosted_app contract of an app it registers on a claimed node to the
+// swarm state before the registration returns (storeAppContract).
+func TestAppRegisteredOnAClaimedNodeEntersStoreAtOnce(t *testing.T) {
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	n.Bootstrap("")
+	store := swarmStoreOf(t, n)
+
+	app := provisionApp(t, n)
+
 	if !holdsHostedApp(store, app) {
-		t.Error("the swarm state lacks the hosted_app contract of the app after the claim")
+		t.Error("the swarm state lacks the hosted_app contract of the app once the registration returned")
 	}
 }
 

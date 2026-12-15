@@ -101,8 +101,9 @@ func (mod *Module) FindIdentity(identity *astral.Identity) error {
 // mintIdentity mints a fresh participant identity: a stored + indexed key and
 // the signed hosted_app contract this node issues to it, mirroring apphost's
 // register flow. The node signs as the issuer, the fresh key in memory as the
-// subject.
-// note: a sibling learns the contract through the swarm state (user.onContractIndexed).
+// subject. It adds the contract to SwarmState (addToSwarm).
+// note: a sibling learns the contract through the swarm state; mod/apphost's
+// host_relays reactor adds a contract this add missed.
 func (mod *Module) mintIdentity(ctx *astral.Context) (*astral.Identity, error) {
 	key := secp256k1.New()
 	identity := secp256k1.Identity(secp256k1.PublicKey(key))
@@ -134,8 +135,31 @@ func (mod *Module) mintIdentity(ctx *astral.Context) (*astral.Identity, error) {
 	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed); err != nil {
 		return nil, err
 	}
+	mod.addToSwarm(ctx, signed)
 
 	return identity, nil
+}
+
+// addToSwarm adds signed, a hosted_app contract this node issued, to
+// SwarmState while this node is a member of its swarm, and does nothing
+// otherwise or without the user module. A refused add is logged and fails
+// nothing.
+//
+// why: a sibling routes a delivery to the participant through this contract,
+// and the contract reaches the sibling only through SwarmState (operator,
+// 2026-12-14).
+// why only a member: the contract rests on this node as a member, so an add
+// before the claim's Membership is in the set answers NotYet; mod/apphost's
+// host_relays reactor adds it once this node is a member.
+// why a refusal fails nothing: the contract is indexed and stored, and
+// host_relays adds a contract the view lacks at the next start.
+func (mod *Module) addToSwarm(ctx *astral.Context, signed *auth.SignedContract) {
+	if mod.User == nil || mod.User.Identity() == nil || !mod.User.IsSwarmMember(mod.node.Identity()) {
+		return
+	}
+	if _, err := mod.User.SwarmAdd(ctx, signed); err != nil {
+		mod.log.Error("add the hosted_app contract of %v to the swarm state: %v", signed.Subject, err)
+	}
 }
 
 // assignAlias binds alias to the participant when one is given, and binds
