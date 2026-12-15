@@ -30,7 +30,7 @@ else.
 
 | entry | signed by | anchor | result |
 |-------|-----------|--------|--------|
-| three memberships: a Member filer, two Privileged approvers | the User and the key | the User | kept |
+| three Memberships (a filer, two approvers) and a ManageSwarmAction contract for each approver | the User and the key | the User | kept |
 | a request for `sudo`, filed by the filer | the filer | a member | kept |
 | an expulsion of the first approver | the User | the User | kept |
 | a Decline of the request | the User | the User | kept (the control that spreads) |

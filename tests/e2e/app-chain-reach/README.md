@@ -7,8 +7,8 @@ Privileged node names the app.
 - **after** `swarm-four-siblings` · **destroys** `true` — the apps it registers
   and the contracts they request stay in every set, and `app-chain-moved`
   continues the world.
-- **roster** node1, node2 and node3. node1 holds the Privileged membership of
-  the claim, node2 and node3 are Members.
+- **roster** node1, node2 and node3. node1 holds the Membership and both
+  management contracts of the claim, node2 and node3 are Members.
 - **driver** `script.py` with the Go program `driver/` — node2 registers two
   apps, the app and a control app, and node3 stores a bait object. Each step
   below is a fact:
@@ -82,10 +82,10 @@ link to the app is not a right of the host's other apps.
 
 node1 answers on its own only the request of a Privileged filer. The host link
 names its filer with delegation 1, so an automatic answer to the request of a
-Member would give node2 the Privileged row on every node, the User's key object
-included. The request of node2 therefore waits for the User, and node1 writes
-the Approval, the host link and its signature when the User asks it to. The
-in-process tests `TestReactorLeavesMemberFilerToTheUser` and
+Member would give node2 a Privileged node's standing on every node, the User's
+key object included. The request of node2 therefore waits for the User, and
+node1 writes the Approval, the host link and its signature when the User asks
+it to. The in-process tests `TestReactorLeavesMemberFilerToTheUser` and
 `TestMemberCannotReadUserKeyByFilingARequest` hold that node1 does not answer on
 its own.
 

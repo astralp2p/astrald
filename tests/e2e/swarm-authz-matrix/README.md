@@ -35,8 +35,8 @@ node1 holds nothing any of them tried to write.
 The stranger's row is astral-docs `topics/node-exposure.md`, "Linked peers": a
 peer with no grant reaches the listed ops and is refused everything else. The
 second and fourth rows hold because node1 admits no relay whose caller is a
-User: the stranger is no swarm member, and no member relays as the User at any
-tier (`mod/nodes/src/mux.go` `handleRelayQuery`). node1 rejects the query
+User: the stranger is no swarm member, and no member relays as the User,
+whatever its powers (`mod/nodes/src/mux.go` `handleRelayQuery`). node1 rejects the query
 before an op sees it, so each probe reads `query rejected with code 1`. The
 fourth row runs last, so a relay node1 wrongly admitted cannot change what the
 other rows read. The sibling's row is `mod/user/src/authorizers.go`: SeeSwarm

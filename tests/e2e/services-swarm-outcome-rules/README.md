@@ -64,7 +64,7 @@ test pins the prefix and the refusal, not which layer spoke.
 
 Changed assertion: the `for` rows used to name the User, which node2 admitted
 from a swarm node as a node relaying for the User (`mod/user`
-`AuthorizeRelayFor`). Relaying as the User ends for every tier, and a discovery
+`AuthorizeRelayFor`). Relaying as the User ends for every member, and a discovery
 that rides that path is then refused before it is evaluated. They name the
 consumer app instead, the form node1 sends for an app of its own, and they run
 after the app's first swarm discovery, because node1 shows node2 the app's relay

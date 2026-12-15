@@ -39,12 +39,12 @@ CONTROLS = {"apphost.whoami", "dir.resolve", "shell.spec"}
 SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings"}
 # why apart from the swarm reads: SeeObjects admits Trusted and Privileged
 # siblings only, and node2 is a Member, which keeps connectivity and not object
-# reads (astrald, the tier matrix).
+# reads (astrald, the authorizers matrix).
 OBJECT_READS = {"objects.read", "objects.contains", "objects.load",
                 "objects.repositories"}
 # why apart from the swarm reads: AdminNetwork admits Privileged siblings only,
 # and node2 is a Member, which keeps connectivity and not network
-# administration (astrald, the tier matrix).
+# administration (astrald, the authorizers matrix).
 NETWORK_ADMIN = {"nodes.links"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "dir.set_alias", "apphost.create_token", "apphost.hold_object",
@@ -55,7 +55,7 @@ PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
 # The contract under test: what node1 answers each asker over the link.
 # why a User is granted nothing over the link, the controls included: node1
 # admits no relay whose caller is a User. The stranger is no swarm member, and
-# no member relays as the User at any tier (mod/nodes/src/mux.go
+# no member relays as the User, whatever its powers (mod/nodes/src/mux.go
 # handleRelayQuery), so node1 rejects the query before any op sees it.
 # why the sibling gets the swarm's roster reads and nothing else: SeeSwarm
 # grants the local swarm; SeeObjects grants Trusted and Privileged siblings and
