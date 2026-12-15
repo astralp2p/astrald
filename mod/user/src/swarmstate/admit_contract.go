@@ -11,8 +11,9 @@ import (
 
 // admitContract admits a signed contract. A Membership rests on the swarm's
 // user as its issuer, and a contract that names the member permit is a
-// Membership or nothing. A management contract rests on its own rule
-// (admitManagement). A contract with a relay-for permit rests on its subject,
+// Membership or nothing. A management contract rests on the swarm's user as its
+// issuer, and its subject is not the user. A contract with a relay-for permit
+// rests on its subject,
 // the app's host, as a member. Any other contract rests on a party that is the
 // user or a member.
 func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
@@ -35,8 +36,14 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Accept
 	}
 
+	// why no shape rule and no Membership rule: the check reads the entry alone,
+	// so two nodes reach one verdict whatever order the set grows in. Whether the
+	// subject holds the power is the walk's question (AuthorizeManageSwarm).
 	if slices.ContainsFunc(user.ManagementActions, func(action string) bool { return len(sc.HasPermit(action)) > 0 }) {
-		return admitManagement(set, swarmUser, sc)
+		if !sc.Issuer.IsEqual(swarmUser) || sc.Subject.IsEqual(swarmUser) {
+			return Reject
+		}
+		return Accept
 	}
 
 	// why: routing finds an app's host by the subject of its relay-for
