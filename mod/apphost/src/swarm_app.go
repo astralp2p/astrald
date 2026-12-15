@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -39,7 +40,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 		if host == nil || !slices.ContainsFunc(swarm, host.IsEqual) {
 			continue
 		}
-		if host.IsEqual(mod.node.Identity()) || mod.User.Holds(host, manageSwarmAction) {
+		if host.IsEqual(mod.node.Identity()) || mod.User.Holds(host, user.ManageSwarmAction{}.ObjectType()) {
 			return true
 		}
 	}

@@ -3,7 +3,7 @@ package apphost
 import (
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -31,7 +31,7 @@ func (mod *Module) SwarmResultKinds() []usermod.SwarmResultKind {
 // and User only when it is called.
 func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{
-		apphostapi.SignedRegisterIdentityRequest{}.ObjectType(): {
+		apphost.SignedRegisterIdentityRequest{}.ObjectType(): {
 			Action:  appRegistrationAction,
 			Approve: mod.approveAppRegistration,
 		},
@@ -41,25 +41,25 @@ func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 // registrationKind is an app's registration request, which its host files and
 // signs, and which the app's RelayFor contract to the host ends.
 var registrationKind = usermod.SwarmKind{
-	Type: apphostapi.SignedRegisterIdentityRequest{}.ObjectType(),
+	Type: apphost.SignedRegisterIdentityRequest{}.ObjectType(),
 	Signing: func(obj astral.Object) usermod.SwarmSigning {
-		e, _ := obj.(*apphostapi.SignedRegisterIdentityRequest)
+		e, _ := obj.(*apphost.SignedRegisterIdentityRequest)
 		if e.IsNil() {
 			return usermod.SwarmSigning{}
 		}
 		return usermod.SwarmSigning{Signer: e.FiledBy, Sig: e.FiledBySig, Body: e.RegisterIdentityRequest}
 	},
 	Valid: func(body crypto.SignableTextObject) bool {
-		r, ok := body.(*apphostapi.RegisterIdentityRequest)
+		r, ok := body.(*apphost.RegisterIdentityRequest)
 		return ok && user.ValidRequestTimeout(r.FiledAt, r.Timeout)
 	},
 	Window: func(body crypto.SignableTextObject) (time.Time, time.Time) {
-		r := body.(*apphostapi.RegisterIdentityRequest)
+		r := body.(*apphost.RegisterIdentityRequest)
 		return r.FiledAt.Time(), r.Timeout.Time()
 	},
 	// why the filer: the app's RelayFor contract names its host as subject.
 	Parties: func(body crypto.SignableTextObject) (*astral.Identity, *astral.Identity) {
-		return body.(*apphostapi.RegisterIdentityRequest).FiledBy, nil
+		return body.(*apphost.RegisterIdentityRequest).FiledBy, nil
 	},
 	Result: usermod.ResultContract,
 }

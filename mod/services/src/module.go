@@ -4,7 +4,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -18,10 +17,6 @@ const ModuleName = "services"
 // note: provisional value; the design sets it:
 // https://wiki.satforge.dev/doc/services-api-implementation-plan-zah9USQT2q
 const writeTimeout = 10 * time.Second
-
-// manageSwarmAction is the wire name of the ManageSwarmAction management
-// permit, which mod/user Holds reads.
-var manageSwarmAction = user.ManageSwarmAction{}.ObjectType()
 
 type Module struct {
 	Deps

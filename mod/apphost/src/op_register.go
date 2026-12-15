@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -16,7 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
-	"github.com/astralp2p/astrald/mod/apphost"
+	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	"github.com/astralp2p/astrald/mod/log/views"
 	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -44,9 +44,9 @@ const minNonceLength = 26
 // The refusals of apphost.register that name their reason to the caller. Each
 // wraps ErrRegistrationDeclined, so a client that matches it still does.
 var (
-	errUnclaimed = fmt.Errorf("%w: this node is unclaimed and register_self_approve is off", apphost.ErrRegistrationDeclined)
-	errNameCap   = fmt.Errorf("%w: %v requests of this name and origin are open", apphost.ErrRegistrationDeclined, maxOpenPerName)
-	errFilerCap  = fmt.Errorf("%w: %v registration requests of this node are open", apphost.ErrRegistrationDeclined, maxOpenPerFiler)
+	errUnclaimed = fmt.Errorf("%w: this node is unclaimed and register_self_approve is off", apphostmod.ErrRegistrationDeclined)
+	errNameCap   = fmt.Errorf("%w: %v requests of this name and origin are open", apphostmod.ErrRegistrationDeclined, maxOpenPerName)
+	errFilerCap  = fmt.Errorf("%w: %v registration requests of this node are open", apphostmod.ErrRegistrationDeclined, maxOpenPerFiler)
 )
 
 // errShortNonce refuses a nonce shorter than minNonceLength.
@@ -94,7 +94,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	// why: read the registering web origin before accepting - EnRouteQueryExtras
 	// only resolves while the query is en route, and Accept removes that entry.
 	extras := mod.EnRouteQueryExtras(query.Nonce())
-	origin, _ := extras[apphost.ExtraOriginWeb].(string)
+	origin, _ := extras[apphostmod.ExtraOriginWeb].(string)
 
 	// why accept before waiting: an approval may wait on a person, and a query
 	// still en route is bounded by the router's timeout.
@@ -122,12 +122,12 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 
 	filed, app, err := mod.awaitApp(waitCtx, req, origin, args.Nonce)
 	switch {
-	case errors.Is(err, apphost.ErrRegistrationDeclined):
+	case errors.Is(err, apphostmod.ErrRegistrationDeclined):
 		mod.log.Logv(1, "registration refused: %v", err)
 		return ch.Send(astral.Err(err))
 	case errors.Is(err, usermod.ErrRequestExpired):
 		mod.log.Logv(1, "registration refused: %v", err)
-		return ch.Send(apphost.ErrRegistrationDeclined)
+		return ch.Send(apphostmod.ErrRegistrationDeclined)
 	case err != nil:
 		return ch.Send(astral.Err(err))
 	}
@@ -148,7 +148,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 // (selfApprovedApp).
 //
 // note: a Decline does not end the wait; the request's Timeout does.
-func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest, origin, nonce string) (*apphostapi.RegisterIdentityRequest, *astral.Identity, error) {
+func (mod *Module) awaitApp(ctx *astral.Context, req *apphost.RegisterRequest, origin, nonce string) (*apphost.RegisterIdentityRequest, *astral.Identity, error) {
 	if mod.unclaimed() {
 		return mod.selfApprovedApp(ctx, req)
 	}
@@ -188,8 +188,8 @@ func (mod *Module) unclaimed() bool {
 //
 // why auth and not the switch: the host clause is the one reader of
 // register_self_approve.
-func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.RegisterRequest) (*apphostapi.RegisterIdentityRequest, *astral.Identity, error) {
-	approve := &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(mod.node.Identity())}
+func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphost.RegisterRequest) (*apphost.RegisterIdentityRequest, *astral.Identity, error) {
+	approve := &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(mod.node.Identity())}
 	if !mod.Auth.Authorize(ctx, approve) {
 		return nil, nil, errUnclaimed
 	}
@@ -197,7 +197,7 @@ func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.Register
 	if err != nil {
 		return nil, nil, err
 	}
-	asks := &apphostapi.RegisterIdentityRequest{
+	asks := &apphost.RegisterIdentityRequest{
 		RequestsVFS:       astral.Bool(req.RequestsVFS()),
 		RequestsEvaluator: astral.Bool(req.RequestsEvaluator()),
 	}
@@ -234,7 +234,7 @@ func registrantHash(nonce string) astral.Bytes8 {
 // other's.
 // why no registry of waiting callers: the hash in the request is the binding,
 // and it survives a restart.
-func (mod *Module) registrationRequest(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*apphostapi.SignedRegisterIdentityRequest, *astral.ObjectID, error) {
+func (mod *Module) registrationRequest(ctx *astral.Context, req *apphost.RegisterRequest, origin string, hash astral.Bytes8) (*apphost.SignedRegisterIdentityRequest, *astral.ObjectID, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
@@ -279,7 +279,7 @@ func (mod *Module) countOpen(ctx *astral.Context, origin string, name astral.Str
 	open, done := map[astral.ObjectID]bool{}, map[astral.ObjectID]bool{}
 	err = mod.User.SwarmEach(ctx, func(id *astral.ObjectID, obj astral.Object) bool {
 		switch e := obj.(type) {
-		case *apphostapi.SignedRegisterIdentityRequest:
+		case *apphost.SignedRegisterIdentityRequest:
 			if !e.IsNil() && e.FiledBy.IsEqual(self) && now.Before(e.Timeout.Time()) {
 				open[*id] = string(e.Origin) == origin && e.Name == name
 			}
@@ -305,13 +305,13 @@ func (mod *Module) countOpen(ctx *astral.Context, origin string, name astral.Str
 // openRegistration returns the registration request this node filed whose
 // RegistrantHash is hash and whose Timeout has not passed, and its entry ID,
 // or nil. An empty hash matches no request.
-func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (open *apphostapi.SignedRegisterIdentityRequest, openID *astral.ObjectID, err error) {
+func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (open *apphost.SignedRegisterIdentityRequest, openID *astral.ObjectID, err error) {
 	if len(hash) == 0 {
 		return nil, nil, nil
 	}
 	self, now := mod.node.Identity(), time.Now()
 	err = mod.User.SwarmEach(ctx, func(id *astral.ObjectID, obj astral.Object) bool {
-		r, ok := obj.(*apphostapi.SignedRegisterIdentityRequest)
+		r, ok := obj.(*apphost.SignedRegisterIdentityRequest)
 		if ok && !r.IsNil() && r.FiledBy.IsEqual(self) && now.Before(r.Timeout.Time()) && bytes.Equal(r.RegistrantHash, hash) {
 			open, openID = r, id
 		}
@@ -322,9 +322,9 @@ func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (op
 
 // fileRegistration signs, as this node, the registration request of req with
 // origin and hash, adds it to SwarmState, and returns it and its entry ID.
-func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*apphostapi.SignedRegisterIdentityRequest, *astral.ObjectID, error) {
+func (mod *Module) fileRegistration(ctx *astral.Context, req *apphost.RegisterRequest, origin string, hash astral.Bytes8) (*apphost.SignedRegisterIdentityRequest, *astral.ObjectID, error) {
 	self, now := mod.node.Identity(), astral.Now()
-	body := &apphostapi.RegisterIdentityRequest{
+	body := &apphost.RegisterIdentityRequest{
 		FiledBy:           self,
 		Name:              req.Name,
 		Origin:            astral.String8(origin),
@@ -339,7 +339,7 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 		return nil, nil, fmt.Errorf("sign the registration request: %w", err)
 	}
 
-	signed := &apphostapi.SignedRegisterIdentityRequest{RegisterIdentityRequest: body, FiledBySig: sig}
+	signed := &apphost.SignedRegisterIdentityRequest{RegisterIdentityRequest: body, FiledBySig: sig}
 	id, err := mod.User.SwarmAdd(ctx, signed)
 	if err != nil {
 		return nil, nil, fmt.Errorf("file the registration request: %w", err)
@@ -354,7 +354,7 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 // A write failure returns the error rather than a token, because a token for
 // an identity holding less than it was given is a registration the app cannot
 // detect went wrong.
-func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*apphostapi.AccessToken, error) {
+func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*apphost.AccessToken, error) {
 	// why: every app receives the relay contract; the contract is part of
 	// registration (decided 2026-11-06).
 	relay, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
@@ -371,7 +371,7 @@ func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*a
 //
 // note: a call that re-attaches to a request with a result issues another
 // token of the same app.
-func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, error) {
+func (mod *Module) issueToken(app *astral.Identity) (*apphost.AccessToken, error) {
 	token, err := mod.CreateAccessToken(app, astral.Duration(RegisterDuration))
 	if err != nil {
 		return nil, err
@@ -395,7 +395,7 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, er
 // mints a fresh app. This reverses the order 81b510b0 chose (D71); see
 // https://wiki.satforge.dev/doc/apphost-a-reactor-minted-app-can-be-visible-before-its-key-is-held-23SYkEFfkb
 func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID) (*auth.SignedContract, error) {
-	contract, err := apphost.NewAppContract(secp256k1.Identity(secp256k1.PublicKey(key)), mod.node.Identity(), RegisterDuration)
+	contract, err := apphostmod.NewAppContract(secp256k1.Identity(secp256k1.PublicKey(key)), mod.node.Identity(), RegisterDuration)
 	if err != nil {
 		return nil, err
 	}
@@ -458,12 +458,12 @@ func (mod *Module) storePermitContract(ctx *astral.Context, guestID *astral.Iden
 
 // receiveRegisterRequest refuses a removed argument in queryString and reads
 // one mod.apphost.register_request from ch.
-func receiveRegisterRequest(ch *channel.Channel, queryString string) (*apphostapi.RegisterRequest, error) {
+func receiveRegisterRequest(ch *channel.Channel, queryString string) (*apphost.RegisterRequest, error) {
 	if err := refuseRemovedArgs(queryString, "name", "grant_permits", "contract_permits"); err != nil {
 		return nil, err
 	}
 
-	var req *apphostapi.RegisterRequest
+	var req *apphost.RegisterRequest
 	if err := ch.Switch(channel.Expect(&req), channel.FailOnEOF()); err != nil {
 		return nil, err
 	}
@@ -484,7 +484,7 @@ func receiveRegisterRequest(ch *channel.Channel, queryString string) (*apphostap
 // succeeds.
 // note: removing an app must remove its VFS; astrald has no way to remove
 // an app yet.
-func (mod *Module) provisionAppVFS(r *apphostapi.RegisterIdentityRequest, app *astral.Identity) error {
+func (mod *Module) provisionAppVFS(r *apphost.RegisterIdentityRequest, app *astral.Identity) error {
 	if !r.RequestsVFS {
 		return nil
 	}

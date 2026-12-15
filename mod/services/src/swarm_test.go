@@ -66,9 +66,11 @@ func (n *swarmNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w i
 	return op.RouteQuery(ctx, q, w)
 }
 
-// manageUserDataAction is the wire name of the ManageUserDataAction
-// management permit.
-var manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
+// The management permits a test gives a node.
+var (
+	manageSwarmAction    = userapi.ManageSwarmAction{}.ObjectType()
+	manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
+)
 
 type swarmUser struct {
 	user.Module

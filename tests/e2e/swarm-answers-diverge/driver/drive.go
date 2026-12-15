@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/user"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
@@ -49,7 +49,7 @@ func drive(path string) error {
 
 	// why no VFS: the scenario reads no file of the app.
 	noVFS := astral.Bool(false)
-	if _, err = apphostcli.New(nil, host.Client).RegisterWith(ctx, &apphostapi.RegisterRequest{Name: appName, Vfs: &noVFS}); err != nil {
+	if _, err = apphostcli.New(nil, host.Client).RegisterWith(ctx, &apphost.RegisterRequest{Name: appName, Vfs: &noVFS}); err != nil {
 		return fmt.Errorf("register an app on node2: %w", err)
 	}
 	requestID, err := findRequest(ctx, host)
@@ -75,7 +75,7 @@ func drive(path string) error {
 // for appName.
 func findRequest(ctx *astral.Context, host *swarmplant.Node) (found *astral.ObjectID, err error) {
 	err = userclient.New(nil, host.Client).SwarmRequests(ctx, func(id *astral.ObjectID, _ user.RequestStatus, request astral.Object) {
-		r, ok := request.(*apphostapi.SignedRegisterIdentityRequest)
+		r, ok := request.(*apphost.SignedRegisterIdentityRequest)
 		if ok && !r.IsNil() && string(r.Name) == appName && r.FiledBy.IsEqual(host.ID) {
 			found = id
 		}

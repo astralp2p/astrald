@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -43,10 +43,10 @@ func hostModule(t *testing.T, self *astral.Identity, on bool, entries ...astral.
 }
 
 // registrationFiledBy returns a stored registration request that host filed.
-func registrationFiledBy(host *astral.Identity) *apphostapi.SignedRegisterIdentityRequest {
+func registrationFiledBy(host *astral.Identity) *apphost.SignedRegisterIdentityRequest {
 	now := astral.Now()
-	return &apphostapi.SignedRegisterIdentityRequest{
-		RegisterIdentityRequest: &apphostapi.RegisterIdentityRequest{
+	return &apphost.SignedRegisterIdentityRequest{
+		RegisterIdentityRequest: &apphost.RegisterIdentityRequest{
 			FiledBy: host,
 			Name:    "app",
 			FiledAt: now,
@@ -68,7 +68,7 @@ func entryID(t *testing.T, e astral.Object) *astral.ObjectID {
 // approves reports whether the host clause, as auth registers it, lets actor
 // approve the request with the entry ID.
 func approves(mod *Module, actor *astral.Identity, request *astral.ObjectID) bool {
-	return mod.approveAppRegistrationAuthorizer().Authorize(astral.NewContext(nil), &apphostapi.ApproveAppRegistrationAction{
+	return mod.approveAppRegistrationAuthorizer().Authorize(astral.NewContext(nil), &apphost.ApproveAppRegistrationAction{
 		Action:    auth.NewAction(actor),
 		RequestID: request,
 	})
@@ -181,7 +181,7 @@ func TestUserAndPrivilegedMayApproveAppRegistration(t *testing.T) {
 	}}}}
 	clause := mod.userApproveAppRegistrationAuthorizer()
 	approves := func(actor *astral.Identity) bool {
-		return clause.Authorize(astral.NewContext(nil), &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(actor)})
+		return clause.Authorize(astral.NewContext(nil), &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(actor)})
 	}
 
 	for _, c := range []struct {

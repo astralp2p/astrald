@@ -1,7 +1,7 @@
 package apphost
 
 import (
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -10,7 +10,7 @@ import (
 // appRegistrationAction returns the action actor needs to approve the app
 // registration request id.
 func appRegistrationAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-	return &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
+	return &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
 }
 
 // approveAppRegistration returns this node's Approval of the registration
