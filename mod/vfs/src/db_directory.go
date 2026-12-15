@@ -51,13 +51,11 @@ func (db *DB) nextDirGen() (int64, error) {
 	return gens[0], nil
 }
 
-// seedDirGen makes the row of the generation counter when it is missing, at the highest generation of any row.
+// seedDirGen makes the row of the generation counter at 0 when it is missing.
 //
 // why: the missing row is the marker, so the step runs once and a counter never goes down.
-// why: the counter starts at the highest generation, so no draw repeats one an existing row has.
 func (db *DB) seedDirGen() error {
-	return db.Exec(`INSERT INTO vfs__dir_gens (id, last) SELECT 1, COALESCE(MAX(dir_gen), 0) FROM vfs__entries
-		WHERE true ON CONFLICT (id) DO NOTHING`).Error
+	return db.Exec(`INSERT INTO vfs__dir_gens (id, last) VALUES (1, 0) ON CONFLICT (id) DO NOTHING`).Error
 }
 
 // noteReplaced notes directory ObjectIDs as replaced at now. A note that exists takes the new time.

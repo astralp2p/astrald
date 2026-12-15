@@ -67,7 +67,7 @@ func (mod *Module) loadSettings(ctx *astral.Context) error {
 	}
 
 	// why: a tor.yaml `listen:` with no value decodes to nil. Writing false then
-	// keeps listen opt-in and replaces a true an older build stored.
+	// keeps listen opt-in and replaces a stored true.
 	listen := astral.Bool(mod.config.Listen != nil && *mod.config.Listen)
 	if err := mod.settings.Listen.Set(ctx, &listen); err != nil {
 		return err

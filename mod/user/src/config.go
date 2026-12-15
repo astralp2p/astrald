@@ -14,12 +14,3 @@ type Config struct {
 	ActiveContract tree.Value[*auth.SignedContract]
 	Owned          tree.Value[*astral.Bool]
 }
-
-// FileConfig is read from user.yaml.
-//
-// note: FileConfig has no field left. The strict decode refuses a user.yaml
-// that still sets a removed key (policies, reconcile_interval,
-// sibling_sync_interval or sibling_sync_disabled), so that node does not start.
-type FileConfig struct{}
-
-var defaultFileConfig = FileConfig{}

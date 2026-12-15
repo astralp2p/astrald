@@ -21,9 +21,6 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	if err = tree.BindPath(ctx, &mod.appointment, mod.Tree.Root(), appointmentPath, true); err != nil {
 		return
 	}
-	if err = tree.BindPath(ctx, &mod.legacy, mod.Tree.Root(), legacyAppointmentPath, true); err != nil {
-		return
-	}
 
 	// optional — sys runs without the user module
 	core.Inject(mod.node, &mod.OptionalDeps)

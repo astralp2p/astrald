@@ -22,8 +22,8 @@ from lib.authority import RECEIVE, SEND, answers
 from lib.sessionio import load
 
 # What a delivery node2's authority refuses must read like on node1: the
-# recipient's node rejects it with RejectNotAdmitted, and the code crosses the
-# link and node1's relay path. A missing route here means the code was lost.
+# recipient's node answers messaging.ErrNotAdmitted, and the answer crosses the
+# link and node1's relay path. A missing route here means the answer was lost.
 NOT_ADMITTED = "the recipient does not take messages from you"
 
 # What a query node2 has no route for must read like on node1. node2 answers

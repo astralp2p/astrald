@@ -4,8 +4,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astrald/core/assets"
-	vfsmod "github.com/astralp2p/astrald/mod/vfs"
 )
 
 const (
@@ -89,24 +87,4 @@ func checkPositive[T ~int64 | ~uint64](v *T, def T, key string, l *log.Logger) {
 
 	l.Log("config %v is %v; using the default %v", key, *v, def)
 	*v = def
-}
-
-// removedKeys holds config keys that the module no longer reads.
-type removedKeys struct {
-	EntryLimit *uint64 `yaml:"entry_limit"`
-}
-
-// warnRemovedKeys logs each removed key that the config still sets.
-//
-// why: the config loader ignores unknown keys, so a node that still sets entry_limit would fall back to the default
-// inode limit without a word.
-func warnRemovedKeys(assets assets.Assets, log *log.Logger) {
-	var keys removedKeys
-	if err := assets.LoadYAML(vfsmod.ModuleName, &keys); err != nil {
-		return
-	}
-
-	if keys.EntryLimit != nil {
-		log.Log("config key entry_limit is ignored; use inode_limit")
-	}
 }

@@ -29,7 +29,6 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 		return nil, err
 	}
 
-	warnRemovedKeys(assets, log)
 	mod.config.checkDirectoryValues(log)
 
 	if err := mod.router.AddStructPrefix(mod, "Op"); err != nil {

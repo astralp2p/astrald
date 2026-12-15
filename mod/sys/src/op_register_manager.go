@@ -7,7 +7,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
-	"github.com/astralp2p/astrald/mod/sys"
 )
 
 type opRegisterManagerArgs struct {
@@ -20,9 +19,7 @@ type opRegisterManagerArgs struct {
 // mod.sys.register_manager_request after accept. The node writes the manager
 // record last and answers the access token.
 //
-// A request that names Policies answers sys.ErrPoliciesRemoved: the manager
-// binds no policy delegate. A node that is not fresh answers
-// sysapi.ErrNotFresh.
+// A node that is not fresh answers sysapi.ErrNotFresh.
 // Spec: .ai/system/protocols/sys/ops/sys.register_manager.md
 //
 // why the record last: a failure before it leaves the node fresh.
@@ -41,9 +38,6 @@ func (mod *Module) OpRegisterManager(ctx *astral.Context, query *routing.Incomin
 
 	var req *sysapi.RegisterManagerRequest
 	if err := ch.Switch(channel.Expect(&req), channel.FailOnEOF()); err != nil {
-		return ch.Send(astral.Err(err))
-	}
-	if err := validateManagerRequest(req); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 
@@ -78,17 +72,4 @@ func (mod *Module) appointManager(ctx *astral.Context, req *sysapi.RegisterManag
 		return nil, err
 	}
 	return token, nil
-}
-
-// validateManagerRequest refuses a request that names Policies.
-//
-// note: ProvisionApp refuses an invalid or denied permit before it writes
-// anything.
-func validateManagerRequest(req *sysapi.RegisterManagerRequest) error {
-	// why: the wire type still carries Policies; a request that names one
-	// fails instead of being dropped silently.
-	if len(req.Policies) > 0 {
-		return sys.ErrPoliciesRemoved
-	}
-	return nil
 }

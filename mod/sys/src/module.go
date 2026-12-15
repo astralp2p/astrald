@@ -45,9 +45,6 @@ type Module struct {
 	// appointment persists the manager sys.register_manager appointed.
 	appointment appointmentConfig
 
-	// legacy reads the manager record of a node that apphost appointed.
-	legacy appointmentConfig
-
 	// mu makes the fresh check and the appointment one transition; see
 	// OpRegisterManager.
 	mu sync.Mutex

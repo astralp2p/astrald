@@ -88,11 +88,3 @@ func (a nativeEvaluator) Evaluate(caller *astral.Identity, service string) *serv
 	}
 	return u
 }
-
-// GrantServiceDiscovery is kept for the platform wrappers that call it. It
-// writes nothing and answers an error: the node keeps no node-local grants, so
-// an app discovers a service only through a signed contract carrying a
-// DiscoveryScope.
-func (n *Node) GrantServiceDiscovery(app, names string) error {
-	return errors.New("service discovery grants are removed")
-}

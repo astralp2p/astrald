@@ -67,14 +67,6 @@ gate:
 	}
 }
 
-// TestConfigRefusesTheRemovedPoliciesKey: apphost.yaml is decoded strictly,
-// so a file that still names the removed policies key stops the node.
-func TestConfigRefusesTheRemovedPoliciesKey(t *testing.T) {
-	if _, err := loadConfig(t, "policies:\n  app_register: accept_all\n"); err == nil {
-		t.Fatal("the policies key loaded; want a refusal")
-	}
-}
-
 // TestConfigLoadsTwiceInOneProcess: a second load of an apphost.yaml with a
 // token, as a mobile host's restart of its node runs, reads the token again.
 func TestConfigLoadsTwiceInOneProcess(t *testing.T) {

@@ -37,24 +37,9 @@ beside it. A discarded volume is a new node identity; back up the volume, not
 the container. Discarding the volume also removes the claim, every access token
 and the onion address, and peers know the new identity as a new node.
 
-A volume that an earlier image wrote holds the identity at `config/node_key`,
-and `config/tor.key` when its tor module listened. The first start of this
-image copies each key to `data/`, reads the copy back, and removes the `config/`
-copy, so the node keeps its identity and onion address. A `config/` directory
-the node cannot write keeps its copy, and the node logs a warning naming it;
-that copy is removed by hand.
-
 The container runs as uid 1500, gid 1500 — the `astrald` user the image creates —
 not as root. A fresh named volume takes the ownership of its mount point in the
-image, so `astrald-root` belongs to 1500 from first use. A volume that an earlier
-root-running image already wrote does not: it stays root-owned, and the node
-cannot write it. Such a volume needs a one-time chown before the new image
-starts.
-
-```shell
-docker run --rm -v astrald-root:/var/lib/astrald alpine \
-  chown -R 1500:1500 /var/lib/astrald
-```
+image, so `astrald-root` belongs to 1500 from first use.
 
 `docker stop` shuts the node down gracefully: astrald traps `SIGINT`, not
 `SIGTERM`, and the image sets `STOPSIGNAL SIGINT`.

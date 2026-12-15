@@ -17,7 +17,6 @@ type dbVolume struct {
 	Evaluator  string           `gorm:"not null;default:''"` // the evaluator's endpoint; empty means none
 
 	// Bytes and Inodes are the usage of the VFS, kept by every change in its transaction (usage.go).
-	// why: the defaults let AutoMigrate add the columns to a table with rows.
 	Bytes  int64 `gorm:"not null;default:0"`
 	Inodes int64 `gorm:"not null;default:0"`
 }

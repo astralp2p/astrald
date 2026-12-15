@@ -10,10 +10,6 @@ import (
 // appointmentPath/manager.
 const appointmentPath = "/mod/sys"
 
-// legacyAppointmentPath is where apphost persisted the manager before sys
-// owned it.
-const legacyAppointmentPath = "/mod/apphost"
-
 // appointmentConfig is bound to the tree at appointmentPath. An unset Manager
 // is a node without a manager.
 type appointmentConfig struct {
@@ -21,14 +17,8 @@ type appointmentConfig struct {
 }
 
 // Manager returns the App identity sys.register_manager appointed, or nil.
-//
-// why the legacy record: a node apphost appointed must keep its manager, or
-// it would read fresh and appoint a second one.
 func (mod *Module) Manager() *astral.Identity {
-	if m := mod.appointment.Manager.Get(); !m.IsZero() {
-		return m
-	}
-	return mod.legacy.Manager.Get()
+	return mod.appointment.Manager.Get()
 }
 
 // NodeState returns the node's state: claimed while a user contract is

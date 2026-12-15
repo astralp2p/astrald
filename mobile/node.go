@@ -276,24 +276,7 @@ func setupResources(configDir, dataDir string) (resources.Resources, error) {
 		return nil, err
 	}
 
-	if err := moveNodeKey(res); err != nil {
-		return nil, err
-	}
-
 	return res, nil
-}
-
-// moveNodeKey duplicates cmd/astrald/run.go.moveNodeKey to avoid pulling in
-// package main. A copy left in the config root is a warning; the data-root key
-// is in use.
-func moveNodeKey(res *resources.FileResources) error {
-	err := res.MoveToDataRoot(resNodeKey)
-	if errors.Is(err, resources.ErrRootCopyKept) {
-		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
-		return nil
-	}
-
-	return err
 }
 
 // loadNodeIdentity duplicates cmd/astrald/identity.go.loadNodeIdentity to

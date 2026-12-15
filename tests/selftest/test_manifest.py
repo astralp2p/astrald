@@ -72,18 +72,6 @@ class TestLoad(ManifestCase):
                 aftre = "smoke"
             """)
 
-    def test_a_retired_key_is_rejected(self):
-        # why: the state chain is gone, and a manifest still naming a state
-        # would read as though it continued one
-        for key, value in (("start", '"one-node"'), ("env", '"node"'),
-                           ("mutates", "true"), ("drivers", '["agent"]')):
-            with self.subTest(key=key):
-                with self.assertRaisesRegex(ValueError, "unknown manifest key"):
-                    self.add("retired", f"""
-                        nodes = ["node1"]
-                        {key} = {value}
-                    """)
-
     def test_restart_names_roster_nodes(self):
         self.assertEqual(self.all["adopt-node"].restart, [])
         with self.assertRaisesRegex(ValueError, "restart names"):

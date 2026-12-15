@@ -218,9 +218,7 @@ func loadHandle(ctx *astral.Context, name string, nonce astral.Nonce, node tree.
 }
 
 // loadOwner returns the identity a registration node names as its owner, or nil.
-//
-// note: a registration stored before owners existed may hold a cursor for a
-// repository named owner. A value that is not an identity names no owner.
+// A value that is not an identity names no owner.
 func loadOwner(ctx *astral.Context, node tree.Node) (*astral.Identity, error) {
 	subs, err := node.Sub(ctx)
 	if err != nil {
@@ -239,36 +237,6 @@ func loadOwner(ctx *astral.Context, node tree.Node) (*astral.Identity, error) {
 
 	owner, _ := (<-value).(*astral.Identity)
 	return owner, nil
-}
-
-// deleteUnownedIndexers deletes every registration that names no owner, with its
-// cursors, and returns how many it deleted.
-//
-// why: a registration stored before owners existed is owned by nobody, so no
-// caller subscribes to it and its name is taken for every identity. Its indexer
-// registers again and replays from version 0.
-func (mod *Module) deleteUnownedIndexers(ctx *astral.Context) (int, error) {
-	subs, err := mod.indexers.Sub(ctx)
-	if err != nil {
-		return 0, err
-	}
-
-	var deleted int
-	for _, node := range subs {
-		owner, err := loadOwner(ctx, node)
-		if err != nil {
-			return deleted, err
-		}
-		if !owner.IsZero() {
-			continue
-		}
-		if err := deleteIndexerTree(ctx, node); err != nil {
-			return deleted, err
-		}
-		deleted++
-	}
-
-	return deleted, nil
 }
 
 func deleteIndexerTree(ctx *astral.Context, node tree.Node) error {

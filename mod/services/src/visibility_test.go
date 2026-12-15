@@ -11,7 +11,6 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
@@ -325,37 +324,6 @@ func TestMemberTagsEachOffering(t *testing.T) {
 	expect[*astral.EOS](t, c)
 	if !tags["player"] || tags["bitcoin-wallet"] {
 		t.Fatalf("tags %v; want player open and the wallet private", tags)
-	}
-}
-
-// A member that predates visibility ignores tagged and sends plain updates;
-// the host counts them as open.
-func TestUntaggedMemberCountsAsOpen(t *testing.T) {
-	v := newVisibilitySwarm()
-	advertise(t, v.b, "bitcoin-wallet&open=false", available)
-	type oldArgs struct {
-		Services string
-		Follow   bool
-		Reach    string
-		For      string
-		In, Out  string
-	}
-	v.nodeA.op = func(ctx *astral.Context, q *routing.IncomingQuery, a oldArgs) error {
-		return v.b.OpDiscover(ctx, q, opDiscoverArgs{Services: a.Services, Follow: a.Follow, Reach: a.Reach, For: a.For, In: a.In, Out: a.Out})
-	}
-
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		offered, _ := collect(t, open(t, v.a.OpDiscover, v.app, "services.discover?services=bitcoin-wallet&reach=swarm", false))
-		if !equal(offered, "bitcoin-wallet") {
-			t.Errorf("offered %v; want the old member's wallet, counted as open", offered)
-		}
-	}()
-	select {
-	case <-done:
-	case <-time.After(2 * testWait):
-		t.Fatal("no outcome")
 	}
 }
 

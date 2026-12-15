@@ -29,13 +29,6 @@ func (mod *Module) deliverMessage(senderID, targetID *astral.Identity, msg *mess
 
 	conn, err := query.RouteInFlight(qctx, mod.node, launchDelivery(senderID, targetID, messaging.MethodMessage))
 	if err != nil {
-		// note: a recipient's node that predates messaging.ErrNotAdmitted refuses
-		// with this code instead.
-		var rejected *astral.ErrRejected
-		if errors.As(err, &rejected) && rejected.Code == messaging.RejectNotAdmitted {
-			return errNotAdmitted
-		}
-
 		// why the router's own words are logged and not returned: they name a
 		// routing outcome, and a participant reads a mailbox — send.go.
 		mod.log.Logv(2, "outbox %v: routing to %v: %v", msg.ID, targetID, err)
