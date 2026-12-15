@@ -7,25 +7,40 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
 
-// linkTaskScheduler records the scheduled link task of each target and runs none.
+// linkTaskScheduler records the scheduled link task of each target and runs
+// none. With gate set, the first Schedule closes gate.entered and waits for
+// gate.open.
 type linkTaskScheduler struct {
 	scheduler.Module
 
 	mu    sync.Mutex
 	tasks map[string]*cancelTask
+	gate  *scheduleGate
+}
+
+// scheduleGate holds the first Schedule until open is closed and reports it
+// on entered.
+type scheduleGate struct {
+	entered chan struct{}
+	open    chan struct{}
+	once    sync.Once
 }
 
 func (s *linkTaskScheduler) Schedule(task scheduler.Task, _ ...scheduler.Done) (scheduler.ScheduledTask, error) {
 	link, ok := task.(*linkTask)
 	if !ok {
 		return nil, errors.New("linkTaskScheduler runs link tasks only")
+	}
+	if g := s.gate; g != nil {
+		g.once.Do(func() {
+			close(g.entered)
+			<-g.open
+		})
 	}
 
 	s.mu.Lock()
@@ -50,7 +65,8 @@ type cancelTask struct {
 
 func (t *cancelTask) Cancel() { t.cancelled.Store(true) }
 
-// linkerEnv is a module whose swarm is the subjects of e.query.found.
+// linkerEnv is a module whose swarm is the subjects of the Memberships in its
+// SwarmState (setSwarm).
 type linkerEnv struct {
 	*memberEnv
 	sched *linkTaskScheduler
@@ -67,10 +83,13 @@ func newLinkerEnv(t *testing.T, members ...*astral.Identity) *linkerEnv {
 	return e
 }
 
+// setSwarm adds a Membership for each of members to the SwarmState of the
+// module.
+//
+// note: the set only grows; a member leaves by a ban (seedBans).
 func (e *linkerEnv) setSwarm(t *testing.T, members ...*astral.Identity) {
-	e.query.found = nil
 	for _, m := range members {
-		e.query.found = append(e.query.found, memberContract(t, e.issuer, m))
+		e.add(t, memberContract(t, e.issuer, m))
 	}
 }
 
@@ -107,7 +126,7 @@ func TestSiblingLinkerStopsTasksOfFormerMembers(t *testing.T) {
 	e.requireLinked(t, b)
 	kept := e.sched.task(a)
 
-	e.setSwarm(t, a, e.mod.node.Identity())
+	seedBans(t, e.mod, sampleSigned(e.issuer, b))
 	e.mod.runSiblingLinker()
 
 	e.requireStopped(t, b)
@@ -130,50 +149,29 @@ func TestClearedContractStopsEverySiblingTask(t *testing.T) {
 	e.requireStopped(t, b)
 }
 
-// TestSiblingLinkerKeepsTasksWhenTheSwarmQueryFails: a failed contract query
-// stops no link task.
-func TestSiblingLinkerKeepsTasksWhenTheSwarmQueryFails(t *testing.T) {
+// TestSiblingLinkerKeepsTasksWhileTheBansAreUnknown: a read of the swarm that
+// fails, as before Run builds the ban set, stops no link task.
+func TestSiblingLinkerKeepsTasksWhileTheBansAreUnknown(t *testing.T) {
 	a := astral.GenerateIdentity()
 	e := newLinkerEnv(t, a)
 	e.mod.runSiblingLinker()
 
-	e.query.err = errors.New("query failed")
+	e.mod.bans.Store(nil)
 	e.mod.runSiblingLinker()
 
 	e.requireLinked(t, a)
 }
 
-// gatedQuery holds every Find until open is closed and reports the first one on entered.
-type gatedQuery struct {
-	*memberQuery
-	entered chan struct{}
-	open    chan struct{}
-	once    sync.Once
-}
-
-func (q *gatedQuery) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
-func (q *gatedQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
-func (q *gatedQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
-func (q *gatedQuery) Find(ctx *astral.Context) ([]*auth.SignedContract, error) {
-	q.once.Do(func() { close(q.entered) })
-	<-q.open
-	return q.memberQuery.Find(ctx)
-}
-
-type gatedAuth struct {
-	authmod.Module
-	query *gatedQuery
-}
-
-func (a *gatedAuth) SignedContracts() authmod.ContractQueryBuilder { return a.query }
-
 // TestClearedContractDuringALinkerRunStopsEverySiblingTask: a linker run that
 // read the swarm before the contract was cleared leaves no link task behind.
+//
+// note: the gate holds the run at its first Schedule, after its read of the
+// swarm.
 func TestClearedContractDuringALinkerRunStopsEverySiblingTask(t *testing.T) {
 	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
 	e := newLinkerEnv(t, a, b)
-	q := &gatedQuery{memberQuery: e.query, entered: make(chan struct{}), open: make(chan struct{})}
-	e.mod.Auth = &gatedAuth{query: q}
+	q := &scheduleGate{entered: make(chan struct{}), open: make(chan struct{})}
+	e.sched.gate = q
 
 	linked := make(chan struct{})
 	go func() { e.mod.runSiblingLinker(); close(linked) }()

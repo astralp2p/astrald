@@ -10,48 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 )
-
-// memberQuery returns the staged membership contracts that have not expired,
-// or err, for any filter, as the auth index does.
-type memberQuery struct {
-	mu    sync.Mutex
-	found []*auth.SignedContract
-	err   error
-	finds atomic.Uint64
-}
-
-func (q *memberQuery) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
-func (q *memberQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
-func (q *memberQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
-
-func (q *memberQuery) Find(*astral.Context) ([]*auth.SignedContract, error) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.finds.Add(1)
-	var active []*auth.SignedContract
-	for _, c := range q.found {
-		if c.ExpiresAt.Time().After(time.Now()) {
-			active = append(active, c)
-		}
-	}
-	return active, q.err
-}
-
-// stage replaces the staged contracts.
-func (q *memberQuery) stage(found ...*auth.SignedContract) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.found = found
-}
-
-type memberAuth struct {
-	authmod.Module
-	query *memberQuery
-}
-
-func (a *memberAuth) SignedContracts() authmod.ContractQueryBuilder { return a.query }
 
 // eventRecorder records every emitted event's data.
 type eventRecorder struct {
@@ -85,23 +44,38 @@ func memberContractFor(t testing.TB, issuer, subject *astral.Identity, validity 
 	return &auth.SignedContract{Contract: membershipContract(t, issuer, subject, validity)}
 }
 
+// memberEnv is a claimed module whose members are the Memberships added to
+// its SwarmState (add), a bare one, with the ban set built. clock counts the
+// reads of its clock.
 type memberEnv struct {
 	mod    *Module
-	query  *memberQuery
 	events *eventRecorder
 	issuer *astral.Identity
+	clock  atomic.Uint64
 }
 
 func newMemberEnv(t *testing.T) *memberEnv {
 	issuer := astral.GenerateIdentity()
 	mod := banModule(t, issuer)
-	e := &memberEnv{mod: mod, query: &memberQuery{}, events: &eventRecorder{}, issuer: issuer}
-	mod.Auth = &memberAuth{query: e.query}
+	e := &memberEnv{mod: mod, events: &eventRecorder{}, issuer: issuer}
 	mod.Events = e.events
 	mod.node = &identityNode{id: astral.GenerateIdentity()}
-	mod.now = time.Now
+	mod.now = func() time.Time {
+		e.clock.Add(1)
+		return time.Now()
+	}
 	t.Cleanup(e.stopExpiry)
 	return e
+}
+
+// add adds contracts to the SwarmState of the module.
+func (e *memberEnv) add(t testing.TB, contracts ...*auth.SignedContract) {
+	t.Helper()
+	for _, sc := range contracts {
+		if _, err := e.mod.swarmState.Add(astral.NewContext(nil), sc); err != nil {
+			t.Fatalf("add the contract to SwarmState: %v", err)
+		}
+	}
 }
 
 func (e *memberEnv) stopExpiry() {
@@ -115,7 +89,7 @@ func (e *memberEnv) stopExpiry() {
 func TestPublishSwarmEmitsOneEventPerChange(t *testing.T) {
 	e := newMemberEnv(t)
 	a := astral.GenerateIdentity()
-	e.query.found = []*auth.SignedContract{memberContract(t, e.issuer, a)}
+	e.add(t, memberContract(t, e.issuer, a))
 	e.mod.recordSwarm()
 	if got := e.events.take(); len(got) != 0 {
 		t.Fatalf("recording the first set emitted %v", got)
@@ -123,7 +97,7 @@ func TestPublishSwarmEmitsOneEventPerChange(t *testing.T) {
 
 	b := astral.GenerateIdentity()
 	cb := memberContract(t, e.issuer, b)
-	e.query.found = append(e.query.found, cb)
+	e.add(t, cb)
 	e.mod.onContractIndexed(cb)
 	got := e.events.take()
 	if len(got) != 1 {
@@ -154,7 +128,7 @@ func TestPublishSwarmEmitsOneEventPerChange(t *testing.T) {
 func TestIndexedNonNodeContractPublishesNothing(t *testing.T) {
 	e := newMemberEnv(t)
 	e.mod.recordSwarm()
-	e.query.found = []*auth.SignedContract{memberContract(t, e.issuer, astral.GenerateIdentity())}
+	e.add(t, memberContract(t, e.issuer, astral.GenerateIdentity()))
 	e.mod.onContractIndexed(&auth.SignedContract{Contract: &auth.Contract{Issuer: e.issuer, Subject: astral.GenerateIdentity()}})
 	if got := e.events.take(); len(got) != 0 {
 		t.Fatalf("a non-node contract emitted %v", got)
@@ -209,7 +183,7 @@ func TestOnContractIndexedBeforeReadyStartsNoLinker(t *testing.T) {
 // Before Run records the first set, nothing is published.
 func TestPublishSwarmBeforeRecordEmitsNothing(t *testing.T) {
 	e := newMemberEnv(t)
-	e.query.found = []*auth.SignedContract{memberContract(t, e.issuer, astral.GenerateIdentity())}
+	e.add(t, memberContract(t, e.issuer, astral.GenerateIdentity()))
 	e.mod.publishSwarm()
 	if got := e.events.take(); len(got) != 0 {
 		t.Fatalf("publishing before Run emitted %v", got)
@@ -222,7 +196,7 @@ func TestExpiryEmitsOneMemberLeft(t *testing.T) {
 	t.Parallel()
 	e := newMemberEnv(t)
 	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
-	e.query.stage(memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, 2*time.Second))
+	e.add(t, memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, 2*time.Second))
 	e.mod.recordSwarm()
 
 	time.Sleep(4 * time.Second)
@@ -241,16 +215,16 @@ func TestExpiryUsesLatestContractPerSubject(t *testing.T) {
 	t.Parallel()
 	e := newMemberEnv(t)
 	b := astral.GenerateIdentity()
-	e.query.stage(memberContractFor(t, e.issuer, b, 2*time.Second), memberContract(t, e.issuer, b))
+	e.add(t, memberContractFor(t, e.issuer, b, 2*time.Second), memberContract(t, e.issuer, b))
 	e.mod.recordSwarm()
-	e.query.finds.Store(0)
+	e.clock.Store(0)
 
 	time.Sleep(3500 * time.Millisecond)
 	if got := e.events.take(); len(got) != 0 {
 		t.Fatalf("the earlier contract's expiry emitted %v", got)
 	}
-	if n := e.query.finds.Load(); n != 0 {
-		t.Fatalf("a republish ran at the earlier expiry (%d auth queries)", n)
+	if n := e.clock.Load(); n != 0 {
+		t.Fatalf("a republish ran at the earlier expiry (%d clock reads)", n)
 	}
 }
 
@@ -260,17 +234,18 @@ func TestRepublishKeepsOneTimer(t *testing.T) {
 	t.Parallel()
 	e := newMemberEnv(t)
 	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
-	e.query.stage(memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, 2*time.Second))
+	e.add(t, memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, 2*time.Second))
 	e.mod.recordSwarm()
 	for range 100 {
 		e.mod.publishSwarm()
 	}
-	e.query.finds.Store(0)
+	e.clock.Store(0)
 
 	time.Sleep(4 * time.Second)
-	// note: one republish reads the auth index twice: LocalSwarm and the re-arm.
-	if n := e.query.finds.Load(); n != 2 {
-		t.Fatalf("%d auth queries after the deadline; want 2 (one republish)", n)
+	// note: one republish reads the clock three times: LocalSwarm, and the
+	// re-arm's read of the members and its delay.
+	if n := e.clock.Load(); n != 3 {
+		t.Fatalf("%d clock reads after the deadline; want 3 (one republish)", n)
 	}
 	if got := e.events.take(); len(got) != 1 {
 		t.Fatalf("%d events %v; want one left", len(got), got)
@@ -282,24 +257,27 @@ func TestOwnExpiryArmsNothing(t *testing.T) {
 	e := newMemberEnv(t)
 	own := memberContractFor(t, e.issuer, e.mod.node.Identity(), 2*time.Second)
 	member := memberContract(t, e.issuer, astral.GenerateIdentity())
-	e.query.stage(own, member)
+	e.add(t, own, member)
 	if got, want := e.mod.nextMemberExpiry(), member.ExpiresAt.Time(); !got.Equal(want) {
 		t.Fatalf("next expiry %v; want the member's %v", got, want)
 	}
-	e.query.stage(own)
-	e.mod.recordSwarm()
-	if e.mod.swarm.expiry != nil {
+
+	alone := newMemberEnv(t)
+	alone.add(t, memberContractFor(t, alone.issuer, alone.mod.node.Identity(), 2*time.Second))
+	alone.mod.recordSwarm()
+	if alone.mod.swarm.expiry != nil {
 		t.Fatal("this node's own contract armed the expiry timer")
 	}
 }
 
 // An unclaimed node arms no expiry timer.
 func TestUnclaimedArmsNothing(t *testing.T) {
-	q := &memberQuery{}
-	issuer := astral.GenerateIdentity()
-	q.stage(memberContractFor(t, issuer, astral.GenerateIdentity(), 2*time.Second))
-	mod := &Module{db: testDB(t), node: &identityNode{id: astral.GenerateIdentity()}, now: time.Now}
-	mod.Auth = &memberAuth{query: q}
+	store := bareStore()
+	sc := memberContractFor(t, astral.GenerateIdentity(), astral.GenerateIdentity(), 2*time.Second)
+	if _, err := store.Add(astral.NewContext(nil), sc); err != nil {
+		t.Fatal(err)
+	}
+	mod := &Module{db: testDB(t), node: &identityNode{id: astral.GenerateIdentity()}, now: time.Now, swarmState: store}
 	mod.Events = &eventRecorder{}
 	mod.recordSwarm()
 	if mod.swarm.expiry != nil {

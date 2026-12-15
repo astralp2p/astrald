@@ -23,10 +23,6 @@ var ErrNotAnswerable = errors.New("request kind not answerable")
 // approval.
 var ErrNoPower = errors.New("no power")
 
-// ErrAlreadyMember answers user.carry_join for a caller that is a member of
-// the swarm and whose membership SwarmState does not hold.
-var ErrAlreadyMember = errors.New("caller is already a swarm member")
-
 // ErrNodeAlreadyMember answers user.adopt for a node whose membership in
 // force SwarmState holds, and the approval of a join request for such a
 // joiner while SwarmState holds no signature of the user on its proposal.

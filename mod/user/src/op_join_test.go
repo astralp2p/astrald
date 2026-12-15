@@ -165,6 +165,7 @@ func newJoinFixture(t *testing.T, answer astral.Object) *joinFixture {
 		node:  f.node,
 		log:   log.New(f.node.id),
 		ready: make(chan struct{}),
+		now:   time.Now,
 	}
 	close(f.mod.ready)
 	f.mod.bans.Store(&banSet{})

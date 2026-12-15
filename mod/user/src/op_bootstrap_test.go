@@ -181,6 +181,7 @@ func newBootstrapFixture() *bootstrapFixture {
 		OptionalDeps: OptionalDeps{Bip137sig: &bip137src.Module{}},
 		node:         &identityNode{id: f.nodeID},
 		log:          log.New(nil),
+		now:          time.Now,
 	}
 	f.mod.db = memDB()
 	f.mod.swarmState = f.mod.newSwarmState(newMemFiles())

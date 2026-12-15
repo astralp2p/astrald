@@ -173,6 +173,7 @@ func newNearbyFixture(t *testing.T) *nearbyFixture {
 		log:        log.New(f.nodeID),
 		db:         singleConnDB(t),
 		swarmState: bareStore(),
+		now:        time.Now,
 	}
 	if err := f.mod.config.ActiveContract.Set(nil, nodeContract(f.userID, f.nodeID)); err != nil {
 		t.Fatalf("seed active contract: %v", err)

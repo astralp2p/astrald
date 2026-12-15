@@ -37,8 +37,8 @@ type Module interface {
 	// active management contract of action to id, id a member of the local
 	// swarm and not expelled, its issuer the user or a ManageSwarmAction
 	// holder at read, at most three node-issued links from the user. It
-	// reports false on an unclaimed node, for any other action, and when the
-	// contracts cannot be read.
+	// reports false on an unclaimed node, for any other action, and while the
+	// swarm cannot be read (IsSwarmMember).
 	//
 	// why the management permits are never asked for themselves: the handler
 	// of a concrete action asks whether its actor holds one (operator,

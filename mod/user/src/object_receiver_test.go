@@ -313,6 +313,7 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 		node: &identityNode{id: f.nodeID},
 		log:  log.New(f.nodeID),
 		db:   db,
+		now:  time.Now,
 	}
 
 	if userID != nil {

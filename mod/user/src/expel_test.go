@@ -17,7 +17,7 @@ import (
 // set as the active contract's issuer so the expelled guard can run.
 func banModule(t testing.TB, issuer *astral.Identity) *Module {
 	t.Helper()
-	mod := &Module{db: testDB(t), swarmState: bareStore()}
+	mod := &Module{db: testDB(t), swarmState: bareStore(), now: time.Now}
 	mod.kinds = mod.newSwarmKinds(nil)
 	// seed the active-contract store directly; the tree.Value is unbound in tests,
 	// so Set updates its local cache and ActiveContract() reads it back.

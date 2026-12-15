@@ -79,7 +79,7 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, r
 	// membership can reach the set after the request.
 	// why after the lookup: an approval the set holds is answered again, also
 	// once its membership is in force.
-	if membershipIn(mod.swarmState, r.Joiner, time.Now()) != nil {
+	if membershipIn(mod.swarmState, swarmUser, r.Joiner, time.Now()) != nil {
 		return nil, usermod.ErrNodeAlreadyMember
 	}
 

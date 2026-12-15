@@ -3,22 +3,24 @@ package user
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/log"
 )
 
-// TestIsSwarmMember: a member with an active node contract is a member; an
-// expelled node, a stranger and the zero identity are not.
+// TestIsSwarmMember: a member with a Membership in force in SwarmState is a
+// member; an expelled node, a node whose Membership expired, a stranger and
+// the zero identity are not.
 func TestIsSwarmMember(t *testing.T) {
 	e := newMemberEnv(t)
-	self, sibling, banned, stranger := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	e.query.found = []*auth.SignedContract{
+	self, sibling, banned, lapsed, stranger := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	e.add(t,
 		memberContract(t, e.issuer, self),
 		memberContract(t, e.issuer, sibling),
 		memberContract(t, e.issuer, banned),
-	}
+		memberContractFor(t, e.issuer, lapsed, -time.Minute),
+	)
 	seedBans(t, e.mod, sampleSigned(e.issuer, banned))
 
 	for _, c := range []struct {
@@ -29,6 +31,7 @@ func TestIsSwarmMember(t *testing.T) {
 		{"this node", self, true},
 		{"a sibling", sibling, true},
 		{"an expelled node", banned, false},
+		{"a node whose Membership expired", lapsed, false},
 		{"a stranger", stranger, false},
 		{"the zero identity", &astral.Identity{}, false},
 		{"nil", nil, false},
@@ -40,43 +43,77 @@ func TestIsSwarmMember(t *testing.T) {
 }
 
 // TestIsSwarmMemberOnAnUnclaimedNode: a node without an active contract has no
-// swarm, so no identity is a member.
+// swarm, so no identity is a member, even one whose Membership SwarmState
+// holds.
 func TestIsSwarmMemberOnAnUnclaimedNode(t *testing.T) {
 	sibling := astral.GenerateIdentity()
-	mod := &Module{Deps: Deps{Auth: &memberAuth{query: &memberQuery{found: []*auth.SignedContract{
-		memberContract(t, astral.GenerateIdentity(), sibling),
-	}}}}}
+	mod := withoutBans(&Module{swarmState: bareStore(), now: time.Now})
+	if _, err := mod.swarmState.Add(astral.NewContext(nil), memberContract(t, astral.GenerateIdentity(), sibling)); err != nil {
+		t.Fatal(err)
+	}
 
 	if mod.IsSwarmMember(sibling) {
 		t.Fatal("an unclaimed node reports a member")
 	}
 }
 
-// TestIsSwarmMemberFailsClosed: a contract lookup fault reads as no
-// membership, even for an identity the index named before.
-func TestIsSwarmMemberFailsClosed(t *testing.T) {
+// TestIsSwarmMemberFailsClosedWhileBansAreUnknown: before Run builds the ban
+// set no Membership is known to be unbanned, so a node whose Membership is in
+// force is no member and the swarm is empty; once the set is built, it is.
+func TestIsSwarmMemberFailsClosedWhileBansAreUnknown(t *testing.T) {
 	e := newMemberEnv(t)
-	e.mod.log = log.New(nil)
 	sibling := astral.GenerateIdentity()
-	e.query.found = []*auth.SignedContract{memberContract(t, e.issuer, sibling)}
-	e.query.err = errors.New("index unavailable")
+	e.add(t, memberContract(t, e.issuer, sibling))
+	e.mod.bans.Store(nil)
 
 	if e.mod.IsSwarmMember(sibling) {
-		t.Fatal("IsSwarmMember reported a member while the contract lookup failed")
+		t.Error("IsSwarmMember reported a member before the bans")
+	}
+	if swarm, err := e.mod.localSwarm(); !errors.Is(err, errBansUnknown) || len(swarm) != 0 {
+		t.Errorf("localSwarm before the bans = %v, %v; want none, errBansUnknown", swarm, err)
+	}
+
+	e.mod.refreshBans()
+	if !e.mod.IsSwarmMember(sibling) {
+		t.Error("IsSwarmMember reported no member after the bans")
+	}
+}
+
+// TestFormerUsersMembershipIsNoMember: a Membership that another user issued,
+// such as one of this node's former user still in its SwarmState, makes no
+// member and no node of the local swarm.
+func TestFormerUsersMembershipIsNoMember(t *testing.T) {
+	e := newMemberEnv(t)
+	former, sibling := astral.GenerateIdentity(), astral.GenerateIdentity()
+	e.add(t, memberContract(t, former, sibling))
+
+	if e.mod.IsSwarmMember(sibling) {
+		t.Error("a Membership of a former user makes a member")
+	}
+	if swarm := e.mod.LocalSwarm(); len(swarm) != 0 {
+		t.Errorf("LocalSwarm = %v; want none", swarm)
 	}
 }
 
 // BenchmarkIsSwarmMember measures the per-frame cost of the inbound relay
-// check on a 10-node swarm with one ban, over an in-memory index.
+// check on a 10-node swarm with one ban, over a SwarmState in memory that
+// also holds 10k Memberships of another user.
 func BenchmarkIsSwarmMember(b *testing.B) {
-	issuer := astral.GenerateIdentity()
+	issuer, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod := banModule(b, issuer)
-	query := &memberQuery{}
-	mod.Auth = &memberAuth{query: query}
+	ctx := astral.NewContext(nil)
+	add := func(sc *auth.SignedContract) {
+		if _, err := mod.swarmState.Add(ctx, sc); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for range 10_000 {
+		add(memberContract(b, other, astral.GenerateIdentity()))
+	}
 	var last *astral.Identity
 	for range 10 {
 		last = astral.GenerateIdentity()
-		query.found = append(query.found, memberContract(b, issuer, last))
+		add(memberContract(b, issuer, last))
 	}
 	seedBans(b, mod, sampleSigned(issuer, astral.GenerateIdentity()))
 

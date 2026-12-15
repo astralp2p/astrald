@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // The management permits Holds reads.
@@ -23,7 +24,7 @@ const maxGrantLinks = 3
 // maxGrantLinks node-issued links of the user (c9_reader, c9_grant). See
 // usermod.Module.Holds.
 //
-// note: reads the auth index, as IsSwarmMember does.
+// note: reads the subject index of SwarmState, as IsSwarmMember does.
 func (mod *Module) Holds(id *astral.Identity, action string) bool {
 	return mod.heldUntil(id, action, 0).Time().After(time.Now())
 }
@@ -34,21 +35,22 @@ func (mod *Module) Holds(id *astral.Identity, action string) bool {
 // until its expiry; one a node issued counts, within maxGrantLinks node-issued
 // links counted from links, until the earlier of its expiry and the end of its
 // issuer's ManageSwarmAction (c9_reader, c9_end: what a node issued is void
-// once it loses the power). It is zero on an unclaimed node, for an action
-// that is no management permit, and when the contracts cannot be read.
+// once it loses the power). It is zero on an unclaimed node and for an action
+// that is no management permit.
 //
 // note: links bounds the recursion, so a cycle of node-issued grants ends.
+// note: it reads the contracts to id in SwarmState (swarmstate.ContractsTo)
+// and skips those expired at the read, as the auth index does (expires_at >
+// now); a management contract enters the index only through SwarmState, so
+// the answers are those of the index.
 func (mod *Module) heldUntil(id *astral.Identity, action string, links int) (until astral.Time) {
-	swarmUser, proto := mod.Identity(), astral.New(action)
-	if swarmUser.IsZero() || id.IsZero() || proto == nil || !mod.IsSwarmMember(id) {
+	swarmUser := mod.Identity()
+	if swarmUser.IsZero() || id.IsZero() || !mod.IsSwarmMember(id) {
 		return until
 	}
-	contracts, err := mod.Auth.SignedContracts().WithSubject(id).WithAction(proto).Find(mod.ctx)
-	if err != nil {
-		return until // why: a lookup fault holds nothing
-	}
-	for _, c := range contracts {
-		if a, ok := user.ManagementOf(c.Contract); !ok || a != action {
+	now := time.Now()
+	for _, c := range swarmstate.ContractsTo(mod.swarmState, id) {
+		if a, ok := user.ManagementOf(c.Contract); !ok || a != action || !now.Before(c.ExpiresAt.Time()) {
 			continue
 		}
 		end := c.ExpiresAt

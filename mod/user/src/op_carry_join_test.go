@@ -184,7 +184,7 @@ func TestCarryJoinHandsOverExistingMembership(t *testing.T) {
 	expired := nodeContract(f.userID, astral.GenerateIdentity())
 	expired.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
 	f.add(t, expired)
-	if m := membershipIn(f.mod.swarmState, expired.Subject, time.Now()); m != nil {
+	if m := membershipIn(f.mod.swarmState, f.userID, expired.Subject, time.Now()); m != nil {
 		t.Fatalf("found the expired membership %v in force", mustID(t, m))
 	}
 }
@@ -232,11 +232,10 @@ func TestCarryJoinReusesOpenRequest(t *testing.T) {
 	})
 }
 
-// TestCarryJoinRefusesMemberAndExpelled: a caller without a link, a member
-// whose membership the set lacks and an expelled caller, even one whose
-// membership the set holds, are refused, as is every caller of an unclaimed
-// node. Nothing is filed.
-func TestCarryJoinRefusesMemberAndExpelled(t *testing.T) {
+// TestCarryJoinRefusesExpelled: a caller without a link and an expelled
+// caller, even one whose membership the set holds, are refused, as is every
+// caller of an unclaimed node. Nothing is filed.
+func TestCarryJoinRefusesExpelled(t *testing.T) {
 	expel := func(t *testing.T, f *carryFixture) {
 		f.add(t, sampleSignedValid(f.userID, f.joiner))
 	}
@@ -248,10 +247,6 @@ func TestCarryJoinRefusesMemberAndExpelled(t *testing.T) {
 		{"a caller without a link", func(*testing.T, *carryFixture) *astral.Identity {
 			return astral.GenerateIdentity()
 		}, auth.ErrNotPermitted},
-		{"a member whose membership the set lacks", func(_ *testing.T, f *carryFixture) *astral.Identity {
-			f.auth.seed(nodeContract(f.userID, f.joiner))
-			return f.joiner
-		}, usermod.ErrAlreadyMember},
 		{"an expelled caller", func(t *testing.T, f *carryFixture) *astral.Identity {
 			expel(t, f)
 			return f.joiner

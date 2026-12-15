@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nearby"
@@ -68,6 +69,7 @@ func composerModule(t *testing.T, userID *astral.Identity, mode nearby.Mode) *Mo
 		Transports: defaultTransports(),
 		node:       &identityNode{id: nodeID},
 		log:        log.New(nodeID),
+		now:        time.Now,
 	}
 	if userID != nil {
 		signed := &auth.SignedContract{Contract: &auth.Contract{Issuer: userID, Subject: nodeID}}

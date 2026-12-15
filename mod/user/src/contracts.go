@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // validateActiveContract enforces the invariant of the active-contract slot:
@@ -101,7 +102,7 @@ func (mod *Module) backfillSwarmState(claim *auth.SignedContract, management []*
 		mod.addSwarmEntry(sc)
 	}
 
-	memberships, err := mod.findMemberships(claim.Issuer)
+	memberships, err := mod.indexedMemberships(claim.Issuer)
 	if err != nil {
 		mod.log.Error("find the memberships to add to the swarm state: %v", err)
 	}
@@ -177,11 +178,14 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	mod.followLinkedPeers()
 }
 
-// findMemberships returns the active Memberships userID issued.
+// indexedMemberships returns the Memberships userID issued that the auth
+// index holds in force.
 //
 // why the second filter: the index query matches a contract holding the
 // member permit among others, and such a contract is no Membership.
-func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
+// note: no reader of the members uses it, they read SwarmState
+// (activeMemberships); it feeds the claim backfill alone.
+func (mod *Module) indexedMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
 	contracts, err := mod.Auth.
 		SignedContracts().
 		WithIssuer(userID).
@@ -196,85 +200,108 @@ func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContr
 	}), nil
 }
 
-// ActiveNodeContracts returns all active memberships issued by userID,
-// excluding contracts whose subject has been expelled. It returns
-// errBansUnknown before Run has built the ban set.
+// activeMemberships returns the Memberships in SwarmState that the active
+// user issued, in force at now (inForce), in insertion order. It returns
+// nothing without an active contract, and errBansUnknown before Run builds
+// the ban set.
 //
 // why the error: no membership is known to be unbanned yet, and each caller
 // reads a failed lookup as no member (IsSwarmMember).
-func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedContract, error) {
-	if !mod.bansBuilt() {
+// why the ban set and not swarmstate.Expelled: the set is built only after
+// Load ends, while SwarmState before then lacks the bans still on disk.
+func (mod *Module) activeMemberships(now time.Time) (found []*auth.SignedContract, err error) {
+	ac := mod.ActiveContract()
+	switch {
+	case ac == nil:
+		return nil, nil
+	case !mod.bansBuilt():
 		return nil, errBansUnknown
 	}
 
-	contracts, err := mod.findMemberships(userID)
-	if err != nil {
-		return nil, err
-	}
-
-	return slices.DeleteFunc(contracts, func(c *auth.SignedContract) bool {
-		return mod.isExpelled(userID, c.Subject)
-	}), nil
+	swarmstate.EachMembership(mod.swarmState, ac.Issuer, func(sc *auth.SignedContract) bool {
+		if mod.inForce(sc, now) {
+			found = append(found, sc)
+		}
+		return true
+	})
+	return found, nil
 }
 
-// ActiveNodes returns all nodes with an active membership from the given
-// user, excluding expelled subjects.
-func (mod *Module) ActiveNodes(userID *astral.Identity) (nodes []*astral.Identity) {
-	nodes, _ = mod.activeNodes(userID)
-	return
+// inForce reports whether the Membership sc counts at now: it expires after
+// now and its issuer has not banned its subject.
+//
+// note: a Membership that expires at now does not count, as in the auth
+// index (expires_at > now).
+func (mod *Module) inForce(sc *auth.SignedContract, now time.Time) bool {
+	return now.Before(sc.ExpiresAt.Time()) && !mod.isExpelled(sc.Issuer, sc.Subject)
 }
 
-// activeNodes is ActiveNodes with the error of ActiveNodeContracts.
-func (mod *Module) activeNodes(userID *astral.Identity) (nodes []*astral.Identity, err error) {
-	contracts, err := mod.ActiveNodeContracts(userID)
-	switch {
-	case errors.Is(err, errBansUnknown):
-		// note: expected while the node starts; the caller reads it as no member.
-		return nil, err
-	case err != nil:
-		mod.log.Error("error getting active nodes: %v", err)
-		return nil, err
-	}
-
-	for _, c := range contracts {
-		nodes = append(nodes, c.Subject)
-	}
-
-	return
+// ActiveNodeContracts returns the Memberships of the local swarm in force now
+// (activeMemberships).
+func (mod *Module) ActiveNodeContracts() ([]*auth.SignedContract, error) {
+	return mod.activeMemberships(mod.now())
 }
 
-// LocalSwarm returns a list of node identities with an active membership issued by the current user
+// ActiveNodes returns the nodes of the local swarm (LocalSwarm) when userID is
+// the active user, and nil for any other user.
+//
+// why nil: SwarmState holds the swarm of the active user alone, so this node
+// knows no members of another user.
+func (mod *Module) ActiveNodes(userID *astral.Identity) []*astral.Identity {
+	ac := mod.ActiveContract()
+	if ac == nil || !ac.Issuer.IsEqual(userID) {
+		return nil
+	}
+	return mod.LocalSwarm()
+}
+
+// LocalSwarm returns the nodes with a Membership in force issued by the
+// current user, each once, in insertion order.
 func (mod *Module) LocalSwarm() (list []*astral.Identity) {
 	list, _ = mod.localSwarm()
 	return
 }
 
-// localSwarm is LocalSwarm with the error of the contract query. Without an
+// localSwarm is LocalSwarm with the error of activeMemberships. Without an
 // active contract the swarm is empty and the error is nil.
-func (mod *Module) localSwarm() ([]*astral.Identity, error) {
-	ac := mod.ActiveContract()
-	if ac == nil {
-		return nil, nil
+//
+// why each once: a renewal gives a member a second Membership in force.
+func (mod *Module) localSwarm() (nodes []*astral.Identity, err error) {
+	if mod.ActiveContract() == nil {
+		return nil, nil // why first: an unclaimed node reads no clock
+	}
+	contracts, err := mod.activeMemberships(mod.now())
+	if err != nil {
+		// note: errBansUnknown is expected while the node starts; the caller
+		// reads it as no member.
+		return nil, err
 	}
 
-	return mod.activeNodes(ac.Issuer)
+	for _, c := range contracts {
+		if !slices.ContainsFunc(nodes, c.Subject.IsEqual) {
+			nodes = append(nodes, c.Subject)
+		}
+	}
+	return nodes, nil
 }
 
-// IsSwarmMember reports whether id is a current member of the local swarm.
+// IsSwarmMember reports whether id is a current member of the local swarm: it
+// holds a Membership in force (inForce) that the active user issued.
 //
-// why: a fault in the contract lookup reports no member (fail closed); a
-// lookup fault must not read as membership.
+// why: before Run builds the ban set it reports no member (fail closed); a
+// ban not loaded yet must not read as membership.
 //
-// note: each call reads the auth index; BenchmarkIsSwarmMember measures it.
+// note: each call reads the subject index of SwarmState
+// (swarmstate.Memberships); BenchmarkIsSwarmMember measures it.
 func (mod *Module) IsSwarmMember(id *astral.Identity) bool {
-	if id.IsZero() {
+	ac := mod.ActiveContract()
+	if id.IsZero() || ac == nil || !mod.bansBuilt() {
 		return false
 	}
-	swarm, err := mod.localSwarm()
-	if err != nil {
-		return false
-	}
-	return slices.ContainsFunc(swarm, id.IsEqual)
+	now := mod.now()
+	return slices.ContainsFunc(swarmstate.Memberships(mod.swarmState, ac.Issuer, id), func(sc *auth.SignedContract) bool {
+		return mod.inForce(sc, now)
+	})
 }
 
 // SwarmPeers returns the members of the local swarm other than this node.

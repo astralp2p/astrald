@@ -18,8 +18,9 @@ type memberSet struct {
 	expiry *time.Timer
 }
 
-// expiryMargin delays the republish past the expiry, so the auth index,
-// which compares expires_at with the time of the read, already omits the member.
+// expiryMargin delays the republish past the expiry, so the read of the
+// members, which compares the expiry with the time of the read, already omits
+// the member.
 const expiryMargin = time.Second
 
 // publishSwarm recomputes LocalSwarm and emits one SwarmMemberJoined or
@@ -88,7 +89,7 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 	if ac == nil {
 		return
 	}
-	contracts, err := mod.ActiveNodeContracts(ac.Issuer)
+	contracts, err := mod.ActiveNodeContracts()
 	if err != nil {
 		return
 	}

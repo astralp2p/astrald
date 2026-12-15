@@ -103,7 +103,7 @@ func isProposal(obj astral.Object) bool {
 //
 // note: the carrier pushes the ban at the link-up, and the node's answer
 // closes the link (AdmitLink), so the refusal is the op's or the link's,
-// whichever comes first; TestCarryJoinRefusesMemberAndExpelled proves the
+// whichever comes first; TestCarryJoinRefusesExpelled proves the
 // op's own. The link may also close after the call started and before the
 // op's error reaches the node, and the call then ends with
 // io.ErrUnexpectedEOF.

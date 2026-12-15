@@ -278,3 +278,34 @@ func TestManageSwarmUntilBoundByIssuer(t *testing.T) {
 		t.Errorf("manageSwarmUntil = %v; want the end of the issuer's ManageSwarmAction, about %v", until, want)
 	}
 }
+
+// TestHoldsReadsSwarmStateNotTheIndex: a management contract that the auth
+// index holds and SwarmState lacks gives nothing, and the same contract in
+// SwarmState gives its power; a Membership the index alone holds makes no
+// member to hold one.
+func TestHoldsReadsSwarmStateNotTheIndex(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := connectWalk(t, userID, nodeID)
+	member, indexOnly := astral.GenerateIdentity(), astral.GenerateIdentity()
+	seedMembership(t, mod, userID, member, time.Hour)
+	power := signedUnchecked(powerContract(t, userID, member, manageSwarmAction, time.Hour))
+	if err := authority.IndexContract(astral.NewContext(nil), power); err != nil {
+		t.Fatalf("index the power: %v", err)
+	}
+	indexUnchecked(t, authority, membershipContract(t, userID, indexOnly, time.Hour))
+	indexUnchecked(t, authority, powerContract(t, userID, indexOnly, manageSwarmAction, time.Hour))
+
+	if mod.Holds(member, manageSwarmAction) {
+		t.Error("a management contract the index alone holds gives ManageSwarmAction")
+	}
+	if mod.Holds(indexOnly, manageSwarmAction) {
+		t.Error("a node whose Membership the index alone holds holds ManageSwarmAction")
+	}
+
+	if _, err := mod.swarmState.Add(astral.NewContext(nil), power); err != nil {
+		t.Fatalf("add the power to SwarmState: %v", err)
+	}
+	if !mod.Holds(member, manageSwarmAction) {
+		t.Error("the management contract in SwarmState gives no ManageSwarmAction")
+	}
+}
