@@ -337,8 +337,8 @@ func (mod *Module) IsSwarmMember(id *astral.Identity) bool {
 // HeldMembership reports whether SwarmState holds a Membership to id that
 // rests on the active user, issued by the user or by a ManageSwarmAction
 // holder within swarmstate.MaxNodeLinks, whatever its expiry and whether or
-// not id is expelled: the admission anchor (swarmstate.IsMember). It reports false on an
-// unclaimed node.
+// not id is expelled: the admission anchor (swarmstate.IsMember). It reports
+// false on an unclaimed node.
 //
 // why no clock and no ban: admitToIndex refuses a hosted_app contract issued
 // to such a node on the same anchor, so a reader that waits for that contract
