@@ -135,8 +135,8 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ContractIssuedToUser", nil, contract(t, x, u, otherAction, later), Accept},
 		{"ContractIssuedByMember", []astral.Object{memberM}, contract(t, m, x, otherAction, later), Accept},
 		{"ContractIssuedToMember", []astral.Object{memberM}, contract(t, x, m, otherAction, later), Accept},
-		// why no row of its own: a power permit takes the generic rule, so the
-		// user's contract is accepted and a stranger's is not yet.
+		// why: a power permit has no rule of its own and takes the generic rule,
+		// so the user's contract is accepted and a stranger's is not yet.
 		{"PowerContractFromUser", nil, contract(t, u, x, manageSwarmAction, later), Accept},
 		{"PowerContractFromStrangerNotYet", []astral.Object{memberM}, contract(t, x, y, manageSwarmAction, later), NotYet},
 		// why NotYet: a membership of either key may still arrive, so the

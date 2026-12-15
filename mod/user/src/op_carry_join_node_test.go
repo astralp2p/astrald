@@ -167,8 +167,8 @@ func carryJoinOn(ctx *astral.Context, joiner, carrier *nodetest.Node, got func(a
 }
 
 // requireJoinRequest fails unless obj is an open join request for
-// manage_user_data that
-// carrier carries for joiner and signed with its node key.
+// manage_user_data that carrier carries for joiner and signed with its node
+// key.
 func requireJoinRequest(t *testing.T, obj astral.Object, carrier, joiner *astral.Identity) *user.SignedJoinRequest {
 	t.Helper()
 

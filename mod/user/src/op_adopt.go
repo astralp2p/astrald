@@ -112,8 +112,8 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 	return nodeID, nil
 }
 
-// adopt asks target, as this node, to join the swarm through this node at
-// for powers, and returns the membership its join returns. When caller is the
+// adopt asks target, as this node, to join the swarm through this node for
+// powers, and returns the membership its join returns. When caller is the
 // user, it approves the join request as the user meanwhile (approveJoin).
 func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, powers string) (*auth.SignedContract, error) {
 	ctx, cancel := ctx.WithCancel()
