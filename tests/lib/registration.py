@@ -5,7 +5,7 @@ a nonce or without one. The node files a registration request that holds the
 SHA-256 of the nonce, and a later call that presents the same nonce while the
 request is open re-attaches to it and receives a token of the same app. A call
 without a nonce, or with another one, files a request of its own (astral-go
-`api/user` `ApphostRegisterIdentityRequest`, RegistrantHash).
+`api/apphost` `RegisterIdentityRequest`, RegistrantHash).
 
 why a raw query: the astral-py `apphost.register` this suite pins sends no
 `nonce` argument. When it does, only this body changes.

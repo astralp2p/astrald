@@ -18,11 +18,12 @@ REQ1, REQ2, REQ3 = ("data1" + c * 4 for c in "xyz")
 
 def join_request(joiner: str) -> dict:
     return envelope(joinreq.JOIN_REQUEST, {"JoinRequest": {
-        "Joiner": joiner, "Carrier": CARRIER, "Tier": "member"}, "CarrierSig": {}})
+        "Joiner": joiner, "Carrier": CARRIER, "Powers": []}, "CarrierSig": {}})
 
 
-def contract(issuer: str, subject: str) -> dict:
-    return envelope(joinreq.CONTRACT, {"Contract": {"Issuer": issuer, "Subject": subject}})
+def contract(issuer: str, subject: str, action: str = joinreq.MEMBER) -> dict:
+    return envelope(joinreq.CONTRACT, {"Contract": {
+        "Issuer": issuer, "Subject": subject, "Permits": [{"Action": action}]}})
 
 
 def connecting(c, dialled=None):
@@ -64,8 +65,14 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
         c = self.holding({REQ1: contract(USER, JOINER), REQ2: contract(USER, OTHER),
                           REQ3: contract(OTHER, JOINER),
                           "data1w": envelope(joinreq.SIGNATURE, {"Signer": JOINER})})
-        self.assertEqual(await joinreq.memberships(c, JOINER, USER),
-                         [{"Contract": {"Issuer": USER, "Subject": JOINER}}])
+        self.assertEqual(await joinreq.contracts(c, JOINER, USER),
+                         [contract(USER, JOINER)["Object"]])
+
+    async def test_a_membership_is_the_contract_with_the_member_permit_alone(self):
+        power = "mod.user.manage_swarm_action"
+        c = self.holding({REQ1: contract(USER, JOINER), REQ2: contract(USER, JOINER, power)})
+        self.assertEqual(len(await joinreq.contracts(c, JOINER, USER)), 2)
+        self.assertEqual(await joinreq.memberships(c, JOINER, USER), [contract(USER, JOINER)["Object"]])
 
     async def test_only_the_signatures_of_the_signer_count(self):
         mine, theirs = {"ProposalID": REQ1, "Signer": JOINER}, {"ProposalID": REQ1, "Signer": USER}
@@ -156,9 +163,9 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
         membership = {"Contract": {"Issuer": USER, "Subject": JOINER}}
         c = FakeClient(lambda qs: [envelope(joinreq.CONTRACT, membership)])
         with connecting(c):
-            got = await joinreq.join_until({**NODE, "identity": JOINER}, NODE, 5, "trusted")
+            got = await joinreq.join_until({**NODE, "identity": JOINER}, NODE, 5, "manage_user_data")
         self.assertEqual(got, membership)
-        self.assertEqual(c.calls, [f"user.join?node={CARRIER}&tier=trusted&out=json"])
+        self.assertEqual(c.calls, [f"user.join?node={CARRIER}&powers=manage_user_data&out=json"])
 
     async def test_a_call_that_still_waits_is_left_and_the_connection_closed(self):
         c = FakeClient(lambda qs: None)
@@ -199,7 +206,7 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
         with connecting(c, dialled):
             got = await joinreq.admit(key, "user-token", {**NODE, "identity": JOINER}, 5, carrier=carrier)
         self.assertEqual(got, membership)
-        self.assertIn(f"user.join?node={OTHER}&tier=member&out=json", c.calls)
+        self.assertIn(f"user.join?node={OTHER}&out=json", c.calls)
         self.assertIn((key["endpoint"], "user-token"), dialled)
         self.assertNotIn((carrier["endpoint"], "user-token"), dialled)
 

@@ -1,6 +1,6 @@
 # expel-management-node
 
-An expelled Privileged node holds a valid membership and still gets every
+An expelled ManageSwarmAction holder holds a valid membership and still gets every
 swarm call refused. A claimed node's own token answers no join and expels
 nothing: answering a join and AdminSwarm are the User's alone.
 
@@ -8,20 +8,19 @@ nothing: answering a join and AdminSwarm are the User's alone.
   cannot be lifted. It runs in a world of its own, over three fresh nodes.
 - **roster** `emn1`, `emn2`, `emn3`. The driver makes one User from new words
   and claims `emn1` for it with `user.bootstrap`, so `emn1` holds the User's
-  key. `emn2` joins through `emn1` at the Privileged tier, and the User
-  answers on `emn1` (`lib/swarm.py` `admit`): `emn2` holds a Privileged
-  membership the User's key signed, which carries its tier permit and no
-  AdminSwarm. `emn3` joins the same way as a plain member, after `emn1`'s node
+  key. `emn2` joins through `emn1` with the `manage_swarm` power, and the
+  User answers on `emn1` (`lib/swarm.py` `admit`): `emn2` holds a Membership
+  and a ManageSwarmAction contract the User's key signed, and no AdminSwarm. `emn3` joins the same way as a plain member, after `emn1`'s node
   token tried to answer its join and was refused.
 - **driver** `script.py` — with a token `emn1` mints for `emn2`'s identity, the
   controls (`user.list_expelled`, `user.list_siblings`, `user.expel` naming the
   User); then the User on `emn1` expels `emn2`; then the same three calls and
   `user.expel` naming `emn3`, with `emn1`'s roster and bans read after each.
-- **oracle** `verify.py` — `emn2`'s membership permits the Privileged tier
-  alone; `emn1`'s node token reads `no power` for the answer of `emn3`'s join,
+- **oracle** `verify.py` — `emn2`'s membership permits the member permit
+  alone and its one other contract ManageSwarmAction alone; `emn1`'s node token reads `no power` for the answer of `emn3`'s join,
   and `emn3` stays out of the roster until the User answers it; the two read
   controls are answered, and the `user.expel` control reads `not permitted`,
-  since a Privileged member holds no AdminSwarm; after the ban each call reads
+  since a ManageSwarmAction holder holds no AdminSwarm; after the ban each call reads
   `not permitted`; `emn1`'s roster is `emn1` and `emn3` and its one ban names
   `emn2` after every call; the oracle repeats the calls itself, and has
   `emn1`'s node token try to expel `emn3`, which reads `not permitted`.

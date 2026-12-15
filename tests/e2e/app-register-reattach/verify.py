@@ -21,7 +21,7 @@ import astral
 from lib import swarmstate
 from lib.sessionio import load
 
-REGISTRATION = "mod.user.signed_apphost_register_identity_request"
+REGISTRATION = "mod.apphost.signed_register_identity_request"
 DEADLINE = 30
 
 
@@ -39,7 +39,7 @@ async def filed(c, node: str, name: str) -> list:
     for _, status, req in await swarmstate.requests(c, timeout=DEADLINE):
         if req["Type"] != REGISTRATION:
             continue
-        body = req["Object"]["ApphostRegisterIdentityRequest"]
+        body = req["Object"]["RegisterIdentityRequest"]
         if body["FiledBy"] == node and body["Name"] == name:
             out.append((status, body))
     return out

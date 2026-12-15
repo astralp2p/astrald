@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Driver: node1's User admits node3 as a Privileged node, then node2 files a
-request that node1 approves and node3 declines.
+"""Driver: node1's User admits node3 with the manage_swarm power, then node2
+files a request that node1 approves and node3 declines.
 
-Python links and admits, as swarm-roster-sync does for its node3, with the tier
-of node3 as the one difference. The Go program in driver/ does the rest: it
+Python links and admits, as swarm-roster-sync does for its node3, with the
+power of node3 as the one difference. The Go program in driver/ does the rest: it
 registers an app on node2, finds the request that files, has node3 decline it
 through user.answer_request, and prints the IDs of both.
 """
@@ -17,7 +17,7 @@ from lib.sessionio import load, write_facts
 from lib.swarm import admit
 
 NAME = "swarm-answers-diverge"
-PRIVILEGED = "privileged"
+POWERS = "manage_swarm"
 CONVERGE = 30.0
 POLL = 1.0
 
@@ -54,9 +54,9 @@ async def main():
     async with await astral.connect(n3["endpoint"], token=n3["token"]) as c:
         await c.nodes.add_endpoint(n1["identity"], n1["lan_endpoint"],
                                    experimental=True)
-    await admit(n1, n3, doc["facts"]["user_token"], tier=PRIVILEGED)
+    await admit(n1, n3, doc["facts"]["user_token"], powers=POWERS)
     await await_whole(nodes)
-    print("driver: node3 admitted as a Privileged node; the three nodes are linked")
+    print("driver: node3 admitted with manage_swarm; the three nodes are linked")
 
 
 asyncio.run(main())
