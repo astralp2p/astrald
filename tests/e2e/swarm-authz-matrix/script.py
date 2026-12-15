@@ -21,16 +21,21 @@ such request exists, which no refusal mark reads as one.
 why node2 as the User probes last: node1 rejects a relay as the User, and if it
 ever admitted one, the writes it then ran (objects.delete of the bait among
 them) must not change what the other askers read.
+why a SwarmState file of node1: a member reads node1's /swarmstate folder and
+every file under it, as itself, and no other path of node1's VFS. The driver
+picks the file as the User on node1, so every asker probes the same path.
 why the stranger's links stay open: no test after this one in its world asserts
 an exact link set or an exact provider set (read-swarm asks only that node2 is
 among the providers), and the stranger holds no object of theirs. The oracle
 needs the link for its own probes.
 """
 import asyncio
+from urllib.parse import urlencode
 
 import astral
 from astral.errors import ProtocolError
 from astral.object import Query
+from astral.objectid import object_id_of_bytes
 
 from lib import jsonops
 from lib.sessionio import load, write_facts
@@ -44,6 +49,8 @@ BAIT = Query(query_string="swarm-authz-matrix bait")
 INTRUDER = Query(query_string="swarm-authz-matrix intruder")
 TREE_PATH = "/swarm-authz-matrix"
 ALIAS = "hijack"
+# The kind folder of node1's SwarmState the driver picks a file from.
+SWARMSTATE_KIND = "/swarmstate/mod.auth.signed_contract"
 
 # note: a write that carries a body and is refused over a link does not read as
 # "not permitted". node1 answers the refusal and closes the stream before it
@@ -61,7 +68,20 @@ REFUSAL_MARKS = ("not permitted", "origin not allowed", "query rejected",
                  "denied")
 
 
-def probes(c, node1: str, bait: str, stranger: str) -> dict:
+def vfs_qs(op: str, node1: str, path: str) -> str:
+    """The query string of a vfs op on node1's own VFS; vfs.ls answers JSON."""
+    args = {"vfs": node1, "path": path}
+    if op == "vfs.ls":
+        args["out"] = "json"
+    return f"{op}?{urlencode(args)}"
+
+
+async def read_id(c, qs: str, **kw) -> str:
+    """The ID of the raw bytes vfs.read answered, which names the file's entry."""
+    return str(object_id_of_bytes(await c.call_raw(qs, **kw)))
+
+
+def probes(c, node1: str, bait: str, stranger: str, entry: str) -> dict:
     """Each probe as a thunk, so a probe's coroutine exists only when it runs."""
     t = {"target": node1}
     return {
@@ -82,6 +102,15 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         # network administration, which a ManageSwarmAction holder is granted
         # and a Member not
         "nodes.links": lambda: c.nodes.links(experimental=True, **t),
+        # node1's SwarmState, which a member reads as itself on node1's own VFS:
+        # the folder and every file under it, and no other path
+        "vfs.read swarmstate": lambda: read_id(
+            c, vfs_qs("vfs.read", node1, entry), **t),
+        "vfs.ls swarmstate": lambda: jsonops.stream(
+            c, vfs_qs("vfs.ls", node1, "/swarmstate"), **t),
+        # why vfs.ls of the root and not vfs.read of a file: vfs.read rejects a
+        # missing file as it rejects a refusal, and vfs.ls names the refusal
+        "vfs.ls root": lambda: jsonops.stream(c, vfs_qs("vfs.ls", node1, "/"), **t),
         # reads and writes no network caller is granted
         "tree.list": lambda: c.tree.list("/", **t),
         "apphost.list_tokens": lambda: c.apphost.list_tokens(**t),
@@ -126,10 +155,10 @@ async def attempt(thunk) -> dict:
 
 
 async def run_probes(endpoint: str, token: str, node1: str, bait: str,
-                     stranger: str) -> dict:
+                     stranger: str, entry: str) -> dict:
     async with await astral.connect(endpoint, token=token) as c:
         return {name: await attempt(thunk)
-                for name, thunk in probes(c, node1, bait, stranger).items()}
+                for name, thunk in probes(c, node1, bait, stranger, entry).items()}
 
 
 async def link_stranger(n1: dict, s: dict) -> None:
@@ -153,7 +182,13 @@ async def main():
 
     async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as u:
         (bait,) = await u.objects.store(BAIT, repo="local")
+        # why the User: a root caller of node1's VFS lists the folder locally.
+        files = await jsonops.stream(
+            u, vfs_qs("vfs.ls", n1["identity"], SWARMSTATE_KIND))
     bait = str(bait)
+    names = sorted(d["Object"]["Name"] for d in files)
+    assert names, f"node1 holds no file in {SWARMSTATE_KIND}"
+    entry = f"{SWARMSTATE_KIND}/{names[0]}"
 
     # why a token-less bootstrap: it is how a second, unrelated User claims a
     # node, and its answer carries that User's token on the stranger.
@@ -168,7 +203,7 @@ async def main():
 
     await link_stranger(n1, s)
 
-    args = (n1["identity"], bait, s["identity"])
+    args = (n1["identity"], bait, s["identity"], entry)
     matrix = {
         "stranger_node": await run_probes(s["endpoint"], s["token"], *args),
         "stranger_user": await run_probes(s["endpoint"], v_token, *args),
@@ -176,7 +211,7 @@ async def main():
         "sibling_user": await run_probes(n2["endpoint"], sibling_user, *args),
     }
 
-    write_facts({"bait_id": bait, "matrix": matrix})
+    write_facts({"bait_id": bait, "swarmstate_entry": entry, "matrix": matrix})
     for asker, row in matrix.items():
         allowed = sorted(p for p, r in row.items() if r["outcome"] == "allowed")
         other = sorted(f"{p}={r['outcome']}" for p, r in row.items()

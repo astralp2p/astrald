@@ -16,7 +16,8 @@ import (
 // contract chain (operator decision, 2026-11-12).
 //
 // note: mod/user grants read and write to a ManageSwarmAction holder of the swarm, and mod/sys grants read
-// to the manager, each in a handler of its own.
+// to the manager, each in a handler of its own. mod/user also grants every member of the swarm, acting as itself,
+// the read of /swarmstate and the paths under it on the node's own VFS (AuthorizeMemberSwarmStateRead).
 func (mod *Module) addAuthorizers() {
 	mod.Auth.Add(
 		authmod.Func[*vfsapi.ReadAction](mod.AuthorizeReadAction),

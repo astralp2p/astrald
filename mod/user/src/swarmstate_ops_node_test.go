@@ -1,13 +1,21 @@
 package user_test
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/astrald"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
@@ -114,6 +122,144 @@ func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
 	outsider.AddEndpoint(a)
 
 	requireSwarmOpsRefused(t, outsider, a)
+}
+
+// TestMemberReadsSwarmStateFilesOverRealLink: m, a node the user made a
+// Member alone, reads the file of an entry of a's SwarmState with vfs.read
+// over a link and gets the bytes a reads from it, which name the entry; it
+// lists the kind folder with vfs.ls; and a refuses it the read of a file a
+// wrote outside /swarmstate.
+func TestMemberReadsSwarmStateFilesOverRealLink(t *testing.T) {
+	a, m, _, ref := memberOnly(t)
+	ctx, cancel := netContext()
+	defer cancel()
+	local, remote := clientOn(a, a, a.Identity()), clientOn(m, a, m.Identity())
+
+	want, err := vfsReadOf(ctx, local, a.Identity(), ref.Path())
+	if err != nil {
+		t.Fatalf("a reads %v: %v", ref.Path(), err)
+	}
+	got, err := vfsReadOf(ctx, remote, a.Identity(), ref.Path())
+	if err != nil {
+		t.Fatalf("m reads %v on a: %v; want the file", ref.Path(), err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("m read %d bytes; want the %d bytes a reads", len(got), len(want))
+	}
+	if id, err := astral.Resolve(bytes.NewReader(got)); err != nil || !id.IsEqual(ref.ID) {
+		t.Fatalf("m read the bytes of %v (%v); want the entry %v", id, err, ref.ID)
+	}
+
+	names, err := vfsLsOf(ctx, remote, a.Identity(), user.SwarmStateDir+"/"+ref.Kind)
+	if err != nil {
+		t.Fatalf("m lists the kind folder on a: %v", err)
+	}
+	if !slices.Contains(names, ref.ID.String()) {
+		t.Fatalf("m lists %v in the kind folder; want %v among them", names, ref.ID)
+	}
+
+	const bait = "/bait"
+	if err := writeFileAt(ctx, local, a.Identity(), bait, []byte("bait")); err != nil {
+		t.Fatalf("a writes %v: %v", bait, err)
+	}
+	if _, err := vfsReadOf(ctx, local, a.Identity(), bait); err != nil {
+		t.Fatalf("a reads %v: %v", bait, err)
+	}
+	_, err = vfsReadOf(ctx, remote, a.Identity(), bait)
+	var rejected *astral.ErrRejected
+	if !errors.As(err, &rejected) || rejected.Code != astral.CodeRejected {
+		t.Fatalf("m reads %v on a: %v; want the query rejected with code %v", bait, err, astral.CodeRejected)
+	}
+}
+
+// TestExpelledNodeIsRefusedSwarmStateRead: once the user expels m, a refuses
+// m the read of the file m read before.
+func TestExpelledNodeIsRefusedSwarmStateRead(t *testing.T) {
+	a, m, userID, ref := memberOnly(t)
+	ctx, cancel := netContext()
+	defer cancel()
+	remote := clientOn(m, a, m.Identity())
+	read := &vfsapi.ReadAction{Action: auth.NewAction(m.Identity()), VFSID: a.Identity(), Path: astral.String16(ref.Path())}
+
+	if _, err := vfsReadOf(ctx, remote, a.Identity(), ref.Path()); err != nil {
+		t.Fatalf("m reads %v on a before its expulsion: %v", ref.Path(), err)
+	}
+
+	addEntry(t, ctx, swarmStoreOf(t, a), expulsionOf(t, ctx, a, userID, m.Identity()))
+	nodetest.WaitFor(t, "a refuses m the read", func() bool { return !authOf(a).Authorize(ctx, read) })
+
+	// note: a also pushes the ban to m and then drops its links, so the query
+	// may fail before a answers it; either way m reads nothing.
+	if got, err := vfsReadOf(ctx, remote, a.Identity(), ref.Path()); err == nil {
+		t.Fatalf("the expelled m read %d bytes of %v on a; want a refusal", len(got), ref.Path())
+	}
+}
+
+// memberOnly runs a claimed node a and an unclaimed node m that holds a
+// Membership the user signed on a, and that a's SwarmState holds. It returns
+// the user and the file of m's Membership in a's SwarmState, once a counts m
+// in its swarm and m knows a's endpoint.
+//
+// why a Membership signed here and not a sibling claimed from the words: the
+// claim gives a sibling ManageSwarmAction, which reads every path through
+// AuthorizeVFSRead. a holds the user's key after its claim and signs as the
+// user.
+func memberOnly(t *testing.T) (a, m *nodetest.Node, userID *astral.Identity, ref *user.SwarmStateRef) {
+	t.Helper()
+
+	a, m = nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
+	userID = a.Bootstrap("").Identity
+	waitActiveContract(t, a)
+	m.AddEndpoint(a)
+
+	membership, err := user.NewMembership(userID, m.Identity(), nil, time.Hour)
+	if err != nil {
+		t.Fatalf("new membership: %v", err)
+	}
+	sc := signedBy(t, membership, a, m)
+	ctx, cancel := netContext()
+	defer cancel()
+	id := addEntry(t, ctx, swarmStoreOf(t, a), sc)
+	nodetest.WaitFor(t, "a counts m in its swarm", func() bool { return a.InSwarm(m.Identity()) })
+
+	return a, m, userID, &user.SwarmStateRef{Kind: sc.ObjectType(), ID: id}
+}
+
+// vfsReadOf returns the content of the file at path of the VFS of vfsID, read
+// through c with vfs.read.
+func vfsReadOf(ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity, path string) ([]byte, error) {
+	conn, err := c.Query(ctx, vfsapi.MethodRead, query.Args{"vfs": vfsID, "path": path})
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+
+	content, err := io.ReadAll(conn)
+	// note: the in-memory connection wraps the end of the stream in a net.OpError.
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return content, err
+}
+
+// vfsLsOf returns the names in the folder at path of the VFS of vfsID, listed
+// through c with vfs.ls.
+func vfsLsOf(ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity, path string) ([]string, error) {
+	ch, err := c.QueryChannel(ctx, vfsapi.MethodLs, query.Args{"vfs": vfsID, "path": path})
+	if err != nil {
+		return nil, err
+	}
+	defer ch.Close()
+
+	var names []string
+	err = ch.Switch(
+		func(e *vfsapi.Entry) { names = append(names, string(e.Name)) },
+		channel.BreakOnEOS,
+		channel.PassErrors,
+		channel.FailOnEOF(),
+		channel.WithContext(ctx),
+	)
+	return names, err
 }
 
 // requireSwarmOpsRefused fails the test unless the node to refuses the node

@@ -121,6 +121,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.Auth.Add(authmod.Func[*auth.SeeNodeStateAction](mod.AuthorizeSeeNodeState))
 	mod.Auth.Add(authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizeUseBlueprints))
 	mod.Auth.Add(authmod.Func[*vfsapi.ReadAction](mod.AuthorizeVFSRead))
+	mod.Auth.Add(authmod.NodeLocal(authmod.Func[*vfsapi.ReadAction](mod.AuthorizeMemberSwarmStateRead)))
 	mod.Auth.Add(authmod.Func[*vfsapi.WriteAction](mod.AuthorizeVFSWrite))
 	mod.Auth.Add(authmod.Func[*shell.ShellAction](mod.AuthorizeShell))
 	mod.Auth.Add(mod.answerAuthorizers()...)

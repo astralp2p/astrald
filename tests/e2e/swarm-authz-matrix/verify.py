@@ -46,19 +46,28 @@ OBJECT_READS = {"objects.read", "objects.contains", "objects.load",
 # holders only, and node2 is a Member, which keeps connectivity and not network
 # administration (astrald, the management contracts).
 NETWORK_ADMIN = {"nodes.links"}
+# why apart from the swarm reads: a member reads node1's /swarmstate folder and
+# every file under it on node1's own VFS, as itself (astrald,
+# AuthorizeMemberSwarmStateRead), and no other path of it.
+SWARMSTATE_READS = {"vfs.read swarmstate", "vfs.ls swarmstate"}
+# why apart: VFS read of any other path admits ManageSwarmAction holders only
+# (astrald, AuthorizeVFSRead), and node2 is a Member.
+VFS_OUTSIDE = {"vfs.ls root"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "dir.set_alias", "apphost.create_token", "apphost.hold_object",
           "user.answer_request", "user.expel", "crypto.sign_text",
           "objects.delete"}
-PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
+PROBES = (CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN
+          | SWARMSTATE_READS | VFS_OUTSIDE | GUARDED)
 
 # The contract under test: what node1 answers each asker over the link.
 # why a User is granted nothing over the link, the controls included: node1
 # admits no relay whose caller is a User. The stranger is no swarm member, and
 # no member relays as the User, whatever it holds (mod/nodes/src/mux.go
 # handleRelayQuery), so node1 rejects the query before any op sees it.
-# why the sibling gets the swarm's roster reads and nothing else: SeeSwarm
-# grants the local swarm; SeeObjects grants ManageUserDataAction holders,
+# why the sibling gets the swarm's roster reads, node1's SwarmState files and
+# nothing else: SeeSwarm grants the local swarm, and a member reads node1's
+# /swarmstate as itself; SeeObjects grants ManageUserDataAction holders,
 # AdminNetwork and AdminSwarm ManageSwarmAction holders, and node2 is a Member
 # without either; StoreObjects, AdminObjects and the apphost ops grant no
 # sibling (mod/user/src/authorizers.go, mod/user/src/authorize_see_objects.go,
@@ -66,7 +75,7 @@ PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
 ALLOWED = {
     "stranger_node": CONTROLS,
     "stranger_user": set(),
-    "sibling": CONTROLS | SWARM_READS,
+    "sibling": CONTROLS | SWARM_READS | SWARMSTATE_READS,
     "sibling_user": set(),
 }
 
@@ -98,7 +107,7 @@ NOT_A_REFUSAL = ("timeout", "timed out", "route_not_found", "routenotfound",
                  "nodeunavailable", "unknown target", "connection refused")
 
 
-def check_matrix(matrix: dict, ids: dict) -> None:
+def check_matrix(matrix: dict, ids: dict, entry: str) -> None:
     assert set(matrix) == set(ALLOWED), f"askers probed: {sorted(matrix)}"
     for asker, row in matrix.items():
         assert set(row) == PROBES, (
@@ -139,6 +148,12 @@ def check_matrix(matrix: dict, ids: dict) -> None:
         assert row["dir.resolve"]["answer"] == ids["node1"], (
             f"{asker}: localnode resolved to {row['dir.resolve']['answer']}, "
             f"not node1 — the probes reached another node")
+
+    # why the ID: a file is named by the ID of its entry, so bytes that hash to
+    # the name are that file's, not an empty or a refused answer.
+    read = matrix["sibling"]["vfs.read swarmstate"]["answer"]
+    assert read == entry.rpartition("/")[2], (
+        f"sibling: vfs.read of {entry} answered bytes of {read}")
 
 
 async def absent(coro, mark: str) -> str:
@@ -213,7 +228,7 @@ async def main():
     ids = {n: nodes[n]["identity"] for n in ("node1", "node2", "stranger")}
     bait = facts["bait_id"]
 
-    check_matrix(facts["matrix"], ids)
+    check_matrix(facts["matrix"], ids, facts["swarmstate_entry"])
 
     async with await astral.connect(nodes["node1"]["endpoint"],
                                     token=facts["user_token"]) as u:
@@ -227,7 +242,8 @@ async def main():
 
     print(f"oracle: node1 answered the stranger {sorted(ALLOWED['stranger_node'])}, "
           f"the stranger's User and the sibling as the User nothing, and the "
-          f"sibling {len(ALLOWED['sibling'])} probes, no object read among them; "
+          f"sibling {len(ALLOWED['sibling'])} probes, no object read and no VFS "
+          f"path outside /swarmstate among them; "
           f"node1 holds nothing the "
           f"{len(GUARDED)} guarded probes tried to write, {resets} resets "
           "judged by that state; the oracle's own probes agree")

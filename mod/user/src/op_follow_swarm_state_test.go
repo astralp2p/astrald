@@ -182,7 +182,7 @@ func TestFollowSendsKindAndID(t *testing.T) {
 	if !ref.ID.IsEqual(stored) || ref.Kind != obj.ObjectType() {
 		t.Fatalf("the op named %v; want %v/%v", ref.Name(), obj.ObjectType(), stored)
 	}
-	if want := swarmStateDir + "/" + swarmstate.Name(*stored, obj); ref.Path() != want {
+	if want := user.SwarmStateDir + "/" + swarmstate.Name(*stored, obj); ref.Path() != want {
 		t.Fatalf("the ref names the file %v; want %v", ref.Path(), want)
 	}
 	rig.nextEOS(t)

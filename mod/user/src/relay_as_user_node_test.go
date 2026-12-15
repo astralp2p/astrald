@@ -159,7 +159,12 @@ func TestMemberCannotWriteOrDeleteVFSOnPeerThroughRelayAsUser(t *testing.T) {
 // writeFile writes content to storePath of the VFS of vfsID through c, and answers the
 // rejection of the query, the refusal of the op, or nil once the file is committed.
 func writeFile(ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity, content []byte) error {
-	ch, err := c.QueryChannel(ctx, "vfs.write", query.Args{"vfs": vfsID, "path": storePath})
+	return writeFileAt(ctx, c, vfsID, storePath, content)
+}
+
+// writeFileAt is writeFile to the file at path.
+func writeFileAt(ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity, path string, content []byte) error {
+	ch, err := c.QueryChannel(ctx, "vfs.write", query.Args{"vfs": vfsID, "path": path})
 	if err != nil {
 		return err
 	}

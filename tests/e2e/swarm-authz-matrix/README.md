@@ -2,15 +2,17 @@
 
 A node the User does not own links to node1 and reaches only the ops every
 linked peer reaches. Its own User reaches nothing. A Member sibling reaches the
-swarm's roster reads, none of node1's objects, no network administration and
-none of node1's writes, and as the User it reaches nothing.
+swarm's roster reads and node1's SwarmState files, none of node1's objects, no
+other path of node1's VFS, no network administration and none of node1's
+writes, and as the User it reaches nothing.
 node1 holds nothing any of them tried to write.
 
 - **env** node · **start** `two-nodes` · **saves** — (an observer: node1 and
   node2 end as adopt-node left them, plus one bait object)
-- **driver** `script.py` — as the User, store a bait object on node1. Claim
+- **driver** `script.py` — as the User, store a bait object on node1 and pick
+  the first file of node1's `/swarmstate/mod.auth.signed_contract` folder. Claim
   `stranger` for a second User with a token-less `user.bootstrap`, and link it
-  to node1 from the stranger's side. Send 23 probes to node1 over the link
+  to node1 from the stranger's side. Send 26 probes to node1 over the link
   (`target=node1`) as four askers: the stranger with its node token, the
   stranger with its User's token, node2 with its node token, and node2 with a
   token of this swarm's User that node2 mints. Record each outcome as
@@ -19,9 +21,10 @@ node1 holds nothing any of them tried to write.
   below, and every other probe reads as a refusal. node1's state, measured as
   the User: the bait is present and hashes to its id; the roster is node1 and
   node2; no expulsion exists; the alias `hijack`, the tree path and the
-  intruder object do not exist; no token names the stranger. Three probes of
-  its own: the stranger and node2 are refused the bait, and node1 sees the
-  stranger as itself.
+  intruder object do not exist; no token names the stranger. node2's
+  `vfs.read` of the SwarmState file answers bytes that hash to its name.
+  Three probes of its own: the stranger and node2 are refused the bait, and
+  node1 sees the stranger as itself.
 
 ## The contract
 
@@ -29,7 +32,7 @@ node1 holds nothing any of them tried to write.
 |-------|---------------|
 | stranger, node token | `apphost.whoami`, `dir.resolve`, `shell.spec` |
 | stranger, its User's token | nothing, the three above included |
-| node2, node token | the three above, `user.info`, `user.swarm_status`, `user.list_siblings` |
+| node2, node token | the three above, `user.info`, `user.swarm_status`, `user.list_siblings`, `vfs.read` of the SwarmState file and `vfs.ls` of `/swarmstate` on node1's VFS |
 | node2, this swarm's User's token | nothing, the three above included |
 
 The stranger's row is astral-docs `topics/node-exposure.md`, "Linked peers": a
@@ -40,15 +43,23 @@ whatever it holds (`mod/nodes/src/mux.go` `handleRelayQuery`). node1 rejects the
 before an op sees it, so each probe reads `query rejected with code 1`. The
 fourth row runs last, so a relay node1 wrongly admitted cannot change what the
 other rows read. The sibling's row is `mod/user/src/authorizers.go`: SeeSwarm
-grants the local swarm; SeeObjects, which `objects.read`, `objects.contains`,
+grants the local swarm; a member reads `/swarmstate` and every path under it
+on node1's own VFS as itself, and no other path
+(`mod/user/src/authorize_swarmstate_read.go`), so `vfs.ls` of the root is
+refused; SeeObjects, which `objects.read`, `objects.contains`,
 `objects.load` and `objects.repositories` check, grants ManageUserDataAction
 holders only (`authorize_see_objects.go`); AdminNetwork, which `nodes.links`
-checks, and AdminSwarm grant ManageSwarmAction holders only; adopt-node makes
+checks, AdminSwarm and VFS read of any other path grant ManageSwarmAction
+holders only; adopt-node makes
 node2 a Member without either management contract;
 StoreObjects, AdminObjects and ConfigureNodeState, which `dir.set_alias`
 checks, grant the User and node1 only, and the apphost token ops refuse a
 network origin. `dir.set_alias` has no origin guard, so only the
 relay refusal the fourth row reads keeps a sibling acting as the User from it.
+
+The VFS refusal reads `vfs.ls` of the root and not `vfs.read` of a file:
+`vfs.read` rejects a missing file as it rejects a refusal, and `vfs.ls` names
+the refusal. The root always exists.
 
 The guarded probes are `tree.list`, `apphost.list_tokens`, `objects.store`,
 `tree.set`, `dir.set_alias`, `apphost.create_token`, `apphost.hold_object`,

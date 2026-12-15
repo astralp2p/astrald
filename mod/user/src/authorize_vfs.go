@@ -8,6 +8,8 @@ import (
 // AuthorizeVFSRead grants reading every VFS of this node to every
 // ManageSwarmAction holder of this node's swarm. A contract chain reaches it.
 // mod/vfs grants the VFS identity, the user and this node.
+// AuthorizeMemberSwarmStateRead adds every member reading user.SwarmStateDir
+// of this node's own VFS as itself.
 //
 // why ManageSwarmAction holders only: VFS read and write go to
 // ManageSwarmAction, not to ManageUserDataAction (c9_userdata, c9_privpowers,
