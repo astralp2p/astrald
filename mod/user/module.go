@@ -125,7 +125,10 @@ type Module interface {
 	// A kind whose approval this node signs returns ErrNoPower too when the
 	// action is not the signer's, such as an app registration. A contract
 	// request this node filed is the exception: this node approves it when it
-	// holds ManageSwarmAction and may issue each permit. An expired request
+	// holds ManageSwarmAction and may issue each permit. With AnswerAsUser,
+	// the user issues the link that answers a contract request, the one this
+	// node filed included, and the action must be the user's
+	// (c7_contract_user, c7_writecheck). An expired request
 	// returns ErrRequestExpired, and a request filed later than now
 	// ErrRequestFromFuture. A repeated answer returns the entries of the
 	// first. Refusals write nothing.

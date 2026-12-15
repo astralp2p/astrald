@@ -22,6 +22,8 @@ import (
 // is early, not wrong, and the reactor loop passes again at its FiledAt.
 // why any answer of this node ends the rule: a Decline written through
 // user.answer_request is this node's answer.
+// why a Decline of the user ends it too: every node honours the user's no,
+// whichever member wrote it (c7_decline). The request's status is unchanged.
 // why a stored Approval ends it too: it saves the auth checks of each pass,
 // since AnswerAs would return the same Approval.
 //
@@ -37,7 +39,7 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *app
 		return nil, err
 	}
 	self := mod.node.Identity()
-	if answeredBy(v, self, id) {
+	if answeredBy(v, self, id) || declinedBy(v, mod.User.Identity(), id) {
 		return nil, nil
 	}
 
@@ -53,7 +55,13 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *app
 func answeredBy(v usermod.SwarmView, issuer *astral.Identity, id *astral.ObjectID) bool {
 	return holds(v, func(a *user.SignedApproval) bool {
 		return !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID.IsEqual(id)
-	}) || holds(v, func(d *user.SignedDecline) bool {
+	}) || declinedBy(v, issuer, id)
+}
+
+// declinedBy reports whether v holds a Decline of the request id that issuer
+// signed. A zero issuer, as the user of an unclaimed node, declined nothing.
+func declinedBy(v usermod.SwarmView, issuer *astral.Identity, id *astral.ObjectID) bool {
+	return !issuer.IsZero() && holds(v, func(d *user.SignedDecline) bool {
 		return !d.IsNil() && d.Issuer.IsEqual(issuer) && d.RequestID.IsEqual(id)
 	})
 }

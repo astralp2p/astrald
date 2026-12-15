@@ -200,3 +200,23 @@ func TestAutoAnswerWaitsForFiledAt(t *testing.T) {
 	time.Sleep(time.Until(filedAt))
 	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, req))
 }
+
+// TestAutoAnswerHonoursUserDecline: a ManageSwarm node writes nothing for a
+// registration the user declined, asks nothing about it, and still approves
+// one only another member declined (c7_decline).
+func TestAutoAnswerHonoursUserDecline(t *testing.T) {
+	self, other, host := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	declined, foreign := registrationFiledBy(host), registrationFiledBy(host)
+	foreign.Name = "foreign"
+	v := &answerView{entries: []astral.Object{declined, foreign}}
+	mod, u := autoAnswerHost(t, self, true, self, v)
+	v.entries = append(v.entries,
+		&user.SignedDecline{Decline: user.NewDecline(mod.User.Identity(), entryID(t, declined))},
+		&user.SignedDecline{Decline: user.NewDecline(other, entryID(t, foreign))},
+	)
+
+	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, foreign))
+	if !slices.EqualFunc(u.asked, []*astral.ObjectID{entryID(t, foreign)}, (*astral.ObjectID).IsEqual) {
+		t.Fatalf("asked AnswerAs about %v; want only the request the user did not decline", u.asked)
+	}
+}

@@ -55,8 +55,13 @@ type walkFixture struct {
 
 func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *walkFixture {
 	t.Helper()
+	return newWalkFixtureOf(t, astral.GenerateIdentity(), powers, entries...)
+}
+
+// newWalkFixtureOf is newWalkFixture whose swarm user is userID.
+func newWalkFixtureOf(t *testing.T, userID *astral.Identity, powers []string, entries ...astral.Object) *walkFixture {
+	t.Helper()
 	f := newAnswerFixture(t, true, entries...)
-	userID := astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, f.nodeID)
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	// why a table of its own: the answer kinds of the table call the module
@@ -112,7 +117,16 @@ func react(t *testing.T, mod *Module) []astral.Object {
 // signature of node on that link, each signed by key.
 func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRequest, key *crypto.PrivateKey) *auth.Contract {
 	t.Helper()
+	return requireBatchOf(t, objs, req, key, key)
+}
+
+// requireBatchOf is requireBatch for a link whose issuer is the identity of
+// issuerKey: the Approval and the signature on the link are the issuer's,
+// signed by issuerKey, and the proposal is the node's, signed by key.
+func requireBatchOf(t *testing.T, objs []astral.Object, req *user.SignedContractRequest, key, issuerKey *crypto.PrivateKey) *auth.Contract {
+	t.Helper()
 	node, id := secp256k1.Identity(secp256k1.PublicKey(key)), mustID(t, req)
+	issuer := secp256k1.Identity(secp256k1.PublicKey(issuerKey))
 	if len(objs) != 3 {
 		t.Fatalf("answered %v; want an Approval, a proposal and a signature", objs)
 	}
@@ -122,12 +136,12 @@ func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRe
 	if !aok || !pok || !sok || a.IsNil() || p.IsNil() || p.Contract == nil {
 		t.Fatalf("answered %v; want an Approval, a proposal and a signature", objs)
 	}
-	if !a.Issuer.IsEqual(node) || !a.RequestID.IsEqual(id) {
-		t.Errorf("approved %v as %v; want %v as %v", a.RequestID, a.Issuer, id, node)
+	if !a.Issuer.IsEqual(issuer) || !a.RequestID.IsEqual(id) {
+		t.Errorf("approved %v as %v; want %v as %v", a.RequestID, a.Issuer, id, issuer)
 	}
 	c := p.Contract
-	if !p.ProposedBy.IsEqual(node) || !c.Issuer.IsEqual(node) || !c.Subject.IsEqual(req.FiledBy) || !c.RequestID.IsEqual(id) {
-		t.Errorf("%v proposed %v → %v for %v; want %v → %v for %v", p.ProposedBy, c.Issuer, c.Subject, c.RequestID, node, req.FiledBy, id)
+	if !p.ProposedBy.IsEqual(node) || !c.Issuer.IsEqual(issuer) || !c.Subject.IsEqual(req.FiledBy) || !c.RequestID.IsEqual(id) {
+		t.Errorf("%v proposed %v → %v for %v; want %v proposing %v → %v for %v", p.ProposedBy, c.Issuer, c.Subject, c.RequestID, node, issuer, req.FiledBy, id)
 	}
 	if len(c.Permits) != len(req.Permits) {
 		t.Fatalf("proposed the permits %v; want those of %v", c.Permits, req.Permits)
@@ -137,17 +151,17 @@ func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRe
 			t.Errorf("proposed the permit %v:%v; want %v:1", permit.Action, permit.Delegation, req.Permits[i].Action)
 		}
 	}
-	if !s.ProposalID.IsEqual(mustID(t, p)) || !s.Signer.IsEqual(node) {
-		t.Errorf("signed the proposal %v as %v; want %v as %v", s.ProposalID, s.Signer, mustID(t, p), node)
+	if !s.ProposalID.IsEqual(mustID(t, p)) || !s.Signer.IsEqual(issuer) {
+		t.Errorf("signed the proposal %v as %v; want %v as %v", s.ProposalID, s.Signer, mustID(t, p), issuer)
 	}
-	pub := secp256k1.PublicKey(key)
+	pub, issuerPub := secp256k1.PublicKey(key), secp256k1.PublicKey(issuerKey)
 	for name, sig := range map[string]error{
-		"approval": secp256k1mod.VerifyASN1(pub, a.SignableHash(), a.IssuerSig),
+		"approval": secp256k1mod.VerifyASN1(issuerPub, a.SignableHash(), a.IssuerSig),
 		"proposal": secp256k1mod.VerifyASN1(pub, p.SignableHash(), p.ProposedBySig),
-		"contract": secp256k1mod.VerifyASN1(pub, c.SignableHash(), s.Sig),
+		"contract": secp256k1mod.VerifyASN1(issuerPub, c.SignableHash(), s.Sig),
 	} {
 		if sig != nil {
-			t.Errorf("the node key did not sign the %v: %v", name, sig)
+			t.Errorf("the expected key did not sign the %v: %v", name, sig)
 		}
 	}
 	return c
