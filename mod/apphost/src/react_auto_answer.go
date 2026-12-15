@@ -41,7 +41,7 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *app
 		return nil, nil
 	}
 
-	out, err := mod.User.AnswerAs(ctx, self, id, true)
+	out, err := mod.User.AnswerAs(ctx, self, id, true, usermod.AnswerAsNode)
 	if errors.Is(err, usermod.ErrNoPower) || errors.Is(err, usermod.ErrRequestExpired) || errors.Is(err, usermod.ErrRequestFromFuture) {
 		return nil, nil
 	}

@@ -13,6 +13,9 @@ var ErrRequestExpired = errors.New("request expired")
 // decline.
 var ErrInvalidAnswer = errors.New("invalid answer: want approve or decline")
 
+// ErrInvalidSigner answers an as argument that is neither node nor user.
+var ErrInvalidSigner = errors.New("invalid signer: want node or user")
+
 // ErrNotAnswerable answers an answer to a request of a kind no answer action
 // is written for.
 var ErrNotAnswerable = errors.New("request kind not answerable")

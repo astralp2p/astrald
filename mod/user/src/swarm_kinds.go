@@ -74,7 +74,7 @@ func (mod *Module) newSwarmKinds(modules []core.Module) *swarmKinds {
 		switch {
 		case own || !request || len(list) > 1:
 			mod.log.Error("answer kind %v: the user module or another provider owns it, or the table holds no request of it; dropped", t)
-		case list[0].Action == nil || list[0].Approve == nil:
+		case list[0].Action == nil || list[0].Signer == nil || list[0].Approve == nil:
 			mod.log.Error("answer kind %v: lacks a function; dropped", t)
 		default:
 			k.answers[t] = list[0]

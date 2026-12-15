@@ -4,6 +4,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // expelKind approves an expel request under ApproveExpelAction with the
@@ -17,8 +18,12 @@ import (
 // contract the user signs hands the right on. The Expulsion is signed with the
 // user key either way (a ManageSwarm holder's expel: pending operator
 // decision).
+//
+// why the user key by default: the user signs every Expulsion, so as=node
+// approves nothing (c7_default).
 var expelKind = answerKind{
 	action:  expelAction,
+	signer:  usermod.AnswerAsUser,
 	approve: approveExpelRequest,
 }
 
@@ -36,7 +41,9 @@ func expelAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject 
 // note: the hook of the added ban pushes it to the subject from every node
 // linked with it; unlike user.expel, this node dials no subject it is not
 // linked with.
-func approveExpelRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
+// note: AnswerAs calls it with as=user alone (c7_default), and the user key
+// signs.
+func approveExpelRequest(mod *Module, ctx *astral.Context, _ usermod.AnswerSigner, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	subject := req.(*user.SignedExpelRequest).Subject
 	if e := mod.expulsionAnswering(id, subject); e != nil {
 		return []astral.Object{e}, nil

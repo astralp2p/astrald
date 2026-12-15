@@ -19,8 +19,11 @@ import (
 // ApproveContractRequestAction: this node writes an Approval, proposes the
 // link from itself to the filer, and signs that link as its issuer. This node
 // answers a request it filed with its Approval and a direct link to the app.
+//
+// why the node key by default: this node issues the link (c7_default).
 var contractRequestKind = answerKind{
 	action:  contractRequestAction,
+	signer:  usermod.AnswerAsNode,
 	approve: approveContractRequest,
 }
 
@@ -51,10 +54,15 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) auth.Act
 // ManageSwarmAction holder the user's answer writes what this node's reactor
 // writes.
 // note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
-func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
+func approveContractRequest(mod *Module, ctx *astral.Context, as usermod.AnswerSigner, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r, _ := req.(*user.SignedContractRequest)
 	if r.IsNil() {
 		return nil, usermod.ErrNotAnswerable
+	}
+	// todo: as=user issues the host link from the user (c7_contract_user).
+	// why no power until then: a user-key answer must not write the node's.
+	if as == usermod.AnswerAsUser {
+		return nil, usermod.ErrNoPower
 	}
 	if r.FiledBy.IsEqual(mod.node.Identity()) {
 		return mod.approveOwnRequest(ctx, id, r.ContractRequest)
@@ -68,7 +76,7 @@ func approveContractRequest(mod *Module, ctx *astral.Context, id *astral.ObjectI
 		}
 	}
 
-	a, err := mod.NodeApproval(ctx, id)
+	a, err := mod.Approval(ctx, usermod.AnswerAsNode, id)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +113,7 @@ func (mod *Module) approveOwnRequest(ctx *astral.Context, id *astral.ObjectID, r
 		return nil, usermod.ErrNoPower
 	}
 
-	a, err := mod.NodeApproval(ctx, id)
+	a, err := mod.Approval(ctx, usermod.AnswerAsNode, id)
 	if err != nil {
 		return nil, err
 	}

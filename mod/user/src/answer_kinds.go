@@ -11,22 +11,28 @@ import (
 type answerKind struct {
 	// action returns the answer action actor needs to answer the request id.
 	action func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject
-	// approve returns the entries that carry this node's approval of the
-	// request id, stored as req, the approval first. It adds none of them,
-	// and returns the entries of an earlier approval when the set holds them.
+	// signer is the key an approval is signed with when the caller names none
+	// (c7_default).
+	signer usermod.AnswerSigner
+	// approve returns the entries that carry the approval of the request id,
+	// stored as req, signed with the key as names, the approval first. It
+	// adds none of them, and returns the entries of an earlier approval when
+	// the set holds them.
 	//
-	// note: AnswerAs has checked the action for the actor, so approve checks
-	// only the power its entries need, such as their issuer's.
-	approve func(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error)
+	// note: AnswerAs has checked the action for the actor and the gate of
+	// as, so approve checks only the power its entries need, such as their
+	// signer's.
+	approve func(mod *Module, ctx *astral.Context, as usermod.AnswerSigner, id *astral.ObjectID, req astral.Object) ([]astral.Object, error)
 }
 
 // bind returns k as the answer kind of mod.
 func (k answerKind) bind(mod *Module) usermod.AnswerKind {
-	approve := k.approve
+	approve, signer := k.approve, k.signer
 	return usermod.AnswerKind{
 		Action: k.action,
-		Approve: func(ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
-			return approve(mod, ctx, id, req)
+		Signer: func(astral.Object) usermod.AnswerSigner { return signer },
+		Approve: func(ctx *astral.Context, as usermod.AnswerSigner, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
+			return approve(mod, ctx, as, id, req)
 		},
 	}
 }

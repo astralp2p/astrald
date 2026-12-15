@@ -32,7 +32,10 @@ func (mod *Module) SwarmResultKinds() []usermod.SwarmResultKind {
 func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{
 		apphostapi.SignedRegisterIdentityRequest{}.ObjectType(): {
-			Action:  appRegistrationAction,
+			Action: appRegistrationAction,
+			// why the node key by default: the host's Approval is the answer
+			// of today (c7_default).
+			Signer:  func(astral.Object) usermod.AnswerSigner { return usermod.AnswerAsNode },
 			Approve: mod.approveAppRegistration,
 		},
 	}

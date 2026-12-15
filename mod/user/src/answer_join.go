@@ -19,8 +19,12 @@ import (
 // why the action decides who answers: its handler allows the user and every
 // ManageSwarmAction holder other than this node (AuthorizeApproveJoin), and a
 // contract the user signs hands the right on.
+//
+// why the user key by default: the user's signature completes the
+// membership, so as=node approves nothing (c7_default).
 var joinKind = answerKind{
 	action:  joinAction,
+	signer:  usermod.AnswerAsUser,
 	approve: approveJoinRequest,
 }
 
@@ -45,7 +49,9 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 // proposal, so the set holding it is the check.
 // note: a key that a signer binding holds, such as a Coldcard's, signs after
 // a press; nothing is written before the op adds the signature.
-func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
+// note: AnswerAs calls it with as=user alone (c7_default), and the user key
+// signs.
+func approveJoinRequest(mod *Module, ctx *astral.Context, _ usermod.AnswerSigner, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r := req.(*user.SignedJoinRequest)
 	if mod.isBanned(r.Joiner) || mod.isBanned(r.Carrier) {
 		return nil, user.ErrExpelled

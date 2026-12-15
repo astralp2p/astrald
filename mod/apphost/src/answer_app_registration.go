@@ -13,20 +13,25 @@ func appRegistrationAction(actor *astral.Identity, id *astral.ObjectID) auth.Act
 	return &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
 }
 
-// approveAppRegistration returns this node's Approval of the registration
-// request id: the one the set holds, else a new one signed by the node key.
-// It answers ErrNoPower when auth does not allow this node to approve id.
+// approveAppRegistration returns the Approval of the registration request id
+// signed by the key as names, this node's or the user's: the one the set
+// holds, else a new one. It answers ErrNoPower when auth does not allow the
+// signer to approve id.
 //
-// why the node's power too: an Approval is checked against its issuer when it
-// is read, and this node is the issuer whoever calls, so an Approval this node
-// may not give would be stored and ignored.
-// note: the user, too, gets "no power" on a Member host with
-// register_self_approve off, and approves through a node that may approve.
-func (mod *Module) approveAppRegistration(ctx *astral.Context, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
-	if !mod.Auth.Authorize(ctx, appRegistrationAction(mod.node.Identity(), id)) {
+// why the signer's power too: an Approval is checked against its issuer when
+// it is read, and the signer is the issuer whoever calls, so an Approval the
+// signer may not give would be stored and ignored.
+// note: with the node key, the user, too, gets "no power" on a Member host
+// with register_self_approve off; the user approves there with as=user.
+func (mod *Module) approveAppRegistration(ctx *astral.Context, as usermod.AnswerSigner, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
+	signer := mod.node.Identity()
+	if as == usermod.AnswerAsUser {
+		signer = mod.User.Identity()
+	}
+	if signer.IsZero() || !mod.Auth.Authorize(ctx, appRegistrationAction(signer, id)) {
 		return nil, usermod.ErrNoPower
 	}
-	a, err := mod.User.NodeApproval(ctx, id)
+	a, err := mod.User.Approval(ctx, as, id)
 	if err != nil {
 		return nil, err
 	}

@@ -7,19 +7,32 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// AnswerAs answers the request with the entry ID id for actor; see
-// usermod.Module.
+// AnswerAs answers the request with the entry ID id for actor, with the key
+// as names; see usermod.Module.
 //
 // note: an expired request is one whose Timeout has passed at the call,
 // whatever its status, since nodes cannot tell when an answer was signed.
 // why a request filed in the future is refused: a result can last from the
 // FiledAt of its request, as a membership does for a year, so a filer that
 // dates its request ahead would extend it.
-func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
+// why a decline keeps the node key by default: a Decline of this node ends
+// its auto-answer rules, so the node key's decline is the answer of today
+// for every kind (c7_default).
+// why the gate of the user key after the kind action: the kind action says
+// who may answer, and the gate says who may name the user key (c7_asuser_gate).
+// why an absent as passes no gate: it keeps the signer of today and the rule
+// of today, the kind action alone (c7_default), so a ManageSwarmAction holder
+// still approves a join or an expulsion on a node that holds the user key
+// (a ManageSwarm holder's expel: pending operator decision).
+func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool, as usermod.AnswerSigner) ([]astral.Object, error) {
+	if !as.Valid() {
+		return nil, usermod.ErrInvalidSigner
+	}
 	req, _ := mod.swarmState.Get(id)
 	filedAt, timeout, ok := mod.swarmState.Window(req)
 	now := time.Now()
@@ -38,44 +51,95 @@ func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *ast
 		return nil, usermod.ErrNotAnswerable
 	case !mod.Auth.Authorize(ctx, kind.Action(actor, id)):
 		return nil, usermod.ErrNoPower
-	case !approve:
-		return mod.decline(ctx, id)
 	}
-	return kind.Approve(ctx, id, req)
+	named, natural := as, kind.Signer(req)
+	if !approve {
+		natural = usermod.AnswerAsNode
+	}
+	if as == usermod.AnswerAsDefault {
+		as = natural
+	}
+	switch {
+	case as == usermod.AnswerAsNode && natural == usermod.AnswerAsUser:
+		return nil, usermod.ErrNoPower
+	case named == usermod.AnswerAsUser && !mod.mayAnswerAsUser(ctx, actor):
+		return nil, usermod.ErrNoPower
+	case !approve:
+		return mod.decline(ctx, as, id)
+	}
+	return kind.Approve(ctx, as, id, req)
 }
 
-// decline returns this node's Decline of the request id: the one the set
-// holds, else a new one signed by the node key.
+// mayAnswerAsUser reports whether actor may ask this node for the user key's
+// signature on an answer: the user, the appointed manager on a query from
+// this node, or a caller that crypto lets sign with the user key, such as
+// one a sudo contract of the user names (c7_asuser_gate).
+//
+// why not this node: a local caller carrying no identity is promoted to it
+// (core/router.go), and crypto refuses the node key's own caller a signer.
+func (mod *Module) mayAnswerAsUser(ctx *astral.Context, actor *astral.Identity) bool {
+	switch {
+	case mod.authorizeUser(actor):
+		return true
+	case authmod.IsLocalQuery(ctx) && mod.isManager(actor):
+		return true
+	case mod.Identity() == nil || actor.IsZero():
+		return false
+	}
+	return mod.Crypto.AuthorizeSigner(ctx, actor, secp256k1.FromIdentity(mod.Identity())) == nil
+}
+
+// signerID returns the identity whose key as names: this node for
+// AnswerAsDefault and AnswerAsNode, the user for AnswerAsUser, or
+// user.ErrNoActiveContract on an unclaimed node.
+func (mod *Module) signerID(as usermod.AnswerSigner) (*astral.Identity, error) {
+	if as != usermod.AnswerAsUser {
+		return mod.node.Identity(), nil
+	}
+	if id := mod.Identity(); id != nil {
+		return id, nil
+	}
+	return nil, user.ErrNoActiveContract
+}
+
+// decline returns the Decline of the request id signed by the key as names:
+// the one the set holds, else a new one.
 //
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
 // the same Decline is a second entry.
-func (mod *Module) decline(ctx *astral.Context, id *astral.ObjectID) ([]astral.Object, error) {
-	node := mod.node.Identity()
-	if d := declineOf(mod.swarmState, node, id); d != nil {
+func (mod *Module) decline(ctx *astral.Context, as usermod.AnswerSigner, id *astral.ObjectID) ([]astral.Object, error) {
+	signer, err := mod.signerID(as)
+	if err != nil {
+		return nil, err
+	}
+	if d := declineOf(mod.swarmState, signer, id); d != nil {
 		return []astral.Object{d}, nil
 	}
 
-	d := user.NewDecline(node, id)
-	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(node), d)
+	d := user.NewDecline(signer, id)
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(signer), d)
 	if err != nil {
 		return nil, fmt.Errorf("sign the decline: %w", err)
 	}
 	return []astral.Object{&user.SignedDecline{Decline: d, IssuerSig: sig}}, nil
 }
 
-// NodeApproval returns this node's Approval of the request id: the one the
-// set holds, else a new one signed by the node key; see usermod.Module.
+// Approval returns the Approval of the request id signed by the key as
+// names: the one the set holds, else a new one; see usermod.Module.
 //
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
 // the same Approval is a second entry.
-func (mod *Module) NodeApproval(ctx *astral.Context, id *astral.ObjectID) (*user.SignedApproval, error) {
-	node := mod.node.Identity()
-	if a := approvalOf(mod.swarmState, node, id); a != nil {
+func (mod *Module) Approval(ctx *astral.Context, as usermod.AnswerSigner, id *astral.ObjectID) (*user.SignedApproval, error) {
+	signer, err := mod.signerID(as)
+	if err != nil {
+		return nil, err
+	}
+	if a := approvalOf(mod.swarmState, signer, id); a != nil {
 		return a, nil
 	}
 
-	a := user.NewApproval(node, id)
-	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(node), a)
+	a := user.NewApproval(signer, id)
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(signer), a)
 	if err != nil {
 		return nil, fmt.Errorf("sign the approval: %w", err)
 	}

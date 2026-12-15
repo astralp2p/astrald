@@ -54,7 +54,7 @@ type answeringUser struct {
 	asked  []*astral.ObjectID
 }
 
-func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, _ bool) ([]astral.Object, error) {
+func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, _ bool, _ usermod.AnswerSigner) ([]astral.Object, error) {
 	u.asked = append(u.asked, id)
 	if r, ok := u.entries[*id].(*apphostapi.SignedRegisterIdentityRequest); ok && time.Now().Before(r.FiledAt.Time()) {
 		return nil, usermod.ErrRequestFromFuture

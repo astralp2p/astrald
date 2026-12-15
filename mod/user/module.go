@@ -100,33 +100,69 @@ type Module interface {
 	// filed a registration request.
 	SwarmGet(id *astral.ObjectID) (astral.Object, bool)
 	// AnswerAs answers the request with the entry ID id for actor: it
-	// approves the request when approve is true and declines it otherwise. It
-	// returns the entries that carry the answer, the answer first, and adds
-	// none of them: user.answer_request adds them, and a SwarmReactor returns
-	// them.
+	// approves the request when approve is true and declines it otherwise,
+	// with the key as names. It returns the entries that carry the answer,
+	// the answer first, and adds none of them: user.answer_request adds them,
+	// and a SwarmReactor returns them.
 	//
 	// Either answer needs the answer action of the request's kind for actor,
 	// from the user module or the SwarmKindProvider that owns the kind;
 	// without it AnswerAs returns ErrNoPower, and for a kind with no answer
 	// kind ErrNotAnswerable. The appointed manager holds the answer action of
 	// every kind on a query from this node, so it may ask this node for the
-	// user key's signature (c7_reversal). A decline is a Decline signed by
-	// this node. A kind whose approval this node signs returns ErrNoPower too
-	// when the action is not this node's, such as an app registration. A contract
+	// user key's signature (c7_reversal).
+	//
+	// AnswerAsDefault signs an approval with the kind's own signer
+	// (AnswerKind.Signer) and a decline with the node key, and asks nothing
+	// beyond the kind action (c7_default). AnswerAsNode on a kind whose
+	// approval the user key signs, such as a join or an expulsion, returns
+	// ErrNoPower. A named AnswerAsUser needs the actor to be the user, the
+	// appointed manager on a query from this node, or a caller that may sign
+	// with the user key (crypto's AuthorizeSigner), else ErrNoPower
+	// (c7_asuser_gate). Any other value returns ErrInvalidSigner. A decline is
+	// a Decline signed by that key.
+	//
+	// A kind whose approval this node signs returns ErrNoPower too when the
+	// action is not the signer's, such as an app registration. A contract
 	// request this node filed is the exception: this node approves it when it
-	// holds ManageSwarmAction and may issue each permit. An expired request returns
-	// ErrRequestExpired, and a request filed later than now
+	// holds ManageSwarmAction and may issue each permit. An expired request
+	// returns ErrRequestExpired, and a request filed later than now
 	// ErrRequestFromFuture. A repeated answer returns the entries of the
-	// first.
+	// first. Refusals write nothing.
 	//
 	// why one function: user.answer_request and the reactors that answer on
 	// their own write the same entries for the same request.
-	AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error)
-	// NodeApproval returns this node's Approval of the request id: the one
-	// SwarmState holds, else a new one the node key signs. It adds nothing.
+	AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool, as AnswerSigner) ([]astral.Object, error)
+	// Approval returns the Approval of the request id signed by the key as
+	// names: the one SwarmState holds, else a new one. AnswerAsDefault and
+	// AnswerAsNode name the node key, AnswerAsUser the user key, held or bound.
+	// It adds nothing, and checks no power.
 	//
 	// why public: the AnswerKind of a SwarmKindProvider approves with it, and
 	// the lookup keeps a second Approval out, since an ASN.1 signature is
 	// randomized.
-	NodeApproval(ctx *astral.Context, id *astral.ObjectID) (*user.SignedApproval, error)
+	Approval(ctx *astral.Context, as AnswerSigner, id *astral.ObjectID) (*user.SignedApproval, error)
+}
+
+// AnswerSigner names the key an answer is signed with: the value of the as
+// argument of user.answer_request.
+type AnswerSigner string
+
+const (
+	// AnswerAsDefault signs with the kind's own signer, and a decline with
+	// the node key (c7_default).
+	AnswerAsDefault AnswerSigner = ""
+	// AnswerAsNode signs with the node key.
+	AnswerAsNode AnswerSigner = user.AnswerAsNode
+	// AnswerAsUser signs with the user key, held or bound.
+	AnswerAsUser AnswerSigner = user.AnswerAsUser
+)
+
+// Valid reports whether s is one of the three signers.
+func (s AnswerSigner) Valid() bool {
+	switch s {
+	case AnswerAsDefault, AnswerAsNode, AnswerAsUser:
+		return true
+	}
+	return false
 }

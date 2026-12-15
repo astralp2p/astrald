@@ -129,8 +129,9 @@ func (m *kindModule) AnswerKinds() map[string]usermod.AnswerKind {
 		Action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 			return &user.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
 		},
-		Approve: func(ctx *astral.Context, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
-			a, err := m.user.NodeApproval(ctx, id)
+		Signer: func(astral.Object) usermod.AnswerSigner { return usermod.AnswerAsNode },
+		Approve: func(ctx *astral.Context, as usermod.AnswerSigner, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
+			a, err := m.user.Approval(ctx, as, id)
 			if err != nil {
 				return nil, err
 			}

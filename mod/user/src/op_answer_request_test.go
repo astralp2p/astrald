@@ -118,7 +118,8 @@ func stubKind(calls *int) answerKind {
 		action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 			return &user.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
 		},
-		approve: func(mod *Module, ctx *astral.Context, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
+		signer: usermod.AnswerAsNode,
+		approve: func(mod *Module, ctx *astral.Context, _ usermod.AnswerSigner, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
 			*calls++
 			a := user.NewApproval(mod.node.Identity(), id)
 			sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(a.Issuer), a)
@@ -489,7 +490,7 @@ func TestAnswerAsIsTheOnlyAnswerPath(t *testing.T) {
 			byReactor.mod.node = byOp.mod.node
 			reactors := newSwarmReactors(silentLog(byOp.nodeID), time.Now, time.After)
 			reactors.attach("answer", usermod.ReactOn(func(ctx *astral.Context, _ usermod.SwarmView, _ *user.SignedExpelRequest) ([]astral.Object, error) {
-				return byReactor.mod.AnswerAs(ctx, byReactor.mod.node.Identity(), id, approve)
+				return byReactor.mod.AnswerAs(ctx, byReactor.mod.node.Identity(), id, approve, usermod.AnswerAsNode)
 			}))
 			reactors.pass(astral.NewContext(nil), swarmView{byReactor.mod.swarmState, byReactor.mod.Identity}, byReactor.mod.swarmState.Add)
 

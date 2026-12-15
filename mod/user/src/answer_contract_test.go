@@ -392,7 +392,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 			body := user.NewContractRequest(host, astral.GenerateIdentity(), []*auth.Permit{{Action: astral.String8(adminNetworkType)}})
 			req := &user.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 			f := newAnswerFixture(t, true, req)
-			batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true)
+			batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true, usermod.AnswerAsDefault)
 			if err != nil {
 				t.Fatalf("approve: %v", err)
 			}
@@ -645,7 +645,7 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 func TestAnswerContractFinishesCutBatch(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
 	req := f.file(t, managesSwarm, adminNetworkType)
-	batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true)
+	batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true, usermod.AnswerAsDefault)
 	if err != nil || len(batch) != 3 {
 		t.Fatalf("approve: %v, %v; want a batch of three", batch, err)
 	}

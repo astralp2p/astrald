@@ -81,7 +81,7 @@ func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 func approveAsUser(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, id *astral.ObjectID) {
 	t.Helper()
 
-	entries, err := usersOf(n).AnswerAs(ctx, userID, id, true)
+	entries, err := usersOf(n).AnswerAs(ctx, userID, id, true, usermod.AnswerAsDefault)
 	if err != nil {
 		t.Fatalf("approve %v as the user %v: %v", id, userID, err)
 	}

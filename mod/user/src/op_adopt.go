@@ -142,7 +142,7 @@ func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Ident
 		if !ok || !s.Signer.IsEqual(joiner) {
 			return
 		}
-		_, err := mod.answerRequest(ctx, userID, id, true)
+		_, err := mod.answerRequest(ctx, userID, id, true, usermod.AnswerAsUser)
 		switch {
 		case errors.Is(err, &cryptomod.ErrKeyNotHeld{}):
 			mod.log.Logv(1, "adopt %v: this node holds no key of the user; the request %v waits for user.answer_request", joiner, id)

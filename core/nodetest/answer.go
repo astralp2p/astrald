@@ -53,3 +53,15 @@ func (n *Node) openJoinRequest(ctx *astral.Context, userID, joiner *astral.Ident
 	}
 	return found
 }
+
+// AnswerRequestAs answers the request id in the SwarmState of n as caller, with
+// user.answer_request: it approves when approve is set, else declines, signed with the key as
+// names (user.AnswerAsNode, user.AnswerAsUser, or "" for the kind's own signer). It returns the
+// answer n wrote, or the refusal.
+func (n *Node) AnswerRequestAs(caller *astral.Identity, id *astral.ObjectID, approve bool, as string) (astral.Object, error) {
+	n.t.Helper()
+
+	ctx, cancel := astral.NewContext(nil).WithTimeout(Timeout)
+	defer cancel()
+	return n.User(caller).AnswerRequestAs(ctx, id, approve, as)
+}

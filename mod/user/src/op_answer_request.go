@@ -11,14 +11,18 @@ import (
 type opAnswerRequestArgs struct {
 	ID     *astral.ObjectID `query:"required"`
 	Answer string           `query:"required"`
-	In     string
-	Out    string
+	// As names the key the answer is signed with: node, user, or empty for
+	// the kind's own signer (usermod.AnswerSigner).
+	As  string
+	In  string
+	Out string
 }
 
 // OpAnswerRequest answers the request with the entry ID id for the caller:
-// answer approve approves it and answer decline declines it. It adds the
-// entries AnswerAs returns to SwarmState, then answers the first, the answer.
-// A refusal of AnswerAs writes nothing.
+// answer approve approves it and answer decline declines it, signed with the
+// key as names (usermod.Module.AnswerAs). It adds the entries AnswerAs
+// returns to SwarmState, then answers the first, the answer. A refusal of
+// AnswerAs writes nothing.
 //
 // why no network origin: an answer is signed with the keys this node holds,
 // the user key included, so a caller on another node answers through its own.
@@ -46,31 +50,35 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 	default:
 		return ch.Send(astral.Err(usermod.ErrInvalidAnswer))
 	}
+	as := usermod.AnswerSigner(args.As)
+	if !as.Valid() {
+		return ch.Send(astral.Err(usermod.ErrInvalidSigner))
+	}
 	if err := mod.waitReady(ctx); err != nil {
 		return err
 	}
 
 	// why the origin mark: the appointed manager answers on a query that
 	// originates on this node alone (managerAnswer).
-	entries, err := mod.answerRequest(authmod.WithQueryOrigin(ctx, q.Origin()), q.Caller(), args.ID, approve)
+	entries, err := mod.answerRequest(authmod.WithQueryOrigin(ctx, q.Origin()), q.Caller(), args.ID, approve, as)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
 	return ch.Send(entries[0])
 }
 
-// answerRequest answers the request id for actor through AnswerAs and adds
-// the entries it returns to SwarmState, in order.
+// answerRequest answers the request id for actor with the key as names
+// through AnswerAs, and adds the entries it returns to SwarmState, in order.
 //
 // why answerMu: AnswerAs signs when the set holds no earlier answer, so two
 // answers that run at once would each miss the other's and sign twice.
 // why the lock ends before the reply: a caller that does not read must not
 // hold up the next answer.
-func (mod *Module) answerRequest(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
+func (mod *Module) answerRequest(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool, as usermod.AnswerSigner) ([]astral.Object, error) {
 	mod.answerMu.Lock()
 	defer mod.answerMu.Unlock()
 
-	entries, err := mod.AnswerAs(ctx, actor, id, approve)
+	entries, err := mod.AnswerAs(ctx, actor, id, approve, as)
 	if err != nil {
 		return nil, err
 	}

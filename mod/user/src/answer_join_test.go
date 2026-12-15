@@ -204,7 +204,7 @@ func TestApproveJoinChecks(t *testing.T) {
 			id := c.setup(t, f)
 			before := SwarmIDsForTest(f.mod.swarmState)
 
-			objs, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true)
+			objs, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true, usermod.AnswerAsDefault)
 
 			if !errors.Is(err, c.want) {
 				t.Fatalf("AnswerAs = %v; want %v", err, c.want)
@@ -228,7 +228,7 @@ func TestApproveJoinOnlyByTheUser(t *testing.T) {
 	before := SwarmIDsForTest(f.mod.swarmState)
 
 	for _, actor := range []*astral.Identity{f.nodeID, f.carrier, astral.GenerateIdentity()} {
-		if _, err := f.mod.AnswerAs(f.mod.ctx, actor, id, true); !errors.Is(err, usermod.ErrNoPower) {
+		if _, err := f.mod.AnswerAs(f.mod.ctx, actor, id, true, usermod.AnswerAsDefault); !errors.Is(err, usermod.ErrNoPower) {
 			t.Fatalf("AnswerAs as %v = %v; want %v", actor, err, usermod.ErrNoPower)
 		}
 	}
@@ -338,7 +338,7 @@ func TestCrashAfterSignBeforeAddWritesNothing(t *testing.T) {
 	id, p := f.join(t, time.Now())
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	lost, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true)
+	lost, err := f.mod.AnswerAs(f.mod.ctx, f.userID, id, true, usermod.AnswerAsDefault)
 	if err != nil || len(lost) != 1 {
 		t.Fatalf("AnswerAs = %v, %v; want one signature", lost, err)
 	}
