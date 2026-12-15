@@ -58,8 +58,9 @@ type Puller struct {
 	// note: the shape of the astral-go client, whose failed query yields a
 	// closed channel with the error set.
 	Follow func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error)
-	// Read fetches the entries of refs from peer and calls got for each entry
-	// that arrives, one at a time, before it returns.
+	// Read fetches the entries of refs from peer, the file of each ref
+	// (vfs.read), and calls got for each entry that arrives, one at a time,
+	// before it returns.
 	// note: an entry of a type with no blueprint here must reach got
 	// unparsed, so Add rejects it once and the Puller stops fetching it. An
 	// entry of a type the kind table lacks is ErrNotYet and is fetched again

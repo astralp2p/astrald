@@ -1,6 +1,7 @@
 package user_test
 
 import (
+	"bytes"
 	"errors"
 	"slices"
 	"testing"
@@ -119,8 +120,8 @@ func TestCopiesConvergeToUnionAfterRestart(t *testing.T) {
 }
 
 // TestFetchOnlyMissing: node c holds some entries of node a before the two
-// link. user.follow_swarm_state of a lists every entry, and c asks a with
-// user.read_swarm_state_entry for the entries it lacks and for no other.
+// link. user.follow_swarm_state of a lists every entry, and c reads from a
+// with vfs.read the files of the entries it lacks and of no other.
 //
 // why two nodes: c could ask a second peer for an entry while the answer of
 // the first is on its way, so the count would depend on timing.
@@ -160,7 +161,8 @@ func TestFetchOnlyMissing(t *testing.T) {
 }
 
 // TestNonMemberRefusedByBothOps: a node claimed by another user is no member
-// of the swarm of node a, and the two refuse each other both SwarmState ops.
+// of the swarm of node a, and the two refuse each other the follow and the
+// vfs.read of a SwarmState file.
 func TestNonMemberRefusedByBothOps(t *testing.T) {
 	a, outsider := runClaimed(t, ""), runClaimed(t, "")
 	outsider.AddEndpoint(a)
@@ -202,14 +204,15 @@ func TestHostedAppOfRegisteredAppReachesSiblingStore(t *testing.T) {
 	}
 }
 
-// TestForeignAnchorEntryDroppedAndNotServed: a request filed by a key that is
-// neither the user nor a member is refused by Add on node a, and skipped when
-// it is written straight into the files of a. To the puller of node b, a
-// lists and serves the request, as a lying peer would, and b refuses it too.
-// Neither a nor b serves the request, and node c, which follows b, never
-// receives it, while b and c receive the request a files as a member after
-// it. A request whose signature is not its filer's is refused too.
-func TestForeignAnchorEntryDroppedAndNotServed(t *testing.T) {
+// TestForeignAnchorEntryDroppedAndNotAdmitted: a request filed by a key that
+// is neither the user nor a member is refused by Add on node a, and skipped
+// when it is written straight into the files of a. Its file stays, and a
+// serves it raw to b's vfs.read (c6_raw). To the puller of node b, a lists and
+// serves the request, as a lying peer would, and b refuses it too. Neither a
+// nor b lists the request, and node c, which follows b, never receives it,
+// while b and c receive the request a files as a member after it. A request
+// whose signature is not its filer's is refused too.
+func TestForeignAnchorEntryDroppedAndNotAdmitted(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	words := string(a.Bootstrap("").Mnemonic)
 	outsider := secp256k1.New()
@@ -248,8 +251,18 @@ func TestForeignAnchorEntryDroppedAndNotServed(t *testing.T) {
 	if storeB.Has(foreignID) || storeC.Has(foreignID) {
 		t.Errorf("the request of an outsider is held by b: %v, by c: %v", storeB.Has(foreignID), storeC.Has(foreignID))
 	}
-	requireEntryNotServed(t, b, a, foreignID)
-	requireEntryNotServed(t, c, b, foreignID)
+	want, err := astral.EncodeBytes(foreign, astral.Canonical())
+	if err != nil {
+		t.Fatal(err)
+	}
+	netCtx, netCancel := netContext()
+	defer netCancel()
+	ref := &user.SwarmStateRef{Kind: foreign.ObjectType(), ID: foreignID}
+	if got, err := vfsReadOf(netCtx, clientOn(b, a, b.Identity()), a.Identity(), ref.Path()); err != nil || !bytes.Equal(got, want) {
+		t.Errorf("b reads %v on a: %d bytes, %v; want the %d bytes of the planted file", ref.Path(), len(got), err, len(want))
+	}
+	requireEntryNotListed(t, b, a, foreignID)
+	requireEntryNotListed(t, c, b, foreignID)
 }
 
 // observeSwarmReads returns the set of the IDs the puller of the unclaimed
@@ -265,24 +278,21 @@ func observeSwarmReads(n *nodetest.Node) *sig.Set[string] {
 	return read
 }
 
-// requireEntryNotServed fails the test unless the node to answers the read of
-// id by the node from with ErrEntryNotFound and no entry.
-func requireEntryNotServed(t *testing.T, from, to *nodetest.Node, id *astral.ObjectID) {
+// requireEntryNotListed fails the test unless user.follow_swarm_state of the
+// node to, asked by the node from, lists every entry but id.
+func requireEntryNotListed(t *testing.T, from, to *nodetest.Node, id *astral.ObjectID) {
 	t.Helper()
 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	var answers []string
-	err := readEntries(ctx, from, to, []*astral.ObjectID{id}, func(entry astral.Object, err error) {
-		if entry != nil {
-			t.Errorf("%v served %v as a %v", to.Identity(), id, entry.ObjectType())
+	refs, errp := clientTo(from, to).FollowSwarmState(ctx, false)
+	for ref := range refs {
+		if ref.ID.IsEqual(id) {
+			t.Errorf("the follow of %v lists %v", to.Identity(), id)
 		}
-		if err != nil {
-			answers = append(answers, err.Error())
-		}
-	})
-	if err != nil || len(answers) != 1 || answers[0] != usersrc.ErrEntryNotFound.Error() {
-		t.Errorf("read %v on %v = %v, %v; want [%v]", id, to.Identity(), answers, err, usersrc.ErrEntryNotFound)
+	}
+	if *errp != nil {
+		t.Errorf("follow %v: %v", to.Identity(), *errp)
 	}
 }
 

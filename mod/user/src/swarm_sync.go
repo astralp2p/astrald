@@ -1,6 +1,7 @@
 package user
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -9,8 +10,9 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 	"github.com/astralp2p/astrald/mod/user/src/swarmsync"
@@ -153,7 +155,7 @@ func (mod *Module) forgetUnlinkedPeer(peer *astral.Identity) {
 }
 
 // newSwarmPuller returns the Puller that copies the entries of peers into
-// store, over user.follow_swarm_state and user.read_swarm_state_entry.
+// store, over user.follow_swarm_state and vfs.read.
 func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 	return &swarmsync.Puller{
 		Has: store.Has,
@@ -188,81 +190,79 @@ func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity
 	return client.FollowSwarmState(ctx.WithIdentity(mod.node.Identity()), true)
 }
 
-// readSwarmStateOf reads the entries of refs from peer as this node
-// (readSwarmStateEntries). An entry the peer answers with an error is
-// skipped.
+// readSwarmStateOf reads the files of refs from the node VFS of peer
+// (vfs.read, one file per query) as this node, one after another, and calls
+// got with each entry it decodes. A file the peer refuses or lacks, or whose
+// content does not decode, is skipped. It returns only the error of ctx.
+//
+// why a file and not an op answer: a member reads /swarmstate of a peer
+// (AuthorizeMemberSwarmStateRead), and the puller admits every entry through
+// its own Add, so a file is never trusted.
+// note: the Puller computes the ID of each entry and drops one it did not
+// ask for, so a file whose content is not its name is dropped there.
 func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, refs []*user.SwarmStateRef, got func(astral.Object)) error {
-	ids := make([]*astral.ObjectID, len(refs))
-	for i, ref := range refs {
-		ids[i] = ref.ID
-	}
-	return mod.readSwarmStateEntries(ctx, peer, ids, func(entry astral.Object, err error) {
-		if err == nil {
-			got(entry)
+	for _, ref := range refs {
+		data, err := mod.readPeerFile(ctx, peer, ref.Path())
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-	})
+		if err != nil {
+			mod.log.Logv(2, "read %v of %v: %v", ref.Path(), peer, err)
+			continue
+		}
+		entry, err := decodeEntry(data)
+		if err != nil {
+			mod.log.Logv(2, "decode %v of %v: %v", ref.Path(), peer, err)
+			continue
+		}
+		got(entry)
+	}
+	return nil
 }
 
-// readSwarmStateEntries reads the entries of ids from peer over
-// user.read_swarm_state_entry as this node, in one batch: the IDs, then eos.
-// got runs once for each answer, in the order of ids: with the entry, or with
-// the error peer answered for that ID. An entry of a type with no blueprint
-// here arrives as an *astral.UnparsedObject. A stream peer ends before its eos
-// returns the last error it answered, such as a refusal, or
-// io.ErrUnexpectedEOF.
-//
-// why IDs and not refs: the op reads entries by ID alone.
+// readPeerFile returns the content of path in the node VFS of peer, read with
+// vfs.read as this node and cut after swarmstate.MaxEntrySize+1 bytes.
+// why the cut: the store admits no larger entry, so the rest of an oversized
+// file is never read.
 // note: the context identity must be the node too, or the link relays for the
 // caller (core/router_adapter.go).
-// todo: removed by child 6 stage 1 (bundle D), with the op.
-func (mod *Module) readSwarmStateEntries(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(entry astral.Object, err error)) error {
+func (mod *Module) readPeerFile(ctx *astral.Context, peer *astral.Identity, path string) ([]byte, error) {
 	self := mod.node.Identity()
-	ctx = ctx.WithIdentity(self)
-	ch, err := core.NewClientAs(mod.node, self).WithTarget(peer).QueryChannel(
-		ctx, opReadSwarmStateEntry, nil, channel.AllowUnparsed(true))
+	conn, err := core.NewClientAs(mod.node, self).WithTarget(peer).Query(ctx.WithIdentity(self), vfsapi.MethodRead,
+		query.Args{"vfs": peer, "path": path, "limit": swarmstate.MaxEntrySize + 1})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer ch.Close()
+	defer conn.Close()
 
-	// why: the peer answers an ID before it reads the next one, so a reader
-	// that sent every ID before reading would stall on an unbuffered
-	// transport, such as an in-process pipe.
-	go func() {
-		for _, id := range ids {
-			if ch.Send(id) != nil {
-				return
-			}
-		}
-		_ = ch.Send(&astral.EOS{})
-	}()
-
-	var last error
-	var sawEOS bool
-	err = ch.Switch(
-		func(e astral.Error) error {
-			last = e
-			got(nil, e)
-			return nil
-		},
-		func(entry astral.Object) error {
-			got(entry, nil)
-			return nil
-		},
-		channel.MarkEOS(&sawEOS),
-		channel.WithContext(ctx),
-	)
-	switch {
-	// why ctx first: WithContext ends the read by closing the channel, which
-	// Switch reads as a clean end.
-	case ctx.Err() != nil:
-		return ctx.Err()
-	case err != nil:
-		return err
-	case sawEOS:
-		return nil
-	case last != nil:
-		return last
+	data, err := io.ReadAll(io.LimitReader(conn, swarmstate.MaxEntrySize+1))
+	// note: the in-memory connection wraps the end of the stream in a
+	// net.OpError.
+	if errors.Is(err, io.EOF) {
+		err = nil
 	}
-	return io.ErrUnexpectedEOF
+	return data, err
+}
+
+// decodeEntry decodes the canonical encoding of an entry. An entry of a type
+// with no blueprint here comes back as an *astral.UnparsedObject, which keeps
+// its ID.
+//
+// why: Add rejects it once, and the Puller never fetches it again.
+func decodeEntry(data []byte) (astral.Object, error) {
+	obj, _, err := astral.Decode(bytes.NewReader(data), astral.Canonical())
+	if !errors.Is(err, astral.ErrBlueprintNotFound) {
+		return obj, err
+	}
+
+	r := bytes.NewReader(data)
+	typ, _, err := astral.CanonicalTypeDecoder(r)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	return astral.NewUnparsedObject(typ, payload), nil
 }

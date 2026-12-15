@@ -36,7 +36,7 @@ const AbsenceWindowForTest = absenceWindow
 const JoinWaitForTest = joinWait
 
 // ObserveSwarmReadsForTest calls seen with the entry IDs of each read the
-// puller of the node makes (readSwarmStateEntries), before the read.
+// puller of the node makes (readSwarmStateOf), before the read.
 // note: it replaces a field the pulls read, so a test calls it before the
 // node claims, while no pull runs.
 func (mod *Module) ObserveSwarmReadsForTest(seen func(peer *astral.Identity, ids []*astral.ObjectID)) {
@@ -51,10 +51,53 @@ func (mod *Module) ObserveSwarmReadsForTest(seen func(peer *astral.Identity, ids
 	}
 }
 
-// ReadSwarmStateEntriesForTest reads the entries of ids from peer as the node
-// (readSwarmStateEntries).
-func (mod *Module) ReadSwarmStateEntriesForTest(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(entry astral.Object, err error)) error {
-	return mod.readSwarmStateEntries(ctx, peer, ids, got)
+// ObserveSwarmEntriesForTest calls seen with each entry a read of the puller
+// of the node hands it, before the puller adds it.
+// note: it replaces a field the pulls read, so a test calls it before the
+// node claims, while no pull runs.
+func (mod *Module) ObserveSwarmEntriesForTest(seen func(peer *astral.Identity, entry astral.Object)) {
+	read := mod.swarmPuller.Read
+	mod.swarmPuller.Read = func(ctx *astral.Context, peer *astral.Identity, refs []*user.SwarmStateRef, got func(astral.Object)) error {
+		return read(ctx, peer, refs, func(entry astral.Object) {
+			seen(peer, entry)
+			got(entry)
+		})
+	}
+}
+
+// ListSwarmRefsForTest makes each follow of peer by the puller of the node
+// list refs first, as a lying peer would, then the refs peer lists. The
+// puller reads their files from peer as it reads every other ref.
+// note: it replaces a field the pulls read, so a test calls it before the
+// node claims, while no pull runs.
+func (mod *Module) ListSwarmRefsForTest(peer *astral.Identity, refs ...*user.SwarmStateRef) {
+	follow := mod.swarmPuller.Follow
+	mod.swarmPuller.Follow = func(ctx *astral.Context, p *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
+		listed, errp := follow(ctx, p)
+		if !p.IsEqual(peer) {
+			return listed, errp
+		}
+		out := make(chan *user.SwarmStateRef)
+		go func() {
+			defer close(out)
+			// why: the error of the stream is set only once listed closes.
+			defer func() {
+				for range listed {
+				}
+			}()
+			for _, ref := range refs {
+				if sig.Send(ctx, out, ref) != nil {
+					return
+				}
+			}
+			for next := range listed {
+				if sig.Send(ctx, out, next) != nil {
+					return
+				}
+			}
+		}()
+		return out, errp
+	}
 }
 
 // FeedSwarmPullerForTest makes peer serve entry to the puller of the node, as
@@ -68,32 +111,8 @@ func (mod *Module) FeedSwarmPullerForTest(peer *astral.Identity, entry astral.Ob
 	if err != nil {
 		return err
 	}
-	follow, read := mod.swarmPuller.Follow, mod.swarmPuller.Read
-	ref := &user.SwarmStateRef{Kind: entry.ObjectType(), ID: id}
-	mod.swarmPuller.Follow = func(ctx *astral.Context, p *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
-		refs, errp := follow(ctx, p)
-		if !p.IsEqual(peer) {
-			return refs, errp
-		}
-		out := make(chan *user.SwarmStateRef)
-		go func() {
-			defer close(out)
-			// why: the error of the stream is set only once refs closes.
-			defer func() {
-				for range refs {
-				}
-			}()
-			if sig.Send(ctx, out, ref) != nil {
-				return
-			}
-			for next := range refs {
-				if sig.Send(ctx, out, next) != nil {
-					return
-				}
-			}
-		}()
-		return out, errp
-	}
+	mod.ListSwarmRefsForTest(peer, &user.SwarmStateRef{Kind: entry.ObjectType(), ID: id})
+	read := mod.swarmPuller.Read
 	mod.swarmPuller.Read = func(ctx *astral.Context, p *astral.Identity, refs []*user.SwarmStateRef, got func(astral.Object)) error {
 		if p.IsEqual(peer) && slices.ContainsFunc(refs, func(r *user.SwarmStateRef) bool { return id.IsEqual(r.ID) }) {
 			got(entry)

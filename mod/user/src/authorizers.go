@@ -44,9 +44,10 @@ func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction
 //
 // why every member: a sibling pulling the alias asks user.info as itself
 // (sync.go), every member follows the swarm state through
-// user.follow_swarm_state and user.read_swarm_state_entry (authorizers matrix,
-// operator 2026-12-08), and user.exchange_membership asks SeeSwarm once it has
-// added the caller's membership.
+// user.follow_swarm_state (authorizers matrix, operator 2026-12-08) and reads
+// its files with vfs.read (AuthorizeMemberSwarmStateRead), and
+// user.exchange_membership asks SeeSwarm once it has added the caller's
+// membership.
 // why NodeLocal: a membership clause answers for the member acting as itself,
 // never for a contract's issuer (authorizers ticket, operator 2026-12-08). Asked at every hop, it would let any member sign
 // mod.user.see_swarm_action to any identity, an app it hosts included, and that

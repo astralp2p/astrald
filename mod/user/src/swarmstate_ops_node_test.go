@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
@@ -16,8 +17,10 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
 )
 
@@ -69,49 +72,101 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	}
 }
 
-func TestReadEntryBatchOverRealLink(t *testing.T) {
+// TestPullOverVFSReadsCopiesThePeerSet: node b pulls the set of node a over
+// user.follow_swarm_state and vfs.read alone, and holds every entry of a: the
+// claim's contracts, a membership, a request and the user's Decline of it, an
+// expulsion and the hosted_app contract of an app a hosts. a also lists to b,
+// as a lying peer would, two files planted into its folder that its own set
+// refuses: an entry of a type with no blueprint and a request of an outsider.
+// b reads both files raw, the first as an unparsed entry that keeps its ID,
+// and admits neither.
+func TestPullOverVFSReadsCopiesThePeerSet(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
-	b := runClaimed(t, string(claim.Mnemonic))
-	admitMember(t, a, b)
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	waitActiveContract(t, a)
+	ctx, cancel := netContext()
 	defer cancel()
-	store := swarmStoreOf(t, a)
-	if _, err := store.Add(ctx, membershipFrom(t, ctx, a, claim.Identity)); err != nil {
-		t.Fatalf("Add a membership: %v", err)
+
+	unknown := astral.NewUnparsedObject("test.no_blueprint", []byte("an entry no node reads"))
+	outsider := secp256k1.New()
+	foreign := filedRequest(t, secp256k1.Identity(secp256k1.PublicKey(outsider)), outsider)
+	unknownID, foreignID := plantEntry(t, ctx, a, unknown), plantEntry(t, ctx, a, foreign)
+
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	userB := b.Modules().Find("user").(*usersrc.Module)
+	userB.ListSwarmRefsForTest(a.Identity(),
+		&user.SwarmStateRef{Kind: unknown.ObjectType(), ID: unknownID},
+		&user.SwarmStateRef{Kind: foreign.ObjectType(), ID: foreignID})
+	received := new(sig.Map[string, astral.Object])
+	userB.ObserveSwarmEntriesForTest(func(peer *astral.Identity, entry astral.Object) {
+		if id, err := astral.ResolveObjectID(entry); err == nil && peer.IsEqual(a.Identity()) {
+			received.Replace(id.String(), entry)
+		}
+	})
+	b.Bootstrap(string(claim.Mnemonic))
+	waitActiveContract(t, b)
+
+	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
+	request := requestOfNode(t, ctx, a)
+	requestID := addEntry(t, ctx, storeA, request)
+	decline := user.NewDecline(claim.Identity, requestID)
+	declineSig, err := a.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(claim.Identity), decline)
+	if err != nil {
+		t.Fatalf("sign the decline as the user: %v", err)
 	}
-	unknown, err := astral.ResolveObjectID(astral.NewString8("not an entry"))
+	added := []*astral.ObjectID{
+		addEntry(t, ctx, storeA, membershipFrom(t, ctx, a, claim.Identity)),
+		requestID,
+		addEntry(t, ctx, storeA, &user.SignedDecline{Decline: decline, IssuerSig: declineSig}),
+		addEntry(t, ctx, storeA, expulsionOf(t, ctx, a, claim.Identity, astral.GenerateIdentity())),
+	}
+	app := provisionApp(t, a)
+	nodetest.WaitFor(t, "a holds the hosted_app contract of the app", func() bool { return holdsHostedApp(storeA, app) })
+
+	admitMember(t, a, b)
+
+	nodetest.WaitFor(t, "b holds every entry of a", func() bool {
+		return slices.Equal(sortedIDs(storeB), sortedIDs(storeA))
+	})
+	for _, id := range append(added, mustResolve(t, activeContractOf(a))) {
+		if !storeB.Has(id) {
+			t.Errorf("b lacks the entry %v of a", id)
+		}
+	}
+	if !holdsHostedApp(storeB, app) {
+		t.Error("b lacks the hosted_app contract of the app a hosts")
+	}
+
+	nodetest.WaitFor(t, "b reads the two planted files of a", func() bool {
+		_, gotUnknown := received.Get(unknownID.String())
+		_, gotForeign := received.Get(foreignID.String())
+		return gotUnknown && gotForeign
+	})
+	if entry, _ := received.Get(unknownID.String()); entry == nil {
+		t.Error("b read no entry of the type with no blueprint")
+	} else if _, ok := entry.(*astral.UnparsedObject); !ok {
+		t.Errorf("b read the entry of the type with no blueprint as a %T; want *astral.UnparsedObject", entry)
+	}
+	if entry, _ := received.Get(foreignID.String()); entry == nil {
+		t.Error("b read no request of the outsider")
+	} else if _, ok := entry.(*user.SignedContractRequest); !ok {
+		t.Errorf("b read the request of the outsider as a %T; want *user.SignedContractRequest", entry)
+	}
+	for _, id := range []*astral.ObjectID{unknownID, foreignID} {
+		if storeA.Has(id) || storeB.Has(id) {
+			t.Errorf("the planted %v is held by a: %v, by b: %v", id, storeA.Has(id), storeB.Has(id))
+		}
+	}
+}
+
+// mustResolve returns the ID of obj.
+func mustResolve(t *testing.T, obj astral.Object) *astral.ObjectID {
+	t.Helper()
+	id, err := astral.ResolveObjectID(obj)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	known := usersrc.SwarmIDsForTest(store)
-	ids := append(slices.Clone(known), unknown)
-	var want []string
-	for _, id := range known {
-		want = append(want, id.String())
-	}
-	want = append(want, usersrc.ErrEntryNotFound.Error())
-
-	var got []string
-	err = readEntries(ctx, b, a, ids, func(entry astral.Object, err error) {
-		if err != nil {
-			got = append(got, err.Error())
-			return
-		}
-		id, err := astral.ResolveObjectID(entry)
-		if err != nil {
-			t.Errorf("resolve the ID of a %v: %v", entry.ObjectType(), err)
-			return
-		}
-		got = append(got, id.String())
-	})
-	if err != nil {
-		t.Fatalf("read the entries: %v", err)
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("answers = %v; want %v", got, want)
-	}
+	return id
 }
 
 func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
@@ -263,12 +318,12 @@ func vfsLsOf(ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity, pat
 }
 
 // requireSwarmOpsRefused fails the test unless the node to refuses the node
-// from both user.follow_swarm_state and user.read_swarm_state_entry of every
-// entry it holds, over a link between the two.
+// from user.follow_swarm_state and the vfs.read of the file of an entry it
+// holds, over a link between the two.
 func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 	t.Helper()
 
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	ctx, cancel := netContext()
 	defer cancel()
 	refs, errp := clientTo(from, to).FollowSwarmState(ctx, false)
 	for ref := range refs {
@@ -278,13 +333,18 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 		t.Errorf("follow on %v = %v; want %v", to.Identity(), *errp, auth.ErrNotPermitted)
 	}
 
-	err := readEntries(ctx, from, to, usersrc.SwarmIDsForTest(swarmStoreOf(t, to)), func(entry astral.Object, _ error) {
-		if entry != nil {
-			t.Errorf("read on %v sent a %v", to.Identity(), entry.ObjectType())
-		}
+	var ref *user.SwarmStateRef
+	swarmStoreOf(t, to).Each(func(id *astral.ObjectID, obj astral.Object) bool {
+		ref = &user.SwarmStateRef{Kind: obj.ObjectType(), ID: id}
+		return false
 	})
-	if !errors.Is(err, auth.ErrNotPermitted) {
-		t.Errorf("read on %v = %v; want %v", to.Identity(), err, auth.ErrNotPermitted)
+	if ref == nil {
+		t.Fatalf("%v holds no entry", to.Identity())
+	}
+	got, err := vfsReadOf(ctx, clientOn(from, to, from.Identity()), to.Identity(), ref.Path())
+	var rejected *astral.ErrRejected
+	if !errors.As(err, &rejected) || rejected.Code != astral.CodeRejected {
+		t.Errorf("read %v on %v = %d bytes, %v; want the query rejected with code %v", ref.Path(), to.Identity(), len(got), err, astral.CodeRejected)
 	}
 	if !from.IsLinked(to.Identity()) {
 		t.Errorf("%v was refused without a link to %v", from.Identity(), to.Identity())
@@ -295,13 +355,6 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 // The query goes out through the router of from, so it travels a real link.
 func clientTo(from, to *nodetest.Node) *userClient.Client {
 	return userClient.New(to.Identity(), core.NewClientAs(from.Node, from.Identity()))
-}
-
-// readEntries reads the entries of ids from the node to as the node from, over
-// the raw user.read_swarm_state_entry read of from, which travels a real link.
-// todo: removed by child 6 stage 1 (bundle D), with the op.
-func readEntries(ctx *astral.Context, from, to *nodetest.Node, ids []*astral.ObjectID, got func(entry astral.Object, err error)) error {
-	return from.Modules().Find("user").(*usersrc.Module).ReadSwarmStateEntriesForTest(ctx, to.Identity(), ids, got)
 }
 
 // waitActiveContract waits until the SwarmState of the claimed node n holds

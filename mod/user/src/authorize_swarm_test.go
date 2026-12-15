@@ -165,7 +165,6 @@ func swarmOps() []swarmOp {
 		{name: "user.list_siblings", op: func(m *Module) any { return m.OpListSiblings }},
 		{name: "user.swarm_status", op: func(m *Module) any { return m.OpSwarmStatus }},
 		{name: "user.list_expelled", op: func(m *Module) any { return m.OpListExpelled }},
-		{name: "user.read_swarm_state_entry", op: func(m *Module) any { return m.OpReadSwarmStateEntry }},
 		{name: "user.follow_swarm_state", op: func(m *Module) any { return m.OpFollowSwarmState }},
 		// note: a contract of other parties, which the op does not add, so it
 		// reaches its authorization with the set untouched.

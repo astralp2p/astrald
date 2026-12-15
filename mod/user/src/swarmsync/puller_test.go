@@ -392,6 +392,42 @@ func TestPullDoesNotRefetchRejectedID(t *testing.T) {
 	}
 }
 
+// TestPullRejectsAnUnparsedEntryOnce: a Read hands an entry of a type with no
+// blueprint here unparsed; the Puller computes its ID, which is the ID of the
+// ref, Add rejects it, and no later pull from any peer asks for it again,
+// even after Head moves.
+func TestPullRejectsAnUnparsedEntryOnce(t *testing.T) {
+	unparsed := astral.NewUnparsedObject("test.no_blueprint", []byte("an entry no node reads"))
+	id := idOf(t, unparsed)
+	set := newLocalSet()
+	set.refuse = func(got astral.ObjectID) error {
+		if got == id {
+			return fmt.Errorf("blueprint not found: %w", ErrRejected)
+		}
+		return nil
+	}
+	first, second := newRemotePeer(t, unparsed), newRemotePeer(t, unparsed)
+	p := newPuller(set, newStepClock(), first, second)
+	ctx := newContext(t)
+
+	if err := p.Pull(ctx, first.identity); err != nil {
+		t.Fatal(err)
+	}
+	if n := set.addsOf(id); n != 1 {
+		t.Fatalf("the unparsed entry was added %v times; want 1", n)
+	}
+	set.put(t, entry(1))
+	for _, peer := range []*remotePeer{first, second} {
+		if err := p.Pull(ctx, peer.identity); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n := first.asked(id) + second.asked(id); n != 1 {
+		t.Fatalf("the unparsed entry was asked %v times; want 1", n)
+	}
+}
+
 func TestPullRecomputesIDAndDropsUnrequested(t *testing.T) {
 	asked, swapped := entry(0), entry(1)
 	stray, forged := entry(2), entry(3)
