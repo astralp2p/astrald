@@ -32,8 +32,11 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // why hosted_app: it makes an identity an app; only its host issues it.
 // why the Membership and management permits: they make an identity a swarm
 // member or give it a power.
-// why swarm administration, join and expel: only the user adds and removes
-// nodes (2026-12-01).
+// why swarm administration, join and expel: only the user key and a
+// ManageSwarmAction holder add and remove nodes (c9_addnodes, 2026-12-14). The
+// appointed manager may ask its node for the user key's signature, on a query
+// from that node, and holds the answer actions by appointment, not by
+// contract (c7_reversal, 2026-12-14).
 // why shell, node configuration, app and VFS management: they administer the
 // node that signs the permit.
 // why object storage and administration, app hosting and connect: only the

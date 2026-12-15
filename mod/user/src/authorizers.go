@@ -7,7 +7,7 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// seeSwarmAuthorizers returns the two rules of SeeSwarm.
+// seeSwarmAuthorizers returns the three rules of SeeSwarm.
 //
 // why one list: the tests register the same handlers on a real auth module, so
 // a change here reaches them.
@@ -15,13 +15,14 @@ func (mod *Module) seeSwarmAuthorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
 		authmod.Func[*user.SeeSwarmAction](mod.AuthorizeSeeSwarm),
 		authmod.NodeLocal(authmod.Func[*user.SeeSwarmAction](mod.AuthorizeMemberSeeSwarm)),
+		authmod.NodeLocal(authmod.Func[*user.SeeSwarmAction](mod.AuthorizeManagerSeeSwarm)),
 	}
 }
 
 // AuthorizeSeeSwarm allows the swarm's user, this node and every
 // ManageSwarmAction holder of this node's swarm to read the swarm's state. A
 // contract chain reaches it. AuthorizeMemberSeeSwarm adds every current member of this node's
-// swarm acting as itself.
+// swarm acting as itself, and AuthorizeManagerSeeSwarm the appointed manager.
 //
 // why the user: the policy is AuthorizeInfo's. SeeSwarm covers three reads
 // beside user.info, and those three were unauthorized entirely.

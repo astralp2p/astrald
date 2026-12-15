@@ -12,6 +12,9 @@ import (
 // 2026-12-14).
 // note: the approval signs the Membership with the user key, so a holder
 // approves only on a node that holds it.
+// note: the appointed manager approves through its own clause, on a query
+// from this node, and asks this node for the user key's signature
+// (managerAnswer, c7_reversal).
 func (mod *Module) AuthorizeApproveJoin(_ *astral.Context, a *user.ApproveJoinAction) bool {
 	return mod.authorizeUserOrSwarmManager(a.Actor())
 }
@@ -24,6 +27,8 @@ func (mod *Module) AuthorizeApproveJoin(_ *astral.Context, a *user.ApproveJoinAc
 // note: the Expulsion that answers is signed with the user key, so a holder
 // approves only on a node that holds it (a ManageSwarm holder's expel: pending
 // operator decision).
+// note: the appointed manager approves through its own clause, on a query
+// from this node (managerAnswer, c7_reversal).
 func (mod *Module) AuthorizeApproveExpel(_ *astral.Context, a *user.ApproveExpelAction) bool {
 	return mod.authorizeUserOrSwarmManager(a.Actor())
 }
@@ -34,8 +39,9 @@ func (mod *Module) AuthorizeApproveExpel(_ *astral.Context, a *user.ApproveExpel
 // why not this node, though it holds ManageSwarmAction once claimed: a local
 // caller carrying no identity is promoted to it (core/router.go), and on a
 // node that holds the user key this clause would let any local process
-// approve joins and expel. This node adds nodes through user.adopt (child 4)
-// and answers through the gates of child 7.
+// approve joins and expel. This node adds nodes through user.adopt (child 4),
+// and the appointed manager answers on a query from this node
+// (managerAnswer, c7_reversal).
 // note: a join or an expulsion is still signed with the user key; a holder
 // calling on a node without it gets the error of the signer (a ManageSwarm
 // holder's expel: pending operator decision).

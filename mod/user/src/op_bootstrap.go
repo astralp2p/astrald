@@ -299,9 +299,5 @@ func claimContracts(userID, node *astral.Identity) ([]*auth.Contract, error) {
 // note: user.bootstrap, user.join and user.file_expel_request admit only these
 // callers; a rule for one of the ops alone goes at that op's call site.
 func (mod *Module) isNodeOrManager(caller *astral.Identity) bool {
-	if caller.IsEqual(mod.node.Identity()) {
-		return true
-	}
-	manager := mod.Sys.Manager()
-	return !manager.IsZero() && caller.IsEqual(manager)
+	return caller.IsEqual(mod.node.Identity()) || mod.isManager(caller)
 }

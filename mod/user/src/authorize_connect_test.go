@@ -143,6 +143,8 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 	mod.node = &identityNode{id: nodeID}
 	mod.log = l
 	mod.Deps.Auth = authority
+	// why: the manager clauses read the appointment; this node has no manager.
+	mod.Deps.Sys = &tokenIssuer{}
 	authority.Add(mod.networkAuthorizers()...)
 	authority.AddVeto(mod.isBanned)
 

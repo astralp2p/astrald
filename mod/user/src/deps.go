@@ -124,6 +124,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.Auth.Add(authmod.Func[*vfsapi.WriteAction](mod.AuthorizeVFSWrite))
 	mod.Auth.Add(authmod.Func[*shell.ShellAction](mod.AuthorizeShell))
 	mod.Auth.Add(mod.answerAuthorizers()...)
+	mod.Auth.Add(mod.managerAnswerAuthorizers()...)
 
 	// why: localuser as a name, to match localuser as a filter
 	err = mod.Dir.AddResolver(mod)

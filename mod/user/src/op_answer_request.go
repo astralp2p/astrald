@@ -4,6 +4,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -24,6 +25,9 @@ type opAnswerRequestArgs struct {
 // why a decline asks the approve action: this node's Decline ends its
 // auto-answer rules (autoAnswer, answerContract), so it vetoes this node's
 // approval.
+// note: the appointed manager holds the answer action of every kind on a
+// query from this node (managerAnswer), so it answers here, and asks this
+// node for the user key's signature on a join or an expulsion (c7_reversal).
 //
 // Design: https://wiki.satforge.dev/doc/answer-actions-request-status-and-the-answer-op-5-8-vKOhxbyO0n
 func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery, args opAnswerRequestArgs) (err error) {
@@ -46,7 +50,9 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 		return err
 	}
 
-	entries, err := mod.answerRequest(ctx, q.Caller(), args.ID, approve)
+	// why the origin mark: the appointed manager answers on a query that
+	// originates on this node alone (managerAnswer).
+	entries, err := mod.answerRequest(authmod.WithQueryOrigin(ctx, q.Origin()), q.Caller(), args.ID, approve)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

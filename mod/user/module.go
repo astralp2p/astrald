@@ -108,9 +108,11 @@ type Module interface {
 	// Either answer needs the answer action of the request's kind for actor,
 	// from the user module or the SwarmKindProvider that owns the kind;
 	// without it AnswerAs returns ErrNoPower, and for a kind with no answer
-	// kind ErrNotAnswerable. A decline is a Decline signed by this node. A
-	// kind whose approval this node signs returns ErrNoPower too when the
-	// action is not this node's, such as an app registration. A contract
+	// kind ErrNotAnswerable. The appointed manager holds the answer action of
+	// every kind on a query from this node, so it may ask this node for the
+	// user key's signature (c7_reversal). A decline is a Decline signed by
+	// this node. A kind whose approval this node signs returns ErrNoPower too
+	// when the action is not this node's, such as an app registration. A contract
 	// request this node filed is the exception: this node approves it when it
 	// holds ManageSwarmAction and may issue each permit. An expired request returns
 	// ErrRequestExpired, and a request filed later than now
