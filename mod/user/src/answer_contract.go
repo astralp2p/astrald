@@ -233,14 +233,18 @@ func (mod *Module) link(id *astral.ObjectID, r *user.ContractRequest, issuer, su
 	}
 }
 
-// manageSwarmUntil returns the latest end of the ManageSwarmAction contracts
-// this node holds (heldUntil), or the zero time when it holds none or they
+// manageSwarmUntil returns when this node stops holding ManageSwarmAction
+// (heldUntil): the latest end of its ManageSwarmAction contracts that count
+// now, each cut at the earliest end along its counting chain and at the end
+// of this node's Membership, or the zero time when it holds none or they
 // cannot be read.
 //
+// why the Membership too: admission takes a contract this node issues only
+// while its Membership lasts as long (issuerRooted).
 // note: a node that approves through another contract than ManageSwarmAction
 // sets no bound; the walk still ends its link with that contract.
 func (mod *Module) manageSwarmUntil() astral.Time {
-	return mod.heldUntil(mod.node.Identity(), manageSwarmAction, 0)
+	return mod.heldUntil(mod.node.Identity(), manageSwarmAction)
 }
 
 // proposalOf returns the proposal by proposer that v holds of a link from

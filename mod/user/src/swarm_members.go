@@ -116,17 +116,22 @@ func (mod *Module) recordSwarm() {
 // It fails with the error of activeMemberships, or with errApplying.
 //
 // why the latest Membership of a member: a member with an overlapping renewal
-// stays until its last Membership expires, so an earlier expiry is no wake.
+// stays until its last Membership stops counting, so an earlier end is no
+// wake.
+// why the end along the chain (countsUntil) and not the expiry: a Membership
+// a holder issued stops counting once the holder's Membership or
+// ManageSwarmAction ends, and the member leaves then (child 4 read rule).
 // why not this node's Membership: its lapse belongs to the active contract's
 // lifecycle, not to a member change.
 // why the powers of every member, this node's included: a lapse of this
-// node's ManageSwarmAction voids at read what it granted (heldUntil), which
+// node's ManageSwarmAction voids at read what it granted (heldAt), which
 // changes the powers of other members.
 func (mod *Module) readMembers(now time.Time) (list []memberState, wake time.Time, err error) {
 	contracts, err := mod.activeMemberships(now)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
+	swarmUser := mod.Identity()
 	last := map[string]time.Time{}
 	for _, sc := range contracts {
 		if mod.applying(sc) {
@@ -136,7 +141,7 @@ func (mod *Module) readMembers(now time.Time) (list []memberState, wake time.Tim
 		if _, ok := last[k]; !ok {
 			list = append(list, memberState{id: sc.Subject})
 		}
-		if t := sc.ExpiresAt.Time(); t.After(last[k]) {
+		if t := mod.countsUntil(swarmUser, sc, now, swarmstate.MaxNodeLinks).Time(); t.After(last[k]) {
 			last[k] = t
 		}
 	}
@@ -150,7 +155,7 @@ func (mod *Module) readMembers(now time.Time) (list []memberState, wake time.Tim
 			return nil, time.Time{}, errApplying
 		}
 		for bit, action := range user.ManagementActions {
-			if until := mod.heldUntil(m.id, action, 0).Time(); until.After(now) {
+			if until := mod.heldAt(swarmUser, m.id, action, now).Time(); until.After(now) {
 				m.powers |= 1 << bit
 				wake = soonest(wake, until)
 			}

@@ -193,7 +193,7 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.S
 // why the lock: the lookup and the filing are one step, so two calls for one
 // joiner file one request, and the caps hold for calls at once.
 func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity) (carriedJoin, error) {
-	if m := membershipIn(mod.swarmState, mod.Identity(), joiner, time.Now()); m != nil {
+	if m := mod.membershipIn(mod.Identity(), joiner, time.Now()); m != nil {
 		return carriedJoin{membership: m}, nil
 	}
 

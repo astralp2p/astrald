@@ -103,7 +103,7 @@ func TestHoldsEndsAtExpiry(t *testing.T) {
 	if mod.Holds(lapsed, manageSwarmAction) {
 		t.Error("an expired management contract gives ManageSwarmAction")
 	}
-	until := mod.heldUntil(renewed, manageSwarmAction, 0).Time()
+	until := mod.heldUntil(renewed, manageSwarmAction).Time()
 	if want := time.Now().Add(2 * time.Hour); until.Before(want.Add(-time.Minute)) || until.After(want) {
 		t.Errorf("heldUntil = %v; want the later expiry, about %v", until, want)
 	}
@@ -150,7 +150,7 @@ func TestManageSwarmUntil(t *testing.T) {
 }
 
 // TestHoldsNodeIssuedWithinThreeLinks: a management contract that a
-// ManageSwarmAction holder issued counts while at most maxGrantLinks
+// ManageSwarmAction holder issued counts while at most swarmstate.MaxNodeLinks
 // node-issued links stand between it and the user. user -> A -> B -> C -> T
 // -> H: T holds through C, B and A; H, a fourth link away, does not.
 func TestHoldsNodeIssuedWithinThreeLinks(t *testing.T) {

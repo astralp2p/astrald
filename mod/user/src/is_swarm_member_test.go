@@ -7,6 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // TestIsSwarmMember: a member with a Membership in force in SwarmState is a
@@ -143,7 +144,8 @@ func TestHeldMembershipOutlivesExpiryAndExpulsion(t *testing.T) {
 
 // BenchmarkIsSwarmMember measures the per-frame cost of the inbound relay
 // check on a 10-node swarm with one ban, over a SwarmState in memory that
-// also holds 10k Memberships of another user.
+// also holds 10k Memberships of another user, for a user-issued member and
+// for a member on three node-issued links.
 func BenchmarkIsSwarmMember(b *testing.B) {
 	issuer, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod := banModule(b, issuer)
@@ -161,12 +163,25 @@ func BenchmarkIsSwarmMember(b *testing.B) {
 		last = astral.GenerateIdentity()
 		add(memberContract(b, issuer, last))
 	}
+	chainIssuer, validity := issuer, time.Hour
+	for range swarmstate.MaxNodeLinks {
+		subject := astral.GenerateIdentity()
+		for _, sc := range holderLink(b, chainIssuer, subject, validity, manageSwarmAction) {
+			add(sc)
+		}
+		chainIssuer, validity = subject, validity-time.Minute
+	}
+	tip := astral.GenerateIdentity()
+	add(memberContractFor(b, chainIssuer, tip, validity))
 	seedBans(b, mod, sampleSigned(issuer, astral.GenerateIdentity()))
 
-	b.ResetTimer()
-	for range b.N {
-		if !mod.IsSwarmMember(last) {
-			b.Fatal("member not found")
-		}
+	for name, id := range map[string]*astral.Identity{"user-issued": last, "chain": tip} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				if !mod.IsSwarmMember(id) {
+					b.Fatal("member not found")
+				}
+			}
+		})
 	}
 }

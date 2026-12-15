@@ -221,34 +221,34 @@ func TestActiveNodesOfAForeignTargetIsEmpty(t *testing.T) {
 }
 
 // TestMembershipInIgnoresAFormerUser: membershipIn finds only a Membership
-// that the user it is given issued; one of a former user in force is none.
+// that rests on the user it is given; one of a former user in force is none.
 func TestMembershipInIgnoresAFormerUser(t *testing.T) {
-	store := bareStore()
 	userID, former, node := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	if _, err := store.Add(astral.NewContext(nil), memberContract(t, former, node)); err != nil {
+	mod := banModule(t, userID)
+	if _, err := mod.swarmState.Add(astral.NewContext(nil), memberContract(t, former, node)); err != nil {
 		t.Fatal(err)
 	}
 
-	if m := membershipIn(store, userID, node, time.Now()); m != nil {
+	if m := mod.membershipIn(userID, node, time.Now()); m != nil {
 		t.Fatalf("found the Membership of a former user %v", mustID(t, m))
 	}
-	if m := membershipIn(store, former, node, time.Now()); m == nil {
+	if m := mod.membershipIn(former, node, time.Now()); m == nil {
 		t.Fatal("found no Membership of the user that issued it")
 	}
 }
 
-// TestMembershipInIgnoresBans: membershipIn reads no ban, so the Membership in
-// force of an expelled node is found; each caller checks the ban first.
+// TestMembershipInIgnoresBans: membershipIn reads no ban on the node, so the
+// Membership in force of an expelled node is found; each caller checks the
+// ban first.
 func TestMembershipInIgnoresBans(t *testing.T) {
-	store := bareStore()
 	userID, node := astral.GenerateIdentity(), astral.GenerateIdentity()
-	for _, obj := range []astral.Object{memberContract(t, userID, node), sampleSigned(userID, node)} {
-		if _, err := store.Add(astral.NewContext(nil), obj); err != nil {
-			t.Fatal(err)
-		}
+	mod := banModule(t, userID)
+	if _, err := mod.swarmState.Add(astral.NewContext(nil), memberContract(t, userID, node)); err != nil {
+		t.Fatal(err)
 	}
+	seedBans(t, mod, sampleSigned(userID, node))
 
-	if m := membershipIn(store, userID, node, time.Now()); m == nil {
+	if m := mod.membershipIn(userID, node, time.Now()); m == nil {
 		t.Fatal("found no Membership of an expelled node")
 	}
 }

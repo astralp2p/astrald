@@ -157,14 +157,23 @@ func proposalIn(set swarmstate.View, body *user.ContractProposal) (found *user.S
 	return found
 }
 
-// membershipIn returns the Membership that swarmUser issued to id in set
-// (swarmstate.Memberships) that is in force at now and expires last, or nil.
+// membershipIn returns the Membership to id in SwarmState
+// (swarmstate.Memberships) that is in force at now and expires last among
+// those whose issuer chain counts at now: the user issued it, or a
+// ManageSwarmAction holder whose own contracts count within
+// swarmstate.MaxNodeLinks node-issued links (issuedUntil), or nil.
 //
-// note: it reads no ban; each caller checks the ban on id first.
-func membershipIn(set swarmstate.View, swarmUser, id *astral.Identity, now time.Time) (found *auth.SignedContract) {
-	for _, sc := range swarmstate.Memberships(set, swarmUser, id) {
-		expires := sc.ExpiresAt.Time()
-		if now.Before(expires) && (found == nil || expires.After(found.ExpiresAt.Time())) {
+// note: it reads no ban on id; each caller checks the ban on id first. The
+// bans on the issuers above id it reads (countsUntil).
+func (mod *Module) membershipIn(swarmUser, id *astral.Identity, now time.Time) (found *auth.SignedContract) {
+	if swarmUser.IsZero() || id.IsZero() {
+		return nil
+	}
+	for _, sc := range swarmstate.Memberships(mod.swarmState, swarmUser, id) {
+		if !mod.issuedUntil(swarmUser, sc, now, swarmstate.MaxNodeLinks).Time().After(now) {
+			continue
+		}
+		if found == nil || sc.ExpiresAt.Time().After(found.ExpiresAt.Time()) {
 			found = sc
 		}
 	}

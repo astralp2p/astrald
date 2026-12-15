@@ -174,10 +174,12 @@ func (mod *Module) indexedMemberships(userID *astral.Identity) ([]*auth.SignedCo
 	}), nil
 }
 
-// activeMemberships returns the Memberships in SwarmState that the active
-// user issued, in force at now (inForce), in insertion order. It returns
-// nothing without an active contract, and errBansUnknown before Run builds
-// the ban set.
+// activeMemberships returns the Memberships in SwarmState that count at now
+// (countsAt): in force, their subject not expelled, issued by the active user
+// or by a ManageSwarmAction holder whose own contracts count within
+// swarmstate.MaxNodeLinks node-issued links (child 4 read rule), in insertion
+// order. It returns nothing without an active contract, and errBansUnknown
+// before Run builds the ban set.
 //
 // why the error: no membership is known to be unbanned yet, and each caller
 // reads a failed lookup as no member (IsSwarmMember).
@@ -193,21 +195,12 @@ func (mod *Module) activeMemberships(now time.Time) (found []*auth.SignedContrac
 	}
 
 	swarmstate.EachMembership(mod.swarmState, ac.Issuer, func(sc *auth.SignedContract) bool {
-		if mod.inForce(sc, now) {
+		if mod.countsAt(ac.Issuer, sc, now, swarmstate.MaxNodeLinks) {
 			found = append(found, sc)
 		}
 		return true
 	})
 	return found, nil
-}
-
-// inForce reports whether the Membership sc counts at now: it expires after
-// now and its issuer has not banned its subject.
-//
-// note: a Membership that expires at now does not count, as in the auth
-// index (expires_at > now).
-func (mod *Module) inForce(sc *auth.SignedContract, now time.Time) bool {
-	return now.Before(sc.ExpiresAt.Time()) && !mod.isExpelled(sc.Issuer, sc.Subject)
 }
 
 // ActiveNodeContracts returns the Memberships of the local swarm in force now
@@ -229,8 +222,8 @@ func (mod *Module) ActiveNodes(userID *astral.Identity) []*astral.Identity {
 	return mod.LocalSwarm()
 }
 
-// LocalSwarm returns the nodes with a Membership in force issued by the
-// current user, each once, in insertion order.
+// LocalSwarm returns the nodes with a Membership that counts now
+// (activeMemberships), each once, in insertion order.
 func (mod *Module) LocalSwarm() (list []*astral.Identity) {
 	list, _ = mod.localSwarm()
 	return
@@ -260,23 +253,25 @@ func (mod *Module) localSwarm() (nodes []*astral.Identity, err error) {
 }
 
 // IsSwarmMember reports whether id is a current member of the local swarm: it
-// holds a Membership in force (inForce) that the active user issued. It is
-// the read predicate; HeldMembership is the admission anchor.
+// holds a Membership that counts now (countsAt): in force, id not expelled,
+// issued by the active user or by a ManageSwarmAction holder whose own
+// contracts count within swarmstate.MaxNodeLinks node-issued links. It is the
+// read predicate; HeldMembership is the admission anchor.
 //
 // why: before Run builds the ban set it reports no member (fail closed); a
 // ban not loaded yet must not read as membership.
+// note: a Membership that expires at now does not count, as in the auth
+// index (expires_at > now).
 //
 // note: each call reads the subject index of SwarmState
-// (swarmstate.Memberships); BenchmarkIsSwarmMember measures it.
+// (swarmstate.Memberships), and the indexes of the issuers above a
+// node-issued Membership; BenchmarkIsSwarmMember measures it.
 func (mod *Module) IsSwarmMember(id *astral.Identity) bool {
 	ac := mod.ActiveContract()
 	if id.IsZero() || ac == nil || !mod.bansBuilt() {
 		return false
 	}
-	now := mod.now()
-	return slices.ContainsFunc(swarmstate.Memberships(mod.swarmState, ac.Issuer, id), func(sc *auth.SignedContract) bool {
-		return mod.inForce(sc, now)
-	})
+	return mod.holdsAt(ac.Issuer, id, memberAction, mod.now(), swarmstate.MaxNodeLinks)
 }
 
 // HeldMembership reports whether SwarmState holds a Membership to id that

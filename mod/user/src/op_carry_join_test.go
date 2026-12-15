@@ -184,7 +184,7 @@ func TestCarryJoinHandsOverExistingMembership(t *testing.T) {
 	expired := nodeContract(f.userID, astral.GenerateIdentity())
 	expired.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
 	f.add(t, expired)
-	if m := membershipIn(f.mod.swarmState, f.userID, expired.Subject, time.Now()); m != nil {
+	if m := f.mod.membershipIn(f.userID, expired.Subject, time.Now()); m != nil {
 		t.Fatalf("found the expired membership %v in force", mustID(t, m))
 	}
 }
