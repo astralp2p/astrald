@@ -32,6 +32,14 @@ type Module interface {
 	// IsSwarmMember reports whether id is a current member of the local swarm.
 	// It reports false on an unclaimed node and when the swarm cannot be read.
 	IsSwarmMember(id *astral.Identity) bool
+	// HeldMembership reports whether SwarmState holds a Membership the user of
+	// this node issued to id, in force or not, expelled or not: the admission
+	// anchor of SwarmState. It reports false on an unclaimed node.
+	//
+	// why beside IsSwarmMember: a node that held a Membership stays an anchor
+	// after it expires or is expelled, and the auth index refuses a hosted_app
+	// contract issued to such a node as to a member.
+	HeldMembership(id *astral.Identity) bool
 	// Holds reports whether id holds action, a management permit
 	// (mod.user.manage_swarm_action or mod.user.manage_user_data_action): an
 	// active management contract of action to id, id a member of the local

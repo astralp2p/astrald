@@ -256,7 +256,8 @@ func (mod *Module) localSwarm() (nodes []*astral.Identity, err error) {
 }
 
 // IsSwarmMember reports whether id is a current member of the local swarm: it
-// holds a Membership in force (inForce) that the active user issued.
+// holds a Membership in force (inForce) that the active user issued. It is
+// the read predicate; HeldMembership is the admission anchor.
 //
 // why: before Run builds the ban set it reports no member (fail closed); a
 // ban not loaded yet must not read as membership.
@@ -272,6 +273,22 @@ func (mod *Module) IsSwarmMember(id *astral.Identity) bool {
 	return slices.ContainsFunc(swarmstate.Memberships(mod.swarmState, ac.Issuer, id), func(sc *auth.SignedContract) bool {
 		return mod.inForce(sc, now)
 	})
+}
+
+// HeldMembership reports whether SwarmState holds a Membership the active
+// user issued to id, whatever its expiry and whether or not id is expelled:
+// the admission anchor (swarmstate.IsMember). It reports false on an
+// unclaimed node.
+//
+// why no clock and no ban: admitToIndex refuses a hosted_app contract issued
+// to such a node on the same anchor, so a reader that waits for that contract
+// asks this, not IsSwarmMember (c8_member).
+func (mod *Module) HeldMembership(id *astral.Identity) bool {
+	swarmUser := mod.Identity()
+	if swarmUser.IsZero() || id.IsZero() {
+		return false
+	}
+	return swarmstate.IsMember(mod.swarmState, swarmUser, id)
 }
 
 // SwarmPeers returns the members of the local swarm other than this node.

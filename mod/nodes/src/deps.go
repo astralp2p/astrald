@@ -25,9 +25,10 @@ type Deps struct {
 }
 
 // swarmView is the part of the user module this module reads: who the user is,
-// who is in the local swarm, and how to hand an object to the siblings.
+// who is in the local swarm, who ever held a Membership in it, and how to hand
+// an object to the siblings.
 //
-// why declared here and not mod/user's Module: this module calls four of its
+// why declared here and not mod/user's Module: this module calls five of its
 // methods, so its tests answer them with closures. core.Inject matches the
 // "user" module by field name and assignability, so the narrow interface
 // injects as well.
@@ -35,6 +36,7 @@ type swarmView interface {
 	Identity() *astral.Identity
 	LocalSwarm() []*astral.Identity
 	IsSwarmMember(id *astral.Identity) bool
+	HeldMembership(id *astral.Identity) bool
 	PushToSiblings(ctx *astral.Context, obj astral.Object)
 }
 

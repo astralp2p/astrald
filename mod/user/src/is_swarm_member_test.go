@@ -95,6 +95,52 @@ func TestFormerUsersMembershipIsNoMember(t *testing.T) {
 	}
 }
 
+// TestHeldMembershipOutlivesExpiryAndExpulsion: a node whose Membership
+// expired, or that the user expelled, is no member (IsSwarmMember) and still
+// holds a Membership (HeldMembership), as a member does. A node with a
+// Membership of another user, a stranger and the zero identity hold none, and
+// on an unclaimed node no identity does.
+func TestHeldMembershipOutlivesExpiryAndExpulsion(t *testing.T) {
+	e := newMemberEnv(t)
+	sibling, banned, lapsed, foreign, stranger := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	e.add(t,
+		memberContract(t, e.issuer, sibling),
+		memberContract(t, e.issuer, banned),
+		memberContractFor(t, e.issuer, lapsed, -time.Minute),
+		memberContract(t, astral.GenerateIdentity(), foreign),
+	)
+	seedBans(t, e.mod, sampleSigned(e.issuer, banned))
+
+	for _, c := range []struct {
+		name         string
+		id           *astral.Identity
+		member, held bool
+	}{
+		{"a sibling", sibling, true, true},
+		{"an expelled node", banned, false, true},
+		{"a node whose Membership expired", lapsed, false, true},
+		{"a node with another user's Membership", foreign, false, false},
+		{"a stranger", stranger, false, false},
+		{"the zero identity", &astral.Identity{}, false, false},
+		{"nil", nil, false, false},
+	} {
+		if got := e.mod.IsSwarmMember(c.id); got != c.member {
+			t.Errorf("%s: IsSwarmMember = %v, want %v", c.name, got, c.member)
+		}
+		if got := e.mod.HeldMembership(c.id); got != c.held {
+			t.Errorf("%s: HeldMembership = %v, want %v", c.name, got, c.held)
+		}
+	}
+
+	unclaimed := withoutBans(&Module{swarmState: bareStore(), now: time.Now})
+	if _, err := unclaimed.swarmState.Add(astral.NewContext(nil), memberContract(t, astral.GenerateIdentity(), sibling)); err != nil {
+		t.Fatal(err)
+	}
+	if unclaimed.HeldMembership(sibling) {
+		t.Error("an unclaimed node reports a held Membership")
+	}
+}
+
 // BenchmarkIsSwarmMember measures the per-frame cost of the inbound relay
 // check on a 10-node swarm with one ban, over a SwarmState in memory that
 // also holds 10k Memberships of another user.

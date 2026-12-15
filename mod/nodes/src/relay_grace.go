@@ -70,10 +70,14 @@ func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
 	if mod.User == nil || mod.User.Identity() == nil {
 		return 0
 	}
-	// why 0 for the user, this node or a member: the auth index never indexes
-	// a hosted_app contract issued to one of them
-	// (mod/user/src/relay_admission.go admitToIndex).
-	if caller.IsEqual(mod.User.Identity()) || caller.IsEqual(mod.node.Identity()) || mod.User.IsSwarmMember(caller) {
+	// why 0 for the user, this node or a node that held a Membership: the auth
+	// index never indexes a hosted_app contract issued to one of them
+	// (mod/user/src/relay_admission.go admitToIndex), so the wait could only
+	// end in a refusal.
+	// why HeldMembership and not IsSwarmMember: the index refuses on the
+	// anchor, so a former member, expired or expelled, is refused too
+	// (c8_member).
+	if caller.IsEqual(mod.User.Identity()) || caller.IsEqual(mod.node.Identity()) || mod.User.HeldMembership(caller) {
 		return 0
 	}
 	// why 0 when relayer's hosted_app contract to the caller is indexed,

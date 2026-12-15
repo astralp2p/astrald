@@ -69,7 +69,8 @@ func ContractsTo(set View, subject *astral.Identity) []*auth.SignedContract {
 }
 
 // IsMember reports whether set holds a Membership swarmUser issued to id: the
-// admission anchor.
+// admission anchor. The read predicate, which adds the clock and the bans, is
+// mod/user's IsSwarmMember; User.HeldMembership answers this one.
 //
 // note: a member stays one after its Membership expires or it is expelled.
 func IsMember(set View, swarmUser, id *astral.Identity) bool {

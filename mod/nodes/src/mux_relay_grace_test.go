@@ -383,6 +383,26 @@ func TestRelayForTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace(t *testing.T) 
 	}
 }
 
+// TestRelayGraceIsZeroForAFormerMember: a node whose Membership expired, or
+// that the user expelled, still anchors in SwarmState, and the auth index
+// refuses a hosted_app contract issued to it as to a member
+// (mod/user/src/relay_admission.go admitToIndex), so a member's relay for it
+// is refused with no wait, under a 1 min grace (c8_member).
+// note: mod/user TestHeldMembershipOutlivesExpiryAndExpulsion pins that an
+// expired and an expelled member both answer HeldMembership.
+func TestRelayGraceIsZeroForAFormerMember(t *testing.T) {
+	self, relayer, former := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	auth := newContractAuth()
+	mod := graceModule(self, relayer, auth, time.Minute)
+	mod.User = claimedBy(astral.GenerateIdentity(), self, relayer).withFormer(former)
+	peer, _ := graceRelay(t, mod, relayer)
+
+	awaitImmediateRefusal(t, sendRelay(t, peer, former, self), auth)
+	if n := auth.holds.Load(); n != 0 {
+		t.Fatalf("HoldsContract called %d times for a former member; want 0", n)
+	}
+}
+
 // TestRelayForACallerWhoseContractArrivedIsRefusedWithoutTheGrace: this node
 // already holds the relayer's hosted_app contract to the caller, as a withdrawn
 // or an expired one, so no swarm-state sync is pending; a relay that contract no
