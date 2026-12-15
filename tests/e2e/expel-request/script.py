@@ -4,7 +4,7 @@ approves it on node1, while node1, node2 and node3 run in the User's swarm.
 
 node2's `user.file_expel_request` files the request in node2's SwarmState
 and waits for its outcome. node1 pulls the request, and the User's
-`user.answer_request` on node1 signs the Expulsion that names it. node2's
+`user.answer_request` on node1, as=user, signs the Expulsion that names it. node2's
 call ends with that Expulsion once node2 pulls it. The oracle judges by its
 own reads.
 
@@ -54,9 +54,12 @@ async def main():
                                         token=user_token) as c1:
             request_id = await open_request(c1, n2["identity"],
                                             n3["identity"])
+            # why as=user: the User's key signs an Expulsion, and the
+            # caller names it, as control-plane does (astrald c7_migration).
             approved = await jsonops.value(c1, "user.answer_request?" +
                                            urlencode({"id": request_id,
                                                       "answer": "approve",
+                                                      "as": "user",
                                                       "out": "json"}))
         filed = await asyncio.wait_for(filing, OUTCOME)
 

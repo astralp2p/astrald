@@ -144,6 +144,13 @@ class TestAnswerJoin(unittest.IsolatedAsyncioTestCase):
             await joinreq.answer_join(NODE, "t", JOINER, "decline")
         self.assertIn(f"user.answer_request?id={REQ1}&answer=decline&out=json", c.calls)
 
+    async def test_as_names_the_signer_of_the_answer(self):
+        c = FakeClient(lambda qs: listing((REQ1, "open", join_request(JOINER)))
+                       if qs.startswith("user.swarm_requests") else [envelope("mod.user.contract_signature", {})])
+        with connecting(c):
+            await joinreq.answer_join(NODE, "t", JOINER, as_="user")
+        self.assertIn(f"user.answer_request?id={REQ1}&answer=approve&as=user&out=json", c.calls)
+
     async def test_any_other_refusal_is_raised(self):
         c = FakeClient(lambda qs: listing((REQ1, "open", join_request(JOINER)))
                        if qs.startswith("user.swarm_requests") else [envelope("error_message", "no power")])

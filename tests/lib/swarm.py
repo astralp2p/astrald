@@ -64,7 +64,7 @@ async def link(x: dict, y: dict) -> None:
 
 
 async def admit(carrier: dict, joiner: dict, user_token: str,
-                timeout: float = JOIN_WINDOW) -> dict:
+                timeout: float = JOIN_WINDOW, as_: str = "") -> dict:
     """`joiner` joins through `carrier` and the User answers on `carrier`; the
     signed membership the join answers.
 
@@ -72,12 +72,15 @@ async def admit(carrier: dict, joiner: dict, user_token: str,
     as itself, so the call needs its endpoint and its token. `user_token` is
     the token the answer goes out with: the User's, or a probe's own when the
     test checks that the answer is refused. `timeout` bounds the wait for the
-    membership. A refusal of the join or of the answer raises `RemoteError`.
+    membership. `as_` names the key the answer is signed with, node or user;
+    empty sends no `as`, and the node signs with the User's key, the join's
+    own (`joinreq.answer_query`). A refusal of the join or of the answer
+    raises `RemoteError`.
     """
     if not isinstance(joiner, dict):
         raise TypeError(f"admit: {joiner!r} cannot join as itself; pass its session node")
     try:
-        return await joinreq.admit(carrier, user_token, joiner, timeout)
+        return await joinreq.admit(carrier, user_token, joiner, timeout, as_=as_)
     except jsonops.OpError as e:
         qs = f"user.join?node={carrier['identity']}"
         raise RemoteError(str(e), query=qs) from None

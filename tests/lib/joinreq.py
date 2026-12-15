@@ -109,12 +109,25 @@ async def join_until(joiner: dict, carrier: dict, seconds: float):
             return None
 
 
+def answer_query(id_: str, answer: str, as_: str = "") -> str:
+    """The query string of `user.answer_request` for the request with the
+    entry ID `id_`: `answer` is approve or decline, and `as_` names the key
+    the answer is signed with, node or user. An empty `as_` sends no `as`,
+    so the node signs with the kind's own key: the User's for a join or an
+    expulsion, the node's for a decline (astrald c7_default)."""
+    as_arg = f"&as={as_}" if as_ else ""
+    return f"user.answer_request?id={id_}&answer={answer}{as_arg}&out=json"
+
+
 async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "approve",
-                      window: float = ANSWER_WINDOW):
+                      window: float = ANSWER_WINDOW, as_: str = ""):
     """The User answers the open join request of `joiner` on `key`, the node
     that holds the User's key, and returns the answer the node wrote.
 
-    It waits up to `window` seconds for a request it can answer.
+    It waits up to `window` seconds for a request it can answer. `user_token`
+    is the User's, or the token of the node's appointed manager, which asks
+    the node for the User's signature. `as_` goes to the query
+    (`answer_query`).
     """
     deadline = time.monotonic() + window
     async with await astral.connect(key["endpoint"], token=user_token) as c:
@@ -123,7 +136,7 @@ async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "ap
                 if status != OPEN:
                     continue
                 try:
-                    return await jsonops.value(c, f"user.answer_request?id={id_}&answer={answer}&out=json")
+                    return await jsonops.value(c, answer_query(id_, answer, as_))
                 except jsonops.OpError as e:
                     if not any(text in str(e) for text in NOT_YET):
                         raise
@@ -133,12 +146,13 @@ async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "ap
 
 
 async def admit(key: dict, user_token: str, joiner: dict, seconds: float,
-                carrier: dict | None = None):
+                carrier: dict | None = None, as_: str = ""):
     """`joiner` joins through `carrier` while the User answers on `key`; the
     membership the join answers.
 
     The carrier is `key` unless a member that does not hold the User's key
-    carries the join: its request reaches `key` through the sync.
+    carries the join: its request reaches `key` through the sync. `as_` goes
+    to the answer (`answer_query`).
 
     why both calls end with this one: a join that failed has nothing for the
     answer to approve, and an answer that was refused leaves the join waiting
@@ -146,7 +160,7 @@ async def admit(key: dict, user_token: str, joiner: dict, seconds: float,
     polling, and could approve the next request the joiner files.
     """
     join = asyncio.ensure_future(join_until(joiner, carrier or key, seconds))
-    answer = asyncio.ensure_future(answer_join(key, user_token, joiner["identity"], window=seconds))
+    answer = asyncio.ensure_future(answer_join(key, user_token, joiner["identity"], window=seconds, as_=as_))
     try:
         joined, _ = await asyncio.gather(join, answer)
     finally:

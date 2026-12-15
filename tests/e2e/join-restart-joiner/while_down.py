@@ -23,7 +23,7 @@ async def main():
     nodes, f = doc["nodes"], doc["facts"]["join_pending"]
     carrier = nodes["carrier"]
 
-    answer = await joinreq.answer_join(nodes["key"], f["user_token"], f["joiner"])
+    answer = await joinreq.answer_join(nodes["key"], f["user_token"], f["joiner"], as_="user")
     assert answer["Signer"] == f["user"], (
         f"the answer was signed by {answer['Signer']}; want the User {f['user']}")
 

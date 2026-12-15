@@ -1,0 +1,7 @@
+nodes    = ["ma1", "ma2", "ma3"]
+timeout  = 300
+# why destroys: the manager claims ma1 from new words, ma2 joins it, and
+# ma3's join request stays open with the User's Decline, so no other test may
+# continue this world.
+destroys = true
+facts    = ["manager_answers"]

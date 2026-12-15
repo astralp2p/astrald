@@ -62,7 +62,7 @@ async def main():
         claim = await jsonops.value(c, "user.bootstrap?generate=true&out=json")
     await link(key, carrier)
     await link(carrier, joiner)
-    joined = await joinreq.admit(key, claim["Token"], carrier, DEADLINE)
+    joined = await joinreq.admit(key, claim["Token"], carrier, DEADLINE, as_="user")
     if joined["Contract"]["Subject"] != carrier["identity"]:
         sys.exit(f"driver: carrier joined with a membership of {joined['Contract']['Subject']}")
     want = {key["identity"], carrier["identity"]}

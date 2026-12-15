@@ -7,8 +7,8 @@ The request stays open on the carrier and on the node that holds the User's key.
   `join-restart-joiner` and `join-complete` continue it.
 - **roster** `key`, `carrier`, `joiner`.
 - **driver** `script.py` — `key` claims a User with generated words; `carrier`
-  joins through `key` and the User answers on `key` with the User's token
-  (`lib/joinreq.py`); `joiner` calls `user.join` through `carrier`, which waits
+  joins through `key` and the User answers on `key` with the User's token,
+  naming `as=user` (`lib/joinreq.py`); `joiner` calls `user.join` through `carrier`, which waits
   for the User, and the client leaves after 8 s. The driver records the User,
   the User's token and the three identities (`join_pending`).
 - **oracle** `verify.py` — `key` and `carrier` each list exactly one join request

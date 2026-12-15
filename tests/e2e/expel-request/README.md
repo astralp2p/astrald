@@ -11,7 +11,7 @@ its ban and leaves the swarm.
 - **driver** `script.py`: node2 calls `user.file_expel_request` for node3
   with its own token and stays connected. node1's `user.swarm_requests`,
   read with the User token, lists the open request; the User approves it on
-  node1 with `user.answer_request`. The driver records the request's entry
+  node1 with `user.answer_request`, naming `as=user`. The driver records the request's entry
   ID, the approval's answer and every envelope of node2's call.
 - **oracle** `verify.py`, by its own reads:
   - node2's call answered the request's entry ID first and ended with the

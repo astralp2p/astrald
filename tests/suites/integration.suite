@@ -93,6 +93,7 @@ mcp-peer
 messaging-two-node
 basic-strategy-stalled-endpoint-released
 manager-setup
+manager-answers
 authorizers-persist
 app-register-reattach
 indexer-cursor

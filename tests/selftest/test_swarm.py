@@ -65,6 +65,19 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
                           (self.carrier["endpoint"], "user-token")})
         self.assertTrue(all(c.closed for _, _, c in self.dialled))
 
+    async def test_as_goes_to_the_answer(self):
+        def script(qs):
+            if qs.startswith("user.swarm_requests"):
+                return open_request()
+            if qs.startswith("user.answer_request"):
+                return [envelope("mod.user.contract_signature", {})]
+            return [envelope("mod.auth.signed_contract", SIGNED)]
+
+        with self.connecting(script), mock.patch.object(joinreq, "POLL", 0):
+            await swarm.admit(self.carrier, self.joiner, "user-token", timeout=30.0, as_="user")
+        self.assertIn(f"user.answer_request?id={REQUEST}&answer=approve&as=user&out=json",
+                      self.queries(self.carrier["endpoint"]))
+
     async def test_a_refusal_of_the_join_raises_what_the_astral_py_client_raised(self):
         def script(qs):
             if qs.startswith("user.join"):

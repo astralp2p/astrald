@@ -388,6 +388,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "expel-management-node"),
              ("local", "import-user-software-key"),
              ("local", "introduce-node"), ("local", "join-complete"),
+             ("local", "manager-answers"),
              ("vm", "nearby-join"),
              ("vm", "nearby-relink"), ("vm", "nearby-adopt-ports"),
              ("vm", "nearby-stealth-meet-ports"),
