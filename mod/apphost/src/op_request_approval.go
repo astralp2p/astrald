@@ -34,8 +34,9 @@ var (
 	ErrInvalidTimeout      = fmt.Errorf("invalid timeout: want above 0 and at most %v", user.RequestTimeout)
 )
 
-// The app requests whose Timeout has not passed, answered or not, that this
-// node holds at most: for one app, and for all its apps together. Contract
+// The app requests this node files at most within one request hour
+// (user.RequestTimeout), answered or not, whatever their Timeout: for one
+// app, and for all its apps together. Contract
 // requests count apart (maxOpenContractRequests).
 //
 // why caps, and one per app as well: as for contract requests, SwarmState is
@@ -62,7 +63,8 @@ type opRequestApprovalArgs struct {
 //
 // The op re-attaches to the open app request this node filed for the app with
 // the same approver, text and payload when SwarmState holds no result of it,
-// and otherwise files one within the caps, signed with the node key. It sends
+// and otherwise files one within the caps (openAppRequests), signed with the
+// node key. It sends
 // the request's entry ID, each answer to it as it arrives, and the outcome:
 // this node's result, or apphost.ErrRequestExpired once the Timeout passes
 // with no result. An ack of the outcome within ackTimeout records the
@@ -192,10 +194,11 @@ func receivePayload(ch *channel.Channel) ([]byte, error) {
 }
 
 // appRequestTally is what appRequest reads of the app requests this node
-// filed whose Timeout has not passed.
+// filed within the last request hour (user.RequestTimeout).
 type appRequestTally struct {
 	// match is the entry ID of such a request for the app with the same
-	// approver, text and payload and no result yet, or nil.
+	// approver, text and payload, whose Timeout has not passed, and no result
+	// yet, or nil.
 	match  *astral.ObjectID
 	forApp int
 	total  int
@@ -222,17 +225,22 @@ func (mod *Module) appRequest(ctx *astral.Context, app *astral.Identity, approve
 	return mod.fileAppRequest(ctx, apphostapi.NewCustomRequest(mod.node.Identity(), app, approver, text, payload, timeout))
 }
 
-// openAppRequests counts the app requests this node filed whose Timeout has
-// not passed, those for app among them, and finds the one for app with the
-// same approver, text and payload that has no result of this node.
+// openAppRequests counts the app requests this node filed within the last
+// request hour (user.RequestTimeout), whatever their Timeout, those for app
+// among them, and finds the one for app with the same approver, text and
+// payload whose Timeout has not passed and that has no result of this node.
 //
 // why a request with a result counts: the caps bound how many requests this
 // node adds to the grow-only set per request hour, and an approver may
 // answer at once.
+// why by FiledAt and not by Timeout: a request with a timeout of a moment
+// expires at once, so caps over requests whose Timeout has not passed would
+// let an app file without bound.
 // why no re-attach to a request with a result: its outcome was given, and
 // the app asks again with a fresh request.
 func (mod *Module) openAppRequests(ctx *astral.Context, app *astral.Identity, approver apphostapi.ApproverLevel, text string, payload []byte) (open appRequestTally, err error) {
 	self, now := mod.node.Identity(), time.Now()
+	since := now.Add(-user.RequestTimeout)
 	var matches []*astral.ObjectID
 	closed := map[astral.ObjectID]bool{}
 	err = mod.User.SwarmEach(ctx, func(id *astral.ObjectID, obj astral.Object) bool {
@@ -242,13 +250,13 @@ func (mod *Module) openAppRequests(ctx *astral.Context, app *astral.Identity, ap
 				closed[*e.RequestID] = true
 			}
 		case *apphostapi.SignedCustomRequest:
-			if e.IsNil() || !e.FiledBy.IsEqual(self) || e.Expired(now) {
+			if e.IsNil() || !e.FiledBy.IsEqual(self) || !e.FiledAt.Time().After(since) {
 				return true
 			}
 			open.total++
 			if e.App.IsEqual(app) {
 				open.forApp++
-				if e.Approver == approver && string(e.DisplayText) == text && bytes.Equal(e.Payload, payload) {
+				if !e.Expired(now) && e.Approver == approver && string(e.DisplayText) == text && bytes.Equal(e.Payload, payload) {
 					matches = append(matches, id)
 				}
 			}

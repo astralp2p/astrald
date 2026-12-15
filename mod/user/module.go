@@ -117,14 +117,14 @@ type Module interface {
 	// user key's signature (c7_reversal).
 	//
 	// AnswerAsDefault signs an approval with the kind's own signer
-	// (AnswerKind.Signer) and a decline with the node key, and asks nothing
-	// beyond the kind action (c7_default). AnswerAsNode on a kind whose
-	// approval the user key signs, such as a join or an expulsion, returns
-	// ErrNoPower. A named AnswerAsUser needs the actor to be the user, the
-	// appointed manager on a query from this node, or a caller that may sign
-	// with the user key (crypto's AuthorizeSigner), else ErrNoPower
-	// (c7_asuser_gate). Any other value returns ErrInvalidSigner. A decline is
-	// a Decline signed by that key.
+	// (AnswerKind.Signer) and a decline with the node key (c7_default).
+	// AnswerAsNode on a kind whose approval the user key signs, such as a
+	// join or an expulsion, returns ErrNoPower. The user key, named or chosen
+	// by default, needs the actor to be the user, the appointed manager on a
+	// query from this node, or a caller that may sign with the user key
+	// (crypto's AuthorizeSigner), else ErrNoPower (c7_asuser_gate). Any other
+	// value returns ErrInvalidSigner. A decline is a Decline signed by that
+	// key.
 	//
 	// A kind whose approval this node signs returns ErrNoPower too when the
 	// action is not the signer's, such as an app registration. A contract

@@ -395,10 +395,11 @@ func fileFor(self, app *astral.Identity, payload string) *apphostapi.SignedCusto
 	return &apphostapi.SignedCustomRequest{CustomRequest: apphostapi.NewCustomRequest(self, app, apphostapi.ApproverUser, "", []byte(payload), 0)}
 }
 
-// TestRequestApprovalCaps: the op files at most 4 open app requests for one
-// app and 16 for this node. A request past its Timeout, a request another
-// node filed and a contract request of this node do not count; a request
-// with a result does.
+// TestRequestApprovalCaps: the op files at most 4 app requests for one app
+// and 16 for this node within a request hour. A request filed earlier, a
+// request another node filed and a contract request of this node do not
+// count; a request with a result does, and so does one whose short timeout
+// has passed.
 func TestRequestApprovalCaps(t *testing.T) {
 	t.Run("per app", func(t *testing.T) {
 		h := newFilingHost(t)
@@ -434,6 +435,24 @@ func TestRequestApprovalCaps(t *testing.T) {
 		}
 		if n := len(h.user.filedRequests()); n != 0 {
 			t.Fatalf("filed %d requests; want none", n)
+		}
+	})
+
+	t.Run("short timeouts", func(t *testing.T) {
+		h := newFilingHost(t)
+		args := approvalArgs("")
+		args["timeout"] = "1ns"
+		for i := 0; i < maxOpenAppRequestsPerApp; i++ {
+			c := requestApproval(t, h, h.app, args, []byte{byte(i)})
+			if _, ok := c.next(t).(*astral.ObjectID); !ok {
+				t.Fatalf("request %d with a timeout of 1ns was not filed", i)
+			}
+		}
+		if got := requestApproval(t, h, h.app, args, []byte("past")).refusal(t); got != ErrTooManyOpenAppRequests.Error() {
+			t.Fatalf("a fifth request with a timeout of 1ns answered %q; want %q", got, ErrTooManyOpenAppRequests)
+		}
+		if n := len(h.user.filedRequests()); n != maxOpenAppRequestsPerApp {
+			t.Fatalf("filed %d requests; want %d", n, maxOpenAppRequestsPerApp)
 		}
 	})
 }

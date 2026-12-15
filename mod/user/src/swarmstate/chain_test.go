@@ -200,12 +200,12 @@ func TestVoidedByCoversMembershipAndManageSwarmTrees(t *testing.T) {
 		membershipUntil(t, u, f, until),
 	)
 
-	got := VoidedBy(s, u.id, a.id)
+	got := VoidedBy(s, u.id, a.id, astral.Now(), nil)
 	want := []*astral.Identity{a.id, b.id, c.id, e.id}
 	if !slices.EqualFunc(got, want, (*astral.Identity).IsEqual) {
 		t.Errorf("VoidedBy(a) = %v, want a, b, c, e", got)
 	}
-	if got := VoidedBy(s, u.id, f.id); !slices.EqualFunc(got, []*astral.Identity{f.id}, (*astral.Identity).IsEqual) {
+	if got := VoidedBy(s, u.id, f.id, astral.Now(), nil); !slices.EqualFunc(got, []*astral.Identity{f.id}, (*astral.Identity).IsEqual) {
 		t.Errorf("VoidedBy(f) = %v, want f alone", got)
 	}
 	if !IsMember(s, u.id, c.id) {
@@ -215,7 +215,7 @@ func TestVoidedByCoversMembershipAndManageSwarmTrees(t *testing.T) {
 	// Voids asks of one node what VoidedBy lists; a node the set holds no
 	// Membership of is not voided.
 	for _, n := range []key{a, b, c, d, e, f, newKey()} {
-		if got, want := Voids(s, u.id, a.id, n.id), slices.ContainsFunc(VoidedBy(s, u.id, a.id), n.id.IsEqual); got != want {
+		if got, want := Voids(s, u.id, a.id, n.id, astral.Now(), nil), slices.ContainsFunc(VoidedBy(s, u.id, a.id, astral.Now(), nil), n.id.IsEqual); got != want {
 			t.Errorf("Voids(a, %v) = %v; want %v, as VoidedBy lists it", n.id, got, want)
 		}
 	}
@@ -230,8 +230,59 @@ func TestVoidedByKeepsNodeWithUserIssuedMembership(t *testing.T) {
 	addAll(t, s, holderChain(t, u, until, a)...)
 	addAll(t, s, membershipUntil(t, a, b, until), membershipUntil(t, u, b, until))
 
-	if got := VoidedBy(s, u.id, a.id); !slices.EqualFunc(got, []*astral.Identity{a.id}, (*astral.Identity).IsEqual) {
+	if got := VoidedBy(s, u.id, a.id, astral.Now(), nil); !slices.EqualFunc(got, []*astral.Identity{a.id}, (*astral.Identity).IsEqual) {
 		t.Errorf("VoidedBy(a) = %v, want a alone", got)
+	}
+}
+
+// TestVoidedByIgnoresExpiredMembership: a Membership the user issued that
+// has expired at now keeps no node in the swarm, so expelling the holder that
+// issued the node's Membership in force voids the node.
+func TestVoidedByIgnoresExpiredMembership(t *testing.T) {
+	u, a, c := newKey(), newKey(), newKey()
+	soon, later := time.Now().Add(time.Hour), time.Now().Add(3*time.Hour)
+	s := managementStore(u)
+	addAll(t, s, holderChain(t, u, later, a)...)
+	addAll(t, s, membershipUntil(t, u, c, soon), membershipUntil(t, a, c, later))
+	now := astral.Time(time.Now().Add(2 * time.Hour))
+
+	want := []*astral.Identity{a.id, c.id}
+	if got := VoidedBy(s, u.id, a.id, now, nil); !slices.EqualFunc(got, want, (*astral.Identity).IsEqual) {
+		t.Errorf("VoidedBy(a) after the user's Membership of c expired = %v, want a, c", got)
+	}
+	if !Voids(s, u.id, a.id, c.id, now, nil) {
+		t.Error("Voids(a, c) after the user's Membership of c expired = false, want true")
+	}
+	if got := VoidedBy(s, u.id, a.id, astral.Now(), nil); !slices.EqualFunc(got, []*astral.Identity{a.id}, (*astral.Identity).IsEqual) {
+		t.Errorf("VoidedBy(a) while the user's Membership of c is in force = %v, want a alone", got)
+	}
+}
+
+// TestVoidedByIgnoresChainOfExpelledIssuer: a Membership a node issued keeps
+// no node in the swarm once the user has expelled that issuer, so expelling
+// the other holder that issued the node's Membership voids the node.
+func TestVoidedByIgnoresChainOfExpelledIssuer(t *testing.T) {
+	u, a, d, c := newKey(), newKey(), newKey(), newKey()
+	until := time.Now().Add(time.Hour)
+	s := managementStore(u)
+	addAll(t, s, holderChain(t, u, until, d)...)
+	addAll(t, s, holderChain(t, u, until, a)...)
+	addAll(t, s, membershipUntil(t, d, c, until), membershipUntil(t, a, c, until))
+	dExpelled := func(id *astral.Identity) bool { return id.IsEqual(d.id) }
+	// why a too: a caller may hold the ban of a already, and a still counts.
+	both := func(id *astral.Identity) bool { return id.IsEqual(d.id) || id.IsEqual(a.id) }
+
+	want := []*astral.Identity{a.id, c.id}
+	for name, expelled := range map[string]func(*astral.Identity) bool{"d": dExpelled, "d and a": both} {
+		if got := VoidedBy(s, u.id, a.id, astral.Now(), expelled); !slices.EqualFunc(got, want, (*astral.Identity).IsEqual) {
+			t.Errorf("VoidedBy(a) with %s banned = %v, want a, c", name, got)
+		}
+		if !Voids(s, u.id, a.id, c.id, astral.Now(), expelled) {
+			t.Errorf("Voids(a, c) with %s banned = false, want true", name)
+		}
+	}
+	if got := VoidedBy(s, u.id, a.id, astral.Now(), nil); !slices.EqualFunc(got, []*astral.Identity{a.id}, (*astral.Identity).IsEqual) {
+		t.Errorf("VoidedBy(a) while d counts = %v, want a alone", got)
 	}
 }
 

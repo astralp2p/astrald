@@ -11,8 +11,10 @@ import (
 //
 // why not NodeLocal: the user heads contract chains, so the user may pass the
 // permit on with a contract that names the action. The answer is still signed
-// with the user key, and the host acts only on an answer whose issuer may
-// answer, so such a holder answers only when it may also sign as the user.
+// with the user key, which user.answer_request lets only the user, the
+// appointed manager on a query from this node, and a caller that may sign
+// with the user key choose (c7_asuser_gate), so such a holder answers only
+// when it may also sign as the user.
 func (mod *Module) approveCustomRequestAuthorizer() authmod.TypedHandler {
 	return authmod.Func[*apphostapi.ApproveCustomRequestAction](mod.AuthorizeApproveCustomRequest)
 }

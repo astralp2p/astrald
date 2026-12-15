@@ -150,10 +150,16 @@ func TestManageSwarmUntilCutAtMembership(t *testing.T) {
 	}
 }
 
-// TestIssuerMembershipExpiryVoidsChildAtRead: a Membership a holder issued,
+// TestChildLeavesAtIssuerMembershipExpiry: a Membership a holder issued,
 // bound by the holder's Membership, stops counting when that expires; the
 // pass wakes then and the child leaves with the holder, one Left each.
-func TestIssuerMembershipExpiryVoidsChildAtRead(t *testing.T) {
+//
+// note: admission nests the child's expiry within its issuer's contracts
+// (issuerRooted), so the child lapses by its own expiry at that moment, and
+// the cut of issuedUntil at the issuer's expiry is redundant here. The test
+// holds the observer's wake and its events; TestExpellingIssuerVoidsItsChain
+// holds the cut at an issuer's expulsion.
+func TestChildLeavesAtIssuerMembershipExpiry(t *testing.T) {
 	e := newMemberEnv(t)
 	a, c := astral.GenerateIdentity(), astral.GenerateIdentity()
 	ma := memberContractFor(t, e.issuer, a, time.Minute)
@@ -176,11 +182,14 @@ func TestIssuerMembershipExpiryVoidsChildAtRead(t *testing.T) {
 	e.requireEvents(t)
 }
 
-// TestIssuerManageSwarmExpiryVoidsChildAtRead: a Membership a holder issued,
+// TestChildLeavesAtIssuerManageSwarmExpiry: a Membership a holder issued,
 // bound by the holder's ManageSwarmAction, stops counting when that expires;
 // the pass wakes then, the child leaves, and the holder stays with its power
 // changed.
-func TestIssuerManageSwarmExpiryVoidsChildAtRead(t *testing.T) {
+//
+// note: as in TestChildLeavesAtIssuerMembershipExpiry, the child lapses by
+// its own expiry, which admission nests within the issuer's contract.
+func TestChildLeavesAtIssuerManageSwarmExpiry(t *testing.T) {
 	e := newMemberEnv(t)
 	a, c := astral.GenerateIdentity(), astral.GenerateIdentity()
 	power := powerFor(t, e.issuer, a, manageSwarmAction, time.Minute)

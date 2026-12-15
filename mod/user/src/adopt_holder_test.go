@@ -197,10 +197,10 @@ func TestMemberCarryJoinOnHolderGetsItsOwnMembership(t *testing.T) {
 
 // TestCarryJoinOfPendingAdoptionProposesNodeIssued: while user.adopt of the
 // node or its manager runs for the joiner on a ManageSwarmAction holder,
-// user.carry_join sends the holder's Membership and ManageSwarmAction
-// contract, each once, and the proposal of a Membership from the holder that
-// ends with the holder's ManageSwarmAction contract; a joiner reads the
-// stream and signs that proposal (c4_rolepath, c4_chain).
+// user.carry_join sends the holder's ManageSwarmAction contract, then the
+// holder's Membership last, each once, and the proposal of a Membership from
+// the holder that ends with the holder's ManageSwarmAction contract; a joiner
+// reads the stream and signs that proposal (c4_rolepath, c4_chain).
 func TestCarryJoinOfPendingAdoptionProposesNodeIssued(t *testing.T) {
 	f := newHolderAdoptFixture(t)
 	f.adopting(t)
@@ -208,12 +208,12 @@ func TestCarryJoinOfPendingAdoptionProposesNodeIssued(t *testing.T) {
 	objs := f.carry(t, f.joiner)
 
 	if len(objs) != 5 {
-		t.Fatalf("answered %v; want the Membership, the ManageSwarmAction contract, a request, a proposal and an end", objs)
+		t.Fatalf("answered %v; want the ManageSwarmAction contract, the Membership, a request, a proposal and an end", objs)
 	}
-	f.requireCarrierMembership(t, objs[0])
-	if sc, ok := objs[1].(*auth.SignedContract); !ok || !mustID(t, sc).IsEqual(mustID(t, f.ms)) {
-		t.Fatalf("sent %v after the Membership; want the ManageSwarmAction contract", objs[1])
+	if sc, ok := objs[0].(*auth.SignedContract); !ok || !mustID(t, sc).IsEqual(mustID(t, f.ms)) {
+		t.Fatalf("sent %v first; want the ManageSwarmAction contract", objs[0])
 	}
+	f.requireCarrierMembership(t, objs[1])
 	r, ok := objs[2].(*user.SignedJoinRequest)
 	if !ok {
 		t.Fatalf("sent %v; want the join request", objs[2])
@@ -326,12 +326,12 @@ func TestJoinerCollectsHolderIssuedMembershipAfterAdoption(t *testing.T) {
 	objs := f.carry(t, f.joiner)
 
 	if len(objs) != 4 {
-		t.Fatalf("answered %v; want the Membership, the ManageSwarmAction contract, the joiner's Membership and an end", objs)
+		t.Fatalf("answered %v; want the ManageSwarmAction contract, the Membership, the joiner's Membership and an end", objs)
 	}
-	f.requireCarrierMembership(t, objs[0])
-	if sc, ok := objs[1].(*auth.SignedContract); !ok || !mustID(t, sc).IsEqual(mustID(t, f.ms)) {
-		t.Fatalf("sent %v after the Membership; want the ManageSwarmAction contract", objs[1])
+	if sc, ok := objs[0].(*auth.SignedContract); !ok || !mustID(t, sc).IsEqual(mustID(t, f.ms)) {
+		t.Fatalf("sent %v first; want the ManageSwarmAction contract", objs[0])
 	}
+	f.requireCarrierMembership(t, objs[1])
 	joiner := &Module{Deps: Deps{Auth: &indexAuth{}, Crypto: &recordingCrypto{}}, node: &identityNode{id: f.joiner}, log: log.New(f.joiner)}
 	joiner.bans.Store(&banSet{})
 	session := &joinSession{mod: joiner, carrier: f.nodeID}

@@ -115,7 +115,7 @@ func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 // user's expulsions (admitExpulsion), and Identity reads nil once this node
 // leaves.
 func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
-	voided := swarmstate.VoidedBy(mod.swarmState, e.Issuer, e.Subject)
+	voided := swarmstate.VoidedBy(mod.swarmState, e.Issuer, e.Subject, astral.Now(), mod.bannedBy(e.Issuer))
 	linked := make([]bool, len(voided))
 	for i, id := range voided {
 		linked[i] = mod.Nodes.IsLinked(id)
@@ -184,7 +184,7 @@ func (mod *Module) settleSwarmEntry(obj astral.Object) {
 	case *auth.SignedContract:
 		mod.indexSwarmContract(e)
 	case *user.SignedExpulsion:
-		if swarmstate.Voids(mod.swarmState, e.Issuer, e.Subject, mod.node.Identity()) {
+		if mod.voids(e.Issuer, e.Subject, mod.node.Identity()) {
 			mod.leaveSwarm()
 		}
 	}

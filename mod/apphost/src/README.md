@@ -59,8 +59,9 @@ astral-go's `api/apphost/client`.
 Only an app this node hosts may file, from this device and not from a web
 page. The host signs an `apphost.CustomRequest` with its node key and adds
 it to SwarmState. A call with the same approver, text and payload while
-that request has no result re-attaches to it instead. A node holds at most
-4 open app requests per app and 16 in all.
+that request has no result re-attaches to it instead. A node files at most
+4 app requests per app and 16 in all within one request hour (1 hour),
+whatever their timeouts.
 
 The op streams the request's entry ID, each answer as it arrives, and then
 the outcome: the host's `apphost.CustomRequestResult`, or

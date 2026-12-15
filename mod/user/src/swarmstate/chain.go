@@ -230,18 +230,23 @@ func (s *chainSet) Get(id *astral.ObjectID) (astral.Object, bool) {
 }
 
 // VoidedBy returns s, then, in the insertion order of their Memberships,
-// every other node that holds a Membership rooted in set (Memberships) and
-// holds none once every contract to s is treated as absent from set: the
-// nodes whose Membership issuer is below s, and those whose issuer loses its
-// ManageSwarmAction through s (c4_voided). It reads no clock and no other
-// expulsion.
-func VoidedBy(set View, swarmUser, s *astral.Identity) []*astral.Identity {
+// every other node that holds a Membership in force at now and rooted in set
+// (Memberships), and holds none once every contract to s is treated as absent
+// from set: the nodes whose Membership issuer is below s, and those whose
+// issuer loses its ManageSwarmAction through s (c4_voided). expelled reports
+// the nodes the swarm's user has banned; s counts as not banned.
+//
+// why the clock and the other bans: VoidedBy names the nodes the read rule
+// drops once s is banned, so a Membership that has expired, or rests on a node
+// already expelled, keeps no node in the swarm (child 4 read rule).
+func VoidedBy(set View, swarmUser, s *astral.Identity, now astral.Time, expelled func(*astral.Identity) bool) []*astral.Identity {
+	live := inForce{set: set, now: now, expelled: expelled, except: s}
 	voided := []*astral.Identity{s}
 	decided := map[string]bool{s.String(): true}
-	without := withoutSubject{set: set, id: s}
-	for _, sc := range allMemberships(set) {
+	without := withoutSubject{set: live, id: s}
+	for _, sc := range allMemberships(live) {
 		k := sc.Subject.String()
-		if decided[k] || !membershipCounts(set, swarmUser, sc) {
+		if decided[k] || !membershipCounts(live, swarmUser, sc) {
 			continue
 		}
 		decided[k] = true
@@ -252,22 +257,74 @@ func VoidedBy(set View, swarmUser, s *astral.Identity) []*astral.Identity {
 	return voided
 }
 
-// Voids reports whether VoidedBy(set, swarmUser, s) lists id: id is s, or id
-// holds a Membership rooted in set and holds none once every contract to s is
-// treated as absent from set. It reads no clock and no other expulsion.
+// Voids reports whether VoidedBy(set, swarmUser, s, now, expelled) lists id:
+// id is s, or id holds a Membership in force at now and rooted in set, and
+// holds none once every contract to s is treated as absent from set.
 //
 // why apart from VoidedBy: a reader asking of one node walks that node's
 // chains alone, and answers a node with a Membership the user issued from its
 // own contracts.
-func Voids(set View, swarmUser, s, id *astral.Identity) bool {
+func Voids(set View, swarmUser, s, id *astral.Identity, now astral.Time, expelled func(*astral.Identity) bool) bool {
 	if id.IsEqual(s) {
 		return true
 	}
-	held := Memberships(set, swarmUser, id)
+	live := inForce{set: set, now: now, expelled: expelled, except: s}
+	held := Memberships(live, swarmUser, id)
 	if len(held) == 0 || slices.ContainsFunc(held, func(sc *auth.SignedContract) bool { return sc.Issuer.IsEqual(swarmUser) }) {
 		return false
 	}
-	return !IsMember(withoutSubject{set: set, id: s}, swarmUser, id)
+	return !IsMember(withoutSubject{set: live, id: s}, swarmUser, id)
+}
+
+// inForce is set without the signed contracts a reader no longer counts at
+// now: those whose ExpiresAt is not after now, and those to a node expelled
+// reports, except the node except.
+//
+// why except: VoidedBy compares the swarm with s against the swarm without
+// it, and a caller may already hold the ban of s.
+type inForce struct {
+	set      View
+	now      astral.Time
+	expelled func(*astral.Identity) bool
+	except   *astral.Identity
+}
+
+var _ indexed = inForce{}
+
+func (f inForce) hides(obj astral.Object) bool {
+	sc, ok := obj.(*auth.SignedContract)
+	if !ok || sc.IsNil() {
+		return false
+	}
+	return !sc.ExpiresAt.Time().After(f.now.Time()) ||
+		(!sc.Subject.IsEqual(f.except) && f.expelled != nil && f.expelled(sc.Subject))
+}
+
+func (f inForce) Each(fn func(id *astral.ObjectID, obj astral.Object) bool) {
+	f.set.Each(func(id *astral.ObjectID, obj astral.Object) bool {
+		return f.hides(obj) || fn(id, obj)
+	})
+}
+
+func (f inForce) Get(id *astral.ObjectID) (astral.Object, bool) {
+	obj, ok := f.set.Get(id)
+	if !ok || f.hides(obj) {
+		return nil, false
+	}
+	return obj, true
+}
+
+func (f inForce) subjectContracts(subject *astral.Identity) []*auth.SignedContract {
+	return f.visible(ContractsTo(f.set, subject))
+}
+
+func (f inForce) membershipList() []*auth.SignedContract {
+	return f.visible(allMemberships(f.set))
+}
+
+// visible returns the contracts of list f does not hide, in order.
+func (f inForce) visible(list []*auth.SignedContract) []*auth.SignedContract {
+	return slices.DeleteFunc(slices.Clone(list), func(sc *auth.SignedContract) bool { return f.hides(sc) })
 }
 
 // withoutSubject is set without the signed contracts to id.

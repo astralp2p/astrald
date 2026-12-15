@@ -114,7 +114,7 @@ func (mod *Module) voidingBan(peer *astral.Identity) *user.SignedExpulsion {
 	}
 	for _, bans := range *set {
 		for _, e := range bans {
-			if e.Issuer.IsEqual(swarmUser) && !e.Subject.IsEqual(peer) && swarmstate.Voids(mod.swarmState, swarmUser, e.Subject, peer) {
+			if e.Issuer.IsEqual(swarmUser) && !e.Subject.IsEqual(peer) && mod.voids(swarmUser, e.Subject, peer) {
 				return e
 			}
 		}
@@ -153,7 +153,7 @@ func (mod *Module) receiveExpulsion(signed *user.SignedExpulsion) error {
 	switch {
 	case signed.IsNil(), swarmUser == nil:
 		return objects.ErrPushRejected
-	case !signed.Issuer.IsEqual(swarmUser), !swarmstate.Voids(mod.swarmState, swarmUser, signed.Subject, mod.node.Identity()):
+	case !signed.Issuer.IsEqual(swarmUser), !mod.voids(swarmUser, signed.Subject, mod.node.Identity()):
 		return objects.ErrPushRejected
 	}
 
@@ -296,6 +296,21 @@ func (mod *Module) banOf(issuer, subject *astral.Identity) *user.SignedExpulsion
 		}
 	}
 	return nil
+}
+
+// voids reports whether the ban of s by swarmUser voids id at now
+// (swarmstate.Voids), with the other bans of swarmUser in the ban set.
+func (mod *Module) voids(swarmUser, s, id *astral.Identity) bool {
+	return swarmstate.Voids(mod.swarmState, swarmUser, s, id, astral.Now(), mod.bannedBy(swarmUser))
+}
+
+// bannedBy returns the test of whether swarmUser has banned a node, on the
+// ban set; it reports no ban before Run builds the set.
+//
+// why not isExpelled: it fails closed before the set is built, and a reader of
+// the voided nodes would then find nobody in the swarm and void nobody.
+func (mod *Module) bannedBy(swarmUser *astral.Identity) func(*astral.Identity) bool {
+	return func(id *astral.Identity) bool { return mod.banOf(swarmUser, id) != nil }
 }
 
 // banOn returns the ban the swarm's user (Identity) issued on subject, or nil

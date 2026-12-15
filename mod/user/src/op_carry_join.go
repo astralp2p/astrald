@@ -91,27 +91,30 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 }
 
 // carrierChain returns what user.carry_join sends before the join, root
-// first and each once: the chain of membership, this node's own, and
-// membership; then, when this node issues the joiner's membership, the
-// contracts that membership rests on: the ManageSwarmAction contract and its
-// chain that adoption records, or the chain of handed, the joiner's
-// membership in force, when this node issued it.
+// first and each once: the chain of membership, this node's own; then, when
+// this node issues the joiner's membership, the contracts that membership
+// rests on: the ManageSwarmAction contract and its chain that adoption
+// records, or the chain of handed, the joiner's membership in force, when
+// this node issued it; and last membership (c4_chain).
 //
 // why the chain of handed: a joiner that collects a membership this node
 // issued after the adoption ended checks it against the chain it reads, as
 // it checks the proposal (joinSession.check).
 // why each once: a ManageSwarmAction contract rests on a Membership of this
-// node, often the one this node sends first.
+// node, often this node's own, which the stream sends last.
+// why membership last: a joiner may read the chain until the carrier's own
+// Membership, as user.carry_join step 1 describes it.
 func (mod *Module) carrierChain(membership *auth.SignedContract, adoption *pendingAdoption, handed *auth.SignedContract) []*auth.SignedContract {
 	swarmUser := mod.Identity()
-	links := append(swarmstate.ChainOf(mod.swarmState, swarmUser, membership), membership)
+	chain := swarmstate.ChainOf(mod.swarmState, swarmUser, membership)
 	if adoption != nil {
-		links = appendNew(links, adoption.chain...)
+		chain = append(chain, adoption.chain...)
 	}
 	if handed != nil && handed.Issuer.IsEqual(mod.node.Identity()) {
-		links = appendNew(links, swarmstate.ChainOf(mod.swarmState, swarmUser, handed)...)
+		chain = append(chain, swarmstate.ChainOf(mod.swarmState, swarmUser, handed)...)
 	}
-	return links
+	links := appendNew([]*auth.SignedContract{membership}, chain...)
+	return append(links[1:], membership)
 }
 
 // appendNew appends to links, in order, each of more whose entry ID links

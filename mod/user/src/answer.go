@@ -24,11 +24,14 @@ import (
 // its auto-answer rules, so the node key's decline is the answer of today
 // for every kind (c7_default).
 // why the gate of the user key after the kind action: the kind action says
-// who may answer, and the gate says who may name the user key (c7_asuser_gate).
-// why an absent as passes no gate: it keeps the signer of today and the rule
-// of today, the kind action alone (c7_default), so a ManageSwarmAction holder
-// still approves a join or an expulsion on a node that holds the user key
-// (a ManageSwarm holder's expel: pending operator decision).
+// who may answer, and the gate says who may choose the user key
+// (c7_asuser_gate).
+// why the gate reads the resolved signer: an absent as chooses the user key
+// for a join, an expulsion and a user-level app request (c7_default), and
+// only the three callers of mayAnswerAsUser choose it, explicitly or by
+// default (user.answer_request, Signers). Any other holder of the kind action
+// gets "no power" there (a ManageSwarm holder's expel: pending operator
+// decision).
 func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool, as usermod.AnswerSigner) ([]astral.Object, error) {
 	if !as.Valid() {
 		return nil, usermod.ErrInvalidSigner
@@ -52,7 +55,7 @@ func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *ast
 	case !mod.Auth.Authorize(ctx, kind.Action(actor, id)):
 		return nil, usermod.ErrNoPower
 	}
-	named, natural := as, kind.Signer(req)
+	natural := kind.Signer(req)
 	if !approve {
 		natural = usermod.AnswerAsNode
 	}
@@ -62,7 +65,7 @@ func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *ast
 	switch {
 	case as == usermod.AnswerAsNode && natural == usermod.AnswerAsUser:
 		return nil, usermod.ErrNoPower
-	case named == usermod.AnswerAsUser && !mod.mayAnswerAsUser(ctx, actor):
+	case as == usermod.AnswerAsUser && !mod.mayAnswerAsUser(ctx, actor):
 		return nil, usermod.ErrNoPower
 	case !approve:
 		return mod.decline(ctx, as, id)

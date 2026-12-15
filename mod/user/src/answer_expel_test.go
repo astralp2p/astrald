@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
+	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -34,11 +35,11 @@ func userKeyFixture(t *testing.T, entries ...astral.Object) (*answerFixture, *cr
 	return f, key
 }
 
-// TestApproveSignsExpulsionWithRequestID: an approval of an expel request
-// asks auth for ApproveExpelAction of the request with the caller as actor,
-// then writes and answers the user's ban of the request's subject, signed by
-// the user key and naming the request as RequestID. A second approval answers
-// the same ban and writes nothing.
+// TestApproveSignsExpulsionWithRequestID: the user's approval of an expel
+// request asks auth for ApproveExpelAction of the request with the user as
+// actor, then writes and answers the user's ban of the request's subject,
+// signed by the user key and naming the request as RequestID. A second
+// approval answers the same ban and writes nothing.
 //
 // why a ban with no request in the set: the lookup of an earlier approval
 // reads every ban, and the ban of a user.expel names no request.
@@ -47,7 +48,7 @@ func TestApproveSignsExpulsionWithRequestID(t *testing.T) {
 	req := expelRequestOf(subject)
 	f, key := userKeyFixture(t, sampleSigned(astral.GenerateIdentity(), astral.GenerateIdentity()), req)
 	userID := f.mod.Identity()
-	id, caller := mustID(t, req), astral.GenerateIdentity()
+	id, caller := mustID(t, req), userID
 
 	first := f.answer(t, caller, id, "approve", "")
 	after := SwarmIDsForTest(f.mod.swarmState)
@@ -92,22 +93,36 @@ func TestApproveRefusesExpelOfTheUser(t *testing.T) {
 	}
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
+	objs := f.answer(t, f.mod.Identity(), mustID(t, req), "approve", "")
 
 	requireRefusal(t, objs, usermod.ErrExpelSwarmUser.Error())
 	f.requireUnchanged(t, before)
 }
 
-// TestUserAndHolderApproveExpelRequest runs the auth walk with the handlers
-// this module registers: a ManageSwarmAction holder approves an expel request
-// with the ban the user key signs, and the user's approval returns that ban.
-// This node, though it holds ManageSwarmAction, the request's filer, a
-// ManageUserDataAction holder, and the manager get "no power" and write
-// nothing.
-func TestUserAndHolderApproveExpelRequest(t *testing.T) {
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+// userSignerCrypto signs with the marker signature and lets only the key's
+// owner sign with a key, as crypto does with no sudo contract.
+type userSignerCrypto struct{ signingCrypto }
+
+func (userSignerCrypto) AuthorizeSigner(_ *astral.Context, caller *astral.Identity, key *crypto.PublicKey) error {
+	if caller.IsEqual(secp256k1.Identity(key)) {
+		return nil
+	}
+	return cryptomod.ErrForeignKey
+}
+
+// TestUserApprovesExpelRequestHolderGetsNoPower runs the auth walk with the
+// handlers this module registers: the user's approval of an expel request
+// writes and answers the ban the user key signs. A ManageSwarmAction holder
+// holds the approve action, but an absent as chooses the user key for an
+// expulsion, and the holder is none of the three callers that may choose it
+// (c7_asuser_gate), so it gets "no power", as do this node, though it holds
+// ManageSwarmAction, the request's filer, a ManageUserDataAction holder, and
+// the manager. None of them writes anything.
+func TestUserApprovesExpelRequestHolderGetsNoPower(t *testing.T) {
+	userKey := secp256k1.New()
+	userID, nodeID := secp256k1.Identity(secp256k1.PublicKey(userKey)), astral.GenerateIdentity()
 	_, mod := answerWalk(t, userID, nodeID)
-	mod.Crypto = signingCrypto{}
+	mod.Crypto = userSignerCrypto{}
 	mod.ready = make(chan struct{})
 	close(mod.ready)
 	req := expelRequestOf(astral.GenerateIdentity())
@@ -135,6 +150,7 @@ func TestUserAndHolderApproveExpelRequest(t *testing.T) {
 		id   *astral.Identity
 	}{
 		{"this node, a ManageSwarmAction holder", nodeID},
+		{"a ManageSwarmAction holder that may not sign as the user", swarmManager},
 		{"the filer, a ManageUserDataAction holder", req.FiledBy},
 		{"a manager no user contract names", astral.GenerateIdentity()},
 	} {
@@ -145,20 +161,15 @@ func TestUserAndHolderApproveExpelRequest(t *testing.T) {
 		}
 	}
 
-	objs := approve(swarmManager)
+	objs := approve(userID)
 	if len(objs) != 1 {
-		t.Fatalf("the holder's approval answered %v; want the ban", objs)
+		t.Fatalf("the user's approval answered %v; want the ban", objs)
 	}
 	e, ok := objs[0].(*user.SignedExpulsion)
 	if !ok || e.IsNil() || !e.Issuer.IsEqual(userID) || !e.Subject.IsEqual(req.Subject) {
-		t.Fatalf("the holder's approval answered %v; want the user's ban of %v", objs[0], req.Subject)
+		t.Fatalf("the user's approval answered %v; want the user's ban of %v", objs[0], req.Subject)
 	}
 	if _, stored := mod.swarmState.Get(mustID(t, e)); !stored {
 		t.Fatal("the set does not hold the ban")
-	}
-
-	objs = approve(userID)
-	if len(objs) != 1 || mustID(t, objs[0]).String() != mustID(t, e).String() {
-		t.Fatalf("the user's approval answered %v; want the stored ban %v", objs, e)
 	}
 }

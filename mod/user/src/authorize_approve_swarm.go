@@ -11,7 +11,8 @@ import (
 // why holders: a ManageSwarmAction holder adds nodes (c9_addnodes, operator
 // 2026-12-14).
 // note: the approval signs the Membership with the user key, so a holder
-// approves only on a node that holds it.
+// approves only on a node that holds it, and only as a caller that may
+// choose the user key (mayAnswerAsUser, c7_asuser_gate).
 // note: the appointed manager approves through its own clause, on a query
 // from this node, and asks this node for the user key's signature
 // (managerAnswer, c7_reversal).
@@ -25,8 +26,9 @@ func (mod *Module) AuthorizeApproveJoin(_ *astral.Context, a *user.ApproveJoinAc
 // why holders: a ManageSwarmAction holder expels nodes (c9_addnodes, operator
 // 2026-12-14).
 // note: the Expulsion that answers is signed with the user key, so a holder
-// approves only on a node that holds it (a ManageSwarm holder's expel: pending
-// operator decision).
+// approves only on a node that holds it, and only as a caller that may
+// choose the user key (mayAnswerAsUser, c7_asuser_gate; a ManageSwarm
+// holder's expel: pending operator decision).
 // note: the appointed manager approves through its own clause, on a query
 // from this node (managerAnswer, c7_reversal).
 func (mod *Module) AuthorizeApproveExpel(_ *astral.Context, a *user.ApproveExpelAction) bool {

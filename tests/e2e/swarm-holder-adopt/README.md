@@ -46,7 +46,7 @@ ManageSwarmAction. It also puts the User's key on `ha-a`, and the oracle
 checks that the adoption did not use it: the call goes out with `ha-a`'s
 node token, never as the User. For the same reason the depth-2 step (`ha-c`
 granted ManageSwarmAction adopts a fourth node) is left to the unit tests
-(`mod/user/src/swarmstate/chain_test.go`, `chain_read_test.go`).
+(`mod/user/src/swarmstate/chain_test.go`, `mod/user/src/chain_read_test.go`).
 
 ## Why `ha-c` leaves
 
@@ -62,5 +62,6 @@ decision).
 
 - A holder's manager calling `user.adopt`: `TestManagerAdoptsWithTheNodeKey`
   holds it.
-- The expiry of the holder's contracts: `TestIssuerMembershipExpiryVoidsChildAtRead`
-  and `TestIssuerManageSwarmExpiryVoidsChildAtRead` hold it.
+- The expiry of the holder's contracts: `TestChildLeavesAtIssuerMembershipExpiry`
+  and `TestChildLeavesAtIssuerManageSwarmExpiry` hold the wake and the events
+  (`mod/user/src/chain_read_test.go`).

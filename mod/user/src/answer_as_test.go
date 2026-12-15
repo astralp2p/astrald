@@ -2,6 +2,7 @@ package user
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -188,4 +189,70 @@ func TestDeclineAsUserSignedByUserKey(t *testing.T) {
 		t.Fatalf("answered %v; want the signer's error", objs)
 	}
 	keyless.requireUnchanged(t, before)
+}
+
+// TestAbsentAsGatesTheUserKeyDefault: an approval with no as of a join
+// request, an expel request, or a request whose kind names the user key as
+// its own signer, as an app request of level user does, chooses the user key,
+// so the gate of the user key decides (c7_asuser_gate): this node and any
+// other app get "no power" and nothing is written, though the kind action
+// allows them. The user and a caller that may sign as the user pass the gate,
+// and an expulsion they approve is the user's ban.
+//
+// why a stub on the contract request: the gate reads only the kind's signer,
+// and the stub gives a kind with a request window the user key signs by
+// default (customRequestSigner is tested in apphost).
+func TestAbsentAsGatesTheUserKeyDefault(t *testing.T) {
+	sudo := astral.GenerateIdentity()
+	reqs := answerRequests()
+	calls := 0
+	userSigned := stubKind(&calls)
+	userSigned.signer = usermod.AnswerAsUser
+	kinds := maps.Clone(ownAnswerKinds)
+	kinds[reqs[0].ObjectType()] = userSigned
+	withAnswerKinds(t, kinds)
+
+	for _, req := range reqs {
+		t.Run(req.ObjectType(), func(t *testing.T) {
+			for _, c := range []struct {
+				name   string
+				caller func(f *answerFixture) *astral.Identity
+			}{
+				{"this node", func(f *answerFixture) *astral.Identity { return f.nodeID }},
+				{"another app", func(*answerFixture) *astral.Identity { return astral.GenerateIdentity() }},
+			} {
+				f, key := userKeyFixture(t, req)
+				f.mod.Crypto = sudoCrypto{nodeKeyCrypto: nodeKeyCrypto{key: key}, sudo: sudo}
+				f.mod.Sys = &tokenIssuer{manager: astral.GenerateIdentity()}
+				before := SwarmIDsForTest(f.mod.swarmState)
+
+				requireRefusal(t, f.answer(t, c.caller(f), mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
+				f.requireUnchanged(t, before)
+			}
+			if calls != 0 {
+				t.Fatalf("the kind approved %d times; want none", calls)
+			}
+		})
+	}
+
+	for _, c := range []struct {
+		name   string
+		caller func(f *answerFixture) *astral.Identity
+	}{
+		{"the user", func(f *answerFixture) *astral.Identity { return f.mod.Identity() }},
+		{"a caller that may sign as the user", func(*answerFixture) *astral.Identity { return sudo }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, key := userKeyFixture(t, reqs[1])
+			f.mod.Crypto = sudoCrypto{nodeKeyCrypto: nodeKeyCrypto{key: key}, sudo: sudo}
+			f.mod.Sys = &tokenIssuer{manager: astral.GenerateIdentity()}
+
+			objs := f.answer(t, c.caller(f), mustID(t, reqs[1]), "approve", "")
+
+			e, ok := objs[0].(*user.SignedExpulsion)
+			if len(objs) != 1 || !ok || e.IsNil() || !e.Issuer.IsEqual(f.mod.Identity()) {
+				t.Fatalf("answered %v; want the user's ban", objs)
+			}
+		})
+	}
 }
