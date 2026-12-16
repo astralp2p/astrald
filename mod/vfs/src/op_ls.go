@@ -23,31 +23,14 @@ func (mod *Module) OpLs(ctx *astral.Context, q *routing.IncomingQuery, args opLs
 		path = *args.Path
 	}
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, readAt(path))
+	entries, err := mod.Open(q.Caller(), args.VFS).Ls(ctx, path)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-
-	names, err := parsePath(path)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	rows, err := mod.listFolder(vol, names)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	for _, row := range rows {
-		entry, err := mod.readEntry(vol, row)
-		if err != nil {
-			return ch.Send(astral.Err(err))
-		}
-
-		if err = ch.Send(entry); err != nil {
+	for _, entry := range entries {
+		if err := ch.Send(entry); err != nil {
 			return err
 		}
 	}
-
 	return ch.Send(&astral.EOS{})
 }

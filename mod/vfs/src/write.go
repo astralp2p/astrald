@@ -69,32 +69,23 @@ func (mod *Module) openWriter(ctx *astral.Context) (objectsapi.Writer, error) {
 	return w, nil
 }
 
-// receiveContent copies blobs into the writer until the commit message and commits. It answers a nil ObjectID when
-// the stream ends before the commit message. A stream above the allowance is cut off with vfsapi.ErrQuotaExceeded.
-func receiveContent(ctx *astral.Context, ch *channel.Channel, w objectsapi.Writer, allowed uint64) (id *astral.ObjectID, err error) {
-	var size uint64
-
+// receiveContent copies blobs into w until the commit message, then commits and answers the entry. It answers a nil
+// entry when the stream ends before the commit message.
+func receiveContent(ctx *astral.Context, ch *channel.Channel, w vfsapi.FileWriter) (entry *vfsapi.Entry, err error) {
 	err = ch.Switch(
 		func(blob *astral.Blob) error {
-			// why: a cut-off stream answers quota exceeded and its writer is discarded (operator decision 2026-11-12).
-			if size += uint64(len(*blob)); size > allowed {
-				return vfsapi.ErrQuotaExceeded
-			}
-
 			_, err := w.Write(*blob)
 			return err
 		},
 		func(*objectsapi.CommitMsg) (err error) {
-			if id, err = w.Commit(); err != nil {
+			if entry, err = w.Commit(); err != nil {
 				return err
 			}
-
 			return channel.ErrBreak
 		},
 		channel.WithContext(ctx),
 	)
-
-	return id, err
+	return entry, err
 }
 
 // recordFile records the committed content at the path in one change: missing parents are created, a file there

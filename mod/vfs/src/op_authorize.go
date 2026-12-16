@@ -30,16 +30,13 @@ func (mod *Module) OpAuthorize(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(refused)
 	}
 
-	names, err := parsePath(string(a.Path))
-	if err != nil {
+	if _, err := parsePath(string(a.Path)); err != nil {
 		return ch.Send(refused)
 	}
 
 	var fileID *astral.ObjectID
-	if vol, err := mod.db.findVolume(mod.identity); err == nil {
-		if id, err := mod.findFileID(vol, names); err == nil {
-			fileID = &id
-		}
+	if e, err := mod.Open(mod.identity, mod.identity).Stat(ctx, string(a.Path)); err == nil && !e.IsFolder() {
+		fileID = &e.ID
 	}
 
 	if !mod.User.AuthorizeSwarmStateRead(ctx, a.Actor(), string(a.Path), fileID) {

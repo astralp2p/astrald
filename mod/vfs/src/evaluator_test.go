@@ -98,8 +98,8 @@ func (f *evaluatorFixture) vfsWithEvaluator(t *testing.T, allow bool) (*astral.I
 // access reports whether the caller may read and whether it may write the VFS, as an operation asks.
 func (f *evaluatorFixture) access(caller, vfs *astral.Identity) (read, write bool) {
 	ctx := testContext()
-	_, rerr := f.mod.authorizeVFS(ctx, caller, vfs, accessRead)
-	_, werr := f.mod.authorizeVFS(ctx, caller, vfs, accessWrite)
+	_, rerr := f.mod.vfsOf(caller, vfs).volume(ctx, accessRead)
+	_, werr := f.mod.vfsOf(caller, vfs).volume(ctx, accessWrite)
 
 	return rerr == nil, werr == nil
 }
@@ -259,7 +259,7 @@ func TestTheEvaluatorIsAskedOnceAboutTheCaller(t *testing.T) {
 		t.Fatalf("the auth walk asked the evaluator about %v; want no question", e.actors)
 	}
 
-	if _, err := f.mod.authorizeVFS(testContext(), app, vfs, readAt("/a/b")); err != nil {
+	if _, err := f.mod.vfsOf(app, vfs).volume(testContext(), readAt("/a/b")); err != nil {
 		t.Fatalf("a caller the evaluator allows was refused: %v", err)
 	}
 	if len(e.actors) != 1 || !e.actors[0].IsEqual(app) {

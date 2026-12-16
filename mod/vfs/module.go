@@ -7,6 +7,7 @@ repository of the objects module. See VFS 6 for the specification.
 package vfs
 
 import (
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -29,4 +30,8 @@ type Module interface {
 	//
 	// The call is not an authorized query: it is for modules inside the node, such as apphost.
 	SetEvaluator(id *astral.Identity, endpoint string) error
+
+	// Open returns the VFS vfsID as caller uses it: each call checks the caller's access as the vfs operations do.
+	// A nil vfsID names the caller's own VFS.
+	Open(caller, vfsID *astral.Identity) vfsapi.VFS
 }

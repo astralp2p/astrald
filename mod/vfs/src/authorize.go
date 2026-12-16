@@ -39,32 +39,6 @@ func (mod *Module) isRootCaller(caller *astral.Identity) bool {
 	return mod.User != nil && caller.IsEqual(mod.User.Identity())
 }
 
-// authorizeVFS checks the caller in the order of VFS 6, section 6: authorization first, then whether the VFS
-// exists. The caller of this function checks the path after it.
-//
-// A read or a write is allowed as mayAccess says. A write does not imply a read. The zero identity is never allowed.
-// The errors are vfsapi.ErrNotPermitted and vfsapi.ErrNoSuchVFS.
-func (mod *Module) authorizeVFS(ctx *astral.Context, caller, vfsID *astral.Identity, want access) (*dbVolume, error) {
-	if !mod.mayAccess(ctx, caller, vfsID, want) {
-		return nil, vfsapi.ErrNotPermitted
-	}
-
-	return mod.db.findVolume(vfsID)
-}
-
-// mayAccess reports whether a caller may read or write a VFS: the caller is the VFS identity, or a root caller, or
-// allows says yes. The zero identity may do nothing.
-func (mod *Module) mayAccess(ctx *astral.Context, caller, vfsID *astral.Identity, want access) bool {
-	switch {
-	case caller.IsZero():
-		return false
-	case caller.IsEqual(vfsID), mod.isRootCaller(caller):
-		return true
-	}
-
-	return mod.allows(ctx, caller, vfsID, want)
-}
-
 // allows reports whether the auth module allows want for caller, or else the evaluator of the VFS does.
 // why: asked here, once about the caller, and never in the auth walk, which would ask it about a contract's issuer.
 func (mod *Module) allows(ctx *astral.Context, caller, vfsID *astral.Identity, want access) bool {
@@ -87,18 +61,6 @@ func (mod *Module) authorizeManage(ctx *astral.Context, caller *astral.Identity)
 	}
 
 	return vfsapi.ErrNotPermitted
-}
-
-// authorizeVFSQuery authorizes the caller of a query on the VFS the query names and returns it. A nil vfsArg names
-// the caller.
-//
-// The caller checks the path after this call, as VFS 6, section 6 orders it.
-func (mod *Module) authorizeVFSQuery(ctx *astral.Context, q *routing.IncomingQuery, vfsArg *astral.Identity, want access) (*dbVolume, error) {
-	if vfsArg == nil {
-		vfsArg = q.Caller()
-	}
-
-	return mod.authorizeVFS(ctx, q.Caller(), vfsArg, want)
 }
 
 // authorizeManageQuery checks a query for a manage operation: it must not come from the network, and its caller
