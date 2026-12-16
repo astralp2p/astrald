@@ -57,7 +57,7 @@ func TestClaimAddsMembershipToStore(t *testing.T) {
 	f := newUnclaimedStoreFixture(t)
 	signed := nodeContract(f.userID, f.nodeID)
 
-	if err := f.mod.claim(f.mod.ctx, signed); err != nil {
+	if err := f.mod.claim(f.mod.ctx, f.userID, signed); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
 
@@ -113,7 +113,7 @@ func TestBackfillAddsExistingContractsAtClaim(t *testing.T) {
 	}
 
 	claim := nodeContract(f.userID, f.nodeID)
-	if err := f.mod.claim(f.mod.ctx, claim); err != nil {
+	if err := f.mod.claim(f.mod.ctx, f.userID, claim); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
 

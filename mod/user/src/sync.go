@@ -50,8 +50,8 @@ func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err 
 		return nil
 	}
 
-	if mod.Dir.DisplayName(ac.Issuer) == "" {
-		mod.Dir.SetAlias(ac.Issuer, string(info.UserAlias))
+	if mod.Dir.DisplayName(mod.Identity()) == "" {
+		mod.Dir.SetAlias(mod.Identity(), string(info.UserAlias))
 	}
 
 	mod.log.Info("syncAlias: updating %v alias %v", nodeID, info.NodeAlias)

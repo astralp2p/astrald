@@ -27,7 +27,7 @@ func userKeyFixture(t *testing.T, entries ...astral.Object) (*answerFixture, *cr
 	f := newAnswerFixture(t, true, entries...)
 	key := secp256k1.New()
 	userID := secp256k1.Identity(secp256k1.PublicKey(key))
-	if err := f.mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}}); err != nil {
+	if err := setActive(f.mod, userID, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}}); err != nil {
 		t.Fatalf("seed the active contract: %v", err)
 	}
 	f.mod.Crypto = nodeKeyCrypto{key: key}

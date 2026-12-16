@@ -43,8 +43,8 @@ type handlerAuth struct {
 	mod *Module
 }
 
-func (a handlerAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
-	return handlersAllow(a.mod, action)
+func (a handlerAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+	return handlersAllow(a.mod, action) || a.indexAuth.Authorize(ctx, action)
 }
 
 // joinAnswerFixture is a claimed node that holds the user key, in a swarm
@@ -76,10 +76,16 @@ func (f *joinAnswerFixture) file(t *testing.T, filedAt time.Time) *user.SignedJo
 }
 
 // propose adds the proposal that joinProposal builds for the request id as
-// if it were asked, and returns it.
+// if it were asked, issued by the user, and returns it.
 func (f *joinAnswerFixture) propose(t *testing.T, id *astral.ObjectID, asked *user.JoinRequest) *user.SignedContractProposal {
 	t.Helper()
-	body, err := joinProposal(f.userID, id, asked)
+	return f.proposeBy(t, f.userID, id, asked)
+}
+
+// proposeBy is propose with issuer as the issuer of the membership.
+func (f *joinAnswerFixture) proposeBy(t *testing.T, issuer *astral.Identity, id *astral.ObjectID, asked *user.JoinRequest) *user.SignedContractProposal {
+	t.Helper()
+	body, err := joinProposal(issuer, id, asked)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,6 +252,36 @@ func TestApproveJoinOnlyByTheUser(t *testing.T) {
 		t.Fatalf("signed %d times; want none", len(f.crypto.calls))
 	}
 	f.requireUnchanged(t, before)
+}
+
+// TestApproveJoinByManagerNode: this node, holding the manage_swarm power,
+// approves a join with its own key when the proposal names it the issuer, and
+// finds none when only the user's proposal is in the set. The user finds only
+// the user's proposal.
+func TestApproveJoinByManagerNode(t *testing.T) {
+	f := newJoinAnswerFixture(t)
+	f.auth.managers = []*astral.Identity{f.nodeID}
+	r := f.file(t, time.Now())
+	id := mustID(t, r)
+	f.sign(t, f.propose(t, id, r.JoinRequest), f.joiner)
+
+	if _, err := f.mod.AnswerAs(f.mod.ctx, f.nodeID, id, true); !errors.Is(err, usermod.ErrNoJoinProposal) {
+		t.Fatalf("AnswerAs as the node = %v; want %v", err, usermod.ErrNoJoinProposal)
+	}
+
+	p := f.proposeBy(t, f.nodeID, id, r.JoinRequest)
+	f.sign(t, p, f.joiner)
+	objs, err := f.mod.AnswerAs(f.mod.ctx, f.nodeID, id, true)
+	if err != nil || len(objs) != 1 {
+		t.Fatalf("AnswerAs as the node = %v, %v; want one signature", objs, err)
+	}
+	if s, ok := objs[0].(*user.ContractSignature); !ok || !s.Signer.IsEqual(f.nodeID) || !s.ProposalID.IsEqual(mustID(t, p)) {
+		t.Fatalf("answered %v; want the node's signature on its proposal", objs[0])
+	}
+	call := f.crypto.calls[len(f.crypto.calls)-1]
+	if !secp256k1.Identity(call.key).IsEqual(f.nodeID) {
+		t.Fatalf("signed as %v; want the node key", secp256k1.Identity(call.key))
+	}
 }
 
 // TestApproveSignsExactlyOneObject: the user's approval of a join signs the

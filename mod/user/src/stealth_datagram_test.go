@@ -62,7 +62,7 @@ func stealthDatagram(t *testing.T, key *crypto.PrivateKey, userID *astral.Identi
 	node := &identityNode{id: nodeID}
 	userMod := &Module{node: node, log: log.New(nodeID), Transports: transports}
 	signed := &auth.SignedContract{Contract: &auth.Contract{Issuer: userID, Subject: nodeID}}
-	if err := userMod.config.ActiveContract.Set(nil, signed); err != nil {
+	if err := setActive(userMod, userID, signed); err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
 

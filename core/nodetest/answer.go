@@ -13,6 +13,9 @@ import (
 //
 // why the wait for an answer: n lists a request from its filing, and refuses to approve it
 // until its set holds the proposal of the membership and the joiner's signature on it.
+// why as the user, then as the node: n carries the join, and the issuer of its proposal is the
+// node when n holds the manage_swarm power and the request needs no more than manage_user_data;
+// each signer finds only the proposal it issues.
 func (n *Node) AnswerAsUser(userID, joiner *astral.Identity, approve bool) astral.Object {
 	n.t.Helper()
 
@@ -25,15 +28,16 @@ func (n *Node) AnswerAsUser(userID, joiner *astral.Identity, approve bool) astra
 		if id == nil {
 			return false
 		}
-		var err error
-		answer, err = n.User(userID).AnswerRequest(ctx, id, approve, "user")
-		switch {
-		case err == nil:
-			return true
-		case usermod.IsNotYetAnswerable(err):
-			return false
+		for _, as := range []string{"user", "node"} {
+			var err error
+			answer, err = n.User(userID).AnswerRequest(ctx, id, approve, as)
+			switch {
+			case err == nil:
+				return true
+			case !usermod.IsNotYetAnswerable(err):
+				n.t.Fatalf("user.answer_request %v as %v on %v: %v", id, as, n.Identity(), err)
+			}
 		}
-		n.t.Fatalf("user.answer_request %v on %v: %v", id, n.Identity(), err)
 		return false
 	})
 	return answer

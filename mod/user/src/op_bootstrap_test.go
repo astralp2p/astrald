@@ -538,7 +538,7 @@ func TestBootstrapRejects(t *testing.T) {
 func TestBootstrapRefusesAClaimedNode(t *testing.T) {
 	f := newBootstrapFixture()
 	owner := astral.GenerateIdentity()
-	err := f.mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: owner}})
+	err := setActive(f.mod, owner, &auth.SignedContract{Contract: &auth.Contract{Issuer: owner}})
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
@@ -626,12 +626,13 @@ func TestBootstrapRetryCompletesClaim(t *testing.T) {
 func TestClaimRefusesSecondClaim(t *testing.T) {
 	f := newBootstrapFixture()
 	owner := astral.GenerateIdentity()
-	err := f.mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: owner}})
+	err := setActive(f.mod, owner, &auth.SignedContract{Contract: &auth.Contract{Issuer: owner}})
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
 
-	err = f.mod.claim(nil, nodeContract(astral.GenerateIdentity(), f.nodeID))
+	other := astral.GenerateIdentity()
+	err = f.mod.claim(nil, other, nodeContract(other, f.nodeID))
 	if !errors.Is(err, errClaimed) {
 		t.Fatalf("claim: %v; want errClaimed", err)
 	}
@@ -671,7 +672,7 @@ func TestConcurrentClaimsCommitOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = f.mod.claim(nil, claims[i])
+			errs[i] = f.mod.claim(nil, claims[i].Issuer, claims[i])
 		}()
 	}
 	wg.Wait()

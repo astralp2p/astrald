@@ -11,13 +11,13 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// joinKind approves a join request under ApproveJoinAction with the user's
-// signature on the membership that answers it.
+// joinKind approves a join request under ApproveJoinAction with the signature
+// of the signer on the membership that answers it.
 //
-// why no Approval: the user's signature is the answer, and with the joiner's
-// it completes the membership (join decision 2a).
-// why the action decides who answers: its handler allows the user alone, and
-// a contract the user signs is the only way to hand the right on.
+// why no Approval: the signer's signature is the answer, and with the
+// joiner's it completes the membership (join decision 2a).
+// why the action decides who answers: its handler allows the user, and this
+// node when it holds the manage_swarm power.
 var joinKind = answerKind{
 	action:  joinAction,
 	approve: approveJoinRequest,
@@ -28,30 +28,31 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 	return &user.ApproveJoinAction{Action: auth.NewAction(actor), RequestID: id}
 }
 
-// approveJoinRequest returns the user's signature on the membership that
-// answers the join request req, whose entry ID is id: the one the set holds,
-// else a new one the user key signs. It refuses an expelled joiner or
-// carrier, a request whose proposal the set lacks, a proposal the joiner has
-// not signed, and a new signature for a joiner whose membership in force the
-// set holds.
+// approveJoinRequest returns the signature of signer, the user or this node, on
+// the membership that answers the join request req, whose entry ID is id: the
+// one the set holds, else a new one the key of signer signs. It refuses an
+// expelled joiner or carrier, a request whose proposal the set lacks, a
+// proposal the joiner has not signed, and a new signature for a joiner whose
+// membership in force the set holds.
 //
 // why the one body joinProposal builds: it fixes the issuer, the joiner, the
-// powers, the expiry and the carrier as proposer, so the user signs what the
+// powers, the expiry and the carrier as proposer, so the signer signs what the
 // request asks for or declines (join decision 9).
+// why the signer is the issuer: the carrier filed the proposal of one issuer,
+// so a signer that is not that issuer finds none.
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
-// the user is a second entry and can assemble a second membership.
+// the signer is a second entry and can assemble a second membership.
 // note: admission checked the joiner's signature against the contract of the
 // proposal, so the set holding it is the check.
 // note: a key that a signer binding holds, such as a Coldcard's, signs after
 // a press; nothing is written before the op adds the signature.
-func approveJoinRequest(mod *Module, ctx *astral.Context, _ *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
+func approveJoinRequest(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r := req.(*user.SignedJoinRequest)
 	if mod.isBanned(r.Joiner) || mod.isBanned(r.Carrier) {
 		return nil, user.ErrExpelled
 	}
 
-	swarmUser := mod.Identity()
-	body, err := joinProposal(swarmUser, id, r.JoinRequest)
+	body, err := joinProposal(signer, id, r.JoinRequest)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +67,7 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, _ *astral.Identity, id
 	if signatureOf(mod.swarmState, proposalID, r.Joiner) == nil {
 		return nil, usermod.ErrJoinerNotSigned
 	}
-	if s := signatureOf(mod.swarmState, proposalID, swarmUser); s != nil {
+	if s := signatureOf(mod.swarmState, proposalID, signer); s != nil {
 		return []astral.Object{s}, nil
 	}
 	// why: a join never changes the powers of a member in force, and the walk
@@ -83,9 +84,9 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, _ *astral.Identity, id
 		return nil, usermod.ErrNodeAlreadyMember
 	}
 
-	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(swarmUser), p.Contract)
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(signer), p.Contract)
 	if err != nil {
 		return nil, fmt.Errorf("sign the membership: %w", err)
 	}
-	return []astral.Object{&user.ContractSignature{ProposalID: proposalID, Signer: swarmUser, Sig: sig}}, nil
+	return []astral.Object{&user.ContractSignature{ProposalID: proposalID, Signer: signer, Sig: sig}}, nil
 }

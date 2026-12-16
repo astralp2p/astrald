@@ -32,18 +32,24 @@ func seedMember(t *testing.T, authority *authsrc.Module, issuer, subject *astral
 // ManageUserDataAction to the user and to a node whose Membership, or a later
 // contract the user issued to it, carries the permit, and refuses a node
 // without one, a node with only the other power, an expelled node and no
-// identity.
+// identity. A node a manager admitted holds manage_user_data and nothing
+// more, and holds none once the manager is expelled.
 func TestManageActionsWalk(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
 	swarm, data, bare, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	promoted := astral.GenerateIdentity()
+	promoted, admitted, admittedByBare, admittedByExpelled, admittedSwarm :=
+		astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, swarm, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, data, time.Hour, manageUserDataAction)
 	seedMember(t, authority, userID, bare, time.Hour)
 	seedMember(t, authority, userID, expelled, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, promoted, time.Hour)
 	indexPermit(t, authority, userID, promoted, manageSwarmAction, 0)
+	seedMember(t, authority, swarm, admitted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, bare, admittedByBare, time.Hour, manageUserDataAction)
+	seedMember(t, authority, expelled, admittedByExpelled, time.Hour, manageUserDataAction)
+	seedMember(t, authority, swarm, admittedSwarm, time.Hour, manageSwarmAction)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	ctx := astral.NewContext(nil)
@@ -58,6 +64,10 @@ func TestManageActionsWalk(t *testing.T) {
 		{"a node whose Membership carries no power", bare, [2]bool{false, false}},
 		{"a node the user later gave ManageSwarmAction by a contract", promoted, [2]bool{true, false}},
 		{"an expelled node", expelled, [2]bool{false, false}},
+		{"a node a manager admitted", admitted, [2]bool{false, true}},
+		{"a node a Member admitted", admittedByBare, [2]bool{false, false}},
+		{"a node an expelled manager admitted", admittedByExpelled, [2]bool{false, false}},
+		{"a node a manager admitted with ManageSwarmAction", admittedSwarm, [2]bool{false, false}},
 		{"no identity", nil, [2]bool{false, false}},
 	} {
 		got := [2]bool{

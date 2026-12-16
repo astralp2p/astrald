@@ -190,6 +190,69 @@ func TestCarryJoinHandsOverExistingMembership(t *testing.T) {
 	}
 }
 
+// TestCarryJoinProposalIssuer: a carrier that holds the manage_swarm power
+// proposes a membership issued by itself for no power or manage_user_data
+// alone, and one issued by the user for manage_swarm; a carrier without the
+// power proposes the user's. The node approves only what it issues: it finds
+// no proposal for manage_swarm, and is refused without the power.
+func TestCarryJoinProposalIssuer(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		manager bool
+		powers  string
+		node    bool
+		want    error
+	}{
+		{"a manager, no power", true, "", true, usermod.ErrJoinerNotSigned},
+		{"a manager, manage_user_data", true, "manage_user_data", true, usermod.ErrJoinerNotSigned},
+		{"a manager, manage_swarm", true, "manage_swarm", false, usermod.ErrNoJoinProposal},
+		{"a manager, both powers", true, "manage_swarm,manage_user_data", false, usermod.ErrNoJoinProposal},
+		{"no manager, no power", false, "", false, usermod.ErrNoPower},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newJoinAnswerFixture(t)
+			if c.manager {
+				f.auth.managers = []*astral.Identity{f.nodeID}
+			}
+
+			objs := f.carry(t, f.joiner, c.powers)
+
+			p, ok := objs[2].(*user.SignedContractProposal)
+			if !ok {
+				t.Fatalf("answered %v; want a proposal third", objs)
+			}
+			if got := p.Contract.Issuer.IsEqual(f.nodeID); got != c.node {
+				t.Fatalf("issued by %v; want the node %v", p.Contract.Issuer, c.node)
+			}
+			id := mustID(t, objs[1])
+			if _, err := f.mod.AnswerAs(f.mod.ctx, f.nodeID, id, true); !errors.Is(err, c.want) {
+				t.Fatalf("AnswerAs as the node = %v; want %v", err, c.want)
+			}
+		})
+	}
+}
+
+// TestCarryJoinSendsTheIssuerLink: a carrier whose membership a manager node
+// issued sends, before it, the manager's membership by the user, and no
+// contract that is not a membership.
+func TestCarryJoinSendsTheIssuerLink(t *testing.T) {
+	f := newCarryFixture(t)
+	manager := astral.GenerateIdentity()
+	active := nodeContract(manager, f.nodeID)
+	if err := setActive(f.mod, f.userID, active); err != nil {
+		t.Fatal(err)
+	}
+	link := contractWith(f.userID, manager, user.MemberAction{}.ObjectType(), manageSwarmAction)
+	f.auth.seed(contractWith(f.userID, manager, manageSwarmAction))
+	f.auth.seed(link)
+
+	objs := f.carry(t, f.joiner, "")
+
+	if len(objs) < 2 || !mustID(t, objs[0]).IsEqual(mustID(t, link)) || !mustID(t, objs[1]).IsEqual(mustID(t, active)) {
+		t.Fatalf("answered %v; want the manager's membership, then the carrier's", objs)
+	}
+}
+
 // TestCarryJoinReusesOpenRequest: a call files a request and its proposal
 // only when the set lacks them: a second call answers the same two, a call
 // after a crash between the two files only the proposal, and an expired

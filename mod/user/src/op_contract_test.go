@@ -22,7 +22,7 @@ func contractOpModule(t *testing.T, nodeID *astral.Identity, active *auth.Signed
 	}
 	mod := &Module{Deps: Deps{Nodes: nodes}, node: &identityNode{id: nodeID}}
 	if active != nil {
-		if err := mod.config.ActiveContract.Set(nil, active); err != nil {
+		if err := setActive(mod, active.Issuer, active); err != nil {
 			t.Fatalf("seed active contract: %v", err)
 		}
 	}

@@ -18,8 +18,14 @@ import (
 type joinSession struct {
 	mod     *Module
 	carrier *astral.Identity
-	// issuer is the issuer of the carrier's membership, nil until it arrives.
-	issuer *astral.Identity
+	// user is the user of the swarm, nil until the carrier's membership
+	// arrives: the issuer of that membership, or of the issuer link.
+	user *astral.Identity
+	// link is the membership of the issuer of the carrier's membership, which a
+	// node-admitted carrier sends first; nil for any other carrier.
+	link *auth.SignedContract
+	// carrierMembership is the carrier's membership, nil until it arrives.
+	carrierMembership *auth.SignedContract
 	// request is the ID of the join request the carrier sent, nil until then.
 	request *astral.ObjectID
 	// signed reports whether this session signed a proposal.
@@ -30,17 +36,21 @@ type joinSession struct {
 
 // receive reads obj, the next object of the stream, and returns the reply to
 // it: the node's signature for a proposal, else nil. The carrier's membership
-// comes first; a later membership is the joiner's.
+// comes first, after the issuer link when the carrier is node-admitted; a later
+// membership is the joiner's.
 //
 // note: an answer to the request, such as a Decline, changes nothing here,
 // and the wait goes on.
 func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Object, error) {
 	switch o := obj.(type) {
 	case *auth.SignedContract:
-		if s.issuer == nil {
-			return nil, s.readCarrierMembership(o)
+		switch {
+		case s.user != nil:
+			return nil, s.readMembership(o)
+		case s.link == nil && !o.IsNil() && !o.Subject.IsEqual(s.carrier):
+			return nil, s.readLink(o)
 		}
-		return nil, s.readMembership(o)
+		return nil, s.readCarrierMembership(o)
 	case *user.SignedJoinRequest:
 		id, err := astral.ResolveObjectID(o)
 		s.request = id
@@ -51,11 +61,29 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 	return nil, nil
 }
 
-// readCarrierMembership records the issuer of mc, the carrier's membership.
-// It refuses the join when this node holds its own expulsion by that issuer.
+// readLink records l, the membership of the issuer of the carrier's membership
+// that a node-admitted carrier sends first, once it is a user-issued
+// membership with the manage_swarm power.
+//
+// why: the issuer of the carrier's membership is a manager node, and only its
+// own membership by the user roots the carrier's in the swarm.
+func (s *joinSession) readLink(l *auth.SignedContract) error {
+	if !user.IsMembership(l.Contract) || len(l.HasPermit(user.ManageSwarmAction{}.ObjectType())) == 0 {
+		return usermod.ErrCarrierNotMember
+	}
+	if err := s.mod.Auth.VerifyContract(l); err != nil {
+		return fmt.Errorf("%w: %w", usermod.ErrCarrierNotMember, err)
+	}
+	s.link = l
+	return nil
+}
+
+// readCarrierMembership records the user of the swarm, the issuer of mc, the
+// carrier's membership, or of the link when one came first. It refuses the
+// join when this node holds its own expulsion by that user.
 //
 // why the signatures: the joiner checks every membership it signs or claims
-// against this issuer, so a carrier must not name one it holds no membership
+// against this user, so a carrier must not name one it holds no membership
 // of.
 // why the expulsion: a carrier that lacks the ban, such as a member that
 // invites this node (user.adopt), would carry it back into the swarm that
@@ -67,10 +95,18 @@ func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
 	if err := s.mod.Auth.VerifyContract(mc); err != nil {
 		return fmt.Errorf("%w: %w", usermod.ErrCarrierNotMember, err)
 	}
-	if s.mod.isExpelled(mc.Issuer, s.mod.node.Identity()) {
+	swarmUser := mc.Issuer
+	if s.link != nil {
+		if !mc.Issuer.IsEqual(s.link.Subject) {
+			return usermod.ErrCarrierNotMember
+		}
+		swarmUser = s.link.Issuer
+	}
+	if s.mod.isExpelled(swarmUser, s.mod.node.Identity()) {
 		return user.ErrExpelled
 	}
-	s.issuer = mc.Issuer
+	s.user = swarmUser
+	s.carrierMembership = mc
 	return nil
 }
 
@@ -124,16 +160,19 @@ func (s *joinSession) readMembership(m *auth.SignedContract) error {
 	return nil
 }
 
-// check reports whether c is issued by the issuer of the carrier's membership
-// to this node.
+// check reports whether c is issued to this node by the user of the swarm or
+// by the carrier.
 //
+// why the carrier: a manager node issues the membership of a node it admits.
 // note: it reads no permit; what a permit grants is for the auth walk to decide.
+// note: a carrier that holds no manage_swarm power issues a membership no
+// swarm admits (swarmstate.admitContract).
 func (s *joinSession) check(c *auth.Contract) error {
 	switch {
 	case c == nil:
 		return usermod.ErrMembershipMismatch
-	case s.issuer == nil || !c.Issuer.IsEqual(s.issuer):
-		return fmt.Errorf("%w: issued by %v, want %v", usermod.ErrMembershipMismatch, c.Issuer, s.issuer)
+	case s.user == nil || !c.Issuer.IsEqual(s.user) && !c.Issuer.IsEqual(s.carrier):
+		return fmt.Errorf("%w: issued by %v, want %v or %v", usermod.ErrMembershipMismatch, c.Issuer, s.user, s.carrier)
 	case !c.Subject.IsEqual(s.mod.node.Identity()):
 		return fmt.Errorf("%w: issued to %v", usermod.ErrMembershipMismatch, c.Subject)
 	}

@@ -115,7 +115,7 @@ func newStoreFixture(t *testing.T, claimed bool) *storeFixture {
 	f := &storeFixture{receiverFixture: newReceiverFixture(t, userID)}
 	f.mod.Nearby = idleNearby{}
 	if claimed {
-		if err := f.mod.config.ActiveContract.Set(nil, nodeContract(userID, f.nodeID)); err != nil {
+		if err := setActive(f.mod, userID, nodeContract(userID, f.nodeID)); err != nil {
 			t.Fatalf("set the active contract: %v", err)
 		}
 	}
@@ -502,7 +502,7 @@ func TestBansDerivedFromStoreAfterRestart(t *testing.T) {
 	restarted.mod.Nearby = idleNearby{}
 	restarted.auth.seed(nodeContract(first.userID, subject))
 	restarted.mod.swarmState = restarted.mod.newSwarmState(first.files)
-	if err := restarted.mod.config.ActiveContract.Set(nil, first.mod.ActiveContract()); err != nil {
+	if err := setActive(restarted.mod, first.userID, first.mod.ActiveContract()); err != nil {
 		t.Fatalf("set the active contract: %v", err)
 	}
 	restarted.mod.loadSwarmState()

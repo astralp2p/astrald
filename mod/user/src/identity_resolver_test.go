@@ -20,7 +20,7 @@ func claimedModule(t *testing.T, issuer *astral.Identity) *Module {
 		return mod
 	}
 
-	err := mod.config.ActiveContract.Set(nil, &auth.SignedContract{
+	err := setActive(mod, issuer, &auth.SignedContract{
 		Contract: &auth.Contract{Issuer: issuer},
 	})
 	if err != nil {

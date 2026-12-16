@@ -1,6 +1,8 @@
 package swarmstate
 
 import (
+	"slices"
+
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -48,15 +50,36 @@ func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Ad
 	}
 }
 
-// IsMember reports whether the set holds a membership swarmUser issued to id.
-// It stops at the first one.
+// IsMember reports whether the set holds a membership swarmUser issued to id,
+// or one issued to id by a member that holds a membership of swarmUser with the
+// manage_swarm power.
 //
-// note: a member stays one after its membership expires or it is expelled.
+// note: a member stays one after its membership expires or it is expelled; the
+// set keeps the memberships of a former user, so the issuer's own is checked
+// against swarmUser.
 func IsMember(set View, swarmUser, id *astral.Identity) bool {
+	var issuers []*astral.Identity
+	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		if sc, ok := obj.(*auth.SignedContract); ok && user.IsMembership(sc.Contract) && sc.Subject.IsEqual(id) {
+			issuers = append(issuers, sc.Issuer)
+		}
+		return true
+	})
+	// why after the pass: holdsManageSwarm reads the set, and a read inside
+	// Each would hold its lock twice.
+	return slices.ContainsFunc(issuers, func(issuer *astral.Identity) bool {
+		return issuer.IsEqual(swarmUser) || holdsManageSwarm(set, swarmUser, issuer)
+	})
+}
+
+// holdsManageSwarm reports whether the set holds a membership swarmUser issued
+// to id that carries the manage_swarm permit.
+func holdsManageSwarm(set View, swarmUser, id *astral.Identity) bool {
 	found := false
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		found = ok && user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id)
+		found = ok && user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) &&
+			len(sc.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0
 		return !found
 	})
 	return found

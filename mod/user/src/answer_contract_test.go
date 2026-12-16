@@ -64,7 +64,7 @@ func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *wa
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	seedMember(t, authority, userID, f.nodeID, time.Hour, powers...)
 	// why: the links of the node expire with its Membership.
-	if err := mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: membershipOf(t, userID, f.nodeID, time.Hour)}); err != nil {
+	if err := setActive(mod, userID, &auth.SignedContract{Contract: membershipOf(t, userID, f.nodeID, time.Hour)}); err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
 	// why a table of its own: the answer kinds of the table call the module

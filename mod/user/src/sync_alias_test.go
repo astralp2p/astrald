@@ -93,7 +93,7 @@ func newAliasModule(t *testing.T, answer astral.Object) (*Module, *aliasNode) {
 	// note: the tree.Value is unbound in tests, so Set updates its local cache and
 	// ActiveContract() reads it back.
 	active := &auth.SignedContract{Contract: &auth.Contract{Issuer: userID, Subject: nodeID}}
-	if err := mod.config.ActiveContract.Set(nil, active); err != nil {
+	if err := setActive(mod, userID, active); err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
 	return mod, node

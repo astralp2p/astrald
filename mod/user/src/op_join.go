@@ -81,14 +81,21 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	m, err := mod.joinThrough(waitCtx, nodeID, args.Powers)
+	s, err := mod.joinThrough(waitCtx, nodeID, args.Powers)
 	if err == nil {
-		err = mod.claim(ctx, m)
+		err = mod.claim(ctx, s.user, s.membership)
 	}
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	return ch.Send(m)
+	// why: a membership the carrier issued is admitted once the set holds the
+	// carrier's own, and a node this one carries a join for asks for the
+	// carrier's at once, before any pull brings it.
+	if !s.membership.Issuer.IsEqual(s.user) {
+		mod.addSwarmEntry(s.carrierMembership)
+		mod.addSwarmEntry(s.membership)
+	}
+	return ch.Send(s.membership)
 }
 
 // admitJoin returns the node a user.join query from q names, or the refusal
@@ -149,9 +156,10 @@ func (mod *Module) admitInvitation() error {
 }
 
 // joinThrough asks carrier, as this node, to carry this node into its swarm
-// for powers, and returns the membership carrier hands over once the user
-// signed it. Each object carrier sends goes through a joinSession.
-func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, powers string) (*auth.SignedContract, error) {
+// for powers, and returns the session that holds the user of the swarm and the
+// membership carrier hands over once it is approved. Each object carrier sends
+// goes through the joinSession.
+func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, powers string) (*joinSession, error) {
 	// why: the session reads the ban set, which Run builds before ready.
 	if err := mod.waitReady(ctx); err != nil {
 		return nil, err
@@ -167,7 +175,7 @@ func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, po
 	case s.membership == nil:
 		return nil, usermod.ErrNoMembershipHandedOver
 	}
-	return s.membership, nil
+	return s, nil
 }
 
 // findRoute gives user.join, user.adopt and user.introduce a route to nodeID

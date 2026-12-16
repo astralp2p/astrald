@@ -25,11 +25,11 @@ import (
 // over that link.
 
 // requireMembership fails unless m is a Membership of subject issued by
-// userID.
-func requireMembership(t *testing.T, m *auth.SignedContract, userID, subject *astral.Identity) {
+// issuer.
+func requireMembership(t *testing.T, m *auth.SignedContract, issuer, subject *astral.Identity) {
 	t.Helper()
-	if m.IsNil() || !m.Issuer.IsEqual(userID) || !m.Subject.IsEqual(subject) || !user.IsMembership(m.Contract) {
-		t.Fatalf("got %v; want a Membership of %v issued by %v", m, subject, userID)
+	if m.IsNil() || !m.Issuer.IsEqual(issuer) || !m.Subject.IsEqual(subject) || !user.IsMembership(m.Contract) {
+		t.Fatalf("got %v; want a Membership of %v issued by %v", m, subject, issuer)
 	}
 }
 
@@ -51,7 +51,9 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 	if err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", b.Identity(), a.Identity(), err)
 	}
-	requireMembership(t, m, userID, b.Identity())
+	// note: a holds every power, so it issues the membership of a node that asks for no more than
+	// manage_user_data, and signs it with its own key.
+	requireMembership(t, m, a.Identity(), b.Identity())
 	if active := activeContractOf(b); !resolveID(t, active).IsEqual(resolveID(t, m)) {
 		t.Fatalf("the node's active contract is %v; want the membership user.adopt returned", active)
 	}
@@ -66,8 +68,8 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 		t.Fatalf("the membership answers %v; want a join request of %v that %v carries", m.RequestID, b.Identity(), a.Identity())
 	}
 	p := proposalIn(store, a.Identity(), m.RequestID)
-	if p == nil || signatureIn(store, resolveID(t, p), b.Identity()) == nil || signatureIn(store, resolveID(t, p), userID) == nil {
-		t.Fatal("the member does not hold the proposal and the signatures of the node and the user on it")
+	if p == nil || signatureIn(store, resolveID(t, p), b.Identity()) == nil || signatureIn(store, resolveID(t, p), a.Identity()) == nil {
+		t.Fatal("the member does not hold the proposal and the signatures of the node and the member on it")
 	}
 	if !store.Has(resolveID(t, m)) {
 		t.Fatal("the member does not hold the membership")
@@ -175,7 +177,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	if r.err != nil {
 		t.Fatalf("user.adopt of %v on %v: %v", target, carrier.Identity(), r.err)
 	}
-	requireMembership(t, r.m, userID, target)
+	requireMembership(t, r.m, answer.Signer, target)
 	if !bytes.Equal(r.m.IssuerSig.Data, answer.Sig.Data) {
 		t.Fatal("the membership does not carry the signature the user answered with")
 	}

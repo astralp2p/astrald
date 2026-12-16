@@ -8,6 +8,7 @@ import (
 
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -226,10 +227,10 @@ func issuersTo(store *swarmstate.Store, subject *astral.Identity) []*astral.Iden
 }
 
 // subjectsFrom returns the subjects of the contracts in store that issuer
-// issued, one per contract.
+// issued, one per contract, memberships excluded.
 func subjectsFrom(store *swarmstate.Store, issuer *astral.Identity) (subjects []*astral.Identity) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		if sc, ok := obj.(*auth.SignedContract); ok && !sc.IsNil() && sc.Issuer.IsEqual(issuer) {
+		if sc, ok := obj.(*auth.SignedContract); ok && !sc.IsNil() && sc.Issuer.IsEqual(issuer) && !user.IsMembership(sc.Contract) {
 			subjects = append(subjects, sc.Subject)
 		}
 		return true

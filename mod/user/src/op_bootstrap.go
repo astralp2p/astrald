@@ -176,7 +176,7 @@ func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase str
 		return nil, err
 	}
 
-	err = mod.claim(ctx, signed)
+	err = mod.claim(ctx, signed.Issuer, signed)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +231,7 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 	if err != nil {
 		return err
 	}
-	return mod.claim(ctx, signed)
+	return mod.claim(ctx, signed.Issuer, signed)
 }
 
 // signClaim builds the claim contract, a Membership from userID to this node

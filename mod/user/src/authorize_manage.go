@@ -1,6 +1,7 @@
 package user
 
 import (
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -28,4 +29,17 @@ func (mod *Module) AuthorizeManageSwarm(ctx *astral.Context, a *user.ManageSwarm
 // nobody else. See AuthorizeManageSwarm.
 func (mod *Module) AuthorizeManageUserData(ctx *astral.Context, a *user.ManageUserDataAction) bool {
 	return mod.authorizeUser(a.Actor())
+}
+
+// AuthorizeManagerIssuesUserData allows a ManageSwarmAction holder to issue
+// ManageUserDataAction, so the Membership a manager node issues carries the
+// power through the auth walk to its subject. authmod.ChainIssuer registers it.
+//
+// why ChainIssuer: it answers for the issuer of a contract alone; a clause for
+// a manager that also answered for the caller would grant the power to every
+// manager as itself.
+// why no manage_swarm counterpart: the user issues manage_swarm with Delegation
+// 0, so no chain reaches a node's issuance of it.
+func (mod *Module) AuthorizeManagerIssuesUserData(ctx *astral.Context, a *user.ManageUserDataAction) bool {
+	return mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(a.Actor())})
 }

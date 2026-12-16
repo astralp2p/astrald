@@ -145,6 +145,7 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 	authority.Add(
 		authmod.Func[*user.ManageSwarmAction](mod.AuthorizeManageSwarm),
 		authmod.Func[*user.ManageUserDataAction](mod.AuthorizeManageUserData),
+		authmod.ChainIssuer(authmod.Func[*user.ManageUserDataAction](mod.AuthorizeManagerIssuesUserData)),
 	)
 	authority.AddVeto(mod.isBanned)
 

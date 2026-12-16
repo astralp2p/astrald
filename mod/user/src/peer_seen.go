@@ -21,11 +21,11 @@ func (mod *Module) onPeerSeen(e *nearby.PeerSeen) {
 	}
 
 	switch {
-	case e.UserID.IsZero() || !e.UserID.IsEqual(ac.Issuer):
+	case e.UserID.IsZero() || !e.UserID.IsEqual(mod.Identity()):
 		mod.log.Logv(2, "nearby peer %v is not a node of the user", e.NodeID)
 	case e.NodeID.IsZero() || e.NodeID.IsEqual(mod.node.Identity()):
 		mod.log.Logv(2, "nearby peer %v is this node", e.NodeID)
-	case mod.isExpelled(ac.Issuer, e.NodeID):
+	case mod.isExpelled(mod.Identity(), e.NodeID):
 		mod.log.Logv(2, "nearby peer %v is expelled", e.NodeID)
 	case !slices.ContainsFunc(mod.LocalSwarm(), e.NodeID.IsEqual):
 		mod.log.Logv(2, "nearby peer %v is not a swarm member", e.NodeID)

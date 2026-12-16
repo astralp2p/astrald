@@ -9,8 +9,16 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
+// nodeIssuedPermits are the permits a membership that a node issues may carry.
+var nodeIssuedPermits = []string{
+	user.MemberAction{}.ObjectType(),
+	user.ManageUserDataAction{}.ObjectType(),
+}
+
 // admitContract admits a signed contract. A membership rests on the swarm's
-// user as its issuer. A contract with a relay-for permit rests on its subject,
+// user as its issuer, or on a member that holds the manage_swarm power, which
+// issues a membership for the member permit and manage_user_data alone. A
+// contract with a relay-for permit rests on its subject,
 // the app's host, as a member. Any other contract rests on a party that is the
 // user or a member.
 func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
@@ -24,12 +32,17 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 	}
 
 	if user.IsMembership(sc.Contract) {
-		// why: the user is fixed for the swarm, so a membership of another
-		// issuer is never anchored.
-		if !sc.Issuer.IsEqual(swarmUser) {
+		if sc.Issuer.IsEqual(swarmUser) {
+			return Accept
+		}
+		// why: a manager node admits a node with no more than the user data,
+		// and the power to admit is the user's to give (join decision 5).
+		if slices.ContainsFunc(sc.Permits, func(p *auth.Permit) bool {
+			return !slices.Contains(nodeIssuedPermits, string(p.Action))
+		}) {
 			return Reject
 		}
-		return Accept
+		return anchoredIf(holdsManageSwarm(set, swarmUser, sc.Issuer))
 	}
 
 	// why: routing finds an app's host by the subject of its relay-for

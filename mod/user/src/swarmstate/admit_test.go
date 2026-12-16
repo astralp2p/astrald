@@ -15,10 +15,11 @@ import (
 )
 
 var (
-	memberAction      = user.MemberAction{}.ObjectType()
-	manageSwarmAction = user.ManageSwarmAction{}.ObjectType()
-	relayForAction    = nodes.RelayForAction{}.ObjectType()
-	otherAction       = "mod.test.action"
+	memberAction         = user.MemberAction{}.ObjectType()
+	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
+	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
+	relayForAction       = nodes.RelayForAction{}.ObjectType()
+	otherAction          = "mod.test.action"
 )
 
 // signContract signs c by issuer and by subject.
@@ -59,6 +60,17 @@ func membership(t *testing.T, issuer, subject key) *auth.SignedContract {
 func membershipFor(t *testing.T, issuer, subject key, req *astral.ObjectID) *auth.SignedContract {
 	t.Helper()
 	c, err := user.NewMembership(issuer.id, subject.id, req, astral.Time(time.Now().Add(time.Hour)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signContract(t, c, issuer, subject)
+}
+
+// membershipWith returns the Membership issuer gives subject that carries the
+// permits of powers.
+func membershipWith(t *testing.T, issuer, subject key, powers ...string) *auth.SignedContract {
+	t.Helper()
+	c, err := user.NewMembership(issuer.id, subject.id, nil, astral.Time(time.Now().Add(time.Hour)), powers...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,10 +139,14 @@ func TestAnchorsByKind(t *testing.T) {
 	u, m, x, y := newKey(), newKey(), newKey(), newKey()
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	memberM := membership(t, u, m)
+	managerM := membershipWith(t, u, m, manageSwarmAction)
 
 	tests := []anchorCase{
 		{"MembershipAnchoredOnUser", nil, membership(t, u, m), Accept},
-		{"MembershipOfMemberRejected", []astral.Object{memberM}, membership(t, m, x), Reject},
+		// why NotYet: the issuer may still receive the manage_swarm power.
+		{"MembershipOfNonManagerNotYet", []astral.Object{memberM}, membership(t, m, x), NotYet},
+		{"MembershipOfManagerAccepted", []astral.Object{managerM}, membershipWith(t, m, x, manageUserDataAction), Accept},
+		{"MembershipOfManagerWithPowerRejected", []astral.Object{managerM}, membershipWith(t, m, x, manageSwarmAction), Reject},
 		{"ContractIssuedByUser", nil, contract(t, u, x, otherAction, later), Accept},
 		{"ContractIssuedToUser", nil, contract(t, x, u, otherAction, later), Accept},
 		{"ContractIssuedByMember", []astral.Object{memberM}, contract(t, m, x, otherAction, later), Accept},
@@ -266,6 +282,7 @@ func TestExpelledIgnoresAnotherUsersExpulsion(t *testing.T) {
 // issued makes one.
 func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 	u, m, x, y, z := newKey(), newKey(), newKey(), newKey(), newKey()
+	mgr, w, other, otherMgr, v := newKey(), newKey(), newKey(), newKey(), newKey()
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	set := setOf(t,
 		membership(t, u, m),
@@ -274,6 +291,12 @@ func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 		// note: setOf admits any entry; AdmitAnchored rejects the next one.
 		membership(t, m, y),
 		contract(t, u, z, otherAction, later),
+		// note: the manager and the node it admitted, and a manager of another
+		// user with the node it admitted.
+		membershipWith(t, u, mgr, manageSwarmAction),
+		membershipWith(t, mgr, w, manageUserDataAction),
+		membershipWith(t, other, otherMgr, manageSwarmAction),
+		membershipWith(t, otherMgr, v, manageUserDataAction),
 	)
 
 	tests := []struct {
@@ -284,6 +307,8 @@ func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 		{"member", m.id, true},
 		{"expired and expelled member", x.id, true},
 		{"member of another issuer", y.id, false},
+		{"node a manager admitted", w.id, true},
+		{"node a manager of another user admitted", v.id, false},
 		{"subject of a contract that is no membership", z.id, false},
 		{"unknown identity", newKey().id, false},
 	}

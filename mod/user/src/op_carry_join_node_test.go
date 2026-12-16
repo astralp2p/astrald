@@ -29,7 +29,7 @@ import (
 // ends with the membership the carrier assembles once the user approves the
 // request on the carrier, which holds the user's key.
 func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
-	carrier, userID, joiner := runCarrierAndJoiner(t)
+	carrier, _, joiner := runCarrierAndJoiner(t)
 	store := swarmStoreOf(t, carrier)
 	ctx, cancel := netContext()
 	defer cancel()
@@ -52,7 +52,7 @@ func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 		t.Fatalf("got %v first; want the membership of the carrier", objs[0])
 	}
 	r := requireJoinRequest(t, objs[1], carrier.Identity(), joiner.Identity())
-	p := requireJoinProposal(t, objs[2], r, userID)
+	p := requireJoinProposal(t, objs[2], r, carrier.Identity())
 	signed := signatureIn(store, resolveID(t, p), joiner.Identity())
 	if !store.Has(resolveID(t, r)) || !store.Has(resolveID(t, p)) || signed == nil {
 		t.Fatal("the carrier does not hold the request, the proposal and the joiner's signature")
@@ -60,7 +60,7 @@ func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 
 	again, err := carryJoinOn(ctx, joiner, carrier, func(obj astral.Object) (astral.Object, error) {
 		if s, ok := obj.(*user.ContractSignature); ok && s.Signer.IsEqual(joiner.Identity()) {
-			approveAsUser(t, ctx, carrier, userID, resolveID(t, r))
+			approveAsUser(t, ctx, carrier, carrier.Identity(), resolveID(t, r))
 		}
 		return nil, nil
 	})
@@ -71,19 +71,19 @@ func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 		t.Fatalf("the second call got %v; want the same request and no proposal", again)
 	}
 	m, ok := again[len(again)-1].(*auth.SignedContract)
-	if !ok || !m.Subject.IsEqual(joiner.Identity()) || !m.Issuer.IsEqual(userID) || !m.RequestID.IsEqual(resolveID(t, r)) || !store.Has(resolveID(t, m)) {
+	if !ok || !m.Subject.IsEqual(joiner.Identity()) || !m.Issuer.IsEqual(carrier.Identity()) || !m.RequestID.IsEqual(resolveID(t, r)) || !store.Has(resolveID(t, m)) {
 		t.Fatalf("the second call ended with %v; want the joiner's membership in the carrier's set", again[len(again)-1])
 	}
 }
 
 // approveAsUser approves the request id on n, which holds the user's key, as
-// user.answer_request does for userID: it adds the entries AnswerAs returns.
-func approveAsUser(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, id *astral.ObjectID) {
+// user.answer_request does for signer: it adds the entries AnswerAs returns.
+func approveAsUser(t *testing.T, ctx *astral.Context, n *nodetest.Node, signer *astral.Identity, id *astral.ObjectID) {
 	t.Helper()
 
-	entries, err := usersOf(n).AnswerAs(ctx, userID, id, true)
+	entries, err := usersOf(n).AnswerAs(ctx, signer, id, true)
 	if err != nil {
-		t.Fatalf("approve %v as the user %v: %v", id, userID, err)
+		t.Fatalf("approve %v as %v: %v", id, signer, err)
 	}
 	for _, e := range entries {
 		if _, err := usersOf(n).SwarmAdd(ctx, e); err != nil {
@@ -186,9 +186,9 @@ func requireJoinRequest(t *testing.T, obj astral.Object, carrier, joiner *astral
 }
 
 // requireJoinProposal fails unless obj is the carrier's proposal of the
-// membership that answers r: userID admits the joiner with manage_user_data,
+// membership that answers r: issuer admits the joiner with manage_user_data,
 // for r, until a year after r was filed.
-func requireJoinProposal(t *testing.T, obj astral.Object, r *user.SignedJoinRequest, userID *astral.Identity) *user.SignedContractProposal {
+func requireJoinProposal(t *testing.T, obj astral.Object, r *user.SignedJoinRequest, issuer *astral.Identity) *user.SignedContractProposal {
 	t.Helper()
 
 	p, ok := obj.(*user.SignedContractProposal)
@@ -197,8 +197,8 @@ func requireJoinProposal(t *testing.T, obj astral.Object, r *user.SignedJoinRequ
 	}
 	c := p.Contract
 	switch {
-	case !c.Issuer.IsEqual(userID) || !c.Subject.IsEqual(r.Joiner):
-		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, userID, r.Joiner)
+	case !c.Issuer.IsEqual(issuer) || !c.Subject.IsEqual(r.Joiner):
+		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, issuer, r.Joiner)
 	case len(c.Permits) != 2 || !user.IsMembership(c) || len(c.HasPermit(user.ManageUserDataAction{}.ObjectType())) == 0:
 		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Permits)
 	case c.RequestID == nil || !c.RequestID.IsEqual(resolveID(t, r)):
