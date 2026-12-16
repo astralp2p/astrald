@@ -270,15 +270,13 @@ func TestTheEvaluatorIsAskedOnceAboutTheCaller(t *testing.T) {
 	}
 }
 
-// badEndpoints are endpoints an evaluator never takes: another transport, another op, arguments, a caller part,
+// badEndpoints are endpoints an evaluator never takes: another transport, no op, arguments, a caller part,
 // an empty target, and a value longer than mod.vfs.info carries.
 func badEndpoints(app string) []string {
 	return []string{
 		"http://127.0.0.1:8081/authorize",
 		"https://authz.example/authorize",
 		"astral://" + app,
-		"astral://" + app + ":vfs.statfs",
-		"astral://localnode:vfs.set_evaluator",
 		"astral://" + app + ":vfs.authorize?x=1",
 		"astral://" + app + ":vfs.authorize?",
 		"astral://" + app + "@" + app + ":vfs.authorize",

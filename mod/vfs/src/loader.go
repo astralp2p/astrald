@@ -3,6 +3,7 @@ package vfs
 import (
 	"errors"
 	"fmt"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -55,7 +56,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 		return nil, fmt.Errorf("create the vfs of the node: %w", err)
 	}
 
-	if err := mod.SetEvaluator(mod.identity, evaluatorPrefix+mod.identity.String()+evaluatorSuffix); err != nil {
+	if err := mod.SetEvaluator(mod.identity, evaluatorPrefix+mod.identity.String()+":"+vfsapi.MethodAuthorize); err != nil {
 		return nil, fmt.Errorf("set the evaluator of the vfs of the node: %w", err)
 	}
 

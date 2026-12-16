@@ -10,15 +10,11 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// evaluatorPrefix and evaluatorSuffix bound the one endpoint form an evaluator takes:
-// astral://<identity-or-alias>:vfs.authorize (operator decision, 2026-11-13).
-const (
-	evaluatorPrefix = "astral://"
-	evaluatorSuffix = ":" + vfsapi.MethodAuthorize
-)
+// evaluatorPrefix is the transport of the one endpoint form an evaluator takes: astral://<identity-or-alias>:<op>.
+const evaluatorPrefix = "astral://"
 
-// evaluatorTarget is the identity or alias of an endpoint. It admits no caller part, no op and no arguments.
-var evaluatorTarget = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
+// evaluatorName is the identity, alias or op of an endpoint. It admits no caller part and no arguments.
+var evaluatorName = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
 
 // maxEndpointLen is the longest endpoint mod.vfs.info carries.
 const maxEndpointLen = 255
@@ -29,13 +25,17 @@ func (mod *Module) SetEvaluator(id *astral.Identity, endpoint string) error {
 }
 
 // SetEvaluator writes the evaluator endpoint of the VFS; an empty endpoint clears it. The caller must be the VFS
-// identity, a root caller or a holder of the manage action.
+// identity, a root caller or a manage holder. The VFS identity names vfs.authorize, or any op on itself; a root
+// caller or a manage holder names any op.
 //
 // why: the field decides who reads and writes the VFS, so it is set by whoever may set a permit for it, and by an
 // administrator (operator decision, 2026-11-13).
+// why the op rule: the node asks the evaluator as itself, so an app naming any op of another identity would make
+// the node run that op (operator decision, 2026-12-16).
 // note: the lock is taken before the existence check, and existence is checked before the endpoint.
 func (v *vfs) SetEvaluator(ctx *astral.Context, endpoint string) error {
-	if v.caller.IsZero() || !v.caller.IsEqual(v.id) && v.mod.authorizeManage(ctx, v.caller) != nil {
+	admin := v.mod.authorizeManage(ctx, v.caller) == nil
+	if !admin && (v.caller.IsZero() || !v.caller.IsEqual(v.id)) {
 		return vfsapi.ErrNotPermitted
 	}
 
@@ -44,34 +44,34 @@ func (v *vfs) SetEvaluator(ctx *astral.Context, endpoint string) error {
 		if err != nil {
 			return err
 		}
-		if endpoint != "" && !isEvaluatorEndpoint(endpoint) {
-			return vfsapi.ErrInvalidEndpoint
+		if endpoint == "" {
+			return tx.setVolumeEvaluator(vol.ID, "")
 		}
 
+		target, op, ok := parseEvaluator(endpoint)
+		switch {
+		case !ok:
+			return vfsapi.ErrInvalidEndpoint
+		case !admin && op != vfsapi.MethodAuthorize && !isIdentity(target, v.id):
+			return vfsapi.ErrNotPermitted
+		}
 		return tx.setVolumeEvaluator(vol.ID, endpoint)
 	})
 }
 
-// isEvaluatorEndpoint reports whether endpoint is astral://<identity-or-alias>:vfs.authorize and fits
-// mod.vfs.info.
-//
-// why: the node asks the evaluator as itself, so an endpoint naming another op or arguments would run that op
-// with the node's authority.
-func isEvaluatorEndpoint(endpoint string) bool {
-	if len(endpoint) > maxEndpointLen {
-		return false
+// parseEvaluator splits endpoint, astral://<identity-or-alias>:<op> within maxEndpointLen, into target and op.
+// why: the node asks the evaluator as itself, so arguments or a caller part would shape a query run as the node.
+func parseEvaluator(endpoint string) (target, op string, ok bool) {
+	rest, ok := strings.CutPrefix(endpoint, evaluatorPrefix)
+	if !ok || len(endpoint) > maxEndpointLen {
+		return "", "", false
 	}
-	target, ok := strings.CutPrefix(endpoint, evaluatorPrefix)
-	if !ok {
-		return false
-	}
-	target, ok = strings.CutSuffix(target, evaluatorSuffix)
-
-	return ok && evaluatorTarget.MatchString(target)
+	target, op, ok = strings.Cut(rest, ":")
+	return target, op, ok && evaluatorName.MatchString(target) && evaluatorName.MatchString(op)
 }
 
 // askEvaluator asks the evaluator of the VFS whether the actor of the action may do it. A VFS that does not exist,
-// names no evaluator, or holds an endpoint not of the form isEvaluatorEndpoint accepts refuses without a question. A
+// names no evaluator, or holds an endpoint parseEvaluator refuses, refuses without a question. A
 // failure, a timeout or any answer but yes refuses.
 //
 // note: nothing remembers an answer; every call puts the question again.
@@ -94,7 +94,7 @@ func (v *vfs) askEvaluator(ctx *astral.Context, action apiauth.ActionObject) boo
 	}
 
 	// why: a row written before the check, or by hand, must not reach another op or another transport.
-	if !isEvaluatorEndpoint(vol.Evaluator) {
+	if _, _, ok := parseEvaluator(vol.Evaluator); !ok {
 		mod.log.Logv(1, "evaluator %v of %v is not an evaluator endpoint", vol.Evaluator, vfsID)
 		return false
 	}
@@ -112,4 +112,10 @@ func (v *vfs) askEvaluator(ctx *astral.Context, action apiauth.ActionObject) boo
 	}
 
 	return allow
+}
+
+// isIdentity reports whether name is the identity id written out.
+func isIdentity(name string, id *astral.Identity) bool {
+	parsed, err := astral.ParseIdentity(name)
+	return err == nil && parsed.IsEqual(id)
 }
