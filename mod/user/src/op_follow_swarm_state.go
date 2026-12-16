@@ -1,9 +1,6 @@
 package user
 
 import (
-	"fmt"
-	"time"
-
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -12,27 +9,20 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// presentWait bounds the read of the membership a caller presents in
-// user.follow_swarm_state.
-// why: the introducer sends its membership right after the query opens; a
-// caller that sends nothing must not hold the handler.
-const presentWait = 5 * time.Second
-
 type opFollowSwarmStateArgs struct {
-	Follow     bool
-	Membership bool
-	In         string
-	Out        string
+	Follow bool
+	In     string
+	Out    string
 }
 
-// OpFollowSwarmState authorizes the caller under SeeSwarm, then streams the
-// IDs of the SwarmState entries, terminated by EOS. A hosted app, which
-// SeeSwarm refuses for the whole swarm, gets only the entries it may see, each
-// authorized with its ID, and EOS when it may see none; an answer that entered
-// before its request follows the request (appStream). With follow, the ID of
-// each entry added later follows the EOS until the caller closes the stream.
-// With membership, the caller sends its own membership first, which the op
-// adds to SwarmState before it authorizes (admitPresentedMembership).
+// OpFollowSwarmState authorizes the caller under SeeSwarm, then streams a
+// user.SwarmStateRef for each SwarmState entry, terminated by EOS. A hosted
+// app, which SeeSwarm refuses for the whole swarm, gets only the entries it
+// may see, each authorized with its ID, and EOS when it may see none; an
+// answer that entered before its request follows the request (appStream).
+// With follow, the ref of each entry added later follows the EOS until the
+// caller closes the stream. The caller reads an entry with vfs.read of the
+// ref's Path.
 //
 // why the wait for ready first: SeeSwarm needs the active contract and the
 // store needs its files, which Run loads before ready; a follower that asks
@@ -45,11 +35,6 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 
 	if err := mod.waitReady(ctx); err != nil {
 		return err
-	}
-	if args.Membership {
-		if err := mod.admitPresentedMembership(ctx, ch, q.Caller()); err != nil {
-			return ch.Send(astral.Err(err))
-		}
 	}
 	// why per entry only for a hosted app: the user and the members are
 	// authorized once per stream, and an app, which sees only the entries that
@@ -86,7 +71,7 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 			if id == nil {
 				err = ch.Send(&astral.EOS{})
 			} else {
-				err = ch.Send(id)
+				err = ch.Send(refOf(mod.swarmState, id))
 			}
 			if err != nil {
 				return err
@@ -159,53 +144,8 @@ func answeredRequest(set swarmstate.View, id *astral.ObjectID) *astral.ObjectID 
 	return nil
 }
 
-// admitPresentedMembership reads the membership caller presents first in
-// user.follow_swarm_state and adds it to SwarmState when it is a membership of
-// caller. The store admits it by its signatures and its anchor, the user key,
-// as every entry, so a membership of another swarm stays out, and SeeSwarm
-// then refuses caller.
-//
-// why: SeeSwarm admits a member only by the membership this node holds, and
-// two members that no member links hold none of each other's
-// (user.introduce). The membership arrives in a read that caller makes, the
-// way user.carry_join sends the carrier's first, so no contract is pushed.
-// why the caller's own membership alone: it proves the caller for this one
-// read, and any other contract proves nothing for it.
-// note: a node claimed again with the user's words presents a membership the
-// user key signed, so it enters the swarm here as well as by a join; it holds
-// the user key and can answer its own join anyway
-// (TestIntroduceTakesInNodeClaimedAgainWithTheWords).
-func (mod *Module) admitPresentedMembership(ctx *astral.Context, ch *channel.Channel, caller *astral.Identity) error {
-	m, err := readPresented(ctx, ch)
-	if err != nil {
-		return err
-	}
-	if m.IsNil() || !m.Subject.IsEqual(caller) || !user.IsMembership(m.Contract) {
-		return nil
-	}
-	if _, err := mod.swarmState.Add(ctx, m); err != nil {
-		mod.log.Logv(1, "the swarm state refused the membership %v presented: %v", caller, err)
-	}
-	return nil
-}
-
-// readPresented reads the first object of ch, the membership a caller
-// presents, and fails once presentWait passes with nothing read.
-//
-// why the read runs aside: a Switch that a context ends closes ch, and the
-// refusal must still reach the caller; the op closes ch when it returns,
-// which ends the read.
-func readPresented(ctx *astral.Context, ch *channel.Channel) (*auth.SignedContract, error) {
-	rctx, cancel := ctx.WithTimeout(presentWait)
-	defer cancel()
-
-	var m *auth.SignedContract
-	read := make(chan error, 1)
-	go func() { read <- ch.Switch(channel.Expect(&m), channel.FailOnEOF()) }()
-	select {
-	case err := <-read:
-		return m, err
-	case <-rctx.Done():
-		return nil, fmt.Errorf("read the presented membership: %w", rctx.Err())
-	}
+// refOf returns the ref of the entry id, which set holds.
+func refOf(set swarmstate.View, id *astral.ObjectID) *user.SwarmStateRef {
+	obj, _ := set.Get(id)
+	return &user.SwarmStateRef{ID: id, Kind: astral.String8(obj.ObjectType())}
 }

@@ -59,13 +59,13 @@ func (p *swarmPeer) refuse(err error) {
 	p.refusal = err
 }
 
-func (p *swarmPeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *error) {
+func (p *swarmPeer) follow(ctx *astral.Context) (<-chan *user.SwarmStateRef, *error) {
 	p.mu.Lock()
 	refusal := p.refusal
 	p.mu.Unlock()
 	p.opened <- struct{}{}
 
-	out, end := make(chan *astral.ObjectID), new(error)
+	out, end := make(chan *user.SwarmStateRef), new(error)
 	go func() {
 		defer close(out)
 		*end = p.stream(ctx, out, refusal)
@@ -74,14 +74,18 @@ func (p *swarmPeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *error
 }
 
 // stream sends the snapshot to out and returns the error the follow ends with.
-func (p *swarmPeer) stream(ctx *astral.Context, out chan<- *astral.ObjectID, refusal error) error {
+func (p *swarmPeer) stream(ctx *astral.Context, out chan<- *user.SwarmStateRef, refusal error) error {
 	if refusal != nil {
 		return refusal
 	}
-	for _, id := range append(p.ids, nil) {
-		if err := sig.Send(ctx, out, id); err != nil {
+	for _, id := range p.ids {
+		ref := &user.SwarmStateRef{ID: id, Kind: astral.String8(p.byID[*id].ObjectType())}
+		if err := sig.Send(ctx, out, ref); err != nil {
 			return err
 		}
+	}
+	if err := sig.Send(ctx, out, (*user.SwarmStateRef)(nil)); err != nil {
+		return err
 	}
 	select {
 	case <-ctx.Done():
@@ -91,16 +95,14 @@ func (p *swarmPeer) stream(ctx *astral.Context, out chan<- *astral.ObjectID, ref
 	}
 }
 
-func (p *swarmPeer) read(_ *astral.Context, ids []*astral.ObjectID, got func(astral.Object)) error {
-	for _, id := range ids {
-		p.mu.Lock()
-		p.reads[*id]++
-		p.mu.Unlock()
-		if obj, ok := p.byID[*id]; ok {
-			got(obj)
-		}
+func (p *swarmPeer) read(_ *astral.Context, ref *user.SwarmStateRef) (astral.Object, error) {
+	p.mu.Lock()
+	p.reads[*ref.ID]++
+	p.mu.Unlock()
+	if obj, ok := p.byID[*ref.ID]; ok {
+		return obj, nil
 	}
-	return nil
+	return nil, errors.New("not found")
 }
 
 func (p *swarmPeer) readsOf(id *astral.ObjectID) int {
@@ -176,11 +178,11 @@ func newSwarmSyncFixture(t *testing.T) *swarmSyncFixture {
 func (f *swarmSyncFixture) setStore(store *swarmstate.Store) {
 	f.mod.swarmState = store
 	f.mod.swarmPuller = f.mod.newSwarmPuller(store)
-	f.mod.swarmPuller.Follow = func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
+	f.mod.swarmPuller.Follow = func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
 		return f.peer(peer).follow(ctx)
 	}
-	f.mod.swarmPuller.Read = func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
-		return f.peer(peer).read(ctx, ids, got)
+	f.mod.swarmPuller.Read = func(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
+		return f.peer(peer).read(ctx, ref)
 	}
 }
 

@@ -1,11 +1,14 @@
 """How a test reads a node's SwarmState, the set of signed entries a swarm
 shares (mod/user/src/swarmstate).
 
-`user.follow_swarm_state` lists the IDs of the entries a node holds,
-`user.read_swarm_state_entry` answers one entry by its ID, and
-`user.swarm_requests` lists the requests with their status. All three
-authorize SeeSwarm, so the User's token or a member's own token reads them.
+`user.follow_swarm_state` lists a ref `{ID, Kind}` for each entry a node
+holds, `objects.load` answers one entry by its ID, and `user.swarm_requests`
+lists the requests with their status. The follow and the requests authorize
+SeeSwarm; `objects.load` authorizes a reader of the node's VFS, such as the
+User.
 
+why objects.load and not vfs.read of the entry's file: vfs.read answers the
+raw bytes, which astral-py does not decode.
 why a raw query: astral-py has no client for these ops. The node's own JSON
 form (lib/jsonops.py) reads whatever the node writes, so an expulsion is the
 `Expulsion` of its signed entry: `["Issuer"]`, `["Subject"]`,
@@ -25,11 +28,11 @@ async def entries(client, **kw) -> dict:
     envelope `{Type, Object}` of the signed entry. An error_message raises
     `jsonops.OpError`. `kw` goes to every query, as `timeout=` does.
     """
-    ids = [d["Object"] for d in
+    ids = [d["Object"]["ID"] for d in
            await jsonops.stream(client, "user.follow_swarm_state?out=json", **kw)]
     out = {}
     for id_ in ids:
-        qs = "user.read_swarm_state_entry?" + urlencode({"id": id_, "out": "json"})
+        qs = "objects.load?" + urlencode({"id": id_, "out": "json"})
         (doc,) = await jsonops.call(client, qs, **kw)
         if doc["Type"] == "error_message":
             raise jsonops.OpError(f"{qs}: {doc['Object']}")

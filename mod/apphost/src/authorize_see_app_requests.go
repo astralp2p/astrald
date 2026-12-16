@@ -17,9 +17,10 @@ func (mod *Module) seeAppRequestsAuthorizer() authmod.TypedHandler {
 }
 
 // AuthorizeSeeAppRequests allows an app to see one entry of SwarmState: an
-// AppRequest it filed or is the subject of, or an Approval or Decline of such
-// a request whose issuer is the swarm's user or may manage the swarm now.
-// It allows nothing for the swarm as a whole.
+// AppRequest it filed or is the subject of, an Approval or Decline of such a
+// request whose issuer is the swarm's user or may manage the swarm now, or a
+// contract whose issuer or subject is the app. It allows nothing for the swarm
+// as a whole.
 //
 // why the walk for an answer's issuer: the power to answer is checked when an
 // app reads the answer, not when the swarm admits it, so an issuer that lost
@@ -40,6 +41,8 @@ func (mod *Module) AuthorizeSeeAppRequests(ctx *astral.Context, a *user.SeeSwarm
 		return !e.IsNil() && mod.answerConcernsApp(ctx, e.RequestID, e.Issuer, a.Actor())
 	case *user.SignedDecline:
 		return !e.IsNil() && mod.answerConcernsApp(ctx, e.RequestID, e.Issuer, a.Actor())
+	case *auth.SignedContract:
+		return !e.IsNil() && (e.Issuer.IsEqual(a.Actor()) || e.Subject.IsEqual(a.Actor()))
 	}
 	return false
 }

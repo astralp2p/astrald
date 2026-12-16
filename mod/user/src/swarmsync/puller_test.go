@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -16,12 +17,13 @@ import (
 const testTimeout = 5 * time.Second
 
 var (
-	errFull  = errors.New("store full")
-	errQuota = errors.New("vfs quota exceeded")
+	errFull     = errors.New("store full")
+	errQuota    = errors.New("vfs quota exceeded")
+	errNotFound = errors.New("not found")
 )
 
-// entry returns the n-th test entry; distinct n give distinct IDs.
-func entry(n int) astral.Object {
+// testEntry returns the n-th test entry; distinct n give distinct IDs.
+func testEntry(n int) astral.Object {
 	s := astral.String8(fmt.Sprintf("entry %d", n))
 	return &s
 }
@@ -29,7 +31,7 @@ func entry(n int) astral.Object {
 // entries returns the test entries from first up to, not including, last.
 func entries(first, last int) (objs []astral.Object) {
 	for n := first; n < last; n++ {
-		objs = append(objs, entry(n))
+		objs = append(objs, testEntry(n))
 	}
 	return objs
 }
@@ -114,16 +116,23 @@ type remotePeer struct {
 	identity *astral.Identity
 	order    []*astral.ObjectID
 	objs     map[astral.ObjectID]astral.Object
-	stream   chan *astral.ObjectID
+	stream   chan *user.SwarmStateRef
 	// endErr is the error the snapshot stream ends with.
 	endErr error
-	// serve replaces the lookup of the asked entries in objs.
-	serve func(ids []*astral.ObjectID, got func(astral.Object))
 
 	mu        sync.Mutex
 	follows   int
 	followCtx *astral.Context
-	reads     [][]*astral.ObjectID
+	reads     []astral.ObjectID
+}
+
+// refOf returns the ref the peer lists for id.
+func (r *remotePeer) refOf(id *astral.ObjectID) *user.SwarmStateRef {
+	kind := "unknown"
+	if obj, ok := r.objs[*id]; ok {
+		kind = obj.ObjectType()
+	}
+	return &user.SwarmStateRef{ID: id, Kind: astral.String8(kind)}
 }
 
 func newRemotePeer(t *testing.T, objs ...astral.Object) *remotePeer {
@@ -137,7 +146,7 @@ func newRemotePeer(t *testing.T, objs ...astral.Object) *remotePeer {
 	return r
 }
 
-func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *error) {
+func (r *remotePeer) follow(ctx *astral.Context) (<-chan *user.SwarmStateRef, *error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.follows++
@@ -146,9 +155,9 @@ func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *erro
 		return r.stream, new(error)
 	}
 
-	ch := make(chan *astral.ObjectID, len(r.order)+1)
+	ch := make(chan *user.SwarmStateRef, len(r.order)+1)
 	for _, id := range r.order {
-		ch <- id
+		ch <- r.refOf(id)
 	}
 	ch <- nil
 	close(ch)
@@ -156,48 +165,37 @@ func (r *remotePeer) follow(ctx *astral.Context) (<-chan *astral.ObjectID, *erro
 	return ch, &endErr
 }
 
-func (r *remotePeer) read(ctx *astral.Context, ids []*astral.ObjectID, got func(astral.Object)) error {
+func (r *remotePeer) read(ctx *astral.Context, ref *user.SwarmStateRef) (astral.Object, error) {
 	r.mu.Lock()
-	r.reads = append(r.reads, slices.Clone(ids))
+	r.reads = append(r.reads, *ref.ID)
 	r.mu.Unlock()
 
-	if r.serve != nil {
-		r.serve(ids, got)
-		return nil
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
-	for _, id := range ids {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if obj, ok := r.objs[*id]; ok {
-			got(obj)
-		}
+	if obj, ok := r.objs[*ref.ID]; ok {
+		return obj, nil
 	}
-	return nil
+	return nil, errNotFound
 }
 
 // asked returns how many times a Read asked for id.
 func (r *remotePeer) asked(id astral.ObjectID) (n int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, batch := range r.reads {
-		for _, a := range batch {
-			if *a == id {
-				n++
-			}
+	for _, a := range r.reads {
+		if a == id {
+			n++
 		}
 	}
 	return n
 }
 
-// readSizes returns the number of IDs each Read asked for.
-func (r *remotePeer) readSizes() (sizes []int) {
+// readCount returns the number of Reads.
+func (r *remotePeer) readCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, batch := range r.reads {
-		sizes = append(sizes, len(batch))
-	}
-	return sizes
+	return len(r.reads)
 }
 
 func (r *remotePeer) followCount() int {
@@ -270,11 +268,11 @@ func newPuller(set *localSet, clock *stepClock, peers ...*remotePeer) *Puller {
 		Has:  set.has,
 		Add:  set.add,
 		Head: set.head,
-		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
+		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
 			return find(peer).follow(ctx)
 		},
-		Read: func(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
-			return find(peer).read(ctx, ids, got)
+		Read: func(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
+			return find(peer).read(ctx, ref)
 		},
 		Now: clock.now,
 	}
@@ -286,7 +284,9 @@ func newContext(t *testing.T) *astral.Context {
 	return ctx
 }
 
-func TestPullFetchesOnlyMissingInBatchesOf64(t *testing.T) {
+// TestPullFetchesOnlyMissing: the pull reads each entry the local set lacks
+// once, one per Read, and none it holds or that exceeds MaxSize.
+func TestPullFetchesOnlyMissing(t *testing.T) {
 	objs := entries(0, 130)
 	set := newLocalSet()
 	set.put(t, objs[:10]...)
@@ -298,8 +298,8 @@ func TestPullFetchesOnlyMissingInBatchesOf64(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := peer.readSizes(); !slices.Equal(got, []int{64, 56}) {
-		t.Fatalf("Read batch sizes = %v; want [64 56]", got)
+	if n := peer.readCount(); n != 120 {
+		t.Fatalf("%v Reads; want one for each of the 120 missing entries", n)
 	}
 	for _, obj := range objs[:10] {
 		if n := peer.asked(idOf(t, obj)); n != 0 {
@@ -316,8 +316,10 @@ func TestPullFetchesOnlyMissingInBatchesOf64(t *testing.T) {
 	}
 }
 
-func TestPullRetriesNotYetAfterEachBatch(t *testing.T) {
-	early, anchor, last := entry(0), entry(1), entry(2)
+// TestPullRetriesNotYetAfterEachRead: an entry refused as not yet is added
+// once the Read of its anchor moves Head, before the next entry is read.
+func TestPullRetriesNotYetAfterEachRead(t *testing.T) {
+	early, anchor, last := testEntry(0), testEntry(1), testEntry(2)
 	earlyID, anchorID, lastID := idOf(t, early), idOf(t, anchor), idOf(t, last)
 	var earlyHeldAtLast bool
 	set := newLocalSet()
@@ -330,13 +332,7 @@ func TestPullRetriesNotYetAfterEachBatch(t *testing.T) {
 		}
 		return nil
 	}
-	// why: early opens batch 1, anchor opens batch 2, last is batch 3.
-	objs := []astral.Object{early}
-	objs = append(objs, entries(100, 163)...)
-	objs = append(objs, anchor)
-	objs = append(objs, entries(200, 263)...)
-	objs = append(objs, last)
-	peer := newRemotePeer(t, objs...)
+	peer := newRemotePeer(t, early, anchor, last)
 
 	if err := newPuller(set, newStepClock(), peer).Pull(newContext(t), peer.identity); err != nil {
 		t.Fatal(err)
@@ -349,12 +345,50 @@ func TestPullRetriesNotYetAfterEachBatch(t *testing.T) {
 		t.Fatalf("the not-yet entry was asked %v times; want 1", n)
 	}
 	if !earlyHeldAtLast {
-		t.Fatal("the not-yet entry was not added before batch 3; want it retried after batch 2")
+		t.Fatal("the not-yet entry was not added before the last entry; want it retried after its anchor")
+	}
+}
+
+// TestPullSkipsAnEntryThePeerDoesNotServe: a Read that fails skips the entry
+// for this pull and the rest are added; a Read refused as ErrRejected is never
+// asked again.
+func TestPullSkipsAnEntryThePeerDoesNotServe(t *testing.T) {
+	served, rejected := testEntry(0), testEntry(1)
+	rejectedID := idOf(t, rejected)
+	peer := newRemotePeer(t, served)
+	missing := &astral.ObjectID{Size: 1, Hash: [32]byte{2}}
+	peer.order = append([]*astral.ObjectID{missing, &rejectedID}, peer.order...)
+	set := newLocalSet()
+	p := newPuller(set, newStepClock(), peer)
+	p.Read = func(ctx *astral.Context, peerID *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
+		if ref.ID.IsEqual(&rejectedID) {
+			peer.mu.Lock()
+			peer.reads = append(peer.reads, rejectedID)
+			peer.mu.Unlock()
+			return nil, fmt.Errorf("no blueprint: %w", ErrRejected)
+		}
+		return peer.read(ctx, ref)
+	}
+	ctx := newContext(t)
+
+	for range 2 {
+		if err := p.Pull(ctx, peer.identity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if id := idOf(t, served); !set.has(&id) {
+		t.Fatal("the served entry is missing")
+	}
+	if n := peer.asked(*missing); n != 2 {
+		t.Fatalf("the entry the peer does not serve was asked %v times; want once per pull", n)
+	}
+	if n := peer.asked(rejectedID); n != 1 {
+		t.Fatalf("the rejected entry was asked %v times; want 1", n)
 	}
 }
 
 func TestPullDoesNotRefetchRejectedID(t *testing.T) {
-	bad := entry(0)
+	bad := testEntry(0)
 	badID := idOf(t, bad)
 	set := newLocalSet()
 	set.refuse = func(id astral.ObjectID) error {
@@ -370,7 +404,7 @@ func TestPullDoesNotRefetchRejectedID(t *testing.T) {
 	if err := p.Pull(ctx, first.identity); err != nil {
 		t.Fatal(err)
 	}
-	set.put(t, entry(1))
+	set.put(t, testEntry(1))
 	if err := p.Pull(ctx, first.identity); err != nil {
 		t.Fatal(err)
 	}
@@ -380,27 +414,6 @@ func TestPullDoesNotRefetchRejectedID(t *testing.T) {
 
 	if n := first.asked(badID) + second.asked(badID); n != 1 {
 		t.Fatalf("the rejected entry was asked %v times; want 1", n)
-	}
-}
-
-func TestPullRecomputesIDAndDropsUnrequested(t *testing.T) {
-	asked, swapped := entry(0), entry(1)
-	stray, forged := entry(2), entry(3)
-	set := newLocalSet()
-	peer := newRemotePeer(t, asked, swapped)
-	peer.serve = func(_ []*astral.ObjectID, got func(astral.Object)) {
-		got(stray)
-		got(asked)
-		got(asked)
-		got(forged) // in place of swapped
-	}
-
-	if err := newPuller(set, newStepClock(), peer).Pull(newContext(t), peer.identity); err != nil {
-		t.Fatal(err)
-	}
-
-	if want := []astral.ObjectID{idOf(t, asked)}; !slices.Equal(set.adds, want) {
-		t.Fatalf("added %v; want only the asked entry once, %v", set.adds, want)
 	}
 }
 
@@ -454,14 +467,14 @@ func TestPollWatcherFiresAfterIntervalWithJitter(t *testing.T) {
 }
 
 func TestPullStopsOnCtx(t *testing.T) {
-	early, live := entry(0), entry(1)
+	early, live := testEntry(0), testEntry(1)
 	set := newLocalSet()
 	peer := newRemotePeer(t, early, live)
 	earlyID, liveID := idOf(t, early), idOf(t, live)
-	peer.stream = make(chan *astral.ObjectID, 3)
-	peer.stream <- &earlyID
+	peer.stream = make(chan *user.SwarmStateRef, 3)
+	peer.stream <- peer.refOf(&earlyID)
 	peer.stream <- nil
-	peer.stream <- &liveID
+	peer.stream <- peer.refOf(&liveID)
 	ctx, cancel := newContext(t).WithCancel()
 	result := make(chan error, 1)
 	go func() { result <- newPuller(set, newStepClock(), peer).Pull(ctx, peer.identity) }()
@@ -487,7 +500,7 @@ func TestPullStopsOnCtx(t *testing.T) {
 }
 
 func TestPullDoesNotRefetchIDsRefusedForQuotaWithinInterval(t *testing.T) {
-	obj := entry(0)
+	obj := testEntry(0)
 	id := idOf(t, obj)
 	full := true
 	set := newLocalSet()
@@ -537,8 +550,8 @@ func TestPullBacksOffWhenStoreIsFull(t *testing.T) {
 	if err := p.Pull(ctx, full.identity); !errors.Is(err, errFull) {
 		t.Fatalf("Pull returned %v; want errFull", err)
 	}
-	if got := full.readSizes(); len(got) != 1 || len(set.adds) != 1 {
-		t.Fatalf("after a full store: %v Reads and %v Adds; want the pull to stop at the first Add", len(got), len(set.adds))
+	if n := full.readCount(); n != 1 || len(set.adds) != 1 {
+		t.Fatalf("after a full store: %v Reads and %v Adds; want the pull to stop at the first Add", n, len(set.adds))
 	}
 	if full.followCtx.Err() == nil {
 		t.Fatal("the peer's stream is still open after the pull stopped")
@@ -557,7 +570,7 @@ func TestPullBacksOffWhenStoreIsFull(t *testing.T) {
 }
 
 func TestNotYetEntryRetriedOnlyWhenHeadMoves(t *testing.T) {
-	orphan := entry(0)
+	orphan := testEntry(0)
 	orphanID := idOf(t, orphan)
 	set := newLocalSet()
 	set.refuse = func(id astral.ObjectID) error {
@@ -579,7 +592,7 @@ func TestNotYetEntryRetriedOnlyWhenHeadMoves(t *testing.T) {
 		t.Fatalf("with Head unchanged the not-yet entry was asked %v times; want 1", n)
 	}
 
-	set.put(t, entry(1))
+	set.put(t, testEntry(1))
 	if err := p.Pull(ctx, peer.identity); err != nil {
 		t.Fatal(err)
 	}
@@ -614,8 +627,8 @@ func TestPullHoldsAtMostMaxPendingNotYetEntries(t *testing.T) {
 	set := newLocalSet()
 	anchor := refuseAsNotYet(t, set, orphans)
 	// why: the anchored entries come after every orphan, so each of their
-	// batches moves Head and retries the held orphans.
-	peer := newRemotePeer(t, append(slices.Clone(orphans), entries(4*maxPending, 4*maxPending+10*Batch)...)...)
+	// Reads moves Head and retries the held orphans.
+	peer := newRemotePeer(t, append(slices.Clone(orphans), entries(4*maxPending, 4*maxPending+64)...)...)
 	p := newPuller(set, newStepClock(), peer)
 	ctx := newContext(t)
 
@@ -632,12 +645,12 @@ func TestPullHoldsAtMostMaxPendingNotYetEntries(t *testing.T) {
 	if retried > maxPending {
 		t.Fatalf("%v not-yet entries were added again; want at most %v held", retried, maxPending)
 	}
-	if n, limit := len(set.adds), len(peer.order)+maxPending*len(peer.readSizes()); n > limit {
+	if n, limit := len(set.adds), len(peer.order)+maxPending*peer.readCount(); n > limit {
 		t.Fatalf("Add ran %v times; want at most %v, one per entry plus %v per Read", n, limit, maxPending)
 	}
 
 	anchor()
-	set.put(t, entry(-1))
+	set.put(t, testEntry(-1))
 	if err := p.Pull(ctx, peer.identity); err != nil {
 		t.Fatal(err)
 	}
@@ -668,7 +681,7 @@ func TestNotYetEntryOverMaxPendingRetriedOnlyWhenHeadMoves(t *testing.T) {
 		}
 	}
 
-	set.put(t, entry(-1))
+	set.put(t, testEntry(-1))
 	if err := p.Pull(ctx, peer.identity); err != nil {
 		t.Fatal(err)
 	}
@@ -685,7 +698,7 @@ func TestNotYetEntryOverMaxPendingRetriedOnlyWhenHeadMoves(t *testing.T) {
 // in, before the stream ends.
 func TestNotYetEntryOverMaxPendingRefetchedWhileTheFollowStaysOpen(t *testing.T) {
 	orphans := entries(0, maxPending+1)
-	anchorEntry := entry(-2)
+	anchorEntry := testEntry(-2)
 	anchorID := idOf(t, anchorEntry)
 	set := newLocalSet()
 	waiting := map[astral.ObjectID]bool{}
@@ -699,9 +712,9 @@ func TestNotYetEntryOverMaxPendingRefetchedWhileTheFollowStaysOpen(t *testing.T)
 		return nil
 	}
 	peer := newRemotePeer(t, append(slices.Clone(orphans), anchorEntry)...)
-	peer.stream = make(chan *astral.ObjectID, len(peer.order)+1)
+	peer.stream = make(chan *user.SwarmStateRef, len(peer.order)+1)
 	for _, id := range peer.order {
-		peer.stream <- id
+		peer.stream <- peer.refOf(id)
 	}
 	peer.stream <- nil
 	p := newPuller(set, newStepClock(), peer)
@@ -754,7 +767,7 @@ func TestPullReturnsTheErrorTheStreamEndedWith(t *testing.T) {
 	if err := p.Pull(ctx, refusing.identity); !errors.Is(err, errRefused) {
 		t.Fatalf("Pull of a refused stream returned %v; want %v", err, errRefused)
 	}
-	if n := len(refusing.readSizes()); n != 0 {
+	if n := refusing.readCount(); n != 0 {
 		t.Fatalf("a refused stream led to %v reads; want none", n)
 	}
 }

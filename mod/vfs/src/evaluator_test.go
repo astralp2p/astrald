@@ -243,28 +243,30 @@ func TestTheManageActionIsNeverSentToAnEvaluator(t *testing.T) {
 	}
 }
 
-// TestTheEvaluatorIsAskedBeforeContractsAtEveryLevel: the auth module asks the handler, and so the evaluator,
-// before it reads a contract, and again for the issuer at each level of a chain.
-func TestTheEvaluatorIsAskedBeforeContractsAtEveryLevel(t *testing.T) {
+// TestTheEvaluatorIsAskedOnceAboutTheCaller: the auth walk never asks an evaluator, so a contract whose issuer only
+// the evaluator would allow passes nothing on; the op asks it after the walk refuses, once, about its caller and
+// with its path.
+func TestTheEvaluatorIsAskedOnceAboutTheCaller(t *testing.T) {
 	f := newEvaluatorFixture(t)
-	vfs, e := f.vfsWithEvaluator(t, false)
+	vfs, e := f.vfsWithEvaluator(t, true)
 	issuer, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authzIndex(t, f.auth, authzContract(t, issuer, app, &vfsapi.ReadAction{}, vfs))
 
 	if f.auth.Authorize(testContext(), readAction(app, vfs)) {
-		t.Fatal("a contract from an issuer nobody allows was honoured")
+		t.Fatal("the auth walk honoured a contract from an issuer only the evaluator allows")
 	}
-	if len(e.actors) != 2 || !e.actors[0].IsEqual(app) || !e.actors[1].IsEqual(issuer) {
-		t.Fatalf("the evaluator was asked about %v; want the app, then the issuer", e.actors)
+	if len(e.actors) != 0 {
+		t.Fatalf("the auth walk asked the evaluator about %v; want no question", e.actors)
 	}
 
-	e.allow = true
-	e.asked, e.actors = nil, nil
-	if !f.auth.Authorize(testContext(), readAction(app, vfs)) {
-		t.Fatal("a caller the evaluator allows was refused")
+	if _, err := f.mod.authorizeVFS(testContext(), app, vfs, readAt("/a/b")); err != nil {
+		t.Fatalf("a caller the evaluator allows was refused: %v", err)
 	}
 	if len(e.actors) != 1 || !e.actors[0].IsEqual(app) {
-		t.Fatalf("the evaluator was asked about %v; want the app alone, before the contract", e.actors)
+		t.Fatalf("the evaluator was asked about %v; want the caller alone", e.actors)
+	}
+	if a, ok := e.asked[0].(*vfsapi.ReadAction); !ok || a.Path != "/a/b" {
+		t.Fatalf("the evaluator was asked %v; want a read of /a/b", e.asked[0])
 	}
 }
 

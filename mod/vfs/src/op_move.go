@@ -21,7 +21,10 @@ func (mod *Module) OpMove(ctx *astral.Context, q *routing.IncomingQuery, args op
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessWrite)
+	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, writeAt(args.From))
+	if err == nil {
+		_, err = mod.authorizeVFSQuery(ctx, q, args.VFS, writeAt(args.To))
+	}
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

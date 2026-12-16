@@ -17,7 +17,7 @@ func (mod *Module) OpStatfs(ctx *astral.Context, q *routing.IncomingQuery, args 
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessRead)
+	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, readAt(""))
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

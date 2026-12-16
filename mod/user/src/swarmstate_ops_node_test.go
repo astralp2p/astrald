@@ -1,13 +1,18 @@
 package user_test
 
 import (
+	"bytes"
 	"errors"
 	"slices"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	vfsClient "github.com/astralp2p/astral-go/api/vfs/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
@@ -27,16 +32,16 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	store := swarmStoreOf(t, a)
 	want := sortedIDs(store)
 
-	ids, errp := clientTo(b, a).FollowSwarmState(ctx, true)
+	refs, errp := clientTo(b, a).FollowSwarmState(ctx, true)
 
 	var got []string
 	eos := false
-	for id := range ids {
-		if id == nil {
+	for ref := range refs {
+		if ref == nil {
 			eos = true
 			break
 		}
-		got = append(got, id.String())
+		got = append(got, ref.ID.String())
 	}
 	if !eos {
 		t.Fatalf("the stream ended before eos: %v", *errp)
@@ -53,54 +58,90 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add a membership: %v", err)
 	}
-	if id, ok := <-ids; !ok || !id.IsEqual(added) {
-		t.Fatalf("the live ID = %v (open %v); want %v", id, ok, added)
+	if ref, ok := <-refs; !ok || !ref.ID.IsEqual(added) {
+		t.Fatalf("the live ref = %v (open %v); want %v", ref, ok, added)
 	}
 }
 
-func TestReadEntryBatchOverRealLink(t *testing.T) {
+// TestMemberReadsSwarmStateOverRealLink: a member that holds no other read
+// right on the node VFS of a reads each entry file of a with vfs.read and
+// lists /swarmstate, through the evaluator of that VFS. It is refused a file
+// whose content is not the entry its name names, and every path outside
+// /swarmstate.
+func TestMemberReadsSwarmStateOverRealLink(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
-	b := runClaimed(t, string(claim.Mnemonic))
-	admitMember(t, a, b)
+	waitActiveContract(t, a)
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	b.AddEndpoint(a)
+	joinWhileUserAnswers(t, b, a, a)
+	settleJoins(t, a, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	store := swarmStoreOf(t, a)
-	if _, err := store.Add(ctx, membershipFrom(t, ctx, a, claim.Identity)); err != nil {
-		t.Fatalf("Add a membership: %v", err)
+
+	refs, errp := clientTo(b, a).FollowSwarmState(ctx, false)
+	n := 0
+	for ref := range refs {
+		data, err := filesClientTo(b, a).Read(ctx, a.Identity(), ref.Path(), 0)
+		if err != nil {
+			t.Fatalf("read %v: %v", ref.Path(), err)
+		}
+		if id, err := astral.Resolve(bytes.NewReader(data)); err != nil || !id.IsEqual(ref.ID) {
+			t.Fatalf("read %v = content %v; want the entry", ref.Path(), id)
+		}
+		n++
 	}
-	unknown, err := astral.ResolveObjectID(astral.NewString8("not an entry"))
+	if *errp != nil || n == 0 || n != len(usersrc.SwarmIDsForTest(store)) {
+		t.Fatalf("read %d entries, follow ended with %v; want every entry of a", n, *errp)
+	}
+
+	if got := vfsAnswer(t, ctx, b, a, vfsapi.MethodLs, user.SwarmStateDir); got != "" {
+		t.Errorf("list %v = %v; want the kind folders", user.SwarmStateDir, got)
+	}
+	if got := vfsAnswer(t, ctx, b, a, vfsapi.MethodStat, "/"); got != vfsapi.ErrNotPermitted.Error() {
+		t.Errorf("stat / = %q; want %q", got, vfsapi.ErrNotPermitted)
+	}
+
+	entry := membershipFrom(t, ctx, a, claim.Identity)
+	data, err := astral.EncodeBytes(entry, astral.Canonical())
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	known := usersrc.SwarmIDsForTest(store)
-	ids := append(slices.Clone(known), unknown)
-	var want []string
-	for _, id := range known {
-		want = append(want, id.String())
+	other := usersrc.SwarmIDsForTest(store)[0]
+	misnamed := entry.ObjectType() + "/" + other.String()
+	if _, err := swarmFilesOf(t, a).Write(ctx, misnamed, data); err != nil {
+		t.Fatalf("write %v: %v", misnamed, err)
 	}
-	want = append(want, usersrc.ErrEntryNotFound.Error())
+	if got, err := filesClientTo(b, a).Read(ctx, a.Identity(), user.SwarmStateDir+"/"+misnamed, 0); err == nil {
+		t.Errorf("read the misnamed file = %d bytes; want refused", len(got))
+	}
+}
 
-	var got []string
-	err = clientTo(b, a).ReadSwarmStateEntries(ctx, ids, func(entry astral.Object, err error) {
-		if err != nil {
-			got = append(got, err.Error())
-			return
-		}
-		id, err := astral.ResolveObjectID(entry)
-		if err != nil {
-			t.Errorf("resolve the ID of a %v: %v", entry.ObjectType(), err)
-			return
-		}
-		got = append(got, id.String())
-	})
+// vfsAnswer runs the vfs op method on path of the node VFS of to as the node
+// from, and returns the error it answers first, or "" for an entry.
+func vfsAnswer(t *testing.T, ctx *astral.Context, from, to *nodetest.Node, method, path string) string {
+	t.Helper()
+	ch, err := core.NewClientAs(from.Node, from.Identity()).WithTarget(to.Identity()).QueryChannel(ctx, method,
+		query.Args{"vfs": to.Identity().String(), "path": path})
 	if err != nil {
-		t.Fatalf("read the entries: %v", err)
+		t.Fatalf("%v %v: %v", method, path, err)
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("answers = %v; want %v", got, want)
+	defer ch.Close()
+	obj, err := ch.Receive()
+	if err != nil {
+		t.Fatalf("%v %v: %v", method, path, err)
 	}
+	if e, ok := obj.(astral.Error); ok {
+		return e.Error()
+	}
+	return ""
+}
+
+// filesClientTo returns a vfs client that queries the node to as the node
+// from, over a real link.
+func filesClientTo(from, to *nodetest.Node) *vfsClient.Client {
+	return vfsClient.New(to.Identity(), core.NewClientAs(from.Node, from.Identity()))
 }
 
 func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
@@ -114,8 +155,8 @@ func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
 }
 
 // requireSwarmOpsRefused fails the test unless the node to refuses the node
-// from both user.follow_swarm_state and user.read_swarm_state_entry of every
-// entry it holds, over a link between the two.
+// from both user.follow_swarm_state and vfs.read of every entry file it
+// holds, over a link between the two.
 func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 	t.Helper()
 
@@ -131,13 +172,13 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 		t.Errorf("follow on %v = %v; want %v", to.Identity(), *errp, auth.ErrNotPermitted)
 	}
 
-	err := client.ReadSwarmStateEntries(ctx, usersrc.SwarmIDsForTest(swarmStoreOf(t, to)), func(entry astral.Object, _ error) {
-		if entry != nil {
-			t.Errorf("read on %v sent a %v", to.Identity(), entry.ObjectType())
+	store := swarmStoreOf(t, to)
+	for _, id := range usersrc.SwarmIDsForTest(store) {
+		entry, _ := store.Get(id)
+		path := (&user.SwarmStateRef{ID: id, Kind: astral.String8(entry.ObjectType())}).Path()
+		if data, err := filesClientTo(from, to).Read(ctx, to.Identity(), path, 0); err == nil {
+			t.Errorf("read %v on %v = %d bytes; want refused", path, to.Identity(), len(data))
 		}
-	})
-	if !errors.Is(err, auth.ErrNotPermitted) {
-		t.Errorf("read on %v = %v; want %v", to.Identity(), err, auth.ErrNotPermitted)
 	}
 	if !from.IsLinked(to.Identity()) {
 		t.Errorf("%v was refused without a link to %v", from.Identity(), to.Identity())

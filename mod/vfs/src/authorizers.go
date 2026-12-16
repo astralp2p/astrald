@@ -26,20 +26,16 @@ func (mod *Module) addAuthorizers() {
 	)
 }
 
-// AuthorizeReadAction allows the VFS identity to read its own VFS, and a root caller to read any VFS. Any other
-// actor is allowed when the evaluator the VFS names answers yes.
-//
-// why here: the auth module asks a handler before it reads a stored contract, and at every level of a contract
-// chain, so the evaluator is asked in that order without the auth module knowing about a VFS (operator decision,
-// 2026-11-13).
-func (mod *Module) AuthorizeReadAction(ctx *astral.Context, a *vfsapi.ReadAction) bool {
-	return mod.isOwnerOrRoot(a.Actor(), a.VFSID) || mod.askEvaluator(ctx, a, a.VFSID)
+// AuthorizeReadAction allows the VFS identity to read its own VFS, and a root caller to read any VFS. It never
+// asks an evaluator; the op does, after the auth module refuses (mayAccess).
+func (mod *Module) AuthorizeReadAction(_ *astral.Context, a *vfsapi.ReadAction) bool {
+	return mod.isOwnerOrRoot(a.Actor(), a.VFSID)
 }
 
-// AuthorizeWriteAction allows the VFS identity to change its own VFS, and a root caller to change any VFS. Any
-// other actor is allowed when the evaluator the VFS names answers yes.
-func (mod *Module) AuthorizeWriteAction(ctx *astral.Context, a *vfsapi.WriteAction) bool {
-	return mod.isOwnerOrRoot(a.Actor(), a.VFSID) || mod.askEvaluator(ctx, a, a.VFSID)
+// AuthorizeWriteAction allows the VFS identity to change its own VFS, and a root caller to change any VFS. It never
+// asks an evaluator; the op does, after the auth module refuses (mayAccess).
+func (mod *Module) AuthorizeWriteAction(_ *astral.Context, a *vfsapi.WriteAction) bool {
+	return mod.isOwnerOrRoot(a.Actor(), a.VFSID)
 }
 
 // AuthorizeManageAction allows a root caller to administer VFSes. It never asks an evaluator.
@@ -59,8 +55,7 @@ func (mod *Module) isOwnerOrRoot(actor, vfsID *astral.Identity) bool {
 }
 
 // AuthorizeSeeObjects allows reading one object by ObjectID when a file with that ObjectID, or a folder whose
-// current directory has it, exists in a VFS the actor may read: the actor is that VFS identity, or is allowed
-// mod.vfs.read_action for it.
+// current directory has it, exists in a VFS the actor may read: the actor is that VFS identity, or allows says yes.
 //
 // A replaced directory is in no row and is refused.
 //
@@ -89,23 +84,13 @@ func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *apiauth.SeeObject
 		}
 	}
 
+	// note: VFS 6, section 6 "Reading by ObjectID" names no root caller here, so allows is asked alone.
+	// note: the read names no path, so an evaluator decides for the whole VFS.
 	for _, vfsID := range vfsIDs {
-		if mod.maySeeObjectsIn(ctx, a.Actor(), vfsID) {
+		if !a.Actor().IsZero() && mod.allows(ctx, a.Actor(), vfsID, readAt("")) {
 			return true
 		}
 	}
 
 	return false
-}
-
-// maySeeObjectsIn reports whether actor is allowed mod.vfs.read_action for the VFS, by a permit or by the
-// evaluator of the VFS answering yes.
-//
-// note: VFS 6, section 6 "Reading by ObjectID" names no root caller here; the permit is asked of the auth module.
-func (mod *Module) maySeeObjectsIn(ctx *astral.Context, actor, vfsID *astral.Identity) bool {
-	if actor.IsZero() {
-		return false
-	}
-
-	return mod.Auth.Authorize(ctx, &vfsapi.ReadAction{Action: apiauth.NewAction(actor), VFSID: vfsID})
 }

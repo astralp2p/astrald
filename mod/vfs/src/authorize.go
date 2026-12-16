@@ -7,13 +7,25 @@ import (
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
-// access is what an operation asks of a VFS.
-type access int
+// access is what an operation asks of a VFS: to read or to change the entry at path. An empty path asks for the
+// whole VFS.
+type access struct {
+	write bool
+	path  string
+}
 
-const (
-	accessRead access = iota
-	accessWrite
-)
+func readAt(path string) access  { return access{path: path} }
+func writeAt(path string) access { return access{write: true, path: path} }
+
+// action returns the vfs action that asks access for caller.
+func (a access) action(caller, vfsID *astral.Identity) apiauth.ActionObject {
+	base := apiauth.NewAction(caller)
+	path := astral.String16(a.path)
+	if a.write {
+		return &vfsapi.WriteAction{Action: base, VFSID: vfsID, Path: path}
+	}
+	return &vfsapi.ReadAction{Action: base, VFSID: vfsID, Path: path}
+}
 
 // isRootCaller reports whether a caller needs no permit: the node's user, and the node. On a node without a user,
 // or whose user identity is zero, the node is the only root caller.
@@ -32,8 +44,7 @@ func (mod *Module) isRootCaller(caller *astral.Identity) bool {
 // authorizeVFS checks the caller in the order of VFS 6, section 6: authorization first, then whether the VFS
 // exists. The caller of this function checks the path after it.
 //
-// A read or a write is allowed when the caller is the VFS identity, or a root caller, or holds a permit for the
-// action with the VFS in its constraints. A write does not imply a read. The zero identity is never allowed.
+// A read or a write is allowed as mayAccess says. A write does not imply a read. The zero identity is never allowed.
 // The errors are vfsapi.ErrNotPermitted and vfsapi.ErrNoSuchVFS.
 func (mod *Module) authorizeVFS(ctx *astral.Context, caller, vfsID *astral.Identity, want access) (*dbVolume, error) {
 	if !mod.mayAccess(ctx, caller, vfsID, want) {
@@ -44,7 +55,7 @@ func (mod *Module) authorizeVFS(ctx *astral.Context, caller, vfsID *astral.Ident
 }
 
 // mayAccess reports whether a caller may read or write a VFS: the caller is the VFS identity, or a root caller, or
-// holds a permit for the action with the VFS in its constraints. The zero identity may do nothing.
+// allows says yes. The zero identity may do nothing.
 func (mod *Module) mayAccess(ctx *astral.Context, caller, vfsID *astral.Identity, want access) bool {
 	switch {
 	case caller.IsZero():
@@ -53,16 +64,20 @@ func (mod *Module) mayAccess(ctx *astral.Context, caller, vfsID *astral.Identity
 		return true
 	}
 
-	action := apiauth.NewAction(caller)
+	return mod.allows(ctx, caller, vfsID, want)
+}
 
-	switch want {
-	case accessRead:
-		return mod.Auth.Authorize(ctx, &vfsapi.ReadAction{Action: action, VFSID: vfsID})
-	case accessWrite:
-		return mod.Auth.Authorize(ctx, &vfsapi.WriteAction{Action: action, VFSID: vfsID})
-	}
+// allows reports whether the auth module allows the action that asks want for caller, or else the evaluator of the
+// VFS allows it.
+//
+// why the evaluator here, once, and not in a handler of the auth walk: the walk also asks about the issuer of a
+// contract that names the caller, and an evaluator cannot tell that issuer from the caller, so it would allow
+// down a chain what the clauses it consults refuse to pass on. The evaluator is a property of the VFS, asked by the
+// op about its own caller (operator decision, 2026-12-16).
+func (mod *Module) allows(ctx *astral.Context, caller, vfsID *astral.Identity, want access) bool {
+	action := want.action(caller, vfsID)
 
-	return false
+	return mod.Auth.Authorize(ctx, action) || mod.askEvaluator(ctx, action, vfsID)
 }
 
 // authorizeManage checks the caller for an administration operation: a root caller, or a holder of a permit for

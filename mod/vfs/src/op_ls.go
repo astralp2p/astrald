@@ -18,14 +18,14 @@ func (mod *Module) OpLs(ctx *astral.Context, q *routing.IncomingQuery, args opLs
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessRead)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
 	path := "/"
 	if args.Path != nil {
 		path = *args.Path
+	}
+
+	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, readAt(path))
+	if err != nil {
+		return ch.Send(astral.Err(err))
 	}
 
 	names, err := parsePath(path)
