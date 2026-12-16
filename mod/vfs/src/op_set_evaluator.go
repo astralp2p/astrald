@@ -1,6 +1,7 @@
 package vfs
 
 import (
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -19,11 +20,12 @@ func (mod *Module) OpSetEvaluator(ctx *astral.Context, q *routing.IncomingQuery,
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if err := mod.authorizeEvaluatorQuery(ctx, q, args.VFS); err != nil {
-		return ch.Send(astral.Err(err))
+	// why: the field decides who may read and write the VFS, so a caller off a link may not set it.
+	if q.Origin() == astral.OriginNetwork {
+		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	if err := mod.SetEvaluator(args.VFS, args.Endpoint); err != nil {
+	if err := mod.vfsOf(q.Caller(), args.VFS).SetEvaluator(ctx, args.Endpoint); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"testing"
 	"time"
 
@@ -23,6 +22,7 @@ import (
 // sends and closes when the stream ends, with the receive error in recvErr;
 // reported holds the op's own outcome.
 type followRig struct {
+	set      swarmstate.View
 	in       io.WriteCloser
 	objs     chan astral.Object
 	recvErr  error
@@ -43,7 +43,7 @@ func startFollowQuery(t *testing.T, mod *Module, caller *astral.Identity, queryS
 	if err != nil {
 		t.Fatalf("new op: %v", err)
 	}
-	rig := &followRig{objs: make(chan astral.Object), reported: make(chan error, 1)}
+	rig := &followRig{set: mod.swarmState, objs: make(chan astral.Object), reported: make(chan error, 1)}
 	op.LogFunc = func(r *routing.Report) { rig.reported <- r.Err }
 
 	outReader, outWriter := io.Pipe()
@@ -87,15 +87,19 @@ func (rig *followRig) next(t *testing.T) astral.Object {
 	}
 }
 
-// nextID returns the next object the op sends, which must be an entry ID.
+// nextID returns the ID of the next object the op sends, which must be the
+// ref of an entry the set holds, with the entry's kind.
 func (rig *followRig) nextID(t *testing.T) *astral.ObjectID {
 	t.Helper()
 	obj := rig.next(t)
-	id, ok := obj.(*astral.ObjectID)
+	ref, ok := obj.(*user.SwarmStateRef)
 	if !ok {
-		t.Fatalf("the op sent %v; want an object ID", obj.ObjectType())
+		t.Fatalf("the op sent %v; want a swarm state ref", obj.ObjectType())
 	}
-	return id
+	if entry, held := rig.set.Get(ref.ID); held && string(ref.Kind) != entry.ObjectType() {
+		t.Fatalf("the ref of %v names the kind %v; want %v", ref.ID, ref.Kind, entry.ObjectType())
+	}
+	return ref.ID
 }
 
 // nextEOS fails unless the next object the op sends is an EOS.
@@ -309,8 +313,8 @@ func TestFollowNoGapBetweenListAndLive(t *testing.T) {
 		switch obj := rig.next(t).(type) {
 		case *astral.EOS:
 			eos = true
-		case *astral.ObjectID:
-			seen[*obj]++
+		case *user.SwarmStateRef:
+			seen[*obj.ID]++
 		}
 	}
 	for _, id := range want {
@@ -361,89 +365,6 @@ func TestFollowAnswersAfterLoad(t *testing.T) {
 	rig.nextEOS(t)
 }
 
-// TestFollowAdmitsOnlyThePresentedMembershipOfTheCaller: with membership, the
-// op adds the caller's own membership that the user signed to the set before
-// it authorizes, and adds nothing else the caller presents: a membership of
-// another node, a membership of another user's swarm, or another contract of
-// the user to the caller.
-func TestFollowAdmitsOnlyThePresentedMembershipOfTheCaller(t *testing.T) {
-	caller := astral.GenerateIdentity()
-	for _, c := range []struct {
-		name    string
-		present func(f *storeFixture) *auth.SignedContract
-		admit   bool
-	}{
-		{"own membership", func(f *storeFixture) *auth.SignedContract { return nodeContract(f.userID, caller) }, true},
-		{"membership of another node", func(f *storeFixture) *auth.SignedContract {
-			return nodeContract(f.userID, astral.GenerateIdentity())
-		}, false},
-		{"membership of another swarm", func(*storeFixture) *auth.SignedContract {
-			return nodeContract(astral.GenerateIdentity(), caller)
-		}, false},
-		{"other contract of the user", func(f *storeFixture) *auth.SignedContract {
-			return contractWith(f.userID, caller, "mod.user.see_swarm_action")
-		}, false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := newFollowFixture(t)
-			presented := c.present(f)
-			before := SwarmIDsForTest(f.mod.swarmState)
-
-			q := query.New(caller, f.nodeID, "user.follow_swarm_state?membership=true", nil)
-			if _, err := routeOp(t, f.mod.OpFollowSwarmState, q, astral.OriginNetwork, presented); err != nil {
-				t.Fatalf("route: %v", err)
-			}
-
-			held := f.mod.swarmState.Has(mustID(t, presented))
-			if held != c.admit {
-				t.Fatalf("the set holds the presented contract: %v; want %v", held, c.admit)
-			}
-			if got := len(SwarmIDsForTest(f.mod.swarmState)); !c.admit && got != len(before) {
-				t.Fatalf("the set holds %d entries; want %d, nothing added", got, len(before))
-			}
-		})
-	}
-}
-
-// TestFollowRefusesASilentOrWrongPresentation: with membership, a caller that
-// sends eos, an object that is no contract, or nothing within presentWait is
-// answered an error_message, and the set is unchanged. The query stays open,
-// so the silent caller's refusal comes from the bound alone.
-func TestFollowRefusesASilentOrWrongPresentation(t *testing.T) {
-	for _, c := range []struct {
-		name    string
-		present astral.Object // nil sends nothing
-	}{
-		{"eos", &astral.EOS{}},
-		{"no contract", &astral.Ack{}},
-		{"nothing", nil},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := newFollowFixture(t)
-			f.addMember(t)
-			before := SwarmIDsForTest(f.mod.swarmState)
-
-			start := time.Now()
-			rig := startFollowQuery(t, f.mod, astral.GenerateIdentity(), "user.follow_swarm_state?membership=true")
-			if c.present != nil {
-				if err := channel.NewSender(rig.in).Send(c.present); err != nil {
-					t.Fatalf("present %v: %v", c.present.ObjectType(), err)
-				}
-			}
-
-			if obj := rig.next(t); obj.ObjectType() != "error_message" {
-				t.Fatalf("the op answered %v; want an error_message", obj.ObjectType())
-			}
-			if took, bound := time.Since(start), presentWait+2*time.Second; took > bound {
-				t.Fatalf("the refusal came after %v; want within %v", took, bound)
-			}
-			if got := SwarmIDsForTest(f.mod.swarmState); !slices.EqualFunc(got, before, (*astral.ObjectID).IsEqual) {
-				t.Fatalf("the set holds %v; want %v, nothing added", got, before)
-			}
-		})
-	}
-}
-
 // readyGatedAuth grants every action once ready is closed and refuses every
 // action before, as SeeSwarm refuses a member before Run applies the active
 // contract.
@@ -461,20 +382,15 @@ func (a *readyGatedAuth) Authorize(*astral.Context, auth.ActionObject) bool {
 	}
 }
 
-// TestSyncOpsWaitForReady: user.follow_swarm_state and
-// user.read_swarm_state_entry answer nothing before the module is ready, then
-// authorize the caller as the ready module does and serve the set; a context
-// that ends first ends the wait, with nothing answered.
+// TestSyncOpsWaitForReady: user.follow_swarm_state answers nothing before the
+// module is ready, then authorizes the caller as the ready module does and
+// serves the set; a context that ends first ends the wait, with nothing
+// answered.
 func TestSyncOpsWaitForReady(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	followOp := func(mod *Module) func(*astral.Context, *routing.IncomingQuery) error {
 		return func(ctx *astral.Context, q *routing.IncomingQuery) error {
 			return mod.OpFollowSwarmState(ctx, q, opFollowSwarmStateArgs{})
-		}
-	}
-	readOp := func(mod *Module, id *astral.ObjectID) func(*astral.Context, *routing.IncomingQuery) error {
-		return func(ctx *astral.Context, q *routing.IncomingQuery) error {
-			return mod.OpReadSwarmStateEntry(ctx, q, opReadSwarmStateEntryArgs{ID: id})
 		}
 	}
 	// notReady returns a follow fixture with one entry, its ID, and a module
@@ -497,35 +413,18 @@ func TestSyncOpsWaitForReady(t *testing.T) {
 		if err != nil || len(objs) != 2 {
 			t.Fatalf("the op returned %v after it answered %v; want the entry ID and eos", err, objs)
 		}
-		if got, ok := objs[0].(*astral.ObjectID); !ok || !got.IsEqual(id) {
-			t.Fatalf("the op answered %v first; want the entry ID %v", objs[0], id)
+		if got, ok := objs[0].(*user.SwarmStateRef); !ok || !got.ID.IsEqual(id) {
+			t.Fatalf("the op answered %v first; want the ref of %v", objs[0], id)
 		}
 		if _, ok := objs[1].(*astral.EOS); !ok {
 			t.Fatalf("the op answered %v last; want eos", objs[1])
 		}
 	})
 
-	t.Run("read", func(t *testing.T) {
-		entry := newKindRequest(astral.GenerateIdentity())
-		mod := readModule(t, newMemFiles(), entry)
-		mod.ready = make(chan struct{})
-		mod.Auth = &readyGatedAuth{ready: mod.ready}
-		op := startOp(t, query.New(caller, caller, user.OpReadSwarmStateEntry, nil), astral.OriginNetwork, readOp(mod, mustID(t, entry)))
-		op.requireWaiting(t, 200*time.Millisecond)
-
-		close(mod.ready)
-		objs, err := op.answered(t, 10*time.Second)
-		if err != nil || len(objs) != 1 {
-			t.Fatalf("the op returned %v after it answered %v; want the entry", err, objs)
-		}
-		requireEntry(t, objs[0], mustID(t, entry))
-	})
-
 	t.Run("cancelled", func(t *testing.T) {
-		f, id := notReady(t)
+		f, _ := notReady(t)
 		for name, run := range map[string]func(*astral.Context, *routing.IncomingQuery) error{
 			"follow": followOp(f.mod),
-			"read":   readOp(f.mod, id),
 		} {
 			op := startOp(t, query.New(caller, f.nodeID, name, nil), astral.OriginNetwork, run)
 			op.requireWaiting(t, 100*time.Millisecond)

@@ -34,7 +34,7 @@ func newAuthFixture(t *testing.T) *authFixture {
 }
 
 func (f *authFixture) authorize(vfs, caller *astral.Identity, want access) error {
-	_, err := f.mod.authorizeVFS(testContext(), caller, vfs, want)
+	_, err := f.mod.vfsOf(caller, vfs).volume(testContext(), want)
 
 	return err
 }
@@ -44,7 +44,7 @@ func TestAuthorizeVFSIdentityNeedsNoPermit(t *testing.T) {
 
 	for _, want := range []access{accessRead, accessWrite} {
 		if err := f.authorize(f.vfs, f.vfs, want); err != nil {
-			t.Errorf("the VFS identity, access %d: %v", want, err)
+			t.Errorf("the VFS identity, access %v: %v", want, err)
 		}
 	}
 	if len(f.auth.asked) != 0 {
@@ -58,7 +58,7 @@ func TestAuthorizeRootCallersNeedNoPermit(t *testing.T) {
 	for name, caller := range map[string]*astral.Identity{"node": f.mod.identity, "user": f.user} {
 		for _, want := range []access{accessRead, accessWrite} {
 			if err := f.authorize(f.vfs, caller, want); err != nil {
-				t.Errorf("%s, access %d: %v", name, want, err)
+				t.Errorf("%s, access %v: %v", name, want, err)
 			}
 		}
 	}
@@ -168,7 +168,7 @@ func TestAuthorizeStrangerIsRefused(t *testing.T) {
 
 	for _, want := range []access{accessRead, accessWrite} {
 		if err := f.authorize(f.vfs, f.caller, want); !errors.Is(err, vfsapi.ErrNotPermitted) {
-			t.Errorf("stranger, access %d = %v, want not permitted", want, err)
+			t.Errorf("stranger, access %v = %v, want not permitted", want, err)
 		}
 	}
 }
@@ -194,7 +194,7 @@ func TestAuthorizeChecksAuthorizationBeforeExistence(t *testing.T) {
 func TestAuthorizeReturnsTheVolume(t *testing.T) {
 	f := newAuthFixture(t)
 
-	vol, err := f.mod.authorizeVFS(testContext(), f.vfs, f.vfs, accessRead)
+	vol, err := f.mod.vfsOf(f.vfs, f.vfs).volume(testContext(), accessRead)
 	if err != nil || vol == nil || !vol.Identity.IsEqual(f.vfs) {
 		t.Fatalf("authorizeVFS = %+v, %v", vol, err)
 	}

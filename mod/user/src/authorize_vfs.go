@@ -18,9 +18,6 @@ import (
 // the rights of its matrix row (operator, 2026-12-08).
 // why in mod/user: the power is read here (the walk), as mod/sys keeps the
 // manager's read clause.
-// note: the vfs module registers its own read handler concurrently, so that
-// handler may ask the VFS's evaluator about a Privileged node before this one
-// runs.
 // note: a zero or nil VFSID names no VFS, and is refused (mod/vfs isOwnerOrRoot).
 func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) bool {
 	return !a.VFSID.IsZero() && mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(a.Actor())})

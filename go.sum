@@ -5,12 +5,8 @@ github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03
 github.com/aead/siphash v1.0.1/go.mod h1:Nywa3cDsYNNK3gaciGTWPwHt0wlpNV15vwmswBAUSII=
 github.com/akutz/memconn v0.1.0 h1:NawI0TORU4hcOMsMr11g7vwlCdkYeLKXBcxWu2W/P8A=
 github.com/akutz/memconn v0.1.0/go.mod h1:Jo8rI7m0NieZyLI5e2CDlRdRqRRB4S7Xp77ukDjH+Fw=
-github.com/astralp2p/astral-go v0.0.0-20261216143155-3097a9a4643b h1:TQC8CG4OZbGGvW8FuwDLWQ3VoqS448G1FfooN5l3o5w=
-github.com/astralp2p/astral-go v0.0.0-20261216143155-3097a9a4643b/go.mod h1:0RkgSTvrWKxE99xE2apSwtnDDhFFDK9jwBQfE8PQrZ4=
-github.com/astralp2p/astral-go v0.0.0-20261216210631-8a555cbc5d55 h1:fUzBSJFthOTLaL6ShC8oEU1RAgCLsTOgM6nYmGPEbjk=
-github.com/astralp2p/astral-go v0.0.0-20261216210631-8a555cbc5d55/go.mod h1:0RkgSTvrWKxE99xE2apSwtnDDhFFDK9jwBQfE8PQrZ4=
-github.com/astralp2p/astral-go v0.0.0-20261216220805-59de592ef446 h1:WItQH0xeWAjRFXjxSiOoJ+btHL7M5epWXzFgSk7vq20=
-github.com/astralp2p/astral-go v0.0.0-20261216220805-59de592ef446/go.mod h1:0RkgSTvrWKxE99xE2apSwtnDDhFFDK9jwBQfE8PQrZ4=
+github.com/astralp2p/astral-go v0.0.0-20261216223130-0244df59108b h1:u2Dv/wPNOETvrfxJQ1L3tMVZxfAZOjRcWjwL0E3Bxt4=
+github.com/astralp2p/astral-go v0.0.0-20261216223130-0244df59108b/go.mod h1:0RkgSTvrWKxE99xE2apSwtnDDhFFDK9jwBQfE8PQrZ4=
 github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiErDT4WkJ2k=
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
 github.com/bitonicnl/verify-signed-message v0.7.4 h1:qHLngHOLkyjKRLejnTCj33vqbL7gudLagoAZmW3HTjY=

@@ -174,3 +174,9 @@ type fakeUser struct {
 func (u fakeUser) Identity() *astral.Identity { return u.id }
 
 func testContext() *astral.Context { return astral.NewContext(nil) }
+
+// accessRead and accessWrite ask for the whole VFS.
+var (
+	accessRead  = readAt("")
+	accessWrite = writeAt("")
+)

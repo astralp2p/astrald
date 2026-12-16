@@ -43,8 +43,8 @@ the set holds only what the scene plants.
 ## What each half shows
 
 - **Dropped.** node2 reads the foreign Decline at its start and refuses it, so
-  its set never holds it and `user.read_swarm_state_entry` answers `swarm state
-  entry not found`. Its file stays, since nothing removes a file. node1 and
+  its set never holds it and its follow never lists it: the reader does not
+  admit it. Its file stays, since nothing removes a file. node1 and
   node3 follow node2, hold the kept Decline of the User, which proves the
   entries reach them, and never receive the foreign one.
 - **Stays, not acted on.** Both approvers' batches enter every set, the

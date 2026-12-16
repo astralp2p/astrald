@@ -20,20 +20,8 @@ func (mod *Module) OpRemove(ctx *astral.Context, q *routing.IncomingQuery, args 
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessWrite)
-	if err != nil {
+	if err := mod.Open(q.Caller(), args.VFS).Remove(ctx, args.Path, args.Recursive); err != nil {
 		return ch.Send(astral.Err(err))
 	}
-
-	names, err := parsePath(args.Path)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	err = mod.changeVFS(vol, func(c *change) error { return c.removeEntry(names, args.Recursive) })
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
 	return ch.Send(&astral.Ack{})
 }

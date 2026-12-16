@@ -3,6 +3,7 @@ package vfs
 import (
 	"errors"
 	"fmt"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -15,8 +16,8 @@ import (
 type Loader struct{}
 
 // Load reads the config, migrates the tables, registers the Op-prefixed methods of the module as operations,
-// makes every VFS whose root ObjectID is cleared pending for the background compute, and creates the VFS of the
-// node.
+// makes every VFS whose root ObjectID is cleared pending for the background compute, creates the VFS of the node,
+// and names the node its evaluator (OpAuthorize).
 func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (core.Module, error) {
 	mod := &Module{
 		config:   defaultConfig,
@@ -53,6 +54,10 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 	// there.
 	if err := mod.CreateVFS(mod.identity); err != nil {
 		return nil, fmt.Errorf("create the vfs of the node: %w", err)
+	}
+
+	if err := mod.SetEvaluator(mod.identity, evaluatorPrefix+mod.identity.String()+":"+vfsapi.MethodAuthorize); err != nil {
+		return nil, fmt.Errorf("set the evaluator of the vfs of the node: %w", err)
 	}
 
 	return mod, nil

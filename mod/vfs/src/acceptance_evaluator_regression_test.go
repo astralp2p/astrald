@@ -18,8 +18,9 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 )
 
-// TestAcceptanceEvaluatorCannotNameAnotherOp: an app that names an op with arguments as its evaluator, so that the
-// node would run it as itself, is refused when it sets the field, and no other VFS changes.
+// TestAcceptanceEvaluatorCannotNameAnotherOp: an app that names, as its evaluator, an op with arguments or a caller
+// part, or another identity's op other than vfs.authorize, so that the node would run it as itself, is refused when
+// it sets the field, and no other VFS changes. An op of the app itself is accepted.
 func TestAcceptanceEvaluatorCannotNameAnotherOp(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
@@ -29,15 +30,16 @@ func TestAcceptanceEvaluatorCannotNameAnotherOp(t *testing.T) {
 	own := a.evaluatorOf(attacker)
 
 	inner := "astral://" + attacker.id.String() + ":vfs.authorize"
-	for _, endpoint := range []string{
-		"astral://localnode:vfs.set_evaluator?vfs=" + victim.id.String() + "&endpoint=" + url.QueryEscape(inner),
-		"astral://localnode:vfs.set_evaluator",
-		"astral://localnode:vfs.authorize?vfs=" + victim.id.String(),
-		"astral://localnode@" + attacker.id.String() + ":vfs.authorize",
+	for endpoint, want := range map[string]error{
+		"astral://localnode:vfs.set_evaluator?vfs=" + victim.id.String() + "&endpoint=" + url.QueryEscape(inner): vfsapi.ErrInvalidEndpoint,
+		"astral://localnode:vfs.authorize?vfs=" + victim.id.String():                                             vfsapi.ErrInvalidEndpoint,
+		"astral://localnode@" + attacker.id.String() + ":vfs.authorize":                                          vfsapi.ErrInvalidEndpoint,
+		"astral://localnode:vfs.set_evaluator":                                                                   vfsapi.ErrNotPermitted,
+		"astral://" + helper.id.String() + ":app.check":                                                          vfsapi.ErrNotPermitted,
 	} {
 		answer, err := a.call(attacker.client, "vfs.set_evaluator", query.Args{"vfs": attacker.id, "endpoint": endpoint})
-		if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfsapi.ErrInvalidEndpoint.Error() {
-			t.Fatalf("vfs.set_evaluator %.60q answered %#v, %v; want invalid endpoint", endpoint, answer, err)
+		if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != want.Error() {
+			t.Fatalf("vfs.set_evaluator %.60q answered %#v, %v; want %v", endpoint, answer, err, want)
 		}
 	}
 	if got := a.evaluatorOf(attacker); got != own {
@@ -50,6 +52,16 @@ func TestAcceptanceEvaluatorCannotNameAnotherOp(t *testing.T) {
 	}
 	if got := a.evaluatorOf(victim); got != "" {
 		t.Fatalf("the victim's evaluator is now %q", got)
+	}
+
+	self := "astral://" + attacker.id.String() + ":app.check"
+	if answer, err := a.call(attacker.client, "vfs.set_evaluator", query.Args{"vfs": attacker.id, "endpoint": self}); err != nil {
+		t.Fatalf("set an op of the app itself: %v", err)
+	} else if _, ok := answer.(*astral.Ack); !ok {
+		t.Fatalf("set an op of the app itself answered %#v; want ack", answer)
+	}
+	if got := a.evaluatorOf(attacker); got != self {
+		t.Fatalf("the attacker's evaluator is %q; want %q", got, self)
 	}
 }
 
