@@ -49,7 +49,21 @@ type SwarmKind struct {
 	Parties func(body crypto.SignableTextObject) (subject, issuer *astral.Identity)
 	// Result is the kind of entry that ends a request of the kind.
 	Result ResultKind
+	// Anchor is what the user module requires of the signer before it admits
+	// a request of the kind. The zero value is AnchorMember.
+	Anchor AnchorKind
 }
+
+// AnchorKind is what a request's signer must be in the set.
+type AnchorKind int
+
+const (
+	// AnchorMember is a swarm member.
+	AnchorMember AnchorKind = iota
+	// AnchorApp is an app a member hosts: the signer issued a RelayFor
+	// contract to a member.
+	AnchorApp
+)
 
 // ResultKind is the kind of entry that ends a request.
 type ResultKind int

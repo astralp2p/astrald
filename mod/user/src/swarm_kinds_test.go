@@ -273,6 +273,15 @@ func TestSwarmKindValuesMatch(t *testing.T) {
 			t.Errorf("result kind %v, want %v", got, want)
 		}
 	}
+	anchors := map[usermod.AnchorKind]swarmstate.Anchor{
+		usermod.AnchorMember: swarmstate.AnchorMember,
+		usermod.AnchorApp:    swarmstate.AnchorApp,
+	}
+	for got, want := range anchors {
+		if int(got) != int(want) {
+			t.Errorf("anchor kind %v, want %v", got, want)
+		}
+	}
 }
 
 // claimModule is a module that declares the request kinds kinds and an answer

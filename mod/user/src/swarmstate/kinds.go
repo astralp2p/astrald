@@ -24,6 +24,17 @@ const (
 	ResultEntry
 )
 
+// Anchor is what a request's signer must be in the set.
+type Anchor int
+
+const (
+	// AnchorMember is a member.
+	AnchorMember Anchor = iota
+	// AnchorApp is an app a member hosts: the signer issued a RelayFor
+	// contract to a member.
+	AnchorApp
+)
+
 // RequestKind is one kind of request: how the set reads its signature, checks
 // its body, and matches its result.
 type RequestKind struct {
@@ -39,6 +50,9 @@ type RequestKind struct {
 	Parties func(body crypto.SignableTextObject) (subject, issuer *astral.Identity)
 	// Result is the kind of entry that ends a request of the kind.
 	Result Result
+	// Anchor is what the signer must be in the set before the request is
+	// admitted.
+	Anchor Anchor
 }
 
 // ResultKind is one kind of result entry a module owns. It ends a request of

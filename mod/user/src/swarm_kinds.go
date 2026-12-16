@@ -124,10 +124,11 @@ func (mod *Module) claimable(own swarmstate.Kinds, objectType string, claims int
 }
 
 // requestKindOf returns the swarmstate form of a provider's request kind, and
-// false when it lacks its type or a function, or its Result is no ResultKind.
+// false when it lacks its type or a function, or its Result or Anchor is out of range.
 func requestKindOf(d usermod.SwarmKind) (swarmstate.RequestKind, bool) {
 	complete := d.Type != "" && d.Signing != nil && d.Valid != nil && d.Window != nil && d.Parties != nil &&
-		d.Result >= usermod.ResultContract && d.Result <= usermod.ResultEntry
+		d.Result >= usermod.ResultContract && d.Result <= usermod.ResultEntry &&
+		d.Anchor >= usermod.AnchorMember && d.Anchor <= usermod.AnchorApp
 	sign := d.Signing
 	return swarmstate.RequestKind{
 		Signing: func(obj astral.Object) swarmstate.Signing { return swarmstate.Signing(sign(obj)) },
@@ -137,6 +138,8 @@ func requestKindOf(d usermod.SwarmKind) (swarmstate.RequestKind, bool) {
 		// note: ResultKind mirrors swarmstate.Result value for value;
 		// TestSwarmKindValuesMatch checks it.
 		Result: swarmstate.Result(d.Result),
+		// note: AnchorKind mirrors swarmstate.Anchor the same way.
+		Anchor: swarmstate.Anchor(d.Anchor),
 	}, complete
 }
 
