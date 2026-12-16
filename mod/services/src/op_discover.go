@@ -202,9 +202,8 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 	return &discovery{request: req, carrier: q.Caller()}, nil
 }
 
-// hostsApp reports whether host carries discovery for app: host is app itself,
-// as a node carrying for the user names itself, or host issued app an active
-// hosted_app contract.
+// hostsApp reports whether host is app, as for the user, or issued app an
+// active hosted_app contract.
 func (mod *Module) hostsApp(ctx *astral.Context, host, app *astral.Identity) bool {
 	if host.IsEqual(app) {
 		return true

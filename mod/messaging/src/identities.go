@@ -9,9 +9,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// CreateMailbox mints a new participant: a fresh identity with this node's
-// hosted_app contract (apphost MintApp), a signed hosting contract, an optional
-// alias and an access token, and indexes its mailbox. A zero duration takes Config.TokenDuration.
+// CreateMailbox mints a participant (apphost MintApp) with a hosting contract,
+// an optional alias and an access token, and indexes its mailbox. A zero duration takes Config.TokenDuration.
 //
 // why the index row is written last: the row is what serves the mailbox, so a
 // create that fails at any earlier step leaves no served mailbox behind.
@@ -114,8 +113,8 @@ func (mod *Module) assignAlias(identity *astral.Identity, alias string) (string,
 // deleteMailbox revokes every access token the identity holds, unsets its
 // alias and withdraws its mailbox, taking the mail it owns with it — both
 // boxes, archived or not. A correspondent's own copy of the same
-// message is owned by the correspondent and stays. The signed hosted_app and
-// hosting contracts stay indexed until they expire.
+// message is owned by the correspondent and stays. Its contracts stay indexed
+// until they expire.
 //
 // why every token and not the one create_mailbox issued: a token reissued
 // through apphost authenticates the same identity, and one left standing keeps

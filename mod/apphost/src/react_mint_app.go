@@ -14,8 +14,8 @@ import (
 
 // mintApp is the MintApp reactor: once an open registration request this node
 // filed holds an Approval that auth allows now, it mints the app's key and
-// returns this node's hosted_app contract to the app, which names the request
-// as RequestID. The contract is the request's result.
+// returns its hosted_app contract, which names the request as RequestID and is
+// the request's result.
 //
 // why the issuer is authorized at read: admission anchors an Approval on any
 // member, so without the check any member would approve the registration of

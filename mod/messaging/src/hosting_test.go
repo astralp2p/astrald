@@ -436,10 +436,8 @@ func TestAFetchStampsTheSenderDirectlyOnlyWhileItIsHosted(t *testing.T) {
 	}
 }
 
-// hostedAppOnlyParticipant mints an identity whose index row names the
-// hosted_app contract this node issued it, which hosts the identity and not
-// its mailbox: a row the index holds as valid, under a contract that does not
-// host the mailbox.
+// hostedAppOnlyParticipant mints an identity whose index row names its
+// hosted_app contract, which hosts no mailbox.
 func hostedAppOnlyParticipant(t *testing.T, mod *Module) *astral.Identity {
 	t.Helper()
 

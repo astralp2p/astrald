@@ -52,8 +52,8 @@ var (
 // errShortNonce refuses a nonce shorter than minNonceLength.
 var errShortNonce = fmt.Errorf("nonce shorter than %v characters", minNonceLength)
 
-// errForeignResult refuses the result of a registration that is no hosted_app
-// contract from this node to an app whose key this node holds.
+// errForeignResult refuses a registration result that is no hosted_app
+// contract from this node to an app whose key it holds.
 var errForeignResult = errors.New("the registration result names no app of this node")
 
 type opRegisterArgs struct {
@@ -348,7 +348,7 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphost.RegisterRe
 }
 
 // provisionApp creates an App identity with no registration request: a key
-// pair, its hosted_app contract carrying permits as well, and an access token.
+// pair, its hosted_app contract carrying permits, and an access token.
 //
 // A write failure returns the error rather than a token, because a token for
 // an identity holding less than it was given is a registration the app cannot
@@ -361,8 +361,7 @@ func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*a
 	return mod.issueToken(hosted.Subject)
 }
 
-// MintApp mints an identity with its hosted_app contract and no token; see
-// apphost.Module.
+// MintApp: see apphost.Module.
 func (mod *Module) MintApp(ctx *astral.Context) (*astral.Identity, error) {
 	hosted, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
 	if err != nil {
@@ -388,10 +387,9 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphost.AccessToken, error
 	return token, nil
 }
 
-// storeAppContract signs the hosted_app contract from the node to the identity
-// of key, carrying permits as well, as both parties, with requestID as its
-// RequestID, stores and indexes key, then indexes and stores the contract. It
-// returns the signed contract.
+// storeAppContract signs, as both parties, the hosted_app contract from this
+// node to the identity of key, stores and indexes key, then indexes and stores
+// the contract.
 // note: a sibling learns the contract through the swarm state (user.onContractIndexed).
 // why the key before the contract: indexing makes the contract the result of
 // requestID in the swarm state, and a result whose key is lost is never minted

@@ -16,8 +16,8 @@ type opHostsArgs struct {
 
 // OpHosts sends each node that hosts the app once, as an astral.Identity, then EOS.
 // An app with no known host, or a name that resolves to no app, gets EOS alone.
-// A host is the issuer of an active hosted_app contract whose subject is the app, the same lookup
-// PreprocessQuery routes by (query_preprocessor.go), with this node included when it hosts the app.
+// A host is the issuer of the app's hosted_app contract, as in PreprocessQuery,
+// with this node included when it hosts the app.
 // On a claimed node only current swarm members are listed (isAppHost).
 // note: a sibling's app is known once its hosted_app contract reaches this node's auth
 // index through the swarm state sync (mod/user/src/swarm_members.go onContractIndexed,
@@ -54,8 +54,7 @@ func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return ch.Send(astral.Err(err))
 	}
 
-	// why: an app may hold several active hosted_app contracts from one node,
-	// and a host is named once.
+	// why: a host is named once.
 	sent := map[string]bool{}
 	for _, contract := range contracts {
 		host := contract.Issuer

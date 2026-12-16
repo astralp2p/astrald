@@ -8,12 +8,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// NewHostedAppContract creates the hosted_app contract a host issues an
-// identity it mints: Issuer node, Subject app, a HostedAppAction permit with
-// Delegation 0, then permits. The host of app is the contract's Issuer.
-//
-// why: the contract is part of registration, and nothing withholds it; a
-// swarm sibling reaches an app only through it (decided 2026-11-06).
+// NewHostedAppContract returns the contract by which node hosts app: a
+// HostedAppAction permit, then permits.
 func NewHostedAppContract(node, app *astral.Identity, duration time.Duration, permits ...*auth.Permit) *auth.Contract {
 	return &auth.Contract{
 		Issuer:    node,

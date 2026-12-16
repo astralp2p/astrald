@@ -375,9 +375,7 @@ func (s permitSigner) SignIssuer(_ *astral.Context, sc *auth.SignedContract) (*c
 
 // TestServeAppsRegistrationSignsNoPermitContract: once its request is
 // approved, an app that asks for nothing leaves apphost.register with a token
-// and one contract, its hosted_app contract, which carries no other permit. It
-// hosts through the node-local handlers of ServeApps and UseBlueprints
-// (addAuthorizers), not through a permit.
+// and its hosted_app contract alone.
 func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	signer := permitSigner{signed: make(chan *auth.Contract, 4)}

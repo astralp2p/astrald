@@ -65,8 +65,7 @@ func (mod *Module) onContractIndexed(*authapi.SignedContract) {
 // relayGrace returns how long a member's relay for caller waits for the
 // hosted_app contract relayer issued to caller.
 func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
-	// why 0 on an unclaimed node: it follows no SwarmState, so no hosted_app
-	// contract whose issuer is the relayer reaches it during a wait.
+	// why 0 on an unclaimed node: it follows no SwarmState, so nothing arrives.
 	if mod.User == nil || mod.User.Identity() == nil {
 		return 0
 	}
@@ -76,11 +75,8 @@ func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
 	if caller.IsEqual(mod.User.Identity()) || caller.IsEqual(mod.node.Identity()) || mod.User.IsSwarmMember(caller) {
 		return 0
 	}
-	// why 0 when relayer's hosted_app contract to caller is indexed, active or
-	// not: that contract already arrived, so no sync is pending and the wait
-	// ends in the same refusal (D209).
-	// why only a contract from relayer: a contract from another host is not the
-	// one this relay needs, and the one it needs can still be in flight.
+	// why 0 when relayer's contract to caller is indexed, active or not: it
+	// already arrived, so a wait ends in the same refusal (D209).
 	// note: a contract indexed after the first check is held here too;
 	// authorizeWithin checks once more when this reports no wait.
 	held, err := mod.Auth.HoldsContract(relayer, caller, &apphost.HostedAppAction{})

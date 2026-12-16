@@ -9,8 +9,8 @@ import (
 var _ core.QueryPreprocessor = &Module{}
 
 // PreprocessQuery enriches outgoing queries with relay information.
-// For queries targeting an app it finds the app's hosting nodes, the issuers of
-// its hosted_app contracts, and registers them as relay candidates on the modifier; on
+// For a query targeting an app it adds the issuers of the app's hosted_app
+// contracts as relay candidates; on
 // a claimed node only current swarm members are candidates (isAppHost).
 // note: uses a local-only context (ZoneNetwork excluded) to avoid network calls during preprocessing.
 func (mod *Module) PreprocessQuery(qm *core.QueryModifier) error {

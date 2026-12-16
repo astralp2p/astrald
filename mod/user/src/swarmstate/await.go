@@ -136,8 +136,7 @@ type request struct {
 	filedAt time.Time
 	timeout time.Time
 	// subject is the Subject its result names: the identity a contract is
-	// for, or the identity an expulsion bans. Nil when any subject may: the
-	// app of a registration, which has no identity when the request is filed.
+	// for, or the identity an expulsion bans. Nil when any subject may.
 	subject *astral.Identity
 	// issuer is the Issuer its result names, or nil when any issuer may: the
 	// filer of a ContractRequest for another identity.

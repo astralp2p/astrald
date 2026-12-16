@@ -131,9 +131,8 @@ func TestIndexAdmitsAnchorOnceInTheSet(t *testing.T) {
 	}
 }
 
-// TestIndexRefusesHostingTheUser: the index refuses a hosted_app contract
-// whose subject is the user, a member or this node, since its issuer would
-// relay as that identity; the self clause does not open it.
+// TestIndexRefusesHostingTheUser: the index refuses a hosted_app contract to
+// the user, a member or this node, self clause or not.
 func TestIndexRefusesHostingTheUser(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -178,8 +177,7 @@ func TestIndexRefusesHostingTheUser(t *testing.T) {
 }
 
 // TestIndexStillAdmitsHostedApp: the index admits the hosted_app contract of
-// an app this node hosts, claimed or not, and of an app a member in the set
-// hosts.
+// an app this node or a member hosts.
 func TestIndexStillAdmitsHostedApp(t *testing.T) {
 	runIndexCases(t, []indexCase{
 		{"app on this unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {

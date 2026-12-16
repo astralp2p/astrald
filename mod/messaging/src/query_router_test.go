@@ -34,9 +34,8 @@ func (f *fakeAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool
 	return f.allow
 }
 
-// SignedContracts answers from the real index, and records a lookup of a
-// hosting contract as a HostMailboxAction whose actor is the mailbox, so a test
-// sees the hosting check in order with the questions.
+// SignedContracts answers from the real index and records a hosting lookup as
+// a HostMailboxAction of the mailbox.
 func (f *fakeAuth) SignedContracts() authmod.ContractQueryBuilder {
 	return &recordingQuery{f: f, q: f.Module.SignedContracts()}
 }

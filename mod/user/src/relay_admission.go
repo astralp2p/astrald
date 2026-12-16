@@ -16,23 +16,19 @@ var (
 	errIncompleteContract = errors.New("incomplete contract")
 	// errNilPermit answers a contract that holds a nil permit.
 	errNilPermit = errors.New("contract holds a nil permit")
-	// errHostsSwarmIdentity answers a hosted_app contract whose subject is
-	// this node, the swarm's user or a member.
+	// errHostsSwarmIdentity answers a hosted_app contract to a swarm identity.
 	errHostsSwarmIdentity = errors.New("hosted_app contract to this node, the user or a member")
 )
 
 // admitToIndex is the rule of the auth index, which every path into it
 // passes, the indexer included. A node-local contract enters it (isNodeLocal);
 // any other contract enters it when SwarmState would admit it. A hosted_app
-// contract whose subject is this node, the swarm's user or a member never
-// enters it.
+// contract to this node, the user or a member never enters it.
 //
 // why the anchor: an app that stores objects and a peer that pushes them reach
 // the index too, and the index holds no swarm contract that SwarmState refuses.
 // why the hosted_app refusal, before the node-local clause: its issuer relays
-// as its subject, and no node relays as the user (authorizers ticket, decided
-// 2026-12-01), nor as a node of the swarm. A contract whose subject is this
-// node would otherwise pass the node-local clause.
+// as its subject, and no node relays as the user or a swarm node.
 // note: the rule reads no clock and no other ban; the walk and the vetoes
 // decide the power of an indexed contract.
 func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
@@ -83,8 +79,8 @@ func (mod *Module) holdsKeyOf(id *astral.Identity) bool {
 	return err == nil
 }
 
-// hostsSwarmIdentity reports whether sc is a hosted_app contract whose subject
-// is this node, the swarm's user or a member in SwarmState.
+// hostsSwarmIdentity reports whether sc is a hosted_app contract to this node,
+// the user or a member.
 func (mod *Module) hostsSwarmIdentity(sc *auth.SignedContract) bool {
 	if !grantsHostedApp(sc.Contract) {
 		return false

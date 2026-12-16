@@ -10,8 +10,7 @@ import (
 )
 
 // IsSwarmApp reports whether app is hosted on this node or on a Privileged
-// node of the local swarm. A host is the issuer of an active hosted_app
-// contract whose subject is the app, the same lookup OpHosts answers.
+// node of the local swarm: the issuer of its hosted_app contract.
 // why this node or a Privileged host: an app sees open offerings through its
 // host's standing, and service discovery is in the Privileged row of the
 // authorizers matrix alone (operator, 2026-12-01). An app hosted here keeps its

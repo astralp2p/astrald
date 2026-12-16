@@ -114,9 +114,7 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 // SwarmState. A membership republishes the member set and runs the sibling
 // linker.
 //
-// why the mirror: apphost indexes the hosted_app contracts of the identities
-// this node hosts and knows nothing of SwarmState, so their host adds them; the
-// hosted_app contract of another host comes from that host.
+// why the mirror: apphost knows nothing of SwarmState.
 // note: the store indexes each entry it adds, and the index runs no callback
 // for a contract it holds, so the mirror and the store end after one round.
 // why the linker: a membership pulled from SwarmState or issued by an op must
