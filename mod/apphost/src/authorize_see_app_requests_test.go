@@ -38,9 +38,10 @@ func (a managersAuth) Authorize(_ *astral.Context, action auth.ActionObject) boo
 }
 
 // TestAuthorizeSeeAppRequests: an app sees one entry of SwarmState when it is
-// an AppRequest the app filed or is the subject of, or an answer to one whose
-// issuer is the swarm's user or holds ManageSwarmAction. It sees nothing of
-// the swarm as a whole, and nothing else.
+// an AppRequest the app filed or is the subject of, an answer to one whose
+// issuer is the swarm's user or holds ManageSwarmAction, or a contract whose
+// issuer or subject is the app. It sees nothing of the swarm as a whole, and
+// nothing else.
 func TestAuthorizeSeeAppRequests(t *testing.T) {
 	owner, manager, outsider := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	app, subject, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -65,6 +66,9 @@ func TestAuthorizeSeeAppRequests(t *testing.T) {
 	add(otherRequest)
 	missing := entryID(t, request.AppRequest)
 	registration := add(registrationFiledBy(app))
+	contractOf := func(issuer, subject *astral.Identity) *auth.SignedContract {
+		return &auth.SignedContract{Contract: &auth.Contract{Issuer: issuer, Subject: subject}, IssuerSig: fakeSig}
+	}
 
 	tests := []struct {
 		name  string
@@ -84,6 +88,9 @@ func TestAuthorizeSeeAppRequests(t *testing.T) {
 		{"a manager's approval of another app's request", app, add(approvalBy(manager, otherRequestID)), false},
 		{"an approval of a request the set lacks", app, add(approvalBy(manager, missing)), false},
 		{"an approval naming no request", app, add(&user.SignedApproval{Approval: &user.Approval{Issuer: manager}}), false},
+		{"a contract it issued", app, add(contractOf(app, other)), true},
+		{"a contract naming it as subject", app, add(contractOf(owner, app)), true},
+		{"a contract of no concern", app, add(contractOf(owner, other)), false},
 		{"an entry of another kind", app, registration, false},
 		{"an entry the set lacks", app, missing, false},
 		{"no entry", app, nil, false},

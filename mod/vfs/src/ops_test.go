@@ -20,7 +20,7 @@ func TestEveryOperationIsRouted(t *testing.T) {
 		vfsapi.MethodLs, vfsapi.MethodStat, vfsapi.MethodStatfs, vfsapi.MethodRead,
 		vfsapi.MethodWrite, vfsapi.MethodMkdir, vfsapi.MethodMove, vfsapi.MethodRemove,
 		vfsapi.MethodTouch, vfsapi.MethodVolumes, vfsapi.MethodCreate, vfsapi.MethodSetQuota,
-		vfsapi.MethodSetEvaluator,
+		vfsapi.MethodSetEvaluator, vfsapi.MethodAuthorize,
 	}
 
 	for _, method := range methods {
@@ -56,6 +56,7 @@ func TestOperationArguments(t *testing.T) {
 		"set_quota": {"in", "out", "vfs", "bytes", "inodes"},
 
 		"set_evaluator": {"in", "out", "vfs", "endpoint"},
+		"authorize":     {"in", "out"},
 	}
 
 	for _, spec := range router.Spec() {

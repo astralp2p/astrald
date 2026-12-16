@@ -20,23 +20,7 @@ func (mod *Module) OpWrite(ctx *astral.Context, q *routing.IncomingQuery, args o
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessWrite)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	names, err := parsePath(args.Path)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	// why: is a folder and not a folder are answered before the writer opens (operator decision 2026-11-12).
-	allowed, err := mod.computeAllowance(vol, names)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	w, err := mod.openWriter(ctx)
+	w, err := mod.Open(q.Caller(), args.VFS).Write(ctx, args.Path)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -46,19 +30,13 @@ func (mod *Module) OpWrite(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return err
 	}
 
-	id, err := receiveContent(ctx, ch, w, allowed)
+	entry, err := receiveContent(ctx, ch, w)
 	switch {
 	case err != nil:
 		return ch.Send(astral.Err(err))
-	case id == nil:
+	case entry == nil:
 		// note: the stream ended before the commit message; nothing changes.
 		return nil
 	}
-
-	row, err := mod.recordFile(vol, names, *id)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	return ch.Send(row.toEntry())
+	return ch.Send(entry)
 }

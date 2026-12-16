@@ -205,13 +205,13 @@ func TestAContractIsHonouredOnlyOnceIndexed(t *testing.T) {
 
 	sc := authzContract(t, vfs, app, &vfsapi.ReadAction{}, vfs)
 
-	if _, err := mod.authorizeVFS(ctx, app, vfs, accessRead); err != vfsapi.ErrNotPermitted {
+	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessRead); err != vfsapi.ErrNotPermitted {
 		t.Fatalf("before indexing: %v; want not permitted", err)
 	}
 
 	authzIndex(t, authority, sc)
 
-	if _, err := mod.authorizeVFS(ctx, app, vfs, accessRead); err != nil {
+	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessRead); err != nil {
 		t.Fatalf("after indexing: %v; want allowed", err)
 	}
 	if authority.Authorize(ctx, readAction(app, astral.GenerateIdentity())) {
@@ -244,10 +244,10 @@ func TestAWritePermitGrantsNoRead(t *testing.T) {
 
 	authzIndex(t, authority, authzContract(t, vfs, app, &vfsapi.WriteAction{}, vfs))
 
-	if _, err := mod.authorizeVFS(ctx, app, vfs, accessWrite); err != nil {
+	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessWrite); err != nil {
 		t.Fatalf("write: %v; want allowed", err)
 	}
-	if _, err := mod.authorizeVFS(ctx, app, vfs, accessRead); err != vfsapi.ErrNotPermitted {
+	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessRead); err != vfsapi.ErrNotPermitted {
 		t.Fatalf("read: %v; want not permitted", err)
 	}
 	if authority.Authorize(ctx, seeAction(app, file.ObjectID)) {

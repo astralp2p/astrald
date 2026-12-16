@@ -19,7 +19,11 @@ def envelopes(*docs) -> list:
 
 
 def read(id_: str) -> str:
-    return f"user.read_swarm_state_entry?id={id_}&out=json"
+    return f"objects.load?id={id_}&out=json"
+
+
+def ref(id_: str) -> tuple:
+    return ("mod.user.swarm_state_ref", {"ID": id_, "Kind": "kind"})
 
 
 def answering(replies: dict) -> FakeClient:
@@ -31,8 +35,8 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
     async def test_every_entry_is_answered_by_its_id_as_the_envelope_read(self):
         contract = {"Contract": {"Issuer": USER}}
         c = answering({
-            LIST: envelopes(("object_id.sha256", "id-contract"),
-                            ("object_id.sha256", "id-ban"),
+            LIST: envelopes(ref("id-contract"),
+                            ref("id-ban"),
                             ("eos", None)),
             read("id-contract"): envelopes(
                 ("mod.auth.signed_contract", contract)),
@@ -48,7 +52,7 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_refused_read_raises(self):
         c = answering({
-            LIST: envelopes(("object_id.sha256", "gone"), ("eos", None)),
+            LIST: envelopes(ref("gone"), ("eos", None)),
             read("gone"): envelopes(("error_message", "not found")),
         })
         with self.assertRaises(jsonops.OpError):
@@ -56,7 +60,7 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_keywords_go_to_the_listing_and_to_every_read(self):
         c = answering({
-            LIST: envelopes(("object_id.sha256", "id-ban"), ("eos", None)),
+            LIST: envelopes(ref("id-ban"), ("eos", None)),
             read("id-ban"): envelopes(
                 (swarmstate.EXPULSION, {"Expulsion": BAN, "IssuerSig": "sig"})),
         })
@@ -70,10 +74,10 @@ class TestFiledExpelRequests(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_requests_of_the_filer_for_the_subject_are_answered(self):
         other = {**REQ, "Subject": NODE}
         c = answering({
-            LIST: envelopes(("object_id.sha256", "id-mine"),
-                            ("object_id.sha256", "id-other-subject"),
-                            ("object_id.sha256", "id-other-filer"),
-                            ("object_id.sha256", "id-ban"),
+            LIST: envelopes(ref("id-mine"),
+                            ref("id-other-subject"),
+                            ref("id-other-filer"),
+                            ref("id-ban"),
                             ("eos", None)),
             read("id-mine"): envelopes((swarmstate.EXPEL_REQUEST, SIGNED_REQ)),
             read("id-other-subject"): envelopes(
@@ -99,8 +103,8 @@ class TestFiledExpelRequests(unittest.IsolatedAsyncioTestCase):
 class TestExpulsions(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_expulsions_are_answered_by_their_entry_ids(self):
         c = answering({
-            LIST: envelopes(("object_id.sha256", "id-contract"),
-                            ("object_id.sha256", "id-ban"),
+            LIST: envelopes(ref("id-contract"),
+                            ref("id-ban"),
                             ("eos", None)),
             read("id-contract"): envelopes(
                 ("mod.auth.signed_contract", {"Contract": {"Issuer": USER}})),
@@ -117,7 +121,7 @@ class TestExpulsions(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_refused_read_raises(self):
         c = answering({
-            LIST: envelopes(("object_id.sha256", "gone"), ("eos", None)),
+            LIST: envelopes(ref("gone"), ("eos", None)),
             read("gone"): envelopes(
                 ("error_message", "swarm state entry not found")),
         })

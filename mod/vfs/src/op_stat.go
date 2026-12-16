@@ -19,25 +19,9 @@ func (mod *Module) OpStat(ctx *astral.Context, q *routing.IncomingQuery, args op
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessRead)
+	entry, err := mod.Open(q.Caller(), args.VFS).Stat(ctx, args.Path)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-
-	names, err := parsePath(args.Path)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	row, err := mod.db.resolveEntry(vol, names)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	entry, err := mod.readEntry(vol, row)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
 	return ch.Send(entry)
 }

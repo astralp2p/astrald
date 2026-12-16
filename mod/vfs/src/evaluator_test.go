@@ -98,8 +98,8 @@ func (f *evaluatorFixture) vfsWithEvaluator(t *testing.T, allow bool) (*astral.I
 // access reports whether the caller may read and whether it may write the VFS, as an operation asks.
 func (f *evaluatorFixture) access(caller, vfs *astral.Identity) (read, write bool) {
 	ctx := testContext()
-	_, rerr := f.mod.authorizeVFS(ctx, caller, vfs, accessRead)
-	_, werr := f.mod.authorizeVFS(ctx, caller, vfs, accessWrite)
+	_, rerr := f.mod.vfsOf(caller, vfs).volume(ctx, accessRead)
+	_, werr := f.mod.vfsOf(caller, vfs).volume(ctx, accessWrite)
 
 	return rerr == nil, werr == nil
 }
@@ -243,40 +243,40 @@ func TestTheManageActionIsNeverSentToAnEvaluator(t *testing.T) {
 	}
 }
 
-// TestTheEvaluatorIsAskedBeforeContractsAtEveryLevel: the auth module asks the handler, and so the evaluator,
-// before it reads a contract, and again for the issuer at each level of a chain.
-func TestTheEvaluatorIsAskedBeforeContractsAtEveryLevel(t *testing.T) {
+// TestTheEvaluatorIsAskedOnceAboutTheCaller: the auth walk never asks an evaluator, so a contract whose issuer only
+// the evaluator would allow passes nothing on; the op asks it after the walk refuses, once, about its caller and
+// with its path.
+func TestTheEvaluatorIsAskedOnceAboutTheCaller(t *testing.T) {
 	f := newEvaluatorFixture(t)
-	vfs, e := f.vfsWithEvaluator(t, false)
+	vfs, e := f.vfsWithEvaluator(t, true)
 	issuer, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authzIndex(t, f.auth, authzContract(t, issuer, app, &vfsapi.ReadAction{}, vfs))
 
 	if f.auth.Authorize(testContext(), readAction(app, vfs)) {
-		t.Fatal("a contract from an issuer nobody allows was honoured")
+		t.Fatal("the auth walk honoured a contract from an issuer only the evaluator allows")
 	}
-	if len(e.actors) != 2 || !e.actors[0].IsEqual(app) || !e.actors[1].IsEqual(issuer) {
-		t.Fatalf("the evaluator was asked about %v; want the app, then the issuer", e.actors)
+	if len(e.actors) != 0 {
+		t.Fatalf("the auth walk asked the evaluator about %v; want no question", e.actors)
 	}
 
-	e.allow = true
-	e.asked, e.actors = nil, nil
-	if !f.auth.Authorize(testContext(), readAction(app, vfs)) {
-		t.Fatal("a caller the evaluator allows was refused")
+	if _, err := f.mod.vfsOf(app, vfs).volume(testContext(), readAt("/a/b")); err != nil {
+		t.Fatalf("a caller the evaluator allows was refused: %v", err)
 	}
 	if len(e.actors) != 1 || !e.actors[0].IsEqual(app) {
-		t.Fatalf("the evaluator was asked about %v; want the app alone, before the contract", e.actors)
+		t.Fatalf("the evaluator was asked about %v; want the caller alone", e.actors)
+	}
+	if a, ok := e.asked[0].(*vfsapi.ReadAction); !ok || a.Path != "/a/b" {
+		t.Fatalf("the evaluator was asked %v; want a read of /a/b", e.asked[0])
 	}
 }
 
-// badEndpoints are endpoints an evaluator never takes: another transport, another op, arguments, a caller part,
+// badEndpoints are endpoints an evaluator never takes: another transport, no op, arguments, a caller part,
 // an empty target, and a value longer than mod.vfs.info carries.
 func badEndpoints(app string) []string {
 	return []string{
 		"http://127.0.0.1:8081/authorize",
 		"https://authz.example/authorize",
 		"astral://" + app,
-		"astral://" + app + ":vfs.statfs",
-		"astral://localnode:vfs.set_evaluator",
 		"astral://" + app + ":vfs.authorize?x=1",
 		"astral://" + app + ":vfs.authorize?",
 		"astral://" + app + "@" + app + ":vfs.authorize",

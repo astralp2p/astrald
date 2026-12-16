@@ -69,8 +69,8 @@ func problemsOf(ctx *astral.Context, nodes map[string]*swarmplant.Node, p *swarm
 }
 
 // nodeProblems returns what the set of n lacks or holds beyond the
-// expectation, and whether n answers the read of the foreign entry as it
-// answers an entry it does not hold.
+// expectation, and whether n lists the foreign entry, which it must not
+// admit.
 func nodeProblems(ctx *astral.Context, n *swarmplant.Node, p *swarmplant.Planted) []string {
 	set, err := n.Set(ctx)
 	if err != nil {
@@ -83,7 +83,7 @@ func nodeProblems(ctx *astral.Context, n *swarmplant.Node, p *swarmplant.Planted
 		return append(problems, err.Error())
 	}
 	if held, err := n.Held(ctx, id); err != nil || held {
-		problems = append(problems, fmt.Sprintf("answers the read of the foreign entry with held %v, error %v; want %q", held, err, swarmplant.NotFound))
+		problems = append(problems, fmt.Sprintf("lists the foreign entry: held %v, error %v; want it not admitted", held, err))
 	}
 	return problems
 }

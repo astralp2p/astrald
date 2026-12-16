@@ -1,6 +1,7 @@
 package user
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"time"
@@ -8,9 +9,8 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
+	vfsClient "github.com/astralp2p/astral-go/api/vfs/client"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
-	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 	"github.com/astralp2p/astrald/mod/user/src/swarmsync"
@@ -153,7 +153,7 @@ func (mod *Module) forgetUnlinkedPeer(peer *astral.Identity) {
 }
 
 // newSwarmPuller returns the Puller that copies the entries of peers into
-// store, over user.follow_swarm_state and user.read_swarm_state_entry.
+// store, over user.follow_swarm_state and vfs.read.
 func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 	return &swarmsync.Puller{
 		Has: store.Has,
@@ -183,49 +183,39 @@ func pullError(err error) error {
 // as this node.
 // note: the context identity must be the node too, or the link relays for the
 // caller (core/router_adapter.go).
-func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity) (<-chan *astral.ObjectID, *error) {
+func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
 	client := userClient.New(peer, core.NewClientAs(mod.node, mod.node.Identity()))
 	return client.FollowSwarmState(ctx.WithIdentity(mod.node.Identity()), true)
 }
 
-// presentMembership reads the SwarmState of peer (user.follow_swarm_state with
-// membership) as this node, and sends m, the membership of this node, first.
-// It returns nil once peer serves the read; peer serves it only to a member
-// whose membership it holds.
-// It returns peer's refusal when peer refuses the read.
-//
-// note: the read stops at the first ID or EOS, because followPeer pulls the set.
-// todo: move the call into userClient once astral-go has a FollowSwarmState
-// that presents a membership.
-func (mod *Module) presentMembership(ctx *astral.Context, peer *astral.Identity, m *auth.SignedContract) error {
+// readSwarmStateOf reads the entry ref names from peer with vfs.read, as this
+// node.
+func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 	self := mod.node.Identity()
-	ch, err := core.NewClientAs(mod.node, self).WithTarget(peer).QueryChannel(
-		ctx.WithIdentity(self), user.OpFollowSwarmState, query.Args{"membership": true})
+	client := vfsClient.New(peer, core.NewClientAs(mod.node, self))
+	data, err := client.Read(ctx.WithIdentity(self), peer, ref.Path(), swarmsync.MaxSize)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer ch.Close()
-
-	if err := ch.Send(m); err != nil {
-		return err
-	}
-	return ch.Switch(
-		func(*astral.ObjectID) error { return channel.ErrBreak },
-		channel.BreakOnEOS,
-		channel.PassErrors,
-		channel.FailOnEOF(),
-		channel.WithContext(ctx),
-	)
+	return decodeEntry(ref, data)
 }
 
-// readSwarmStateOf reads the entries of ids from peer
-// (user.read_swarm_state_entry) as this node. An ID the peer answers with an
-// error is skipped.
-func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, ids []*astral.ObjectID, got func(astral.Object)) error {
-	client := userClient.New(peer, core.NewClientAs(mod.node, mod.node.Identity()))
-	return client.ReadSwarmStateEntries(ctx.WithIdentity(mod.node.Identity()), ids, func(entry astral.Object, err error) {
-		if err == nil {
-			got(entry)
-		}
-	})
+// decodeEntry decodes the file of the entry ref names. Bytes that are not
+// exactly the entry ref.ID names are an error; bytes no blueprint decodes wrap
+// swarmsync.ErrRejected.
+// why the ID first: other bytes under an ID must not get that ID rejected.
+func decodeEntry(ref *user.SwarmStateRef, data []byte) (astral.Object, error) {
+	id, err := astral.Resolve(bytes.NewReader(data))
+	if err != nil || !id.IsEqual(ref.ID) {
+		return nil, fmt.Errorf("%v holds %v, not the entry", ref.Path(), id)
+	}
+
+	obj, n, err := astral.Decode(bytes.NewReader(data), astral.Canonical())
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("%w: %w", swarmsync.ErrRejected, err)
+	case n != int64(len(data)):
+		return nil, fmt.Errorf("%v holds %v bytes past the entry", ref.Path(), int64(len(data))-n)
+	}
+	return obj, nil
 }

@@ -1,7 +1,6 @@
 package vfs
 
 import (
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -21,30 +20,9 @@ func (mod *Module) OpMove(ctx *astral.Context, q *routing.IncomingQuery, args op
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	vol, err := mod.authorizeVFSQuery(ctx, q, args.VFS, accessWrite)
+	entry, err := mod.Open(q.Caller(), args.VFS).Move(ctx, args.From, args.To)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-
-	from, err := parsePath(args.From)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	to, err := parsePath(args.To)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
-	var entry *vfsapi.Entry
-
-	err = mod.changeVFS(vol, func(c *change) (err error) {
-		entry, err = c.moveEntry(from, to)
-		return err
-	})
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
-
 	return ch.Send(entry)
 }

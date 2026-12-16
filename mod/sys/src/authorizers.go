@@ -30,9 +30,6 @@ func (mod *Module) AuthorizeVFSManage(_ *astral.Context, a *vfsapi.ManageAction)
 
 // AuthorizeVFSRead grants reading every VFS of this node to the appointed
 // manager, in every node state. No write is granted.
-//
-// note: the vfs module registers its own read handler concurrently, so that
-// handler may ask the VFS's evaluator about the manager before this one runs.
 func (mod *Module) AuthorizeVFSRead(_ *astral.Context, a *vfsapi.ReadAction) bool {
 	return mod.isManager(a.Actor())
 }

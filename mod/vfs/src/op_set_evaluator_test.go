@@ -125,3 +125,27 @@ func TestSetEvaluatorChecksAuthorizationBeforeExistence(t *testing.T) {
 	manageExpectError(t, f.setEvaluator(t, missing, missing, testEndpoint, ""), vfsapi.ErrNoSuchVFS)
 	manageExpectError(t, f.setEvaluator(t, f.holder, missing, "astral://localnode:vfs.statfs", ""), vfsapi.ErrNoSuchVFS)
 }
+
+// TestSetEvaluatorOpRule: an administrator names any op of any identity; the VFS identity names vfs.authorize of
+// any identity or any op of itself, and is refused another identity's other op.
+func TestSetEvaluatorOpRule(t *testing.T) {
+	f := newManageFixture(t)
+	vfs, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, f.mod, vfs)
+
+	for _, endpoint := range []string{
+		"astral://" + other.String() + ":vfs.authorize",
+		"astral://" + vfs.String() + ":app.check",
+	} {
+		manageExpect[*astral.Ack](t, f.setEvaluator(t, vfs, vfs, endpoint, ""))
+	}
+	manageExpectError(t, f.setEvaluator(t, vfs, vfs, "astral://"+other.String()+":app.check", ""), vfsapi.ErrNotPermitted)
+
+	for name, caller := range map[string]*astral.Identity{"user": f.user, "holder": f.holder} {
+		endpoint := "astral://" + other.String() + ":app.check"
+		manageExpect[*astral.Ack](t, f.setEvaluator(t, caller, vfs, endpoint, ""))
+		if got := mustVolume(t, f.mod, vfs).Evaluator; got != endpoint {
+			t.Fatalf("%v set the evaluator to %q", name, got)
+		}
+	}
+}

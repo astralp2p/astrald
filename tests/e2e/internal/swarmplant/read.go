@@ -1,62 +1,65 @@
 package swarmplant
 
 import (
+	"bytes"
+
+	"github.com/astralp2p/astral-go/api/user"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
+	vfsclient "github.com/astralp2p/astral-go/api/vfs/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
 )
 
-// NotFound is the text of the answer of a node to the read of an entry that
-// its set does not hold.
-const NotFound = "swarm state entry not found"
-
 // Set returns the entries the set of n holds, by entry ID, as n answers its
-// swarm state ops. n answers a caller of the swarm alone.
+// swarm state follow and vfs.read. n answers a caller of the swarm alone.
 func (n *Node) Set(ctx *astral.Context) (map[string]astral.Object, error) {
 	return ReadSet(ctx, n.Client)
 }
 
 // ReadSet returns the entries the set of the node c reaches holds, by entry
-// ID, as the node answers its swarm state ops to the caller of c. An entry the
-// node lists and does not answer is left out.
+// ID: the refs its follow lists, each read with vfs.read of its path as the
+// caller of c. An entry the node lists and does not serve is left out.
 func ReadSet(ctx *astral.Context, c *astrald.Client) (map[string]astral.Object, error) {
-	client := userclient.New(nil, c)
-
-	ids, errp := client.FollowSwarmState(ctx, false)
-	var listed []*astral.ObjectID
-	for id := range ids {
-		listed = append(listed, id)
-	}
-	if *errp != nil {
-		return nil, *errp
+	refs, err := listSet(ctx, c)
+	if err != nil {
+		return nil, err
 	}
 
-	set := make(map[string]astral.Object, len(listed))
-	err := client.ReadSwarmStateEntries(ctx, listed, func(entry astral.Object, _ error) {
-		if entry == nil {
-			return
+	files := vfsclient.New(nil, c)
+	set := make(map[string]astral.Object, len(refs))
+	for _, ref := range refs {
+		data, err := files.Read(ctx, c.HostID(), ref.Path(), 0)
+		if err != nil {
+			continue
 		}
-		if id, err := astral.ResolveObjectID(entry); err == nil {
-			set[id.String()] = entry
+		if entry, _, err := astral.Decode(bytes.NewReader(data), astral.Canonical()); err == nil {
+			set[ref.ID.String()] = entry
 		}
-	})
-	return set, err
+	}
+	return set, nil
 }
 
-// Held reports whether the set of n holds the entry id. An answer other than
-// NotFound is an error.
-func (n *Node) Held(ctx *astral.Context, id *astral.ObjectID) (held bool, err error) {
-	var answered error
-	err = userclient.New(nil, n.Client).ReadSwarmStateEntries(ctx, []*astral.ObjectID{id}, func(entry astral.Object, e error) {
-		held, answered = entry != nil, e
-	})
-	switch {
-	case err != nil:
-		return false, err
-	case answered != nil && answered.Error() != NotFound:
-		return false, answered
+// Held reports whether the set of n holds the entry id: whether its follow
+// lists id.
+func (n *Node) Held(ctx *astral.Context, id *astral.ObjectID) (bool, error) {
+	refs, err := listSet(ctx, n.Client)
+	for _, ref := range refs {
+		if ref.ID.IsEqual(id) {
+			return true, err
+		}
 	}
-	return held, nil
+	return false, err
+}
+
+// listSet returns the refs the follow of the node c reaches lists, up to its
+// snapshot's end.
+func listSet(ctx *astral.Context, c *astrald.Client) ([]*user.SwarmStateRef, error) {
+	ch, errp := userclient.New(nil, c).FollowSwarmState(ctx, false)
+	var refs []*user.SwarmStateRef
+	for ref := range ch {
+		refs = append(refs, ref)
+	}
+	return refs, *errp
 }
 
 // Each calls fn for each entry of set of type T.
