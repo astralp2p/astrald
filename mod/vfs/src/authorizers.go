@@ -84,7 +84,7 @@ func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *apiauth.SeeObject
 
 	// note: VFS 6, section 6 "Reading by ObjectID" names no root caller, so allows is asked alone.
 	for _, vfsID := range vfsIDs {
-		if !a.Actor().IsZero() && mod.allows(ctx, a.Actor(), vfsID, readAt("")) {
+		if !a.Actor().IsZero() && mod.vfsOf(a.Actor(), vfsID).allows(ctx, readAt("")) {
 			return true
 		}
 	}

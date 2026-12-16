@@ -39,14 +39,6 @@ func (mod *Module) isRootCaller(caller *astral.Identity) bool {
 	return mod.User != nil && caller.IsEqual(mod.User.Identity())
 }
 
-// allows reports whether the auth module allows want for caller, or else the evaluator of the VFS does.
-// why: asked here, once about the caller, and never in the auth walk, which would ask it about a contract's issuer.
-func (mod *Module) allows(ctx *astral.Context, caller, vfsID *astral.Identity, want access) bool {
-	action := want.action(caller, vfsID)
-
-	return mod.Auth.Authorize(ctx, action) || mod.askEvaluator(ctx, action, vfsID)
-}
-
 // authorizeManage checks the caller for an administration operation: a root caller, or a holder of a permit for
 // the manage action. It returns vfsapi.ErrNotPermitted.
 //
@@ -74,19 +66,4 @@ func (mod *Module) authorizeManageQuery(ctx *astral.Context, q *routing.Incoming
 	}
 
 	return mod.authorizeManage(ctx, q.Caller())
-}
-
-// authorizeEvaluatorQuery checks a query that names the evaluator of a VFS: it must not come from the network, and
-// its caller must be the VFS identity, a root caller, or hold a permit for the manage action. It returns
-// vfsapi.ErrNotPermitted.
-//
-// why: the field decides who reads and writes the VFS, so it is set by whoever may set a permit for it, and by
-// an administrator (operator decision, 2026-11-13).
-func (mod *Module) authorizeEvaluatorQuery(ctx *astral.Context, q *routing.IncomingQuery, vfsID *astral.Identity) error {
-	caller := q.Caller()
-	if q.Origin() != astral.OriginNetwork && !caller.IsZero() && caller.IsEqual(vfsID) {
-		return nil
-	}
-
-	return mod.authorizeManageQuery(ctx, q)
 }

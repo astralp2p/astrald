@@ -23,14 +23,24 @@ var evaluatorTarget = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
 // maxEndpointLen is the longest endpoint mod.vfs.info carries.
 const maxEndpointLen = 255
 
-// SetEvaluator writes the evaluator endpoint of a VFS after checking it; see vfs.Module. An empty endpoint clears
-// it.
-//
-// note: the lock is taken before the existence check.
-// note: existence is checked before the endpoint, as a module checks authorization, then existence, then arguments.
+// SetEvaluator sets the evaluator of a VFS as the node; see vfs.Module.
 func (mod *Module) SetEvaluator(id *astral.Identity, endpoint string) error {
-	return mod.runLockedTx(id, func(tx *DB) error {
-		vol, err := tx.findVolume(id)
+	return mod.vfsOf(mod.identity, id).SetEvaluator(astral.NewContext(nil), endpoint)
+}
+
+// SetEvaluator writes the evaluator endpoint of the VFS; an empty endpoint clears it. The caller must be the VFS
+// identity, a root caller or a holder of the manage action.
+//
+// why: the field decides who reads and writes the VFS, so it is set by whoever may set a permit for it, and by an
+// administrator (operator decision, 2026-11-13).
+// note: the lock is taken before the existence check, and existence is checked before the endpoint.
+func (v *vfs) SetEvaluator(ctx *astral.Context, endpoint string) error {
+	if v.caller.IsZero() || !v.caller.IsEqual(v.id) && v.mod.authorizeManage(ctx, v.caller) != nil {
+		return vfsapi.ErrNotPermitted
+	}
+
+	return v.mod.runLockedTx(v.id, func(tx *DB) error {
+		vol, err := tx.findVolume(v.id)
 		if err != nil {
 			return err
 		}
@@ -61,11 +71,13 @@ func isEvaluatorEndpoint(endpoint string) bool {
 }
 
 // askEvaluator asks the evaluator of the VFS whether the actor of the action may do it. A VFS that does not exist,
-// names no evaluator, or holds an endpoint not of the form isEvaluatorEndpoint accepts refuses without a question. A failure, a timeout or any answer but yes refuses.
+// names no evaluator, or holds an endpoint not of the form isEvaluatorEndpoint accepts refuses without a question. A
+// failure, a timeout or any answer but yes refuses.
 //
 // note: nothing remembers an answer; every call puts the question again.
 // note: the timeout is the auth module's default for an external question.
-func (mod *Module) askEvaluator(ctx *astral.Context, action apiauth.ActionObject, vfsID *astral.Identity) bool {
+func (v *vfs) askEvaluator(ctx *astral.Context, action apiauth.ActionObject) bool {
+	mod, vfsID := v.mod, v.id
 	if action.Actor().IsZero() || vfsID.IsZero() {
 		return false
 	}
