@@ -104,7 +104,6 @@ func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 	linked := mod.Nodes.IsLinked(e.Subject)
 	mod.refreshBuiltBans()
-	mod.publishSwarm()
 	mod.applyExpulsion(e.Subject)
 	if linked {
 		mod.pushOwnExpulsion(e)

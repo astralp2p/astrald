@@ -2,6 +2,7 @@ package swarmstate
 
 import (
 	"slices"
+	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
@@ -50,25 +51,41 @@ func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Ad
 	}
 }
 
-// IsMember reports whether the set holds a membership swarmUser issued to id,
-// or one issued to id by a member that holds a membership of swarmUser with the
-// manage_swarm power.
+// Memberships returns the memberships of the swarm of swarmUser in the set:
+// those swarmUser issued, and those a node issued that holds a membership of
+// swarmUser with the manage_swarm power. With a non-zero now, only those in
+// force at now, the issuer's own included.
 //
-// note: a member stays one after its membership expires or it is expelled; the
-// set keeps the memberships of a former user, so the issuer's own is checked
-// against swarmUser.
-func IsMember(set View, swarmUser, id *astral.Identity) bool {
-	var issuers []*astral.Identity
+// why one definition: admission (IsMember, no clock) and the reads of the
+// user module (in force at now) differ only by the clock; the set keeps the
+// memberships of a former user, so both match the issuer against swarmUser.
+func Memberships(set View, swarmUser *astral.Identity, now time.Time) []*auth.SignedContract {
+	var all []*auth.SignedContract
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		if sc, ok := obj.(*auth.SignedContract); ok && user.IsMembership(sc.Contract) && sc.Subject.IsEqual(id) {
-			issuers = append(issuers, sc.Issuer)
+		sc, ok := obj.(*auth.SignedContract)
+		if ok && user.IsMembership(sc.Contract) && (now.IsZero() || now.Before(sc.ExpiresAt.Time())) {
+			all = append(all, sc)
 		}
 		return true
 	})
-	// why after the pass: holdsManageSwarm reads the set, and a read inside
-	// Each would hold its lock twice.
-	return slices.ContainsFunc(issuers, func(issuer *astral.Identity) bool {
-		return issuer.IsEqual(swarmUser) || holdsManageSwarm(set, swarmUser, issuer)
+	manager := func(id *astral.Identity) bool {
+		return slices.ContainsFunc(all, func(sc *auth.SignedContract) bool {
+			return sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) &&
+				len(sc.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0
+		})
+	}
+	return slices.DeleteFunc(all, func(sc *auth.SignedContract) bool {
+		return !sc.Issuer.IsEqual(swarmUser) && !manager(sc.Issuer)
+	})
+}
+
+// IsMember reports whether the set holds a membership of the swarm of
+// swarmUser issued to id.
+//
+// note: a member stays one after its membership expires or it is expelled.
+func IsMember(set View, swarmUser, id *astral.Identity) bool {
+	return slices.ContainsFunc(Memberships(set, swarmUser, time.Time{}), func(sc *auth.SignedContract) bool {
+		return sc.Subject.IsEqual(id)
 	})
 }
 

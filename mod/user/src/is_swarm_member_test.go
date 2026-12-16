@@ -1,7 +1,6 @@
 package user
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -14,11 +13,11 @@ import (
 func TestIsSwarmMember(t *testing.T) {
 	e := newMemberEnv(t)
 	self, sibling, banned, stranger := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	e.query.found = []*auth.SignedContract{
+	e.stage(t,
 		memberContract(t, e.issuer, self),
 		memberContract(t, e.issuer, sibling),
 		memberContract(t, e.issuer, banned),
-	}
+	)
 	seedBans(t, e.mod, sampleSigned(e.issuer, banned))
 
 	for _, c := range []struct {
@@ -43,41 +42,40 @@ func TestIsSwarmMember(t *testing.T) {
 // swarm, so no identity is a member.
 func TestIsSwarmMemberOnAnUnclaimedNode(t *testing.T) {
 	sibling := astral.GenerateIdentity()
-	mod := &Module{Deps: Deps{Auth: &memberAuth{query: &memberQuery{found: []*auth.SignedContract{
-		memberContract(t, astral.GenerateIdentity(), sibling),
-	}}}}}
+	mod := &Module{}
+	stageMembers(t, mod, memberContract(t, astral.GenerateIdentity(), sibling))
 
 	if mod.IsSwarmMember(sibling) {
 		t.Fatal("an unclaimed node reports a member")
 	}
 }
 
-// TestIsSwarmMemberFailsClosed: a contract lookup fault reads as no
-// membership, even for an identity the index named before.
+// TestIsSwarmMemberFailsClosed: before Run builds the ban set, no identity
+// is a member, even one SwarmState holds a membership of.
 func TestIsSwarmMemberFailsClosed(t *testing.T) {
 	e := newMemberEnv(t)
 	e.mod.log = log.New(nil)
 	sibling := astral.GenerateIdentity()
-	e.query.found = []*auth.SignedContract{memberContract(t, e.issuer, sibling)}
-	e.query.err = errors.New("index unavailable")
+	e.stage(t, memberContract(t, e.issuer, sibling))
+	e.mod.bans.Store(nil)
 
 	if e.mod.IsSwarmMember(sibling) {
-		t.Fatal("IsSwarmMember reported a member while the contract lookup failed")
+		t.Fatal("IsSwarmMember reported a member before the ban set was built")
 	}
 }
 
 // BenchmarkIsSwarmMember measures the per-frame cost of the inbound relay
-// check on a 10-node swarm with one ban, over an in-memory index.
+// check on a 10-node swarm with one ban, over an in-memory SwarmState.
 func BenchmarkIsSwarmMember(b *testing.B) {
 	issuer := astral.GenerateIdentity()
 	mod := banModule(b, issuer)
-	query := &memberQuery{}
-	mod.Auth = &memberAuth{query: query}
 	var last *astral.Identity
+	var members []*auth.SignedContract
 	for range 10 {
 		last = astral.GenerateIdentity()
-		query.found = append(query.found, memberContract(b, issuer, last))
+		members = append(members, memberContract(b, issuer, last))
 	}
+	stageMembers(b, mod, members...)
 	seedBans(b, mod, sampleSigned(issuer, astral.GenerateIdentity()))
 
 	b.ResetTimer()

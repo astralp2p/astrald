@@ -131,23 +131,20 @@ func TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart(t *testing.T) {
 	}
 }
 
-// TestUnclaimedNodeSelfApprovesAndTheClaimAddsTheApp: a node no user has
+// TestUnclaimedNodeSelfApprovesAndTheAppStaysLocal: a node no user has
 // claimed, with register_self_approve on, answers apphost.register with a
-// token of an app it mints with no request. The claim adds the app's
-// contract to SwarmState.
-func TestUnclaimedNodeSelfApprovesAndTheClaimAddsTheApp(t *testing.T) {
+// token of an app it mints with no request. The claim does not add the app's
+// contract to SwarmState (operator, 2026-12-16).
+func TestUnclaimedNodeSelfApprovesAndTheAppStaysLocal(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
 	token := registerOn(t, n, "")
 
 	n.Bootstrap("")
-	nodetest.WaitFor(t, "SwarmState holds the contract of the app", func() bool {
-		found := false
-		_ = userOf(n).SwarmEach(astral.NewContext(nil), func(_ *astral.ObjectID, obj astral.Object) bool {
-			sc, ok := obj.(*auth.SignedContract)
-			found = ok && sc.Subject.IsEqual(token.Identity) && sc.Issuer.IsEqual(n.Identity()) && sc.RequestID == nil
-			return !found
-		})
-		return found
+	_ = userOf(n).SwarmEach(astral.NewContext(nil), func(_ *astral.ObjectID, obj astral.Object) bool {
+		if sc, ok := obj.(*auth.SignedContract); ok && sc.Subject.IsEqual(token.Identity) {
+			t.Errorf("SwarmState holds the contract of the app %v registered before the claim", token.Identity)
+		}
+		return true
 	})
 }
 

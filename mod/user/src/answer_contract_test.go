@@ -3,6 +3,7 @@ package user
 import (
 	"bytes"
 	"fmt"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -44,6 +45,19 @@ func permitsRequest(permits ...*auth.Permit) *user.SignedContractRequest {
 	return &user.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 }
 
+// answerIDs returns the IDs of the entries of store in insertion order,
+// leaving out the memberships the walk adds when a test indexes them
+// (connectWalk).
+func answerIDs(store *swarmstate.Store) (ids []*astral.ObjectID) {
+	store.Each(func(id *astral.ObjectID, obj astral.Object) bool {
+		if sc, ok := obj.(*auth.SignedContract); !ok || !user.IsMembership(sc.Contract) {
+			ids = append(ids, id)
+		}
+		return true
+	})
+	return ids
+}
+
 // walkFixture is an answerFixture whose auth is a real walk with the answer,
 // network and SeeObjects handlers of the module, and whose node holds a
 // Membership from the user that carries the permits of powers.
@@ -61,6 +75,9 @@ func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *wa
 	userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
 	authority, mod := answerWalk(t, userID, f.nodeID)
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
+	// why the set first: the membership the walk indexes goes to the set the
+	// module reads (connectWalk).
+	mod.swarmState = f.mod.swarmState
 	seedMember(t, authority, userID, f.nodeID, time.Hour, powers...)
 	// why: the links of the node expire with its Membership.
 	if err := setActive(mod, userID, &auth.SignedContract{Contract: membershipOf(t, userID, f.nodeID, time.Hour)}); err != nil {
@@ -69,7 +86,6 @@ func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *wa
 	// why a table of its own: the answer kinds of the table call the module
 	// they were built for.
 	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{}})
-	mod.swarmState = f.mod.swarmState
 	mod.Crypto = f.mod.Crypto
 	mod.ready = f.mod.ready
 	f.mod, f.auth = mod, nil
@@ -184,7 +200,7 @@ func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 	id := mustID(t, req)
 
 	first := f.answer(t, f.userID, id, "approve", "")
-	after := SwarmIDsForTest(f.mod.swarmState)
+	after := answerIDs(f.mod.swarmState)
 	second := f.answer(t, f.userID, id, "approve", "")
 
 	var stored []astral.Object
@@ -226,7 +242,7 @@ func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, c.powers)
 			req := f.file(t, managesSwarm, c.action)
-			before := SwarmIDsForTest(f.mod.swarmState)
+			before := answerIDs(f.mod.swarmState)
 
 			out := react(t, f.mod)
 
@@ -270,7 +286,7 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
 			f.authority.Add(f.mod.serviceDiscoveryAuthorizers()...)
 			req := f.fileRequest(t, c.powers, permitsRequest(c.permit))
-			before := SwarmIDsForTest(f.mod.swarmState)
+			before := answerIDs(f.mod.swarmState)
 
 			out := react(t, f.mod)
 			if c.reactor {
@@ -287,7 +303,7 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 				return
 			}
 			var stored []astral.Object
-			for _, eid := range SwarmIDsForTest(f.mod.swarmState)[1:] {
+			for _, eid := range answerIDs(f.mod.swarmState)[1:] {
 				obj, _ := f.mod.swarmState.Get(eid)
 				stored = append(stored, obj)
 			}
@@ -350,7 +366,7 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 			walk := newWalkFixture(t, managesSwarm)
 			req := walk.file(t, managesSwarm, adminNetworkType, denied)
 			allowAll := newAnswerFixture(t, true, req)
-			before := SwarmIDsForTest(allowAll.mod.swarmState)
+			before := answerIDs(allowAll.mod.swarmState)
 			var signed atomic.Int32
 			for _, f := range []*answerFixture{walk.answerFixture, allowAll} {
 				f.mod.Crypto = signCounter{nodeKeyCrypto: f.mod.Crypto.(nodeKeyCrypto), signed: &signed}
@@ -386,7 +402,7 @@ func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
 
 	approved := first.answer(t, first.userID, id, "approve", "")
 	declined := second.answer(t, second.userID, id, "decline", "")
-	after := SwarmIDsForTest(first.mod.swarmState)
+	after := answerIDs(first.mod.swarmState)
 
 	if len(approved) != 1 || len(declined) != 1 {
 		t.Fatalf("answered %v and %v; want one answer each", approved, declined)
@@ -543,7 +559,7 @@ func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
 			req := f.file(t, powers, seeObjectsType)
-			before := SwarmIDsForTest(f.mod.swarmState)
+			before := answerIDs(f.mod.swarmState)
 
 			if out := react(t, f.mod); len(out) != 0 {
 				t.Fatalf("the reactor wrote %v; want nothing", out)
@@ -554,7 +570,7 @@ func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
 				t.Fatalf("the user's approval answered %v; want the Approval", objs)
 			}
 			var stored []astral.Object
-			for _, eid := range SwarmIDsForTest(f.mod.swarmState)[1:] {
+			for _, eid := range answerIDs(f.mod.swarmState)[1:] {
 				obj, _ := f.mod.swarmState.Get(eid)
 				stored = append(stored, obj)
 			}
@@ -585,7 +601,7 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 			if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 				t.Fatalf("add the request: %v", err)
 			}
-			id, before := mustID(t, req), SwarmIDsForTest(f.mod.swarmState)
+			id, before := mustID(t, req), answerIDs(f.mod.swarmState)
 
 			for _, actor := range []*astral.Identity{f.userID, f.nodeID} {
 				if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id)) {
@@ -641,7 +657,7 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 		if _, err := f.mod.swarmState.Add(nil, expulsion); err != nil {
 			t.Fatalf("add the expulsion: %v", err)
 		}
-		before := SwarmIDsForTest(f.mod.swarmState)
+		before := answerIDs(f.mod.swarmState)
 
 		if out := react(t, f.mod); len(out) != 0 {
 			t.Fatalf("the reactor wrote %v for an expelled filer; want nothing", out)
@@ -657,7 +673,7 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 		if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 			t.Fatalf("add the request: %v", err)
 		}
-		before := SwarmIDsForTest(f.mod.swarmState)
+		before := answerIDs(f.mod.swarmState)
 
 		if out := react(t, f.mod); len(out) != 0 {
 			t.Fatalf("the reactor wrote %v for an expired request; want nothing", out)
@@ -714,7 +730,7 @@ func (h partyKeys) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto.Sig
 
 // storedAfter returns the entries the set of f holds after its first n.
 func (f *walkFixture) storedAfter(n int) (out []astral.Object) {
-	for _, id := range SwarmIDsForTest(f.mod.swarmState)[n:] {
+	for _, id := range answerIDs(f.mod.swarmState)[n:] {
 		obj, _ := f.mod.swarmState.Get(id)
 		out = append(out, obj)
 	}
@@ -738,7 +754,7 @@ func TestFilerNodeApprovesItsOwnRequestAsTheUser(t *testing.T) {
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
-	id, before := mustID(t, req), SwarmIDsForTest(f.mod.swarmState)
+	id, before := mustID(t, req), answerIDs(f.mod.swarmState)
 
 	if out := react(t, f.mod); len(out) != 0 {
 		t.Fatalf("the reactor wrote %v for the node's own request; want nothing", out)

@@ -358,6 +358,7 @@ func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*a
 	if err != nil {
 		return nil, err
 	}
+	mod.shareAppContract(ctx, hosted)
 	return mod.issueToken(hosted.Subject)
 }
 
@@ -367,6 +368,7 @@ func (mod *Module) MintApp(ctx *astral.Context) (*astral.Identity, error) {
 	if err != nil {
 		return nil, err
 	}
+	mod.shareAppContract(ctx, hosted)
 	return hosted.Subject, nil
 }
 
@@ -390,7 +392,6 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphost.AccessToken, error
 // storeAppContract signs, as both parties, the hosted_app contract from this
 // node to the identity of key, stores and indexes key, then indexes and stores
 // the contract.
-// note: a sibling learns the contract through the swarm state (user.onContractIndexed).
 // why the key before the contract: indexing makes the contract the result of
 // requestID in the swarm state, and a result whose key is lost is never minted
 // again. A failed index leaves an unused key and no result, and the next pass
@@ -426,6 +427,21 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 		return nil, err
 	}
 	return signed, nil
+}
+
+// shareAppContract adds the hosted_app contract of an app made outside the
+// reactor loop to SwarmState on a claimed node, so the siblings learn it.
+//
+// why not in storeAppContract: the mint reactor returns its contract, and the
+// loop adds it.
+// note: a contract made before the claim stays local (operator, 2026-12-16).
+func (mod *Module) shareAppContract(ctx *astral.Context, signed *auth.SignedContract) {
+	if mod.User == nil || mod.User.Identity() == nil {
+		return
+	}
+	if _, err := mod.User.SwarmAdd(ctx, signed); err != nil {
+		mod.log.Error("add the hosted_app contract of %v to the swarm state: %v", signed.Subject, err)
+	}
 }
 
 // receiveRegisterRequest reads one mod.apphost.register_request from ch.

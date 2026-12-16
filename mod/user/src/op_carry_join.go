@@ -88,7 +88,7 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 
 	join, err := mod.carryJoin(ctx, joiner, powers)
 	switch {
-	case errors.Is(err, usermod.ErrAlreadyMember), errors.Is(err, usermod.ErrTooManyJoinRequests):
+	case errors.Is(err, usermod.ErrTooManyJoinRequests):
 		return ch.Send(astral.Err(err))
 	case err != nil:
 		mod.log.Error("carry the join of %v: %v", joiner, err)
@@ -209,18 +209,14 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.S
 // join request this node carries for joiner for powers and the proposal of the
 // membership that answers it, filing each of the two that the set lacks.
 //
-// why the membership before the member check: a joiner the user approved
-// while it was offline collects its membership here, from any member.
+// why the membership first: a joiner the user approved while it was offline
+// collects its membership here, from any member.
 // why the lock: the lookup and the filing are one step, so two calls for one
 // joiner file one request, and the caps hold for calls at once.
 func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, powers string) (carriedJoin, error) {
-	if m := membershipIn(mod.swarmState, joiner, time.Now()); m != nil {
+	if m := membershipIn(mod.swarmState, mod.Identity(), joiner, time.Now()); m != nil {
 		return carriedJoin{membership: m}, nil
 	}
-	if mod.IsSwarmMember(joiner) {
-		return carriedJoin{}, usermod.ErrAlreadyMember
-	}
-
 	mod.carryMu.Lock()
 	defer mod.carryMu.Unlock()
 

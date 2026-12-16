@@ -21,7 +21,7 @@ func TestOnActiveContractChangedLogsUnclaimed(t *testing.T) {
 	l := &log.Logger{}
 	l.AddLogger(entries)
 
-	mod := &Module{log: l}
+	mod := &Module{log: l, reactors: newSwarmReactors(l)}
 	mod.onActiveContractChanged(nil)
 
 	if len(entries) != 1 {

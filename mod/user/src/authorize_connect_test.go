@@ -148,6 +148,16 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 		authmod.ChainIssuer(authmod.Func[*user.ManageUserDataAction](mod.AuthorizeManagerIssuesUserData)),
 	)
 	authority.AddVeto(mod.isBanned)
+	// why: the module reads its members from SwarmState, and a node learns a
+	// membership there before it indexes it; a test that indexes a membership
+	// adds it to SwarmState too.
+	authority.OnContractIndexed(func(sc *auth.SignedContract) {
+		if user.IsMembership(sc.Contract) {
+			if _, err := mod.swarmState.Add(astral.NewContext(nil), sc); err != nil {
+				t.Errorf("add the membership of %v: %v", sc.Subject, err)
+			}
+		}
+	})
 
 	return authority, mod
 }

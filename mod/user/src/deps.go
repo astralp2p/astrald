@@ -100,7 +100,6 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.config.Owned.NoLocal = true
 
 	mod.Nodes.AddLinkAdmitter(mod)
-	mod.Auth.OnContractIndexed(mod.onContractIndexed)
 	mod.Auth.AddAdmitter(mod.admitToIndex)
 	// why: expulsion leaves the node's contracts in force, so the authorizers
 	// refuse a banned identity at every level of a walk instead.

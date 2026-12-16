@@ -12,21 +12,23 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestAppRegisteredBeforeClaimEntersStoreAtClaim checks that the claim adds
-// the hosted_app contract of an app the node registered while unclaimed.
-func TestAppRegisteredBeforeClaimEntersStoreAtClaim(t *testing.T) {
+// TestAppEntersStoreOnlyWhenRegisteredOnAClaimedNode: the hosted_app contract
+// of an app registered on a claimed node enters SwarmState; that of an app
+// registered before the claim stays out, after the claim too (operator,
+// 2026-12-16).
+func TestAppEntersStoreOnlyWhenRegisteredOnAClaimedNode(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	store := swarmStoreOf(t, n)
 
-	app := provisionApp(t, n)
-	if holdsHostedApp(store, app) {
-		t.Fatal("the unclaimed node's swarm state holds the hosted_app contract of its app")
-	}
-
+	early := provisionApp(t, n)
 	n.Bootstrap("")
+	late := provisionApp(t, n)
 
-	if !holdsHostedApp(store, app) {
-		t.Error("the swarm state lacks the hosted_app contract of the app after the claim")
+	if holdsHostedApp(store, early) {
+		t.Error("the swarm state holds the hosted_app contract of the app registered before the claim")
+	}
+	if !holdsHostedApp(store, late) {
+		t.Error("the swarm state lacks the hosted_app contract of the app registered after the claim")
 	}
 }
 

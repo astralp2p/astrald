@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // validateActiveContract enforces the invariant of the active-contract slot:
@@ -59,7 +59,10 @@ func (mod *Module) SetActiveContract(swarmUser *astral.Identity, signed *auth.Si
 var errClaimed = errors.New("the node has an active contract")
 
 // claim stores signed and sets it as the active contract of the swarm of
-// swarmUser, unless the node has one already, then backfills SwarmState.
+// swarmUser, unless the node has one already, then adds it to SwarmState.
+//
+// note: apps registered and memberships indexed before the claim stay out of
+// SwarmState (operator, 2026-12-16).
 //
 // why mu: the check and the set are one transition; two claims would each pass
 // an unlocked check, and the second set would replace the first.
@@ -79,36 +82,8 @@ func (mod *Module) claim(ctx *astral.Context, swarmUser *astral.Identity, signed
 	if err = mod.SetActiveContract(swarmUser, signed); err != nil {
 		return err
 	}
-	mod.backfillSwarmState(signed)
+	mod.addSwarmEntry(signed)
 	return nil
-}
-
-// backfillSwarmState adds the claim membership to the store, then every
-// indexed membership of its user and every indexed hosted_app contract the
-// store admits.
-//
-// why: an unclaimed node's store admits nothing, while the node registers and
-// indexes the apps it hosts; the claim anchors them.
-// why the claim and the memberships first: a hosted_app contract rests on the
-// membership of its host.
-// note: only at a claim, never at a load; a node claimed since the store
-// exists has fed it from its claim on.
-// fixme: a crash between the set of the active contract and this pass leaves
-// the earlier contracts out of the store; a load adds only the active contract.
-func (mod *Module) backfillSwarmState(claim *auth.SignedContract) {
-	mod.addSwarmEntry(claim)
-
-	memberships, err := mod.findMemberships(mod.Identity())
-	if err != nil {
-		mod.log.Error("find the memberships to add to the swarm state: %v", err)
-	}
-	hosted, err := mod.Auth.SignedContracts().WithAction(&apphost.HostedAppAction{}).Find(mod.ctx)
-	if err != nil {
-		mod.log.Error("find the hosted_app contracts to add to the swarm state: %v", err)
-	}
-	for _, sc := range slices.Concat(memberships, hosted) {
-		mod.addSwarmEntry(sc)
-	}
 }
 
 // ActiveContract returns the active contract from the tree store - the single
@@ -135,7 +110,7 @@ func (mod *Module) Identity() *astral.Identity {
 // use ActiveContract(). A stored value that fails validation (stale, corrupt,
 // or a stray write) is scrubbed so it never stays live.
 func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
-	defer mod.publishSwarm()
+	defer mod.reactors.poke()
 	if signed.IsNil() {
 		mod.log.Info("this node runs without a user")
 		// why linkerMu: a linker run that read the old swarm before the clear
@@ -178,35 +153,9 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	mod.followLinkedPeers()
 }
 
-// findMemberships returns the active Memberships userID issued, and those a
-// node issued that holds an active Membership of userID with the manage_swarm
-// power.
-//
-// why one query: the issuer of a node's membership is known only from the
-// memberships themselves.
-func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
-	all, err := mod.Auth.
-		SignedContracts().
-		WithAction(&user.MemberAction{}).
-		Find(mod.ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	manager := func(id *astral.Identity) bool {
-		return slices.ContainsFunc(all, func(c *auth.SignedContract) bool {
-			return c.Issuer.IsEqual(userID) && c.Subject.IsEqual(id) &&
-				len(c.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0
-		})
-	}
-	return slices.DeleteFunc(all, func(c *auth.SignedContract) bool {
-		return !c.Issuer.IsEqual(userID) && !manager(c.Issuer)
-	}), nil
-}
-
-// ActiveNodeContracts returns all active memberships of the swarm of userID,
-// excluding contracts whose subject or issuer has been expelled. It returns
-// errBansUnknown before Run has built the ban set.
+// ActiveNodeContracts returns the memberships of the swarm of userID in
+// SwarmState in force now, excluding contracts whose subject or issuer has
+// been expelled. It returns errBansUnknown before Run has built the ban set.
 //
 // why the error: no membership is known to be unbanned yet, and each caller
 // reads a failed lookup as no member (IsSwarmMember).
@@ -217,11 +166,7 @@ func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedC
 		return nil, errBansUnknown
 	}
 
-	contracts, err := mod.findMemberships(userID)
-	if err != nil {
-		return nil, err
-	}
-
+	contracts := swarmstate.Memberships(mod.swarmState, userID, time.Now())
 	return slices.DeleteFunc(contracts, func(c *auth.SignedContract) bool {
 		return mod.isExpelled(userID, c.Subject) || mod.isExpelled(userID, c.Issuer)
 	}), nil
@@ -259,7 +204,7 @@ func (mod *Module) LocalSwarm() (list []*astral.Identity) {
 	return
 }
 
-// localSwarm is LocalSwarm with the error of the contract query. Without an
+// localSwarm is LocalSwarm with the error of ActiveNodeContracts. Without an
 // active contract the swarm is empty and the error is nil.
 func (mod *Module) localSwarm() ([]*astral.Identity, error) {
 	ac := mod.ActiveContract()
@@ -275,7 +220,7 @@ func (mod *Module) localSwarm() ([]*astral.Identity, error) {
 // why: a fault in the contract lookup reports no member (fail closed); a
 // lookup fault must not read as membership.
 //
-// note: each call reads the auth index; BenchmarkIsSwarmMember measures it.
+// note: each call scans SwarmState; BenchmarkIsSwarmMember measures it.
 func (mod *Module) IsSwarmMember(id *astral.Identity) bool {
 	if id.IsZero() {
 		return false

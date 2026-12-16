@@ -38,7 +38,7 @@ func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 		if i == 1 {
 			actions = append(actions, user.ManageSwarmAction{}.ObjectType())
 		}
-		f.auth.seed(contractWith(userID, id, actions...))
+		f.seedMember(contractWith(userID, id, actions...))
 	}
 
 	var outsiders []*astral.Identity

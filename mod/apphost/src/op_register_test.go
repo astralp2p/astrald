@@ -147,24 +147,34 @@ func TestRegisterStoresTheKeyBeforeTheHostedAppContract(t *testing.T) {
 	}
 }
 
-// unusedUser is a user module that registration must not call.
-// note: the embedded nil interface panics on any method.
-type unusedUser struct{ usermod.Module }
+// addingUser is a claimed user module that records what is added to SwarmState.
+// note: the embedded nil interface panics on any other method.
+type addingUser struct {
+	usermod.Module
+	added []astral.Object
+}
 
-// TestRegisterPushesNothing: the provisioning of apphost.register indexes the
-// new app's hosted_app contract and issues the token, and pushes the contract to no
-// sibling: it calls nothing on the user module, and nothing but Store and
-// WriteDefault on the objects module. A sibling learns the contract through
-// the swarm state.
-// why provisionApp and not the op: the op recovers a panic, and the push ran
-// after the token was issued.
-func TestRegisterPushesNothing(t *testing.T) {
+func (u *addingUser) Identity() *astral.Identity { return astral.GenerateIdentity() }
+
+func (u *addingUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
+	u.added = append(u.added, obj)
+	return astral.ResolveObjectID(obj)
+}
+
+// TestRegisterSharesTheContractThroughSwarmStateOnly: the provisioning of
+// apphost.register indexes the new app's hosted_app contract, adds it to
+// SwarmState and issues the token. It calls nothing else on the user module,
+// and nothing but Store and WriteDefault on the objects module. A sibling
+// learns the contract through SwarmState.
+// why provisionApp and not the op: the op recovers a panic.
+func TestRegisterSharesTheContractThroughSwarmStateOnly(t *testing.T) {
 	steps := &registerSteps{}
 	mod := serveAppsRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
-	mod.User = unusedUser{}
+	u := &addingUser{}
+	mod.User = u
 	defer func() {
 		if r := recover(); r != nil {
 			t.Fatalf("apphost.register called the user module or pushed: %v", r)
@@ -177,6 +187,9 @@ func TestRegisterPushesNothing(t *testing.T) {
 	}
 	if !slices.Contains(steps.taken(), stepIndexRelay) {
 		t.Fatalf("apphost.register took steps %q; want the hosted_app contract indexed", steps.taken())
+	}
+	if len(u.added) != 1 || !u.added[0].(*auth.SignedContract).Subject.IsEqual(token.Identity) {
+		t.Fatalf("added %v to SwarmState; want the hosted_app contract of %v", u.added, token.Identity)
 	}
 }
 
