@@ -265,7 +265,8 @@ func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signU
 
 // isNodeOrManager reports whether caller is this node or its manager.
 // note: user.bootstrap, user.join and user.file_expel_request admit only these
-// callers; a rule for one of the ops alone goes at that op's call site.
+// callers, and user.adopt admits them besides the user; a rule for one of the
+// ops alone goes at that op's call site.
 func (mod *Module) isNodeOrManager(caller *astral.Identity) bool {
 	if caller.IsEqual(mod.node.Identity()) {
 		return true
