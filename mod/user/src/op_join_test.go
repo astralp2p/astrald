@@ -311,7 +311,7 @@ func TestJoinRejects(t *testing.T) {
 // and no request leaves the node.
 func TestJoinRefusesAClaimedNode(t *testing.T) {
 	f := newJoinFixture(t, &auth.SignedContract{})
-	err := f.mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}})
+	err := setActive(f.mod, astral.GenerateIdentity(), &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}})
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
@@ -427,7 +427,7 @@ func TestAdmitJoinRefusesInvitationFromAnUnlinkedNetworkCaller(t *testing.T) {
 // invitation user.ErrAlreadyClaimed.
 func TestAdmitJoinRefusesInvitationWhenClaimed(t *testing.T) {
 	f := newJoinFixture(t, errDeclined)
-	err := f.mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}})
+	err := setActive(f.mod, astral.GenerateIdentity(), &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity()}})
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
@@ -778,7 +778,7 @@ func TestJoinCrashBetweenClaimAndAddRecovered(t *testing.T) {
 	rid := mustID(t, joinRequestAt(astral.GenerateIdentity(), f.nodeID, "", time.Now()))
 	m := membership(t, userID, f.nodeID, rid)
 	// note: the set claim makes before it adds m to the store.
-	if err := f.mod.config.ActiveContract.Set(nil, m); err != nil {
+	if err := setActive(f.mod, userID, m); err != nil {
 		t.Fatalf("set the active contract: %v", err)
 	}
 

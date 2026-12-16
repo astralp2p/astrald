@@ -314,7 +314,7 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 	}
 
 	if userID != nil {
-		err = f.mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}})
+		err = setActive(f.mod, userID, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}})
 		if err != nil {
 			t.Fatalf("seed active contract: %v", err)
 		}

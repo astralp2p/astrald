@@ -88,7 +88,7 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 	if ac == nil {
 		return
 	}
-	contracts, err := mod.ActiveNodeContracts(ac.Issuer)
+	contracts, err := mod.ActiveNodeContracts(mod.Identity())
 	if err != nil {
 		return
 	}

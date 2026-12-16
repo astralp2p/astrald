@@ -71,7 +71,7 @@ func composerModule(t *testing.T, userID *astral.Identity, mode nearby.Mode) *Mo
 	}
 	if userID != nil {
 		signed := &auth.SignedContract{Contract: &auth.Contract{Issuer: userID, Subject: nodeID}}
-		if err := mod.config.ActiveContract.Set(nil, signed); err != nil {
+		if err := setActive(mod, userID, signed); err != nil {
 			t.Fatalf("seed active contract: %v", err)
 		}
 	}

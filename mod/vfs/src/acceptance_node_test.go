@@ -253,7 +253,7 @@ func (a *acceptanceNode) auth() authmod.Module {
 // acceptanceUsers is the user module with the method that sets the active contract.
 type acceptanceUsers interface {
 	usermod.Module
-	SetActiveContract(*apiauth.SignedContract) error
+	SetActiveContract(*astral.Identity, *apiauth.SignedContract) error
 }
 
 // claim makes a new user the owner of the node, as user.claim does: the user's key is stored in local and indexed,
@@ -284,7 +284,7 @@ func (a *acceptanceNode) claim() *astral.Identity {
 	}
 
 	users := a.node.Modules().Find("user").(acceptanceUsers)
-	if err = users.SetActiveContract(signed); err != nil {
+	if err = users.SetActiveContract(userID, signed); err != nil {
 		a.t.Fatalf("set the active contract: %v", err)
 	}
 	a.eventually("the user module names the user", func() bool { return userID.IsEqual(users.Identity()) })

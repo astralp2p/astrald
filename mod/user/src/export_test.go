@@ -3,6 +3,7 @@ package user
 import (
 	"slices"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
@@ -90,4 +91,15 @@ func (mod *Module) FeedSwarmPullerForTest(peer *astral.Identity, entry astral.Ob
 		return read(ctx, p, ids, got)
 	}
 	return nil
+}
+
+// setActive seeds the user and the active contract of mod, as a claim does.
+//
+// note: the tree.Value is unbound in tests, so Set updates its local cache and
+// Identity() reads it back.
+func setActive(mod *Module, swarmUser *astral.Identity, signed *auth.SignedContract) error {
+	if err := mod.config.User.Set(nil, swarmUser); err != nil {
+		return err
+	}
+	return mod.config.ActiveContract.Set(nil, signed)
 }

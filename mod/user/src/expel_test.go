@@ -21,7 +21,7 @@ func banModule(t testing.TB, issuer *astral.Identity) *Module {
 	mod.kinds = mod.newSwarmKinds(nil)
 	// seed the active-contract store directly; the tree.Value is unbound in tests,
 	// so Set updates its local cache and ActiveContract() reads it back.
-	err := mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: issuer}})
+	err := setActive(mod, issuer, &auth.SignedContract{Contract: &auth.Contract{Issuer: issuer}})
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}

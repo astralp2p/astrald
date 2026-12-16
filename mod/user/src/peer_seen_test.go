@@ -174,7 +174,7 @@ func newNearbyFixture(t *testing.T) *nearbyFixture {
 		db:         singleConnDB(t),
 		swarmState: bareStore(),
 	}
-	if err := f.mod.config.ActiveContract.Set(nil, nodeContract(f.userID, f.nodeID)); err != nil {
+	if err := setActive(f.mod, f.userID, nodeContract(f.userID, f.nodeID)); err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}
 	f.mod.refreshBans()

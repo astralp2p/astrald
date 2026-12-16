@@ -50,17 +50,17 @@ func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, 
 	switch {
 	case ac == nil:
 		return nil, user.ErrNoActiveContract
-	case subject.IsEqual(ac.Issuer):
+	case subject.IsEqual(mod.Identity()):
 		return nil, usermod.ErrExpelSwarmUser
 	}
 
 	e := &user.Expulsion{
-		Issuer:     ac.Issuer,
+		Issuer:     mod.Identity(),
 		Subject:    subject,
 		ExpelledAt: astral.Time(time.Now()),
 		RequestID:  requestID,
 	}
-	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(ac.Issuer), e)
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(mod.Identity()), e)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (mod *Module) receiveExpulsion(signed *user.SignedExpulsion) error {
 	switch {
 	case signed.IsNil(), ac == nil:
 		return objects.ErrPushRejected
-	case !signed.Issuer.IsEqual(ac.Issuer), !signed.Subject.IsEqual(mod.node.Identity()):
+	case !signed.Issuer.IsEqual(mod.Identity()), !signed.Subject.IsEqual(mod.node.Identity()):
 		return objects.ErrPushRejected
 	}
 
@@ -271,7 +271,7 @@ func (mod *Module) banOn(subject *astral.Identity) *user.SignedExpulsion {
 	if ac == nil {
 		return nil
 	}
-	return mod.banOf(ac.Issuer, subject)
+	return mod.banOf(mod.Identity(), subject)
 }
 
 // isExpelled reports whether issuer has banned subject. Before Run has built

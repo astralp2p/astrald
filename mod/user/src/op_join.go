@@ -81,9 +81,9 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	m, err := mod.joinThrough(waitCtx, nodeID, args.Powers)
+	swarmUser, m, err := mod.joinThrough(waitCtx, nodeID, args.Powers)
 	if err == nil {
-		err = mod.claim(ctx, m)
+		err = mod.claim(ctx, swarmUser, m)
 	}
 	if err != nil {
 		return ch.Send(astral.Err(err))
@@ -149,12 +149,13 @@ func (mod *Module) admitInvitation() error {
 }
 
 // joinThrough asks carrier, as this node, to carry this node into its swarm
-// for powers, and returns the membership carrier hands over once the user
-// signed it. Each object carrier sends goes through a joinSession.
-func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, powers string) (*auth.SignedContract, error) {
+// for powers, and returns the user of the swarm and the membership carrier
+// hands over once it is approved. Each object carrier sends goes through a
+// joinSession.
+func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, powers string) (*astral.Identity, *auth.SignedContract, error) {
 	// why: the session reads the ban set, which Run builds before ready.
 	if err := mod.waitReady(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s := &joinSession{mod: mod, carrier: carrier}
 	client := userClient.New(carrier, core.NewClientAs(mod.node, mod.node.Identity()))
@@ -163,11 +164,11 @@ func (mod *Module) joinThrough(ctx *astral.Context, carrier *astral.Identity, po
 	})
 	switch {
 	case err != nil:
-		return nil, err
+		return nil, nil, err
 	case s.membership == nil:
-		return nil, usermod.ErrNoMembershipHandedOver
+		return nil, nil, usermod.ErrNoMembershipHandedOver
 	}
-	return s.membership, nil
+	return s.issuer, s.membership, nil
 }
 
 // findRoute gives user.join, user.adopt and user.introduce a route to nodeID

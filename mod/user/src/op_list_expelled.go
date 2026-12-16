@@ -27,7 +27,7 @@ func (mod *Module) OpListExpelled(ctx *astral.Context, q *routing.IncomingQuery,
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
-	for _, se := range mod.expulsionsBy(ac.Issuer) {
+	for _, se := range mod.expulsionsBy(mod.Identity()) {
 		err = ch.Send(se)
 		if err != nil {
 			return ch.Send(astral.NewError(err.Error()))

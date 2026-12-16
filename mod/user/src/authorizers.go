@@ -71,7 +71,7 @@ func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarm
 // before this change.
 func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAction) bool {
 	ac := mod.ActiveContract()
-	return ac != nil && a.Actor().IsEqual(ac.Issuer)
+	return ac != nil && a.Actor().IsEqual(mod.Identity())
 }
 
 // objectsAuthorizer authorizes T, one of the object actions StoreObjects and

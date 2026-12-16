@@ -21,7 +21,7 @@ func TestConfigureNodeStateGrantsUserAndNodeOnly(t *testing.T) {
 
 	// note: the tree.Value is unbound in tests, so Set updates its local cache and
 	// ActiveContract() reads it back.
-	err := mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}})
+	err := setActive(mod, userID, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}})
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}

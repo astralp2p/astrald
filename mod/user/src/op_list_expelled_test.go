@@ -17,7 +17,7 @@ func TestListExpelledReadsStore(t *testing.T) {
 	s1, s2 := astral.GenerateIdentity(), astral.GenerateIdentity()
 	first, second := sampleSigned(userID, s1), sampleSigned(userID, s2)
 	mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}}
-	err := mod.config.ActiveContract.Set(nil, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}})
+	err := setActive(mod, userID, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}})
 	if err != nil {
 		t.Fatalf("seed active contract: %v", err)
 	}

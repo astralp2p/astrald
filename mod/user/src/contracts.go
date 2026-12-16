@@ -36,27 +36,34 @@ func (mod *Module) validateActiveContract(signed *auth.SignedContract) error {
 	return nil
 }
 
-// SetActiveContract writes the contract to the durable tree store. It validates
-// up front for a synchronous error and to keep an invalid contract out of the
-// store; the store is the source of truth and onActiveContractChanged reacts.
-func (mod *Module) SetActiveContract(signed *auth.SignedContract) error {
+// SetActiveContract writes swarmUser, the user of the swarm signed belongs to,
+// then the contract to the durable tree store. It validates up front for a
+// synchronous error and to keep an invalid contract out of the store; the store
+// is the source of truth and onActiveContractChanged reacts.
+//
+// why the user first: the contract change reads the user, and a node-issued
+// membership names a node as its issuer.
+func (mod *Module) SetActiveContract(swarmUser *astral.Identity, signed *auth.SignedContract) error {
 	err := mod.validateActiveContract(signed)
 	if err != nil {
 		return err
 	}
 
+	if err = mod.config.User.Set(mod.ctx, swarmUser); err != nil {
+		return err
+	}
 	return mod.config.ActiveContract.Set(mod.ctx, signed)
 }
 
 // errClaimed answers a claim that another claim has preceded.
 var errClaimed = errors.New("the node has an active contract")
 
-// claim stores signed and sets it as the active contract, unless the node has
-// one already, then backfills SwarmState.
+// claim stores signed and sets it as the active contract of the swarm of
+// swarmUser, unless the node has one already, then backfills SwarmState.
 //
 // why mu: the check and the set are one transition; two claims would each pass
 // an unlocked check, and the second set would replace the first.
-func (mod *Module) claim(ctx *astral.Context, signed *auth.SignedContract) error {
+func (mod *Module) claim(ctx *astral.Context, swarmUser *astral.Identity, signed *auth.SignedContract) error {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
@@ -69,7 +76,7 @@ func (mod *Module) claim(ctx *astral.Context, signed *auth.SignedContract) error
 		return err
 	}
 
-	if err = mod.SetActiveContract(signed); err != nil {
+	if err = mod.SetActiveContract(swarmUser, signed); err != nil {
 		return err
 	}
 	mod.backfillSwarmState(signed)
@@ -91,7 +98,7 @@ func (mod *Module) claim(ctx *astral.Context, signed *auth.SignedContract) error
 func (mod *Module) backfillSwarmState(claim *auth.SignedContract) {
 	mod.addSwarmEntry(claim)
 
-	memberships, err := mod.findMemberships(claim.Issuer)
+	memberships, err := mod.findMemberships(mod.Identity())
 	if err != nil {
 		mod.log.Error("find the memberships to add to the swarm state: %v", err)
 	}
@@ -110,13 +117,17 @@ func (mod *Module) ActiveContract() *auth.SignedContract {
 	return mod.config.ActiveContract.Get()
 }
 
-// Identity returns the user identity (the issuer of the active contract), not the local node identity.
+// Identity returns the user identity, not the local node identity: the user the
+// claim stored, while the node holds an active contract, else nil.
+//
+// why not the issuer of the active contract: a node that holds the manage_swarm
+// power issues the membership of a node it admits, so the issuer need not be
+// the user.
 func (mod *Module) Identity() *astral.Identity {
-	ac := mod.ActiveContract()
-	if ac == nil {
+	if mod.ActiveContract() == nil {
 		return nil
 	}
-	return ac.Issuer
+	return mod.config.User.Get()
 }
 
 // onActiveContractChanged reacts to a change of the active-contract store,
@@ -145,7 +156,7 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 		return
 	}
 
-	mod.log.Info("hello, %v!", signed.Issuer)
+	mod.log.Info("hello, %v!", mod.Identity())
 
 	mod.recordOwnership()
 
@@ -237,7 +248,7 @@ func (mod *Module) localSwarm() ([]*astral.Identity, error) {
 		return nil, nil
 	}
 
-	return mod.activeNodes(ac.Issuer)
+	return mod.activeNodes(mod.Identity())
 }
 
 // IsSwarmMember reports whether id is a current member of the local swarm.

@@ -478,7 +478,7 @@ func TestClaimFollowsPeerLinkedBeforeIt(t *testing.T) {
 	f.linkUp(t, p)
 	p.requireNotOpened(t)
 
-	if err := f.mod.config.ActiveContract.Set(f.mod.ctx, active); err != nil {
+	if err := setActive(f.mod, f.userID, active); err != nil {
 		t.Fatalf("set the active contract: %v", err)
 	}
 	f.mod.onActiveContractChanged(active)

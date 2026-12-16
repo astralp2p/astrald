@@ -121,7 +121,7 @@ func TestIntroduceRefusesUnclaimedNodeAndExpiredContract(t *testing.T) {
 		f := newAdminSwarmFixture(t)
 		expired := nodeContract(f.userID, f.nodeID)
 		expired.ExpiresAt = astral.Time(time.Now().Add(-time.Minute))
-		if err := f.mod.config.ActiveContract.Set(nil, expired); err != nil {
+		if err := setActive(f.mod, f.userID, expired); err != nil {
 			t.Fatal(err)
 		}
 		before := SwarmIDsForTest(f.mod.swarmState)

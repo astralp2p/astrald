@@ -64,7 +64,7 @@ func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, ar
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	if nodeID.IsEqual(mod.node.Identity()) || nodeID.IsEqual(ac.Issuer) {
+	if nodeID.IsEqual(mod.node.Identity()) || nodeID.IsEqual(mod.Identity()) {
 		return ch.Send(user.ErrIntroduceSelf)
 	}
 
