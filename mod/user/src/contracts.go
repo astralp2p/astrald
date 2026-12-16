@@ -178,21 +178,40 @@ func (mod *Module) onActiveContractChanged(signed *auth.SignedContract) {
 	mod.followLinkedPeers()
 }
 
-// findMemberships returns the active Memberships userID issued.
+// findMemberships returns the active Memberships userID issued, and those a
+// node issued that holds an active Membership of userID with the manage_swarm
+// power.
+//
+// why one query: the issuer of a node's membership is known only from the
+// memberships themselves.
 func (mod *Module) findMemberships(userID *astral.Identity) ([]*auth.SignedContract, error) {
-	return mod.Auth.
+	all, err := mod.Auth.
 		SignedContracts().
-		WithIssuer(userID).
 		WithAction(&user.MemberAction{}).
 		Find(mod.ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	manager := func(id *astral.Identity) bool {
+		return slices.ContainsFunc(all, func(c *auth.SignedContract) bool {
+			return c.Issuer.IsEqual(userID) && c.Subject.IsEqual(id) &&
+				len(c.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0
+		})
+	}
+	return slices.DeleteFunc(all, func(c *auth.SignedContract) bool {
+		return !c.Issuer.IsEqual(userID) && !manager(c.Issuer)
+	}), nil
 }
 
-// ActiveNodeContracts returns all active memberships issued by userID,
-// excluding contracts whose subject has been expelled. It returns
+// ActiveNodeContracts returns all active memberships of the swarm of userID,
+// excluding contracts whose subject or issuer has been expelled. It returns
 // errBansUnknown before Run has built the ban set.
 //
 // why the error: no membership is known to be unbanned yet, and each caller
 // reads a failed lookup as no member (IsSwarmMember).
+// why the issuer: a node the user expels no longer vouches for the nodes it
+// admitted (join decision 3).
 func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedContract, error) {
 	if !mod.bansBuilt() {
 		return nil, errBansUnknown
@@ -204,7 +223,7 @@ func (mod *Module) ActiveNodeContracts(userID *astral.Identity) ([]*auth.SignedC
 	}
 
 	return slices.DeleteFunc(contracts, func(c *auth.SignedContract) bool {
-		return mod.isExpelled(userID, c.Subject)
+		return mod.isExpelled(userID, c.Subject) || mod.isExpelled(userID, c.Issuer)
 	}), nil
 }
 

@@ -26,7 +26,7 @@ func (a *adminNetworkContracts) SignedContracts() authmod.ContractQueryBuilder {
 	return &adminNetworkContractQuery{all: a.contracts}
 }
 
-// adminNetworkContractQuery filters by issuer alone.
+// adminNetworkContractQuery filters by issuer alone, and not at all without one.
 //
 // note: every staged contract is a membership, so WithAction narrows nothing
 // here.
@@ -50,7 +50,7 @@ func (q *adminNetworkContractQuery) WithAction(...astral.Object) authmod.Contrac
 
 func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedContract, _ error) {
 	for _, c := range q.all {
-		if c.Issuer.IsEqual(q.issuer) {
+		if q.issuer == nil || c.Issuer.IsEqual(q.issuer) {
 			found = append(found, c)
 		}
 	}
