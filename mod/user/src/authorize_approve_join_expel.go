@@ -13,13 +13,12 @@ import (
 // why this node: a manager node admits a node with its own key (join decision
 // 5); only the carrier files the proposal that names it, so no other node's
 // signature answers a request.
-// why no other power clause: a manager or a Privileged node holds the right
-// only through a contract the user signs, never through its role.
+// why no other node: another manager holds the right only through a contract
+// the user signs.
 func (mod *Module) AuthorizeApproveJoin(ctx *astral.Context, a *user.ApproveJoinAction) bool {
 	actor := a.Actor()
-	return mod.authorizeUser(actor) ||
-		(!actor.IsZero() && actor.IsEqual(mod.node.Identity()) &&
-			mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(actor)}))
+	return mod.authorizeUser(actor) || actor.IsEqual(mod.node.Identity()) &&
+		mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(actor)})
 }
 
 // AuthorizeApproveExpel allows the user to approve an expulsion, and nobody
