@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
@@ -47,9 +48,10 @@ type contractUser struct {
 	// newContractHost registers allows it.
 	powers []string
 
-	mu    sync.Mutex
-	calls int
-	filed []*user.SignedContractRequest
+	mu        sync.Mutex
+	calls     int
+	filed     []*user.SignedContractRequest
+	filedApps []*apphost.SignedAppRequest
 }
 
 func newContractUser(host *astral.Identity) *contractUser {
@@ -76,15 +78,18 @@ func (u *contractUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, as
 }
 
 func (u *contractUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
-	r, ok := obj.(*user.SignedContractRequest)
-	if !ok {
-		return nil, astral.NewErrUnexpectedObject(obj)
-	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.calls++
-	u.filed = append(u.filed, r)
-	return astral.ResolveObjectID(r)
+	switch r := obj.(type) {
+	case *user.SignedContractRequest:
+		u.filed = append(u.filed, r)
+	case *apphost.SignedAppRequest:
+		u.filedApps = append(u.filedApps, r)
+	default:
+		return nil, astral.NewErrUnexpectedObject(obj)
+	}
+	return astral.ResolveObjectID(obj)
 }
 
 func (u *contractUser) SwarmAwait(_ *astral.Context, id *astral.ObjectID, progress func(astral.Object)) (astral.Object, error) {
@@ -108,6 +113,9 @@ func (u *contractUser) entries() []astral.Object {
 	u.calls++
 	out := slices.Clone(u.seeded)
 	for _, r := range u.filed {
+		out = append(out, r)
+	}
+	for _, r := range u.filedApps {
 		out = append(out, r)
 	}
 	return out

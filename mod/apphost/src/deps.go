@@ -17,6 +17,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// optional — apphost can run without user module
 	core.Inject(mod.node, &mod.OptionalDeps)
 	if mod.User != nil {
+		mod.Auth.Add(mod.seeAppRequestsAuthorizer())
 		mod.User.AddSwarmReactor("auto_answer", user.ReactOn(mod.autoAnswer))
 		mod.User.AddSwarmReactor("mint_app", user.ReactOn(mod.mintApp))
 		mod.User.AddSwarmReactor("link_app", user.ReactOn(mod.linkApp))
