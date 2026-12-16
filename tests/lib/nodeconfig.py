@@ -79,8 +79,8 @@ E2E_GATE = {"tokenless": ["apphost.register", "user.info",
                           "user.derive_identity", "user.bootstrap",
                           "user.join"],
             "states": {"fresh": ["*"]}}
-# why no register_self_approve: a released node runs with it off (held decision
-# S7), and a harness that turned it on would hide the registration approval
+# why no register_self_approve: a released node runs with it off, and a
+# harness that turned it on would hide the registration approval
 # every other node waits for. A test whose node registers an app while
 # unclaimed, or as a Member that no Privileged node answers, turns it on for
 # that node in its own test.toml.

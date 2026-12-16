@@ -99,7 +99,7 @@ func (w *trackedWriter) Commit() (*astral.ObjectID, error) {
 const recountInterval = time.Minute
 
 // countedReader counts a read in the tracker's journal.
-// A read counts when its first byte is delivered, or when it closes if it can deliver no byte (operator decision 2026-11-12),
+// A read counts when its first byte is delivered, or when it closes if it can deliver no byte,
 // and again once a minute while bytes keep coming.
 // note: it claims no io.Seeker; a caller that seeks wraps it in objectsmod.ReadSeeker, which reopens through the repository.
 type countedReader struct {

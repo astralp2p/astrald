@@ -54,8 +54,7 @@ func (mod *Module) AuthorizeRegisterSigner(ctx *astral.Context, a *auth.Register
 // query that originates on this node.
 //
 // why the manager: it provisions the apps of the node it manages, the user's
-// token included (D134, operator decision of 2026-12-11:
-// https://wiki.satforge.dev/doc/control-plane-astrald-decide-how-the-apps-page-and-as-user-ops-get-admin_manage_apps-on-the-tip-LmUTfsi5HA).
+// token included.
 // It holds the action by appointment, not by contract, so the action stays on
 // the notRequestable list of mod/auth.
 // why local queries only: a token minted here authenticates as any identity it

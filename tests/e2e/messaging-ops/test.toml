@@ -11,7 +11,7 @@ facts   = ["node", "serves_mcp", "mcp_probe", "ask", "answer", "after",
 bind_mcp = ""
 
 # why: nomcp1 is never claimed, and an unclaimed node registers an app only
-# while register_self_approve is on (held decision S2). The harness leaves it
+# while register_self_approve is on. The harness leaves it
 # off, as a released node does (lib/nodeconfig.py).
 [config.nomcp1.apphost]
 register_self_approve = true

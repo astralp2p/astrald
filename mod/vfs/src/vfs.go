@@ -132,7 +132,7 @@ func (v *vfs) Read(ctx *astral.Context, path string, offset, limit uint64) (io.R
 	return repo.Read(ctx.LimitZone(astral.ZoneDevice), &id, int64(offset), int64(min(limit, math.MaxInt64)))
 }
 
-// Write answers is a folder and not a folder before the writer opens (operator decision 2026-11-12).
+// Write answers is a folder and not a folder before the writer opens.
 func (v *vfs) Write(ctx *astral.Context, path string) (vfsapi.FileWriter, error) {
 	vol, names, err := v.open(ctx, writeAt(path))
 	if err != nil {
@@ -213,7 +213,7 @@ type fileWriter struct {
 	left  uint64
 }
 
-// why: a cut-off stream answers quota exceeded and its writer is discarded (operator decision 2026-11-12).
+// why: a cut-off stream answers quota exceeded and its writer is discarded.
 func (f *fileWriter) Write(p []byte) (int, error) {
 	if uint64(len(p)) > f.left {
 		return 0, vfsapi.ErrQuotaExceeded

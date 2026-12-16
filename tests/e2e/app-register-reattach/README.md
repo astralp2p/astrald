@@ -2,8 +2,7 @@
 
 A token-less `apphost.register` with a nonce re-attaches to the request it
 filed and receives a token of the same app. A call with another nonce, or with
-none, files a request of its own and never receives that app's token (held
-decision S8).
+none, files a request of its own and never receives that app's token.
 
 - **env** node · **start** `bootstrap-user-software-key`'s world · **saves** —
 - **driver** `script.py` — with no token, registers on node1 under one name

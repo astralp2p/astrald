@@ -162,7 +162,7 @@ class TestNodeConfig(unittest.TestCase):
 
     def test_harness_config_has_no_self_approve_by_default(self):
         # why: a node registers an app with no approver only while
-        # register_self_approve is on (held decision S7). Every world starts
+        # register_self_approve is on. Every world starts
         # its nodes from harness_configs, so the key there would turn it on for
         # every test, and no test would wait for an approval.
         self.assertNotIn("register_self_approve",

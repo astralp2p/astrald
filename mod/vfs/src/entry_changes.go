@@ -43,8 +43,8 @@ func (c *change) createFolder(names []string) error {
 
 // moveEntry moves the entry at from to the path to.
 func (c *change) moveEntry(from, to []string) (*vfsapi.Entry, error) {
-	// why: the root cannot be moved (operator decision 2026-11-12).
-	// note: operator decision 2026-11-13: a move onto the root answers invalid path, not already exists.
+	// why: the root cannot be moved.
+	// note: a move onto the root answers invalid path, not already exists.
 	if len(from) == 0 || len(to) == 0 {
 		return nil, vfsapi.ErrInvalidPath
 	}
@@ -113,7 +113,7 @@ func (c *change) relinkEntry(row, parent *dbEntry, name string) error {
 
 // removeEntry removes the entry the names give, with everything below it when recursive is set.
 func (c *change) removeEntry(names []string, recursive bool) error {
-	// why: the root cannot be removed (operator decision 2026-11-12).
+	// why: the root cannot be removed.
 	if len(names) == 0 {
 		return vfsapi.ErrInvalidPath
 	}
@@ -144,7 +144,7 @@ func (c *change) removeEntry(names []string, recursive bool) error {
 //
 // note: the time of a folder is outside its own directory, so only the folders above it lose their cached IDs.
 func (c *change) touchEntry(names []string, modTime int64) (*vfsapi.Entry, error) {
-	// why: the root cannot be touched (operator decision 2026-11-12).
+	// why: the root cannot be touched.
 	if len(names) == 0 {
 		return nil, vfsapi.ErrInvalidPath
 	}

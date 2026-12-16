@@ -13,7 +13,7 @@ import (
 // caller is honoured at every level of a chain once the node has indexed it.
 //
 // why: the see_objects handler is NodeLocal, so a VFS identity cannot hand "read my files by ObjectID" down a
-// contract chain (operator decision, 2026-11-12).
+// contract chain.
 //
 // note: mod/user grants read and write to a Privileged node of the swarm, and mod/sys grants read to the
 // manager, each in a handler of its own.

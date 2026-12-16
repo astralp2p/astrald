@@ -12,14 +12,14 @@ import (
 // note: the state is tree values and listings, the directory's alias map and
 // filters, agent metadata, and the log stream (auth.SeeNodeStateAction).
 // why Privileged only: SeeNodeState is in the Privileged row of the
-// authorizers matrix alone (operator, 2026-12-01). The action covers the log
+// authorizers matrix alone. The action covers the log
 // stream, which records every caller's activity.
 // why a chain reaches the Privileged clause: a Privileged node heads an app's
-// contract chain for the rights of its matrix row (operator, 2026-12-08).
+// contract chain for the rights of its matrix row.
 // note: tree.get reads /mod/auth/authorizers, whose assignments carry the
 // bearer token this node presents to an external authorizer. A Privileged
-// node reads that token too; a holder of SeeNodeState reads it by decision
-// (operator, 2026-10-19).
+// node reads that token too; a holder of SeeNodeState reads it by
+// design.
 func (mod *Module) AuthorizeSeeNodeState(ctx *astral.Context, a *auth.SeeNodeStateAction) bool {
 	return mod.authorizeUserNodeOrPrivileged(ctx, a.Actor())
 }

@@ -25,9 +25,9 @@ func (mod *Module) serviceDiscoveryAuthorizers() []authmod.TypedHandler {
 // chain reaches it.
 //
 // why Privileged only: ServiceDiscovery is in the Privileged row of the
-// authorizers matrix alone (operator, 2026-12-01).
+// authorizers matrix alone.
 // why a chain reaches the Privileged clause: a Privileged node heads an app's
-// contract chain for the rights of its matrix row (operator, 2026-12-08).
+// contract chain for the rights of its matrix row.
 // why every node: every node of the swarm reads the same contracts, and a host
 // filters the offerings it carries from another node with this rule
 // (mod/services callerView), so the chain a Privileged node heads reaches the

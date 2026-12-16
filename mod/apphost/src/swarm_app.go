@@ -13,7 +13,7 @@ import (
 // node of the local swarm: the issuer of its hosted_app contract.
 // why this node or a Privileged host: an app sees open offerings through its
 // host's standing, and service discovery is in the Privileged row of the
-// authorizers matrix alone (operator, 2026-12-01). An app hosted here keeps its
+// authorizers matrix alone. An app hosted here keeps its
 // view whatever powers this node holds.
 func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	if app == nil || app.IsZero() || mod.User == nil {

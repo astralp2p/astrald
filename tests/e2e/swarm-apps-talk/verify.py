@@ -11,8 +11,7 @@ Per phase:
   other failure (astral-docs topics/app-routing.md:31-94, Resolving the host:
   a held or pulled hosted_app contract routes the call);
 - each first call ended at most 10 s after the follow reported the provider
-  (the umbrella's bound, operator decision D11: discovery to first query
-  10 s);
+  (the umbrella's discovery-to-first-query bound);
 - each consumer called each provider once, and each provider served each
   remote consumer exactly once: no retry hides a failure (`period=0`).
 

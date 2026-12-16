@@ -55,6 +55,7 @@
 * A tag stays in sync with the code. A `todo` or `fixme` is removed when it is resolved.
 * A change never comments, reformats, or re-tags code outside its scope.
 * A comment links to the spec or the source for context held elsewhere and never copies that context inline.
+* A comment never records who decided a rule or when (`(operator, 2026-12-01)`, `decided 2026-11-06`, `decision D11`). Git history and the spec hold that record.
 
 ## Documentation style
 

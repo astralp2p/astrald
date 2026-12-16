@@ -29,8 +29,8 @@ func (mod *Module) seeSwarmAuthorizers() []authmod.TypedHandler {
 // contract its registration wrote, control-plane included, and a local caller
 // carrying no identity is promoted to this node's identity (core/router.go).
 // why a chain reaches the Privileged clause: SeeSwarm is in the row of every
-// member (operator, 2026-12-08), and a Privileged node heads an app's contract
-// chain for the rights of its matrix row (operator, 2026-12-08). A Trusted node
+// member, and a Privileged node heads an app's contract
+// chain for the rights of its matrix row. A Trusted node
 // and a Member read the swarm as themselves alone.
 // why only on a claimed node: an unclaimed node has no swarm to read.
 func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
@@ -44,10 +44,10 @@ func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction
 // why every member: a sibling pulling the alias asks user.info as itself
 // (sync.go), and every member follows the swarm state through
 // user.follow_swarm_state and reads its files through vfs.read (authorizers
-// matrix, operator 2026-12-08).
+// matrix).
 // why NodeLocal: membership is a node-local clause, and it answers for the
-// member acting as itself, never for a contract's issuer (authorizers ticket,
-// operator 2026-12-08). Asked at every hop, it would let any member sign
+// member acting as itself, never for a contract's issuer.
+// Asked at every hop, it would let any member sign
 // mod.user.see_swarm_action to any identity, an app it hosts included, and that
 // subject would read the swarm here.
 func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
@@ -79,7 +79,7 @@ func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAc
 // else. LoadDependencies registers it for each of the two.
 //
 // why no node of the swarm: object writes and destructive calls belong to the
-// user and this node (authorizers matrix, operator 2026-12-01). A sibling
+// user and this node (authorizers matrix). A sibling
 // writes through a signed contract, or pushes with objects.push, which asks no
 // action (mod/objects/src/op_push.go).
 // why this node's own identity: a session with the node's token acts as it,
@@ -89,7 +89,7 @@ func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAc
 // before any user or swarm exists.
 // note: AuthorizeSeeObjects answers the object reads.
 // note: widening StoreObjects or AdminObjects to siblings is a decision the
-// node's operator makes, not a default (operator, 2026-12-08).
+// node's operator makes, not a default.
 func objectsAuthorizer[T auth.ActionObject](mod *Module) authmod.Func[T] {
 	return func(_ *astral.Context, a T) bool {
 		return mod.authorizeUserOrNode(a.Actor())

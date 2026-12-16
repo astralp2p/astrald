@@ -39,8 +39,8 @@ func (mod *Module) authorizeUserOrNode(actor *astral.Identity) bool {
 // Privileged nodes share it, and the actions of authorizeUserOrNode stay
 // without the Privileged clause.
 // note: the handlers that call it are registered without NodeLocal, so a
-// Privileged node heads an app's contract chain for these actions (operator,
-// 2026-12-08). A Trusted node and a Member are refused.
+// Privileged node heads an app's contract chain for these actions.
+// A Trusted node and a Member are refused.
 func (mod *Module) authorizeUserNodeOrPrivileged(ctx *astral.Context, actor *astral.Identity) bool {
 	return mod.authorizeUserOrNode(actor) || mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(actor)})
 }

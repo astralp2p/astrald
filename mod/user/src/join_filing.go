@@ -17,8 +17,7 @@ import (
 // before it files one.
 //
 // why: user.carry_join needs only a link, and every entry a carrier files
-// stays in the set of every member, so the carrier rate-limits what it files
-// (decision 2026-11-25).
+// stays in the set of every member, so the carrier rate-limits what it files.
 // why only the requests this node carries: a member may file a join request
 // for any joiner, and such requests must not refuse the joiner here.
 // note: an expired request stays in the set and counts toward no cap.

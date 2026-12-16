@@ -31,8 +31,8 @@ var ErrTooManyOpenRequests = errors.New("too many open contract requests")
 // this node holds at most: for one app, and for all its apps together.
 //
 // why caps: SwarmState is grow-only and every node of the swarm keeps every
-// request; rate-limiting at the node that files is the v1 defence (decided
-// 2026-11-25; numbers proposed).
+// request; rate-limiting at the node that files is the v1 defence, and the
+// numbers are provisional.
 // why one cap per app as well: with a cap for this node alone, one app could
 // block the requests of every other app it hosts for the request hour.
 const (

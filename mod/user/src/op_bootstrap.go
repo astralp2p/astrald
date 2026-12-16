@@ -47,7 +47,7 @@ type opBootstrapArgs struct {
 // the op claims this node with it, so neither may arrive over a link;
 // auth.sign_contract admits only local origin for the same reason.
 // why the manager besides the node: the manager claims the node with its App
-// token (operator decision, 2026-11-03).
+// token.
 // why: no named action guards this op; only the node itself or the manager may
 // claim an unclaimed node (isNodeOrManager).
 func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, args opBootstrapArgs) error {

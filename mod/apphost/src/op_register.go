@@ -24,8 +24,8 @@ import (
 
 const RegisterDuration = 10 * 365 * 24 * time.Hour
 
-// The caps on the open registration requests this node files (held decision
-// S6, proposed defaults): per web origin and app name, and in all.
+// The caps on the open registration requests this node files (proposed
+// defaults): per web origin and app name, and in all.
 const (
 	maxOpenPerName  = 4
 	maxOpenPerFiler = 64
@@ -85,11 +85,11 @@ type opRegisterArgs struct {
 //
 // On a node no user has claimed, the op files no request: it mints the app
 // once auth lets this node approve a registration that names no request, and
-// declines the call otherwise (held decision S2). The claim adds the app's
+// declines the call otherwise. The claim adds the app's
 // contract to SwarmState.
 //
 // why: no named action guards this op; an Approval of the request that auth
-// allows decides the registration (decided 2026-12-08).
+// allows decides the registration.
 func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery, args opRegisterArgs) (err error) {
 	// why: read the registering web origin before accepting - EnRouteQueryExtras
 	// only resolves while the query is en route, and Accept removes that entry.
@@ -254,7 +254,7 @@ func (mod *Module) registrationRequest(ctx *astral.Context, req *apphost.Registe
 //
 // why two caps: this node files every request and apphost.register is
 // tokenless, so a cap by filer alone lets one local caller block every other
-// app until its requests time out (held decision S6).
+// app until its requests time out.
 func (mod *Module) refuseOverCap(ctx *astral.Context, origin string, name astral.String8) error {
 	ofName, all, err := mod.countOpen(ctx, origin, name)
 	switch {
@@ -441,7 +441,7 @@ func receiveRegisterRequest(ch *channel.Channel) (*apphost.RegisterRequest, erro
 // one, and names the app the evaluator of it when r asks for that too.
 //
 // why here: sys.register_manager shares provisionApp through ProvisionApp,
-// and the manager app gets no VFS (decided 2026-11-12).
+// and the manager app gets no VFS.
 // why a direct call: the VFS belongs to the identity just made, and the
 // call is not an authorized query (VFS 6, section 11).
 // why the request and not the call: the approver approved the asks of the

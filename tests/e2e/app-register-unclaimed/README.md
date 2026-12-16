@@ -1,9 +1,9 @@
 # app-register-unclaimed
 
 An unclaimed node has no SwarmState that admits a registration request, so it
-registers an app with no request, and only while `register_self_approve` is on
-(held decisions S2 and S7). With the switch in its default state, off, the node
-declines and names the switch.
+registers an app with no request, and only while `register_self_approve` is on.
+With the switch in its default state, off, the node declines and names the
+switch.
 
 - **env** node · **start** `null` · **saves** — · a guard: it destroys nothing.
 - **config** `selfapprove-on` turns `apphost.register_self_approve` on;
