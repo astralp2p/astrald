@@ -70,7 +70,7 @@ func TestIsSwarmApp(t *testing.T) {
 		{"hosted on a Trusted sibling", onTrusted, false},
 		{"hosted on a Member sibling", onMember, false},
 		{"hosted on a friend's node", foreign, false},
-		{"no relay contract", other, false},
+		{"no hosted_app contract", other, false},
 		{"unknown", astral.GenerateIdentity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

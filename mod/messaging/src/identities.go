@@ -3,24 +3,20 @@ package messaging
 import (
 	"errors"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/messaging"
-	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astrald/mod/apphost"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 	"gorm.io/gorm"
 )
 
-// CreateMailbox mints a new participant: a fresh identity with a signed relay
-// contract, a signed hosting contract, an optional alias and an access token,
-// and indexes its mailbox. A zero duration takes Config.TokenDuration.
+// CreateMailbox mints a new participant: a fresh identity with this node's
+// hosted_app contract (apphost MintApp), a signed hosting contract, an optional
+// alias and an access token, and indexes its mailbox. A zero duration takes Config.TokenDuration.
 //
 // why the index row is written last: the row is what serves the mailbox, so a
 // create that fails at any earlier step leaves no served mailbox behind.
 func (mod *Module) CreateMailbox(ctx *astral.Context, alias string, duration astral.Duration) (*messaging.MailboxCredential, error) {
-	identity, err := mod.mintIdentity(ctx)
+	identity, err := mod.Apphost.MintApp(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -97,47 +93,6 @@ func (mod *Module) FindIdentity(identity *astral.Identity) error {
 	return err
 }
 
-// mintIdentity mints a fresh participant identity: a stored + indexed key and
-// a signed node relay contract, mirroring apphost's register flow.
-// note: a sibling learns the contract through the swarm state (user.onContractIndexed).
-func (mod *Module) mintIdentity(ctx *astral.Context) (*astral.Identity, error) {
-	key := secp256k1.New()
-	identity := secp256k1.Identity(secp256k1.PublicKey(key))
-
-	contract, err := apphost.NewAppContract(identity, mod.node.Identity(), ContractDuration)
-	if err != nil {
-		return nil, err
-	}
-
-	signed := &auth.SignedContract{Contract: contract}
-
-	if signed.IssuerSig, err = secp256k1sig.SignASN1(key, contract.SignableHash()); err != nil {
-		return nil, err
-	}
-
-	if _, err = mod.Auth.SignSubject(ctx, signed); err != nil {
-		return nil, err
-	}
-
-	if err = mod.Auth.IndexContract(ctx, signed); err != nil {
-		return nil, err
-	}
-
-	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), key); err != nil {
-		return nil, err
-	}
-
-	if err = mod.Crypto.AddToIndex(key); err != nil {
-		return nil, err
-	}
-
-	if _, err = mod.Objects.Store(ctx, mod.Objects.WriteDefault(), signed); err != nil {
-		return nil, err
-	}
-
-	return identity, nil
-}
-
 // assignAlias binds alias to the participant when one is given, and binds
 // nothing when it is empty. Returns the alias actually set.
 //
@@ -159,9 +114,8 @@ func (mod *Module) assignAlias(identity *astral.Identity, alias string) (string,
 // deleteMailbox revokes every access token the identity holds, unsets its
 // alias and withdraws its mailbox, taking the mail it owns with it — both
 // boxes, archived or not. A correspondent's own copy of the same
-// message is owned by the correspondent and stays. The signed relay and hosting
-// contracts stay indexed until they expire; apphost.withdraw_relay takes the relay
-// contract back on this node.
+// message is owned by the correspondent and stays. The signed hosted_app and
+// hosting contracts stay indexed until they expire.
 //
 // why every token and not the one create_mailbox issued: a token reissued
 // through apphost authenticates the same identity, and one left standing keeps

@@ -9,7 +9,7 @@ Per phase:
 - 12 of 12 ordered pairs: the consumer's follow reported the provider, and
   the consumer's first call to it answered `ok`, no `route_not_found` and no
   other failure (astral-docs topics/app-routing.md:31-94, Resolving the host:
-  a held or pulled relay contract routes the call);
+  a held or pulled hosted_app contract routes the call);
 - each first call ended at most 10 s after the follow reported the provider
   (the umbrella's bound, operator decision D11: discovery to first query
   10 s);

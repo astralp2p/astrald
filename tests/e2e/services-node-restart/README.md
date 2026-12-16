@@ -21,7 +21,7 @@ ended, receives the same provider's offering available once more.
     consumer app the driver registered on node1, once `apphost.hosts` on
     node2 names node1 for it, within 30 s (`APP_TOKEN`): node2 answers the
     follow node1 carries in the consumer's name only once it holds the
-    consumer's relay contract, which sync alone delivers. Every event of the
+    consumer's hosted_app contract, which sync alone delivers. Every event of the
     stream (an update, a Removed, the initial outcome, an error) goes into
     the app's state file, in order, with the offerings it holds.
   The driver waits until the follow holds the provider, calls the provider once

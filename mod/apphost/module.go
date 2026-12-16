@@ -41,9 +41,14 @@ type Module interface {
 	// allowSudo lifts the refusal of mod.auth.sudo_action alone.
 	ProvisionApp(ctx *astral.Context, permits []*auth.Permit, allowSudo bool) (*apphost.AccessToken, error)
 
+	// MintApp mints an identity with no registration request and no token: a
+	// key this node stores and the hosted_app contract this node issues it.
+	// messaging mints its participants with it.
+	MintApp(ctx *astral.Context) (*astral.Identity, error)
+
 	// IsSwarmApp reports whether app is an app hosted on this node or on a
-	// Privileged node of the local swarm: the issuer of an active relay-for
-	// contract whose subject is such a node. A node without a user has no
+	// Privileged node of the local swarm: the subject of an active hosted_app
+	// contract such a node issued. A node without a user has no
 	// swarm apps.
 	IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool
 }

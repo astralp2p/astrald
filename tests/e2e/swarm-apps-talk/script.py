@@ -59,13 +59,13 @@ async def prepare(prefix: str, nodes: dict, user_token: str) -> dict:
     service `prefix`; {name: astral-py AccessToken}.
 
     The User answers on node1. The apps then hold a live chain that
-    `apphost.request_contract` answers at once, and the Members' relay
+    `apphost.request_contract` answers at once, and the Members' hosted_app
     contracts are synced.
     """
     tokens = await meshapps.register(nodes, NAMES)
     unsynced = await meshapps.wait_synced(nodes, NAMES, {n: str(t.identity) for n, t in tokens.items()})
     if unsynced:
-        raise SystemExit(f"driver: nodes that held no relay contract of a remote app within "
+        raise SystemExit(f"driver: nodes that held no hosted_app contract of a remote app within "
                          f"30 s: {[f'{c}->{p}' for c, p in unsynced]}")
     node1 = nodes["node1"]["endpoint"]
     await asyncio.gather(*(

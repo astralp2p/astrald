@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -20,7 +20,7 @@ import (
 var (
 	serveAppsType     = auth.ServeAppsAction{}.ObjectType()
 	useBlueprintsType = auth.UseBlueprintsAction{}.ObjectType()
-	relayForType      = nodes.RelayForAction{}.ObjectType()
+	hostedAppType     = apphostapi.HostedAppAction{}.ObjectType()
 )
 
 // newServeApps builds the ServeApps action of actor.
@@ -117,13 +117,12 @@ func indexContract(t *testing.T, authority authmod.Module, issuer, subject *astr
 	}
 }
 
-// TestHostedAppMayServeApps is the registration's relay contract alone, with
-// no permit contract: the app installs its own handler on its host, and loses
-// ServeApps with the relay contract when apphost.withdraw_relay takes it back.
+// TestHostedAppMayServeApps is the registration's hosted_app contract alone,
+// with no permit contract: the app installs its own handler on its host.
 func TestHostedAppMayServeApps(t *testing.T) {
 	self, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := hostingWalk(t, self)
-	indexContract(t, authority, app, self, relayForType)
+	indexContract(t, authority, self, app, hostedAppType)
 	w := newRecordingWriter()
 
 	err := route(t, mod.OpRegisterHandler, app, "apphost.register_handler?endpoint=tcp:127.0.0.1:9001&token=a3f1c2d4e5b6f708", w)
@@ -137,21 +136,15 @@ func TestHostedAppMayServeApps(t *testing.T) {
 		t.Fatalf("apphost.register_handler installed %d handlers for a hosted app; want 1 for %v", len(handlers), app)
 	}
 
-	if _, err := authority.WithdrawContracts(app, &nodes.RelayForAction{}); err != nil {
-		t.Fatalf("withdraw the relay contract: %v", err)
-	}
-	if authority.Authorize(astral.NewContext(nil), newServeApps(app)) {
-		t.Fatal("an app whose relay contract was withdrawn still holds ServeApps")
-	}
 }
 
 // TestHostedAppMayUseBlueprints: the app holds UseBlueprints on its host
-// through the relay contract alone, and an identity the node does not host
+// through the hosted_app contract alone, and an identity the node does not host
 // holds nothing.
 func TestHostedAppMayUseBlueprints(t *testing.T) {
 	self, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := hostingWalk(t, self)
-	indexContract(t, authority, app, self, relayForType)
+	indexContract(t, authority, self, app, hostedAppType)
 	ctx := astral.NewContext(nil)
 
 	if !authority.Authorize(ctx, newUseBlueprints(app)) {
@@ -162,21 +155,21 @@ func TestHostedAppMayUseBlueprints(t *testing.T) {
 	}
 }
 
-// TestAppOfAnotherHostRefused: the relay contract must name this node. An app
-// of a sibling, whose relay contract this node indexes for routing, and an
-// identity whose contract to this node carries no relay-for permit hold
+// TestAppOfAnotherHostRefused: the hosted_app contract must name this node. An app
+// of a sibling, whose hosted_app contract this node indexes for routing, and an
+// identity whose contract to this node carries no hosted_app permit hold
 // neither hosting action here.
 func TestAppOfAnotherHostRefused(t *testing.T) {
 	self, sibling := astral.GenerateIdentity(), astral.GenerateIdentity()
 	siblingApp, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := hostingWalk(t, self)
-	indexContract(t, authority, siblingApp, sibling, relayForType)
+	indexContract(t, authority, sibling, siblingApp, hostedAppType)
 	indexContract(t, authority, other, self, serveAppsType)
 	ctx := astral.NewContext(nil)
 
 	for name, actor := range map[string]*astral.Identity{
-		"an app hosted on a sibling":   siblingApp,
-		"a contract with no relay-for": other,
+		"an app hosted on a sibling":    siblingApp,
+		"a contract with no hosted_app": other,
 	} {
 		for _, action := range hostingActions(actor) {
 			if authority.Authorize(ctx, action) {
@@ -195,7 +188,7 @@ func TestHostingPermitsNotPassedAlongChain(t *testing.T) {
 	ctx := astral.NewContext(nil)
 
 	authority, _ := hostingWalk(t, self)
-	indexContract(t, authority, app, self, relayForType)
+	indexContract(t, authority, self, app, hostedAppType)
 	indexContract(t, authority, app, delegate, serveAppsType, useBlueprintsType)
 
 	for _, action := range hostingActions(delegate) {
@@ -209,7 +202,7 @@ func TestHostingPermitsNotPassedAlongChain(t *testing.T) {
 		authmod.Func[*auth.ServeAppsAction](mod.AuthorizeServeApps),
 		authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizeUseBlueprints),
 	)
-	indexContract(t, control, app, self, relayForType)
+	indexContract(t, control, self, app, hostedAppType)
 	indexContract(t, control, app, delegate, serveAppsType, useBlueprintsType)
 
 	for _, action := range hostingActions(delegate) {

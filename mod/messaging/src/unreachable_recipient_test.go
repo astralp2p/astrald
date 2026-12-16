@@ -29,8 +29,6 @@ func (a *directionsAuth) Authorize(ctx *astral.Context, action auth.ActionObject
 		return a.outbound
 	case *messaging.ReceiveAction:
 		return a.inbound
-	case *messaging.HostMailboxAction:
-		return a.Module.Authorize(ctx, action)
 	}
 	return false
 }

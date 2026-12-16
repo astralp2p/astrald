@@ -53,7 +53,6 @@ func wireTestModule(t *testing.T, mod *Module, nodeID *astral.Identity, keys *ke
 	mod.Objects = &stubObjects{}
 	mod.node = &loopbackNode{identity: nodeID, router: mod}
 	mod.Auth = &fakeAuth{Module: testAuthority(t, mod.db.DB, mod.node, keys), allow: true}
-	mod.addAuthorizers()
 }
 
 // loadOver starts the module over a store the way a node does — the loader's

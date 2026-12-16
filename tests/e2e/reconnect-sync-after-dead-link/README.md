@@ -18,7 +18,7 @@ follow that link carried reopens over the new link.
     driver fails), it starts dropping every byte in both directions and keeps
     both connections open, so each node holds a link that takes bytes and never
     answers;
-  - an app registers on node1; its relay contract goes into the dead link,
+  - an app registers on node1; its hosted_app contract goes into the dead link,
     and 17 s later `apphost.hosts` on node2 does not name node1 for the app;
   - node2 links to node1 at node1's `lan_endpoint`. The driver records how long
     node1 keeps the relayed link in `nodes.links` after that, and how long
@@ -29,7 +29,7 @@ follow that link carried reopens over the new link.
   within 10 s of the new link (the 3 s ping timeout plus slack), node1 logged
   that close, `apphost.hosts` on node2 still names node1 for the app, and
   node2's SwarmState, read with `user.follow_swarm_state`
-  (`lib/joinreq.py`), holds the app's relay contract for node1.
+  (`lib/joinreq.py`), holds the app's hosted_app contract for node1.
 
 The 600 s idle interval keeps the keepalive from closing the dead link on its
 own (tcp: 15 s + 10 s by default); otherwise the keepalive, not the probe a

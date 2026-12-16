@@ -3,7 +3,7 @@
 
 The controls come first. node1 asked node2 nodes.links and user.info as
 itself and both answered; without that, a refusal below says nothing about
-which caller node2 read. The relay contract comes next: node2 admits a relay
+which caller node2 read. The hosted_app contract comes next: node2 admits a relay
 query naming the agent only under that contract, so it must name node1 as the
 agent's host.
 
@@ -35,7 +35,7 @@ def check_controls(facts):
         "not evidence about the agent, because the op does not answer node1")
     assert facts["node1"] in facts["hosts"], (
         f"node2 named {facts['hosts']!r} as the agent's hosts, not node1 — "
-        "node2 never synced the agent's relay contract from node1's swarm "
+        "node2 never synced the agent's hosted_app contract from node1's swarm "
         "state, so it cannot admit a relay query naming the agent")
 
 

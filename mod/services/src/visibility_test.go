@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
@@ -23,12 +24,11 @@ type permitAuth struct {
 	powerAuth
 	nodes []*astral.Identity
 
-	mu          sync.Mutex
-	permits     map[string]bool
-	refused     map[string]bool // action type → refused
-	block       chan struct{}
-	onWithdrawn []func(*astral.Identity)
-	onIndexed   []func(*auth.SignedContract)
+	mu        sync.Mutex
+	permits   map[string]bool
+	refused   map[string]bool // action type → refused
+	block     chan struct{}
+	onIndexed []func(*auth.SignedContract)
 }
 
 func (a *permitAuth) revoke(actor *astral.Identity, service string, node *astral.Identity) {
@@ -52,26 +52,31 @@ func (a *permitAuth) setBlock(ch chan struct{}) {
 	a.block = ch
 }
 
-func (a *permitAuth) OnContractWithdrawn(fn func(*astral.Identity)) {
+// SignedContracts finds a hosted_app contract unless refuse named its type.
+func (a *permitAuth) SignedContracts() authmod.ContractQueryBuilder {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.onWithdrawn = append(a.onWithdrawn, fn)
+	return hostedQuery{refused: a.refused[apphost.HostedAppAction{}.ObjectType()]}
+}
+
+// hostedQuery answers a lookup of a hosted_app contract with one contract, or
+// with none when refused.
+type hostedQuery struct{ refused bool }
+
+func (q hostedQuery) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
+func (q hostedQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
+func (q hostedQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
+func (q hostedQuery) Find(*astral.Context) ([]*auth.SignedContract, error) {
+	if q.refused {
+		return nil, nil
+	}
+	return []*auth.SignedContract{{Contract: &auth.Contract{}}}, nil
 }
 
 func (a *permitAuth) OnContractIndexed(fn func(*auth.SignedContract)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.onIndexed = append(a.onIndexed, fn)
-}
-
-// withdrawn runs the callbacks as auth does after a withdrawal by issuer.
-func (a *permitAuth) withdrawn(issuer *astral.Identity) {
-	a.mu.Lock()
-	callbacks := slices.Clone(a.onWithdrawn)
-	a.mu.Unlock()
-	for _, fn := range callbacks {
-		fn(issuer)
-	}
 }
 
 // indexed runs the callbacks as auth does after indexing sc.

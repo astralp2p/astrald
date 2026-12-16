@@ -136,7 +136,8 @@ type request struct {
 	filedAt time.Time
 	timeout time.Time
 	// subject is the Subject its result names: the identity a contract is
-	// for, or the identity an expulsion bans.
+	// for, or the identity an expulsion bans. Nil when any subject may: the
+	// app of a registration, which has no identity when the request is filed.
 	subject *astral.Identity
 	// issuer is the Issuer its result names, or nil when any issuer may: the
 	// filer of a ContractRequest for another identity.
@@ -162,7 +163,7 @@ type request struct {
 func (r *request) isResult(kinds Kinds, obj astral.Object) bool {
 	switch e := obj.(type) {
 	case *auth.SignedContract:
-		return r.result == ResultContract && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject) &&
+		return r.result == ResultContract && !e.IsNil() && names(e.RequestID, r.id) && (r.subject == nil || e.Subject.IsEqual(r.subject)) &&
 			(r.issuer == nil || e.Issuer.IsEqual(r.issuer))
 	case *user.SignedExpulsion:
 		return r.result == ResultExpulsion && !e.IsNil() && names(e.RequestID, r.id) && e.Subject.IsEqual(r.subject)

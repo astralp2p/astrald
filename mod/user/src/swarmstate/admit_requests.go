@@ -1,8 +1,8 @@
 package swarmstate
 
 import (
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -26,16 +26,16 @@ func admitRequest(set View, swarmUser *astral.Identity, kind RequestKind, obj as
 	}
 }
 
-// IsHostedApp reports whether the set holds a RelayFor contract that app
-// issued to a member.
+// IsHostedApp reports whether the set holds a hosted_app contract that a
+// member issued to app.
 //
 // note: a hosted app stays one after its contract expires, as a member does.
 func IsHostedApp(set View, swarmUser, app *astral.Identity) bool {
 	found := false
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		found = ok && !sc.IsNil() && sc.Issuer.IsEqual(app) &&
-			len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) > 0 && IsMember(set, swarmUser, sc.Subject)
+		found = ok && !sc.IsNil() && sc.Subject.IsEqual(app) &&
+			len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 && IsMember(set, swarmUser, sc.Issuer)
 		return !found
 	})
 	return found

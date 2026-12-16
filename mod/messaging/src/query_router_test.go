@@ -31,11 +31,44 @@ type fakeAuth struct {
 
 func (f *fakeAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
 	f.record(action)
-
-	if _, hosting := action.(*messaging.HostMailboxAction); hosting {
-		return f.Module.Authorize(ctx, action)
-	}
 	return f.allow
+}
+
+// SignedContracts answers from the real index, and records a lookup of a
+// hosting contract as a HostMailboxAction whose actor is the mailbox, so a test
+// sees the hosting check in order with the questions.
+func (f *fakeAuth) SignedContracts() authmod.ContractQueryBuilder {
+	return &recordingQuery{f: f, q: f.Module.SignedContracts()}
+}
+
+type recordingQuery struct {
+	f       *fakeAuth
+	q       authmod.ContractQueryBuilder
+	subject *astral.Identity
+	hosting bool
+}
+
+func (r *recordingQuery) WithIssuer(id *astral.Identity) authmod.ContractQueryBuilder {
+	r.q = r.q.WithIssuer(id)
+	return r
+}
+func (r *recordingQuery) WithSubject(id *astral.Identity) authmod.ContractQueryBuilder {
+	r.subject, r.q = id, r.q.WithSubject(id)
+	return r
+}
+func (r *recordingQuery) WithAction(actions ...astral.Object) authmod.ContractQueryBuilder {
+	for _, a := range actions {
+		_, isHosting := a.(*messaging.HostMailboxAction)
+		r.hosting = r.hosting || isHosting
+	}
+	r.q = r.q.WithAction(actions...)
+	return r
+}
+func (r *recordingQuery) Find(ctx *astral.Context) ([]*auth.SignedContract, error) {
+	if r.hosting {
+		r.f.record(&messaging.HostMailboxAction{Action: auth.NewAction(r.subject)})
+	}
+	return r.q.Find(ctx)
 }
 
 func (f *fakeAuth) record(action auth.ActionObject) {

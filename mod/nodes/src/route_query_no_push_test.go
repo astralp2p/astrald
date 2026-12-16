@@ -21,7 +21,7 @@ func (o *countingObjects) Push(*astral.Context, *astral.Identity, astral.Object)
 
 // A query of a local app, whose caller is not the node, goes out over a link to
 // the target and through a linked relay, and the node pushes no object first:
-// the host holds the app's relay contract through SwarmState or refuses the
+// the host holds the app's hosted_app contract through SwarmState or refuses the
 // query.
 func TestAnAppQueryRoutesWithNoPush(t *testing.T) {
 	for _, tc := range []struct {

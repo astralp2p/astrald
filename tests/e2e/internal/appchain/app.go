@@ -96,7 +96,7 @@ func Refused(err error) bool {
 }
 
 // AwaitKnownOn waits until apphost.hosts on n names the host of a for a. n
-// then holds the relay-for contract of a, so a query of a reaches n through
+// then holds the hosted_app contract of a, so a query of a reaches n through
 // its host and a refusal of n is its authorizers'.
 func (a *App) AwaitKnownOn(ctx *astral.Context, n provider.Node) error {
 	deadline := time.Now().Add(Within)

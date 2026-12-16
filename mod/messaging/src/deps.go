@@ -25,11 +25,5 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// network zone like apphost's does.
 	mod.ctx = ctx.IncludeZone(astral.ZoneNetwork)
 
-	if err = core.Inject(mod.node, &mod.Deps); err != nil {
-		return err
-	}
-
-	mod.addAuthorizers()
-
-	return nil
+	return core.Inject(mod.node, &mod.Deps)
 }

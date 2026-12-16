@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -87,7 +87,7 @@ func (l *contractLookup) Find(*astral.Context) (found []*auth.SignedContract, _ 
 }
 
 func relayContract(app, host *astral.Identity) *auth.SignedContract {
-	return contractFor(app, host, nodes.RelayForAction{}.ObjectType())
+	return contractFor(host, app, apphostapi.HostedAppAction{}.ObjectType())
 }
 
 func contractFor(issuer, subject *astral.Identity, action string) *auth.SignedContract {
@@ -170,7 +170,7 @@ func sortedStrings(ids ...*astral.Identity) []string {
 }
 
 // TestHostsNamesTheSubjectsOfTheAppsRelayContracts: apphost.hosts looks up the
-// relay-for contracts the app issued and names each subject once, this node
+// hosted_app contracts the app issued and names each subject once, this node
 // among them. Another app's contract and the app's contract for another
 // action name no host.
 func TestHostsNamesTheSubjectsOfTheAppsRelayContracts(t *testing.T) {
@@ -195,10 +195,10 @@ func TestHostsNamesTheSubjectsOfTheAppsRelayContracts(t *testing.T) {
 		t.Fatalf("apphost.hosts made %d index lookups; want 1", len(lookups))
 	}
 	lookup := lookups[0]
-	if !lookup.issuer.IsEqual(app) || lookup.subject != nil {
-		t.Fatalf("apphost.hosts looked up issuer %v subject %v; want issuer %v and any subject", lookup.issuer, lookup.subject, app)
+	if !lookup.subject.IsEqual(app) || lookup.issuer != nil {
+		t.Fatalf("apphost.hosts looked up issuer %v subject %v; want subject %v and any issuer", lookup.issuer, lookup.subject, app)
 	}
-	if want := []string{nodes.RelayForAction{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
+	if want := []string{apphostapi.HostedAppAction{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
 		t.Fatalf("apphost.hosts looked up actions %v; want %v", lookup.actions, want)
 	}
 }
@@ -228,7 +228,7 @@ func TestHostsResolvesTheAppByAlias(t *testing.T) {
 	}
 }
 
-// TestHostsOfAnUnknownAppIsEOSAlone: an app with no relay contract in the
+// TestHostsOfAnUnknownAppIsEOSAlone: an app with no hosted_app contract in the
 // index has no known host, and the reply is EOS alone.
 func TestHostsOfAnUnknownAppIsEOSAlone(t *testing.T) {
 	self, sibling := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -321,7 +321,7 @@ func TestHostsRefusesACallerWithoutSeeSwarm(t *testing.T) {
 	}
 }
 
-// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's relay
+// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's hosted_app
 // contract stays indexed, and apphost.hosts on a claimed node leaves it out;
 // this node, a member of its own swarm, stays listed (A2G8).
 func TestHostsOnAClaimedNodeNamesOnlySwarmMembers(t *testing.T) {

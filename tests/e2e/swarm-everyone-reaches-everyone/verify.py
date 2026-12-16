@@ -12,9 +12,9 @@ Swarm, 48 queries, 12 per kind, each answered `ok` within 10 s (so none
 - app→app `hello`, the first call to each provider the reach=swarm follow
   reported; a mesh app counts it `ok` only when the reply names it.
 
-A query to an app routes through its relay contract (astral-docs
+A query to an app routes through its hosted_app contract (astral-docs
 topics/app-routing.md, Resolving the host); a node admits a query relayed in
-an app's name only under that app's relay contract (Authorizing the relay),
+an app's name only under that app's hosted_app contract (Authorizing the relay),
 which sync delivers (Reach), so the driver starts the apps once every node
 holds each remote app's contract; a handler sees the original caller
 (Answering). The 10 s bound is the umbrella's discovery-to-first-query bound

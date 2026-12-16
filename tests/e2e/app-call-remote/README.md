@@ -18,7 +18,7 @@ has its own identity, token and client.
 - **oracle** `verify.py` — every step held, plus the same story with fresh
   identities (`driver verify`).
 
-node1 routes a query for the greeter through the greeter's relay contract
+node1 routes a query for the greeter through the greeter's hosted_app contract
 (`mod/apphost/src/query_preprocessor.go`). node2 adds that contract to its
 swarm state when `apphost.register` indexes it, and node1 follows node2's
 swarm state (`mod/user/src/swarm_members.go` `onContractIndexed`,
@@ -28,7 +28,7 @@ contract to node1, so a call made before it arrives fails with
 node1 names node2 for the greeter, and then calls once, with no retry.
 
 node1 relays the visitor's query to node2 in the visitor's name, and node2
-admits the relay only under the relay contract the visitor issued to node1
+admits the relay only under the hosted_app contract node1 issued the visitor
 (`mod/nodes/src/mux.go` `handleRelayQuery`). That contract also reaches node2
 by the sync alone, and a relay node2 cannot authorize is refused with code 1.
 The driver therefore also waits, within 30 s, until `apphost.hosts` on node2
@@ -45,5 +45,5 @@ process-global client, and retries the call for 15 s; this test runs each app
 on its own client, uses no discovery, and calls once.
 
 The greeter's handler ends with the driver, as `apphost.bind` removes it when
-its session closes. The apps' identities, tokens and relay contracts stay on
+its session closes. The apps' identities, tokens and hosted_app contracts stay on
 node1 and node2.

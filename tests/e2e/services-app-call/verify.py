@@ -3,7 +3,7 @@
 
 The oracle repeats the whole round trip with fresh identities (`driver verify`):
 a provider app registered on node2 after the link is reachable from node1 by
-its app identity, with no relink, once apphost.register has pushed its relay
+its app identity, with no relink, once apphost.register has pushed its hosted_app
 contract.
 """
 import os

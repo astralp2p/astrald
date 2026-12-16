@@ -67,7 +67,7 @@ func TestClaimAddsMembershipToStore(t *testing.T) {
 func TestRelayForIndexedForThisNodeIsMirrored(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.addActive(t)
-	relay := relayForContract(astral.GenerateIdentity(), f.nodeID)
+	relay := hostedAppContract(f.nodeID, astral.GenerateIdentity())
 
 	f.mod.onContractIndexed(relay)
 
@@ -75,7 +75,7 @@ func TestRelayForIndexedForThisNodeIsMirrored(t *testing.T) {
 }
 
 // TestRelayForOfAnotherHostIsNotMirrored checks that the mirror leaves out the
-// relay-for contract of another member's app, which the store would admit.
+// hosted_app contract of another member's app, which the store would admit.
 func TestRelayForOfAnotherHostIsNotMirrored(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.addActive(t)
@@ -83,7 +83,7 @@ func TestRelayForOfAnotherHostIsNotMirrored(t *testing.T) {
 	if _, err := f.mod.swarmState.Add(f.mod.ctx, nodeContract(f.userID, member)); err != nil {
 		t.Fatalf("add the membership of the host: %v", err)
 	}
-	relay := relayForContract(astral.GenerateIdentity(), member)
+	relay := hostedAppContract(member, astral.GenerateIdentity())
 
 	f.mod.onContractIndexed(relay)
 
@@ -95,14 +95,14 @@ func TestRelayForOfAnotherHostIsNotMirrored(t *testing.T) {
 
 // TestBackfillAddsExistingContractsAtClaim covers an app registered before a
 // claim: the unclaimed store admits nothing, and the claim adds every indexed
-// membership of the user and every relay-for contract of a member host.
+// membership of the user and every hosted_app contract of a member host.
 func TestBackfillAddsExistingContractsAtClaim(t *testing.T) {
 	f := newUnclaimedStoreFixture(t)
 	member, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
-	ownApp := relayForContract(astral.GenerateIdentity(), f.nodeID)
+	ownApp := hostedAppContract(f.nodeID, astral.GenerateIdentity())
 	membership := nodeContract(f.userID, member)
-	memberApp := relayForContract(astral.GenerateIdentity(), member)
-	strangerApp := relayForContract(astral.GenerateIdentity(), stranger)
+	memberApp := hostedAppContract(member, astral.GenerateIdentity())
+	strangerApp := hostedAppContract(stranger, astral.GenerateIdentity())
 	// note: seeded in an order that puts each relay-for ahead of its anchor.
 	for _, sc := range []*auth.SignedContract{ownApp, memberApp, strangerApp, membership} {
 		f.auth.seed(sc)
@@ -127,8 +127,8 @@ func TestMirrorLoopTerminates(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.auth.onIndexed = f.mod.onContractIndexed
 	f.addActive(t)
-	storeFirst := relayForContract(astral.GenerateIdentity(), f.nodeID)
-	indexFirst := relayForContract(astral.GenerateIdentity(), f.nodeID)
+	storeFirst := hostedAppContract(f.nodeID, astral.GenerateIdentity())
+	indexFirst := hostedAppContract(f.nodeID, astral.GenerateIdentity())
 
 	done := make(chan error, 1)
 	go func() {

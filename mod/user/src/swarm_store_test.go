@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -546,46 +545,6 @@ func TestExpelledMemberEntriesStayInSetAndAreIgnored(t *testing.T) {
 	}
 	if f.mod.IsSwarmMember(member) {
 		t.Error("the expelled member counts as a member")
-	}
-}
-
-// admittingAuth runs admit before it indexes a contract, as the auth module
-// runs its admitters.
-type admittingAuth struct {
-	*indexAuth
-	admit func(sc *auth.SignedContract) error
-}
-
-func (a admittingAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
-	if err := a.admit(sc); err != nil {
-		return err
-	}
-	return a.indexAuth.IndexContract(ctx, sc)
-}
-
-// TestLoadIndexesRelayContractsWithTheBansKnown: the load builds the ban set
-// before it indexes the stored contracts, so the rule of the auth index
-// (admitToIndex) admits the app contract of a member's host and refuses the one
-// of an expelled host.
-func TestLoadIndexesRelayContractsWithTheBansKnown(t *testing.T) {
-	f := newIndexFixture(t, true)
-	f.mod.Auth = admittingAuth{indexAuth: f.auth, admit: f.mod.admitToIndex}
-	host, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
-	hosted, banned := relayForContract(astral.GenerateIdentity(), host), relayForContract(astral.GenerateIdentity(), expelled)
-	for _, e := range []astral.Object{nodeContract(f.userID, host), nodeContract(f.userID, expelled),
-		hosted, banned, sampleSignedValid(f.userID, expelled)} {
-		f.files.put(t, e)
-	}
-	f.mod.bans.Store(nil)
-
-	f.mod.loadSwarmState()
-
-	indexed := f.indexedIDs(t)
-	if !slices.Contains(indexed, mustID(t, hosted).String()) {
-		t.Error("the load did not index the app contract of a member's host")
-	}
-	if slices.Contains(indexed, mustID(t, banned).String()) {
-		t.Error("the load indexed the app contract of an expelled host")
 	}
 }
 

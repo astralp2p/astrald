@@ -13,7 +13,6 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -30,18 +29,18 @@ const testNonce = "k7m2q5x9r3v4n8p1w6c0h2j5t9"
 
 // The steps apphost.register takes that decide whether a registration can be
 // visible before its key is held: the key entering the store and the crypto
-// index, and the relay contract entering the auth index, which makes it the
+// index, and the hosted_app contract entering the auth index, which makes it the
 // result of its request.
 const (
-	stepIndexRelay = "index relay contract"
+	stepIndexRelay = "index hosted_app contract"
 	stepStoreKey   = "store key"
 	stepIndexKey   = "index key"
 	stepSignPermit = "sign permit contract"
-	stepStoreRelay = "store relay contract"
+	stepStoreRelay = "store hosted_app contract"
 )
 
 // registerSteps records, in order, the steps apphost.register takes. It
-// refuses to index a relay contract when indexErr is set, and to store a key
+// refuses to index a hosted_app contract when indexErr is set, and to store a key
 // when keyErr is set.
 type registerSteps struct {
 	mu       sync.Mutex
@@ -62,7 +61,7 @@ func (r *registerSteps) taken() []string {
 	return slices.Clone(r.steps)
 }
 
-// registerAuth signs every contract without checking it, and records the relay
+// registerAuth signs every contract without checking it, and records the hosted_app
 // contract it indexes and every permit contract it signs.
 type registerAuth struct {
 	serveAppsSigner
@@ -70,7 +69,7 @@ type registerAuth struct {
 }
 
 func (a registerAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) error {
-	if len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) == 0 {
+	if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) == 0 {
 		return nil
 	}
 	if a.steps.indexErr != nil {
@@ -142,7 +141,7 @@ func registerWith(t *testing.T, steps *registerSteps) *Module {
 }
 
 // TestRegisterStoresTheKeyBeforeTheRelayContract: the key apphost.register
-// mints enters the store and the crypto index before its relay contract to
+// mints enters the store and the crypto index before its hosted_app contract to
 // the node is indexed, which makes the contract the result of its request,
 // and it signs no permit contract.
 func TestRegisterStoresTheKeyBeforeTheRelayContract(t *testing.T) {
@@ -160,7 +159,7 @@ func TestRegisterStoresTheKeyBeforeTheRelayContract(t *testing.T) {
 type unusedUser struct{ usermod.Module }
 
 // TestRegisterPushesNothing: the provisioning of apphost.register indexes the
-// new app's relay contract and issues the token, and pushes the contract to no
+// new app's hosted_app contract and issues the token, and pushes the contract to no
 // sibling: it calls nothing on the user module, and nothing but Store and
 // WriteDefault on the objects module. A sibling learns the contract through
 // the swarm state.
@@ -184,19 +183,19 @@ func TestRegisterPushesNothing(t *testing.T) {
 		t.Fatalf("provisioning answered token %v, error %v; want a token", token, err)
 	}
 	if !slices.Contains(steps.taken(), stepIndexRelay) {
-		t.Fatalf("apphost.register took steps %q; want the relay contract indexed", steps.taken())
+		t.Fatalf("apphost.register took steps %q; want the hosted_app contract indexed", steps.taken())
 	}
 }
 
 // TestRegisterIssuesNoTokenWhenTheRelayContractFails injects a failure of the
-// index of the relay contract: the registration indexes no relay contract and
+// index of the hosted_app contract: the registration indexes no hosted_app contract and
 // issues no token. The key it stored before may stay, unused.
 func TestRegisterIssuesNoTokenWhenTheRelayContractFails(t *testing.T) {
 	steps := &registerSteps{indexErr: errors.New("index refused")}
 	mod := registerWith(t, steps)
 
 	if got := steps.taken(); slices.Contains(got, stepIndexRelay) {
-		t.Fatalf("a failed relay contract left steps %q; want no relay contract indexed", got)
+		t.Fatalf("a failed hosted_app contract left steps %q; want no hosted_app contract indexed", got)
 	}
 
 	var tokens []dbAccessToken
@@ -355,7 +354,7 @@ func TestRegisterFilesOneRequestAndReturnsToken(t *testing.T) {
 		t.Fatalf("filed a request by %v, signed %v, from %v to %v; want one this node signs, answerable for an hour",
 			r.FiledBy, r.FiledBySig != nil, r.FiledAt, r.Timeout)
 	}
-	if app := u.resultOf(entryID(t, r)).Issuer; !token.Identity.IsEqual(app) {
+	if app := u.resultOf(entryID(t, r)).Subject; !token.Identity.IsEqual(app) {
 		t.Fatalf("answered a token of %v; want the app %v of the result", token.Identity, app)
 	}
 }
@@ -599,17 +598,17 @@ func TestRegisterRefusesAResultWhoseKeyIsNotHeld(t *testing.T) {
 		keys    cryptomod.Module
 		foreign bool
 	}{
-		"an issuer whose key is not held": {keys: unheldKeys{}},
-		"a subject other than this node":  {keys: serveAppsKeys{}, foreign: true},
+		"a subject whose key is not held": {keys: unheldKeys{}},
+		"an issuer other than this node":  {keys: serveAppsKeys{}, foreign: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mod := serveAppsRegistrar(t)
 			mod.Crypto = c.keys
-			subject := mod.node.Identity()
+			issuer := mod.node.Identity()
 			if c.foreign {
-				subject = astral.GenerateIdentity()
+				issuer = astral.GenerateIdentity()
 			}
-			mod.User = &foreignResultUser{registrarUser: registrarOf(mod), issuer: astral.GenerateIdentity(), subject: subject}
+			mod.User = &foreignResultUser{registrarUser: registrarOf(mod), issuer: issuer, subject: astral.GenerateIdentity()}
 
 			answer := registerFrom(t, mod, "", &apphost.RegisterRequest{})
 			if msg, ok := answer.(*astral.ErrorMessage); !ok || msg.Error() != errForeignResult.Error() {
@@ -794,7 +793,7 @@ func TestRegisterRefusesAboveOpenRequestCapPerNameAndOrigin(t *testing.T) {
 	open, expired, answered := requests[:maxOpenPerName], requests[maxOpenPerName].(*apphost.SignedRegisterIdentityRequest), requests[maxOpenPerName+1]
 	expired.FiledAt = astral.Time(time.Now().Add(-2 * time.Hour))
 	expired.Timeout = user.RequestDeadline(expired.FiledAt)
-	result := &auth.SignedContract{Contract: &auth.Contract{Issuer: astral.GenerateIdentity(), Subject: self, RequestID: entryID(t, answered)}}
+	result := &auth.SignedContract{Contract: &auth.Contract{Issuer: self, Subject: astral.GenerateIdentity(), RequestID: entryID(t, answered)}}
 	foreign := openRegistrations(astral.GenerateIdentity(), origin, name, 1)
 	u.seeded = slices.Concat(open, []astral.Object{expired, answered, result}, foreign)
 
@@ -839,7 +838,7 @@ func sudoPermit() *auth.Permit {
 
 // TestProvisionAppSignsASudoContractPermit: sys.register_manager provisions the
 // manager through ProvisionApp with sudo allowed, so a mod.auth.sudo_action
-// contract permit is signed into its node->app contract.
+// contract permit is signed into its hosted_app contract.
 func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	steps := &registerSteps{}
 	mod := serveAppsRegistrar(t)
@@ -854,13 +853,13 @@ func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	if token == nil || token.Identity.IsZero() {
 		t.Fatalf("ProvisionApp answered %v; want an access token", token)
 	}
-	want := []string{stepStoreKey, stepIndexKey, stepIndexRelay, stepSignPermit}
+	want := []string{stepStoreKey, stepIndexKey, stepIndexRelay}
 	if got := steps.taken(); !slices.Equal(got, want) {
 		t.Fatalf("ProvisionApp took steps %q; want %q", got, want)
 	}
 }
 
-// heldStore stores as registerStore does, and stores a relay contract only
+// heldStore stores as registerStore does, and stores a hosted_app contract only
 // once release is closed.
 type heldStore struct {
 	registerStore
@@ -875,7 +874,7 @@ func (s heldStore) Store(ctx *astral.Context, repo objectsmod.Repository, obj as
 	return s.registerStore.Store(ctx, repo, obj)
 }
 
-// visibleAuth is mintAuth that passes each relay contract it indexes to
+// visibleAuth is mintAuth that passes each hosted_app contract it indexes to
 // visible, as indexing adds the result of a request to SwarmState.
 type visibleAuth struct {
 	mintAuth
@@ -884,7 +883,7 @@ type visibleAuth struct {
 
 func (a visibleAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
 	err := a.mintAuth.IndexContract(ctx, sc)
-	if err == nil && len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) > 0 {
+	if err == nil && len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 {
 		a.visible <- sc
 	}
 	return err
@@ -930,7 +929,7 @@ func TestRegisterAnswersOnceTheMintIsDone(t *testing.T) {
 	// still writes.
 	for deadline := time.Now().Add(10 * time.Second); !slices.Contains(steps.taken(), stepIndexRelay); {
 		if time.Now().After(deadline) {
-			t.Fatal("the reactor indexed no relay contract")
+			t.Fatal("the reactor indexed no hosted_app contract")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

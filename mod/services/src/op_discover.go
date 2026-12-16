@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -30,7 +30,7 @@ var (
 	errForOverLink        = errors.New("for is accepted only over a link")
 	errForIsLocal         = errors.New("a discovery for an app is not carried further")
 	errSwarmFromLink      = errors.New("reach=swarm is accepted only from a local app")
-	errRelayForRefused    = errors.New("not permitted to discover for this app")
+	errNotHost            = errors.New("not permitted to discover for this app")
 	errCarryWithoutNames  = errors.New("a discovery for an app without services requires a Privileged node")
 	errFollowWithoutNames = errors.New("follow requires services")
 	errTaggedWithoutFor   = errors.New("tagged is accepted only with for")
@@ -187,8 +187,8 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 	if err != nil || app.IsZero() {
 		return nil, fmt.Errorf("invalid for: %q", args.For)
 	}
-	if !mod.Auth.Authorize(ctx, &nodes.RelayForAction{Action: auth.NewAction(q.Caller()), ForID: app}) {
-		return nil, errRelayForRefused
+	if !mod.hostsApp(ctx, q.Caller(), app) {
+		return nil, errNotHost
 	}
 
 	if err := mod.authorizeDiscovery(ctx, q.Caller(), names); err != nil {
@@ -200,6 +200,21 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 		req.Names = mod.coord.Names()
 	}
 	return &discovery{request: req, carrier: q.Caller()}, nil
+}
+
+// hostsApp reports whether host carries discovery for app: host is app itself,
+// as a node carrying for the user names itself, or host issued app an active
+// hosted_app contract.
+func (mod *Module) hostsApp(ctx *astral.Context, host, app *astral.Identity) bool {
+	if host.IsEqual(app) {
+		return true
+	}
+	contracts, err := mod.Auth.SignedContracts().
+		WithIssuer(host).
+		WithSubject(app).
+		WithAction(&apphost.HostedAppAction{}).
+		Find(ctx.ExcludeZone(astral.ZoneNetwork))
+	return err == nil && len(contracts) > 0
 }
 
 // authorizeDiscovery checks the actor may discover every named service on this

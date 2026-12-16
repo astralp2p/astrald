@@ -173,7 +173,7 @@ func story(path string, facts map[string]bool, liveness bool) error {
 
 	// the consumer: an app on node1 that asks its host for discovery of the
 	// service, which the User answers on node1; node2 answers the follow node1
-	// carries in its name only once node2 holds the consumer's relay contract
+	// carries in its name only once node2 holds the consumer's hosted_app contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
 		return err

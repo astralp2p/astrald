@@ -3,24 +3,22 @@ package apphost
 import (
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// NewAppContract creates an app contract granting RelayForAction from app to node.
+// NewHostedAppContract creates the hosted_app contract a host issues an
+// identity it mints: Issuer node, Subject app, a HostedAppAction permit with
+// Delegation 0, then permits. The host of app is the contract's Issuer.
 //
-// why: the relay contract is part of registration, and nothing withholds it;
-// a swarm sibling reaches an app only through it (decided 2026-11-06).
-func NewAppContract(app, node *astral.Identity, duration time.Duration) (*auth.Contract, error) {
-	permits := []*auth.Permit{
-		{Action: astral.String8(nodes.RelayForAction{}.ObjectType())},
-	}
-
+// why: the contract is part of registration, and nothing withholds it; a
+// swarm sibling reaches an app only through it (decided 2026-11-06).
+func NewHostedAppContract(node, app *astral.Identity, duration time.Duration, permits ...*auth.Permit) *auth.Contract {
 	return &auth.Contract{
-		Issuer:    app,
-		Subject:   node,
-		Permits:   permits,
+		Issuer:    node,
+		Subject:   app,
+		Permits:   append([]*auth.Permit{{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}}, permits...),
 		ExpiresAt: astral.Time(time.Now().Add(duration)),
-	}, nil
+	}
 }

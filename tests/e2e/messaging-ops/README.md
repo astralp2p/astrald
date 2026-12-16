@@ -50,7 +50,7 @@ The node asks no authority whether it hosts a mailbox. Each participant signs a
 hosting contract naming this node, and auth's chain walk answers
 `mod.messaging.host_mailbox_action` from it. The oracle finds exactly one such
 contract per participant in the node's `local` repository, separate from the
-participant's relay contract, and none for the app identity.
+participant's hosted_app contract, and none for the app identity.
 
 ## Why cleo reads ada's mailbox
 

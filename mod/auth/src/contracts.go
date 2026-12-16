@@ -210,36 +210,6 @@ func (mod *Module) indexIfContract(ctx *astral.Context, repo objectsmod.Reposito
 	return nil
 }
 
-// WithdrawContracts takes back, on this node, every unexpired contract issued by
-// issuer that carries a permit for action. The next authorization no longer
-// finds the contract, and indexing it again changes nothing.
-func (mod *Module) WithdrawContracts(issuer *astral.Identity, action astral.Object) (int, error) {
-	if issuer == nil || issuer.IsZero() {
-		return 0, fmt.Errorf("missing issuer")
-	}
-
-	n, err := mod.db.withdrawContracts(issuer, action.ObjectType())
-	if err != nil || n == 0 {
-		return int(n), err
-	}
-	mod.onWithdrawnMu.Lock()
-	callbacks := mod.onWithdrawn
-	mod.onWithdrawnMu.Unlock()
-	for _, fn := range callbacks {
-		fn(issuer)
-	}
-	return int(n), nil
-}
-
-// OnContractWithdrawn registers fn to run after each WithdrawContracts call
-// that took back a contract.
-func (mod *Module) OnContractWithdrawn(fn func(issuer *astral.Identity)) {
-	mod.onWithdrawnMu.Lock()
-	defer mod.onWithdrawnMu.Unlock()
-	// why: a new slice, so a reader iterating the old one never sees it change.
-	mod.onWithdrawn = append(slices.Clip(mod.onWithdrawn), fn)
-}
-
 func (mod *Module) SignedContracts() authmod.ContractQueryBuilder {
 	return &contractQuery{DB: mod.db}
 }
