@@ -2,6 +2,7 @@ package user
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -60,6 +61,14 @@ type indexAuth struct {
 	// onIndexed runs after each contract new to the index, as an
 	// OnContractIndexed callback does; nil runs nothing.
 	onIndexed func(*auth.SignedContract)
+	// managers hold ManageSwarmAction for Authorize.
+	managers []*astral.Identity
+}
+
+// Authorize allows ManageSwarmAction to managers, and nothing else.
+func (a *indexAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	_, ok := action.(*user.ManageSwarmAction)
+	return ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual)
 }
 
 func (a *indexAuth) VerifyContract(sc *auth.SignedContract) error {

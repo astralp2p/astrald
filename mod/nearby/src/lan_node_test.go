@@ -203,16 +203,17 @@ func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 	if r.err != nil {
 		t.Fatalf("user.join %v: %v", swarm.Identity(), r.err)
 	}
-	if !r.signed.Issuer.IsEqual(userID) || !r.signed.Subject.IsEqual(fresh.Identity()) {
-		t.Fatalf("join signed %v for %v; want %v for %v", r.signed.Issuer, r.signed.Subject, userID, fresh.Identity())
+	// note: the swarm node holds every power, so it issues the membership of a join for no power itself.
+	if !r.signed.Issuer.IsEqual(swarm.Identity()) || !r.signed.Subject.IsEqual(fresh.Identity()) {
+		t.Fatalf("join signed %v for %v; want %v for %v", r.signed.Issuer, r.signed.Subject, swarm.Identity(), fresh.Identity())
 	}
 	// why: the membership carries the user's answer, so the join waited for it.
 	if r.signed.IssuerSig == nil || !bytes.Equal(r.signed.IssuerSig.Data, answer.Sig.Data) {
 		t.Fatal("the membership does not carry the signature the user answered with")
 	}
 
-	if c := contractOf(t, fresh); !c.Issuer.IsEqual(userID) {
-		t.Fatalf("user.info names the user %v; want %v", c.Issuer, userID)
+	if c := contractOf(t, fresh); !c.Issuer.IsEqual(swarm.Identity()) {
+		t.Fatalf("user.info holds the membership issued by %v; want %v", c.Issuer, swarm.Identity())
 	}
 }
 

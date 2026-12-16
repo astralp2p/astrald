@@ -134,10 +134,10 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	checkAnswer(t, authority, approveRegistration, "a Member whose Privileged membership expired", lapsed, false)
 }
 
-// TestOnlyUserMayApproveJoinAndExpel: the user alone approves a join or an
-// expulsion. No power does, this node included when it is Privileged, and a
-// manager holds the right only through a contract the user signs.
-func TestOnlyUserMayApproveJoinAndExpel(t *testing.T) {
+// TestWhoMayApproveJoinAndExpel: the user approves a join or an expulsion, and
+// this node approves a join alone when it is Privileged. No other power does,
+// and a manager holds the right only through a contract the user signs.
+func TestWhoMayApproveJoinAndExpel(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
 	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -154,7 +154,7 @@ func TestOnlyUserMayApproveJoinAndExpel(t *testing.T) {
 
 		checkAnswer(t, authority, a, "the user", userID, true)
 		checkAnswer(t, authority, a, "the subject of a user contract", userManager, true)
-		checkAnswer(t, authority, a, "this Privileged node", nodeID, false)
+		checkAnswer(t, authority, a, "this Privileged node", nodeID, a.name == approveJoin.name)
 		checkAnswer(t, authority, a, "a Privileged node", privileged, false)
 		checkAnswer(t, authority, a, "a Trusted node", trusted, false)
 		checkAnswer(t, authority, a, "a Member", member, false)

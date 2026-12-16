@@ -103,7 +103,7 @@ func (mod *Module) introduce(ctx *astral.Context, ac *auth.SignedContract, nodeI
 	if ac.ExpiresAt.Time().Before(time.Now()) {
 		return auth.ErrContractExpired
 	}
-	if mod.isExpelled(ac.Issuer, nodeID) {
+	if mod.isExpelled(mod.Identity(), nodeID) {
 		return user.ErrExpelled
 	}
 

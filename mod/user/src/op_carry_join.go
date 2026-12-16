@@ -3,6 +3,7 @@ package user
 import (
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +23,8 @@ type opCarryJoinArgs struct {
 }
 
 // OpCarryJoin carries the join of the caller, a node linked to this claimed
-// node, to the swarm for powers. It sends this node's membership first. It then
+// node, to the swarm for powers. It sends this node's membership first, after
+// the user's membership of its issuer when a manager node issued it. It then
 // sends the caller's membership and EOS when SwarmState holds one in force.
 // Else it sends the open join request this node carries for the caller and,
 // while the set lacks the caller's signature on it, the proposal of the
@@ -38,7 +40,7 @@ type opCarryJoinArgs struct {
 // why a link: a joiner is a node, so it links to this node; an app a member
 // relays for and a local caller hold no link.
 // why this node's membership first: the joiner checks that its proposal and
-// its membership name the issuer of that membership, and follows this node.
+// its membership name the user or this node as issuer, and follows this node.
 // why the wait ends with the connection: nobody else reads its outcome, and
 // a joiner that calls again, after a restart of either node, re-attaches to
 // the same request.
@@ -68,6 +70,23 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(user.ErrNoActiveContract)
 	case mod.isBanned(joiner):
 		return ch.Send(user.ErrExpelled)
+	}
+
+	// why: a node a manager admitted holds a membership the manager issued, and
+	// the joiner roots it in the user by the membership of the manager.
+	if !membership.Issuer.IsEqual(mod.Identity()) {
+		links, err := mod.Auth.SignedContracts().WithIssuer(mod.Identity()).WithSubject(membership.Issuer).
+			WithAction(&user.ManageSwarmAction{}).Find(ctx)
+		// why: the index holds only contracts in force; the one that expires
+		// last outlives the others.
+		links = slices.DeleteFunc(links, func(sc *auth.SignedContract) bool { return !user.IsMembership(sc.Contract) })
+		if err != nil || len(links) == 0 {
+			return ch.Send(user.ErrNoActiveContract)
+		}
+		last := slices.MaxFunc(links, func(a, b *auth.SignedContract) int { return a.ExpiresAt.Time().Compare(b.ExpiresAt.Time()) })
+		if err := ch.Send(last); err != nil {
+			return err
+		}
 	}
 
 	join, err := mod.carryJoin(ctx, joiner, powers)

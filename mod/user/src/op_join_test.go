@@ -759,8 +759,8 @@ func TestJoinRefusesCarrierOfTheUserThatExpelledThisNode(t *testing.T) {
 	f := newSessionFixture()
 	ban(f, f.userID)
 	_, err := f.receive(t, membership(t, f.userID, f.carrier, nil))
-	if !errors.Is(err, user.ErrExpelled) || f.s.issuer != nil {
-		t.Fatalf("receive = %v, issuer %v; want %v and no issuer", err, f.s.issuer, user.ErrExpelled)
+	if !errors.Is(err, user.ErrExpelled) || f.s.user != nil {
+		t.Fatalf("receive = %v, user %v; want %v and no user", err, f.s.user, user.ErrExpelled)
 	}
 
 	f = newSessionFixture()

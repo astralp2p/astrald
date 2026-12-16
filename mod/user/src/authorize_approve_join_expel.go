@@ -1,18 +1,25 @@
 package user
 
 import (
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// AuthorizeApproveJoin allows the user to approve a join, and nobody else.
+// AuthorizeApproveJoin allows the user to approve a join, and this node when
+// the auth walk allows it ManageSwarmAction, and nobody else.
 //
-// why the user alone: only the user adds nodes (operator, 2026-12-01), and the
-// approval signs the membership with the user key.
-// why no manager or power clause: a manager or a Privileged node holds the right
+// why the user: the approval signs the membership with the user key.
+// why this node: a manager node admits a node with its own key (join decision
+// 5); only the carrier files the proposal that names it, so no other node's
+// signature answers a request.
+// why no other power clause: a manager or a Privileged node holds the right
 // only through a contract the user signs, never through its role.
-func (mod *Module) AuthorizeApproveJoin(_ *astral.Context, a *user.ApproveJoinAction) bool {
-	return mod.authorizeUser(a.Actor())
+func (mod *Module) AuthorizeApproveJoin(ctx *astral.Context, a *user.ApproveJoinAction) bool {
+	actor := a.Actor()
+	return mod.authorizeUser(actor) ||
+		(!actor.IsZero() && actor.IsEqual(mod.node.Identity()) &&
+			mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(actor)}))
 }
 
 // AuthorizeApproveExpel allows the user to approve an expulsion, and nobody

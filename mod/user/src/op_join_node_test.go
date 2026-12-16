@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
+	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -23,17 +24,29 @@ import (
 //
 // note: the carrier joins through the key node first, so the key node is the
 // carrier of that join and the first join needs no sync.
+// note: the key node holds every power, so the carrier's membership is the key
+// node's own, and the joiner, whose carrier is node-admitted, receives the
+// key node's membership first and a membership the user issued.
 func TestJoinCompletesAcrossThreeNodes(t *testing.T) {
 	keyNode := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	keyNode.Bootstrap("")
+	userID := keyNode.Bootstrap("").Identity
 	waitActiveContract(t, keyNode)
 	carrier := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	carrier.AddEndpoint(keyNode)
 	joinWhileUserAnswers(t, carrier, keyNode, keyNode)
+	if issuer := activeContractOf(carrier).Issuer; !issuer.IsEqual(keyNode.Identity()) {
+		t.Fatalf("the carrier's membership is issued by %v; want the key node %v", issuer, keyNode.Identity())
+	}
 
 	joiner := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	joiner.AddEndpoint(carrier)
 	m := joinWhileUserAnswers(t, joiner, carrier, keyNode)
+	if !m.Issuer.IsEqual(userID) {
+		t.Fatalf("the joiner's membership is issued by %v; want the user %v", m.Issuer, userID)
+	}
+	if got := joiner.Modules().Find("user").(usermod.Module).Identity(); !got.IsEqual(userID) {
+		t.Fatalf("the joiner's user is %v; want %v", got, userID)
+	}
 
 	if active := activeContractOf(joiner); !resolveID(t, active).IsEqual(resolveID(t, m)) {
 		t.Fatalf("the joiner's active contract is %v; want the membership the join returned", active)
@@ -81,8 +94,10 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node,
 	if r.err != nil {
 		t.Fatalf("user.join on %v through %v: %v", joiner.Identity(), carrier.Identity(), r.err)
 	}
-	if !r.m.Issuer.IsEqual(userID) || !r.m.Subject.IsEqual(joiner.Identity()) || !user.IsMembership(r.m.Contract) || len(r.m.Permits) != 1+len(powers) {
-		t.Fatalf("joined with %v; want a Membership of %v issued by %v with the powers %v", r.m, joiner.Identity(), userID, powers)
+	// note: the key node holds every power, so it issues the membership of a join for no more than
+	// manage_user_data itself, and the user does for any other.
+	if !r.m.Issuer.IsEqual(answer.Signer) || !r.m.Subject.IsEqual(joiner.Identity()) || !user.IsMembership(r.m.Contract) || len(r.m.Permits) != 1+len(powers) {
+		t.Fatalf("joined with %v; want a Membership of %v issued by %v with the powers %v", r.m, joiner.Identity(), answer.Signer, powers)
 	}
 	// why: the membership carries the user's answer, so the join waited for it.
 	if r.m.IssuerSig == nil || !bytes.Equal(r.m.IssuerSig.Data, answer.Sig.Data) {
