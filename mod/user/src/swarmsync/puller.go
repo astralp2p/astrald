@@ -10,6 +10,7 @@ package swarmsync
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/user"
@@ -34,6 +35,9 @@ var (
 	// ErrBackedOff refuses a pull from a peer within PollInterval of an Add
 	// error that was neither ErrNotYet nor ErrRejected.
 	ErrBackedOff = errors.New("peer backed off")
+	// ErrNotRead ends a pull in which a Read failed, so the caller reopens the
+	// follow and the next pull asks for the entry again.
+	ErrNotRead = errors.New("entry not read")
 )
 
 // Puller copies into the local set the entries a peer lists that the local
@@ -58,7 +62,7 @@ type Puller struct {
 	// Read fetches from peer the entry ref names, with its ID checked
 	// (vfs.read of ref.Path()). An error that wraps ErrRejected marks an
 	// entry no node can read back, which is never fetched again; any other
-	// error leaves the entry to a later pull.
+	// error leaves the entry to the next pull (ErrNotRead).
 	Read func(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error)
 	// Now is the clock of the peer backoff.
 	Now func() time.Time
@@ -75,8 +79,9 @@ type Puller struct {
 // Pull fetches from peer, one at a time, the entries its stream lists that the
 // local set lacks, and adds them, until the stream or ctx ends. Once the stream
 // ends it returns the error the stream ended with, so a caller tells a refusal
-// from a cut stream. It returns at once with ErrBackedOff while peer is backed
-// off.
+// from a cut stream. A Read that fails skips its entry, and Pull returns
+// ErrNotRead once the snapshot is read, or at once past it. It returns at once
+// with ErrBackedOff while peer is backed off.
 func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 	if until, ok := p.backoff.Get(peer.String()); ok && p.Now().Before(until) {
 		return ErrBackedOff
@@ -102,11 +107,18 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 		switch {
 		case !open:
 			return *streamErr
-		case ref == nil || !s.wanted(ref.ID):
-			continue
+		case ref == nil:
+			s.live = true
+		case s.wanted(ref.ID):
+			if err := s.fetch(ctx, ref); err != nil {
+				return err
+			}
 		}
-		if err := s.fetch(ctx, ref); err != nil {
-			return err
+		// why: the stream lists an ID once, so an entry whose Read failed is
+		// asked again only by a new follow; the snapshot is read to its end
+		// first, so one entry that fails holds back no other.
+		if s.live && s.notRead != nil {
+			return s.notRead
 		}
 	}
 }
@@ -130,6 +142,10 @@ type pull struct {
 	overflow map[astral.ObjectID]*user.SwarmStateRef
 	// tried is the Head at which every pending entry was last added.
 	tried uint64
+	// live is set once the snapshot has ended.
+	live bool
+	// notRead is the first Read failure of the pull, wrapping ErrNotRead.
+	notRead error
 }
 
 // wanted reports whether the pull fetches id.
@@ -175,8 +191,9 @@ func (s *pull) read(ctx *astral.Context, ref *user.SwarmStateRef) error {
 		_ = s.p.rejected.Add(*ref.ID)
 		return nil
 	case err != nil:
-		// why: a peer that withholds the entry or fails to serve it leaves it
-		// to a later pull, from this peer or another.
+		if s.notRead == nil {
+			s.notRead = fmt.Errorf("%w: %v: %w", ErrNotRead, ref.ID, err)
+		}
 		return nil
 	}
 	return s.add(ctx, entry{ref: ref, obj: obj})

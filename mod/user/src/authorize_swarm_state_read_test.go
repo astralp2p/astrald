@@ -94,6 +94,8 @@ func TestSwarmStateReadRefusesWithoutAsking(t *testing.T) {
 		{path: file},
 		{path: "/swarmstate/kind/not-an-id", fileID: id},
 		{path: "/swarmstate/kind/" + id.String() + "/deeper", fileID: id},
+		{path: "/swarmstate/"},
+		{path: "/swarmstate/kind/"},
 		{path: "/swarmstatex"},
 		{path: "/other"},
 		{path: "/"},

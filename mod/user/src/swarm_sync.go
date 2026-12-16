@@ -189,12 +189,7 @@ func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity
 }
 
 // readSwarmStateOf reads the entry ref names from peer, the file ref.Path() of
-// peer's VFS (vfs.read), as this node. It decodes the bytes only once their
-// ObjectID is ref.ID, and bytes no blueprint here decodes return an error that
-// wraps swarmsync.ErrRejected.
-//
-// why the ID first: the peer sends bytes, and only bytes whose ObjectID is the
-// ID name the entry.
+// peer's VFS (vfs.read), as this node, and decodes it (decodeEntry).
 func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 	self := mod.node.Identity()
 	client := vfsClient.New(peer, core.NewClientAs(mod.node, self))
@@ -202,15 +197,29 @@ func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, 
 	if err != nil {
 		return nil, err
 	}
+	return decodeEntry(ref, data)
+}
 
+// decodeEntry decodes data, the file of the entry ref names. Bytes whose
+// ObjectID is not ref.ID, or that hold more than one object, return an error;
+// bytes no blueprint here decodes return an error that wraps
+// swarmsync.ErrRejected.
+//
+// why the ID first: the peer sends bytes, and only bytes whose ObjectID is the
+// ID name the entry, so a peer cannot make this node reject an ID by serving
+// other bytes under it.
+func decodeEntry(ref *user.SwarmStateRef, data []byte) (astral.Object, error) {
 	id, err := astral.Resolve(bytes.NewReader(data))
 	if err != nil || !id.IsEqual(ref.ID) {
-		return nil, fmt.Errorf("%v of %v holds %v, not the entry", ref.Path(), peer, id)
+		return nil, fmt.Errorf("%v holds %v, not the entry", ref.Path(), id)
 	}
 
-	obj, _, err := astral.Decode(bytes.NewReader(data), astral.Canonical())
-	if err != nil {
+	obj, n, err := astral.Decode(bytes.NewReader(data), astral.Canonical())
+	switch {
+	case err != nil:
 		return nil, fmt.Errorf("%w: %w", swarmsync.ErrRejected, err)
+	case n != int64(len(data)):
+		return nil, fmt.Errorf("%v holds %v bytes past the entry", ref.Path(), int64(len(data))-n)
 	}
 	return obj, nil
 }

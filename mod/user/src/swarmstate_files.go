@@ -6,6 +6,7 @@ import (
 	"io"
 
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -13,9 +14,6 @@ import (
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
-
-// swarmStateDir is the folder of the node's own VFS that holds SwarmState.
-const swarmStateDir = "/swarmstate"
 
 // swarmFiles is swarmstate.Files over the node's own VFS: vfs.ls, vfs.stat and
 // vfs.write sent to the node, as the node, and the content of a file read from
@@ -52,7 +50,7 @@ var _ swarmstate.Files = swarmFiles{}
 func (f swarmFiles) List(ctx *astral.Context) ([]string, error) {
 	var names []string
 	for _, kind := range f.kinds {
-		files, err := f.ls(ctx, swarmStateDir+"/"+kind)
+		files, err := f.ls(ctx, user.SwarmStateDir+"/"+kind)
 		if errors.Is(err, vfsapi.ErrNotFound) {
 			continue
 		}
@@ -119,7 +117,7 @@ func (f swarmFiles) Read(ctx *astral.Context, name string) ([]byte, error) {
 
 // stat returns the ID of the content of the named file.
 func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, error) {
-	conn, err := f.route(ctx, vfsapi.MethodStat, query.Args{"path": swarmStateDir + "/" + name})
+	conn, err := f.route(ctx, vfsapi.MethodStat, query.Args{"path": user.SwarmStateDir + "/" + name})
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +136,7 @@ func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, er
 // the ID of its content. A refusal by the limits of the VFS returns
 // swarmstate.ErrFull.
 func (f swarmFiles) Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error) {
-	id, err := f.write(ctx, swarmStateDir+"/"+name, data)
+	id, err := f.write(ctx, user.SwarmStateDir+"/"+name, data)
 	if errors.Is(err, vfsapi.ErrQuotaExceeded) || errors.Is(err, vfsapi.ErrNoInodesLeft) {
 		return nil, fmt.Errorf("%w: %w", swarmstate.ErrFull, err)
 	}

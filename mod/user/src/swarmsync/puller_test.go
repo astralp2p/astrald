@@ -349,9 +349,10 @@ func TestPullRetriesNotYetAfterEachRead(t *testing.T) {
 	}
 }
 
-// TestPullSkipsAnEntryThePeerDoesNotServe: a Read that fails skips the entry
-// for this pull and the rest are added; a Read refused as ErrRejected is never
-// asked again.
+// TestPullSkipsAnEntryThePeerDoesNotServe: a Read that fails skips the entry,
+// the rest of the snapshot is added, and the pull then ends with ErrNotRead,
+// so the next pull asks again; a Read refused as ErrRejected is never asked
+// again.
 func TestPullSkipsAnEntryThePeerDoesNotServe(t *testing.T) {
 	served, rejected := testEntry(0), testEntry(1)
 	rejectedID := idOf(t, rejected)
@@ -372,8 +373,8 @@ func TestPullSkipsAnEntryThePeerDoesNotServe(t *testing.T) {
 	ctx := newContext(t)
 
 	for range 2 {
-		if err := p.Pull(ctx, peer.identity); err != nil {
-			t.Fatal(err)
+		if err := p.Pull(ctx, peer.identity); !errors.Is(err, ErrNotRead) {
+			t.Fatalf("Pull returned %v; want ErrNotRead", err)
 		}
 	}
 	if id := idOf(t, served); !set.has(&id) {
@@ -769,5 +770,20 @@ func TestPullReturnsTheErrorTheStreamEndedWith(t *testing.T) {
 	}
 	if n := refusing.readCount(); n != 0 {
 		t.Fatalf("a refused stream led to %v reads; want none", n)
+	}
+}
+
+// TestPullEndsAtOnceOnALiveReadFailure: past the snapshot, a Read that fails
+// ends the pull at once, with the follow still open.
+func TestPullEndsAtOnceOnALiveReadFailure(t *testing.T) {
+	peer := newRemotePeer(t)
+	missing := &astral.ObjectID{Size: 1, Hash: [32]byte{3}}
+	peer.stream = make(chan *user.SwarmStateRef, 2)
+	peer.stream <- nil
+	peer.stream <- peer.refOf(missing)
+
+	err := newPuller(newLocalSet(), newStepClock(), peer).Pull(newContext(t), peer.identity)
+	if !errors.Is(err, ErrNotRead) {
+		t.Fatalf("Pull returned %v; want ErrNotRead", err)
 	}
 }

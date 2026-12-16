@@ -1,6 +1,7 @@
 package user
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/astralp2p/astral-go/api/auth"
@@ -26,9 +27,13 @@ func (mod *Module) AuthorizeSwarmStateRead(ctx *astral.Context, actor *astral.Id
 	action := &user.SeeSwarmAction{Action: auth.NewAction(actor)}
 
 	// note: rest is "", "/<kind>" or "/<kind>/<id>".
-	switch names := strings.Split(rest, "/"); len(names) {
+	names := strings.Split(rest, "/")
+	if slices.Contains(names[1:], "") {
+		return false
+	}
+	switch len(names) {
 	case 1, 2:
-		// a listing of /swarmstate or of a kind folder: the whole swarm
+		// note: a listing of /swarmstate or of a kind folder asks for the whole swarm.
 	case 3:
 		id, err := astral.ParseID(names[2])
 		if err != nil || id.IsPartial() || fileID == nil || !fileID.IsEqual(id) {
