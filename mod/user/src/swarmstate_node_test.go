@@ -167,15 +167,15 @@ func TestNonMemberRefusedByBothOps(t *testing.T) {
 	requireSwarmOpsRefused(t, a, outsider)
 }
 
-// TestRelayForOfRegisteredAppReachesSiblingStore: an app provisioned on node a
+// TestHostedAppOfRegisteredAppReachesSiblingStore: an app provisioned on node a
 // enters the swarm state of a through the mirror of its host
 // (onContractIndexed). Node b pulls its hosted_app contract into its swarm state
 // and its auth index, and routes a query to the app through a.
 //
-// note: a hosted_app contract whose subject is another node reaches the swarm
+// note: a hosted_app contract whose issuer is another node reaches the swarm
 // state of b only by a SwarmState pull (onContractIndexed mirrors only this
 // node's own), so b's swarm state proves the pull.
-func TestRelayForOfRegisteredAppReachesSiblingStore(t *testing.T) {
+func TestHostedAppOfRegisteredAppReachesSiblingStore(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	claim := a.Bootstrap("")
 	b := runClaimed(t, string(claim.Mnemonic))
@@ -185,10 +185,10 @@ func TestRelayForOfRegisteredAppReachesSiblingStore(t *testing.T) {
 	app := provisionApp(t, a)
 
 	nodetest.WaitFor(t, "b's swarm state holds the hosted_app contract of the app", func() bool {
-		return holdsRelayFor(storeB, app)
+		return holdsHostedApp(storeB, app)
 	})
 	nodetest.WaitFor(t, "b indexes the hosted_app contract of the app", func() bool {
-		return indexHoldsRelayFor(t, b, app)
+		return indexHoldsHostedApp(t, b, app)
 	})
 	q := core.NewQueryModifier(astral.Launch(astral.NewQuery(b.Identity(), app, "ping")))
 	if err := b.Modules().Find("apphost").(core.QueryPreprocessor).PreprocessQuery(q); err != nil {

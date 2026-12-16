@@ -112,7 +112,7 @@ func testIdentityModule(t *testing.T) (*Module, *stubApphost, *stubDir) {
 
 	apphost := &stubApphost{
 		tokens: map[string]*astral.Identity{},
-		crypto: mod.Crypto,
+		crypto: keysOf(mod),
 	}
 	dir := &stubDir{aliases: map[string]*astral.Identity{}}
 

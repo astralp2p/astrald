@@ -253,7 +253,7 @@ func TestClaimRevealsOpenProvidersToALocalFollow(t *testing.T) {
 
 // A hosted_app contract the caller issued and indexed after the follow opened
 // makes it a swarm app; the follow then gets open local providers.
-func TestIndexedRelayContractRevealsOpenProviders(t *testing.T) {
+func TestIndexedHostedAppContractRevealsOpenProviders(t *testing.T) {
 	v := newRecheckSwarm(t)
 	nodeA := v.a.node.Identity()
 	v.apps.setApps()

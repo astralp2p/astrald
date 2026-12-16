@@ -41,18 +41,17 @@ func testMessagingModule(t *testing.T) *Module {
 }
 
 // wireTestModule gives a module what its dependencies give it on a node: a
-// context, the node nodeID names, the directory, crypto and object doubles,
-// and the real auth module over the module's store with the hosting root
-// registered.
+// context, the node nodeID names, the directory and object doubles, and the
+// real auth module over the module's store, which signs with keys.
 func wireTestModule(t *testing.T, mod *Module, nodeID *astral.Identity, keys *keyring) {
 	t.Helper()
 
 	mod.ctx = astral.NewContext(nil)
 	mod.Dir = &stubDir{aliases: map[string]*astral.Identity{}}
-	mod.Crypto = keys
 	mod.Objects = &stubObjects{}
 	mod.node = &loopbackNode{identity: nodeID, router: mod}
 	mod.Auth = &fakeAuth{Module: testAuthority(t, mod.db.DB, mod.node, keys), allow: true}
+	keyrings.Store(mod, keys)
 }
 
 // loadOver starts the module over a store the way a node does — the loader's

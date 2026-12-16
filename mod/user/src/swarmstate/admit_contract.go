@@ -18,8 +18,8 @@ var nodeIssuedPermits = []string{
 // admitContract admits a signed contract. A membership rests on the swarm's
 // user as its issuer, or on a member that holds the manage_swarm power, which
 // issues a membership for the member permit and manage_user_data alone. A
-// hosted_app contract to the user or a member is rejected. Any other contract
-// rests on a party that is the user or a member.
+// hosted_app contract to the user is rejected. Any other contract rests on a
+// party that is the user or a member.
 func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
 	if sc.IsNil() || sc.Issuer.IsZero() || sc.Subject.IsZero() {
 		return Reject
@@ -44,9 +44,10 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return anchoredIf(holdsManageSwarm(set, swarmUser, sc.Issuer))
 	}
 
-	// why: the issuer relays as the subject, and no node relays as the user or a member.
-	if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 &&
-		(sc.Subject.IsEqual(swarmUser) || IsMember(set, swarmUser, sc.Subject)) {
+	// why: the issuer relays as the subject, and no node relays as the user.
+	// note: a member subject is refused by the node's index (admitToIndex);
+	// the set reads no membership that may arrive later.
+	if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 && sc.Subject.IsEqual(swarmUser) {
 		return Reject
 	}
 

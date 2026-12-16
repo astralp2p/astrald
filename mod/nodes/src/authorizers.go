@@ -10,7 +10,7 @@ import (
 // An unclaimed node admits every relayer.
 // Spec: .ai/system/topics/app-routing.md, Authorizing the relay.
 //
-// why: a former member's relay contract stays indexed after it leaves, and the
+// why: a former member's hosted_app contracts stays indexed after it leaves, and the
 // contract chain alone would keep admitting it.
 //
 // why: claimed is read from the user identity, so a swarm lookup fault on a

@@ -286,9 +286,6 @@ func TestServeAppsRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 type serveAppsSigner struct{ authmod.Module }
 
 func (serveAppsSigner) SignContract(*astral.Context, *auth.SignedContract) error { return nil }
-func (serveAppsSigner) SignSubject(*astral.Context, *auth.SignedContract) (*crypto.Signature, error) {
-	return nil, nil
-}
 func (serveAppsSigner) SignIssuer(*astral.Context, *auth.SignedContract) (*crypto.Signature, error) {
 	return nil, nil
 }
@@ -361,8 +358,8 @@ func serveAppsRegistrar(t *testing.T) *Module {
 	return mod
 }
 
-// permitSigner records every contract SignContract signs: the node→app
-// contract of a registration's permits.
+// permitSigner records every contract SignIssuer signs: the hosted_app
+// contract.
 type permitSigner struct {
 	serveAppsSigner
 	signed chan *auth.Contract

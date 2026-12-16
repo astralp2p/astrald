@@ -125,9 +125,13 @@ func authorityOf(mod *Module) authmod.Module {
 	return mod.Auth.(*fakeAuth).Module
 }
 
+// keyrings holds the keyring each test module's auth signs with.
+var keyrings sync.Map // *Module → *keyring
+
 // keysOf answers the keyring a test module signs with.
 func keysOf(mod *Module) *keyring {
-	return mod.Crypto.(*keyring)
+	keys, _ := keyrings.Load(mod)
+	return keys.(*keyring)
 }
 
 // hostedParticipant mints an identity and provisions its mailbox the way

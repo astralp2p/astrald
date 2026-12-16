@@ -16,12 +16,9 @@ import (
 )
 
 // TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode: an unclaimed node
-// indexes the node->app permit contract that ProvisionApp writes, the path
+// indexes the hosted_app contract ProvisionApp writes, the path
 // sys.register_manager takes on a fresh node, although its store anchors
 // nothing.
-//
-// why a permit: ProvisionApp writes the contract only for the permits it is
-// given, as sys.register_manager gives it the manager's.
 func TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode(t *testing.T) {
 	n := nodetest.Run(t, connectConfig)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)

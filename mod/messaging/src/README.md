@@ -44,14 +44,13 @@ tools call the `messaging.Module` methods under the bearer's identity.
 * `messaging__mailboxes` is the hosting index: `identity`, `contract_id`,
   `expires_at` and `created_at`. Every column is required.
 * The index is mirrored into memory at load.
-* This node hosts `U` while the index names an unexpired contract for `U` and
-  auth authorizes `HostMailboxAction{Actor: N, MailboxID: U}`. The node
-  identity is never hosted.
+* This node hosts `U` while the index names `U` and that lookup finds the
+  contract. The node identity is never hosted.
 * Every eligibility decision asks the hosting question: the routing of
   `messaging.message` and `messaging.receipt`, every mail operation and every
   mail method, and whether a sender is local when its message is fetched.
-* The index authorizes nothing by itself. A contract that no longer authorizes
-  stops routing and the mail operations, and the row and the stored mail stay.
+* The index authorizes nothing by itself. An expired contract stops routing
+  and the mail operations, and the row and the stored mail stay.
 * Only contracts this node provisioned are indexed. A hosting contract auth
   indexed from elsewhere is not served.
 

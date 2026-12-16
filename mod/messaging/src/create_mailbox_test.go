@@ -80,11 +80,9 @@ func TestACreatedIdentityReceivesMail(t *testing.T) {
 	}
 }
 
-// create_mailbox provisions two separate contracts from the new identity to
-// this node: the hosted_app contract, unchanged, and a hosting contract carrying one
-// non-delegable host_mailbox_action permit that expires after the module's
-// hostingDuration. Both are signed, indexed and stored, and the index row names
-// the hosting one.
+// create_mailbox signs a hosting contract from this node to the new identity,
+// carrying one non-delegable host_mailbox_action permit that expires after the
+// module's hostingDuration, and the index row names it.
 func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
 	mod.hostingDuration = 48 * time.Hour

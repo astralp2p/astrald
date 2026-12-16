@@ -42,7 +42,7 @@ the User the app's side (`sign-contract-guard`). So each party signs its own
 side with `crypto.sign_hash` over the contract's hash, under its own key. The
 User stores the signed contract in `local`, which the auth indexer follows.
 node1 holds the keys of both parties, so it admits the contract as node-local
-(`admitToIndex` in `mod/user/src/relay_admission.go`). The walk then reaches
+(`admitToIndex` in `mod/user/src/index_admission.go`). The walk then reaches
 the User, who holds StoreObjects at every chain link (`objectsAuthorizer` in
 `mod/user/src/authorizers.go`).
 

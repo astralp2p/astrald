@@ -135,7 +135,7 @@ func (u *contractUser) called() int {
 }
 
 // contractHost is a module on a claimed node self over the real auth index,
-// with app hosted on it: the app's hosted_app contract to self is indexed.
+// with app hosted on it: self's hosted_app contract to the app is indexed.
 type contractHost struct {
 	mod       *Module
 	authority *authsrc.Module

@@ -18,8 +18,6 @@ import (
 // provisioned, so a target it never hosted costs a map lookup and never reaches
 // auth.
 //
-// why auth as well: a row outlives the contract it names.
-//
 // why the node identity is refused by name: an anonymous local caller arrives
 // as the node identity.
 func (mod *Module) hosts(identity *astral.Identity) bool {
@@ -27,8 +25,7 @@ func (mod *Module) hosts(identity *astral.Identity) bool {
 		return false
 	}
 
-	entry, ok := mod.mailboxes.Get(identity.String())
-	if !ok || !entry.validAt(time.Now()) {
+	if _, ok := mod.mailboxes.Get(identity.String()); !ok {
 		return false
 	}
 

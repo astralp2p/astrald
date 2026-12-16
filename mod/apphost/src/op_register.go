@@ -193,7 +193,7 @@ func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphost.RegisterReq
 	if !mod.Auth.Authorize(ctx, approve) {
 		return nil, nil, errUnclaimed
 	}
-	hosted, err := mod.storeAppContract(ctx, secp256k1.New(), nil)
+	app, err := mod.MintApp(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -201,7 +201,7 @@ func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphost.RegisterReq
 		RequestsVFS:       astral.Bool(req.RequestsVFS()),
 		RequestsEvaluator: astral.Bool(req.RequestsEvaluator()),
 	}
-	return asks, hosted.Subject, nil
+	return asks, app, nil
 }
 
 // awaitMint returns once no app is being minted.
@@ -397,8 +397,13 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphost.AccessToken, error
 // mints a fresh app. This reverses the order 81b510b0 chose (D71); see
 // https://wiki.satforge.dev/doc/apphost-a-reactor-minted-app-can-be-visible-before-its-key-is-held-23SYkEFfkb
 func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID, permits ...*auth.Permit) (*auth.SignedContract, error) {
-	contract := apphostmod.NewHostedAppContract(mod.node.Identity(), secp256k1.Identity(secp256k1.PublicKey(key)), RegisterDuration, permits...)
-	contract.RequestID = requestID
+	contract := &auth.Contract{
+		Issuer:    mod.node.Identity(),
+		Subject:   secp256k1.Identity(secp256k1.PublicKey(key)),
+		Permits:   append([]*auth.Permit{{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}}, permits...),
+		ExpiresAt: astral.Time(time.Now().Add(RegisterDuration)),
+		RequestID: requestID,
+	}
 
 	var err error
 	signed := &auth.SignedContract{Contract: contract}

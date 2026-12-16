@@ -64,7 +64,7 @@ func TestClaimAddsMembershipToStore(t *testing.T) {
 	f.requireStored(t, signed)
 }
 
-func TestRelayForIndexedForThisNodeIsMirrored(t *testing.T) {
+func TestHostedAppIndexedForThisNodeIsMirrored(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.addActive(t)
 	relay := hostedAppContract(f.nodeID, astral.GenerateIdentity())
@@ -74,9 +74,9 @@ func TestRelayForIndexedForThisNodeIsMirrored(t *testing.T) {
 	f.requireStored(t, relay)
 }
 
-// TestRelayForOfAnotherHostIsNotMirrored checks that the mirror leaves out the
+// TestHostedAppOfAnotherHostIsNotMirrored checks that the mirror leaves out the
 // hosted_app contract of another member's app, which the store would admit.
-func TestRelayForOfAnotherHostIsNotMirrored(t *testing.T) {
+func TestHostedAppOfAnotherHostIsNotMirrored(t *testing.T) {
 	f := newStoreFixture(t, true)
 	f.addActive(t)
 	member := astral.GenerateIdentity()

@@ -101,7 +101,7 @@ func (s *Store) drain(ctx *astral.Context, r *request, added *sig.Queue[*astral.
 // hooks of the entry have run.
 //
 // why: Add indexes an entry before it runs the hooks, and the reader of a
-// result, such as the chain read after a relay contract, reads what the
+// result, such as the chain read after a hosted_app contract, reads what the
 // hooks apply.
 func (s *Store) resultOf(ctx *astral.Context, id *astral.ObjectID, result astral.Object) (Outcome, error) {
 	s.mu.RLock()

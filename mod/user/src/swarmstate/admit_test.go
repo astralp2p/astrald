@@ -163,7 +163,7 @@ func TestAnchorsByKind(t *testing.T) {
 			contract(t, m, x, otherAction, later), Accept},
 		{"HostedAppOfMemberHost", []astral.Object{memberM}, contract(t, m, x, hostedAppAction, later), Accept},
 		{"HostedAppOfNonMemberHostNotYet", nil, contract(t, x, x, hostedAppAction, later), NotYet},
-		{"HostedAppToMemberRejected", []astral.Object{memberM}, contract(t, x, m, hostedAppAction, later), Reject},
+		{"HostedAppToMemberLeftToTheIndex", []astral.Object{memberM}, contract(t, x, m, hostedAppAction, later), Accept},
 		{"HostedAppToUserRejected", nil, contract(t, x, u, hostedAppAction, later), Reject},
 		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
 		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},

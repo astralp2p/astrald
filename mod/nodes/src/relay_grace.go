@@ -71,7 +71,7 @@ func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
 	}
 	// why 0 for the user, this node or a member: the auth index never indexes
 	// a hosted_app contract whose subject is one of them
-	// (mod/user/src/relay_admission.go admitToIndex).
+	// (mod/user/src/index_admission.go admitToIndex).
 	if caller.IsEqual(mod.User.Identity()) || caller.IsEqual(mod.node.Identity()) || mod.User.IsSwarmMember(caller) {
 		return 0
 	}

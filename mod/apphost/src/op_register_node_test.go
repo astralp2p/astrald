@@ -95,7 +95,7 @@ func awaitPending(t *testing.T, n *nodetest.Node, answer <-chan registration, wa
 }
 
 // registeredApps returns the number of apps n minted for a registration
-// request: the hosted_app contracts to n that name a request.
+// request: the hosted_app contracts from n that name a request.
 func registeredApps(t *testing.T, n *nodetest.Node) (count int) {
 	t.Helper()
 	list, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().

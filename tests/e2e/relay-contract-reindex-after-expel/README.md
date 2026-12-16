@@ -1,7 +1,7 @@
 # relay-contract-reindex-after-expel
 
-A node that rebuilds its auth index from its repository does not bring back
-the app contract of a host the User expelled.
+A node that rebuilds its auth index from its repository does not count a host
+the User expelled.
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm) ·
   **destroys** `true` — the User expels node2 · **restart** `node1`.
@@ -25,5 +25,4 @@ only the issuers that are this node or a current swarm member (astral-docs
 app.
 
 The driver records what `apphost.hosts` on node1 answered for node2's app
-after the expulsion and before the wipe. The index row outlives the
-expulsion until a rebuild; that is outside this test.
+after the expulsion and before the wipe.

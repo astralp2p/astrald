@@ -19,7 +19,7 @@ import (
 
 // TestUserSwarmDiscoverySeesMemberPrivateProvider: a and b are two nodes of one user, and b
 // hosts two providers of player, one private and one open. The user's reach=swarm discovery on
-// a lists both: a asks b for itself, which b admits by the nodes self rule, and a shows the user
+// a lists both: a asks b for itself, which b admits (hostsApp), and a shows the user
 // the private one. An app hosted on a runs the same discovery and lists the open provider alone:
 // b answers its carry too, and a hides the private provider from the app.
 func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {

@@ -35,7 +35,6 @@ const (
 	stepIndexRelay = "index hosted_app contract"
 	stepStoreKey   = "store key"
 	stepIndexKey   = "index key"
-	stepSignPermit = "sign permit contract"
 	stepStoreRelay = "store hosted_app contract"
 )
 
@@ -61,8 +60,8 @@ func (r *registerSteps) taken() []string {
 	return slices.Clone(r.steps)
 }
 
-// registerAuth signs every contract without checking it, and records the hosted_app
-// contract it indexes and every permit contract it signs.
+// registerAuth signs every contract without checking it, and records the
+// hosted_app contract it indexes.
 type registerAuth struct {
 	serveAppsSigner
 	steps *registerSteps
@@ -76,11 +75,6 @@ func (a registerAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) 
 		return a.steps.indexErr
 	}
 	a.steps.record(stepIndexRelay)
-	return nil
-}
-
-func (a registerAuth) SignContract(*astral.Context, *auth.SignedContract) error {
-	a.steps.record(stepSignPermit)
 	return nil
 }
 
@@ -140,11 +134,10 @@ func registerWith(t *testing.T, steps *registerSteps) *Module {
 	return mod
 }
 
-// TestRegisterStoresTheKeyBeforeTheRelayContract: the key apphost.register
-// mints enters the store and the crypto index before its hosted_app contract to
-// the node is indexed, which makes the contract the result of its request,
-// and it signs no permit contract.
-func TestRegisterStoresTheKeyBeforeTheRelayContract(t *testing.T) {
+// TestRegisterStoresTheKeyBeforeTheHostedAppContract: the key apphost.register
+// mints enters the store and the crypto index before its hosted_app contract
+// is indexed, which makes the contract the result of its request.
+func TestRegisterStoresTheKeyBeforeTheHostedAppContract(t *testing.T) {
 	steps := &registerSteps{}
 	registerWith(t, steps)
 
@@ -187,10 +180,10 @@ func TestRegisterPushesNothing(t *testing.T) {
 	}
 }
 
-// TestRegisterIssuesNoTokenWhenTheRelayContractFails injects a failure of the
+// TestRegisterIssuesNoTokenWhenTheHostedAppContractFails injects a failure of the
 // index of the hosted_app contract: the registration indexes no hosted_app contract and
 // issues no token. The key it stored before may stay, unused.
-func TestRegisterIssuesNoTokenWhenTheRelayContractFails(t *testing.T) {
+func TestRegisterIssuesNoTokenWhenTheHostedAppContractFails(t *testing.T) {
 	steps := &registerSteps{indexErr: errors.New("index refused")}
 	mod := registerWith(t, steps)
 

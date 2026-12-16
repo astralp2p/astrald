@@ -31,7 +31,7 @@ func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 	if err := authOf(n).IndexContract(ctx, hosted); err != nil {
 		t.Fatalf("n indexes the hosted_app contract of an app it hosts: %v", err)
 	}
-	if !indexHoldsRelayFor(t, n, hostedApp) {
+	if !indexHoldsHostedApp(t, n, hostedApp) {
 		t.Fatal("the index of n lacks the hosted_app contract of an app it hosts")
 	}
 
@@ -44,7 +44,7 @@ func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 	if err = authOf(n).IndexContract(ctx, foreign); !errors.Is(err, authmod.ErrNotAdmitted) {
 		t.Fatalf("n indexes the hosted_app contract of an app an outsider hosts: %v; want %v", err, authmod.ErrNotAdmitted)
 	}
-	if indexHoldsRelayFor(t, n, foreignApp) {
+	if indexHoldsHostedApp(t, n, foreignApp) {
 		t.Fatal("the index of n holds the hosted_app contract of an app an outsider hosts")
 	}
 }

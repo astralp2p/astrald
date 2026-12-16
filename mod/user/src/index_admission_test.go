@@ -199,8 +199,7 @@ func TestIndexStillAdmitsHostedApp(t *testing.T) {
 }
 
 // TestIndexAdmitsContractsOfThisNode: the self clause admits a contract this
-// node issued or received, with no anchor: the permit contract
-// sys.register_manager writes through ProvisionApp on a fresh node among them.
+// node issued or received, with no anchor.
 func TestIndexAdmitsContractsOfThisNode(t *testing.T) {
 	runIndexCases(t, []indexCase{
 		{"node to app on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
@@ -220,9 +219,8 @@ func TestIndexAdmitsContractsOfThisNode(t *testing.T) {
 
 // TestIndexAdmitsContractsBetweenHeldKeys: the self clause admits a contract
 // between two identities whose keys this node holds, as a VFS shared with
-// another app, a hosted_app contract among them, whose issuer no reader counts
-// as a host since it is neither this node nor a member, and nothing where one
-// party's key is elsewhere.
+// another app, a hosted_app contract among them, and nothing where one party's
+// key is elsewhere.
 func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 	runIndexCases(t, []indexCase{
 		{"held to held on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {

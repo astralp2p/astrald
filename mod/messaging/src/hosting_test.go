@@ -159,9 +159,7 @@ func TestAnUnindexableContractDoesNotAuthorize(t *testing.T) {
 	}
 }
 
-// An expired contract does not authorize, whatever expiry the index row
-// claims; and a row that has expired does not serve, whatever the authority
-// would still answer.
+// An expired contract does not host, whatever expiry the index row claims.
 func TestAnExpiredContractDoesNotAuthorize(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := keysOf(mod).mint()
@@ -174,16 +172,6 @@ func TestAnExpiredContractDoesNotAuthorize(t *testing.T) {
 
 	if mod.hosts(u) {
 		t.Fatal("an expired contract lets the node host U's mailbox")
-	}
-
-	v := hostedParticipant(t, mod)
-	past := time.Now().Add(-time.Minute)
-	entry, _ := mod.mailboxes.Get(v.String())
-	entry.ExpiresAt = past
-	mod.mailboxes.Replace(v.String(), entry)
-
-	if mod.hosts(v) {
-		t.Fatal("an index row past its expiry still serves the mailbox")
 	}
 }
 

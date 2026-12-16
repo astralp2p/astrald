@@ -204,6 +204,7 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 
 // hostsApp reports whether host is app, as for the user, or issued app an
 // active hosted_app contract.
+// note: no membership check; authorizeDiscovery refuses a banned carrier.
 func (mod *Module) hostsApp(ctx *astral.Context, host, app *astral.Identity) bool {
 	if host.IsEqual(app) {
 		return true
@@ -212,7 +213,7 @@ func (mod *Module) hostsApp(ctx *astral.Context, host, app *astral.Identity) boo
 		WithIssuer(host).
 		WithSubject(app).
 		WithAction(&apphost.HostedAppAction{}).
-		Find(ctx.ExcludeZone(astral.ZoneNetwork))
+		Find(ctx)
 	return err == nil && len(contracts) > 0
 }
 

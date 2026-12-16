@@ -217,12 +217,12 @@ func TestAppAnchorNeedsHostedAppFromMember(t *testing.T) {
 
 	admit := AdmitAnchored(kinds, u.id, verifySig)
 	for _, tt := range []anchorCase{
-		{"RelayForToMember", []astral.Object{member, relay}, moduleRequest(t, app), Accept},
-		{"RelayForBeforeMembership", []astral.Object{relay, member}, moduleRequest(t, app), Accept},
+		{"HostedAppFromMember", []astral.Object{member, relay}, moduleRequest(t, app), Accept},
+		{"HostedAppBeforeMembership", []astral.Object{relay, member}, moduleRequest(t, app), Accept},
 		{"NoContractNotYet", []astral.Object{member}, moduleRequest(t, app), NotYet},
 		{"ContractFromNonMemberNotYet", []astral.Object{member, contract(t, other, app, hostedAppAction, later)}, moduleRequest(t, app), NotYet},
 		{"ContractToOtherSubjectNotYet", []astral.Object{member, contract(t, m, other, hostedAppAction, later)}, moduleRequest(t, app), NotYet},
-		{"ContractWithoutRelayForNotYet", []astral.Object{member, contract(t, app, m, otherAction, later)}, moduleRequest(t, app), NotYet},
+		{"ContractWithoutHostedAppNotYet", []astral.Object{member, contract(t, app, m, otherAction, later)}, moduleRequest(t, app), NotYet},
 		{"BadBodyRejected", []astral.Object{member, relay}, tooLong, Reject},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

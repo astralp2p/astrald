@@ -19,13 +19,13 @@ func TestAppRegisteredBeforeClaimEntersStoreAtClaim(t *testing.T) {
 	store := swarmStoreOf(t, n)
 
 	app := provisionApp(t, n)
-	if holdsRelayFor(store, app) {
+	if holdsHostedApp(store, app) {
 		t.Fatal("the unclaimed node's swarm state holds the hosted_app contract of its app")
 	}
 
 	n.Bootstrap("")
 
-	if !holdsRelayFor(store, app) {
+	if !holdsHostedApp(store, app) {
 		t.Error("the swarm state lacks the hosted_app contract of the app after the claim")
 	}
 }
@@ -44,8 +44,8 @@ func provisionApp(t *testing.T, n *nodetest.Node) *astral.Identity {
 	return token.Identity
 }
 
-// holdsRelayFor reports whether store holds a hosted_app contract to app.
-func holdsRelayFor(store *swarmstate.Store, app *astral.Identity) (found bool) {
+// holdsHostedApp reports whether store holds a hosted_app contract to app.
+func holdsHostedApp(store *swarmstate.Store, app *astral.Identity) (found bool) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
 		found = ok && sc.Subject.IsEqual(app) && len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0
@@ -54,9 +54,9 @@ func holdsRelayFor(store *swarmstate.Store, app *astral.Identity) (found bool) {
 	return found
 }
 
-// indexHoldsRelayFor reports whether the auth index of n holds a hosted_app
+// indexHoldsHostedApp reports whether the auth index of n holds a hosted_app
 // contract to app.
-func indexHoldsRelayFor(t *testing.T, n *nodetest.Node, app *astral.Identity) bool {
+func indexHoldsHostedApp(t *testing.T, n *nodetest.Node, app *astral.Identity) bool {
 	t.Helper()
 	contracts, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
 		WithSubject(app).

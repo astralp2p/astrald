@@ -16,8 +16,8 @@ import (
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
 
-// contractAuth permits the relay once the test indexes its contract, and
-// signals each Authorize call on checks.
+// contractAuth finds the relay's contract once the test indexes it, and
+// signals each lookup on checks.
 type contractAuth struct {
 	authmod.Module
 	indexed atomic.Bool
@@ -25,8 +25,8 @@ type contractAuth struct {
 	checks  chan struct{}
 	// holds counts HoldsContract calls.
 	holds atomic.Uint64
-	// held is a hosted_app contract the index holds and Authorize never accepts,
-	// as a withdrawn or an expired one; nil holds none.
+	// held is a hosted_app contract the index holds and no lookup finds, as an
+	// expired one; nil holds none.
 	held *heldContract
 	// holdErr fails every HoldsContract call when set.
 	holdErr error
@@ -383,11 +383,11 @@ func TestRelayOnAnUnclaimedNodeIsRefusedWithoutTheGrace(t *testing.T) {
 	}
 }
 
-// TestRelayForTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace: the auth
-// index never indexes a hosted_app contract that the user, this node or a
-// member issued (mod/user/src/relay_admission.go admitToIndex), so a member's
+// TestHostedAppTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace: the auth
+// index never indexes a hosted_app contract whose subject is the user, this
+// node or a member (mod/user/src/index_admission.go admitToIndex), so a member's
 // relay for one of them is refused with no wait, under a 1 min grace.
-func TestRelayForTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace(t *testing.T) {
+func TestHostedAppTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace(t *testing.T) {
 	self, relayer := astral.GenerateIdentity(), astral.GenerateIdentity()
 	user, member := astral.GenerateIdentity(), astral.GenerateIdentity()
 	for name, caller := range map[string]*astral.Identity{
@@ -407,14 +407,11 @@ func TestRelayForTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace(t *testing.T) 
 	}
 }
 
-// TestRelayForACallerWhoseContractArrivedIsRefusedWithoutTheGrace: this node
-// already holds the caller's hosted_app contract to the relayer, as a withdrawn or
-// an expired one, so no swarm-state sync is pending; a relay that contract no
-// longer permits is refused with no wait, under a 1 min grace (D209, e2e
-// route-outcomes relay_refused).
-// note: mod/auth/src TestHoldsContractInAnyState pins that the index holds a
-// withdrawn and an expired contract alike.
-func TestRelayForACallerWhoseContractArrivedIsRefusedWithoutTheGrace(t *testing.T) {
+// TestHostedAppACallerWhoseContractArrivedIsRefusedWithoutTheGrace: this node
+// already holds the relayer's hosted_app contract to the caller, expired, so no
+// swarm-state sync is pending; the relay is refused with no wait, under a 1 min
+// grace (D209).
+func TestHostedAppACallerWhoseContractArrivedIsRefusedWithoutTheGrace(t *testing.T) {
 	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	auth := newContractAuth()
 	auth.held = &heldContract{issuer: relayer, subject: app}
@@ -424,11 +421,11 @@ func TestRelayForACallerWhoseContractArrivedIsRefusedWithoutTheGrace(t *testing.
 	awaitImmediateRefusal(t, sendRelay(t, peer, app, self), auth)
 }
 
-// TestRelayForACallerWithAContractToAnotherRelayerWaits: the only hosted_app
-// contract of the caller this node holds names another relayer, so its
-// contract to this relayer may still be in flight; the relay waits and is
+// TestHostedAppACallerWithAContractToAnotherRelayerWaits: the only hosted_app
+// contract to the caller this node holds is another relayer's, so this
+// relayer's may still be in flight; the relay waits and is
 // admitted when that contract is indexed during the grace (D209).
-func TestRelayForACallerWithAContractToAnotherRelayerWaits(t *testing.T) {
+func TestHostedAppACallerWithAContractToAnotherRelayerWaits(t *testing.T) {
 	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	auth := newContractAuth()
 	auth.held = &heldContract{issuer: astral.GenerateIdentity(), subject: app}
