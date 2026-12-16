@@ -188,8 +188,8 @@ func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity
 	return client.FollowSwarmState(ctx.WithIdentity(mod.node.Identity()), true)
 }
 
-// readSwarmStateOf reads the entry ref names from peer, the file ref.Path() of
-// peer's VFS (vfs.read), as this node, and decodes it (decodeEntry).
+// readSwarmStateOf reads the entry ref names from peer with vfs.read, as this
+// node.
 func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 	self := mod.node.Identity()
 	client := vfsClient.New(peer, core.NewClientAs(mod.node, self))
@@ -200,14 +200,10 @@ func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, 
 	return decodeEntry(ref, data)
 }
 
-// decodeEntry decodes data, the file of the entry ref names. Bytes whose
-// ObjectID is not ref.ID, or that hold more than one object, return an error;
-// bytes no blueprint here decodes return an error that wraps
+// decodeEntry decodes the file of the entry ref names. Bytes that are not
+// exactly the entry ref.ID names are an error; bytes no blueprint decodes wrap
 // swarmsync.ErrRejected.
-//
-// why the ID first: the peer sends bytes, and only bytes whose ObjectID is the
-// ID name the entry, so a peer cannot make this node reject an ID by serving
-// other bytes under it.
+// why the ID first: other bytes under an ID must not get that ID rejected.
 func decodeEntry(ref *user.SwarmStateRef, data []byte) (astral.Object, error) {
 	id, err := astral.Resolve(bytes.NewReader(data))
 	if err != nil || !id.IsEqual(ref.ID) {

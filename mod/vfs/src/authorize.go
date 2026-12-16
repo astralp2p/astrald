@@ -7,8 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
-// access is what an operation asks of a VFS: to read or to change the entry at path. An empty path asks for the
-// whole VFS.
+// access is a read or a write at path. An empty path is the whole VFS.
 type access struct {
 	write bool
 	path  string
@@ -17,7 +16,6 @@ type access struct {
 func readAt(path string) access  { return access{path: path} }
 func writeAt(path string) access { return access{write: true, path: path} }
 
-// action returns the vfs action that asks access for caller.
 func (a access) action(caller, vfsID *astral.Identity) apiauth.ActionObject {
 	base := apiauth.NewAction(caller)
 	path := astral.String16(a.path)
@@ -67,13 +65,8 @@ func (mod *Module) mayAccess(ctx *astral.Context, caller, vfsID *astral.Identity
 	return mod.allows(ctx, caller, vfsID, want)
 }
 
-// allows reports whether the auth module allows the action that asks want for caller, or else the evaluator of the
-// VFS allows it.
-//
-// why the evaluator here, once, and not in a handler of the auth walk: the walk also asks about the issuer of a
-// contract that names the caller, and an evaluator cannot tell that issuer from the caller, so it would allow
-// down a chain what the clauses it consults refuse to pass on. The evaluator is a property of the VFS, asked by the
-// op about its own caller (operator decision, 2026-12-16).
+// allows reports whether the auth module allows want for caller, or else the evaluator of the VFS does.
+// why: asked here, once about the caller, and never in the auth walk, which would ask it about a contract's issuer.
 func (mod *Module) allows(ctx *astral.Context, caller, vfsID *astral.Identity, want access) bool {
 	action := want.action(caller, vfsID)
 

@@ -21,8 +21,7 @@ type opFollowSwarmStateArgs struct {
 // may see, each authorized with its ID, and EOS when it may see none; an
 // answer that entered before its request follows the request (appStream).
 // With follow, the ref of each entry added later follows the EOS until the
-// caller closes the stream. The caller reads an entry with vfs.read of the
-// ref's Path.
+// caller closes the stream.
 //
 // why the wait for ready first: SeeSwarm needs the active contract and the
 // store needs its files, which Run loads before ready; a follower that asks

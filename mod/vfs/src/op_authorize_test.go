@@ -26,8 +26,22 @@ func (u *swarmReadUser) AuthorizeSwarmStateRead(_ *astral.Context, _ *astral.Ide
 	return u.allow
 }
 
-// The node's evaluator passes a read of the node's VFS to the user module, with the ObjectID of the file at the
-// path, or nil for a folder; it refuses a read of another VFS and a node without the user module.
+// askNode puts action to the node's vfs.authorize as the node and returns the type of the answer.
+func askNode(t *testing.T, mod *Module, action apiauth.ActionObject) string {
+	t.Helper()
+	c := manageOpen(t, mod.OpAuthorize, mod.identity, vfsapi.MethodAuthorize, "")
+	if err := c.ch.Send(action); err != nil {
+		t.Fatal(err)
+	}
+	obj, err := c.next(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return obj.ObjectType()
+}
+
+// The node's vfs.authorize passes a read of the node's VFS to the user module, with the ObjectID of the file at the
+// path, or nil for a folder; it refuses a write, another VFS, an invalid path and a node without the user module.
 func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	mod := testModule(t)
 	vol := createVFS(t, mod, mod.identity)
@@ -35,57 +49,42 @@ func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	file := addFile(t, mod, vol, kind.ID, "entry", "content")
 	u := &swarmReadUser{allow: true}
 	mod.User = u
-	reader := astral.GenerateIdentity()
-	read := func(vfsID *astral.Identity, path string) bool {
-		return mod.allowsNodeVFSRead(testContext(), &vfsapi.ReadAction{Action: apiauth.NewAction(reader), VFSID: vfsID, Path: astral.String16(path)})
+	reader := apiauth.NewAction(astral.GenerateIdentity())
+	read := func(vfsID *astral.Identity, path string) string {
+		return askNode(t, mod, &vfsapi.ReadAction{Action: reader, VFSID: vfsID, Path: astral.String16(path)})
 	}
+	ack, refused := (&astral.Ack{}).ObjectType(), "error_message"
 
-	if !read(mod.identity, "/kind/entry") || u.path != "/kind/entry" || u.fileID == nil || !u.fileID.IsEqual(file.ObjectID) {
+	if read(mod.identity, "/kind/entry") != ack || u.path != "/kind/entry" || u.fileID == nil || !u.fileID.IsEqual(file.ObjectID) {
 		t.Fatalf("a file read asked %q with %v; want the path and the file's ObjectID", u.path, u.fileID)
 	}
-	if !read(mod.identity, "/kind") || u.fileID != nil {
+	if read(mod.identity, "/kind") != ack || u.fileID != nil {
 		t.Fatalf("a folder read asked with %v; want no ObjectID", u.fileID)
 	}
 
 	u.asked = 0
-	if read(astral.GenerateIdentity(), "/kind/entry") || read(mod.identity, "kind") || u.asked != 0 {
-		t.Fatalf("another VFS or an invalid path reached the user module %d times", u.asked)
+	write := &vfsapi.WriteAction{Action: reader, VFSID: mod.identity, Path: "/kind/entry"}
+	if askNode(t, mod, write) != refused || read(astral.GenerateIdentity(), "/kind/entry") != refused ||
+		read(mod.identity, "kind") != refused || u.asked != 0 {
+		t.Fatalf("a write, another VFS or an invalid path reached the user module %d times", u.asked)
 	}
 
 	mod.User = nil
-	if read(mod.identity, "/kind/entry") {
+	if read(mod.identity, "/kind/entry") != refused {
 		t.Fatal("a node without the user module allowed a read")
 	}
 }
 
-// vfs.authorize rejects every caller but the node, and answers the node a refusal for an action that is not a read.
+// vfs.authorize rejects every caller but the node.
 func TestNodeEvaluatorServesOnlyTheNode(t *testing.T) {
 	mod := testModule(t)
-	createVFS(t, mod, mod.identity)
-	mod.User = &swarmReadUser{allow: true}
-
 	op, err := routing.NewOp(mod.OpAuthorize)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stranger := astral.GenerateIdentity()
-	q := astral.Launch(query.New(stranger, mod.identity, vfsapi.MethodAuthorize, nil))
+	q := astral.Launch(query.New(astral.GenerateIdentity(), mod.identity, vfsapi.MethodAuthorize, nil))
 	_, out := io.Pipe()
 	if _, err := op.RouteQuery(testContext(), q, out); err == nil {
 		t.Fatal("vfs.authorize accepted a caller other than the node")
-	}
-
-	for action, want := range map[apiauth.ActionObject]string{
-		&vfsapi.ReadAction{Action: apiauth.NewAction(stranger), VFSID: mod.identity, Path: "/swarmstate"}:  (&astral.Ack{}).ObjectType(),
-		&vfsapi.WriteAction{Action: apiauth.NewAction(stranger), VFSID: mod.identity, Path: "/swarmstate"}: "error_message",
-	} {
-		c := manageOpen(t, mod.OpAuthorize, mod.identity, vfsapi.MethodAuthorize, "")
-		if err := c.ch.Send(action); err != nil {
-			t.Fatal(err)
-		}
-		obj, err := c.next(t)
-		if err != nil || obj.ObjectType() != want {
-			t.Fatalf("%v answered %v, %v; want %v", action.ObjectType(), obj, err, want)
-		}
 	}
 }

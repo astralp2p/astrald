@@ -83,21 +83,10 @@ func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, ar
 	return ch.Send(&astral.Ack{})
 }
 
-// introduce exchanges memberships with nodeID (user.exchange_membership):
-// nodeID adds ac, this node's membership, and answers its own, which this node
-// adds. Then this node follows the set of nodeID, and introduce returns once
-// it counts nodeID as a member. nodeID follows this node's set once it learns
-// ac (SwarmMemberJoined, object_receiver.go).
-//
-// why the exchange: SeeSwarm admits a member only by the membership the
-// serving node holds, and the two nodes hold none of each other's, so each
-// would refuse the other's follow. Each node admits the other's membership as
-// every entry, so neither accepts a pushed contract.
-// why the wait: the membership of nodeID can rest on a membership this node
-// lacks, such as the one of the manager node that admitted nodeID; the follow
-// pulls it, and only then is the membership of nodeID admitted.
-// why no explicit link: the exchange routes over a direct link to nodeID,
-// which it opens when none exists (mod/nodes/src/query_router.go).
+// introduce exchanges memberships with nodeID (user.exchange_membership),
+// follows its set, and returns once this node counts nodeID as a member.
+// why the wait: the membership of nodeID can rest on one this node lacks, such
+// as its manager node's, which the follow pulls first.
 func (mod *Module) introduce(ctx *astral.Context, ac *auth.SignedContract, nodeID *astral.Identity) error {
 	if ac.ExpiresAt.Time().Before(time.Now()) {
 		return auth.ErrContractExpired

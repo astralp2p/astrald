@@ -35,8 +35,7 @@ var (
 	// ErrBackedOff refuses a pull from a peer within PollInterval of an Add
 	// error that was neither ErrNotYet nor ErrRejected.
 	ErrBackedOff = errors.New("peer backed off")
-	// ErrNotRead ends a pull in which a Read failed, so the caller reopens the
-	// follow and the next pull asks for the entry again.
+	// ErrNotRead ends a pull in which a Read failed, so the follow reopens.
 	ErrNotRead = errors.New("entry not read")
 )
 
@@ -53,16 +52,11 @@ type Puller struct {
 	// Head returns the number of entries in the local set.
 	Head func() uint64
 	// Follow streams a ref for each entry of peer's set
-	// (user.follow_swarm_state). A nil ref ends the snapshot; live refs may
-	// follow until the channel closes. The error is set once the channel
-	// closes: why the stream ended, or nil.
-	// note: the shape of the astral-go client, whose failed query yields a
-	// closed channel with the error set.
+	// (user.follow_swarm_state). A nil ref ends the snapshot. The error is set
+	// once the channel closes.
 	Follow func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error)
-	// Read fetches from peer the entry ref names, with its ID checked
-	// (vfs.read of ref.Path()). An error that wraps ErrRejected marks an
-	// entry no node can read back, which is never fetched again; any other
-	// error leaves the entry to the next pull (ErrNotRead).
+	// Read fetches the entry ref names from peer, its ID checked. An error
+	// wrapping ErrRejected is never fetched again; any other is ErrNotRead.
 	Read func(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error)
 	// Now is the clock of the peer backoff.
 	Now func() time.Time
@@ -114,16 +108,15 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 				return err
 			}
 		}
-		// why: the stream lists an ID once, so an entry whose Read failed is
-		// asked again only by a new follow; the snapshot is read to its end
-		// first, so one entry that fails holds back no other.
+		// why: only a new follow lists a failed entry again; ending after the
+		// snapshot lets no failed entry hold back the rest.
 		if s.live && s.notRead != nil {
 			return s.notRead
 		}
 	}
 }
 
-// entry is an entry Add refused as not yet, with the ref it was read by.
+// entry is an entry Add refused as not yet, with its ref.
 type entry struct {
 	ref *user.SwarmStateRef
 	obj astral.Object

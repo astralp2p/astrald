@@ -98,12 +98,8 @@ type Module interface {
 	// why one function: user.answer_request and the reactors that answer on
 	// their own write the same entries for the same request.
 	AnswerAs(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error)
-	// AuthorizeSwarmStateRead reports whether actor may read path in the
-	// node's VFS, where fileID is the ObjectID of the file at path, or nil
-	// when path names no file. A member reads /swarmstate and its kind
-	// folders; a member and a hosted app read the entry files that SeeSwarm
-	// allows them with the entry's ID. An entry file whose ObjectID is not
-	// the ID in its name is refused, and so is every other path.
-	// why public: the vfs module asks it as the evaluator of the node's VFS.
+	// AuthorizeSwarmStateRead reports whether actor may read path under
+	// /swarmstate of the node's VFS; fileID is the ObjectID of the file at
+	// path, or nil. The vfs module asks it for the node's vfs.authorize.
 	AuthorizeSwarmStateRead(ctx *astral.Context, actor *astral.Identity, path string, fileID *astral.ObjectID) bool
 }

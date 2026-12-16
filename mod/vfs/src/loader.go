@@ -15,8 +15,8 @@ import (
 type Loader struct{}
 
 // Load reads the config, migrates the tables, registers the Op-prefixed methods of the module as operations,
-// makes every VFS whose root ObjectID is cleared pending for the background compute, creates the VFS of the node
-// and names the node its evaluator.
+// makes every VFS whose root ObjectID is cleared pending for the background compute, creates the VFS of the node,
+// and names the node its evaluator (OpAuthorize).
 func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (core.Module, error) {
 	mod := &Module{
 		config:   defaultConfig,
@@ -55,8 +55,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 		return nil, fmt.Errorf("create the vfs of the node: %w", err)
 	}
 
-	// why: the node is the evaluator of its own VFS (OpAuthorize), so a member reads /swarmstate there.
-	if err := mod.SetEvaluator(mod.identity, mod.nodeEvaluator()); err != nil {
+	if err := mod.SetEvaluator(mod.identity, evaluatorPrefix+mod.identity.String()+evaluatorSuffix); err != nil {
 		return nil, fmt.Errorf("set the evaluator of the vfs of the node: %w", err)
 	}
 

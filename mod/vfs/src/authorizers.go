@@ -26,14 +26,12 @@ func (mod *Module) addAuthorizers() {
 	)
 }
 
-// AuthorizeReadAction allows the VFS identity to read its own VFS, and a root caller to read any VFS. It never
-// asks an evaluator; the op does, after the auth module refuses (mayAccess).
+// AuthorizeReadAction allows the VFS identity to read its own VFS, and a root caller to read any VFS.
 func (mod *Module) AuthorizeReadAction(_ *astral.Context, a *vfsapi.ReadAction) bool {
 	return mod.isOwnerOrRoot(a.Actor(), a.VFSID)
 }
 
-// AuthorizeWriteAction allows the VFS identity to change its own VFS, and a root caller to change any VFS. It never
-// asks an evaluator; the op does, after the auth module refuses (mayAccess).
+// AuthorizeWriteAction allows the VFS identity to change its own VFS, and a root caller to change any VFS.
 func (mod *Module) AuthorizeWriteAction(_ *astral.Context, a *vfsapi.WriteAction) bool {
 	return mod.isOwnerOrRoot(a.Actor(), a.VFSID)
 }
@@ -84,8 +82,7 @@ func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *apiauth.SeeObject
 		}
 	}
 
-	// note: VFS 6, section 6 "Reading by ObjectID" names no root caller here, so allows is asked alone.
-	// note: the read names no path, so an evaluator decides for the whole VFS.
+	// note: VFS 6, section 6 "Reading by ObjectID" names no root caller, so allows is asked alone.
 	for _, vfsID := range vfsIDs {
 		if !a.Actor().IsZero() && mod.allows(ctx, a.Actor(), vfsID, readAt("")) {
 			return true
