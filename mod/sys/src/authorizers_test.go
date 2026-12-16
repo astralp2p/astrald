@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -169,6 +170,44 @@ func TestManagerHoldsAdminManageAppsOnLocalQueriesOnly(t *testing.T) {
 			}
 			if got := mod.AuthorizeAdminManageApps(c.ctx, adminManageApps(c.actor)); got != c.want {
 				t.Fatalf("admin_manage_apps for %v: %v; want %v", c.name, got, c.want)
+			}
+		})
+	}
+}
+
+// TestManagerMayCallAnswerRequestOnLocalQueriesOnly: the appointed manager may
+// call user.answer_request for a query that originates on this node, and no
+// query from a link or an mcp listener, nor a context that names no origin,
+// nor another identity, nor any identity when no manager is appointed.
+func TestManagerMayCallAnswerRequestOnLocalQueriesOnly(t *testing.T) {
+	manager, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	query := func(origin string) *astral.Context {
+		return authmod.WithQueryOrigin(astral.NewContext(nil), origin)
+	}
+
+	for _, c := range []struct {
+		name      string
+		appointed bool
+		actor     *astral.Identity
+		ctx       *astral.Context
+		want      bool
+	}{
+		{"manager, empty origin", true, manager, query(""), true},
+		{"manager, local origin", true, manager, query(astral.OriginLocal), true},
+		{"manager, network origin", true, manager, query(astral.OriginNetwork), false},
+		{"manager, mcp origin", true, manager, query(astral.OriginMCP), false},
+		{"manager, unmarked context", true, manager, astral.NewContext(nil), false},
+		{"another app, local origin", true, other, query(astral.OriginLocal), false},
+		{"no manager appointed", false, manager, query(astral.OriginLocal), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			mod, _, _ := freshModule()
+			if c.appointed {
+				mod.appointment.Manager.Set(astral.NewContext(nil), manager)
+			}
+			a := &user.AnswerRequestAction{Action: auth.NewAction(c.actor)}
+			if got := mod.AuthorizeAnswerRequest(c.ctx, a); got != c.want {
+				t.Fatalf("answer_request for %v: %v; want %v", c.name, got, c.want)
 			}
 		})
 	}

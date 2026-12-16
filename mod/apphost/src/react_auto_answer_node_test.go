@@ -112,14 +112,15 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *crypto.Privat
 
 // TestAnswerRequestOnMemberHostSwitchOffReportsNoPower: on a Member host with
 // register_self_approve in its default state, off, user.answer_request
-// refuses to approve the host's own registration with "no power", for the
-// host, for a manager app the host granted the answer action and for the
-// user, and the host holds no Approval of it.
+// refuses to approve the host's own registration as the node with "no power",
+// for the host and for the user calling it, and the host holds no Approval of
+// it. An app the host granted the answer action may not call the op.
 //
-// why the manager's grant: power comes only from the handlers, and the
-// host's clause is node-local, so a contract the host signs hands on nothing.
-// why the user too: the host would issue the user's Approval, and the host
-// may not approve its own registration.
+// why the app's grant: the right to call is the node's, the user's and the
+// manager's alone, and the host's clause is node-local, so a contract the
+// host signs hands on nothing.
+// why the user too: the host would issue the Approval as the node, and the
+// host may not approve its own registration.
 func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	n, key := runMemberHost(t, "")
 	userID := secp256k1.Identity(secp256k1.PublicKey(key))
@@ -133,11 +134,17 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	grantAnswer(t, ctx, n, token.Identity)
 	id := fileRegistration(t, n, "app")
 
-	callers := map[string]*astral.Identity{"the host": n.Identity(), "the manager": token.Identity, "the user": userID}
-	for who, caller := range callers {
-		answer, err := n.User(caller).AnswerRequest(ctx, id, true)
-		if err == nil || err.Error() != usermod.ErrNoPower.Error() {
-			t.Errorf("%v approves: %v, %v; want %q", who, answer, err, usermod.ErrNoPower)
+	for who, c := range map[string]struct {
+		caller *astral.Identity
+		want   error
+	}{
+		"the host":                  {n.Identity(), usermod.ErrNoPower},
+		"the user":                  {userID, usermod.ErrNoPower},
+		"an app granted the answer": {token.Identity, auth.ErrNotPermitted},
+	} {
+		answer, err := n.User(c.caller).AnswerRequest(ctx, id, true, "node")
+		if err == nil || err.Error() != c.want.Error() {
+			t.Errorf("%v approves: %v, %v; want %q", who, answer, err, c.want)
 		}
 	}
 

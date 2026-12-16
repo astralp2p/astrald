@@ -68,6 +68,18 @@ func (mod *Module) AuthorizeAdminManageApps(ctx *astral.Context, a *auth.AdminMa
 	return authmod.IsLocalQuery(ctx) && mod.isManager(a.Actor())
 }
 
+// AuthorizeAnswerRequest grants calling user.answer_request to the appointed
+// manager, in every node state, for a query that originates on this node.
+//
+// why the manager: it answers the requests of the node it manages, as the node
+// or, on a node that holds the user key, as the user. It holds the action by
+// appointment, so the action stays on the notRequestable list of mod/auth.
+// why local queries only: an answer is signed with the keys this node holds
+// (authmod.IsLocalQuery).
+func (mod *Module) AuthorizeAnswerRequest(ctx *astral.Context, a *user.AnswerRequestAction) bool {
+	return authmod.IsLocalQuery(ctx) && mod.isManager(a.Actor())
+}
+
 // isManager reports whether actor is the non-zero appointed manager.
 func (mod *Module) isManager(actor *astral.Identity) bool {
 	manager := mod.Manager()

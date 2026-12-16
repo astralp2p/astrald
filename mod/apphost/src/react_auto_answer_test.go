@@ -161,20 +161,28 @@ func TestAutoAnswerSkipsRequestOfExpelledFiler(t *testing.T) {
 	}
 }
 
-// TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode: a Privileged node
-// writes nothing for a registration it approved or declined, and still
-// approves one that only another node answered.
-func TestAutoAnswerIgnoresRequestAlreadyAnsweredByThisNode(t *testing.T) {
+// TestAutoAnswerIgnoresRequestAlreadyAnswered: a Privileged node writes
+// nothing for a registration it approved or declined, or the swarm user
+// declined, and still approves one that only another node answered. An answer
+// that names no request, a member may sign one, answers nothing and breaks no
+// lookup.
+func TestAutoAnswerIgnoresRequestAlreadyAnswered(t *testing.T) {
 	self, other, host := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	approved, declined, foreign := registrationFiledBy(host), registrationFiledBy(host), registrationFiledBy(host)
-	declined.Name, foreign.Name = "declined", "foreign"
+	approved, declined, vetoed, foreign := registrationFiledBy(host), registrationFiledBy(host), registrationFiledBy(host), registrationFiledBy(host)
+	declined.Name, vetoed.Name, foreign.Name = "declined", "vetoed", "foreign"
 	v := &answerView{entries: []astral.Object{
-		approved, declined, foreign,
+		approved, declined, vetoed, foreign,
+		&user.SignedApproval{Approval: user.NewApproval(self, nil)},
+		&user.SignedDecline{Decline: user.NewDecline(self, nil)},
 		&user.SignedApproval{Approval: user.NewApproval(self, entryID(t, approved))},
 		&user.SignedDecline{Decline: user.NewDecline(self, entryID(t, declined))},
 		&user.SignedApproval{Approval: user.NewApproval(other, entryID(t, foreign))},
 	}}
 	mod, u := autoAnswerHost(t, self, true, self, v)
+	swarmUser := mod.User.Identity()
+	v.entries = append(v.entries,
+		&user.SignedDecline{Decline: user.NewDecline(swarmUser, nil)},
+		&user.SignedDecline{Decline: user.NewDecline(swarmUser, entryID(t, vetoed))})
 
 	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, foreign))
 	if len(u.asked) != 1 {

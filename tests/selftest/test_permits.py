@@ -95,7 +95,7 @@ class TestGrant(unittest.IsolatedAsyncioTestCase):
         with connecting({"host": host, "key": key}):
             got = await permits.grant("host", "app-token", APP, USER_TOKEN, ["mod.auth.a"], key_endpoint="key", window=5)
         self.assertEqual(got, CONTRACT)
-        self.assertIn(f"user.answer_request?id={REQ1}&answer=approve&out=json", key.calls)
+        self.assertIn(f"user.answer_request?id={REQ1}&answer=approve&as=user&out=json", key.calls)
 
     async def test_a_refused_answer_ends_the_wait_with_the_refusal(self):
         async def host_script(qs):
@@ -177,7 +177,7 @@ class TestObjectReader(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(got, "app-token")
         self.assertEqual(host.apphost.asked, ("reader", False))
         granted.assert_awaited_once_with("host", "app-token", APP, USER_TOKEN,
-                                         [permits.SEE_OBJECTS], key_endpoint="key")
+                                         [permits.SEE_OBJECTS], key_endpoint="key", as_="node")
         self.assertEqual(host.tokens, ["host-token", "app-token"])
         self.assertEqual(host.objects.calls, [("local", permits.PROBE, "target-id")])
 

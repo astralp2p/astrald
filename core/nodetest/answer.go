@@ -26,7 +26,7 @@ func (n *Node) AnswerAsUser(userID, joiner *astral.Identity, approve bool) astra
 			return false
 		}
 		var err error
-		answer, err = n.User(userID).AnswerRequest(ctx, id, approve)
+		answer, err = n.User(userID).AnswerRequest(ctx, id, approve, "user")
 		switch {
 		case err == nil:
 			return true

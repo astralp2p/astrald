@@ -59,18 +59,18 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 	}
 }
 
-// TestUserApprovesPrivilegedHostsOwnRequestWithAppLink: in a one-node world,
-// an app asks its host, the claimed node, for SeeObjects and ServeObjects.
-// The user's user.answer_request on the host ends the call with the link from
-// the host to the app: it names the request, carries each permit undelegable
-// and verifies, and the app holds each permit it was refused before. The
-// host wrote no proposal for the request, so its reactor did not answer it.
-// A second call for the same permits answers the same link and files
-// nothing.
+// TestUserApprovesHostsOwnRequestAsTheUser: in a one-node world, an app asks
+// its host, the claimed node, for SeeObjects and ServeObjects. The user's
+// user.answer_request as the user on the host writes the host link, from the
+// user to the host, which the host proposed and both signed, and the host
+// links its app: the call ends with the link from the host to the app, which
+// names the request, carries each permit undelegable and verifies, and the
+// app holds each permit it was refused before. A second call for the same
+// permits answers the same link and files nothing.
 //
-// why: the host is the only Privileged node, so no other node may approve the
-// request it filed.
-func TestUserApprovesPrivilegedHostsOwnRequestWithAppLink(t *testing.T) {
+// why as the user: the host is the only Privileged node, and it may not
+// approve the request it filed as itself.
+func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	userID := n.Bootstrap("").Identity
 	app := registerOn(t, n, "h3n8v2c6p4w9z1k7m5q2r8t0x3").Identity
@@ -107,8 +107,9 @@ func TestUserApprovesPrivilegedHostsOwnRequestWithAppLink(t *testing.T) {
 			t.Errorf("the app is refused %v through the link; want allowed", a.ObjectType())
 		}
 	}
-	if p := proposalFor(t, ctx, n, id); p != nil {
-		t.Fatalf("the host proposed %v for its own request; want no reactor answer", p.Contract)
+	p := proposalFor(t, ctx, n, id)
+	if p == nil || !p.ProposedBy.IsEqual(n.Identity()) || !p.Contract.Issuer.IsEqual(userID) || !p.Contract.Subject.IsEqual(n.Identity()) || p.Contract.Permits[0].Delegation != 1 {
+		t.Fatalf("the set holds the proposal %v; want the host's of the link from the user %v to the host, delegable one hop", p, userID)
 	}
 
 	again, err := apphostclient.New(n.Identity(), core.NewClientAs(n.Node, app)).RequestContract(ctx, permits, func(obj astral.Object) {
@@ -150,7 +151,7 @@ func requestApprovedContract(t *testing.T, ctx *astral.Context, n *nodetest.Node
 		}
 		id = got
 		go func() {
-			_, err := n.User(userID).AnswerRequest(ctx, got, true)
+			_, err := n.User(userID).AnswerRequest(ctx, got, true, "user")
 			if err != nil {
 				stop()
 			}

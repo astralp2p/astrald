@@ -13,11 +13,14 @@ var ErrRequestExpired = errors.New("request expired")
 // decline.
 var ErrInvalidAnswer = errors.New("invalid answer: want approve or decline")
 
+// ErrInvalidAs answers an as argument that is neither node nor user.
+var ErrInvalidAs = errors.New("invalid as: want node or user")
+
 // ErrNotAnswerable answers an answer to a request of a kind no answer action
 // is written for.
 var ErrNotAnswerable = errors.New("request kind not answerable")
 
-// ErrNoPower answers an answer that auth does not allow the actor.
+// ErrNoPower answers an answer that auth does not allow the signer.
 //
 // why the bare words: Control Plane reads "no power" as the refusal of an
 // approval.

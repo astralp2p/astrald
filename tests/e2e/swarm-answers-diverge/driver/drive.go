@@ -60,7 +60,7 @@ func drive(path string) error {
 		return err
 	}
 
-	answer, err := userclient.New(nil, decliner.Client).AnswerRequest(ctx, requestID, false)
+	answer, err := userclient.New(nil, decliner.Client).AnswerRequest(ctx, requestID, false, "node")
 	if err != nil {
 		return fmt.Errorf("node3 declines the request: %w", err)
 	}

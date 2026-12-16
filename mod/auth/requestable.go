@@ -47,6 +47,8 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // chain.
 // why the registration and contract request answers: a link carrying one would
 // let its subject approve requests, its own host's registration included.
+// why the answer_request call: the node, the user and the manager hold it by
+// role, never by contract.
 var notRequestable = []string{
 	auth.SudoAction{}.ObjectType(),
 	nodes.RelayForAction{}.ObjectType(),
@@ -66,6 +68,7 @@ var notRequestable = []string{
 	nodes.ConnectAction{}.ObjectType(),
 	apphost.ApproveAppRegistrationAction{}.ObjectType(),
 	user.ApproveContractRequestAction{}.ObjectType(),
+	user.AnswerRequestAction{}.ObjectType(),
 }
 
 // RequestablePermit returns the first reason no request may ask for p, or

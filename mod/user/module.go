@@ -79,32 +79,23 @@ type Module interface {
 	// why public: the hosting node's approval clause in mod/apphost reads who
 	// filed a registration request.
 	SwarmGet(id *astral.ObjectID) (astral.Object, bool)
-	// AnswerAs answers the request with the entry ID id for actor: it
+	// AnswerAs answers the request with the entry ID id as signer: it
 	// approves the request when approve is true and declines it otherwise. It
 	// returns the entries that carry the answer, the answer first, and adds
 	// none of them: user.answer_request adds them, and a SwarmReactor returns
 	// them.
 	//
-	// Either answer needs the answer action of the request's kind for actor,
+	// Either answer needs the answer action of the request's kind for signer,
 	// from the user module or the SwarmKindProvider that owns the kind;
 	// without it AnswerAs returns ErrNoPower, and for a kind with no answer
-	// kind ErrNotAnswerable. A decline is a Decline signed by this node. A
-	// kind whose approval this node signs returns ErrNoPower too when the
-	// action is not this node's, such as an app registration. A contract
-	// request this node filed is the exception: this node approves it when it
-	// holds ManageSwarmAction and may issue each permit. An expired request
-	// returns ErrRequestExpired, and a request filed later than now
-	// ErrRequestFromFuture. A repeated answer returns the entries of the
-	// first.
+	// kind ErrNotAnswerable. The signer's key signs the answer, and a key this
+	// node does not hold or bind returns an error that writes nothing. A
+	// ContractRequest is the exception in part: this node proposes its link
+	// and signs the proposal, and the signer issues the link. An expired
+	// request returns ErrRequestExpired, and a request filed later than now
+	// ErrRequestFromFuture. A repeated answer returns the entries of the first.
 	//
 	// why one function: user.answer_request and the reactors that answer on
 	// their own write the same entries for the same request.
-	AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error)
-	// NodeApproval returns this node's Approval of the request id: the one
-	// SwarmState holds, else a new one the node key signs. It adds nothing.
-	//
-	// why public: the AnswerKind of a SwarmKindProvider approves with it, and
-	// the lookup keeps a second Approval out, since an ASN.1 signature is
-	// randomized.
-	NodeApproval(ctx *astral.Context, id *astral.ObjectID) (*user.SignedApproval, error)
+	AnswerAs(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error)
 }

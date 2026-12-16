@@ -118,7 +118,8 @@ async def join_until(joiner: dict, carrier: dict, seconds: float, powers: str = 
 async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "approve",
                       window: float = ANSWER_WINDOW):
     """The User answers the open join request of `joiner` on `key`, the node
-    that holds the User's key, and returns the answer the node wrote.
+    that holds the User's key, and returns the answer the node wrote. The User
+    key signs it (`as=user`): only the User may answer a join.
 
     It waits up to `window` seconds for a request it can answer.
     """
@@ -129,7 +130,7 @@ async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "ap
                 if status != OPEN:
                     continue
                 try:
-                    return await jsonops.value(c, f"user.answer_request?id={id_}&answer={answer}&out=json")
+                    return await jsonops.value(c, f"user.answer_request?id={id_}&answer={answer}&as=user&out=json")
                 except jsonops.OpError as e:
                     if not any(text in str(e) for text in NOT_YET):
                         raise

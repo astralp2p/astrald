@@ -52,12 +52,14 @@ type walkFixture struct {
 	*answerFixture
 	authority *authsrc.Module
 	userID    *astral.Identity
+	userKey   *crypto.PrivateKey
 }
 
 func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *walkFixture {
 	t.Helper()
 	f := newAnswerFixture(t, true, entries...)
-	userID := astral.GenerateIdentity()
+	userKey := secp256k1.New()
+	userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
 	authority, mod := answerWalk(t, userID, f.nodeID)
 	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	seedMember(t, authority, userID, f.nodeID, time.Hour, powers...)
@@ -67,12 +69,17 @@ func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *wa
 	}
 	// why a table of its own: the answer kinds of the table call the module
 	// they were built for.
-	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{user: mod}})
+	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{}})
 	mod.swarmState = f.mod.swarmState
 	mod.Crypto = f.mod.Crypto
 	mod.ready = f.mod.ready
 	f.mod, f.auth = mod, nil
-	return &walkFixture{answerFixture: f, authority: authority, userID: userID}
+	return &walkFixture{answerFixture: f, authority: authority, userID: userID, userKey: userKey}
+}
+
+// holdUserKey has the node of f hold the user key beside its own.
+func (f *walkFixture) holdUserKey() {
+	f.mod.Crypto = partyKeys{keys: []*crypto.PrivateKey{f.key, f.userKey}}
 }
 
 // file adds to the set of f a request that a filer holding a Membership with
@@ -111,13 +118,21 @@ func react(t *testing.T, mod *Module) []astral.Object {
 	return out
 }
 
-// requireBatch fails unless objs is the answer of node to the request req,
-// in the order the set admits it: an Approval, a proposal of the link from
-// node to the filer of req with each permit of req delegable one hop, and the
-// signature of node on that link, each signed by key.
+// requireBatch fails unless objs is the answer of the node of key to the
+// request req, in the order the set admits it: an Approval, a proposal of the
+// link from the node to the filer of req with each permit of req delegable one
+// hop, and the signature of the node on that link, each signed by key.
 func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRequest, key *crypto.PrivateKey) *auth.Contract {
 	t.Helper()
-	node, id := secp256k1.Identity(secp256k1.PublicKey(key)), mustID(t, req)
+	return requireBatchAs(t, objs, req, key, key)
+}
+
+// requireBatchAs is requireBatch for the answer of the signer of signerKey: the
+// signer's Approval and signature on the link, and the proposal of the link
+// from the signer, which the node of nodeKey proposes and signs.
+func requireBatchAs(t *testing.T, objs []astral.Object, req *user.SignedContractRequest, nodeKey, signerKey *crypto.PrivateKey) *auth.Contract {
+	t.Helper()
+	node, signer, id := secp256k1.Identity(secp256k1.PublicKey(nodeKey)), secp256k1.Identity(secp256k1.PublicKey(signerKey)), mustID(t, req)
 	if len(objs) != 3 {
 		t.Fatalf("answered %v; want an Approval, a proposal and a signature", objs)
 	}
@@ -127,12 +142,12 @@ func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRe
 	if !aok || !pok || !sok || a.IsNil() || p.IsNil() || p.Contract == nil {
 		t.Fatalf("answered %v; want an Approval, a proposal and a signature", objs)
 	}
-	if !a.Issuer.IsEqual(node) || !a.RequestID.IsEqual(id) {
-		t.Errorf("approved %v as %v; want %v as %v", a.RequestID, a.Issuer, id, node)
+	if !a.Issuer.IsEqual(signer) || !a.RequestID.IsEqual(id) {
+		t.Errorf("approved %v as %v; want %v as %v", a.RequestID, a.Issuer, id, signer)
 	}
 	c := p.Contract
-	if !p.ProposedBy.IsEqual(node) || !c.Issuer.IsEqual(node) || !c.Subject.IsEqual(req.FiledBy) || !c.RequestID.IsEqual(id) {
-		t.Errorf("%v proposed %v → %v for %v; want %v → %v for %v", p.ProposedBy, c.Issuer, c.Subject, c.RequestID, node, req.FiledBy, id)
+	if !p.ProposedBy.IsEqual(node) || !c.Issuer.IsEqual(signer) || !c.Subject.IsEqual(req.FiledBy) || !c.RequestID.IsEqual(id) {
+		t.Errorf("%v proposed %v → %v for %v; want %v → %v for %v", p.ProposedBy, c.Issuer, c.Subject, c.RequestID, signer, req.FiledBy, id)
 	}
 	if len(c.Permits) != len(req.Permits) {
 		t.Fatalf("proposed the permits %v; want those of %v", c.Permits, req.Permits)
@@ -142,17 +157,17 @@ func requireBatch(t *testing.T, objs []astral.Object, req *user.SignedContractRe
 			t.Errorf("proposed the permit %v:%v; want %v:1", permit.Action, permit.Delegation, req.Permits[i].Action)
 		}
 	}
-	if !s.ProposalID.IsEqual(mustID(t, p)) || !s.Signer.IsEqual(node) {
-		t.Errorf("signed the proposal %v as %v; want %v as %v", s.ProposalID, s.Signer, mustID(t, p), node)
+	if !s.ProposalID.IsEqual(mustID(t, p)) || !s.Signer.IsEqual(signer) {
+		t.Errorf("signed the proposal %v as %v; want %v as %v", s.ProposalID, s.Signer, mustID(t, p), signer)
 	}
-	pub := secp256k1.PublicKey(key)
+	nodePub, signerPub := secp256k1.PublicKey(nodeKey), secp256k1.PublicKey(signerKey)
 	for name, sig := range map[string]error{
-		"approval": secp256k1mod.VerifyASN1(pub, a.SignableHash(), a.IssuerSig),
-		"proposal": secp256k1mod.VerifyASN1(pub, p.SignableHash(), p.ProposedBySig),
-		"contract": secp256k1mod.VerifyASN1(pub, c.SignableHash(), s.Sig),
+		"approval": secp256k1mod.VerifyASN1(signerPub, a.SignableHash(), a.IssuerSig),
+		"proposal": secp256k1mod.VerifyASN1(nodePub, p.SignableHash(), p.ProposedBySig),
+		"contract": secp256k1mod.VerifyASN1(signerPub, c.SignableHash(), s.Sig),
 	} {
 		if sig != nil {
-			t.Errorf("the node key did not sign the %v: %v", name, sig)
+			t.Errorf("the key of the %v did not sign the %v: %v", name, name, sig)
 		}
 	}
 	return c
@@ -330,6 +345,7 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 		auth.StoreObjectsAction{}.ObjectType(), auth.AdminObjectsAction{}.ObjectType(),
 		auth.ServeAppsAction{}.ObjectType(), connectType,
 		apphost.ApproveAppRegistrationAction{}.ObjectType(), user.ApproveContractRequestAction{}.ObjectType(),
+		user.AnswerRequestAction{}.ObjectType(),
 	} {
 		t.Run(denied, func(t *testing.T) {
 			walk := newWalkFixture(t, managesSwarm)
@@ -438,11 +454,11 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 	}
 }
 
-// TestAnswerIgnoresStoredAnswerWithoutRequestID: an Approval, a Decline and a
-// proposal of this node that name no request stay in the set and answer no
-// request: the user's approval and decline of a request of a module's kind
-// write new entries, and the reactor still answers the contract request of a
-// Privileged filer.
+// TestAnswerIgnoresStoredAnswerWithoutRequestID: an Approval and a Decline of
+// this node and of the user, and a proposal of this node, that name no request
+// stay in the set and answer no request: the approval and decline as the user
+// of a request of a module's kind write new entries, and the reactor still
+// answers the contract request of a Privileged filer.
 //
 // why: a member may sign an entry with a nil RequestID, and a lookup that
 // compared it panicked.
@@ -451,18 +467,23 @@ func TestAnswerIgnoresStoredAnswerWithoutRequestID(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm, other)
 	contract := f.file(t, managesSwarm, adminNetworkType)
 	noRequest := &auth.Contract{Issuer: f.nodeID, Subject: astral.GenerateIdentity()}
-	for _, e := range []astral.Object{
-		&user.SignedApproval{Approval: user.NewApproval(f.nodeID, nil), IssuerSig: validSig()},
-		&user.SignedDecline{Decline: user.NewDecline(f.nodeID, nil), IssuerSig: validSig()},
+	entries := []astral.Object{
 		&user.SignedContractProposal{ContractProposal: &user.ContractProposal{Contract: noRequest, ProposedBy: f.nodeID}, ProposedBySig: validSig()},
-	} {
+	}
+	for _, issuer := range []*astral.Identity{f.nodeID, f.userID} {
+		entries = append(entries,
+			&user.SignedApproval{Approval: user.NewApproval(issuer, nil), IssuerSig: validSig()},
+			&user.SignedDecline{Decline: user.NewDecline(issuer, nil), IssuerSig: validSig()})
+	}
+	for _, e := range entries {
 		if _, err := f.mod.swarmState.Add(nil, e); err != nil {
 			t.Fatalf("add %v: %v", e.ObjectType(), err)
 		}
 	}
 
+	f.holdUserKey()
 	for _, word := range []string{"approve", "decline"} {
-		objs := f.answer(t, f.userID, mustID(t, other), word, "")
+		objs := f.answerAs(t, f.userID, mustID(t, other), word, "user", "")
 		if len(objs) != 1 {
 			t.Fatalf("%v answered %v; want one entry", word, objs)
 		}
@@ -692,30 +713,6 @@ func (h partyKeys) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto.Sig
 	return nil, &cryptomod.ErrKeyNotHeld{Key: key}
 }
 
-// fileOwn adds to the set of f a request that the node of f files for app,
-// asking for permits, and returns it. The auth of f signs with the node key
-// and with each of keys.
-func (f *walkFixture) fileOwn(t *testing.T, app *astral.Identity, keys []*crypto.PrivateKey, permits ...*auth.Permit) *user.SignedContractRequest {
-	t.Helper()
-	f.authority.Crypto = partyKeys{keys: append([]*crypto.PrivateKey{f.key}, keys...)}
-	f.authority.Add(f.mod.serveObjectsAuthorizers()...)
-	body := user.NewContractRequest(f.nodeID, app, permits)
-	req := &user.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
-	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
-		t.Fatalf("add the request: %v", err)
-	}
-	return req
-}
-
-// ownPermits returns unconstrained permits for SeeObjects and ServeObjects,
-// the permits an object-provider app asks its host for.
-func ownPermits() []*auth.Permit {
-	return []*auth.Permit{
-		{Action: astral.String8(seeObjectsType)},
-		{Action: astral.String8(auth.ServeObjectsAction{}.ObjectType())},
-	}
-}
-
 // storedAfter returns the entries the set of f holds after its first n.
 func (f *walkFixture) storedAfter(n int) (out []astral.Object) {
 	for _, id := range SwarmIDsForTest(f.mod.swarmState)[n:] {
@@ -725,156 +722,93 @@ func (f *walkFixture) storedAfter(n int) (out []astral.Object) {
 	return out
 }
 
-// requireAppLink fails unless objs is the answer of the node of f to its own
-// request req: its Approval, and the contract from the node to the app of
-// req that names req, carries each permit of req undelegable, expires within
-// the hour of the node's membership, and is signed by the node key and
-// appKey.
-func requireAppLink(t *testing.T, f *walkFixture, objs []astral.Object, req *user.SignedContractRequest, appKey *crypto.PrivateKey) {
-	t.Helper()
-	id := mustID(t, req)
-	if len(objs) != 2 {
-		t.Fatalf("answered %v; want an Approval and the app link", objs)
-	}
-	a, aok := objs[0].(*user.SignedApproval)
-	link, lok := objs[1].(*auth.SignedContract)
-	if !aok || !lok || a.IsNil() || link.IsNil() {
-		t.Fatalf("answered %v; want an Approval and the app link", objs)
-	}
-	if !a.Issuer.IsEqual(f.nodeID) || !a.RequestID.IsEqual(id) {
-		t.Errorf("approved %v as %v; want %v as %v", a.RequestID, a.Issuer, id, f.nodeID)
-	}
-	if !link.Issuer.IsEqual(f.nodeID) || !link.Subject.IsEqual(req.Identity) || !link.RequestID.IsEqual(id) {
-		t.Errorf("linked %v → %v for %v; want %v → %v for %v", link.Issuer, link.Subject, link.RequestID, f.nodeID, req.Identity, id)
-	}
-	if len(link.Permits) != len(req.Permits) {
-		t.Fatalf("linked the permits %v; want those of %v", link.Permits, req.Permits)
-	}
-	for i, p := range link.Permits {
-		if p.Action != req.Permits[i].Action || p.Delegation != 0 {
-			t.Errorf("linked the permit %v:%v; want %v:0", p.Action, p.Delegation, req.Permits[i].Action)
-		}
-	}
-	if expires := link.ExpiresAt.Time(); !expires.After(time.Now()) || expires.After(time.Now().Add(time.Hour)) {
-		t.Errorf("the link expires at %v; want the expiry of the node's membership, within the hour", expires)
-	}
-	for name, sig := range map[string]error{
-		"approval as the node": secp256k1mod.VerifyASN1(secp256k1.PublicKey(f.key), a.SignableHash(), a.IssuerSig),
-		"link as the node":     secp256k1mod.VerifyASN1(secp256k1.PublicKey(f.key), link.SignableHash(), link.IssuerSig),
-		"link as the app":      secp256k1mod.VerifyASN1(secp256k1.PublicKey(appKey), link.SignableHash(), link.SubjectSig),
-	} {
-		if sig != nil {
-			t.Errorf("the %v does not verify: %v", name, sig)
-		}
-	}
-}
-
-// TestUserApprovesServeObjectsOnFilingHost: a Privileged host files a request
-// for SeeObjects and ServeObjects for an app whose key it holds. The user's
-// approval through user.answer_request on the host writes the host's
-// Approval and the link from the host to the app, each permit undelegable
-// and signed by the host and the app key, and answers the Approval. A second
-// approval answers the same Approval and writes nothing.
+// TestFilerNodeApprovesItsOwnRequestAsTheUser: the reactor of a Privileged
+// node writes nothing for a request the node filed, and user.answer_request
+// as the node answers "no power", since the filer may not approve its own
+// request. As the user, it answers the user's Approval, the node's proposal of
+// the link from the user to the node, which no expiry of the node's membership
+// bounds, and the user's signature on it; the node signs as the subject, and
+// the contract assembles.
 //
-// why ServeObjects: the host grants it only as the issuer of the app link
-// (AuthorizeServeObjectsAsIssuer), and the filer's request had no answerer.
-func TestUserApprovesServeObjectsOnFilingHost(t *testing.T) {
+// why the user key: the proposal is the node's, and the Approval and the
+// contract carry the user's signatures.
+func TestFilerNodeApprovesItsOwnRequestAsTheUser(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	appKey := secp256k1.New()
-	req := f.fileOwn(t, secp256k1.Identity(secp256k1.PublicKey(appKey)), []*crypto.PrivateKey{appKey}, ownPermits()...)
-	id := mustID(t, req)
-
-	first := f.answer(t, f.userID, id, "approve", "")
-	after := SwarmIDsForTest(f.mod.swarmState)
-	second := f.answer(t, f.userID, id, "approve", "")
-
-	requireAppLink(t, f, f.storedAfter(1), req, appKey)
-	if len(first) != 1 || len(second) != 1 {
-		t.Fatalf("answered %v, then %v; want one Approval each", first, second)
+	body := user.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*auth.Permit{{Action: astral.String8(adminNetworkType)}})
+	req := &user.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
+	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
+		t.Fatalf("add the request: %v", err)
 	}
-	requireEntry(t, first[0], after[1])
-	requireEntry(t, second[0], after[1])
-	f.requireUnchanged(t, after)
-}
-
-// TestReactorNeverApprovesOwnRequest: the reactor of a Privileged host writes
-// nothing for a request the host filed for an app whose key it holds, and
-// user.answer_request called by the host's own identity answers "no power"
-// and writes nothing. Once the user approves the request, a pass of the
-// reactor still writes nothing.
-//
-// why: the handler refuses the filer as the actor, so the direct link to the
-// app needs the user's consent.
-func TestReactorNeverApprovesOwnRequest(t *testing.T) {
-	f := newWalkFixture(t, managesSwarm)
-	appKey := secp256k1.New()
-	req := f.fileOwn(t, secp256k1.Identity(secp256k1.PublicKey(appKey)), []*crypto.PrivateKey{appKey}, ownPermits()...)
 	id, before := mustID(t, req), SwarmIDsForTest(f.mod.swarmState)
 
 	if out := react(t, f.mod); len(out) != 0 {
-		t.Fatalf("the reactor wrote %v for the host's own request; want nothing", out)
+		t.Fatalf("the reactor wrote %v for the node's own request; want nothing", out)
 	}
-	requireRefusal(t, f.answer(t, f.nodeID, id, "approve", ""), usermod.ErrNoPower.Error())
+	requireRefusal(t, f.answerAs(t, f.userID, id, "approve", "node", ""), usermod.ErrNoPower.Error())
+	f.mod.Crypto = partyKeys{keys: []*crypto.PrivateKey{f.key}}
+	noKey := fmt.Errorf("sign the answer: %w", &cryptomod.ErrKeyNotHeld{Key: secp256k1.FromIdentity(f.userID)})
+	requireRefusal(t, f.answerAs(t, f.userID, id, "approve", "user", ""), noKey.Error())
 	f.requireUnchanged(t, before)
 
-	if objs := f.answer(t, f.userID, id, "approve", ""); len(objs) != 1 {
-		t.Fatalf("the user's approval answered %v; want the Approval", objs)
+	f.holdUserKey()
+	if objs := f.answerAs(t, f.userID, id, "approve", "user", ""); len(objs) != 1 {
+		t.Fatalf("the approval as the user answered %v; want the Approval", objs)
 	}
-	after := SwarmIDsForTest(f.mod.swarmState)
-	if out := react(t, f.mod); len(out) != 0 {
-		t.Fatalf("the reactor wrote %v after the user's approval; want nothing", out)
+	c := requireBatchAs(t, f.storedAfter(1), req, f.key, f.userKey)
+	if expires := c.ExpiresAt.Time(); expires.Before(time.Now().Add(24 * time.Hour)) {
+		t.Errorf("the link expires at %v; want no bound from the node's membership, which ends within the hour", expires)
 	}
-	f.requireUnchanged(t, after)
+
+	store := f.mod.swarmState
+	reactors := newSwarmReactors(silentLog(f.nodeID))
+	signer := &subjectSigner{node: f.nodeID, sign: (&nodeKey{key: f.key}).sign}
+	reactors.attach("subject_signer", usermod.ReactOn(signer.react))
+	reactors.attach("assembler", assembler{})
+	for range 2 {
+		reactors.pass(astral.NewContext(nil), swarmView{store, f.mod.Identity}, store.Add)
+	}
+	contract := findEntry(store, func(sc *auth.SignedContract) bool { return !sc.IsNil() })
+	if contract == nil || !contract.Issuer.IsEqual(f.userID) || !contract.Subject.IsEqual(f.nodeID) {
+		t.Fatalf("assembled %v; want the contract from the user to the node", contract)
+	}
 }
 
-// TestOwnRequestOfMemberHostStaysUnanswerable: the user's approval through
-// user.answer_request on the host that filed a request answers "no power" and
-// writes nothing on a Member or a Trusted host, on a Privileged host that may
-// not issue a permit the request asks for, and on a Privileged host that does
-// not hold the app's key. The reactor of the host writes nothing either.
-//
-// why a Member or a Trusted host: it holds its rights for itself alone
-// (NodeLocal), so its link to the app would head no chain.
-// why a permit only the user may issue: the handler admits the user's
-// approval, so the refusal is approveOwnRequest's, because the host issues
-// the link. A permit nobody may issue is refused at the handler.
-func TestOwnRequestOfMemberHostStaysUnanswerable(t *testing.T) {
-	appKey := secp256k1.New()
-	app := secp256k1.Identity(secp256k1.PublicKey(appKey))
-	notHeld := fmt.Errorf("%w: sign as subject: %w", usermod.ErrNoPower, &cryptomod.ErrKeyNotHeld{Key: secp256k1.FromIdentity(app)})
-	// userIssues lets the user, and not the host, issue SeeNodeState.
-	userIssues := func(f *walkFixture) {
-		f.authority.Add(authmod.Func[*auth.SeeNodeStateAction](func(_ *astral.Context, a *auth.SeeNodeStateAction) bool {
-			return a.Actor().IsEqual(f.userID)
-		}))
-	}
-	for _, c := range []struct {
-		name   string
-		powers []string
-		action string
-		grant  func(*walkFixture)
-		keys   []*crypto.PrivateKey
-		want   string
-	}{
-		{"a Member host", nil, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Trusted host", []string{manageUserDataAction}, seeObjectsType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host and a permit only the user may issue", managesSwarm, seeNodeStateType, userIssues, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host and a permit nobody may issue", managesSwarm, seeNodeStateType, nil, []*crypto.PrivateKey{appKey}, usermod.ErrNoPower.Error()},
-		{"a Privileged host without the app key", managesSwarm, seeObjectsType, nil, nil, notHeld.Error()},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := newWalkFixture(t, c.powers)
-			if c.grant != nil {
-				c.grant(f)
-			}
-			req := f.fileOwn(t, app, c.keys, &auth.Permit{Action: astral.String8(c.action)})
-			before := SwarmIDsForTest(f.mod.swarmState)
+// TestDeclineAsTheUserEndsTheAnswerContractRule: a Decline signed by the user
+// key ends the rule of the reactor of a Privileged node for a request of a
+// Privileged filer, as a Decline of the node does, and a pass with no Decline
+// writes the batch.
+func TestDeclineAsTheUserEndsTheAnswerContractRule(t *testing.T) {
+	for _, as := range []string{"", "node", "user"} {
+		t.Run("declined as "+as, func(t *testing.T) {
+			f := newWalkFixture(t, managesSwarm)
+			f.holdUserKey()
+			req := f.file(t, managesSwarm, adminNetworkType)
 
-			if out := react(t, f.mod); len(out) != 0 {
-				t.Fatalf("the reactor wrote %v; want nothing", out)
+			if as != "" {
+				objs := f.answerAs(t, f.userID, mustID(t, req), "decline", as, "")
+				d, ok := objs[0].(*user.SignedDecline)
+				if len(objs) != 1 || !ok || d.IsNil() || !d.RequestID.IsEqual(mustID(t, req)) {
+					t.Fatalf("answered %v; want a Decline of the request", objs)
+				}
+				key := f.key
+				if as == "user" {
+					key = f.userKey
+				}
+				if !d.Issuer.IsEqual(secp256k1.Identity(secp256k1.PublicKey(key))) {
+					t.Fatalf("declined as %v; want the %v", d.Issuer, as)
+				}
+				if err := secp256k1mod.VerifyASN1(secp256k1.PublicKey(key), d.SignableHash(), d.IssuerSig); err != nil {
+					t.Fatalf("the key of the %v did not sign the Decline: %v", as, err)
+				}
 			}
-			requireRefusal(t, f.answer(t, f.userID, mustID(t, req), "approve", ""), c.want)
-			f.requireUnchanged(t, before)
+
+			out := react(t, f.mod)
+
+			if as == "" {
+				requireBatch(t, out, req, f.key)
+			} else if len(out) != 0 {
+				t.Fatalf("the reactor wrote %v after a Decline as the %v; want nothing", out, as)
+			}
 		})
 	}
 }

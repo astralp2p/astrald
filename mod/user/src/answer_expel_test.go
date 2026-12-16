@@ -34,9 +34,9 @@ func userKeyFixture(t *testing.T, entries ...astral.Object) (*answerFixture, *cr
 	return f, key
 }
 
-// TestApproveSignsExpulsionWithRequestID: an approval of an expel request
-// asks auth for ApproveExpelAction of the request with the caller as actor,
-// then writes and answers the user's ban of the request's subject, signed by
+// TestApproveSignsExpulsionWithRequestID: an approval of an expel request as
+// the user asks auth for ApproveExpelAction of the request with the user as
+// actor, then writes and answers the user's ban of the request's subject, signed by
 // the user key and naming the request as RequestID. A second approval answers
 // the same ban and writes nothing.
 //
@@ -49,9 +49,9 @@ func TestApproveSignsExpulsionWithRequestID(t *testing.T) {
 	userID := f.mod.Identity()
 	id, caller := mustID(t, req), astral.GenerateIdentity()
 
-	first := f.answer(t, caller, id, "approve", "")
+	first := f.answerAs(t, caller, id, "approve", "user", "")
 	after := SwarmIDsForTest(f.mod.swarmState)
-	second := f.answer(t, caller, id, "approve", "")
+	second := f.answerAs(t, caller, id, "approve", "user", "")
 
 	if len(first) != 1 || len(second) != 1 {
 		t.Fatalf("answered %v, then %v; want one ban each", first, second)
@@ -76,8 +76,8 @@ func TestApproveSignsExpulsionWithRequestID(t *testing.T) {
 
 	for _, action := range f.auth.recorded() {
 		got, ok := action.(*user.ApproveExpelAction)
-		if !ok || !got.Actor().IsEqual(caller) || !got.RequestID.IsEqual(id) {
-			t.Fatalf("asked auth for %v; want %v of %v for %v", action, user.ApproveExpelAction{}.ObjectType(), id, caller)
+		if !ok || !got.Actor().IsEqual(userID) || !got.RequestID.IsEqual(id) {
+			t.Fatalf("asked auth for %v; want %v of %v for %v", action, user.ApproveExpelAction{}.ObjectType(), id, userID)
 		}
 	}
 }
@@ -92,16 +92,17 @@ func TestApproveRefusesExpelOfTheUser(t *testing.T) {
 	}
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
+	objs := f.answerAs(t, astral.GenerateIdentity(), mustID(t, req), "approve", "user", "")
 
 	requireRefusal(t, objs, usermod.ErrExpelSwarmUser.Error())
 	f.requireUnchanged(t, before)
 }
 
 // TestOnlyUserMayApproveExpelRequest runs the auth walk with the handlers
-// this module registers: the user approves an expel request, and this node,
-// a Privileged node, the request's filer and the manager get "no power" and
-// write nothing.
+// this module registers: the user approves an expel request as the user, and
+// signed as the node by this node or by the user it gets "no power". A
+// Privileged node, the request's filer and an identity no user contract names
+// may not call the op, and nothing is written.
 func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
@@ -119,8 +120,8 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
 	seedMember(t, authority, userID, req.FiledBy, time.Hour, manageUserDataAction)
 
-	approve := func(caller *astral.Identity) []astral.Object {
-		q := query.New(caller, nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer=approve", nil)
+	approve := func(caller *astral.Identity, as string) []astral.Object {
+		q := query.New(caller, nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer=approve&as="+as, nil)
 		objs, err := routeOp(t, mod.OpAnswerRequest, q, "", nil)
 		if err != nil {
 			t.Fatalf("route: %v", err)
@@ -129,22 +130,25 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	}
 
 	for _, actor := range []struct {
-		name string
-		id   *astral.Identity
+		name   string
+		id     *astral.Identity
+		as     string
+		refuse error
 	}{
-		{"this Privileged node", nodeID},
-		{"a Privileged node", privileged},
-		{"the filer", req.FiledBy},
-		{"a manager no user contract names", astral.GenerateIdentity()},
+		{"this Privileged node as the node", nodeID, "node", usermod.ErrNoPower},
+		{"the user as the node", userID, "", usermod.ErrNoPower},
+		{"a Privileged node", privileged, "node", auth.ErrNotPermitted},
+		{"the filer", req.FiledBy, "node", auth.ErrNotPermitted},
+		{"an identity no user contract names", astral.GenerateIdentity(), "node", auth.ErrNotPermitted},
 	} {
 		before := SwarmIDsForTest(mod.swarmState)
-		requireRefusal(t, approve(actor.id), usermod.ErrNoPower.Error())
+		requireRefusal(t, approve(actor.id, actor.as), actor.refuse.Error())
 		if got := SwarmIDsForTest(mod.swarmState); len(got) != len(before) {
 			t.Fatalf("%s: the set holds %v; want %v, nothing written", actor.name, got, before)
 		}
 	}
 
-	objs := approve(userID)
+	objs := approve(userID, "user")
 	if len(objs) != 1 {
 		t.Fatalf("the user's approval answered %v; want the ban", objs)
 	}

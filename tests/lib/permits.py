@@ -9,15 +9,16 @@ host itself by default.
 
 Who answers (astrald `mod/user/src/answer_contract.go`):
 
-- The User through a Privileged node that did not file the request, such as
+- By default the User's key (`as=user`), on a node that holds it: the User
+  links the host and the host links its app. The host that filed the request
+  answers this way too, such as node1 in a one-node world.
+- With `as_="node"`, a Privileged node that did not file the request, such as
   node1 for an app on a Member host: node1 links the host and the host links
   its app. The reactor of a Privileged node answers there without the User,
   but for a Privileged filer only.
-- The User on the Privileged host that filed the request, such as node1 in a
-  one-node world: the host links its app directly. No reactor answers there.
 
-The User's answer on a Member or Trusted node, and on a Member host that filed
-the request, is refused `no power`. A permit for an action on the deny-list of
+An answer `as=node` on a Member or Trusted node, or on the host that filed the
+request, is refused `no power`. A permit for an action on the deny-list of
 astrald `mod/auth/requestable.go`, StoreObjects among them, is refused by
 `apphost.request_contract` at once with `action not requestable`, and no
 answer gives it.
@@ -104,9 +105,10 @@ async def open_requests(c, app: str) -> list:
             and request["Object"]["ContractRequest"]["Identity"] == app]
 
 
-async def answer(endpoint: str, user_token: str, app: str, window: float = WINDOW) -> dict:
+async def answer(endpoint: str, user_token: str, app: str, window: float = WINDOW,
+                 as_: str = "user") -> dict:
     """The User approves the open contract request for `app` on the node at
-    `endpoint`, and the answer the node wrote.
+    `endpoint`, signed by the key `as_` names, and the answer the node wrote.
 
     It waits up to `window` seconds for a request it can approve.
     """
@@ -116,7 +118,7 @@ async def answer(endpoint: str, user_token: str, app: str, window: float = WINDO
         while time.monotonic() < deadline:
             for id_ in await open_requests(c, app):
                 try:
-                    return await jsonops.value(c, f"user.answer_request?id={id_}&answer=approve&out=json")
+                    return await jsonops.value(c, f"user.answer_request?id={id_}&answer=approve&as={as_}&out=json")
                 except jsonops.OpError as e:
                     refusal = e
             await asyncio.sleep(POLL)
@@ -125,10 +127,10 @@ async def answer(endpoint: str, user_token: str, app: str, window: float = WINDO
 
 
 async def grant(endpoint: str, token: str, app: str, user_token: str, actions: list[str | dict],
-                key_endpoint: str | None = None, window: float = WINDOW) -> dict:
+                key_endpoint: str | None = None, window: float = WINDOW, as_: str = "user") -> dict:
     """The app `app`, which holds `token` on the node at `endpoint`, asks its
-    host for permits for `actions` while the User, `user_token`, answers on
-    `key_endpoint`, a Privileged node (the host by default); the contract.
+    host for permits for `actions` while the User, `user_token`, answers `as_`
+    on `key_endpoint` (the host by default); the contract.
 
     why both calls end with this one: a request that failed has nothing for
     the answer to approve, and an answer that was refused leaves the request
@@ -137,7 +139,7 @@ async def grant(endpoint: str, token: str, app: str, user_token: str, actions: l
     # why the ask waits longer: when no answer comes, the answer's own timeout
     # says why, and the ask's says nothing.
     ask = asyncio.ensure_future(asyncio.wait_for(request_contract(endpoint, token, actions), window + 5))
-    reply = asyncio.ensure_future(answer(key_endpoint or endpoint, user_token, app, window))
+    reply = asyncio.ensure_future(answer(key_endpoint or endpoint, user_token, app, window, as_))
     try:
         done, _ = await asyncio.wait({ask, reply}, return_when=asyncio.FIRST_COMPLETED)
         if reply in done and reply.exception() is not None:
@@ -155,8 +157,8 @@ async def object_reader(host: dict, target: dict, user_token: str, name: str) ->
 
     The app registers through the host's own token with no VFS and asks its
     host for SeeObjects (`grant`), and the User approves on `target`, the node
-    `user_token` is a token of. `target` heads the chain target → host → app,
-    as in app-chain-reach (`appchain.Register` and `App.Request`).
+    `user_token` is a token of, as `target` (`as=node`). `target` heads the
+    chain target → host → app, as in app-chain-reach (`appchain.Register` and `App.Request`).
 
     why an app: a Member node reads no object of a sibling as itself, and its
     app reads one through the chain.
@@ -169,7 +171,7 @@ async def object_reader(host: dict, target: dict, user_token: str, name: str) ->
     async with await astral.connect(host["endpoint"], token=host["token"]) as c:
         app = await c.apphost.register(name=name, vfs=False)
     await grant(host["endpoint"], app.token, str(app.identity), user_token,
-                [SEE_OBJECTS], key_endpoint=target["endpoint"])
+                [SEE_OBJECTS], key_endpoint=target["endpoint"], as_="node")
     await admitted(host["endpoint"], app.token, target["identity"])
     return app.token
 

@@ -25,21 +25,20 @@ func (mod *Module) SwarmResultKinds() []usermod.SwarmResultKind {
 	return nil
 }
 
-// AnswerKinds returns how AnswerAs approves a registration request and an
-// AppRequest.
-//
-// why a method value: the user module reads it during its LoadDependencies,
-// which runs alongside this module's, and the approve functions read Auth
-// and User only when they are called.
+// AnswerKinds returns how AnswerAs approves a registration request, under
+// ApproveAppRegistrationAction, and an AppRequest, under ManageSwarmAction:
+// each with a plain Approval by the signer.
 func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{
 		apphost.SignedRegisterIdentityRequest{}.ObjectType(): {
-			Action:  appRegistrationAction,
-			Approve: mod.approveAppRegistration,
+			Action: func(signer *astral.Identity, id *astral.ObjectID) auth.ActionObject {
+				return &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(signer), RequestID: id}
+			},
 		},
 		apphost.SignedAppRequest{}.ObjectType(): {
-			Action:  appRequestAction,
-			Approve: mod.approveAppRequest,
+			Action: func(signer *astral.Identity, _ *astral.ObjectID) auth.ActionObject {
+				return &user.ManageSwarmAction{Action: auth.NewAction(signer)}
+			},
 		},
 	}
 }
@@ -100,26 +99,4 @@ var appRequestKind = usermod.SwarmKind{
 	},
 	Result: usermod.ResultEntry,
 	Anchor: usermod.AnchorApp,
-}
-
-// appRequestAction returns the action actor needs to answer an AppRequest.
-func appRequestAction(actor *astral.Identity, _ *astral.ObjectID) auth.ActionObject {
-	return &user.ManageSwarmAction{Action: auth.NewAction(actor)}
-}
-
-// approveAppRequest returns this node's Approval of the AppRequest id: the one
-// the set holds, else a new one signed by the node key. It answers ErrNoPower
-// when auth does not allow this node to manage the swarm.
-//
-// why the node's power too: apps see an Approval only when its issuer may
-// manage the swarm, and this node is the issuer whoever calls.
-func (mod *Module) approveAppRequest(ctx *astral.Context, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
-	if !mod.Auth.Authorize(ctx, appRequestAction(mod.node.Identity(), id)) {
-		return nil, usermod.ErrNoPower
-	}
-	a, err := mod.User.NodeApproval(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return []astral.Object{a}, nil
 }

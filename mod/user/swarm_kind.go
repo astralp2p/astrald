@@ -135,13 +135,14 @@ type SwarmSet interface {
 
 // AnswerKind is how AnswerAs answers one kind of request.
 type AnswerKind struct {
-	// Action returns the answer action actor needs to answer the request id.
-	Action func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject
-	// Approve returns the entries that carry this node's approval of the
-	// request id, stored as req, the approval first. It adds none of them, and
-	// returns the entries of an earlier approval when the set holds them.
+	// Action returns the answer action signer needs to answer the request id.
+	Action func(signer *astral.Identity, id *astral.ObjectID) auth.ActionObject
+	// Approve returns the entries that carry signer's approval of the request
+	// id, stored as req, the approval first. It adds none of them, and returns
+	// the entries of an earlier approval when the set holds them. A nil
+	// Approve approves with a plain Approval by signer.
 	//
-	// note: AnswerAs has checked the action for the actor, so Approve checks
-	// only the power its entries need, such as their issuer's.
-	Approve func(ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error)
+	// note: AnswerAs has checked the action for signer, so Approve checks only
+	// the power its entries need, such as their issuer's.
+	Approve func(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error)
 }

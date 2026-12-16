@@ -21,38 +21,38 @@ const permitWindow = time.Minute
 // does not hold yet.
 const answerPause = 500 * time.Millisecond
 
-// RequestPermits is RequestContract for callers that need only the permits,
-// not the contract.
+// RequestPermits is RequestContract as the user, for callers that need only
+// the permits, not the contract.
 func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Permit) error {
-	_, err := RequestContract(ctx, app, answerer, permits...)
+	_, err := RequestContract(ctx, app, answerer, "user", permits...)
 	return err
 }
 
 // RequestContract gives the app behind app permits. The app asks its host with
 // apphost.request_contract, and answerer, a client that acts as the User on a
-// Privileged node, approves the request with user.answer_request as soon as
-// that node holds it. It returns the contract the host answers for the app:
-// the link from the host to the app, which names the request.
+// node, approves the request with user.answer_request, signed as as names, as
+// soon as that node holds it. It returns the contract the host answers for the
+// app: the link from the host to the app, which names the request.
 //
 // Who answers (astrald mod/user/src/answer_contract.go):
-//   - The User through a Privileged node that did not file the request, such
-//     as node1 for an app on a Member host: node1 links the host and the host
-//     links its app. The reactor of a Privileged node answers there without
-//     the User, but for a Privileged filer only.
-//   - The User on the Privileged host that filed the request, such as node1
-//     in a one-node world: the host links its app directly. No reactor
-//     answers there.
+//   - as "user", on a node that holds the User's key: the User issues the link
+//     to the host, the answering node proposes it and the host signs it as its
+//     subject, then the host links its app. The host that filed the request
+//     answers this way too, such as node1 in a one-node world.
+//   - as "node", on a Privileged node that did not file the request, such as
+//     node1 for an app on a Member host: node1 links the host and the host
+//     links its app.
 //
-// The User's answer on a Member or Trusted node, and on a Member host that
-// filed the request, is refused "no power". A permit for an action on the
-// deny-list of astrald mod/auth/requestable.go, StoreObjects among them, is
-// refused by apphost.request_contract at once with "action not requestable",
-// and no answer gives it.
+// An answer as "node" on a Member or Trusted node, or on the host that filed
+// the request, is refused "no power". A permit for an action on the deny-list
+// of astrald mod/auth/requestable.go, StoreObjects among them, is refused by
+// apphost.request_contract at once with "action not requestable", and no
+// answer gives it.
 //
 // why the answerer tries again: the request of an app on a Member host reaches
 // the answering node through the sync, so the first tries may find no such
 // request.
-func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Permit) (*auth.SignedContract, error) {
+func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, as string, permits ...*auth.Permit) (*auth.SignedContract, error) {
 	ctx, cancel := ctx.WithTimeout(permitWindow)
 	defer cancel()
 
@@ -72,7 +72,7 @@ func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, permits
 		go func() {
 			defer wg.Done()
 			for ctx.Err() == nil {
-				_, err := usercli.New(nil, answerer).AnswerRequest(ctx, id, true)
+				_, err := usercli.New(nil, answerer).AnswerRequest(ctx, id, true, as)
 				mu.Lock()
 				lastErr = err
 				mu.Unlock()
