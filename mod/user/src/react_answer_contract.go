@@ -27,8 +27,8 @@ import (
 // holds decide (AuthorizeApproveContractRequest).
 // why a request filed in the future writes nothing and reports no error: it
 // is early, not wrong, and the reactor loop passes again at its FiledAt.
-// why a Decline of this node ends the rule: a Decline written through
-// user.answer_request is this node's answer.
+// why a Decline of this node or of the user ends the rule: a Decline written
+// through user.answer_request is this node's answer, and the user's vetoes it.
 // why this node's signature on its proposal ends it too: it is the last entry
 // of an approval, so a pass after a restart that cut the batch short
 // finishes it, and a stored batch saves the auth checks of each pass.
@@ -46,7 +46,7 @@ func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req 
 		return nil, err
 	}
 	self := mod.node.Identity()
-	if answeredContract(v, self, id) {
+	if answeredContract(v, self, mod.Identity(), id) {
 		return nil, nil
 	}
 
@@ -58,12 +58,12 @@ func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req 
 }
 
 // answeredContract reports whether v holds the Decline of the request id by
-// node, or the signature of node on its proposal for id.
-func answeredContract(v swarmstate.View, node *astral.Identity, id *astral.ObjectID) bool {
-	if declineOf(v, node, id) != nil {
+// node or by swarmUser, or the signature of node on its proposal for id.
+func answeredContract(v swarmstate.View, node, swarmUser *astral.Identity, id *astral.ObjectID) bool {
+	if declineOf(v, node, id) != nil || declineOf(v, swarmUser, id) != nil {
 		return true
 	}
-	p := proposalOf(v, node, id)
+	p := proposalOf(v, node, node, id)
 	if p == nil {
 		return false
 	}

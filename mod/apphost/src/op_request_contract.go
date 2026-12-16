@@ -164,8 +164,7 @@ func undelegable(permits []*auth.Permit) []*auth.Permit {
 // the link has a live parent link, or nil.
 //
 // why a Privileged node needs no parent: it heads the chain of a link it
-// issues, such as the direct link of the user's approval of a request this
-// node filed (mod/user approveOwnRequest), which has no parent.
+// issues.
 func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) *auth.SignedContract {
 	self := mod.node.Identity()
 	links, err := mod.Auth.SignedContracts().

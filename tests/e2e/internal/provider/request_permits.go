@@ -34,20 +34,13 @@ func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits 
 // that node holds it. It returns the contract the host answers for the app:
 // the link from the host to the app, which names the request.
 //
-// Who answers (astrald mod/user/src/answer_contract.go):
-//   - The User through a Privileged node that did not file the request, such
-//     as node1 for an app on a Member host: node1 links the host and the host
-//     links its app. The reactor of a Privileged node answers there without
-//     the User, but for a Privileged filer only.
-//   - The User on the Privileged host that filed the request, such as node1
-//     in a one-node world: the host links its app directly. No reactor
-//     answers there.
-//
-// The User's answer on a Member or Trusted node, and on a Member host that
-// filed the request, is refused "no power". A permit for an action on the
-// deny-list of astrald mod/auth/requestable.go, StoreObjects among them, is
-// refused by apphost.request_contract at once with "action not requestable",
-// and no answer gives it.
+// Who answers (astrald mod/user/src/answer_contract.go): answerer asks as the
+// user, so the User issues the link to the host, this node proposes it and the
+// host signs it as its subject, then the host links its app. The User's answer
+// is refused "no power" when auth refuses the User the permits. A permit for an
+// action on the deny-list of astrald mod/auth/requestable.go, StoreObjects
+// among them, is refused by apphost.request_contract at once with "action not
+// requestable", and no answer gives it.
 //
 // why the answerer tries again: the request of an app on a Member host reaches
 // the answering node through the sync, so the first tries may find no such
@@ -72,7 +65,7 @@ func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, permits
 		go func() {
 			defer wg.Done()
 			for ctx.Err() == nil {
-				_, err := usercli.New(nil, answerer).AnswerRequest(ctx, id, true)
+				_, err := usercli.New(nil, answerer).AnswerRequest(ctx, id, true, "user")
 				mu.Lock()
 				lastErr = err
 				mu.Unlock()

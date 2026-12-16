@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -11,7 +12,7 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// AnswerAs answers the request with the entry ID id for actor; see
+// AnswerAs answers the request with the entry ID id as signer; see
 // usermod.Module.
 //
 // note: an expired request is one whose Timeout has passed at the call,
@@ -19,7 +20,7 @@ import (
 // why a request filed in the future is refused: a result can last from the
 // FiledAt of its request, as a membership does for a year, so a filer that
 // dates its request ahead would extend it.
-func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
+func (mod *Module) AnswerAs(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
 	req, _ := mod.swarmState.Get(id)
 	filedAt, timeout, ok := mod.swarmState.Window(req)
 	now := time.Now()
@@ -36,50 +37,42 @@ func (mod *Module) AnswerAs(ctx *astral.Context, actor *astral.Identity, id *ast
 	switch {
 	case !ok:
 		return nil, usermod.ErrNotAnswerable
-	case !mod.Auth.Authorize(ctx, kind.Action(actor, id)):
+	case !mod.Auth.Authorize(ctx, kind.Action(signer, id)):
 		return nil, usermod.ErrNoPower
-	case !approve:
-		return mod.decline(ctx, id)
+	case approve && kind.Approve != nil:
+		return kind.Approve(ctx, signer, id, req)
 	}
-	return kind.Approve(ctx, id, req)
+	return mod.answerOf(ctx, signer, id, approve)
 }
 
-// decline returns this node's Decline of the request id: the one the set
-// holds, else a new one signed by the node key.
+// answerOf returns signer's answer to the request id, an Approval when approve
+// is true and a Decline otherwise: the one the set holds, else a new one
+// signed by the key of signer.
 //
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
-// the same Decline is a second entry.
-func (mod *Module) decline(ctx *astral.Context, id *astral.ObjectID) ([]astral.Object, error) {
-	node := mod.node.Identity()
-	if d := declineOf(mod.swarmState, node, id); d != nil {
-		return []astral.Object{d}, nil
+// the same answer is a second entry.
+func (mod *Module) answerOf(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
+	var body crypto.SignableTextObject
+	if approve {
+		if a := approvalOf(mod.swarmState, signer, id); a != nil {
+			return []astral.Object{a}, nil
+		}
+		body = user.NewApproval(signer, id)
+	} else {
+		if d := declineOf(mod.swarmState, signer, id); d != nil {
+			return []astral.Object{d}, nil
+		}
+		body = user.NewDecline(signer, id)
 	}
 
-	d := user.NewDecline(node, id)
-	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(node), d)
+	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(signer), body)
 	if err != nil {
-		return nil, fmt.Errorf("sign the decline: %w", err)
+		return nil, fmt.Errorf("sign the answer: %w", err)
 	}
-	return []astral.Object{&user.SignedDecline{Decline: d, IssuerSig: sig}}, nil
-}
-
-// NodeApproval returns this node's Approval of the request id: the one the
-// set holds, else a new one signed by the node key; see usermod.Module.
-//
-// why the lookup: an ASN.1 signature is randomized, so a second signature of
-// the same Approval is a second entry.
-func (mod *Module) NodeApproval(ctx *astral.Context, id *astral.ObjectID) (*user.SignedApproval, error) {
-	node := mod.node.Identity()
-	if a := approvalOf(mod.swarmState, node, id); a != nil {
-		return a, nil
+	if a, ok := body.(*user.Approval); ok {
+		return []astral.Object{&user.SignedApproval{Approval: a, IssuerSig: sig}}, nil
 	}
-
-	a := user.NewApproval(node, id)
-	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(node), a)
-	if err != nil {
-		return nil, fmt.Errorf("sign the approval: %w", err)
-	}
-	return &user.SignedApproval{Approval: a, IssuerSig: sig}, nil
+	return []astral.Object{&user.SignedDecline{Decline: body.(*user.Decline), IssuerSig: sig}}, nil
 }
 
 // declineOf returns the Decline of the request id by issuer that v holds, or

@@ -16,6 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -35,11 +36,31 @@ func (c nodeKeyCrypto) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto
 	return secp256k1mod.SignASN1(c.key, obj.SignableHash())
 }
 
+// answerAuth answers every action but AnswerRequestAction with its verdict,
+// records them, and answers AnswerRequestAction with callerOK, recording who
+// asked and whether the query was marked local.
+type answerAuth struct {
+	recordingAuth
+	callerOK bool
+	callers  []*user.AnswerRequestAction
+	local    []bool
+}
+
+func (a *answerAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+	c, ok := action.(*user.AnswerRequestAction)
+	if !ok {
+		return a.recordingAuth.Authorize(ctx, action)
+	}
+	a.callers, a.local = append(a.callers, c), append(a.local, authmod.IsLocalQuery(ctx))
+	return a.callerOK
+}
+
 // answerFixture is a module whose node signs with key, whose auth answers
-// every action with one verdict, and whose SwarmState admits every entry.
+// every kind action with one verdict and every caller with callerOK, and
+// whose SwarmState admits every entry.
 type answerFixture struct {
 	mod    *Module
-	auth   *recordingAuth
+	auth   *answerAuth
 	key    *crypto.PrivateKey
 	nodeID *astral.Identity
 }
@@ -49,7 +70,7 @@ func newAnswerFixture(t *testing.T, verdict bool, entries ...astral.Object) *ans
 	key := secp256k1.New()
 	f := &answerFixture{
 		mod:    readModule(t, newMemFiles(), entries...),
-		auth:   &recordingAuth{verdict: verdict},
+		auth:   &answerAuth{recordingAuth: recordingAuth{verdict: verdict}, callerOK: true},
 		key:    key,
 		nodeID: secp256k1.Identity(secp256k1.PublicKey(key)),
 	}
@@ -60,10 +81,16 @@ func newAnswerFixture(t *testing.T, verdict bool, entries ...astral.Object) *ans
 }
 
 // answer routes user.answer_request for the request id with the word answer
-// from caller with origin, and returns what the op answered.
+// as the node from caller with origin, and returns what the op answered.
 func (f *answerFixture) answer(t *testing.T, caller *astral.Identity, id *astral.ObjectID, answer, origin string) []astral.Object {
 	t.Helper()
-	q := query.New(caller, f.nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer="+answer, nil)
+	return f.answerAs(t, caller, id, answer, "", origin)
+}
+
+// answerAs is answer with the as argument; "" leaves it out.
+func (f *answerFixture) answerAs(t *testing.T, caller *astral.Identity, id *astral.ObjectID, answer, as, origin string) []astral.Object {
+	t.Helper()
+	q := query.New(caller, f.nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer="+answer+"&as="+as, nil)
 	objs, err := routeOp(t, f.mod.OpAnswerRequest, q, origin, nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -118,9 +145,9 @@ func stubKind(calls *int) answerKind {
 		action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 			return &user.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
 		},
-		approve: func(mod *Module, ctx *astral.Context, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
+		approve: func(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
 			*calls++
-			a := user.NewApproval(mod.node.Identity(), id)
+			a := user.NewApproval(signer, id)
 			sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(a.Issuer), a)
 			if err != nil {
 				return nil, err
@@ -140,9 +167,9 @@ func withAnswerKinds(t *testing.T, kinds map[string]answerKind) {
 	t.Cleanup(func() { ownAnswerKinds = saved })
 }
 
-// requireAsked fails unless a asked auth once, for an action of the type
+// requireAsked fails unless a asked auth once for a kind action, of the type
 // want with actor as the actor.
-func requireAsked(t *testing.T, a *recordingAuth, actor *astral.Identity, want string) {
+func requireAsked(t *testing.T, a *answerAuth, actor *astral.Identity, want string) {
 	t.Helper()
 	actions := a.recorded()
 	if len(actions) != 1 || actions[0].ObjectType() != want || !actions[0].Actor().IsEqual(actor) {
@@ -151,10 +178,10 @@ func requireAsked(t *testing.T, a *recordingAuth, actor *astral.Identity, want s
 }
 
 // TestDeclineAsksTheKindAction: a decline of a request of any kind asks auth
-// once for the answer action of its kind, with the caller as actor. A caller
-// that auth refuses gets "no power" and the set stays as it was; a caller that
-// auth allows, such as the user, gets a Decline of the request that the node
-// key signs, and the set holds it.
+// once for the answer action of its kind, with the signer, the node by
+// default, as actor. A signer that auth refuses gets "no power" and the set
+// stays as it was; one that auth allows gets a Decline of the request that the
+// node key signs, and the set holds it.
 func TestDeclineAsksTheKindAction(t *testing.T) {
 	for _, req := range answerRequests() {
 		t.Run(req.ObjectType(), func(t *testing.T) {
@@ -169,11 +196,11 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 			before := SwarmIDsForTest(refused.mod.swarmState)
 			requireRefusal(t, refused.answer(t, caller, id, "decline", ""), usermod.ErrNoPower.Error())
 			refused.requireUnchanged(t, before)
-			requireAsked(t, refused.auth, caller, want)
+			requireAsked(t, refused.auth, refused.nodeID, want)
 
 			f := newAnswerFixture(t, true, req)
 			objs := f.answer(t, caller, id, "decline", "")
-			requireAsked(t, f.auth, caller, want)
+			requireAsked(t, f.auth, f.nodeID, want)
 			if len(objs) != 1 {
 				t.Fatalf("answered %v; want one decline", objs)
 			}
@@ -194,20 +221,22 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 	}
 }
 
-// TestRefusedDeclineLeavesTheAutoAnswer: a decline by a caller with no power
-// over a contract request of a Privileged filer writes no Decline of this
-// node, so the AnswerContract reactor of a Privileged node that holds the
-// permit still writes its batch.
+// TestRefusedDeclineLeavesTheAutoAnswer: a decline by a caller the node does
+// not let call the op over a contract request of a Privileged filer writes no
+// Decline of this node, so the AnswerContract reactor of a Privileged node
+// that holds the permit still writes its batch.
 //
-// why: this node's Decline ends its auto-answer rules, so a decline that
-// asked no action let any local caller veto them.
+// why: this node's Decline ends its auto-answer rules, so a decline open to
+// any local caller would let it veto them.
 func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
 	req := f.file(t, managesSwarm, adminNetworkType)
+	before := SwarmIDsForTest(f.mod.swarmState)
 
 	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
 
-	requireRefusal(t, objs, usermod.ErrNoPower.Error())
+	requireRefusal(t, objs, auth.ErrNotPermitted.Error())
+	f.requireUnchanged(t, before)
 	requireBatch(t, react(t, f.mod), req, f.key)
 }
 
@@ -296,37 +325,62 @@ func TestAnswerRequestAndSwarmRequestsWaitForReady(t *testing.T) {
 	})
 }
 
-// TestAnswerRefusesNetworkOrigin: a query of network origin is refused before
-// any check, for either answer, and writes nothing.
-func TestAnswerRefusesNetworkOrigin(t *testing.T) {
+// TestAnswerAsksTheCallerFirst: the op asks auth for AnswerRequestAction of
+// the caller, on a query marked local for any origin but the network, for
+// either answer. A caller that auth refuses gets "not permitted", before the
+// answer and the as are read, and nothing is asked of the kind or written.
+func TestAnswerAsksTheCallerFirst(t *testing.T) {
 	calls := 0
 	req := answerRequests()[1]
 	withAnswerKinds(t, map[string]answerKind{req.ObjectType(): stubKind(&calls)})
 	f := newAnswerFixture(t, true, req)
+	f.auth.callerOK = false
 	before := SwarmIDsForTest(f.mod.swarmState)
+	caller := astral.GenerateIdentity()
 
-	for _, word := range []string{"approve", "decline"} {
-		objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), word, astral.OriginNetwork)
-		requireRefusal(t, objs, astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error())
+	var local []bool
+	for _, origin := range []string{"", astral.OriginLocal, astral.OriginNetwork} {
+		local = append(local, origin != astral.OriginNetwork)
+		for _, c := range []struct{ answer, as string }{{"approve", ""}, {"decline", "user"}, {"yes", "root"}} {
+			requireRefusal(t, f.answerAs(t, caller, mustID(t, req), c.answer, c.as, origin), auth.ErrNotPermitted.Error())
+		}
 	}
+
 	f.requireUnchanged(t, before)
 	if actions := f.auth.recorded(); len(actions) != 0 || calls != 0 {
 		t.Fatalf("asked auth for %v and approved %d times; want neither", actions, calls)
 	}
+	for i, c := range f.auth.callers {
+		if !c.Actor().IsEqual(caller) || f.auth.local[i] != local[i/3] {
+			t.Errorf("asked %v of %v, local %v; want the caller, local %v", c.ObjectType(), c.Actor(), f.auth.local[i], local[i/3])
+		}
+	}
+	if len(f.auth.callers) != 9 {
+		t.Fatalf("asked about the caller %d times; want 9", len(f.auth.callers))
+	}
 }
 
-// TestAnswerRefusesInvalidAnswer: an answer other than approve or decline is
-// refused before any check, and writes nothing.
-func TestAnswerRefusesInvalidAnswer(t *testing.T) {
+// TestAnswerRefusesInvalidAnswerOrAs: an answer other than approve or decline,
+// and an as other than node or user, are refused before any kind check, and
+// write nothing.
+func TestAnswerRefusesInvalidAnswerOrAs(t *testing.T) {
 	calls := 0
 	req := answerRequests()[1]
 	withAnswerKinds(t, map[string]answerKind{req.ObjectType(): stubKind(&calls)})
 	f := newAnswerFixture(t, true, req)
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	for _, word := range []string{"Approve", "yes"} {
-		objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), word, "")
-		requireRefusal(t, objs, usermod.ErrInvalidAnswer.Error())
+	for _, c := range []struct {
+		answer, as string
+		want       error
+	}{
+		{"Approve", "", usermod.ErrInvalidAnswer},
+		{"yes", "node", usermod.ErrInvalidAnswer},
+		{"approve", "User", usermod.ErrInvalidAs},
+		{"decline", "manager", usermod.ErrInvalidAs},
+	} {
+		objs := f.answerAs(t, astral.GenerateIdentity(), mustID(t, req), c.answer, c.as, "")
+		requireRefusal(t, objs, c.want.Error())
 	}
 	f.requireUnchanged(t, before)
 	if actions := f.auth.recorded(); len(actions) != 0 || calls != 0 {
@@ -408,7 +462,8 @@ func TestAnswerIdempotent(t *testing.T) {
 
 // TestApproveWithoutPowerReportsNoPower is the refusal table of the answer
 // actions: for a request of each kind, an approval that auth refuses answers
-// "no power", asks auth once with the caller as actor, and writes nothing.
+// "no power", asks auth once with the signer, the node, as actor, and writes
+// nothing.
 //
 // why the stub: a kind with no approve function yet gets the stub, so the row
 // of each kind runs before and after its kind is registered.
@@ -434,8 +489,8 @@ func TestApproveWithoutPowerReportsNoPower(t *testing.T) {
 			requireRefusal(t, objs, usermod.ErrNoPower.Error())
 			f.requireUnchanged(t, before)
 			actions := f.auth.recorded()
-			if len(actions) != 1 || !actions[0].Actor().IsEqual(caller) {
-				t.Fatalf("asked auth for %v; want one action of the caller %v", actions, caller)
+			if len(actions) != 1 || !actions[0].Actor().IsEqual(f.nodeID) {
+				t.Fatalf("asked auth for %v; want one action of the node %v", actions, f.nodeID)
 			}
 		})
 	}

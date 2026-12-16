@@ -44,7 +44,7 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 // proposal, so the set holding it is the check.
 // note: a key that a signer binding holds, such as a Coldcard's, signs after
 // a press; nothing is written before the op adds the signature.
-func approveJoinRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
+func approveJoinRequest(mod *Module, ctx *astral.Context, _ *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r := req.(*user.SignedJoinRequest)
 	if mod.isBanned(r.Joiner) || mod.isBanned(r.Carrier) {
 		return nil, user.ErrExpelled

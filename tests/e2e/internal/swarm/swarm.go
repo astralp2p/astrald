@@ -129,7 +129,7 @@ func answerOpen(ctx *astral.Context, key *userclient.Client, joiner *astral.Iden
 			return fmt.Errorf("user.swarm_requests: %w", err)
 		}
 		if found.id != nil {
-			_, err := key.AnswerRequest(ctx, found.id, true)
+			_, err := key.AnswerRequest(ctx, found.id, true, "user")
 			if err == nil || !usermod.IsNotYetAnswerable(err) {
 				return err
 			}

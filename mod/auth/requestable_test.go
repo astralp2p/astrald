@@ -59,6 +59,7 @@ func TestDenyListTable(t *testing.T) {
 		{"connect", permitFor(nodes.ConnectAction{}.ObjectType()), ErrNotRequestable},
 		{"registration answer", permitFor(apphost.ApproveAppRegistrationAction{}.ObjectType()), ErrNotRequestable},
 		{"contract request answer", permitFor(user.ApproveContractRequestAction{}.ObjectType()), ErrNotRequestable},
+		{"answer_request call", permitFor(user.AnswerRequestAction{}.ObjectType()), ErrNotRequestable},
 
 		{"sudo with constraints", constrainedTo(t, sudo, id), auth.ErrInvalidPermit},
 		{"shell with constraints", constrainedTo(t, shellAction, id), auth.ErrInvalidPermit},

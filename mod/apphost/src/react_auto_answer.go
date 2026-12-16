@@ -21,8 +21,9 @@ import (
 // Privileged node's.
 // why a request filed in the future writes nothing and reports no error: it
 // is early, not wrong, and the reactor loop passes again at its FiledAt.
-// why any answer of this node ends the rule: a Decline written through
-// user.answer_request is this node's answer.
+// why any answer of this node, or a Decline of the user, ends the rule: a
+// Decline written through user.answer_request is this node's answer, and the
+// user's vetoes it.
 // why a stored Approval ends it too: it saves the auth checks of each pass,
 // since AnswerAs would return the same Approval.
 //
@@ -38,7 +39,7 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *app
 		return nil, err
 	}
 	self := mod.node.Identity()
-	if answeredBy(v, self, id) {
+	if answeredBy(v, self, mod.User.Identity(), id) {
 		return nil, nil
 	}
 
@@ -50,11 +51,11 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *app
 }
 
 // answeredBy reports whether v holds an Approval or a Decline of the request
-// id that issuer signed.
-func answeredBy(v usermod.SwarmView, issuer *astral.Identity, id *astral.ObjectID) bool {
+// id that node signed, or a Decline that swarmUser signed.
+func answeredBy(v usermod.SwarmView, node, swarmUser *astral.Identity, id *astral.ObjectID) bool {
 	return holds(v, func(a *user.SignedApproval) bool {
-		return !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID.IsEqual(id)
+		return !a.IsNil() && a.Issuer.IsEqual(node) && a.RequestID != nil && a.RequestID.IsEqual(id)
 	}) || holds(v, func(d *user.SignedDecline) bool {
-		return !d.IsNil() && d.Issuer.IsEqual(issuer) && d.RequestID.IsEqual(id)
+		return !d.IsNil() && (d.Issuer.IsEqual(node) || d.Issuer.IsEqual(swarmUser)) && d.RequestID != nil && d.RequestID.IsEqual(id)
 	})
 }

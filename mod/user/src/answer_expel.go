@@ -33,7 +33,7 @@ func expelAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject 
 // note: the hook of the added ban pushes it to the subject from every node
 // linked with it; unlike user.expel, this node dials no subject it is not
 // linked with.
-func approveExpelRequest(mod *Module, ctx *astral.Context, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
+func approveExpelRequest(mod *Module, ctx *astral.Context, _ *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	subject := req.(*user.SignedExpelRequest).Subject
 	if e := mod.expulsionAnswering(id, subject); e != nil {
 		return []astral.Object{e}, nil

@@ -24,7 +24,7 @@ func readModule(t *testing.T, files *memFiles, entries ...astral.Object) *Module
 	accept := func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept }
 	mod := &Module{Deps: Deps{Auth: &recordingAuth{verdict: true}}, ready: make(chan struct{})}
 	close(mod.ready)
-	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{user: mod}})
+	mod.kinds = mod.newSwarmKinds([]core.Module{&kindModule{}})
 	mod.swarmState = swarmstate.New(files, mod.kinds.swarm, func(astral.Object) error { return nil }, accept)
 	for _, e := range entries {
 		if _, err := mod.swarmState.Add(nil, e); err != nil {

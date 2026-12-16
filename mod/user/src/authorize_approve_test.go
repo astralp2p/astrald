@@ -217,12 +217,58 @@ func TestRefusalTableRow(t *testing.T) {
 	}
 }
 
-// handlersAllow reports whether any of answerHandlers of mod allows action.
+// handlersAllow reports whether any of answerHandlers of mod allows action on a
+// local query.
 func handlersAllow(mod *Module, action auth.ActionObject) bool {
+	ctx := authmod.WithQueryOrigin(astral.NewContext(nil), "")
 	for _, h := range answerHandlers(mod) {
-		if h.ActionType() == action.ObjectType() && h.Authorize(astral.NewContext(nil), action) {
+		if h.ActionType() == action.ObjectType() && h.Authorize(ctx, action) {
 			return true
 		}
 	}
 	return false
+}
+
+// TestAnswerRequestCallers: this node and the user may call user.answer_request
+// on a query that originates on this node, and no one else may, nor a query
+// from a link or an mcp listener, nor a context that names no origin. The
+// clause is NodeLocal.
+func TestAnswerRequestCallers(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	_, claimed := answerWalk(t, userID, nodeID)
+	unclaimed := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
+	query := func(origin string) *astral.Context { return authmod.WithQueryOrigin(astral.NewContext(nil), origin) }
+
+	for _, c := range []struct {
+		name  string
+		mod   *Module
+		actor *astral.Identity
+		ctx   *astral.Context
+		want  bool
+	}{
+		{"the node, empty origin", claimed, nodeID, query(""), true},
+		{"the node, local origin", claimed, nodeID, query(astral.OriginLocal), true},
+		{"the user, local origin", claimed, userID, query(astral.OriginLocal), true},
+		{"the user, network origin", claimed, userID, query(astral.OriginNetwork), false},
+		{"the node, mcp origin", claimed, nodeID, query(astral.OriginMCP), false},
+		{"the user, unmarked context", claimed, userID, astral.NewContext(nil), false},
+		{"an outsider, local origin", claimed, astral.GenerateIdentity(), query(""), false},
+		{"nil, local origin", claimed, nil, query(""), false},
+		{"the node of an unclaimed node", unclaimed, nodeID, query(""), true},
+		{"nil on an unclaimed node", unclaimed, nil, query(""), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := &user.AnswerRequestAction{Action: auth.NewAction(c.actor)}
+			if got := c.mod.AuthorizeAnswerRequest(c.ctx, a); got != c.want {
+				t.Fatalf("%v may call user.answer_request: %v; want %v", c.name, got, c.want)
+			}
+		})
+	}
+	for _, h := range claimed.answerAuthorizers() {
+		if h.ActionType() == (user.AnswerRequestAction{}).ObjectType() {
+			if _, ok := h.(interface{ NodeLocal() }); !ok {
+				t.Error("the clause of user.answer_request is not NodeLocal")
+			}
+		}
+	}
 }

@@ -120,11 +120,17 @@ func (f *joinAnswerFixture) requestStatus(id *astral.ObjectID) user.RequestStatu
 	return got
 }
 
-// approve routes user.answer_request approving the request id from the user
-// and returns what the op answered.
+// approve routes user.answer_request approving the request id from the user,
+// as the user, and returns what the op answered.
 func (f *joinAnswerFixture) approve(t *testing.T, id *astral.ObjectID) []astral.Object {
 	t.Helper()
-	q := query.New(f.userID, f.nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer=approve", nil)
+	return f.approveAs(t, id, "user")
+}
+
+// approveAs is approve with the as argument; "" leaves it out.
+func (f *joinAnswerFixture) approveAs(t *testing.T, id *astral.ObjectID, as string) []astral.Object {
+	t.Helper()
+	q := query.New(f.userID, f.nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer=approve&as="+as, nil)
 	objs, err := routeOp(t, f.mod.OpAnswerRequest, q, "", nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -220,8 +226,9 @@ func TestApproveJoinChecks(t *testing.T) {
 	}
 }
 
-// TestApproveJoinOnlyByTheUser: an approval of a join by this node or by any
-// other caller but the user answers "no power" and signs nothing.
+// TestApproveJoinOnlyByTheUser: an approval of a join signed by this node or
+// by any other identity but the user answers "no power" and signs nothing, and
+// so does the user's call as the node, which is the default.
 func TestApproveJoinOnlyByTheUser(t *testing.T) {
 	f := newJoinAnswerFixture(t)
 	id, _ := f.join(t, time.Now())
@@ -231,6 +238,9 @@ func TestApproveJoinOnlyByTheUser(t *testing.T) {
 		if _, err := f.mod.AnswerAs(f.mod.ctx, actor, id, true); !errors.Is(err, usermod.ErrNoPower) {
 			t.Fatalf("AnswerAs as %v = %v; want %v", actor, err, usermod.ErrNoPower)
 		}
+	}
+	for _, as := range []string{"", "node"} {
+		requireRefusal(t, f.approveAs(t, id, as), usermod.ErrNoPower.Error())
 	}
 	if len(f.crypto.calls) != 0 {
 		t.Fatalf("signed %d times; want none", len(f.crypto.calls))

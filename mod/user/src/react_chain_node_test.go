@@ -130,7 +130,7 @@ func answerAsUser(t *testing.T, keyNode *nodetest.Node, id *astral.ObjectID) {
 	nodetest.WaitFor(t, "the key node holds the request "+id.String(), func() bool {
 		return swarmStoreOf(t, keyNode).Has(id)
 	})
-	if _, err := keyNode.User(activeContractOf(keyNode).Issuer).AnswerRequest(ctx, id, true); err != nil {
+	if _, err := keyNode.User(activeContractOf(keyNode).Issuer).AnswerRequest(ctx, id, true, "node"); err != nil {
 		t.Fatalf("user.answer_request %v on %v as the user: %v", id, keyNode.Identity(), err)
 	}
 }

@@ -336,7 +336,7 @@ func TestRestoredFromWordsNodeIsRefusedASecondMembership(t *testing.T) {
 		if len(ids) != 1 {
 			return false
 		}
-		_, err := restored.User(claim.Identity).AnswerRequest(ctx, ids[0], true)
+		_, err := restored.User(claim.Identity).AnswerRequest(ctx, ids[0], true, "user")
 		if usermod.IsNotYetAnswerable(err) {
 			return false
 		}

@@ -1,26 +1,34 @@
 package user
 
 import (
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 type opAnswerRequestArgs struct {
 	ID     *astral.ObjectID `query:"required"`
 	Answer string           `query:"required"`
+	As     string
 	In     string
 	Out    string
 }
 
-// OpAnswerRequest answers the request with the entry ID id for the caller:
-// answer approve approves it and answer decline declines it. It adds the
-// entries AnswerAs returns to SwarmState, then answers the first, the answer.
-// A refusal of AnswerAs writes nothing.
+// OpAnswerRequest answers the request with the entry ID id as the node or the
+// user: answer approve approves it and answer decline declines it, and as is
+// "node" (the default) or "user". It adds the entries AnswerAs returns to
+// SwarmState, then answers the first, the answer. A refusal of AnswerAs
+// writes nothing.
 //
-// why no network origin: an answer is signed with the keys this node holds,
-// the user key included, so a caller on another node answers through its own.
+// why AnswerRequestAction: it admits who may call, the node, the swarm user
+// and the appointed manager on a local query, and names no signer. The
+// signer's power is what AnswerAs checks.
+// why the wait first: the caller may be the user, whom the active contract
+// names.
 // why a decline asks the approve action: this node's Decline ends its
 // auto-answer rules (autoAnswer, answerContract), so it vetoes this node's
 // approval.
@@ -30,8 +38,11 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if q.Origin() == astral.OriginNetwork {
-		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
+	if err := mod.waitReady(ctx); err != nil {
+		return err
+	}
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &user.AnswerRequestAction{Action: auth.NewAction(q.Caller())}) {
+		return ch.Send(auth.ErrNotPermitted)
 	}
 
 	var approve bool
@@ -42,29 +53,35 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 	default:
 		return ch.Send(astral.Err(usermod.ErrInvalidAnswer))
 	}
-	if err := mod.waitReady(ctx); err != nil {
-		return err
+	var signer *astral.Identity
+	switch args.As {
+	case "", "node":
+		signer = mod.node.Identity()
+	case "user":
+		signer = mod.Identity()
+	default:
+		return ch.Send(astral.Err(usermod.ErrInvalidAs))
 	}
 
-	entries, err := mod.answerRequest(ctx, q.Caller(), args.ID, approve)
+	entries, err := mod.answerRequest(ctx, signer, args.ID, approve)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
 	return ch.Send(entries[0])
 }
 
-// answerRequest answers the request id for actor through AnswerAs and adds
+// answerRequest answers the request id as signer through AnswerAs and adds
 // the entries it returns to SwarmState, in order.
 //
 // why answerMu: AnswerAs signs when the set holds no earlier answer, so two
 // answers that run at once would each miss the other's and sign twice.
 // why the lock ends before the reply: a caller that does not read must not
 // hold up the next answer.
-func (mod *Module) answerRequest(ctx *astral.Context, actor *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
+func (mod *Module) answerRequest(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
 	mod.answerMu.Lock()
 	defer mod.answerMu.Unlock()
 
-	entries, err := mod.AnswerAs(ctx, actor, id, approve)
+	entries, err := mod.AnswerAs(ctx, signer, id, approve)
 	if err != nil {
 		return nil, err
 	}
