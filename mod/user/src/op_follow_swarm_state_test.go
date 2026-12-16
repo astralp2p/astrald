@@ -148,6 +148,74 @@ func TestFollowStreamsAdmittedThenEosThenLive(t *testing.T) {
 	}
 }
 
+// seeEntriesAuth refuses SeeSwarm for the whole swarm and allows it for the
+// entries in see, as an app sees only the entries that concern it.
+type seeEntriesAuth struct {
+	authmod.Module
+	see map[astral.ObjectID]bool
+}
+
+func (a *seeEntriesAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	s, ok := action.(*user.SeeSwarmAction)
+	return ok && s.EntryID != nil && a.see[*s.EntryID]
+}
+
+// TestFollowStreamsOnlyTheEntriesAnAppMaySee: a hosted app, which SeeSwarm
+// refuses for the whole swarm, gets the entries it may see, in order, and eos;
+// when it may see none it gets eos alone. A caller that is no hosted app is
+// refused, as a member that the node does not know yet is, so that its puller
+// retries.
+func TestFollowStreamsOnlyTheEntriesAnAppMaySee(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		app  bool
+		see  []int // indexes of the entries the caller may see
+	}{
+		{"app, one entry", true, []int{1}},
+		{"app, two entries", true, []int{0, 2}},
+		{"app, none", true, nil},
+		{"not an app", false, []int{0, 1, 2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFollowFixture(t)
+			host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+			stored := []*astral.ObjectID{f.addMember(t), f.addMember(t), f.addMember(t)}
+			for _, e := range []astral.Object{nodeContract(f.userID, host), relayForContract(app, host)} {
+				if _, err := f.mod.swarmState.Add(f.mod.ctx, e); err != nil {
+					t.Fatalf("Add: %v", err)
+				}
+			}
+			see := map[astral.ObjectID]bool{}
+			for _, i := range c.see {
+				see[*stored[i]] = true
+			}
+			f.mod.Auth = &seeEntriesAuth{see: see}
+			caller := app
+			if !c.app {
+				caller = astral.GenerateIdentity()
+			}
+
+			rig := startFollowQuery(t, f.mod, caller, "user.follow_swarm_state?follow=false")
+
+			if !c.app {
+				if obj := rig.next(t); obj.ObjectType() != "error_message" || obj.(astral.Error).Error() != auth.ErrNotPermitted.Error() {
+					t.Fatalf("the op sent %v; want %v", obj, auth.ErrNotPermitted)
+				}
+				return
+			}
+			for _, i := range c.see {
+				if got := rig.nextID(t); !got.IsEqual(stored[i]) {
+					t.Fatalf("ID = %v; want %v", got, stored[i])
+				}
+			}
+			rig.nextEOS(t)
+			if err := rig.returned(t); err != nil {
+				t.Fatalf("the op returned %v; want nil", err)
+			}
+		})
+	}
+}
+
 func TestFollowFalseEndsAfterEos(t *testing.T) {
 	f := newFollowFixture(t)
 	stored := f.addMember(t)

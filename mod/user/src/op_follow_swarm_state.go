@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // presentWait bounds the read of the membership a caller presents in
@@ -25,7 +26,9 @@ type opFollowSwarmStateArgs struct {
 }
 
 // OpFollowSwarmState authorizes the caller under SeeSwarm, then streams the
-// IDs of the SwarmState entries, terminated by EOS. With follow, the ID of
+// IDs of the SwarmState entries, terminated by EOS. A hosted app, which
+// SeeSwarm refuses for the whole swarm, gets only the entries it may see, each
+// authorized with its ID, and EOS when it may see none. With follow, the ID of
 // each entry added later follows the EOS until the caller closes the stream.
 // With membership, the caller sends its own membership first, which the op
 // adds to SwarmState before it authorizes (admitPresentedMembership).
@@ -47,7 +50,14 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 			return ch.Send(astral.Err(err))
 		}
 	}
-	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
+	// why per entry only for a hosted app: the user and the members are
+	// authorized once per stream, and an app, which sees only the entries that
+	// concern it, once per entry.
+	// why a refusal for any other caller: a member refuses a puller until it
+	// learns its membership, and the puller reads the refusal to retry
+	// (shouldReopen), where an eos would end its pull with the set unread.
+	whole := mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())})
+	if !whole && !swarmstate.IsHostedApp(mod.swarmState, mod.Identity(), q.Caller()) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
@@ -66,6 +76,9 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 	}()
 
 	for id := range mod.swarmState.Scan(ctx, args.Follow) {
+		if id != nil && !whole && !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller()), EntryID: id}) {
+			continue
+		}
 		if id == nil {
 			err = ch.Send(&astral.EOS{})
 		} else {
