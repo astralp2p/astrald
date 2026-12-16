@@ -60,9 +60,6 @@ func TestFileResourcesRefusesNonLocalNames(t *testing.T) {
 		if err := res.WriteData(name, []byte("x")); !errors.Is(err, ErrNotLocal) {
 			t.Errorf("WriteData(%q) error = %v, want ErrNotLocal", name, err)
 		}
-		if err := res.MoveToDataRoot(name); !errors.Is(err, ErrNotLocal) {
-			t.Errorf("MoveToDataRoot(%q) error = %v, want ErrNotLocal", name, err)
-		}
 	}
 
 	if _, err := os.Stat(filepath.Join(dir, "escape")); !errors.Is(err, os.ErrNotExist) {

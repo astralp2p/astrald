@@ -125,9 +125,7 @@ func (mod *Module) carryOnce(ctx *astral.Context, c memberCarry) (bool, error) {
 	for ev := range events {
 		switch {
 		case ev.Update != nil:
-			// why: a member that predates visibility ignores tagged and sends
-			// plain updates, which count as open.
-			open := ev.Open == nil || *ev.Open
+			open := ev.Open != nil && *ev.Open
 			c.view.offer(ctx, r, ev.Update, open)
 		case ev.Removed != nil:
 			r.Remove(ev.Removed)

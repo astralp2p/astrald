@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/resources"
 )
 
@@ -41,27 +40,6 @@ func (mod *Module) loadPrivateKey() (Key, error) {
 
 func (mod *Module) savePrivateKey(key Key) error {
 	return mod.assets.WriteData(privateKeyFileName, key)
-}
-
-// moveKeyToDataRoot moves a tor.key that an earlier version wrote to the config root into the data root.
-// A copy left in the config root is a warning; the data-root key is in use.
-//
-// why: the key fixes the onion address, so it moves before the server reads the
-// data root and generates a new key there.
-// note: memory resources have one namespace, so there is nothing to move
-func moveKeyToDataRoot(res resources.Resources, log *log.Logger) error {
-	files, ok := res.(*resources.FileResources)
-	if !ok {
-		return nil
-	}
-
-	err := files.MoveToDataRoot(privateKeyFileName)
-	if errors.Is(err, resources.ErrRootCopyKept) {
-		log.Log("warning: %v", err)
-		return nil
-	}
-
-	return err
 }
 
 func (mod *Module) generatePrivateKey() (Key, error) {

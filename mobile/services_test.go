@@ -64,10 +64,3 @@ func TestRegisterServiceRejectsInvalidInput(t *testing.T) {
 		t.Fatal("registered on a node that is not running")
 	}
 }
-
-// GrantServiceDiscovery writes no grant and always answers an error.
-func TestGrantServiceDiscoveryIsRemoved(t *testing.T) {
-	if err := NewNode().GrantServiceDiscovery(astral.GenerateIdentity().String(), "contacts-backend"); err == nil {
-		t.Fatal("GrantServiceDiscovery answered no error")
-	}
-}

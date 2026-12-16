@@ -28,13 +28,11 @@ type dbEntry struct {
 	ModTime int64 `gorm:"not null"`
 
 	// CreationTime is nanoseconds since the Unix epoch, set when the entry is created. The root has none: 0.
-	// why: the default lets the column be added to a table with rows (migrateCreationTime).
 	CreationTime int64 `gorm:"not null;default:0"`
 
 	// DirGen is the generation of a row, drawn from the node's counter (dbDirGen) when the row is made and at each
 	// clear of a folder's cached ObjectID. A write-back fills the slot only at the generation its compute read, so
 	// a folder changed or made anew during the compute keeps a cleared slot.
-	// why: the default lets the column be added to a table with rows (migrateDirGen).
 	DirGen int64 `gorm:"not null;default:0"`
 }
 

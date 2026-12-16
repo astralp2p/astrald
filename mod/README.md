@@ -6,20 +6,41 @@ They should only be used for extending low-level functionality of the node.
 
 ### Core modules
 
-| name                             | description                                              |
-|:---------------------------------|:---------------------------------------------------------|
-| admin                            | the admin console                                        |
-| [apphost](apphost/src/README.md) | provides an interface for apps to interact with the node |
-| [fwd](fwd/src/README.md)         | cross-network forwarding                                 |
-| [mcp](mcp/src/README.md)         | serves MCP to AI agents on the astral network             |
-| [messaging](messaging/src/README.md) | hosts participant mailboxes and carries mail between them |
-| gateway                          | adds gateway functionality to the node                   |
-| presence                         | discover other nodes in local networks                   |
-| profile                          | allows nodes to exchange their profiles                  |
-| reflectlink                      | provides link information to other nodes                 |
-| objects                          | provides objects APIs                                    |
-| tcp                              | TCP driver                                               |
-| tor                              | Tor driver                                               |
+`all/mods.go` imports every module compiled into the node.
+
+| name                                 | description                                                  |
+|:-------------------------------------|:-------------------------------------------------------------|
+| [apphost](apphost/src/README.md)     | provides an interface for apps to interact with the node     |
+| auth                                 | authorizes actions and verifies signed contracts             |
+| bip137sig                            | generates seeds and derives keys for BIP-137 signatures      |
+| crypto                               | stores keys, signs, and verifies signatures                  |
+| dir                                  | resolves aliases to identities and holds identity filters    |
+| ether                                | broadcasts objects on local IPv4 subnets                     |
+| events                               | emits node events                                            |
+| exonet                               | dials, parses, and unpacks endpoints of external networks    |
+| fs                                   | serves objects from filesystem repositories                  |
+| [fwd](fwd/src/README.md)             | cross-network forwarding                                     |
+| gateway                              | relays connections to nodes registered with a gateway        |
+| indexing                             | tracks indexers of object repositories                       |
+| ip                                   | reports local IP addresses, subnets, and the default gateway |
+| kcp                                  | KCP driver                                                   |
+| log                                  | writes and streams the node log                              |
+| [mcp](mcp/src/README.md)             | serves MCP to AI agents on the astral network                |
+| [messaging](messaging/src/README.md) | hosts participant mailboxes and carries mail between them    |
+| nat                                  | punches UDP holes through NAT                                |
+| nearby                               | discovers other nodes in local networks                      |
+| nodes                                | manages links to other nodes and their endpoints             |
+| objects                              | provides objects APIs                                        |
+| scheduler                            | runs tasks once their dependencies are done                  |
+| secp256k1                            | generates secp256k1 keys and signs with them                 |
+| services                             | advertises and discovers services                            |
+| shell                                | the admin console                                            |
+| sys                                  | appoints the node manager and reports the node state         |
+| tcp                                  | TCP driver                                                   |
+| tor                                  | Tor driver                                                   |
+| tree                                 | stores and mounts objects in the node tree                   |
+| user                                 | manages the node's user and swarm membership                 |
+| vfs                                  | hosts the virtual filesystem of each identity                |
 
 ### Enabled modules
 

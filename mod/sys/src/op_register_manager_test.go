@@ -13,7 +13,6 @@ import (
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astrald/mod/sys"
 )
 
 var errProvisionRefused = errors.New("provision refused")
@@ -137,37 +136,6 @@ func TestRegisterManagerAppointsOnce(t *testing.T) {
 	}
 	if got := apps.issued(); got != 1 {
 		t.Fatalf("issued %d tokens; want one", got)
-	}
-}
-
-// TestRegisterManagerRefusesPolicies: a request that names any policy binding
-// answers sys.ErrPoliciesRemoved and writes nothing, with or without the user
-// module.
-func TestRegisterManagerRefusesPolicies(t *testing.T) {
-	for name, c := range map[string]struct {
-		bindings []*sysapi.PolicyBinding
-		noUser   bool
-	}{
-		"app_register": {bindings: []*sysapi.PolicyBinding{{Policy: "app_register", Operation: "cp.approve_app"}}},
-		"swarm_join":   {bindings: []*sysapi.PolicyBinding{{Policy: "swarm_join", Operation: "cp.approve_join"}}},
-		"unknown":      {bindings: []*sysapi.PolicyBinding{{Policy: "approve_everything", Operation: "x.y"}}},
-		"no operation": {bindings: []*sysapi.PolicyBinding{{Policy: "app_register"}}},
-		"without the user module": {
-			bindings: []*sysapi.PolicyBinding{{Policy: "swarm_join", Operation: "x.y"}},
-			noUser:   true,
-		},
-	} {
-		mod, apps, _ := freshModule()
-		if c.noUser {
-			mod.User = nil
-		}
-		w := registerManager(t, mod, &sysapi.RegisterManagerRequest{Policies: c.bindings})
-		if got := w.refusal(t); got != sys.ErrPoliciesRemoved.Error() {
-			t.Fatalf("%v: refusal %q; want %q", name, got, sys.ErrPoliciesRemoved)
-		}
-		if !mod.Manager().IsZero() || apps.issued() != 0 {
-			t.Fatalf("%v: a refused request appointed or issued a token", name)
-		}
 	}
 }
 

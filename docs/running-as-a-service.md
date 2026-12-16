@@ -24,14 +24,6 @@ identity — a `secp256k1` key at `<root>/data/node_key`, beside the database
 reset also removes the claim, the issued access tokens and the onion address,
 and peers know the new identity as a new node.
 
-A node that an earlier version started holds its identity at
-`<root>/config/node_key`, and `<root>/config/tor.key` when its tor module
-listened. The first start after the upgrade copies each key to `<root>/data`,
-reads the copy back, and removes the `<root>/config` copy, so the node keeps its
-identity and onion address. A read-only `<root>/config` keeps its copy, and the
-node prints a warning naming it. That copy is removed by hand: while it exists,
-a start with an empty `<root>/data` restores the old identity.
-
 ## Unit
 
 `/etc/systemd/system/astrald.service`:

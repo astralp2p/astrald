@@ -1,7 +1,6 @@
 package user
 
 import (
-	"errors"
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
@@ -9,7 +8,6 @@ import (
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/user"
-	"github.com/astralp2p/astrald/resources"
 )
 
 type Loader struct{}
@@ -21,15 +19,10 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 		log:    log,
 		assets: assets,
 		ready:  make(chan struct{}),
-		file:   defaultFileConfig,
 		now:    time.Now,
 		after:  time.After,
 	}
 	mod.reactors = newSwarmReactors(log)
-
-	if err := assets.LoadYAML(user.ModuleName, &mod.file); err != nil && !errors.Is(err, resources.ErrNotFound) {
-		return nil, err
-	}
 
 	mod.ctx = astral.NewContext(nil).WithIdentity(node.Identity())
 
@@ -37,10 +30,6 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 
 	mod.db = &DB{DB: assets.Database(), mod: mod}
 
-	// why users__expulsions stays: nothing reads it. The bans come from
-	// SwarmState, and a swarm made before SwarmState is made again, so a ban of
-	// that table is not migrated (topics/user-and-swarm.md, "Swarms made before
-	// SwarmState").
 	err = mod.db.AutoMigrate(&dbMnemonic{})
 	if err != nil {
 		return nil, err

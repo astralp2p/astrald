@@ -28,9 +28,9 @@ delivery leaves node1 as a relay query that names ann as the caller and ben as
 the target, node2 admits node1's relay for ann, and mod/messaging on node2
 stores the message. The receipt makes the same trip the other way.
 
-The refusal takes the same path. node2 rejects the delivery to cal with
-`RejectNotAdmitted`, code 5, the link carries the code to node1, and node1's
-relay path answers that rejection instead of a missing route. A sender reads a
+The refusal takes the same path. node2 accepts the delivery to cal and answers
+`messaging.ErrNotAdmitted`, the link carries the answer to node1, and node1's
+relay path passes that answer on instead of a missing route. A sender reads a
 refusal across nodes as it reads one on its own node.
 
 The unknown path takes the same path too, and it guards the other side of that

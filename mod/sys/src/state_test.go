@@ -49,25 +49,3 @@ func TestNodeState(t *testing.T) {
 		t.Errorf("not ready + ctx cancelled: NodeState = %v; want fresh", got)
 	}
 }
-
-// TestManagerReadsTheLegacyRecord: a node apphost appointed keeps its manager
-// and stays unclaimed.
-func TestManagerReadsTheLegacyRecord(t *testing.T) {
-	ctx := astral.NewContext(nil)
-	mod, _, _ := freshModule()
-	old := astral.GenerateIdentity()
-	mod.legacy.Manager.Set(ctx, old)
-
-	if !mod.Manager().IsEqual(old) {
-		t.Fatalf("Manager = %v; want the legacy record %v", mod.Manager(), old)
-	}
-	if got := mod.NodeState(ctx); got != user.StateUnclaimed {
-		t.Fatalf("NodeState = %v; want unclaimed", got)
-	}
-
-	current := astral.GenerateIdentity()
-	mod.appointment.Manager.Set(ctx, current)
-	if !mod.Manager().IsEqual(current) {
-		t.Fatal("the legacy record outranks the sys record")
-	}
-}

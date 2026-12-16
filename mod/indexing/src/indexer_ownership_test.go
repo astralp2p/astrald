@@ -468,37 +468,3 @@ func TestIndexerOpsRefuseNetworkOrigin(t *testing.T) {
 		})
 	}
 }
-
-// TestDeleteUnownedIndexersKeepsOwnedRegistrations: registrations stored before
-// owners existed are deleted with their cursors, including one holding a cursor
-// for a repository named owner, and an owned registration survives.
-func TestDeleteUnownedIndexersKeepsOwnedRegistrations(t *testing.T) {
-	f := newIndexerFixture(t)
-	owner := astral.GenerateIdentity()
-	nonce := f.register(owner, "search")
-
-	for _, legacy := range []struct{ name, repo string }{{"old", "local"}, {"odd", ownerNode}} {
-		node, _ := f.root.Create(f.ctx, legacy.name)
-		legacyNonce := astral.NewNonce()
-		_ = node.Set(f.ctx, &legacyNonce)
-		cursor, _ := node.Create(f.ctx, legacy.repo)
-		version := astral.Uint64(3)
-		_ = cursor.Set(f.ctx, &version)
-	}
-
-	deleted, err := f.mod.deleteUnownedIndexers(f.ctx)
-	if err != nil {
-		t.Fatalf("delete unowned: %v", err)
-	}
-	if deleted != 2 {
-		t.Fatalf("deleted %d registrations; want 2", deleted)
-	}
-
-	subs, _ := f.root.Sub(f.ctx)
-	if _, ok := subs["search"]; !ok || len(subs) != 1 {
-		t.Fatalf("registrations after cleanup: %v; want only search", subs)
-	}
-	if version := f.cursor(nonce); version != 1 {
-		t.Fatalf("owned cursor is %d after cleanup; want 1", version)
-	}
-}

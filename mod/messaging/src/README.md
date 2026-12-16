@@ -84,8 +84,8 @@ tools call the `messaging.Module` methods under the bearer's identity.
   sending node finds the recipient's node through the recipient's relay
   contract, which it must hold.
 * The recipient's node asks `mod.messaging.receive_action` with the recipient
-  as actor and the sender as `FromID`. A refusal rejects the query with
-  `RejectNotAdmitted` (`5`).
+  as actor and the sender as `FromID`. A refusal accepts the query, reads the
+  message, and answers `messaging.ErrNotAdmitted`.
 * A read of the caller's own mailbox that hands out an inbox body stamps the
   row `read_at` and the sender's outbox row `fetched_at`. The `fetched_at`
   stamp is direct when this node hosts the sender, and otherwise one

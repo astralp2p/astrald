@@ -79,10 +79,9 @@ func TestLoadSettingsAppliesConfig(t *testing.T) {
 	}
 }
 
-// TestLoadSettingsReplacesStoredListen pins that a listen value stored by an
-// older build is replaced by the config value on start, so an upgraded node
-// without tor.yaml, or with a `listen:` that has no value, stops publishing its
-// onion service.
+// TestLoadSettingsReplacesStoredListen pins that a stored listen value is
+// replaced by the config value on start, so a node without tor.yaml, or with a
+// `listen:` that has no value, stops publishing its onion service.
 func TestLoadSettingsReplacesStoredListen(t *testing.T) {
 	for _, config := range []string{"", "listen:\n"} {
 		mod := loadModule(t, config)

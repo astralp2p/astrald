@@ -11,85 +11,11 @@ type DB struct {
 }
 
 func (db *DB) migrate() error {
-	if err := db.renameEntryLimit(); err != nil {
-		return err
-	}
-
-	if err := db.migrateCreationTime(); err != nil {
-		return err
-	}
-
-	if err := db.migrateDirGen(); err != nil {
-		return err
-	}
-
 	if err := db.AutoMigrate(&dbVolume{}, &dbEntry{}, &dbReplacedDirectory{}, &dbDirGen{}); err != nil {
 		return err
 	}
 
 	return db.seedDirGen()
-}
-
-// migrateDirGen adds the dir_gen column to an entries table made before it. In the same transaction every cached
-// folder ObjectID is cleared.
-//
-// why: the missing column is the marker, so the step runs once; one transaction adds the column and clears the
-// IDs, so a failed step leaves no column and runs again on the next start.
-// why: a folder ObjectID cached before this version names no stored object; cleared, it is computed and stored.
-// note: nothing is noted for removal, because none of those IDs was stored.
-func (db *DB) migrateDirGen() error {
-	m := db.Migrator()
-	if !m.HasTable(&dbEntry{}) || m.HasColumn(&dbEntry{}, "dir_gen") {
-		return nil
-	}
-
-	return db.inTx(func(tx *DB) error {
-		if err := tx.Migrator().AddColumn(&dbEntry{}, "DirGen"); err != nil {
-			return err
-		}
-
-		return tx.Exec(`UPDATE vfs__entries SET object_id = NULL WHERE flags & ? != 0`, uint16(vfsapi.FlagFolder)).Error
-	})
-}
-
-// migrateCreationTime adds the creation_time column to an entries table made before it. In the same transaction
-// every entry gets its modification time as its creation time, and every cached folder ObjectID is cleared.
-//
-// why: the missing column is the marker, so the step runs once; one transaction adds the column with the rows'
-// values, so a failed step leaves no column and runs again on the next start.
-// why: the folder ObjectIDs are cleared because the directory type name and the entry layout changed with the
-// column.
-// note: the root has no creation time and keeps 0.
-func (db *DB) migrateCreationTime() error {
-	m := db.Migrator()
-	if !m.HasTable(&dbEntry{}) || m.HasColumn(&dbEntry{}, "creation_time") {
-		return nil
-	}
-
-	return db.inTx(func(tx *DB) error {
-		if err := tx.Migrator().AddColumn(&dbEntry{}, "CreationTime"); err != nil {
-			return err
-		}
-
-		err := tx.Exec(`UPDATE vfs__entries SET creation_time = mod_time WHERE id <> parent_id`).Error
-		if err != nil {
-			return err
-		}
-
-		return tx.Exec(`UPDATE vfs__entries SET object_id = NULL WHERE flags & ? != 0`, uint16(vfsapi.FlagFolder)).Error
-	})
-}
-
-// renameEntryLimit renames the column entry_limit of a volumes table made before the inode names to inode_limit.
-//
-// why: AutoMigrate would add inode_limit beside entry_limit, and SQLite refuses a new not null column without a default.
-func (db *DB) renameEntryLimit() error {
-	m := db.Migrator()
-	if !m.HasColumn(&dbVolume{}, "entry_limit") {
-		return nil
-	}
-
-	return m.RenameColumn(&dbVolume{}, "entry_limit", "inode_limit")
 }
 
 // inTx runs fn in one transaction and commits it when fn returns nil.

@@ -17,10 +17,8 @@ FROM alpine:3.22
 # exists in the image so the volume carries that ownership one level down, because
 # a mount target the runtime has to create is created as root: a consuming stack
 # binds its configuration files to /var/lib/astrald/config/*.yaml, and a config
-# directory Docker creates leaves the node unable to remove the
-# <root>/config/node_key an earlier image wrote, once the node moves that key to
-# <root>/data/node_key. /run/astrald is the shared mount a consuming stack uses
-# for the apphost socket.
+# directory Docker creates is owned by root. /run/astrald is the shared mount a
+# consuming stack uses for the apphost socket.
 RUN addgroup -g 1500 -S astrald \
  && adduser -u 1500 -S -G astrald -h /var/lib/astrald astrald \
  && mkdir -p /var/lib/astrald/config /run/astrald \

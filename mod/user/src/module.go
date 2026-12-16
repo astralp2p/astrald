@@ -23,7 +23,6 @@ type Module struct {
 	Transports
 	ctx    *astral.Context
 	config Config
-	file   FileConfig
 	node   astral.Node
 	log    *log.Logger
 	assets assets.Assets

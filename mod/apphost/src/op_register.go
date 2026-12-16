@@ -110,7 +110,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 		return ch.Send(astral.Err(errShortNonce))
 	}
 
-	req, err := receiveRegisterRequest(ch, query.QueryString())
+	req, err := receiveRegisterRequest(ch)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -456,13 +456,8 @@ func (mod *Module) storePermitContract(ctx *astral.Context, guestID *astral.Iden
 	return err
 }
 
-// receiveRegisterRequest refuses a removed argument in queryString and reads
-// one mod.apphost.register_request from ch.
-func receiveRegisterRequest(ch *channel.Channel, queryString string) (*apphost.RegisterRequest, error) {
-	if err := refuseRemovedArgs(queryString, "name", "grant_permits", "contract_permits"); err != nil {
-		return nil, err
-	}
-
+// receiveRegisterRequest reads one mod.apphost.register_request from ch.
+func receiveRegisterRequest(ch *channel.Channel) (*apphost.RegisterRequest, error) {
 	var req *apphost.RegisterRequest
 	if err := ch.Switch(channel.Expect(&req), channel.FailOnEOF()); err != nil {
 		return nil, err
