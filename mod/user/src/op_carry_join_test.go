@@ -233,8 +233,8 @@ func TestCarryJoinProposalIssuer(t *testing.T) {
 }
 
 // TestCarryJoinSendsTheIssuerLink: a carrier whose membership a manager node
-// issued sends, before it, the manager's membership by the user that expires
-// last, and no contract that is not a membership.
+// issued sends, before it, the manager's membership by the user, and no
+// contract that is not a membership.
 func TestCarryJoinSendsTheIssuerLink(t *testing.T) {
 	f := newCarryFixture(t)
 	manager := astral.GenerateIdentity()
@@ -242,19 +242,14 @@ func TestCarryJoinSendsTheIssuerLink(t *testing.T) {
 	if err := setActive(f.mod, f.userID, active); err != nil {
 		t.Fatal(err)
 	}
-	early := contractWith(f.userID, manager, user.MemberAction{}.ObjectType(), manageSwarmAction)
-	last := contractWith(f.userID, manager, user.MemberAction{}.ObjectType(), manageSwarmAction)
-	last.ExpiresAt = astral.Time(time.Now().Add(2 * time.Hour))
-	power := contractWith(f.userID, manager, manageSwarmAction)
-	power.ExpiresAt = astral.Time(time.Now().Add(3 * time.Hour))
-	for _, sc := range []*auth.SignedContract{early, last, power} {
-		f.auth.seed(sc)
-	}
+	link := contractWith(f.userID, manager, user.MemberAction{}.ObjectType(), manageSwarmAction)
+	f.auth.seed(contractWith(f.userID, manager, manageSwarmAction))
+	f.auth.seed(link)
 
 	objs := f.carry(t, f.joiner, "")
 
-	if len(objs) < 2 || !mustID(t, objs[0]).IsEqual(mustID(t, last)) || !mustID(t, objs[1]).IsEqual(mustID(t, active)) {
-		t.Fatalf("answered %v; want the manager's membership that expires last, then the carrier's", objs)
+	if len(objs) < 2 || !mustID(t, objs[0]).IsEqual(mustID(t, link)) || !mustID(t, objs[1]).IsEqual(mustID(t, active)) {
+		t.Fatalf("answered %v; want the manager's membership, then the carrier's", objs)
 	}
 }
 

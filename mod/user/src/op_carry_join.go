@@ -77,14 +77,11 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 	if !membership.Issuer.IsEqual(mod.Identity()) {
 		links, err := mod.Auth.SignedContracts().WithIssuer(mod.Identity()).WithSubject(membership.Issuer).
 			WithAction(&user.ManageSwarmAction{}).Find(ctx)
-		// why: the index holds only contracts in force; the one that expires
-		// last outlives the others.
-		links = slices.DeleteFunc(links, func(sc *auth.SignedContract) bool { return !user.IsMembership(sc.Contract) })
-		if err != nil || len(links) == 0 {
+		i := slices.IndexFunc(links, func(sc *auth.SignedContract) bool { return user.IsMembership(sc.Contract) })
+		if err != nil || i < 0 {
 			return ch.Send(user.ErrNoActiveContract)
 		}
-		last := slices.MaxFunc(links, func(a, b *auth.SignedContract) int { return a.ExpiresAt.Time().Compare(b.ExpiresAt.Time()) })
-		if err := ch.Send(last); err != nil {
+		if err := ch.Send(links[i]); err != nil {
 			return err
 		}
 	}
