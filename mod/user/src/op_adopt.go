@@ -122,11 +122,11 @@ func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, p
 	defer wg.Wait()
 	defer cancel()
 
-	if userID := mod.Identity(); caller.IsEqual(userID) {
+	if caller.IsEqual(mod.Identity()) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			mod.approveJoin(ctx, userID, target, powers)
+			mod.approveJoin(ctx, target, powers)
 		}()
 	}
 
@@ -137,8 +137,8 @@ func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, p
 // approveJoin approves the open join request this node carries for joiner for
 // powers once joiner has signed the proposal of its membership, as the issuer
 // of that proposal: this node when it holds the manage_swarm power and the
-// request fits it, else userID. It returns when the request has its result or
-// ctx ends.
+// request fits it, else the user. It returns when the request has its result
+// or ctx ends.
 //
 // why after the joiner's signature: approveJoinRequest refuses a proposal
 // the joiner has not signed.
@@ -146,7 +146,7 @@ func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, p
 // issues.
 // note: the outcome and any expiry reach the caller through the target's
 // Join, so the result of SwarmAwait is dropped.
-func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Identity, powers string) {
+func (mod *Module) approveJoin(ctx *astral.Context, joiner *astral.Identity, powers string) {
 	id := mod.awaitJoinRequest(ctx, joiner, powers)
 	if id == nil {
 		return
@@ -156,18 +156,17 @@ func (mod *Module) approveJoin(ctx *astral.Context, userID, joiner *astral.Ident
 		if !ok || !s.Signer.IsEqual(joiner) {
 			return
 		}
-		signer := userID
-		if p, ok := mod.swarmState.Get(s.ProposalID); ok {
-			if p, ok := p.(*user.SignedContractProposal); ok && !p.IsNil() {
-				signer = p.Contract.Issuer
-			}
+		obj, _ := mod.swarmState.Get(s.ProposalID)
+		p, ok := obj.(*user.SignedContractProposal)
+		if !ok || p.IsNil() {
+			return
 		}
-		_, err := mod.answerRequest(ctx, signer, id, true)
+		_, err := mod.answerRequest(ctx, p.Contract.Issuer, id, true)
 		switch {
 		case errors.Is(err, &cryptomod.ErrKeyNotHeld{}):
 			mod.log.Logv(1, "adopt %v: this node holds no key of the user; the request %v waits for user.answer_request", joiner, id)
 		case err != nil:
-			mod.log.Error("adopt %v: approve the request %v as the user: %v", joiner, id, err)
+			mod.log.Error("adopt %v: approve the request %v as %v: %v", joiner, id, p.Contract.Issuer, err)
 		}
 	})
 }
