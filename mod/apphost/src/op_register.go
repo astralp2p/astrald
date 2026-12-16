@@ -358,7 +358,9 @@ func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*a
 	if err != nil {
 		return nil, err
 	}
-	mod.shareAppContract(ctx, hosted)
+	if err = mod.shareAppContract(ctx, hosted); err != nil {
+		return nil, err
+	}
 	return mod.issueToken(hosted.Subject)
 }
 
@@ -368,7 +370,9 @@ func (mod *Module) MintApp(ctx *astral.Context) (*astral.Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	mod.shareAppContract(ctx, hosted)
+	if err = mod.shareAppContract(ctx, hosted); err != nil {
+		return nil, err
+	}
 	return hosted.Subject, nil
 }
 
@@ -434,14 +438,17 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 //
 // why not in storeAppContract: the mint reactor returns its contract, and the
 // loop adds it.
+// why the error: an app its siblings never learn is a registration the app
+// cannot detect went wrong, as a failed write is (provisionApp).
 // note: a contract made before the claim stays local (operator, 2026-12-16).
-func (mod *Module) shareAppContract(ctx *astral.Context, signed *auth.SignedContract) {
+func (mod *Module) shareAppContract(ctx *astral.Context, signed *auth.SignedContract) error {
 	if mod.User == nil || mod.User.Identity() == nil {
-		return
+		return nil
 	}
 	if _, err := mod.User.SwarmAdd(ctx, signed); err != nil {
-		mod.log.Error("add the hosted_app contract of %v to the swarm state: %v", signed.Subject, err)
+		return fmt.Errorf("add the hosted_app contract to the swarm state: %w", err)
 	}
+	return nil
 }
 
 // receiveRegisterRequest reads one mod.apphost.register_request from ch.

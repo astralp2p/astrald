@@ -166,22 +166,26 @@ func TestPublishSwarmBeforeRecordEmitsNothing(t *testing.T) {
 	}
 }
 
-// A member whose only contract expires pokes the reactor loop at the expiry,
-// and the pass emits one SwarmMemberLeft for it and no other event.
-func TestExpiryPokesTheLoopAndEmitsOneMemberLeft(t *testing.T) {
+// A member whose only contract expires leaves at the expiry: the timer pokes
+// the running reactor loop, and its pass emits one SwarmMemberLeft for the
+// member and no other event.
+func TestExpiryEmitsOneMemberLeftThroughTheLoop(t *testing.T) {
 	t.Parallel()
-	e := newMemberEnv(t)
 	a, b := astral.GenerateIdentity(), astral.GenerateIdentity()
+	e := newLinkerEnv(t)
 	e.stage(t, memberContract(t, e.issuer, a), memberContractFor(t, e.issuer, b, 2*time.Second))
 	e.mod.recordSwarm()
+	e.mod.reactors.attach("members", membersReactor{e.mod})
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	defer cancel()
+	go e.mod.reactors.run(ctx, swarmView{e.mod.swarmState, e.mod.Identity}, e.mod.swarmState.Window, e.mod.swarmState.Add)
 
-	select {
-	case <-e.mod.reactors.wake:
-	case <-time.After(4 * time.Second):
-		t.Fatal("the expiry did not poke the reactor loop")
+	deadline := time.Now().Add(4 * time.Second)
+	var got []astral.Object
+	for len(got) == 0 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+		got = e.events.take()
 	}
-	e.mod.publishSwarm()
-	got := e.events.take()
 	if len(got) != 1 {
 		t.Fatalf("%d events %v; want one left", len(got), got)
 	}

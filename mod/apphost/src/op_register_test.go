@@ -255,18 +255,21 @@ func (u *registrarUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, a
 	return nil
 }
 
+// SwarmAdd takes a registration request, or the hosted_app contract a claimed
+// node shares (shareAppContract).
 func (u *registrarUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
-	r, ok := obj.(*apphost.SignedRegisterIdentityRequest)
-	if !ok {
+	switch obj.(type) {
+	case *apphost.SignedRegisterIdentityRequest, *auth.SignedContract:
+	default:
 		return nil, astral.NewErrUnexpectedObject(obj)
 	}
-	id, err := astral.ResolveObjectID(r)
+	id, err := astral.ResolveObjectID(obj)
 	if err != nil {
 		return nil, err
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.added = append(u.added, r)
+	u.added = append(u.added, obj)
 	return id, nil
 }
 
