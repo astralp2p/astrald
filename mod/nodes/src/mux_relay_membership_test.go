@@ -21,9 +21,17 @@ type refusingAuth struct {
 	calls atomic.Int32
 }
 
-func (a *refusingAuth) Authorize(*astral.Context, authapi.ActionObject) bool {
-	a.calls.Add(1)
-	return false
+// SignedContracts finds no contract, and counts each lookup.
+func (a *refusingAuth) SignedContracts() authmod.ContractQueryBuilder { return refusingQuery{a} }
+
+type refusingQuery struct{ a *refusingAuth }
+
+func (q refusingQuery) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
+func (q refusingQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
+func (q refusingQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
+func (q refusingQuery) Find(*astral.Context) ([]*authapi.SignedContract, error) {
+	q.a.calls.Add(1)
+	return nil, nil
 }
 
 // HoldsContract holds no contract, so a member's refused relay asks the grace.

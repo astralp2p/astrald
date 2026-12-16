@@ -364,7 +364,7 @@ func newLink(mod *Module, conn astral.Conn, id astral.Nonce, outbound bool) *Lin
 	// why a field and not a newMux parameter: the mux needs the link's Wake and
 	// the link its mux; set before the loops start, so nothing reads it early.
 	link.mux.onSilentTimeout = link.Wake
-	// why: a relayed query that waits for its caller's relay contract stops when the link dies (admitRelay).
+	// why: a relayed query that waits for its caller's hosted_app contract stops when the link dies (admitRelay).
 	link.mux.done = link.done
 
 	go link.readLoop()

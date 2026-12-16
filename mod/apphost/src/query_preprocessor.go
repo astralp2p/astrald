@@ -1,7 +1,7 @@
 package apphost
 
 import (
-	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 )
@@ -9,8 +9,8 @@ import (
 var _ core.QueryPreprocessor = &Module{}
 
 // PreprocessQuery enriches outgoing queries with relay information.
-// For queries targeting an app it discovers the app's hosting nodes via
-// relay-for contracts and registers them as relay candidates on the modifier; on
+// For a query targeting an app it adds the issuers of the app's hosted_app
+// contracts as relay candidates; on
 // a claimed node only current swarm members are candidates (isAppHost).
 // note: uses a local-only context (ZoneNetwork excluded) to avoid network calls during preprocessing.
 func (mod *Module) PreprocessQuery(qm *core.QueryModifier) error {
@@ -18,15 +18,15 @@ func (mod *Module) PreprocessQuery(qm *core.QueryModifier) error {
 
 	// if the query targets an app, find its hosts
 	contracts, _ := mod.Auth.SignedContracts().
-		WithIssuer(qm.Query().Target).
-		WithAction(&nodes.RelayForAction{}).
+		WithSubject(qm.Query().Target).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(ctx)
 
 	for _, contract := range contracts {
-		if contract.Subject.IsEqual(mod.node.Identity()) || !mod.isAppHost(contract.Subject) {
+		if contract.Issuer.IsEqual(mod.node.Identity()) || !mod.isAppHost(contract.Issuer) {
 			continue
 		}
-		qm.AddRelay(contract.Subject)
+		qm.AddRelay(contract.Issuer)
 	}
 
 	return nil

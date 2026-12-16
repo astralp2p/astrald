@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Driver: four swarm nodes, 12 provider/consumer pairs, each first call routed
-through the provider's node once sync delivered its relay contract, with no
-relay contract pushed.
+through the provider's node once sync delivered its hosted_app contract, with no
+hosted_app contract pushed.
 
 The flow runs in a Go program (driver/) built from this repository's pinned
 astral-go: node3 and node4 join the swarm, and each node's consumer calls each
 remote provider once, on the provider's first available update, once the
-consumer's node holds the provider's relay contract. It prints one JSON line
+consumer's node holds the provider's hosted_app contract. It prints one JSON line
 of facts and judges nothing.
 """
 import json

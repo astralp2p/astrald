@@ -10,7 +10,7 @@ over its own registration. The oracle reads node2 itself, with node2's token:
   name, `fulfilled`, with the SHA-256 of the driver's nonce;
 - SwarmState holds the request's answers and result: an Approval signed by
   node1, none signed by node2, and one contract naming the request, the app's
-  RelayFor contract to node2.
+  hosted_app contract node2 issued the app.
 """
 import asyncio
 import base64
@@ -81,9 +81,9 @@ async def main():
     assert n1["identity"] in approvers and n2["identity"] not in approvers, (
         f"the request was approved by {approvers}; want node1 {n1['identity']} "
         "and never node2: node2 is a Member with register_self_approve off")
-    assert results == [(app, n2["identity"])], (
-        f"the contracts naming the request are {results}; want the app's "
-        f"RelayFor contract {app} -> node2 {n2['identity']}")
+    assert results == [(n2["identity"], app)], (
+        f"the contracts naming the request are {results}; want node2's "
+        f"hosted_app contract node2 {n2['identity']} -> {app}")
     print("oracle: node1 approved node2's registration, node2 approved nothing, "
           "and node2 minted the app the token names")
 

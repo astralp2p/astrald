@@ -10,6 +10,7 @@ import (
 
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/events"
@@ -406,14 +407,14 @@ func nodeContract(issuer, subject *astral.Identity) *auth.SignedContract {
 	return contractWith(issuer, subject, user.MemberAction{}.ObjectType())
 }
 
-func relayForContract(issuer, subject *astral.Identity) *auth.SignedContract {
-	return contractWith(issuer, subject, nodes.RelayForAction{}.ObjectType())
+func hostedAppContract(host, app *astral.Identity) *auth.SignedContract {
+	return contractWith(host, app, apphost.HostedAppAction{}.ObjectType())
 }
 
 // TestPushedSignedContractIsRejected: a contract reaches a node through
 // SwarmState alone. Each contract below passed the receiver while contracts
 // were pushed: it is valid, and it is a membership of the current user or the
-// relay-for contract of a member, pushed by its subject, by a sibling or by a
+// hosted_app contract of a member, pushed by its subject, by a sibling or by a
 // stranger. The receiver now takes none: it indexes, saves, pulls and
 // schedules nothing, and SwarmState stays empty.
 func TestPushedSignedContractIsRejected(t *testing.T) {
@@ -429,12 +430,12 @@ func TestPushedSignedContractIsRejected(t *testing.T) {
 		"a membership from a stranger": func(f *receiverFixture) push {
 			return push{astral.GenerateIdentity(), nodeContract(f.userID, astral.GenerateIdentity())}
 		},
-		"a relay-for contract from its host": func(f *receiverFixture) push {
+		"a hosted_app contract from its host": func(f *receiverFixture) push {
 			host := f.addSibling()
-			return push{host, relayForContract(astral.GenerateIdentity(), host)}
+			return push{host, hostedAppContract(host, astral.GenerateIdentity())}
 		},
-		"a relay-for contract forwarded by a sibling": func(f *receiverFixture) push {
-			return push{f.addSibling(), relayForContract(astral.GenerateIdentity(), f.addSibling())}
+		"a hosted_app contract forwarded by a sibling": func(f *receiverFixture) push {
+			return push{f.addSibling(), hostedAppContract(f.addSibling(), astral.GenerateIdentity())}
 		},
 	}
 	cases["a membership from its subject"] = func(f *receiverFixture) push {

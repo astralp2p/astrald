@@ -15,11 +15,6 @@ type mailbox struct {
 	ExpiresAt  time.Time
 }
 
-// validAt answers whether the row's hosting contract has not expired at now.
-func (m mailbox) validAt(now time.Time) bool {
-	return now.Before(m.ExpiresAt)
-}
-
 // loadMailboxes mirrors the hosting index into memory. It reads this module's
 // own table and nothing else, so it runs at Load.
 func (mod *Module) loadMailboxes() error {

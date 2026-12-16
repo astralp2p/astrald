@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/events"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -160,6 +160,11 @@ type swarmAuth struct {
 	refuse map[string]bool // action type → refused
 }
 
+// SignedContracts finds a hosted_app contract unless refuse names its type.
+func (a *swarmAuth) SignedContracts() authmod.ContractQueryBuilder {
+	return hostedQuery{refused: a.refuse[apphost.HostedAppAction{}.ObjectType()]}
+}
+
 func (a *swarmAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
 	if allowed, ok := a.answers(action); ok {
 		return allowed
@@ -223,7 +228,7 @@ func TestSwarmDiscoveryCarriesTheAppToAMember(t *testing.T) {
 }
 
 // TestServicesSwarmPushesNothing: node A carries an app's swarm discovery to a
-// member with the discovery alone, and pushes the member no relay contract
+// member with the discovery alone, and pushes the member no hosted_app contract
 // first; the member learns the contract through the swarm state.
 func TestServicesSwarmPushesNothing(t *testing.T) {
 	s := newSwarm()
@@ -304,7 +309,7 @@ func TestSwarmFollowCarriesMemberRemovals(t *testing.T) {
 // app with an incomplete outcome rather than a false complete one.
 func TestSwarmMemberFailureIsIncomplete(t *testing.T) {
 	for name, fail := range map[string]func(*swarm){
-		"refuses relay": func(s *swarm) { s.authB.refuse[nodes.RelayForAction{}.ObjectType()] = true },
+		"refuses relay": func(s *swarm) { s.authB.refuse[apphost.HostedAppAction{}.ObjectType()] = true },
 		"unreachable":   func(s *swarm) { s.nodeA.down.Store(true) },
 	} {
 		t.Run(name, func(t *testing.T) {

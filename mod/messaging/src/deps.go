@@ -5,7 +5,6 @@ import (
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/apphost"
 	"github.com/astralp2p/astrald/mod/auth"
-	"github.com/astralp2p/astrald/mod/crypto"
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/mod/objects"
 )
@@ -13,7 +12,6 @@ import (
 type Deps struct {
 	Apphost apphost.Module
 	Auth    auth.Module
-	Crypto  crypto.Module
 	Dir     dir.Module
 	Objects objects.Module
 }
@@ -25,11 +23,5 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// network zone like apphost's does.
 	mod.ctx = ctx.IncludeZone(astral.ZoneNetwork)
 
-	if err = core.Inject(mod.node, &mod.Deps); err != nil {
-		return err
-	}
-
-	mod.addAuthorizers()
-
-	return nil
+	return core.Inject(mod.node, &mod.Deps)
 }

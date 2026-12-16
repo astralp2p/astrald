@@ -9,8 +9,8 @@ import (
 )
 
 // hosts answers whether this node hosts the identity's mailbox now: the index
-// names an unexpired hosting contract for it, and auth finds that this node
-// holds host_mailbox_action for it. Every eligibility decision asks this: the
+// names an unexpired hosting contract for it, and auth holds an active one this
+// node issued the identity. Every eligibility decision asks this: the
 // routing of a delivery or a receipt, every mail operation and mail method, and
 // whether a sender is local when its message is fetched.
 //
@@ -18,50 +18,34 @@ import (
 // provisioned, so a target it never hosted costs a map lookup and never reaches
 // auth.
 //
-// why auth is asked as well: the index is derived state and the contract is the
-// authority. A row outlives a contract that no longer authorizes, so the row
-// alone would serve past the authority's end.
-//
 // why the node identity is refused by name: an anonymous local caller arrives
-// as the node identity, and the root rule would let the node host a mailbox
-// under its own identity.
-//
-// note: auth walks every active hosting contract naming this node, so one check
-// costs more the more mailboxes this node hosts.
-//
-// note: only contracts this node provisioned are indexed, by create_mailbox.
-// A hosting contract auth indexed from elsewhere is not served.
+// as the node identity.
 func (mod *Module) hosts(identity *astral.Identity) bool {
 	if identity.IsZero() || identity.IsEqual(mod.node.Identity()) {
 		return false
 	}
 
-	entry, ok := mod.mailboxes.Get(identity.String())
-	if !ok || !entry.validAt(time.Now()) {
+	if _, ok := mod.mailboxes.Get(identity.String()); !ok {
 		return false
 	}
 
-	return mod.Auth.Authorize(mod.ctx, &messaging.HostMailboxAction{
-		Action:    auth.NewAction(mod.node.Identity()),
-		MailboxID: identity,
-	})
+	contracts, err := mod.Auth.SignedContracts().
+		WithIssuer(mod.node.Identity()).
+		WithSubject(identity).
+		WithAction(&messaging.HostMailboxAction{}).
+		Find(mod.ctx)
+	return err == nil && len(contracts) > 0
 }
 
-// signHosting provisions the contract under which this node hosts the
-// identity's mailbox, and answers the index entry it earns. The identity issues
-// it with its own key, which the node holds, to this node: one permit for
-// host_mailbox_action with no delegation, valid for ContractDuration. The
-// contract is signed, indexed with auth and stored.
+// signHosting signs, indexes and stores the hosting contract from this node to
+// the identity, and answers the index entry it earns.
 //
-// why a contract of its own and not a permit in the relay contract: relaying
-// and hosting are separate authority, and neither grants the other.
-//
-// why Delegation 0: the node hosts the mailbox itself and hands the authority
-// to nobody.
+// why not a permit in the hosted_app contract: an identity can get a mailbox
+// after its mint.
 func (mod *Module) signHosting(ctx *astral.Context, identity *astral.Identity) (mailbox, error) {
 	signed := &auth.SignedContract{Contract: &auth.Contract{
-		Issuer:  identity,
-		Subject: mod.node.Identity(),
+		Issuer:  mod.node.Identity(),
+		Subject: identity,
 		Permits: []*auth.Permit{{
 			Action:     astral.String8(messaging.HostMailboxAction{}.ObjectType()),
 			Delegation: 0,

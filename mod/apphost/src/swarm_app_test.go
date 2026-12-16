@@ -46,11 +46,11 @@ func TestIsSwarmApp(t *testing.T) {
 	onPrivileged, onTrusted, onMember := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	local, foreign, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	mod, _ := hostsModule(self,
-		relayContract(local, self),
-		relayContract(onPrivileged, privileged),
-		relayContract(onTrusted, trusted),
-		relayContract(onMember, member),
-		relayContract(foreign, friend),
+		hostedContract(local, self),
+		hostedContract(onPrivileged, privileged),
+		hostedContract(onTrusted, trusted),
+		hostedContract(onMember, member),
+		hostedContract(foreign, friend),
 		contractFor(other, self, "mod.auth.serve_apps_action"),
 	)
 	mod.User = &swarmUser{swarm: []*astral.Identity{self, privileged, trusted, member}}
@@ -70,7 +70,7 @@ func TestIsSwarmApp(t *testing.T) {
 		{"hosted on a Trusted sibling", onTrusted, false},
 		{"hosted on a Member sibling", onMember, false},
 		{"hosted on a friend's node", foreign, false},
-		{"no relay contract", other, false},
+		{"no hosted_app contract", other, false},
 		{"unknown", astral.GenerateIdentity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

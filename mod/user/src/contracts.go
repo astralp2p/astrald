@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -84,12 +84,12 @@ func (mod *Module) claim(ctx *astral.Context, swarmUser *astral.Identity, signed
 }
 
 // backfillSwarmState adds the claim membership to the store, then every
-// indexed membership of its user and every indexed relay-for contract the
+// indexed membership of its user and every indexed hosted_app contract the
 // store admits.
 //
 // why: an unclaimed node's store admits nothing, while the node registers and
 // indexes the apps it hosts; the claim anchors them.
-// why the claim and the memberships first: a relay-for contract rests on the
+// why the claim and the memberships first: a hosted_app contract rests on the
 // membership of its host.
 // note: only at a claim, never at a load; a node claimed since the store
 // exists has fed it from its claim on.
@@ -102,11 +102,11 @@ func (mod *Module) backfillSwarmState(claim *auth.SignedContract) {
 	if err != nil {
 		mod.log.Error("find the memberships to add to the swarm state: %v", err)
 	}
-	relays, err := mod.Auth.SignedContracts().WithAction(&nodes.RelayForAction{}).Find(mod.ctx)
+	hosted, err := mod.Auth.SignedContracts().WithAction(&apphost.HostedAppAction{}).Find(mod.ctx)
 	if err != nil {
-		mod.log.Error("find the relay-for contracts to add to the swarm state: %v", err)
+		mod.log.Error("find the hosted_app contracts to add to the swarm state: %v", err)
 	}
-	for _, sc := range slices.Concat(memberships, relays) {
+	for _, sc := range slices.Concat(memberships, hosted) {
 		mod.addSwarmEntry(sc)
 	}
 }

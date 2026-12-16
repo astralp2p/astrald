@@ -10,13 +10,14 @@ tools call the `messaging.Module` methods under the bearer's identity.
 
 ## Participants
 
-* `messaging.create_mailbox` mints a participant: a key this node stores and
-  indexes, a relay contract, a hosting contract, an optional alias, an apphost
-  access token, and a row in the hosting index.
+* `messaging.create_mailbox` mints a participant through apphost `MintApp`: a
+  key this node stores and indexes and this node's hosted_app contract to it.
+  It adds a hosting contract, an optional alias, an apphost access token, and a
+  row in the hosting index.
 * The index row is written last. A create that fails at an earlier step leaves
   no served mailbox.
-* The relay contract is pushed to no sibling. `mod/user` adds the indexed
-  relay contract to the swarm state, and a sibling learns it by sync.
+* The hosted_app contract is pushed to no sibling. `mod/user` adds it to the
+  swarm state, and a sibling learns it by sync.
 * `mcp.create_agent` mints its agent through `CreateMailbox`.
 * `messaging.delete_mailbox` revokes every apphost token of the identity,
   unsets its alias, and withdraws its mailbox.
@@ -24,34 +25,32 @@ tools call the `messaging.Module` methods under the bearer's identity.
   transaction. A correspondent's copy of a message stays.
 * A delivery or a send admitted before a withdrawal writes its row before the
   withdrawal, or writes nothing.
-* A withdrawal is local and is not a revocation. The relay contract and the
-  hosting contract stay valid until they expire, wherever they are held.
-* The hosting contract names this node as its subject and grants nothing on
+* A withdrawal is local and is not a revocation. The hosted_app contract and
+  the hosting contract stay valid until they expire, wherever they are held.
+* The hosting contract names this node as its issuer and hosts nothing on
   another node. `mod/auth` holds no revocation path for a signed contract.
 
 ## Hosting
 
-* A hosting contract has the participant `U` as issuer and this node `N` as
-  subject. The contract carries one permit for
+* A hosting contract has this node `N` as issuer and the participant `U` as
+  subject. The mailbox's host is its issuer. The contract carries one permit for
   `mod.messaging.host_mailbox_action`, with delegation `0` and no constraints.
   The contract expires after `ContractDuration`, ten 365-day years. The length
   is not configurable.
-* The hosting contract is separate from the relay contract. A relay permit
-  never authorizes hosting, and a hosting permit never authorizes relaying.
-* The module registers the root rule for `mod.messaging.host_mailbox_action`:
-  allow when `MailboxID` is nonzero and equals the actor. The rule is not
-  node-local, so auth's chain walk reaches it through `U`'s contract.
+* The hosting contract is separate from the hosted_app contract, so an
+  identity can get a mailbox after its mint.
+* No handler answers `mod.messaging.host_mailbox_action`. `hosts` looks the
+  contract up: an active contract with issuer `N`, subject `U` and the permit.
 * `messaging__mailboxes` is the hosting index: `identity`, `contract_id`,
   `expires_at` and `created_at`. Every column is required.
 * The index is mirrored into memory at load.
-* This node hosts `U` while the index names an unexpired contract for `U` and
-  auth authorizes `HostMailboxAction{Actor: N, MailboxID: U}`. The node
-  identity is never hosted.
+* This node hosts `U` while the index names `U` and that lookup finds the
+  contract. The node identity is never hosted.
 * Every eligibility decision asks the hosting question: the routing of
   `messaging.message` and `messaging.receipt`, every mail operation and every
   mail method, and whether a sender is local when its message is fetched.
-* The index authorizes nothing by itself. A contract that no longer authorizes
-  stops routing and the mail operations, and the row and the stored mail stay.
+* The index authorizes nothing by itself. An expired contract stops routing
+  and the mail operations, and the row and the stored mail stay.
 * Only contracts this node provisioned are indexed. A hosting contract auth
   indexed from elsewhere is not served.
 
@@ -81,7 +80,7 @@ tools call the `messaging.Module` methods under the bearer's identity.
 * The sending node writes the outbox row, then routes a `messaging.message`
   query from the sender to the recipient on the node's own context.
 * A recipient on another node is reached over a link as a relay query. The
-  sending node finds the recipient's node through the recipient's relay
+  sending node finds the recipient's node through the recipient's hosted_app
   contract, which it must hold.
 * The recipient's node asks `mod.messaging.receive_action` with the recipient
   as actor and the sender as `FromID`. A refusal accepts the query, reads the

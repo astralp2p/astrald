@@ -38,6 +38,23 @@ func (a *recordingAuth) Authorize(_ *astral.Context, action auth.ActionObject) b
 	return a.verdict
 }
 
+// SignedContracts finds one contract when verdict is set.
+func (a *recordingAuth) SignedContracts() authmod.ContractQueryBuilder {
+	return verdictQuery(a.verdict)
+}
+
+type verdictQuery bool
+
+func (q verdictQuery) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
+func (q verdictQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
+func (q verdictQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
+func (q verdictQuery) Find(*astral.Context) ([]*auth.SignedContract, error) {
+	if !q {
+		return nil, nil
+	}
+	return []*auth.SignedContract{{Contract: &auth.Contract{}}}, nil
+}
+
 func (a *recordingAuth) recorded() []auth.ActionObject {
 	a.mu.Lock()
 	defer a.mu.Unlock()

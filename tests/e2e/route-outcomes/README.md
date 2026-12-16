@@ -8,7 +8,7 @@ cause calls for.
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go).
   node1 registers a caller app, which asks its host for discovery of
   `route-outcomes-echo`, and the driver
-  waits until node2 holds its relay contract (`apphost.hosts` on node2 names
+  waits until node2 holds its hosted_app contract (`apphost.hosts` on node2 names
   node1), so node2 admits relays for it. The caller then queries, recording the
   outcome, the time node1 took to answer the route request (the apphost session
   is connected and authenticated before the clock starts) and
@@ -22,11 +22,8 @@ cause calls for.
     discovery from node1 lists it and a call is accepted (`provider_served`),
     the provider's handler ends while its advertisement stays, and the
     caller queries it again. Discovery still lists the provider afterwards.
-  - `relay_refused`: node2 takes back the caller's relay contract
-    (`apphost.withdraw_relay`), and the caller queries the provider again;
-    node2, the provider's host and the caller's relay, refuses the relay.
 - **oracle** `verify.py` — `unknown_identity`, `no_such_op` and `handler_gone`
-  read `route_not_found`, `refused` and `relay_refused` read rejection code 1,
+  read `route_not_found`, `refused` reads rejection code 1,
   and `filtered` reads `target_not_allowed`, each fast and not retryable.
   Fast is under 500 ms: an idle node answers in under 15 ms, a loaded shared
   world was measured at up to 170 ms, and the routing deadline is 60 s.

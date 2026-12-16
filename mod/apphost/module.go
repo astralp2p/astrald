@@ -35,15 +35,17 @@ type Module interface {
 	DeleteAccessTokens(identity *astral.Identity) error
 
 	// ProvisionApp mints an App identity with no registration request: a key
-	// pair, a signed app contract, a node→app contract holding permits, with
-	// the Delegation each carries, and an access token. Before it writes
+	// pair, its hosted_app contract carrying permits, and an access token. Before it writes
 	// anything, it refuses a permit that RequestablePermit (mod/auth) refuses;
 	// allowSudo lifts the refusal of mod.auth.sudo_action alone.
 	ProvisionApp(ctx *astral.Context, permits []*auth.Permit, allowSudo bool) (*apphost.AccessToken, error)
 
+	// MintApp mints an identity and its hosted_app contract, with no token.
+	MintApp(ctx *astral.Context) (*astral.Identity, error)
+
 	// IsSwarmApp reports whether app is an app hosted on this node or on a
-	// Privileged node of the local swarm: the issuer of an active relay-for
-	// contract whose subject is such a node. A node without a user has no
+	// Privileged node of the local swarm: the subject of an active hosted_app
+	// contract such a node issued. A node without a user has no
 	// swarm apps.
 	IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool
 }

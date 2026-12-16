@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -86,8 +86,8 @@ func (l *contractLookup) Find(*astral.Context) (found []*auth.SignedContract, _ 
 	return found, nil
 }
 
-func relayContract(app, host *astral.Identity) *auth.SignedContract {
-	return contractFor(app, host, nodes.RelayForAction{}.ObjectType())
+func hostedContract(app, host *astral.Identity) *auth.SignedContract {
+	return contractFor(host, app, apphostapi.HostedAppAction{}.ObjectType())
 }
 
 func contractFor(issuer, subject *astral.Identity, action string) *auth.SignedContract {
@@ -169,19 +169,18 @@ func sortedStrings(ids ...*astral.Identity) []string {
 	return out
 }
 
-// TestHostsNamesTheSubjectsOfTheAppsRelayContracts: apphost.hosts looks up the
-// relay-for contracts the app issued and names each subject once, this node
-// among them. Another app's contract and the app's contract for another
+// TestHostsNamesTheIssuersOfTheAppsHostedAppContracts: apphost.hosts looks up the
+// app's hosted_app contracts and names each issuer once, this node among them. Another app's contract and the app's contract for another
 // action name no host.
-func TestHostsNamesTheSubjectsOfTheAppsRelayContracts(t *testing.T) {
+func TestHostsNamesTheIssuersOfTheAppsHostedAppContracts(t *testing.T) {
 	self, sibling, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	app, otherApp := astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	mod, index := hostsModule(self,
-		relayContract(app, sibling),
-		relayContract(app, self),
-		relayContract(app, sibling),
-		relayContract(otherApp, other),
+		hostedContract(app, sibling),
+		hostedContract(app, self),
+		hostedContract(app, sibling),
+		hostedContract(otherApp, other),
 		contractFor(app, other, auth.SeeObjectsAction{}.ObjectType()),
 	)
 
@@ -195,10 +194,10 @@ func TestHostsNamesTheSubjectsOfTheAppsRelayContracts(t *testing.T) {
 		t.Fatalf("apphost.hosts made %d index lookups; want 1", len(lookups))
 	}
 	lookup := lookups[0]
-	if !lookup.issuer.IsEqual(app) || lookup.subject != nil {
-		t.Fatalf("apphost.hosts looked up issuer %v subject %v; want issuer %v and any subject", lookup.issuer, lookup.subject, app)
+	if !lookup.subject.IsEqual(app) || lookup.issuer != nil {
+		t.Fatalf("apphost.hosts looked up issuer %v subject %v; want subject %v and any issuer", lookup.issuer, lookup.subject, app)
 	}
-	if want := []string{nodes.RelayForAction{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
+	if want := []string{apphostapi.HostedAppAction{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
 		t.Fatalf("apphost.hosts looked up actions %v; want %v", lookup.actions, want)
 	}
 }
@@ -207,7 +206,7 @@ func TestHostsNamesTheSubjectsOfTheAppsRelayContracts(t *testing.T) {
 // is hosted by this node, unlike the relay candidates PreprocessQuery adds.
 func TestHostsNamesThisNodeForAnAppItHosts(t *testing.T) {
 	self, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, _ := hostsModule(self, relayContract(app, self))
+	mod, _ := hostsModule(self, hostedContract(app, self))
 
 	got := identities(t, askHosts(t, mod, app.String()))
 	if want := sortedStrings(self); !slices.Equal(got, want) {
@@ -219,7 +218,7 @@ func TestHostsNamesThisNodeForAnAppItHosts(t *testing.T) {
 // of apphost does.
 func TestHostsResolvesTheAppByAlias(t *testing.T) {
 	self, sibling, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, _ := hostsModule(self, relayContract(app, sibling))
+	mod, _ := hostsModule(self, hostedContract(app, sibling))
 	mod.Dir = &namingDir{aliases: map[string]*astral.Identity{"player": app}}
 
 	got := identities(t, askHosts(t, mod, "player"))
@@ -228,11 +227,11 @@ func TestHostsResolvesTheAppByAlias(t *testing.T) {
 	}
 }
 
-// TestHostsOfAnUnknownAppIsEOSAlone: an app with no relay contract in the
+// TestHostsOfAnUnknownAppIsEOSAlone: an app with no hosted_app contract in the
 // index has no known host, and the reply is EOS alone.
 func TestHostsOfAnUnknownAppIsEOSAlone(t *testing.T) {
 	self, sibling := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, _ := hostsModule(self, relayContract(astral.GenerateIdentity(), sibling))
+	mod, _ := hostsModule(self, hostedContract(astral.GenerateIdentity(), sibling))
 
 	if reply := askHosts(t, mod, astral.GenerateIdentity().String()); len(reply) != 0 {
 		t.Fatalf("apphost.hosts sent %d objects for an unknown app; want EOS alone", len(reply))
@@ -243,7 +242,7 @@ func TestHostsOfAnUnknownAppIsEOSAlone(t *testing.T) {
 // the zero identity, names no app, and the reply is EOS alone, not an error.
 func TestHostsOfAnUnresolvedNameIsEOSAlone(t *testing.T) {
 	self, sibling, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, index := hostsModule(self, relayContract(app, sibling))
+	mod, index := hostsModule(self, hostedContract(app, sibling))
 
 	for _, name := range []string{"no-such-alias", "anyone"} {
 		if reply := askHosts(t, mod, name); len(reply) != 0 {
@@ -260,7 +259,7 @@ func TestHostsOfAnUnresolvedNameIsEOSAlone(t *testing.T) {
 // read and before a byte is written.
 func TestHostsRefusesAQueryOffALink(t *testing.T) {
 	self, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, index := hostsModule(self, relayContract(app, self))
+	mod, index := hostsModule(self, hostedContract(app, self))
 	w := newRecordingWriter()
 
 	err := routeAdminManageAppsFromNetwork(t, mod.OpHosts, astral.GenerateIdentity(), "apphost.hosts?app="+app.String(), w)
@@ -283,7 +282,7 @@ func TestHostsRefusesAQueryOffALink(t *testing.T) {
 // swarm, so apphost.hosts authorizes SeeSwarm with the caller as actor, once.
 func TestHostsAsksSeeSwarmForTheCaller(t *testing.T) {
 	self, app, caller := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, index := hostsModule(self, relayContract(app, self))
+	mod, index := hostsModule(self, hostedContract(app, self))
 
 	askHostsAs(t, mod, caller, app.String())
 
@@ -304,7 +303,7 @@ func TestHostsAsksSeeSwarmForTheCaller(t *testing.T) {
 // for SeeSwarm is rejected before the index is read and before a byte is written.
 func TestHostsRefusesACallerWithoutSeeSwarm(t *testing.T) {
 	self, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, index := hostsModule(self, relayContract(app, self))
+	mod, index := hostsModule(self, hostedContract(app, self))
 	index.recordingAuth.verdict = false
 	w := newRecordingWriter()
 
@@ -321,12 +320,12 @@ func TestHostsRefusesACallerWithoutSeeSwarm(t *testing.T) {
 	}
 }
 
-// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's relay
+// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's hosted_app
 // contract stays indexed, and apphost.hosts on a claimed node leaves it out;
 // this node, a member of its own swarm, stays listed (A2G8).
 func TestHostsOnAClaimedNodeNamesOnlySwarmMembers(t *testing.T) {
 	self, a, b, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, _ := hostsModule(self, relayContract(app, b), relayContract(app, a), relayContract(app, self))
+	mod, _ := hostsModule(self, hostedContract(app, b), hostedContract(app, a), hostedContract(app, self))
 	mod.User = &memberUser{user: astral.GenerateIdentity(), members: []*astral.Identity{self, a}}
 
 	got := identities(t, askHosts(t, mod, app.String()))
@@ -339,7 +338,7 @@ func TestHostsOnAClaimedNodeNamesOnlySwarmMembers(t *testing.T) {
 // swarm, and apphost.hosts names every host as before.
 func TestHostsOnAnUnclaimedNodeNamesEveryHost(t *testing.T) {
 	self, a, b, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod, _ := hostsModule(self, relayContract(app, b), relayContract(app, a), relayContract(app, self))
+	mod, _ := hostsModule(self, hostedContract(app, b), hostedContract(app, a), hostedContract(app, self))
 	mod.User = &memberUser{}
 
 	got := identities(t, askHosts(t, mod, app.String()))

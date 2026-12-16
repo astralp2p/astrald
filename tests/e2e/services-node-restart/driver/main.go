@@ -76,7 +76,7 @@ func connect(token string) *astrald.Client {
 // names, and returns it with a client of its own token.
 //
 // why APP_TOKEN: the script registers the consumer itself, so that it can wait
-// for node2 to hold the consumer's relay contract before the follow opens.
+// for node2 to hold the consumer's hosted_app contract before the follow opens.
 func register(ctx *astral.Context) (*astral.Identity, *astrald.Client, error) {
 	if token := os.Getenv("APP_TOKEN"); token != "" {
 		id, err := apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token).GuestIDContext(ctx)

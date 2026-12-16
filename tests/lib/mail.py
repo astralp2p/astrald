@@ -84,8 +84,8 @@ async def archive(client, box: str, id: str, undo: bool = False) -> bool:
     return result["Changed"]
 
 
-async def contracts_of(admin, issuer: str) -> list:
-    """The signed contracts `issuer` issued, as the node's local repository
+async def contracts_to(admin, subject: str) -> list:
+    """The signed contracts issued to `subject`, as the node's local repository
     stores them, each as its full {Type, Object} envelope.
 
     why the repository and not auth: auth serves no read of its index, and
@@ -98,7 +98,7 @@ async def contracts_of(admin, issuer: str) -> list:
         if not loaded or loaded[0]["Type"] != SIGNED_CONTRACT:
             continue
         contract = loaded[0]["Object"]["Contract"]
-        if contract["Issuer"].lower() == issuer.lower():
+        if contract["Subject"].lower() == subject.lower():
             out.append(loaded[0])
     return out
 

@@ -193,7 +193,7 @@ func TestFollowStreamsOnlyTheEntriesAnAppMaySee(t *testing.T) {
 			f := newFollowFixture(t)
 			host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 			stored := []*astral.ObjectID{f.addMember(t), f.addMember(t), f.addMember(t)}
-			for _, e := range []astral.Object{nodeContract(f.userID, host), relayForContract(app, host)} {
+			for _, e := range []astral.Object{nodeContract(f.userID, host), hostedAppContract(host, app)} {
 				if _, err := f.mod.swarmState.Add(f.mod.ctx, e); err != nil {
 					t.Fatalf("Add: %v", err)
 				}
@@ -245,7 +245,7 @@ func TestFollowStreamsAnEarlyAnswerAfterItsRequest(t *testing.T) {
 		return id
 	}
 	add(nodeContract(f.userID, host))
-	add(relayForContract(app, host))
+	add(hostedAppContract(host, app))
 	add(nodeContract(f.userID, member))
 	request, other := contractRequest(member, app), contractRequest(member, member)
 	requestID, otherID := mustID(t, request), mustID(t, other)

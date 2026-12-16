@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -18,7 +18,7 @@ var (
 	memberAction         = user.MemberAction{}.ObjectType()
 	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
 	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
-	relayForAction       = nodes.RelayForAction{}.ObjectType()
+	hostedAppAction      = apphost.HostedAppAction{}.ObjectType()
 	otherAction          = "mod.test.action"
 )
 
@@ -161,9 +161,10 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ContractOfMemberWithExpiredMembership",
 			[]astral.Object{contract(t, u, m, memberAction, earlier)},
 			contract(t, m, x, otherAction, later), Accept},
-		{"RelayForSubjectMustBeMemberHost", []astral.Object{memberM}, contract(t, x, m, relayForAction, later), Accept},
-		{"RelayForOfMemberToNonMember", []astral.Object{memberM}, contract(t, m, x, relayForAction, later), NotYet},
-		{"RelayForOfUserToNonMember", nil, contract(t, u, x, relayForAction, later), NotYet},
+		{"HostedAppOfMemberHost", []astral.Object{memberM}, contract(t, m, x, hostedAppAction, later), Accept},
+		{"HostedAppOfNonMemberHostNotYet", nil, contract(t, x, x, hostedAppAction, later), NotYet},
+		{"HostedAppToMemberLeftToTheIndex", []astral.Object{memberM}, contract(t, x, m, hostedAppAction, later), Accept},
+		{"HostedAppToUserRejected", nil, contract(t, x, u, hostedAppAction, later), Reject},
 		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
 		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},
 		{"ExpulsionOfUserRejected", nil, expulsion(t, u, u.id), Reject},

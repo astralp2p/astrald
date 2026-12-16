@@ -1,8 +1,8 @@
 package apphost
 
 import (
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -36,26 +36,24 @@ func (mod *Module) AuthorizeUseBlueprints(ctx *astral.Context, a *auth.UseBluepr
 	return mod.isHostedApp(ctx, a.Actor())
 }
 
-// isHostedApp reports whether actor is hosted on this node: the issuer of an
-// active relay-for contract whose subject is this node.
+// isHostedApp reports whether actor is hosted on this node: the subject of an
+// active hosted_app contract that this node issued.
 //
-// why the relay contract: every registration signs it, and only this node signs
-// as its subject.
 // note: a messaging participant holds the same contract, so it is hosted too.
 func (mod *Module) isHostedApp(ctx *astral.Context, actor *astral.Identity) bool {
-	// why: a lookup with a zero issuer drops its issuer filter.
+	// why: a lookup with a zero subject drops its subject filter.
 	if actor.IsZero() {
 		return false
 	}
 
 	contracts, err := mod.Auth.SignedContracts().
-		WithIssuer(actor).
-		WithSubject(mod.node.Identity()).
-		WithAction(&nodes.RelayForAction{}).
+		WithIssuer(mod.node.Identity()).
+		WithSubject(actor).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(ctx.ExcludeZone(astral.ZoneNetwork))
 	if err != nil {
 		// why: a lookup fault must not read as hosting.
-		mod.log.Errorv(1, "error finding the relay contract of %v: %v", actor, err)
+		mod.log.Errorv(1, "error finding the hosted_app contract of %v: %v", actor, err)
 		return false
 	}
 	return len(contracts) > 0

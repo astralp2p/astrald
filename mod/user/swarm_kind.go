@@ -60,8 +60,8 @@ type AnchorKind int
 const (
 	// AnchorMember is a swarm member.
 	AnchorMember AnchorKind = iota
-	// AnchorApp is an app a member hosts: the signer issued a RelayFor
-	// contract to a member.
+	// AnchorApp is an app a member hosts: a member issued the signer a
+	// hosted_app contract.
 	AnchorApp
 )
 

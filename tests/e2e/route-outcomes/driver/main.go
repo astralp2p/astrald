@@ -19,11 +19,9 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/apps"
 	"github.com/astralp2p/astral-go/lib/astrald"
-	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
@@ -92,7 +90,7 @@ func run(path string) (map[string]any, error) {
 		return facts, fmt.Errorf("registering the caller on node1: %w", err)
 	}
 	// why: node2 admits a relay for the app only once it holds the app's
-	// relay contract, which reaches node2 by the swarm state sync alone;
+	// hosted_app contract, which reaches node2 by the swarm state sync alone;
 	// before that every query from the app reads as node2's relay refusal.
 	facts["node2_knows_the_caller"] = waitHost(ctx, admin2, app.Identity, n1.Identity)
 	if !facts["node2_knows_the_caller"].(bool) {
@@ -112,12 +110,12 @@ func run(path string) (map[string]any, error) {
 	facts["refused"] = ask(ctx, as, node2, "shell.shell")
 	facts["filtered"] = ask(ctx.WithFilters("linked"), as, astral.GenerateIdentity(), "route.outcomes")
 
-	return facts, handlerGone(ctx, facts, s.Nodes, admin1, app.Identity, caller, as)
+	return facts, handlerGone(ctx, facts, s.Nodes, admin1, caller, as)
 }
 
 // handlerGone serves a provider on node2 that advertises a service, ends its
 // handler while its advertisement stays, and records what a query to it reads.
-func handlerGone(ctx *astral.Context, facts map[string]any, nodes map[string]node, admin1 *astrald.Client, appID *astral.Identity, caller *astrald.Client, as asker) error {
+func handlerGone(ctx *astral.Context, facts map[string]any, nodes map[string]node, admin1 *astrald.Client, caller *astrald.Client, as asker) error {
 	n2 := nodes["node2"]
 	admin2 := connect(n2.Endpoint, n2.Token)
 	provider, err := apphostcli.New(nil, admin2).Register(ctx)
@@ -148,22 +146,7 @@ func handlerGone(ctx *astral.Context, facts map[string]any, nodes map[string]nod
 	time.Sleep(2 * time.Second) // the node drops the handler when its bind session ends
 	facts["handler_gone"] = ask(ctx, as, provider.Identity, "echo")
 	facts["provider_still_listed"] = listed(ctx, caller, provider.Identity)
-
-	// node2 takes back the caller's relay contract, so it refuses to relay
-	// for the caller: a relay's refusal, not a missing route
-	facts["caller_relay_withdrawn"] = withdrawRelay(ctx, admin2, appID) == nil
-	facts["relay_refused"] = ask(ctx, as, provider.Identity, "echo")
 	return nil
-}
-
-// withdrawRelay takes back app's relay contract on the admin's node.
-func withdrawRelay(ctx *astral.Context, admin *astrald.Client, app *astral.Identity) error {
-	ch, err := admin.QueryChannel(ctx, "apphost.withdraw_relay", query.Args{"identity": app.String()})
-	if err != nil {
-		return err
-	}
-	defer ch.Close()
-	return ch.Switch(channel.ExpectAck, channel.PassErrors)
 }
 
 // asker is the calling app's session on its node.

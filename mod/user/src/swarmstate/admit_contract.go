@@ -3,8 +3,8 @@ package swarmstate
 import (
 	"slices"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -18,9 +18,8 @@ var nodeIssuedPermits = []string{
 // admitContract admits a signed contract. A membership rests on the swarm's
 // user as its issuer, or on a member that holds the manage_swarm power, which
 // issues a membership for the member permit and manage_user_data alone. A
-// contract with a relay-for permit rests on its subject,
-// the app's host, as a member. Any other contract rests on a party that is the
-// user or a member.
+// hosted_app contract to the user is rejected. Any other contract rests on a
+// party that is the user or a member.
 func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
 	if sc.IsNil() || sc.Issuer.IsZero() || sc.Subject.IsZero() {
 		return Reject
@@ -45,10 +44,11 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return anchoredIf(holdsManageSwarm(set, swarmUser, sc.Issuer))
 	}
 
-	// why: routing finds an app's host by the subject of its relay-for
-	// contract, so only a member hosts an app.
-	if len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) > 0 {
-		return anchoredIf(IsMember(set, swarmUser, sc.Subject))
+	// why: the issuer relays as the subject, and no node relays as the user.
+	// note: a member subject is refused by the node's index (admitToIndex);
+	// the set reads no membership that may arrive later.
+	if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 && sc.Subject.IsEqual(swarmUser) {
+		return Reject
 	}
 
 	if sc.Issuer.IsEqual(swarmUser) || sc.Subject.IsEqual(swarmUser) {

@@ -11,7 +11,7 @@ the provider once from a fresh app on node1, and records what the oracle
 compares the restart against.
 
 why the driver registers the consumer: node2 answers the follow node1 carries
-in the consumer's name only once node2 holds the consumer's relay contract,
+in the consumer's name only once node2 holds the consumer's hosted_app contract,
 which sync alone delivers. The driver registers the consumer app, has it ask
 its host for discovery of the service while the User answers on node1, waits
 until node2 names node1 as its host, and only then starts the follow as that
@@ -49,7 +49,7 @@ before = provider.wait_state(
 
 async def register_consumer() -> str:
     """A consumer app on node1 that holds a discovery permit for the service
-    and that node2 holds the relay contract of; its token."""
+    and that node2 holds the hosted_app contract of; its token."""
     async with await astral.connect(node1["endpoint"], token=node1["token"]) as c:
         token = await c.apphost.register()
     await permits.grant(node1["endpoint"], token.token, str(token.identity),

@@ -151,9 +151,6 @@ func TestAForgedContractFromTheMailboxIdentityGrantsNoRead(t *testing.T) {
 	if askedAbout(authority.asked, u) {
 		t.Fatal("the authority was asked about U, the forged contract's issuer")
 	}
-	if askHosting(mod, reader, u) {
-		t.Fatal("a read permit lets R host U's mailbox")
-	}
 	if !askRead(mod, u, u) {
 		t.Fatal("the authority grants U no read of its own mailbox")
 	}
@@ -434,7 +431,7 @@ func TestADelegatedReadOfAnUnhostedMailboxIsRefused(t *testing.T) {
 
 	for name, mailbox := range map[string]*astral.Identity{
 		"not indexed":     keysOf(mod).mint(),
-		"not authorizing": relayOnlyParticipant(t, mod),
+		"not authorizing": hostedAppOnlyParticipant(t, mod),
 	} {
 		checkRefused(t, name+" listing", tryOp(t, mod.OpListMessages, listQuery(reader, mailbox.String()), nil), false)
 		checkRefused(t, name+" read", tryOp(t, mod.OpReadMessages, readQuery(reader), inboxRead(mailbox, messaging.NewMessageID())), true)

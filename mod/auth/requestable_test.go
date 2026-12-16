@@ -42,7 +42,7 @@ func TestDenyListTable(t *testing.T) {
 		want error
 	}{
 		{"sudo", permitFor(sudo), ErrNotRequestable},
-		{"relay for", permitFor(nodes.RelayForAction{}.ObjectType()), ErrNotRequestable},
+		{"hosted app", permitFor(apphost.HostedAppAction{}.ObjectType()), ErrNotRequestable},
 		{"membership", permitFor(user.MemberAction{}.ObjectType()), ErrNotRequestable},
 		{"manage swarm", permitFor(user.ManageSwarmAction{}.ObjectType()), ErrNotRequestable},
 		{"manage user data", permitFor(user.ManageUserDataAction{}.ObjectType()), ErrNotRequestable},

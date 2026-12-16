@@ -286,7 +286,7 @@ func TestServeAppsRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 type serveAppsSigner struct{ authmod.Module }
 
 func (serveAppsSigner) SignContract(*astral.Context, *auth.SignedContract) error { return nil }
-func (serveAppsSigner) SignSubject(*astral.Context, *auth.SignedContract) (*crypto.Signature, error) {
+func (serveAppsSigner) SignIssuer(*astral.Context, *auth.SignedContract) (*crypto.Signature, error) {
 	return nil, nil
 }
 func (serveAppsSigner) IndexContract(*astral.Context, *auth.SignedContract) error { return nil }
@@ -358,22 +358,21 @@ func serveAppsRegistrar(t *testing.T) *Module {
 	return mod
 }
 
-// permitSigner records every contract SignContract signs: the node→app
-// contract of a registration's permits.
+// permitSigner records every contract SignIssuer signs: the hosted_app
+// contract.
 type permitSigner struct {
 	serveAppsSigner
 	signed chan *auth.Contract
 }
 
-func (s permitSigner) SignContract(_ *astral.Context, sc *auth.SignedContract) error {
+func (s permitSigner) SignIssuer(_ *astral.Context, sc *auth.SignedContract) (*crypto.Signature, error) {
 	s.signed <- sc.Contract
-	return nil
+	return nil, nil
 }
 
 // TestServeAppsRegistrationSignsNoPermitContract: once its request is
 // approved, an app that asks for nothing leaves apphost.register with a token
-// and no node→app permit contract. It hosts through the node-local handlers of
-// ServeApps and UseBlueprints (addAuthorizers), not through a permit.
+// and its hosted_app contract alone.
 func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	signer := permitSigner{signed: make(chan *auth.Contract, 4)}
@@ -392,14 +391,17 @@ func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 	if len(tokens) != 1 {
 		t.Fatalf("apphost.register issued %d tokens; want 1", len(tokens))
 	}
-	if len(signer.signed) != 0 {
-		t.Fatalf("apphost.register signed %d permit contracts; want none", len(signer.signed))
+	if len(signer.signed) != 1 {
+		t.Fatalf("apphost.register signed %d contracts; want 1", len(signer.signed))
+	}
+	if got, want := actions((<-signer.signed).Permits), []string{apphost.HostedAppAction{}.ObjectType()}; !slices.Equal(got, want) {
+		t.Fatalf("the contract holds %v; want %v", got, want)
 	}
 }
 
 // TestProvisionAppSignsManagerPermitsAsGiven: sys.register_manager passes the
 // manager's contract permits through ProvisionApp, which signs them, with the
-// Delegation they carry, as the one permit contract of the manager.
+// Delegation they carry, in the manager's one hosted_app contract.
 func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	signer := permitSigner{signed: make(chan *auth.Contract, 4)}
@@ -410,13 +412,13 @@ func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 	if len(signer.signed) != 1 {
-		t.Fatalf("ProvisionApp signed %d permit contracts; want 1", len(signer.signed))
+		t.Fatalf("ProvisionApp signed %d contracts; want 1", len(signer.signed))
 	}
 	c := <-signer.signed
-	if got, want := actions(c.Permits), []string{string(permit.Action)}; !slices.Equal(got, want) {
-		t.Fatalf("the permit contract holds %v; want %v", got, want)
+	if got, want := actions(c.Permits), []string{apphost.HostedAppAction{}.ObjectType(), string(permit.Action)}; !slices.Equal(got, want) {
+		t.Fatalf("the contract holds %v; want %v", got, want)
 	}
-	if d := c.Permits[0].Delegation; d != 2 {
+	if d := c.Permits[1].Delegation; d != 2 {
 		t.Fatalf("the permit was signed with Delegation %d; want 2", d)
 	}
 }

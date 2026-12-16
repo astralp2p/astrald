@@ -104,7 +104,7 @@ func (mod *Module) declaredToolHandler(agentID *astral.Identity, tool declaredTo
 		// why the context is the node's and does not name the agent: a link
 		// carries a query whose caller is not the context's identity as a relay
 		// query naming the agent, which the far node admits only under the
-		// agent's relay contract. A context naming the agent makes the link carry
+		// agent's hosted_app contract. A context naming the agent makes the link carry
 		// a plain query, which the far node answers as a query from this node.
 		qctx, cancel := mod.ctx.WithTimeout(mod.config.QueryTimeout)
 		defer cancel()

@@ -125,9 +125,13 @@ func authorityOf(mod *Module) authmod.Module {
 	return mod.Auth.(*fakeAuth).Module
 }
 
+// keyrings holds the keyring each test module's auth signs with.
+var keyrings sync.Map // *Module → *keyring
+
 // keysOf answers the keyring a test module signs with.
 func keysOf(mod *Module) *keyring {
-	return mod.Crypto.(*keyring)
+	keys, _ := keyrings.Load(mod)
+	return keys.(*keyring)
 }
 
 // hostedParticipant mints an identity and provisions its mailbox the way
@@ -149,14 +153,14 @@ func hostedParticipant(t *testing.T, mod *Module) *astral.Identity {
 	return identity
 }
 
-// hostingContracts answers the active hosting contracts the issuer gave this
-// node, as the real auth module holds them.
-func hostingContracts(t *testing.T, mod *Module, issuer *astral.Identity) []*auth.SignedContract {
+// hostingContracts answers the active hosting contracts this node issued the
+// mailbox identity, as the real auth module holds them.
+func hostingContracts(t *testing.T, mod *Module, mailbox *astral.Identity) []*auth.SignedContract {
 	t.Helper()
 
 	list, err := authorityOf(mod).SignedContracts().
-		WithIssuer(issuer).
-		WithSubject(mod.node.Identity()).
+		WithIssuer(mod.node.Identity()).
+		WithSubject(mailbox).
 		WithAction(&messaging.HostMailboxAction{}).
 		Find(mod.ctx)
 	if err != nil {

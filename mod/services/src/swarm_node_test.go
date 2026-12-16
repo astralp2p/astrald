@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -19,7 +19,7 @@ import (
 
 // TestUserSwarmDiscoverySeesMemberPrivateProvider: a and b are two nodes of one user, and b
 // hosts two providers of player, one private and one open. The user's reach=swarm discovery on
-// a lists both: a asks b for itself, which b admits by the nodes self rule, and a shows the user
+// a lists both: a asks b for itself, which b admits (hostsApp), and a shows the user
 // the private one. An app hosted on a runs the same discovery and lists the open provider alone:
 // b answers its carry too, and a hides the private provider from the app.
 func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
@@ -35,10 +35,10 @@ func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
 	}
 
 	app := provisionApp(t, a)
-	// why: b answers a carry in the app's name once it holds the app's relay contract, which
-	// reaches b through the swarm state.
-	nodetest.WaitFor(t, "b holds the app's relay contract", func() bool {
-		return holdsRelayContract(b, app, a.Identity())
+	// why: b answers a carry in the app's name once it holds a's hosted_app contract to the
+	// app, which reaches b through the swarm state.
+	nodetest.WaitFor(t, "b holds the app's hosted_app contract", func() bool {
+		return holdsHostedApp(b, a.Identity(), app)
 	})
 	if got := discoverOn(t, a, app); !sameIDs(got, open) {
 		t.Fatalf("the app's swarm discovery on a lists %v; want b's open %v alone", got, open)
@@ -161,12 +161,12 @@ func indexSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodete
 	}
 }
 
-// holdsRelayContract reports whether n indexed the relay contract app signed with host.
-func holdsRelayContract(n *nodetest.Node, app, host *astral.Identity) bool {
+// holdsHostedApp reports whether n indexed the hosted_app contract host issued app.
+func holdsHostedApp(n *nodetest.Node, host, app *astral.Identity) bool {
 	contracts, err := authOf(n).SignedContracts().
-		WithIssuer(app).
-		WithSubject(host).
-		WithAction(&nodes.RelayForAction{}).
+		WithIssuer(host).
+		WithSubject(app).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(astral.NewContext(nil))
 	return err == nil && len(contracts) > 0
 }

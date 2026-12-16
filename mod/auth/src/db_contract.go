@@ -15,10 +15,6 @@ type dbContract struct {
 	SubjectSig []byte
 	StartsAt   time.Time
 	ExpiresAt  time.Time
-	// WithdrawnAt is set when the operator took the contract back on this node.
-	// why a mark and not a delete: the indexer and a sibling's push index a
-	// contract again, and the row is what makes IndexContract skip it.
-	WithdrawnAt *time.Time
 	// RequestID is the contract's RequestID, NULL when it answers no stored request.
 	RequestID *astral.ObjectID
 }

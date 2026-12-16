@@ -118,7 +118,7 @@ func observe(w *world) (*observation, error) {
 	obs.SwarmAnswered = discover(f, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.DiscoverIn(ctx, services.ReachSwarm, names, false)
 	})
-	// why after the app's swarm discovery: node1 shows node2 the relay contract
+	// why after the app's swarm discovery: node1 shows node2 the hosted_app contract
 	// of the app when it carries the app's discovery, and node2 admits a
 	// carried discovery for the app only once it holds that contract.
 	obs.MemberForApp = discover(member, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/messaging"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	dirmod "github.com/astralp2p/astrald/mod/dir"
@@ -22,6 +23,19 @@ type stubApphost struct {
 
 	// deleteTokensErr is what DeleteAccessTokens answers instead of revoking.
 	deleteTokensErr error
+
+	// crypto receives the key of every identity MintApp mints.
+	crypto interface{ AddToIndex(astral.Object) error }
+}
+
+// MintApp mints an identity whose key the node's crypto index holds, as
+// apphost does; it signs no hosted_app contract, which apphost's tests cover.
+func (s *stubApphost) MintApp(*astral.Context) (*astral.Identity, error) {
+	key := secp256k1.New()
+	if err := s.crypto.AddToIndex(key); err != nil {
+		return nil, err
+	}
+	return secp256k1.Identity(secp256k1.PublicKey(key)), nil
 }
 
 // DeleteAccessTokens answers what apphost.Module.DeleteAccessTokens answers:
@@ -98,6 +112,7 @@ func testIdentityModule(t *testing.T) (*Module, *stubApphost, *stubDir) {
 
 	apphost := &stubApphost{
 		tokens: map[string]*astral.Identity{},
+		crypto: keysOf(mod),
 	}
 	dir := &stubDir{aliases: map[string]*astral.Identity{}}
 

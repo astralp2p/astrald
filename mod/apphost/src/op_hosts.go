@@ -1,8 +1,8 @@
 package apphost
 
 import (
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -16,10 +16,10 @@ type opHostsArgs struct {
 
 // OpHosts sends each node that hosts the app once, as an astral.Identity, then EOS.
 // An app with no known host, or a name that resolves to no app, gets EOS alone.
-// A host is the subject of an active relay-for contract the app issued, the same lookup
-// PreprocessQuery routes by (query_preprocessor.go), with this node included when it hosts the app.
+// A host is the issuer of the app's hosted_app contract, as in PreprocessQuery,
+// with this node included when it hosts the app.
 // On a claimed node only current swarm members are listed (isAppHost).
-// note: a sibling's app is known once its relay contract reaches this node's auth
+// note: a sibling's app is known once its hosted_app contract reaches this node's auth
 // index through the swarm state sync (mod/user/src/swarm_members.go onContractIndexed,
 // swarm_sync.go followPeer).
 func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args opHostsArgs) error {
@@ -46,19 +46,18 @@ func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args o
 	}
 
 	contracts, err := mod.Auth.SignedContracts().
-		WithIssuer(app).
-		WithAction(&nodes.RelayForAction{}).
+		WithSubject(app).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(ctx.ExcludeZone(astral.ZoneNetwork))
 	if err != nil {
 		mod.log.Errorv(1, "error finding hosts of %v: %v", app, err)
 		return ch.Send(astral.Err(err))
 	}
 
-	// why: an app may hold several active relay contracts with one node, and a
-	// host is named once.
+	// why: a host is named once.
 	sent := map[string]bool{}
 	for _, contract := range contracts {
-		host := contract.Subject
+		host := contract.Issuer
 		if host.IsZero() || sent[host.String()] || !mod.isAppHost(host) {
 			continue
 		}

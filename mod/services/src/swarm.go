@@ -107,9 +107,8 @@ func (mod *Module) carryOnce(ctx *astral.Context, c memberCarry) (bool, error) {
 	r := c.contribution
 	ctx = ctx.IncludeZone(astral.ZoneNetwork)
 	forID := c.view.caller
-	// why: no node relays as the user (authorizers matrix, operator
-	// 2026-12-01); the member admits this node asking for itself by the nodes
-	// self rule.
+	// why: no node relays as the user; the member admits this node asking for
+	// itself (hostsApp).
 	// note: the member's stream is unfiltered; c.view filters it for the user.
 	if isUser(mod.User.Identity(), forID) {
 		forID = mod.node.Identity()

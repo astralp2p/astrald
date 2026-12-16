@@ -34,13 +34,13 @@ calls it; the provider stops, and the follow removes it.
   fresh identities (`driver verify`).
 
 The consumer's follow is carried to node2 in the consumer's name, and node2
-answers it only once it holds the consumer's relay contract, which reaches
+answers it only once it holds the consumer's hosted_app contract, which reaches
 node2 by the swarm state sync alone (`mod/user/src/swarm_sync.go`
 `followPeer`). Before that the carried follow comes back incomplete, so the
 driver waits, within 30 s, until `apphost.hosts` on node2 names node1 for the
 consumer (`tests/e2e/internal/swarm` `AwaitHost`).
 
-A follow event does not wait for the provider's relay contract: the contract
+A follow event does not wait for the provider's hosted_app contract: the contract
 reaches node1 by the same sync. Until discovery waits for it before it emits, a
 call made right after the follow shows the provider can fail with
 `route_not_found`, so the driver polls `apphost.hosts` on node1 until it

@@ -41,7 +41,7 @@ contract and, over kcp, `swarm-apps-matrix-kcp` (M14).
   - phase `kcp`: the join settled, every link at the phase's start and end is
     kcp, and tcp dial and listen read false on every node.
 
-A call routes through the relay contract the consumer's node holds, which its
+A call routes through the hosted_app contract the consumer's node holds, which its
 SwarmState follow of the host delivers (astral-docs `topics/app-routing.md`,
 Resolving the host; Reach). The 10 s bound is the umbrella's
 discovery-to-first-query bound (operator decision D11, 2026-11-20). A mesh app
