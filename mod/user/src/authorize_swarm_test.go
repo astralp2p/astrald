@@ -158,7 +158,8 @@ func swarmOps() []swarmOp {
 		{name: "user.swarm_status", op: func(m *Module) any { return m.OpSwarmStatus }},
 		{name: "user.list_expelled", op: func(m *Module) any { return m.OpListExpelled }},
 		{name: "user.read_swarm_state_entry", op: func(m *Module) any { return m.OpReadSwarmStateEntry }},
-		{name: "user.follow_swarm_state", op: func(m *Module) any { return m.OpFollowSwarmState }},
+		// note: user.follow_swarm_state reads the set to tell a hosted app from
+		// another caller; TestFollowStreamsOnlyTheEntriesAnAppMaySee covers it.
 		{name: "user.swarm_requests", op: func(m *Module) any { return m.OpSwarmRequests }},
 
 		{name: "user.expel", op: func(m *Module) any { return m.OpExpel }, args: "?identity=anything", admin: true, wantSubj: true},
@@ -223,6 +224,11 @@ func TestAuthorizeSwarmAllowsTheUser(t *testing.T) {
 
 	if !mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: auth.NewAction(userID)}) {
 		t.Fatal("the active contract's issuer must be allowed to see the swarm")
+	}
+
+	// note: the clauses ignore EntryID, so the user reads any one entry.
+	if !mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: auth.NewAction(userID), EntryID: &astral.ObjectID{}}) {
+		t.Fatal("the active contract's issuer must be allowed to see one entry of the swarm")
 	}
 
 	if !mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: auth.NewAction(userID)}) {

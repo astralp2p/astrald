@@ -1,11 +1,14 @@
 package swarmstate
 
 import (
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 )
 
 // admitRequest admits a request of the kind once its signer, the filer or
-// the carrier of a JoinRequest, is a member and its body is well formed.
+// the carrier of a JoinRequest, is the kind's anchor and its body is well
+// formed.
 //
 // why the kind's Valid: a request open for longer than user.RequestTimeout
 // would stay open to every reader that compares the clock with Timeout
@@ -15,7 +18,27 @@ func admitRequest(set View, swarmUser *astral.Identity, kind RequestKind, obj as
 	if s.Signer.IsZero() || s.Body == nil || !kind.Valid(s.Body) {
 		return Reject
 	}
-	return anchoredIf(IsMember(set, swarmUser, s.Signer))
+	switch kind.Anchor {
+	case AnchorApp:
+		return anchoredIf(IsHostedApp(set, swarmUser, s.Signer))
+	default:
+		return anchoredIf(IsMember(set, swarmUser, s.Signer))
+	}
+}
+
+// IsHostedApp reports whether the set holds a RelayFor contract that app
+// issued to a member.
+//
+// note: a hosted app stays one after its contract expires, as a member does.
+func IsHostedApp(set View, swarmUser, app *astral.Identity) bool {
+	found := false
+	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+		sc, ok := obj.(*auth.SignedContract)
+		found = ok && !sc.IsNil() && sc.Issuer.IsEqual(app) &&
+			len(sc.HasPermit(nodes.RelayForAction{}.ObjectType())) > 0 && IsMember(set, swarmUser, sc.Subject)
+		return !found
+	})
+	return found
 }
 
 // admitResult admits a result of a module's kind once its signer is the user

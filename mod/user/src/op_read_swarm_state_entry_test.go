@@ -119,6 +119,21 @@ func TestReadEntryServesStoredObject(t *testing.T) {
 	requireEntry(t, objs[0], mustID(t, entry))
 }
 
+// TestReadAuthorizesTheEntryItReads: the op asks SeeSwarm for the entry with
+// the ID it reads.
+func TestReadAuthorizesTheEntryItReads(t *testing.T) {
+	entry := newKindRequest(astral.GenerateIdentity())
+	mod := readModule(t, newMemFiles(), entry)
+
+	readEntry(t, mod, mustID(t, entry))
+
+	asked := mod.Auth.(*recordingAuth).recorded()
+	see, ok := asked[len(asked)-1].(*user.SeeSwarmAction)
+	if !ok || !see.EntryID.IsEqual(mustID(t, entry)) {
+		t.Fatalf("authorized %v; want SeeSwarm of the entry", asked)
+	}
+}
+
 // TestReadUnknownIDReportsNotFound covers an ID nobody stored and an ID whose
 // file holds an entry the store has not checked: neither is served.
 func TestReadUnknownIDReportsNotFound(t *testing.T) {

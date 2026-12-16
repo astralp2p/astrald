@@ -88,3 +88,39 @@ func TestApproveAppRegistrationWithoutNodePowerReportsNoPower(t *testing.T) {
 		t.Errorf("asked the user module for an Approval %d times; want none", u.calls)
 	}
 }
+
+// TestApproveAppRequestReturnsNodeApproval: the answer action of an
+// AppRequest is ManageSwarmAction for the caller. An approval asks auth for
+// that action with this node as actor, then answers this node's Approval,
+// and answers "no power" without asking the user module when auth refuses.
+func TestApproveAppRequestReturnsNodeApproval(t *testing.T) {
+	self, caller := astral.GenerateIdentity(), astral.GenerateIdentity()
+	id := entryID(t, registrationFiledBy(self))
+	for name, verdict := range map[string]bool{"allowed": true, "refused": false} {
+		t.Run(name, func(t *testing.T) {
+			mod, authority, u := approvingHost(self, id, verdict)
+			kind, ok := mod.AnswerKinds()[apphost.SignedAppRequest{}.ObjectType()]
+			if !ok {
+				t.Fatal("no answer kind for an app request")
+			}
+			if action, ok := kind.Action(caller, id).(*user.ManageSwarmAction); !ok || !action.Actor().IsEqual(caller) {
+				t.Fatalf("answer action %v; want ManageSwarmAction for the caller", kind.Action(caller, id))
+			}
+
+			objs, err := kind.Approve(astral.NewContext(nil), id, nil)
+
+			if asked, ok := authority.actions[0].(*user.ManageSwarmAction); len(authority.actions) != 1 || !ok || !asked.Actor().IsEqual(self) {
+				t.Fatalf("asked auth for %v; want ManageSwarmAction for the node", authority.actions)
+			}
+			if verdict {
+				if err != nil || len(objs) != 1 || objs[0] != u.approval {
+					t.Fatalf("Approve = %v, %v; want the node's Approval", objs, err)
+				}
+				return
+			}
+			if !errors.Is(err, usermod.ErrNoPower) || len(objs) != 0 || u.calls != 0 {
+				t.Fatalf("Approve = %v, %v after %d Approvals asked; want %v and none asked", objs, err, u.calls, usermod.ErrNoPower)
+			}
+		})
+	}
+}

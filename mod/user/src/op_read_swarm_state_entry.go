@@ -22,9 +22,9 @@ type opReadSwarmStateEntryArgs struct {
 }
 
 // OpReadSwarmStateEntry authorizes the caller under SeeSwarm, then answers
-// entries of SwarmState. With an id it answers that entry. Without one it
-// reads IDs until eos and answers one entry or one error per ID, in order, as
-// objects.load does.
+// entries of SwarmState. With an id it authorizes that entry and answers it.
+// Without one it authorizes the whole swarm, reads IDs until eos and answers
+// one entry or one error per ID, in order, as objects.load does.
 //
 // why: entries come from the store's index, never from its files, so the op
 // serves only entries the store has verified and admitted.
@@ -38,7 +38,7 @@ func (mod *Module) OpReadSwarmStateEntry(ctx *astral.Context, q *routing.Incomin
 	if err := mod.waitReady(ctx); err != nil {
 		return err
 	}
-	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller()), EntryID: args.ID}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

@@ -16,6 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // followRig runs user.follow_swarm_state over a pipe. objs carries what the op
@@ -145,6 +146,122 @@ func TestFollowStreamsAdmittedThenEosThenLive(t *testing.T) {
 	live := f.addMember(t)
 	if got := rig.nextID(t); !got.IsEqual(live) {
 		t.Fatalf("live ID = %v; want %v", got, live)
+	}
+}
+
+// seeEntriesAuth refuses SeeSwarm for the whole swarm and allows it for the
+// entries in see, as an app sees only the entries that concern it. An entry
+// in needs is allowed only while set holds the entry it maps to, as an answer
+// is allowed only while the set holds its request.
+type seeEntriesAuth struct {
+	authmod.Module
+	see   map[astral.ObjectID]bool
+	needs map[astral.ObjectID]*astral.ObjectID
+	set   *swarmstate.Store
+}
+
+func (a *seeEntriesAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	s, ok := action.(*user.SeeSwarmAction)
+	if !ok || s.EntryID == nil || !a.see[*s.EntryID] {
+		return false
+	}
+	need, ok := a.needs[*s.EntryID]
+	return !ok || a.set.Has(need)
+}
+
+// TestFollowStreamsOnlyTheEntriesAnAppMaySee: a hosted app, which SeeSwarm
+// refuses for the whole swarm, gets the entries it may see, in order, and eos;
+// when it may see none it gets eos alone. A caller that is no hosted app is
+// refused, as a member that the node does not know yet is, so that its puller
+// retries.
+func TestFollowStreamsOnlyTheEntriesAnAppMaySee(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		app  bool
+		see  []int // indexes of the entries the caller may see
+	}{
+		{"app, one entry", true, []int{1}},
+		{"app, two entries", true, []int{0, 2}},
+		{"app, none", true, nil},
+		{"not an app", false, []int{0, 1, 2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFollowFixture(t)
+			host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+			stored := []*astral.ObjectID{f.addMember(t), f.addMember(t), f.addMember(t)}
+			for _, e := range []astral.Object{nodeContract(f.userID, host), relayForContract(app, host)} {
+				if _, err := f.mod.swarmState.Add(f.mod.ctx, e); err != nil {
+					t.Fatalf("Add: %v", err)
+				}
+			}
+			see := map[astral.ObjectID]bool{}
+			for _, i := range c.see {
+				see[*stored[i]] = true
+			}
+			f.mod.Auth = &seeEntriesAuth{see: see}
+			caller := app
+			if !c.app {
+				caller = astral.GenerateIdentity()
+			}
+
+			rig := startFollowQuery(t, f.mod, caller, "user.follow_swarm_state?follow=false")
+
+			if !c.app {
+				if obj := rig.next(t); obj.ObjectType() != "error_message" || obj.(astral.Error).Error() != auth.ErrNotPermitted.Error() {
+					t.Fatalf("the op sent %v; want %v", obj, auth.ErrNotPermitted)
+				}
+				return
+			}
+			for _, i := range c.see {
+				if got := rig.nextID(t); !got.IsEqual(stored[i]) {
+					t.Fatalf("ID = %v; want %v", got, stored[i])
+				}
+			}
+			rig.nextEOS(t)
+			if err := rig.returned(t); err != nil {
+				t.Fatalf("the op returned %v; want nil", err)
+			}
+		})
+	}
+}
+
+// TestFollowStreamsAnEarlyAnswerAfterItsRequest: an answer that enters before
+// the request it names, which the app may see only once the request is in,
+// follows the request's ID when the request enters. The early answer to a
+// request the app may not see stays unsent.
+func TestFollowStreamsAnEarlyAnswerAfterItsRequest(t *testing.T) {
+	f := newFollowFixture(t)
+	host, app, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	add := func(e astral.Object) *astral.ObjectID {
+		t.Helper()
+		id, err := f.mod.swarmState.Add(f.mod.ctx, e)
+		if err != nil {
+			t.Fatalf("Add: %v", err)
+		}
+		return id
+	}
+	add(nodeContract(f.userID, host))
+	add(relayForContract(app, host))
+	add(nodeContract(f.userID, member))
+	request, other := contractRequest(member, app), contractRequest(member, member)
+	requestID, otherID := mustID(t, request), mustID(t, other)
+	answer := add(&user.SignedApproval{Approval: user.NewApproval(f.userID, requestID), IssuerSig: validSig()})
+	otherAnswer := add(&user.SignedDecline{Decline: user.NewDecline(f.userID, otherID), IssuerSig: validSig()})
+	f.mod.Auth = &seeEntriesAuth{
+		see:   map[astral.ObjectID]bool{*requestID: true, *answer: true},
+		needs: map[astral.ObjectID]*astral.ObjectID{*answer: requestID, *otherAnswer: otherID},
+		set:   f.mod.swarmState,
+	}
+
+	rig := startFollowQuery(t, f.mod, app, "user.follow_swarm_state?follow=true")
+	rig.nextEOS(t)
+
+	add(other)
+	add(request)
+	for _, want := range []*astral.ObjectID{requestID, answer} {
+		if got := rig.nextID(t); !got.IsEqual(want) {
+			t.Fatalf("ID = %v; want %v", got, want)
+		}
 	}
 }
 
