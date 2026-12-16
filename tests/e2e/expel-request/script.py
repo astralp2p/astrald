@@ -57,6 +57,7 @@ async def main():
             approved = await jsonops.value(c1, "user.answer_request?" +
                                            urlencode({"id": request_id,
                                                       "answer": "approve",
+                                                      "as": "user",
                                                       "out": "json"}))
         filed = await asyncio.wait_for(filing, OUTCOME)
 

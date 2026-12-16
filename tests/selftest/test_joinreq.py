@@ -132,7 +132,7 @@ class TestAnswerJoin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer, {"Signer": USER})
         self.assertEqual(dialled, [("unix:/tmp/a.sock", "user-token")])
         answers = [qs for qs in c.calls if qs.startswith("user.answer_request")]
-        self.assertEqual(answers, [f"user.answer_request?id={REQ2}&answer=approve&out=json"] * 3,
+        self.assertEqual(answers, [f"user.answer_request?id={REQ2}&answer=approve&as=user&out=json"] * 3,
                          "only the open request is answered")
         self.assertEqual(c.sent(), [], "these ops read no input")
         self.assertTrue(c.closed)
@@ -142,7 +142,7 @@ class TestAnswerJoin(unittest.IsolatedAsyncioTestCase):
                        if qs.startswith("user.swarm_requests") else [envelope("mod.user.signed_decline", {})])
         with connecting(c):
             await joinreq.answer_join(NODE, "t", JOINER, "decline")
-        self.assertIn(f"user.answer_request?id={REQ1}&answer=decline&out=json", c.calls)
+        self.assertIn(f"user.answer_request?id={REQ1}&answer=decline&as=user&out=json", c.calls)
 
     async def test_any_other_refusal_is_raised(self):
         c = FakeClient(lambda qs: listing((REQ1, "open", join_request(JOINER)))

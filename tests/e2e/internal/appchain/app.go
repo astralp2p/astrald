@@ -59,14 +59,14 @@ func Register(ctx *astral.Context, host provider.Node, name string) (*App, error
 }
 
 // Request asks the host of a, as a, for SeeObjects, and has user, a client
-// that holds the User's power on a Privileged node, approve the request there.
-// It returns the contract from the host to a that answers it, which names the
-// request.
+// that holds the User's power on a Privileged node, approve the request there
+// as that node. It returns the contract from the host to a that answers it,
+// which names the request.
 //
 // why the User: a Privileged node answers the request of a Member host only
 // when the User asks it to.
 func (a *App) Request(ctx *astral.Context, user *astrald.Client) (*auth.SignedContract, error) {
-	link, err := provider.RequestContract(ctx, a.Client, user, &auth.Permit{Action: astral.String8(seeObjects)})
+	link, err := provider.RequestContract(ctx, a.Client, user, "node", &auth.Permit{Action: astral.String8(seeObjects)})
 	if err != nil {
 		return nil, fmt.Errorf("request_contract of %v on %v: %w", a.ID, a.HostID, err)
 	}

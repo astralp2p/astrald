@@ -59,7 +59,7 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
                          [f"user.join?node={CARRIER}&powers=manage_user_data&out=json"])
         self.assertEqual(self.queries(self.carrier["endpoint"]),
                          ["user.swarm_requests?out=json",
-                          f"user.answer_request?id={REQUEST}&answer=approve&out=json"])
+                          f"user.answer_request?id={REQUEST}&answer=approve&as=user&out=json"])
         self.assertEqual({(e, t) for e, t, _ in self.dialled},
                          {(self.joiner["endpoint"], "joiner-token"),
                           (self.carrier["endpoint"], "user-token")})

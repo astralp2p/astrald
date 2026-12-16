@@ -61,10 +61,10 @@ func (a *App) AwaitDiscovery(ctx *astral.Context, service string, ok func(provid
 }
 
 // CheckDiscoveryRequest has a ask its host for discovery of service while user
-// approves the request (provider.RequestContract), and records in checks
+// approves the request as its node (provider.RequestContract), and records in checks
 // whether the host answered with the link it should.
 func (a *App) CheckDiscoveryRequest(ctx *astral.Context, user *astrald.Client, checks *provider.Checks, step, service string) error {
-	link, err := provider.RequestContract(ctx, a.Client, user, provider.DiscoveryPermit(service))
+	link, err := provider.RequestContract(ctx, a.Client, user, "node", provider.DiscoveryPermit(service))
 	if err != nil {
 		err = fmt.Errorf("request_contract of %v on %v: %w", a.ID, a.HostID, err)
 	}

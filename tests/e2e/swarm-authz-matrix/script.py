@@ -15,9 +15,10 @@ astral-docs topics/node-exposure.md "Linked peers" describes.
 why harmful writes aim at the stranger: user.expel names the stranger, so a
 guard that broke would change only the stranger's standing, never node2's, and
 the oracle still sees it. user.answer_request names the bait, which is no
-request: the op refuses a network origin before it reads the request, so the
-refusal is the origin guard's, and a guard that broke would answer that no
-such request exists, which no refusal mark reads as one.
+request: the op refuses a caller on another node (AnswerRequestAction admits
+local queries only) before it reads the request, so the refusal is the gate's,
+and a gate that broke would answer that no such request exists, which no
+refusal mark reads as one.
 why node2 as the User probes last: node1 rejects a relay as the User, and if it
 ever admitted one, the writes it then ran (objects.delete of the bait among
 them) must not change what the other askers read.
