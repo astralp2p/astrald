@@ -25,18 +25,13 @@ func (mod *Module) OpSubscribe(ctx *astral.Context, q *routing.IncomingQuery, ar
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// why: cheapest refusal first. Indexing state is this node's own, so a network
-	// caller is refused whatever it holds.
+	// why: indexing state is this node's own.
 	if q.Origin() == astral.OriginNetwork {
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	// note: the permit is checked when a subscription starts. Revoking it refuses
-	// the next subscription and leaves a running one open.
-	if !mod.Auth.Authorize(ctx, &auth.ServeObjectsAction{
-		Action: auth.NewAction(q.Caller()),
-		Role:   auth.RoleIndexer,
-	}) {
+	// note: a revoked right refuses the next subscription and leaves a running one open.
+	if !mod.Auth.Authorize(ctx, &indexing.RegisterIndexerAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
@@ -45,9 +40,7 @@ func (mod *Module) OpSubscribe(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(astral.Err(err))
 	}
 
-	// why: consuming the stream advances the owner's cursor, so only the owner
-	// subscribes, and an AdminObjects holder does not. Any other caller is answered
-	// as if the nonce were unknown.
+	// why: consuming the stream advances the owner's cursor; another caller is answered as if the nonce were unknown.
 	if indexer == nil || !indexer.ownedBy(q.Caller()) {
 		return ch.Send(astral.Err(indexing.ErrIndexNotFound))
 	}

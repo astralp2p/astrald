@@ -21,11 +21,9 @@ func (mod *Module) OpEnableRepo(ctx *astral.Context, q *routing.IncomingQuery, a
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// why StoreObjects: indexing state is node-wide, and enabling a repository
-	// indexes every object in it from then on, so the op writes node state.
-	if !mod.Auth.Authorize(ctx, &auth.StoreObjectsAction{
-		Action: auth.NewAction(q.Caller()),
-		Repo:   astral.String8(args.Repo),
+	if !mod.Auth.Authorize(ctx, &indexing.ManageIndexingAction{
+		Check: auth.NewCheck(q.Caller()),
+		Repo:  astral.String8(args.Repo),
 	}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

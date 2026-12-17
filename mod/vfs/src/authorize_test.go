@@ -12,7 +12,6 @@ type authFixture struct {
 	mod    *Module
 	auth   *fakeAuth
 	vfs    *astral.Identity
-	user   *astral.Identity
 	caller *astral.Identity
 }
 
@@ -21,13 +20,10 @@ func newAuthFixture(t *testing.T) *authFixture {
 
 	f := &authFixture{
 		mod:    testModule(t),
-		auth:   newFakeAuth(),
 		vfs:    astral.GenerateIdentity(),
-		user:   astral.GenerateIdentity(),
 		caller: astral.GenerateIdentity(),
 	}
-	f.mod.Auth = f.auth
-	f.mod.User = fakeUser{id: f.user}
+	f.auth = f.mod.Auth.(*fakeAuth)
 	createVFS(t, f.mod, f.vfs)
 
 	return f
@@ -39,55 +35,15 @@ func (f *authFixture) authorize(vfs, caller *astral.Identity, want access) error
 	return err
 }
 
-func TestAuthorizeVFSIdentityNeedsNoPermit(t *testing.T) {
+func TestAuthorizeVFSIdentityAndNodeNeedNoPermit(t *testing.T) {
 	f := newAuthFixture(t)
 
-	for _, want := range []access{accessRead, accessWrite} {
-		if err := f.authorize(f.vfs, f.vfs, want); err != nil {
-			t.Errorf("the VFS identity, access %v: %v", want, err)
-		}
-	}
-	if len(f.auth.asked) != 0 {
-		t.Errorf("the auth module was asked %d times for the VFS identity", len(f.auth.asked))
-	}
-}
-
-func TestAuthorizeRootCallersNeedNoPermit(t *testing.T) {
-	f := newAuthFixture(t)
-
-	for name, caller := range map[string]*astral.Identity{"node": f.mod.identity, "user": f.user} {
+	for name, caller := range map[string]*astral.Identity{"vfs": f.vfs, "node": f.mod.identity} {
 		for _, want := range []access{accessRead, accessWrite} {
 			if err := f.authorize(f.vfs, caller, want); err != nil {
 				t.Errorf("%s, access %v: %v", name, want, err)
 			}
 		}
-	}
-	if len(f.auth.asked) != 0 {
-		t.Errorf("the auth module was asked %d times for root callers", len(f.auth.asked))
-	}
-}
-
-func TestAuthorizeRootCallerWithoutUserModule(t *testing.T) {
-	f := newAuthFixture(t)
-	f.mod.User = nil
-
-	if err := f.authorize(f.vfs, f.mod.identity, accessWrite); err != nil {
-		t.Errorf("node without a user module: %v", err)
-	}
-	if err := f.authorize(f.vfs, f.user, accessRead); !errors.Is(err, vfsapi.ErrNotPermitted) {
-		t.Errorf("the user identity without a user module = %v, want not permitted", err)
-	}
-}
-
-func TestAuthorizeZeroUserIdentityIsNotARootCaller(t *testing.T) {
-	f := newAuthFixture(t)
-	f.mod.User = fakeUser{id: &astral.Identity{}}
-
-	if err := f.authorize(f.vfs, nil, accessRead); !errors.Is(err, vfsapi.ErrNotPermitted) {
-		t.Errorf("zero caller = %v, want not permitted", err)
-	}
-	if err := f.authorize(f.vfs, f.mod.identity, accessRead); err != nil {
-		t.Errorf("the node stays a root caller: %v", err)
 	}
 }
 
@@ -183,8 +139,8 @@ func TestAuthorizeChecksAuthorizationBeforeExistence(t *testing.T) {
 	}
 
 	// an authorized caller learns it
-	if err := f.authorize(missing, f.user, accessRead); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
-		t.Errorf("root caller on a missing VFS = %v, want no such vfs", err)
+	if err := f.authorize(missing, f.mod.identity, accessRead); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
+		t.Errorf("the node on a missing VFS = %v, want no such vfs", err)
 	}
 	if err := f.authorize(missing, missing, accessWrite); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
 		t.Errorf("the identity of a missing VFS = %v, want no such vfs", err)
@@ -197,31 +153,5 @@ func TestAuthorizeReturnsTheVolume(t *testing.T) {
 	vol, err := f.mod.vfsOf(f.vfs, f.vfs).volume(testContext(), accessRead)
 	if err != nil || vol == nil || !vol.Identity.IsEqual(f.vfs) {
 		t.Fatalf("authorizeVFS = %+v, %v", vol, err)
-	}
-}
-
-func TestAuthorizeManage(t *testing.T) {
-	f := newAuthFixture(t)
-
-	for name, caller := range map[string]*astral.Identity{"node": f.mod.identity, "user": f.user} {
-		if err := f.mod.authorizeManage(testContext(), caller); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-
-	// the VFS identity is no manager
-	if err := f.mod.authorizeManage(testContext(), f.vfs); !errors.Is(err, vfsapi.ErrNotPermitted) {
-		t.Errorf("VFS identity = %v, want not permitted", err)
-	}
-	if err := f.mod.authorizeManage(testContext(), nil); !errors.Is(err, vfsapi.ErrNotPermitted) {
-		t.Errorf("zero caller = %v, want not permitted", err)
-	}
-
-	f.auth.permit(&vfsapi.ManageAction{}, f.caller, nil)
-	if err := f.mod.authorizeManage(testContext(), f.caller); err != nil {
-		t.Errorf("manage permit holder: %v", err)
-	}
-	if _, ok := f.auth.asked[len(f.auth.asked)-1].(*vfsapi.ManageAction); !ok {
-		t.Error("the permit was not asked as a manage action")
 	}
 }

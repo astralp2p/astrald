@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -21,9 +22,7 @@ func (mod *Module) OpFind(ctx *astral.Context, q *routing.IncomingQuery, args op
 	ch := q.Accept(channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	// why: VFS 6, section 6: objects.find names no ObjectID in its action, so the vfs module's handler, which
-	// allows reading one file by ObjectID, does not reach it.
-	if !mod.Auth.Authorize(ctx, &auth.SeeObjectsAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &objectsapi.SearchObjectAction{Check: auth.NewCheck(q.Caller()), ObjectID: args.ID}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

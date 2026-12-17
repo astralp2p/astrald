@@ -2,6 +2,7 @@ package fs
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	fsapi "github.com/astralp2p/astral-go/api/fs"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -19,7 +20,7 @@ type opNewRepoArgs struct {
 	Out       string
 }
 
-// OpNewRepo refuses a query from the network, authorizes the caller under AdminObjects, then
+// OpNewRepo refuses a query from the network, authorizes the caller, then
 // registers a new writable repository at the given path and adds it to the local group. Unless
 // Temporary is set, the repository is saved to the tree and restored at the next start.
 func (mod *Module) OpNewRepo(ctx *astral.Context, q *routing.IncomingQuery, args opNewRepoArgs) (err error) {
@@ -31,10 +32,10 @@ func (mod *Module) OpNewRepo(ctx *astral.Context, q *routing.IncomingQuery, args
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	if !mod.Auth.Authorize(ctx, &auth.AdminObjectsAction{
-		Action: auth.NewAction(q.Caller()),
-		Repo:   astral.String8(args.Name),
-		Path:   astral.String8(args.Path),
+	if !mod.Auth.Authorize(ctx, &fsapi.AttachPathAction{
+		Check: auth.NewCheck(q.Caller()),
+		Repo:  astral.String8(args.Name),
+		Path:  astral.String16(args.Path),
 	}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

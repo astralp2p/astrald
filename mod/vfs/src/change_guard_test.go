@@ -27,8 +27,7 @@ var writeOpsCases = map[string]writeOpsCase{
 func TestWriteOpsReadPermitDoesNotAllowChanging(t *testing.T) {
 	for name, tc := range writeOpsCases {
 		mod, vol, _ := changeTestModule(t)
-		auth := newFakeAuth()
-		mod.Auth = auth
+		auth := mod.Auth.(*fakeAuth)
 		addFile(t, mod, vol, vol.RootID, "f", "x")
 		changeTestSetTime(t, mod, vol.RootID, testModTime)
 		caller := astral.GenerateIdentity()

@@ -34,27 +34,16 @@ func (mod *Module) vfsOf(caller, vfsID *astral.Identity) *vfs {
 	return &vfs{mod: mod, caller: caller, id: vfsID}
 }
 
-// Authorize reports whether the caller may do want: it is the VFS identity or a root caller, or allows says yes.
-func (v *vfs) Authorize(ctx *astral.Context, want access) bool {
-	switch {
-	case v.caller.IsZero():
-		return false
-	case v.caller.IsEqual(v.id), v.mod.isRootCaller(v.caller):
-		return true
-	}
-	return v.allows(ctx, want)
-}
-
-// allows reports whether the auth module allows want, or else the evaluator of the VFS does.
-// why: asked here, once about the caller, and never in the auth walk, which would ask it about a contract's issuer.
-func (v *vfs) allows(ctx *astral.Context, want access) bool {
+// authorize reports whether the auth module allows want, or else the evaluator of the VFS does.
+// why: the evaluator is asked here about the caller, never in the auth walk, which would ask it about an issuer.
+func (v *vfs) authorize(ctx *astral.Context, want access) bool {
 	action := want.action(v.caller, v.id)
 	return v.mod.Auth.Authorize(ctx, action) || v.askEvaluator(ctx, action)
 }
 
 // volume checks want, then finds the VFS, in the order of VFS 6, section 6.
 func (v *vfs) volume(ctx *astral.Context, want access) (*dbVolume, error) {
-	if !v.Authorize(ctx, want) {
+	if !v.authorize(ctx, want) {
 		return nil, vfsapi.ErrNotPermitted
 	}
 	return v.mod.db.findVolume(v.id)

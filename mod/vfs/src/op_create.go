@@ -1,6 +1,8 @@
 package vfs
 
 import (
+	"github.com/astralp2p/astral-go/api/auth"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -18,8 +20,13 @@ func (mod *Module) OpCreate(ctx *astral.Context, q *routing.IncomingQuery, args 
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if err := mod.authorizeManageQuery(ctx, q); err != nil {
-		return ch.Send(astral.Err(err))
+	// why: a caller off a link has no standing to administer this node's VFSes.
+	if q.Origin() == astral.OriginNetwork {
+		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
+	}
+
+	if !mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Action: auth.NewAction(q.Caller()), VFSID: args.VFS}) {
+		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
 	if err := mod.CreateVFS(args.VFS); err != nil {

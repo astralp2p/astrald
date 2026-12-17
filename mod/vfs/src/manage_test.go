@@ -16,20 +16,35 @@ import (
 
 const manageWait = 2 * time.Second
 
-// manageAuth holds the permits of the manage action, as the auth module evaluates them: the type of the action
-// must match and the constraints of the permit pass through the action.
+// manageAuth answers the rows of the module and of the user, then the permits as the auth module evaluates them:
+// the type of the action must match and the constraints of the permit pass through the action. The user's rows
+// stand in for those of mod/user.
 type manageAuth struct {
 	authmod.Module
+	rows    []authmod.TypedHandler
 	permits map[string][]*authapi.Clause
 }
 
-func newManageAuth() *manageAuth { return &manageAuth{permits: map[string][]*authapi.Clause{}} }
+func newManageAuth(mod *Module, user *astral.Identity) *manageAuth {
+	isUser := func(_ *astral.Context, a authapi.Authorizable) bool { return a.Actor().IsEqual(user) }
+	rows := append(mod.Authorizers(),
+		authmod.Func[*vfsapi.ReadAction](isUser),
+		authmod.Func[*vfsapi.WriteAction](isUser),
+		authmod.Func[*vfsapi.ManageAction](isUser),
+	)
+	return &manageAuth{rows: rows, permits: map[string][]*authapi.Clause{}}
+}
 
 func (a *manageAuth) grant(actor *astral.Identity, p *authapi.Clause) {
 	a.permits[actor.String()] = append(a.permits[actor.String()], p)
 }
 
-func (a *manageAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *manageAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+	for _, h := range a.rows {
+		if h.ActionType() == action.ObjectType() && h.Authorize(ctx, action) {
+			return true
+		}
+	}
 	for _, p := range a.permits[action.Actor().String()] {
 		if p.Allows(action) {
 			return true
@@ -69,12 +84,11 @@ func newManageFixture(t *testing.T) *manageFixture {
 
 	f := &manageFixture{
 		mod:    testModule(t),
-		auth:   newManageAuth(),
 		user:   astral.GenerateIdentity(),
 		holder: astral.GenerateIdentity(),
 	}
+	f.auth = newManageAuth(f.mod, f.user)
 	f.mod.Auth = f.auth
-	f.mod.User = fakeUser{id: f.user}
 	f.auth.grant(f.holder, managePermit())
 
 	return f
@@ -187,7 +201,7 @@ func (f *manageFixture) manageOps(t *testing.T, caller *astral.Identity, origin 
 	}
 }
 
-func TestManageOperationsAllowRootCallersWithoutAPermit(t *testing.T) {
+func TestManageOperationsAllowTheNodeAndTheUser(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()
 	createVFS(t, f.mod, target)
@@ -258,7 +272,7 @@ func TestManageOperationsRefuseAPermitForAnotherAction(t *testing.T) {
 	}
 }
 
-// A query from the network is refused for every caller, a root caller and a permit holder included.
+// A query from the network is refused for every caller, the node, the user and a permit holder included.
 func TestManageOperationsRefuseTheNetwork(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()

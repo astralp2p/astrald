@@ -37,12 +37,11 @@ func newReadOpsFixture(t *testing.T) *readOpsFixture {
 
 	f := &readOpsFixture{
 		mod:   testModule(t),
-		auth:  newFakeAuth(),
 		repo:  &readOpsRepo{content: map[astral.ObjectID][]byte{}},
 		vfs:   astral.GenerateIdentity(),
 		other: astral.GenerateIdentity(),
 	}
-	f.mod.Auth = f.auth
+	f.auth = f.mod.Auth.(*fakeAuth)
 	f.dirObjects = f.mod.Objects.(*dirTestObjects)
 	f.mod.Objects = &readOpsObjects{dirTestObjects: f.dirObjects, repos: map[string]objects.Repository{readRepository: f.repo}}
 	f.vol = createVFS(t, f.mod, f.vfs)
