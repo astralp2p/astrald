@@ -8,7 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/services"
-	userapi "github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -244,7 +244,7 @@ func TestClaimRevealsOpenProvidersToALocalFollow(t *testing.T) {
 
 	unclaimed.set([]*astral.Identity{nodeA, v.b.node.Identity()}, astral.GenerateIdentity())
 	v.apps.setApps(v.app)
-	joined := &events.Event{Data: &userapi.SwarmMemberJoined{NodeID: v.b.node.Identity()}}
+	joined := &events.Event{Data: &user.SwarmMemberJoined{NodeID: v.b.node.Identity()}}
 	if err := v.a.ReceiveObject(&linkDrop{sender: nodeA, obj: joined}); err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestMemberLeftClosesTheCarryItServes(t *testing.T) {
 	}
 
 	userB.set([]*astral.Identity{nodeB}, nil)
-	left := &events.Event{Data: &userapi.SwarmMemberLeft{NodeID: nodeA}}
+	left := &events.Event{Data: &user.SwarmMemberLeft{NodeID: nodeA}}
 	start := time.Now()
 	if err := v.b.ReceiveObject(&linkDrop{sender: nodeB, obj: left}); err != nil {
 		t.Fatal(err)

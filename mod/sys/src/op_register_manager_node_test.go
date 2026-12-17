@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/shell"
-	sysapi "github.com/astralp2p/astral-go/api/sys"
+	"github.com/astralp2p/astral-go/api/sys"
 	sysclient "github.com/astralp2p/astral-go/api/sys/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -32,21 +32,21 @@ func TestManagerKeepsSudo(t *testing.T) {
 		want   error
 	}{
 		{shell.ShellAction{}.ObjectType(), authmod.ErrNotRequestable},
-		{"mod.user.shell_action", auth.ErrInvalidPermit},
+		{"mod.user.shell_action", authapi.ErrInvalidPermit},
 	} {
-		permit := &auth.Permit{Action: astral.String8(c.action)}
-		token, err := client.RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "manager", ContractPermits: []*auth.Permit{permit}})
+		permit := &authapi.Permit{Action: astral.String8(c.action)}
+		token, err := client.RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "manager", ContractPermits: []*authapi.Permit{permit}})
 		if err == nil || !strings.Contains(err.Error(), c.want.Error()) {
 			t.Fatalf("a manager asking for %v: token %v, error %v; want %q", c.action, token, err, c.want)
 		}
 	}
 
-	sudoPermit := &auth.Permit{Action: astral.String8(auth.SudoAction{}.ObjectType())}
-	token, err := client.RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "manager", ContractPermits: []*auth.Permit{sudoPermit}})
+	sudoPermit := &authapi.Permit{Action: astral.String8(authapi.SudoAction{}.ObjectType())}
+	token, err := client.RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "manager", ContractPermits: []*authapi.Permit{sudoPermit}})
 	if err != nil {
 		t.Fatalf("a manager asking for sudo after a refused call: %v; want a token", err)
 	}
-	held, err := authority.SignedContracts().WithIssuer(n.Identity()).WithSubject(token.Identity).WithAction(&auth.SudoAction{}).Find(ctx)
+	held, err := authority.SignedContracts().WithIssuer(n.Identity()).WithSubject(token.Identity).WithAction(&authapi.SudoAction{}).Find(ctx)
 	if err != nil || len(held) != 1 {
 		t.Fatalf("node→manager contracts with sudo: %d, %v; want 1", len(held), err)
 	}

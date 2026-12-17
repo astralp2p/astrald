@@ -6,7 +6,7 @@ import (
 
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astrald/mod/sys"
+	sysmod "github.com/astralp2p/astrald/mod/sys"
 )
 
 func TestLoaderLoadMountsRegisterManager(t *testing.T) {
@@ -23,8 +23,8 @@ func TestLoaderLoadMountsRegisterManager(t *testing.T) {
 		t.Fatal("the module does not log to the given logger")
 	}
 
-	name, ok := strings.CutPrefix(sysapi.MethodRegisterManager, sys.ModuleName+".")
+	name, ok := strings.CutPrefix(sysapi.MethodRegisterManager, sysmod.ModuleName+".")
 	if !ok || !mod.router.HasRoute(name) {
-		t.Fatalf("no route %q in scope %q for %q", name, sys.ModuleName, sysapi.MethodRegisterManager)
+		t.Fatalf("no route %q in scope %q for %q", name, sysmod.ModuleName, sysapi.MethodRegisterManager)
 	}
 }

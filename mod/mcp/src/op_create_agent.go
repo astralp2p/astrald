@@ -3,7 +3,7 @@ package mcp
 import (
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/mcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -35,8 +35,8 @@ func (mod *Module) OpCreateAgent(ctx *astral.Context, q *routing.IncomingQuery, 
 
 	// why AdminManageApps, as for apphost's token ops: an agent's credential is an
 	// apphost access token, so administering agents is administering tokens.
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &auth.AdminManageAppsAction{Action: auth.NewAction(q.Caller())}) {
-		return ch.Send(auth.ErrNotPermitted)
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+		return ch.Send(authapi.ErrNotPermitted)
 	}
 
 	cred, err := mod.Messaging.CreateMailbox(ctx, args.Alias, args.Duration)

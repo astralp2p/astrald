@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/mcp"
 	"github.com/astralp2p/astral-go/astral"
-	messagingmod "github.com/astralp2p/astrald/mod/messaging"
+	"github.com/astralp2p/astrald/mod/messaging"
 )
 
 // testAgent is an agent as messaging mints one.
@@ -75,7 +75,7 @@ func TestDeletingAnAgentWhoseParticipantIsGone(t *testing.T) {
 		t.Fatalf("find agent: %v", err)
 	}
 
-	msg.deleteErr = messagingmod.ErrIdentityNotFound
+	msg.deleteErr = messaging.ErrIdentityNotFound
 
 	if err = mod.deleteAgent(mod.ctx, row); err != nil {
 		t.Fatalf("delete agent: %v", err)

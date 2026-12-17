@@ -4,15 +4,15 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/dir"
-	modlog "github.com/astralp2p/astrald/mod/log"
+	logmod "github.com/astralp2p/astrald/mod/log"
 	"github.com/astralp2p/astrald/mod/tree"
 	"github.com/astralp2p/astrald/resources"
 )
 
 type Deps struct {
-	Auth authmod.Module
+	Auth auth.Module
 	Dir  dir.Module
 	Tree tree.Module
 }
@@ -45,5 +45,5 @@ func (mod *Module) Router() astral.Router {
 }
 
 func (mod *Module) String() string {
-	return modlog.ModuleName
+	return logmod.ModuleName
 }

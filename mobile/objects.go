@@ -5,7 +5,7 @@ import (
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"io"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -34,7 +34,7 @@ func (n *Node) OpenObject(objectID string, offset int64) (*ObjectReader, error) 
 		return nil, err
 	}
 
-	mod, err := core.Load[objectsmod.Module](cnode, objects.ModuleName)
+	mod, err := core.Load[objectsmod.Module](cnode, objectsapi.ModuleName)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (n *Node) CreateObject() (*ObjectWriter, error) {
 		return nil, errors.New("node not running")
 	}
 
-	mod, err := core.Load[objectsmod.Module](cnode, objects.ModuleName)
+	mod, err := core.Load[objectsmod.Module](cnode, objectsapi.ModuleName)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func (n *Node) CreateObject() (*ObjectWriter, error) {
 // ObjectWriter writes a new object into the node's repository. Not safe
 // for concurrent use.
 type ObjectWriter struct {
-	w objects.Writer
+	w objectsapi.Writer
 }
 
 // Write appends len(buf) bytes to the object.

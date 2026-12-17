@@ -3,12 +3,12 @@ package messaging
 import (
 	"errors"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	messagingmod "github.com/astralp2p/astrald/mod/messaging"
+	"github.com/astralp2p/astrald/mod/messaging"
 )
 
 type opDeleteMailboxArgs struct {
@@ -31,8 +31,8 @@ func (mod *Module) OpDeleteMailbox(ctx *astral.Context, q *routing.IncomingQuery
 	// why AdminManageApps, as for apphost's token ops: a participant's
 	// credential is an apphost access token, so administering participants is
 	// administering tokens.
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &auth.AdminManageAppsAction{Action: auth.NewAction(q.Caller())}) {
-		return ch.Send(auth.ErrNotPermitted)
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+		return ch.Send(authapi.ErrNotPermitted)
 	}
 
 	identity, err := mod.Dir.ResolveIdentity(args.Identity)
@@ -41,7 +41,7 @@ func (mod *Module) OpDeleteMailbox(ctx *astral.Context, q *routing.IncomingQuery
 	}
 
 	err = mod.DeleteMailbox(ctx, identity)
-	if errors.Is(err, messagingmod.ErrIdentityNotFound) {
+	if errors.Is(err, messaging.ErrIdentityNotFound) {
 		return ch.Send(astral.NewError("identity not found"))
 	}
 	if err != nil {

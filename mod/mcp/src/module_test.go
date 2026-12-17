@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/messaging"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/dir"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -106,20 +106,20 @@ type fakeMessaging struct {
 
 	createAlias    string
 	createDuration astral.Duration
-	sendReq        *messaging.SendMessageRequest
-	listReq        messaging.ListMessagesRequest
-	readReq        *messaging.ReadMessagesRequest
-	waitReq        messaging.WaitRequest
-	archiveRef     messaging.MessageRef
+	sendReq        *messagingapi.SendMessageRequest
+	listReq        messagingapi.ListMessagesRequest
+	readReq        *messagingapi.ReadMessagesRequest
+	waitReq        messagingapi.WaitRequest
+	archiveRef     messagingapi.MessageRef
 	archiveUndo    bool
 	deleted        []*astral.Identity
 
-	sent    messaging.MessageID
-	listed  []*messaging.Envelope
-	read    *messaging.ReadMessagesResult
-	waited  *messaging.WaitResult
+	sent    messagingapi.MessageID
+	listed  []*messagingapi.Envelope
+	read    *messagingapi.ReadMessagesResult
+	waited  *messagingapi.WaitResult
 	changed bool
-	cred    *messaging.MailboxCredential
+	cred    *messagingapi.MailboxCredential
 
 	// deleteErr is what DeleteMailbox answers for a participant not withdrawn.
 	deleteErr error
@@ -158,7 +158,7 @@ func (f *fakeMessaging) called(id *astral.Identity, record func()) {
 	record()
 }
 
-func (f *fakeMessaging) CreateMailbox(_ *astral.Context, alias string, duration astral.Duration) (*messaging.MailboxCredential, error) {
+func (f *fakeMessaging) CreateMailbox(_ *astral.Context, alias string, duration astral.Duration) (*messagingapi.MailboxCredential, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.createAlias, f.createDuration = alias, duration
@@ -188,33 +188,33 @@ func (f *fakeMessaging) DeleteMailbox(_ *astral.Context, id *astral.Identity) er
 	return f.deleteErr
 }
 
-func (f *fakeMessaging) SendMessage(_ context.Context, sender *astral.Identity, req *messaging.SendMessageRequest) (messaging.MessageID, error) {
+func (f *fakeMessaging) SendMessage(_ context.Context, sender *astral.Identity, req *messagingapi.SendMessageRequest) (messagingapi.MessageID, error) {
 	f.called(sender, func() { f.sendReq = req })
 	return f.sent, nil
 }
 
-func (f *fakeMessaging) ListMessages(_ context.Context, owner *astral.Identity, req messaging.ListMessagesRequest) ([]*messaging.Envelope, error) {
+func (f *fakeMessaging) ListMessages(_ context.Context, owner *astral.Identity, req messagingapi.ListMessagesRequest) ([]*messagingapi.Envelope, error) {
 	f.called(owner, func() { f.listReq = req })
 	return f.listed, nil
 }
 
-func (f *fakeMessaging) ReadMessages(_ context.Context, owner *astral.Identity, req *messaging.ReadMessagesRequest) (*messaging.ReadMessagesResult, error) {
+func (f *fakeMessaging) ReadMessages(_ context.Context, owner *astral.Identity, req *messagingapi.ReadMessagesRequest) (*messagingapi.ReadMessagesResult, error) {
 	f.called(owner, func() { f.readReq = req })
 	if f.read == nil {
-		return &messaging.ReadMessagesResult{}, nil
+		return &messagingapi.ReadMessagesResult{}, nil
 	}
 	return f.read, nil
 }
 
-func (f *fakeMessaging) Wait(_ context.Context, owner *astral.Identity, req messaging.WaitRequest, _ messagingmod.ProgressFunc) (*messaging.WaitResult, error) {
+func (f *fakeMessaging) Wait(_ context.Context, owner *astral.Identity, req messagingapi.WaitRequest, _ messagingmod.ProgressFunc) (*messagingapi.WaitResult, error) {
 	f.called(owner, func() { f.waitReq = req })
 	if f.waited == nil {
-		return &messaging.WaitResult{}, nil
+		return &messagingapi.WaitResult{}, nil
 	}
 	return f.waited, nil
 }
 
-func (f *fakeMessaging) Archive(_ context.Context, owner *astral.Identity, ref messaging.MessageRef, undo bool) (bool, error) {
+func (f *fakeMessaging) Archive(_ context.Context, owner *astral.Identity, ref messagingapi.MessageRef, undo bool) (bool, error) {
 	f.called(owner, func() { f.archiveRef, f.archiveUndo = ref, undo })
 	return f.changed, nil
 }
@@ -239,7 +239,7 @@ func (f *fakeMessaging) checkCalledAs(t *testing.T, want *astral.Identity) {
 
 // stubApphost authenticates the tokens it holds and nothing else.
 type stubApphost struct {
-	apphostmod.Module
+	apphost.Module
 	tokens map[string]*astral.Identity
 }
 
@@ -251,7 +251,7 @@ func (s *stubApphost) AuthenticateToken(token string) (*astral.Identity, error) 
 }
 
 type stubDir struct {
-	dirmod.Module
+	dir.Module
 	aliases map[string]*astral.Identity
 }
 

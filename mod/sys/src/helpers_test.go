@@ -14,7 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user"
 )
 
 // stubUser is the user module of the sys tests. It overrides only Ready,
@@ -23,7 +23,7 @@ import (
 // why the embedded interface: the user module interface grows and shrinks,
 // and the sys tests read none of the rest.
 type stubUser struct {
-	usermod.Module
+	user.Module
 	id    *astral.Identity
 	ready chan struct{}
 	owned bool

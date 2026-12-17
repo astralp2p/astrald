@@ -1,7 +1,7 @@
 package mcp
 
 import (
-	"github.com/astralp2p/astral-go/api/mcp"
+	mcpapi "github.com/astralp2p/astral-go/api/mcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -47,12 +47,12 @@ func (mod *Module) Router() astral.Router {
 
 // Agents answers every agent whose participant mod/messaging still names, and
 // drops the row of every other — see dropWithdrawn.
-func (mod *Module) Agents() (list []*mcp.Agent, err error) {
+func (mod *Module) Agents() (list []*mcpapi.Agent, err error) {
 	rows, err := mod.db.ListAgents()
 	if err != nil {
 		return nil, err
 	}
-	list = make([]*mcp.Agent, 0, len(rows))
+	list = make([]*mcpapi.Agent, 0, len(rows))
 	for i := range rows {
 		r := &rows[i]
 
@@ -64,7 +64,7 @@ func (mod *Module) Agents() (list []*mcp.Agent, err error) {
 			continue
 		}
 
-		list = append(list, &mcp.Agent{
+		list = append(list, &mcpapi.Agent{
 			Identity:  r.Identity,
 			Alias:     astral.String8(r.Alias),
 			Token:     astral.String8(mod.liveToken(r)),

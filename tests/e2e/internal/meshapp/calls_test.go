@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 )
@@ -30,11 +30,11 @@ func TestClassify(t *testing.T) {
 		{"refusal", &astral.ErrRejected{Code: 1}, "rejected:1", 1},
 		{"op code", &astral.ErrRejected{Code: 9}, "rejected:9", 9},
 		{"wrapped rejection", fmt.Errorf("hello: %w", &astral.ErrRejected{Code: 7}), outcomeUnavailable, 7},
-		{"node route not found", &apphostapi.ErrorMsg{Code: apphostapi.ErrCodeRouteNotFound}, outcomeRouteNotFound, 0},
-		{"node timeout", &apphostapi.ErrorMsg{Code: apphostapi.ErrCodeTimeout}, outcomeTimeout, 0},
-		{"node canceled", &apphostapi.ErrorMsg{Code: apphostapi.ErrCodeCanceled}, outcomeCanceled, 0},
-		{"target not allowed", &apphostapi.ErrorMsg{Code: apphostapi.ErrCodeTargetNotAllowed}, outcomeTargetNotAllowed, 0},
-		{"denied", &apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied}, outcomeError, 0},
+		{"node route not found", &apphost.ErrorMsg{Code: apphost.ErrCodeRouteNotFound}, outcomeRouteNotFound, 0},
+		{"node timeout", &apphost.ErrorMsg{Code: apphost.ErrCodeTimeout}, outcomeTimeout, 0},
+		{"node canceled", &apphost.ErrorMsg{Code: apphost.ErrCodeCanceled}, outcomeCanceled, 0},
+		{"target not allowed", &apphost.ErrorMsg{Code: apphost.ErrCodeTargetNotAllowed}, outcomeTargetNotAllowed, 0},
+		{"denied", &apphost.ErrorMsg{Code: apphost.ErrCodeDenied}, outcomeError, 0},
 		{"route not found", astral.NewErrRouteNotFound(), outcomeRouteNotFound, 0},
 		{"query timeout", astral.ErrTimeout, outcomeTimeout, 0},
 		{"deadline", context.DeadlineExceeded, outcomeTimeout, 0},

@@ -3,7 +3,7 @@ package messaging
 import (
 	"time"
 
-	"github.com/astralp2p/astral-go/api/messaging"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
 )
@@ -19,7 +19,7 @@ type dbMessage struct {
 	// Box and ID are the key with Owner, and Box never changes after insert:
 	// every stamp below names a column only one box may carry.
 	Box string
-	ID  messaging.MessageID
+	ID  messagingapi.MessageID
 
 	Sender    *astral.Identity
 	Recipient *astral.Identity
@@ -32,7 +32,7 @@ type dbMessage struct {
 
 	// ParentID names the one message this answers. Zero answers none. It is the
 	// sender's claim, and a parent this node does not hold is kept as it stands.
-	ParentID messaging.MessageID
+	ParentID messagingapi.MessageID
 
 	// CreatedAt is when this node wrote the row: the recipient's arrival on an
 	// inbox row, the sender's attempt on an outbox row.
@@ -71,8 +71,8 @@ func (dbMessage) TableName() string {
 //
 // why the owner column does not cross: it is derivable from the box and the two
 // parties, the store scopes every read on it, and nothing above reads it.
-func (row dbMessage) stored() *messaging.StoredMessage {
-	m := &messaging.StoredMessage{
+func (row dbMessage) stored() *messagingapi.StoredMessage {
+	m := &messagingapi.StoredMessage{
 		Cursor:    astral.Uint64(row.Seq),
 		ID:        row.ID,
 		Box:       astral.String8(row.Box),
@@ -98,8 +98,8 @@ func (row dbMessage) stored() *messaging.StoredMessage {
 }
 
 // storedAll renders a listing.
-func storedAll(rows []dbMessage) []*messaging.StoredMessage {
-	list := make([]*messaging.StoredMessage, len(rows))
+func storedAll(rows []dbMessage) []*messagingapi.StoredMessage {
+	list := make([]*messagingapi.StoredMessage, len(rows))
 	for i, row := range rows {
 		list[i] = row.stored()
 	}
@@ -117,7 +117,7 @@ func stamp(t *time.Time) *astral.Time {
 
 // newRow is the write direction: what an insert states, and nothing the store
 // stamps for itself.
-func newRow(m *messaging.StoredMessage) *dbMessage {
+func newRow(m *messagingapi.StoredMessage) *dbMessage {
 	return &dbMessage{
 		ID:        m.ID,
 		Sender:    m.Sender,

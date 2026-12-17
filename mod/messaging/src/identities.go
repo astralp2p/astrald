@@ -3,7 +3,7 @@ package messaging
 import (
 	"errors"
 
-	"github.com/astralp2p/astral-go/api/messaging"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
 	"gorm.io/gorm"
@@ -14,7 +14,7 @@ import (
 //
 // why the index row is written last: the row is what serves the mailbox, so a
 // create that fails at any earlier step leaves no served mailbox behind.
-func (mod *Module) CreateMailbox(ctx *astral.Context, alias string, duration astral.Duration) (*messaging.MailboxCredential, error) {
+func (mod *Module) CreateMailbox(ctx *astral.Context, alias string, duration astral.Duration) (*messagingapi.MailboxCredential, error) {
 	identity, err := mod.Apphost.MintApp(ctx)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func (mod *Module) CreateMailbox(ctx *astral.Context, alias string, duration ast
 
 	mod.log.Logv(1, "created participant %v (%v)", alias, identity)
 
-	return &messaging.MailboxCredential{
+	return &messagingapi.MailboxCredential{
 		Identity:  identity,
 		Alias:     astral.String8(alias),
 		Token:     token.Token,
