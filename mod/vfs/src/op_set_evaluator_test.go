@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"testing"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -53,8 +53,8 @@ func TestSetEvaluatorRefusesEveryoneElse(t *testing.T) {
 	}
 
 	reader, writer, constrained := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	f.auth.grant(reader, &apiauth.Permit{Action: astral.String8(vfsapi.ReadAction{}.ObjectType())})
-	f.auth.grant(writer, &apiauth.Permit{Action: astral.String8(vfsapi.WriteAction{}.ObjectType())})
+	f.auth.grant(reader, &auth.Permit{Action: astral.String8(vfsapi.ReadAction{}.ObjectType())})
+	f.auth.grant(writer, &auth.Permit{Action: astral.String8(vfsapi.WriteAction{}.ObjectType())})
 	f.auth.grant(constrained, managePermit(vfs))
 
 	callers := map[string]*astral.Identity{

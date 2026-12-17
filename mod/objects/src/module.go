@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -40,9 +40,9 @@ type Module struct {
 
 	ctx        *astral.Context
 	system     objectsmod.Repository
-	describers sig.Set[objects.Describer]
-	searchers  sig.Set[objects.Searcher]
-	finders    sig.Set[objects.Finder]
+	describers sig.Set[objectsapi.Describer]
+	searchers  sig.Set[objectsapi.Searcher]
+	finders    sig.Set[objectsapi.Finder]
 	receivers  sig.Set[objectsmod.Receiver]
 	holders    sig.Set[objectsmod.Holder]
 	indexers   sig.Set[objectsmod.Indexer]
@@ -169,9 +169,9 @@ func (mod *Module) Store(ctx *astral.Context, repo objectsmod.Repository, object
 // Probe reads only the object's header and reports its full ID, type, MIME,
 // source repo, and read latency without loading the full payload.
 // note: a probe is housekeeping, whoever asks, so its read never counts as a touch (VFS 6, §11 "objects: last touched").
-func (mod *Module) Probe(ctx *astral.Context, repo objectsmod.Repository, objectID *astral.ObjectID) (probe *objects.Probe, err error) {
+func (mod *Module) Probe(ctx *astral.Context, repo objectsmod.Repository, objectID *astral.ObjectID) (probe *objectsapi.Probe, err error) {
 	ctx = objectsmod.WithHousekeeping(ctx)
-	probe = &objects.Probe{}
+	probe = &objectsapi.Probe{}
 
 	startAt := time.Now()
 
@@ -260,7 +260,7 @@ func (mod *Module) Router() astral.Router {
 }
 
 func (mod *Module) String() string {
-	return objects.ModuleName
+	return objectsapi.ModuleName
 }
 
 func containsSourceIdentity[T comparable](set *sig.Set[T], id *astral.Identity) bool {

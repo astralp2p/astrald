@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	apiauth "github.com/astralp2p/astral-go/api/auth"
-	sysapi "github.com/astralp2p/astral-go/api/sys"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/sys"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
-	treemod "github.com/astralp2p/astrald/mod/tree"
+	"github.com/astralp2p/astrald/mod/tree"
 )
 
 // note: a manager test appoints the manager with sys.register_manager on the fresh node, as Control Plane does,
@@ -23,12 +23,12 @@ func (a *acceptanceNode) appointManager() *acceptanceApp {
 	a.t.Helper()
 
 	ch := a.mustChannel(a.tokenless(), "sys.register_manager", nil)
-	if err := ch.Send(&sysapi.RegisterManagerRequest{Name: "manager"}); err != nil {
+	if err := ch.Send(&sys.RegisterManagerRequest{Name: "manager"}); err != nil {
 		a.t.Fatalf("send the manager request: %v", err)
 	}
 
 	answer, err := ch.Receive()
-	token, ok := answer.(*apphostapi.AccessToken)
+	token, ok := answer.(*apphost.AccessToken)
 	if err != nil || !ok {
 		a.t.Fatalf("sys.register_manager answered %#v, %v", answer, err)
 	}
@@ -69,7 +69,7 @@ func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 	created := astral.GenerateIdentity()
 
 	answer, err := a.call(manager.client, "vfs.volumes", nil)
-	if _, ok := answer.(*vfsapi.Info); err != nil || !ok {
+	if _, ok := answer.(*vfs.Info); err != nil || !ok {
 		t.Errorf("vfs.volumes by the manager answered %#v, %v; want info", answer, err)
 	}
 
@@ -95,7 +95,7 @@ func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 			continue
 		}
 		answer, err := ch.Receive()
-		expectError(t, method+" from the network as the manager", answer, err, vfsapi.ErrNotPermitted)
+		expectError(t, method+" from the network as the manager", answer, err, vfs.ErrNotPermitted)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestAcceptanceManagerReadsButDoesNotChangeEveryVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
 	a.claim()
-	app := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	app := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 	file := a.mustWrite(app.client, "/docs/a.txt", []byte("hello"))
 	theirs := app.id
 
@@ -143,7 +143,7 @@ func expectManagerChangesNothing(t *testing.T, a *acceptanceNode, manager, app *
 
 	theirs := app.id
 	answer, err := a.write(manager.client, query.Args{"vfs": theirs, "path": "/docs/b.txt"}, []byte("x"))
-	expectError(t, "vfs.write by the manager", answer, err, vfsapi.ErrNotPermitted)
+	expectError(t, "vfs.write by the manager", answer, err, vfs.ErrNotPermitted)
 
 	refusals := map[string]query.Args{
 		"vfs.mkdir":  {"vfs": theirs, "path": "/new"},
@@ -153,7 +153,7 @@ func expectManagerChangesNothing(t *testing.T, a *acceptanceNode, manager, app *
 	}
 	for method, args := range refusals {
 		answer, err := a.call(manager.client, method, args)
-		expectError(t, method+" by the manager", answer, err, vfsapi.ErrNotPermitted)
+		expectError(t, method+" by the manager", answer, err, vfs.ErrNotPermitted)
 	}
 
 	content, err := a.readRaw(app.client, "vfs.read", query.Args{"path": "/docs/a.txt"})
@@ -162,7 +162,7 @@ func expectManagerChangesNothing(t *testing.T, a *acceptanceNode, manager, app *
 	}
 	for _, path := range []string{"/docs/b.txt", "/new", "/docs/moved.txt"} {
 		answer, err := a.call(app.client, "vfs.stat", query.Args{"path": path})
-		expectError(t, "vfs.stat "+path+" after the refusals", answer, err, vfsapi.ErrNotFound)
+		expectError(t, "vfs.stat "+path+" after the refusals", answer, err, vfs.ErrNotFound)
 	}
 }
 
@@ -172,20 +172,20 @@ func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
 	a.claim()
-	owner := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
-	subject := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	owner := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	subject := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 	a.mustWrite(owner.client, "/a.txt", []byte("owned"))
 
 	constraints := astral.NewBundle()
 	if err := constraints.Append(owner.id); err != nil {
 		t.Fatalf("constraint: %v", err)
 	}
-	signed := &apiauth.SignedContract{Contract: &apiauth.Contract{
+	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:  manager.id,
 		Subject: subject.id,
-		Permits: []*apiauth.Permit{
-			{Action: astral.String8((&vfsapi.ReadAction{}).ObjectType()), Constraints: constraints},
-			{Action: astral.String8((&vfsapi.ManageAction{}).ObjectType())},
+		Permits: []*auth.Permit{
+			{Action: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints},
+			{Action: astral.String8((&vfs.ManageAction{}).ObjectType())},
 		},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
@@ -197,14 +197,14 @@ func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	}
 
 	answer, err := a.call(subject.client, "vfs.statfs", query.Args{"vfs": owner.id})
-	expectError(t, "vfs.statfs by the manager's subject", answer, err, vfsapi.ErrNotPermitted)
+	expectError(t, "vfs.statfs by the manager's subject", answer, err, vfs.ErrNotPermitted)
 	if content, err := a.readRaw(subject.client, "vfs.read", query.Args{"vfs": owner.id, "path": "/a.txt"}); err == nil {
 		t.Errorf("vfs.read by the manager's subject answered %q; want a rejection", content)
 	}
 
 	for method, args := range managerOps(owner.id) {
 		answer, err := a.call(subject.client, method, args)
-		expectError(t, method+" by the manager's subject", answer, err, vfsapi.ErrNotPermitted)
+		expectError(t, method+" by the manager's subject", answer, err, vfs.ErrNotPermitted)
 	}
 }
 
@@ -214,13 +214,13 @@ func TestAcceptanceFormerManagerIsRefused(t *testing.T) {
 	a := startAcceptanceNode(t)
 	former := a.appointManager()
 	a.claim()
-	app := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
-	successor := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	app := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	successor := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
 	expectStatfs(t, a, former.client, app.id, 1<<30, 1_000_000)
 
 	// note: no operation appoints a second manager, so the test writes the record sys.register_manager writes.
-	tree := a.node.Modules().Find("tree").(treemod.Module)
+	tree := a.node.Modules().Find("tree").(tree.Module)
 	if err := tree.Set(a.ctx, "/mod/sys/manager", successor.id); err != nil {
 		t.Fatalf("appoint the successor: %v", err)
 	}
@@ -228,16 +228,16 @@ func TestAcceptanceFormerManagerIsRefused(t *testing.T) {
 	a.eventually("the former manager is refused vfs.statfs", func() bool {
 		answer, err := a.call(former.client, "vfs.statfs", query.Args{"vfs": app.id})
 		e, refused := answer.(astral.Error)
-		return err == nil && refused && e.Error() == vfsapi.ErrNotPermitted.Error()
+		return err == nil && refused && e.Error() == vfs.ErrNotPermitted.Error()
 	})
 	for method, args := range managerOps(app.id) {
 		answer, err := a.call(former.client, method, args)
-		expectError(t, method+" by the former manager", answer, err, vfsapi.ErrNotPermitted)
+		expectError(t, method+" by the former manager", answer, err, vfs.ErrNotPermitted)
 	}
 
 	expectStatfs(t, a, successor.client, app.id, 1<<30, 1_000_000)
 	answer, err := a.call(successor.client, "vfs.volumes", nil)
-	if _, ok := answer.(*vfsapi.Info); err != nil || !ok {
+	if _, ok := answer.(*vfs.Info); err != nil || !ok {
 		t.Errorf("vfs.volumes by the new manager answered %#v, %v; want info", answer, err)
 	}
 }

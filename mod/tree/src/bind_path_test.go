@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	treemod "github.com/astralp2p/astrald/mod/tree"
 )
@@ -14,13 +14,13 @@ import (
 // gatedNode holds the first n calls of Sub until all n have listed the subnodes. Calls past n
 // pass through.
 type gatedNode struct {
-	tree.Node
+	treeapi.Node
 	mu   sync.Mutex
 	n    int
 	open chan struct{}
 }
 
-func (g *gatedNode) Sub(ctx *astral.Context) (map[string]tree.Node, error) {
+func (g *gatedNode) Sub(ctx *astral.Context) (map[string]treeapi.Node, error) {
 	subs, err := g.Node.Sub(ctx)
 	if wait := g.arrive(); wait != nil {
 		<-wait
@@ -44,7 +44,7 @@ func (g *gatedNode) arrive() <-chan struct{} {
 }
 
 type bindPathConfig struct {
-	Mode tree.Value[*astral.String8]
+	Mode treeapi.Value[*astral.String8]
 }
 
 // Modules binding their config in parallel each land on /mod/<name>/config, never on a path
@@ -80,13 +80,13 @@ func TestBindPathParallelSharedPrefix(t *testing.T) {
 	}
 	for i := range binders {
 		path := fmt.Sprintf("/mod/m%d/config/mode", i)
-		if _, err := tree.Query(ctx, mod.Root(), path, false); err != nil {
+		if _, err := treeapi.Query(ctx, mod.Root(), path, false); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
 }
 
-func subNames(t *testing.T, ctx *astral.Context, node tree.Node) []string {
+func subNames(t *testing.T, ctx *astral.Context, node treeapi.Node) []string {
 	t.Helper()
 
 	subs, err := node.Sub(ctx)

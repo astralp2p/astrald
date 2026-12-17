@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -73,11 +73,11 @@ func (mod *Module) OpSearch(ctx *astral.Context, q *routing.IncomingQuery, args 
 		}
 	}
 
-	var searchQuery objects.SearchQuery
+	var searchQuery objectsapi.SearchQuery
 	_ = searchQuery.UnmarshalText([]byte(args.Query))
 
 	// run the search
-	matches, err := mod.Search(ctx, &objects.Search{
+	matches, err := mod.Search(ctx, &objectsapi.Search{
 		CallerID:    q.Caller(),
 		Query:       searchQuery,
 		Sources:     sources,

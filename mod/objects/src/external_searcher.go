@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	log "github.com/astralp2p/astral-go/astral/log"
@@ -48,7 +48,7 @@ func (s *ExternalSearcher) renew(now time.Time, dur time.Duration) time.Time {
 // stamping each with the peer's identity. The stream runs under a per-call
 // timeout and closes when it ends, errors, or the timeout fires. A peer not
 // authorized as a searcher is removed and not queried.
-func (s *ExternalSearcher) SearchObject(ctx *astral.Context, q objects.SearchQuery) (<-chan *objects.SearchResult, error) {
+func (s *ExternalSearcher) SearchObject(ctx *astral.Context, q objectsapi.SearchQuery) (<-chan *objectsapi.SearchResult, error) {
 	// why: a registration never outlives the authorization that permitted it, so a
 	// provider whose grant was revoked or has expired is removed on its next call.
 	// note: an external authority that cannot be reached refuses, so it removes a
@@ -71,7 +71,7 @@ func (s *ExternalSearcher) SearchObject(ctx *astral.Context, q objects.SearchQue
 		return nil, errors.New("external search returned no stream")
 	}
 
-	out := make(chan *objects.SearchResult)
+	out := make(chan *objectsapi.SearchResult)
 	go func() {
 		defer cancel()
 		defer close(out)

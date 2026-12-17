@@ -10,7 +10,7 @@ import (
 	log "github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 type ExternalFinder struct {
@@ -57,7 +57,7 @@ func (f *ExternalFinder) FindObject(ctx *astral.Context, id *astral.ObjectID) (<
 		Role:   auth.RoleFinder,
 	}) {
 		f.mod.removeExternalFinder(f)
-		return nil, objectsmod.ErrExternalNotAuthorized
+		return nil, objects.ErrExternalNotAuthorized
 	}
 
 	providerCtx, cancel := ctx.WithTimeout(f.timeout)

@@ -3,9 +3,9 @@ package indexing
 import (
 	"errors"
 	"fmt"
-	modindexingmod "github.com/astralp2p/astrald/mod/indexing"
+	indexingmod "github.com/astralp2p/astrald/mod/indexing"
 
-	modindexing "github.com/astralp2p/astral-go/api/indexing"
+	indexingapi "github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -48,7 +48,7 @@ func (mod *Module) startRepoSync(repoName string) error {
 	_, ok := mod.syncing.Set(repoName, cancel)
 	if !ok {
 		cancel()
-		return modindexingmod.ErrRepoAlreadySyncing
+		return indexingmod.ErrRepoAlreadySyncing
 	}
 
 	go func() {
@@ -67,7 +67,7 @@ func (mod *Module) startRepoSync(repoName string) error {
 func (mod *Module) stopRepoSync(repoName string) error {
 	cancel, ok := mod.syncing.Delete(repoName)
 	if !ok {
-		return modindexingmod.ErrRepoNotSyncing
+		return indexingmod.ErrRepoNotSyncing
 	}
 	cancel()
 	return nil
@@ -76,7 +76,7 @@ func (mod *Module) stopRepoSync(repoName string) error {
 func (mod *Module) syncRepo(ctx *astral.Context, repoName string) error {
 	repo := mod.Objects.GetRepository(repoName)
 	if repo == nil {
-		return modindexing.ErrRepositoryNotFound
+		return indexingapi.ErrRepositoryNotFound
 	}
 
 	scan, err := repo.Scan(ctx, true)
@@ -162,7 +162,7 @@ snapshot:
 
 		err = mod.db.addToRepo(repoName, objectID)
 		if err != nil {
-			if errors.Is(err, modindexingmod.ErrObjectAlreadyAdded) {
+			if errors.Is(err, indexingmod.ErrObjectAlreadyAdded) {
 				continue
 			}
 			mod.log.Logv(1, "db error adding to repo: %v", err)

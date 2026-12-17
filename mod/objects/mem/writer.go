@@ -2,13 +2,13 @@ package mem
 
 import (
 	"bytes"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"sync/atomic"
 )
 
-var _ objects.Writer = &Writer{}
+var _ objectsapi.Writer = &Writer{}
 
 type Writer struct {
 	*Repository

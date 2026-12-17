@@ -4,12 +4,12 @@ import (
 	"crypto/sha256"
 	"testing"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -138,7 +138,7 @@ func recountUsage(t *testing.T, mod *Module, vfsID *astral.Identity) vfsUsage {
 type fakeAuth struct {
 	authmod.Module
 	permits map[string]bool
-	asked   []apiauth.ActionObject
+	asked   []authapi.ActionObject
 }
 
 func newFakeAuth() *fakeAuth { return &fakeAuth{permits: map[string]bool{}} }
@@ -151,7 +151,7 @@ func (a *fakeAuth) permit(action astral.Object, actor, vfs *astral.Identity) {
 	a.permits[permitKey(action.ObjectType(), actor, vfs)] = true
 }
 
-func (a *fakeAuth) Authorize(_ *astral.Context, action apiauth.ActionObject) bool {
+func (a *fakeAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	a.asked = append(a.asked, action)
 
 	var vfs *astral.Identity
@@ -167,7 +167,7 @@ func (a *fakeAuth) Authorize(_ *astral.Context, action apiauth.ActionObject) boo
 
 // fakeUser answers the identity of the node's user.
 type fakeUser struct {
-	usermod.Module
+	user.Module
 	id *astral.Identity
 }
 

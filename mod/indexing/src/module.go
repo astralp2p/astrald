@@ -5,7 +5,7 @@ import (
 	treemod "github.com/astralp2p/astrald/mod/tree"
 	"sync"
 
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -33,8 +33,8 @@ type Module struct {
 	router   routing.OpRouter
 	db       *DB
 	ctx      *astral.Context
-	repos    tree.Node
-	indexers tree.Node
+	repos    treeapi.Node
+	indexers treeapi.Node
 
 	syncing sig.Map[string, context.CancelFunc]
 

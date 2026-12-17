@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	apphostapiclient "github.com/astralp2p/astral-go/api/apphost/client"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	libapphost "github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/apps"
@@ -25,17 +25,17 @@ func TestAcceptanceEvaluatorCannotNameAnotherOp(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	attacker := a.registerApp()
-	helper := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
-	victim := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	helper := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	victim := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 	own := a.evaluatorOf(attacker)
 
 	inner := "astral://" + attacker.id.String() + ":vfs.authorize"
 	for endpoint, want := range map[string]error{
-		"astral://localnode:vfs.set_evaluator?vfs=" + victim.id.String() + "&endpoint=" + url.QueryEscape(inner): vfsapi.ErrInvalidEndpoint,
-		"astral://localnode:vfs.authorize?vfs=" + victim.id.String():                                             vfsapi.ErrInvalidEndpoint,
-		"astral://localnode@" + attacker.id.String() + ":vfs.authorize":                                          vfsapi.ErrInvalidEndpoint,
-		"astral://localnode:vfs.set_evaluator":                                                                   vfsapi.ErrNotPermitted,
-		"astral://" + helper.id.String() + ":app.check":                                                          vfsapi.ErrNotPermitted,
+		"astral://localnode:vfs.set_evaluator?vfs=" + victim.id.String() + "&endpoint=" + url.QueryEscape(inner): vfs.ErrInvalidEndpoint,
+		"astral://localnode:vfs.authorize?vfs=" + victim.id.String():                                             vfs.ErrInvalidEndpoint,
+		"astral://localnode@" + attacker.id.String() + ":vfs.authorize":                                          vfs.ErrInvalidEndpoint,
+		"astral://localnode:vfs.set_evaluator":                                                                   vfs.ErrNotPermitted,
+		"astral://" + helper.id.String() + ":app.check":                                                          vfs.ErrNotPermitted,
 	} {
 		answer, err := a.call(attacker.client, "vfs.set_evaluator", query.Args{"vfs": attacker.id, "endpoint": endpoint})
 		if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != want.Error() {
@@ -71,7 +71,7 @@ func TestAcceptanceEvaluatorThatNeverReadsIsRefusedInTime(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	owner := a.registerApp()
-	caller := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
 	e, _ := a.serveEvaluator(owner)
 	e.answer.Store(int32(answerSilent))
@@ -94,7 +94,7 @@ func TestAcceptanceEvaluatorThatNeverAcksIsRefusedInTime(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	owner := a.registerApp()
-	caller := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
 	held := a.serveSilentEndpoint(owner)
 
@@ -216,7 +216,7 @@ func TestAcceptanceSilentServiceEvaluatorIsRefusedInTime(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	owner := a.registerApp()
-	caller := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 	registerSilentService(t, a, owner)
 
 	start := time.Now()
@@ -249,7 +249,7 @@ func registerSilentService(t *testing.T, a *acceptanceNode, app *acceptanceApp) 
 	if err := host.AuthToken(app.token); err != nil {
 		t.Fatal(err)
 	}
-	if err := host.Send(&apphostapi.RegisterServiceMsg{Identity: app.id}); err != nil {
+	if err := host.Send(&apphost.RegisterServiceMsg{Identity: app.id}); err != nil {
 		t.Fatal(err)
 	}
 	if reply, err := host.Receive(); err != nil {

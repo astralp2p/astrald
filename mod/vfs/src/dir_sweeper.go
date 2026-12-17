@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // sweepPage is the number of notes the sweeper reads at once.
@@ -97,14 +97,14 @@ func (mod *Module) sweepNote(ctx *astral.Context, note dbReplacedDirectory) (boo
 // why: a writer of the same bytes that is not a directory store takes no gate, so the check before the delete
 // runs where its commit runs.
 // note: an object that could not be deleted loses its note and is left to the daily purge.
-func (mod *Module) deleteClaimed(ctx *astral.Context, repo objectsmod.Repository, note dbReplacedDirectory) (bool, error) {
+func (mod *Module) deleteClaimed(ctx *astral.Context, repo objects.Repository, note dbReplacedDirectory) (bool, error) {
 	id := *note.ObjectID
 
 	err := mod.Objects.DeleteUnheld(ctx, repo, &id, time.Unix(0, note.NotedAt))
 	switch {
-	case err == nil, errors.Is(err, objectsmod.ErrNotFound):
+	case err == nil, errors.Is(err, objects.ErrNotFound):
 		return true, nil
-	case errors.Is(err, objectsmod.ErrObjectInUse):
+	case errors.Is(err, objects.ErrObjectInUse):
 		// why: a holder or a commit came after the note; noted again now, the object gets a new grace time.
 		return false, mod.db.noteReplaced([]astral.ObjectID{id}, mod.clock.Now().UnixNano())
 	case ctx.Err() != nil:

@@ -6,7 +6,7 @@ import (
 	"math"
 	"time"
 
-	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/objects"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -209,7 +209,7 @@ type fileWriter struct {
 	mod   *Module
 	vol   *dbVolume
 	names []string
-	w     objectsapi.Writer
+	w     objects.Writer
 	left  uint64
 }
 

@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	userapi "github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	apphostclient "github.com/astralp2p/astral-go/lib/apphost"
@@ -29,7 +29,7 @@ import (
 	"github.com/astralp2p/astrald/core"
 	_ "github.com/astralp2p/astrald/mod/all"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	"github.com/astralp2p/astrald/mod/crypto"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/resources"
@@ -242,8 +242,8 @@ func (a *acceptanceNode) objects() objectsmod.Module {
 	return a.node.Modules().Find("objects").(objectsmod.Module)
 }
 
-func (a *acceptanceNode) crypto() cryptomod.Module {
-	return a.node.Modules().Find("crypto").(cryptomod.Module)
+func (a *acceptanceNode) crypto() crypto.Module {
+	return a.node.Modules().Find("crypto").(crypto.Module)
 }
 
 func (a *acceptanceNode) auth() authmod.Module {
@@ -253,7 +253,7 @@ func (a *acceptanceNode) auth() authmod.Module {
 // acceptanceUsers is the user module with the method that sets the active contract.
 type acceptanceUsers interface {
 	usermod.Module
-	SetActiveContract(*astral.Identity, *apiauth.SignedContract) error
+	SetActiveContract(*astral.Identity, *authapi.SignedContract) error
 }
 
 // claim makes a new user the owner of the node, as user.claim does: the user's key is stored in local and indexed,
@@ -274,7 +274,7 @@ func (a *acceptanceNode) claim() *astral.Identity {
 	if err != nil {
 		a.t.Fatalf("new membership: %v", err)
 	}
-	signed := &apiauth.SignedContract{Contract: contract}
+	signed := &authapi.SignedContract{Contract: contract}
 	err = a.auth().SignContract(a.ctx, signed)
 	if err != nil {
 		a.t.Fatalf("sign the node contract: %v", err)
@@ -322,7 +322,7 @@ func (a *acceptanceNode) registerApp() *acceptanceApp {
 	a.t.Helper()
 
 	ch := a.mustChannel(a.tokenless(), "apphost.register", nil)
-	if err := ch.Send(&apphostapi.RegisterRequest{Name: "acceptance"}); err != nil {
+	if err := ch.Send(&apphost.RegisterRequest{Name: "acceptance"}); err != nil {
 		a.t.Fatalf("send the register request: %v", err)
 	}
 
@@ -330,7 +330,7 @@ func (a *acceptanceNode) registerApp() *acceptanceApp {
 	if err != nil {
 		a.t.Fatalf("apphost.register: %v", err)
 	}
-	token, ok := answer.(*apphostapi.AccessToken)
+	token, ok := answer.(*apphost.AccessToken)
 	if !ok {
 		a.t.Fatalf("apphost.register answered %#v", answer)
 	}
@@ -457,14 +457,14 @@ func (a *acceptanceNode) write(c *astrald.Client, args query.Args, content []byt
 }
 
 // mustWrite writes a file of the caller's own VFS and returns its entry.
-func (a *acceptanceNode) mustWrite(c *astrald.Client, path string, content []byte) *vfsapi.Entry {
+func (a *acceptanceNode) mustWrite(c *astrald.Client, path string, content []byte) *vfs.Entry {
 	a.t.Helper()
 
 	answer, err := a.write(c, query.Args{"path": path}, content)
 	if err != nil {
 		a.t.Fatalf("vfs.write %v: %v", path, err)
 	}
-	entry, ok := answer.(*vfsapi.Entry)
+	entry, ok := answer.(*vfs.Entry)
 	if !ok {
 		a.t.Fatalf("vfs.write %v answered %#v", path, answer)
 	}

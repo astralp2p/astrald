@@ -4,7 +4,7 @@ import (
 	"io"
 	"testing"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -27,7 +27,7 @@ func (u *swarmReadUser) AuthorizeSwarmStateRead(_ *astral.Context, _ *astral.Ide
 }
 
 // askNode puts action to the node's vfs.authorize as the node and returns the type of the answer.
-func askNode(t *testing.T, mod *Module, action apiauth.ActionObject) string {
+func askNode(t *testing.T, mod *Module, action auth.ActionObject) string {
 	t.Helper()
 	c := manageOpen(t, mod.OpAuthorize, mod.identity, vfsapi.MethodAuthorize, "")
 	if err := c.ch.Send(action); err != nil {
@@ -49,7 +49,7 @@ func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	file := addFile(t, mod, vol, kind.ID, "entry", "content")
 	u := &swarmReadUser{allow: true}
 	mod.User = u
-	reader := apiauth.NewAction(astral.GenerateIdentity())
+	reader := auth.NewAction(astral.GenerateIdentity())
 	read := func(vfsID *astral.Identity, path string) string {
 		return askNode(t, mod, &vfsapi.ReadAction{Action: reader, VFSID: vfsID, Path: astral.String16(path)})
 	}

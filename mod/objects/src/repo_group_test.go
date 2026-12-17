@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/objects/mem"
 )
 
@@ -26,7 +26,7 @@ var partialTestID = &astral.ObjectID{Hash: [32]byte{0x5a, 0x01}}
 // why: no repository in the tree returns ErrHashLookupUnsupported, so the group policy needs a fake that does.
 // note: the embedded nil interface panics on any other method, which asserts that a lookup calls nothing else.
 type fakeRepo struct {
-	objectsmod.Repository
+	objects.Repository
 	err error
 
 	// release, when set, holds every answer until the test closes it.
@@ -60,7 +60,7 @@ func (repo *fakeRepo) answer(objectID *astral.ObjectID) error {
 }
 
 // why: the reader exists before the answer, so a test can watch the reader of a held hit.
-func (repo *fakeRepo) Read(_ *astral.Context, objectID *astral.ObjectID, _ int64, _ int64) (objectsmod.Reader, error) {
+func (repo *fakeRepo) Read(_ *astral.Context, objectID *astral.ObjectID, _ int64, _ int64) (objects.Reader, error) {
 	r := &fakeReader{repo: repo, closed: make(chan struct{})}
 	repo.reader.Store(r)
 	if err := repo.answer(objectID); err != nil {
@@ -71,7 +71,7 @@ func (repo *fakeRepo) Read(_ *astral.Context, objectID *astral.ObjectID, _ int64
 
 func (repo *fakeRepo) Contains(_ *astral.Context, objectID *astral.ObjectID) (bool, error) {
 	err := repo.answer(objectID)
-	if errors.Is(err, objectsmod.ErrNotFound) {
+	if errors.Is(err, objects.ErrNotFound) {
 		return false, nil
 	}
 	return err == nil, err
@@ -88,7 +88,7 @@ type fakeReader struct {
 	closing atomic.Bool
 }
 
-var _ objectsmod.Reader = &fakeReader{}
+var _ objects.Reader = &fakeReader{}
 
 func (r *fakeReader) Read([]byte) (int, error) { return 0, io.EOF }
 
@@ -99,14 +99,14 @@ func (r *fakeReader) Close() error {
 	return nil
 }
 
-func (r *fakeReader) Repo() objectsmod.Repository { return r.repo }
+func (r *fakeReader) Repo() objects.Repository { return r.repo }
 
 func (r *fakeReader) ID() *astral.ObjectID {
 	return &astral.ObjectID{Size: 1, Hash: partialTestID.Hash}
 }
 
 // addRepo registers repo in mod under name.
-func addRepo(t *testing.T, mod *Module, name string, repo objectsmod.Repository) {
+func addRepo(t *testing.T, mod *Module, name string, repo objects.Repository) {
 	t.Helper()
 	if _, ok := mod.repos.Set(name, repo); !ok {
 		t.Fatalf("repository %s already registered", name)
@@ -209,9 +209,9 @@ func runRead(t *testing.T, group *RepoGroup) (groupOutcome, *fakeReader) {
 			t.Fatalf("Read returned %T; want the member's reader unchanged", r)
 		}
 		return outcomeHit, reader
-	case errors.Is(err, objectsmod.ErrHashLookupUnsupported):
+	case errors.Is(err, objects.ErrHashLookupUnsupported):
 		return outcomeUnsupported, nil
-	case errors.Is(err, objectsmod.ErrNotFound):
+	case errors.Is(err, objects.ErrNotFound):
 		return outcomeMiss, nil
 	}
 	t.Fatalf("Read: unexpected error %v", err)
@@ -226,7 +226,7 @@ func runContains(t *testing.T, group *RepoGroup) (groupOutcome, *fakeReader) {
 		return outcomeHit, nil
 	case err == nil:
 		return outcomeMiss, nil
-	case errors.Is(err, objectsmod.ErrHashLookupUnsupported) && !has:
+	case errors.Is(err, objects.ErrHashLookupUnsupported) && !has:
 		return outcomeUnsupported, nil
 	}
 	t.Fatalf("Contains: unexpected answer %v, %v", has, err)
@@ -239,9 +239,9 @@ func runDelete(t *testing.T, group *RepoGroup) (groupOutcome, *fakeReader) {
 	switch {
 	case err == nil:
 		return outcomeHit, nil
-	case errors.Is(err, objectsmod.ErrHashLookupUnsupported):
+	case errors.Is(err, objects.ErrHashLookupUnsupported):
 		return outcomeUnsupported, nil
-	case errors.Is(err, objectsmod.ErrNotFound):
+	case errors.Is(err, objects.ErrNotFound):
 		return outcomeMiss, nil
 	}
 	t.Fatalf("Delete: unexpected error %v", err)
@@ -273,9 +273,9 @@ type policyCase struct {
 }
 
 var (
-	errUnsupported = objectsmod.ErrHashLookupUnsupported
-	errNotFound    = objectsmod.ErrNotFound
-	errAmbiguous   = objectsmod.ErrAmbiguousObjectID
+	errUnsupported = objects.ErrHashLookupUnsupported
+	errNotFound    = objects.ErrNotFound
+	errAmbiguous   = objects.ErrAmbiguousObjectID
 	errDisk        = errors.New("disk failure")
 )
 
@@ -606,7 +606,7 @@ func newTestGroup(t *testing.T, concurrent bool) (*Module, *RepoGroup, *mem.Repo
 	return mod, group, m1, m2
 }
 
-func commitTo(t *testing.T, repo objectsmod.Repository, data string) *astral.ObjectID {
+func commitTo(t *testing.T, repo objects.Repository, data string) *astral.ObjectID {
 	t.Helper()
 
 	w, err := repo.Create(astral.NewContext(nil), nil)
@@ -691,8 +691,8 @@ func TestRepoGroup_ContainsAndDelete(t *testing.T) {
 		t.Errorf("Contains(unknown): got %v, %v, want false, nil", has, err)
 	}
 
-	if err := group.Delete(ctx, unknown); !errors.Is(err, objectsmod.ErrNotFound) {
-		t.Errorf("Delete(unknown): got %v, want %v", err, objectsmod.ErrNotFound)
+	if err := group.Delete(ctx, unknown); !errors.Is(err, objects.ErrNotFound) {
+		t.Errorf("Delete(unknown): got %v, want %v", err, objects.ErrNotFound)
 	}
 	if err := group.Delete(ctx, id); err != nil {
 		t.Fatalf("Delete(id in m2): got %v, want nil", err)
@@ -724,8 +724,8 @@ func TestRepoGroup_Read(t *testing.T) {
 				t.Errorf("Read(id in m2): got %q, want %q", got, want)
 			}
 
-			if _, err := group.Read(ctx, unknownObjectID(t), 0, 0); !errors.Is(err, objectsmod.ErrNotFound) {
-				t.Errorf("Read(unknown): got %v, want %v", err, objectsmod.ErrNotFound)
+			if _, err := group.Read(ctx, unknownObjectID(t), 0, 0); !errors.Is(err, objects.ErrNotFound) {
+				t.Errorf("Read(unknown): got %v, want %v", err, objects.ErrNotFound)
 			}
 		})
 	}

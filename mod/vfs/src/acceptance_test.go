@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
-	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -29,10 +29,10 @@ func expectError(t *testing.T, what string, answer astral.Object, err error, wan
 }
 
 // expectEntry fails unless a call answered an entry.
-func expectEntry(t *testing.T, what string, answer astral.Object, err error) *vfsapi.Entry {
+func expectEntry(t *testing.T, what string, answer astral.Object, err error) *vfs.Entry {
 	t.Helper()
 
-	entry, ok := answer.(*vfsapi.Entry)
+	entry, ok := answer.(*vfs.Entry)
 	if err != nil || !ok {
 		t.Fatalf("%v answered %#v, %v; want an entry", what, answer, err)
 	}
@@ -91,7 +91,7 @@ func expectRefusedOnOtherVFS(t *testing.T, a *acceptanceNode, app, other *accept
 
 	theirs := other.id
 	answer, err := a.write(app.client, query.Args{"vfs": theirs, "path": "/mine.txt"}, []byte("x"))
-	expectError(t, "vfs.write on another VFS", answer, err, vfsapi.ErrNotPermitted)
+	expectError(t, "vfs.write on another VFS", answer, err, vfs.ErrNotPermitted)
 
 	refusals := map[string]query.Args{
 		"vfs.ls":     {"vfs": theirs, "path": "/"},
@@ -102,7 +102,7 @@ func expectRefusedOnOtherVFS(t *testing.T, a *acceptanceNode, app, other *accept
 	}
 	for method, args := range refusals {
 		answer, err := a.call(app.client, method, args)
-		expectError(t, method+" on another VFS", answer, err, vfsapi.ErrNotPermitted)
+		expectError(t, method+" on another VFS", answer, err, vfs.ErrNotPermitted)
 	}
 
 	// note: vfs.read answers raw bytes, so it refuses by rejecting the query.
@@ -115,7 +115,7 @@ func expectRefusedOnOtherVFS(t *testing.T, a *acceptanceNode, app, other *accept
 		t.Errorf("the other VFS's file reads %q, %v after the refusals; want theirs", content, err)
 	}
 	if answer, err := a.call(other.client, "vfs.stat", query.Args{"path": "/mine.txt"}); err == nil {
-		expectError(t, "vfs.stat of a refused write", answer, nil, vfsapi.ErrNotFound)
+		expectError(t, "vfs.stat of a refused write", answer, nil, vfs.ErrNotFound)
 	}
 }
 
@@ -141,7 +141,7 @@ func TestAcceptanceReadByObjectIDFollowsTheVFS(t *testing.T) {
 
 	for _, method := range []string{"objects.describe", "objects.find"} {
 		answer, err := a.call(app.client, method, query.Args{"id": &mine.ID})
-		expectError(t, method+" of the own file", answer, err, vfsapi.ErrNotPermitted)
+		expectError(t, method+" of the own file", answer, err, vfs.ErrNotPermitted)
 	}
 }
 
@@ -162,7 +162,7 @@ func TestAcceptanceManageOperations(t *testing.T) {
 
 	for method, args := range ops {
 		answer, err := a.call(app.client, method, args)
-		expectError(t, method+" by an app without the manage action", answer, err, vfsapi.ErrNotPermitted)
+		expectError(t, method+" by an app without the manage action", answer, err, vfs.ErrNotPermitted)
 
 		for name, caller := range map[string]*astral.Identity{"node": a.nodeID(), "user": user} {
 			// note: a query the router refuses outright is refused too.
@@ -172,7 +172,7 @@ func TestAcceptanceManageOperations(t *testing.T) {
 				continue
 			}
 			answer, err := ch.Receive()
-			expectError(t, method+" from the network as the "+name, answer, err, vfsapi.ErrNotPermitted)
+			expectError(t, method+" from the network as the "+name, answer, err, vfs.ErrNotPermitted)
 		}
 	}
 	expectStatfs(t, a, app.client, app.id, 1<<30, 1_000_000)
@@ -182,7 +182,7 @@ func TestAcceptanceManageOperations(t *testing.T) {
 		c := a.as(caller)
 
 		answer, err := a.call(c, "vfs.volumes", nil)
-		if _, ok := answer.(*vfsapi.Info); err != nil || !ok {
+		if _, ok := answer.(*vfs.Info); err != nil || !ok {
 			t.Errorf("vfs.volumes as the %v answered %#v, %v; want info", name, answer, err)
 		}
 
@@ -204,7 +204,7 @@ func expectStatfs(t *testing.T, a *acceptanceNode, c *astrald.Client, vfsID *ast
 	t.Helper()
 
 	answer, err := a.call(c, "vfs.statfs", query.Args{"vfs": vfsID})
-	info, ok := answer.(*vfsapi.Info)
+	info, ok := answer.(*vfs.Info)
 	if err != nil || !ok {
 		t.Fatalf("vfs.statfs of %v answered %#v, %v; want info", vfsID, answer, err)
 	}
@@ -258,7 +258,7 @@ func TestAcceptanceTokenlessSessionReachesNoOperation(t *testing.T) {
 	}
 
 	answer, err := a.call(a.as(a.nodeID()), "vfs.statfs", args["vfs.statfs"])
-	if _, ok := answer.(*vfsapi.Info); err != nil || !ok {
+	if _, ok := answer.(*vfs.Info); err != nil || !ok {
 		t.Errorf("vfs.statfs as the node inside the node answered %#v, %v; want info", answer, err)
 	}
 }
@@ -293,7 +293,7 @@ func expectEmptyFile(t *testing.T, a *acceptanceNode, c *astrald.Client, path st
 	t.Helper()
 
 	answer, err := a.call(c, "vfs.stat", query.Args{"path": path})
-	entry, ok := answer.(*vfsapi.Entry)
+	entry, ok := answer.(*vfs.Entry)
 	if err != nil || !ok || entry.ID != astral.EmptyID || entry.IsFolder() {
 		t.Fatalf("vfs.stat of %v answered %#v, %v; want a file of %v", path, answer, err, astral.EmptyID)
 	}
@@ -317,13 +317,13 @@ func TestAcceptanceQuotasAndInterruptedWrites(t *testing.T) {
 	}
 
 	answer, err = a.write(app.client, query.Args{"path": "/big"}, []byte("eleven byte"))
-	expectError(t, "a write over the byte quota", answer, err, vfsapi.ErrQuotaExceeded)
+	expectError(t, "a write over the byte quota", answer, err, vfs.ErrQuotaExceeded)
 	expectNoEntry(t, a, app, "/big")
 
 	a.mustWrite(app.client, "/one", []byte("1"))
 	a.mustWrite(app.client, "/two", []byte("2"))
 	answer, err = a.write(app.client, query.Args{"path": "/three"}, []byte("3"))
-	expectError(t, "a write over the entry quota", answer, err, vfsapi.ErrNoInodesLeft)
+	expectError(t, "a write over the entry quota", answer, err, vfs.ErrNoInodesLeft)
 	expectNoEntry(t, a, app, "/three")
 
 	a.mustWrite(app.client, "/two", []byte("22")) // note: replacing a file adds no entry
@@ -363,7 +363,7 @@ func expectNoEntry(t *testing.T, a *acceptanceNode, app *acceptanceApp, path str
 	t.Helper()
 
 	answer, err := a.call(app.client, "vfs.stat", query.Args{"path": path})
-	expectError(t, "vfs.stat "+path, answer, err, vfsapi.ErrNotFound)
+	expectError(t, "vfs.stat "+path, answer, err, vfs.ErrNotFound)
 }
 
 // TestAcceptanceKeypairChain (acceptance criterion 15, as a Go test): a VFS with a new keypair is created by the
@@ -391,7 +391,7 @@ func TestAcceptanceKeypairChain(t *testing.T) {
 		t.Fatalf("send the key: %v", err)
 	}
 	publicKey, err := pub.Receive()
-	pk, ok := publicKey.(*cryptoapi.PublicKey)
+	pk, ok := publicKey.(*crypto.PublicKey)
 	if err != nil || !ok {
 		t.Fatalf("crypto.public_key answered %#v, %v", publicKey, err)
 	}
@@ -416,7 +416,7 @@ func TestAcceptanceRegisterCreatesTheVFS(t *testing.T) {
 	app := a.registerApp()
 
 	answer, err := a.call(app.client, "vfs.statfs", nil)
-	info, ok := answer.(*vfsapi.Info)
+	info, ok := answer.(*vfs.Info)
 	if err != nil || !ok {
 		t.Fatalf("vfs.statfs answered %#v, %v; want info", answer, err)
 	}
@@ -438,10 +438,10 @@ func TestAcceptanceReadContractIsHonouredOnceIndexed(t *testing.T) {
 	if err := constraints.Append(owner.id); err != nil {
 		t.Fatalf("constraint: %v", err)
 	}
-	signed := &apiauth.SignedContract{Contract: &apiauth.Contract{
+	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    owner.id,
 		Subject:   reader.id,
-		Permits:   []*apiauth.Permit{{Action: astral.String8((&vfsapi.ReadAction{}).ObjectType()), Constraints: constraints}},
+		Permits:   []*auth.Permit{{Action: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err := a.auth().SignContract(a.ctx, signed); err != nil {
@@ -461,5 +461,5 @@ func TestAcceptanceReadContractIsHonouredOnceIndexed(t *testing.T) {
 		t.Errorf("vfs.read after the contract is indexed = %q, %v; want shared", content, err)
 	}
 	answer, err := a.write(reader.client, query.Args{"vfs": owner.id, "path": "/x"}, []byte("x"))
-	expectError(t, "vfs.write with a read contract", answer, err, vfsapi.ErrNotPermitted)
+	expectError(t, "vfs.write with a read contract", answer, err, vfs.ErrNotPermitted)
 }
