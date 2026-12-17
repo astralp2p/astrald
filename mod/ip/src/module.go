@@ -8,21 +8,21 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/ip"
+	ipapi "github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
-	authmod "github.com/astralp2p/astrald/mod/auth"
-	eventsmod "github.com/astralp2p/astrald/mod/events"
+	"github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/events"
 	"github.com/astralp2p/astrald/resources"
 )
 
 var _ ipmod.Module = &Module{}
 
 type Deps struct {
-	Auth   authmod.Module
-	Events eventsmod.Module
+	Auth   auth.Module
+	Events events.Module
 }
 
 type Module struct {
@@ -50,7 +50,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 // (container and virtual-machine bridges).
 //
 // why: ip.IP carries no zone, so an advertised fe80:: address can never be dialed.
-func (mod *Module) LocalIPs() ([]ip.IP, error) {
+func (mod *Module) LocalIPs() ([]ipapi.IP, error) {
 	addrs, err := mod.localAddresses(false)
 	if err != nil {
 		return nil, err
@@ -58,7 +58,7 @@ func (mod *Module) LocalIPs() ([]ip.IP, error) {
 
 	hostOnly := hostOnlyIPs()
 
-	var out []ip.IP
+	var out []ipapi.IP
 	for _, a := range addrs {
 		if net.IP(a).IsLinkLocalUnicast() && net.IP(a).To4() == nil {
 			continue
@@ -76,14 +76,14 @@ func (mod *Module) LocalSubnets() ([]*net.IPNet, error) {
 	return interfaceNets(false)
 }
 
-func (mod *Module) localAddresses(includeLoopback bool) (out []ip.IP, err error) {
+func (mod *Module) localAddresses(includeLoopback bool) (out []ipapi.IP, err error) {
 	nets, err := interfaceNets(includeLoopback)
 	if err != nil {
 		return nil, err
 	}
 
 	for _, ipnet := range nets {
-		out = append(out, ip.IP(ipnet.IP))
+		out = append(out, ipapi.IP(ipnet.IP))
 	}
 
 	return
@@ -132,7 +132,7 @@ func (mod *Module) watchAddresses(ctx context.Context) {
 					err)
 			}
 
-			removed, added := sig.SliceDiffFunc(addrs, newAddrs, func(a, b ip.IP) int {
+			removed, added := sig.SliceDiffFunc(addrs, newAddrs, func(a, b ipapi.IP) int {
 				return strings.Compare(a.String(), b.String())
 			})
 
@@ -144,7 +144,7 @@ func (mod *Module) watchAddresses(ctx context.Context) {
 					joinIPs(added),
 					joinIPs(removed),
 				)
-				mod.Events.Emit(&ip.EventNetworkAddressChanged{
+				mod.Events.Emit(&ipapi.EventNetworkAddressChanged{
 					Removed: removed,
 					Added:   added,
 					All:     addrs,
@@ -165,7 +165,7 @@ func (mod *Module) String() string {
 	return ipmod.ModuleName
 }
 
-func joinIPs(xs []ip.IP) string {
+func joinIPs(xs []ipapi.IP) string {
 	if len(xs) == 0 {
 		return ""
 	}

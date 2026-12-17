@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/events"
-	"github.com/astralp2p/astral-go/api/ip"
+	ipapi "github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
@@ -27,9 +27,9 @@ type publicIPs struct {
 	calls atomic.Int32
 }
 
-func (p *publicIPs) PublicIPCandidates() []ip.IP {
+func (p *publicIPs) PublicIPCandidates() []ipapi.IP {
 	p.calls.Add(1)
-	return []ip.IP{ip.IP(net.ParseIP("8.8.8.8"))}
+	return []ipapi.IP{ipapi.IP(net.ParseIP("8.8.8.8"))}
 }
 
 // acceptCounter is an objects.Drop that counts its Accept calls.

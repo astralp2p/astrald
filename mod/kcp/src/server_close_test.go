@@ -9,7 +9,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	kcpgo "github.com/xtaci/kcp-go/v5"
 )
 
@@ -46,7 +46,7 @@ func TestServerCloseAfterRunClosesDone(t *testing.T) {
 	listenPort := reserveUDPPort(t)
 
 	accepted := make(chan struct{}, 1)
-	handler := func(context.Context, exonetmod.Conn) (bool, error) {
+	handler := func(context.Context, exonet.Conn) (bool, error) {
 		accepted <- struct{}{}
 		return false, nil
 	}
@@ -99,7 +99,7 @@ func TestServerCloseBeforeRunReleasesPort(t *testing.T) {
 	listenPort := reserveUDPPort(t)
 
 	mod := &Module{log: log.New(astral.GenerateIdentity())}
-	handler := func(context.Context, exonetmod.Conn) (bool, error) { return false, nil }
+	handler := func(context.Context, exonet.Conn) (bool, error) { return false, nil }
 	srv := NewServer(mod, astral.Uint16(listenPort), handler, 0)
 
 	if err := srv.Close(); err != nil {
@@ -129,7 +129,7 @@ func TestServerRunErrorReleasesPort(t *testing.T) {
 	listenPort := reserveUDPPort(t)
 
 	mod := &Module{log: log.New(astral.GenerateIdentity())}
-	handler := func(context.Context, exonetmod.Conn) (bool, error) { return false, nil }
+	handler := func(context.Context, exonet.Conn) (bool, error) { return false, nil }
 	srv := NewServer(mod, astral.Uint16(listenPort), handler, 0)
 	result := startRun(t, srv)
 

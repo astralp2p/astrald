@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	kcpgo "github.com/xtaci/kcp-go/v5"
 )
 
@@ -23,8 +23,8 @@ type WrappedConn struct {
 	// udpConn is the socket Dial created for this session; nil for inbound
 	// sessions, whose socket belongs to the listener.
 	udpConn  *net.UDPConn
-	remote   exonet.Endpoint
-	local    exonet.Endpoint
+	remote   exonetapi.Endpoint
+	local    exonetapi.Endpoint
 	outbound bool
 	// answered turns true at the first successful Read, the first proof that
 	// the peer is alive.
@@ -60,12 +60,12 @@ func (c *WrappedConn) LinkKeepalive() exonetmod.LinkKeepalive {
 }
 
 // LocalEndpoint returns the local endpoint of the connection.
-func (c *WrappedConn) LocalEndpoint() exonet.Endpoint {
+func (c *WrappedConn) LocalEndpoint() exonetapi.Endpoint {
 	return c.local
 }
 
 // RemoteEndpoint returns the remote endpoint of the connection.
-func (c *WrappedConn) RemoteEndpoint() exonet.Endpoint {
+func (c *WrappedConn) RemoteEndpoint() exonetapi.Endpoint {
 	return c.remote
 }
 
@@ -171,8 +171,8 @@ func (c *WrappedConn) release() error {
 // address waits for the caller's context.
 func WrapKCPConn(
 	sess *kcpgo.UDPSession,
-	remote exonet.Endpoint,
-	local exonet.Endpoint,
+	remote exonetapi.Endpoint,
+	local exonetapi.Endpoint,
 	outbound bool,
 	dialTimeout time.Duration,
 ) *WrappedConn {

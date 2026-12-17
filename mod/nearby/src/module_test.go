@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/nearby"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/assets"
@@ -26,20 +26,20 @@ func (a yamlAssets) LoadYAML(_ string, out any) error {
 	return yaml.Unmarshal([]byte(a.yaml), out)
 }
 
-func modePtr(m nearby.Mode) *nearby.Mode { return &m }
+func modePtr(m nearbyapi.Mode) *nearbyapi.Mode { return &m }
 
 // SetMode refuses a mode above Stealth and keeps the stored one.
 func TestSetModeRefusesAModeAboveStealth(t *testing.T) {
 	h := newHarness(t, astral.GenerateIdentity())
-	h.setMode(t, nearby.ModeVisible)
+	h.setMode(t, nearbyapi.ModeVisible)
 
-	for _, m := range []nearby.Mode{3, 255} {
+	for _, m := range []nearbyapi.Mode{3, 255} {
 		if err := h.mod.SetMode(astral.NewContext(nil), m); !errors.Is(err, nearbymod.ErrInvalidMode) {
 			t.Fatalf("SetMode(%v) = %v; want %v", m, err, nearbymod.ErrInvalidMode)
 		}
 	}
-	if got := h.mod.Mode(); got != nearby.ModeVisible {
-		t.Fatalf("Mode() = %v after refused SetMode; want %v", got, nearby.ModeVisible)
+	if got := h.mod.Mode(); got != nearbyapi.ModeVisible {
+		t.Fatalf("Mode() = %v after refused SetMode; want %v", got, nearbyapi.ModeVisible)
 	}
 }
 
@@ -71,8 +71,8 @@ func TestLoadRefusesAYamlModeAboveStealth(t *testing.T) {
 func TestStoredModeAboveStealthReadsUnset(t *testing.T) {
 	for _, tc := range []struct {
 		owner *astral.Identity
-		want  nearby.Mode
-	}{{nil, nearby.ModeVisible}, {astral.GenerateIdentity(), nearby.ModeStealth}} {
+		want  nearbyapi.Mode
+	}{{nil, nearbyapi.ModeVisible}, {astral.GenerateIdentity(), nearbyapi.ModeStealth}} {
 		h := newHarness(t, tc.owner)
 		root := newMemNode()
 		if err := root.at(t, modePath).Set(astral.NewContext(nil), modePtr(3)); err != nil {
@@ -95,11 +95,11 @@ func TestStoredModeAboveStealthReadsUnset(t *testing.T) {
 // Stealth once owned; a stored Visible survives the claim; a stored Silent holds before
 // it; a stored Stealth reads Visible until the claim.
 func TestModeOnClaim(t *testing.T) {
-	silent, visible, stealth := nearby.ModeSilent, nearby.ModeVisible, nearby.ModeStealth
+	silent, visible, stealth := nearbyapi.ModeSilent, nearbyapi.ModeVisible, nearbyapi.ModeStealth
 	cases := []struct {
 		name           string
-		stored         *nearby.Mode
-		unowned, owned nearby.Mode
+		stored         *nearbyapi.Mode
+		unowned, owned nearbyapi.Mode
 	}{
 		{"unset", nil, visible, stealth},
 		{"stored visible", &visible, visible, visible},
@@ -132,14 +132,14 @@ func TestBindSettingsSyncsTheConfigIntoTheTree(t *testing.T) {
 	cases := []struct {
 		name         string
 		config       Config
-		storedMode   *nearby.Mode
+		storedMode   *nearbyapi.Mode
 		storedListen *astral.Bool
-		mode         nearby.Mode
+		mode         nearbyapi.Mode
 		listen       bool
 	}{
-		{"file states both", Config{Mode: modePtr(nearby.ModeSilent), SilentListen: &off}, modePtr(nearby.ModeVisible), nil, nearby.ModeSilent, false},
-		{"file states none", Config{}, modePtr(nearby.ModeVisible), boolPtr(false), nearby.ModeVisible, false},
-		{"nothing stored", Config{}, nil, nil, nearby.ModeStealth, true},
+		{"file states both", Config{Mode: modePtr(nearbyapi.ModeSilent), SilentListen: &off}, modePtr(nearbyapi.ModeVisible), nil, nearbyapi.ModeSilent, false},
+		{"file states none", Config{}, modePtr(nearbyapi.ModeVisible), boolPtr(false), nearbyapi.ModeVisible, false},
+		{"nothing stored", Config{}, nil, nil, nearbyapi.ModeStealth, true},
 	}
 
 	for _, tc := range cases {
@@ -175,7 +175,7 @@ func boolPtr(v bool) *astral.Bool { b := astral.Bool(v); return &b }
 func requireTreeSettings(t *testing.T, root *memNode, config Config) {
 	t.Helper()
 	if config.Mode != nil {
-		if m, ok := root.at(t, modePath).value.(*nearby.Mode); !ok || *m != *config.Mode {
+		if m, ok := root.at(t, modePath).value.(*nearbyapi.Mode); !ok || *m != *config.Mode {
 			t.Errorf("tree %v holds %v; want %v", modePath, root.at(t, modePath).value, *config.Mode)
 		}
 	}

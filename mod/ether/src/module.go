@@ -9,12 +9,12 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
-	ethermod "github.com/astralp2p/astrald/mod/ether"
+	"github.com/astralp2p/astrald/mod/ether"
 	"github.com/astralp2p/astrald/resources"
 	"golang.org/x/net/ipv4"
 )
 
-var _ ethermod.Module = &Module{}
+var _ ether.Module = &Module{}
 
 type Module struct {
 	Deps
@@ -38,7 +38,7 @@ func (mod *Module) Run(ctx *astral.Context) (err error) {
 		return nil
 	}
 
-	if hook := ethermod.LANDiscoveryHook; hook != nil {
+	if hook := ether.LANDiscoveryHook; hook != nil {
 		hook(true)
 		defer hook(false)
 	}
@@ -110,7 +110,7 @@ func (mod *Module) SubnetOf(src ip.IP) (subnet string, ok bool) {
 func (mod *Module) findLocalSubnet(src ip.IP) (*net.IPNet, error) {
 	src4 := net.IP(src).To4()
 	if src4 == nil {
-		return nil, ethermod.ErrNotOnLink
+		return nil, ether.ErrNotOnLink
 	}
 
 	local, err := mod.lookupPrefixes(src4)
@@ -120,7 +120,7 @@ func (mod *Module) findLocalSubnet(src ip.IP) (*net.IPNet, error) {
 
 	subnet, ok := findSubnet(local, src4)
 	if !ok {
-		return nil, ethermod.ErrNotOnLink
+		return nil, ether.ErrNotOnLink
 	}
 
 	return subnet, nil
@@ -186,7 +186,7 @@ func broadcast(data []byte, send sendFunc) error {
 
 func (mod *Module) writeToIP(ip ip.IP, data []byte) (n int, err error) {
 	if mod.socket == nil {
-		return 0, ethermod.ErrNotListening
+		return 0, ether.ErrNotListening
 	}
 
 	return mod.socket.WriteTo(data, nil, &net.UDPAddr{

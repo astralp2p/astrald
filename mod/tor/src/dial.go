@@ -1,7 +1,7 @@
 package tor
 
 import (
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/tor"
 	"github.com/astralp2p/astral-go/astral"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
@@ -11,7 +11,7 @@ import (
 var _ exonetmod.Dialer = &Module{}
 
 // Dial tries to establish a Tor connection to the provided address
-func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (conn exonetmod.Conn, err error) {
+func (mod *Module) Dial(ctx *astral.Context, endpoint exonetapi.Endpoint) (conn exonetmod.Conn, err error) {
 	if dial := mod.settings.Dial.Get(); dial != nil && !*dial {
 		return nil, exonetmod.ErrDisabledNetwork
 	}

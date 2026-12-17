@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/tcp"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 func TestLoadConfigEndpoints(t *testing.T) {
@@ -51,8 +51,8 @@ func TestParseNetworks(t *testing.T) {
 		}
 	}
 
-	if _, err := mod.Parse("kcp", "1.2.3.4:5"); !errors.Is(err, exonetmod.ErrUnsupportedNetwork) {
-		t.Errorf("Parse(kcp) = %v; want %v", err, exonetmod.ErrUnsupportedNetwork)
+	if _, err := mod.Parse("kcp", "1.2.3.4:5"); !errors.Is(err, exonet.ErrUnsupportedNetwork) {
+		t.Errorf("Parse(kcp) = %v; want %v", err, exonet.ErrUnsupportedNetwork)
 	}
 }
 
@@ -72,7 +72,7 @@ func TestUnpackNetworks(t *testing.T) {
 		t.Errorf("Unpack(tcp).Address() = %q; want %q", got, orig.Address())
 	}
 
-	if _, err := mod.Unpack("udp", orig.Pack()); !errors.Is(err, exonetmod.ErrUnsupportedNetwork) {
-		t.Errorf("Unpack(udp) = %v; want %v", err, exonetmod.ErrUnsupportedNetwork)
+	if _, err := mod.Unpack("udp", orig.Pack()); !errors.Is(err, exonet.ErrUnsupportedNetwork) {
+		t.Errorf("Unpack(udp) = %v; want %v", err, exonet.ErrUnsupportedNetwork)
 	}
 }

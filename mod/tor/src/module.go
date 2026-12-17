@@ -2,7 +2,7 @@ package tor
 
 import (
 	"github.com/astralp2p/astral-go/api/tor"
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
@@ -22,8 +22,8 @@ type Deps struct {
 }
 
 type Settings struct {
-	Listen *tree.Value[*astral.Bool] `tree:"listen"`
-	Dial   *tree.Value[*astral.Bool] `tree:"dial"`
+	Listen *treeapi.Value[*astral.Bool] `tree:"listen"`
+	Dial   *treeapi.Value[*astral.Bool] `tree:"dial"`
 }
 
 type Module struct {

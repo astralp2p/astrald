@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/tcp"
+	tcpapi "github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/exonet"
 )
@@ -56,7 +56,7 @@ func (s *Server) Run(ctx *astral.Context) error {
 	s.listener = listener
 	s.mu.Unlock()
 
-	endpoint, _ := tcp.ParseEndpoint(listener.Addr().String())
+	endpoint, _ := tcpapi.ParseEndpoint(listener.Addr().String())
 
 	s.log.Info("started server at %v", endpoint)
 	go func() {

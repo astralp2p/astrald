@@ -1,7 +1,7 @@
 package nearby
 
 import (
-	"github.com/astralp2p/astral-go/api/nearby"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 )
@@ -14,7 +14,7 @@ var _ nearbymod.Composition = &Composition{}
 // scoping attachments to a specific receiver and enforcing the size limit.
 type Composition struct {
 	receiver *astral.Identity
-	s        *nearby.StatusMessage
+	s        *nearbyapi.StatusMessage
 }
 
 func (c *Composition) Receiver() *astral.Identity {
@@ -24,7 +24,7 @@ func (c *Composition) Receiver() *astral.Identity {
 // Attach appends an object to the status message. It refuses a StatusProof, which only
 // the nearby module appends, and an object whose serialized size exceeds MaxAttachmentSize.
 func (c *Composition) Attach(o astral.Object) error {
-	if _, ok := o.(*nearby.StatusProof); ok {
+	if _, ok := o.(*nearbyapi.StatusProof); ok {
 		return nearbymod.ErrStatusProofAttached
 	}
 	objectID, _ := astral.ResolveObjectID(o)

@@ -2,7 +2,7 @@ package tor
 
 import (
 	"bytes"
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/tor"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 )
@@ -11,7 +11,7 @@ const addrVersion = 3
 
 var _ exonetmod.Unpacker = &Module{}
 
-func (mod *Module) Unpack(network string, data []byte) (exonet.Endpoint, error) {
+func (mod *Module) Unpack(network string, data []byte) (exonetapi.Endpoint, error) {
 	if network != tor.ModuleName {
 		return nil, exonetmod.ErrUnsupportedNetwork
 	}
