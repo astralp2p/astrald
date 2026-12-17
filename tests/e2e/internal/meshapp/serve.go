@@ -111,7 +111,7 @@ func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
 	}, nil
 }
 
-// requestDiscovery has app ask its host for a ServiceDiscovery permit scoped to
+// requestDiscovery has app ask its host for a DiscoverService permit scoped to
 // service while the User answers on the node the environment names; it does
 // nothing when the environment names none.
 //

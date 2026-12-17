@@ -71,7 +71,7 @@ after the app's first swarm discovery, because node1 shows node2 the app's hoste
 contract only when it carries that discovery. The member's tagged offering and
 the stranger's refusal read the same.
 
-The app on node1 asks its host for a `ServiceDiscovery` permit scoped to
+The app on node1 asks its host for a `DiscoverService` permit scoped to
 `ssor-open`, `ssor-slow` and `ssor-gone` with `apphost.request_contract`, and
 the User answers on node1 (`tests/e2e/internal/provider` `RequestPermits`).
 Its three swarm outcomes therefore carry no `services.not_granted`, which the

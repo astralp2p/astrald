@@ -18,6 +18,8 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*apphost.CancelQueryAction](mod.isNode),
 		authmod.Func[*apphost.ManageTokenAction](mod.isNode),
 		authmod.Func[*apphost.HoldObjectAction](mod.isNode),
+		// todo: wave 5 decides who holds objects once StoreObjectsAction is deleted.
+		authmod.NodeLocal(authmod.Func[*apphost.HoldObjectAction](mod.storesObjects)),
 		authmod.ByRole[*user.SwarmManagerRole, *apphost.ApproveAppRegistrationAction](),
 		authmod.NodeLocal(authmod.Func[*apphost.ApproveAppRegistrationAction](mod.selfApproves)),
 		authmod.ByRole[*apphost.HostedIdentityRole, *objects.ReadBlueprintAction](),
@@ -30,6 +32,10 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 
 func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
 	return a.Actor().IsEqual(mod.node.Identity())
+}
+
+func (mod *Module) storesObjects(ctx *astral.Context, a *apphost.HoldObjectAction) bool {
+	return mod.Auth.Authorize(ctx, &authapi.StoreObjectsAction{Action: authapi.NewAction(a.Actor())})
 }
 
 func (mod *Module) isHostedHere(ctx *astral.Context, a authapi.Authorizable) bool {

@@ -239,7 +239,7 @@ func registerService(t *testing.T, mod *Module, guestID, host *astral.Identity) 
 // denied without RegisterHandlerAction, and no handler is installed.
 func TestRegisterServiceRefusesAHostWithoutPermits(t *testing.T) {
 	authority := &recordingAuth{verdict: false}
-	mod := &Module{Deps: Deps{Auth: authority}, log: log.New(nil)}
+	mod := &Module{Deps: Deps{Auth: authority}, node: &serveAppsNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
 	host := astral.GenerateIdentity()
 
 	reply := registerService(t, mod, host, host)
@@ -273,7 +273,7 @@ func TestRegisterServiceRefusesAHostWithoutPermits(t *testing.T) {
 // the guest acting as it.
 func TestRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 	authority := &recordingAuth{verdict: true}
-	mod := &Module{Deps: Deps{Auth: authority}, log: log.New(nil)}
+	mod := &Module{Deps: Deps{Auth: authority}, node: &serveAppsNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
 	guestID := astral.GenerateIdentity()
 	host := astral.GenerateIdentity()
 
@@ -300,6 +300,30 @@ func TestRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 	handlers := mod.serviceHandlers.Clone()
 	if len(handlers) != 1 || !handlers[0].Identity.IsEqual(host) {
 		t.Fatalf("register_service_msg installed %d handlers; want 1 for %v", len(handlers), host)
+	}
+}
+
+// TestRegisterServiceRefusesTheNode: a guest registering a service for this node's identity, as itself or through
+// sudo, is refused whatever the authority answers, and nothing is asked or installed.
+func TestRegisterServiceRefusesTheNode(t *testing.T) {
+	node := astral.GenerateIdentity()
+	for name, guestID := range map[string]*astral.Identity{"as the node": node, "through sudo": astral.GenerateIdentity()} {
+		t.Run(name, func(t *testing.T) {
+			authority := &recordingAuth{verdict: true}
+			mod := &Module{Deps: Deps{Auth: authority}, node: &serveAppsNode{id: node}, log: log.New(nil)}
+
+			reply := registerService(t, mod, guestID, node)
+
+			if refusal, ok := reply.(*apphost.ErrorMsg); !ok || refusal.Code != apphost.ErrCodeDenied {
+				t.Fatalf("register_service_msg for the node answered %v; want error_msg{%v}", reply.ObjectType(), apphost.ErrCodeDenied)
+			}
+			if n := len(authority.recorded()); n != 0 {
+				t.Fatalf("register_service_msg made %d authorization calls for the node; want none", n)
+			}
+			if n := len(mod.serviceHandlers.Clone()); n != 0 {
+				t.Fatalf("register_service_msg installed %d handlers for the node; want none", n)
+			}
+		})
 	}
 }
 

@@ -265,9 +265,14 @@ func (guest *Guest) isAuthenticated() bool {
 
 // onRegisterServiceMsg registers this connection as the notification channel for
 // inbound queries targeting msg.Identity. Authorization mirrors RouteQueryMsg: caller
-// must equal Identity or hold a SudoAction for it. Identity must hold RegisterHandlerAction.
+// must equal Identity or hold a SudoAction for it. Identity must hold RegisterHandlerAction
+// and is never this node, as in apphost.register_handler.
 func (guest *Guest) onRegisterServiceMsg(ctx *astral.Context, msg *apphostapi.RegisterServiceMsg) error {
 	if !guest.isAuthenticated() {
+		return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
+	}
+
+	if msg.Identity.IsEqual(guest.mod.node.Identity()) {
 		return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
 	}
 

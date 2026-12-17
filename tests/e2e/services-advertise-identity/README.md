@@ -45,7 +45,7 @@ depend on the provider's hosted_app contract reaching node1, and this test makes
 call to a provider, so it does not meet the route_not_found race on a first
 connection to a new provider.
 
-Each consumer asks its host for a `ServiceDiscovery` permit scoped to the
+Each consumer asks its host for a `DiscoverService` permit scoped to the
 test's service names with `apphost.request_contract`, and the User answers on
 node1 (`tests/e2e/internal/provider` `RequestPermits`). Every binding in this
 test is open, and each consumer is an app hosted on a swarm node, so it would

@@ -35,7 +35,7 @@ func ServeObjectsPermit(roles ...astral.String8) (*auth.Clause, error) {
 	return p, nil
 }
 
-// DiscoveryPermit is a ServiceDiscovery permit for names on any node.
+// DiscoveryPermit is a DiscoverService permit for names on any node.
 //
 // why scoped: an unconstrained discovery permit covers nothing, and
 // apphost.request_contract refuses it.
@@ -43,7 +43,7 @@ func DiscoveryPermit(names ...string) *auth.Clause {
 	return DiscoveryPermitOn(nil, names...)
 }
 
-// DiscoveryPermitOn is a ServiceDiscovery permit for names on nodes alone; no
+// DiscoveryPermitOn is a DiscoverService permit for names on nodes alone; no
 // node is every node.
 func DiscoveryPermitOn(nodes []*astral.Identity, names ...string) *auth.Clause {
 	rule := &services.DiscoveryRule{Nodes: nodes}
@@ -56,7 +56,7 @@ func DiscoveryPermitOn(nodes []*astral.Identity, names ...string) *auth.Clause {
 	if err := cs.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
 		panic(err)
 	}
-	return &auth.Clause{Type: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}
+	return &auth.Clause{Type: astral.String8(services.DiscoverServiceAction{}.ObjectType()), Constraints: cs}
 }
 
 // StoreObjectsPermit is an unconstrained StoreObjects permit.

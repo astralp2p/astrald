@@ -10,7 +10,7 @@ shows it again each time it comes back.
   driver (the same binary, started through `os.Executable()`), so it can be
   killed. It serves under one app identity that the driver registers on
   node2 and hands to each incarnation by token:
-  1. a consumer app on node1 asks its host for a `ServiceDiscovery` permit
+  1. a consumer app on node1 asks its host for a `DiscoverService` permit
      scoped to `spg-echo` with `apphost.request_contract`, which the User
      answers on node1 (`tests/e2e/internal/provider` `RequestPermits`), and
      waits at most 30 s until `apphost.hosts` on node2 names node1 for it,

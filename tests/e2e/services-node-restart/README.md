@@ -86,7 +86,7 @@ reaches the reconnected provider but never discovers it.
 
 Following the visibility rule of provider visibility for discovery: the
 service is advertised open, and the consumer asks its host for a
-`ServiceDiscovery` permit scoped to it with `apphost.request_contract` before it
+`DiscoverService` permit scoped to it with `apphost.request_contract` before it
 follows, the User answering on node1 (`tests/lib/permits.py` `grant`). The
 consumer is hosted on a Privileged node, so it would see the open offering
 without the permit (`isSwarmCaller`, `mod/services/src/visibility.go`); the

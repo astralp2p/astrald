@@ -10,7 +10,7 @@ An app on node1 finds a provider app on node2 through services discovery with
      through `apps.ServeWith` with its own client: it answers the `echo` op
      with the `msg` it receives and advertises the `echo-swarm` service;
   2. the consumer app registers on node1 and asks its host for a
-     `ServiceDiscovery` permit scoped to `echo-swarm` with
+     `DiscoverService` permit scoped to `echo-swarm` with
      `apphost.request_contract`; the User answers the request on node1
      (`tests/e2e/internal/provider` `RequestPermits`). `apphost.hosts` on node2
      then names node1 as its host;

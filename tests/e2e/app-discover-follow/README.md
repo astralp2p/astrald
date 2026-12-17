@@ -8,7 +8,7 @@ calls it; the provider stops, and the follow removes it.
 - **driver** `script.py` — runs `driver/` (Go, this repository's pinned
   astral-go) in `drive` mode:
   1. the consumer app registers on node1 and asks its host for a
-     `ServiceDiscovery` permit scoped to `echo-follow` with
+     `DiscoverService` permit scoped to `echo-follow` with
      `apphost.request_contract`; the User answers the request on node1
      (`tests/e2e/internal/provider` `RequestPermits`). Once `apphost.hosts` on
      node2 names node1 as its host, it opens a `services.discover` follow of

@@ -218,6 +218,34 @@ func TestNodeRowsOfApphost(t *testing.T) {
 	}
 }
 
+// TestHoldObjectFollowsStoreObjects: an app with a StoreObjects contract from the user holds objects; an app
+// without one does not, and neither does an identity the app hands the hold on to.
+func TestHoldObjectFollowsStoreObjects(t *testing.T) {
+	self, user, app, other, delegate := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := hostingWalk(t, self, nil, nil)
+	authority.Add(authmod.Func[*authapi.StoreObjectsAction](func(_ *astral.Context, a authapi.Authorizable) bool {
+		return a.Actor().IsEqual(user)
+	}))
+	indexContract(t, authority, user, app, authapi.StoreObjectsAction{}.ObjectType())
+	indexContract(t, authority, app, delegate, apphost.HoldObjectAction{}.ObjectType())
+	ctx := astral.NewContext(nil)
+
+	for _, tc := range []struct {
+		name  string
+		actor *astral.Identity
+		want  bool
+	}{
+		{"an app with a StoreObjects contract", app, true},
+		{"an app without one", other, false},
+		{"the subject of the app's hold contract", delegate, false},
+	} {
+		a := &apphost.HoldObjectAction{Check: authapi.NewCheck(tc.actor)}
+		if got := authority.Authorize(ctx, a); got != tc.want {
+			t.Errorf("%s: holds = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestManagerApprovesAppRegistration: a manager approves a registration; a member, this node with the switch off
 // and the zero identity do not.
 func TestManagerApprovesAppRegistration(t *testing.T) {

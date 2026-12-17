@@ -13,7 +13,7 @@ service is not granted and sees no offering.
      `apps.ServeWith` with its own client: it answers the `echo` op with the
      `msg` it receives and advertises the `echo-local` service, private;
   2. the consumer app registers on node1 and asks its host for a
-     `ServiceDiscovery` permit scoped to `echo-local` with
+     `DiscoverService` permit scoped to `echo-local` with
      `apphost.request_contract`; the User answers the request on node1
      (`tests/e2e/internal/provider` `RequestPermits`). Its one-shot discovery
      of `echo-local` finds the provider alone, with a complete initial outcome

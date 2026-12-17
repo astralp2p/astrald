@@ -23,7 +23,7 @@ indexes it, and every linked member follows that swarm state
 the two-nodes link exists, so only that sync can make it reachable from
 node1.
 
-The front-end asks its host for a `ServiceDiscovery` permit scoped to `player`
+The front-end asks its host for a `DiscoverService` permit scoped to `player`
 with `apphost.request_contract`, and the User answers on node1
 (`tests/e2e/internal/provider` `RequestPermits`), before it discovers. The
 provider's binding is open and the front-end is hosted on a Privileged node, so
