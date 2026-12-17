@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	cryptosrc "github.com/astralp2p/astrald/mod/crypto/src"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	secp256k1src "github.com/astralp2p/astrald/mod/secp256k1/src"
 )
 
@@ -37,16 +37,16 @@ func newContract(validFor time.Duration, requestID *astral.ObjectID, permits ...
 // signNew sets a new issuer and a new subject on c and signs it with both keys.
 func signNew(t *testing.T, c *auth.Contract) *auth.SignedContract {
 	t.Helper()
-	issuer, subject := secp256k1.New(), secp256k1.New()
-	c.Issuer = secp256k1.Identity(secp256k1.PublicKey(issuer))
-	c.Subject = secp256k1.Identity(secp256k1.PublicKey(subject))
+	issuer, subject := secp256k1api.New(), secp256k1api.New()
+	c.Issuer = secp256k1api.Identity(secp256k1api.PublicKey(issuer))
+	c.Subject = secp256k1api.Identity(secp256k1api.PublicKey(subject))
 
 	sc := &auth.SignedContract{Contract: c}
 	var err error
-	if sc.IssuerSig, err = secp256k1sig.SignASN1(issuer, sc.SignableHash()); err != nil {
+	if sc.IssuerSig, err = secp256k1mod.SignASN1(issuer, sc.SignableHash()); err != nil {
 		t.Fatalf("sign as issuer: %v", err)
 	}
-	if sc.SubjectSig, err = secp256k1sig.SignASN1(subject, sc.SignableHash()); err != nil {
+	if sc.SubjectSig, err = secp256k1mod.SignASN1(subject, sc.SignableHash()); err != nil {
 		t.Fatalf("sign as subject: %v", err)
 	}
 	return sc

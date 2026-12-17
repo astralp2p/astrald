@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/lib/arl"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -15,28 +15,28 @@ import (
 const authorizersPath = "/mod/auth/authorizers"
 
 // assignments returns a copy of the persisted assignments.
-func (mod *Module) assignments() []*auth.AuthorizerAssignment {
+func (mod *Module) assignments() []*authapi.AuthorizerAssignment {
 	set := mod.authorizers.Get()
 	if set == nil {
 		return nil
 	}
-	return append([]*auth.AuthorizerAssignment(nil), set.Assignments...)
+	return append([]*authapi.AuthorizerAssignment(nil), set.Assignments...)
 }
 
 // sameKey reports whether a and b name the same action and actor.
-func sameKey(a, b *auth.AuthorizerAssignment) bool {
+func sameKey(a, b *authapi.AuthorizerAssignment) bool {
 	return externalKey(string(a.Action), a.Actor) == externalKey(string(b.Action), b.Actor)
 }
 
 // withAssignment returns list with a in place of the entry of the same key.
-func withAssignment(list []*auth.AuthorizerAssignment, a *auth.AuthorizerAssignment) []*auth.AuthorizerAssignment {
+func withAssignment(list []*authapi.AuthorizerAssignment, a *authapi.AuthorizerAssignment) []*authapi.AuthorizerAssignment {
 	next := withoutKey(list, a)
 	return append(next, a)
 }
 
 // withoutKey returns list without the entry of a's key.
-func withoutKey(list []*auth.AuthorizerAssignment, a *auth.AuthorizerAssignment) []*auth.AuthorizerAssignment {
-	var next []*auth.AuthorizerAssignment
+func withoutKey(list []*authapi.AuthorizerAssignment, a *authapi.AuthorizerAssignment) []*authapi.AuthorizerAssignment {
+	var next []*authapi.AuthorizerAssignment
 	for _, e := range list {
 		if !sameKey(e, a) {
 			next = append(next, e)
@@ -48,7 +48,7 @@ func withoutKey(list []*auth.AuthorizerAssignment, a *auth.AuthorizerAssignment)
 // SetAuthorizer persists the assignment, replacing the one with the same action
 // and actor, then adds its authorizer. A failure to build the authorizer or to
 // persist leaves both the tree and the registry unchanged.
-func (mod *Module) SetAuthorizer(ctx *astral.Context, a *auth.AuthorizerAssignment) error {
+func (mod *Module) SetAuthorizer(ctx *astral.Context, a *authapi.AuthorizerAssignment) error {
 	if err := a.Validate(); err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func (mod *Module) RemoveAuthorizer(ctx *astral.Context, action string, actor *a
 	mod.authorizersMu.Lock()
 	defer mod.authorizersMu.Unlock()
 
-	key := &auth.AuthorizerAssignment{Action: astral.String8(action), Actor: actor}
+	key := &authapi.AuthorizerAssignment{Action: astral.String8(action), Actor: actor}
 	next := withoutKey(mod.assignments(), key)
 	if err := mod.authorizers.Set(ctx, &authmod.AuthorizerAssignments{Assignments: next}); err != nil {
 		return err
@@ -96,7 +96,7 @@ func (mod *Module) RemoveAuthorizer(ctx *astral.Context, action string, actor *a
 //
 // why: an authority asked whether it may act would approve itself. The asker
 // refuses this at question time too; refusing here reports it to whoever set it.
-func (mod *Module) refuseSelfAuthority(a *auth.AuthorizerAssignment) error {
+func (mod *Module) refuseSelfAuthority(a *authapi.AuthorizerAssignment) error {
 	if a.Actor == nil || a.Actor.IsZero() || !strings.HasPrefix(string(a.Endpoint), astralScheme) {
 		return nil
 	}
@@ -121,7 +121,7 @@ func (mod *Module) refuseSelfAuthority(a *auth.AuthorizerAssignment) error {
 //
 // note: a persisted assignment whose authorizer cannot be built is logged and
 // skipped; a skipped authorizer permits nothing.
-func (mod *Module) restoreAuthorizers(ctx *astral.Context, configured []*auth.AuthorizerAssignment) error {
+func (mod *Module) restoreAuthorizers(ctx *astral.Context, configured []*authapi.AuthorizerAssignment) error {
 	mod.authorizersMu.Lock()
 	defer mod.authorizersMu.Unlock()
 

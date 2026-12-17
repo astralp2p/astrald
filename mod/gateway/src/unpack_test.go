@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/astral"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 func TestUnpackRoundTripsPack(t *testing.T) {
@@ -31,8 +31,8 @@ func TestModuleUnpackRejectsOtherNetworks(t *testing.T) {
 	ep := gateway.NewEndpoint(astral.GenerateIdentity(), astral.GenerateIdentity())
 
 	got, err := (&Module{}).Unpack("tcp", ep.Pack())
-	if got != nil || !errors.Is(err, exonetmod.ErrUnsupportedNetwork) {
-		t.Fatalf("Module.Unpack(tcp) = (%v, %v); want (nil, %v)", got, err, exonetmod.ErrUnsupportedNetwork)
+	if got != nil || !errors.Is(err, exonet.ErrUnsupportedNetwork) {
+		t.Fatalf("Module.Unpack(tcp) = (%v, %v); want (nil, %v)", got, err, exonet.ErrUnsupportedNetwork)
 	}
 }
 

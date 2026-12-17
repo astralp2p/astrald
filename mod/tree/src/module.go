@@ -8,17 +8,17 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/resources"
 )
 
 type Deps struct {
-	Auth authmod.Module
+	Auth auth.Module
 }
 
 type Module struct {
@@ -31,7 +31,7 @@ type Module struct {
 	db     *DB
 
 	// mounted nodes
-	mounts sig.Map[string, tree.Node]
+	mounts sig.Map[string, treeapi.Node]
 
 	// node value cache
 	nodeValue   map[int]*sig.Queue[astral.Object]
@@ -46,7 +46,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 }
 
 func (mod *Module) Get(ctx *astral.Context, path string) (astral.Object, error) {
-	node, err := tree.Query(ctx, mod.Root(), path, false)
+	node, err := treeapi.Query(ctx, mod.Root(), path, false)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (mod *Module) Get(ctx *astral.Context, path string) (astral.Object, error) 
 }
 
 func (mod *Module) Set(ctx *astral.Context, path string, object astral.Object) error {
-	node, err := tree.Query(ctx, mod.Root(), path, true)
+	node, err := treeapi.Query(ctx, mod.Root(), path, true)
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ func (mod *Module) Set(ctx *astral.Context, path string, object astral.Object) e
 }
 
 func (mod *Module) Delete(ctx *astral.Context, path string) error {
-	node, err := tree.Query(ctx, mod.Root(), path, false)
+	node, err := treeapi.Query(ctx, mod.Root(), path, false)
 	if err != nil {
 		return err
 	}
@@ -83,7 +83,7 @@ func (mod *Module) Delete(ctx *astral.Context, path string) error {
 
 // Mount registers node at an absolute path; fails if the path is not absolute, is the root, or is already mounted.
 // The root mount is immutable: the loader sets it once and Root() relies on it.
-func (mod *Module) Mount(path string, node tree.Node) error {
+func (mod *Module) Mount(path string, node treeapi.Node) error {
 	// check and normalize the path
 	if !strings.HasPrefix(path, "/") {
 		return errors.New("path must be absolute")
@@ -124,7 +124,7 @@ func (mod *Module) Unmount(path string) error {
 }
 
 // Root returns the "/" mount wrapped so that subnodes at mounted paths are transparently overlaid.
-func (mod *Module) Root() tree.Node {
+func (mod *Module) Root() treeapi.Node {
 	root, _ := mod.mounts.Get("/")
 	if root == nil {
 		return nil
@@ -145,7 +145,7 @@ func (mod *Module) String() string {
 }
 
 // getMount returns the mounted node for the given path or nil if nothing is mounted.
-func (mod *Module) getMount(path string) tree.Node {
+func (mod *Module) getMount(path string) treeapi.Node {
 	// check and normalize the path
 	if !strings.HasPrefix(path, "/") {
 		return nil
@@ -221,7 +221,7 @@ func (mod *Module) deleteNode(nodeID int) error {
 		return err
 	}
 	if len(sub) > 0 {
-		return tree.ErrNodeHasSubnodes
+		return treeapi.ErrNodeHasSubnodes
 	}
 
 	mod.nodeValueMu.Lock()

@@ -5,7 +5,7 @@ import (
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	"sync"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -33,7 +33,7 @@ type Module struct {
 	router routing.OpRouter
 
 	mu                    sync.Mutex
-	configEndpoints       []exonet.Endpoint
+	configEndpoints       []exonetapi.Endpoint
 	ephemeralListeners    sig.Map[astral.Uint16, exonetmod.EphemeralListener]
 	ephemeralPortMappings sig.Map[astral.String8, astral.Uint16]
 

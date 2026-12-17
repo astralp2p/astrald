@@ -5,7 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
@@ -28,9 +28,9 @@ func (s Signer) Sign(ctx *astral.Context, obj crypto.SignableObject) (*crypto.Si
 
 // Throwaway returns a signer with a new key that no node holds.
 func Throwaway() Signer {
-	key := secp256k1.New()
+	key := secp256k1api.New()
 	return Signer{
-		ID: secp256k1.Identity(secp256k1.PublicKey(key)),
+		ID: secp256k1api.Identity(secp256k1api.PublicKey(key)),
 		sign: func(_ *astral.Context, hash []byte) (*crypto.Signature, error) {
 			return secp256k1mod.SignASN1(key, hash)
 		},

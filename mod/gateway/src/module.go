@@ -7,15 +7,15 @@ import (
 	tcpmod "github.com/astralp2p/astrald/mod/tcp"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	gatewayClient "github.com/astralp2p/astral-go/api/gateway/client"
-	"github.com/astralp2p/astral-go/api/tcp"
+	tcpapi "github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/mod/gateway"
 	"github.com/astralp2p/astrald/mod/ip"
@@ -41,7 +41,7 @@ const (
 )
 
 type Deps struct {
-	Auth      authmod.Module
+	Auth      auth.Module
 	Dir       dir.Module
 	Exonet    exonetmod.Module
 	Nodes     nodes.Module
@@ -65,7 +65,7 @@ type Module struct {
 	registeredNodes sig.Map[string, *registeredNode]
 	connectors      sig.Set[*connector]
 
-	configEndpoints map[string]exonet.Endpoint
+	configEndpoints map[string]exonetapi.Endpoint
 }
 
 var _ gateway.Module = &Module{}
@@ -119,13 +119,13 @@ func (mod *Module) Run(ctx *astral.Context) error {
 
 // Endpoints returns the module's advertised exonet endpoints.
 // note: currently a stub; gateway endpoints are resolved via ResolveEndpoints instead.
-func (mod *Module) Endpoints() []exonet.Endpoint {
-	var list = make([]exonet.Endpoint, 0)
+func (mod *Module) Endpoints() []exonetapi.Endpoint {
+	var list = make([]exonetapi.Endpoint, 0)
 
 	return list
 }
 
-func (mod *Module) getGatewayEndpoint(network string) (exonet.Endpoint, error) {
+func (mod *Module) getGatewayEndpoint(network string) (exonetapi.Endpoint, error) {
 	if e, ok := mod.configEndpoints[network]; ok {
 		return e, nil
 	}
@@ -143,7 +143,7 @@ func (mod *Module) getGatewayEndpoint(network string) (exonet.Endpoint, error) {
 	port := astral.Uint16(netConfig.Port)
 	switch network {
 	case "tcp":
-		return &tcp.Endpoint{IP: candidates[0], Port: port}, nil
+		return &tcpapi.Endpoint{IP: candidates[0], Port: port}, nil
 	default:
 		return nil, fmt.Errorf("unsupported gateway network: %v", network)
 	}
@@ -177,7 +177,7 @@ func (mod *Module) canGateway() bool {
 	return mod.config.Gateway.Enabled
 }
 
-func (mod *Module) addPersistentGateway(gatewayID *astral.Identity, endpoints []exonet.Endpoint) {
+func (mod *Module) addPersistentGateway(gatewayID *astral.Identity, endpoints []exonetapi.Endpoint) {
 	mod.gateways.Add(gatewayID)
 	mod.storeGatewayEndpoints(gatewayID, endpoints)
 	mod.Scheduler.Schedule(mod.NewMaintainGatewayConnectionsTask(gatewayID, endpoints, mod.config.Visibility))

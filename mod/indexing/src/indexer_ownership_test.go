@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -30,7 +30,7 @@ type policyAuth struct {
 
 	mu      sync.Mutex
 	grants  map[string]bool
-	actions []auth.ActionObject
+	actions []authapi.ActionObject
 }
 
 func newPolicyAuth() *policyAuth {
@@ -41,7 +41,7 @@ func grantKey(actionType string, actor *astral.Identity) string {
 	return actionType + " " + actor.String()
 }
 
-func (a *policyAuth) grant(action auth.ActionObject, actor *astral.Identity) {
+func (a *policyAuth) grant(action authapi.ActionObject, actor *astral.Identity) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.grants[grantKey(action.ObjectType(), actor)] = true
@@ -53,21 +53,21 @@ func (a *policyAuth) revokeAll() {
 	a.grants = map[string]bool{}
 }
 
-func (a *policyAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *policyAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
 
-	if serve, ok := action.(*auth.ServeObjectsAction); ok && serve.Role != auth.RoleIndexer {
+	if serve, ok := action.(*authapi.ServeObjectsAction); ok && serve.Role != authapi.RoleIndexer {
 		return false
 	}
 	return a.grants[grantKey(action.ObjectType(), action.Actor())]
 }
 
-func (a *policyAuth) recorded() []auth.ActionObject {
+func (a *policyAuth) recorded() []authapi.ActionObject {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]auth.ActionObject(nil), a.actions...)
+	return append([]authapi.ActionObject(nil), a.actions...)
 }
 
 // captureWriter is the caller's end of the connection. It keeps what the op
@@ -236,7 +236,7 @@ func requireRefused(t *testing.T, name string, out string, err error, want error
 
 // requireOnlyAction checks that the op asked exactly one question, of type want,
 // about actor.
-func requireOnlyAction(t *testing.T, actions []auth.ActionObject, want auth.ActionObject, actor *astral.Identity) {
+func requireOnlyAction(t *testing.T, actions []authapi.ActionObject, want authapi.ActionObject, actor *astral.Identity) {
 	t.Helper()
 
 	if len(actions) != 1 {
@@ -257,12 +257,12 @@ func TestRegisterIndexerRequiresTheIndexerRole(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	out, err := f.query(caller, "", "indexing.register_indexer?name=search")
-	requireRefused(t, "indexing.register_indexer", out, err, auth.ErrNotPermitted)
+	requireRefused(t, "indexing.register_indexer", out, err, authapi.ErrNotPermitted)
 
 	actions := f.auth.recorded()
-	requireOnlyAction(t, actions, &auth.ServeObjectsAction{}, caller)
-	if role := actions[0].(*auth.ServeObjectsAction).Role; role != auth.RoleIndexer {
-		t.Fatalf("named role %q; want %q", role, auth.RoleIndexer)
+	requireOnlyAction(t, actions, &authapi.ServeObjectsAction{}, caller)
+	if role := actions[0].(*authapi.ServeObjectsAction).Role; role != authapi.RoleIndexer {
+		t.Fatalf("named role %q; want %q", role, authapi.RoleIndexer)
 	}
 	if n := f.registrations(); n != 0 {
 		t.Fatalf("%d registrations exist after a refusal; want none", n)
@@ -275,8 +275,8 @@ func TestRegisterIndexerRequiresTheIndexerRole(t *testing.T) {
 func TestRegisterIndexerKeepsANameToItsOwner(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	f.auth.grant(&auth.ServeObjectsAction{}, owner)
-	f.auth.grant(&auth.ServeObjectsAction{}, other)
+	f.auth.grant(&authapi.ServeObjectsAction{}, owner)
+	f.auth.grant(&authapi.ServeObjectsAction{}, other)
 
 	first, err := f.query(owner, "", "indexing.register_indexer?name=search&out=json")
 	if err != nil {
@@ -317,7 +317,7 @@ func TestUnregisterIndexerAnswersAnotherIdentityAsMissing(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&auth.ServeObjectsAction{}, other)
+	f.auth.grant(&authapi.ServeObjectsAction{}, other)
 
 	out, err := f.query(other, "", "indexing.unregister_indexer?out=json&nonce="+nonce.String())
 	if err != nil {
@@ -327,7 +327,7 @@ func TestUnregisterIndexerAnswersAnotherIdentityAsMissing(t *testing.T) {
 		t.Fatalf("another identity got %q; want %q", out, indexing.ErrIndexNotFound)
 	}
 
-	requireOnlyAction(t, f.auth.recorded(), &auth.AdminObjectsAction{}, other)
+	requireOnlyAction(t, f.auth.recorded(), &authapi.AdminObjectsAction{}, other)
 	if version := f.cursor(nonce); version != 1 {
 		t.Fatalf("owner's cursor is %d after a refused unregister; want 1", version)
 	}
@@ -339,7 +339,7 @@ func TestUnregisterIndexerLetsAdminObjectsDeleteAnyRegistration(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner, admin := astral.GenerateIdentity(), astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&auth.AdminObjectsAction{}, admin)
+	f.auth.grant(&authapi.AdminObjectsAction{}, admin)
 
 	out, err := f.query(admin, "", "indexing.unregister_indexer?out=json&nonce="+nonce.String())
 	if err != nil {
@@ -384,8 +384,8 @@ func TestSubscribeRequiresTheIndexerRole(t *testing.T) {
 	nonce := f.register(owner, "search")
 
 	out, err := f.query(owner, "", "indexing.subscribe?nonce="+nonce.String())
-	requireRefused(t, "indexing.subscribe", out, err, auth.ErrNotPermitted)
-	requireOnlyAction(t, f.auth.recorded(), &auth.ServeObjectsAction{}, owner)
+	requireRefused(t, "indexing.subscribe", out, err, authapi.ErrNotPermitted)
+	requireOnlyAction(t, f.auth.recorded(), &authapi.ServeObjectsAction{}, owner)
 }
 
 // TestSubscribeAnswersAnotherIdentityAsMissing: a caller holding the indexer
@@ -395,8 +395,8 @@ func TestSubscribeAnswersAnotherIdentityAsMissing(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&auth.ServeObjectsAction{}, other)
-	f.auth.grant(&auth.AdminObjectsAction{}, other)
+	f.auth.grant(&authapi.ServeObjectsAction{}, other)
+	f.auth.grant(&authapi.AdminObjectsAction{}, other)
 
 	out, err := f.query(other, "", "indexing.subscribe?out=json&nonce="+nonce.String())
 	if err != nil {
@@ -419,7 +419,7 @@ func TestSubscribeAcceptsTheOwner(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner := astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&auth.ServeObjectsAction{}, owner)
+	f.auth.grant(&authapi.ServeObjectsAction{}, owner)
 
 	w, err := f.start(owner, "", "indexing.subscribe?out=json&nonce="+nonce.String())
 	if err != nil {
@@ -449,8 +449,8 @@ func TestIndexerOpsRefuseNetworkOrigin(t *testing.T) {
 			f := newIndexerFixture(t)
 			owner := astral.GenerateIdentity()
 			nonce := f.register(owner, "search")
-			f.auth.grant(&auth.ServeObjectsAction{}, owner)
-			f.auth.grant(&auth.AdminObjectsAction{}, owner)
+			f.auth.grant(&authapi.ServeObjectsAction{}, owner)
+			f.auth.grant(&authapi.AdminObjectsAction{}, owner)
 
 			queryString := op
 			if strings.HasSuffix(op, "=") {

@@ -9,8 +9,8 @@ import (
 	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astrald/mod/exonet"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/nodes"
 )
 
 // TestJoinBeforeRunDoesNotPanic: a RetrieveLink on a loaded module that Run has
@@ -20,21 +20,21 @@ func TestJoinBeforeRunDoesNotPanic(t *testing.T) {
 	mod := &Module{log: log.New(id)}
 	mod.initContext(id)
 	mod.linkPool = NewLinkPool(mod)
-	mod.RegisterLinkStrategy(nodesmod.StrategyBasic, newBasicLinkStrategyFactory(mod))
-	mod.RegisterLinkStrategy(nodesmod.StrategyTor, &TorLinkStrategyFactory{mod: mod, network: "tor", config: TorLinkStrategyConfig{
+	mod.RegisterLinkStrategy(nodes.StrategyBasic, newBasicLinkStrategyFactory(mod))
+	mod.RegisterLinkStrategy(nodes.StrategyTor, &TorLinkStrategyFactory{mod: mod, network: "tor", config: TorLinkStrategyConfig{
 		QuickRetries: 1, Retries: 1, SignalTimeout: time.Second, BackgroundTimeout: time.Second,
 	}})
-	mod.RegisterLinkStrategy(nodesmod.StrategyNAT, &natTestFactory{mod: mod, roundBudget: time.Second, endpoint: mustTCP(t, "127.0.0.1:1791")})
+	mod.RegisterLinkStrategy(nodes.StrategyNAT, &natTestFactory{mod: mod, roundBudget: time.Second, endpoint: mustTCP(t, "127.0.0.1:1791")})
 
 	// why: the module has no resolver and no dialable endpoint, so every round ends without a link.
-	mod.Exonet = &stubExonet{dial: func(*astral.Context, exonetapi.Endpoint) (exonet.Conn, error) {
+	mod.Exonet = &stubExonet{dial: func(*astral.Context, exonetapi.Endpoint) (exonetmod.Conn, error) {
 		return nil, errors.New("no route")
 	}}
-	for _, name := range []string{nodesmod.StrategyBasic, nodesmod.StrategyTor, nodesmod.StrategyNAT} {
+	for _, name := range []string{nodes.StrategyBasic, nodes.StrategyTor, nodes.StrategyNAT} {
 		t.Run(name, func(t *testing.T) {
 			ctx := astral.NewContext(context.Background())
 			r := awaitResult(t, name, mod.linkPool.RetrieveLink(ctx, newTestIdentity(t), WithStrategies(name)))
-			if r.Link != nil || !errors.Is(r.Err, nodesmod.ErrLinkNotProduced) {
+			if r.Link != nil || !errors.Is(r.Err, nodes.ErrLinkNotProduced) {
 				t.Fatalf("got (link %v, err %v); want ErrLinkNotProduced", r.Link != nil, r.Err)
 			}
 		})

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/messaging"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
@@ -22,8 +22,8 @@ import (
 
 // hostingPermit is the permit create_mailbox writes, with the constraints the
 // test names.
-func hostingPermit(constraints ...astral.Object) *auth.Permit {
-	p := &auth.Permit{Action: astral.String8(messaging.HostMailboxAction{}.ObjectType())}
+func hostingPermit(constraints ...astral.Object) *authapi.Permit {
+	p := &authapi.Permit{Action: astral.String8(messagingapi.HostMailboxAction{}.ObjectType())}
 	if len(constraints) == 0 {
 		return p
 	}
@@ -39,8 +39,8 @@ func hostingPermit(constraints ...astral.Object) *auth.Permit {
 
 // newContract is an unsigned contract issuer→subject carrying permits until
 // expiresAt.
-func newContract(issuer, subject *astral.Identity, expiresAt time.Time, permits ...*auth.Permit) *auth.Contract {
-	return &auth.Contract{
+func newContract(issuer, subject *astral.Identity, expiresAt time.Time, permits ...*authapi.Permit) *authapi.Contract {
+	return &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
 		Permits:   permits,
@@ -49,10 +49,10 @@ func newContract(issuer, subject *astral.Identity, expiresAt time.Time, permits 
 }
 
 // signContract signs the contract with the keys the module's keyring holds.
-func signContract(t *testing.T, mod *Module, c *auth.Contract) *auth.SignedContract {
+func signContract(t *testing.T, mod *Module, c *authapi.Contract) *authapi.SignedContract {
 	t.Helper()
 
-	sc := &auth.SignedContract{Contract: c}
+	sc := &authapi.SignedContract{Contract: c}
 	if err := authorityOf(mod).SignContract(mod.ctx, sc); err != nil {
 		t.Fatalf("sign contract: %v", err)
 	}
@@ -61,7 +61,7 @@ func signContract(t *testing.T, mod *Module, c *auth.Contract) *auth.SignedContr
 
 // entryNaming is an index entry that names sc and claims the expiry the test
 // gives — the shape an entry takes when the index and the authority disagree.
-func entryNaming(t *testing.T, sc *auth.SignedContract, expiresAt time.Time) mailbox {
+func entryNaming(t *testing.T, sc *authapi.SignedContract, expiresAt time.Time) mailbox {
 	t.Helper()
 
 	id, err := astral.ResolveObjectID(sc)
@@ -185,18 +185,18 @@ func TestTheIndexDoesNotOutliveTheContract(t *testing.T) {
 	u := hostedParticipant(t, mod)
 	outlast(t, mod, u)
 	peer := astral.GenerateIdentity()
-	early, late := messaging.NewMessageID(), messaging.NewMessageID()
-	for _, id := range []messaging.MessageID{early, late} {
-		mustInsertOutbox(t, mod, &messaging.StoredMessage{ID: id, Sender: u, Recipient: peer, Content: "sent"})
+	early, late := messagingapi.NewMessageID(), messagingapi.NewMessageID()
+	for _, id := range []messagingapi.MessageID{early, late} {
+		mustInsertOutbox(t, mod, &messagingapi.StoredMessage{ID: id, Sender: u, Recipient: peer, Content: "sent"})
 	}
 
-	if obj := deliverOverRouter(t, mod, u, &messaging.Message{ID: testID(1), Content: "kept"}); !isAck(obj) {
+	if obj := deliverOverRouter(t, mod, u, &messagingapi.Message{ID: testID(1), Content: "kept"}); !isAck(obj) {
 		t.Fatalf("a delivery while hosted answered %T, want an ack", obj)
 	}
-	if err := routeAndWrite(t, mod, receiptFrom(peer, u), &messaging.Receipt{ID: early}); err != nil {
+	if err := routeAndWrite(t, mod, receiptFrom(peer, u), &messagingapi.Receipt{ID: early}); err != nil {
 		t.Fatalf("a receipt while hosted: %v", err)
 	}
-	if row := mustReadOwn(t, mod, u, messageRef{Box: messaging.BoxOutbox, ID: early}); row.FetchedAt == nil {
+	if row := mustReadOwn(t, mod, u, messageRef{Box: messagingapi.BoxOutbox, ID: early}); row.FetchedAt == nil {
 		t.Fatal("a receipt while hosted did not stamp the outbox row")
 	}
 
@@ -208,18 +208,18 @@ func TestTheIndexDoesNotOutliveTheContract(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	_, err := mod.RouteQuery(mod.ctx, inFlight(u, messaging.MethodMessage), &bufWriteCloser{})
+	_, err := mod.RouteQuery(mod.ctx, inFlight(u, messagingapi.MethodMessage), &bufWriteCloser{})
 	if !errors.Is(err, &astral.ErrRouteNotFound{}) {
 		t.Fatalf("a delivery after expiry: got %v, want route not found", err)
 	}
-	err = routeAndWrite(t, mod, receiptFrom(peer, u), &messaging.Receipt{ID: late})
+	err = routeAndWrite(t, mod, receiptFrom(peer, u), &messagingapi.Receipt{ID: late})
 	if !errors.Is(err, &astral.ErrRouteNotFound{}) {
 		t.Fatalf("a receipt after expiry: got %v, want route not found", err)
 	}
-	if row := mustReadOwn(t, mod, u, messageRef{Box: messaging.BoxOutbox, ID: late}); row.FetchedAt != nil {
+	if row := mustReadOwn(t, mod, u, messageRef{Box: messagingapi.BoxOutbox, ID: late}); row.FetchedAt != nil {
 		t.Fatal("a receipt after expiry stamped the outbox row")
 	}
-	if _, err = mod.ListMessages(context.Background(), u, messaging.ListMessagesRequest{}); !errors.Is(err, errNotParticipant) {
+	if _, err = mod.ListMessages(context.Background(), u, messagingapi.ListMessagesRequest{}); !errors.Is(err, errNotParticipant) {
 		t.Fatalf("a listing after expiry: got %v, want %v", err, errNotParticipant)
 	}
 	if _, err = mod.db.FindMailbox(u); err != nil {
@@ -233,7 +233,7 @@ func TestTheIndexDoesNotOutliveTheContract(t *testing.T) {
 // receiptFrom is a receipt query from the recipient of a message to its
 // sender, as it arrives over a link.
 func receiptFrom(recipient, sender *astral.Identity) *astral.InFlightQuery {
-	q := astral.Launch(astral.NewQuery(recipient, sender, messaging.MethodReceipt))
+	q := astral.Launch(astral.NewQuery(recipient, sender, messagingapi.MethodReceipt))
 	q.Extra.Set("origin", astral.OriginNetwork)
 	return q
 }
@@ -267,19 +267,19 @@ func TestHostingWithoutPermissionToCorrespondRefusesDelivery(t *testing.T) {
 	mod.Auth = authority
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
 
-	answer := routeAndAnswer(t, mod, inFlight(b, messaging.MethodMessage), &messaging.Message{ID: messaging.NewMessageID(), Content: "hello"})
-	if e, ok := answer.(astral.Error); !ok || !errors.Is(e, messaging.ErrNotAdmitted) {
+	answer := routeAndAnswer(t, mod, inFlight(b, messagingapi.MethodMessage), &messagingapi.Message{ID: messagingapi.NewMessageID(), Content: "hello"})
+	if e, ok := answer.(astral.Error); !ok || !errors.Is(e, messagingapi.ErrNotAdmitted) {
 		t.Fatalf("a delivery to a hosted mailbox with no receive permission: answered %v, want not admitted", answer)
 	}
 
-	req := &messaging.SendMessageRequest{To: astral.String8(b.String()), Content: "hello"}
+	req := &messagingapi.SendMessageRequest{To: astral.String8(b.String()), Content: "hello"}
 	if _, err := mod.SendMessage(context.Background(), a, req); err == nil || !strings.Contains(err.Error(), "unknown recipient") {
 		t.Fatalf("a send with no send permission: got %v, want the recipient refused", err)
 	}
 
 	authority.Add(
-		authmod.Func[*messaging.SendAction](func(*astral.Context, *messaging.SendAction) bool { return true }),
-		authmod.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }),
+		authmod.Func[*messagingapi.SendAction](func(*astral.Context, *messagingapi.SendAction) bool { return true }),
+		authmod.Func[*messagingapi.ReceiveAction](func(*astral.Context, *messagingapi.ReceiveAction) bool { return true }),
 	)
 	if _, err := mod.SendMessage(context.Background(), a, req); err != nil {
 		t.Fatalf("a send with both permissions: %v", err)
@@ -292,9 +292,9 @@ func TestHostingWithoutPermissionToCorrespondRefusesDelivery(t *testing.T) {
 func TestHostingDoesNotOpenAMailboxToAnotherCaller(t *testing.T) {
 	mod := testMessagingModule(t)
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
-	id := messaging.NewMessageID()
-	mustInsertInbox(t, mod, &messaging.StoredMessage{ID: id, Sender: b, Recipient: a, Content: "a's"})
-	refs := &messaging.ReadMessagesRequest{Refs: []*messaging.MessageRef{{Box: messaging.BoxInbox, ID: id}}}
+	id := messagingapi.NewMessageID()
+	mustInsertInbox(t, mod, &messagingapi.StoredMessage{ID: id, Sender: b, Recipient: a, Content: "a's"})
+	refs := &messagingapi.ReadMessagesRequest{Refs: []*messagingapi.MessageRef{{Box: messagingapi.BoxInbox, ID: id}}}
 
 	res, err := mod.ReadMessages(context.Background(), b, refs)
 	if err != nil {
@@ -313,7 +313,7 @@ func TestHostingDoesNotOpenAMailboxToAnotherCaller(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the node listing over the op: route: %v", err)
 	}
-	if got, want := w.refusal(t), auth.ErrNotPermitted.Error(); got != want {
+	if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
 		t.Fatalf("the node listing over the op answered %q; want %q", got, want)
 	}
 }
@@ -347,23 +347,23 @@ func TestTheToolPathAndTheOpPathShareTheHostingCheck(t *testing.T) {
 // behalf of owner.
 func toolCalls(m messagingmod.Module, owner *astral.Identity) map[string]func() error {
 	ctx := context.Background()
-	ref := messaging.MessageRef{Box: messaging.BoxInbox, ID: messaging.NewMessageID()}
+	ref := messagingapi.MessageRef{Box: messagingapi.BoxInbox, ID: messagingapi.NewMessageID()}
 
 	return map[string]func() error{
 		"SendMessage": func() error {
-			_, err := m.SendMessage(ctx, owner, &messaging.SendMessageRequest{To: "anyone", Content: "x"})
+			_, err := m.SendMessage(ctx, owner, &messagingapi.SendMessageRequest{To: "anyone", Content: "x"})
 			return err
 		},
 		"ListMessages": func() error {
-			_, err := m.ListMessages(ctx, owner, messaging.ListMessagesRequest{})
+			_, err := m.ListMessages(ctx, owner, messagingapi.ListMessagesRequest{})
 			return err
 		},
 		"ReadMessages": func() error {
-			_, err := m.ReadMessages(ctx, owner, &messaging.ReadMessagesRequest{Refs: []*messaging.MessageRef{&ref}})
+			_, err := m.ReadMessages(ctx, owner, &messagingapi.ReadMessagesRequest{Refs: []*messagingapi.MessageRef{&ref}})
 			return err
 		},
 		"Wait": func() error {
-			_, err := m.Wait(ctx, owner, messaging.WaitRequest{Timeout: time.Millisecond}, nil)
+			_, err := m.Wait(ctx, owner, messagingapi.WaitRequest{Timeout: time.Millisecond}, nil)
 			return err
 		},
 		"Archive": func() error {
@@ -382,7 +382,7 @@ func checkLastHostingQuestion(t *testing.T, mod *Module, owner *astral.Identity,
 	if len(asked) == 0 {
 		t.Fatalf("%v asked auth nothing", path)
 	}
-	hosting, ok := asked[len(asked)-1].(*messaging.HostMailboxAction)
+	hosting, ok := asked[len(asked)-1].(*messagingapi.HostMailboxAction)
 	if !ok || !hosting.Actor().IsEqual(owner) {
 		t.Fatalf("%v last asked %T, want whether the node hosts %v", path, asked[len(asked)-1], owner)
 	}
@@ -396,13 +396,13 @@ func TestAFetchStampsTheSenderDirectlyOnlyWhileItIsHosted(t *testing.T) {
 	mod := testMessagingModule(t)
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
 
-	id, err := mod.SendMessage(context.Background(), a, &messaging.SendMessageRequest{To: astral.String8(b.String()), Content: "x"})
+	id, err := mod.SendMessage(context.Background(), a, &messagingapi.SendMessageRequest{To: astral.String8(b.String()), Content: "x"})
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	readRef(t, mod, b, id)
 
-	if sent := mustReadOwn(t, mod, a, messageRef{Box: messaging.BoxOutbox, ID: id}); sent.FetchedAt == nil {
+	if sent := mustReadOwn(t, mod, a, messageRef{Box: messagingapi.BoxOutbox, ID: id}); sent.FetchedAt == nil {
 		t.Fatal("a hosted sender's row was not stamped fetched")
 	}
 
@@ -410,15 +410,15 @@ func TestAFetchStampsTheSenderDirectlyOnlyWhileItIsHosted(t *testing.T) {
 		"not indexed":     keysOf(mod).mint(),
 		"not authorizing": hostedAppOnlyParticipant(t, mod),
 	} {
-		other := messaging.NewMessageID()
-		mustInsertOutbox(t, mod, &messaging.StoredMessage{ID: other, Sender: sender, Recipient: b, Content: "y"})
-		mustInsertInbox(t, mod, &messaging.StoredMessage{ID: other, Sender: sender, Recipient: b, Content: "y"})
+		other := messagingapi.NewMessageID()
+		mustInsertOutbox(t, mod, &messagingapi.StoredMessage{ID: other, Sender: sender, Recipient: b, Content: "y"})
+		mustInsertInbox(t, mod, &messagingapi.StoredMessage{ID: other, Sender: sender, Recipient: b, Content: "y"})
 		readRef(t, mod, b, other)
 
-		if sent := mustReadOwn(t, mod, sender, messageRef{Box: messaging.BoxOutbox, ID: other}); sent.FetchedAt != nil {
+		if sent := mustReadOwn(t, mod, sender, messageRef{Box: messagingapi.BoxOutbox, ID: other}); sent.FetchedAt != nil {
 			t.Fatalf("a sender %v had its row stamped directly", name)
 		}
-		if got := mustReadOwn(t, mod, b, messageRef{Box: messaging.BoxInbox, ID: other}); got.ReceiptDueAt == nil {
+		if got := mustReadOwn(t, mod, b, messageRef{Box: messagingapi.BoxInbox, ID: other}); got.ReceiptDueAt == nil {
 			t.Fatalf("a sender %v was not owed a receipt", name)
 		}
 	}
@@ -431,7 +431,7 @@ func hostedAppOnlyParticipant(t *testing.T, mod *Module) *astral.Identity {
 
 	u := keysOf(mod).mint()
 	hosted := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(time.Hour),
-		&auth.Permit{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}))
+		&authapi.Permit{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}))
 	if err := authorityOf(mod).IndexContract(mod.ctx, hosted); err != nil {
 		t.Fatalf("index: %v", err)
 	}
@@ -441,11 +441,11 @@ func hostedAppOnlyParticipant(t *testing.T, mod *Module) *astral.Identity {
 }
 
 // readRef reads one of the owner's inbox messages whole.
-func readRef(t *testing.T, mod *Module, owner *astral.Identity, id messaging.MessageID) {
+func readRef(t *testing.T, mod *Module, owner *astral.Identity, id messagingapi.MessageID) {
 	t.Helper()
 
-	_, err := mod.ReadMessages(context.Background(), owner, &messaging.ReadMessagesRequest{
-		Refs: []*messaging.MessageRef{{Box: messaging.BoxInbox, ID: id}},
+	_, err := mod.ReadMessages(context.Background(), owner, &messagingapi.ReadMessagesRequest{
+		Refs: []*messagingapi.MessageRef{{Box: messagingapi.BoxInbox, ID: id}},
 	})
 	if err != nil {
 		t.Fatalf("read: %v", err)
@@ -453,7 +453,7 @@ func readRef(t *testing.T, mod *Module, owner *astral.Identity, id messaging.Mes
 }
 
 // mustReadOwn answers the owner's stored row ref names, stamping nothing.
-func mustReadOwn(t *testing.T, mod *Module, owner *astral.Identity, ref messageRef) *messaging.StoredMessage {
+func mustReadOwn(t *testing.T, mod *Module, owner *astral.Identity, ref messageRef) *messagingapi.StoredMessage {
 	t.Helper()
 
 	var row dbMessage

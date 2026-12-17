@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -87,7 +87,7 @@ func externalProviders() []externalProvider {
 			add: func(m *Module, id *astral.Identity, c *objectscli.Client) (func(*astral.Context) error, error) {
 				s := &ExternalSearcher{mod: m, id: id, client: c, log: log.New(id), timeout: time.Second}
 				call := func(ctx *astral.Context) error {
-					_, err := s.SearchObject(ctx, objects.SearchQuery{})
+					_, err := s.SearchObject(ctx, objectsapi.SearchQuery{})
 					return err
 				}
 				return call, m.AddSearcher(s)

@@ -8,15 +8,15 @@ import (
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"slices"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/objects"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 )
 
 // IndexContract admits, verifies and stores sc in the local DB; skips silently if already indexed.
 // Callers must hold no locks — the method acquires indexMu internally.
 // A newly stored contract runs every OnContractIndexed callback after indexMu is released.
-func (mod *Module) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
+func (mod *Module) IndexContract(ctx *astral.Context, sc *authapi.SignedContract) error {
 	if err := mod.admit(sc); err != nil {
 		return err
 	}
@@ -35,7 +35,7 @@ func (mod *Module) IndexContract(ctx *astral.Context, sc *auth.SignedContract) e
 }
 
 // OnContractIndexed registers fn to run after each newly indexed contract.
-func (mod *Module) OnContractIndexed(fn func(*auth.SignedContract)) {
+func (mod *Module) OnContractIndexed(fn func(*authapi.SignedContract)) {
 	mod.onIndexedMu.Lock()
 	defer mod.onIndexedMu.Unlock()
 	// why: a new slice, so a reader iterating the old one never sees it change.
@@ -43,7 +43,7 @@ func (mod *Module) OnContractIndexed(fn func(*auth.SignedContract)) {
 }
 
 // AddAdmitter registers fn to run on each contract new to the index, before it is stored.
-func (mod *Module) AddAdmitter(fn func(*auth.SignedContract) error) {
+func (mod *Module) AddAdmitter(fn func(*authapi.SignedContract) error) {
 	mod.admittersMu.Lock()
 	defer mod.admittersMu.Unlock()
 	// why: a new slice, so a reader iterating the old one never sees it change.
@@ -75,7 +75,7 @@ func (mod *Module) vetoed(actor *astral.Identity) bool {
 // admit runs every admitter on sc and wraps the first refusal in ErrNotAdmitted.
 // why before storeContract: an admitter reads other modules, which read the
 // index in turn, so holding indexMu across it would invert the lock order.
-func (mod *Module) admit(sc *auth.SignedContract) error {
+func (mod *Module) admit(sc *authapi.SignedContract) error {
 	admitters := mod.currentAdmitters()
 	if len(admitters) == 0 {
 		return nil
@@ -96,7 +96,7 @@ func (mod *Module) admit(sc *auth.SignedContract) error {
 }
 
 // currentAdmitters returns the admitters registered so far.
-func (mod *Module) currentAdmitters() []func(*auth.SignedContract) error {
+func (mod *Module) currentAdmitters() []func(*authapi.SignedContract) error {
 	mod.admittersMu.Lock()
 	defer mod.admittersMu.Unlock()
 	return mod.admitters
@@ -104,7 +104,7 @@ func (mod *Module) currentAdmitters() []func(*auth.SignedContract) error {
 
 // storeContract verifies and stores sc under indexMu, and reports whether sc
 // was new to the index.
-func (mod *Module) storeContract(sc *auth.SignedContract) (bool, error) {
+func (mod *Module) storeContract(sc *authapi.SignedContract) (bool, error) {
 	mod.indexMu.Lock()
 	defer mod.indexMu.Unlock()
 
@@ -134,9 +134,9 @@ func (mod *Module) indexer(ctx *astral.Context) {
 	// why: the follower reads every object in local. Housekeeping reads leave last-touched times unchanged (VFS 6, §11 "objects: last touched").
 	ctx = objectsmod.WithHousekeeping(ctx.ExcludeZone(astral.ZoneNetwork))
 
-	repo := mod.Objects.GetRepository(objects.RepoLocal)
+	repo := mod.Objects.GetRepository(objectsapi.RepoLocal)
 	if repo == nil {
-		mod.log.Error("cannot scan objects: repository %v not found", objects.RepoLocal)
+		mod.log.Error("cannot scan objects: repository %v not found", objectsapi.RepoLocal)
 		return
 	}
 
@@ -151,7 +151,7 @@ func (mod *Module) indexer(ctx *astral.Context) {
 	// before the membership that makes its subject a member.
 	// note: live is set once the snapshot ends. A live contract an admitter
 	// refuses is not deferred, since nothing retries it after the snapshot.
-	var deferred []*auth.SignedContract
+	var deferred []*authapi.SignedContract
 	var live bool
 
 	for objectID := range ch {
@@ -178,7 +178,7 @@ func (mod *Module) indexer(ctx *astral.Context) {
 }
 
 // retryDeferred indexes each refused contract once more, after the snapshot.
-func (mod *Module) retryDeferred(ctx *astral.Context, deferred []*auth.SignedContract) {
+func (mod *Module) retryDeferred(ctx *astral.Context, deferred []*authapi.SignedContract) {
 	for _, sc := range deferred {
 		if err := mod.IndexContract(ctx, sc); err != nil {
 			mod.log.Logv(1, "auth indexer: deferred contract: %v", err)
@@ -188,9 +188,9 @@ func (mod *Module) retryDeferred(ctx *astral.Context, deferred []*auth.SignedCon
 
 // indexIfContract indexes the object when its probed type is a signed contract.
 // Any other object is not loaded. It returns the contract when an admitter refused it.
-func (mod *Module) indexIfContract(ctx *astral.Context, repo objectsmod.Repository, objectID *astral.ObjectID) *auth.SignedContract {
+func (mod *Module) indexIfContract(ctx *astral.Context, repo objectsmod.Repository, objectID *astral.ObjectID) *authapi.SignedContract {
 	probe, err := mod.Objects.Probe(ctx, repo, objectID)
-	if err != nil || string(probe.Type) != (&auth.SignedContract{}).ObjectType() {
+	if err != nil || string(probe.Type) != (&authapi.SignedContract{}).ObjectType() {
 		return nil
 	}
 
@@ -199,7 +199,7 @@ func (mod *Module) indexIfContract(ctx *astral.Context, repo objectsmod.Reposito
 		return nil
 	}
 
-	sc, ok := object.(*auth.SignedContract)
+	sc, ok := object.(*authapi.SignedContract)
 	if !ok {
 		return nil
 	}

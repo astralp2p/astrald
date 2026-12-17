@@ -6,7 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
-	ipmod "github.com/astralp2p/astrald/mod/ip"
+	"github.com/astralp2p/astrald/mod/ip"
 )
 
 // collectEndpoints drains ch into the "<network>:<address>" of each endpoint.
@@ -26,7 +26,7 @@ func TestOwnIdentityResolvesOnlyListeners(t *testing.T) {
 	f.mod.Exonet = &parsingExonet{}
 	db := &DBEndpointResolver{mod: f.mod}
 	f.mod.resolvers.Add(db)
-	f.own.set(nodes.NewEndpointWithTTL(tcpEndpoint("10.77.0.12"), ipmod.LocalEndpointTTL))
+	f.own.set(nodes.NewEndpointWithTTL(tcpEndpoint("10.77.0.12"), ip.LocalEndpointTTL))
 
 	other := astral.GenerateIdentity()
 	at := time.Now().Add(5 * time.Minute).UTC()

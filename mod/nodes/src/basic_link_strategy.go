@@ -8,7 +8,7 @@ import (
 
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -116,7 +116,7 @@ func (s *BasicLinkStrategy) resolveRows(round *basicRound) (<-chan *dialRow, err
 		return nil, err
 	}
 
-	return s.planRows(round.ctx, sig.FilterChan(resolved, func(e *nodes.EndpointWithTTL) bool {
+	return s.planRows(round.ctx, sig.FilterChan(resolved, func(e *nodesapi.EndpointWithTTL) bool {
 		return slices.Contains(s.networks, e.Network()) && round.planned.Add(e.Network()+":"+e.Address()) == nil
 	})), nil
 }

@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/shell"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -24,7 +24,7 @@ import (
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -49,8 +49,8 @@ type contractUser struct {
 
 	mu        sync.Mutex
 	calls     int
-	filed     []*user.SignedContractRequest
-	filedApps []*apphost.SignedAppRequest
+	filed     []*userapi.SignedContractRequest
+	filedApps []*apphostapi.SignedAppRequest
 }
 
 func newContractUser(host *astral.Identity) *contractUser {
@@ -81,9 +81,9 @@ func (u *contractUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.O
 	defer u.mu.Unlock()
 	u.calls++
 	switch r := obj.(type) {
-	case *user.SignedContractRequest:
+	case *userapi.SignedContractRequest:
 		u.filed = append(u.filed, r)
-	case *apphost.SignedAppRequest:
+	case *apphostapi.SignedAppRequest:
 		u.filedApps = append(u.filedApps, r)
 	default:
 		return nil, astral.NewErrUnexpectedObject(obj)
@@ -93,10 +93,10 @@ func (u *contractUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.O
 
 func (u *contractUser) SwarmAwait(_ *astral.Context, id *astral.ObjectID, progress func(astral.Object)) (astral.Object, error) {
 	for _, e := range u.entries() {
-		r, ok := e.(*user.SignedContractRequest)
+		r, ok := e.(*userapi.SignedContractRequest)
 		if rid, _ := astral.ResolveObjectID(e); ok && rid.IsEqual(id) {
-			progress(&user.SignedApproval{Approval: &user.Approval{Issuer: astral.GenerateIdentity(), RequestID: id}})
-			return &auth.SignedContract{Contract: &auth.Contract{
+			progress(&userapi.SignedApproval{Approval: &userapi.Approval{Issuer: astral.GenerateIdentity(), RequestID: id}})
+			return &authapi.SignedContract{Contract: &authapi.Contract{
 				Issuer: u.host, Subject: r.Identity, Permits: r.Permits, RequestID: id,
 			}}, nil
 		}
@@ -121,7 +121,7 @@ func (u *contractUser) entries() []astral.Object {
 }
 
 // filedRequests returns the requests filed through SwarmAdd.
-func (u *contractUser) filedRequests() []*user.SignedContractRequest {
+func (u *contractUser) filedRequests() []*userapi.SignedContractRequest {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return slices.Clone(u.filed)
@@ -152,7 +152,7 @@ func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 	// why a handler of the test: the user module's handler and the contracts it
 	// reads are not under test; the host holds ManageSwarmAction when the test
 	// gave it.
-	authority.Add(authmod.Func[*user.ManageSwarmAction](func(_ *astral.Context, a *user.ManageSwarmAction) bool {
+	authority.Add(authmod.Func[*userapi.ManageSwarmAction](func(_ *astral.Context, a *userapi.ManageSwarmAction) bool {
 		return a.Actor().IsEqual(self) && slices.Contains(u.powers, a.ObjectType())
 	}))
 	app := astral.GenerateIdentity()
@@ -162,13 +162,13 @@ func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 
 // requestContract routes apphost.request_contract from caller, sends permits
 // and eos, and returns every object the op answered once it closed.
-func requestContract(t *testing.T, mod *Module, caller *astral.Identity, permits []*auth.Permit) []astral.Object {
+func requestContract(t *testing.T, mod *Module, caller *astral.Identity, permits []*authapi.Permit) []astral.Object {
 	t.Helper()
 	return requestContractQuery(t, mod, astral.Launch(query.New(caller, caller, "apphost.request_contract", nil)), permits)
 }
 
 // requestContractQuery is requestContract for an already built query.
-func requestContractQuery(t *testing.T, mod *Module, q *astral.InFlightQuery, permits []*auth.Permit) []astral.Object {
+func requestContractQuery(t *testing.T, mod *Module, q *astral.InFlightQuery, permits []*authapi.Permit) []astral.Object {
 	t.Helper()
 	op, err := routing.NewOp(mod.OpRequestContract)
 	if err != nil {
@@ -229,10 +229,10 @@ var fakeSig = &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16(
 
 // indexLink indexes an unexpired issuer→subject contract that carries permits
 // and names requestID, signed with fakeSig.
-func indexLink(t *testing.T, authority authmod.Module, issuer, subject *astral.Identity, requestID *astral.ObjectID, permits ...*auth.Permit) *auth.SignedContract {
+func indexLink(t *testing.T, authority authmod.Module, issuer, subject *astral.Identity, requestID *astral.ObjectID, permits ...*authapi.Permit) *authapi.SignedContract {
 	t.Helper()
-	sc := &auth.SignedContract{
-		Contract: &auth.Contract{
+	sc := &authapi.SignedContract{
+		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
 			Permits:   permits,
@@ -249,7 +249,7 @@ func indexLink(t *testing.T, authority authmod.Module, issuer, subject *astral.I
 }
 
 // delegable returns a copy of p with Delegation d.
-func delegable(p *auth.Permit, d uint8) *auth.Permit {
+func delegable(p *authapi.Permit, d uint8) *authapi.Permit {
 	c := *p
 	c.Delegation = astral.Uint8(d)
 	return &c
@@ -263,7 +263,7 @@ func requestIDOf(t *testing.T, name string) *astral.ObjectID {
 
 // checkFiledAndAnswered fails unless the op filed one request for app with
 // want and answered its entry ID, an answer and the link that names it.
-func checkFiledAndAnswered(t *testing.T, h *contractHost, answers []astral.Object, want []*auth.Permit) {
+func checkFiledAndAnswered(t *testing.T, h *contractHost, answers []astral.Object, want []*authapi.Permit) {
 	t.Helper()
 	filed := h.user.filedRequests()
 	if len(filed) != 1 {
@@ -284,10 +284,10 @@ func checkFiledAndAnswered(t *testing.T, h *contractHost, answers []astral.Objec
 	if got, ok := answers[0].(*astral.ObjectID); !ok || !got.IsEqual(id) {
 		t.Fatalf("the op answered %v first; want the request ID %v", answers[0], id)
 	}
-	if _, ok := answers[1].(*user.SignedApproval); !ok {
+	if _, ok := answers[1].(*userapi.SignedApproval); !ok {
 		t.Fatalf("the op answered %v second; want the Approval", answers[1])
 	}
-	if link, ok := answers[2].(*auth.SignedContract); !ok || !link.RequestID.IsEqual(id) || !link.Subject.IsEqual(h.app) {
+	if link, ok := answers[2].(*authapi.SignedContract); !ok || !link.RequestID.IsEqual(id) || !link.Subject.IsEqual(h.app) {
 		t.Fatalf("the op answered %v last; want the link to the app that names %v", answers[2], id)
 	}
 }
@@ -304,14 +304,14 @@ func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 		parent  bool
 		member  bool
 		named   bool
-		asked   []*auth.Permit
+		asked   []*authapi.Permit
 		covered bool
 	}{
-		"covering":                     {parent: true, member: true, named: true, asked: []*auth.Permit{discovery}, covered: true},
-		"a permit the link misses":     {parent: true, member: true, named: true, asked: []*auth.Permit{discoveryPermit("other")}},
-		"a link that names no request": {parent: true, member: true, asked: []*auth.Permit{discovery}},
-		"no parent link":               {member: true, named: true, asked: []*auth.Permit{discovery}},
-		"a parent issuer no member":    {parent: true, named: true, asked: []*auth.Permit{discovery}},
+		"covering":                     {parent: true, member: true, named: true, asked: []*authapi.Permit{discovery}, covered: true},
+		"a permit the link misses":     {parent: true, member: true, named: true, asked: []*authapi.Permit{discoveryPermit("other")}},
+		"a link that names no request": {parent: true, member: true, asked: []*authapi.Permit{discovery}},
+		"no parent link":               {member: true, named: true, asked: []*authapi.Permit{discovery}},
+		"a parent issuer no member":    {parent: true, named: true, asked: []*authapi.Permit{discovery}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			self, approver := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -338,7 +338,7 @@ func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 			if n := len(h.user.filedRequests()); n != 0 {
 				t.Fatalf("filed %d requests while a live link covers the permits; want none", n)
 			}
-			got, ok := answers[0].(*auth.SignedContract)
+			got, ok := answers[0].(*authapi.SignedContract)
 			if len(answers) != 1 || !ok || !entryID(t, got).IsEqual(entryID(t, link)) {
 				t.Fatalf("the op answered %v; want the live link alone", answers)
 			}
@@ -353,13 +353,13 @@ func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 // request of their own.
 func TestRequestContractFilesRequestOnce(t *testing.T) {
 	h := newContractHost(t, astral.GenerateIdentity())
-	asked := []*auth.Permit{delegable(discoveryPermit("echo"), 2), permits(seeObjectsType)[0]}
-	want := []*auth.Permit{discoveryPermit("echo"), permits(seeObjectsType)[0]}
+	asked := []*authapi.Permit{delegable(discoveryPermit("echo"), 2), permits(seeObjectsType)[0]}
+	want := []*authapi.Permit{discoveryPermit("echo"), permits(seeObjectsType)[0]}
 
 	first := requestContract(t, h.mod, h.app, asked)
 	checkFiledAndAnswered(t, h, first, want)
 
-	again := requestContract(t, h.mod, h.app, []*auth.Permit{asked[1], asked[0]})
+	again := requestContract(t, h.mod, h.app, []*authapi.Permit{asked[1], asked[0]})
 	if n := len(h.user.filedRequests()); n != 1 {
 		t.Fatalf("a repeated call filed %d requests in all; want it to re-attach to the first", n)
 	}
@@ -402,18 +402,18 @@ func TestRequestContractFilesAgainWhenTheAnsweredChainIsNotLive(t *testing.T) {
 // for, or an invalid one, refuses the call before a request is filed.
 func TestRequestContractRefusesDeniedPermit(t *testing.T) {
 	for name, tc := range map[string]struct {
-		permit *auth.Permit
+		permit *authapi.Permit
 		want   error
 	}{
-		"sudo":                {permits(auth.SudoAction{}.ObjectType())[0], authmod.ErrNotRequestable},
-		"hosted_app":          {permits(apphost.HostedAppAction{}.ObjectType())[0], authmod.ErrNotRequestable},
+		"sudo":                {permits(authapi.SudoAction{}.ObjectType())[0], authmod.ErrNotRequestable},
+		"hosted_app":          {permits(apphostapi.HostedAppAction{}.ObjectType())[0], authmod.ErrNotRequestable},
 		"shell":               {permits(shell.ShellAction{}.ObjectType())[0], authmod.ErrNotRequestable},
-		"an unknown action":   {permits("test.unknown_action")[0], auth.ErrInvalidPermit},
-		"constraints ignored": {withConstraints(permits(shell.ShellAction{}.ObjectType())[0]), auth.ErrInvalidPermit},
+		"an unknown action":   {permits("test.unknown_action")[0], authapi.ErrInvalidPermit},
+		"constraints ignored": {withConstraints(permits(shell.ShellAction{}.ObjectType())[0]), authapi.ErrInvalidPermit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newContractHost(t, astral.GenerateIdentity())
-			asked := []*auth.Permit{permits(seeObjectsType)[0], tc.permit}
+			asked := []*authapi.Permit{permits(seeObjectsType)[0], tc.permit}
 
 			got := refusalOf(t, requestContract(t, h.mod, h.app, asked))
 
@@ -429,7 +429,7 @@ func TestRequestContractRefusesDeniedPermit(t *testing.T) {
 
 // withConstraints returns a copy of p with the constraints of a discovery
 // permit.
-func withConstraints(p *auth.Permit) *auth.Permit {
+func withConstraints(p *authapi.Permit) *authapi.Permit {
 	c := *p
 	c.Constraints = discoveryPermit("echo").Constraints
 	return &c
@@ -458,12 +458,12 @@ func TestRequestContractRefusalRows(t *testing.T) {
 		}, astral.NewErrOriginNotAllowed("https://player.example").Error()},
 		"a caller this node does not host": {func(t *testing.T, h *contractHost) []astral.Object {
 			return requestContract(t, h.mod, astral.GenerateIdentity(), asked)
-		}, auth.ErrNotPermitted.Error()},
+		}, authapi.ErrNotPermitted.Error()},
 		"an app of another host": {func(t *testing.T, h *contractHost) []astral.Object {
 			app := astral.GenerateIdentity()
 			indexContract(t, h.authority, astral.GenerateIdentity(), app, hostedAppType)
 			return requestContract(t, h.mod, app, asked)
-		}, auth.ErrNotPermitted.Error()},
+		}, authapi.ErrNotPermitted.Error()},
 		"an unclaimed node": {func(t *testing.T, h *contractHost) []astral.Object {
 			h.mod.User = nil
 			return requestContract(t, h.mod, h.app, asked)
@@ -511,7 +511,7 @@ func TestRequestContractOnUnclaimedNodeNamesNoRegistration(t *testing.T) {
 // answers a second call for the same permits at once, and nothing is filed.
 // On a Member host the same link leaves the op to file a request.
 func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
-	asked := permits(seeObjectsType, auth.ServeObjectsAction{}.ObjectType())
+	asked := permits(seeObjectsType, authapi.ServeObjectsAction{}.ObjectType())
 	for _, tc := range []struct {
 		name    string
 		powers  []string
@@ -535,7 +535,7 @@ func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
 			if n := len(h.user.filedRequests()); n != 0 {
 				t.Fatalf("filed %d requests while the host's own link covers the permits; want none", n)
 			}
-			got, ok := answers[0].(*auth.SignedContract)
+			got, ok := answers[0].(*authapi.SignedContract)
 			if len(answers) != 1 || !ok || !entryID(t, got).IsEqual(entryID(t, link)) {
 				t.Fatalf("the op answered %v; want the host's link alone", answers)
 			}
@@ -545,14 +545,14 @@ func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
 
 // openRequestBy returns a stored contract request that host filed for app
 // with one permit for action, filed at filedAt.
-func openRequestBy(host, app *astral.Identity, action string, filedAt time.Time) *user.SignedContractRequest {
+func openRequestBy(host, app *astral.Identity, action string, filedAt time.Time) *userapi.SignedContractRequest {
 	at := astral.Time(filedAt)
-	return &user.SignedContractRequest{ContractRequest: &user.ContractRequest{
+	return &userapi.SignedContractRequest{ContractRequest: &userapi.ContractRequest{
 		FiledBy:  host,
 		Identity: app,
 		Permits:  permits(action),
 		FiledAt:  at,
-		Timeout:  user.RequestDeadline(at),
+		Timeout:  userapi.RequestDeadline(at),
 	}}
 }
 
@@ -629,26 +629,26 @@ func checkCapOutcome(t *testing.T, h *contractHost, answers []astral.Object, wan
 // signedLink returns the contract an issuer and a subject sign with their
 // keys, assembled from a proposal and one ContractSignature of each party as
 // the Assembler reactor does.
-func signedLink(t *testing.T, issuer, subject *crypto.PrivateKey, requestID *astral.ObjectID, permits ...*auth.Permit) *auth.SignedContract {
+func signedLink(t *testing.T, issuer, subject *crypto.PrivateKey, requestID *astral.ObjectID, permits ...*authapi.Permit) *authapi.SignedContract {
 	t.Helper()
-	c := &auth.Contract{
-		Issuer:    secp256k1.Identity(secp256k1.PublicKey(issuer)),
-		Subject:   secp256k1.Identity(secp256k1.PublicKey(subject)),
+	c := &authapi.Contract{
+		Issuer:    secp256k1api.Identity(secp256k1api.PublicKey(issuer)),
+		Subject:   secp256k1api.Identity(secp256k1api.PublicKey(subject)),
 		Permits:   permits,
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		RequestID: requestID,
 	}
-	p := &user.SignedContractProposal{ContractProposal: &user.ContractProposal{Contract: c, ProposedBy: c.Issuer}}
+	p := &userapi.SignedContractProposal{ContractProposal: &userapi.ContractProposal{Contract: c, ProposedBy: c.Issuer}}
 	proposalID := entryID(t, p)
-	var sigs []*user.ContractSignature
+	var sigs []*userapi.ContractSignature
 	for _, key := range []*crypto.PrivateKey{issuer, subject} {
-		sig, err := secp256k1sig.SignASN1(key, c.SignableHash())
+		sig, err := secp256k1mod.SignASN1(key, c.SignableHash())
 		if err != nil {
 			t.Fatalf("sign: %v", err)
 		}
-		sigs = append(sigs, &user.ContractSignature{ProposalID: proposalID, Signer: secp256k1.Identity(secp256k1.PublicKey(key)), Sig: sig})
+		sigs = append(sigs, &userapi.ContractSignature{ProposalID: proposalID, Signer: secp256k1api.Identity(secp256k1api.PublicKey(key)), Sig: sig})
 	}
-	sc := user.AssembleContract(p, sigs)
+	sc := userapi.AssembleContract(p, sigs)
 	if sc == nil {
 		t.Fatal("the proposal did not assemble")
 	}
@@ -660,18 +660,18 @@ func signedLink(t *testing.T, issuer, subject *crypto.PrivateKey, requestID *ast
 // Assembler reactor does and stored in the auth index, is answered by the op
 // with the object ID of the stored contract, so both signatures still verify.
 func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
-	approverKey, hostKey, appKey := secp256k1.New(), secp256k1.New(), secp256k1.New()
-	self := secp256k1.Identity(secp256k1.PublicKey(hostKey))
+	approverKey, hostKey, appKey := secp256k1api.New(), secp256k1api.New(), secp256k1api.New()
+	self := secp256k1api.Identity(secp256k1api.PublicKey(hostKey))
 	h := newContractHost(t, self)
-	h.app = secp256k1.Identity(secp256k1.PublicKey(appKey))
+	h.app = secp256k1api.Identity(secp256k1api.PublicKey(appKey))
 	indexContract(t, h.authority, self, h.app, hostedAppType)
-	h.user.members = []*astral.Identity{secp256k1.Identity(secp256k1.PublicKey(approverKey))}
+	h.user.members = []*astral.Identity{secp256k1api.Identity(secp256k1api.PublicKey(approverKey))}
 
 	request := requestIDOf(t, "request")
-	asked := []*auth.Permit{discoveryPermit("echo", "inference"), permits(seeObjectsType)[0]}
+	asked := []*authapi.Permit{discoveryPermit("echo", "inference"), permits(seeObjectsType)[0]}
 	parent := signedLink(t, approverKey, hostKey, request, delegable(asked[0], 1), delegable(asked[1], 1))
 	link := signedLink(t, hostKey, appKey, request, asked...)
-	for _, sc := range []*auth.SignedContract{parent, link} {
+	for _, sc := range []*authapi.SignedContract{parent, link} {
 		if err := h.authority.IndexContract(astral.NewContext(nil), sc); err != nil {
 			t.Fatalf("index: %v", err)
 		}
@@ -679,7 +679,7 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 
 	answers := requestContract(t, h.mod, h.app, asked)
 
-	got, ok := answers[0].(*auth.SignedContract)
+	got, ok := answers[0].(*authapi.SignedContract)
 	if len(answers) != 1 || !ok {
 		t.Fatalf("the op answered %v; want the stored link alone", answers)
 	}
@@ -687,7 +687,7 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 		t.Fatalf("the op answered the contract %v; want the stored %v", entryID(t, got), entryID(t, link))
 	}
 	for key, sig := range map[*crypto.PrivateKey]*crypto.Signature{hostKey: got.IssuerSig, appKey: got.SubjectSig} {
-		if err := secp256k1sig.VerifyASN1(secp256k1.PublicKey(key), got.SignableHash(), sig); err != nil {
+		if err := secp256k1mod.VerifyASN1(secp256k1api.PublicKey(key), got.SignableHash(), sig); err != nil {
 			t.Fatalf("a signature of the answered link does not verify: %v", err)
 		}
 	}
@@ -696,8 +696,8 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 // TestUndelegableZeroesTheHopCount: a requested permit enters the app's link
 // with Delegation zero, and the permit the app sent is left as it was.
 func TestUndelegableZeroesTheHopCount(t *testing.T) {
-	asked := &auth.Permit{Action: "mod.user.see_swarm_action", Delegation: 2}
-	got := undelegable([]*auth.Permit{asked, nil})
+	asked := &authapi.Permit{Action: "mod.user.see_swarm_action", Delegation: 2}
+	got := undelegable([]*authapi.Permit{asked, nil})
 	if len(got) != 1 || got[0].Delegation != 0 || got[0].Action != asked.Action {
 		t.Fatalf("undelegable answered %+v; want one permit with Delegation 0", got)
 	}

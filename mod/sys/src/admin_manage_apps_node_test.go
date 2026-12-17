@@ -7,8 +7,8 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
-	sysapi "github.com/astralp2p/astral-go/api/sys"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/sys"
 	sysclient "github.com/astralp2p/astral-go/api/sys/client"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -40,22 +40,22 @@ func registerApp(ctx *astral.Context, client *astrald.Client, node *astral.Ident
 // listAuthorizers calls auth.list_authorizers on node as client and returns
 // the error it answers, or nil once it ends its list.
 func listAuthorizers(ctx *astral.Context, client *astrald.Client, node *astral.Identity) error {
-	ch, err := client.WithTarget(node).QueryChannel(ctx, auth.MethodListAuthorizers, query.Args{})
+	ch, err := client.WithTarget(node).QueryChannel(ctx, authapi.MethodListAuthorizers, query.Args{})
 	if err != nil {
 		return err
 	}
 	defer ch.Close()
 
 	return ch.Switch(channel.BreakOnEOS, channel.PassErrors, channel.WithContext(ctx),
-		func(*auth.AuthorizerAssignment) error { return nil })
+		func(*authapi.AuthorizerAssignment) error { return nil })
 }
 
 // requireNotPermitted fails unless err is auth.ErrNotPermitted as an op
 // answers it.
 func requireNotPermitted(t *testing.T, what string, err error) {
 	t.Helper()
-	if err == nil || !strings.Contains(err.Error(), auth.ErrNotPermitted.Error()) {
-		t.Fatalf("%v: %v; want %q", what, err, auth.ErrNotPermitted)
+	if err == nil || !strings.Contains(err.Error(), authapi.ErrNotPermitted.Error()) {
+		t.Fatalf("%v: %v; want %q", what, err, authapi.ErrNotPermitted)
 	}
 }
 
@@ -72,7 +72,7 @@ func TestManagerMintsTheUserTokenOnItsClaimedNode(t *testing.T) {
 	defer cancel()
 
 	appointed, err := sysclient.New(n.Identity(), core.NewClientAs(n.Node, n.Identity())).
-		RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "manager"})
+		RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "manager"})
 	if err != nil {
 		t.Fatalf("sys.register_manager: %v", err)
 	}
@@ -103,10 +103,10 @@ func TestManagerMintsTheUserTokenOnItsClaimedNode(t *testing.T) {
 	requireNotPermitted(t, "apphost.create_token as a registered app", err)
 
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
-	extended := &auth.SignedContract{Contract: &auth.Contract{
+	extended := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    appointed.Identity,
 		Subject:   app.Identity,
-		Permits:   []*auth.Permit{{Action: astral.String8(auth.AdminManageAppsAction{}.ObjectType())}},
+		Permits:   []*authapi.Permit{{Action: astral.String8(authapi.AdminManageAppsAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err = authority.SignContract(ctx, extended); err != nil {

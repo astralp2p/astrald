@@ -6,19 +6,19 @@ import (
 	"fmt"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core/assets"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/mod/objects"
 )
 
 type Deps struct {
-	Auth    authmod.Module
+	Auth    auth.Module
 	Dir     dir.Module
 	Objects objects.Module
 }
@@ -28,7 +28,7 @@ type Module struct {
 	config  Config
 	node    astral.Node
 	log     *log.Logger
-	nodeKey *crypto.PrivateKey
+	nodeKey *cryptoapi.PrivateKey
 	assets  assets.Assets
 	db      *DB
 	router  routing.OpRouter
@@ -62,7 +62,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	return nil
 }
 
-func (mod *Module) PrivateKeyID(key *crypto.PublicKey) (*astral.ObjectID, error) {
+func (mod *Module) PrivateKeyID(key *cryptoapi.PublicKey) (*astral.ObjectID, error) {
 	keyText, err := key.MarshalText()
 	if err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func (mod *Module) PrivateKeyID(key *crypto.PublicKey) (*astral.ObjectID, error)
 	return row.KeyID, nil
 }
 
-func (mod *Module) PrivateKey(ctx *astral.Context, key *crypto.PublicKey) (*crypto.PrivateKey, error) {
+func (mod *Module) PrivateKey(ctx *astral.Context, key *cryptoapi.PublicKey) (*cryptoapi.PrivateKey, error) {
 	keyText, err := key.MarshalText()
 	if err != nil {
 		return nil, err
@@ -92,7 +92,7 @@ func (mod *Module) PrivateKey(ctx *astral.Context, key *crypto.PublicKey) (*cryp
 	case nil:
 		return nil, err
 
-	case *crypto.PrivateKey:
+	case *cryptoapi.PrivateKey:
 		return object, nil
 
 	default:
@@ -100,10 +100,10 @@ func (mod *Module) PrivateKey(ctx *astral.Context, key *crypto.PublicKey) (*cryp
 	}
 }
 
-func (mod *Module) DerivePublicKey(ctx *astral.Context, key *crypto.PrivateKey) (*crypto.PublicKey, error) {
-	return dispatchResult[cryptomod.PublicKeyDeriver, *crypto.PublicKey](
+func (mod *Module) DerivePublicKey(ctx *astral.Context, key *cryptoapi.PrivateKey) (*cryptoapi.PublicKey, error) {
+	return dispatchResult[cryptomod.PublicKeyDeriver, *cryptoapi.PublicKey](
 		mod.engines.Clone(),
-		func(d cryptomod.PublicKeyDeriver) (*crypto.PublicKey, error) {
+		func(d cryptomod.PublicKeyDeriver) (*cryptoapi.PublicKey, error) {
 			return d.DerivePublicKey(ctx, key)
 		},
 	)
@@ -115,7 +115,7 @@ func (mod *Module) DerivePublicKey(ctx *astral.Context, key *crypto.PrivateKey) 
 // why local first: otherwise an app could claim the User's key and read everything
 // signed under it. Engine order is a map's iteration order, so the binding is an
 // explicit second step and not one more engine.
-func (mod *Module) NewHashSigner(key *crypto.PublicKey, scheme string) (cryptomod.HashSigner, error) {
+func (mod *Module) NewHashSigner(key *cryptoapi.PublicKey, scheme string) (cryptomod.HashSigner, error) {
 	signer, err := dispatchResult[cryptomod.HashSignerProvider, cryptomod.HashSigner](
 		mod.engines.Clone(),
 		func(p cryptomod.HashSignerProvider) (cryptomod.HashSigner, error) {
@@ -128,7 +128,7 @@ func (mod *Module) NewHashSigner(key *crypto.PublicKey, scheme string) (cryptomo
 
 	// note: a pair names the request its scheme is signed through, so a text
 	// scheme never reaches a hash signer.
-	if scheme != crypto.SchemeASN1 {
+	if scheme != cryptoapi.SchemeASN1 {
 		return nil, err
 	}
 
@@ -143,10 +143,10 @@ func (mod *Module) NewHashSigner(key *crypto.PublicKey, scheme string) (cryptomo
 // NodeSigner returns a signer for the node's own secp256k1 key.
 // Panics if no engine can provide one.
 func (mod *Module) NodeSigner() cryptomod.HashSigner {
-	signer, err := mod.NewHashSigner(&crypto.PublicKey{
+	signer, err := mod.NewHashSigner(&cryptoapi.PublicKey{
 		Type: "secp256k1",
 		Key:  mod.node.Identity().PublicKey().SerializeCompressed(),
-	}, crypto.SchemeASN1)
+	}, cryptoapi.SchemeASN1)
 	if err != nil {
 		panic(err)
 	}
@@ -154,7 +154,7 @@ func (mod *Module) NodeSigner() cryptomod.HashSigner {
 	return signer
 }
 
-func (mod *Module) VerifyHashSignature(key *crypto.PublicKey, sig *crypto.Signature, hash []byte) error {
+func (mod *Module) VerifyHashSignature(key *cryptoapi.PublicKey, sig *cryptoapi.Signature, hash []byte) error {
 	switch {
 	case key == nil:
 		return errors.New("public key is nil")
@@ -183,7 +183,7 @@ func (mod *Module) VerifyHashSignature(key *crypto.PublicKey, sig *crypto.Signat
 // NewTextSigner returns a signer for the local private key of key, or else
 // through the binding that claims key for scheme. See NewHashSigner for why local
 // comes first.
-func (mod *Module) NewTextSigner(key *crypto.PublicKey, scheme string) (cryptomod.TextSigner, error) {
+func (mod *Module) NewTextSigner(key *cryptoapi.PublicKey, scheme string) (cryptomod.TextSigner, error) {
 	signer, err := dispatchResult[cryptomod.TextSignerProvider, cryptomod.TextSigner](
 		mod.engines.Clone(),
 		func(p cryptomod.TextSignerProvider) (cryptomod.TextSigner, error) {
@@ -196,7 +196,7 @@ func (mod *Module) NewTextSigner(key *crypto.PublicKey, scheme string) (cryptomo
 
 	// note: a pair names the request its scheme is signed through, so a hash
 	// scheme never reaches a text signer.
-	if scheme != crypto.SchemeBIP137 {
+	if scheme != cryptoapi.SchemeBIP137 {
 		return nil, err
 	}
 
@@ -208,7 +208,7 @@ func (mod *Module) NewTextSigner(key *crypto.PublicKey, scheme string) (cryptomo
 	return &bindingTextSigner{binding: binding, key: key, scheme: scheme}, nil
 }
 
-func (mod *Module) VerifyTextSignature(key *crypto.PublicKey, sig *crypto.Signature, msg string) error {
+func (mod *Module) VerifyTextSignature(key *cryptoapi.PublicKey, sig *cryptoapi.Signature, msg string) error {
 	switch {
 	case key == nil:
 		return errors.New("public key is nil")
@@ -234,31 +234,31 @@ func (mod *Module) VerifyTextSignature(key *crypto.PublicKey, sig *crypto.Signat
 	)
 }
 
-func (mod *Module) ObjectSigner(key *crypto.PublicKey) (cryptomod.ObjectSigner, error) {
+func (mod *Module) ObjectSigner(key *cryptoapi.PublicKey) (cryptomod.ObjectSigner, error) {
 	return &ObjectSigner{
 		mod:    mod,
-		scheme: crypto.SchemeASN1,
+		scheme: cryptoapi.SchemeASN1,
 		key:    key,
 	}, nil
 }
 
-func (mod *Module) VerifyObjectSignature(key *crypto.PublicKey, signature *crypto.Signature, object crypto.SignableObject) error {
+func (mod *Module) VerifyObjectSignature(key *cryptoapi.PublicKey, signature *cryptoapi.Signature, object cryptoapi.SignableObject) error {
 	return mod.VerifyHashSignature(key, signature, object.SignableHash())
 }
 
-func (mod *Module) TextObjectSigner(key *crypto.PublicKey) (cryptomod.TextObjectSigner, error) {
+func (mod *Module) TextObjectSigner(key *cryptoapi.PublicKey) (cryptomod.TextObjectSigner, error) {
 	return &TextObjectSigner{
 		mod:    mod,
-		scheme: crypto.SchemeBIP137,
+		scheme: cryptoapi.SchemeBIP137,
 		key:    key,
 	}, nil
 }
 
-func (mod *Module) VerifyTextObjectSignature(key *crypto.PublicKey, signature *crypto.Signature, object crypto.SignableTextObject) error {
+func (mod *Module) VerifyTextObjectSignature(key *cryptoapi.PublicKey, signature *cryptoapi.Signature, object cryptoapi.SignableTextObject) error {
 	return mod.VerifyTextSignature(key, signature, mod.formatSignableText(object))
 }
 
-func (mod *Module) formatSignableText(object crypto.SignableTextObject) string {
+func (mod *Module) formatSignableText(object cryptoapi.SignableTextObject) string {
 	commitment := base64.StdEncoding.EncodeToString(object.SignableHash()[0:15])
 
 	return fmt.Sprintf("[%s] %s", commitment, object.SignableText())
@@ -271,13 +271,13 @@ func (mod *Module) formatSignableText(object crypto.SignableTextObject) string {
 // why a signing failure is returned as is: the scheme is chosen by which signer
 // exists, not by which one succeeds. A signer may have asked a person, so a second
 // attempt under another scheme is a second prompt on a device.
-func (mod *Module) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
-	if signer, err := mod.NewHashSigner(key, crypto.SchemeASN1); err == nil {
+func (mod *Module) Sign(ctx *astral.Context, key *cryptoapi.PublicKey, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+	if signer, err := mod.NewHashSigner(key, cryptoapi.SchemeASN1); err == nil {
 		return signer.SignHash(ctx, obj.SignableHash())
 	}
 
 	// note: dispatch answers ErrUnsupported whenever no engine yields a signer.
-	signer, err := mod.NewTextSigner(key, crypto.SchemeBIP137)
+	signer, err := mod.NewTextSigner(key, cryptoapi.SchemeBIP137)
 	if err != nil {
 		return nil, &cryptomod.ErrKeyNotHeld{Key: key}
 	}
@@ -286,15 +286,15 @@ func (mod *Module) Sign(ctx *astral.Context, key *crypto.PublicKey, obj crypto.S
 }
 
 // Verify checks sig against obj using key, dispatching on the signature scheme.
-func (mod *Module) Verify(key *crypto.PublicKey, sig *crypto.Signature, obj crypto.SignableTextObject) error {
+func (mod *Module) Verify(key *cryptoapi.PublicKey, sig *cryptoapi.Signature, obj cryptoapi.SignableTextObject) error {
 	if sig == nil {
 		return errors.New("signature is nil")
 	}
 
 	switch sig.Scheme {
-	case crypto.SchemeASN1:
+	case cryptoapi.SchemeASN1:
 		return mod.VerifyObjectSignature(key, sig, obj)
-	case crypto.SchemeBIP137:
+	case cryptoapi.SchemeBIP137:
 		return mod.VerifyTextObjectSignature(key, sig, obj)
 	default:
 		return fmt.Errorf("unsupported signature scheme: %s", sig.Scheme)
@@ -334,7 +334,7 @@ func (mod *Module) indexRepo(ctx *astral.Context, repo objects.Repository) error
 				mod.log.Logv(2, "indexRepo: error loading object %v from %v: %v", objectID, repo, err)
 			}
 
-		case *crypto.PrivateKey:
+		case *cryptoapi.PrivateKey:
 			// attempt to index private keys
 			err = mod.indexPrivateKey(object)
 			if err == nil {
@@ -347,7 +347,7 @@ func (mod *Module) indexRepo(ctx *astral.Context, repo objects.Repository) error
 }
 
 // indexPrivateKey attempts to index the given private key
-func (mod *Module) indexPrivateKey(key *crypto.PrivateKey) error {
+func (mod *Module) indexPrivateKey(key *cryptoapi.PrivateKey) error {
 	keyID, err := astral.ResolveObjectID(key)
 	if err != nil {
 		return err
@@ -375,7 +375,7 @@ func (mod *Module) indexPrivateKey(key *crypto.PrivateKey) error {
 
 func (mod *Module) AddToIndex(object astral.Object) error {
 	switch object := object.(type) {
-	case *crypto.PrivateKey:
+	case *cryptoapi.PrivateKey:
 		return mod.indexPrivateKey(object)
 	}
 

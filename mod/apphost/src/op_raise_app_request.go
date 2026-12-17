@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
@@ -26,8 +26,7 @@ var ErrTooManyOpenAppRequests = errors.New("too many open app requests")
 // answered or not, that one app may file.
 //
 // why a cap per app and none per node: SwarmState is grow-only and every
-// member keeps every request, and the cap bounds one app (operator,
-// 2026-12-16).
+// member keeps every request, and the cap bounds one app.
 const maxOpenAppRequestsPerApp = 64
 
 type opRaiseAppRequestArgs struct {
@@ -67,7 +66,7 @@ func (mod *Module) OpRaiseAppRequest(ctx *astral.Context, query *routing.Incomin
 		return ch.Send(astral.Err(ErrNoUser))
 	}
 
-	body := apphost.NewAppRequest(app, args.Subject, args.Intent)
+	body := apphostapi.NewAppRequest(app, args.Subject, args.Intent)
 	if !body.ValidBody() {
 		return ch.Send(astral.Err(ErrInvalidAppRequest))
 	}
@@ -83,7 +82,7 @@ func (mod *Module) OpRaiseAppRequest(ctx *astral.Context, query *routing.Incomin
 //
 // why mu: two calls would each count the same open requests and file one over
 // the cap.
-func (mod *Module) raiseAppRequest(ctx *astral.Context, body *apphost.AppRequest) (*astral.ObjectID, error) {
+func (mod *Module) raiseAppRequest(ctx *astral.Context, body *apphostapi.AppRequest) (*astral.ObjectID, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
@@ -99,7 +98,7 @@ func (mod *Module) raiseAppRequest(ctx *astral.Context, body *apphost.AppRequest
 	if err != nil {
 		return nil, fmt.Errorf("sign the app request: %w", err)
 	}
-	id, err := mod.User.SwarmAdd(ctx, &apphost.SignedAppRequest{AppRequest: body, FiledBySig: sig})
+	id, err := mod.User.SwarmAdd(ctx, &apphostapi.SignedAppRequest{AppRequest: body, FiledBySig: sig})
 	if err != nil {
 		return nil, fmt.Errorf("file the app request: %w", err)
 	}
@@ -111,7 +110,7 @@ func (mod *Module) raiseAppRequest(ctx *astral.Context, body *apphost.AppRequest
 func (mod *Module) openAppRequests(ctx *astral.Context, app *astral.Identity) (open int, err error) {
 	now := time.Now()
 	err = mod.User.SwarmEach(ctx, func(_ *astral.ObjectID, obj astral.Object) bool {
-		e, ok := obj.(*apphost.SignedAppRequest)
+		e, ok := obj.(*apphostapi.SignedAppRequest)
 		if ok && !e.IsNil() && e.FiledBy.IsEqual(app) && now.Before(e.Timeout.Time()) {
 			open++
 		}

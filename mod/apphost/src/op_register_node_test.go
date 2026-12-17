@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -14,7 +14,7 @@ import (
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 // registerOn calls apphost.register on n with the nonce, as a local caller,
@@ -143,7 +143,7 @@ func TestUnclaimedNodeSelfApprovesAndTheClaimAddsTheApp(t *testing.T) {
 	nodetest.WaitFor(t, "SwarmState holds the contract of the app", func() bool {
 		found := false
 		_ = userOf(n).SwarmEach(astral.NewContext(nil), func(_ *astral.ObjectID, obj astral.Object) bool {
-			sc, ok := obj.(*auth.SignedContract)
+			sc, ok := obj.(*authapi.SignedContract)
 			found = ok && sc.Subject.IsEqual(token.Identity) && sc.Issuer.IsEqual(n.Identity()) && sc.RequestID == nil
 			return !found
 		})
@@ -164,8 +164,8 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 		t.Fatalf("%v holds %d of its Approvals of %v; want none", n.Identity(), got, id)
 	}
 
-	approval := user.NewApproval(secp256k1.Identity(secp256k1.PublicKey(key)), id)
-	sig, err := secp256k1sig.SignASN1(key, approval.SignableHash())
+	approval := user.NewApproval(secp256k1api.Identity(secp256k1api.PublicKey(key)), id)
+	sig, err := secp256k1mod.SignASN1(key, approval.SignableHash())
 	if err != nil {
 		t.Fatalf("sign the Approval as the user: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 // runs again, a approves the request, and the call receives a token of the
 // app b minted for it.
 func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.T) {
-	userKey := secp256k1.New()
+	userKey := secp256k1api.New()
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ma := claimWithKey(t, a, userKey)
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})

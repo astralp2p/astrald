@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	exonetapi "github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/exonet"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -17,7 +17,7 @@ import (
 
 // netEndpoint is an endpoint that answers only its network.
 type netEndpoint struct {
-	exonetapi.Endpoint
+	exonet.Endpoint
 	network string
 }
 
@@ -31,11 +31,11 @@ type rankedConn struct {
 	network       string
 }
 
-func (c *rankedConn) LocalIdentity() *astral.Identity    { return c.local }
-func (c *rankedConn) RemoteIdentity() *astral.Identity   { return c.remote }
-func (c *rankedConn) Outbound() bool                     { return c.outbound }
-func (c *rankedConn) LocalEndpoint() exonetapi.Endpoint  { return nil }
-func (c *rankedConn) RemoteEndpoint() exonetapi.Endpoint { return netEndpoint{network: c.network} }
+func (c *rankedConn) LocalIdentity() *astral.Identity  { return c.local }
+func (c *rankedConn) RemoteIdentity() *astral.Identity { return c.remote }
+func (c *rankedConn) Outbound() bool                   { return c.outbound }
+func (c *rankedConn) LocalEndpoint() exonet.Endpoint   { return nil }
+func (c *rankedConn) RemoteEndpoint() exonet.Endpoint  { return netEndpoint{network: c.network} }
 
 // newRankedPool returns a module whose node identity is lower than the returned peer's, with a context and a log.
 func newRankedPool(t *testing.T) (*Module, *astral.Identity) {
@@ -414,7 +414,7 @@ func TestConnectivityUpgradeRetiresTorLink(t *testing.T) {
 	tor := rankedLink(t, mod, remote, "tor", true, aged(time.Minute))
 	kcp := rankedLink(t, mod, remote, "kcp", false)
 
-	go mod.connectivityUpgrade(&nodes.LinkPressureEvent{RemoteIdentity: remote, LinkID: tor.id})
+	go mod.connectivityUpgrade(&nodesapi.LinkPressureEvent{RemoteIdentity: remote, LinkID: tor.id})
 
 	// note: the upgrade migrates first, then the retire finds no session and migrates again before the close.
 	select {

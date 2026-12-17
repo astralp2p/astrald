@@ -304,7 +304,7 @@ func signaturesOf(store *swarmstate.Store, signer *astral.Identity) (n int) {
 // already a swarm member", and no membership answers the request.
 //
 // why: the claim is the restored node's membership, signed with the user key it holds, so it
-// needs no join (operator, 2026-12-12); it enters the swarm through user.introduce
+// needs no join; it enters the swarm through user.introduce
 // (TestIntroduceTakesInNodeClaimedAgainWithTheWords). user.join refuses a claimed node, and a
 // second membership in force is what promoted a member that filed its own join.
 func TestRestoredFromWordsNodeIsRefusedASecondMembership(t *testing.T) {

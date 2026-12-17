@@ -1,11 +1,11 @@
 package apphost
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
@@ -23,8 +23,8 @@ func (mod *Module) OpCreateToken(ctx *astral.Context, q *routing.IncomingQuery, 
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &auth.AdminManageAppsAction{Action: auth.NewAction(q.Caller())}) {
-		return ch.Send(auth.ErrNotPermitted)
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+		return ch.Send(authapi.ErrNotPermitted)
 	}
 
 	identity, err := mod.Dir.ResolveIdentity(args.Identity)
@@ -37,7 +37,7 @@ func (mod *Module) OpCreateToken(ctx *astral.Context, q *routing.IncomingQuery, 
 	}
 
 	if args.Duration == 0 {
-		args.Duration = apphostmod.DefaultTokenDuration
+		args.Duration = apphost.DefaultTokenDuration
 	}
 
 	mod.log.Logv(1, "creating token for %v valid for %v", identity, args.Duration)

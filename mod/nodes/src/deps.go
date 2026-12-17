@@ -8,7 +8,7 @@ import (
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/mod/events"
 	"github.com/astralp2p/astrald/mod/exonet"
-	ipmod "github.com/astralp2p/astrald/mod/ip"
+	"github.com/astralp2p/astrald/mod/ip"
 	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
@@ -48,8 +48,8 @@ func (mod *Module) LoadDependencies(*astral.Context) (err error) {
 
 	// why optional: a node without the ip module (no tcp or kcp) still links,
 	// and core.Inject fails on a missing module.
-	mod.subnets, _ = core.Load[subnetLister](mod.node, ipmod.ModuleName)
-	mod.fingerprints, _ = core.Load[fingerprinter](mod.node, ipmod.ModuleName)
+	mod.subnets, _ = core.Load[subnetLister](mod.node, ip.ModuleName)
+	mod.fingerprints, _ = core.Load[fingerprinter](mod.node, ip.ModuleName)
 
 	mod.Dir.SetFilter("linked", func(identity *astral.Identity) bool {
 		return mod.IsLinked(identity)

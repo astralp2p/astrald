@@ -33,7 +33,7 @@ func readOn(from, target *nodetest.Node, id *astral.ObjectID) ([]byte, error) {
 // objects.read of that key on a, as itself. A sibling that the user made Trusted reads the same
 // object over the same path, so the refusal comes from m's powers and not from the route.
 //
-// note: the Trusted read is the known exposure of a software key (operator, 2026-12-08), kept
+// note: the Trusted read is the known exposure of a software key, kept
 // here as the control.
 func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 	a := nodetest.Run(t, connectConfig)

@@ -5,16 +5,16 @@ import (
 	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	authmod "github.com/astralp2p/astrald/mod/auth"
-	"github.com/astralp2p/astrald/mod/tree"
+	"github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/auth"
+	treemod "github.com/astralp2p/astrald/mod/tree"
 	"github.com/astralp2p/astrald/mod/user"
 )
 
 type Deps struct {
-	Apphost apphostmod.Module
-	Auth    authmod.Module
-	Tree    tree.Module
+	Apphost apphost.Module
+	Auth    auth.Module
+	Tree    treemod.Module
 	User    user.Module
 }
 
@@ -38,7 +38,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) error {
 
 // bindVisibility binds the private list in the tree and applies it.
 func (mod *Module) bindVisibility(ctx *astral.Context) error {
-	if err := tree.BindPath(ctx, &mod.visibility, mod.Tree.Root(), visibilityPath, true); err != nil {
+	if err := treemod.BindPath(ctx, &mod.visibility, mod.Tree.Root(), visibilityPath, true); err != nil {
 		return err
 	}
 	// why: the list applies before Run, so no discovery sees a hidden provider

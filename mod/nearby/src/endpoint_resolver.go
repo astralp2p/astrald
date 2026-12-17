@@ -2,7 +2,7 @@ package nearby
 
 import (
 	"github.com/astralp2p/astral-go/api/kcp"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
@@ -19,10 +19,10 @@ var _ nodesmod.EndpointResolver = &Module{}
 // so each resolves to its own ports.
 //
 // Spec: .ai/system/protocols/nearby/README.md
-func (mod *Module) ResolveEndpoints(ctx *astral.Context, nodeID *astral.Identity) (_ <-chan *nodes.EndpointWithTTL, err error) {
+func (mod *Module) ResolveEndpoints(ctx *astral.Context, nodeID *astral.Identity) (_ <-chan *nodesapi.EndpointWithTTL, err error) {
 	now := mod.now()
 
-	var list []*nodes.EndpointWithTTL
+	var list []*nodesapi.EndpointWithTTL
 	for _, e := range mod.cache.live(now) {
 		if !e.isNode(nodeID) {
 			continue
@@ -31,10 +31,10 @@ func (mod *Module) ResolveEndpoints(ctx *astral.Context, nodeID *astral.Identity
 		ttl := e.remaining(now)
 		tcpPort, kcpPort := e.listenPorts()
 		if tcpPort != 0 {
-			list = append(list, nodes.NewEndpointWithTTL(&tcp.Endpoint{IP: e.IP, Port: tcpPort}, ttl))
+			list = append(list, nodesapi.NewEndpointWithTTL(&tcp.Endpoint{IP: e.IP, Port: tcpPort}, ttl))
 		}
 		if kcpPort != 0 {
-			list = append(list, nodes.NewEndpointWithTTL(&kcp.Endpoint{IP: e.IP, Port: kcpPort}, ttl))
+			list = append(list, nodesapi.NewEndpointWithTTL(&kcp.Endpoint{IP: e.IP, Port: kcpPort}, ttl))
 		}
 	}
 

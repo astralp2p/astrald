@@ -59,18 +59,18 @@ func (mod *Module) ReceiveObject(drop objects.Drop) error {
 }
 
 // onLinkCreated records peer in linkedPeers and follows its SwarmState. A
-// banned subject also gets its own expulsion.
+// voided node also gets the ban that voids it.
 // why every link, not only the first: a report while a follow is open folds
 // into a rerun, which reopens the follow over the new link once the stream of
 // the old one ends.
 func (mod *Module) onLinkCreated(peer *astral.Identity) {
 	mod.linkedPeers.Replace(peer.String(), peer)
 	mod.swarmChanged(peer)
-	// why: a banned subject is not followed, and its own ban is the only
-	// thing it still needs from this node; a subject that was offline when
+	// why: a voided node is not followed, and the ban that voids it is the
+	// only thing it still needs from this node; a node that was offline when
 	// the ban entered SwarmState gets it here.
-	if ban := mod.banOn(peer); ban != nil {
-		mod.pushOwnExpulsion(ban)
+	if ban := mod.banVoiding(peer); ban != nil {
+		mod.pushExpulsion(ban, peer)
 	}
 }
 

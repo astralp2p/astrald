@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -63,7 +63,7 @@ func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id
 	if !actor.IsEqual(u.privileged) && !u.host.AuthorizeApproveAppRegistration(ctx, action) {
 		return nil, usermod.ErrNoPower
 	}
-	return []astral.Object{&user.SignedApproval{Approval: user.NewApproval(u.host.node.Identity(), id)}}, nil
+	return []astral.Object{&userapi.SignedApproval{Approval: userapi.NewApproval(u.host.node.Identity(), id)}}, nil
 }
 
 // autoAnswerHost returns the module of node self with register_self_approve
@@ -93,7 +93,7 @@ func requireApprovals(t *testing.T, out []astral.Object, issuer *astral.Identity
 	t.Helper()
 	var got []*astral.ObjectID
 	for _, obj := range out {
-		a, ok := obj.(*user.SignedApproval)
+		a, ok := obj.(*userapi.SignedApproval)
 		if !ok || a.IsNil() || !a.Issuer.IsEqual(issuer) {
 			t.Fatalf("wrote %v; want only Approvals by %v", obj, issuer)
 		}
@@ -110,8 +110,8 @@ func requireApprovals(t *testing.T, out []astral.Object, issuer *astral.Identity
 func TestAutoAnswerPrivilegedNodeApprovesForeignRegistration(t *testing.T) {
 	self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
 	open, expired := registrationFiledBy(host), registrationFiledBy(host)
-	expired.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
-	expired.Timeout = user.RequestDeadline(expired.FiledAt)
+	expired.FiledAt = astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
+	expired.Timeout = userapi.RequestDeadline(expired.FiledAt)
 	v := &answerView{entries: []astral.Object{expired, open}}
 	mod, u := autoAnswerHost(t, self, false, self, v)
 
@@ -172,17 +172,17 @@ func TestAutoAnswerIgnoresRequestAlreadyAnswered(t *testing.T) {
 	declined.Name, vetoed.Name, foreign.Name = "declined", "vetoed", "foreign"
 	v := &answerView{entries: []astral.Object{
 		approved, declined, vetoed, foreign,
-		&user.SignedApproval{Approval: user.NewApproval(self, nil)},
-		&user.SignedDecline{Decline: user.NewDecline(self, nil)},
-		&user.SignedApproval{Approval: user.NewApproval(self, entryID(t, approved))},
-		&user.SignedDecline{Decline: user.NewDecline(self, entryID(t, declined))},
-		&user.SignedApproval{Approval: user.NewApproval(other, entryID(t, foreign))},
+		&userapi.SignedApproval{Approval: userapi.NewApproval(self, nil)},
+		&userapi.SignedDecline{Decline: userapi.NewDecline(self, nil)},
+		&userapi.SignedApproval{Approval: userapi.NewApproval(self, entryID(t, approved))},
+		&userapi.SignedDecline{Decline: userapi.NewDecline(self, entryID(t, declined))},
+		&userapi.SignedApproval{Approval: userapi.NewApproval(other, entryID(t, foreign))},
 	}}
 	mod, u := autoAnswerHost(t, self, true, self, v)
 	swarmUser := mod.User.Identity()
 	v.entries = append(v.entries,
-		&user.SignedDecline{Decline: user.NewDecline(swarmUser, nil)},
-		&user.SignedDecline{Decline: user.NewDecline(swarmUser, entryID(t, vetoed))})
+		&userapi.SignedDecline{Decline: userapi.NewDecline(swarmUser, nil)},
+		&userapi.SignedDecline{Decline: userapi.NewDecline(swarmUser, entryID(t, vetoed))})
 
 	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, foreign))
 	if len(u.asked) != 1 {
@@ -200,7 +200,7 @@ func TestAutoAnswerWaitsForFiledAt(t *testing.T) {
 	self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(host)
 	filedAt := time.Now().Add(200 * time.Millisecond)
-	req.FiledAt, req.Timeout = astral.Time(filedAt), user.RequestDeadline(astral.Time(filedAt))
+	req.FiledAt, req.Timeout = astral.Time(filedAt), userapi.RequestDeadline(astral.Time(filedAt))
 	v := &answerView{entries: []astral.Object{req}}
 	mod, _ := autoAnswerHost(t, self, false, self, v)
 

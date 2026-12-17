@@ -90,8 +90,8 @@ var joinRequestKind = RequestKind{
 		return Signing{e.Carrier, e.CarrierSig, e.JoinRequest}
 	},
 	// why the carrier check: a node never carries its own join; a member that
-	// does is asking the user to approve a second membership for itself
-	// (operator, 2026-12-12). A node restored from the words holds the user
+	// does is asking the user to approve a second membership for itself.
+	// A node restored from the words holds the user
 	// key and its claim, and needs no join.
 	// why the powers: a request that names no valid powers can never be
 	// answered.

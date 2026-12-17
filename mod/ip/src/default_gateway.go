@@ -7,10 +7,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/astralp2p/astral-go/api/ip"
+	ipapi "github.com/astralp2p/astral-go/api/ip"
 )
 
-func (mod *Module) DefaultGateway() (ip.IP, error) {
+func (mod *Module) DefaultGateway() (ipapi.IP, error) {
 	switch runtime.GOOS {
 	case "linux":
 		return mod.defaultGatewayLinux()
@@ -23,7 +23,7 @@ func (mod *Module) DefaultGateway() (ip.IP, error) {
 	}
 }
 
-func (mod *Module) defaultGatewayLinux() (ip.IP, error) {
+func (mod *Module) defaultGatewayLinux() (ipapi.IP, error) {
 	// Run `ip route` command to get routing table
 	cmd := exec.Command("ip", "route")
 	output, err := cmd.CombinedOutput()
@@ -38,7 +38,7 @@ func (mod *Module) defaultGatewayLinux() (ip.IP, error) {
 			fields := strings.Fields(line)
 			if len(fields) >= 3 {
 				ipaddr := fields[2]
-				if parsed, _ := ip.ParseIP(ipaddr); parsed != nil {
+				if parsed, _ := ipapi.ParseIP(ipaddr); parsed != nil {
 					return parsed, nil
 				}
 			}
@@ -47,7 +47,7 @@ func (mod *Module) defaultGatewayLinux() (ip.IP, error) {
 	return nil, ipmod.ErrDefaultGatewayNotFound
 }
 
-func (mod *Module) defaultGatewayDarwin() (ip.IP, error) {
+func (mod *Module) defaultGatewayDarwin() (ipapi.IP, error) {
 	// Run `netstat -nr` command to get routing table
 	cmd := exec.Command("netstat", "-nr")
 	output, err := cmd.CombinedOutput()
@@ -62,7 +62,7 @@ func (mod *Module) defaultGatewayDarwin() (ip.IP, error) {
 			fields := strings.Fields(line)
 			if len(fields) >= 2 {
 				ipAddr := fields[1]
-				if parsed, _ := ip.ParseIP(ipAddr); parsed != nil {
+				if parsed, _ := ipapi.ParseIP(ipAddr); parsed != nil {
 					return parsed, nil
 				}
 			}
@@ -71,7 +71,7 @@ func (mod *Module) defaultGatewayDarwin() (ip.IP, error) {
 	return nil, ipmod.ErrDefaultGatewayNotFound
 }
 
-func (mod *Module) defaultGatewayWindows() (ip.IP, error) {
+func (mod *Module) defaultGatewayWindows() (ipapi.IP, error) {
 	// Run `netsh interface ip show config` command
 	cmd := exec.Command("netsh", "interface", "ip", "show", "config")
 	output, err := cmd.CombinedOutput()
@@ -86,7 +86,7 @@ func (mod *Module) defaultGatewayWindows() (ip.IP, error) {
 			parts := strings.Split(line, ":")
 			if len(parts) >= 2 {
 				ipAddr := strings.TrimSpace(parts[1])
-				if parsed, _ := ip.ParseIP(ipAddr); parsed != nil {
+				if parsed, _ := ipapi.ParseIP(ipAddr); parsed != nil {
 					return parsed, nil
 				}
 			}

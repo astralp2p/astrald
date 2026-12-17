@@ -4,7 +4,7 @@ import (
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
@@ -45,7 +45,7 @@ func (s *TorLinkStrategy) attempt(r *linkRound) {
 		return
 	}
 
-	filtered := sig.FilterChan(resolvedEndpoints, func(e *nodes.EndpointWithTTL) bool {
+	filtered := sig.FilterChan(resolvedEndpoints, func(e *nodesapi.EndpointWithTTL) bool {
 		return e.Network() == s.network
 	})
 
@@ -109,7 +109,7 @@ func (s *TorLinkStrategy) deliverLink(link *Link) {
 
 func (s *TorLinkStrategy) try(
 	ctx *astral.Context,
-	endpoints []*nodes.EndpointWithTTL,
+	endpoints []*nodesapi.EndpointWithTTL,
 	retries int,
 	withBackoff bool,
 ) *Link {
@@ -156,7 +156,7 @@ func (s *TorLinkStrategy) try(
 	return nil
 }
 
-func (s *TorLinkStrategy) tryEndpoint(ctx *astral.Context, endpoint *nodes.EndpointWithTTL) *Link {
+func (s *TorLinkStrategy) tryEndpoint(ctx *astral.Context, endpoint *nodesapi.EndpointWithTTL) *Link {
 	defer s.mod.dials.begin(s.target)()
 
 	link, err := s.mod.dialLink(ctx, ctx, s.target, endpoint.Endpoint)
@@ -167,7 +167,7 @@ func (s *TorLinkStrategy) tryEndpoint(ctx *astral.Context, endpoint *nodes.Endpo
 
 	// tor is always a candidate for upgrade; monitor for pressure with the profile's config
 	link.pressure = newPressureDetector(s.network, time.Now(), func() {
-		s.mod.Events.Emit(&nodes.LinkPressureEvent{
+		s.mod.Events.Emit(&nodesapi.LinkPressureEvent{
 			RemoteIdentity: link.RemoteIdentity(),
 			LinkID:         link.id,
 		})

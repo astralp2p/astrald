@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 )
 
@@ -18,7 +18,7 @@ type timedConn struct {
 }
 
 func (c timedConn) LinkKeepalive() exonetmod.LinkKeepalive { return c.k }
-func (plainConn) RemoteEndpoint() exonet.Endpoint          { return nil }
+func (plainConn) RemoteEndpoint() exonetapi.Endpoint       { return nil }
 
 // TestConnPassesOnTransportKeepalive: the handshake conn reports the timing of
 // the transport conn under it, and zero for a transport that sets none.

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
@@ -16,16 +16,16 @@ import (
 // asks each of search.Sources when the context zone permits the network,
 // merging their results into one channel.
 // The channel closes once every searcher finishes; the returned error reports only setup failures.
-func (mod *Module) Search(ctx *astral.Context, search *objects.Search) (<-chan *objects.SearchResult, error) {
+func (mod *Module) Search(ctx *astral.Context, search *objectsapi.Search) (<-chan *objectsapi.SearchResult, error) {
 	query := search.Query
 
-	var results = make(chan *objects.SearchResult)
+	var results = make(chan *objectsapi.SearchResult)
 	var wg sync.WaitGroup
 
 	// run registered searchers
 	now := time.Now()
 
-	var searchers []objects.Searcher
+	var searchers []objectsapi.Searcher
 	if !search.SourcesOnly {
 		searchers = mod.searchers.Clone()
 	}
@@ -128,7 +128,7 @@ func (mod *Module) Search(ctx *astral.Context, search *objects.Search) (<-chan *
 }
 
 // AddSearcher registers a searcher, deduplicating by source identity so each source is added at most once.
-func (mod *Module) AddSearcher(searcher objects.Searcher) error {
+func (mod *Module) AddSearcher(searcher objectsapi.Searcher) error {
 	source, ok, err := objectsmod.SourceIdentity(searcher)
 	if err != nil {
 		return err

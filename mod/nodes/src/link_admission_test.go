@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -125,7 +125,7 @@ func TestAddLinkOfARefusedPeerClosesIt(t *testing.T) {
 		t.Fatal("the refused link is pooled")
 	}
 	for _, e := range events.recorded() {
-		if created, ok := e.(*nodes.LinkCreatedEvent); ok && created.RemoteIdentity.IsEqual(refused) {
+		if created, ok := e.(*nodesapi.LinkCreatedEvent); ok && created.RemoteIdentity.IsEqual(refused) {
 			t.Fatal("the pool announced a refused link")
 		}
 	}

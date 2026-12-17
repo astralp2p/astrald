@@ -4,7 +4,7 @@ import (
 	gatewaymod "github.com/astralp2p/astrald/mod/gateway"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/gateway"
+	gatewayapi "github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/sig"
@@ -15,7 +15,7 @@ import (
 type ConnPool struct {
 	*Module
 	ctx       *astral.Context
-	socket    gateway.Socket
+	socket    gatewayapi.Socket
 	gatewayID *astral.Identity
 
 	conns     sig.Set[*idleConn]
@@ -24,7 +24,7 @@ type ConnPool struct {
 	rejectCh  chan struct{} // an idle conn closed before its first frame
 }
 
-func (mod *Module) newConnPool(ctx *astral.Context, gatewayID *astral.Identity, socket gateway.Socket) *ConnPool {
+func (mod *Module) newConnPool(ctx *astral.Context, gatewayID *astral.Identity, socket gatewayapi.Socket) *ConnPool {
 	return &ConnPool{
 		ctx:       ctx,
 		Module:    mod,
@@ -149,7 +149,7 @@ func (p *ConnPool) addIdleConn(conn exonet.Conn) {
 
 		select {
 		case <-idleConn.Ready():
-			gwConn := newGatewayConn(idleConn, gateway.NewEndpoint(p.node.Identity(), p.node.Identity()), gateway.NewEndpoint(p.gatewayID, p.node.Identity()), p.config.linkKeepalive())
+			gwConn := newGatewayConn(idleConn, gatewayapi.NewEndpoint(p.node.Identity(), p.node.Identity()), gatewayapi.NewEndpoint(p.gatewayID, p.node.Identity()), p.config.linkKeepalive())
 			err := p.Nodes.EstablishInboundLink(p.ctx, gwConn)
 			if err != nil {
 				idleConn.Close()

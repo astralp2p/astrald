@@ -1,7 +1,7 @@
 package objects
 
 import (
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -22,15 +22,15 @@ func (mod *Module) LoadDependencies(*astral.Context) (err error) {
 				continue
 			}
 
-			if d, ok := m.(objects.Describer); ok {
+			if d, ok := m.(objectsapi.Describer); ok {
 				mod.AddDescriber(d)
 			}
 
-			if d, ok := m.(objects.Searcher); ok {
+			if d, ok := m.(objectsapi.Searcher); ok {
 				mod.AddSearcher(d)
 			}
 
-			if d, ok := m.(objects.Finder); ok {
+			if d, ok := m.(objectsapi.Finder); ok {
 				mod.AddFinder(d)
 			}
 

@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
-	sysapi "github.com/astralp2p/astral-go/api/sys"
+	"github.com/astralp2p/astral-go/api/sys"
 	sysclient "github.com/astralp2p/astral-go/api/sys/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -58,7 +58,7 @@ func TestExternalFinderQueriesLeaveThroughItsOwnNode(t *testing.T) {
 	// register as a finder, and the node holds the app's key.
 	permit := &auth.Permit{Action: astral.String8(auth.ServeObjectsAction{}.ObjectType())}
 	token, err := sysclient.New(first.Identity(), core.NewClientAs(first.Node, first.Identity())).
-		RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "finder", ContractPermits: []*auth.Permit{permit}})
+		RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "finder", ContractPermits: []*auth.Permit{permit}})
 	if err != nil {
 		t.Fatalf("sys.register_manager: %v", err)
 	}

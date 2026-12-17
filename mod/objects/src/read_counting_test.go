@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/objects/fs"
 	"github.com/astralp2p/astrald/mod/objects/mem"
 )
@@ -60,7 +60,7 @@ func expectPending(t *testing.T, mod *Module, id *astral.ObjectID, want time.Tim
 }
 
 // openReader opens id in repo at offset with no limit.
-func openReader(t *testing.T, ctx *astral.Context, repo objectsmod.Repository, id *astral.ObjectID, offset int64) objectsmod.Reader {
+func openReader(t *testing.T, ctx *astral.Context, repo objects.Repository, id *astral.ObjectID, offset int64) objects.Reader {
 	t.Helper()
 
 	r, err := repo.Read(ctx, id, offset, 0)
@@ -171,7 +171,7 @@ func TestReadCounting_HousekeepingReadRecordsNothing(t *testing.T) {
 	id := commitData(t, astral.NewContext(nil), repo, "housekeeping read")
 	empty := commitData(t, astral.NewContext(nil), repo, "x")
 
-	ctx := objectsmod.WithHousekeeping(astral.NewContext(nil))
+	ctx := objects.WithHousekeeping(astral.NewContext(nil))
 	r := openReader(t, ctx, repo, id, 0)
 	if _, err := io.ReadAll(r); err != nil {
 		t.Fatalf("read all: %v", err)
@@ -325,12 +325,12 @@ func TestReadCounting_SystemAndGroupReadsCount(t *testing.T) {
 }
 
 // plainReader hides every method of its reader except the Reader interface.
-type plainReader struct{ objectsmod.Reader }
+type plainReader struct{ objects.Reader }
 
 // plainLeaf is a leaf whose readers cannot seek.
 type plainLeaf struct{ *mem.Repository }
 
-func (r *plainLeaf) Read(ctx *astral.Context, id *astral.ObjectID, offset int64, limit int64) (objectsmod.Reader, error) {
+func (r *plainLeaf) Read(ctx *astral.Context, id *astral.ObjectID, offset int64, limit int64) (objects.Reader, error) {
 	inner, err := r.Repository.Read(ctx, id, offset, limit)
 	if err != nil {
 		return nil, err
@@ -409,7 +409,7 @@ func TestReadCounting_ReadSeekerAndFSPathsCount(t *testing.T) {
 
 	// a reader opened by NewReadSeeker and closed without a byte is not counted
 	other := commitData(t, ctx, repo, "unread")
-	rs := objectsmod.NewReadSeeker(ctx, other, repo, nil)
+	rs := objects.NewReadSeeker(ctx, other, repo, nil)
 	if _, err := rs.Seek(2, io.SeekStart); err != nil {
 		t.Fatalf("seek: %v", err)
 	}
@@ -484,7 +484,7 @@ func TestReadCounting_CandidateCountsOnlyAfterCount(t *testing.T) {
 	repo := mod.GetRepository("mem0")
 	data := "candidate"
 	id := commitData(t, ctx, repo, data)
-	hk := objectsmod.WithHousekeeping(ctx)
+	hk := objects.WithHousekeeping(ctx)
 
 	// a loser delivers its head and closes
 	loser := openReader(t, hk, repo, id, 0)

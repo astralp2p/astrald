@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/objects/mem"
@@ -14,7 +14,7 @@ import (
 
 // endTrackingWriter counts how a writer was ended.
 type endTrackingWriter struct {
-	objects.Writer
+	objectsapi.Writer
 	commits  atomic.Int32
 	discards atomic.Int32
 }
@@ -35,7 +35,7 @@ type endTrackingRepo struct {
 	writers []*endTrackingWriter
 }
 
-func (r *endTrackingRepo) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objects.Writer, error) {
+func (r *endTrackingRepo) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objectsapi.Writer, error) {
 	w, err := r.Repository.Create(ctx, opts)
 	if err != nil {
 		return nil, err

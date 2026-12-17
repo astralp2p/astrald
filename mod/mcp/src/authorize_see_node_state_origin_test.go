@@ -7,7 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/dir"
 )
 
 // TestSeeNodeStateKeepsOriginRefusal: a query off a link is refused by origin,
@@ -47,7 +47,7 @@ func TestSeeNodeStateKeepsOriginRefusal(t *testing.T) {
 //
 // note: the embedded nil interface panics on any other method.
 type seeNodeStateDir struct {
-	dirmod.Module
+	dir.Module
 	id *astral.Identity
 }
 

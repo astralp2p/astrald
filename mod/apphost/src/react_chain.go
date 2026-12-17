@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -43,7 +43,7 @@ import (
 // note: a host link assembled after the Timeout links no app; the app files
 // a fresh request.
 // note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
-func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *user.SignedContractRequest) ([]astral.Object, error) {
+func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *userapi.SignedContractRequest) ([]astral.Object, error) {
 	self := mod.node.Identity()
 	if req.IsNil() || !req.FiledBy.IsEqual(self) || req.Identity.IsZero() || req.Identity.IsEqual(self) ||
 		mod.isSwarmUser(req.Identity) || !time.Now().Before(req.Timeout.Time()) {
@@ -61,7 +61,7 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *user.S
 		return nil, nil
 	}
 
-	link := &auth.SignedContract{Contract: &auth.Contract{
+	link := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    self,
 		Subject:   req.Identity,
 		Permits:   undelegable(parent.Permits),
@@ -80,7 +80,7 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *user.S
 // why the issuer: this node signs as the app only here, so a contract to the
 // app from another issuer was signed outside this rule and is not its link.
 func hasAppLink(v usermod.SwarmView, id *astral.ObjectID, host, app *astral.Identity) bool {
-	return holds(v, func(sc *auth.SignedContract) bool {
+	return holds(v, func(sc *authapi.SignedContract) bool {
 		return !sc.IsNil() && sc.RequestID != nil && sc.RequestID.IsEqual(id) &&
 			sc.Issuer.IsEqual(host) && sc.Subject.IsEqual(app)
 	})
@@ -89,13 +89,13 @@ func hasAppLink(v usermod.SwarmView, id *astral.ObjectID, host, app *astral.Iden
 // hostLink returns the first contract in v that names the request id, with
 // this node as subject, from an issuer the set does not expel and auth allows
 // to approve the request now, or nil.
-func (mod *Module) hostLink(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) (found *auth.SignedContract) {
+func (mod *Module) hostLink(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) (found *authapi.SignedContract) {
 	self := mod.node.Identity()
-	holds(v, func(sc *auth.SignedContract) bool {
+	holds(v, func(sc *authapi.SignedContract) bool {
 		if sc.IsNil() || sc.RequestID == nil || !sc.RequestID.IsEqual(id) || !sc.Subject.IsEqual(self) || v.Expelled(sc.Issuer) {
 			return false
 		}
-		if mod.Auth.Authorize(ctx, &user.ApproveContractRequestAction{Action: auth.NewAction(sc.Issuer), RequestID: id}) {
+		if mod.Auth.Authorize(ctx, &userapi.ApproveContractRequestAction{Action: authapi.NewAction(sc.Issuer), RequestID: id}) {
 			found = sc
 		}
 		return found != nil

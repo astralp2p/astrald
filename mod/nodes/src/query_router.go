@@ -31,7 +31,7 @@ import (
 //
 // why no retrieval after the relays failed: the relays are the path the index
 // names, and a retrieval that cannot succeed for an app would only delay the
-// answer by up to retrieveTimeout. Operator decision, 2026-11-20.
+// answer by up to retrieveTimeout.
 func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (rw io.WriteCloser, err error) {
 	// check if the context allows for network queries
 	if !ctx.Zone().Is(astral.ZoneNetwork) {

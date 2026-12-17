@@ -2,7 +2,7 @@ package apphost
 
 import (
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -41,7 +41,7 @@ func (mod *Module) AuthorizeSeeAppRequests(ctx *astral.Context, a *user.SeeSwarm
 		return !e.IsNil() && mod.answerConcernsApp(ctx, e.RequestID, e.Issuer, a.Actor())
 	case *user.SignedDecline:
 		return !e.IsNil() && mod.answerConcernsApp(ctx, e.RequestID, e.Issuer, a.Actor())
-	case *auth.SignedContract:
+	case *authapi.SignedContract:
 		return !e.IsNil() && (e.Issuer.IsEqual(a.Actor()) || e.Subject.IsEqual(a.Actor()))
 	}
 	return false
@@ -62,5 +62,5 @@ func (mod *Module) answerConcernsApp(ctx *astral.Context, id *astral.ObjectID, i
 	obj, ok := mod.User.SwarmGet(id)
 	req, _ := obj.(*apphost.SignedAppRequest)
 	return ok && concernsApp(req, app) &&
-		(issuer.IsEqual(mod.User.Identity()) || mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(issuer)}))
+		(issuer.IsEqual(mod.User.Identity()) || mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: authapi.NewAction(issuer)}))
 }

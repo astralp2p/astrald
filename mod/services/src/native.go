@@ -1,7 +1,7 @@
 package services
 
 import (
-	"github.com/astralp2p/astral-go/api/services"
+	servicesapi "github.com/astralp2p/astral-go/api/services"
 	servicesmod "github.com/astralp2p/astrald/mod/services"
 	"github.com/astralp2p/astrald/mod/services/src/coordinator"
 )
@@ -9,7 +9,7 @@ import (
 // RegisterNative makes the node identity the provider of names, answered by e.
 func (mod *Module) RegisterNative(names []string, e servicesmod.Evaluator) (servicesmod.Registration, error) {
 	for _, name := range names {
-		if err := services.ValidateName(name); err != nil {
+		if err := servicesapi.ValidateName(name); err != nil {
 			return nil, err
 		}
 	}
@@ -35,17 +35,17 @@ type nativeTransport struct {
 	ready chan struct{}
 }
 
-func (t *nativeTransport) Send(ask *services.Ask) error {
+func (t *nativeTransport) Send(ask *servicesapi.Ask) error {
 	<-t.ready
 
-	var u services.Update
+	var u servicesapi.Update
 	if v := t.eval.Evaluate(ask.CallerID, string(ask.Service)); v != nil {
 		u = *v
 	}
 	u.Name = ask.Service
 	u.ProviderID = nil
 
-	return t.binding.Answer(&services.Answer{RequestID: ask.RequestID, Update: &u})
+	return t.binding.Answer(&servicesapi.Answer{RequestID: ask.RequestID, Update: &u})
 }
 
 func (t *nativeTransport) Close() {}
@@ -58,7 +58,7 @@ type nativeRegistration struct {
 }
 
 func (r *nativeRegistration) Changed() {
-	_ = r.binding.Change(&services.Change{All: true})
+	_ = r.binding.Change(&servicesapi.Change{All: true})
 }
 
 func (r *nativeRegistration) Close() {

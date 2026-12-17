@@ -10,8 +10,8 @@ import (
 	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/auth"
 )
 
 // localOrigins are the origins a query routed on this node carries: none, an
@@ -86,7 +86,7 @@ func TestALocalDeliveryIsTakenOnlyFromTheSendPath(t *testing.T) {
 	mod := testMessagingModule(t)
 	authority := authorityOf(mod)
 	mod.Auth = authority
-	authority.Add(authmod.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }))
+	authority.Add(auth.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }))
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
 
 	// the control: send_action refuses a, so the send path puts nothing to b
@@ -154,7 +154,7 @@ func TestOnlyTheSendPathsOwnMarkCounts(t *testing.T) {
 // link peer's.
 func remoteHTTPQuery(caller, target *astral.Identity, path string) *astral.InFlightQuery {
 	q := unmarkedQuery(caller, target, path, astral.OriginNetwork)
-	q.Extra.Set(apphostmod.ExtraHTTPRemote, true)
+	q.Extra.Set(apphost.ExtraHTTPRemote, true)
 	return q
 }
 
@@ -167,7 +167,7 @@ func TestARemoteHTTPCallerWithoutSendActionIsRefused(t *testing.T) {
 	mod := testMessagingModule(t)
 	authority := authorityOf(mod)
 	mod.Auth = authority
-	authority.Add(authmod.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }))
+	authority.Add(auth.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }))
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
 
 	for name, target := range map[string]*astral.Identity{"hosted": b, "elsewhere": astral.GenerateIdentity()} {

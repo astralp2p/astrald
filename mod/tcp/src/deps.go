@@ -5,9 +5,9 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/exonet"
-	ipmod "github.com/astralp2p/astrald/mod/ip"
+	"github.com/astralp2p/astrald/mod/ip"
 	"github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/tcp"
@@ -15,11 +15,11 @@ import (
 )
 
 type Deps struct {
-	Auth    authmod.Module
+	Auth    auth.Module
 	Exonet  exonet.Module
 	Nodes   nodes.Module
 	Objects objects.Module
-	IP      ipmod.Module
+	IP      ip.Module
 	Tree    tree.Module
 }
 

@@ -2,7 +2,7 @@ package crypto
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -40,7 +40,7 @@ import (
 // pass through here.
 //
 // note: auth.sign_contract applies this rule to each party of a contract.
-func (mod *Module) AuthorizeSigner(ctx *astral.Context, caller *astral.Identity, signerKey *crypto.PublicKey) error {
+func (mod *Module) AuthorizeSigner(ctx *astral.Context, caller *astral.Identity, signerKey *cryptoapi.PublicKey) error {
 	signerID := secp256k1.Identity(signerKey)
 	if signerID == nil {
 		return cryptomod.ErrForeignKey

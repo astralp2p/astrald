@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/ip"
+	ipapi "github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
@@ -25,17 +25,17 @@ func (n identityNode) Identity() *astral.Identity { return n.id }
 // staticIPs reports a fixed list of local IPs.
 type staticIPs struct {
 	ipmod.Module
-	ips []ip.IP
+	ips []ipapi.IP
 }
 
-func (s staticIPs) LocalIPs() ([]ip.IP, error) { return s.ips, nil }
+func (s staticIPs) LocalIPs() ([]ipapi.IP, error) { return s.ips, nil }
 
 // TestResolveEndpointsFollowsListen pins that the local identity resolves to
 // kcp endpoints only while listen is unset or true, and that other identities
 // resolve to nothing.
 func TestResolveEndpointsFollowsListen(t *testing.T) {
 	on, off := astral.Bool(true), astral.Bool(false)
-	localIP, err := ip.ParseIP("192.0.2.1")
+	localIP, err := ipapi.ParseIP("192.0.2.1")
 	if err != nil {
 		t.Fatalf("ParseIP: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestResolveEndpointsFollowsListen(t *testing.T) {
 				config:   Config{ListenPort: 1791},
 				settings: Settings{Listen: &tree.Value[*astral.Bool]{}},
 			}
-			mod.IP = staticIPs{ips: []ip.IP{localIP}}
+			mod.IP = staticIPs{ips: []ipapi.IP{localIP}}
 
 			if test.listen != nil {
 				if err := mod.settings.Listen.Set(ctx, test.listen); err != nil {
@@ -97,9 +97,9 @@ func TestResolveEndpointsFollowsListen(t *testing.T) {
 // public interface address get LocalEndpointTTL, LocalEndpointTTL and 7 d.
 func TestEndpointsTTLByAddressClass(t *testing.T) {
 	mod := &Module{config: Config{ListenPort: 1792}}
-	var ips []ip.IP
+	var ips []ipapi.IP
 	for _, s := range []string{"192.168.1.20", "100.64.0.7", "203.0.113.5"} {
-		a, err := ip.ParseIP(s)
+		a, err := ipapi.ParseIP(s)
 		if err != nil {
 			t.Fatalf("ParseIP(%v): %v", s, err)
 		}

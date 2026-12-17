@@ -10,8 +10,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
 
@@ -27,7 +27,7 @@ func newStallLink(t *testing.T, timeout time.Duration) (*Link, net.Conn) {
 	t.Helper()
 	local, remote := net.Pipe()
 	t.Cleanup(func() { local.Close(); remote.Close() })
-	k := exonetmod.LinkKeepalive{Idle: time.Minute, Timeout: timeout}
+	k := exonet.LinkKeepalive{Idle: time.Minute, Timeout: timeout}
 	link := newLink(&Module{log: log.New(astral.Anyone)}, keepaliveConn{pipeIdentityConn{local}, k}, astral.NewNonce(), true)
 	t.Cleanup(func() { link.Close() })
 	return link, remote
@@ -37,7 +37,7 @@ func newStallLink(t *testing.T, timeout time.Duration) (*Link, net.Conn) {
 // probe write never left: the keepalive's ping timeout or the write watchdog.
 // why either: both fire at the link's ping timeout, so the scheduler picks the first.
 func isStuckProbeCause(err error) bool {
-	return err != nil && (strings.Contains(err.Error(), "ping timeout") || errors.Is(err, nodesmod.ErrWriteStalled))
+	return err != nil && (strings.Contains(err.Error(), "ping timeout") || errors.Is(err, nodes.ErrWriteStalled))
 }
 
 // sendQueued starts n writers on link and returns the channel each one's Send result arrives on.
@@ -89,8 +89,8 @@ func TestWriteStallClosesWithoutNotice(t *testing.T) {
 	start := time.Now()
 	queued := sendQueued(link, 3)
 
-	if err := waitErr(link, start.Add(stallTimeout+stallSlack)); !errors.Is(err, nodesmod.ErrWriteStalled) {
-		t.Fatalf("link error %v at %v after the stall; want %v within %v", err, time.Since(start), nodesmod.ErrWriteStalled, stallTimeout+stallSlack)
+	if err := waitErr(link, start.Add(stallTimeout+stallSlack)); !errors.Is(err, nodes.ErrWriteStalled) {
+		t.Fatalf("link error %v at %v after the stall; want %v within %v", err, time.Since(start), nodes.ErrWriteStalled, stallTimeout+stallSlack)
 	}
 	closeBy := start.Add(stallTimeout + stallSlack)
 	waitDone(t, link, time.Until(closeBy), "link after the write stall")
@@ -120,8 +120,8 @@ func TestLinkClosesWhenWriteStalls(t *testing.T) {
 	}()
 	queued := sendQueued(link, 3)
 
-	if err := waitErr(link, start.Add(stallTimeout+stallSlack)); !errors.Is(err, nodesmod.ErrWriteStalled) {
-		t.Fatalf("link error %v at %v; want %v within %v", err, time.Since(start), nodesmod.ErrWriteStalled, stallTimeout+stallSlack)
+	if err := waitErr(link, start.Add(stallTimeout+stallSlack)); !errors.Is(err, nodes.ErrWriteStalled) {
+		t.Fatalf("link error %v at %v; want %v within %v", err, time.Since(start), nodes.ErrWriteStalled, stallTimeout+stallSlack)
 	}
 	closeBy := start.Add(stallTimeout + stallSlack)
 	waitDone(t, link, time.Until(closeBy), "link with a peer that never reads")
@@ -161,10 +161,10 @@ func TestLinkSlowReaderNotClosed(t *testing.T) {
 // keepaliveNetConn is a conn that reports a remote endpoint and sets its own keepalive, as a transport's conn does.
 type keepaliveNetConn struct {
 	networkedConn
-	k exonetmod.LinkKeepalive
+	k exonet.LinkKeepalive
 }
 
-func (c keepaliveNetConn) LinkKeepalive() exonetmod.LinkKeepalive { return c.k }
+func (c keepaliveNetConn) LinkKeepalive() exonet.LinkKeepalive { return c.k }
 
 // TestWatchedConnKeepsKeepaliveAndNetwork: the link writes through the
 // watchdog wrapper while link.conn stays the transport's conn, so the
@@ -172,7 +172,7 @@ func (c keepaliveNetConn) LinkKeepalive() exonetmod.LinkKeepalive { return c.k }
 func TestWatchedConnKeepsKeepaliveAndNetwork(t *testing.T) {
 	local, remote := net.Pipe()
 	t.Cleanup(func() { local.Close(); remote.Close() })
-	k := exonetmod.LinkKeepalive{Idle: 7 * time.Second, Timeout: 3 * time.Second}
+	k := exonet.LinkKeepalive{Idle: 7 * time.Second, Timeout: 3 * time.Second}
 	conn := keepaliveNetConn{networkedConn{pipeIdentityConn{local}, mustTCP(t, "127.0.0.1:1791")}, k}
 	link := newLink(&Module{log: log.New(astral.Anyone)}, conn, astral.NewNonce(), true)
 	t.Cleanup(func() { link.Close() })

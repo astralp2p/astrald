@@ -33,13 +33,13 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // why the Membership and management permits: they make an identity a swarm
 // member or give it a power.
 // why swarm administration, join and expel: only the user adds and removes
-// nodes (2026-12-01).
+// nodes.
 // why shell, node configuration, app and VFS management: they administer the
 // node that signs the permit.
 // why object storage and administration, app hosting and connect: only the
 // user and the node itself hold them at a chain link, so the node that answers
 // a request passes them through its own node clause alone, and its link would
-// give the filer's app that node's own rights (authorizers matrix, 2026-12-08).
+// give the filer's app that node's own rights (authorizers matrix).
 // note: the connect entry stops only a request that names ConnectAction. A
 // Privileged chain that carries AdminNetwork carries ConnectAction as well
 // (AuthorizeConnectAsNetworkAdmin in mod/user), so the ops that check
@@ -79,7 +79,7 @@ var notRequestable = []string{
 //
 // why the constraint rule: the walk ignores the constraints of an action that
 // does not evaluate them, so such a permit would be honoured in full, wider
-// than the request shows (finding 6, 2026-12-08).
+// than the request shows.
 func RequestablePermit(p *auth.Permit) error {
 	if err := auth.ValidatePermit(p); err != nil {
 		return err

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	apphostapiclient "github.com/astralp2p/astral-go/api/apphost/client"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/apps"
@@ -73,7 +73,7 @@ func (e *evaluatorApp) authorize(ctx *astral.Context, q *routing.IncomingQuery, 
 		return ch.Send(&astral.Ack{})
 	}
 
-	return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
+	return ch.Send(astral.Err(vfs.ErrNotPermitted))
 }
 
 // questions returns the VFS of each question the app was asked, and the type of the action.
@@ -84,9 +84,9 @@ func (e *evaluatorApp) questions() []string {
 	var list []string
 	for _, a := range e.asked {
 		switch a := a.(type) {
-		case *vfsapi.ReadAction:
+		case *vfs.ReadAction:
 			list = append(list, "read "+a.VFSID.String())
-		case *vfsapi.WriteAction:
+		case *vfs.WriteAction:
 			list = append(list, "write "+a.VFSID.String())
 		default:
 			list = append(list, a.ObjectType())
@@ -97,7 +97,7 @@ func (e *evaluatorApp) questions() []string {
 }
 
 // registerAppWith registers a new app through apphost.register with req.
-func (a *acceptanceNode) registerAppWith(req *apphostapi.RegisterRequest) *acceptanceApp {
+func (a *acceptanceNode) registerAppWith(req *apphost.RegisterRequest) *acceptanceApp {
 	a.t.Helper()
 
 	ch := a.mustChannel(a.tokenless(), "apphost.register", nil)
@@ -109,7 +109,7 @@ func (a *acceptanceNode) registerAppWith(req *apphostapi.RegisterRequest) *accep
 	if err != nil {
 		a.t.Fatalf("apphost.register: %v", err)
 	}
-	token, ok := answer.(*apphostapi.AccessToken)
+	token, ok := answer.(*apphost.AccessToken)
 	if !ok {
 		a.t.Fatalf("apphost.register answered %#v", answer)
 	}
@@ -127,7 +127,7 @@ func (a *acceptanceNode) serveEvaluator(app *acceptanceApp) (*evaluatorApp, func
 	if err != nil {
 		a.t.Fatalf("new op: %v", err)
 	}
-	if err = router.AddOp(vfsapi.MethodAuthorize, op); err != nil {
+	if err = router.AddOp(vfs.MethodAuthorize, op); err != nil {
 		a.t.Fatalf("add op: %v", err)
 	}
 
@@ -163,7 +163,7 @@ func (a *acceptanceNode) evaluatorOf(app *acceptanceApp) string {
 	a.t.Helper()
 
 	answer, err := a.call(app.client, "vfs.statfs", nil)
-	info, ok := answer.(*vfsapi.Info)
+	info, ok := answer.(*vfs.Info)
 	if err != nil || !ok {
 		a.t.Fatalf("vfs.statfs answered %#v, %v", answer, err)
 	}
@@ -200,7 +200,7 @@ func TestAcceptanceEvaluatorDecidesForRefusedCallers(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	owner := a.registerApp()
-	caller := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
 	if got, want := a.evaluatorOf(owner), "astral://"+owner.id.String()+":vfs.authorize"; got != want {
 		t.Fatalf("the registered app's evaluator is %q; want %q", got, want)
@@ -231,7 +231,7 @@ func TestAcceptanceEvaluatorIsNotAskedAboutTheOwnerOrTheUser(t *testing.T) {
 	a := startAcceptanceNode(t)
 	user := a.claim()
 	owner := a.registerApp()
-	caller := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
 	e, stop := a.serveEvaluator(owner)
 	e.answer.Store(int32(answerNo))
@@ -260,7 +260,7 @@ func TestAcceptanceEvaluatorIsAskedAboutItsOwnVFSOnly(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	owner, other := a.registerApp(), a.registerApp()
-	caller := a.registerAppWith(&apphostapi.RegisterRequest{Evaluator: astral.NewBool(false)})
+	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
 	e, _ := a.serveEvaluator(owner)
 	e.answer.Store(int32(answerYes))
@@ -289,7 +289,7 @@ func TestAcceptanceEvaluatorIsAskedAboutItsOwnVFSOnly(t *testing.T) {
 
 	answer, err = a.call(caller.client, "vfs.set_evaluator",
 		query.Args{"vfs": owner.id, "endpoint": "astral://" + caller.id.String() + ":vfs.authorize"})
-	if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfsapi.ErrNotPermitted.Error() {
+	if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfs.ErrNotPermitted.Error() {
 		t.Fatalf("vfs.set_evaluator by a stranger answered %#v, %v; want not permitted", answer, err)
 	}
 }
@@ -298,10 +298,10 @@ func TestAcceptanceEvaluatorIsAskedAboutItsOwnVFSOnly(t *testing.T) {
 func TestAcceptanceRegisterWithoutAVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
-	app := a.registerAppWith(&apphostapi.RegisterRequest{Vfs: astral.NewBool(false)})
+	app := a.registerAppWith(&apphost.RegisterRequest{Vfs: astral.NewBool(false)})
 
 	answer, err := a.call(app.client, "vfs.statfs", nil)
-	if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfsapi.ErrNoSuchVFS.Error() {
+	if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfs.ErrNoSuchVFS.Error() {
 		t.Fatalf("vfs.statfs answered %#v, %v; want no such vfs", answer, err)
 	}
 }

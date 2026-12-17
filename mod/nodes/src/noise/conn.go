@@ -1,7 +1,7 @@
 package noise
 
 import (
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/brontide"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
@@ -32,11 +32,11 @@ func (conn *Conn) Outbound() bool {
 	return conn.conn.Outbound()
 }
 
-func (conn *Conn) LocalEndpoint() exonet.Endpoint {
+func (conn *Conn) LocalEndpoint() exonetapi.Endpoint {
 	return conn.conn.LocalEndpoint()
 }
 
-func (conn *Conn) RemoteEndpoint() exonet.Endpoint {
+func (conn *Conn) RemoteEndpoint() exonetapi.Endpoint {
 	return conn.conn.RemoteEndpoint()
 }
 

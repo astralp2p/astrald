@@ -122,7 +122,7 @@ async def main():
     assert r["refused"] and NOT_FRESH in r["detail"], (
         f"sys.register_manager on the claimed node: {r['detail']} — want {NOT_FRESH!r}")
     # why a token: node1 is the User's node, a Privileged member, and approves
-    # a registration it files itself; no policy is asked (held decision S7)
+    # a registration it files itself; no policy is asked
     r = out["register"]
     assert not r["refused"], (
         f"apphost.register without a token on the claimed node: {r['detail']} — "

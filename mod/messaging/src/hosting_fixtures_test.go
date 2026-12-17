@@ -7,16 +7,16 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/messaging"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/assets"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	secp256k1signer "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	secp256k1engine "github.com/astralp2p/astrald/mod/secp256k1/src"
 	"github.com/astralp2p/astrald/resources"
 	"gorm.io/gorm"
@@ -38,48 +38,48 @@ type keyring struct {
 	cryptomod.Module
 
 	mu   sync.Mutex
-	keys map[string]*crypto.PrivateKey // by compressed public key, hex
+	keys map[string]*cryptoapi.PrivateKey // by compressed public key, hex
 }
 
 func newKeyring() *keyring {
-	return &keyring{keys: map[string]*crypto.PrivateKey{}}
+	return &keyring{keys: map[string]*cryptoapi.PrivateKey{}}
 }
 
 // mint makes a key the keyring holds and answers its identity.
 func (k *keyring) mint() *astral.Identity {
-	key := secp256k1.New()
+	key := secp256k1api.New()
 	_ = k.AddToIndex(key)
-	return secp256k1.Identity(secp256k1.PublicKey(key))
+	return secp256k1api.Identity(secp256k1api.PublicKey(key))
 }
 
 func (k *keyring) AddToIndex(obj astral.Object) error {
-	key, ok := obj.(*crypto.PrivateKey)
+	key, ok := obj.(*cryptoapi.PrivateKey)
 	if !ok {
 		return astral.NewErrUnexpectedObject(obj)
 	}
 
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.keys[hex.EncodeToString(secp256k1.PublicKey(key).Key)] = key
+	k.keys[hex.EncodeToString(secp256k1api.PublicKey(key).Key)] = key
 	return nil
 }
 
-func (k *keyring) find(pub *crypto.PublicKey) (*crypto.PrivateKey, bool) {
+func (k *keyring) find(pub *cryptoapi.PublicKey) (*cryptoapi.PrivateKey, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	key, ok := k.keys[hex.EncodeToString(pub.Key)]
 	return key, ok
 }
 
-func (k *keyring) Sign(ctx *astral.Context, pub *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
+func (k *keyring) Sign(ctx *astral.Context, pub *cryptoapi.PublicKey, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
 	key, ok := k.find(pub)
 	if !ok {
 		return nil, errors.New("the node holds no private key for this identity")
 	}
-	return secp256k1signer.NewHashSignerASN1(key).SignHash(ctx, obj.SignableHash())
+	return secp256k1mod.NewHashSignerASN1(key).SignHash(ctx, obj.SignableHash())
 }
 
-func (k *keyring) Verify(pub *crypto.PublicKey, sig *crypto.Signature, obj crypto.SignableTextObject) error {
+func (k *keyring) Verify(pub *cryptoapi.PublicKey, sig *cryptoapi.Signature, obj cryptoapi.SignableTextObject) error {
 	if sig == nil {
 		return errors.New("signature is nil")
 	}
@@ -155,7 +155,7 @@ func hostedParticipant(t *testing.T, mod *Module) *astral.Identity {
 
 // hostingContracts answers the active hosting contracts this node issued the
 // mailbox identity, as the real auth module holds them.
-func hostingContracts(t *testing.T, mod *Module, mailbox *astral.Identity) []*auth.SignedContract {
+func hostingContracts(t *testing.T, mod *Module, mailbox *astral.Identity) []*authapi.SignedContract {
 	t.Helper()
 
 	list, err := authorityOf(mod).SignedContracts().

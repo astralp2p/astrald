@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -13,8 +13,8 @@ import (
 
 // The management permits a test gives a node.
 var (
-	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
-	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
+	manageSwarmAction    = userapi.ManageSwarmAction{}.ObjectType()
+	manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
 )
 
 // swarmUser is a user module whose local swarm is fixed.
@@ -33,7 +33,7 @@ type powerAuth struct {
 	powers map[string][]string // node identity → the management permits the test set
 }
 
-func (a *powerAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *powerAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	return slices.Contains(a.powers[action.Actor().String()], action.ObjectType())
 }
 

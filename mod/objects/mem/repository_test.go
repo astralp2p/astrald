@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 func store(t *testing.T, repo *Repository, payload []byte) *astral.ObjectID {
@@ -69,7 +69,7 @@ func TestDeleteMissingObjectKeepsQuota(t *testing.T) {
 	}
 
 	// a second Delete of the same object finds nothing and releases nothing
-	if err := repo.Delete(ctx, id); err != objectsmod.ErrNotFound {
+	if err := repo.Delete(ctx, id); err != objects.ErrNotFound {
 		t.Fatalf("second Delete = %v, want ErrNotFound", err)
 	}
 
@@ -287,7 +287,7 @@ func partialOf(t *testing.T, id *astral.ObjectID) *astral.ObjectID {
 }
 
 // readAndClose reads r to the end and closes it.
-func readAndClose(t *testing.T, r objectsmod.Reader) []byte {
+func readAndClose(t *testing.T, r objects.Reader) []byte {
 	t.Helper()
 	defer r.Close()
 
@@ -319,9 +319,9 @@ func TestReadRanges(t *testing.T) {
 		{"offset 1 and maximum limit", 1, math.MaxInt64, "ello astral", nil},
 		{"offset at the end", 12, 0, "", nil},
 		{"offset at the end with a limit", 12, 5, "", nil},
-		{"offset past the end", 13, 0, "", objectsmod.ErrOutOfBounds},
-		{"negative offset", -1, 0, "", objectsmod.ErrOutOfBounds},
-		{"negative limit", 0, -1, "", objectsmod.ErrOutOfBounds},
+		{"offset past the end", 13, 0, "", objects.ErrOutOfBounds},
+		{"negative offset", -1, 0, "", objects.ErrOutOfBounds},
+		{"negative limit", 0, -1, "", objects.ErrOutOfBounds},
 	} {
 		for name, arg := range map[string]*astral.ObjectID{"full": id, "partial": partialOf(t, id)} {
 			t.Run(tc.name+"/"+name, func(t *testing.T) {
@@ -406,7 +406,7 @@ func TestPartialSizeZeroIDStaysPartial(t *testing.T) {
 	if ok, err := repo.Contains(ctx, unknown); ok || err != nil {
 		t.Errorf("Contains(unknown partial) = %v, %v, want false, nil", ok, err)
 	}
-	if err := repo.Delete(ctx, unknown); !errors.Is(err, objectsmod.ErrNotFound) {
+	if err := repo.Delete(ctx, unknown); !errors.Is(err, objects.ErrNotFound) {
 		t.Errorf("Delete(unknown partial) = %v, want ErrNotFound", err)
 	}
 }
@@ -421,13 +421,13 @@ func TestFullIDOfAnotherSizeMisses(t *testing.T) {
 	for _, size := range []uint64{id.Size - 1, id.Size + 1} {
 		var other = &astral.ObjectID{Size: size, Hash: id.Hash}
 
-		if _, err := repo.Read(ctx, other, 0, 0); !errors.Is(err, objectsmod.ErrNotFound) {
+		if _, err := repo.Read(ctx, other, 0, 0); !errors.Is(err, objects.ErrNotFound) {
 			t.Errorf("Read(%v) = %v, want ErrNotFound", other, err)
 		}
 		if ok, err := repo.Contains(ctx, other); ok || err != nil {
 			t.Errorf("Contains(%v) = %v, %v, want false, nil", other, ok, err)
 		}
-		if err := repo.Delete(ctx, other); !errors.Is(err, objectsmod.ErrNotFound) {
+		if err := repo.Delete(ctx, other); !errors.Is(err, objects.ErrNotFound) {
 			t.Errorf("Delete(%v) = %v, want ErrNotFound", other, err)
 		}
 	}
@@ -457,10 +457,10 @@ func TestPartialIDLookup(t *testing.T) {
 	if ok, err := repo.Contains(ctx, miss); ok || err != nil {
 		t.Errorf("Contains(miss) = %v, %v, want false, nil", ok, err)
 	}
-	if _, err := repo.Read(ctx, miss, 0, 0); !errors.Is(err, objectsmod.ErrNotFound) {
+	if _, err := repo.Read(ctx, miss, 0, 0); !errors.Is(err, objects.ErrNotFound) {
 		t.Errorf("Read(miss) = %v, want ErrNotFound", err)
 	}
-	if err := repo.Delete(ctx, miss); !errors.Is(err, objectsmod.ErrNotFound) {
+	if err := repo.Delete(ctx, miss); !errors.Is(err, objects.ErrNotFound) {
 		t.Errorf("Delete(miss) = %v, want ErrNotFound", err)
 	}
 
@@ -501,7 +501,7 @@ func TestDeleteByPartialID(t *testing.T) {
 	if err := repo.Delete(ctx, arg); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if err := repo.Delete(ctx, arg); !errors.Is(err, objectsmod.ErrNotFound) {
+	if err := repo.Delete(ctx, arg); !errors.Is(err, objects.ErrNotFound) {
 		t.Errorf("second Delete = %v, want ErrNotFound", err)
 	}
 	if ok, err := repo.Contains(ctx, id); ok || err != nil {
@@ -562,7 +562,7 @@ func churnObject(t *testing.T, repo *Repository, payload []byte) {
 				t.Errorf("ID() = %v, want %v", got, id)
 			}
 			r.Close()
-		} else if !errors.Is(err, objectsmod.ErrNotFound) {
+		} else if !errors.Is(err, objects.ErrNotFound) {
 			t.Errorf("Read: %v", err)
 		}
 
@@ -570,7 +570,7 @@ func churnObject(t *testing.T, repo *Repository, payload []byte) {
 			t.Errorf("Contains: %v", err)
 		}
 
-		if err := repo.Delete(ctx, partial); err != nil && !errors.Is(err, objectsmod.ErrNotFound) {
+		if err := repo.Delete(ctx, partial); err != nil && !errors.Is(err, objects.ErrNotFound) {
 			t.Errorf("Delete: %v", err)
 		}
 	}
@@ -700,9 +700,9 @@ func TestRepository_ReadBounds(t *testing.T) {
 		{offset: 3, limit: 4, want: "3456"},
 		{offset: 8, limit: 5, want: "89"},
 		{offset: 10, limit: 0, want: ""},
-		{offset: 11, limit: 0, wantErr: objectsmod.ErrOutOfBounds},
-		{offset: -1, limit: 0, wantErr: objectsmod.ErrOutOfBounds},
-		{offset: 0, limit: -1, wantErr: objectsmod.ErrOutOfBounds},
+		{offset: 11, limit: 0, wantErr: objects.ErrOutOfBounds},
+		{offset: -1, limit: 0, wantErr: objects.ErrOutOfBounds},
+		{offset: 0, limit: -1, wantErr: objects.ErrOutOfBounds},
 	} {
 		r, err := repo.Read(ctx, id, tc.offset, tc.limit)
 		if tc.wantErr != nil {
@@ -737,12 +737,12 @@ func TestRepository_ReadAndDeleteErrors(t *testing.T) {
 		t.Errorf("Read in network zone: got %v, want %v", err, astral.ErrZoneExcluded)
 	}
 
-	if _, err := repo.Read(ctx, unknown, 0, 0); !errors.Is(err, objectsmod.ErrNotFound) {
-		t.Errorf("Read(unknown): got %v, want %v", err, objectsmod.ErrNotFound)
+	if _, err := repo.Read(ctx, unknown, 0, 0); !errors.Is(err, objects.ErrNotFound) {
+		t.Errorf("Read(unknown): got %v, want %v", err, objects.ErrNotFound)
 	}
 
-	if err := repo.Delete(ctx, unknown); !errors.Is(err, objectsmod.ErrNotFound) {
-		t.Errorf("Delete(unknown): got %v, want %v", err, objectsmod.ErrNotFound)
+	if err := repo.Delete(ctx, unknown); !errors.Is(err, objects.ErrNotFound) {
+		t.Errorf("Delete(unknown): got %v, want %v", err, objects.ErrNotFound)
 	}
 
 	if err := repo.Delete(ctx, id); err != nil {
@@ -757,16 +757,16 @@ func TestRepository_NoSpaceLeft(t *testing.T) {
 	repo := New("m", 5)
 	ctx := astral.NewContext(nil)
 
-	if _, err := repo.Create(ctx, &objectsmod.CreateOpts{Alloc: 6}); !errors.Is(err, objectsmod.ErrNoSpaceLeft) {
-		t.Errorf("Create(Alloc: 6) on size 5: got %v, want %v", err, objectsmod.ErrNoSpaceLeft)
+	if _, err := repo.Create(ctx, &objects.CreateOpts{Alloc: 6}); !errors.Is(err, objects.ErrNoSpaceLeft) {
+		t.Errorf("Create(Alloc: 6) on size 5: got %v, want %v", err, objects.ErrNoSpaceLeft)
 	}
 
-	w, err := repo.Create(ctx, &objectsmod.CreateOpts{Alloc: 5})
+	w, err := repo.Create(ctx, &objects.CreateOpts{Alloc: 5})
 	if err != nil {
 		t.Fatalf("Create(Alloc: 5) on size 5: %v", err)
 	}
-	if _, err := w.Write([]byte("012345")); !errors.Is(err, objectsmod.ErrNoSpaceLeft) {
-		t.Errorf("Write of 6 bytes on size 5: got %v, want %v", err, objectsmod.ErrNoSpaceLeft)
+	if _, err := w.Write([]byte("012345")); !errors.Is(err, objects.ErrNoSpaceLeft) {
+		t.Errorf("Write of 6 bytes on size 5: got %v, want %v", err, objects.ErrNoSpaceLeft)
 	}
 	if err := w.Discard(); err != nil {
 		t.Errorf("Discard: %v", err)
@@ -789,11 +789,11 @@ func TestWriter_ClosedStates(t *testing.T) {
 			t.Fatalf("first Commit: %v", err)
 		}
 
-		if _, err := w.Commit(); !errors.Is(err, objectsmod.ErrClosedPipe) {
-			t.Errorf("second Commit: got %v, want %v", err, objectsmod.ErrClosedPipe)
+		if _, err := w.Commit(); !errors.Is(err, objects.ErrClosedPipe) {
+			t.Errorf("second Commit: got %v, want %v", err, objects.ErrClosedPipe)
 		}
-		if _, err := w.Write([]byte("d")); !errors.Is(err, objectsmod.ErrClosedPipe) {
-			t.Errorf("Write after Commit: got %v, want %v", err, objectsmod.ErrClosedPipe)
+		if _, err := w.Write([]byte("d")); !errors.Is(err, objects.ErrClosedPipe) {
+			t.Errorf("Write after Commit: got %v, want %v", err, objects.ErrClosedPipe)
 		}
 	})
 

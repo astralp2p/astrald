@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -82,10 +82,10 @@ type followObjects struct {
 func (o *followObjects) GetRepository(string) objectsmod.Repository { return o.repo }
 func (o *followObjects) ReadDefault() objectsmod.Repository         { return o.repo }
 
-func (o *followObjects) Probe(ctx *astral.Context, _ objectsmod.Repository, _ *astral.ObjectID) (*objects.Probe, error) {
+func (o *followObjects) Probe(ctx *astral.Context, _ objectsmod.Repository, _ *astral.ObjectID) (*objectsapi.Probe, error) {
 	o.probes++
 	o.probeCtx = ctx
-	return &objects.Probe{Type: astral.String8(o.probeType)}, nil
+	return &objectsapi.Probe{Type: astral.String8(o.probeType)}, nil
 }
 
 func (o *followObjects) Load(ctx *astral.Context, _ objectsmod.Repository, _ *astral.ObjectID) (astral.Object, error) {

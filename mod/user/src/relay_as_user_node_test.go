@@ -88,8 +88,8 @@ func requireRejected(t *testing.T, what string, err error) {
 	}
 }
 
-// TestMemberCannotRelayAsUser: a sibling relays no query whose caller is the user, whatever its powers
-// (relay as the user ends, decided 2026-12-01). The same sibling asking as itself is answered,
+// TestMemberCannotRelayAsUser: a sibling relays no query whose caller is the user, whatever its powers.
+// The same sibling asking as itself is answered,
 // so the link and the membership hold.
 func TestMemberCannotRelayAsUser(t *testing.T) {
 	a, b, userID := siblings(t)

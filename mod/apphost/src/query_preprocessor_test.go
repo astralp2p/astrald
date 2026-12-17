@@ -7,13 +7,13 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/nodes"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user"
 )
 
 // memberUser is a user module of a node claimed by user whose local swarm is
 // members; a nil user is an unclaimed node.
 type memberUser struct {
-	usermod.Module
+	user.Module
 	user    *astral.Identity
 	members []*astral.Identity
 }
@@ -62,7 +62,7 @@ func TestPreprocessQueryRelaysOnlyThroughSwarmMembers(t *testing.T) {
 func TestPreprocessQueryOnAnUnclaimedNodeRelaysThroughEveryHost(t *testing.T) {
 	self, a, b, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	for name, user := range map[string]usermod.Module{
+	for name, user := range map[string]user.Module{
 		"no user module":  nil,
 		"no active claim": &memberUser{members: []*astral.Identity{a}},
 	} {

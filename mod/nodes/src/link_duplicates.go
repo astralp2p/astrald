@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 )
 
 // zeroKey is the compressed-key form of the zero identity, the lowest of all.
@@ -180,12 +180,12 @@ func (pool *LinkPool) closeExcess(loser, survivor *Link) {
 		return
 	}
 	if !hasOpenSession(loser) {
-		loser.CloseWithError(nodesmod.ErrExcessLink)
+		loser.CloseWithError(nodes.ErrExcessLink)
 		return
 	}
 	go func() {
 		pool.mod.moveSessions(loser.id, survivor, (*session).IsOpen)
-		loser.CloseWithError(nodesmod.ErrExcessLink)
+		loser.CloseWithError(nodes.ErrExcessLink)
 	}()
 }
 

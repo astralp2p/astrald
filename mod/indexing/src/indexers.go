@@ -4,7 +4,7 @@ import (
 	"errors"
 	indexingmod "github.com/astralp2p/astrald/mod/indexing"
 
-	"github.com/astralp2p/astral-go/api/indexing"
+	indexingapi "github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -35,7 +35,7 @@ func (i *indexerHandle) ownedBy(id *astral.Identity) bool {
 // nonceFor returns the registration's nonce to its owner.
 func (i *indexerHandle) nonceFor(id *astral.Identity) (astral.Nonce, error) {
 	if !i.ownedBy(id) {
-		return 0, indexing.ErrIndexerNameTaken
+		return 0, indexingapi.ErrIndexerNameTaken
 	}
 	return i.nonce, nil
 }
@@ -150,7 +150,7 @@ func (mod *Module) UnregisterIndexer(ctx *astral.Context, nonce astral.Nonce) er
 		return err
 	}
 	if idxer == nil {
-		return indexing.ErrIndexNotFound
+		return indexingapi.ErrIndexNotFound
 	}
 
 	return deleteIndexerTree(ctx, idxer.node)
@@ -164,7 +164,7 @@ func (mod *Module) UpdateIndexerState(ctx *astral.Context, nonce astral.Nonce, r
 		return err
 	}
 	if idxer == nil {
-		return indexing.ErrIndexNotFound
+		return indexingapi.ErrIndexNotFound
 	}
 
 	return idxer.setState(ctx, repoName, version)

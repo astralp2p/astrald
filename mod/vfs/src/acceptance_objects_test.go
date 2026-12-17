@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 )
@@ -71,42 +71,42 @@ func TestAcceptancePurgeWindow(t *testing.T) {
 	app := a.registerApp()
 
 	file := a.mustWrite(app.client, "/kept.txt", []byte("the content of a file"))
-	untouched := a.commit(objectsapi.RepoLocal, []byte("untouched"))
-	read := a.commit(objectsapi.RepoLocal, []byte("read within the window"))
+	untouched := a.commit(objects.RepoLocal, []byte("untouched"))
+	read := a.commit(objects.RepoLocal, []byte("read within the window"))
 	a.age(3 * time.Hour)
 
 	if _, err := a.readRaw(a.as(a.nodeID()), "objects.read", query.Args{"id": read}); err != nil {
 		t.Fatalf("objects.read: %v", err)
 	}
-	fresh := a.commit(objectsapi.RepoLocal, []byte("committed within the window"))
+	fresh := a.commit(objects.RepoLocal, []byte("committed within the window"))
 
-	dry := a.purge(objectsapi.RepoLocal, 2*time.Hour, true)
+	dry := a.purge(objects.RepoLocal, 2*time.Hour, true)
 	expectPurged(t, "a dry purge", dry, untouched)
-	if !a.contains(objectsapi.RepoLocal, untouched) {
+	if !a.contains(objects.RepoLocal, untouched) {
 		t.Fatal("a dry purge deleted an object")
 	}
 
-	run := a.purge(objectsapi.RepoLocal, 2*time.Hour, false)
+	run := a.purge(objects.RepoLocal, 2*time.Hour, false)
 	expectPurged(t, "a purge", run, untouched)
 	if !slices.Equal(dry, run) {
 		t.Errorf("the dry purge answered %v and the purge %v", dry, run)
 	}
-	if a.contains(objectsapi.RepoLocal, untouched) {
+	if a.contains(objects.RepoLocal, untouched) {
 		t.Error("the purged object is still in local")
 	}
 	for name, id := range map[string]*astral.ObjectID{"file": &file.ID, "read": read, "fresh": fresh} {
-		if !a.contains(objectsapi.RepoLocal, id) {
+		if !a.contains(objects.RepoLocal, id) {
 			t.Errorf("the %v object was deleted", name)
 		}
 	}
 
-	old := a.commit(objectsapi.RepoLocal, []byte("committed two hours ago"))
+	old := a.commit(objects.RepoLocal, []byte("committed two hours ago"))
 	a.age(90 * time.Minute)
-	recent := a.commit(objectsapi.RepoLocal, []byte("committed half an hour ago"))
+	recent := a.commit(objects.RepoLocal, []byte("committed half an hour ago"))
 	a.age(30 * time.Minute)
 
-	expectPurged(t, "a purge without untouched", a.purge(objectsapi.RepoLocal, 0, false), old, read, fresh)
-	if !a.contains(objectsapi.RepoLocal, recent) || !a.contains(objectsapi.RepoLocal, &file.ID) {
+	expectPurged(t, "a purge without untouched", a.purge(objects.RepoLocal, 0, false), old, read, fresh)
+	if !a.contains(objects.RepoLocal, recent) || !a.contains(objects.RepoLocal, &file.ID) {
 		t.Error("a purge without untouched deleted an object touched within one hour, or a file's content")
 	}
 }
@@ -118,7 +118,7 @@ func TestAcceptanceHoldersSurviveAPurgeOfLocal(t *testing.T) {
 	a.claim()
 	a.registerApp()
 
-	unheld := a.commit(objectsapi.RepoLocal, []byte("unheld"))
+	unheld := a.commit(objects.RepoLocal, []byte("unheld"))
 	keys := a.inLocal(a.indexed("crypto__private_keys", "key_id"))
 	contracts := a.inLocal(a.indexed("auth__contracts", "object_id"))
 	if len(keys) == 0 || len(contracts) == 0 {
@@ -126,10 +126,10 @@ func TestAcceptanceHoldersSurviveAPurgeOfLocal(t *testing.T) {
 	}
 
 	a.age(3 * time.Hour)
-	expectPurged(t, "a purge of local", a.purge(objectsapi.RepoLocal, time.Hour, false), unheld)
+	expectPurged(t, "a purge of local", a.purge(objects.RepoLocal, time.Hour, false), unheld)
 
 	for _, id := range append(keys, contracts...) {
-		if !a.contains(objectsapi.RepoLocal, id) {
+		if !a.contains(objects.RepoLocal, id) {
 			t.Errorf("%v, an indexed key or an active contract, is not in local after the purge", id)
 		}
 	}
@@ -146,7 +146,7 @@ func (a *acceptanceNode) inLocal(ids []string) []*astral.ObjectID {
 		if err != nil {
 			a.t.Fatalf("parse %v: %v", s, err)
 		}
-		if a.contains(objectsapi.RepoLocal, id) {
+		if a.contains(objects.RepoLocal, id) {
 			local = append(local, id)
 		}
 	}
@@ -187,12 +187,12 @@ func TestAcceptanceReadRoutesMoveTheReadTime(t *testing.T) {
 	if mem := a.commit("mem0", content); !mem.IsEqual(id) {
 		t.Fatalf("the memory copy is %v; want %v", mem, id)
 	}
-	probe, err := a.objects().Probe(a.ctx, a.objects().GetRepository(objectsapi.RepoDevice), id)
+	probe, err := a.objects().Probe(a.ctx, a.objects().GetRepository(objects.RepoDevice), id)
 	if err != nil || probe.Repo != "mem0" {
 		t.Fatalf("a read of the group device is served by %v, %v; want mem0", probe, err)
 	}
 	a.expectReadMoves("a group read served from memory", id, 2, func() error {
-		_, err := a.readRaw(app.client, "objects.read", query.Args{"id": id, "repo": objectsapi.RepoDevice})
+		_, err := a.readRaw(app.client, "objects.read", query.Args{"id": id, "repo": objects.RepoDevice})
 		return err
 	})
 }
@@ -248,8 +248,8 @@ func TestAcceptanceHousekeepingLeavesReadTimes(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	a.registerApp()
-	a.commit(objectsapi.RepoLocal, []byte("a plain object"))
-	a.commit(objectsapi.RepoLocal, bytes.Repeat([]byte{1}, 70<<10))
+	a.commit(objects.RepoLocal, []byte("a plain object"))
+	a.commit(objects.RepoLocal, bytes.Repeat([]byte{1}, 70<<10))
 
 	contracts := a.indexed("auth__contracts", "object_id")
 	keys := a.indexed("crypto__private_keys", "key_id")
@@ -277,8 +277,8 @@ func TestAcceptanceHousekeepingLeavesReadTimes(t *testing.T) {
 	a.age(2 * time.Hour)
 	before = a.trackingLeaf("")
 	for id := range before {
-		answer, err := a.call(a.as(a.nodeID()), "objects.probe", query.Args{"id": id, "repo": objectsapi.RepoDevice})
-		if _, ok := answer.(*objectsapi.Probe); err != nil || !ok {
+		answer, err := a.call(a.as(a.nodeID()), "objects.probe", query.Args{"id": id, "repo": objects.RepoDevice})
+		if _, ok := answer.(*objects.Probe); err != nil || !ok {
 			t.Errorf("objects.probe %v answered %#v, %v", id, answer, err)
 		}
 	}

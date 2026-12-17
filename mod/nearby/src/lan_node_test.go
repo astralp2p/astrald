@@ -13,7 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/nodes"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	nearbysrc "github.com/astralp2p/astrald/mod/nearby/src"
@@ -195,7 +195,7 @@ func TestJoinFindsAStealthSwarmNodeOnTheLAN(t *testing.T) {
 		result <- joined{signed, err}
 	}()
 
-	answer, ok := swarm.AnswerAsUser(userID, fresh.Identity(), true).(*user.ContractSignature)
+	answer, ok := swarm.AnswerAsUser(userID, fresh.Identity(), true).(*userapi.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}

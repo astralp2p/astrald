@@ -5,25 +5,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/ip"
+	ipapi "github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	ipmod "github.com/astralp2p/astrald/mod/ip"
-	natmod "github.com/astralp2p/astrald/mod/nat"
+	"github.com/astralp2p/astrald/mod/nat"
 )
 
 // fixedIPs reports a fixed set of public IP candidates.
 type fixedIPs struct {
 	ipmod.Module
-	ips []ip.IP
+	ips []ipapi.IP
 }
 
-func (f *fixedIPs) PublicIPCandidates() []ip.IP { return f.ips }
+func (f *fixedIPs) PublicIPCandidates() []ipapi.IP { return f.ips }
 
-func parseIPs(addrs ...string) []ip.IP {
-	var out []ip.IP
+func parseIPs(addrs ...string) []ipapi.IP {
+	var out []ipapi.IP
 	for _, a := range addrs {
-		out = append(out, ip.IP(net.ParseIP(a)))
+		out = append(out, ipapi.IP(net.ParseIP(a)))
 	}
 	return out
 }
@@ -33,7 +33,7 @@ func parseIPs(addrs ...string) []ip.IP {
 func TestEvaluateEnabledRequiresPublicIPv4(t *testing.T) {
 	cases := []struct {
 		name    string
-		ips     []ip.IP
+		ips     []ipapi.IP
 		enabled bool
 	}{
 		{"no candidates", nil, false},
@@ -84,7 +84,7 @@ func TestNodePunchAnswersNoSuitableIP(t *testing.T) {
 	if len(objs) != 1 || objs[0].ObjectType() != "error_message" {
 		t.Fatalf("the op answered %v; want one error_message", objs)
 	}
-	if got, want := objs[0].(astral.Error).Error(), natmod.ErrNoSuitableIP.Error(); got != want {
+	if got, want := objs[0].(astral.Error).Error(), nat.ErrNoSuitableIP.Error(); got != want {
 		t.Fatalf("error %q; want %q", got, want)
 	}
 }

@@ -10,7 +10,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	sysapi "github.com/astralp2p/astral-go/api/sys"
+	"github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -19,9 +19,9 @@ var errProvisionRefused = errors.New("provision refused")
 
 // registerManager routes sys.register_manager with req and returns the
 // caller's end of the connection.
-func registerManager(t *testing.T, mod *Module, req *sysapi.RegisterManagerRequest) *recordingWriter {
+func registerManager(t *testing.T, mod *Module, req *sys.RegisterManagerRequest) *recordingWriter {
 	t.Helper()
-	return routeSending(t, mod.OpRegisterManager, localQuery(sysapi.MethodRegisterManager), req)
+	return routeSending(t, mod.OpRegisterManager, localQuery(sys.MethodRegisterManager), req)
 }
 
 // TestRegisterManagerProvisionsWithoutBindings: a fresh node provisions the
@@ -31,7 +31,7 @@ func TestRegisterManagerProvisionsWithoutBindings(t *testing.T) {
 	mod, apps, _ := freshModule()
 	ctx := astral.NewContext(nil)
 
-	w := registerManager(t, mod, &sysapi.RegisterManagerRequest{Name: "control-plane"})
+	w := registerManager(t, mod, &sys.RegisterManagerRequest{Name: "control-plane"})
 
 	token, ok := w.answer(t).(*apphost.AccessToken)
 	if !ok {
@@ -58,7 +58,7 @@ func TestRegisterManagerProvisionsFromContractPermitsOnly(t *testing.T) {
 		{Action: "mod.auth.sudo_action"},
 	}
 
-	w := registerManager(t, mod, &sysapi.RegisterManagerRequest{Name: "control-plane", ContractPermits: permits})
+	w := registerManager(t, mod, &sys.RegisterManagerRequest{Name: "control-plane", ContractPermits: permits})
 
 	if _, ok := w.answer(t).(*apphost.AccessToken); !ok {
 		t.Fatal("answer is not an access token")
@@ -91,9 +91,9 @@ func TestRegisterManagerRefusesANodeThatIsNotFresh(t *testing.T) {
 		mod  *Module
 		apps *fakeApphost
 	}{"appointed": {appointed, appointedApps}, "claimed": {claimed, claimedApps}, "owned before": {owned, ownedApps}} {
-		w := registerManager(t, c.mod, &sysapi.RegisterManagerRequest{})
-		if got := w.refusal(t); got != sysapi.ErrNotFresh.Error() {
-			t.Fatalf("%v: refusal %q; want %q", name, got, sysapi.ErrNotFresh)
+		w := registerManager(t, c.mod, &sys.RegisterManagerRequest{})
+		if got := w.refusal(t); got != sys.ErrNotFresh.Error() {
+			t.Fatalf("%v: refusal %q; want %q", name, got, sys.ErrNotFresh)
 		}
 		if n := c.apps.issued(); n != 0 {
 			t.Fatalf("%v: issued %d tokens; want none", name, n)
@@ -116,7 +116,7 @@ func TestRegisterManagerAppointsOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			answers <- registerManager(t, mod, &sysapi.RegisterManagerRequest{}).answer(t)
+			answers <- registerManager(t, mod, &sys.RegisterManagerRequest{}).answer(t)
 		}()
 	}
 	wg.Wait()
@@ -145,7 +145,7 @@ func TestRegisterManagerLeavesTheNodeFreshOnFailure(t *testing.T) {
 	mod, apps, _ := freshModule()
 
 	apps.err = errProvisionRefused
-	w := registerManager(t, mod, &sysapi.RegisterManagerRequest{})
+	w := registerManager(t, mod, &sys.RegisterManagerRequest{})
 	if got := w.refusal(t); !strings.Contains(got, errProvisionRefused.Error()) {
 		t.Fatalf("refusal %q; want %q", got, errProvisionRefused)
 	}
@@ -154,7 +154,7 @@ func TestRegisterManagerLeavesTheNodeFreshOnFailure(t *testing.T) {
 	}
 
 	apps.err = nil
-	if _, ok := registerManager(t, mod, &sysapi.RegisterManagerRequest{}).answer(t).(*apphost.AccessToken); !ok {
+	if _, ok := registerManager(t, mod, &sys.RegisterManagerRequest{}).answer(t).(*apphost.AccessToken); !ok {
 		t.Fatal("the retry answered no token")
 	}
 	if mod.Manager().IsZero() {
@@ -166,10 +166,10 @@ func TestRegisterManagerLeavesTheNodeFreshOnFailure(t *testing.T) {
 // cannot become the manager.
 func TestRegisterManagerRefusesTheNetworkOrigin(t *testing.T) {
 	mod, apps, _ := freshModule()
-	q := localQuery(sysapi.MethodRegisterManager)
+	q := localQuery(sys.MethodRegisterManager)
 	q.Extra.Set("origin", astral.OriginNetwork)
 
-	w := routeSending(t, mod.OpRegisterManager, q, &sysapi.RegisterManagerRequest{})
+	w := routeSending(t, mod.OpRegisterManager, q, &sys.RegisterManagerRequest{})
 	if got := w.refusal(t); got == "" || !mod.Manager().IsZero() || apps.issued() != 0 {
 		t.Fatalf("refusal %q, manager %v; want a refusal and no manager", got, mod.Manager())
 	}

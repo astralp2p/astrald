@@ -3,17 +3,17 @@ package auth
 import (
 	"sync"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
-	"github.com/astralp2p/astrald/mod/auth"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/resources"
 )
 
-var _ auth.Module = &Module{}
+var _ authmod.Module = &Module{}
 
 type Module struct {
 	Deps
@@ -23,14 +23,14 @@ type Module struct {
 	assets   resources.Resources
 	db       *DB
 	router   routing.OpRouter
-	handlers sig.Map[string, []auth.Handler]
+	handlers sig.Map[string, []authmod.Handler]
 	indexMu  sync.Mutex
 	// onIndexed holds the OnContractIndexed callbacks.
 	onIndexedMu sync.Mutex
-	onIndexed   []func(*apiauth.SignedContract)
+	onIndexed   []func(*authapi.SignedContract)
 	// admitters holds the AddAdmitter callbacks.
 	admittersMu sync.Mutex
-	admitters   []func(*apiauth.SignedContract) error
+	admitters   []func(*authapi.SignedContract) error
 	// vetoes holds the AddVeto callbacks.
 	vetoesMu sync.Mutex
 	vetoes   []func(*astral.Identity) bool
@@ -45,12 +45,12 @@ type Module struct {
 
 	// authorizers persists the assignments at /mod/auth/authorizers and feeds
 	// external. authorizersMu serializes the read-modify-write of the set.
-	authorizers   tree.Value[*auth.AuthorizerAssignments]
+	authorizers   tree.Value[*authmod.AuthorizerAssignments]
 	authorizersMu sync.Mutex
 
 	// configured holds the assignments auth.yaml names, written to the tree on
 	// every start.
-	configured []*apiauth.AuthorizerAssignment
+	configured []*authapi.AuthorizerAssignment
 }
 
 func (mod *Module) Router() astral.Router {
@@ -58,7 +58,7 @@ func (mod *Module) Router() astral.Router {
 }
 
 func (mod *Module) String() string {
-	return auth.ModuleName
+	return authmod.ModuleName
 }
 
 func (mod *Module) Run(ctx *astral.Context) error {
@@ -68,7 +68,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 }
 
 // Add registers typed handlers; the action type is inferred from each handler.
-func (mod *Module) Add(handlers ...auth.TypedHandler) {
+func (mod *Module) Add(handlers ...authmod.TypedHandler) {
 	mod.handlersMu.Lock()
 	defer mod.handlersMu.Unlock()
 
@@ -81,7 +81,7 @@ func (mod *Module) Add(handlers ...auth.TypedHandler) {
 
 // get returns the handlers for an action type. The lock covers only the
 // lookup; callers run the handlers without holding it.
-func (mod *Module) get(actionType string) []auth.Handler {
+func (mod *Module) get(actionType string) []authmod.Handler {
 	mod.handlersMu.RLock()
 	defer mod.handlersMu.RUnlock()
 

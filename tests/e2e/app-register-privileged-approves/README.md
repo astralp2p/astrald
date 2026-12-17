@@ -2,7 +2,7 @@
 
 A Member host whose `register_self_approve` is off, its default, has no power
 over its own app registration. It files the request and waits; a Privileged
-node approves, and the host mints the app (held decision S7).
+node approves, and the host mints the app.
 
 - **env** node · **start** `adopt-node`'s world: node1 is the User's
   Privileged node, node2 a Member, linked · **saves** —

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/events"
+	eventsapi "github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/kcp"
@@ -48,11 +48,11 @@ type recordingEvents struct {
 	emitted []astral.Object
 }
 
-func (e *recordingEvents) Emit(data astral.Object) *events.Event {
+func (e *recordingEvents) Emit(data astral.Object) *eventsapi.Event {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.emitted = append(e.emitted, data)
-	return &events.Event{Data: data}
+	return &eventsapi.Event{Data: data}
 }
 
 func (e *recordingEvents) recorded() []astral.Object {
@@ -225,7 +225,7 @@ func TestReceiveLinkCreatedEventRequiresLocalSender(t *testing.T) {
 				sender = f.nodeID
 			}
 
-			event := &events.Event{
+			event := &eventsapi.Event{
 				ID:       astral.NewNonce(),
 				SourceID: f.nodeID,
 				Data:     &nodes.LinkCreatedEvent{RemoteIdentity: remote, LinkCount: 1},
@@ -270,7 +270,7 @@ func TestReceiveLinkPressureEventRequiresLocalSender(t *testing.T) {
 				sender = f.nodeID
 			}
 
-			event := &events.Event{
+			event := &eventsapi.Event{
 				ID:       astral.NewNonce(),
 				SourceID: f.nodeID,
 				Data:     &nodes.LinkPressureEvent{RemoteIdentity: remote, LinkID: astral.NewNonce()},
@@ -338,7 +338,7 @@ func TestReceivePartialLinkCloseRefreshesEndpoints(t *testing.T) {
 				sender = f.self
 			}
 
-			event := &events.Event{
+			event := &eventsapi.Event{
 				ID:       astral.NewNonce(),
 				SourceID: f.self,
 				Data:     &nodes.LinkClosedEvent{RemoteIdentity: remote, LinkCount: astral.Uint8(tc.linkCount)},

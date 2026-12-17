@@ -10,7 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	kcpgo "github.com/xtaci/kcp-go/v5"
 )
 
@@ -159,7 +159,7 @@ func TestAcceptedPhantomSessionEndsWithinDialTimeout(t *testing.T) {
 	listenPort := reserveUDPPort(t)
 
 	reads := make(chan readResult, 1)
-	handler := func(_ context.Context, conn exonetmod.Conn) (bool, error) {
+	handler := func(_ context.Context, conn exonet.Conn) (bool, error) {
 		start := time.Now()
 		n, err := conn.Read(make([]byte, 64))
 		reads <- readResult{n: n, err: err, elapsed: time.Since(start)}

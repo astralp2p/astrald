@@ -15,12 +15,12 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/events"
 	exonetapi "github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/tor"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astrald/mod/exonet"
+	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 )
 
@@ -39,7 +39,7 @@ type hookEvents struct {
 }
 
 func (e *hookEvents) Emit(data astral.Object) *events.Event {
-	if _, ok := data.(*nodes.LinkCreatedEvent); ok && e.onCreated != nil {
+	if _, ok := data.(*nodesapi.LinkCreatedEvent); ok && e.onCreated != nil {
 		e.onCreated()
 	}
 	return e.recordingEvents.Emit(data)
@@ -110,7 +110,7 @@ func tcpPair(t *testing.T) (net.Conn, net.Conn) {
 }
 
 // pipeTo returns the dialer's end of a connection whose other end to accepts as an inbound link.
-func (to *linkEnd) pipeTo(t *testing.T) exonet.Conn {
+func (to *linkEnd) pipeTo(t *testing.T) exonetmod.Conn {
 	t.Helper()
 	a, b := tcpPair(t)
 	go func() { _ = to.mod.EstablishInboundLink(context.Background(), &negotiationPipeConn{Conn: b}) }()
@@ -134,7 +134,7 @@ func (from *linkEnd) dial(t *testing.T, to *linkEnd) *Link {
 // created reports whether e emitted a LinkCreatedEvent for the link with id.
 func (e *linkEnd) created(id astral.Nonce) bool {
 	for _, ev := range e.events.recorded() {
-		if c, ok := ev.(*nodes.LinkCreatedEvent); ok && c.LinkID == id {
+		if c, ok := ev.(*nodesapi.LinkCreatedEvent); ok && c.LinkID == id {
 			return true
 		}
 	}
@@ -189,7 +189,7 @@ func (e *linkEnd) liveIDs(peer *linkEnd) []astral.Nonce {
 func (e *linkEnd) closedEvents() int {
 	n := 0
 	for _, ev := range e.events.recorded() {
-		if _, ok := ev.(*nodes.LinkClosedEvent); ok {
+		if _, ok := ev.(*nodesapi.LinkClosedEvent); ok {
 			n++
 		}
 	}
@@ -232,12 +232,12 @@ func requireOneSharedLink(t *testing.T, a, b *linkEnd) astral.Nonce {
 // stubDialTo makes e's exonet dial peer over a pipe for every endpoint, and resolve one tcp and one tor row for every identity.
 func (e *linkEnd) stubDialTo(t *testing.T, peer *linkEnd) {
 	t.Helper()
-	e.mod.Exonet = &stubExonet{dial: func(*astral.Context, exonetapi.Endpoint) (exonet.Conn, error) {
+	e.mod.Exonet = &stubExonet{dial: func(*astral.Context, exonetapi.Endpoint) (exonetmod.Conn, error) {
 		return peer.pipeTo(t), nil
 	}}
-	e.mod.resolvers.Add(&stubResolver{rows: []*nodes.EndpointWithTTL{
-		nodes.NewEndpointWithTTL(mustTCP(t, "127.0.0.1:1791")),
-		nodes.NewEndpointWithTTL(&tor.Endpoint{}),
+	e.mod.resolvers.Add(&stubResolver{rows: []*nodesapi.EndpointWithTTL{
+		nodesapi.NewEndpointWithTTL(mustTCP(t, "127.0.0.1:1791")),
+		nodesapi.NewEndpointWithTTL(&tor.Endpoint{}),
 	}})
 }
 
@@ -557,12 +557,12 @@ func TestConfirmLiveJoinsKeepalivePing(t *testing.T) {
 // slowDialTo makes e's exonet dial peer over a connection whose writes from e take delay each.
 func (e *linkEnd) slowDialTo(t *testing.T, peer *linkEnd, delay time.Duration) {
 	t.Helper()
-	e.mod.Exonet = &stubExonet{dial: func(*astral.Context, exonetapi.Endpoint) (exonet.Conn, error) {
+	e.mod.Exonet = &stubExonet{dial: func(*astral.Context, exonetapi.Endpoint) (exonetmod.Conn, error) {
 		a, b := tcpPair(t)
 		go func() { _ = peer.mod.EstablishInboundLink(context.Background(), &negotiationPipeConn{Conn: b}) }()
 		return &negotiationPipeConn{Conn: newSlowConn(a, delay), outbound: true}, nil
 	}}
-	e.mod.resolvers.Add(&stubResolver{rows: []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(mustTCP(t, "127.0.0.1:1791"))}})
+	e.mod.resolvers.Add(&stubResolver{rows: []*nodesapi.EndpointWithTTL{nodesapi.NewEndpointWithTTL(mustTCP(t, "127.0.0.1:1791"))}})
 }
 
 // awaitWatcher returns the link w receives, failing the test after settleTimeout.

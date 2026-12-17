@@ -6,7 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/astral"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 type NetworkConfig struct {
@@ -49,8 +49,8 @@ var defaultConfig = Config{
 }
 
 // linkKeepalive returns the keepalive timing of links over gw conns.
-func (c Config) linkKeepalive() exonetmod.LinkKeepalive {
-	return exonetmod.LinkKeepalive{Idle: c.LinkIdlePing, Timeout: c.LinkPingTimeout}
+func (c Config) linkKeepalive() exonet.LinkKeepalive {
+	return exonet.LinkKeepalive{Idle: c.LinkIdlePing, Timeout: c.LinkPingTimeout}
 }
 
 // validateGateways checks that every gateways entry names a gateway, and no gateway twice.

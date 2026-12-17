@@ -17,7 +17,7 @@ import (
 // maxOpenExpelRequests caps the open expel requests this node files.
 //
 // why: every entry this node files stays in the set of every member, so the
-// filer rate-limits what it files (decision 2026-11-25).
+// filer rate-limits what it files.
 // note: an expired or fulfilled request stays in the set and counts toward no
 // cap.
 const maxOpenExpelRequests = 16

@@ -10,7 +10,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/astral"
-	ethermod "github.com/astralp2p/astrald/mod/ether"
+	"github.com/astralp2p/astrald/mod/ether"
 )
 
 // staticLookup returns a prefixLookup that answers the prefixes of fixed interface addresses.
@@ -169,8 +169,8 @@ func TestPushToSubnetOf(t *testing.T) {
 		{src: "10.1.2.3", want: "10.1.255.255"},
 		{src: "10.2.0.1", want: "10.255.255.255"},
 		{src: "172.16.15.1", want: "172.16.15.255"},
-		{src: "192.168.2.1", wantErr: ethermod.ErrNotOnLink},
-		{src: "fe80::1", wantErr: ethermod.ErrNotOnLink},
+		{src: "192.168.2.1", wantErr: ether.ErrNotOnLink},
+		{src: "fe80::1", wantErr: ether.ErrNotOnLink},
 	}
 
 	for _, tt := range tests {
@@ -204,11 +204,11 @@ func TestPushToSubnetOfUsesTheSocket(t *testing.T) {
 	obj := astral.NewString8("x")
 
 	err := mod.PushToSubnetOf(ip.IP(net.ParseIP("192.168.1.77")), obj)
-	if !errors.Is(err, ethermod.ErrNotListening) {
-		t.Errorf("PushToSubnetOf(on link) = %v; want %v", err, ethermod.ErrNotListening)
+	if !errors.Is(err, ether.ErrNotListening) {
+		t.Errorf("PushToSubnetOf(on link) = %v; want %v", err, ether.ErrNotListening)
 	}
 
-	if err := mod.PushToSubnetOf(ip.IP(net.ParseIP("192.168.2.1")), obj); !errors.Is(err, ethermod.ErrNotOnLink) {
-		t.Errorf("PushToSubnetOf(off link) = %v; want %v", err, ethermod.ErrNotOnLink)
+	if err := mod.PushToSubnetOf(ip.IP(net.ParseIP("192.168.2.1")), obj); !errors.Is(err, ether.ErrNotOnLink) {
+		t.Errorf("PushToSubnetOf(off link) = %v; want %v", err, ether.ErrNotOnLink)
 	}
 }

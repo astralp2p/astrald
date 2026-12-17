@@ -2,7 +2,7 @@ package apphost
 
 import (
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -47,9 +47,8 @@ func (mod *Module) AuthorizeApproveAppRegistration(_ *astral.Context, a *apphost
 // ApproveAppRegistrationAction that allows the user and every Privileged node,
 // as auth registers it.
 //
-// why not NodeLocal: the user and a Privileged node head contract chains
-// (authorizers ticket, operator 2026-12-08), so either may extend the right
-// with a contract that names the action.
+// why not NodeLocal: the user and a Privileged node head contract chains, so
+// either may extend the right with a contract that names the action.
 func (mod *Module) userApproveAppRegistrationAuthorizer() authmod.TypedHandler {
 	return authmod.Func[*apphost.ApproveAppRegistrationAction](mod.AuthorizeUserApproveAppRegistration)
 }
@@ -59,12 +58,12 @@ func (mod *Module) userApproveAppRegistrationAuthorizer() authmod.TypedHandler {
 // allows nobody.
 //
 // why Privileged and not Member or Trusted: any Privileged node may accept a
-// registration (operator, 2026-12-08).
+// registration.
 // note: the walk allows the user and the subject of a user contract that
 // carries ManageSwarmAction, and the ban veto refuses an expelled node first.
 func (mod *Module) AuthorizeUserApproveAppRegistration(ctx *astral.Context, a *apphost.ApproveAppRegistrationAction) bool {
 	if mod.User == nil {
 		return false
 	}
-	return mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(a.Actor())})
+	return mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: authapi.NewAction(a.Actor())})
 }

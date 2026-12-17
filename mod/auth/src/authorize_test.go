@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -16,7 +16,7 @@ import (
 
 // testAction mirrors real actions: constraints pass only when absent.
 type testAction struct {
-	auth.Action
+	authapi.Action
 }
 
 // astral:blueprint-ignore
@@ -71,11 +71,11 @@ func dummySig() *crypto.Signature {
 }
 
 // seedContract stores an issuer→subject contract carrying the given permits.
-func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, permits ...*auth.Permit) {
+func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, permits ...*authapi.Permit) {
 	t.Helper()
 
-	sc := &auth.SignedContract{
-		Contract: &auth.Contract{
+	sc := &authapi.SignedContract{
+		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
 			Permits:   permits,
@@ -90,20 +90,20 @@ func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, p
 	}
 }
 
-func permit(delegation uint8) *auth.Permit {
-	return &auth.Permit{Action: "test.action", Delegation: astral.Uint8(delegation)}
+func permit(delegation uint8) *authapi.Permit {
+	return &authapi.Permit{Action: "test.action", Delegation: astral.Uint8(delegation)}
 }
 
-func constrainedPermit(delegation uint8) *auth.Permit {
+func constrainedPermit(delegation uint8) *authapi.Permit {
 	cs := astral.NewBundle()
 	if err := cs.Append(&astral.Ack{}); err != nil {
 		panic(err)
 	}
-	return &auth.Permit{Action: "test.action", Constraints: cs, Delegation: astral.Uint8(delegation)}
+	return &authapi.Permit{Action: "test.action", Constraints: cs, Delegation: astral.Uint8(delegation)}
 }
 
 func action(actor *astral.Identity) *testAction {
-	return &testAction{Action: auth.NewAction(actor)}
+	return &testAction{Action: authapi.NewAction(actor)}
 }
 
 func TestAuthorizeDirect(t *testing.T) {
@@ -413,8 +413,8 @@ func TestAuthorizeActorRestored(t *testing.T) {
 	}
 }
 
-func sudoAction(actor, as *astral.Identity) *auth.SudoAction {
-	return &auth.SudoAction{Action: auth.NewAction(actor), AsID: as}
+func sudoAction(actor, as *astral.Identity) *authapi.SudoAction {
+	return &authapi.SudoAction{Action: authapi.NewAction(actor), AsID: as}
 }
 
 // TestAuthorizeRefusesAnEmptyActor covers an apphost session without a token,
@@ -422,7 +422,7 @@ func sudoAction(actor, as *astral.Identity) *auth.SudoAction {
 // to another identity, and an authority that allows everyone each grant nothing.
 func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 	mod := testModule(t)
-	mod.Add(authmod.Func[*auth.SudoAction](mod.AuthorizeSudo))
+	mod.Add(authmod.Func[*authapi.SudoAction](mod.AuthorizeSudo))
 	mod.Add(authmod.Func[*testAction](func(*astral.Context, *testAction) bool { return true }))
 	stub := withAuthority(t, mod)
 	stub.answer = true
@@ -430,7 +430,7 @@ func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 
 	user := astral.GenerateIdentity()
 	wallet := astral.GenerateIdentity()
-	seedContract(t, mod, user, wallet, &auth.Permit{Action: astral.String8(auth.SudoAction{}.ObjectType())})
+	seedContract(t, mod, user, wallet, &authapi.Permit{Action: astral.String8(authapi.SudoAction{}.ObjectType())})
 
 	for _, empty := range []*astral.Identity{nil, {}} {
 		if mod.Authorize(ctx, action(empty)) {
@@ -621,11 +621,11 @@ func TestAuthorizeVetoLiftsWithTheSet(t *testing.T) {
 // contract naming the action, and the identity it would act as is not asked.
 func TestAuthorizeVetoRefusesSudo(t *testing.T) {
 	mod := testModule(t)
-	mod.Add(authmod.Func[*auth.SudoAction](mod.AuthorizeSudo))
+	mod.Add(authmod.Func[*authapi.SudoAction](mod.AuthorizeSudo))
 	ctx := astral.NewContext(nil)
 	user := astral.GenerateIdentity()
 	wallet := astral.GenerateIdentity()
-	seedContract(t, mod, user, wallet, &auth.Permit{Action: astral.String8(auth.SudoAction{}.ObjectType())})
+	seedContract(t, mod, user, wallet, &authapi.Permit{Action: astral.String8(authapi.SudoAction{}.ObjectType())})
 
 	if !mod.Authorize(ctx, sudoAction(wallet, user)) {
 		t.Fatal("wallet: want sudo before the veto")

@@ -6,7 +6,7 @@ import (
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -42,7 +42,7 @@ type Module interface {
 	EstablishOutboundLink(ctx context.Context, remoteID *astral.Identity, conn exonetmod.Conn) (Link, error)
 
 	AddEndpoint(*astral.Identity, *nodes.EndpointWithTTL) error
-	RemoveEndpoint(*astral.Identity, exonet.Endpoint) error
+	RemoveEndpoint(*astral.Identity, exonetapi.Endpoint) error
 
 	// UpdateNodeEndpoints pulls identity's endpoints from resolver, stores them,
 	// and returns how many of them were new.
@@ -65,7 +65,7 @@ type Module interface {
 	// EnforceLinkPolicy closes every link whose peer an admitter now refuses.
 	EnforceLinkPolicy()
 
-	NewCreateLinkTask(target *astral.Identity, endpoint exonet.Endpoint) CreateLinkTask
+	NewCreateLinkTask(target *astral.Identity, endpoint exonetapi.Endpoint) CreateLinkTask
 	NewEnsureLinkTask(target *astral.Identity, strategies []string, networks []string, forceNew bool) EnsureLinkTask
 	NewCleanupEndpointsTask() CleanupEndpointsTask
 	NewMaintainLinkTask(target *astral.Identity) MaintainLinkTask

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -24,7 +24,7 @@ type ExternalAuthorizer struct {
 	log    *log.Logger
 	config ExternalConfig
 	action string
-	ask    auth.AuthorizeAsk
+	ask    authapi.AuthorizeAsk
 }
 
 // NewExternalAuthorizer builds the authorizer for one action type over an ask.
@@ -34,7 +34,7 @@ func NewExternalAuthorizer(
 	logger *log.Logger,
 	action string,
 	config ExternalConfig,
-	ask auth.AuthorizeAsk,
+	ask authapi.AuthorizeAsk,
 ) *ExternalAuthorizer {
 	return &ExternalAuthorizer{
 		log:    logger,
@@ -45,7 +45,7 @@ func NewExternalAuthorizer(
 }
 
 // newAuthorizeAsk selects the means from the endpoint's scheme.
-func newAuthorizeAsk(mod *Module, config ExternalConfig) (auth.AuthorizeAsk, error) {
+func newAuthorizeAsk(mod *Module, config ExternalConfig) (authapi.AuthorizeAsk, error) {
 	switch {
 	case strings.HasPrefix(config.Endpoint, "http://"),
 		strings.HasPrefix(config.Endpoint, "https://"):
@@ -68,8 +68,8 @@ func newAuthorizeAsk(mod *Module, config ExternalConfig) (auth.AuthorizeAsk, err
 // why a second authority for one action is refused rather than appended: two
 // authorities over one action makes the decision an OR across them, and an
 // authority that can be outvoted is not one.
-func configAssignments(configs []ExternalConfig) ([]*auth.AuthorizerAssignment, error) {
-	var list []*auth.AuthorizerAssignment
+func configAssignments(configs []ExternalConfig) ([]*authapi.AuthorizerAssignment, error) {
+	var list []*authapi.AuthorizerAssignment
 	named := map[string]bool{}
 
 	for _, config := range configs {
@@ -83,7 +83,7 @@ func configAssignments(configs []ExternalConfig) ([]*auth.AuthorizerAssignment, 
 			}
 			named[action] = true
 
-			a := &auth.AuthorizerAssignment{
+			a := &authapi.AuthorizerAssignment{
 				Action:     astral.String8(action),
 				Endpoint:   astral.String8(config.Endpoint),
 				Timeout:    astral.Duration(config.Timeout),
@@ -102,7 +102,7 @@ func configAssignments(configs []ExternalConfig) ([]*auth.AuthorizerAssignment, 
 }
 
 // assignmentConfig is the ExternalConfig an assignment describes.
-func assignmentConfig(a *auth.AuthorizerAssignment) ExternalConfig {
+func assignmentConfig(a *authapi.AuthorizerAssignment) ExternalConfig {
 	return ExternalConfig{
 		Endpoint:   string(a.Endpoint),
 		TokenValue: string(a.TokenValue),
@@ -113,7 +113,7 @@ func assignmentConfig(a *auth.AuthorizerAssignment) ExternalConfig {
 }
 
 // addAssignment builds the authorizer an assignment names and adds it.
-func (mod *Module) addAssignment(a *auth.AuthorizerAssignment) error {
+func (mod *Module) addAssignment(a *authapi.AuthorizerAssignment) error {
 	config := assignmentConfig(a)
 
 	ask, err := newAuthorizeAsk(mod, config)
@@ -141,7 +141,7 @@ func externalKey(action string, actor *astral.Identity) string {
 //
 // The ask is the astral-go interface, so an authority reached by means this
 // module knows nothing about is added the same way an assigned one is.
-func (mod *Module) AddExternalAuthorizer(action string, actor *astral.Identity, config ExternalConfig, ask auth.AuthorizeAsk) {
+func (mod *Module) AddExternalAuthorizer(action string, actor *astral.Identity, config ExternalConfig, ask authapi.AuthorizeAsk) {
 	mod.external.Replace(externalKey(action, actor), NewExternalAuthorizer(mod.log, action, config, ask))
 }
 
@@ -168,7 +168,7 @@ func (h *ExternalAuthorizer) ActionType() string { return h.action }
 //
 // why a failure refuses: a question that could not be put is not an answer, and
 // an authority that cannot be reached has permitted nothing.
-func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
 	ctx, cancel := ctx.WithTimeout(h.config.Timeout)
 	defer cancel()
 

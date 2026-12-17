@@ -6,7 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/apphost"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -184,8 +184,8 @@ func TestHoldOneAndUnholdOneReplies(t *testing.T) {
 			if !ok {
 				t.Fatalf("zero id: reply %T, want *astral.ErrorMessage", reply)
 			}
-			if msg.Error() != apphostmod.ErrMissingObjectID.Error() {
-				t.Fatalf("zero id: error %q, want %q", msg.Error(), apphostmod.ErrMissingObjectID)
+			if msg.Error() != apphost.ErrMissingObjectID.Error() {
+				t.Fatalf("zero id: error %q, want %q", msg.Error(), apphost.ErrMissingObjectID)
 			}
 
 			if reply := op.call(mod, holdID(1)); !isAck(reply) {

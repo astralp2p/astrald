@@ -203,9 +203,8 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	}
 }
 
-// phase3Actions holds the nine actions that a Privileged node hands on along a contract chain
-// once phase 3 of the authorizers ticket is in, each asked of actor on node as the ops on node
-// ask it.
+// phase3Actions holds the nine actions that a Privileged node hands on along a contract chain,
+// each asked of actor on node as the ops on node ask it.
 //
 // note: ConnectAction has no permit of its own in privilegedLink. A caller holds it wherever it
 // holds AdminNetwork (AuthorizeConnectAsNetworkAdmin).
@@ -223,8 +222,8 @@ func phase3Actions(actor, node *astral.Identity) []auth.ActionObject {
 	}
 }
 
-// TestPhase3ActionsHavePrivilegedHandlers is the completeness check of phase 3 of the
-// authorizers ticket: for each of its nine actions, a booted node registers a handler that
+// TestPhase3ActionsHavePrivilegedHandlers is the completeness check of
+// phase3Actions: for each of its nine actions, a booted node registers a handler that
 // admits a Privileged node at a chain link. On a, the subject s of a contract from a sibling p
 // is refused each action while p is a Member, and holds each once the user also makes p
 // Privileged.

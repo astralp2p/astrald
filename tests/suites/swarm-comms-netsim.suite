@@ -3,7 +3,7 @@
 # forms by itself across a LAN, a second subnet and a container bridge), M7
 # (a peer that moves to a new subnet), M9 (Tor restarts under a running node)
 # and M10 (no bridge or link-local endpoint advertised), with tor-link,
-# nat-punch, gateway-relay and nearby-* (operator decision D11, 2026-11-20).
+# nat-punch, gateway-relay and nearby-*.
 # The companion of swarm-comms.suite.
 #
 # Every world is a VM world, one at a time: each destroyer below forks a world

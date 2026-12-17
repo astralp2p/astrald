@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	kcpmod "github.com/astralp2p/astral-go/api/kcp"
+	"github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/exonet"
 	kcpgo "github.com/xtaci/kcp-go/v5"
@@ -61,7 +61,7 @@ func (s *Server) Run(ctx *astral.Context) error {
 	// why: an error return would otherwise leave the UDP port bound and Done open.
 	defer s.Close()
 
-	localEndpoint, err := kcpmod.ParseEndpoint(kcpListener.Addr().String())
+	localEndpoint, err := kcp.ParseEndpoint(kcpListener.Addr().String())
 	if err != nil {
 		return fmt.Errorf(`kcp server/run: failed to parse local endpoint %v: %w`,
 			kcpListener.Addr(), err)
@@ -107,7 +107,7 @@ func (s *Server) Run(ctx *astral.Context) error {
 
 		s.accepted.Store(true)
 
-		remoteEndpoint, _ := kcpmod.ParseEndpoint(sess.RemoteAddr().String())
+		remoteEndpoint, _ := kcp.ParseEndpoint(sess.RemoteAddr().String())
 		s.log.Info("accepted connection from %v", remoteEndpoint)
 
 		// why: a stray packet from a dead peer's old session opens a session that

@@ -1,7 +1,7 @@
 package fs
 
 import (
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/auth"
@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astrald/mod/fs"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/shell"
-	treemod "github.com/astralp2p/astrald/mod/tree"
+	"github.com/astralp2p/astrald/mod/tree"
 )
 
 type Deps struct {
@@ -17,7 +17,7 @@ type Deps struct {
 	Dir     dir.Module
 	Objects objectsmod.Module
 	Shell   shell.Module
-	Tree    treemod.Module
+	Tree    tree.Module
 }
 
 func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
@@ -64,7 +64,7 @@ func (mod *Module) addConfigRepos() {
 			mod.log.Error("error adding repo %v: %v", name, repoErr)
 			continue
 		}
-		mod.Objects.AddGroup(objects.RepoLocal, name)
+		mod.Objects.AddGroup(objectsapi.RepoLocal, name)
 
 		mod.log.Logv(1, "added repo %v (%v) at %v", name, cfg.Label, cfg.Path)
 	}
@@ -106,7 +106,7 @@ func (mod *Module) addTreeRepos(ctx *astral.Context) {
 			mod.log.Error("error adding persisted repo %v: %v", name, err)
 			continue
 		}
-		mod.Objects.AddGroup(objects.RepoLocal, name)
+		mod.Objects.AddGroup(objectsapi.RepoLocal, name)
 
 		mod.log.Logv(1, "added persisted repo %v (%v) at %v", name, cfg.Label, cfg.Path)
 	}

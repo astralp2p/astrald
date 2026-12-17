@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	sysapi "github.com/astralp2p/astral-go/api/sys"
+	"github.com/astralp2p/astral-go/api/sys"
 	sysclient "github.com/astralp2p/astral-go/api/sys/client"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -43,7 +43,7 @@ func TestManagerAnswersAsTheNodeOrTheUser(t *testing.T) {
 	defer cancel()
 
 	appointed, err := sysclient.New(n.Identity(), core.NewClientAs(n.Node, n.Identity())).
-		RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "manager"})
+		RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "manager"})
 	if err != nil {
 		t.Fatalf("sys.register_manager: %v", err)
 	}
@@ -75,11 +75,11 @@ func TestManagerAnswersAsTheNodeOrTheUser(t *testing.T) {
 			t.Fatalf("user.answer_request approve=%v as %q as the manager: %v", c.approve, c.as, err)
 		}
 		switch a := answer.(type) {
-		case *user.SignedApproval:
+		case *userapi.SignedApproval:
 			if !c.approve || !a.Issuer.IsEqual(c.issuer) || !a.RequestID.IsEqual(id) {
 				t.Errorf("approve=%v as %q answered the Approval %v by %v; want one by %v", c.approve, c.as, a.RequestID, a.Issuer, c.issuer)
 			}
-		case *user.SignedDecline:
+		case *userapi.SignedDecline:
 			if c.approve || !a.Issuer.IsEqual(c.issuer) || !a.RequestID.IsEqual(id) {
 				t.Errorf("approve=%v as %q answered the Decline %v by %v; want one by %v", c.approve, c.as, a.RequestID, a.Issuer, c.issuer)
 			}

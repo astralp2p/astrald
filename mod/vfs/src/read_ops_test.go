@@ -17,7 +17,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // readOpsFixture is a module with a fake auth module, a fake repository group "local" and one VFS.
@@ -44,7 +44,7 @@ func newReadOpsFixture(t *testing.T) *readOpsFixture {
 	}
 	f.mod.Auth = f.auth
 	f.dirObjects = f.mod.Objects.(*dirTestObjects)
-	f.mod.Objects = &readOpsObjects{dirTestObjects: f.dirObjects, repos: map[string]objectsmod.Repository{readRepository: f.repo}}
+	f.mod.Objects = &readOpsObjects{dirTestObjects: f.dirObjects, repos: map[string]objects.Repository{readRepository: f.repo}}
 	f.vol = createVFS(t, f.mod, f.vfs)
 
 	return f
@@ -62,14 +62,14 @@ func (f *readOpsFixture) putFile(t *testing.T, parent int64, name, content strin
 // readOpsObjects answers the repositories by name, and stores directories in the test repository.
 type readOpsObjects struct {
 	*dirTestObjects
-	repos map[string]objectsmod.Repository
+	repos map[string]objects.Repository
 }
 
-func (o *readOpsObjects) GetRepository(name string) objectsmod.Repository { return o.repos[name] }
+func (o *readOpsObjects) GetRepository(name string) objects.Repository { return o.repos[name] }
 
 // readOpsRepo serves content and records every read.
 type readOpsRepo struct {
-	objectsmod.Repository
+	objects.Repository
 	mu      sync.Mutex
 	content map[astral.ObjectID][]byte
 	reads   []readOpsCall
@@ -80,7 +80,7 @@ type readOpsCall struct {
 	offset, limit int64
 }
 
-func (r *readOpsRepo) Read(ctx *astral.Context, id *astral.ObjectID, offset, limit int64) (objectsmod.Reader, error) {
+func (r *readOpsRepo) Read(ctx *astral.Context, id *astral.ObjectID, offset, limit int64) (objects.Reader, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -107,9 +107,9 @@ type readOpsReader struct {
 	id astral.ObjectID
 }
 
-func (r *readOpsReader) Close() error                { return nil }
-func (r *readOpsReader) Repo() objectsmod.Repository { return nil }
-func (r *readOpsReader) ID() *astral.ObjectID        { id := r.id; return &id }
+func (r *readOpsReader) Close() error             { return nil }
+func (r *readOpsReader) Repo() objects.Repository { return nil }
+func (r *readOpsReader) ID() *astral.ObjectID     { id := r.id; return &id }
 
 // readOpsWriter is the caller's end of the connection; it keeps every byte the op wrote.
 type readOpsWriter struct {
@@ -806,7 +806,7 @@ func TestReadRejectsEveryFailure(t *testing.T) {
 func TestReadRejectsWithoutALocalRepository(t *testing.T) {
 	f := newReadOpsFixture(t)
 	f.putFile(t, f.vol.RootID, "a.txt", "x")
-	f.mod.Objects = &readOpsObjects{dirTestObjects: f.dirObjects, repos: map[string]objectsmod.Repository{}}
+	f.mod.Objects = &readOpsObjects{dirTestObjects: f.dirObjects, repos: map[string]objects.Repository{}}
 
 	f.run(t, "read", f.vfs, "path", "/a.txt").wantRejected(t)
 }

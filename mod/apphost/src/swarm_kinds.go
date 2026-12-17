@@ -6,7 +6,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -37,7 +37,7 @@ func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 		},
 		apphost.SignedAppRequest{}.ObjectType(): {
 			Action: func(signer *astral.Identity, _ *astral.ObjectID) auth.ActionObject {
-				return &user.ManageSwarmAction{Action: auth.NewAction(signer)}
+				return &userapi.ManageSwarmAction{Action: auth.NewAction(signer)}
 			},
 		},
 	}
@@ -56,7 +56,7 @@ var registrationKind = usermod.SwarmKind{
 	},
 	Valid: func(body crypto.SignableTextObject) bool {
 		r, ok := body.(*apphost.RegisterIdentityRequest)
-		return ok && user.ValidRequestTimeout(r.FiledAt, r.Timeout)
+		return ok && userapi.ValidRequestTimeout(r.FiledAt, r.Timeout)
 	},
 	Window: func(body crypto.SignableTextObject) (time.Time, time.Time) {
 		r := body.(*apphost.RegisterIdentityRequest)

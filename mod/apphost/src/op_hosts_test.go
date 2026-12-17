@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -21,7 +21,7 @@ import (
 // note: any other auth method panics on the nil interface recordingAuth embeds.
 type contractIndex struct {
 	*recordingAuth
-	contracts []*auth.SignedContract
+	contracts []*authapi.SignedContract
 
 	mu      sync.Mutex
 	lookups []*contractLookup
@@ -68,7 +68,7 @@ func (l *contractLookup) WithAction(actions ...astral.Object) authmod.ContractQu
 	return l
 }
 
-func (l *contractLookup) Find(*astral.Context) (found []*auth.SignedContract, _ error) {
+func (l *contractLookup) Find(*astral.Context) (found []*authapi.SignedContract, _ error) {
 	for _, c := range l.index.contracts {
 		if l.issuer != nil && !c.Issuer.IsEqual(l.issuer) {
 			continue
@@ -76,7 +76,7 @@ func (l *contractLookup) Find(*astral.Context) (found []*auth.SignedContract, _ 
 		if l.subject != nil && !c.Subject.IsEqual(l.subject) {
 			continue
 		}
-		if len(l.actions) > 0 && !slices.ContainsFunc(c.Permits, func(p *auth.Permit) bool {
+		if len(l.actions) > 0 && !slices.ContainsFunc(c.Permits, func(p *authapi.Permit) bool {
 			return slices.Contains(l.actions, string(p.Action))
 		}) {
 			continue
@@ -86,21 +86,21 @@ func (l *contractLookup) Find(*astral.Context) (found []*auth.SignedContract, _ 
 	return found, nil
 }
 
-func hostedContract(app, host *astral.Identity) *auth.SignedContract {
-	return contractFor(host, app, apphostapi.HostedAppAction{}.ObjectType())
+func hostedContract(app, host *astral.Identity) *authapi.SignedContract {
+	return contractFor(host, app, apphost.HostedAppAction{}.ObjectType())
 }
 
-func contractFor(issuer, subject *astral.Identity, action string) *auth.SignedContract {
-	return &auth.SignedContract{Contract: &auth.Contract{
+func contractFor(issuer, subject *astral.Identity, action string) *authapi.SignedContract {
+	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:  issuer,
 		Subject: subject,
-		Permits: []*auth.Permit{{Action: astral.String8(action)}},
+		Permits: []*authapi.Permit{{Action: astral.String8(action)}},
 	}}
 }
 
 // hostsModule is a module on node self whose contract index holds contracts,
 // and which authorizes every action.
-func hostsModule(self *astral.Identity, contracts ...*auth.SignedContract) (*Module, *contractIndex) {
+func hostsModule(self *astral.Identity, contracts ...*authapi.SignedContract) (*Module, *contractIndex) {
 	index := &contractIndex{recordingAuth: &recordingAuth{verdict: true}, contracts: contracts}
 	mod := &Module{
 		Deps: Deps{Auth: index, Dir: &namingDir{}},
@@ -181,7 +181,7 @@ func TestHostsNamesTheIssuersOfTheAppsHostedAppContracts(t *testing.T) {
 		hostedContract(app, self),
 		hostedContract(app, sibling),
 		hostedContract(otherApp, other),
-		contractFor(app, other, auth.SeeObjectsAction{}.ObjectType()),
+		contractFor(app, other, authapi.SeeObjectsAction{}.ObjectType()),
 	)
 
 	got := identities(t, askHosts(t, mod, app.String()))
@@ -197,7 +197,7 @@ func TestHostsNamesTheIssuersOfTheAppsHostedAppContracts(t *testing.T) {
 	if !lookup.subject.IsEqual(app) || lookup.issuer != nil {
 		t.Fatalf("apphost.hosts looked up issuer %v subject %v; want subject %v and any issuer", lookup.issuer, lookup.subject, app)
 	}
-	if want := []string{apphostapi.HostedAppAction{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
+	if want := []string{apphost.HostedAppAction{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
 		t.Fatalf("apphost.hosts looked up actions %v; want %v", lookup.actions, want)
 	}
 }
@@ -312,7 +312,7 @@ func TestHostsRefusesACallerWithoutSeeSwarm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	if got, want := w.refusal(t), auth.ErrNotPermitted.Error(); got != want {
+	if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
 		t.Fatalf("answered %q; want %q", got, want)
 	}
 	if n := len(index.recorded()); n != 0 {

@@ -7,17 +7,17 @@ import (
 	"net"
 	"sync/atomic"
 
-	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nat"
-	"github.com/astralp2p/astral-go/api/tree"
+	ipapi "github.com/astralp2p/astral-go/api/ip"
+	natapi "github.com/astralp2p/astral-go/api/nat"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/mod/events"
 	"github.com/astralp2p/astrald/mod/objects"
-	servicesmod "github.com/astralp2p/astrald/mod/services"
+	"github.com/astralp2p/astrald/mod/services"
 	"github.com/astralp2p/astrald/resources"
 )
 
@@ -26,17 +26,17 @@ var _ natmod.Module = &Module{}
 
 // Deps are injected by the core injector.
 type Deps struct {
-	Auth     authmod.Module
+	Auth     auth.Module
 	Dir      dir.Module
 	Objects  objects.Module
 	IP       ipmod.Module
 	Tree     treemod.Module
 	Events   events.Module
-	Services servicesmod.Module
+	Services services.Module
 }
 
 type Settings struct {
-	Enabled *tree.Value[*astral.Bool] `tree:"enabled"`
+	Enabled *treeapi.Value[*astral.Bool] `tree:"enabled"`
 }
 
 // Module is the concrete implementation of the NAT module.
@@ -53,7 +53,7 @@ type Module struct {
 	router routing.OpRouter
 
 	enabled  atomic.Bool
-	services servicesmod.Registration
+	services services.Registration
 
 	// listenUDP binds a reflection's socket; nil binds UDP on :0.
 	listenUDP func() (net.PacketConn, error)
@@ -101,7 +101,7 @@ func (mod *Module) String() string {
 	return natmod.ModuleName
 }
 
-func (mod *Module) addHole(hole nat.Hole, active bool) {
+func (mod *Module) addHole(hole natapi.Hole, active bool) {
 	mod.log.Info("added hole: %v (%v) <-> %v (%v) nonce=%v",
 		hole.ActiveIdentity,
 		hole.ActiveEndpoint,
@@ -139,7 +139,7 @@ func (mod *Module) addHole(hole nat.Hole, active bool) {
 
 func (mod *Module) newPuncher(session []byte) (*conePuncher, error) {
 	cb := &ConePuncherCallbacks{
-		OnAttempt:       func(peer ip.IP, port int, _ []*net.UDPAddr) { mod.log.Log("punching → %v:%v", peer, port) },
+		OnAttempt:       func(peer ipapi.IP, port int, _ []*net.UDPAddr) { mod.log.Log("punching → %v:%v", peer, port) },
 		OnProbeReceived: func(from *net.UDPAddr) { mod.log.Log("probe ← %v", from) },
 	}
 	p, err := newConePuncher(session, cb)
@@ -149,7 +149,7 @@ func (mod *Module) newPuncher(session []byte) (*conePuncher, error) {
 	return p, nil
 }
 
-func (mod *Module) getLocalIPv4() (ip.IP, error) {
+func (mod *Module) getLocalIPv4() (ipapi.IP, error) {
 	for _, addr := range mod.IP.PublicIPCandidates() {
 		if addr.IsIPv4() {
 			return addr, nil

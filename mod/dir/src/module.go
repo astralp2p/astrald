@@ -12,7 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/lib/aliasgen"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/resources"
 	"gorm.io/gorm"
@@ -21,7 +21,7 @@ import (
 const ZeroIdentity = "<anyone>"
 
 type Deps struct {
-	Auth authmod.Module
+	Auth auth.Module
 }
 
 type Module struct {

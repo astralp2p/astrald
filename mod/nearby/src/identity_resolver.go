@@ -6,10 +6,10 @@ import (
 
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/dir"
 )
 
-var _ dirmod.Resolver = &Module{}
+var _ dir.Resolver = &Module{}
 
 // ResolveIdentity resolves a dot-prefixed alias (e.g. ".phone") to the verified cached
 // peer whose public profile names that alias; it returns an error when the prefix is

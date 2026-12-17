@@ -20,16 +20,15 @@ func (mod *Module) trustedSeeObjectsAuthorizer() authmod.TypedHandler {
 // node of this node's swarm acting as itself.
 //
 // why: Trusted sees files, and a rule that admitted any member admits Trusted
-// and Privileged instead (authorizers ticket, operator 2026-12-08).
+// and Privileged instead.
 // why NodeLocal: a power clause answers for the node acting as itself, never
-// for a contract's issuer (operator, 2026-12-08). Asked at every hop, it would
+// for a contract's issuer. Asked at every hop, it would
 // let a Trusted node hand object reads to any identity by signing a contract.
 // note: a Privileged node also reads objects through AuthorizeSeeObjects,
 // which a chain reaches.
 // note: this covers every object, the user's key and mnemonic stored on a
-// software-key node included. The exposure is known (operator, 2026-12-08).
-// note: it grants no vfs.ReadAction. Browsing a VFS stays Privileged only
-// (operator, 2026-12-08).
+// software-key node included. The exposure is known.
+// note: it grants no vfs.ReadAction. Browsing a VFS stays Privileged only.
 func (mod *Module) AuthorizeTrustedSeeObjects(ctx *astral.Context, a *authapi.SeeObjectsAction) bool {
 	return mod.Auth.Authorize(ctx, &user.ManageUserDataAction{Action: authapi.NewAction(a.Actor())})
 }

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -47,7 +47,7 @@ func (r *recordingVFS) SetEvaluator(id *astral.Identity, endpoint string) error 
 // module checks an evaluator endpoint with it.
 type endpointAuth struct{ authmod.Module }
 
-func (endpointAuth) NewAuthorizeAsk(endpoint string, _ time.Duration) (auth.AuthorizeAsk, error) {
+func (endpointAuth) NewAuthorizeAsk(endpoint string, _ time.Duration) (authapi.AuthorizeAsk, error) {
 	if !strings.HasPrefix(endpoint, "astral://") {
 		return nil, errors.New("not an astral endpoint")
 	}

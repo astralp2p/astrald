@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -20,16 +20,16 @@ const manageWait = 2 * time.Second
 // must match and the constraints of the permit pass through the action.
 type manageAuth struct {
 	authmod.Module
-	permits map[string][]*apiauth.Permit
+	permits map[string][]*authapi.Permit
 }
 
-func newManageAuth() *manageAuth { return &manageAuth{permits: map[string][]*apiauth.Permit{}} }
+func newManageAuth() *manageAuth { return &manageAuth{permits: map[string][]*authapi.Permit{}} }
 
-func (a *manageAuth) grant(actor *astral.Identity, p *apiauth.Permit) {
+func (a *manageAuth) grant(actor *astral.Identity, p *authapi.Permit) {
 	a.permits[actor.String()] = append(a.permits[actor.String()], p)
 }
 
-func (a *manageAuth) Authorize(_ *astral.Context, action apiauth.ActionObject) bool {
+func (a *manageAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	for _, p := range a.permits[action.Actor().String()] {
 		if p.Allows(action) {
 			return true
@@ -40,12 +40,12 @@ func (a *manageAuth) Authorize(_ *astral.Context, action apiauth.ActionObject) b
 }
 
 // NewAuthorizeAsk answers an asker that refuses every question.
-func (a *manageAuth) NewAuthorizeAsk(string, time.Duration) (apiauth.AuthorizeAsk, error) {
+func (a *manageAuth) NewAuthorizeAsk(string, time.Duration) (authapi.AuthorizeAsk, error) {
 	return &fakeEvaluator{}, nil
 }
 
-func managePermit(constraints ...astral.Object) *apiauth.Permit {
-	p := &apiauth.Permit{Action: astral.String8((&vfsapi.ManageAction{}).ObjectType())}
+func managePermit(constraints ...astral.Object) *authapi.Permit {
+	p := &authapi.Permit{Action: astral.String8((&vfsapi.ManageAction{}).ObjectType())}
 	if len(constraints) > 0 {
 		p.Constraints = astral.NewBundle()
 		if err := p.Constraints.Append(constraints...); err != nil {
@@ -251,7 +251,7 @@ func TestManageOperationsRefuseAPermitForAnotherAction(t *testing.T) {
 	createVFS(t, f.mod, target)
 
 	writer := astral.GenerateIdentity()
-	f.auth.grant(writer, &apiauth.Permit{Action: astral.String8((&vfsapi.WriteAction{}).ObjectType())})
+	f.auth.grant(writer, &authapi.Permit{Action: astral.String8((&vfsapi.WriteAction{}).ObjectType())})
 
 	for op, c := range f.manageOps(t, writer, "", target) {
 		t.Run(op, func(t *testing.T) { manageExpectError(t, c, vfsapi.ErrNotPermitted) })

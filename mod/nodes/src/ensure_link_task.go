@@ -1,7 +1,7 @@
 package nodes
 
 import (
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/scheduler"
@@ -16,7 +16,7 @@ type EnsureLinkTask struct {
 	Networks   []string
 	Create     bool
 
-	Info *nodes.LinkInfo // set on success
+	Info *nodesapi.LinkInfo // set on success
 	Err  error
 }
 
@@ -69,7 +69,7 @@ func (c *EnsureLinkTask) Run(ctx *astral.Context) (err error) {
 	}
 }
 
-func (c *EnsureLinkTask) Result() (info *nodes.LinkInfo, err error) {
+func (c *EnsureLinkTask) Result() (info *nodesapi.LinkInfo, err error) {
 	return c.Info, c.Err
 }
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -26,10 +26,10 @@ type fakeAuth struct {
 	allow bool
 
 	mu    sync.Mutex
-	asked []auth.ActionObject
+	asked []authapi.ActionObject
 }
 
-func (f *fakeAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+func (f *fakeAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
 	f.record(action)
 	return f.allow
 }
@@ -63,24 +63,24 @@ func (r *recordingQuery) WithAction(actions ...astral.Object) authmod.ContractQu
 	r.q = r.q.WithAction(actions...)
 	return r
 }
-func (r *recordingQuery) Find(ctx *astral.Context) ([]*auth.SignedContract, error) {
+func (r *recordingQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, error) {
 	if r.hosting {
-		r.f.record(&messaging.HostMailboxAction{Action: auth.NewAction(r.subject)})
+		r.f.record(&messaging.HostMailboxAction{Action: authapi.NewAction(r.subject)})
 	}
 	return r.q.Find(ctx)
 }
 
-func (f *fakeAuth) record(action auth.ActionObject) {
+func (f *fakeAuth) record(action authapi.ActionObject) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, action)
 }
 
 // questions answers every action the authority was asked about, in order.
-func (f *fakeAuth) questions() []auth.ActionObject {
+func (f *fakeAuth) questions() []authapi.ActionObject {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]auth.ActionObject(nil), f.asked...)
+	return append([]authapi.ActionObject(nil), f.asked...)
 }
 
 type bufWriteCloser struct {
