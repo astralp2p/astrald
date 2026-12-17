@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/nat"
+	natapi "github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -35,7 +35,7 @@ const (
 // In InLocking state, it waits for pongs to drain before completing the lock.
 // Once locked, the socket is closed for handoff.
 type Hole struct {
-	nat.Hole
+	natapi.Hole
 	// configuration
 	localIdentity *astral.Identity
 	isPinger      bool
@@ -71,7 +71,7 @@ type pingEvent struct {
 }
 
 // NewHole creates a new NAT hole with a bound UDP socket and applies the given options.
-func NewHole(hole nat.Hole, localID *astral.Identity, isPinger bool, opts ...HoleOption) (*Hole, error) {
+func NewHole(hole natapi.Hole, localID *astral.Identity, isPinger bool, opts ...HoleOption) (*Hole, error) {
 	// why: the external port differs from the local one behind a NAT that
 	// translates ports; rebinding the punch socket's local port keeps its mapping.
 	conn, err := net.ListenUDP("udp", &net.UDPAddr{
@@ -85,11 +85,11 @@ func NewHole(hole nat.Hole, localID *astral.Identity, isPinger bool, opts ...Hol
 }
 
 // NewHoleWithConn creates a hole with an injected PacketConn (for testing).
-func NewHoleWithConn(hole nat.Hole, localID *astral.Identity, isPinger bool, conn net.PacketConn, opts ...HoleOption) *Hole {
+func NewHoleWithConn(hole natapi.Hole, localID *astral.Identity, isPinger bool, conn net.PacketConn, opts ...HoleOption) *Hole {
 	return newHole(hole, localID, isPinger, conn, opts...)
 }
 
-func newHole(hole nat.Hole, localID *astral.Identity, isPinger bool, conn net.PacketConn, opts ...HoleOption) *Hole {
+func newHole(hole natapi.Hole, localID *astral.Identity, isPinger bool, conn net.PacketConn, opts ...HoleOption) *Hole {
 	h := &Hole{
 		Hole:          hole,
 		localIdentity: localID,

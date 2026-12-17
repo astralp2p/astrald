@@ -3,7 +3,7 @@ package tor
 import (
 	"time"
 
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 type Config struct {
@@ -56,6 +56,6 @@ func defaultConfig() Config {
 }
 
 // linkKeepalive returns the keepalive timing of links over tor conns.
-func (c Config) linkKeepalive() exonetmod.LinkKeepalive {
-	return exonetmod.LinkKeepalive{Idle: c.LinkIdlePing, Timeout: c.LinkPingTimeout}
+func (c Config) linkKeepalive() exonet.LinkKeepalive {
+	return exonet.LinkKeepalive{Idle: c.LinkIdlePing, Timeout: c.LinkPingTimeout}
 }

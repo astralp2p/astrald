@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nearby"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
@@ -40,13 +40,13 @@ var (
 
 // receivedStatus is a status that passed the shape check, split into its parts.
 type receivedStatus struct {
-	status  *nearby.StatusMessage
-	profile *nearby.PublicProfile // note: nil for a stealth status
-	hint    *nearby.StealthHint   // note: nil for a visible status
-	listen  *nearby.ListenPorts   // note: nil unless the status holds exactly one port object, this one
-	sealed  *nearby.SealedPorts   // note: nil unless the status holds exactly one port object, this one
-	others  []astral.Object       // note: every attachment but the proof
-	proof   *nearby.StatusProof
+	status  *nearbyapi.StatusMessage
+	profile *nearbyapi.PublicProfile // note: nil for a stealth status
+	hint    *nearbyapi.StealthHint   // note: nil for a visible status
+	listen  *nearbyapi.ListenPorts   // note: nil unless the status holds exactly one port object, this one
+	sealed  *nearbyapi.SealedPorts   // note: nil unless the status holds exactly one port object, this one
+	others  []astral.Object          // note: every attachment but the proof
+	proof   *nearbyapi.StatusProof
 }
 
 // identified names the sender of a status; via is nearby.ViaHint or nearby.ViaProfile.
@@ -58,7 +58,7 @@ type identified struct {
 
 // acceptStatus runs the receive checks on a status from src in the spec's order and caches
 // it when every check passes. A panic drops the status. See protocols/nearby/README.md.
-func (mod *Module) acceptStatus(src ip.IP, status *nearby.StatusMessage) (err error) {
+func (mod *Module) acceptStatus(src ip.IP, status *nearbyapi.StatusMessage) (err error) {
 	// why: a status is untrusted input, so a panic while handling it costs that status only.
 	defer func() {
 		if r := recover(); r != nil {
@@ -105,19 +105,19 @@ func (mod *Module) acceptStatus(src ip.IP, status *nearby.StatusMessage) (err er
 // signature length out of range. It keeps a port object only when the status holds one.
 //
 // why: more than one port object costs the status its ports, not the status itself.
-func checkShape(status *nearby.StatusMessage) (*receivedStatus, error) {
+func checkShape(status *nearbyapi.StatusMessage) (*receivedStatus, error) {
 	if status == nil || status.Attachments == nil {
 		return nil, errNoBundle
 	}
 
 	objs := status.Attachments.Objects()
-	profiles := astral.SelectByType[*nearby.PublicProfile](objs)
-	hints := astral.SelectByType[*nearby.StealthHint](objs)
+	profiles := astral.SelectByType[*nearbyapi.PublicProfile](objs)
+	hints := astral.SelectByType[*nearbyapi.StealthHint](objs)
 	if len(profiles)+len(hints) != 1 {
 		return nil, errIdentityCount
 	}
 
-	others, proof, ok := nearby.SplitProof(objs)
+	others, proof, ok := nearbyapi.SplitProof(objs)
 	if !ok {
 		return nil, errProofPlacement
 	}
@@ -132,8 +132,8 @@ func checkShape(status *nearby.StatusMessage) (*receivedStatus, error) {
 		r.hint = hints[0]
 	}
 
-	listen := astral.SelectByType[*nearby.ListenPorts](others)
-	sealed := astral.SelectByType[*nearby.SealedPorts](others)
+	listen := astral.SelectByType[*nearbyapi.ListenPorts](others)
+	sealed := astral.SelectByType[*nearbyapi.SealedPorts](others)
 	switch {
 	case len(listen) == 1 && len(sealed) == 0:
 		r.listen = listen[0]
@@ -147,7 +147,7 @@ func checkShape(status *nearby.StatusMessage) (*receivedStatus, error) {
 // Visible status, or the SealedPorts of a Stealth status opened with node and the hint's
 // nonce. It returns nil for a status without ports, with a port object of the other
 // mode, or with SealedPorts that do not open.
-func (r *receivedStatus) ports(node *astral.Identity) *nearby.ListenPorts {
+func (r *receivedStatus) ports(node *astral.Identity) *nearbyapi.ListenPorts {
 	switch {
 	case r.profile != nil:
 		return r.listen
@@ -169,9 +169,9 @@ func isFresh(ts astral.Time, now time.Time) bool {
 // identify names the sender of a status: the first recognizer that recognizes it, else
 // the public profile. It returns nil for a stealth status no recognizer recognizes.
 func (mod *Module) identify(r *receivedStatus) (*identified, error) {
-	via := nearby.ViaHint
+	via := nearbyapi.ViaHint
 	if r.profile != nil {
-		via = nearby.ViaProfile
+		via = nearbyapi.ViaProfile
 	}
 
 	var node, user *astral.Identity
@@ -203,7 +203,7 @@ func (mod *Module) identify(r *receivedStatus) (*identified, error) {
 
 // recognize asks the recognizers in turn; the first that recognizes the status wins. It
 // returns nil when none does.
-func (mod *Module) recognize(status *nearby.StatusMessage) *nearbymod.Recognition {
+func (mod *Module) recognize(status *nearbyapi.StatusMessage) *nearbymod.Recognition {
 	for _, r := range mod.recognizers.Clone() {
 		if rec := r.RecognizeStatus(status); rec != nil {
 			return rec
@@ -219,14 +219,14 @@ func (mod *Module) verify(r *receivedStatus, id *identified, now time.Time) erro
 		return errReplay
 	}
 
-	hash, err := nearby.ProofHash(r.others, r.proof.Nonce, r.proof.Timestamp)
+	hash, err := nearbyapi.ProofHash(r.others, r.proof.Nonce, r.proof.Timestamp)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errBadProof, err)
 	}
 
 	sig := []byte(r.proof.Sig)
 	if r.profile == nil {
-		sig = nearby.WrapProofSig(id.node, r.proof.Nonce, sig)
+		sig = nearbyapi.WrapProofSig(id.node, r.proof.Nonce, sig)
 	}
 
 	err = mod.Crypto.VerifyHashSignature(
@@ -246,7 +246,7 @@ func (mod *Module) verify(r *receivedStatus, id *identified, now time.Time) erro
 //
 // why: a flood under many keys then costs the flooder's keys their nonces, not every other node its statuses.
 // note: a replay of a forgotten node's status can cache that node again; a cached node keeps its nonces, so no replay moves it.
-func (mod *Module) rememberNonce(node *astral.Identity, proof *nearby.StatusProof, now time.Time) error {
+func (mod *Module) rememberNonce(node *astral.Identity, proof *nearbyapi.StatusProof, now time.Time) error {
 	err := mod.nonces.remember(node, proof, now)
 	if !errors.Is(err, errNonceMemoryFull) {
 		return err
@@ -260,8 +260,8 @@ func (mod *Module) rememberNonce(node *astral.Identity, proof *nearby.StatusProo
 
 // storeUnrecognised caches a stealth status no recognizer recognizes, with its source IP
 // only, under the default tcp port.
-func (mod *Module) storeUnrecognised(src ip.IP, status *nearby.StatusMessage, now time.Time) error {
-	return mod.cache.storeUnrecognised(&entry{IP: src, Via: nearby.ViaHint, Seen: now, Status: status})
+func (mod *Module) storeUnrecognised(src ip.IP, status *nearbyapi.StatusMessage, now time.Time) error {
+	return mod.cache.storeUnrecognised(&entry{IP: src, Via: nearbyapi.ViaHint, Seen: now, Status: status})
 }
 
 // storeVerified caches a verified status and emits PeerSeen when the node is new to the
@@ -273,11 +273,11 @@ func (mod *Module) storeVerified(e *entry) error {
 	if !stored {
 		return errCacheFull
 	}
-	if !isNew || (mod.Mode() == nearby.ModeSilent && !mod.listensInSilent()) {
+	if !isNew || (mod.Mode() == nearbyapi.ModeSilent && !mod.listensInSilent()) {
 		return nil
 	}
 
-	mod.Events.Emit(&nearby.PeerSeen{
+	mod.Events.Emit(&nearbyapi.PeerSeen{
 		NodeID:   e.NodeID,
 		UserID:   e.UserID,
 		Via:      astral.String8(e.Via),

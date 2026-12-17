@@ -12,7 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	ethermod "github.com/astralp2p/astrald/mod/ether"
+	"github.com/astralp2p/astrald/mod/ether"
 )
 
 // entryRecorder records the text of every level-0 log entry.
@@ -51,7 +51,7 @@ func (r *entryRecorder) sendErrors() []string {
 // no level-0 error; any other send error still logs at level 0.
 func TestSendErrorLogWhileLANDiscoveryIsOff(t *testing.T) {
 	// note: the error shape ether's broadcast returns without a socket.
-	lanOffErr := errors.Join(fmt.Errorf("send to 192.168.1.255: %w", ethermod.ErrNotListening))
+	lanOffErr := errors.Join(fmt.Errorf("send to 192.168.1.255: %w", ether.ErrNotListening))
 
 	for _, tt := range []struct {
 		name string
@@ -96,7 +96,7 @@ func TestSendErrorLogWhileLANDiscoveryIsOff(t *testing.T) {
 // With LAN discovery off, the startup scan in Run logs no level-0 error; any other
 // send error still logs it at level 0.
 func TestStartupScanErrorLogWhileLANDiscoveryIsOff(t *testing.T) {
-	lanOffErr := errors.Join(fmt.Errorf("send to 192.168.1.255: %w", ethermod.ErrNotListening))
+	lanOffErr := errors.Join(fmt.Errorf("send to 192.168.1.255: %w", ether.ErrNotListening))
 
 	for _, tt := range []struct {
 		name string

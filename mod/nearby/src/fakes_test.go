@@ -11,21 +11,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/events"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	eventsapi "github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nearby"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	ethermod "github.com/astralp2p/astrald/mod/ether"
+	"github.com/astralp2p/astrald/mod/ether"
 	eventsmod "github.com/astralp2p/astrald/mod/events"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 )
 
@@ -48,7 +48,7 @@ func (n *identityNode) Identity() *astral.Identity { return n.id }
 
 // testUser is a user module whose user is id, nil when the node has no owner.
 type testUser struct {
-	usermod.Module
+	user.Module
 	id *astral.Identity
 }
 
@@ -68,7 +68,7 @@ type subnetSend struct {
 
 // fakeEther records what the module sends. Its local subnets are subnets.
 type fakeEther struct {
-	ethermod.Module
+	ether.Module
 	subnets []*net.IPNet
 
 	mu        sync.Mutex
@@ -160,13 +160,13 @@ func (c *fakeCrypto) NodeSigner() cryptomod.HashSigner {
 	return secp256k1mod.NewHashSignerASN1(privateKey(c.key))
 }
 
-func (c *fakeCrypto) VerifyHashSignature(key *crypto.PublicKey, sig *crypto.Signature, hash []byte) error {
+func (c *fakeCrypto) VerifyHashSignature(key *cryptoapi.PublicKey, sig *cryptoapi.Signature, hash []byte) error {
 	c.verifies.Add(1)
 	return secp256k1mod.VerifyASN1(key, hash, sig)
 }
 
-func privateKey(key *secp256k1.PrivateKey) *crypto.PrivateKey {
-	return &crypto.PrivateKey{Type: secp256k1api.KeyType, Key: key.Serialize()}
+func privateKey(key *secp256k1.PrivateKey) *cryptoapi.PrivateKey {
+	return &cryptoapi.PrivateKey{Type: secp256k1api.KeyType, Key: key.Serialize()}
 }
 
 // fakeEvents records the event data the module emits.
@@ -177,21 +177,21 @@ type fakeEvents struct {
 	emitted []astral.Object
 }
 
-func (e *fakeEvents) Emit(data astral.Object) *events.Event {
+func (e *fakeEvents) Emit(data astral.Object) *eventsapi.Event {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.emitted = append(e.emitted, data)
-	return &events.Event{ID: astral.NewNonce(), Data: data}
+	return &eventsapi.Event{ID: astral.NewNonce(), Data: data}
 }
 
-func (e *fakeEvents) peersSeen(t *testing.T) []*nearby.PeerSeen {
+func (e *fakeEvents) peersSeen(t *testing.T) []*nearbyapi.PeerSeen {
 	t.Helper()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	var list []*nearby.PeerSeen
+	var list []*nearbyapi.PeerSeen
 	for _, d := range e.emitted {
-		seen, ok := d.(*nearby.PeerSeen)
+		seen, ok := d.(*nearbyapi.PeerSeen)
 		if !ok {
 			t.Fatalf("emitted %T; want only *nearby.PeerSeen", d)
 		}
@@ -202,11 +202,11 @@ func (e *fakeEvents) peersSeen(t *testing.T) []*nearby.PeerSeen {
 
 // fakeRecognizer answers RecognizeStatus with recognize.
 type fakeRecognizer struct {
-	recognize func(*nearby.StatusMessage) *nearbymod.Recognition
+	recognize func(*nearbyapi.StatusMessage) *nearbymod.Recognition
 	calls     atomic.Uint64
 }
 
-func (r *fakeRecognizer) RecognizeStatus(s *nearby.StatusMessage) *nearbymod.Recognition {
+func (r *fakeRecognizer) RecognizeStatus(s *nearbyapi.StatusMessage) *nearbymod.Recognition {
 	r.calls.Add(1)
 	return r.recognize(s)
 }
@@ -214,15 +214,15 @@ func (r *fakeRecognizer) RecognizeStatus(s *nearby.StatusMessage) *nearbymod.Rec
 // userRecognizer recognizes user's nodes as the user module does: a stealth hint that
 // opens with user, and a public profile whose UserID is user.
 func userRecognizer(user *astral.Identity) *fakeRecognizer {
-	return &fakeRecognizer{recognize: func(s *nearby.StatusMessage) *nearbymod.Recognition {
+	return &fakeRecognizer{recognize: func(s *nearbyapi.StatusMessage) *nearbymod.Recognition {
 		objs := s.Attachments.Objects()
-		if hint, ok := astral.First[*nearby.StealthHint](objs); ok {
+		if hint, ok := astral.First[*nearbyapi.StealthHint](objs); ok {
 			if node, ok := hint.Open(user); ok {
 				return &nearbymod.Recognition{NodeID: node, UserID: user}
 			}
 			return nil
 		}
-		if p, ok := astral.First[*nearby.PublicProfile](objs); ok && p.UserID.IsEqual(user) && !user.IsZero() {
+		if p, ok := astral.First[*nearbyapi.PublicProfile](objs); ok && p.UserID.IsEqual(user) && !user.IsZero() {
 			return &nearbymod.Recognition{NodeID: p.NodeID, UserID: user}
 		}
 		return nil
@@ -234,9 +234,9 @@ func userRecognizer(user *astral.Identity) *fakeRecognizer {
 // recognizes nothing while target holds nil.
 func joinRecognizer() (*fakeRecognizer, *atomic.Pointer[astral.Identity]) {
 	target := &atomic.Pointer[astral.Identity]{}
-	return &fakeRecognizer{recognize: func(s *nearby.StatusMessage) *nearbymod.Recognition {
+	return &fakeRecognizer{recognize: func(s *nearbyapi.StatusMessage) *nearbymod.Recognition {
 		node := target.Load()
-		hint, ok := astral.First[*nearby.StealthHint](s.Attachments.Objects())
+		hint, ok := astral.First[*nearbyapi.StealthHint](s.Attachments.Objects())
 		if node == nil || !ok {
 			return nil
 		}
@@ -249,7 +249,7 @@ func joinRecognizer() (*fakeRecognizer, *atomic.Pointer[astral.Identity]) {
 
 // fixedRecognizer recognizes every status as node of user.
 func fixedRecognizer(node, user *astral.Identity) *fakeRecognizer {
-	return &fakeRecognizer{recognize: func(*nearby.StatusMessage) *nearbymod.Recognition {
+	return &fakeRecognizer{recognize: func(*nearbyapi.StatusMessage) *nearbymod.Recognition {
 		return &nearbymod.Recognition{NodeID: node, UserID: user}
 	}}
 }
@@ -268,16 +268,16 @@ func (c *modeComposer) ComposeStatus(comp nearbymod.Composition) {
 	c.calls.Add(1)
 	node := c.mod.node.Identity()
 	switch c.mod.Mode() {
-	case nearby.ModeVisible:
+	case nearbyapi.ModeVisible:
 		if c.owner == nil {
-			_ = comp.Attach(nearby.NewFlag("adoptable"))
+			_ = comp.Attach(nearbyapi.NewFlag("adoptable"))
 		}
-		_ = comp.Attach(&nearby.PublicProfile{NodeID: node, UserID: c.owner, NodeAlias: astral.String8(c.alias)})
-	case nearby.ModeStealth:
+		_ = comp.Attach(&nearbyapi.PublicProfile{NodeID: node, UserID: c.owner, NodeAlias: astral.String8(c.alias)})
+	case nearbyapi.ModeStealth:
 		if c.owner == nil {
 			return
 		}
-		hint, err := nearby.NewStealthHint(node, c.owner, astral.NewNonce())
+		hint, err := nearbyapi.NewStealthHint(node, c.owner, astral.NewNonce())
 		if err == nil {
 			_ = comp.Attach(hint)
 		}
@@ -379,7 +379,7 @@ func newHarness(t *testing.T, owner *astral.Identity) *harness {
 	return h
 }
 
-func (h *harness) setMode(t *testing.T, m nearby.Mode) {
+func (h *harness) setMode(t *testing.T, m nearbyapi.Mode) {
 	t.Helper()
 	if err := h.mod.SetMode(astral.NewContext(nil), m); err != nil {
 		t.Fatalf("SetMode(%v): %v", m, err)
@@ -464,10 +464,10 @@ func newPeer(t *testing.T) *peer {
 
 // proof returns the StatusProof of a status made of others, stamped ts and wrapped
 // when stealth.
-func (p *peer) proof(t *testing.T, ts time.Time, stealth bool, others ...astral.Object) *nearby.StatusProof {
+func (p *peer) proof(t *testing.T, ts time.Time, stealth bool, others ...astral.Object) *nearbyapi.StatusProof {
 	t.Helper()
 	nonce := astral.NewNonce()
-	hash, err := nearby.ProofHash(others, nonce, astral.Time(ts))
+	hash, err := nearbyapi.ProofHash(others, nonce, astral.Time(ts))
 	if err != nil {
 		t.Fatalf("ProofHash: %v", err)
 	}
@@ -476,34 +476,34 @@ func (p *peer) proof(t *testing.T, ts time.Time, stealth bool, others ...astral.
 		t.Fatalf("SignASN1: %v", err)
 	}
 
-	proof := &nearby.StatusProof{Nonce: nonce, Timestamp: astral.Time(ts), Sig: astral.Bytes8(sig.Data)}
+	proof := &nearbyapi.StatusProof{Nonce: nonce, Timestamp: astral.Time(ts), Sig: astral.Bytes8(sig.Data)}
 	if stealth {
-		proof.Sig = nearby.WrapProofSig(p.node, nonce, sig.Data)
+		proof.Sig = nearbyapi.WrapProofSig(p.node, nonce, sig.Data)
 	}
 	return proof
 }
 
 // status returns others followed by their proof.
-func (p *peer) status(t *testing.T, ts time.Time, stealth bool, others ...astral.Object) *nearby.StatusMessage {
+func (p *peer) status(t *testing.T, ts time.Time, stealth bool, others ...astral.Object) *nearbyapi.StatusMessage {
 	t.Helper()
 	return statusOf(t, slices.Concat(others, []astral.Object{p.proof(t, ts, stealth, others...)})...)
 }
 
 // visible returns the peer's Visible status naming user and alias.
-func (p *peer) visible(t *testing.T, ts time.Time, user *astral.Identity, alias string) *nearby.StatusMessage {
+func (p *peer) visible(t *testing.T, ts time.Time, user *astral.Identity, alias string) *nearbyapi.StatusMessage {
 	t.Helper()
-	return p.status(t, ts, false, &nearby.PublicProfile{NodeID: p.node, UserID: user, NodeAlias: astral.String8(alias)})
+	return p.status(t, ts, false, &nearbyapi.PublicProfile{NodeID: p.node, UserID: user, NodeAlias: astral.String8(alias)})
 }
 
 // stealth returns the peer's Stealth status with a hint for user.
-func (p *peer) stealth(t *testing.T, ts time.Time, user *astral.Identity) *nearby.StatusMessage {
+func (p *peer) stealth(t *testing.T, ts time.Time, user *astral.Identity) *nearbyapi.StatusMessage {
 	t.Helper()
 	return p.status(t, ts, true, stealthHint(t, p.node, user))
 }
 
-func stealthHint(t *testing.T, node, user *astral.Identity) *nearby.StealthHint {
+func stealthHint(t *testing.T, node, user *astral.Identity) *nearbyapi.StealthHint {
 	t.Helper()
-	hint, err := nearby.NewStealthHint(node, user, astral.NewNonce())
+	hint, err := nearbyapi.NewStealthHint(node, user, astral.NewNonce())
 	if err != nil {
 		t.Fatalf("NewStealthHint: %v", err)
 	}
@@ -511,13 +511,13 @@ func stealthHint(t *testing.T, node, user *astral.Identity) *nearby.StealthHint 
 }
 
 // statusOf returns a status holding objs in order.
-func statusOf(t *testing.T, objs ...astral.Object) *nearby.StatusMessage {
+func statusOf(t *testing.T, objs ...astral.Object) *nearbyapi.StatusMessage {
 	t.Helper()
 	bundle := astral.NewBundle()
 	if err := bundle.Append(objs...); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
-	return &nearby.StatusMessage{Attachments: bundle}
+	return &nearbyapi.StatusMessage{Attachments: bundle}
 }
 
 // memNode is an in-memory tree.Node holding one value and named sub-nodes.

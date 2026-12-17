@@ -3,7 +3,7 @@ package kcp
 import (
 	"time"
 
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 type Config struct {
@@ -59,9 +59,9 @@ func defaultConfig() Config {
 // and a 0 left to mod/nodes takes the kcp TransportProfile, which today equals
 // the kcp default but is a second copy of it. A non-positive value takes the
 // kcp default here instead, so the kcp pair does not depend on that copy.
-func (c Config) linkKeepalive() exonetmod.LinkKeepalive {
+func (c Config) linkKeepalive() exonet.LinkKeepalive {
 	def := defaultConfig()
-	k := exonetmod.LinkKeepalive{Idle: c.LinkIdlePing, Timeout: c.LinkPingTimeout}
+	k := exonet.LinkKeepalive{Idle: c.LinkIdlePing, Timeout: c.LinkPingTimeout}
 	if k.Idle <= 0 {
 		k.Idle = def.LinkIdlePing
 	}

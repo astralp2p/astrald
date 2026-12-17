@@ -4,7 +4,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/nearby"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -37,7 +37,7 @@ type Module struct {
 	nonces  nonceMemory
 	replies scanReplies
 
-	mode          tree.Value[*nearby.Mode]
+	mode          tree.Value[*nearbyapi.Mode]
 	silentListen  tree.Value[*astral.Bool]
 	badModeLogged atomic.Bool
 	router        routing.OpRouter
@@ -74,13 +74,13 @@ func (mod *Module) AddStatusComposer(composer nearbymod.Composer) {
 // fresh node with no setup step.
 // why Silent is kept: an operator who configures silence gets it before the
 // claim as well as after.
-func (mod *Module) Mode() nearby.Mode {
+func (mod *Module) Mode() nearbyapi.Mode {
 	m := mod.storedMode()
-	if mod.User.Identity() == nil && (m == nil || *m != nearby.ModeSilent) {
-		return nearby.ModeVisible
+	if mod.User.Identity() == nil && (m == nil || *m != nearbyapi.ModeSilent) {
+		return nearbyapi.ModeVisible
 	}
 	if m == nil {
-		return nearby.ModeStealth
+		return nearbyapi.ModeStealth
 	}
 	return *m
 }
@@ -89,20 +89,20 @@ func (mod *Module) Mode() nearby.Mode {
 //
 // why: tree.Value has no validation hook, so a value above ModeStealth written straight
 // into the tree reads as unset here instead of sending in an undefined mode.
-func (mod *Module) storedMode() *nearby.Mode {
+func (mod *Module) storedMode() *nearbyapi.Mode {
 	m := mod.mode.Get()
-	if m == nil || *m <= nearby.ModeStealth {
+	if m == nil || *m <= nearbyapi.ModeStealth {
 		return m
 	}
 	if mod.badModeLogged.CompareAndSwap(false, true) {
-		mod.log.Logv(1, "stored mode %v is above %v, read as unset", *m, nearby.ModeStealth)
+		mod.log.Logv(1, "stored mode %v is above %v, read as unset", *m, nearbyapi.ModeStealth)
 	}
 	return nil
 }
 
 // SetMode stores m; it refuses a mode above ModeStealth.
-func (mod *Module) SetMode(ctx *astral.Context, m nearby.Mode) error {
-	if m > nearby.ModeStealth {
+func (mod *Module) SetMode(ctx *astral.Context, m nearbyapi.Mode) error {
+	if m > nearbyapi.ModeStealth {
 		return nearbymod.ErrInvalidMode
 	}
 	return mod.mode.Set(ctx, &m)

@@ -11,7 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 // TestLocalEndpointsAreWildcard records the known limit of waking links by
@@ -28,8 +28,8 @@ func TestLocalEndpointsAreWildcard(t *testing.T) {
 	listenPort := probe.LocalAddr().(*net.UDPAddr).Port
 	probe.Close()
 
-	accepted := make(chan exonetmod.Conn, 1)
-	handler := func(_ context.Context, conn exonetmod.Conn) (bool, error) {
+	accepted := make(chan exonet.Conn, 1)
+	handler := func(_ context.Context, conn exonet.Conn) (bool, error) {
 		accepted <- conn
 		return false, nil
 	}
@@ -50,7 +50,7 @@ func TestLocalEndpointsAreWildcard(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	var passive exonetmod.Conn
+	var passive exonet.Conn
 	select {
 	case passive = <-accepted:
 	case <-time.After(5 * time.Second):
@@ -58,7 +58,7 @@ func TestLocalEndpointsAreWildcard(t *testing.T) {
 	}
 	defer passive.Close()
 
-	for name, conn := range map[string]exonetmod.Conn{"dialed": dialed, "accepted": passive} {
+	for name, conn := range map[string]exonet.Conn{"dialed": dialed, "accepted": passive} {
 		local, ok := conn.LocalEndpoint().(*kcp.Endpoint)
 		if !ok {
 			t.Fatalf("%s: local endpoint is %T, want *kcp.Endpoint", name, conn.LocalEndpoint())

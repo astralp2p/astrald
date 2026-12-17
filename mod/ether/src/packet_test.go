@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/ether"
+	etherapi "github.com/astralp2p/astral-go/api/ether"
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/astral"
 	ethermod "github.com/astralp2p/astrald/mod/ether"
@@ -19,7 +19,7 @@ func encodeEnvelope(t *testing.T, obj astral.Object) []byte {
 	t.Helper()
 
 	var buf bytes.Buffer
-	if _, err := (ether.Envelope{Version: ether.EnvelopeVersion, Object: obj}).WriteTo(&buf); err != nil {
+	if _, err := (etherapi.Envelope{Version: etherapi.EnvelopeVersion, Object: obj}).WriteTo(&buf); err != nil {
 		t.Fatalf("Envelope.WriteTo: %v", err)
 	}
 	return buf.Bytes()
@@ -56,8 +56,8 @@ func TestMakePacketIsOneEnvelope(t *testing.T) {
 
 	for _, obj := range []astral.Object{astral.NewString8("ping"), bundle} {
 		data := mustPacket(t, obj)
-		if data[0] != ether.EnvelopeVersion {
-			t.Errorf("first byte = %#x; want the Envelope version %#x", data[0], ether.EnvelopeVersion)
+		if data[0] != etherapi.EnvelopeVersion {
+			t.Errorf("first byte = %#x; want the Envelope version %#x", data[0], etherapi.EnvelopeVersion)
 		}
 		if !bytes.Equal(data, encodeEnvelope(t, obj)) {
 			t.Errorf("makePacket(%v) = %x; want the Envelope bytes %x", obj.ObjectType(), data, encodeEnvelope(t, obj))

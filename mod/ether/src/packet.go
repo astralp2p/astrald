@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"fmt"
 
-	"github.com/astralp2p/astral-go/api/ether"
+	etherapi "github.com/astralp2p/astral-go/api/ether"
 	"github.com/astralp2p/astral-go/astral"
 	ethermod "github.com/astralp2p/astrald/mod/ether"
 )
@@ -17,7 +17,7 @@ const maxDatagramSize = 1024
 // makePacket returns the datagram that carries obj: exactly the bytes of one Envelope.
 func makePacket(obj astral.Object) ([]byte, error) {
 	var buf bytes.Buffer
-	env := ether.Envelope{Version: ether.EnvelopeVersion, Object: obj}
+	env := etherapi.Envelope{Version: etherapi.EnvelopeVersion, Object: obj}
 	if _, err := env.WriteTo(&buf); err != nil {
 		return nil, err
 	}

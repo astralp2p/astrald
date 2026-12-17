@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/astral"
-	ethermod "github.com/astralp2p/astrald/mod/ether"
+	"github.com/astralp2p/astrald/mod/ether"
 )
 
 func stubNetInterfaces(t *testing.T, ifaces []NetInterface, err error) {
@@ -104,8 +104,8 @@ func TestBroadcastWithoutSocket(t *testing.T) {
 	}}, nil)
 
 	err := broadcast([]byte("x"), (&Module{}).writeToIP)
-	if !errors.Is(err, ethermod.ErrNotListening) {
-		t.Errorf("broadcast() = %v; want %v", err, ethermod.ErrNotListening)
+	if !errors.Is(err, ether.ErrNotListening) {
+		t.Errorf("broadcast() = %v; want %v", err, ether.ErrNotListening)
 	}
 }
 
@@ -116,8 +116,8 @@ func TestPushWithoutSocket(t *testing.T) {
 		Addrs: staticAddrs("192.168.1.10/24"),
 	}}, nil)
 
-	if err := (&Module{}).Push(astral.NewString8("ping")); !errors.Is(err, ethermod.ErrNotListening) {
-		t.Errorf("Push() = %v; want %v", err, ethermod.ErrNotListening)
+	if err := (&Module{}).Push(astral.NewString8("ping")); !errors.Is(err, ether.ErrNotListening) {
+		t.Errorf("Push() = %v; want %v", err, ether.ErrNotListening)
 	}
 }
 
@@ -144,7 +144,7 @@ func TestSocketNotInitialized(t *testing.T) {
 	mod := &Module{}
 
 	_, err := mod.writeToIP(ip.IP(net.ParseIP("192.168.1.255")), []byte("x"))
-	if !errors.Is(err, ethermod.ErrNotListening) {
-		t.Errorf("writeToIP() = %v; want %v", err, ethermod.ErrNotListening)
+	if !errors.Is(err, ether.ErrNotListening) {
+		t.Errorf("writeToIP() = %v; want %v", err, ether.ErrNotListening)
 	}
 }

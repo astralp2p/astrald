@@ -3,13 +3,13 @@ package tcp
 import (
 	"context"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
-	ipmod "github.com/astralp2p/astrald/mod/ip"
+	"github.com/astralp2p/astrald/mod/ip"
 	tcpmod "github.com/astralp2p/astrald/mod/tcp"
 	"sync"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/nodes"
-	"github.com/astralp2p/astral-go/api/tcp"
+	tcpapi "github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -27,7 +27,7 @@ type Module struct {
 	node            astral.Node
 	log             *log.Logger
 	ctx             *astral.Context
-	configEndpoints []exonet.Endpoint
+	configEndpoints []exonetapi.Endpoint
 	router          routing.OpRouter
 
 	mu sync.Mutex
@@ -86,15 +86,15 @@ func (mod *Module) ListenPort() int {
 func (mod *Module) endpoints() (list []*nodes.EndpointWithTTL) {
 	ips, _ := mod.IP.LocalIPs()
 	for _, tip := range ips {
-		list = append(list, nodes.NewEndpointWithTTL(&tcp.Endpoint{
+		list = append(list, nodes.NewEndpointWithTTL(&tcpapi.Endpoint{
 			IP:   tip,
 			Port: astral.Uint16(mod.config.ListenPort),
-		}, ipmod.EndpointTTL(tip)))
+		}, ip.EndpointTTL(tip)))
 	}
 
 	// why: the operator configured these on purpose, whatever their address class.
 	for _, e := range mod.configEndpoints {
-		list = append(list, nodes.NewEndpointWithTTL(e, ipmod.PublicEndpointTTL))
+		list = append(list, nodes.NewEndpointWithTTL(e, ip.PublicEndpointTTL))
 	}
 
 	return list

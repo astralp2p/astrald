@@ -4,7 +4,7 @@ import (
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	"net"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/tor"
 )
 
@@ -26,12 +26,12 @@ func (conn *Conn) LinkKeepalive() exonetmod.LinkKeepalive {
 }
 
 // LocalEndpoint returns an empty address, since there is no local endpoint in Tor
-func (conn *Conn) LocalEndpoint() exonet.Endpoint {
+func (conn *Conn) LocalEndpoint() exonetapi.Endpoint {
 	return &tor.Endpoint{}
 }
 
 // RemoteEndpoint returns the address of the remote party
-func (conn *Conn) RemoteEndpoint() exonet.Endpoint {
+func (conn *Conn) RemoteEndpoint() exonetapi.Endpoint {
 	if conn.remoteEndpoint == nil || conn.remoteEndpoint.IsZero() {
 		return nil // return a generic nil instead of (*tor.Endpoint)(nil)
 	}

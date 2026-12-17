@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nat"
+	natapi "github.com/astralp2p/astral-go/api/nat"
 	natclient "github.com/astralp2p/astral-go/api/nat/client"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
@@ -116,7 +116,7 @@ func (mod *Module) OpNodeConsumeHole(ctx *astral.Context, q *routing.IncomingQue
 
 	// Receive lock
 	err = ch.Switch(
-		nat.ExpectConsumeHoleSignal(holeNonce, nat.ConsumeHoleSignalTypeLock, nil),
+		natapi.ExpectConsumeHoleSignal(holeNonce, natapi.ConsumeHoleSignalTypeLock, nil),
 		channel.PassErrors,
 		channel.WithContext(opCtx),
 	)
@@ -125,20 +125,20 @@ func (mod *Module) OpNodeConsumeHole(ctx *astral.Context, q *routing.IncomingQue
 	}
 
 	if !hole.BeginLock() {
-		_ = ch.Send(&nat.ConsumeHoleSignal{Signal: nat.ConsumeHoleSignalTypeLocked, Pair: holeNonce, Ok: false, Error: astral.String8(natmod.ErrHoleBusy.Error())})
+		_ = ch.Send(&natapi.ConsumeHoleSignal{Signal: natapi.ConsumeHoleSignalTypeLocked, Pair: holeNonce, Ok: false, Error: astral.String8(natmod.ErrHoleBusy.Error())})
 		return ch.Send(astral.Err(natmod.ErrHoleBusy))
 	}
 
 	if err := hole.WaitLocked(opCtx); err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	if err := ch.Send(&nat.ConsumeHoleSignal{Signal: nat.ConsumeHoleSignalTypeLocked, Pair: holeNonce, Ok: true}); err != nil {
+	if err := ch.Send(&natapi.ConsumeHoleSignal{Signal: natapi.ConsumeHoleSignalTypeLocked, Pair: holeNonce, Ok: true}); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 
 	// Receive take
 	err = ch.Switch(
-		nat.ExpectConsumeHoleSignal(holeNonce, nat.ConsumeHoleSignalTypeTake, nil),
+		natapi.ExpectConsumeHoleSignal(holeNonce, natapi.ConsumeHoleSignalTypeTake, nil),
 		channel.PassErrors,
 		channel.WithContext(opCtx),
 	)
@@ -146,7 +146,7 @@ func (mod *Module) OpNodeConsumeHole(ctx *astral.Context, q *routing.IncomingQue
 		return ch.Send(astral.Err(err))
 	}
 
-	if err := ch.Send(&nat.ConsumeHoleSignal{Signal: nat.ConsumeHoleSignalTypeTaken, Pair: holeNonce, Ok: true}); err != nil {
+	if err := ch.Send(&natapi.ConsumeHoleSignal{Signal: natapi.ConsumeHoleSignalTypeTaken, Pair: holeNonce, Ok: true}); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 

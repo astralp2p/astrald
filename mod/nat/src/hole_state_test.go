@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nat"
+	natapi "github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/astral"
 	natmod "github.com/astralp2p/astrald/mod/nat"
 )
@@ -17,7 +17,7 @@ import (
 // note: A is active at 10.0.0.1:40000 and B passive at 10.0.0.2:40001, matching NewPipePacketPair defaults.
 type holeFixture struct {
 	a, b         *astral.Identity
-	spec         nat.Hole
+	spec         natapi.Hole
 	connA, connB net.PacketConn
 }
 
@@ -34,11 +34,11 @@ func newHoleFixture(t *testing.T) holeFixture {
 	return holeFixture{
 		a: a,
 		b: b,
-		spec: nat.Hole{
+		spec: natapi.Hole{
 			ActiveIdentity:  a,
-			ActiveEndpoint:  nat.Endpoint{IP: ip.IP(net.ParseIP("10.0.0.1")), Port: 40000},
+			ActiveEndpoint:  natapi.Endpoint{IP: ip.IP(net.ParseIP("10.0.0.1")), Port: 40000},
 			PassiveIdentity: b,
-			PassiveEndpoint: nat.Endpoint{IP: ip.IP(net.ParseIP("10.0.0.2")), Port: 40001},
+			PassiveEndpoint: natapi.Endpoint{IP: ip.IP(net.ParseIP("10.0.0.2")), Port: 40001},
 		},
 		connA: connA,
 		connB: connB,

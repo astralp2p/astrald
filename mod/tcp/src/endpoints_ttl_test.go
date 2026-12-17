@@ -5,14 +5,14 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/ip"
+	ipapi "github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/tcp"
 	ipmod "github.com/astralp2p/astrald/mod/ip"
 )
 
-func mustIP(t *testing.T, s string) ip.IP {
+func mustIP(t *testing.T, s string) ipapi.IP {
 	t.Helper()
-	a, err := ip.ParseIP(s)
+	a, err := ipapi.ParseIP(s)
 	if err != nil {
 		t.Fatalf("ParseIP(%v): %v", s, err)
 	}
@@ -28,7 +28,7 @@ func TestEndpointsTTLByAddressClass(t *testing.T) {
 		t.Fatalf("ParseEndpoint: %v", err)
 	}
 	mod := &Module{config: Config{ListenPort: 1791}, configEndpoints: []exonet.Endpoint{configured}}
-	mod.IP = localIPs{ips: []ip.IP{mustIP(t, "192.168.1.20"), mustIP(t, "100.64.0.7"), mustIP(t, "203.0.113.5")}}
+	mod.IP = localIPs{ips: []ipapi.IP{mustIP(t, "192.168.1.20"), mustIP(t, "100.64.0.7"), mustIP(t, "203.0.113.5")}}
 
 	want := map[string]time.Duration{
 		"192.168.1.20:1791": ipmod.LocalEndpointTTL,

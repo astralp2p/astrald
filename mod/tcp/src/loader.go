@@ -6,7 +6,7 @@ import (
 	tcpmod "github.com/astralp2p/astrald/mod/tcp"
 	"strings"
 
-	"github.com/astralp2p/astral-go/api/tcp"
+	tcpapi "github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core"
@@ -32,7 +32,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, l *log.Logger) (core.
 	for _, addr := range mod.config.Endpoints {
 		addr, _ = strings.CutPrefix(addr, fmt.Sprintf("%s:", tcpmod.ModuleName))
 
-		endpoint, err := tcp.ParseEndpoint(addr)
+		endpoint, err := tcpapi.ParseEndpoint(addr)
 		if err != nil {
 			mod.log.Errorv(0, "tcp module/Load invalid endpoint: %v", addr)
 			continue
