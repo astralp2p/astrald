@@ -87,13 +87,13 @@ func holdsAll(store *swarmstate.Store, entries []astral.Object) bool {
 	return true
 }
 
-// privilegedMembershipOf returns the Membership with ManageSwarmAction that
+// privilegedMembershipOf returns the Membership with the manager role that
 // userID issues to the identity of key, signed by node n, which holds the key
 // of userID, and by key.
 func privilegedMembershipOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, key *cryptoapi.PrivateKey) *authapi.SignedContract {
 	t.Helper()
 
-	c, err := user.NewMembership(userID, secp256k1api.Identity(secp256k1api.PublicKey(key)), nil, astral.Time(time.Now().Add(time.Hour)), manageSwarmAction)
+	c, err := user.NewMembership(userID, secp256k1api.Identity(secp256k1api.PublicKey(key)), nil, astral.Time(time.Now().Add(time.Hour)), managerRole)
 	if err != nil {
 		t.Fatal(err)
 	}

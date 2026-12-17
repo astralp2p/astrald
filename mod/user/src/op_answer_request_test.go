@@ -145,11 +145,11 @@ func expiredExpelRequest() *userapi.SignedExpelRequest {
 }
 
 // stubKind approves a request with an Approval this node signs, under
-// ApproveExpelAction, and counts its calls in calls.
+// ExpelNodeAction, and counts its calls in calls.
 func stubKind(calls *int) answerKind {
 	return answerKind{
-		action: func(actor *astral.Identity, id *astral.ObjectID) authapi.ActionObject {
-			return &userapi.ApproveExpelAction{Action: authapi.NewAction(actor), RequestID: id}
+		action: func(actor *astral.Identity, _ *astral.ObjectID, _ astral.Object) authapi.Authorizable {
+			return &userapi.ExpelNodeAction{Check: authapi.NewCheck(actor)}
 		},
 		approve: func(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
 			*calls++
@@ -196,7 +196,7 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 				t.Fatalf("no answer kind for %v", req.ObjectType())
 			}
 			id, caller := mustID(t, req), astral.GenerateIdentity()
-			want := kind.action(caller, id).ObjectType()
+			want := kind.action(caller, id, req).ObjectType()
 
 			refused := newAnswerFixture(t, false, req)
 			before := SwarmIDsForTest(refused.mod.swarmState)

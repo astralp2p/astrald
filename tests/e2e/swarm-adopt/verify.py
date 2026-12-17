@@ -42,7 +42,7 @@ LINKED = {"node1": ("sa2", "sa3"), "sa2": ("node1",),
 REFUSAL = "node is already a swarm member"
 # why one permit: a Membership carries exactly the member permit
 # (api/user/membership.go).
-MEMBER = "mod.user.member_action"
+MEMBER = "mod.user.swarm_member_role"
 # why a window: the swarm state reaches the other members by sync, and sa2
 # was never told where sa3 and sa4 are.
 CONVERGE = 60.0

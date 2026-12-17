@@ -18,21 +18,10 @@ type opAnswerRequestArgs struct {
 	Out    string
 }
 
-// OpAnswerRequest answers the request with the entry ID id as the node or the
-// user: answer approve approves it and answer decline declines it, and as is
-// "node" (the default) or "user". It adds the entries AnswerAs returns to
-// SwarmState, then answers the first, the answer. A refusal of AnswerAs
-// writes nothing.
-//
-// why AnswerRequestAction: it admits who may call, the node, the swarm user
-// and the appointed manager on a local query, and names no signer. The
-// signer's power is what AnswerAs checks.
-// why the wait first: the caller may be the user, whom the active contract
-// names.
-// why a decline asks the approve action: this node's Decline ends its
-// auto-answer rules (autoAnswer, answerContract), so it vetoes this node's
-// approval.
-//
+// OpAnswerRequest approves or declines the request ID as this node or as the
+// user, and adds the entries AnswerAs returns to SwarmState.
+// note: AnswerRequestAction admits the caller; AnswerAs checks the signer's action.
+// why the wait first: the caller may be the user, whom the active contract names.
 // Design: https://wiki.satforge.dev/doc/answer-actions-request-status-and-the-answer-op-5-8-vKOhxbyO0n
 func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery, args opAnswerRequestArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
@@ -41,7 +30,7 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 	if err := mod.waitReady(ctx); err != nil {
 		return err
 	}
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &userapi.AnswerRequestAction{Action: authapi.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &userapi.AnswerRequestAction{Action: authapi.NewAction(q.Caller()), RequestID: args.ID}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
 
@@ -70,13 +59,7 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 	return ch.Send(entries[0])
 }
 
-// answerRequest answers the request id as signer through AnswerAs and adds
-// the entries it returns to SwarmState, in order.
-//
-// why answerMu: AnswerAs signs when the set holds no earlier answer, so two
-// answers that run at once would each miss the other's and sign twice.
-// why the lock ends before the reply: a caller that does not read must not
-// hold up the next answer.
+// why answerMu: two answers at once would each miss the other's and sign twice.
 func (mod *Module) answerRequest(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error) {
 	mod.answerMu.Lock()
 	defer mod.answerMu.Unlock()

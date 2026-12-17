@@ -83,7 +83,7 @@ func init() {
 
 // kindModule is a module that owns the test kinds: a request, the result that
 // ends it, and an answer kind that approves the request with a plain Approval
-// under ApproveExpelAction, which the user holds.
+// under ExpelNodeAction, which the user holds.
 type kindModule struct {
 	core.Module
 }
@@ -126,7 +126,7 @@ func (m *kindModule) SwarmResultKinds() []usermod.SwarmResultKind {
 func (m *kindModule) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{kindRequest{}.ObjectType(): {
 		Action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-			return &userapi.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
+			return &userapi.ExpelNodeAction{Check: auth.NewCheck(actor)}
 		},
 	}}
 }

@@ -44,7 +44,7 @@ type handlerAuth struct {
 }
 
 func (a handlerAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
-	return handlersAllow(a.mod, action) || a.indexAuth.Authorize(ctx, action)
+	return handlersAllow(a.mod, ctx, action) || a.indexAuth.Authorize(ctx, action)
 }
 
 // joinAnswerFixture is a claimed node that holds the user key, in a swarm

@@ -173,9 +173,9 @@ func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
 			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, seeObjects, storeObjects))
 		}},
-		{"management permit the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
+		{"role the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
-			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, userapi.ManageSwarmAction{}.ObjectType()))
+			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, userapi.SwarmManagerRole{}.ObjectType()))
 		}},
 		{"issuer is the subject, the node", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())

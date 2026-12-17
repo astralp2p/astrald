@@ -23,28 +23,10 @@ type opCarryJoinArgs struct {
 }
 
 // OpCarryJoin carries the join of the caller, a node linked to this claimed
-// node, to the swarm for powers. It sends this node's membership first, after
-// the user's membership of its issuer when a manager node issued it. It then
-// sends the caller's membership and EOS when SwarmState holds one in force.
-// Else it sends the open join request this node carries for the caller and,
-// while the set lacks the caller's signature on it, the proposal of the
-// membership that answers the request; it files each of the two that the set
-// lacks. The caller replies to the proposal with its signature, which the op
-// adds. The op then streams the answers to the request while the caller stays
-// connected, and ends with the caller's membership and EOS once SwarmState
-// holds it, or with ErrRequestExpired.
-//
-// why: no named action guards this op; it is the network entry of a join. It
-// refuses members and expelled nodes, and files nothing the user does not
-// have to answer.
-// why a link: a joiner is a node, so it links to this node; an app a member
-// relays for and a local caller hold no link.
-// why this node's membership first: the joiner checks that its proposal and
-// its membership name the user or this node as issuer, and follows this node.
-// why the wait ends with the connection: nobody else reads its outcome, and
-// a joiner that calls again, after a restart of either node, re-attaches to
-// the same request.
-//
+// node, to the swarm for powers: it sends this node's membership, then the
+// caller's membership if one is in force, else the join request and proposal
+// it files, and the answers until the caller's membership arrives.
+// why a link: a joiner is a node; an app a member relays for and a local caller hold no link.
 // Design: https://wiki.satforge.dev/doc/join-nodes-through-a-carrier-and-the-user-key-claim-carry_join-and-answer_request-waqi5XhEp9
 func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, args opCarryJoinArgs) error {
 	conn := q.AcceptRaw()
@@ -72,11 +54,10 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(userapi.ErrExpelled)
 	}
 
-	// why: a node a manager admitted holds a membership the manager issued, and
-	// the joiner roots it in the user by the membership of the manager.
+	// why: the joiner roots a manager-issued membership in the user by the manager's own.
 	if !membership.Issuer.IsEqual(mod.Identity()) {
 		links, err := mod.Auth.SignedContracts().WithIssuer(mod.Identity()).WithSubject(membership.Issuer).
-			WithAction(&userapi.ManageSwarmAction{}).Find(ctx)
+			WithAction(&userapi.SwarmManagerRole{}).Find(ctx)
 		i := slices.IndexFunc(links, func(sc *auth.SignedContract) bool { return userapi.IsMembership(sc.Contract) })
 		if err != nil || i < 0 {
 			return ch.Send(userapi.ErrNoActiveContract)
@@ -101,20 +82,13 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 	return mod.carrySession(ctx, conn, ch, join)
 }
 
-// carriedJoin is what user.carry_join carries for a joiner after this node's
-// membership: the joiner's membership in force, or else the open join request
-// and the proposal of the membership that answers it.
 type carriedJoin struct {
 	membership *auth.SignedContract
 	request    *userapi.SignedJoinRequest
 	proposal   *userapi.SignedContractProposal
 }
 
-// carrySession streams what follows this node's membership in
-// user.carry_join for join: the joiner's membership it hands over, or else
-// the join request, the proposal while the joiner has not signed it, and the
-// answers to the request until SwarmState holds the joiner's membership. It
-// ends with that membership and EOS, or with an error.
+// carrySession streams what follows this node's membership in user.carry_join.
 func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch *channel.Channel, join carriedJoin) error {
 	if join.membership != nil {
 		if err := ch.Send(join.membership); err != nil {
@@ -130,8 +104,6 @@ func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch
 		return ch.Send(astral.Err(err))
 	}
 
-	// why: the joiner sends nothing more, and only the conn tells the wait
-	// that nobody waits for its outcome.
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
@@ -149,16 +121,9 @@ func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch
 	return ch.Send(&astral.EOS{})
 }
 
-// askJoinerSignature sends p, the proposal of a join, to the joiner, its
-// subject, and adds the signature the joiner replies with as its
-// ContractSignature on p. It sends nothing when the set holds a signature of
-// the joiner on p.
-//
-// why the second look under the lock: sessions of one joiner at once each ask
-// it to sign, and a node key signs with randomized ECDSA, so each reply would
-// be another entry; the set keeps the first.
-// note: admission checks that the signature verifies against the contract of
-// p.
+// askJoinerSignature asks the joiner to sign p, unless the set holds its
+// signature, and adds the signature.
+// why the second look under the lock: ECDSA signatures are randomized, so concurrent sessions would add one each.
 func (mod *Module) askJoinerSignature(ctx *astral.Context, ch *channel.Channel, p *userapi.SignedContractProposal) error {
 	id, err := astral.ResolveObjectID(p)
 	if err != nil {
@@ -185,13 +150,8 @@ func (mod *Module) askJoinerSignature(ctx *astral.Context, ch *channel.Channel, 
 	return err
 }
 
-// awaitJoin waits on the join request r until SwarmState holds the membership
-// that answers it, or ctx ends, and sends ch every other answer to r but a
-// proposal. It returns the membership, or ErrRequestExpired.
-//
-// why no proposal: the joiner replies to a proposal with its signature, and
-// askJoinerSignature alone reads one.
-// note: a send fails only when the joiner left, which ends ctx.
+// awaitJoin returns the membership that answers r, or ErrRequestExpired, and
+// sends ch every other answer but a proposal.
 func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *userapi.SignedJoinRequest) (astral.Object, error) {
 	id, err := astral.ResolveObjectID(r)
 	if err != nil {
@@ -204,15 +164,9 @@ func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *userap
 	})
 }
 
-// carryJoin returns what user.carry_join carries for joiner after this node's
-// membership: the membership of joiner in force in SwarmState, else the open
-// join request this node carries for joiner for powers and the proposal of the
-// membership that answers it, filing each of the two that the set lacks.
-//
-// why the membership first: a joiner the user approved while it was offline
-// collects its membership here, from any member.
-// why the lock: the lookup and the filing are one step, so two calls for one
-// joiner file one request, and the caps hold for calls at once.
+// carryJoin returns joiner's membership in force, else the join request and
+// proposal this node files or finds for it.
+// why the lock: two calls for one joiner file one request, and the caps hold.
 func (mod *Module) carryJoin(ctx *astral.Context, joiner *astral.Identity, powers string) (carriedJoin, error) {
 	if m := membershipIn(mod.swarmState, mod.Identity(), joiner, time.Now()); m != nil {
 		return carriedJoin{membership: m}, nil

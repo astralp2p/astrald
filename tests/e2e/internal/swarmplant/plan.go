@@ -63,8 +63,8 @@ func NewScene(ctx *astral.Context, userSigner Signer) (*Scene, error) {
 		}
 	}
 	add(Membership(ctx, userSigner, filer))
-	add(Membership(ctx, userSigner, depowered, user.ManageSwarmAction{}.ObjectType()))
-	add(Membership(ctx, userSigner, powered, user.ManageSwarmAction{}.ObjectType()))
+	add(Membership(ctx, userSigner, depowered, user.SwarmManagerRole{}.ObjectType()))
+	add(Membership(ctx, userSigner, powered, user.SwarmManagerRole{}.ObjectType()))
 	add(request, nil)
 	add(Expulsion(ctx, userSigner, depowered.ID))
 	add(Decline(ctx, userSigner, requestID))

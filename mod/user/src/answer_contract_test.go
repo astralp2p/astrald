@@ -324,7 +324,7 @@ func TestAnswerContractWaitsForFiledAt(t *testing.T) {
 	req := permitRequest(adminNetworkType)
 	filedAt := time.Now().Add(200 * time.Millisecond)
 	req.FiledAt, req.Timeout = astral.Time(filedAt), userapi.RequestDeadline(astral.Time(filedAt))
-	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
+	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, managerRole)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
@@ -398,7 +398,7 @@ func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
 	req := first.file(t, managesSwarm, adminNetworkType)
 	id := mustID(t, req)
 	second.mod.swarmState = first.mod.swarmState
-	seedMember(t, second.authority, second.userID, req.FiledBy, time.Hour, manageSwarmAction)
+	seedMember(t, second.authority, second.userID, req.FiledBy, time.Hour, managerRole)
 
 	approved := first.answer(t, first.userID, id, "approve", "")
 	declined := second.answer(t, second.userID, id, "decline", "")
@@ -517,7 +517,7 @@ func TestApproveContractRequestUnknownRequest(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm, other)
 	for _, id := range []*astral.ObjectID{nil, mustID(t, astral.NewString8("never stored")), mustID(t, other)} {
 		for _, actor := range []*astral.Identity{f.userID, f.nodeID} {
-			if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id)) {
+			if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id, nil)) {
 				t.Errorf("%v may approve %v; want no contract request to approve", actor, id)
 			}
 		}
@@ -536,10 +536,10 @@ func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 	}
 	id := mustID(t, req)
 
-	if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id)) {
+	if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id, nil)) {
 		t.Error("the filer may approve its own request; want refused")
 	}
-	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.userID, id)) {
+	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.userID, id, nil)) {
 		t.Error("the user may not approve the request; want allowed")
 	}
 	if out := react(t, f.mod); len(out) != 0 {
@@ -555,7 +555,7 @@ func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 // why: the link names the filer with delegation 1, so an automatic answer
 // would give the filer the Privileged row, the user's key object included.
 func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
-	for name, powers := range map[string][]string{"member": nil, "trusted": {manageUserDataAction}} {
+	for name, powers := range map[string][]string{"member": nil, "trusted": {trustedRole}} {
 		t.Run(name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
 			req := f.file(t, powers, seeObjectsType)
@@ -596,7 +596,7 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
 			req := permitRequest(adminNetworkType)
 			if c.validity != 0 {
-				seedMember(t, f.authority, f.userID, req.FiledBy, c.validity, manageSwarmAction)
+				seedMember(t, f.authority, f.userID, req.FiledBy, c.validity, managerRole)
 			}
 			if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 				t.Fatalf("add the request: %v", err)
@@ -604,7 +604,7 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 			id, before := mustID(t, req), answerIDs(f.mod.swarmState)
 
 			for _, actor := range []*astral.Identity{f.userID, f.nodeID} {
-				if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id)) {
+				if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id, nil)) {
 					t.Errorf("%v may approve the request; want refused", actor)
 				}
 			}
@@ -636,11 +636,11 @@ func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 	if objs := f.answer(t, f.userID, id, "approve", ""); len(objs) != 1 {
 		t.Fatalf("the user's approval answered %v; want the Approval", objs)
 	}
-	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id)) {
+	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id, nil)) {
 		t.Fatal("the host refuses the issuer of its host link while it is a member; want allowed")
 	}
 	time.Sleep(time.Until(lapsed))
-	if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id)) {
+	if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id, nil)) {
 		t.Fatal("the host allows the issuer of its host link after its membership lapsed; want refused")
 	}
 }
@@ -669,7 +669,7 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 		req := permitRequest(adminNetworkType)
 		filedAt := astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
 		req.FiledAt, req.Timeout = filedAt, userapi.RequestDeadline(filedAt)
-		seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
+		seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, managerRole)
 		if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 			t.Fatalf("add the request: %v", err)
 		}

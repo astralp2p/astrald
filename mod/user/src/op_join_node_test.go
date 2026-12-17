@@ -140,13 +140,13 @@ func runJoiner(t *testing.T, keyNode *nodetest.Node, powers ...string) *nodetest
 	return n
 }
 
-// waitPowers waits until each of nodes reads that id holds the management
-// action of each of powers.
+// waitPowers waits until each of nodes reads that id holds the role of each
+// of powers.
 func waitPowers(t *testing.T, id *astral.Identity, powers []string, nodes ...*nodetest.Node) {
 	t.Helper()
 	for _, n := range nodes {
 		for _, power := range powers {
-			action, _ := userapi.PowerAction(power)
+			action, _ := userapi.PowerRole(power)
 			nodetest.WaitFor(t, power+" of "+id.String()+" on "+n.Identity().String(), func() bool {
 				return walkAllows(n, id, action)
 			})
@@ -206,6 +206,6 @@ func membershipIDs(store *swarmstate.Store) (ids []string) {
 
 // The management permits, for the tests.
 var (
-	manageSwarmAction    = userapi.ManageSwarmAction{}.ObjectType()
-	manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
+	managerRole = userapi.SwarmManagerRole{}.ObjectType()
+	trustedRole = userapi.SwarmTrustedMemberRole{}.ObjectType()
 )

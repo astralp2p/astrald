@@ -68,8 +68,8 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await joinreq.contracts(c, JOINER, USER),
                          [contract(USER, JOINER)["Object"]])
 
-    async def test_a_membership_is_a_contract_with_the_member_permit(self):
-        power = "mod.user.manage_swarm_action"
+    async def test_a_membership_is_a_contract_with_the_member_role(self):
+        power = "mod.user.swarm_manager_role"
         c = self.holding({REQ1: contract(USER, JOINER), REQ2: contract(USER, JOINER, power)})
         self.assertEqual(len(await joinreq.contracts(c, JOINER, USER)), 2)
         self.assertEqual(await joinreq.memberships(c, JOINER, USER), [contract(USER, JOINER)["Object"]])

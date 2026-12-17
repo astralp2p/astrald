@@ -16,11 +16,10 @@ func seeObjectsAction(actor *astral.Identity) *authapi.SeeObjectsAction {
 }
 
 // TestTrustedSeesObjectsOnThisNodeOnly pins the Trusted clause of SeeObjects,
-// registered alone on the real auth walk. A ManageUserDataAction holder of
-// this swarm reads objects as itself, also when it holds ManageSwarmAction
-// too, as a claimed node does. A Member, a holder of ManageSwarmAction alone,
-// an expelled or lapsed Trusted node, a Privileged node of another user's
-// swarm and a stranger are refused. A see_objects contract that a Trusted or
+// registered alone on the real auth walk. A holder of the trusted-member role
+// of this swarm reads objects as itself, and so does a manager, whose role
+// answers for the trusted-member role. A Member, an expelled or lapsed Trusted
+// node, a Privileged node of another user's swarm and a stranger are refused. A see_objects contract that a Trusted or
 // Privileged node signs gives its subject nothing, because the clause answers
 // only for the caller.
 //
@@ -33,13 +32,13 @@ func TestTrustedSeesObjectsOnThisNodeOnly(t *testing.T) {
 	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	expelled, lapsed, outsider := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	swarmManager := astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction, manageUserDataAction)
-	seedMember(t, authority, userID, swarmManager, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole, trustedRole)
+	seedMember(t, authority, userID, swarmManager, time.Hour, managerRole)
+	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
 	seedMember(t, authority, userID, member, time.Hour)
-	seedMember(t, authority, userID, expelled, time.Hour, manageUserDataAction)
-	seedMember(t, authority, userID, lapsed, -time.Minute, manageUserDataAction)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, expelled, time.Hour, trustedRole)
+	seedMember(t, authority, userID, lapsed, -time.Minute, trustedRole)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, managerRole)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 	if mod.AuthorizeTrustedSeeObjects(astral.NewContext(nil), seeObjectsAction(expelled)) {
 		t.Fatal("the Trusted clause admits an expelled Trusted node")
@@ -54,7 +53,7 @@ func TestTrustedSeesObjectsOnThisNodeOnly(t *testing.T) {
 		{"a Privileged node", privileged, true},
 		{"a Trusted node", trusted, true},
 		{"a Member", member, false},
-		{"a holder of ManageSwarmAction alone", swarmManager, false},
+		{"a manager", swarmManager, true},
 		{"an expelled Trusted node", expelled, false},
 		{"a Trusted node whose membership lapsed", lapsed, false},
 		{"a Privileged node of another user's swarm", outsider, false},
@@ -83,7 +82,7 @@ func TestTrustedSeeObjectsContractCarriesWithoutNodeLocal(t *testing.T) {
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeTrustedSeeObjects))
 	trusted, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
 	indexPermit(t, authority, trusted, subject, seeObjectsType, 0)
 
 	if !authority.Authorize(astral.NewContext(nil), seeObjectsAction(subject)) {

@@ -166,6 +166,7 @@ func newJoinFixture(t *testing.T, answer astral.Object) *joinFixture {
 		log:   log.New(f.node.id),
 		ready: make(chan struct{}),
 	}
+	f.mod.Auth = &indexAuth{mod: f.mod}
 	close(f.mod.ready)
 	f.mod.bans.Store(&banSet{})
 	f.nearby = &joinNearby{mod: f.mod, routes: f.routes, status: statusOf(t, stealthHint(t, f.swarmID, f.swarmUser)), mode: nearbyapi.ModeVisible}
@@ -680,7 +681,7 @@ func TestJoinVerifiesHandedOverMembership(t *testing.T) {
 	}{
 		{"a contract without the member permit", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
 			m := membership(t, f.userID, f.nodeID, older)
-			m.Clauses[0].Type = astral.String8(manageSwarmAction)
+			m.Clauses[0].Type = astral.String8(managerRole)
 			return m
 		}},
 		{"another issuer", func(t *testing.T, f *sessionFixture) *auth.SignedContract {

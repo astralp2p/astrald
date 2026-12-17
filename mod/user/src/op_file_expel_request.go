@@ -14,12 +14,7 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// maxOpenExpelRequests caps the open expel requests this node files.
-//
-// why: every entry this node files stays in the set of every member, so the
-// filer rate-limits what it files.
-// note: an expired or fulfilled request stays in the set and counts toward no
-// cap.
+// why: every entry this node files stays in every member's set.
 const maxOpenExpelRequests = 16
 
 type opFileExpelRequestArgs struct {
@@ -27,32 +22,17 @@ type opFileExpelRequestArgs struct {
 	Out      string
 }
 
-// OpFileExpelRequest files in SwarmState a request, signed by this node, to
-// expel the named node, and waits for its outcome. It sends the request's
-// entry ID, then every answer to it, an Approval or a Decline, while the
-// caller stays connected. It ends with the Expulsion that answers the request
-// and EOS, or with ErrRequestExpired. A call for a node this node has an open
-// request for re-attaches to that request.
-//
-// why: no named action guards this op. The caller is this node or its
-// manager (isNodeOrManager), and SwarmState admits the request only while
-// this node is a member. The user alone approves it (ApproveExpelAction).
-// why no network origin: the request carries this node's signature, so a
-// remote caller relaying as this node could otherwise file one.
-// why the wait ends with the connection: nobody else reads its outcome, and a
-// caller that calls again re-attaches to the same request.
-//
+// OpFileExpelRequest files a request, signed by this node, to expel the named
+// node, and streams its answers until the Expulsion or ErrRequestExpired.
 // Design: https://wiki.satforge.dev/doc/expel-through-swarmstate-12-Wlm9X7JYrI
 func (mod *Module) OpFileExpelRequest(ctx *astral.Context, q *routing.IncomingQuery, args opFileExpelRequestArgs) error {
 	conn := q.AcceptRaw()
 	ch := channel.New(conn, channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	switch {
-	case q.Origin() == astral.OriginNetwork:
+	// why: the request carries this node's signature, so a remote caller relaying as this node could file one.
+	if q.Origin() == astral.OriginNetwork {
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
-	case !mod.isNodeOrManager(q.Caller()):
-		return ch.Send(auth.ErrNotPermitted)
 	}
 	if err := mod.waitReady(ctx); err != nil {
 		return err
@@ -67,6 +47,8 @@ func (mod *Module) OpFileExpelRequest(ctx *astral.Context, q *routing.IncomingQu
 		return ch.Send(astral.Err(err))
 	case subject.IsEqual(mod.Identity()):
 		return ch.Send(astral.Err(usermod.ErrExpelSwarmUser))
+	case !mod.Auth.Authorize(ctx, &userapi.FileExpelRequestAction{Check: auth.NewCheck(q.Caller()), SubjectID: subject}):
+		return ch.Send(auth.ErrNotPermitted)
 	}
 
 	id, err := mod.openExpelRequest(ctx, subject)
@@ -79,16 +61,10 @@ func (mod *Module) OpFileExpelRequest(ctx *astral.Context, q *routing.IncomingQu
 	return mod.awaitExpelRequest(ctx, conn, ch, id)
 }
 
-// awaitExpelRequest waits on the expel request id while the caller stays
-// connected, and sends ch every answer to it, then the Expulsion that answers
-// it and EOS, or ErrRequestExpired.
 func (mod *Module) awaitExpelRequest(ctx *astral.Context, conn io.ReadWriteCloser, ch *channel.Channel, id *astral.ObjectID) error {
-	// why: the caller sends nothing more, and only the conn tells the wait
-	// that nobody waits for its outcome.
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	// note: a send fails only when the caller left, which ends waitCtx.
 	e, err := mod.SwarmAwait(waitCtx, id, func(answer astral.Object) { _ = ch.Send(answer) })
 	switch {
 	case waitCtx.Err() != nil:
@@ -103,13 +79,8 @@ func (mod *Module) awaitExpelRequest(ctx *astral.Context, conn io.ReadWriteClose
 	return ch.Send(&astral.EOS{})
 }
 
-// openExpelRequest returns the entry ID of the open expel request this node
-// filed for subject, else files a new one unless the cap refuses it.
-//
-// why reuse: a caller calls again after a disconnect or a restart, and a
-// request filed per call would only grow the set.
-// why the lock: the lookup and the filing are one step, so two calls for one
-// subject file one request, and the cap holds for calls at once.
+// openExpelRequest returns the open expel request this node filed for
+// subject, else files a new one unless the cap refuses it.
 func (mod *Module) openExpelRequest(ctx *astral.Context, subject *astral.Identity) (*astral.ObjectID, error) {
 	mod.expelRequestMu.Lock()
 	defer mod.expelRequestMu.Unlock()
@@ -138,8 +109,6 @@ func (mod *Module) openExpelRequest(ctx *astral.Context, subject *astral.Identit
 	return mod.fileExpelRequest(ctx, subject)
 }
 
-// fileExpelRequest files a request, signed by this node, to expel subject,
-// and returns its entry ID. It is filed now and open for user.RequestTimeout.
 func (mod *Module) fileExpelRequest(ctx *astral.Context, subject *astral.Identity) (*astral.ObjectID, error) {
 	r := userapi.NewExpelRequest(mod.node.Identity(), subject)
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(r.FiledBy), r)

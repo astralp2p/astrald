@@ -107,9 +107,6 @@ var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
 	"vfs.stat": func(from, target *nodetest.Node) error {
 		return vfsOn(from, target, vfs.MethodStat, "/")
 	},
-	"vfs.mkdir": func(from, target *nodetest.Node) error {
-		return vfsOn(from, target, vfs.MethodMkdir, "/probe")
-	},
 	"services.discover": discoverOn,
 	"user.info":         infoOn,
 }
@@ -163,7 +160,7 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	userID := a.Bootstrap("").Identity
 	// why the swarm state: a indexes a contract p or m issued only once that
 	// sibling's membership is in a's set.
-	for sibling, powers := range map[*nodetest.Node][]string{p: {manageSwarmAction}, m: nil} {
+	for sibling, powers := range map[*nodetest.Node][]string{p: {managerRole}, m: nil} {
 		sibling.AddEndpoint(a)
 		membership, err := user.NewMembership(userID, sibling.Identity(), nil, astral.Time(time.Now().Add(time.Hour)), powers...)
 		if err != nil {
@@ -179,7 +176,7 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 		}
 		err := probe(m, a)
 		if op == "user.info" {
-			// why: every member reads the swarm as itself (AuthorizeMemberSeeSwarm).
+			// why: every member reads the swarm as itself (the member role).
 			if err != nil {
 				t.Errorf("%v for the Member m on a: %v; want an answer", op, err)
 			}
@@ -203,8 +200,8 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	}
 }
 
-// phase3Actions holds the nine actions that a Privileged node hands on along a contract chain,
-// each asked of actor on node as the ops on node ask it.
+// phase3Actions holds the eight actions that a Privileged node hands on along a contract chain
+// and a Member does not, each asked of actor on node as the ops on node ask it.
 //
 // note: ConnectAction has no permit of its own in privilegedLink. A caller holds it wherever it
 // holds AdminNetwork (AuthorizeConnectAsNetworkAdmin).
@@ -216,14 +213,13 @@ func phase3Actions(actor, node *astral.Identity) []auth.ActionObject {
 		&auth.UseBlueprintsAction{Action: auth.NewAction(actor)},
 		&auth.SeeObjectsAction{Action: auth.NewAction(actor)},
 		&vfs.ReadAction{Action: auth.NewAction(actor), VFSID: node},
-		&vfs.WriteAction{Action: auth.NewAction(actor), VFSID: node},
 		&services.ServiceDiscoveryAction{Action: auth.NewAction(actor), Service: probeService, NodeID: node},
 		&user.SeeSwarmAction{Action: auth.NewAction(actor)},
 	}
 }
 
 // TestPhase3ActionsHavePrivilegedHandlers is the completeness check of
-// phase3Actions: for each of its nine actions, a booted node registers a handler that
+// phase3Actions: for each of its eight actions, a booted node registers a handler that
 // admits a Privileged node at a chain link. On a, the subject s of a contract from a sibling p
 // is refused each action while p is a Member, and holds each once the user also makes p
 // Privileged.
@@ -249,14 +245,14 @@ func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 			promotion := &auth.Contract{
 				Issuer:    userID,
 				Subject:   p.Identity(),
-				Clauses:   []*auth.Clause{{Type: astral.String8(manageSwarmAction)}},
+				Clauses:   []*auth.Clause{{Type: astral.String8(managerRole)}},
 				ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 			}
 			storeSigned(t, promotion, a, p, a)
 		}
 		for _, action := range phase3Actions(s.Identity(), a.Identity()) {
 			if got := authOf(a).Authorize(ctx, action); got != power {
-				t.Errorf("%v for s through a contract of p on a, p holding ManageSwarmAction %v: authorized %v; want %v", action.ObjectType(), power, got, power)
+				t.Errorf("%v for s through a contract of p on a, p holding the manager role %v: authorized %v; want %v", action.ObjectType(), power, got, power)
 			}
 		}
 	}

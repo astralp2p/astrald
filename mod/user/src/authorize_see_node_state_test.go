@@ -86,11 +86,11 @@ func swarmFixture(t *testing.T) (*Module, swarmIDs) {
 
 	authority, mod := connectWalk(t, f.user, f.node)
 	seedMember(t, authority, f.user, f.node, time.Hour)
-	seedMember(t, authority, f.user, f.privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, f.user, f.trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, f.user, f.privileged, time.Hour, managerRole)
+	seedMember(t, authority, f.user, f.trusted, time.Hour, trustedRole)
 	seedMember(t, authority, f.user, f.member, time.Hour)
-	seedMember(t, authority, f.user, f.expelled, time.Hour, manageSwarmAction)
-	seedMember(t, authority, astral.GenerateIdentity(), f.outsider, time.Hour, manageSwarmAction)
+	seedMember(t, authority, f.user, f.expelled, time.Hour, managerRole)
+	seedMember(t, authority, astral.GenerateIdentity(), f.outsider, time.Hour, managerRole)
 	seedBans(t, mod, sampleSigned(f.user, f.expelled))
 
 	// note: the fixture is live only if the member is in the swarm.
