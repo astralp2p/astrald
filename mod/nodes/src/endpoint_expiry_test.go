@@ -6,7 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
-	ipmod "github.com/astralp2p/astrald/mod/ip"
+	"github.com/astralp2p/astrald/mod/ip"
 )
 
 // expiryOf returns the expiry of id's row, or the zero time when it holds none unexpired.
@@ -51,7 +51,7 @@ func TestFirstHandPullShortensMissingRows(t *testing.T) {
 	f := newExchangeFixture(t)
 	b := astral.GenerateIdentity()
 	x, _, o := seedShortenRows(t, f.mod.db, b)
-	f.answer = []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(tcpEndpoint("192.168.1.21"), ipmod.LocalEndpointTTL)}
+	f.answer = []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(tcpEndpoint("192.168.1.21"), ip.LocalEndpointTTL)}
 
 	if _, err := f.mod.UpdateNodeEndpoints(f.mod.ctx, b, b); err != nil {
 		t.Fatalf("UpdateNodeEndpoints: %v", err)
@@ -60,8 +60,8 @@ func TestFirstHandPullShortensMissingRows(t *testing.T) {
 	if got := expiryOf(t, f.mod.db, b, "tcp", "192.168.1.20:1791"); got.IsZero() || got.After(time.Now().Add(missingEndpointTTL)) || !got.Before(x) {
 		t.Fatalf("unlisted row X expires at %v; want at or before now+%v", got, missingEndpointTTL)
 	}
-	if got := expiryOf(t, f.mod.db, b, "tcp", "192.168.1.21:1791"); time.Until(got) < ipmod.LocalEndpointTTL-time.Minute {
-		t.Fatalf("listed row Y expires in %v; want about %v", time.Until(got), ipmod.LocalEndpointTTL)
+	if got := expiryOf(t, f.mod.db, b, "tcp", "192.168.1.21:1791"); time.Until(got) < ip.LocalEndpointTTL-time.Minute {
+		t.Fatalf("listed row Y expires in %v; want about %v", time.Until(got), ip.LocalEndpointTTL)
 	}
 	if got := expiryOf(t, f.mod.db, b, "tor", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad.onion:1791"); !got.Equal(o) {
 		t.Fatalf("onion row O expires at %v; want %v unchanged", got, o)
@@ -76,7 +76,7 @@ func TestSecondHandOrEmptyPullShortensNothing(t *testing.T) {
 		firstHand bool
 		answer    []*nodes.EndpointWithTTL
 	}{
-		{"second-hand", false, []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(tcpEndpoint("192.168.1.21"), ipmod.LocalEndpointTTL)}},
+		{"second-hand", false, []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(tcpEndpoint("192.168.1.21"), ip.LocalEndpointTTL)}},
 		{"empty first-hand", true, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -139,8 +139,8 @@ func TestPullNeverShortensManualRow(t *testing.T) {
 		name   string
 		answer []*nodes.EndpointWithTTL
 	}{
-		{"omitted", []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(tcpEndpoint("172.17.0.2"), ipmod.LocalEndpointTTL)}},
-		{"listed shorter", []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(tcpEndpoint("203.0.113.9"), ipmod.LocalEndpointTTL)}},
+		{"omitted", []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(tcpEndpoint("172.17.0.2"), ip.LocalEndpointTTL)}},
+		{"listed shorter", []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(tcpEndpoint("203.0.113.9"), ip.LocalEndpointTTL)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newExchangeFixture(t)

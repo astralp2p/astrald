@@ -12,8 +12,8 @@ import (
 	"github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nodes"
-	modsecp256k1 "github.com/astralp2p/astral-go/api/secp256k1"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -86,7 +86,7 @@ type Module struct {
 
 	// resolveRemote pulls endpoints from another node.
 	// why: a field, so tests answer a pull without a network.
-	resolveRemote func(ctx *astral.Context, resolver *astral.Identity, identity *astral.Identity) ([]*nodes.EndpointWithTTL, error)
+	resolveRemote func(ctx *astral.Context, resolver *astral.Identity, identity *astral.Identity) ([]*nodesapi.EndpointWithTTL, error)
 
 	// announceDelay is the wait between a local address change and its announcement.
 	announceDelay time.Duration
@@ -157,12 +157,12 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	return nil
 }
 
-func (mod *Module) AddEndpoint(nodeID *astral.Identity, endpoint *nodes.EndpointWithTTL) error {
+func (mod *Module) AddEndpoint(nodeID *astral.Identity, endpoint *nodesapi.EndpointWithTTL) error {
 	return mod.db.AddEndpoint(nodeID, endpoint.Network(), endpoint.Address(), endpointExpiry(endpoint))
 }
 
 // endpointExpiry returns when endpoint's TTL ends, and nil when it has none.
-func endpointExpiry(endpoint *nodes.EndpointWithTTL) *time.Time {
+func endpointExpiry(endpoint *nodesapi.EndpointWithTTL) *time.Time {
 	if endpoint.TTL == nil {
 		return nil
 	}
@@ -240,7 +240,7 @@ func (mod *Module) getPrivateKey() (*crypto.PrivateKey, error) {
 	}
 
 	nodeID := mod.node.Identity()
-	key, err := mod.Crypto.PrivateKey(astral.NewContext(nil).WithIdentity(nodeID), modsecp256k1.FromIdentity(nodeID))
+	key, err := mod.Crypto.PrivateKey(astral.NewContext(nil).WithIdentity(nodeID), secp256k1.FromIdentity(nodeID))
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +296,7 @@ func (mod *Module) reflectLink(link *Link) error {
 	}
 
 	err := mod.Objects.Push(mod.ctx, link.RemoteIdentity(),
-		&nodes.ObservedEndpointMessage{
+		&nodesapi.ObservedEndpointMessage{
 			Endpoint: endpoint,
 		})
 	if err != nil {

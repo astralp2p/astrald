@@ -8,10 +8,10 @@ import (
 	"time"
 
 	exonetapi "github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/tor"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astrald/mod/exonet"
+	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 )
 
@@ -26,7 +26,7 @@ type gatedDial struct {
 func (e *linkEnd) gateDialTo(t *testing.T, peer *linkEnd) *gatedDial {
 	t.Helper()
 	g := &gatedDial{gate: make(chan struct{})}
-	e.mod.Exonet = &stubExonet{dial: func(ctx *astral.Context, _ exonetapi.Endpoint) (exonet.Conn, error) {
+	e.mod.Exonet = &stubExonet{dial: func(ctx *astral.Context, _ exonetapi.Endpoint) (exonetmod.Conn, error) {
 		g.started.Add(1)
 		select {
 		case <-g.gate:
@@ -36,9 +36,9 @@ func (e *linkEnd) gateDialTo(t *testing.T, peer *linkEnd) *gatedDial {
 			return nil, ctx.Err()
 		}
 	}}
-	e.mod.resolvers.Add(&stubResolver{rows: []*nodes.EndpointWithTTL{
-		nodes.NewEndpointWithTTL(mustTCP(t, "127.0.0.1:1791")),
-		nodes.NewEndpointWithTTL(&tor.Endpoint{}),
+	e.mod.resolvers.Add(&stubResolver{rows: []*nodesapi.EndpointWithTTL{
+		nodesapi.NewEndpointWithTTL(mustTCP(t, "127.0.0.1:1791")),
+		nodesapi.NewEndpointWithTTL(&tor.Endpoint{}),
 	}})
 	return g
 }

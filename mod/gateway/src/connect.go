@@ -4,24 +4,24 @@ import (
 	gatewaymod "github.com/astralp2p/astrald/mod/gateway"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/gateway"
+	gatewayapi "github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-func (mod *Module) reserveConn(caller *astral.Identity, target *astral.Identity, network string) (gateway.Socket, error) {
+func (mod *Module) reserveConn(caller *astral.Identity, target *astral.Identity, network string) (gatewayapi.Socket, error) {
 	endpoint, err := mod.getGatewayEndpoint(network)
 	if err != nil {
-		return gateway.Socket{}, err
+		return gatewayapi.Socket{}, err
 	}
 
 	node, ok := mod.registeredNodeByIdentity(target)
 	if !ok {
-		return gateway.Socket{}, gatewaymod.ErrTargetNotReachable
+		return gatewayapi.Socket{}, gatewaymod.ErrTargetNotReachable
 	}
 
 	reserved, ok := node.claimConn()
 	if !ok {
-		return gateway.Socket{}, gatewaymod.ErrTargetNotReachable
+		return gatewayapi.Socket{}, gatewaymod.ErrTargetNotReachable
 	}
 
 	c := &connector{
@@ -49,7 +49,7 @@ func (mod *Module) reserveConn(caller *astral.Identity, target *astral.Identity,
 		}
 	}()
 
-	return gateway.Socket{
+	return gatewayapi.Socket{
 		Nonce:    c.Nonce,
 		Endpoint: endpoint,
 	}, nil

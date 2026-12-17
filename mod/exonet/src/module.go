@@ -1,7 +1,7 @@
 package exonet
 
 import (
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
@@ -35,7 +35,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 }
 
 // Dial dispatches to the dialer registered for the endpoint's network; returns ErrUnsupportedNetwork if none is registered.
-func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (conn exonetmod.Conn, err error) {
+func (mod *Module) Dial(ctx *astral.Context, endpoint exonetapi.Endpoint) (conn exonetmod.Conn, err error) {
 	d, found := mod.dialers.Get(endpoint.Network())
 	if found {
 		return d.Dial(ctx, endpoint)
@@ -45,7 +45,7 @@ func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (conn exo
 }
 
 // Unpack dispatches to the unpacker registered for the given network; returns ErrUnsupportedNetwork if none is registered.
-func (mod *Module) Unpack(network string, data []byte) (exonet.Endpoint, error) {
+func (mod *Module) Unpack(network string, data []byte) (exonetapi.Endpoint, error) {
 	u, found := mod.unpackers.Get(network)
 	if found {
 		return u.Unpack(network, data)
@@ -55,7 +55,7 @@ func (mod *Module) Unpack(network string, data []byte) (exonet.Endpoint, error) 
 }
 
 // Parse dispatches to the parser registered for the given network; returns ErrUnsupportedNetwork if none is registered.
-func (mod *Module) Parse(network string, address string) (exonet.Endpoint, error) {
+func (mod *Module) Parse(network string, address string) (exonetapi.Endpoint, error) {
 	p, found := mod.parser.Get(network)
 	if found {
 		return p.Parse(network, address)

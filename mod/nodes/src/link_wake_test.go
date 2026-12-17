@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/events"
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/kcp"
@@ -24,13 +24,13 @@ const testWakeDelay = 300 * time.Millisecond
 type boundConn struct {
 	keepaliveConn
 	remote *astral.Identity
-	local  exonet.Endpoint
+	local  exonetapi.Endpoint
 }
 
 func (c boundConn) RemoteIdentity() *astral.Identity       { return c.remote }
 func (c boundConn) Outbound() bool                         { return true }
-func (c boundConn) LocalEndpoint() exonet.Endpoint         { return c.local }
-func (c boundConn) RemoteEndpoint() exonet.Endpoint        { return nil }
+func (c boundConn) LocalEndpoint() exonetapi.Endpoint      { return c.local }
+func (c boundConn) RemoteEndpoint() exonetapi.Endpoint     { return nil }
 func (c boundConn) LinkKeepalive() exonetmod.LinkKeepalive { return c.k }
 
 // wakeFixture is a pool on a module that records its events and wakes links by removed local IP.
@@ -62,7 +62,7 @@ func newWakeFixture(t *testing.T) *wakeFixture {
 
 // addLink adds a link to a new peer whose local endpoint is local, that never
 // pings on its own and has the ping timeout given, and starts its peer.
-func (f *wakeFixture) addLink(t *testing.T, local exonet.Endpoint, timeout time.Duration, answer bool) (*Link, *probePeer) {
+func (f *wakeFixture) addLink(t *testing.T, local exonetapi.Endpoint, timeout time.Duration, answer bool) (*Link, *probePeer) {
 	t.Helper()
 
 	pipe, remote := net.Pipe()
@@ -264,7 +264,7 @@ func TestWakeByLocalIP_NilOrNonIPEndpointSkipped(t *testing.T) {
 
 	cases := []struct {
 		name  string
-		local exonet.Endpoint
+		local exonetapi.Endpoint
 	}{
 		{"no endpoint", nil},
 		{"gateway endpoint", gateway.NewEndpoint(astral.GenerateIdentity(), astral.GenerateIdentity())},
@@ -312,7 +312,7 @@ func TestLinkWake_AddedOnlyNoWake(t *testing.T) {
 func TestLocalIP(t *testing.T) {
 	cases := []struct {
 		name string
-		ep   exonet.Endpoint
+		ep   exonetapi.Endpoint
 		want string
 	}{
 		{"tcp", tcpEndpoint("192.0.2.1"), "192.0.2.1"},

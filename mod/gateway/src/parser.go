@@ -6,7 +6,7 @@ import (
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	"strings"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/gateway"
 )
 
@@ -14,7 +14,7 @@ var _ exonetmod.Parser = &Module{}
 
 // Parse decodes a "gatewayID:targetID" address string into a gateway Endpoint.
 // Returns an error if either identity is unresolvable, resolves to the zero identity, or if gatewayID equals targetID.
-func (mod *Module) Parse(network string, address string) (exonet.Endpoint, error) {
+func (mod *Module) Parse(network string, address string) (exonetapi.Endpoint, error) {
 	if network != NetworkName {
 		return nil, exonetmod.ErrUnsupportedNetwork
 	}

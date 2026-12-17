@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -14,7 +14,7 @@ import (
 const upgradeTimeout = 3 * time.Minute
 const upgradeCooldown = 5 * time.Minute
 
-func (mod *Module) connectivityUpgrade(e *nodes.LinkPressureEvent) {
+func (mod *Module) connectivityUpgrade(e *nodesapi.LinkPressureEvent) {
 	connectivityGate := &sig.Switch{}
 	if existing, ok := mod.upgraders.Set(e.RemoteIdentity.String(), connectivityGate); !ok {
 		connectivityGate = existing

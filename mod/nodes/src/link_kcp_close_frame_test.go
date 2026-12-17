@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	kcpsrc "github.com/astralp2p/astrald/mod/kcp/src"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 	kcpgo "github.com/xtaci/kcp-go/v5"
 )
@@ -66,7 +66,7 @@ func TestKCPCloseFrameOnFreshLink(t *testing.T) {
 	mod := &Module{log: log.New(astral.Anyone)}
 	outbound := newLink(mod, keepaliveConn{pipeIdentityConn{outConn}, quietKeepalive}, astral.NewNonce(), true)
 	t.Cleanup(func() { outbound.Close() })
-	if err := outbound.CloseWithError(nodesmod.ErrExcessLink); err != nil {
+	if err := outbound.CloseWithError(nodes.ErrExcessLink); err != nil {
 		t.Fatalf("CloseWithError: %v", err)
 	}
 	// why: the session lingers to deliver the frame, but the closing link ends at once.
@@ -80,7 +80,7 @@ func TestKCPCloseFrameOnFreshLink(t *testing.T) {
 	t.Cleanup(func() { inbound.Close() })
 
 	waitDone(t, inbound, peerCloseBound, "accepting end after the close frame on a fresh link")
-	var closed *nodesmod.ErrPeerClosed
+	var closed *nodes.ErrPeerClosed
 	if !errors.As(inbound.Err(), &closed) || closed.Reason != frames.CloseExcess {
 		t.Fatalf("accepting end closed with %v; want ErrPeerClosed (excess)", inbound.Err())
 	}

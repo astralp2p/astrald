@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -58,7 +58,7 @@ func (s *indexSignal) fire() {
 }
 
 // onContractIndexed wakes the relayed queries that wait for a contract.
-func (mod *Module) onContractIndexed(*authapi.SignedContract) {
+func (mod *Module) onContractIndexed(*auth.SignedContract) {
 	mod.contractIndexed.fire()
 }
 

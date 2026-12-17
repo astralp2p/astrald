@@ -2,7 +2,7 @@ package nodes
 
 import (
 	"github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/scheduler"
@@ -15,7 +15,7 @@ type CreateLinkTask struct {
 	mod      *Module
 	Target   *astral.Identity
 	Endpoint exonet.Endpoint
-	Info     *nodes.LinkInfo
+	Info     *nodesapi.LinkInfo
 	Err      error
 }
 
@@ -47,7 +47,7 @@ func (c *CreateLinkTask) Run(ctx *astral.Context) error {
 	return nil
 }
 
-func (c *CreateLinkTask) Result() (*nodes.LinkInfo, error) {
+func (c *CreateLinkTask) Result() (*nodesapi.LinkInfo, error) {
 	return c.Info, c.Err
 }
 

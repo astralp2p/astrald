@@ -15,7 +15,7 @@ import (
 	"github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astrald/mod/exonet"
+	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 )
 
 // fixedSubnets reports fixed interface subnets.
@@ -65,7 +65,7 @@ type dialLog struct {
 }
 
 // refuse records a dial and refuses it.
-func (l *dialLog) refuse(ctx *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+func (l *dialLog) refuse(ctx *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 	l.note(ctx, ep)
 	return nil, errors.New("refused")
 }
@@ -97,7 +97,7 @@ func (l *dialLog) budget(addr string) (time.Duration, bool) {
 }
 
 // newHealthTestStrategy is newBasicTestStrategy with an endpoint database and a log.
-func newHealthTestStrategy(t *testing.T, dial func(*astral.Context, exonetapi.Endpoint) (exonet.Conn, error)) *BasicLinkStrategy {
+func newHealthTestStrategy(t *testing.T, dial func(*astral.Context, exonetapi.Endpoint) (exonetmod.Conn, error)) *BasicLinkStrategy {
 	t.Helper()
 	s := newBasicTestStrategy(t, dial)
 	s.mod.db = testEndpointDB(t)
@@ -199,7 +199,7 @@ func TestBasicDialsFailingRowLast(t *testing.T) {
 // ends while it runs, as when another worker wins, records nothing.
 func TestTryEndpointCancelledDialLeavesHealth(t *testing.T) {
 	started := make(chan struct{})
-	s := newHealthTestStrategy(t, func(ctx *astral.Context, _ exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newHealthTestStrategy(t, func(ctx *astral.Context, _ exonetapi.Endpoint) (exonetmod.Conn, error) {
 		close(started)
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -232,7 +232,7 @@ func TestTryEndpointCancelledDialLeavesHealth(t *testing.T) {
 func TestBasicTimedOutRowRecordsFailure(t *testing.T) {
 	const blackHole = "198.51.100.1:1791"
 	var dials dialLog
-	s := newHealthTestStrategy(t, func(ctx *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newHealthTestStrategy(t, func(ctx *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		if ep.Address() != blackHole {
 			return dials.refuse(ctx, ep)
 		}
@@ -297,7 +297,7 @@ func TestTryEndpointSuccessResetsFailStreak(t *testing.T) {
 	peer := newLinkEnd(t)
 	dialer := newLinkEnd(t)
 	dialer.mod.db = testEndpointDB(t)
-	dialer.mod.Exonet = &stubExonet{dial: func(_ *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	dialer.mod.Exonet = &stubExonet{dial: func(_ *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		return endpointConn{peer.pipeTo(t), ep}, nil
 	}}
 	const addr = "127.0.0.1:1791"

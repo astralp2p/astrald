@@ -13,7 +13,7 @@ import (
 	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
-	"github.com/astralp2p/astrald/mod/exonet"
+	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	"github.com/astralp2p/astrald/mod/nodes/src/noise"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 )
@@ -57,7 +57,7 @@ func newNegotiationKey(t *testing.T) *secp256k1.PrivateKey {
 }
 
 // runClosingPeer completes the noise handshake as the remote peer, runs steps, and closes the conn.
-func runClosingPeer(conn *negotiationPipeConn, handshake func(exonet.Conn) (*noise.Conn, error), steps []peerStep) <-chan error {
+func runClosingPeer(conn *negotiationPipeConn, handshake func(exonetmod.Conn) (*noise.Conn, error), steps []peerStep) <-chan error {
 	done := make(chan error, 1)
 	go func() {
 		defer conn.Close()
@@ -95,8 +95,8 @@ func callRecovered(fn func() error) (err error, panicked string) {
 func establishAgainstClosingPeer(
 	t *testing.T,
 	peerScript []peerStep,
-	establish func(mod *Module, peerKey *secp256k1.PrivateKey, conn exonet.Conn) error,
-	peerHandshake func(localKey, peerKey *secp256k1.PrivateKey, conn exonet.Conn) (*noise.Conn, error),
+	establish func(mod *Module, peerKey *secp256k1.PrivateKey, conn exonetmod.Conn) error,
+	peerHandshake func(localKey, peerKey *secp256k1.PrivateKey, conn exonetmod.Conn) (*noise.Conn, error),
 ) {
 	for n := 0; n <= len(peerScript); n++ {
 		name := "after handshake"
@@ -118,7 +118,7 @@ func establishAgainstClosingPeer(
 			localConn := &negotiationPipeConn{Conn: a}
 			peerConn := &negotiationPipeConn{Conn: b}
 
-			peerDone := runClosingPeer(peerConn, func(conn exonet.Conn) (*noise.Conn, error) {
+			peerDone := runClosingPeer(peerConn, func(conn exonetmod.Conn) (*noise.Conn, error) {
 				return peerHandshake(localKey, peerKey, conn)
 			}, peerScript[:n])
 
@@ -145,10 +145,10 @@ func TestEstablishInboundLinkFailsOnPeerClosingMidNegotiation(t *testing.T) {
 		peerReceive("negotiation status"),
 	}
 	establishAgainstClosingPeer(t, script,
-		func(mod *Module, _ *secp256k1.PrivateKey, conn exonet.Conn) error {
+		func(mod *Module, _ *secp256k1.PrivateKey, conn exonetmod.Conn) error {
 			return mod.EstablishInboundLink(context.Background(), conn)
 		},
-		func(localKey, peerKey *secp256k1.PrivateKey, conn exonet.Conn) (*noise.Conn, error) {
+		func(localKey, peerKey *secp256k1.PrivateKey, conn exonetmod.Conn) (*noise.Conn, error) {
 			return noise.HandshakeOutbound(context.Background(), conn, localKey.PubKey(), peerKey)
 		},
 	)
@@ -163,11 +163,11 @@ func TestEstablishOutboundLinkFailsOnPeerClosingMidNegotiation(t *testing.T) {
 		peerSend("negotiation status", astral.NewUint8(0)),
 	}
 	establishAgainstClosingPeer(t, script,
-		func(mod *Module, peerKey *secp256k1.PrivateKey, conn exonet.Conn) error {
+		func(mod *Module, peerKey *secp256k1.PrivateKey, conn exonetmod.Conn) error {
 			_, err := mod.EstablishOutboundLink(context.Background(), astral.IdentityFromPubKey(peerKey.PubKey()), conn)
 			return err
 		},
-		func(_, peerKey *secp256k1.PrivateKey, conn exonet.Conn) (*noise.Conn, error) {
+		func(_, peerKey *secp256k1.PrivateKey, conn exonetmod.Conn) (*noise.Conn, error) {
 			return noise.HandshakeInbound(context.Background(), conn, peerKey)
 		},
 	)

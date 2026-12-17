@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/astral"
@@ -16,22 +16,22 @@ type parseCall struct {
 }
 
 type fakeParser struct {
-	endpoint exonet.Endpoint
+	endpoint exonetapi.Endpoint
 	err      error
 	calls    []parseCall
 }
 
-func (p *fakeParser) Parse(network string, address string) (exonet.Endpoint, error) {
+func (p *fakeParser) Parse(network string, address string) (exonetapi.Endpoint, error) {
 	p.calls = append(p.calls, parseCall{network, address})
 	return p.endpoint, p.err
 }
 
 type fakeUnpacker struct {
-	endpoint exonet.Endpoint
+	endpoint exonetapi.Endpoint
 	networks []string
 }
 
-func (u *fakeUnpacker) Unpack(network string, _ []byte) (exonet.Endpoint, error) {
+func (u *fakeUnpacker) Unpack(network string, _ []byte) (exonetapi.Endpoint, error) {
 	u.networks = append(u.networks, network)
 	return u.endpoint, nil
 }
@@ -42,10 +42,10 @@ type fakeConn struct {
 
 type fakeDialer struct {
 	conn      exonetmod.Conn
-	endpoints []exonet.Endpoint
+	endpoints []exonetapi.Endpoint
 }
 
-func (d *fakeDialer) Dial(_ *astral.Context, endpoint exonet.Endpoint) (exonetmod.Conn, error) {
+func (d *fakeDialer) Dial(_ *astral.Context, endpoint exonetapi.Endpoint) (exonetmod.Conn, error) {
 	d.endpoints = append(d.endpoints, endpoint)
 	return d.conn, nil
 }

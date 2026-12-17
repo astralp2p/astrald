@@ -14,7 +14,6 @@ import (
 	"github.com/astralp2p/astral-go/api/tor"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astrald/mod/exonet"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 )
 
@@ -88,7 +87,7 @@ func TestTryEndpointRowBudgetFromTable(t *testing.T) {
 	var mu sync.Mutex
 	left := map[string]time.Duration{}
 	bounded := map[string]bool{}
-	s := newBasicTestStrategy(t, func(ctx *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newBasicTestStrategy(t, func(ctx *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		d, ok := ctx.Deadline()
 		mu.Lock()
 		defer mu.Unlock()
@@ -254,7 +253,7 @@ func TestNATKeepaliveSchedule(t *testing.T) {
 func TestPressureDetectorOnlyForConfiguredProfiles(t *testing.T) {
 	peer := newLinkEnd(t)
 	dialer := newLinkEnd(t)
-	dialer.mod.Exonet = &stubExonet{dial: func(_ *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	dialer.mod.Exonet = &stubExonet{dial: func(_ *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		return endpointConn{peer.pipeTo(t), ep}, nil
 	}}
 	ctx := astral.NewContext(context.Background())
