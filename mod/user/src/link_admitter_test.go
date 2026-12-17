@@ -158,12 +158,13 @@ func TestExpelClosesTheSubjectsLinksAfterItAnswers(t *testing.T) {
 	}
 }
 
-// TestExpelKeepsAdmittingASubjectThatNeverAnswers: a subject the one push does
-// not reach stays admitted, so a later link can still carry its ban
-// (TestFailedExpulsionPushRepeatsAtTheNextLinkUp).
+// TestExpelKeepsAdmittingASubjectThatNeverAnswers: an unlinked subject the
+// one push does not reach stays admitted, so a later link can still carry its
+// ban (TestFailedExpulsionPushRepeatsAtTheNextLinkUp).
 func TestExpelKeepsAdmittingASubjectThatNeverAnswers(t *testing.T) {
 	subject := astral.GenerateIdentity()
 	f, steps := orderedFixture(t, subject, errUnreachable)
+	f.mod.Deps.Nodes.(*orderedNodes).unlinked = true
 	f.mod.Deps.Crypto = signingCrypto{}
 	if _, err := f.mod.Expel(astral.NewContext(nil), subject); err != nil {
 		t.Fatalf("Expel: %v", err)
@@ -171,6 +172,21 @@ func TestExpelKeepsAdmittingASubjectThatNeverAnswers(t *testing.T) {
 
 	requireSteps(t, steps, "close", "push")
 	requireAdmitted(t, f.mod, subject)
+}
+
+// TestExpelRepeatsAPushWhileTheSubjectStaysLinked: a push that does not
+// reach a subject that stays linked repeats after the swarm retry backoff,
+// and the answer to the repeat refuses the subject.
+func TestExpelRepeatsAPushWhileTheSubjectStaysLinked(t *testing.T) {
+	subject := astral.GenerateIdentity()
+	f, steps := orderedFixture(t, subject, errUnreachable)
+	f.mod.Deps.Crypto = signingCrypto{}
+	if _, err := f.mod.Expel(astral.NewContext(nil), subject); err != nil {
+		t.Fatalf("Expel: %v", err)
+	}
+
+	requireSteps(t, steps, "close", "push", "push", "enforce")
+	requireRefused(t, f.mod, subject)
 }
 
 // TestMemberRefusesTheSubjectAfterItAnswersOnANewLink: a member that gets a

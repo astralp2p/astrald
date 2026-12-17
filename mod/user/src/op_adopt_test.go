@@ -14,9 +14,9 @@ import (
 // adminSwarmFixture is a claimed, ready member for the ops that ask for the
 // AdminSwarm action over a node they name (user.adopt, user.introduce). Its
 // directory names another node "target", the swarm's user "user", the zero
-// identity "anyone" and itself "self", and its authority grants every action
-// and records each one. Its node routes no query, so a refusal that lets the
-// op reach the target fails the test.
+// identity "anyone" and itself "self", its authority grants every action
+// and records each one, and it appointed no manager. Its node routes no
+// query, so a refusal that lets the op reach the target fails the test.
 type adminSwarmFixture struct {
 	*carryFixture
 	authority *recordingAuth
@@ -28,6 +28,7 @@ func newAdminSwarmFixture(t *testing.T) *adminSwarmFixture {
 	f := &adminSwarmFixture{carryFixture: newCarryFixture(t), target: astral.GenerateIdentity()}
 	f.authority = &recordingAuth{Module: f.auth, verdict: true}
 	f.mod.Auth = f.authority
+	f.mod.Sys = &tokenIssuer{}
 	f.mod.Dir = &namedDir{names: map[string]*astral.Identity{
 		"target": f.target,
 		"user":   f.userID,
@@ -106,6 +107,56 @@ func TestAdoptRefusesCallerWithoutAdminSwarm(t *testing.T) {
 	a, ok := asked[0].(*user.AdminSwarmAction)
 	if !ok || !a.Actor().IsEqual(f.userID) || !a.Subject.IsEqual(f.target) {
 		t.Fatalf("asked %v; want the AdminSwarm action of %v on %v", asked, f.userID, f.target)
+	}
+}
+
+// actionAuth answers each authorization with allow. Any other method panics
+// (recordingAuth).
+type actionAuth struct {
+	*recordingAuth
+	allow func(auth.ActionObject) bool
+}
+
+func (a actionAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+	return a.allow(action)
+}
+
+// TestMayAdoptAdmitsTheUserTheNodeAndItsManager: the user passes on the
+// AdminSwarm action. This node and its manager pass on this node's
+// manage_swarm power, and fail without it. Any other caller fails.
+func TestMayAdoptAdmitsTheUserTheNodeAndItsManager(t *testing.T) {
+	f := newAdminSwarmFixture(t)
+	manager := astral.GenerateIdentity()
+	f.mod.Sys = &tokenIssuer{manager: manager}
+
+	for _, c := range []struct {
+		name    string
+		caller  *astral.Identity
+		manages bool
+		want    bool
+	}{
+		{"the user", f.userID, false, true},
+		{"this node", f.nodeID, true, true},
+		{"the manager", manager, true, true},
+		{"another caller", astral.GenerateIdentity(), true, false},
+		{"the zero identity", astral.Anyone, true, false},
+		{"this node without the power", f.nodeID, false, false},
+		{"the manager without the power", manager, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f.mod.Auth = actionAuth{recordingAuth: f.authority, allow: func(action auth.ActionObject) bool {
+				switch a := action.(type) {
+				case *user.AdminSwarmAction:
+					return a.Actor().IsEqual(f.userID) && a.Subject.IsEqual(f.target)
+				case *user.ManageSwarmAction:
+					return c.manages && a.Actor().IsEqual(f.nodeID)
+				}
+				return false
+			}}
+			if got := f.mod.mayAdopt(astral.NewContext(nil), c.caller, f.target); got != c.want {
+				t.Fatalf("mayAdopt(%v) = %v; want %v", c.caller, got, c.want)
+			}
+		})
 	}
 }
 
