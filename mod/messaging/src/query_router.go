@@ -11,25 +11,16 @@ import (
 )
 
 // RouteQuery answers a delivery or a receipt addressed to a mailbox this node
-// hosts.
-//
-// The node holds no reachability of its own. It hosts many tenants' mailboxes
-// and knows no relation between them, so which callers a participant answers is
-// asked of auth and never decided here.
+// hosts. Which callers a participant answers is asked of auth, never decided here.
 func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
 	path, _ := query.Parse(q.QueryString.String())
 
-	// why every other path is a miss, asked before anything else: a mailbox is
-	// not a service, and hosting one for the target claims no other query
-	// addressed to it. The other routers try it as if this module were absent.
+	// why every other path is a miss: hosting a mailbox claims no other query to it.
 	if path != messaging.MethodMessage && path != messaging.MethodReceipt {
 		return query.RouteNotFound()
 	}
 
-	// why before hosting, and a refusal: a query from outside a send path —
-	// see fromSendPath — to a target hosted elsewhere crosses a link, where the
-	// far node cannot tell it from a send. This node is the only place it is
-	// refused.
+	// why before hosting: past a link the far node cannot tell this query from a send, so only this node refuses it.
 	if !fromSendPath(q) {
 		origin := astral.OriginLocal
 		switch {

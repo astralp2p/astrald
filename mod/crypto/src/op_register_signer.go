@@ -30,8 +30,7 @@ func (mod *Module) OpRegisterSigner(ctx *astral.Context, q *routing.IncomingQuer
 	ch := q.Accept(channel.WithFormats(args.In, args.Out), channel.WithLockedWrites())
 	defer ch.Close()
 
-	// why: the origin is admitted by name, so an origin added later is refused
-	// until it is judged.
+	// why by name: an origin added later is refused until it is judged.
 	switch q.Origin() {
 	case "", astral.OriginLocal:
 	default:
