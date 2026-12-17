@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -94,13 +95,19 @@ func (l *useGatewayLinks) waitLinked(t *testing.T) {
 }
 
 // useGatewayPolicy is an auth module holding the gateway's own handler, as
-// LoadDependencies registers it, and no contract or grant behind it.
+// Authorizers registers it, and no contract or grant behind it.
+//
+// note: like mod/auth's walk, it refuses the anonymous actor and every banned one before it asks the handler.
 type useGatewayPolicy struct {
 	authmod.Module
 	handler authmod.TypedHandler
+	banned  []*astral.Identity
 }
 
 func (a *useGatewayPolicy) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+	if action.Actor().IsZero() || slices.ContainsFunc(a.banned, action.Actor().IsEqual) {
+		return false
+	}
 	return action.ObjectType() == a.handler.ActionType() && a.handler.Authorize(ctx, action)
 }
 
@@ -275,7 +282,7 @@ func TestUseGatewayAllowsUnrelatedCaller(t *testing.T) {
 	for _, op := range useGatewayOps() {
 		t.Run(op.name, func(t *testing.T) {
 			f := newUseGatewayFixture(t, true, nil)
-			f.mod.Auth = &useGatewayPolicy{handler: authmod.Func[*authapi.UseGatewayAction](f.mod.AuthorizeUseGateway)}
+			f.mod.Auth = &useGatewayPolicy{handler: f.mod.Authorizers()[0]}
 			caller := astral.GenerateIdentity()
 			w := newRecordingWriter()
 
@@ -297,6 +304,39 @@ func TestUseGatewayAllowsUnrelatedCaller(t *testing.T) {
 				assertUseGatewayForwarded(t, f)
 			}
 		})
+	}
+}
+
+// TestUseGatewayRefusesAnExpelledAndAnAnonymousCaller holds that an enabled gateway, whose handler admits every actor,
+// still refuses a banned identity and the anonymous caller, and changes nothing for either.
+func TestUseGatewayRefusesAnExpelledAndAnAnonymousCaller(t *testing.T) {
+	expelled := astral.GenerateIdentity()
+
+	for name, caller := range map[string]*astral.Identity{"expelled": expelled, "anonymous": astral.Anyone} {
+		for _, op := range useGatewayOps() {
+			t.Run(name+"/"+op.name, func(t *testing.T) {
+				f := newUseGatewayFixture(t, true, nil)
+				f.mod.Auth = &useGatewayPolicy{handler: f.mod.Authorizers()[0], banned: []*astral.Identity{expelled}}
+				w := newRecordingWriter()
+
+				err := route(t, op.op(f.mod), caller, op.query(f), w)
+
+				if strings.HasPrefix(op.name, "gateway.node_route") {
+					var rejected *astral.ErrRejected
+					if !errors.As(err, &rejected) || w.written() != 0 {
+						t.Fatalf("got err %v and %d bytes; want a rejection and no bytes", err, w.written())
+					}
+				} else {
+					if err != nil {
+						t.Fatalf("route: %v", err)
+					}
+					if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
+						t.Fatalf("answered %q; want %q", got, want)
+					}
+				}
+				assertUseGatewayUntouched(t, op.name, f, caller)
+			})
+		}
 	}
 }
 
@@ -383,7 +423,7 @@ func TestUseGatewayLeavesCleanupAndListingOpen(t *testing.T) {
 func TestUseGatewayAuthorizerFollowsEnabled(t *testing.T) {
 	handler := func(enabled bool) authmod.TypedHandler {
 		mod := &Module{config: Config{Gateway: GatewayConfig{Enabled: enabled}}}
-		return authmod.Func[*authapi.UseGatewayAction](mod.AuthorizeUseGateway)
+		return mod.Authorizers()[0]
 	}
 
 	if got, want := handler(true).ActionType(), "mod.auth.use_gateway_action"; got != want {

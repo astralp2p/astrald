@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/ip"
 	natapi "github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/astral"
@@ -189,5 +190,22 @@ func TestOpNodeConsumeHole_LocalExpiredDuringHandshake(t *testing.T) {
 	}
 	if _, ok := f.mod.pool.Get(f.local.Nonce); ok {
 		t.Fatal("the pool holds the expired hole")
+	}
+}
+
+// TestOpNodeConsumeHole_ResponderRefusesACallerThatIsNotThePeer holds that TraverseAction admits every swarm member
+// but only the hole's peer takes the hole: a stranger is refused and the hole stays Idle in the pool.
+func TestOpNodeConsumeHole_ResponderRefusesACallerThatIsNotThePeer(t *testing.T) {
+	f := newConsumeFixture(t)
+	w := newRecordingWriter()
+
+	if err := route(t, f.mod.OpNodeConsumeHole, astral.GenerateIdentity(), "nat.node_consume_hole?pair="+f.local.Nonce.String(), w); err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if h, ok := f.mod.pool.Get(f.local.Nonce); !ok || h != f.local || !h.IsIdle() {
+		t.Fatalf("pool holds %v (found %v); want the Idle hole", h, ok)
 	}
 }

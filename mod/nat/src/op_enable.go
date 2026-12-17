@@ -2,6 +2,7 @@ package nat
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	natapi "github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -17,7 +18,7 @@ func (mod *Module) OpSetEnabled(ctx *astral.Context, q *routing.IncomingQuery, a
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.AdminNetworkAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &natapi.ConfigureNatAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

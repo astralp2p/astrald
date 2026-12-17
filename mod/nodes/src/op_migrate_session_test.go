@@ -44,7 +44,7 @@ func linkPeerSessions(t *testing.T, f *migrationFixture, app *astral.Identity) m
 
 // TestMigrateSessionRefusesAResponderOtherThanThePeer: without start the op runs
 // the responder side for the initiator, the node across the session's link.
-// Another caller holding AdminNetwork is refused, including the session's logical
+// Another caller holding MigrateSessionAction is refused, including the session's logical
 // peer when that is an app, and the session stays open on its link.
 func TestMigrateSessionRefusesAResponderOtherThanThePeer(t *testing.T) {
 	f := newMigrationFixture(t)
