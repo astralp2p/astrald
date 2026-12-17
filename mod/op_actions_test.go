@@ -7,8 +7,10 @@ import (
 	"go/types"
 	"maps"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,167 +19,308 @@ import (
 
 // TestEveryOpAsksWhatItsRowSays fails when the types an op asks Authorize for differ from its row in opActions.
 func TestEveryOpAsksWhatItsRowSays(t *testing.T) {
-	ops, err := scanOpActions(".")
+	dirs, err := filepath.Glob(filepath.Join("*", "src"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, op := range slices.Sorted(maps.Keys(ops)) {
+	s := &scanner{ops: map[string]*fnode{}, fields: map[string][]field{}}
+	for _, dir := range dirs {
+		if err := s.parse(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, op := range slices.Sorted(maps.Keys(s.ops)) {
+		asks := s.asks(s.ops[op])
 		row, ok := opActions[op]
 		if !ok {
-			t.Errorf("%s: has no row; it asks %q", op, ops[op])
+			t.Errorf("%s: has no row; it asks %q", op, asks)
 			continue
 		}
 		want := row
 		if len(row) == 1 && strings.HasPrefix(row[0], "why: ") {
 			want = nil
 		}
-		if !slices.Equal(ops[op], want) {
-			t.Errorf("%s: asks %q, its row says %q", op, ops[op], row)
+		if !slices.Equal(asks, want) {
+			t.Errorf("%s: asks %q, its row says %q", op, asks, row)
 		}
 	}
 	for _, op := range slices.Sorted(maps.Keys(opActions)) {
-		if _, ok := ops[op]; !ok {
+		if _, ok := s.ops[op]; !ok {
 			t.Errorf("%s: row names no op", op)
 		}
 	}
 }
 
-// scanOpActions returns, per op of every root/<module>/src package, the sorted types the op asks Authorize for.
-//
-// note: each module directory is named after its ModuleName, the scope its ops are called under.
-func scanOpActions(root string) (map[string][]string, error) {
-	dirs, err := filepath.Glob(filepath.Join(root, "*", "src"))
-	if err != nil {
-		return nil, err
-	}
-	ops := map[string][]string{}
-	for _, dir := range dirs {
-		module := filepath.Base(filepath.Dir(dir))
-		p, err := parseSrc(dir)
-		if err != nil {
-			return nil, err
-		}
-		for _, fns := range p {
-			for _, fn := range fns {
-				if name, ok := opName(fn); ok {
-					ops[module+"."+name] = p.asks(fn)
-				}
-			}
-		}
-	}
-	return ops, nil
+type scanner struct {
+	ops    map[string]*fnode
+	fields map[string][]field
 }
 
-// srcPackage holds every function of one package, keyed by name.
-//
-// note: a call is matched to functions by name and argument count alone, as resolving receivers needs type checking.
-type srcPackage map[string][]*ast.FuncDecl
+type srcPackage struct {
+	funcs map[string][]*fnode
+}
 
-func parseSrc(dir string) (srcPackage, error) {
+// fnode is a function body; decl is nil for a function literal.
+type fnode struct {
+	decl    *ast.FuncDecl
+	typ     *ast.FuncType
+	body    *ast.BlockStmt
+	imports map[string]string
+	p       *srcPackage
+}
+
+type field struct {
+	value   ast.Expr
+	imports map[string]string
+	p       *srcPackage
+}
+
+type site struct {
+	caller *fnode
+	call   *ast.CallExpr
+}
+
+// lit is a composite literal with its type named <import path base>.<type>, or "" for a type of its own package.
+type lit struct {
+	c    *ast.CompositeLit
+	name string
+}
+
+type opScan struct {
+	*scanner
+	sites map[*fnode][]site
+	memo  map[ast.Expr][]lit
+}
+
+func (s *scanner) parse(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	p := srcPackage{}
+	p := &srcPackage{funcs: map[string][]*fnode{}}
+	// note: each module directory is named after its ModuleName, the scope its ops are called under.
+	module := filepath.Base(filepath.Dir(dir))
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
 			continue
 		}
-		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, e.Name()), nil, 0)
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, e.Name()), nil, 0)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		for _, d := range f.Decls {
-			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
-				p[fn.Name.Name] = append(p[fn.Name.Name], fn)
+		imports := map[string]string{}
+		for _, imp := range file.Imports {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			name := pathpkg.Base(path)
+			if imp.Name != nil {
+				name = imp.Name.Name
 			}
+			imports[name] = pathpkg.Base(path)
 		}
-	}
-	return p, nil
-}
-
-// opName returns the name AddStructPrefix(mod, "Op") registers fn under, if fn is an Op method of *Module.
-func opName(fn *ast.FuncDecl) (string, bool) {
-	if fn.Recv == nil || types.ExprString(fn.Recv.List[0].Type) != "*Module" {
-		return "", false
-	}
-	name, ok := strings.CutPrefix(fn.Name.Name, "Op")
-	if !ok || !ast.IsExported(name) {
-		return "", false
-	}
-	return log.ToSnakeCase(name), true
-}
-
-// asks returns the sorted types of the composite literals that reach an Authorize call in op or in a function of
-// this package it calls.
-func (p srcPackage) asks(op *ast.FuncDecl) []string {
-	var out []string
-	seen := map[*ast.FuncDecl]bool{}
-	var walk func(fn *ast.FuncDecl)
-	walk = func(fn *ast.FuncDecl) {
-		if seen[fn] {
-			return
-		}
-		seen[fn] = true
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			if callName(call) == "Authorize" {
-				for _, arg := range call.Args {
-					out = append(out, p.literals(fn, arg, map[ast.Expr]bool{})...)
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncDecl:
+				if n.Body == nil {
+					return false
 				}
-			}
-			for _, callee := range p.callees(call) {
-				walk(callee)
+				f := &fnode{decl: n, typ: n.Type, body: n.Body, imports: imports, p: p}
+				p.funcs[n.Name.Name] = append(p.funcs[n.Name.Name], f)
+				name, ok := strings.CutPrefix(n.Name.Name, "Op")
+				if ok && ast.IsExported(name) && n.Recv != nil && types.ExprString(n.Recv.List[0].Type) == "*Module" {
+					s.ops[module+"."+log.ToSnakeCase(name)] = f
+				}
+			case *ast.KeyValueExpr:
+				if k, ok := n.Key.(*ast.Ident); ok {
+					s.fields[k.Name] = append(s.fields[k.Name], field{n.Value, imports, p})
+				}
 			}
 			return true
 		})
 	}
-	walk(op)
+	return nil
+}
+
+// asks returns the sorted types of the composite literals that reach an Authorize call in op or in a function it runs.
+func (s *scanner) asks(op *fnode) []string {
+	o := &opScan{scanner: s, sites: map[*fnode][]site{}, memo: map[ast.Expr][]lit{}}
+	reached := []*fnode{op}
+	seen := map[*fnode]bool{op: true}
+	for i := 0; i < len(reached); i++ {
+		f := reached[i]
+		ast.Inspect(f.body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				for _, c := range f.p.callees(f, call) {
+					o.sites[c] = append(o.sites[c], site{f, call})
+					if !seen[c] {
+						seen[c] = true
+						reached = append(reached, c)
+					}
+				}
+			}
+			return true
+		})
+	}
+	var out []string
+	for _, f := range reached {
+		ast.Inspect(f.body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok && callName(call) == "Authorize" {
+				for _, arg := range call.Args {
+					for _, l := range o.lits(f, arg) {
+						if l.name != "" {
+							out = append(out, l.name)
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
 	slices.Sort(out)
 	return slices.Compact(out)
 }
 
-// literals returns the types of the composite literals e evaluates to in fn: e itself, a value assigned to the local
-// variable e names, or a result of the function of this package e calls.
-func (p srcPackage) literals(fn *ast.FuncDecl, e ast.Expr, seen map[ast.Expr]bool) []string {
-	if seen[e] {
-		return nil
+// lits returns the composite literals e can evaluate to in f.
+func (o *opScan) lits(f *fnode, e ast.Expr) []lit {
+	if out, ok := o.memo[e]; ok {
+		return out
 	}
-	seen[e] = true
-	var out []string
+	o.memo[e] = nil
+	var out []lit
 	switch e := ast.Unparen(e).(type) {
 	case *ast.UnaryExpr:
-		return p.literals(fn, e.X, seen)
+		out = o.lits(f, e.X)
 	case *ast.CompositeLit:
-		return []string{types.ExprString(e.Type)}
+		l := lit{c: e}
+		if t, ok := e.Type.(*ast.SelectorExpr); ok {
+			if x, ok := t.X.(*ast.Ident); ok && f.imports[x.Name] != "" {
+				l.name = f.imports[x.Name] + "." + t.Sel.Name
+			}
+		}
+		out = []lit{l}
 	case *ast.Ident:
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
+		for _, s := range o.sites[f] {
+			for _, arg := range bound(f, e.Name, s.call) {
+				out = append(out, o.lits(s.caller, arg)...)
+			}
+		}
+		ast.Inspect(f.body, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.AssignStmt:
 				for i, lhs := range n.Lhs {
 					if id, ok := lhs.(*ast.Ident); ok && id.Name == e.Name && len(n.Rhs) == len(n.Lhs) {
-						out = append(out, p.literals(fn, n.Rhs[i], seen)...)
+						out = append(out, o.lits(f, n.Rhs[i])...)
 					}
 				}
 			case *ast.ValueSpec:
 				for i, id := range n.Names {
 					if id.Name == e.Name && i < len(n.Values) {
-						out = append(out, p.literals(fn, n.Values[i], seen)...)
+						out = append(out, o.lits(f, n.Values[i])...)
 					}
 				}
 			}
 			return true
 		})
 	case *ast.CallExpr:
-		for _, callee := range p.callees(e) {
-			ast.Inspect(callee.Body, func(n ast.Node) bool {
-				if r, ok := n.(*ast.ReturnStmt); ok {
-					for _, res := range r.Results {
-						out = append(out, p.literals(callee, res, seen)...)
+		out = o.results(f, e)
+	}
+	o.memo[e] = out
+	return out
+}
+
+// results returns the composite literals call can return. A method skips the branch of `if recv.F` that its
+// receiver, set by a literal, rules out.
+func (o *opScan) results(f *fnode, call *ast.CallExpr) []lit {
+	sel, _ := call.Fun.(*ast.SelectorExpr)
+	callees := f.p.callees(f, call)
+	if len(callees) == 0 && sel != nil {
+		callees = o.funcFields(f.p, sel.Sel.Name)
+	}
+	var out []lit
+	for _, c := range callees {
+		recvs := []lit{{}}
+		if c.decl != nil && c.decl.Recv != nil && len(c.decl.Recv.List[0].Names) > 0 && sel != nil {
+			if ls := o.lits(f, sel.X); len(ls) > 0 {
+				recvs = ls
+			}
+		}
+		for _, r := range recvs {
+			truth := func(cond ast.Expr) (value, known bool) {
+				s, ok := cond.(*ast.SelectorExpr)
+				if !ok || r.c == nil || types.ExprString(s.X) != c.decl.Recv.List[0].Names[0].Name ||
+					types.ExprString(r.c.Type) != strings.TrimPrefix(types.ExprString(c.decl.Recv.List[0].Type), "*") {
+					return false, false
+				}
+				for _, el := range r.c.Elts {
+					kv, ok := el.(*ast.KeyValueExpr)
+					if !ok {
+						return false, false
 					}
+					if k, _ := kv.Key.(*ast.Ident); k != nil && k.Name == s.Sel.Name {
+						v := types.ExprString(kv.Value)
+						return v == "true", v == "true" || v == "false"
+					}
+				}
+				return false, true
+			}
+			for _, res := range returns(c.body.List, truth) {
+				out = append(out, o.lits(c, res)...)
+			}
+		}
+	}
+	return out
+}
+
+// funcFields returns the functions a composite literal gives the field name: in any package for an exported name,
+// in p for another.
+func (s *scanner) funcFields(p *srcPackage, name string) []*fnode {
+	var out []*fnode
+	for _, fv := range s.fields[name] {
+		if fv.p != p && !ast.IsExported(name) {
+			continue
+		}
+		switch v := fv.value.(type) {
+		case *ast.FuncLit:
+			out = append(out, &fnode{typ: v.Type, body: v.Body, imports: fv.imports, p: fv.p})
+		case *ast.Ident:
+			for _, f := range fv.p.funcs[v.Name] {
+				if f.decl.Recv == nil {
+					out = append(out, f)
+				}
+			}
+		case *ast.SelectorExpr:
+			out = append(out, fv.p.funcs[v.Sel.Name]...)
+			if v.Sel.Name != name {
+				out = append(out, s.funcFields(fv.p, v.Sel.Name)...)
+			}
+		}
+	}
+	return out
+}
+
+// returns lists the results stmts can return, skipping the branch of an if whose condition truth knows.
+func returns(stmts []ast.Stmt, truth func(ast.Expr) (value, known bool)) []ast.Expr {
+	var out []ast.Expr
+	for _, s := range stmts {
+		switch s := s.(type) {
+		case *ast.ReturnStmt:
+			return append(out, s.Results...)
+		case *ast.IfStmt:
+			v, known := truth(s.Cond)
+			if !known || v {
+				out = append(out, returns(s.Body.List, truth)...)
+				if n := len(s.Body.List); known && n > 0 {
+					if _, ends := s.Body.List[n-1].(*ast.ReturnStmt); ends {
+						return out
+					}
+				}
+			}
+			if s.Else != nil && (!known || !v) {
+				out = append(out, returns([]ast.Stmt{s.Else}, truth)...)
+			}
+		default:
+			ast.Inspect(s, func(n ast.Node) bool {
+				if r, ok := n.(*ast.ReturnStmt); ok {
+					out = append(out, r.Results...)
 				}
 				return true
 			})
@@ -186,25 +329,69 @@ func (p srcPackage) literals(fn *ast.FuncDecl, e ast.Expr, seen map[ast.Expr]boo
 	return out
 }
 
-// callees returns the functions of this package that take as many arguments as call passes: a plain function for
-// f(), a method of any type for x.M(), and none for x.F.M(), as an exported field F holds another module.
-func (p srcPackage) callees(call *ast.CallExpr) []*ast.FuncDecl {
+// bound returns the arguments call passes for the receiver or parameter name of f.
+func bound(f *fnode, name string, call *ast.CallExpr) []ast.Expr {
+	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && f.decl != nil && f.decl.Recv != nil {
+		if names := f.decl.Recv.List[0].Names; len(names) > 0 && names[0].Name == name {
+			return []ast.Expr{sel.X}
+		}
+	}
+	i := 0
+	for _, p := range f.typ.Params.List {
+		for _, n := range p.Names {
+			if n.Name == name && i < len(call.Args) {
+				if _, variadic := p.Type.(*ast.Ellipsis); variadic {
+					return call.Args[i:]
+				}
+				return call.Args[i : i+1]
+			}
+			i++
+		}
+	}
+	return nil
+}
+
+// callees returns the functions of p that call can run.
+//
+// note: a call matches by name and argument count. x.F.M() with an exported field F, and x.M() with x set only by
+// calls to functions p does not declare, run code of another package.
+func (p *srcPackage) callees(f *fnode, call *ast.CallExpr) []*fnode {
 	method := false
 	if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-		if x, ok := sel.X.(*ast.SelectorExpr); ok && x.Sel.IsExported() {
-			return nil
+		switch x := sel.X.(type) {
+		case *ast.SelectorExpr:
+			if x.Sel.IsExported() {
+				return nil
+			}
+		case *ast.Ident:
+			external, local := false, false
+			ast.Inspect(f.body, func(n ast.Node) bool {
+				a, ok := n.(*ast.AssignStmt)
+				if !ok || len(a.Rhs) != 1 || !slices.ContainsFunc(a.Lhs, func(l ast.Expr) bool { return types.ExprString(l) == x.Name }) {
+					return true
+				}
+				if c, ok := a.Rhs[0].(*ast.CallExpr); ok && len(p.funcs[callName(c)]) == 0 {
+					external = true
+				} else {
+					local = true
+				}
+				return true
+			})
+			if external && !local {
+				return nil
+			}
 		}
 		method = true
 	}
-	var out []*ast.FuncDecl
-	for _, fn := range p[callName(call)] {
-		params := fn.Type.Params.List
-		n := fn.Type.Params.NumFields()
+	var out []*fnode
+	for _, fn := range p.funcs[callName(call)] {
+		params := fn.typ.Params.List
+		n := fn.typ.Params.NumFields()
 		variadic := false
 		if len(params) > 0 {
 			_, variadic = params[len(params)-1].Type.(*ast.Ellipsis)
 		}
-		if (fn.Recv != nil) == method && (len(call.Args) == n || variadic && len(call.Args) >= n-1) {
+		if (fn.decl.Recv != nil) == method && (len(call.Args) == n || variadic && len(call.Args) >= n-1) {
 			out = append(out, fn)
 		}
 	}
