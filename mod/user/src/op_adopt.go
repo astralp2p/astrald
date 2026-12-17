@@ -111,7 +111,7 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 		return nil, auth.ErrNotPermitted
 	case mod.isBanned(nodeID):
 		return nil, userapi.ErrExpelled
-	case membershipIn(mod.swarmState, nodeID, time.Now()) != nil:
+	case membershipIn(mod.swarmState, mod.Identity(), nodeID, time.Now()) != nil:
 		return nil, usermod.ErrNodeAlreadyMember
 	}
 	return nodeID, nil

@@ -1,10 +1,10 @@
 w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            → token-less-setup → manager-setup → signer-app → messaging-ops
-           → app-preexisting-provider-sync → app-handler-unroute
-           → app-call-local → app-routing-two-apps → app-op-surface
-           → bootstrap-user-software-key → claimed-node-keeps-owner
-           → app-token-lifecycle → authorizers-persist → app-register-reattach
-           → fs-watch → fs-index-live → registration-lease → app-index-provider
+           → app-handler-unroute → app-call-local → app-routing-two-apps
+           → app-op-surface → bootstrap-user-software-key
+           → claimed-node-keeps-owner → app-token-lifecycle
+           → authorizers-persist → app-register-reattach → fs-watch
+           → fs-index-live → registration-lease → app-index-provider
            → app-describe-provider → app-search-provider → app-discover-local
            → basic-strategy-gw-cycle → adopt-node → adopt-refusals
            → object-store → app-query → app-register-privileged-approves
@@ -22,7 +22,6 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            config node1.objects.external_registration_sweep_interval = "1s"
            config nomcp1.apphost.register_self_approve = true
            config nomcp1.mcp.bind_mcp = ""
-           config ppsyncjoiner.apphost.register_self_approve = true
            config selfapprove-on.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node* → services-swarm
 w2 local:  bootstrap-user-software-key* → adopt-node* → services-app-call

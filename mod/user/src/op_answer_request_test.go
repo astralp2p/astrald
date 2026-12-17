@@ -80,7 +80,7 @@ func newAnswerFixture(t *testing.T, verdict bool, entries ...astral.Object) *ans
 	return f
 }
 
-// answer routes user.answer_request for the request id with the word answer
+// answer routes userapi.answer_request for the request id with the word answer
 // as the node from caller with origin, and returns what the op answered.
 func (f *answerFixture) answer(t *testing.T, caller *astral.Identity, id *astral.ObjectID, answer, origin string) []astral.Object {
 	t.Helper()
@@ -98,10 +98,16 @@ func (f *answerFixture) answerAs(t *testing.T, caller *astral.Identity, id *astr
 	return objs
 }
 
-// requireUnchanged fails unless the set holds the entries ids, in order.
+// requireUnchanged fails unless the set holds the entries ids, in order,
+// apart from the memberships the walk adds (answerIDs).
 func (f *answerFixture) requireUnchanged(t *testing.T, ids []*astral.ObjectID) {
 	t.Helper()
-	if got := SwarmIDsForTest(f.mod.swarmState); !slices.EqualFunc(got, ids, (*astral.ObjectID).IsEqual) {
+	ids = slices.DeleteFunc(slices.Clone(ids), func(id *astral.ObjectID) bool {
+		obj, _ := f.mod.swarmState.Get(id)
+		sc, ok := obj.(*authapi.SignedContract)
+		return ok && userapi.IsMembership(sc.Contract)
+	})
+	if got := answerIDs(f.mod.swarmState); !slices.EqualFunc(got, ids, (*astral.ObjectID).IsEqual) {
 		t.Fatalf("the set holds %v; want %v, nothing written", got, ids)
 	}
 }

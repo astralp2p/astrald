@@ -172,19 +172,13 @@ func proposalIn(set swarmstate.View, body *userapi.ContractProposal) (found *use
 	return found
 }
 
-// membershipIn returns the membership of id in set that is in force at now
-// and expires last, or nil.
-func membershipIn(set swarmstate.View, id *astral.Identity, now time.Time) (found *auth.SignedContract) {
-	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		sc, ok := obj.(*auth.SignedContract)
-		if !ok || sc.IsNil() || !sc.Subject.IsEqual(id) || !userapi.IsMembership(sc.Contract) {
-			return true
-		}
-		expires := sc.ExpiresAt.Time()
-		if now.Before(expires) && (found == nil || expires.After(found.ExpiresAt.Time())) {
+// membershipIn returns the membership of id in the swarm of swarmUser in set
+// that is in force at now and expires last, or nil. It reads no ban.
+func membershipIn(set swarmstate.View, swarmUser, id *astral.Identity, now time.Time) (found *auth.SignedContract) {
+	for _, sc := range swarmstate.Memberships(set, swarmUser, now) {
+		if sc.Subject.IsEqual(id) && (found == nil || sc.ExpiresAt.Time().After(found.ExpiresAt.Time())) {
 			found = sc
 		}
-		return true
-	})
+	}
 	return found
 }

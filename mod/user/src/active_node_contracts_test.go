@@ -36,7 +36,7 @@ func TestActiveNodeContractsAndNodes(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			mod := withoutBans(&Module{})
-			mod.Deps.Auth = &adminNetworkContracts{contracts: []*auth.SignedContract{c1, c2, c3, c4, c5, foreign}}
+			stageMembers(t, mod, c1, c2, c3, c4, c5, foreign)
 			for _, id := range c.expel {
 				seedBans(t, mod, sampleSigned(userID, id))
 			}
@@ -45,7 +45,7 @@ func TestActiveNodeContractsAndNodes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ActiveNodeContracts: %v", err)
 			}
-			if !slices.Equal(contracts, c.wantContracts) {
+			if !slices.EqualFunc(subjects(contracts), subjects(c.wantContracts), (*astral.Identity).IsEqual) {
 				t.Errorf("ActiveNodeContracts subjects = %v, want %v", subjects(contracts), subjects(c.wantContracts))
 			}
 

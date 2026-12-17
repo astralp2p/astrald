@@ -131,6 +131,24 @@ func TestIndexAdmitsAnchorOnceInTheSet(t *testing.T) {
 	}
 }
 
+// TestIndexAdmitsMembershipOnlyFromTheSet: a membership the user issued,
+// which SwarmState would admit, enters the index only once the set holds it,
+// so no walk grants power by a membership the member set does not count.
+func TestIndexAdmitsMembershipOnlyFromTheSet(t *testing.T) {
+	f := newIndexFixture(t, true)
+	m := nodeContract(f.userID, astral.GenerateIdentity())
+
+	if err := f.mod.admitToIndex(m); !errors.Is(err, swarmstate.ErrNotYet) {
+		t.Fatalf("admitToIndex before the set holds it: %v; want %v", err, swarmstate.ErrNotYet)
+	}
+	if _, err := f.mod.swarmState.Add(f.mod.ctx, m); err != nil {
+		t.Fatalf("add the membership: %v", err)
+	}
+	if err := f.mod.admitToIndex(m); err != nil {
+		t.Fatalf("admitToIndex once the set holds it: %v; want admitted", err)
+	}
+}
+
 // TestIndexRefusesHostingTheUser: the index refuses a hosted_app contract to
 // the user, a member or this node, self clause or not.
 func TestIndexRefusesHostingTheUser(t *testing.T) {

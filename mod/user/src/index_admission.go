@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -22,8 +23,9 @@ var (
 
 // admitToIndex is the rule of the auth index, which every path into it
 // passes, the indexer included. A node-local contract enters it (isNodeLocal);
-// any other contract enters it when SwarmState would admit it. A hosted_app
-// contract to this node, the user or a member never enters it.
+// another membership enters it once SwarmState holds it; any other contract
+// enters it when SwarmState would admit it. A hosted_app contract to this
+// node, the user or a member never enters it.
 //
 // why the anchor: an app that stores objects and a peer that pushes them reach
 // the index too, and the index holds no swarm contract that SwarmState refuses.
@@ -43,6 +45,13 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 		return errHostsSwarmIdentity
 	case mod.isNodeLocal(sc):
 		return nil
+	case user.IsMembership(sc.Contract):
+		// why: the member set reads SwarmState alone, so no walk grants power
+		// by a membership the member set does not count.
+		if id, err := astral.ResolveObjectID(sc); err == nil && mod.swarmState.Has(id) {
+			return nil
+		}
+		return swarmstate.ErrNotYet
 	}
 
 	switch mod.admitSwarmEntry(mod.swarmState, sc) {

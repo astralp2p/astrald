@@ -199,9 +199,14 @@ func (f *nearbyFixture) seen(node, user *astral.Identity) *nearby.PeerSeen {
 	return &nearby.PeerSeen{NodeID: node, UserID: user, Via: nearby.ViaHint, SourceIP: ip.IP(net.IPv4(192, 168, 1, 7))}
 }
 
-// addMember indexes a node contract from the user for node, making node a swarm member.
+// addMember adds a membership from the user for node to the index and to
+// SwarmState, making node a swarm member.
 func (f *nearbyFixture) addMember(node *astral.Identity) {
-	f.auth.seed(nodeContract(f.userID, node))
+	membership := nodeContract(f.userID, node)
+	f.auth.seed(membership)
+	if _, err := f.mod.swarmState.Add(astral.NewContext(nil), membership); err != nil {
+		panic(err)
+	}
 }
 
 // requireNothingScheduled fails when the fixture scheduled a task.

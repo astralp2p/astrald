@@ -154,7 +154,10 @@ func (mod *Module) AddSwarmReactor(name string, r user.SwarmReactor) {
 // first pass covers the entries loaded from disk.
 //
 // why the hook here: an entry added before the hook is in the first pass.
+// why the members reactor here: it emits member events against the set Run
+// recorded, so it attaches after the record.
 func (mod *Module) runSwarmReactors(ctx *astral.Context) {
+	mod.reactors.attach("members", membersReactor{mod})
 	mod.swarmState.OnAdded(func(*astral.ObjectID, astral.Object) { mod.reactors.poke() })
 	mod.reactors.run(ctx, swarmView{mod.swarmState, mod.Identity}, mod.swarmState.Window, mod.swarmState.Add)
 }

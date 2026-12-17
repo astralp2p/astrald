@@ -4,9 +4,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // memberSet is the local swarm member set the user module last published.
@@ -14,17 +14,14 @@ import (
 type memberSet struct {
 	mu      sync.Mutex
 	members map[string]*astral.Identity
-	// expiry republishes the set at the earliest member expiry; nil when none is armed.
+	// expiry pokes the reactor loop at the earliest member expiry; nil when none is armed.
 	expiry *time.Timer
 }
 
-// expiryMargin delays the republish past the expiry, so the auth index,
-// which compares expires_at with the time of the read, already omits the member.
-const expiryMargin = time.Second
-
 // publishSwarm recomputes LocalSwarm and emits one SwarmMemberJoined or
 // SwarmMemberLeft per node whose membership differs from the last published
-// set. It emits nothing before the first set is recorded.
+// set. It emits nothing before the first set is recorded. membersReactor is
+// its one caller.
 func (mod *Module) publishSwarm() {
 	mod.swarm.mu.Lock()
 	defer mod.swarm.mu.Unlock()
@@ -46,6 +43,20 @@ func (mod *Module) publishSwarm() {
 	mod.armExpiry()
 }
 
+// membersReactor publishes the member set and runs the sibling linker on every
+// pass of the reactor loop, and adds no entry.
+//
+// why the loop: one signal, the loop's pass, covers every add to SwarmState,
+// a change of the active contract and a membership expiry (armExpiry), which
+// poke it.
+type membersReactor struct{ mod *Module }
+
+func (r membersReactor) React(*astral.Context, usermod.SwarmView) ([]astral.Object, error) {
+	r.mod.publishSwarm()
+	r.mod.runSiblingLinker()
+	return nil, nil
+}
+
 // recordSwarm records the current member set as published, without events.
 func (mod *Module) recordSwarm() {
 	mod.swarm.mu.Lock()
@@ -54,8 +65,8 @@ func (mod *Module) recordSwarm() {
 	mod.armExpiry()
 }
 
-// armExpiry replaces the expiry timer with one that republishes the set at the
-// earliest member expiry, and arms none when no member contract expires.
+// armExpiry replaces the expiry timer with one that pokes the reactor loop at
+// the earliest member expiry, and arms none when no member contract expires.
 // The caller holds swarm.mu.
 //
 // why one stored timer: every publish re-arms, and unstopped timers would pile up.
@@ -65,7 +76,7 @@ func (mod *Module) armExpiry() {
 	if next.IsZero() {
 		return
 	}
-	mod.swarm.expiry = time.AfterFunc(next.Sub(mod.now())+expiryMargin, mod.publishSwarm)
+	mod.swarm.expiry = time.AfterFunc(next.Sub(mod.now()), mod.reactors.poke)
 }
 
 // stopExpiry stops the expiry timer. The caller holds swarm.mu.
@@ -107,35 +118,6 @@ func (mod *Module) nextMemberExpiry() (next time.Time) {
 		}
 	}
 	return
-}
-
-// onContractIndexed runs after a contract enters the auth index, on any path
-// that indexes it. A hosted_app contract whose issuer is this node enters
-// SwarmState. A membership republishes the member set and runs the sibling
-// linker.
-//
-// why the mirror: apphost knows nothing of SwarmState.
-// note: the store indexes each entry it adds, and the index runs no callback
-// for a contract it holds, so the mirror and the store end after one round.
-// why the linker: a membership pulled from SwarmState or issued by an op must
-// give its subject a link task.
-// why not before ready: the auth indexer may index before Run sets the context
-// the linker queries with, and Run runs the linker for the active contract.
-// fixme: a membership indexed between that linker run and ready gets its link
-// task only at the next linker run.
-func (mod *Module) onContractIndexed(signed *auth.SignedContract) {
-	if grantsHostedApp(signed.Contract) && signed.Issuer.IsEqual(mod.node.Identity()) {
-		mod.addSwarmEntry(signed)
-	}
-	if !user.IsMembership(signed.Contract) {
-		return
-	}
-	mod.publishSwarm()
-	select {
-	case <-mod.ready:
-		mod.runSiblingLinker()
-	default:
-	}
 }
 
 func identitySet(list []*astral.Identity) map[string]*astral.Identity {

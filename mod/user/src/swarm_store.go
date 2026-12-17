@@ -107,7 +107,6 @@ func (mod *Module) onSwarmEntryAdded(_ *astral.ObjectID, obj astral.Object) {
 // why voidedBy after the refresh: it counts the members under the new ban.
 func (mod *Module) onExpulsionAdded(e *user.SignedExpulsion) {
 	mod.refreshBuiltBans()
-	mod.publishSwarm()
 	voided := mod.voidedBy(e)
 	linked := slices.DeleteFunc(slices.Clone(voided), func(id *astral.Identity) bool {
 		return !mod.Nodes.IsLinked(id)

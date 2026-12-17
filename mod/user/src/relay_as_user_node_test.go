@@ -23,8 +23,11 @@ import (
 // to a whose caller is the user reaches a as a relay by b for the user.
 
 // siblings runs two nodes of one user, links b to a and waits until each counts the other as a
-// swarm member. It returns the nodes and the user identity. It calls each setup with the claimed
-// nodes before either learns the membership of the other.
+// swarm member and the two are linked. It returns the nodes and the user identity. It calls each
+// setup with the claimed nodes before either learns the membership of the other.
+//
+// why the link too: a node counts a member once SwarmState holds its membership, and links with
+// it on a later pass of the reactor loop, so a query sent between the two finds no route.
 func siblings(t *testing.T, setup ...func(a, b *nodetest.Node)) (a, b *nodetest.Node, userID *astral.Identity) {
 	t.Helper()
 
@@ -49,8 +52,9 @@ func siblings(t *testing.T, setup ...func(a, b *nodetest.Node)) (a, b *nodetest.
 	addEntry(t, ctx, storeB, activeContractOf(a))
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)
-	nodetest.WaitFor(t, "a and b count each other as swarm members", func() bool {
-		return a.InSwarm(b.Identity()) && b.InSwarm(a.Identity())
+	nodetest.WaitFor(t, "a and b count each other as swarm members and are linked", func() bool {
+		return a.InSwarm(b.Identity()) && b.InSwarm(a.Identity()) &&
+			a.IsLinked(b.Identity()) && b.IsLinked(a.Identity())
 	})
 
 	return a, b, claim.Identity

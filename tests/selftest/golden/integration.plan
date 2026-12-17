@@ -1,7 +1,6 @@
 w0 local:  smoke → claim-window → token-less-setup → signer-app
            → app-register-unclaimed → app-call-local → app-routing-two-apps
-           → app-op-surface → app-handler-unroute
-           → app-preexisting-provider-sync → mcp-origin → messaging-ops
+           → app-op-surface → app-handler-unroute → mcp-origin → messaging-ops
            → manager-setup → bootstrap-user-software-key → fs-watch
            → fs-index-live → registration-lease → app-describe-provider
            → app-search-provider → app-discover-local → authorizers-persist
@@ -22,7 +21,6 @@ w0 local:  smoke → claim-window → token-less-setup → signer-app
            config node1.objects.external_registration_sweep_interval = "1s"
            config nomcp1.apphost.register_self_approve = true
            config nomcp1.mcp.bind_mcp = ""
-           config ppsyncjoiner.apphost.register_self_approve = true
            config selfapprove-on.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node* → services-swarm
 w2 local:  bootstrap-user-software-key* → adopt-node* → expel-node
