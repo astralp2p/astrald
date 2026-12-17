@@ -5,7 +5,7 @@ import (
 	"io"
 
 	shell2 "bitbucket.org/creachadair/shell"
-	"github.com/astralp2p/astral-go/api/shell"
+	shellapi "github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/streams"
@@ -43,7 +43,7 @@ func (s *Session) Run(ctx *astral.Context) (err error) {
 
 	for {
 		// print the prompt
-		t.Print(&shell.Prompt{
+		t.Print(&shellapi.Prompt{
 			GuestID: ctx.Identity(),
 			HostID:  s.mod.node.Identity(),
 		})

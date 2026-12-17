@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/services"
 	userapi "github.com/astralp2p/astral-go/api/user"
@@ -20,7 +20,7 @@ import (
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/services/src/coordinator"
-	"github.com/astralp2p/astrald/mod/user"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // Two in-process nodes: node A's queries to node B reach B's discover op as
@@ -73,7 +73,7 @@ var (
 )
 
 type swarmUser struct {
-	user.Module
+	usermod.Module
 	mu    sync.Mutex
 	swarm []*astral.Identity
 	user  *astral.Identity // nil: the node has no user
@@ -99,7 +99,7 @@ func (p *powerAuth) setPowers(node *astral.Identity, powers ...string) {
 
 // answers reports whether the walk allows action, when it is a management
 // action; ok is false for any other action.
-func (p *powerAuth) answers(action auth.ActionObject) (allowed, ok bool) {
+func (p *powerAuth) answers(action authapi.ActionObject) (allowed, ok bool) {
 	if !slices.Contains(userapi.ManagementActions, action.ObjectType()) {
 		return false, false
 	}
@@ -162,10 +162,10 @@ type swarmAuth struct {
 
 // SignedContracts finds a hosted_app contract unless refuse names its type.
 func (a *swarmAuth) SignedContracts() authmod.ContractQueryBuilder {
-	return hostedQuery{refused: a.refuse[apphost.HostedAppAction{}.ObjectType()]}
+	return hostedQuery{refused: a.refuse[apphostapi.HostedAppAction{}.ObjectType()]}
 }
 
-func (a *swarmAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *swarmAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	if allowed, ok := a.answers(action); ok {
 		return allowed
 	}
@@ -309,7 +309,7 @@ func TestSwarmFollowCarriesMemberRemovals(t *testing.T) {
 // app with an incomplete outcome rather than a false complete one.
 func TestSwarmMemberFailureIsIncomplete(t *testing.T) {
 	for name, fail := range map[string]func(*swarm){
-		"refuses relay": func(s *swarm) { s.authB.refuse[apphost.HostedAppAction{}.ObjectType()] = true },
+		"refuses relay": func(s *swarm) { s.authB.refuse[apphostapi.HostedAppAction{}.ObjectType()] = true },
 		"unreachable":   func(s *swarm) { s.nodeA.down.Store(true) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -515,7 +515,7 @@ func TestAdvertiseRejectsTheNodeIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("advertise as the node: route: %v", err)
 	}
-	if got, want := w.refusal(t), auth.ErrNotPermitted.Error(); got != want {
+	if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
 		t.Fatalf("advertise as the node: answered %q; want %q", got, want)
 	}
 }

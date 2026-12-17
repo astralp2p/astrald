@@ -3,8 +3,8 @@ package swarmplant
 import (
 	"errors"
 
-	objectsapi "github.com/astralp2p/astral-go/api/objects"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -31,7 +31,7 @@ func (n *Node) Plant(ctx *astral.Context, entry astral.Object) (*astral.ObjectID
 		return nil, err
 	}
 
-	ch, err := n.Client.QueryChannel(ctx, vfsapi.MethodWrite, query.Args{"path": dir + "/" + entry.ObjectType() + "/" + id.String()})
+	ch, err := n.Client.QueryChannel(ctx, vfs.MethodWrite, query.Args{"path": dir + "/" + entry.ObjectType() + "/" + id.String()})
 	if err != nil {
 		return nil, err
 	}
@@ -48,11 +48,11 @@ func (n *Node) Plant(ctx *astral.Context, entry astral.Object) (*astral.ObjectID
 		defer close(sent)
 		blob := astral.Blob(data)
 		if ch.Send(&blob) == nil {
-			ch.Send(&objectsapi.CommitMsg{})
+			ch.Send(&objects.CommitMsg{})
 		}
 	}()
 
-	var written *vfsapi.Entry
+	var written *vfs.Entry
 	err = ch.Switch(channel.Expect(&written), channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
 	ch.Close()
 	<-sent
@@ -70,7 +70,7 @@ func (n *Node) Plant(ctx *astral.Context, entry astral.Object) (*astral.ObjectID
 // and lists none.
 func (n *Node) Files(ctx *astral.Context) ([]string, error) {
 	kinds, err := n.ls(ctx, dir)
-	if errors.Is(err, vfsapi.ErrNotFound) {
+	if errors.Is(err, vfs.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
@@ -96,16 +96,16 @@ func (n *Node) Files(ctx *astral.Context) ([]string, error) {
 }
 
 // ls returns the entries of the folder at path in the VFS of n.
-func (n *Node) ls(ctx *astral.Context, path string) ([]*vfsapi.Entry, error) {
-	ch, err := n.Client.QueryChannel(ctx, vfsapi.MethodLs, query.Args{"path": path})
+func (n *Node) ls(ctx *astral.Context, path string) ([]*vfs.Entry, error) {
+	ch, err := n.Client.QueryChannel(ctx, vfs.MethodLs, query.Args{"path": path})
 	if err != nil {
 		return nil, err
 	}
 	defer ch.Close()
 
-	var entries []*vfsapi.Entry
+	var entries []*vfs.Entry
 	err = ch.Switch(
-		func(e *vfsapi.Entry) { entries = append(entries, e) },
+		func(e *vfs.Entry) { entries = append(entries, e) },
 		channel.BreakOnEOS,
 		channel.PassErrors,
 		channel.FailOnEOF(),

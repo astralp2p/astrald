@@ -9,10 +9,10 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astral-go/sig"
-	messagingmod "github.com/astralp2p/astrald/mod/messaging"
+	"github.com/astralp2p/astrald/mod/messaging"
 )
 
-var _ messagingmod.Module = &Module{}
+var _ messaging.Module = &Module{}
 
 // errNotParticipant is what a mail method answers for an identity whose mailbox
 // this node does not host.
@@ -71,5 +71,5 @@ func (mod *Module) RoutingPriority() int {
 }
 
 func (mod *Module) String() string {
-	return messagingmod.ModuleName
+	return messaging.ModuleName
 }

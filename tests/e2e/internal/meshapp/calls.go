@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/astrald"
@@ -33,7 +33,7 @@ const opHello = "hello"
 // a relaying node sends across a link (core-definitions/query.md:54-62).
 func classify(err error) (outcome string, code int) {
 	var rejected *astral.ErrRejected
-	var msg *apphostapi.ErrorMsg
+	var msg *apphost.ErrorMsg
 	switch {
 	case err == nil:
 		return outcomeOK, 0
@@ -64,13 +64,13 @@ func rejectedOutcome(code uint8) string {
 // errorMsgOutcome maps the apphost error a caller's own node answers.
 func errorMsgOutcome(code string) string {
 	switch code {
-	case apphostapi.ErrCodeRouteNotFound:
+	case apphost.ErrCodeRouteNotFound:
 		return outcomeRouteNotFound
-	case apphostapi.ErrCodeTimeout:
+	case apphost.ErrCodeTimeout:
 		return outcomeTimeout
-	case apphostapi.ErrCodeCanceled:
+	case apphost.ErrCodeCanceled:
 		return outcomeCanceled
-	case apphostapi.ErrCodeTargetNotAllowed:
+	case apphost.ErrCodeTargetNotAllowed:
 		return outcomeTargetNotAllowed
 	}
 	return outcomeError

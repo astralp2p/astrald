@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -23,7 +23,7 @@ type directionsAuth struct {
 	outbound, inbound bool
 }
 
-func (a *directionsAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+func (a *directionsAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
 	switch action.(type) {
 	case *messaging.SendAction:
 		return a.outbound

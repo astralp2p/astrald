@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/services"
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	treemod "github.com/astralp2p/astrald/mod/tree"
 )
@@ -38,17 +38,17 @@ func (n *memNode) Set(_ *astral.Context, object astral.Object) error {
 
 func (n *memNode) Delete(*astral.Context) error { return nil }
 
-func (n *memNode) Sub(*astral.Context) (map[string]tree.Node, error) {
+func (n *memNode) Sub(*astral.Context) (map[string]treeapi.Node, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	subs := make(map[string]tree.Node, len(n.subs))
+	subs := make(map[string]treeapi.Node, len(n.subs))
 	for name, sub := range n.subs {
 		subs[name] = sub
 	}
 	return subs, nil
 }
 
-func (n *memNode) Create(_ *astral.Context, name string) (tree.Node, error) {
+func (n *memNode) Create(_ *astral.Context, name string) (treeapi.Node, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	sub := newMemNode()
@@ -61,7 +61,7 @@ type memTree struct {
 	root *memNode
 }
 
-func (t *memTree) Root() tree.Node { return t.root }
+func (t *memTree) Root() treeapi.Node { return t.root }
 
 // A private list already in the tree at /mod/services/private applies when
 // the module binds it, before any discovery.
@@ -70,7 +70,7 @@ func TestBindVisibilityAppliesTheStoredList(t *testing.T) {
 	advertise(t, v.a, "player", available)
 	ctx := astral.NewContext(nil)
 	root := newMemNode()
-	node, err := tree.Query(ctx, root, "/mod/services/private", true)
+	node, err := treeapi.Query(ctx, root, "/mod/services/private", true)
 	if err != nil {
 		t.Fatal(err)
 	}

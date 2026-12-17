@@ -1,7 +1,7 @@
 package nodetest
 
 import (
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -46,9 +46,9 @@ func (n *Node) AnswerAsUser(userID, joiner *astral.Identity, approve bool) astra
 // openJoinRequest returns the ID of the open join request of joiner that n lists to
 // userID, or nil.
 func (n *Node) openJoinRequest(ctx *astral.Context, userID, joiner *astral.Identity) (found *astral.ObjectID) {
-	err := n.User(userID).SwarmRequests(ctx, func(id *astral.ObjectID, status user.RequestStatus, req astral.Object) {
-		r, ok := req.(*user.SignedJoinRequest)
-		if ok && !r.IsNil() && status == user.RequestOpen && r.Joiner.IsEqual(joiner) {
+	err := n.User(userID).SwarmRequests(ctx, func(id *astral.ObjectID, status userapi.RequestStatus, req astral.Object) {
+		r, ok := req.(*userapi.SignedJoinRequest)
+		if ok && !r.IsNil() && status == userapi.RequestOpen && r.Joiner.IsEqual(joiner) {
 			found = id
 		}
 	})

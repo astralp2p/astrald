@@ -24,9 +24,9 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	cryptocli "github.com/astralp2p/astral-go/api/crypto/client"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	sysapi "github.com/astralp2p/astral-go/api/sys"
+	"github.com/astralp2p/astral-go/api/sys"
 	syscli "github.com/astralp2p/astral-go/api/sys/client"
-	userapi "github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/user"
 	usercli "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -232,7 +232,7 @@ func run(path string, facts map[string]bool) (string, error) {
 
 	// why the manager: on an unclaimed node only the manager holds
 	// mod.auth.register_signer_action (AuthorizeRegisterSigner in mod/sys).
-	manager, err := syscli.New(nil, admin).RegisterManager(ctx, &sysapi.RegisterManagerRequest{Name: "signer"})
+	manager, err := syscli.New(nil, admin).RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "signer"})
 	if err != nil {
 		return userID.String(), fmt.Errorf("register manager: %w", err)
 	}
@@ -303,8 +303,8 @@ func claimNode(w *world, admin *astrald.Client, userID *astral.Identity, facts m
 // bootstrapWithKey calls user.bootstrap in key mode for userID as client.
 //
 // why a raw query: the astral-go client's Bootstrap sends no key argument.
-func bootstrapWithKey(ctx *astral.Context, client *astrald.Client, userID *astral.Identity) (result *userapi.BootstrapResult, err error) {
-	ch, err := client.QueryChannel(ctx, userapi.OpBootstrap, query.Args{"key": userID.String()})
+func bootstrapWithKey(ctx *astral.Context, client *astrald.Client, userID *astral.Identity) (result *user.BootstrapResult, err error) {
+	ch, err := client.QueryChannel(ctx, user.OpBootstrap, query.Args{"key": userID.String()})
 	if err != nil {
 		return nil, err
 	}

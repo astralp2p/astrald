@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/lib/paths"
-	mcpmod "github.com/astralp2p/astrald/mod/mcp"
+	"github.com/astralp2p/astrald/mod/mcp"
 	"github.com/astralp2p/astrald/resources"
 )
 
@@ -26,7 +26,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 		log:    log,
 	}
 
-	if err := assets.LoadYAML(mcpmod.ModuleName, &mod.config); err != nil && !errors.Is(err, resources.ErrNotFound) {
+	if err := assets.LoadYAML(mcp.ModuleName, &mod.config); err != nil && !errors.Is(err, resources.ErrNotFound) {
 		return nil, err
 	}
 
@@ -59,7 +59,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 }
 
 func init() {
-	if err := core.RegisterModule(mcpmod.ModuleName, Loader{}); err != nil {
+	if err := core.RegisterModule(mcp.ModuleName, Loader{}); err != nil {
 		panic(err)
 	}
 }

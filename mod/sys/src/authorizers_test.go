@@ -3,16 +3,16 @@ package sys
 import (
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-func configureNodeState(actor *astral.Identity) *auth.ConfigureNodeStateAction {
-	return &auth.ConfigureNodeStateAction{Action: auth.NewAction(actor)}
+func configureNodeState(actor *astral.Identity) *authapi.ConfigureNodeStateAction {
+	return &authapi.ConfigureNodeStateAction{Action: authapi.NewAction(actor)}
 }
 
 // TestManagerHoldsConfigureNodeState: the manager holds the action in every
@@ -40,8 +40,8 @@ func TestManagerHoldsConfigureNodeState(t *testing.T) {
 	}
 }
 
-func registerSigner(actor *astral.Identity) *auth.RegisterSignerAction {
-	return &auth.RegisterSignerAction{Action: auth.NewAction(actor), Key: secp256k1.PublicKey(secp256k1.New())}
+func registerSigner(actor *astral.Identity) *authapi.RegisterSignerAction {
+	return &authapi.RegisterSignerAction{Action: authapi.NewAction(actor), Key: secp256k1.PublicKey(secp256k1.New())}
 }
 
 // TestManagerHoldsRegisterSignerWhileUnclaimed: the manager holds the action
@@ -80,12 +80,12 @@ func TestManagerHoldsRegisterSignerWhileUnclaimed(t *testing.T) {
 	}
 }
 
-func vfsManage(actor *astral.Identity) *vfsapi.ManageAction {
-	return &vfsapi.ManageAction{Action: auth.NewAction(actor)}
+func vfsManage(actor *astral.Identity) *vfs.ManageAction {
+	return &vfs.ManageAction{Action: authapi.NewAction(actor)}
 }
 
-func vfsRead(actor, vfsID *astral.Identity) *vfsapi.ReadAction {
-	return &vfsapi.ReadAction{Action: auth.NewAction(actor), VFSID: vfsID}
+func vfsRead(actor, vfsID *astral.Identity) *vfs.ReadAction {
+	return &vfs.ReadAction{Action: authapi.NewAction(actor), VFSID: vfsID}
 }
 
 // TestManagerHoldsVFSManageAndRead: the manager holds the vfs manage action
@@ -133,8 +133,8 @@ func TestManagerHoldsVFSManageAndRead(t *testing.T) {
 	}
 }
 
-func adminManageApps(actor *astral.Identity) *auth.AdminManageAppsAction {
-	return &auth.AdminManageAppsAction{Action: auth.NewAction(actor)}
+func adminManageApps(actor *astral.Identity) *authapi.AdminManageAppsAction {
+	return &authapi.AdminManageAppsAction{Action: authapi.NewAction(actor)}
 }
 
 // TestManagerHoldsAdminManageAppsOnLocalQueriesOnly: the appointed manager
@@ -205,7 +205,7 @@ func TestManagerMayCallAnswerRequestOnLocalQueriesOnly(t *testing.T) {
 			if c.appointed {
 				mod.appointment.Manager.Set(astral.NewContext(nil), manager)
 			}
-			a := &user.AnswerRequestAction{Action: auth.NewAction(c.actor)}
+			a := &user.AnswerRequestAction{Action: authapi.NewAction(c.actor)}
 			if got := mod.AuthorizeAnswerRequest(c.ctx, a); got != c.want {
 				t.Fatalf("answer_request for %v: %v; want %v", c.name, got, c.want)
 			}

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 )
@@ -174,7 +174,7 @@ func ask(ctx *astral.Context, p pair) record {
 // core-definitions/query.md, Routing outcomes.
 func classify(err error) (string, int) {
 	var rejected *astral.ErrRejected
-	var msg *apphostapi.ErrorMsg
+	var msg *apphost.ErrorMsg
 	switch {
 	case err == nil:
 		return "ok", 0
@@ -184,10 +184,10 @@ func classify(err error) (string, int) {
 		return "timeout", int(rejected.Code)
 	case errors.As(err, &rejected):
 		return fmt.Sprintf("rejected:%d", rejected.Code), int(rejected.Code)
-	case errors.As(err, &msg) && string(msg.Code) == apphostapi.ErrCodeRouteNotFound,
+	case errors.As(err, &msg) && string(msg.Code) == apphost.ErrCodeRouteNotFound,
 		errors.Is(err, astral.NewErrRouteNotFound()):
 		return "route_not_found", 0
-	case errors.As(err, &msg) && string(msg.Code) == apphostapi.ErrCodeTimeout,
+	case errors.As(err, &msg) && string(msg.Code) == apphost.ErrCodeTimeout,
 		errors.Is(err, astral.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
 		return "timeout", 0
 	}

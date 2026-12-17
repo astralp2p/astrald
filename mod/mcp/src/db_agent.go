@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	mcpmod "github.com/astralp2p/astrald/mod/mcp"
+	"github.com/astralp2p/astrald/mod/mcp"
 )
 
 type dbAgent struct {
@@ -18,5 +18,5 @@ type dbAgent struct {
 }
 
 func (dbAgent) TableName() string {
-	return mcpmod.DBPrefix + "agents"
+	return mcp.DBPrefix + "agents"
 }

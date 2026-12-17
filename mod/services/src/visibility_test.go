@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -28,7 +28,7 @@ type permitAuth struct {
 	permits   map[string]bool
 	refused   map[string]bool // action type → refused
 	block     chan struct{}
-	onIndexed []func(*auth.SignedContract)
+	onIndexed []func(*authapi.SignedContract)
 }
 
 func (a *permitAuth) revoke(actor *astral.Identity, service string, node *astral.Identity) {
@@ -66,21 +66,21 @@ type hostedQuery struct{ refused bool }
 func (q hostedQuery) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
 func (q hostedQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
 func (q hostedQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
-func (q hostedQuery) Find(*astral.Context) ([]*auth.SignedContract, error) {
+func (q hostedQuery) Find(*astral.Context) ([]*authapi.SignedContract, error) {
 	if q.refused {
 		return nil, nil
 	}
-	return []*auth.SignedContract{{Contract: &auth.Contract{}}}, nil
+	return []*authapi.SignedContract{{Contract: &authapi.Contract{}}}, nil
 }
 
-func (a *permitAuth) OnContractIndexed(fn func(*auth.SignedContract)) {
+func (a *permitAuth) OnContractIndexed(fn func(*authapi.SignedContract)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.onIndexed = append(a.onIndexed, fn)
 }
 
 // indexed runs the callbacks as auth does after indexing sc.
-func (a *permitAuth) indexed(sc *auth.SignedContract) {
+func (a *permitAuth) indexed(sc *authapi.SignedContract) {
 	a.mu.Lock()
 	callbacks := slices.Clone(a.onIndexed)
 	a.mu.Unlock()
@@ -99,7 +99,7 @@ func (a *permitAuth) grant(actor *astral.Identity, service string, node *astral.
 	a.permits[permitKeyOf(actor, service, node)] = true
 }
 
-func (a *permitAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *permitAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	if allowed, ok := a.answers(action); ok {
 		return allowed
 	}

@@ -1,7 +1,7 @@
 package events
 
 import (
-	"github.com/astralp2p/astral-go/api/events"
+	eventsapi "github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	eventsmod "github.com/astralp2p/astrald/mod/events"
@@ -28,8 +28,8 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	return nil
 }
 
-func (mod *Module) Emit(data astral.Object) *events.Event {
-	e := &events.Event{
+func (mod *Module) Emit(data astral.Object) *eventsapi.Event {
+	e := &eventsapi.Event{
 		ID:        astral.NewNonce(),
 		SourceID:  mod.node.Identity(),
 		Timestamp: astral.Now(),

@@ -4,19 +4,19 @@ import (
 	"errors"
 	dirmod "github.com/astralp2p/astrald/mod/dir"
 
-	"github.com/astralp2p/astral-go/api/dir"
+	dirapi "github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/astral"
 )
 
 // resolver implements dir.Resolver from cache
 type resolver struct {
-	aliasMap *dir.AliasMap
+	aliasMap *dirapi.AliasMap
 	revMap   map[string]string
 }
 
 var _ dirmod.Resolver = &resolver{}
 
-func newResolver(aliasMap *dir.AliasMap) *resolver {
+func newResolver(aliasMap *dirapi.AliasMap) *resolver {
 	r := &resolver{
 		aliasMap: aliasMap,
 		revMap:   make(map[string]string),
