@@ -1,7 +1,7 @@
 package apphost
 
 import (
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/apphost"
 	"net"
 	"sync"
 
@@ -19,7 +19,7 @@ import (
 	"github.com/astralp2p/astrald/mod/vfs"
 )
 
-var _ apphostmod.Module = &Module{}
+var _ apphost.Module = &Module{}
 
 type Deps struct {
 	Auth    auth.Module
@@ -109,7 +109,7 @@ func (mod *Module) EnRouteQueryExtras(nonce astral.Nonce) map[string]any {
 }
 
 func (mod *Module) String() string {
-	return apphostmod.ModuleName
+	return apphost.ModuleName
 }
 
 func (mod *Module) RoutingPriority() int {

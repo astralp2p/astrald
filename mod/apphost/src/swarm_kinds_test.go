@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -50,7 +50,7 @@ func TestRegistrationKindDescribesTheRequest(t *testing.T) {
 		t.Error("a registration open for user.RequestTimeout is invalid")
 	}
 	tooLong := *body
-	tooLong.Timeout = astral.Time(tooLong.FiledAt.Time().Add(user.RequestTimeout + time.Second))
+	tooLong.Timeout = astral.Time(tooLong.FiledAt.Time().Add(userapi.RequestTimeout + time.Second))
 	if k.Valid(&tooLong) {
 		t.Error("a registration open past user.RequestTimeout is valid")
 	}
@@ -95,7 +95,7 @@ func TestAppRequestKindDescribesTheRequest(t *testing.T) {
 		"intent past the limit": {func(r *apphost.AppRequest) { r.Intent = astral.String8(strings.Repeat("a", apphost.MaxAppIntent+1)) }, false},
 		"intent with a control": {func(r *apphost.AppRequest) { r.Intent = "a\nb" }, false},
 		"open past RequestTimeout": {func(r *apphost.AppRequest) {
-			r.Timeout = astral.Time(r.FiledAt.Time().Add(user.RequestTimeout + time.Second))
+			r.Timeout = astral.Time(r.FiledAt.Time().Add(userapi.RequestTimeout + time.Second))
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -125,8 +125,8 @@ func TestAnswerKindsAskTheActionOfTheSigner(t *testing.T) {
 	if a, ok := registration.Action(signer, id).(*apphost.ApproveAppRegistrationAction); !ok || !a.Actor().IsEqual(signer) || !a.RequestID.IsEqual(id) {
 		t.Errorf("registration action %v; want %v of %v for the signer", a, apphost.ApproveAppRegistrationAction{}.ObjectType(), id)
 	}
-	if a, ok := appRequest.Action(signer, id).(*user.ManageSwarmAction); !ok || !a.Actor().IsEqual(signer) {
-		t.Errorf("app request action %v; want %v for the signer", a, user.ManageSwarmAction{}.ObjectType())
+	if a, ok := appRequest.Action(signer, id).(*userapi.ManageSwarmAction); !ok || !a.Actor().IsEqual(signer) {
+		t.Errorf("app request action %v; want %v for the signer", a, userapi.ManageSwarmAction{}.ObjectType())
 	}
 	if len(kinds) != 2 || registration.Approve != nil || appRequest.Approve != nil {
 		t.Errorf("%d answer kinds, approving with %p and %p; want two with no approve function", len(kinds), registration.Approve, appRequest.Approve)

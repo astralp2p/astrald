@@ -8,10 +8,10 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -77,9 +77,9 @@ func requireMinted(t *testing.T, minted []*auth.SignedContract, want ...astral.O
 }
 
 // approvalBy returns the stored Approval of the request req by issuer.
-func approvalBy(t *testing.T, issuer *astral.Identity, req astral.Object) *user.SignedApproval {
+func approvalBy(t *testing.T, issuer *astral.Identity, req astral.Object) *userapi.SignedApproval {
 	t.Helper()
-	return &user.SignedApproval{Approval: user.NewApproval(issuer, entryID(t, req))}
+	return &userapi.SignedApproval{Approval: userapi.NewApproval(issuer, entryID(t, req))}
 }
 
 // TestReactorSignsHostedAppWithRequestID: the reactor answers an approved
@@ -97,7 +97,7 @@ func TestReactorSignsHostedAppWithRequestID(t *testing.T) {
 	if !sc.Issuer.IsEqual(self) || sc.Subject.IsZero() || sc.Subject.IsEqual(self) || sc.Subject.IsEqual(privileged) {
 		t.Fatalf("minted a contract from %v to %v; want from %v to a new app", sc.Issuer, sc.Subject, self)
 	}
-	if err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Subject), sc.Contract.SignableHash(), sc.SubjectSig); err != nil {
+	if err := secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(sc.Subject), sc.Contract.SignableHash(), sc.SubjectSig); err != nil {
 		t.Fatalf("the app's signature does not verify: %v", err)
 	}
 }
@@ -112,8 +112,8 @@ func TestStoreAppContractHostedApp(t *testing.T) {
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
-	key := secp256k1.New()
-	guestID := secp256k1.Identity(secp256k1.PublicKey(key))
+	key := secp256k1api.New()
+	guestID := secp256k1api.Identity(secp256k1api.PublicKey(key))
 	requestID := entryID(t, registrationFiledBy(mod.node.Identity()))
 
 	sc, err := mod.storeAppContract(astral.NewContext(nil), key, requestID)
@@ -130,7 +130,7 @@ func TestStoreAppContractHostedApp(t *testing.T) {
 	if sc.RequestID == nil || !sc.RequestID.IsEqual(requestID) {
 		t.Fatalf("the contract names request %v; want %v", sc.RequestID, requestID)
 	}
-	if err := secp256k1sig.VerifyASN1(secp256k1.PublicKey(key), sc.Contract.SignableHash(), sc.SubjectSig); err != nil {
+	if err := secp256k1mod.VerifyASN1(secp256k1api.PublicKey(key), sc.Contract.SignableHash(), sc.SubjectSig); err != nil {
 		t.Fatalf("the subject signature does not verify against the key: %v", err)
 	}
 	if want := []string{stepStoreKey, stepIndexKey, stepIndexRelay}; !slices.Equal(steps.taken(), want) {
@@ -271,8 +271,8 @@ func TestRegistrationOfExpelledFilerNotActedOn(t *testing.T) {
 func TestReactorLeavesAnExpiredRequest(t *testing.T) {
 	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
-	req.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
-	req.Timeout = user.RequestDeadline(req.FiledAt)
+	req.FiledAt = astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
+	req.Timeout = userapi.RequestDeadline(req.FiledAt)
 	v := &answerView{entries: []astral.Object{req, approvalBy(t, privileged, req)}}
 	mod, _ := minter(t, self, v, privileged)
 
@@ -288,7 +288,7 @@ func TestReactorReadsEntriesThatNameNoRequest(t *testing.T) {
 	v := &answerView{entries: []astral.Object{
 		req,
 		&auth.SignedContract{Contract: &auth.Contract{Issuer: privileged, Subject: self}},
-		&user.SignedApproval{Approval: user.NewApproval(privileged, nil)},
+		&userapi.SignedApproval{Approval: userapi.NewApproval(privileged, nil)},
 		approvalBy(t, privileged, req),
 	}}
 	mod, _ := minter(t, self, v, privileged)

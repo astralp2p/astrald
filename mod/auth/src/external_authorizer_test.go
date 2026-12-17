@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -31,7 +31,7 @@ type stubAsk struct {
 
 func (s *stubAsk) String() string { return "stub://authority" }
 
-func (s *stubAsk) Ask(_ *astral.Context, action auth.ActionObject) (bool, error) {
+func (s *stubAsk) Ask(_ *astral.Context, action authapi.ActionObject) (bool, error) {
 	s.asked = append(s.asked, action.Actor())
 
 	if s.err != nil {
@@ -549,7 +549,7 @@ func TestConfigAssignmentsRefusesAnIncompleteEntry(t *testing.T) {
 }
 
 func TestAddAssignmentRefusesAnUnknownScheme(t *testing.T) {
-	err := testModule(t).addAssignment(&auth.AuthorizerAssignment{Action: "test.action", Endpoint: "ftp://authz/authorize"})
+	err := testModule(t).addAssignment(&authapi.AuthorizerAssignment{Action: "test.action", Endpoint: "ftp://authz/authorize"})
 	if err == nil {
 		t.Fatal("an unknown scheme was accepted")
 	}
@@ -560,7 +560,7 @@ func TestAddAssignmentRefusesAnUnknownScheme(t *testing.T) {
 func TestAddAssignmentAppliesDefaults(t *testing.T) {
 	mod := testModule(t)
 
-	err := mod.addAssignment(&auth.AuthorizerAssignment{Action: "test.action", Endpoint: "astral://telepathy:auth.authorize"})
+	err := mod.addAssignment(&authapi.AuthorizerAssignment{Action: "test.action", Endpoint: "astral://telepathy:auth.authorize"})
 	if err != nil {
 		t.Fatalf("add: %v", err)
 	}

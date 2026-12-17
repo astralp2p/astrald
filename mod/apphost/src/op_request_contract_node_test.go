@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -16,7 +16,7 @@ import (
 // requestContractOn calls apphost.request_contract on n as app through the
 // astral-go client, and returns the entry ID of the request the call filed or
 // re-attached to. The call leaves once it has the ID.
-func requestContractOn(t *testing.T, n *nodetest.Node, app *astral.Identity, permits []*auth.Permit) *astral.ObjectID {
+func requestContractOn(t *testing.T, n *nodetest.Node, app *astral.Identity, permits []*authapi.Permit) *astral.ObjectID {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -43,12 +43,12 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.Bootstrap("")
 	app := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
-	permits := []*auth.Permit{{Action: "mod.auth.see_objects_action"}}
+	permits := []*authapi.Permit{{Action: "mod.auth.see_objects_action"}}
 
 	first := requestContractOn(t, n, app, permits)
 
 	entry, ok := n.Modules().Find("user").(usermod.Module).SwarmGet(first)
-	r, isRequest := entry.(*user.SignedContractRequest)
+	r, isRequest := entry.(*userapi.SignedContractRequest)
 	if !ok || !isRequest || !r.FiledBy.IsEqual(n.Identity()) || !r.Identity.IsEqual(app) {
 		t.Fatalf("SwarmState holds %v under the request ID; want a request %v filed for %v", entry, n.Identity(), app)
 	}
@@ -74,16 +74,16 @@ func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	userID := n.Bootstrap("").Identity
 	app := registerOn(t, n, "h3n8v2c6p4w9z1k7m5q2r8t0x3").Identity
-	permits := []*auth.Permit{
-		{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())},
-		{Action: astral.String8(auth.ServeObjectsAction{}.ObjectType())},
+	permits := []*authapi.Permit{
+		{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())},
+		{Action: astral.String8(authapi.ServeObjectsAction{}.ObjectType())},
 	}
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	actions := []auth.ActionObject{
-		&auth.SeeObjectsAction{Action: auth.NewAction(app)},
-		&auth.ServeObjectsAction{Action: auth.NewAction(app), Role: auth.RoleDescriber},
+	actions := []authapi.ActionObject{
+		&authapi.SeeObjectsAction{Action: authapi.NewAction(app)},
+		&authapi.ServeObjectsAction{Action: authapi.NewAction(app), Role: authapi.RoleDescriber},
 	}
 	for _, a := range actions {
 		if authority.Authorize(ctx, a) {
@@ -137,7 +137,7 @@ func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 //
 // why a refused approval ends the call: the request would wait for an answer
 // until the test's timeout.
-func requestApprovedContract(t *testing.T, ctx *astral.Context, n *nodetest.Node, app, userID *astral.Identity, permits []*auth.Permit) (*auth.SignedContract, *astral.ObjectID) {
+func requestApprovedContract(t *testing.T, ctx *astral.Context, n *nodetest.Node, app, userID *astral.Identity, permits []*authapi.Permit) (*authapi.SignedContract, *astral.ObjectID) {
 	t.Helper()
 	callCtx, stop := ctx.WithCancel()
 	defer stop()
@@ -172,10 +172,10 @@ func requestApprovedContract(t *testing.T, ctx *astral.Context, n *nodetest.Node
 
 // proposalFor returns a proposal of a contract for the request id that n
 // holds, or nil.
-func proposalFor(t *testing.T, ctx *astral.Context, n *nodetest.Node, id *astral.ObjectID) (found *user.SignedContractProposal) {
+func proposalFor(t *testing.T, ctx *astral.Context, n *nodetest.Node, id *astral.ObjectID) (found *userapi.SignedContractProposal) {
 	t.Helper()
 	err := n.Modules().Find(usermod.ModuleName).(usermod.Module).SwarmEach(ctx, func(_ *astral.ObjectID, obj astral.Object) bool {
-		p, ok := obj.(*user.SignedContractProposal)
+		p, ok := obj.(*userapi.SignedContractProposal)
 		if ok && !p.IsNil() && p.Contract != nil && p.Contract.RequestID != nil && p.Contract.RequestID.IsEqual(id) {
 			found = p
 		}

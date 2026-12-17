@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -54,7 +54,7 @@ func TestAuthorizeSigner(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		caller *astral.Identity
-		key    *crypto.PublicKey
+		key    *cryptoapi.PublicKey
 		want   error
 	}{
 		{"self", app, secp256k1.FromIdentity(app), nil},
@@ -64,8 +64,8 @@ func TestAuthorizeSigner(t *testing.T) {
 		{"sudo to a user", sudoer, secp256k1.FromIdentity(user), nil},
 		{"sudo to the node", sudoer, secp256k1.FromIdentity(node), nil},
 		{"the node as another identity", node, secp256k1.FromIdentity(user), cryptomod.ErrForeignKey},
-		{"a key of another type", app, &crypto.PublicKey{Type: "ed25519", Key: []byte{1, 2, 3}}, cryptomod.ErrForeignKey},
-		{"a malformed key", app, &crypto.PublicKey{Type: secp256k1.KeyType, Key: []byte{1}}, cryptomod.ErrForeignKey},
+		{"a key of another type", app, &cryptoapi.PublicKey{Type: "ed25519", Key: []byte{1, 2, 3}}, cryptomod.ErrForeignKey},
+		{"a malformed key", app, &cryptoapi.PublicKey{Type: secp256k1.KeyType, Key: []byte{1}}, cryptomod.ErrForeignKey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := mod.AuthorizeSigner(astral.NewContext(nil), tc.caller, tc.key)

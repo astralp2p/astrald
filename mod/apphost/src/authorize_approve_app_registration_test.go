@@ -5,7 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -49,7 +49,7 @@ func registrationFiledBy(host *astral.Identity) *apphost.SignedRegisterIdentityR
 			FiledBy: host,
 			Name:    "app",
 			FiledAt: now,
-			Timeout: user.RequestDeadline(now),
+			Timeout: userapi.RequestDeadline(now),
 		},
 	}
 }
@@ -82,7 +82,7 @@ func approves(mod *Module, actor *astral.Identity, request *astral.ObjectID) boo
 func TestHostMayApproveOwnAppRegistrationWhenSwitchOn(t *testing.T) {
 	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	own, foreign := registrationFiledBy(self), registrationFiledBy(other)
-	contractRequest := &user.SignedContractRequest{ContractRequest: user.NewContractRequest(self, other, nil)}
+	contractRequest := &userapi.SignedContractRequest{ContractRequest: userapi.NewContractRequest(self, other, nil)}
 	mod := hostModule(t, self, true, own, foreign, contractRequest)
 
 	if !approves(mod, self, entryID(t, own)) {

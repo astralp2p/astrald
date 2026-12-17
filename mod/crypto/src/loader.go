@@ -5,7 +5,7 @@ import (
 	"errors"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core"
@@ -44,7 +44,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 }
 
 // loadNodeKey loads node's private key from node_key in the data root
-func (mod *Module) loadNodeKey(res resources.Resources) (*crypto.PrivateKey, error) {
+func (mod *Module) loadNodeKey(res resources.Resources) (*cryptoapi.PrivateKey, error) {
 	keyBytes, err := res.ReadData("node_key")
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (mod *Module) loadNodeKey(res resources.Resources) (*crypto.PrivateKey, err
 		return nil, err
 	}
 
-	privKey, ok := object.(*crypto.PrivateKey)
+	privKey, ok := object.(*cryptoapi.PrivateKey)
 	if !ok {
 		return nil, errors.New("invalid node key")
 	}

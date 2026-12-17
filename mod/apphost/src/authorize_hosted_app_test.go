@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -18,24 +18,24 @@ import (
 )
 
 var (
-	serveAppsType     = auth.ServeAppsAction{}.ObjectType()
-	useBlueprintsType = auth.UseBlueprintsAction{}.ObjectType()
-	hostedAppType     = apphostapi.HostedAppAction{}.ObjectType()
+	serveAppsType     = authapi.ServeAppsAction{}.ObjectType()
+	useBlueprintsType = authapi.UseBlueprintsAction{}.ObjectType()
+	hostedAppType     = apphost.HostedAppAction{}.ObjectType()
 )
 
 // newServeApps builds the ServeApps action of actor.
-func newServeApps(actor *astral.Identity) *auth.ServeAppsAction {
-	return &auth.ServeAppsAction{Action: auth.NewAction(actor)}
+func newServeApps(actor *astral.Identity) *authapi.ServeAppsAction {
+	return &authapi.ServeAppsAction{Action: authapi.NewAction(actor)}
 }
 
 // newUseBlueprints builds the UseBlueprints action of actor.
-func newUseBlueprints(actor *astral.Identity) *auth.UseBlueprintsAction {
-	return &auth.UseBlueprintsAction{Action: auth.NewAction(actor)}
+func newUseBlueprints(actor *astral.Identity) *authapi.UseBlueprintsAction {
+	return &authapi.UseBlueprintsAction{Action: authapi.NewAction(actor)}
 }
 
 // hostingActions builds each hosting action for actor.
-func hostingActions(actor *astral.Identity) []auth.ActionObject {
-	return []auth.ActionObject{newServeApps(actor), newUseBlueprints(actor)}
+func hostingActions(actor *astral.Identity) []authapi.ActionObject {
+	return []authapi.ActionObject{newServeApps(actor), newUseBlueprints(actor)}
 }
 
 // hostingVerifier accepts every signature. Signature checks are the auth
@@ -44,7 +44,7 @@ func hostingActions(actor *astral.Identity) []auth.ActionObject {
 // note: the embedded nil interface panics on any other method.
 type hostingVerifier struct{ cryptomod.Module }
 
-func (hostingVerifier) Verify(*crypto.PublicKey, *crypto.Signature, crypto.SignableTextObject) error {
+func (hostingVerifier) Verify(*cryptoapi.PublicKey, *cryptoapi.Signature, cryptoapi.SignableTextObject) error {
 	return nil
 }
 
@@ -95,14 +95,14 @@ func hostingWalk(t *testing.T, self *astral.Identity) (*authsrc.Module, *Module)
 func indexContract(t *testing.T, authority authmod.Module, issuer, subject *astral.Identity, actions ...string) {
 	t.Helper()
 
-	var permits []*auth.Permit
+	var permits []*authapi.Permit
 	for _, a := range actions {
-		permits = append(permits, &auth.Permit{Action: astral.String8(a)})
+		permits = append(permits, &authapi.Permit{Action: astral.String8(a)})
 	}
 
-	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
-	sc := &auth.SignedContract{
-		Contract: &auth.Contract{
+	sig := &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("unchecked")}
+	sc := &authapi.SignedContract{
+		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
 			Permits:   permits,
@@ -199,8 +199,8 @@ func TestHostingPermitsNotPassedAlongChain(t *testing.T) {
 
 	control, mod := hostingAuthority(t, self)
 	control.Add(
-		authmod.Func[*auth.ServeAppsAction](mod.AuthorizeServeApps),
-		authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizeUseBlueprints),
+		authmod.Func[*authapi.ServeAppsAction](mod.AuthorizeServeApps),
+		authmod.Func[*authapi.UseBlueprintsAction](mod.AuthorizeUseBlueprints),
 	)
 	indexContract(t, control, self, app, hostedAppType)
 	indexContract(t, control, app, delegate, serveAppsType, useBlueprintsType)

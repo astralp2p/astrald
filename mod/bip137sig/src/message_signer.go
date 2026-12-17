@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/ecdsa"
@@ -17,12 +17,12 @@ type MessageSigner struct {
 
 var _ cryptomod.TextSigner = &MessageSigner{}
 
-func (m MessageSigner) SignText(ctx *astral.Context, msg string) (*crypto.Signature, error) {
+func (m MessageSigner) SignText(ctx *astral.Context, msg string) (*cryptoapi.Signature, error) {
 	hash := hashBitcoinMessage(msg)
 	sig := ecdsa.SignCompact(m.key, hash, m.compressed)
 
-	return &crypto.Signature{
-		Scheme: crypto.SchemeBIP137,
+	return &cryptoapi.Signature{
+		Scheme: cryptoapi.SchemeBIP137,
 		Data:   sig,
 	}, nil
 }

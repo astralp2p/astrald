@@ -11,7 +11,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/apphost"
 )
 
 type HTTPQueryHandler struct {
@@ -136,7 +136,7 @@ func launchHTTPQuery(request *http.Request, q *astral.Query) *astral.InFlightQue
 		// the peer's node vouched for would take this client's token as that
 		// proof. The mark tells the two apart, and an op that must not accept
 		// this client refuses it by the mark — messaging's send path does.
-		inFlight.Extra.Set(apphostmod.ExtraHTTPRemote, true)
+		inFlight.Extra.Set(apphost.ExtraHTTPRemote, true)
 	}
 
 	return inFlight

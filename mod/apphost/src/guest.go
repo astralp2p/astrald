@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/astralp2p/astral-go/api/apphost"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -66,7 +66,7 @@ func NewGuestFromChannel(mod *Module, ch *channel.Channel, conn io.ReadWriteClos
 // Serve handles the guest connection.
 func (guest *Guest) Serve(ctx *astral.Context) (err error) {
 	// write a welcome message
-	err = guest.Send(&apphost.HostInfoMsg{
+	err = guest.Send(&apphostapi.HostInfoMsg{
 		Identity: ctx.Identity(),
 		Alias:    astral.String8(guest.mod.Dir.DisplayName(ctx.Identity())),
 	})
@@ -96,19 +96,19 @@ func (guest *Guest) Serve(ctx *astral.Context) (err error) {
 
 		// handle message
 		switch msg := msg.(type) {
-		case *apphost.AuthTokenMsg:
+		case *apphostapi.AuthTokenMsg:
 			err = guest.onAuthTokenMsg(ctx, msg)
-		case *apphost.RouteQueryMsg:
+		case *apphostapi.RouteQueryMsg:
 			err = guest.onRouteQueryMsg(ctx, msg)
-		case *apphost.RegisterServiceMsg:
+		case *apphostapi.RegisterServiceMsg:
 			err = guest.onRegisterServiceMsg(ctx, msg)
-		case *apphost.AttachQueryMsg:
+		case *apphostapi.AttachQueryMsg:
 			err = guest.onAttachQueryMsg(ctx, msg)
-		case *apphost.RejectIncomingMsg:
+		case *apphostapi.RejectIncomingMsg:
 			err = guest.onRejectIncomingMsg(ctx, msg)
 		default:
 			guest.mod.log.Logv(1, "protocol error: invalid message: %v", msg.ObjectType())
-			return guest.Send(&apphost.ErrorMsg{Code: apphost.ErrCodeProtocolError})
+			return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeProtocolError})
 		}
 
 		if err != nil {
@@ -123,21 +123,21 @@ func (guest *Guest) Serve(ctx *astral.Context) (err error) {
 	}
 }
 
-func (guest *Guest) onAuthTokenMsg(ctx *astral.Context, msg *apphost.AuthTokenMsg) (err error) {
+func (guest *Guest) onAuthTokenMsg(ctx *astral.Context, msg *apphostapi.AuthTokenMsg) (err error) {
 	// fetch info about the token from the database
 	guest.guestID, err = guest.mod.AuthenticateToken(string(msg.Token))
 	if err != nil {
 		guest.mod.log.Errorv(3, "token authentication failed")
-		return guest.Send(&apphost.ErrorMsg{Code: apphost.ErrCodeAuthFailed})
+		return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeAuthFailed})
 	}
 	guest.mod.log.Infov(3, "%v authenticated using token", guest.guestID)
 
-	return guest.Send(&apphost.AuthSuccessMsg{
+	return guest.Send(&apphostapi.AuthSuccessMsg{
 		GuestID: guest.guestID,
 	})
 }
 
-func (guest *Guest) onRouteQueryMsg(ctx *astral.Context, msg *apphost.RouteQueryMsg) (err error) {
+func (guest *Guest) onRouteQueryMsg(ctx *astral.Context, msg *apphostapi.RouteQueryMsg) (err error) {
 	var q = &astral.Query{
 		Nonce:       msg.Nonce,
 		Caller:      msg.Caller,
@@ -147,7 +147,7 @@ func (guest *Guest) onRouteQueryMsg(ctx *astral.Context, msg *apphost.RouteQuery
 
 	// The gate admits the query by token presence, target and node state.
 	if !guest.mod.gateAdmits(ctx, q, !guest.isAuthenticated()) {
-		return guest.Send(&apphost.ErrorMsg{Code: apphost.ErrCodeDenied})
+		return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
 	}
 
 	// why: core.Router names an empty caller the node. A session with a token
@@ -162,7 +162,7 @@ func (guest *Guest) onRouteQueryMsg(ctx *astral.Context, msg *apphost.RouteQuery
 	case q.Caller.IsEqual(guest.guestID):
 	default:
 		if !guest.mod.Auth.Authorize(ctx, &auth.SudoAction{Action: auth.NewAction(guest.guestID), AsID: q.Caller}) {
-			return guest.Send(&apphost.ErrorMsg{Code: apphost.ErrCodeDenied})
+			return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
 		}
 	}
 
@@ -224,27 +224,27 @@ func (guest *Guest) onRouteQueryMsg(ctx *astral.Context, msg *apphost.RouteQuery
 	switch {
 	case err == nil:
 	case errors.As(err, &rejected):
-		return guest.Send(&apphost.QueryRejectedMsg{Code: astral.Uint8(rejected.Code)})
+		return guest.Send(&apphostapi.QueryRejectedMsg{Code: astral.Uint8(rejected.Code)})
 
 	case errors.Is(err, &astral.ErrRouteNotFound{}):
-		return guest.sendError(apphost.ErrCodeRouteNotFound)
+		return guest.sendError(apphostapi.ErrCodeRouteNotFound)
 
 	case errors.Is(err, context.Canceled):
-		return guest.sendError(apphost.ErrCodeCanceled)
+		return guest.sendError(apphostapi.ErrCodeCanceled)
 
 	case errors.Is(err, context.DeadlineExceeded):
-		return guest.sendError(apphost.ErrCodeTimeout)
+		return guest.sendError(apphostapi.ErrCodeTimeout)
 
 	case errors.Is(err, astral.ErrTargetNotAllowed):
-		return guest.sendError(apphost.ErrCodeTargetNotAllowed)
+		return guest.sendError(apphostapi.ErrCodeTargetNotAllowed)
 
 	default:
 		guest.mod.log.Logv(2, "unexpected error routing query %v: %v", q.Nonce, err)
-		return guest.sendError(apphost.ErrCodeInternalError)
+		return guest.sendError(apphostapi.ErrCodeInternalError)
 	}
 
 	// write success response
-	err = guest.Send(&apphost.QueryAcceptedMsg{})
+	err = guest.Send(&apphostapi.QueryAcceptedMsg{})
 	if err != nil {
 		return err
 	}
@@ -256,7 +256,7 @@ func (guest *Guest) onRouteQueryMsg(ctx *astral.Context, msg *apphost.RouteQuery
 }
 
 func (guest *Guest) sendError(code string) error {
-	return guest.Send(&apphost.ErrorMsg{Code: astral.String8(code)})
+	return guest.Send(&apphostapi.ErrorMsg{Code: astral.String8(code)})
 }
 
 func (guest *Guest) isAuthenticated() bool {
@@ -266,21 +266,21 @@ func (guest *Guest) isAuthenticated() bool {
 // onRegisterServiceMsg registers this connection as the notification channel for
 // inbound queries targeting msg.Identity. Authorization mirrors RouteQueryMsg: caller
 // must equal Identity or hold a SudoAction for it. Identity must hold ServeApps.
-func (guest *Guest) onRegisterServiceMsg(ctx *astral.Context, msg *apphost.RegisterServiceMsg) error {
+func (guest *Guest) onRegisterServiceMsg(ctx *astral.Context, msg *apphostapi.RegisterServiceMsg) error {
 	if !guest.isAuthenticated() {
-		return guest.Send(&apphost.ErrorMsg{Code: apphost.ErrCodeDenied})
+		return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
 	}
 
 	if !msg.Identity.IsEqual(guest.guestID) {
 		if !guest.mod.Auth.Authorize(ctx, &auth.SudoAction{Action: auth.NewAction(guest.guestID), AsID: msg.Identity}) {
-			return guest.Send(&apphost.ErrorMsg{Code: apphost.ErrCodeDenied})
+			return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
 		}
 	}
 
 	// why: ServeApps names the identity a handler answers for, as it does for
 	// apphost.register_handler, so a sudo holder hosts only an identity that may host.
 	if !guest.mod.Auth.Authorize(ctx, &auth.ServeAppsAction{Action: auth.NewAction(msg.Identity)}) {
-		return guest.Send(&apphost.ErrorMsg{Code: apphost.ErrCodeDenied})
+		return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
 	}
 
 	h := &ServiceHandler{
@@ -303,10 +303,10 @@ func (guest *Guest) onRegisterServiceMsg(ctx *astral.Context, msg *apphost.Regis
 // onAttachQueryMsg pairs this connection with a pending inbound query that was
 // announced earlier via IncomingQueryMsg. On success the conn is "donated" to the
 // routing goroutine inside ServiceHandler.RouteQuery, which then owns its lifecycle.
-func (guest *Guest) onAttachQueryMsg(ctx *astral.Context, msg *apphost.AttachQueryMsg) error {
+func (guest *Guest) onAttachQueryMsg(ctx *astral.Context, msg *apphostapi.AttachQueryMsg) error {
 	pending, ok := guest.mod.pendingInboundQueries.Get(msg.QueryID)
 	if !ok {
-		return guest.sendError(apphost.ErrCodeRouteNotFound)
+		return guest.sendError(apphostapi.ErrCodeRouteNotFound)
 	}
 
 	if err := guest.Send(&astral.Ack{}); err != nil {
@@ -329,7 +329,7 @@ func (guest *Guest) onAttachQueryMsg(ctx *astral.Context, msg *apphost.AttachQue
 // onRejectIncomingMsg signals to the matching pending inbound query that the registered
 // handler refuses this query. The handler's RouteQuery returns ErrRejected with the
 // provided code.
-func (guest *Guest) onRejectIncomingMsg(ctx *astral.Context, msg *apphost.RejectIncomingMsg) error {
+func (guest *Guest) onRejectIncomingMsg(ctx *astral.Context, msg *apphostapi.RejectIncomingMsg) error {
 	pending, ok := guest.mod.pendingInboundQueries.Get(msg.QueryID)
 	if !ok {
 		// nothing to do — caller already moved on

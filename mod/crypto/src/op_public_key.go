@@ -3,7 +3,7 @@ package crypto
 import (
 	"fmt"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -24,7 +24,7 @@ func (mod *Module) OpPublicKey(ctx *astral.Context, q *routing.IncomingQuery, ar
 
 	var sawEOS bool
 	err = ch.Switch(
-		func(key *crypto.PrivateKey) error {
+		func(key *cryptoapi.PrivateKey) error {
 			publicKey := secp256k1.PublicKey(key)
 			// why: secp256k1.PublicKey answers a key of another type with a nil
 			// sentinel, and sending that nil calls a value method on a nil pointer,

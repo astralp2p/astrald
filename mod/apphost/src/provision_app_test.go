@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
@@ -16,7 +16,7 @@ import (
 // provisionCall is one ProvisionApp call and the error it must answer.
 type provisionCall struct {
 	name      string
-	permits   []*auth.Permit
+	permits   []*authapi.Permit
 	allowSudo bool
 	want      error
 }
@@ -24,13 +24,13 @@ type provisionCall struct {
 // deniedProvisionCalls asks for each action of the deny-list, and, with sudo
 // allowed, for each but sudo and for a sudo permit with constraints.
 func deniedProvisionCalls() (calls []provisionCall) {
-	sudo := auth.SudoAction{}.ObjectType()
+	sudo := authapi.SudoAction{}.ObjectType()
 	for _, action := range []string{
-		sudo, apphostapi.HostedAppAction{}.ObjectType(),
+		sudo, apphost.HostedAppAction{}.ObjectType(),
 		user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType(), user.ManageUserDataAction{}.ObjectType(),
 		user.AdminSwarmAction{}.ObjectType(), user.ApproveJoinAction{}.ObjectType(), user.ApproveExpelAction{}.ObjectType(),
-		shell.ShellAction{}.ObjectType(), auth.ConfigureNodeStateAction{}.ObjectType(),
-		auth.AdminManageAppsAction{}.ObjectType(), vfs.ManageAction{}.ObjectType(),
+		shell.ShellAction{}.ObjectType(), authapi.ConfigureNodeStateAction{}.ObjectType(),
+		authapi.AdminManageAppsAction{}.ObjectType(), vfs.ManageAction{}.ObjectType(),
 	} {
 		calls = append(calls, provisionCall{action, permits(action), false, authmod.ErrNotRequestable})
 		if action != sudo {
@@ -41,7 +41,7 @@ func deniedProvisionCalls() (calls []provisionCall) {
 	constrained := sudoPermit()
 	constrained.Constraints = astral.NewBundle()
 	_ = constrained.Constraints.Append(astral.GenerateIdentity())
-	return append(calls, provisionCall{"sudo with constraints and sudo allowed", []*auth.Permit{constrained}, true, auth.ErrInvalidPermit})
+	return append(calls, provisionCall{"sudo with constraints and sudo allowed", []*authapi.Permit{constrained}, true, authapi.ErrInvalidPermit})
 }
 
 // TestProvisionAppRefusesDeniedPermit: ProvisionApp refuses a permit that

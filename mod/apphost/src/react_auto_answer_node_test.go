@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
@@ -32,14 +32,14 @@ func fileRegistration(t *testing.T, n *nodetest.Node, name string) *astral.Objec
 	defer cancel()
 
 	now := astral.Now()
-	body := &apphost.RegisterIdentityRequest{
-		FiledBy: n.Identity(), Name: astral.String8(name), FiledAt: now, Timeout: user.RequestDeadline(now),
+	body := &apphostapi.RegisterIdentityRequest{
+		FiledBy: n.Identity(), Name: astral.String8(name), FiledAt: now, Timeout: userapi.RequestDeadline(now),
 	}
 	sig, err := n.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(n.Identity()), body)
 	if err != nil {
 		t.Fatalf("sign the request as %v: %v", n.Identity(), err)
 	}
-	req := &apphost.SignedRegisterIdentityRequest{RegisterIdentityRequest: body, FiledBySig: sig}
+	req := &apphostapi.SignedRegisterIdentityRequest{RegisterIdentityRequest: body, FiledBySig: sig}
 
 	var id *astral.ObjectID
 	nodetest.WaitFor(t, "the set admits the registration", func() bool {
@@ -64,7 +64,7 @@ func approvalsBy(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer *a
 	refs, errp := n.User(n.Identity()).FollowSwarmState(ctx, false)
 	for ref := range refs {
 		obj, _ := userOf(n).SwarmGet(ref.ID)
-		a, ok := obj.(*user.SignedApproval)
+		a, ok := obj.(*userapi.SignedApproval)
 		if ok && a.Issuer.IsEqual(issuer) && a.RequestID != nil && a.RequestID.IsEqual(req) {
 			count++
 		}
@@ -83,7 +83,7 @@ func awaitApproval(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer 
 
 	found := false
 	_, err := userOf(n).SwarmAwait(ctx, req, func(answer astral.Object) {
-		if a, ok := answer.(*user.SignedApproval); ok && a.Issuer.IsEqual(issuer) {
+		if a, ok := answer.(*userapi.SignedApproval); ok && a.Issuer.IsEqual(issuer) {
 			found = true
 			cancel()
 		}
@@ -99,7 +99,7 @@ func awaitApproval(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer 
 //
 // why the carrier stops: it holds the user key and is Privileged, so it would
 // answer the host's requests on its own.
-func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *crypto.PrivateKey) {
+func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *cryptoapi.PrivateKey) {
 	t.Helper()
 	key := secp256k1.New()
 	carrier := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
@@ -140,7 +140,7 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	}{
 		"the host":                  {n.Identity(), usermod.ErrNoPower},
 		"the user":                  {userID, usermod.ErrNoPower},
-		"an app granted the answer": {token.Identity, auth.ErrNotPermitted},
+		"an app granted the answer": {token.Identity, authapi.ErrNotPermitted},
 	} {
 		answer, err := n.User(c.caller).AnswerRequest(ctx, id, true, "node")
 		if err == nil || err.Error() != c.want.Error() {
@@ -160,10 +160,10 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 // may ask for (authmod.RequestablePermit).
 func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astral.Identity) {
 	t.Helper()
-	sc := &auth.SignedContract{Contract: &auth.Contract{
+	sc := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    n.Identity(),
 		Subject:   app,
-		Permits:   []*auth.Permit{{Action: astral.String8(apphost.ApproveAppRegistrationAction{}.ObjectType())}},
+		Permits:   []*authapi.Permit{{Action: astral.String8(apphostapi.ApproveAppRegistrationAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)

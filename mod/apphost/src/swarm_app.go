@@ -3,7 +3,7 @@ package apphost
 import (
 	"slices"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -25,7 +25,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	}
 	contracts, err := mod.Auth.SignedContracts().
 		WithSubject(app).
-		WithAction(&apphostapi.HostedAppAction{}).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(ctx.ExcludeZone(astral.ZoneNetwork))
 	if err != nil {
 		// why: a lookup fault must not read as membership.

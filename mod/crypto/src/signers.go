@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	secp "github.com/decred/dcrd/dcrec/secp256k1/v4"
@@ -24,7 +24,7 @@ type signerClaim struct {
 	scheme  string
 }
 
-func newSignerClaim(key *crypto.PublicKey, scheme string) signerClaim {
+func newSignerClaim(key *cryptoapi.PublicKey, scheme string) signerClaim {
 	return signerClaim{keyType: string(key.Type), key: string(key.Key), scheme: scheme}
 }
 
@@ -49,7 +49,7 @@ func (r *signerRegistry) claim(b *signerBinding) error {
 
 	for _, pair := range b.pairs {
 		if _, held := r.claims[pair]; held {
-			return crypto.ErrKeyClaimed
+			return cryptoapi.ErrKeyClaimed
 		}
 	}
 
@@ -73,7 +73,7 @@ func (r *signerRegistry) release(b *signerBinding) {
 }
 
 // find returns the binding that claims the pair, or nil.
-func (r *signerRegistry) find(key *crypto.PublicKey, scheme string) *signerBinding {
+func (r *signerRegistry) find(key *cryptoapi.PublicKey, scheme string) *signerBinding {
 	if key == nil {
 		return nil
 	}
@@ -88,12 +88,12 @@ func (r *signerRegistry) find(key *crypto.PublicKey, scheme string) *signerBindi
 // crypto.register_signer and returns its distinct pairs.
 //
 // Spec: .ai/system/protocols/crypto/ops/crypto.register_signer.md
-func (mod *Module) checkSignerKeys(set *crypto.SignerKeys) ([]signerClaim, error) {
+func (mod *Module) checkSignerKeys(set *cryptoapi.SignerKeys) ([]signerClaim, error) {
 	if len(set.Keys) == 0 {
 		return nil, errors.New("a signer claims no keys")
 	}
-	if len(set.Keys) > crypto.MaxSignerKeys {
-		return nil, fmt.Errorf("a signer claims at most %v keys", crypto.MaxSignerKeys)
+	if len(set.Keys) > cryptoapi.MaxSignerKeys {
+		return nil, fmt.Errorf("a signer claims at most %v keys", cryptoapi.MaxSignerKeys)
 	}
 
 	pairs := make([]signerClaim, 0, len(set.Keys))
@@ -121,13 +121,13 @@ func (mod *Module) checkSignerKeys(set *crypto.SignerKeys) ([]signerClaim, error
 // identity-derived key arrives compressed, so a second form could never match.
 // why the node's key is refused: an app never stands in for the node, whatever
 // the dispatch order would do with it.
-func (mod *Module) checkSignerKey(entry *crypto.SignerKey) error {
+func (mod *Module) checkSignerKey(entry *cryptoapi.SignerKey) error {
 	switch {
 	case entry == nil || entry.Key == nil:
 		return errors.New("a signer claim names no key")
 	case entry.Key.Type != secp256k1.KeyType:
 		return fmt.Errorf("%w: %v", cryptomod.ErrUnsupportedKeyType, entry.Key.Type)
-	case entry.Scheme != crypto.SchemeBIP137 && entry.Scheme != crypto.SchemeASN1:
+	case entry.Scheme != cryptoapi.SchemeBIP137 && entry.Scheme != cryptoapi.SchemeASN1:
 		return fmt.Errorf("%w: %v", cryptomod.ErrUnsupportedScheme, entry.Scheme)
 	case len(entry.Key.Key) != compressedKeyLen:
 		return fmt.Errorf("a secp256k1 key is %v bytes in compressed form", compressedKeyLen)

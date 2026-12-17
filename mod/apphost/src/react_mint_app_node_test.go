@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -16,25 +16,25 @@ import (
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	"github.com/astralp2p/astrald/mod/objects"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // membership returns the Membership of the node with the identity subject in
 // the swarm of the user key, signed by the user.
-func membership(t *testing.T, key *crypto.PrivateKey, subject *astral.Identity) *auth.SignedContract {
+func membership(t *testing.T, key *cryptoapi.PrivateKey, subject *astral.Identity) *authapi.SignedContract {
 	t.Helper()
-	userID := secp256k1.Identity(secp256k1.PublicKey(key))
-	c, err := user.NewMembership(userID, subject, nil, astral.Time(time.Now().Add(usermod.DefaultContractValidity)))
+	userID := secp256k1api.Identity(secp256k1api.PublicKey(key))
+	c, err := userapi.NewMembership(userID, subject, nil, astral.Time(time.Now().Add(usermod.DefaultContractValidity)))
 	if err != nil {
 		t.Fatalf("new membership: %v", err)
 	}
-	sig, err := secp256k1sig.SignASN1(key, c.SignableHash())
+	sig, err := secp256k1mod.SignASN1(key, c.SignableHash())
 	if err != nil {
 		t.Fatalf("sign as the user: %v", err)
 	}
-	return &auth.SignedContract{Contract: c, IssuerSig: sig}
+	return &authapi.SignedContract{Contract: c, IssuerSig: sig}
 }
 
 // claimWithKey claims n for the user of key with user.bootstrap in key mode,
@@ -44,12 +44,12 @@ func membership(t *testing.T, key *crypto.PrivateKey, subject *astral.Identity) 
 //
 // why key mode: the test signs entries of the swarm with the user key, and no
 // word derives a key the test generates.
-func claimWithKey(t *testing.T, n *nodetest.Node, key *crypto.PrivateKey) *auth.SignedContract {
+func claimWithKey(t *testing.T, n *nodetest.Node, key *cryptoapi.PrivateKey) *authapi.SignedContract {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	objects := n.Modules().Find("objects").(objectsmod.Module)
+	objects := n.Modules().Find("objects").(objects.Module)
 	if _, err := objects.Store(ctx, objects.WriteDefault(), key); err != nil {
 		t.Fatalf("store the user key on %v: %v", n.Identity(), err)
 	}
@@ -57,14 +57,14 @@ func claimWithKey(t *testing.T, n *nodetest.Node, key *crypto.PrivateKey) *auth.
 		t.Fatalf("index the user key on %v: %v", n.Identity(), err)
 	}
 
-	userID := secp256k1.Identity(secp256k1.PublicKey(key))
+	userID := secp256k1api.Identity(secp256k1api.PublicKey(key))
 	ch, err := core.NewClientAs(n.Node, n.Identity()).WithTarget(n.Identity()).
-		QueryChannel(ctx, user.OpBootstrap, query.Args{"key": userID.String()})
+		QueryChannel(ctx, userapi.OpBootstrap, query.Args{"key": userID.String()})
 	if err != nil {
 		t.Fatalf("user.bootstrap on %v: %v", n.Identity(), err)
 	}
 	defer ch.Close()
-	var result *user.BootstrapResult
+	var result *userapi.BootstrapResult
 	if err = ch.Switch(channel.Expect(&result), channel.PassErrors, channel.WithContext(ctx)); err != nil {
 		t.Fatalf("user.bootstrap with the key of %v on %v: %v", userID, n.Identity(), err)
 	}
@@ -81,7 +81,7 @@ func claimWithKey(t *testing.T, n *nodetest.Node, key *crypto.PrivateKey) *auth.
 // n signs it as the subject before the call, and the set of carrier holds it,
 // so carrier hands it over as it does to a joiner the user approved while it
 // was away.
-func join(t *testing.T, n, carrier *nodetest.Node, key *crypto.PrivateKey) *auth.SignedContract {
+func join(t *testing.T, n, carrier *nodetest.Node, key *cryptoapi.PrivateKey) *authapi.SignedContract {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -114,13 +114,13 @@ func swarmAdd(t *testing.T, n *nodetest.Node, obj astral.Object) *astral.ObjectI
 
 // awaitResult waits until n holds the result of the request req, and returns
 // it.
-func awaitResult(t *testing.T, n *nodetest.Node, req *astral.ObjectID) *auth.SignedContract {
+func awaitResult(t *testing.T, n *nodetest.Node, req *astral.ObjectID) *authapi.SignedContract {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
 	res, err := userOf(n).SwarmAwait(ctx, req, nil)
-	sc, ok := res.(*auth.SignedContract)
+	sc, ok := res.(*authapi.SignedContract)
 	if err != nil || !ok {
 		t.Fatalf("%v holds no result of %v: %v, %v", n.Identity(), req, res, err)
 	}
@@ -132,7 +132,7 @@ func awaitResult(t *testing.T, n *nodetest.Node, req *astral.ObjectID) *auth.Sig
 func appsMinted(t *testing.T, n *nodetest.Node, req *astral.ObjectID) (count int) {
 	t.Helper()
 	list, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
-		WithIssuer(n.Identity()).WithAction(&apphostapi.HostedAppAction{}).Find(astral.NewContext(nil))
+		WithIssuer(n.Identity()).WithAction(&apphost.HostedAppAction{}).Find(astral.NewContext(nil))
 	if err != nil {
 		t.Fatalf("find the hosted_app contracts of %v: %v", n.Identity(), err)
 	}
@@ -176,8 +176,8 @@ func TestReactorMintsOnceAcrossRestart(t *testing.T) {
 // why a stops after b's join until c's Approval: a approves on its own as
 // soon as the request reaches it.
 func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
-	userKey, cKey := secp256k1.New(), secp256k1.New()
-	cID := secp256k1.Identity(secp256k1.PublicKey(cKey))
+	userKey, cKey := secp256k1api.New(), secp256k1api.New()
+	cID := secp256k1api.Identity(secp256k1api.PublicKey(cKey))
 
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ma := claimWithKey(t, a, userKey)
@@ -187,18 +187,18 @@ func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 
 	mc := membership(t, userKey, cID)
 	var err error
-	if mc.SubjectSig, err = secp256k1sig.SignASN1(cKey, mc.SignableHash()); err != nil {
+	if mc.SubjectSig, err = secp256k1mod.SignASN1(cKey, mc.SignableHash()); err != nil {
 		t.Fatalf("sign as c: %v", err)
 	}
 	swarmAdd(t, b, mc)
 
 	id := fileRegistration(t, b, "app")
-	forged := user.NewApproval(cID, id)
-	sig, err := secp256k1sig.SignASN1(cKey, forged.SignableHash())
+	forged := userapi.NewApproval(cID, id)
+	sig, err := secp256k1mod.SignASN1(cKey, forged.SignableHash())
 	if err != nil {
 		t.Fatalf("sign the Approval as c: %v", err)
 	}
-	swarmAdd(t, b, &user.SignedApproval{Approval: forged, IssuerSig: sig})
+	swarmAdd(t, b, &userapi.SignedApproval{Approval: forged, IssuerSig: sig})
 	if got := approvalsBy(t, b, id, cID, 300*time.Millisecond); got != 1 {
 		t.Fatalf("%v holds %d Approvals of %v by c; want 1", b.Identity(), got, id)
 	}
