@@ -32,8 +32,21 @@ func (mod *Module) OpListMessages(ctx *astral.Context, q *routing.IncomingQuery,
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	mailbox, ok := mod.admitsListing(ctx, q, args.Mailbox)
-	if !ok {
+	caller := q.Caller()
+	mailbox := caller
+	if args.Mailbox != "" {
+		var err error
+		if mailbox, err = mod.Dir.ResolveIdentity(args.Mailbox); err != nil {
+			// why a name that resolves to nobody is refused and not answered an error: the refusal of a delegated read carries no bytes.
+			return ch.Send(auth.ErrNotPermitted)
+		}
+	}
+
+	own := mailbox.IsEqual(caller)
+	if own && !mod.holdsMailbox(ctx, caller) {
+		return ch.Send(auth.ErrNotPermitted)
+	}
+	if !own && !mod.admitsReader(ctx, caller, mailbox) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
@@ -61,25 +74,4 @@ func (mod *Module) OpListMessages(ctx *astral.Context, q *routing.IncomingQuery,
 	}
 
 	return ch.Send(&astral.EOS{})
-}
-
-// admitsListing answers the mailbox a listing reads, and whether the query is
-// served: the caller's own, or a delegated read of the one the name resolves to.
-//
-// why a name that resolves to nobody is refused and not answered an error: the refusal of a delegated read carries no bytes.
-func (mod *Module) admitsListing(ctx *astral.Context, q *routing.IncomingQuery, name string) (*astral.Identity, bool) {
-	caller := q.Caller()
-	if name == "" {
-		return caller, mod.holdsMailbox(ctx, caller)
-	}
-
-	mailbox, err := mod.Dir.ResolveIdentity(name)
-	switch {
-	case err != nil:
-		return nil, false
-	case mailbox.IsEqual(caller):
-		return caller, mod.holdsMailbox(ctx, caller)
-	}
-
-	return mailbox, mod.admitsReader(ctx, caller, mailbox)
 }

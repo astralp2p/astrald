@@ -12,7 +12,6 @@ import (
 // AuthorizeSigner reports whether caller may obtain a signature under signerKey: its own, or one it may sudo to.
 //
 // why the node's own key is refused on the self branch: a caller-less local query arrives as the node identity.
-// A caller holding a shell.SudoAction for the node still signs.
 func (mod *Module) AuthorizeSigner(ctx *astral.Context, caller *astral.Identity, signerKey *cryptoapi.PublicKey) error {
 	signerID := secp256k1.Identity(signerKey)
 	if signerID == nil {

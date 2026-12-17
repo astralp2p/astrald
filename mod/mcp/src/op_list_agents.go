@@ -18,8 +18,7 @@ type opListAgentsArgs struct {
 // names is left out, and its row is dropped — see dropWithdrawn. A token that
 // no longer authenticates is withheld — see liveToken.
 //
-// why the caller is authorized as well as the origin refused: apphost's endpoints stamp no origin,
-// and an agent's PAT authenticates there, so the origin refusal alone lets an agent read every tenant's token.
+// why the caller is authorized as well as the origin refused: apphost stamps no origin, so the refusal alone lets an agent read every token.
 func (mod *Module) OpListAgents(ctx *astral.Context, q *routing.IncomingQuery, args opListAgentsArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()

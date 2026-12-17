@@ -80,7 +80,7 @@ func mustRecord(t *testing.T, mod *Module, identity *astral.Identity, entry mail
 	}
 }
 
-// A contract N→U permitting host_mailbox_action lets N host U's mailbox.
+// A contract N→U permitting hosted_mailbox_role lets N host U's mailbox.
 func TestAContractToTheMailboxIdentityHostsItsMailbox(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedParticipant(t, mod)

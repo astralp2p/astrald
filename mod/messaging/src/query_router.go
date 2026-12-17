@@ -49,17 +49,12 @@ func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io
 		})
 	}
 
-	// why hosting before the correspondent: only a mailbox this node hosts is
-	// this module's to answer for, and every other target must fall through to
-	// the other routers — without reaching an authority that has nothing to say
-	// about who writes to it.
+	// why hosting first: every other target must fall through to the other routers without reaching an authority.
 	if !mod.hosts(q.Target) {
 		return query.RouteNotFound()
 	}
 
-	// why a receipt is admitted without asking the authority: the outbox row is
-	// the permission, and permissions are granted per side — asking
-	// receive_message_action would refuse a receipt whenever the two differ.
+	// why a receipt skips the authority: the outbox row is the permission, granted per side.
 	if path == messaging.MethodReceipt {
 		return mod.acceptReceipt(q, w)
 	}

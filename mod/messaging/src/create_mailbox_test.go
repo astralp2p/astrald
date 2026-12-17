@@ -81,7 +81,7 @@ func TestACreatedIdentityReceivesMail(t *testing.T) {
 }
 
 // create_mailbox signs a hosting contract from this node to the new identity,
-// carrying one non-delegable host_mailbox_action permit that expires after the
+// carrying one non-delegable hosted_mailbox_role permit that expires after the
 // module's hostingDuration, and the index row names it.
 func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
@@ -118,7 +118,7 @@ func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 }
 
 // checkHostingContract asserts the hosting contract's shape: issuer this node,
-// one permit for host_mailbox_action with no constraint and no delegation,
+// one clause for hosted_mailbox_role with no constraint and no delegation,
 // expiring the module's hostingDuration after before.
 func checkHostingContract(t *testing.T, mod *Module, sc *auth.SignedContract, before time.Time) {
 	t.Helper()
@@ -131,7 +131,7 @@ func checkHostingContract(t *testing.T, mod *Module, sc *auth.SignedContract, be
 	}
 	p := sc.Clauses[0]
 	if string(p.Type) != (messaging.HostedMailboxRole{}).ObjectType() || p.Delegation != 0 || p.Constraints != nil {
-		t.Fatalf("permit %v delegation %v constraints %v, want host_mailbox_action, 0, none", p.Type, p.Delegation, p.Constraints)
+		t.Fatalf("permit %v delegation %v constraints %v, want hosted_mailbox_role, 0, none", p.Type, p.Delegation, p.Constraints)
 	}
 
 	expires := sc.ExpiresAt.Time()

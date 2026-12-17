@@ -31,17 +31,18 @@ func (mod *Module) OpSetAuthorizer(ctx *astral.Context, q *routing.IncomingQuery
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// note: the action names the actor, so the name resolves first.
+	// note: the action names the actor, so the name resolves first and its error answers only an authorized caller.
 	var actor *astral.Identity
+	var err error
 	if args.Actor != "" {
-		var err error
-		if actor, err = mod.Dir.ResolveIdentity(args.Actor); err != nil {
-			return ch.Send(astral.Err(err))
-		}
+		actor, err = mod.Dir.ResolveIdentity(args.Actor)
 	}
 
 	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(q.Caller()), Action: astral.String8(args.Action), TargetID: actor}) {
 		return ch.Send(authapi.ErrNotPermitted)
+	}
+	if err != nil {
+		return ch.Send(astral.Err(err))
 	}
 
 	a := &authapi.AuthorizerAssignment{
@@ -52,7 +53,7 @@ func (mod *Module) OpSetAuthorizer(ctx *astral.Context, q *routing.IncomingQuery
 		TokenValue: astral.String8(args.Token),
 	}
 
-	if err := mod.SetAuthorizer(ctx, a); err != nil {
+	if err = mod.SetAuthorizer(ctx, a); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 
