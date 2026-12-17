@@ -9,7 +9,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/sys"
 	"github.com/astralp2p/astrald/mod/tree"
 	"github.com/astralp2p/astrald/mod/user"
@@ -17,7 +16,6 @@ import (
 
 type Deps struct {
 	Apphost apphostmod.Module
-	Auth    authmod.Module
 	Tree    tree.Module
 }
 

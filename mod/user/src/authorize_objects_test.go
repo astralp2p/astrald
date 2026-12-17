@@ -24,7 +24,7 @@ func (n *identityNode) Identity() *astral.Identity { return n.id }
 // and returns each answer by action.
 func authorizeObjects(mod *Module, actor *astral.Identity) map[string]bool {
 	a := authapi.NewAction(actor)
-	userOrNode := func(action authapi.ActionObject) bool { return mod.isUser(nil, actor) || mod.isNode(nil, actor) }
+	userOrNode := func(action authapi.ActionObject) bool { return mod.isUser(nil, action) || mod.isNode(nil, action) }
 	return map[string]bool{
 		"SeeObjects":   mod.AuthorizeSeeObjects(nil, &authapi.SeeObjectsAction{Action: a}),
 		"StoreObjects": userOrNode(&authapi.StoreObjectsAction{Action: a}),

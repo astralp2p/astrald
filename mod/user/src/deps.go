@@ -106,12 +106,14 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// todo: delete these once the modules that ask the former actions ask the actions of Authorizers.
 	mod.Auth.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	mod.Auth.Add(mod.trustedSeeObjectsAuthorizer())
-	mod.Auth.Add(actorIs[*authapi.StoreObjectsAction](mod.isUser), actorIs[*authapi.StoreObjectsAction](mod.isNode))
-	mod.Auth.Add(actorIs[*authapi.AdminObjectsAction](mod.isUser), actorIs[*authapi.AdminObjectsAction](mod.isNode))
+	mod.Auth.Add(authmod.Func[*authapi.StoreObjectsAction](mod.isUser), authmod.Func[*authapi.StoreObjectsAction](mod.isNode))
+	mod.Auth.Add(authmod.Func[*authapi.AdminObjectsAction](mod.isUser), authmod.Func[*authapi.AdminObjectsAction](mod.isNode))
 	mod.Auth.Add(mod.serveObjectsAuthorizers()...)
 	mod.Auth.Add(mod.registerSignerAuthorizer())
 	mod.Auth.Add(mod.serviceDiscoveryAuthorizers()...)
-	mod.Auth.Add(authmod.NodeLocal(actorIs[*userapi.ManageSwarmAction](mod.holdsManagerRole)))
+	mod.Auth.Add(authmod.NodeLocal(authmod.Func[*userapi.ManageSwarmAction](func(ctx *astral.Context, a *userapi.ManageSwarmAction) bool {
+		return mod.holdsManagerRole(ctx, a.Actor())
+	})))
 	mod.Auth.Add(mod.networkAuthorizers()...)
 	mod.Auth.Add(authmod.Func[*authapi.AdminManageAppsAction](mod.AuthorizeAdminManageApps))
 	mod.Auth.Add(authmod.Func[*authapi.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState))

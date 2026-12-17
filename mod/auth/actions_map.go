@@ -19,24 +19,28 @@ type TypedHandler interface {
 	ActionType() string
 }
 
-// Func is a generic adapter implementing TypedHandler for a specific action type T.
-// It type-asserts the incoming action object to T before dispatching.
-// T must be an ActionObject (i.e. a concrete action type embedding auth.Action).
-type Func[T auth.ActionObject] func(*astral.Context, T) bool
-
-func (f Func[T]) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
-	if t, ok := action.(T); ok {
-		return f(ctx, t)
+// Func authorizes action T with p, a predicate over T or over any Authorizable.
+func Func[T auth.Authorizable, P func(*astral.Context, T) bool | func(*astral.Context, auth.Authorizable) bool](p P) TypedHandler {
+	if f, ok := any(p).(func(*astral.Context, T) bool); ok {
+		return typedFunc[T](f)
 	}
-	return false
+	f := any(p).(func(*astral.Context, auth.Authorizable) bool)
+	return typedFunc[T](func(ctx *astral.Context, a T) bool { return f(ctx, a) })
 }
 
-func (Func[T]) ActionType() string {
+type typedFunc[T auth.Authorizable] func(*astral.Context, T) bool
+
+func (f typedFunc[T]) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+	t, ok := action.(T)
+	return ok && f(ctx, t)
+}
+
+func (typedFunc[T]) ActionType() string {
 	t := reflect.TypeOf((*T)(nil)).Elem()
 	if t.Kind() == reflect.Ptr {
 		t = t.Elem()
 	}
-	return reflect.New(t).Interface().(auth.ActionObject).ObjectType()
+	return reflect.New(t).Interface().(auth.Authorizable).ObjectType()
 }
 
 // NodeLocal marks a handler whose authority answers for this node alone, so

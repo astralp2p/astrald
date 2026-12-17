@@ -16,7 +16,7 @@ func (mod *Module) serviceDiscoveryAuthorizers() []authmod.TypedHandler {
 // why not this node: a local caller carrying no identity is promoted to it (core/router.go).
 func (mod *Module) AuthorizeServiceDiscovery(ctx *astral.Context, a *services.ServiceDiscoveryAction) bool {
 	actor := a.Actor()
-	if mod.isUser(ctx, actor) {
+	if mod.isUser(ctx, a) {
 		return true
 	}
 	return !actor.IsEqual(mod.node.Identity()) && mod.holdsManagerRole(ctx, actor)

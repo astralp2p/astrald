@@ -7,7 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-func countingSudo(verdict bool) (Func[*auth.SudoAction], *int) {
+func countingSudo(verdict bool) (TypedHandler, *int) {
 	calls := new(int)
 	return Func[*auth.SudoAction](func(_ *astral.Context, _ *auth.SudoAction) bool {
 		*calls++
@@ -15,19 +15,43 @@ func countingSudo(verdict bool) (Func[*auth.SudoAction], *int) {
 	}), calls
 }
 
+func anyone(*astral.Context, auth.Authorizable) bool { return true }
+
 func TestFuncActionType(t *testing.T) {
 	cases := []struct {
 		name string
 		got  string
 		want string
 	}{
-		{"SudoAction", Func[*auth.SudoAction](nil).ActionType(), "mod.auth.sudo_action"},
-		{"AdminNetworkAction", Func[*auth.AdminNetworkAction](nil).ActionType(), auth.AdminNetworkAction{}.ObjectType()},
+		{"SudoAction", Func[*auth.SudoAction](anyone).ActionType(), "mod.auth.sudo_action"},
+		{"AdminNetworkAction", Func[*auth.AdminNetworkAction](anyone).ActionType(), auth.AdminNetworkAction{}.ObjectType()},
 	}
 
 	for _, c := range cases {
 		if c.got != c.want {
 			t.Errorf("%s: ActionType() = %q, want %q", c.name, c.got, c.want)
+		}
+	}
+}
+
+func TestFuncTakesATypedPredicateOrOneOverAnyAuthorizable(t *testing.T) {
+	ctx := astral.NewContext(nil)
+	id := astral.GenerateIdentity()
+	isSelf := func(_ *astral.Context, a *auth.SudoAction) bool { return a.AsID.IsEqual(a.Actor()) }
+	isID := func(_ *astral.Context, a auth.Authorizable) bool { return a.Actor().IsEqual(id) }
+
+	for name, h := range map[string]TypedHandler{
+		"typed":            Func[*auth.SudoAction](isSelf),
+		"any Authorizable": Func[*auth.SudoAction](isID),
+	} {
+		if !h.Authorize(ctx, &auth.SudoAction{Action: auth.NewAction(id), AsID: id}) {
+			t.Errorf("%s: Authorize = false, want true", name)
+		}
+		if h.Authorize(ctx, &auth.SudoAction{Action: auth.NewAction(astral.GenerateIdentity()), AsID: id}) {
+			t.Errorf("%s: Authorize = true for another actor, want false", name)
+		}
+		if h.Authorize(ctx, &auth.AdminNetworkAction{Action: auth.NewAction(id)}) {
+			t.Errorf("%s: Authorize(AdminNetworkAction) = true, want false", name)
 		}
 	}
 }

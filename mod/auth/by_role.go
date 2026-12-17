@@ -20,7 +20,7 @@ type byRole[R auth.Role, A auth.Authorizable] struct {
 // note: the auth module calls Bind when it adds the handler.
 func (h *byRole[R, A]) Bind(mod Module) { h.auth = mod }
 
-func (h *byRole[R, A]) ActionType() string { return Func[A](nil).ActionType() }
+func (h *byRole[R, A]) ActionType() string { return typedFunc[A](nil).ActionType() }
 
 func (h *byRole[R, A]) Authorize(ctx *astral.Context, x auth.ActionObject) bool {
 	a, ok := x.(A)

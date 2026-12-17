@@ -29,105 +29,100 @@ import (
 
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		actorIs[*user.SwarmManagerRole](mod.isUser),
-		actorIs[*user.SwarmTrustedMemberRole](mod.isUser),
+		authmod.Func[*user.SwarmManagerRole](mod.isUser),
+		authmod.Func[*user.SwarmTrustedMemberRole](mod.isUser),
 		authmod.ByRole[*user.SwarmManagerRole, *user.SwarmTrustedMemberRole](),
-		actorIs[*user.SwarmMemberRole](mod.isUser),
-		actorIs[*user.SwarmMemberRole](mod.isNode),
+		authmod.Func[*user.SwarmMemberRole](mod.isUser),
+		authmod.Func[*user.SwarmMemberRole](mod.isNode),
 		authmod.ByRole[*user.SwarmTrustedMemberRole, *user.SwarmMemberRole](),
 
-		actorIs[*user.ClaimNodeAction](mod.isNode),
-		actorIs[*user.AdoptNodeAction](mod.isUser),
+		authmod.Func[*user.ClaimNodeAction](mod.isNode),
+		authmod.Func[*user.AdoptNodeAction](mod.isUser),
 		authmod.ByRole[*user.SwarmManagerRole, *user.AdoptNodeAction](mod.managerMayAdopt),
-		actorIs[*user.ExpelNodeAction](mod.isUser),
-		actorIs[*user.IntroduceNodeAction](mod.isUser),
-		actorIs[*user.FileExpelRequestAction](mod.isUser),
-		actorIs[*user.FileExpelRequestAction](mod.isNode),
-		authmod.NodeLocal(actorIs[*user.AnswerRequestAction](mod.isLocalUser)),
-		authmod.NodeLocal(actorIs[*user.AnswerRequestAction](mod.isLocalNode)),
+		authmod.Func[*user.ExpelNodeAction](mod.isUser),
+		authmod.Func[*user.IntroduceNodeAction](mod.isUser),
+		authmod.Func[*user.FileExpelRequestAction](mod.isUser),
+		authmod.Func[*user.FileExpelRequestAction](mod.isNode),
+		authmod.NodeLocal(authmod.Func[*user.AnswerRequestAction](mod.isLocalUser)),
+		authmod.NodeLocal(authmod.Func[*user.AnswerRequestAction](mod.isLocalNode)),
 		authmod.ByRole[*user.SwarmManagerRole, *user.ApproveContractRequestAction](mod.mayApprove),
 		// todo: one ByRole[SwarmMemberRole] row once contract validation refuses a see_swarm clause.
-		authmod.NodeLocal(actorIs[*user.SeeSwarmAction](mod.holdsMemberRole)),
+		authmod.NodeLocal(authmod.Func[*user.SeeSwarmAction](mod.holdsMemberRole)),
 		authmod.ByRole[*user.SwarmManagerRole, *user.SeeSwarmAction](),
-		actorIs[*user.SeeSwarmAction](mod.isNode),
-		actorIs[*user.ManageMnemonicAction](mod.isLocalUser),
+		authmod.Func[*user.SeeSwarmAction](mod.isNode),
+		authmod.Func[*user.ManageMnemonicAction](mod.isLocalUser),
 
-		actorIs[*objects.ReadObjectAction](mod.isUser),
+		authmod.Func[*objects.ReadObjectAction](mod.isUser),
 		authmod.ByRole[*user.SwarmTrustedMemberRole, *objects.ReadObjectAction](),
-		actorIs[*objects.SearchObjectAction](mod.isUser),
+		authmod.Func[*objects.SearchObjectAction](mod.isUser),
 		authmod.ByRole[*user.SwarmTrustedMemberRole, *objects.SearchObjectAction](),
-		actorIs[*objects.ListRepositoriesAction](mod.isUser),
-		actorIs[*objects.StoreObjectAction](mod.isUser),
-		actorIs[*objects.DeleteObjectAction](mod.isUser),
-		actorIs[*objects.ManageRepositoryAction](mod.isUser),
-		actorIs[*objects.ReadBlueprintAction](mod.isUser),
-		actorIs[*objects.RegisterBlueprintAction](mod.isUser),
-		actorIs[*objects.RegisterDescriberAction](mod.isUser),
-		actorIs[*objects.RegisterFinderAction](mod.isUser),
-		actorIs[*objects.RegisterSearcherAction](mod.isUser),
-		actorIs[*indexing.RegisterIndexerAction](mod.isUser),
-		actorIs[*indexing.ManageIndexingAction](mod.isUser),
-		actorIs[*fs.AttachPathAction](mod.isUser),
-		actorIs[*vfs.ManageAction](mod.isUser),
-		actorIs[*vfs.ReadAction](mod.isUser),
+		authmod.Func[*objects.ListRepositoriesAction](mod.isUser),
+		authmod.Func[*objects.StoreObjectAction](mod.isUser),
+		authmod.Func[*objects.DeleteObjectAction](mod.isUser),
+		authmod.Func[*objects.ManageRepositoryAction](mod.isUser),
+		authmod.Func[*objects.ReadBlueprintAction](mod.isUser),
+		authmod.Func[*objects.RegisterBlueprintAction](mod.isUser),
+		authmod.Func[*objects.RegisterDescriberAction](mod.isUser),
+		authmod.Func[*objects.RegisterFinderAction](mod.isUser),
+		authmod.Func[*objects.RegisterSearcherAction](mod.isUser),
+		authmod.Func[*indexing.RegisterIndexerAction](mod.isUser),
+		authmod.Func[*indexing.ManageIndexingAction](mod.isUser),
+		authmod.Func[*fs.AttachPathAction](mod.isUser),
+		authmod.Func[*vfs.ManageAction](mod.isUser),
+		authmod.Func[*vfs.ReadAction](mod.isUser),
 		authmod.ByRole[*user.SwarmTrustedMemberRole, *vfs.ReadAction](),
-		actorIs[*vfs.WriteAction](mod.isUser),
-		actorIs[*tree.ReadAction](mod.isUser),
-		actorIs[*tree.WriteAction](mod.isUser),
-		actorIs[*dir.ListAliasesAction](mod.isUser),
-		actorIs[*dir.ApplyFiltersAction](mod.isUser),
-		actorIs[*dir.SetAliasAction](mod.isUser),
-		actorIs[*log.ListenAction](mod.isUser),
-		actorIs[*mcp.SeeAgentAction](mod.isUser),
-		actorIs[*mcp.ManageAgentAction](mod.isUser),
-		actorIs[*nodes.SeeLinksAction](mod.isUser),
-		actorIs[*nodes.ManageLinksAction](mod.isUser),
-		actorIs[*nodes.ManageEndpointsAction](mod.isUser),
-		actorIs[*nodes.SeeSessionsAction](mod.isUser),
-		actorIs[*nodes.ManageSessionsAction](mod.isUser),
-		actorIs[*nat.PunchAction](mod.isUser),
-		actorIs[*nat.SeeHolesAction](mod.isUser),
-		actorIs[*nat.ConfigureNatAction](mod.isUser),
-		actorIs[*kcp.SeeEndpointPortsAction](mod.isUser),
-		actorIs[*tcp.ManageListenerAction](mod.isUser),
-		actorIs[*ip.SeeAddressesAction](mod.isUser),
-		actorIs[*nearby.SeeNearbyAction](mod.isUser),
-		actorIs[*nearby.BroadcastAction](mod.isUser),
-		actorIs[*messaging.SeeMailboxAction](mod.isUser),
-		actorIs[*messaging.ManageMailboxAction](mod.isUser),
-		actorIs[*apphost.RegisterHandlerAction](mod.isUser),
-		actorIs[*apphost.ManageHandlerAction](mod.isUser),
-		actorIs[*apphost.CancelQueryAction](mod.isUser),
-		actorIs[*apphost.ManageTokenAction](mod.isUser),
-		actorIs[*apphost.HoldObjectAction](mod.isUser),
-		actorIs[*services.AdvertiseServiceAction](mod.isUser),
-		actorIs[*services.DiscoverServiceAction](mod.isUser),
-		actorIs[*shell.OpenShellAction](mod.isUser),
-		actorIs[*authapi.RegisterSignerAction](mod.isUser),
-		actorIs[*authapi.ManageAuthorizerAction](mod.isUser),
+		authmod.Func[*vfs.WriteAction](mod.isUser),
+		authmod.Func[*tree.ReadAction](mod.isUser),
+		authmod.Func[*tree.WriteAction](mod.isUser),
+		authmod.Func[*dir.ListAliasesAction](mod.isUser),
+		authmod.Func[*dir.ApplyFiltersAction](mod.isUser),
+		authmod.Func[*dir.SetAliasAction](mod.isUser),
+		authmod.Func[*log.ListenAction](mod.isUser),
+		authmod.Func[*mcp.SeeAgentAction](mod.isUser),
+		authmod.Func[*mcp.ManageAgentAction](mod.isUser),
+		authmod.Func[*nodes.SeeLinksAction](mod.isUser),
+		authmod.Func[*nodes.ManageLinksAction](mod.isUser),
+		authmod.Func[*nodes.ManageEndpointsAction](mod.isUser),
+		authmod.Func[*nodes.SeeSessionsAction](mod.isUser),
+		authmod.Func[*nodes.ManageSessionsAction](mod.isUser),
+		authmod.Func[*nat.PunchAction](mod.isUser),
+		authmod.Func[*nat.SeeHolesAction](mod.isUser),
+		authmod.Func[*nat.ConfigureNatAction](mod.isUser),
+		authmod.Func[*kcp.SeeEndpointPortsAction](mod.isUser),
+		authmod.Func[*tcp.ManageListenerAction](mod.isUser),
+		authmod.Func[*ip.SeeAddressesAction](mod.isUser),
+		authmod.Func[*nearby.SeeNearbyAction](mod.isUser),
+		authmod.Func[*nearby.BroadcastAction](mod.isUser),
+		authmod.Func[*messaging.SeeMailboxAction](mod.isUser),
+		authmod.Func[*messaging.ManageMailboxAction](mod.isUser),
+		authmod.Func[*apphost.RegisterHandlerAction](mod.isUser),
+		authmod.Func[*apphost.ManageHandlerAction](mod.isUser),
+		authmod.Func[*apphost.CancelQueryAction](mod.isUser),
+		authmod.Func[*apphost.ManageTokenAction](mod.isUser),
+		authmod.Func[*apphost.HoldObjectAction](mod.isUser),
+		authmod.Func[*services.AdvertiseServiceAction](mod.isUser),
+		authmod.Func[*services.DiscoverServiceAction](mod.isUser),
+		authmod.Func[*shell.OpenShellAction](mod.isUser),
+		authmod.Func[*authapi.RegisterSignerAction](mod.isUser),
+		authmod.Func[*authapi.ManageAuthorizerAction](mod.isUser),
 	}
 }
 
-// why: a Func takes its exact action type, so a predicate on the actor needs this adapter to serve many types.
-func actorIs[T authapi.Authorizable](is func(*astral.Context, *astral.Identity) bool) authmod.TypedHandler {
-	return authmod.Func[T](func(ctx *astral.Context, a T) bool { return is(ctx, a.Actor()) })
-}
-
 // note: the user is nil on an unclaimed node, and a zero identity equals nil.
-func (mod *Module) isUser(_ *astral.Context, id *astral.Identity) bool {
-	return !id.IsZero() && id.IsEqual(mod.Identity())
+func (mod *Module) isUser(_ *astral.Context, a authapi.Authorizable) bool {
+	return !a.Actor().IsZero() && a.Actor().IsEqual(mod.Identity())
 }
 
-func (mod *Module) isNode(_ *astral.Context, id *astral.Identity) bool {
-	return id.IsEqual(mod.node.Identity())
+func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
+	return a.Actor().IsEqual(mod.node.Identity())
 }
 
-func (mod *Module) isLocalUser(ctx *astral.Context, id *astral.Identity) bool {
-	return authmod.IsLocalQuery(ctx) && mod.isUser(ctx, id)
+func (mod *Module) isLocalUser(ctx *astral.Context, a authapi.Authorizable) bool {
+	return authmod.IsLocalQuery(ctx) && mod.isUser(ctx, a)
 }
 
-func (mod *Module) isLocalNode(ctx *astral.Context, id *astral.Identity) bool {
-	return authmod.IsLocalQuery(ctx) && mod.isNode(ctx, id)
+func (mod *Module) isLocalNode(ctx *astral.Context, a authapi.Authorizable) bool {
+	return authmod.IsLocalQuery(ctx) && mod.isNode(ctx, a)
 }
 
 // why: only the user makes a manager.

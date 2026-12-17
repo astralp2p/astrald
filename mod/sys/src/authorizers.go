@@ -15,43 +15,35 @@ import (
 
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		authmod.NodeLocal(byLocalManager[*user.ClaimNodeAction](mod)),
-		authmod.NodeLocal(byManager[*user.FileExpelRequestAction](mod)),
-		authmod.NodeLocal(byLocalManager[*user.ManageMnemonicAction](mod)),
-		authmod.NodeLocal(byManager[*tree.WriteAction](mod)),
-		authmod.NodeLocal(byManager[*dir.SetAliasAction](mod)),
-		authmod.NodeLocal(byLocalManager[*apphost.ManageTokenAction](mod)),
-		authmod.NodeLocal(byLocalManager[*apphost.ManageHandlerAction](mod)),
-		authmod.NodeLocal(byLocalManager[*apphost.CancelQueryAction](mod)),
-		authmod.NodeLocal(byLocalManager[*mcp.ManageAgentAction](mod)),
-		authmod.NodeLocal(byLocalManager[*messaging.ManageMailboxAction](mod)),
-		authmod.NodeLocal(byLocalManager[*authapi.ManageAuthorizerAction](mod)),
-		authmod.NodeLocal(byLocalManager[*user.AnswerRequestAction](mod)),
-		authmod.NodeLocal(byManager[*vfs.ManageAction](mod)),
-		authmod.NodeLocal(byManager[*vfs.ReadAction](mod)),
+		authmod.NodeLocal(authmod.Func[*user.ClaimNodeAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*user.FileExpelRequestAction](mod.isManager)),
+		authmod.NodeLocal(authmod.Func[*user.ManageMnemonicAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*tree.WriteAction](mod.isManager)),
+		authmod.NodeLocal(authmod.Func[*dir.SetAliasAction](mod.isManager)),
+		authmod.NodeLocal(authmod.Func[*apphost.ManageTokenAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*apphost.ManageHandlerAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*apphost.CancelQueryAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*mcp.ManageAgentAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*messaging.ManageMailboxAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*authapi.ManageAuthorizerAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*user.AnswerRequestAction](mod.isLocalManager)),
+		authmod.NodeLocal(authmod.Func[*vfs.ManageAction](mod.isManager)),
+		authmod.NodeLocal(authmod.Func[*vfs.ReadAction](mod.isManager)),
 		authmod.NodeLocal(authmod.Func[*authapi.RegisterSignerAction](mod.isManagerOfUnclaimedNode)),
-		authmod.NodeLocal(byManager[*authapi.ConfigureNodeStateAction](mod)),
-		authmod.NodeLocal(byLocalManager[*authapi.AdminManageAppsAction](mod)),
+		authmod.NodeLocal(authmod.Func[*authapi.ConfigureNodeStateAction](mod.isManager)),
+		authmod.NodeLocal(authmod.Func[*authapi.AdminManageAppsAction](mod.isLocalManager)),
 	}
 }
 
-func byManager[T authapi.ActionObject](mod *Module) authmod.Func[T] {
-	return func(_ *astral.Context, a T) bool {
-		return mod.isManager(a.Actor())
-	}
+func (mod *Module) isManager(_ *astral.Context, a authapi.Authorizable) bool {
+	manager := mod.Manager()
+	return !manager.IsZero() && a.Actor().IsEqual(manager)
 }
 
-func byLocalManager[T authapi.ActionObject](mod *Module) authmod.Func[T] {
-	return func(ctx *astral.Context, a T) bool {
-		return authmod.IsLocalQuery(ctx) && mod.isManager(a.Actor())
-	}
+func (mod *Module) isLocalManager(ctx *astral.Context, a authapi.Authorizable) bool {
+	return authmod.IsLocalQuery(ctx) && mod.isManager(ctx, a)
 }
 
 func (mod *Module) isManagerOfUnclaimedNode(ctx *astral.Context, a *authapi.RegisterSignerAction) bool {
-	return mod.isManager(a.Actor()) && mod.NodeState(ctx) == user.StateUnclaimed
-}
-
-func (mod *Module) isManager(actor *astral.Identity) bool {
-	manager := mod.Manager()
-	return !manager.IsZero() && actor.IsEqual(manager)
+	return mod.isManager(ctx, a) && mod.NodeState(ctx) == user.StateUnclaimed
 }

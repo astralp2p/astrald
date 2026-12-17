@@ -144,7 +144,9 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 	mod.Deps.Auth = authority
 	authority.Add(mod.Authorizers()...)
 	authority.Add(mod.networkAuthorizers()...)
-	authority.Add(authmod.NodeLocal(actorIs[*user.ManageSwarmAction](mod.holdsManagerRole)))
+	authority.Add(authmod.NodeLocal(authmod.Func[*user.ManageSwarmAction](func(ctx *astral.Context, a *user.ManageSwarmAction) bool {
+		return mod.holdsManagerRole(ctx, a.Actor())
+	})))
 	authority.AddVeto(mod.isBanned)
 	// why: the module reads its members from SwarmState, and a node learns a
 	// membership there before it indexes it; a test that indexes a membership
