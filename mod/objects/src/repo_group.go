@@ -5,7 +5,7 @@ import (
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"sync"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -32,7 +32,7 @@ func (group *RepoGroup) Label() string {
 	return group.label
 }
 
-func (group *RepoGroup) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objects.Writer, error) {
+func (group *RepoGroup) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objectsapi.Writer, error) {
 	var errs []error
 
 	for _, repoName := range group.repos.Clone() {

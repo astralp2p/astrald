@@ -7,7 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -70,7 +70,7 @@ func (mod *Module) mint(ctx *astral.Context, id *astral.ObjectID) (*auth.SignedC
 // why the view as well as the ban veto of auth: an entry whose actor the set
 // expels is not acted on, and the set is what the reactor reads.
 func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) bool {
-	return holds(v, func(a *user.SignedApproval) bool {
+	return holds(v, func(a *userapi.SignedApproval) bool {
 		return !a.IsNil() && a.RequestID != nil && a.RequestID.IsEqual(id) && !v.Expelled(a.Issuer) &&
 			mod.Auth.Authorize(ctx, &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(a.Issuer), RequestID: id})
 	})

@@ -8,7 +8,7 @@ import (
 	alog "github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/assets"
-	modlog "github.com/astralp2p/astrald/mod/log"
+	logmod "github.com/astralp2p/astrald/mod/log"
 	"github.com/astralp2p/astrald/mod/log/views"
 	"github.com/astralp2p/astrald/resources"
 )
@@ -24,7 +24,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *alog.Logger) (co
 	}
 
 	mod.config.setDefaults()
-	if err := assets.LoadYAML(modlog.ModuleName, &mod.config); err != nil && !errors.Is(err, resources.ErrNotFound) {
+	if err := assets.LoadYAML(logmod.ModuleName, &mod.config); err != nil && !errors.Is(err, resources.ErrNotFound) {
 		return nil, err
 	}
 
@@ -80,7 +80,7 @@ func addLogFile(log *alog.Logger, origin *astral.Identity, res resources.Resourc
 }
 
 func init() {
-	if err := core.RegisterModule(modlog.ModuleName, Loader{}); err != nil {
+	if err := core.RegisterModule(logmod.ModuleName, Loader{}); err != nil {
 		panic(err)
 	}
 }

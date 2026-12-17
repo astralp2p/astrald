@@ -18,7 +18,7 @@ import (
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	userclient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
@@ -149,9 +149,9 @@ type openJoin struct {
 	id     *astral.ObjectID
 }
 
-func (o *openJoin) see(id *astral.ObjectID, status user.RequestStatus, request astral.Object) {
-	r, ok := request.(*user.SignedJoinRequest)
-	if ok && !r.IsNil() && status == user.RequestOpen && r.Joiner.IsEqual(o.joiner) {
+func (o *openJoin) see(id *astral.ObjectID, status userapi.RequestStatus, request astral.Object) {
+	r, ok := request.(*userapi.SignedJoinRequest)
+	if ok && !r.IsNil() && status == userapi.RequestOpen && r.Joiner.IsEqual(o.joiner) {
 		o.id = id
 	}
 }

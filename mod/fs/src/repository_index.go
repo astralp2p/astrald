@@ -8,7 +8,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // entryObjectID returns the full ID a directory entry is named by, or nil when the entry is not an object file.
@@ -58,7 +58,7 @@ func (repo *Repository) findPartialLocked(ctx *astral.Context, hash [32]byte) (*
 	}
 
 	objectID, err := repo.matchLocked(hash)
-	if cold || !errors.Is(err, objectsmod.ErrNotFound) {
+	if cold || !errors.Is(err, objects.ErrNotFound) {
 		return objectID, err
 	}
 
@@ -89,13 +89,13 @@ func (repo *Repository) matchLocked(hash [32]byte) (*astral.ObjectID, error) {
 
 	switch len(found) {
 	case 0:
-		return nil, objectsmod.ErrNotFound
+		return nil, objects.ErrNotFound
 	case 1:
 		var objectID = found[0]
 		return &objectID, nil
 	}
 
-	return nil, objectsmod.ErrAmbiguousObjectID
+	return nil, objects.ErrAmbiguousObjectID
 }
 
 // isObjectFile reports whether the file named by objectID is a regular file of its size.

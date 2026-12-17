@@ -13,7 +13,7 @@ import (
 	"github.com/astralp2p/astrald/core/assets"
 	eventssrc "github.com/astralp2p/astrald/mod/events/src"
 	ipsrc "github.com/astralp2p/astrald/mod/ip/src"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	schedulersrc "github.com/astralp2p/astrald/mod/scheduler/src"
 )
 
@@ -51,9 +51,9 @@ func (d *localDrop) Accept(bool) error          { return nil }
 // why: the embedded nil interface satisfies objectsmod.Module without
 // implementing it. Any method other than Receive panics.
 type dispatchObjects struct {
-	objectsmod.Module
+	objects.Module
 	node     astral.Node
-	receiver objectsmod.Receiver
+	receiver objects.Receiver
 }
 
 func (o *dispatchObjects) Receive(obj astral.Object, source *astral.Identity) error {

@@ -4,12 +4,12 @@ import (
 	"slices"
 
 	"github.com/astralp2p/astral-go/astral"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user"
 )
 
 // why: core.Inject checks at run time that the user module is assignable to
 // swarmView; this fails the build when the user module's methods drift.
-var _ swarmView = usermod.Module(nil)
+var _ swarmView = user.Module(nil)
 
 // swarmFake is a swarmView whose calls are closures.
 // note: a call whose closure is nil panics; a test sets the closures it expects.

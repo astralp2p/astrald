@@ -5,7 +5,7 @@ import (
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	"net"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 )
 
 var _ exonetmod.Conn = Conn{}
@@ -34,11 +34,11 @@ func WrapConn(conn net.Conn, outbound bool, keepalive exonetmod.LinkKeepalive) *
 	return c
 }
 
-func (conn Conn) LocalEndpoint() exonet.Endpoint {
+func (conn Conn) LocalEndpoint() exonetapi.Endpoint {
 	return conn.localEndpoint
 }
 
-func (conn Conn) RemoteEndpoint() exonet.Endpoint {
+func (conn Conn) RemoteEndpoint() exonetapi.Endpoint {
 	return conn.remoteEndpoint
 }
 

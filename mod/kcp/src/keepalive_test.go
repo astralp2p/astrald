@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 // TestLinkKeepaliveConfig pins that kcp.yaml's link_idle_ping and
@@ -14,13 +14,13 @@ func TestLinkKeepaliveConfig(t *testing.T) {
 	var tests = []struct {
 		name   string
 		config string
-		want   exonetmod.LinkKeepalive
+		want   exonet.LinkKeepalive
 	}{
-		{"defaults", "", exonetmod.LinkKeepalive{Idle: 10 * time.Second, Timeout: 10 * time.Second}},
-		{"timeout only", "link_ping_timeout: 4s\n", exonetmod.LinkKeepalive{Idle: 10 * time.Second, Timeout: 4 * time.Second}},
-		{"both", "link_idle_ping: 45s\nlink_ping_timeout: 20s\n", exonetmod.LinkKeepalive{Idle: 45 * time.Second, Timeout: 20 * time.Second}},
-		{"zero", "link_idle_ping: 0s\nlink_ping_timeout: 0s\n", exonetmod.LinkKeepalive{Idle: 10 * time.Second, Timeout: 10 * time.Second}},
-		{"empty", "link_idle_ping:\nlink_ping_timeout:\n", exonetmod.LinkKeepalive{Idle: 10 * time.Second, Timeout: 10 * time.Second}},
+		{"defaults", "", exonet.LinkKeepalive{Idle: 10 * time.Second, Timeout: 10 * time.Second}},
+		{"timeout only", "link_ping_timeout: 4s\n", exonet.LinkKeepalive{Idle: 10 * time.Second, Timeout: 4 * time.Second}},
+		{"both", "link_idle_ping: 45s\nlink_ping_timeout: 20s\n", exonet.LinkKeepalive{Idle: 45 * time.Second, Timeout: 20 * time.Second}},
+		{"zero", "link_idle_ping: 0s\nlink_ping_timeout: 0s\n", exonet.LinkKeepalive{Idle: 10 * time.Second, Timeout: 10 * time.Second}},
+		{"empty", "link_idle_ping:\nlink_ping_timeout:\n", exonet.LinkKeepalive{Idle: 10 * time.Second, Timeout: 10 * time.Second}},
 	}
 
 	for _, test := range tests {
@@ -30,7 +30,7 @@ func TestLinkKeepaliveConfig(t *testing.T) {
 				t.Fatalf("linkKeepalive() = %v; want %v", got, test.want)
 			}
 			conn := &WrappedConn{keepalive: mod.config.linkKeepalive()}
-			var kc exonetmod.KeepaliveConn = conn
+			var kc exonet.KeepaliveConn = conn
 			if got := kc.LinkKeepalive(); got != test.want {
 				t.Fatalf("conn LinkKeepalive() = %v; want %v", got, test.want)
 			}

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 )
@@ -22,7 +22,7 @@ func TestDeleteUnheld_DeletesFromEveryLeaf(t *testing.T) {
 	setTimes(t, mod, "disk1", id, ago(2*time.Hour), 0)
 	setTimes(t, mod, "disk2", id, ago(2*time.Hour), 0)
 
-	err := mod.DeleteUnheld(ctx, mod.GetRepository(objects.RepoLocal), id, time.Now().Add(-time.Hour))
+	err := mod.DeleteUnheld(ctx, mod.GetRepository(objectsapi.RepoLocal), id, time.Now().Add(-time.Hour))
 	if err != nil {
 		t.Fatalf("delete: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestDeleteUnheld_KeepsObjectCommittedAfterSince(t *testing.T) {
 	commitData(t, ctx, mod.GetRepository("disk2"), "committed again")
 	setTimes(t, mod, "disk1", id, ago(2*time.Hour), 0)
 
-	err := mod.DeleteUnheld(ctx, mod.GetRepository(objects.RepoLocal), id, time.Now().Add(-time.Hour))
+	err := mod.DeleteUnheld(ctx, mod.GetRepository(objectsapi.RepoLocal), id, time.Now().Add(-time.Hour))
 	if !errors.Is(err, objectsmod.ErrObjectInUse) {
 		t.Fatalf("delete: %v; want ErrObjectInUse", err)
 	}

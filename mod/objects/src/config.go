@@ -46,7 +46,6 @@ var defaultConfig = Config{
 	ExternalRegistrationLease:         time.Hour,
 	MaxExternalRegistrationLease:      6 * time.Hour,
 	ExternalRegistrationSweepInterval: time.Minute,
-	// note: 720 hours is the operator's decision of 2026-11-12, recorded in https://wiki.satforge.dev/doc/implement-the-vfs-module-and-the-changes-that-ship-with-it-oofFdNw03v
-	PurgeUntouched: 720 * time.Hour,
-	PurgeFloor:     purgeFloor,
+	PurgeUntouched:                    720 * time.Hour,
+	PurgeFloor:                        purgeFloor,
 }

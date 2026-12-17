@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -13,7 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/dir"
 )
 
 // routedNode routes every query to router, standing in for the node's router.
@@ -43,7 +43,7 @@ func opProbe(ctx *astral.Context, q *routing.IncomingQuery) error {
 // allowAuth admits every action; only Authorize is called by OpShell.
 type allowAuth struct{ authmod.Module }
 
-func (allowAuth) Authorize(*astral.Context, auth.ActionObject) bool { return true }
+func (allowAuth) Authorize(*astral.Context, authapi.ActionObject) bool { return true }
 
 // probeModule returns a module that admits every caller to shell.shell and
 // whose node serves opProbe as "probe".
@@ -69,7 +69,7 @@ func probeModule(t *testing.T) *Module {
 // resolveDir resolves every name to id; only ResolveIdentity is called by
 // OpShell.
 type resolveDir struct {
-	dirmod.Module
+	dir.Module
 	id *astral.Identity
 }
 

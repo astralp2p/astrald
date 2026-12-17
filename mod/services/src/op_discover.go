@@ -223,7 +223,7 @@ func (mod *Module) hostsApp(ctx *astral.Context, host, app *astral.Identity) boo
 //
 // why the power for an empty list: no service is named to ask ServiceDiscovery
 // about, and its Privileged clause admits a Privileged node for every service
-// on this node (authorizers matrix, operator 2026-12-01).
+// on this node (authorizers matrix).
 // why not this node: ServiceDiscovery refuses it, though it is Privileged on a
 // claimed node.
 // note: this node arrives as a carrier from a remote HTTP client that holds a

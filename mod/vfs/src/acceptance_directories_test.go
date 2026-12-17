@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	objectsapi "github.com/astralp2p/astral-go/api/objects"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -25,9 +25,9 @@ func expectDirectory(t *testing.T, a *acceptanceNode, c *astrald.Client, id astr
 	t.Helper()
 
 	answer, err := a.call(c, "objects.probe", query.Args{"id": &id})
-	probe, ok := answer.(*objectsapi.Probe)
-	if err != nil || !ok || string(probe.Type) != vfsapi.DirectoryType {
-		t.Fatalf("objects.probe %v answered %#v, %v; want type %v", id, answer, err, vfsapi.DirectoryType)
+	probe, ok := answer.(*objects.Probe)
+	if err != nil || !ok || string(probe.Type) != vfs.DirectoryType {
+		t.Fatalf("objects.probe %v answered %#v, %v; want type %v", id, answer, err, vfs.DirectoryType)
 	}
 
 	content, err := a.readRaw(c, "objects.read", query.Args{"id": &id})
@@ -42,11 +42,11 @@ func expectDirectory(t *testing.T, a *acceptanceNode, c *astrald.Client, id astr
 }
 
 // statfs answers vfs.statfs of the caller's own VFS.
-func statfs(t *testing.T, a *acceptanceNode, c *astrald.Client) *vfsapi.Info {
+func statfs(t *testing.T, a *acceptanceNode, c *astrald.Client) *vfs.Info {
 	t.Helper()
 
 	answer, err := a.call(c, "vfs.statfs", nil)
-	info, ok := answer.(*vfsapi.Info)
+	info, ok := answer.(*vfs.Info)
 	if err != nil || !ok {
 		t.Fatalf("vfs.statfs answered %#v, %v", answer, err)
 	}
@@ -55,7 +55,7 @@ func statfs(t *testing.T, a *acceptanceNode, c *astrald.Client) *vfsapi.Info {
 }
 
 // stat answers vfs.stat of a path of the caller's own VFS.
-func stat(t *testing.T, a *acceptanceNode, c *astrald.Client, path string) *vfsapi.Entry {
+func stat(t *testing.T, a *acceptanceNode, c *astrald.Client, path string) *vfs.Entry {
 	t.Helper()
 
 	answer, err := a.call(c, "vfs.stat", query.Args{"path": path})
@@ -95,7 +95,7 @@ func TestAcceptanceDirectoryOfAnotherVFSRefused(t *testing.T) {
 		t.Fatalf("objects.read of another VFS's directory answered %d bytes; want a rejection", len(content))
 	}
 	if answer, err := a.call(other.client, "objects.probe", query.Args{"id": &docs.ID}); err == nil {
-		if _, ok := answer.(*objectsapi.Probe); ok {
+		if _, ok := answer.(*objects.Probe); ok {
 			t.Fatal("objects.probe of another VFS's directory answered a probe")
 		}
 	}
@@ -135,7 +135,7 @@ func TestAcceptanceDirectoriesStoredInBackground(t *testing.T) {
 
 	a.eventually("the root is stored in the background", func() bool {
 		id := a.rootID(app.id)
-		return id != nil && a.contains(objectsapi.RepoLocal, id)
+		return id != nil && a.contains(objects.RepoLocal, id)
 	})
 }
 
@@ -155,7 +155,7 @@ func TestAcceptanceRestartComputesPending(t *testing.T) {
 
 	a.eventually("the root is stored after the restart", func() bool {
 		id := a.rootID(app.id)
-		return id != nil && a.contains(objectsapi.RepoLocal, id)
+		return id != nil && a.contains(objects.RepoLocal, id)
 	})
 }
 
@@ -172,12 +172,12 @@ func TestAcceptanceCurrentListingSurvivesPurge(t *testing.T) {
 	current := stat(t, a, app.client, "/docs").ID
 
 	a.age(3 * time.Hour)
-	a.purge(objectsapi.RepoLocal, time.Hour, false)
+	a.purge(objects.RepoLocal, time.Hour, false)
 
-	if !a.contains(objectsapi.RepoLocal, &current) {
+	if !a.contains(objects.RepoLocal, &current) {
 		t.Fatal("the current directory was purged")
 	}
-	if a.contains(objectsapi.RepoLocal, &replaced) {
+	if a.contains(objects.RepoLocal, &replaced) {
 		t.Fatal("the replaced directory that nothing holds was kept")
 	}
 }

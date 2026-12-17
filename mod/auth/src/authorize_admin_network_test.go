@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -13,7 +13,7 @@ import (
 // negative validFor stores a contract that has already expired.
 type adminNetworkLink struct {
 	issuer, subject *astral.Identity
-	permit          *auth.Permit
+	permit          *authapi.Permit
 	validFor        time.Duration
 }
 
@@ -23,7 +23,7 @@ func adminNetworkChain(t *testing.T, nodeID *astral.Identity) *Module {
 	t.Helper()
 
 	mod := testModule(t)
-	mod.Add(authmod.Func[*auth.AdminNetworkAction](func(_ *astral.Context, a *auth.AdminNetworkAction) bool {
+	mod.Add(authmod.Func[*authapi.AdminNetworkAction](func(_ *astral.Context, a *authapi.AdminNetworkAction) bool {
 		return a.Actor().IsEqual(nodeID)
 	}))
 	return mod
@@ -32,11 +32,11 @@ func adminNetworkChain(t *testing.T, nodeID *astral.Identity) *Module {
 func storeAdminNetworkLink(t *testing.T, mod *Module, l adminNetworkLink) {
 	t.Helper()
 
-	sc := &auth.SignedContract{
-		Contract: &auth.Contract{
+	sc := &authapi.SignedContract{
+		Contract: &authapi.Contract{
 			Issuer:    l.issuer,
 			Subject:   l.subject,
-			Permits:   []*auth.Permit{l.permit},
+			Permits:   []*authapi.Permit{l.permit},
 			ExpiresAt: astral.Time(time.Now().Add(l.validFor)),
 		},
 		IssuerSig:  dummySig(),
@@ -48,8 +48,8 @@ func storeAdminNetworkLink(t *testing.T, mod *Module, l adminNetworkLink) {
 	}
 }
 
-func adminNetworkPermit(delegation uint8, constrained bool) *auth.Permit {
-	p := &auth.Permit{Action: astral.String8(auth.AdminNetworkAction{}.ObjectType()), Delegation: astral.Uint8(delegation)}
+func adminNetworkPermit(delegation uint8, constrained bool) *authapi.Permit {
+	p := &authapi.Permit{Action: astral.String8(authapi.AdminNetworkAction{}.ObjectType()), Delegation: astral.Uint8(delegation)}
 	if constrained {
 		p.Constraints = astral.NewBundle()
 		if err := p.Constraints.Append(&astral.Ack{}); err != nil {
@@ -67,7 +67,7 @@ func TestAdminNetworkContractFromTheNodeAuthorizesTheApp(t *testing.T) {
 	mod := adminNetworkChain(t, nodeID)
 	storeAdminNetworkLink(t, mod, adminNetworkLink{nodeID, app, adminNetworkPermit(0, false), time.Hour})
 
-	action := &auth.AdminNetworkAction{Action: auth.NewAction(app)}
+	action := &authapi.AdminNetworkAction{Action: authapi.NewAction(app)}
 	if !mod.Authorize(astral.NewContext(nil), action) {
 		t.Fatal("the app holding a contract from the node was refused")
 	}
@@ -109,7 +109,7 @@ func TestAdminNetworkContractChains(t *testing.T) {
 				storeAdminNetworkLink(t, mod, l)
 			}
 
-			got := mod.Authorize(astral.NewContext(nil), &auth.AdminNetworkAction{Action: auth.NewAction(app)})
+			got := mod.Authorize(astral.NewContext(nil), &authapi.AdminNetworkAction{Action: authapi.NewAction(app)})
 			if got != c.want {
 				t.Fatalf("authorized %v; want %v", got, c.want)
 			}

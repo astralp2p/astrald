@@ -10,18 +10,18 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // stubObjects stores every object in nowhere and says it did.
 type stubObjects struct {
-	objectsmod.Module
+	objects.Module
 	stored []astral.Object
 }
 
-func (s *stubObjects) WriteDefault() objectsmod.Repository { return nil }
+func (s *stubObjects) WriteDefault() objects.Repository { return nil }
 
-func (s *stubObjects) Store(_ *astral.Context, _ objectsmod.Repository, obj astral.Object) (*astral.ObjectID, error) {
+func (s *stubObjects) Store(_ *astral.Context, _ objects.Repository, obj astral.Object) (*astral.ObjectID, error) {
 	s.stored = append(s.stored, obj)
 	return &astral.ObjectID{}, nil
 }

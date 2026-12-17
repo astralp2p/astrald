@@ -1,7 +1,7 @@
 package vfs
 
 import (
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -13,7 +13,7 @@ import (
 // caller is honoured at every level of a chain once the node has indexed it.
 //
 // why: the see_objects handler is NodeLocal, so a VFS identity cannot hand "read my files by ObjectID" down a
-// contract chain (operator decision, 2026-11-12).
+// contract chain.
 //
 // note: mod/user grants read and write to a Privileged node of the swarm, and mod/sys grants read to the
 // manager, each in a handler of its own.
@@ -22,7 +22,7 @@ func (mod *Module) addAuthorizers() {
 		authmod.Func[*vfsapi.ReadAction](mod.AuthorizeReadAction),
 		authmod.Func[*vfsapi.WriteAction](mod.AuthorizeWriteAction),
 		authmod.Func[*vfsapi.ManageAction](mod.AuthorizeManageAction),
-		authmod.NodeLocal(authmod.Func[*apiauth.SeeObjectsAction](mod.AuthorizeSeeObjects)),
+		authmod.NodeLocal(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects)),
 	)
 }
 
@@ -62,7 +62,7 @@ func (mod *Module) isOwnerOrRoot(actor, vfsID *astral.Identity) bool {
 // ObjectID of another VFS.
 //
 // note: objects.describe and objects.find ask without an ObjectID (VFS 6, section 6), so this handler refuses them.
-func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *apiauth.SeeObjectsAction) bool {
+func (mod *Module) AuthorizeSeeObjects(ctx *astral.Context, a *authapi.SeeObjectsAction) bool {
 	id := a.ObjectID
 	if id.IsPartial() {
 		return false

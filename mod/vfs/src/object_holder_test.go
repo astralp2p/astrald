@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/objects/mem"
 )
 
@@ -93,7 +93,7 @@ func TestHoldObjectHoldsOnDatabaseError(t *testing.T) {
 func TestModuleIsAnObjectsHolder(t *testing.T) {
 	var m any = testModule(t)
 
-	if _, ok := m.(objectsmod.Holder); !ok {
+	if _, ok := m.(objects.Holder); !ok {
 		t.Fatal("the module does not implement objects.Holder")
 	}
 }

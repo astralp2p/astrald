@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	kcpsrc "github.com/astralp2p/astrald/mod/kcp/src"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 	kcpgo "github.com/xtaci/kcp-go/v5"
@@ -64,7 +64,7 @@ func kcpPair(t *testing.T) (out, in *kcpsrc.WrappedConn) {
 func TestKCPLinkReadLoopsNeverWaitOnWrites(t *testing.T) {
 	const count, stall = 300, 2 * time.Second
 	out, in := kcpPair(t)
-	k := exonetmod.LinkKeepalive{Idle: time.Minute, Timeout: stall}
+	k := exonet.LinkKeepalive{Idle: time.Minute, Timeout: stall}
 	mod := &Module{log: log.New(astral.Anyone)}
 	a := newLink(mod, keepaliveConn{pipeIdentityConn{out}, k}, astral.NewNonce(), true)
 	b := newLink(mod, keepaliveConn{pipeIdentityConn{in}, k}, astral.NewNonce(), false)

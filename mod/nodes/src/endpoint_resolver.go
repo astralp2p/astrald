@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	nodescli "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -14,8 +14,8 @@ import (
 
 // ResolveEndpoints fans out to all registered resolvers and merges their results
 // into one channel, closed once every resolver finishes.
-func (mod *Module) ResolveEndpoints(ctx *astral.Context, nodeID *astral.Identity) (_ <-chan *nodes.EndpointWithTTL, err error) {
-	var ch = make(chan *nodes.EndpointWithTTL)
+func (mod *Module) ResolveEndpoints(ctx *astral.Context, nodeID *astral.Identity) (_ <-chan *nodesapi.EndpointWithTTL, err error) {
+	var ch = make(chan *nodesapi.EndpointWithTTL)
 
 	go func() {
 		var wg sync.WaitGroup
@@ -38,13 +38,13 @@ func (mod *Module) ResolveEndpoints(ctx *astral.Context, nodeID *astral.Identity
 	return ch, nil
 }
 
-func (mod *Module) runResolver(ctx *astral.Context, r nodesmod.EndpointResolver, nodeID *astral.Identity, out chan<- *nodes.EndpointWithTTL) {
+func (mod *Module) runResolver(ctx *astral.Context, r nodesmod.EndpointResolver, nodeID *astral.Identity, out chan<- *nodesapi.EndpointWithTTL) {
 	ch, err := r.ResolveEndpoints(ctx, nodeID)
 	if err != nil {
 		return
 	}
 	for {
-		var e *nodes.EndpointWithTTL
+		var e *nodesapi.EndpointWithTTL
 		var ok bool
 
 		// read the next endpoint from the resolver
@@ -86,7 +86,7 @@ func (mod *Module) UpdateNodeEndpoints(ctx *astral.Context, resolver *astral.Ide
 }
 
 // resolveRemoteEndpoints calls nodes.resolve_endpoints on resolver for identity.
-func (mod *Module) resolveRemoteEndpoints(ctx *astral.Context, resolver *astral.Identity, identity *astral.Identity) ([]*nodes.EndpointWithTTL, error) {
+func (mod *Module) resolveRemoteEndpoints(ctx *astral.Context, resolver *astral.Identity, identity *astral.Identity) ([]*nodesapi.EndpointWithTTL, error) {
 	return nodescli.New(resolver, core.NewNodeClient(mod.node)).ResolveEndpoints(ctx, identity)
 }
 
@@ -96,7 +96,7 @@ func (mod *Module) resolveRemoteEndpoints(ctx *astral.Context, resolver *astral.
 // shortens the rows identity no longer lists; see shortenMissingEndpoints.
 // It also counts the day for each row it lists; see recordEndpointSeen.
 // A second-hand reply never shortens a row and counts no day; see StorePulledEndpoint.
-func (mod *Module) storeEndpoints(identity *astral.Identity, endpoints []*nodes.EndpointWithTTL, authoritative bool) (int, error) {
+func (mod *Module) storeEndpoints(identity *astral.Identity, endpoints []*nodesapi.EndpointWithTTL, authoritative bool) (int, error) {
 	rows, err := mod.db.FindEndpoints(identity)
 	if err != nil {
 		return 0, fmt.Errorf("find endpoints: %v", err)
@@ -150,7 +150,7 @@ const missingEndpointTTL = time.Hour
 // identity on a network endpoints lists whose address endpoints does not list.
 // An empty reply and the networks it does not list change nothing.
 // note: only the subject is authoritative; a second-hand reply never shortens.
-func (mod *Module) shortenMissingEndpoints(identity *astral.Identity, endpoints []*nodes.EndpointWithTTL) {
+func (mod *Module) shortenMissingEndpoints(identity *astral.Identity, endpoints []*nodesapi.EndpointWithTTL) {
 	listed := map[string][]string{}
 	for _, ep := range endpoints {
 		listed[ep.Network()] = append(listed[ep.Network()], ep.Address())

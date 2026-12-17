@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/lib/paths"
@@ -308,7 +308,7 @@ func (repo *WatchRepository) openRow(row *dbLocalFile) *os.File {
 }
 
 // Create is not supported; WatchRepository is read-only.
-func (repo *WatchRepository) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objects.Writer, error) {
+func (repo *WatchRepository) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objectsapi.Writer, error) {
 	return nil, errors.ErrUnsupported
 }
 

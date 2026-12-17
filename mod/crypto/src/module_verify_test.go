@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 )
@@ -28,9 +28,9 @@ func newSignableTextObject() *signableTextObject {
 	return &signableTextObject{hash: hash, text: "hello"}
 }
 
-func validVerifyInputs() (*crypto.PublicKey, *crypto.Signature) {
-	return &crypto.PublicKey{Type: "secp256k1", Key: []byte{2, 1}},
-		&crypto.Signature{Scheme: crypto.SchemeASN1, Data: []byte{1}}
+func validVerifyInputs() (*cryptoapi.PublicKey, *cryptoapi.Signature) {
+	return &cryptoapi.PublicKey{Type: "secp256k1", Key: []byte{2, 1}},
+		&cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: []byte{1}}
 }
 
 func TestVerifyHashSignatureValidatesInputs(t *testing.T) {
@@ -39,17 +39,17 @@ func TestVerifyHashSignatureValidatesInputs(t *testing.T) {
 
 	tests := []struct {
 		name string
-		key  *crypto.PublicKey
-		sig  *crypto.Signature
+		key  *cryptoapi.PublicKey
+		sig  *cryptoapi.Signature
 		hash []byte
 		want string
 	}{
 		{"nil key", nil, sig, hash, "public key is nil"},
-		{"empty key data", &crypto.PublicKey{Type: key.Type}, sig, hash, "public key data is empty"},
-		{"empty key type", &crypto.PublicKey{Key: key.Key}, sig, hash, "public key type is empty"},
+		{"empty key data", &cryptoapi.PublicKey{Type: key.Type}, sig, hash, "public key data is empty"},
+		{"empty key type", &cryptoapi.PublicKey{Key: key.Key}, sig, hash, "public key type is empty"},
 		{"nil signature", key, nil, hash, "signature is nil"},
-		{"empty signature data", key, &crypto.Signature{Scheme: sig.Scheme}, hash, "signature data is empty"},
-		{"empty signature scheme", key, &crypto.Signature{Data: sig.Data}, hash, "signature scheme is empty"},
+		{"empty signature data", key, &cryptoapi.Signature{Scheme: sig.Scheme}, hash, "signature data is empty"},
+		{"empty signature scheme", key, &cryptoapi.Signature{Data: sig.Data}, hash, "signature scheme is empty"},
 		{"nil hash", key, sig, nil, "hash is empty"},
 	}
 
@@ -70,17 +70,17 @@ func TestVerifyTextSignatureValidatesInputs(t *testing.T) {
 
 	tests := []struct {
 		name string
-		key  *crypto.PublicKey
-		sig  *crypto.Signature
+		key  *cryptoapi.PublicKey
+		sig  *cryptoapi.Signature
 		msg  string
 		want string
 	}{
 		{"nil key", nil, sig, msg, "public key is nil"},
-		{"empty key data", &crypto.PublicKey{Type: key.Type}, sig, msg, "public key data is empty"},
-		{"empty key type", &crypto.PublicKey{Key: key.Key}, sig, msg, "public key type is empty"},
+		{"empty key data", &cryptoapi.PublicKey{Type: key.Type}, sig, msg, "public key data is empty"},
+		{"empty key type", &cryptoapi.PublicKey{Key: key.Key}, sig, msg, "public key type is empty"},
 		{"nil signature", key, nil, msg, "signature is nil"},
-		{"empty signature data", key, &crypto.Signature{Scheme: sig.Scheme}, msg, "signature data is empty"},
-		{"empty signature scheme", key, &crypto.Signature{Data: sig.Data}, msg, "signature scheme is empty"},
+		{"empty signature data", key, &cryptoapi.Signature{Scheme: sig.Scheme}, msg, "signature data is empty"},
+		{"empty signature scheme", key, &cryptoapi.Signature{Data: sig.Data}, msg, "signature scheme is empty"},
 		{"empty message", key, sig, "", "message is empty"},
 	}
 
@@ -118,7 +118,7 @@ func TestVerifyRejectsMissingOrUnknownScheme(t *testing.T) {
 	}
 
 	const want = "unsupported signature scheme: rsa"
-	err := mod.Verify(key, &crypto.Signature{Scheme: "rsa", Data: []byte{1}}, obj)
+	err := mod.Verify(key, &cryptoapi.Signature{Scheme: "rsa", Data: []byte{1}}, obj)
 	if err == nil || err.Error() != want {
 		t.Errorf("Verify(rsa) err = %v; want %q", err, want)
 	}

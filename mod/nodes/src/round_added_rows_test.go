@@ -9,26 +9,26 @@ import (
 	"time"
 
 	exonetapi "github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
-	"github.com/astralp2p/astrald/mod/exonet"
+	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 )
 
 // swapResolver yields the rows set last, for every identity.
 type swapResolver struct {
 	mu   sync.Mutex
-	rows []*nodes.EndpointWithTTL
+	rows []*nodesapi.EndpointWithTTL
 }
 
-func (r *swapResolver) set(rows ...*nodes.EndpointWithTTL) {
+func (r *swapResolver) set(rows ...*nodesapi.EndpointWithTTL) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rows = rows
 }
 
-func (r *swapResolver) ResolveEndpoints(*astral.Context, *astral.Identity) (<-chan *nodes.EndpointWithTTL, error) {
+func (r *swapResolver) ResolveEndpoints(*astral.Context, *astral.Identity) (<-chan *nodesapi.EndpointWithTTL, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return sig.ArrayToChan(r.rows), nil
@@ -79,7 +79,7 @@ func TestBasicRoundDialsRowsAddedMidRound(t *testing.T) {
 	const stale, fresh = "10.77.0.11:1791", "10.78.0.11:1791"
 	dials := newAddrDials()
 	staleReturned := make(chan struct{})
-	s := newBasicTestStrategy(t, func(ctx *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newBasicTestStrategy(t, func(ctx *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		dials.record(ep.Address())
 		if ep.Address() == stale {
 			// note: a dial to a gone address, which only the round's end stops
@@ -90,14 +90,14 @@ func TestBasicRoundDialsRowsAddedMidRound(t *testing.T) {
 		return nil, errors.New("refused")
 	})
 	resolver := &swapResolver{}
-	resolver.set(nodes.NewEndpointWithTTL(mustTCP(t, stale)))
+	resolver.set(nodesapi.NewEndpointWithTTL(mustTCP(t, stale)))
 	s.mod.resolvers.Add(resolver)
 
 	done, release := s.Join(astral.NewContext(context.Background()))
 	defer release()
 	dials.waitDial(t, stale, 5*time.Second)
 
-	resolver.set(nodes.NewEndpointWithTTL(mustTCP(t, stale)), nodes.NewEndpointWithTTL(mustTCP(t, fresh)))
+	resolver.set(nodesapi.NewEndpointWithTTL(mustTCP(t, stale)), nodesapi.NewEndpointWithTTL(mustTCP(t, fresh)))
 	s.EndpointsAdded()
 	dials.waitDial(t, fresh, 2*time.Second)
 
@@ -120,11 +120,11 @@ func TestBasicRoundDialsRowsAddedMidRound(t *testing.T) {
 
 // countingResolver yields fixed rows and counts the resolves.
 type countingResolver struct {
-	rows     []*nodes.EndpointWithTTL
+	rows     []*nodesapi.EndpointWithTTL
 	resolves atomic.Int32
 }
 
-func (r *countingResolver) ResolveEndpoints(*astral.Context, *astral.Identity) (<-chan *nodes.EndpointWithTTL, error) {
+func (r *countingResolver) ResolveEndpoints(*astral.Context, *astral.Identity) (<-chan *nodesapi.EndpointWithTTL, error) {
 	r.resolves.Add(1)
 	return sig.ArrayToChan(r.rows), nil
 }
@@ -133,11 +133,11 @@ func (r *countingResolver) ResolveEndpoints(*astral.Context, *astral.Identity) (
 func TestBasicRoundDropsSignalFromBeforeIt(t *testing.T) {
 	const row = "10.77.0.11:1791"
 	dials := newAddrDials()
-	s := newBasicTestStrategy(t, func(_ *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newBasicTestStrategy(t, func(_ *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		dials.record(ep.Address())
 		return nil, errors.New("refused")
 	})
-	resolver := &countingResolver{rows: []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(mustTCP(t, row))}}
+	resolver := &countingResolver{rows: []*nodesapi.EndpointWithTTL{nodesapi.NewEndpointWithTTL(mustTCP(t, row))}}
 	s.mod.resolvers.Add(resolver)
 
 	s.EndpointsAdded()

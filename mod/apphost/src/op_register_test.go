@@ -10,17 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -68,7 +68,7 @@ type registerAuth struct {
 }
 
 func (a registerAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) error {
-	if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) == 0 {
+	if len(sc.HasPermit(apphostapi.HostedAppAction{}.ObjectType())) == 0 {
 		return nil
 	}
 	if a.steps.indexErr != nil {
@@ -85,7 +85,7 @@ type registerKeys struct {
 }
 
 func (k registerKeys) AddToIndex(obj astral.Object) error {
-	if _, ok := obj.(*crypto.PrivateKey); ok {
+	if _, ok := obj.(*cryptoapi.PrivateKey); ok {
 		k.steps.record(stepIndexKey)
 	}
 	return nil
@@ -98,8 +98,8 @@ type registerStore struct {
 	steps *registerSteps
 }
 
-func (s registerStore) Store(_ *astral.Context, _ objectsmod.Repository, obj astral.Object) (*astral.ObjectID, error) {
-	if _, ok := obj.(*crypto.PrivateKey); ok {
+func (s registerStore) Store(_ *astral.Context, _ objects.Repository, obj astral.Object) (*astral.ObjectID, error) {
+	if _, ok := obj.(*cryptoapi.PrivateKey); ok {
 		if err := s.steps.failKey(); err != nil {
 			return nil, err
 		}
@@ -126,7 +126,7 @@ func registerWith(t *testing.T, steps *registerSteps) *Module {
 	mod.Objects = registerStore{steps: steps}
 
 	w := newRecordingWriter()
-	if err := register(t, mod, &apphost.RegisterRequest{}, w); err != nil {
+	if err := register(t, mod, &apphostapi.RegisterRequest{}, w); err != nil {
 		t.Fatalf("apphost.register refused: %v", err)
 	}
 	awaitServeAppsClose(t, w)
@@ -259,7 +259,7 @@ func (u *registrarUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, a
 // node shares (shareAppContract).
 func (u *registrarUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
 	switch obj.(type) {
-	case *apphost.SignedRegisterIdentityRequest, *auth.SignedContract:
+	case *apphostapi.SignedRegisterIdentityRequest, *auth.SignedContract:
 	default:
 		return nil, astral.NewErrUnexpectedObject(obj)
 	}
@@ -292,11 +292,11 @@ func (u *registrarUser) SwarmAwait(ctx *astral.Context, id *astral.ObjectID, _ f
 }
 
 // filed returns the registration requests filed so far, in order.
-func (u *registrarUser) filed() (filed []*apphost.SignedRegisterIdentityRequest) {
+func (u *registrarUser) filed() (filed []*apphostapi.SignedRegisterIdentityRequest) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for _, obj := range u.added {
-		if r, ok := obj.(*apphost.SignedRegisterIdentityRequest); ok {
+		if r, ok := obj.(*apphostapi.SignedRegisterIdentityRequest); ok {
 			filed = append(filed, r)
 		}
 	}
@@ -331,14 +331,14 @@ func answerOf(t *testing.T, w *recordingWriter) astral.Object {
 
 // registerToken routes apphost.register as queryString with req as its input,
 // and returns the access token it answered.
-func registerToken(t *testing.T, mod *Module, queryString string, req *apphost.RegisterRequest) *apphost.AccessToken {
+func registerToken(t *testing.T, mod *Module, queryString string, req *apphostapi.RegisterRequest) *apphostapi.AccessToken {
 	t.Helper()
 	w := newRecordingWriter()
 	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), queryString, req, w); err != nil {
 		t.Fatalf("route %v: %v", queryString, err)
 	}
 	answer := answerOf(t, w)
-	token, ok := answer.(*apphost.AccessToken)
+	token, ok := answer.(*apphostapi.AccessToken)
 	if !ok {
 		t.Fatalf("%v answered %v; want an access token", queryString, answer)
 	}
@@ -352,14 +352,14 @@ func TestRegisterFilesOneRequestAndReturnsToken(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 	u := registrarOf(mod)
 
-	token := registerToken(t, mod, "apphost.register", &apphost.RegisterRequest{})
+	token := registerToken(t, mod, "apphost.register", &apphostapi.RegisterRequest{})
 
 	filed := u.filed()
 	if len(filed) != 1 {
 		t.Fatalf("filed %d requests; want 1", len(filed))
 	}
 	r := filed[0]
-	if !r.FiledBy.IsEqual(mod.node.Identity()) || r.FiledBySig == nil || !user.ValidRequestTimeout(r.FiledAt, r.Timeout) {
+	if !r.FiledBy.IsEqual(mod.node.Identity()) || r.FiledBySig == nil || !userapi.ValidRequestTimeout(r.FiledAt, r.Timeout) {
 		t.Fatalf("filed a request by %v, signed %v, from %v to %v; want one this node signs, answerable for an hour",
 			r.FiledBy, r.FiledBySig != nil, r.FiledAt, r.Timeout)
 	}
@@ -374,8 +374,8 @@ func TestRegisterFilesOneRequestAndReturnsToken(t *testing.T) {
 func TestRepeatedCallWithSameNonceReattaches(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 
-	first := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphost.RegisterRequest{})
-	second := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphost.RegisterRequest{})
+	first := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
+	second := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
 
 	filed := registrarOf(mod).filed()
 	if len(filed) != 1 {
@@ -396,9 +396,9 @@ func TestRepeatedCallWithSameNonceReattaches(t *testing.T) {
 func TestCallWithOtherNonceFilesOwnRequestAndNeverGetsTheToken(t *testing.T) {
 	mod := serveAppsRegistrar(t)
 
-	owner := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphost.RegisterRequest{})
-	other := registerToken(t, mod, "apphost.register?nonce=p3w8z1c6m5q2r7v4k9n0h3j8s1", &apphost.RegisterRequest{})
-	again := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphost.RegisterRequest{})
+	owner := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
+	other := registerToken(t, mod, "apphost.register?nonce=p3w8z1c6m5q2r7v4k9n0h3j8s1", &apphostapi.RegisterRequest{})
+	again := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
 
 	if n := len(registrarOf(mod).filed()); n != 2 {
 		t.Fatalf("two nonces filed %d requests; want 2", n)
@@ -415,14 +415,14 @@ func TestCallWithOtherNonceFilesOwnRequestAndNeverGetsTheToken(t *testing.T) {
 // of its own when the request that holds the hash of its nonce has timed out,
 // or was filed by another node, and that request gets no result.
 func TestRegisterReattachesOnlyToAnOpenRequestOfThisNode(t *testing.T) {
-	for name, seed := range map[string]func(self *astral.Identity) *apphost.SignedRegisterIdentityRequest{
-		"timed out": func(self *astral.Identity) *apphost.SignedRegisterIdentityRequest {
+	for name, seed := range map[string]func(self *astral.Identity) *apphostapi.SignedRegisterIdentityRequest{
+		"timed out": func(self *astral.Identity) *apphostapi.SignedRegisterIdentityRequest {
 			r := registrationFiledBy(self)
 			r.FiledAt = astral.Time(time.Now().Add(-2 * time.Hour))
-			r.Timeout = user.RequestDeadline(r.FiledAt)
+			r.Timeout = userapi.RequestDeadline(r.FiledAt)
 			return r
 		},
-		"filed by another node": func(*astral.Identity) *apphost.SignedRegisterIdentityRequest {
+		"filed by another node": func(*astral.Identity) *apphostapi.SignedRegisterIdentityRequest {
 			return registrationFiledBy(astral.GenerateIdentity())
 		},
 	} {
@@ -434,7 +434,7 @@ func TestRegisterReattachesOnlyToAnOpenRequestOfThisNode(t *testing.T) {
 			seeded.RegistrantHash = hash[:]
 			u.seeded = []astral.Object{seeded}
 
-			registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphost.RegisterRequest{})
+			registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
 
 			if n := len(u.filed()); n != 1 {
 				t.Fatalf("filed %d requests; want a request of its own", n)
@@ -478,13 +478,13 @@ func TestTwoCallsWithOneNonceFileOneRequest(t *testing.T) {
 
 	const q = "apphost.register?nonce=" + testNonce
 	first, second := newRecordingWriter(), newRecordingWriter()
-	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), q, &apphost.RegisterRequest{}, first); err != nil {
+	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), q, &apphostapi.RegisterRequest{}, first); err != nil {
 		t.Fatalf("route the first call: %v", err)
 	}
 	if !entered(10 * time.Second) {
 		t.Fatal("the first call never looked for an open request")
 	}
-	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), q, &apphost.RegisterRequest{}, second); err != nil {
+	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), q, &apphostapi.RegisterRequest{}, second); err != nil {
 		t.Fatalf("route the second call: %v", err)
 	}
 	// why the wait: a second call that is not held back looks for an open
@@ -492,8 +492,8 @@ func TestTwoCallsWithOneNonceFileOneRequest(t *testing.T) {
 	entered(500 * time.Millisecond)
 	close(u.release)
 
-	a, okA := answerOf(t, first).(*apphost.AccessToken)
-	b, okB := answerOf(t, second).(*apphost.AccessToken)
+	a, okA := answerOf(t, first).(*apphostapi.AccessToken)
+	b, okB := answerOf(t, second).(*apphostapi.AccessToken)
 	if !okA || !okB {
 		t.Fatal("a call answered no access token")
 	}
@@ -513,7 +513,7 @@ func TestRegisterWithoutNonceNeverReattaches(t *testing.T) {
 
 	apps := map[string]bool{}
 	for _, q := range []string{"apphost.register", "apphost.register", "apphost.register?nonce="} {
-		apps[registerToken(t, mod, q, &apphost.RegisterRequest{}).Identity.String()] = true
+		apps[registerToken(t, mod, q, &apphostapi.RegisterRequest{}).Identity.String()] = true
 	}
 
 	filed := registrarOf(mod).filed()
@@ -539,7 +539,7 @@ func TestRegisterRefusesAShortNonce(t *testing.T) {
 	}
 
 	short := newRecordingWriter()
-	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), "apphost.register?nonce="+long[1:], &apphost.RegisterRequest{}, short); err != nil {
+	if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), "apphost.register?nonce="+long[1:], &apphostapi.RegisterRequest{}, short); err != nil {
 		t.Fatalf("route the short nonce: %v", err)
 	}
 	if got, want := short.refusal(t), errShortNonce.Error(); got != want {
@@ -549,7 +549,7 @@ func TestRegisterRefusesAShortNonce(t *testing.T) {
 		t.Fatalf("a short nonce filed %d requests", n)
 	}
 
-	registerToken(t, mod, "apphost.register?nonce="+long, &apphost.RegisterRequest{})
+	registerToken(t, mod, "apphost.register?nonce="+long, &apphostapi.RegisterRequest{})
 	if n := len(registrarOf(mod).filed()); n != 1 {
 		t.Fatalf("a %d-character nonce filed %d requests; want 1", len(long), n)
 	}
@@ -563,7 +563,7 @@ func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
 	rec := &recordingVFS{}
 	mod.VFS = rec
 
-	req := &apphost.RegisterRequest{Name: "Player", Evaluator: astral.NewBool(false)}
+	req := &apphostapi.RegisterRequest{Name: "Player", Evaluator: astral.NewBool(false)}
 	wantToken(t, registerFrom(t, mod, "https://player.example", req))
 
 	filed := registrarOf(mod).filed()
@@ -594,7 +594,7 @@ func (u *foreignResultUser) SwarmAwait(_ *astral.Context, id *astral.ObjectID, _
 // unheldKeys signs as serveAppsKeys does and holds no private key.
 type unheldKeys struct{ serveAppsKeys }
 
-func (unheldKeys) PrivateKeyID(*crypto.PublicKey) (*astral.ObjectID, error) {
+func (unheldKeys) PrivateKeyID(*cryptoapi.PublicKey) (*astral.ObjectID, error) {
 	return nil, errors.New("key not held")
 }
 
@@ -619,7 +619,7 @@ func TestRegisterRefusesAResultWhoseKeyIsNotHeld(t *testing.T) {
 			}
 			mod.User = &foreignResultUser{registrarUser: registrarOf(mod), issuer: issuer, subject: astral.GenerateIdentity()}
 
-			answer := registerFrom(t, mod, "", &apphost.RegisterRequest{})
+			answer := registerFrom(t, mod, "", &apphostapi.RegisterRequest{})
 			if msg, ok := answer.(*astral.ErrorMessage); !ok || msg.Error() != errForeignResult.Error() {
 				t.Fatalf("answered %v; want %q", answer, errForeignResult)
 			}
@@ -639,7 +639,7 @@ func TestRegisterRefusesNetworkOrigin(t *testing.T) {
 	q.Extra.Set("origin", astral.OriginNetwork)
 	w := newRecordingWriter()
 
-	if err := routeQuerySending(t, mod.OpRegister, q, &apphost.RegisterRequest{}, w); err != nil {
+	if err := routeQuerySending(t, mod.OpRegister, q, &apphostapi.RegisterRequest{}, w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
 
@@ -673,7 +673,7 @@ func TestRegisterExpiredRequestProvisionsNothing(t *testing.T) {
 	registrarOf(mod).expire = true
 	w := newRecordingWriter()
 
-	if err := register(t, mod, &apphost.RegisterRequest{}, w); err != nil {
+	if err := register(t, mod, &apphostapi.RegisterRequest{}, w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
 
@@ -711,7 +711,7 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 				u := registrarOf(mod)
 				unclaim(mod)
 
-				answer := registerFrom(t, mod, "", &apphost.RegisterRequest{})
+				answer := registerFrom(t, mod, "", &apphostapi.RegisterRequest{})
 
 				if n := len(u.filed()); n != 0 {
 					t.Fatalf("an unclaimed node filed %d requests", n)
@@ -723,7 +723,7 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 					}
 					return
 				}
-				token, ok := answer.(*apphost.AccessToken)
+				token, ok := answer.(*apphostapi.AccessToken)
 				if !ok {
 					t.Fatalf("answered %v; want an access token", answer)
 				}
@@ -742,7 +742,7 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 // registerFrom routes apphost.register from the web origin, or from a native
 // caller when origin is empty, with req as its input, and returns the first
 // object it answers.
-func registerFrom(t *testing.T, mod *Module, origin string, req *apphost.RegisterRequest) astral.Object {
+func registerFrom(t *testing.T, mod *Module, origin string, req *apphostapi.RegisterRequest) astral.Object {
 	t.Helper()
 	caller := astral.GenerateIdentity()
 	q := astral.Launch(query.New(caller, caller, "apphost.register", nil))
@@ -770,7 +770,7 @@ func wantDeclined(t *testing.T, answer astral.Object, want error) {
 // wantToken fails unless answer is an access token.
 func wantToken(t *testing.T, answer astral.Object) {
 	t.Helper()
-	if _, ok := answer.(*apphost.AccessToken); !ok {
+	if _, ok := answer.(*apphostapi.AccessToken); !ok {
 		t.Fatalf("answered %v; want an access token", answer)
 	}
 }
@@ -799,22 +799,22 @@ func TestRegisterRefusesAboveOpenRequestCapPerNameAndOrigin(t *testing.T) {
 	self := mod.node.Identity()
 
 	requests := openRegistrations(self, origin, name, maxOpenPerName+2)
-	open, expired, answered := requests[:maxOpenPerName], requests[maxOpenPerName].(*apphost.SignedRegisterIdentityRequest), requests[maxOpenPerName+1]
+	open, expired, answered := requests[:maxOpenPerName], requests[maxOpenPerName].(*apphostapi.SignedRegisterIdentityRequest), requests[maxOpenPerName+1]
 	expired.FiledAt = astral.Time(time.Now().Add(-2 * time.Hour))
-	expired.Timeout = user.RequestDeadline(expired.FiledAt)
+	expired.Timeout = userapi.RequestDeadline(expired.FiledAt)
 	result := &auth.SignedContract{Contract: &auth.Contract{Issuer: self, Subject: astral.GenerateIdentity(), RequestID: entryID(t, answered)}}
 	foreign := openRegistrations(astral.GenerateIdentity(), origin, name, 1)
 	u.seeded = slices.Concat(open, []astral.Object{expired, answered, result}, foreign)
 
-	wantDeclined(t, registerFrom(t, mod, origin, &apphost.RegisterRequest{Name: name}), errNameCap)
+	wantDeclined(t, registerFrom(t, mod, origin, &apphostapi.RegisterRequest{Name: name}), errNameCap)
 	if n := len(u.filed()); n != 0 {
 		t.Fatalf("a call over the cap filed %d requests", n)
 	}
-	wantToken(t, registerFrom(t, mod, "", &apphost.RegisterRequest{Name: name}))
-	wantToken(t, registerFrom(t, mod, origin, &apphost.RegisterRequest{Name: "Recorder"}))
+	wantToken(t, registerFrom(t, mod, "", &apphostapi.RegisterRequest{Name: name}))
+	wantToken(t, registerFrom(t, mod, origin, &apphostapi.RegisterRequest{Name: "Recorder"}))
 
 	u.seeded = u.seeded[1:]
-	wantToken(t, registerFrom(t, mod, origin, &apphost.RegisterRequest{Name: name}))
+	wantToken(t, registerFrom(t, mod, origin, &apphostapi.RegisterRequest{Name: name}))
 	if n := len(u.filed()); n != 3 {
 		t.Fatalf("filed %d requests; want 3", n)
 	}
@@ -832,9 +832,9 @@ func TestFilerCapStopsNameRotation(t *testing.T) {
 		u.seeded = append(u.seeded, openRegistrations(self, "", fmt.Sprintf("app-%v", i), 1)...)
 	}
 
-	wantToken(t, registerFrom(t, mod, "", &apphost.RegisterRequest{Name: "rotated-1"}))
+	wantToken(t, registerFrom(t, mod, "", &apphostapi.RegisterRequest{Name: "rotated-1"}))
 	u.seeded = append(u.seeded, openRegistrations(self, "", "app-last", 1)...)
-	wantDeclined(t, registerFrom(t, mod, "", &apphost.RegisterRequest{Name: "rotated-2"}), errFilerCap)
+	wantDeclined(t, registerFrom(t, mod, "", &apphostapi.RegisterRequest{Name: "rotated-2"}), errFilerCap)
 	if n := len(u.filed()); n != 1 {
 		t.Fatalf("filed %d requests; want only the one under the cap", n)
 	}
@@ -875,7 +875,7 @@ type heldStore struct {
 	release chan struct{}
 }
 
-func (s heldStore) Store(ctx *astral.Context, repo objectsmod.Repository, obj astral.Object) (*astral.ObjectID, error) {
+func (s heldStore) Store(ctx *astral.Context, repo objects.Repository, obj astral.Object) (*astral.ObjectID, error) {
 	if _, ok := obj.(*auth.SignedContract); ok {
 		<-s.release
 		s.steps.record(stepStoreRelay)
@@ -892,7 +892,7 @@ type visibleAuth struct {
 
 func (a visibleAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
 	err := a.mintAuth.IndexContract(ctx, sc)
-	if err == nil && len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 {
+	if err == nil && len(sc.HasPermit(apphostapi.HostedAppAction{}.ObjectType())) > 0 {
 		a.visible <- sc
 	}
 	return err
@@ -909,7 +909,7 @@ type mintingUser struct {
 
 func (u *mintingUser) SwarmAwait(ctx *astral.Context, id *astral.ObjectID, _ func(astral.Object)) (astral.Object, error) {
 	req := u.filed()[0]
-	v := &answerView{entries: []astral.Object{req, &user.SignedApproval{Approval: user.NewApproval(u.approver, id)}}}
+	v := &answerView{entries: []astral.Object{req, &userapi.SignedApproval{Approval: userapi.NewApproval(u.approver, id)}}}
 	go u.host.mintApp(ctx, v, req)
 	return <-u.visible, nil
 }
@@ -930,7 +930,7 @@ func TestRegisterAnswersOnceTheMintIsDone(t *testing.T) {
 	mod.User = &mintingUser{registrarUser: newRegistrarUser(mod), approver: approver, visible: visible}
 	w := newRecordingWriter()
 
-	if err := register(t, mod, &apphost.RegisterRequest{}, w); err != nil {
+	if err := register(t, mod, &apphostapi.RegisterRequest{}, w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
 	// why the wait: the result is visible once it is indexed, and the store of
@@ -948,7 +948,7 @@ func TestRegisterAnswersOnceTheMintIsDone(t *testing.T) {
 	}
 	close(store.release)
 
-	if _, ok := answerOf(t, w).(*apphost.AccessToken); !ok {
+	if _, ok := answerOf(t, w).(*apphostapi.AccessToken); !ok {
 		t.Fatal("apphost.register answered no access token")
 	}
 	want := []string{stepStoreKey, stepIndexKey, stepIndexRelay, stepStoreRelay}

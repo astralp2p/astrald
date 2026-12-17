@@ -3,7 +3,7 @@ package gateway
 import (
 	"strings"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -20,7 +20,7 @@ func (mod *Module) LoadDependencies(*astral.Context) (err error) {
 	mod.Exonet.SetParser("gw", mod)
 	mod.router.AddStructPrefix(mod, "Op")
 	mod.Nodes.AddResolver(mod)
-	mod.Auth.Add(authmod.Func[*auth.UseGatewayAction](mod.AuthorizeUseGateway))
+	mod.Auth.Add(authmod.Func[*authapi.UseGatewayAction](mod.AuthorizeUseGateway))
 
 	for network, netConfig := range mod.config.Gateway.Networks {
 		if netConfig.Endpoint == "" {

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -67,7 +67,7 @@ func (mod *Module) Find(ctx *astral.Context, objectID *astral.ObjectID) (<-chan 
 
 // AddFinder registers a finder, skipping it if one with the same source
 // identity is already registered.
-func (mod *Module) AddFinder(finder objects.Finder) error {
+func (mod *Module) AddFinder(finder objectsapi.Finder) error {
 	source, ok, err := objectsmod.SourceIdentity(finder)
 	if err != nil {
 		return err

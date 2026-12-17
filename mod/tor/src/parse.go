@@ -4,7 +4,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/tor"
 	"github.com/astralp2p/astral-go/astral"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
@@ -16,7 +16,7 @@ const onionSuffix = ".ONION"
 
 var _ exonetmod.Parser = &Module{}
 
-func (mod *Module) Parse(network string, address string) (exonet.Endpoint, error) {
+func (mod *Module) Parse(network string, address string) (exonetapi.Endpoint, error) {
 	return Parse(address)
 }
 

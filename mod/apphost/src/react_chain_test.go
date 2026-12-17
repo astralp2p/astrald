@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	userapi "github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -25,13 +25,13 @@ type linkAuth struct {
 	approvers []*astral.Identity
 }
 
-func (a linkAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
-	approve, ok := action.(*user.ApproveContractRequestAction)
+func (a linkAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+	approve, ok := action.(*userapi.ApproveContractRequestAction)
 	return ok && slices.ContainsFunc(a.approvers, approve.Actor().IsEqual)
 }
 
-func (linkAuth) SignContract(_ *astral.Context, sc *auth.SignedContract) error {
-	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("test")}
+func (linkAuth) SignContract(_ *astral.Context, sc *authapi.SignedContract) error {
+	sig := &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("test")}
 	sc.IssuerSig, sc.SubjectSig = sig, sig
 	return nil
 }
@@ -42,7 +42,7 @@ type linkKeys struct {
 	held []*astral.Identity
 }
 
-func (k linkKeys) PrivateKeyID(key *crypto.PublicKey) (*astral.ObjectID, error) {
+func (k linkKeys) PrivateKeyID(key *cryptoapi.PublicKey) (*astral.ObjectID, error) {
 	if !slices.ContainsFunc(k.held, secp256k1.Identity(key).IsEqual) {
 		return nil, errors.New("key not held")
 	}
@@ -55,7 +55,7 @@ func (k linkKeys) PrivateKeyID(key *crypto.PublicKey) (*astral.ObjectID, error) 
 // and swarmUser, when set, is the user that claimed the host.
 type linkFixture struct {
 	self, app, issuer, linked *astral.Identity
-	req                       *user.SignedContractRequest
+	req                       *userapi.SignedContractRequest
 	approvers, held, expelled []*astral.Identity
 	swarmUser                 *astral.Identity
 }
@@ -75,7 +75,7 @@ func newLinkFixture() *linkFixture {
 	self, app, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	return &linkFixture{
 		self: self, app: app, issuer: privileged, linked: self,
-		req:       permitRequest(self, app, auth.SeeObjectsAction{}.ObjectType()),
+		req:       permitRequest(self, app, authapi.SeeObjectsAction{}.ObjectType()),
 		approvers: []*astral.Identity{privileged},
 		held:      []*astral.Identity{app},
 	}
@@ -83,7 +83,7 @@ func newLinkFixture() *linkFixture {
 
 // links runs the reactor once over the set of f and returns the links it
 // signs.
-func (f *linkFixture) links(t *testing.T) []*auth.SignedContract {
+func (f *linkFixture) links(t *testing.T) []*authapi.SignedContract {
 	t.Helper()
 	v := &answerView{entries: []astral.Object{f.req, hostLinkFor(t, f.issuer, f.linked, f.req)}, expelled: f.expelled}
 	return links(t, f.module(), v)
@@ -100,23 +100,23 @@ func (f *linkFixture) module() *Module {
 
 // permitRequest returns a stored ContractRequest that host filed for app,
 // asking for one permit per action.
-func permitRequest(host, app *astral.Identity, actions ...string) *user.SignedContractRequest {
-	permits := make([]*auth.Permit, len(actions))
+func permitRequest(host, app *astral.Identity, actions ...string) *userapi.SignedContractRequest {
+	permits := make([]*authapi.Permit, len(actions))
 	for i, action := range actions {
-		permits[i] = &auth.Permit{Action: astral.String8(action)}
+		permits[i] = &authapi.Permit{Action: astral.String8(action)}
 	}
-	return &user.SignedContractRequest{ContractRequest: user.NewContractRequest(host, app, permits)}
+	return &userapi.SignedContractRequest{ContractRequest: userapi.NewContractRequest(host, app, permits)}
 }
 
 // hostLinkFor returns the stored contract from issuer to subject that answers
 // req: each permit of req delegable one hop, until an hour from now.
-func hostLinkFor(t *testing.T, issuer, subject *astral.Identity, req *user.SignedContractRequest) *auth.SignedContract {
+func hostLinkFor(t *testing.T, issuer, subject *astral.Identity, req *userapi.SignedContractRequest) *authapi.SignedContract {
 	t.Helper()
-	permits := make([]*auth.Permit, len(req.Permits))
+	permits := make([]*authapi.Permit, len(req.Permits))
 	for i, p := range req.Permits {
-		permits[i] = &auth.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: 1}
+		permits[i] = &authapi.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: 1}
 	}
-	return &auth.SignedContract{Contract: &auth.Contract{
+	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
 		Permits:   permits,
@@ -127,15 +127,15 @@ func hostLinkFor(t *testing.T, issuer, subject *astral.Identity, req *user.Signe
 
 // links runs the reactor of mod over v once and returns the contracts it
 // writes.
-func links(t *testing.T, mod *Module, v *answerView) []*auth.SignedContract {
+func links(t *testing.T, mod *Module, v *answerView) []*authapi.SignedContract {
 	t.Helper()
 	out, err := usermod.ReactOn(mod.linkApp).React(astral.NewContext(nil), v)
 	if err != nil {
 		t.Fatalf("react: %v", err)
 	}
-	var signed []*auth.SignedContract
+	var signed []*authapi.SignedContract
 	for _, obj := range out {
-		sc, ok := obj.(*auth.SignedContract)
+		sc, ok := obj.(*authapi.SignedContract)
 		if !ok {
 			t.Fatalf("wrote %v; want only contracts", obj)
 		}
@@ -146,7 +146,7 @@ func links(t *testing.T, mod *Module, v *answerView) []*auth.SignedContract {
 
 // requireLinks fails unless got holds exactly one link per request in want,
 // in order, each from host to the app of its request and naming it.
-func requireLinks(t *testing.T, got []*auth.SignedContract, host *astral.Identity, want ...*user.SignedContractRequest) {
+func requireLinks(t *testing.T, got []*authapi.SignedContract, host *astral.Identity, want ...*userapi.SignedContractRequest) {
 	t.Helper()
 	if len(got) != len(want) {
 		t.Fatalf("signed %d app links; want %d", len(got), len(want))
@@ -168,7 +168,7 @@ func TestHostLinkSignedOncePerRequest(t *testing.T) {
 	f := newLinkFixture()
 	second := astral.GenerateIdentity()
 	f.approvers = append(f.approvers, second)
-	other := permitRequest(f.self, f.app, auth.AdminNetworkAction{}.ObjectType())
+	other := permitRequest(f.self, f.app, authapi.AdminNetworkAction{}.ObjectType())
 	v := &answerView{entries: []astral.Object{
 		f.req, other, hostLinkFor(t, f.issuer, f.self, f.req), hostLinkFor(t, second, f.self, f.req),
 	}}
@@ -207,7 +207,7 @@ func TestAppLinkDelegationZeroHostLinkOne(t *testing.T) {
 	if err := vfses.Append(f.self); err != nil {
 		t.Fatal(err)
 	}
-	f.req.Permits = append(f.req.Permits, &auth.Permit{Action: astral.String8(vfsapi.ReadAction{}.ObjectType()), Constraints: vfses})
+	f.req.Permits = append(f.req.Permits, &authapi.Permit{Action: astral.String8(vfs.ReadAction{}.ObjectType()), Constraints: vfses})
 	parent := hostLinkFor(t, f.issuer, f.self, f.req)
 	v := &answerView{entries: []astral.Object{f.req, parent}}
 
@@ -281,7 +281,7 @@ type failingSigner struct {
 	fails *atomic.Int32
 }
 
-func (s failingSigner) SignContract(ctx *astral.Context, sc *auth.SignedContract) error {
+func (s failingSigner) SignContract(ctx *astral.Context, sc *authapi.SignedContract) error {
 	if s.fails.Add(-1) >= 0 {
 		return errors.New("signer unavailable")
 	}
@@ -308,6 +308,6 @@ func TestLinkAppSignFailureLinksOnTheNextPass(t *testing.T) {
 
 // expire moves the request of f two request lifetimes into the past.
 func expire(f *linkFixture) {
-	f.req.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
-	f.req.Timeout = user.RequestDeadline(f.req.FiledAt)
+	f.req.FiledAt = astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
+	f.req.Timeout = userapi.RequestDeadline(f.req.FiledAt)
 }

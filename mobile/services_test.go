@@ -3,7 +3,7 @@ package mobile
 import (
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/services"
+	servicesapi "github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 	servicesmod "github.com/astralp2p/astrald/mod/services"
 )
@@ -43,7 +43,7 @@ func TestRegisterServiceAdvertisesThroughTheServicesModule(t *testing.T) {
 	if u == nil || !bool(u.Available) || u.Info == nil {
 		t.Fatalf("offering %+v; want available with info", u)
 	}
-	ops, ok := u.Info.Objects()[0].(*services.OperationsList)
+	ops, ok := u.Info.Objects()[0].(*servicesapi.OperationsList)
 	if !ok || len(ops.Operations) != 2 || ops.Operations[1] != "player.pause" {
 		t.Fatalf("operations %+v; want player.play and player.pause", u.Info.Objects())
 	}

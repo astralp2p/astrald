@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/messaging"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
@@ -55,11 +55,11 @@ func answerOf(t *testing.T, wc interface{ Write([]byte) (int, error) }, w *bufWr
 func TestADeliveryAndAReceiptAdmittedBeforeTheLapseComplete(t *testing.T) {
 	mod := testMessagingModule(t)
 	u, peer := lapsingParticipant(t, mod), astral.GenerateIdentity()
-	sent := messaging.NewMessageID()
-	mustInsertOutbox(t, mod, &messaging.StoredMessage{ID: sent, Sender: u, Recipient: peer, Content: "sent"})
+	sent := messagingapi.NewMessageID()
+	mustInsertOutbox(t, mod, &messagingapi.StoredMessage{ID: sent, Sender: u, Recipient: peer, Content: "sent"})
 
 	delivered := &bufWriteCloser{}
-	delivery, err := mod.RouteQuery(mod.ctx, inFlight(u, messaging.MethodMessage), delivered)
+	delivery, err := mod.RouteQuery(mod.ctx, inFlight(u, messagingapi.MethodMessage), delivered)
 	if err != nil {
 		t.Fatalf("a delivery before the lapse: %v", err)
 	}
@@ -74,17 +74,17 @@ func TestADeliveryAndAReceiptAdmittedBeforeTheLapseComplete(t *testing.T) {
 
 	awaitLapse(t, mod, u)
 
-	if obj := answerOf(t, delivery, delivered, &messaging.Message{ID: testID(1), Content: "late"}); !isAck(obj) {
+	if obj := answerOf(t, delivery, delivered, &messagingapi.Message{ID: testID(1), Content: "late"}); !isAck(obj) {
 		t.Fatalf("a delivery admitted before the lapse answered %#v after it, want an ack", obj)
 	}
-	if obj := answerOf(t, receipt, receipted, &messaging.Receipt{ID: sent}); !isAck(obj) {
+	if obj := answerOf(t, receipt, receipted, &messagingapi.Receipt{ID: sent}); !isAck(obj) {
 		t.Fatalf("a receipt admitted before the lapse answered %#v after it, want an ack", obj)
 	}
-	if row := mustReadOwn(t, mod, u, messageRef{Box: messaging.BoxOutbox, ID: sent}); row.FetchedAt == nil {
+	if row := mustReadOwn(t, mod, u, messageRef{Box: messagingapi.BoxOutbox, ID: sent}); row.FetchedAt == nil {
 		t.Fatal("a receipt admitted before the lapse did not stamp the outbox row")
 	}
 
-	res := onlyAnswer[*messaging.WaitResult](t, waited.objects(t))
+	res := onlyAnswer[*messagingapi.WaitResult](t, waited.objects(t))
 	if res.TimedOut || len(res.Messages) != 1 || res.Messages[0].ID != testID(1) {
 		t.Fatalf("a wait parked across the lapse answered %+v, want the delivered message", res)
 	}
@@ -101,7 +101,7 @@ func TestAWaitParkedAcrossTheLapseEndsAtItsBound(t *testing.T) {
 	waitUntilParked(t, mod, u, 1)
 	awaitLapse(t, mod, u)
 
-	res := onlyAnswer[*messaging.WaitResult](t, w.objects(t))
+	res := onlyAnswer[*messagingapi.WaitResult](t, w.objects(t))
 	if !res.TimedOut || len(res.Messages) != 0 {
 		t.Fatalf("the wait answered %+v, want its window closed with nothing", res)
 	}
@@ -118,19 +118,19 @@ func TestAWaitParkedAcrossTheLapseEndsAtItsBound(t *testing.T) {
 func TestAfterTheLapseTheMailboxIsNotServed(t *testing.T) {
 	mod := testMessagingModule(t)
 	u, peer := lapsingParticipant(t, mod), astral.GenerateIdentity()
-	sent := messaging.NewMessageID()
-	mustInsertOutbox(t, mod, &messaging.StoredMessage{ID: sent, Sender: u, Recipient: peer, Content: "sent"})
+	sent := messagingapi.NewMessageID()
+	mustInsertOutbox(t, mod, &messagingapi.StoredMessage{ID: sent, Sender: u, Recipient: peer, Content: "sent"})
 	awaitLapse(t, mod, u)
 
-	_, err := mod.RouteQuery(mod.ctx, inFlight(u, messaging.MethodMessage), &bufWriteCloser{})
+	_, err := mod.RouteQuery(mod.ctx, inFlight(u, messagingapi.MethodMessage), &bufWriteCloser{})
 	if !errors.Is(err, &astral.ErrRouteNotFound{}) {
 		t.Fatalf("a delivery after the lapse: got %v, want route not found", err)
 	}
-	err = routeAndWrite(t, mod, receiptFrom(peer, u), &messaging.Receipt{ID: sent})
+	err = routeAndWrite(t, mod, receiptFrom(peer, u), &messagingapi.Receipt{ID: sent})
 	if !errors.Is(err, &astral.ErrRouteNotFound{}) {
 		t.Fatalf("a receipt after the lapse: got %v, want route not found", err)
 	}
-	if row := mustReadOwn(t, mod, u, messageRef{Box: messaging.BoxOutbox, ID: sent}); row.FetchedAt != nil {
+	if row := mustReadOwn(t, mod, u, messageRef{Box: messagingapi.BoxOutbox, ID: sent}); row.FetchedAt != nil {
 		t.Fatal("a receipt after the lapse stamped the outbox row")
 	}
 

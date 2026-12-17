@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	secp256k1src "github.com/astralp2p/astrald/mod/secp256k1/src"
@@ -51,7 +51,7 @@ func mustObjectID(t *testing.T, obj astral.Object) *astral.ObjectID {
 
 func TestIndexPrivateKeyIsIdempotent(t *testing.T) {
 	mod := newKeyIndexModule(t)
-	key := secp256k1api.New()
+	key := secp256k1.New()
 
 	for i := 1; i <= 2; i++ {
 		if err := mod.indexPrivateKey(key); err != nil {
@@ -62,14 +62,14 @@ func TestIndexPrivateKeyIsIdempotent(t *testing.T) {
 
 func TestIndexedKeyLookups(t *testing.T) {
 	mod := newKeyIndexModule(t)
-	key := secp256k1api.New()
+	key := secp256k1.New()
 
 	if err := mod.indexPrivateKey(key); err != nil {
 		t.Fatalf("indexPrivateKey: %v", err)
 	}
 
 	keyID := mustObjectID(t, key)
-	pubKeyID := mustObjectID(t, secp256k1api.PublicKey(key))
+	pubKeyID := mustObjectID(t, secp256k1.PublicKey(key))
 	unrelatedID := mustObjectID(t, astral.NewString8("unrelated"))
 
 	tests := []struct {
@@ -102,13 +102,13 @@ func TestIndexedKeyLookups(t *testing.T) {
 
 func TestPrivateKeyID(t *testing.T) {
 	mod := newKeyIndexModule(t)
-	key := secp256k1api.New()
+	key := secp256k1.New()
 
 	if err := mod.indexPrivateKey(key); err != nil {
 		t.Fatalf("indexPrivateKey: %v", err)
 	}
 
-	got, err := mod.PrivateKeyID(secp256k1api.PublicKey(key))
+	got, err := mod.PrivateKeyID(secp256k1.PublicKey(key))
 	if err != nil {
 		t.Fatalf("PrivateKeyID err = %v; want nil", err)
 	}
@@ -117,7 +117,7 @@ func TestPrivateKeyID(t *testing.T) {
 		t.Fatalf("PrivateKeyID = %v; want %v", got, want)
 	}
 
-	unknown := secp256k1api.PublicKey(secp256k1api.New())
+	unknown := secp256k1.PublicKey(secp256k1.New())
 	if _, err := mod.PrivateKeyID(unknown); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("PrivateKeyID(unknown key) err = %v; want %v", err, gorm.ErrRecordNotFound)
 	}

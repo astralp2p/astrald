@@ -4,14 +4,14 @@ import (
 	"context"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/messaging"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
 )
 
 // Wait parks until the owner's inbox holds a message it has not put away, and
 // answers it without bodies. A nil report is a caller that asked for no reports.
-func (mod *Module) Wait(ctx context.Context, owner *astral.Identity, req messaging.WaitRequest, report messagingmod.ProgressFunc) (*messaging.WaitResult, error) {
+func (mod *Module) Wait(ctx context.Context, owner *astral.Identity, req messagingapi.WaitRequest, report messagingmod.ProgressFunc) (*messagingapi.WaitResult, error) {
 	if !mod.hosts(owner) {
 		return nil, errNotParticipant
 	}
@@ -28,9 +28,9 @@ func (mod *Module) Wait(ctx context.Context, owner *astral.Identity, req messagi
 
 	list := envelopes(ans.Rows)
 
-	return &messaging.WaitResult{
+	return &messagingapi.WaitResult{
 		Messages:  list,
-		NextSince: astral.Uint64(messaging.NextSince(list, req.Since)),
+		NextSince: astral.Uint64(messagingapi.NextSince(list, req.Since)),
 		TimedOut:  len(list) == 0,
 		Granted:   astral.Duration(ans.Granted),
 		Waited:    astral.Duration(ans.Waited),
@@ -50,7 +50,7 @@ type waitRequest struct {
 // waitAnswer is what one park came back with: the rows, the window it was
 // given, and the time it actually held.
 type waitAnswer struct {
-	Rows    []*messaging.StoredMessage
+	Rows    []*messagingapi.StoredMessage
 	Granted time.Duration
 	Waited  time.Duration
 }
@@ -65,7 +65,7 @@ type waitAnswer struct {
 func (mod *Module) waitMessages(ctx context.Context, owner *astral.Identity, req waitRequest) (waitAnswer, error) {
 	var ans waitAnswer
 
-	q, err := mod.query(messaging.ListMessagesRequest{List: messaging.ListInbox, From: req.From, Since: req.Since})
+	q, err := mod.query(messagingapi.ListMessagesRequest{List: messagingapi.ListInbox, From: req.From, Since: req.Since})
 	if err != nil {
 		return ans, err
 	}

@@ -14,7 +14,7 @@ import (
 // black-holed; from then on it drops every byte in both directions and keeps
 // every connection open, as a path that vanished without a reset does.
 // note: copied from tests/e2e/reconnect-sync-after-dead-link/driver; a second
-// user does not make a shared package (plan decision D4).
+// user does not make a shared package.
 type relay struct {
 	ln     net.Listener
 	target string

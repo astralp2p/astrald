@@ -3,7 +3,7 @@ package apphost
 import (
 	"slices"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -13,7 +13,7 @@ import (
 // node of the local swarm: the issuer of its hosted_app contract.
 // why this node or a Privileged host: an app sees open offerings through its
 // host's standing, and service discovery is in the Privileged row of the
-// authorizers matrix alone (operator, 2026-12-01). An app hosted here keeps its
+// authorizers matrix alone. An app hosted here keeps its
 // view whatever powers this node holds.
 func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	if app == nil || app.IsZero() || mod.User == nil {
@@ -25,7 +25,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	}
 	contracts, err := mod.Auth.SignedContracts().
 		WithSubject(app).
-		WithAction(&apphostapi.HostedAppAction{}).
+		WithAction(&apphost.HostedAppAction{}).
 		Find(ctx.ExcludeZone(astral.ZoneNetwork))
 	if err != nil {
 		// why: a lookup fault must not read as membership.

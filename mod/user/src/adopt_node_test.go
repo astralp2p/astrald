@@ -127,12 +127,46 @@ func TestAdoptByAnotherCallerWaitsForTheUser(t *testing.T) {
 	settleJoins(t, a, b)
 }
 
-// requireAdoptWaitsForTheUser calls user.adopt of target on carrier as
-// caller. It fails unless target signs the proposal of its membership on
-// carrier, the request then stays open with no answer of the user until the
-// user approves it on keyNode, and user.adopt returns the membership that
-// answer signed.
-func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, caller, target *astral.Identity) {
+// TestNodeAdoptsWithItsOwnKey: the node's own identity calls user.adopt on a
+// member that holds the manage_swarm power, for manage_user_data. The member
+// approves the join as itself, and the call returns the membership it issued.
+func TestNodeAdoptsWithItsOwnKey(t *testing.T) {
+	a := runClaimed(t, "")
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	a.AddEndpoint(b)
+
+	ctx, cancel := netContext()
+	defer cancel()
+	m, err := userOn(a, a, a.Identity()).Adopt(ctx, b.Identity().String(), "manage_user_data")
+	if err != nil {
+		t.Fatalf("user.adopt of %v on %v as the node: %v", b.Identity(), a.Identity(), err)
+	}
+	requireMembership(t, m, a.Identity(), b.Identity())
+	settleJoins(t, a, b)
+}
+
+// TestNodeAdoptForAUserPowerWaitsForTheUser: the node's own identity calls
+// user.adopt for manage_swarm, which only the user grants, on the member that
+// holds the user key. The member does not sign as the user: the request waits
+// for the user's answer.
+//
+// why: the call of the node approves only as the node, so it never gets the
+// user's signature on a membership of its choosing.
+func TestNodeAdoptForAUserPowerWaitsForTheUser(t *testing.T) {
+	a := runClaimed(t, "")
+	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	a.AddEndpoint(b)
+
+	requireAdoptWaitsForTheUser(t, a, a, a.Identity(), b.Identity(), "manage_swarm")
+	settleJoins(t, a, b)
+}
+
+// requireAdoptWaitsForTheUser calls user.adopt of target for powers on
+// carrier as caller. It fails unless target signs the proposal of its
+// membership on carrier, the request then stays open with no answer of the
+// user until the user approves it on keyNode, and user.adopt returns the
+// membership that answer signed.
+func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, caller, target *astral.Identity, powers ...string) {
 	t.Helper()
 	userID := activeContractOf(keyNode).Issuer
 
@@ -144,7 +178,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	}
 	result := make(chan adopted, 1)
 	go func() {
-		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String(), "")
+		m, err := userOn(carrier, carrier, caller).Adopt(ctx, target.String(), strings.Join(powers, ","))
 		result <- adopted{m, err}
 	}()
 

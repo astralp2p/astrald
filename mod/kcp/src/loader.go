@@ -6,7 +6,7 @@ import (
 	kcpmod "github.com/astralp2p/astrald/mod/kcp"
 	"strings"
 
-	"github.com/astralp2p/astral-go/api/kcp"
+	kcpapi "github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core"
@@ -34,7 +34,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, l *log.Logger) (core.
 	for _, addr := range mod.config.Endpoints {
 		addr, _ = strings.CutPrefix(addr, fmt.Sprintf("%s:", kcpmod.ModuleName))
 
-		endpoint, err := kcp.ParseEndpoint(addr)
+		endpoint, err := kcpapi.ParseEndpoint(addr)
 		if err != nil {
 			mod.log.Errorv(0, "kcp module/Load invalid endpoint: %v", addr)
 			continue

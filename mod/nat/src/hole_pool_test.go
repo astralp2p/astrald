@@ -4,13 +4,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/nat"
+	natapi "github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/astral"
 	natmod "github.com/astralp2p/astrald/mod/nat"
 )
 
 func poolHole(nonce astral.Nonce, active, passive *astral.Identity) *Hole {
-	return NewHoleWithConn(nat.Hole{
+	return NewHoleWithConn(natapi.Hole{
 		Nonce:           nonce,
 		ActiveIdentity:  active,
 		PassiveIdentity: passive,

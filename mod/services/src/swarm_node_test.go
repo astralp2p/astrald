@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -14,7 +14,7 @@ import (
 	"github.com/astralp2p/astrald/core/nodetest"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user"
 )
 
 // TestUserSwarmDiscoverySeesMemberPrivateProvider: a and b are two nodes of one user, and b
@@ -73,7 +73,7 @@ func siblings(t *testing.T) swarmPair {
 		if err != nil {
 			t.Fatalf("user.info of %v: %v", held.Identity(), err)
 		}
-		if _, err := holder.Modules().Find("user").(usermod.Module).SwarmAdd(ctx, info.Contract); err != nil {
+		if _, err := holder.Modules().Find("user").(user.Module).SwarmAdd(ctx, info.Contract); err != nil {
 			t.Fatalf("%v adds the active contract of %v: %v", holder.Identity(), held.Identity(), err)
 		}
 	}
@@ -126,17 +126,17 @@ func advertiseOn(t *testing.T, n *nodetest.Node, open bool) *astral.Identity {
 }
 
 // discoveryContract is a contract from issuer to subject for the discovery of player on node.
-func discoveryContract(issuer, subject, node *astral.Identity) *auth.Contract {
+func discoveryContract(issuer, subject, node *astral.Identity) *authapi.Contract {
 	scope := astral.NewBundle()
 	rule := &services.DiscoveryRule{Services: []astral.String8{"player"}, Nodes: []*astral.Identity{node}}
 	// why panic: Append into an empty bundle fails only on an object that cannot encode.
 	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
 		panic(err)
 	}
-	return &auth.Contract{
+	return &authapi.Contract{
 		Issuer:  issuer,
 		Subject: subject,
-		Permits: []*auth.Permit{{
+		Permits: []*authapi.Permit{{
 			Action:      astral.String8(services.ServiceDiscoveryAction{}.ObjectType()),
 			Constraints: scope,
 		}},
@@ -145,11 +145,11 @@ func discoveryContract(issuer, subject, node *astral.Identity) *auth.Contract {
 }
 
 // indexSigned has issuer sign c as its issuer and subject as its subject, and target index it.
-func indexSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodetest.Node) {
+func indexSigned(t *testing.T, c *authapi.Contract, issuer, subject, target *nodetest.Node) {
 	t.Helper()
 
 	ctx := astral.NewContext(nil)
-	sc := &auth.SignedContract{Contract: c}
+	sc := &authapi.SignedContract{Contract: c}
 	if _, err := authOf(issuer).SignIssuer(ctx, sc); err != nil {
 		t.Fatalf("%v signs as the issuer: %v", issuer.Identity(), err)
 	}
@@ -166,7 +166,7 @@ func holdsHostedApp(n *nodetest.Node, host, app *astral.Identity) bool {
 	contracts, err := authOf(n).SignedContracts().
 		WithIssuer(host).
 		WithSubject(app).
-		WithAction(&apphost.HostedAppAction{}).
+		WithAction(&apphostapi.HostedAppAction{}).
 		Find(astral.NewContext(nil))
 	return err == nil && len(contracts) > 0
 }

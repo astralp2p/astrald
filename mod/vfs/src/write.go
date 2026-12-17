@@ -4,7 +4,7 @@ import (
 	"errors"
 	"math"
 
-	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/objects"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -54,7 +54,7 @@ func (mod *Module) findReplacedFile(vol *dbVolume, names []string) (*dbEntry, er
 }
 
 // openWriter opens a writer in the default write repository, the group local.
-func (mod *Module) openWriter(ctx *astral.Context) (objectsapi.Writer, error) {
+func (mod *Module) openWriter(ctx *astral.Context) (objects.Writer, error) {
 	repo := mod.Objects.WriteDefault()
 	if repo == nil {
 		return nil, vfsapi.ErrNoStorage
@@ -77,7 +77,7 @@ func receiveContent(ctx *astral.Context, ch *channel.Channel, w vfsapi.FileWrite
 			_, err := w.Write(*blob)
 			return err
 		},
-		func(*objectsapi.CommitMsg) (err error) {
+		func(*objects.CommitMsg) (err error) {
 			if entry, err = w.Commit(); err != nil {
 				return err
 			}

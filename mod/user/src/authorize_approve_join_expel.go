@@ -24,7 +24,7 @@ func (mod *Module) AuthorizeApproveJoin(ctx *astral.Context, a *user.ApproveJoin
 // AuthorizeApproveExpel allows the user to approve an expulsion, and nobody
 // else.
 //
-// why: only the user expels (operator, 2026-12-01), so no power covers it.
+// why: only the user expels, so no power covers it.
 func (mod *Module) AuthorizeApproveExpel(_ *astral.Context, a *user.ApproveExpelAction) bool {
 	return mod.authorizeUser(a.Actor())
 }

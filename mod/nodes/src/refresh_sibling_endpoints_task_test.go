@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
-	ipmod "github.com/astralp2p/astrald/mod/ip"
+	"github.com/astralp2p/astrald/mod/ip"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
@@ -151,7 +151,7 @@ func TestRefreshSiblingTask_RenewsRowExpiry(t *testing.T) {
 		t.Fatalf("seeded expiry in %v; want about 1 day", d)
 	}
 
-	f.answer = []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(row, 7*24*time.Hour)}
+	f.answer = []*nodesapi.EndpointWithTTL{nodesapi.NewEndpointWithTTL(row, 7*24*time.Hour)}
 	f.run(t)
 	f.requirePull(t, s, s)
 
@@ -191,7 +191,7 @@ type pullProbe struct {
 
 func newPullProbe(f *refreshFixture) *pullProbe {
 	p := &pullProbe{deadline: make(chan time.Duration, 16), gate: make(chan struct{})}
-	f.mod.resolveRemote = func(ctx *astral.Context, _, _ *astral.Identity) ([]*nodes.EndpointWithTTL, error) {
+	f.mod.resolveRemote = func(ctx *astral.Context, _, _ *astral.Identity) ([]*nodesapi.EndpointWithTTL, error) {
 		n := p.calls.Add(1)
 		if d, ok := ctx.Deadline(); ok {
 			p.deadline <- time.Until(d)
@@ -224,8 +224,8 @@ func TestRefreshSiblingTask_SharesSyncGateWithPartialClose(t *testing.T) {
 	eventually(t, "first pull", func() bool { return probe.calls.Load() == 1 })
 
 	// note: the first pull blocks; the close request folds into one rerun.
-	f.mod.onPartialLinkClose(&nodes.LinkClosedEvent{RemoteIdentity: s, LinkCount: 1})
-	f.mod.onPartialLinkClose(&nodes.LinkClosedEvent{RemoteIdentity: s, LinkCount: 1})
+	f.mod.onPartialLinkClose(&nodesapi.LinkClosedEvent{RemoteIdentity: s, LinkCount: 1})
+	f.mod.onPartialLinkClose(&nodesapi.LinkClosedEvent{RemoteIdentity: s, LinkCount: 1})
 	time.Sleep(absenceWindow)
 	if n := probe.calls.Load(); n != 1 {
 		t.Fatalf("%v pulls started while the first runs; want 1", n)
@@ -294,7 +294,7 @@ func TestRefreshSiblingTask_PullTimesOutAndReschedules(t *testing.T) {
 	f.member(true)
 
 	started := make(chan time.Duration, 1)
-	f.mod.resolveRemote = func(ctx *astral.Context, _, _ *astral.Identity) ([]*nodes.EndpointWithTTL, error) {
+	f.mod.resolveRemote = func(ctx *astral.Context, _, _ *astral.Identity) ([]*nodesapi.EndpointWithTTL, error) {
 		d, _ := ctx.Deadline()
 		started <- time.Until(d)
 		<-ctx.Done()
@@ -433,15 +433,15 @@ func TestRefreshSiblingTask_KeepsLocalRowsAliveWhileLinked(t *testing.T) {
 	local, public := f.member(true), f.member(true)
 	localRow, publicRow := tcpEndpoint("192.168.1.20"), tcpEndpoint("198.51.100.9")
 
-	f.mod.resolveRemote = func(_ *astral.Context, resolver, identity *astral.Identity) ([]*nodes.EndpointWithTTL, error) {
+	f.mod.resolveRemote = func(_ *astral.Context, resolver, identity *astral.Identity) ([]*nodesapi.EndpointWithTTL, error) {
 		f.pulls <- pull{resolver: resolver, identity: identity}
 		if identity.IsEqual(local) {
-			return []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(localRow, ipmod.LocalEndpointTTL)}, nil
+			return []*nodesapi.EndpointWithTTL{nodesapi.NewEndpointWithTTL(localRow, ip.LocalEndpointTTL)}, nil
 		}
-		return []*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(publicRow, ipmod.PublicEndpointTTL)}, nil
+		return []*nodesapi.EndpointWithTTL{nodesapi.NewEndpointWithTTL(publicRow, ip.PublicEndpointTTL)}, nil
 	}
-	soon := time.Now().Add(ipmod.LocalEndpointTTL).UTC()
-	week := time.Now().Add(ipmod.PublicEndpointTTL).UTC()
+	soon := time.Now().Add(ip.LocalEndpointTTL).UTC()
+	week := time.Now().Add(ip.PublicEndpointTTL).UTC()
 	if err := f.mod.db.AddEndpoint(local, localRow.Network(), localRow.Address(), &soon); err != nil {
 		t.Fatalf("seed local row: %v", err)
 	}
@@ -452,19 +452,19 @@ func TestRefreshSiblingTask_KeepsLocalRowsAliveWhileLinked(t *testing.T) {
 	f.mod.deferFullRefresh(clock.Now())
 
 	var elapsed time.Duration
-	for elapsed < 2*ipmod.LocalEndpointTTL {
+	for elapsed < 2*ip.LocalEndpointTTL {
 		f.run(t)
 		f.requirePull(t, local, local)
 		f.requireNoPull(t)
 		eventually(t, "the pull to end", func() bool { return f.mod.syncGate.idle(local) })
-		if got := time.Until(expiryOf(t, f.mod.db, local, localRow.Network(), localRow.Address())); got < ipmod.LocalEndpointTTL-time.Minute {
-			t.Fatalf("local row expires in %v after a run; want renewed to about %v", got, ipmod.LocalEndpointTTL)
+		if got := time.Until(expiryOf(t, f.mod.db, local, localRow.Network(), localRow.Address())); got < ip.LocalEndpointTTL-time.Minute {
+			t.Fatalf("local row expires in %v after a run; want renewed to about %v", got, ip.LocalEndpointTTL)
 		}
 
 		runs := scheduledTasks[*RefreshSiblingEndpointsTask](f.sched)
 		next := runs[len(runs)-1].delay
-		if next <= 0 || next >= ipmod.LocalEndpointTTL/2 {
-			t.Fatalf("next run in %v; want well inside %v", next, ipmod.LocalEndpointTTL)
+		if next <= 0 || next >= ip.LocalEndpointTTL/2 {
+			t.Fatalf("next run in %v; want well inside %v", next, ip.LocalEndpointTTL)
 		}
 		clock.advance(next)
 		elapsed += next
@@ -478,8 +478,8 @@ func TestRefreshSiblingTask_KeepsLocalRowsAliveWhileLinked(t *testing.T) {
 
 	// note: a pull stores its answer after it is counted; an idle gate has stored it.
 	eventually(t, "the 24 h run's pulls to end", func() bool { return f.mod.syncGate.idle(local) && f.mod.syncGate.idle(public) })
-	if got := time.Until(expiryOf(t, f.mod.db, local, localRow.Network(), localRow.Address())); got < ipmod.LocalEndpointTTL-time.Minute {
-		t.Fatalf("local row expires in %v after the 24 h run; want about %v", got, ipmod.LocalEndpointTTL)
+	if got := time.Until(expiryOf(t, f.mod.db, local, localRow.Network(), localRow.Address())); got < ip.LocalEndpointTTL-time.Minute {
+		t.Fatalf("local row expires in %v after the 24 h run; want about %v", got, ip.LocalEndpointTTL)
 	}
 	_ = f.mod.linkPool.links.Clear()
 	lapse := time.Now().Add(300 * time.Millisecond).UTC()

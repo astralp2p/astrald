@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/events"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	kcpgo "github.com/xtaci/kcp-go/v5"
 )
@@ -78,7 +78,7 @@ func newMoveFixture(t *testing.T) *moveFixture {
 	return f
 }
 
-func (f *moveFixture) resolveRemote(_ *astral.Context, resolver, identity *astral.Identity) ([]*nodes.EndpointWithTTL, error) {
+func (f *moveFixture) resolveRemote(_ *astral.Context, resolver, identity *astral.Identity) ([]*nodesapi.EndpointWithTTL, error) {
 	f.pulls <- routedPull{pull{resolver: resolver, identity: identity}, f.mod.linkPool.SelectLinkWith(resolver)}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -207,12 +207,12 @@ func (c *killablePacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 type kcpLinkConn struct {
 	*kcpgo.UDPSession
 	local, remote *astral.Identity
-	k             exonetmod.LinkKeepalive
+	k             exonet.LinkKeepalive
 }
 
-func (c *kcpLinkConn) LocalIdentity() *astral.Identity        { return c.local }
-func (c *kcpLinkConn) RemoteIdentity() *astral.Identity       { return c.remote }
-func (c *kcpLinkConn) LinkKeepalive() exonetmod.LinkKeepalive { return c.k }
+func (c *kcpLinkConn) LocalIdentity() *astral.Identity     { return c.local }
+func (c *kcpLinkConn) RemoteIdentity() *astral.Identity    { return c.remote }
+func (c *kcpLinkConn) LinkKeepalive() exonet.LinkKeepalive { return c.k }
 
 // kcpProcess is one run of the peer's process: a kcp listener on loopback whose
 // accepted session serves a mux that answers pings and queries.
@@ -264,7 +264,7 @@ func dialKcpLink(t *testing.T, mod *Module, p *kcpProcess, peerID *astral.Identi
 	sess.SetNoDelay(1, 10, 2, 1)
 	t.Cleanup(func() { sess.Close() })
 
-	k := exonetmod.LinkKeepalive{Idle: time.Hour, Timeout: timeout}
+	k := exonet.LinkKeepalive{Idle: time.Hour, Timeout: timeout}
 	link := newLink(mod, &kcpLinkConn{sess, mod.node.Identity(), peerID, k}, astral.NewNonce(), true)
 	if _, err := link.Ping(); err != nil {
 		t.Fatalf("the kcp link to the peer's process does not answer: %v", err)

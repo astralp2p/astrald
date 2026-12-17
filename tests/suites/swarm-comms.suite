@@ -5,9 +5,8 @@
 # the existing tests each flow rests on.
 #
 # Companion: swarm-comms-netsim.suite holds F5, the VM form of F6, M7, M9, M10
-# and tor-link, nat-punch, gateway-relay and nearby-* (operator decision D11,
-# 2026-11-20). This suite needs no netsim: every world is local. The
-# companion needs netsim.
+# and tor-link, nat-punch, gateway-relay and nearby-*. This suite needs no
+# netsim: every world is local. The companion needs netsim.
 #
 # Green (D11): 5 consecutive script runs and 1 agent run at a named astrald
 # commit; the companion 3 runs or a recorded waiver.

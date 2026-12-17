@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/events"
-	"github.com/astralp2p/astral-go/api/ip"
+	eventsapi "github.com/astralp2p/astral-go/api/events"
+	ipapi "github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
@@ -19,15 +19,15 @@ import (
 // ifaceIPs is an ip module whose interfaces hold a fixed set of addresses.
 type ifaceIPs struct {
 	ipmod.Module
-	ips []ip.IP
+	ips []ipapi.IP
 }
 
-func (i ifaceIPs) LocalIPs() ([]ip.IP, error) { return i.ips, nil }
+func (i ifaceIPs) LocalIPs() ([]ipapi.IP, error) { return i.ips, nil }
 
 // discardEvents drops emitted events.
 type discardEvents struct{ eventsmod.Module }
 
-func (discardEvents) Emit(data astral.Object) *events.Event { return &events.Event{Data: data} }
+func (discardEvents) Emit(data astral.Object) *eventsapi.Event { return &eventsapi.Event{Data: data} }
 
 // orderedProviders is the ip module that lists its providers' candidates in a
 // fixed order.
@@ -39,7 +39,7 @@ type orderedProviders struct {
 	providers []ipmod.PublicIPCandidateProvider
 }
 
-func (o orderedProviders) PublicIPCandidates() (out []ip.IP) {
+func (o orderedProviders) PublicIPCandidates() (out []ipapi.IP) {
 	for _, p := range o.providers {
 		out = append(out, p.PublicIPCandidates()...)
 	}
@@ -54,7 +54,7 @@ func realFinders(ifaceAddrs, observed []string) []ipmod.PublicIPCandidateProvide
 	nodesMod := &nodessrc.Module{Deps: nodessrc.Deps{Events: discardEvents{}}}
 
 	for _, addr := range observed {
-		ep := &tcp.Endpoint{IP: ip.IP(net.ParseIP(addr)), Port: 1791}
+		ep := &tcp.Endpoint{IP: ipapi.IP(net.ParseIP(addr)), Port: 1791}
 		nodesMod.AddObservedEndpoint(ep, ep.IP)
 	}
 
@@ -139,7 +139,7 @@ func TestGetLocalIPv4WithOnlyCarrierInternalAddress(t *testing.T) {
 	}
 }
 
-func ipStrings(ips []ip.IP) (out []string) {
+func ipStrings(ips []ipapi.IP) (out []string) {
 	for _, i := range ips {
 		out = append(out, i.String())
 	}

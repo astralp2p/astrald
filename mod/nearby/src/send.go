@@ -8,7 +8,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
-	ethermod "github.com/astralp2p/astrald/mod/ether"
+	"github.com/astralp2p/astrald/mod/ether"
 )
 
 // The periodic status interval, drawn uniformly from [minBroadcastInterval, maxBroadcastInterval].
@@ -131,5 +131,5 @@ func broadcastInterval() time.Duration {
 // why: with LAN discovery off every send fails the same way, and ether already logs the
 // cause once at load; an error log per periodic status hides real errors at level 0.
 func lanOff(err error) bool {
-	return errors.Is(err, ethermod.ErrNotListening)
+	return errors.Is(err, ether.ErrNotListening)
 }

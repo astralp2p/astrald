@@ -5,12 +5,12 @@ import (
 	_net "net"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/tcp"
 )
 
-func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (exonetmod.Conn, error) {
+func (mod *Module) Dial(ctx *astral.Context, endpoint exonetapi.Endpoint) (exonetmod.Conn, error) {
 	switch endpoint.Network() {
 	case "tcp", "inet":
 	default:

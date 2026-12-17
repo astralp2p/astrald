@@ -2,7 +2,7 @@ package indexing
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	modindexing "github.com/astralp2p/astral-go/api/indexing"
+	"github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -32,7 +32,7 @@ func (mod *Module) OpEnableRepo(ctx *astral.Context, q *routing.IncomingQuery, a
 
 	repo := mod.Objects.GetRepository(args.Repo)
 	if repo == nil {
-		return ch.Send(astral.Err(modindexing.ErrRepositoryNotFound))
+		return ch.Send(astral.Err(indexing.ErrRepositoryNotFound))
 	}
 
 	if args.Disable {

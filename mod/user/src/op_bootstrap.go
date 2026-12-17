@@ -47,7 +47,7 @@ type opBootstrapArgs struct {
 // the op claims this node with it, so neither may arrive over a link;
 // auth.sign_contract admits only local origin for the same reason.
 // why the manager besides the node: the manager claims the node with its App
-// token (operator decision, 2026-11-03).
+// token.
 // why: no named action guards this op; only the node itself or the manager may
 // claim an unclaimed node (isNodeOrManager).
 func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, args opBootstrapArgs) error {
@@ -265,7 +265,8 @@ func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signU
 
 // isNodeOrManager reports whether caller is this node or its manager.
 // note: user.bootstrap, user.join and user.file_expel_request admit only these
-// callers; a rule for one of the ops alone goes at that op's call site.
+// callers, and user.adopt admits them besides the user; a rule for one of the
+// ops alone goes at that op's call site.
 func (mod *Module) isNodeOrManager(caller *astral.Identity) bool {
 	if caller.IsEqual(mod.node.Identity()) {
 		return true

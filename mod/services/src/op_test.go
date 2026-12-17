@@ -250,7 +250,7 @@ func TestDiscoverRejectsAnInvalidList(t *testing.T) {
 	}
 }
 
-// TestDiscoverServesALinkCaller holds the 2026-10-01 decision: a query arriving
+// TestDiscoverServesALinkCaller: a query arriving
 // over a link is checked for the identity that sent it and answered from local
 // providers.
 func TestDiscoverServesALinkCaller(t *testing.T) {

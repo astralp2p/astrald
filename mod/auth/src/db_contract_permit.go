@@ -5,7 +5,7 @@ import (
 	"fmt"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 )
 
@@ -18,11 +18,11 @@ type dbContractPermit struct {
 
 func (dbContractPermit) TableName() string { return authmod.DBPrefix + "contract_permits" }
 
-func toPermit(row *dbContractPermit) (*auth.Permit, error) {
-	return astral.DecodeAs[*auth.Permit](row.Data)
+func toPermit(row *dbContractPermit) (*authapi.Permit, error) {
+	return astral.DecodeAs[*authapi.Permit](row.Data)
 }
 
-func fromPermit(objectID *astral.ObjectID, p *auth.Permit) (*dbContractPermit, error) {
+func fromPermit(objectID *astral.ObjectID, p *authapi.Permit) (*dbContractPermit, error) {
 	var buf bytes.Buffer
 	_, err := astral.Encode(&buf, p)
 	if err != nil {

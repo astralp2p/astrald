@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -103,7 +103,7 @@ func addLocalLeaf(t *testing.T, mod *Module, name string) {
 	if err := mod.AddRepository(name, mem.New(name, 0)); err != nil {
 		t.Fatalf("add %v: %v", name, err)
 	}
-	if err := mod.AddGroup(objects.RepoLocal, name); err != nil {
+	if err := mod.AddGroup(objectsapi.RepoLocal, name); err != nil {
 		t.Fatalf("add %v to local: %v", name, err)
 	}
 }
@@ -138,7 +138,7 @@ func TestPurge_HeldKeptInEveryRepository(t *testing.T) {
 	setTimes(t, mod, "disk2", held, 1, 0)
 	mod.AddHolder(holderFunc(func(id *astral.ObjectID) bool { return id.IsEqual(held) }))
 
-	got := purgeIDs(t, mod, objects.RepoLocal, 0, false)
+	got := purgeIDs(t, mod, objectsapi.RepoLocal, 0, false)
 
 	expectIDs(t, "purged", got, nil)
 	expectContains(t, mod, "disk1", held, true)
@@ -446,21 +446,21 @@ func TestPurge_GroupVisitsEachLeaf(t *testing.T) {
 	addLocalLeaf(t, mod, "disk1")
 	addLocalLeaf(t, mod, "disk2")
 	// why: a leaf below two groups is purged once.
-	mod.AddGroup(objects.RepoRemovable, "disk2")
+	mod.AddGroup(objectsapi.RepoRemovable, "disk2")
 
 	var want []*astral.ObjectID
-	for _, leaf := range []string{"mem0", objects.RepoSystem, "disk1", "disk2"} {
+	for _, leaf := range []string{"mem0", objectsapi.RepoSystem, "disk1", "disk2"} {
 		id := commitData(t, ctx, mod.GetRepository(leaf), "in "+leaf)
 		setTimes(t, mod, leaf, id, 1, 0)
 		want = append(want, id)
 	}
 
-	leaves := mod.trackedLeaves(mod.GetRepository(objects.RepoDevice))
+	leaves := mod.trackedLeaves(mod.GetRepository(objectsapi.RepoDevice))
 	if len(leaves) != 4 {
 		t.Fatalf("device has %d tracked leaves; want 4", len(leaves))
 	}
 
-	got := purgeIDs(t, mod, objects.RepoDevice, 0, false)
+	got := purgeIDs(t, mod, objectsapi.RepoDevice, 0, false)
 
 	expectIDs(t, "purged", got, idStrings(want...))
 }

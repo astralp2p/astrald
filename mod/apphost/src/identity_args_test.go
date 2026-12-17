@@ -6,20 +6,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/dir"
 )
 
 // namingDir resolves names in the order mod/dir/src/module.go does: the empty
 // name and "anyone" to the zero identity, then a hex identity, then an alias.
 // Every other method panics.
 type namingDir struct {
-	dirmod.Module
+	dir.Module
 	aliases map[string]*astral.Identity
 }
 
@@ -75,7 +75,7 @@ func TestListTokensFiltersByIdentity(t *testing.T) {
 
 // collectAnswers routes one query from an authorized caller and reads the
 // stream to its end: the access tokens it lists and the errors it answers.
-func collectAnswers(t *testing.T, fn any, queryString string) (tokens []*apphost.AccessToken, errs int) {
+func collectAnswers(t *testing.T, fn any, queryString string) (tokens []*apphostapi.AccessToken, errs int) {
 	t.Helper()
 
 	op, err := routing.NewOp(fn)
@@ -101,7 +101,7 @@ func collectAnswers(t *testing.T, fn any, queryString string) (tokens []*apphost
 				return
 			}
 			switch object := object.(type) {
-			case *apphost.AccessToken:
+			case *apphostapi.AccessToken:
 				tokens = append(tokens, object)
 			case *astral.ErrorMessage:
 				errs++

@@ -20,10 +20,10 @@ import (
 
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/tcp"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	apphostclient "github.com/astralp2p/astral-go/lib/apphost"
@@ -132,7 +132,7 @@ func (n *Node) User(caller *astral.Identity) *userClient.Client {
 
 // Bootstrap claims n with user.bootstrap as the node itself: generated words when words is
 // empty, else the given words.
-func (n *Node) Bootstrap(words string) *user.BootstrapResult {
+func (n *Node) Bootstrap(words string) *userapi.BootstrapResult {
 	n.t.Helper()
 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(Timeout)
@@ -150,7 +150,7 @@ func (n *Node) AddEndpoint(peer *Node) {
 	n.t.Helper()
 
 	e := &tcp.Endpoint{IP: loopback, Port: astral.Uint16(peer.port)}
-	err := n.Modules().Find("nodes").(nodesmod.Module).AddEndpoint(peer.Identity(), nodes.NewEndpointWithTTL(e))
+	err := n.Modules().Find("nodes").(nodesmod.Module).AddEndpoint(peer.Identity(), nodesapi.NewEndpointWithTTL(e))
 	if err != nil {
 		n.t.Fatalf("add the endpoint of %v: %v", peer.Identity(), err)
 	}

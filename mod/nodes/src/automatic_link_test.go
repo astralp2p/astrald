@@ -9,34 +9,34 @@ import (
 
 	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/gateway"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
-	"github.com/astralp2p/astrald/mod/exonet"
+	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 )
 
 // rowsResolver yields the rows listed for each identity.
 type rowsResolver struct {
-	rows sig.Map[string, []*nodes.EndpointWithTTL]
+	rows sig.Map[string, []*nodesapi.EndpointWithTTL]
 }
 
-func (r *rowsResolver) ResolveEndpoints(_ *astral.Context, id *astral.Identity) (<-chan *nodes.EndpointWithTTL, error) {
+func (r *rowsResolver) ResolveEndpoints(_ *astral.Context, id *astral.Identity) (<-chan *nodesapi.EndpointWithTTL, error) {
 	rows, _ := r.rows.Get(id.String())
 	return sig.ArrayToChan(rows), nil
 }
 
 func (r *rowsResolver) set(id *astral.Identity, endpoints ...exonetapi.Endpoint) {
-	rows := make([]*nodes.EndpointWithTTL, len(endpoints))
+	rows := make([]*nodesapi.EndpointWithTTL, len(endpoints))
 	for i, e := range endpoints {
-		rows[i] = nodes.NewEndpointWithTTL(e)
+		rows[i] = nodesapi.NewEndpointWithTTL(e)
 	}
 	r.rows.Set(id.String(), rows)
 }
 
 // endpointConn is a dialed conn that reports the endpoint it was dialed at, as a transport's conn does.
 type endpointConn struct {
-	exonet.Conn
+	exonetmod.Conn
 	remote exonetapi.Endpoint
 }
 
@@ -75,7 +75,7 @@ func (end *autoLinkEnd) ensureLink(target *astral.Identity, limit time.Duration)
 }
 
 // stallDial blocks until ctx ends, as a dial to a black-holed row does.
-func stallDial(ctx *astral.Context) (exonet.Conn, error) {
+func stallDial(ctx *astral.Context) (exonetmod.Conn, error) {
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -92,7 +92,7 @@ func TestAutomaticLinkingRelinksAKCPOnlyPeer(t *testing.T) {
 	peer := newLinkEnd(t)
 	restarted := newAutoLinkEnd(t, rowBudgetsOf(basicNetworks))
 	restarted.rows.set(peer.id, mustTCP(t, "192.0.2.2:1791"), mustKCP(t, "192.0.2.2:1792"))
-	restarted.exonet.dial = func(_ *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	restarted.exonet.dial = func(_ *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		if ep.Network() != "kcp" {
 			return nil, errors.New("connection refused")
 		}
@@ -122,7 +122,7 @@ func TestAutomaticLinkingTakesLiveTCPBesideDeadKCPRow(t *testing.T) {
 	peer := newLinkEnd(t)
 	node := newAutoLinkEnd(t, rowBudgetsOf(basicNetworks))
 	node.rows.set(peer.id, mustKCP(t, "192.0.2.2:1792"), mustTCP(t, "192.0.2.2:1791"))
-	node.exonet.dial = func(_ *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	node.exonet.dial = func(_ *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		if ep.Network() == "kcp" {
 			return silentPeer(t), nil
 		}
@@ -151,7 +151,7 @@ func TestAutomaticLinkingLinksAGatewayOnlyPeer(t *testing.T) {
 	peer := newLinkEnd(t)
 	node := newAutoLinkEnd(t, rowBudgetsOf(basicNetworks))
 	node.rows.set(peer.id, gateway.NewEndpoint(newTestIdentity(t), peer.id))
-	node.exonet.dial = func(_ *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	node.exonet.dial = func(_ *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		if ep.Network() != "gw" {
 			return nil, errors.New("unreachable")
 		}
@@ -182,7 +182,7 @@ func TestAutomaticLinkingMeasuresTenDeadRowsBesideTCP(t *testing.T) {
 		rows = append(rows, gateway.NewEndpoint(newTestIdentity(t), peer.id))
 	}
 	node.rows.set(peer.id, append(rows, mustTCP(t, "192.0.2.2:1791"))...)
-	node.exonet.dial = func(ctx *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	node.exonet.dial = func(ctx *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		switch ep.Network() {
 		case "kcp":
 			return silentPeer(t), nil
@@ -220,7 +220,7 @@ func TestAutomaticLinkingEndsAGatewayCycleWithinTheRowBudget(t *testing.T) {
 	node.rows.set(g2, gateway.NewEndpoint(g1, g2))
 
 	var dials atomic.Uint64
-	node.exonet.dial = func(ctx *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	node.exonet.dial = func(ctx *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		dials.Add(1)
 		gw := ep.(*gateway.Endpoint)
 		res := <-node.mod.linkPool.RetrieveLink(ctx, gw.GatewayID, WithStrategies(nodesmod.StrategyBasic, nodesmod.StrategyTor))

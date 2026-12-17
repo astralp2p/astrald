@@ -1,9 +1,9 @@
 package sys
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -15,7 +15,7 @@ import (
 // .ai/system/protocols/sys/README.md#manager.
 // why after the claim too: a claim keeps the manager, and the manager keeps
 // configuring the node.
-func (mod *Module) AuthorizeConfigureNodeState(_ *astral.Context, a *auth.ConfigureNodeStateAction) bool {
+func (mod *Module) AuthorizeConfigureNodeState(_ *astral.Context, a *authapi.ConfigureNodeStateAction) bool {
 	return mod.isManager(a.Actor())
 }
 
@@ -24,13 +24,13 @@ func (mod *Module) AuthorizeConfigureNodeState(_ *astral.Context, a *auth.Config
 //
 // why the manager: it lists every VFS and sets its limits and evaluator for
 // the node it manages; see .ai/system/protocols/sys/README.md#manager.
-func (mod *Module) AuthorizeVFSManage(_ *astral.Context, a *vfsapi.ManageAction) bool {
+func (mod *Module) AuthorizeVFSManage(_ *astral.Context, a *vfs.ManageAction) bool {
 	return mod.isManager(a.Actor())
 }
 
 // AuthorizeVFSRead grants reading every VFS of this node to the appointed
 // manager, in every node state. No write is granted.
-func (mod *Module) AuthorizeVFSRead(_ *astral.Context, a *vfsapi.ReadAction) bool {
+func (mod *Module) AuthorizeVFSRead(_ *astral.Context, a *vfs.ReadAction) bool {
 	return mod.isManager(a.Actor())
 }
 
@@ -45,7 +45,7 @@ func (mod *Module) AuthorizeVFSRead(_ *astral.Context, a *vfsapi.ReadAction) boo
 // binding of the user's key.
 // note: the op checks the action at admission only, so a binding opened before
 // the claim serves after it until its channel closes.
-func (mod *Module) AuthorizeRegisterSigner(ctx *astral.Context, a *auth.RegisterSignerAction) bool {
+func (mod *Module) AuthorizeRegisterSigner(ctx *astral.Context, a *authapi.RegisterSignerAction) bool {
 	return mod.NodeState(ctx) == user.StateUnclaimed && mod.isManager(a.Actor())
 }
 
@@ -54,14 +54,13 @@ func (mod *Module) AuthorizeRegisterSigner(ctx *astral.Context, a *auth.Register
 // query that originates on this node.
 //
 // why the manager: it provisions the apps of the node it manages, the user's
-// token included (D134, operator decision of 2026-12-11:
-// https://wiki.satforge.dev/doc/control-plane-astrald-decide-how-the-apps-page-and-as-user-ops-get-admin_manage_apps-on-the-tip-LmUTfsi5HA).
+// token included.
 // It holds the action by appointment, not by contract, so the action stays on
 // the notRequestable list of mod/auth.
 // why local queries only: a token minted here authenticates as any identity it
 // names, so a query from a link or an mcp listener is refused, and so is a
 // context that names no origin (authmod.IsLocalQuery).
-func (mod *Module) AuthorizeAdminManageApps(ctx *astral.Context, a *auth.AdminManageAppsAction) bool {
+func (mod *Module) AuthorizeAdminManageApps(ctx *astral.Context, a *authapi.AdminManageAppsAction) bool {
 	return authmod.IsLocalQuery(ctx) && mod.isManager(a.Actor())
 }
 

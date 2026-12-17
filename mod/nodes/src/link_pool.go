@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -87,7 +87,7 @@ func (pool *LinkPool) AddLink(link *Link) error {
 		pool.notifyLinkWatchers(link, nil)
 	}
 
-	pool.mod.Events.Emit(&nodes.LinkCreatedEvent{
+	pool.mod.Events.Emit(&nodesapi.LinkCreatedEvent{
 		RemoteIdentity: link.RemoteIdentity(),
 		LinkID:         link.id,
 		LinkCount:      astral.Uint32(linkCount),
@@ -107,7 +107,7 @@ func (pool *LinkPool) AddLink(link *Link) error {
 			return v.RemoteIdentity().IsEqual(link.RemoteIdentity())
 		})
 
-		pool.mod.Events.Emit(&nodes.LinkClosedEvent{
+		pool.mod.Events.Emit(&nodesapi.LinkClosedEvent{
 			RemoteIdentity: link.RemoteIdentity(),
 			Forced:         false,
 			LinkCount:      astral.Uint8(len(remaining)),

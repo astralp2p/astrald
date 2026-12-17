@@ -4,7 +4,7 @@ import (
 	gatewaymod "github.com/astralp2p/astrald/mod/gateway"
 	"sync"
 
-	"github.com/astralp2p/astral-go/api/gateway"
+	gatewayapi "github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
@@ -19,16 +19,16 @@ type registeredNode struct {
 	idleConns sig.Set[*idleConn]
 
 	mu         sync.RWMutex
-	visibility gateway.Visibility
+	visibility gatewayapi.Visibility
 }
 
-func (b *registeredNode) GetVisibility() gateway.Visibility {
+func (b *registeredNode) GetVisibility() gatewayapi.Visibility {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.visibility
 }
 
-func (b *registeredNode) SetVisibility(v gateway.Visibility) {
+func (b *registeredNode) SetVisibility(v gatewayapi.Visibility) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.visibility = v
@@ -64,16 +64,16 @@ func (b *registeredNode) Close() error {
 	return nil
 }
 
-func (mod *Module) register(ctx *astral.Context, identity *astral.Identity, visibility gateway.Visibility, network string) (gateway.Socket, error) {
+func (mod *Module) register(ctx *astral.Context, identity *astral.Identity, visibility gatewayapi.Visibility, network string) (gatewayapi.Socket, error) {
 	endpoint, err := mod.getGatewayEndpoint(network)
 	if err != nil {
-		return gateway.Socket{}, err
+		return gatewayapi.Socket{}, err
 	}
 
 	// If already registered, just update visibility and reuse existing connections.
 	if existing, ok := mod.registeredNodes.Get(identity.String()); ok {
 		existing.SetVisibility(visibility)
-		return gateway.Socket{
+		return gatewayapi.Socket{
 			Nonce:    existing.Nonce,
 			Endpoint: endpoint,
 		}, nil
@@ -87,7 +87,7 @@ func (mod *Module) register(ctx *astral.Context, identity *astral.Identity, visi
 
 	mod.registeredNodes.Set(identity.String(), node)
 
-	return gateway.Socket{
+	return gatewayapi.Socket{
 		Nonce:    node.Nonce,
 		Endpoint: endpoint,
 	}, nil

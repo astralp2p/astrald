@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // writeTempAndObject writes a temp file of an interrupted write and an object file into root.
@@ -51,14 +51,14 @@ type refusingObjects struct {
 
 var errRefused = errors.New("repo already added")
 
-func (o *refusingObjects) AddRepository(string, objectsmod.Repository) error {
+func (o *refusingObjects) AddRepository(string, objects.Repository) error {
 	return errRefused
 }
 
 // A refused registration deletes nothing, so a live repository on the same root keeps its writes in flight.
 func TestAddRepository_RefusedKeepsTempFiles(t *testing.T) {
 	mod, _ := newTreeModule(t)
-	mod.Objects = &refusingObjects{memObjects{repos: map[string]objectsmod.Repository{}}}
+	mod.Objects = &refusingObjects{memObjects{repos: map[string]objects.Repository{}}}
 	root := t.TempDir()
 	temp, object := writeTempAndObject(t, root)
 
@@ -110,7 +110,7 @@ func TestAddRepository_LiveRootRefused(t *testing.T) {
 // A refused registration releases the root it claimed.
 func TestAddRepository_RefusedReleasesRoot(t *testing.T) {
 	mod, _ := newTreeModule(t)
-	refusing := &refusingObjects{memObjects{repos: map[string]objectsmod.Repository{}}}
+	refusing := &refusingObjects{memObjects{repos: map[string]objects.Repository{}}}
 	mod.Objects = refusing
 	root := t.TempDir()
 
@@ -130,7 +130,7 @@ type writingObjects struct {
 	temp string
 }
 
-func (o *writingObjects) AddRepository(name string, repo objectsmod.Repository) error {
+func (o *writingObjects) AddRepository(name string, repo objects.Repository) error {
 	if err := os.WriteFile(o.temp, []byte("fresh"), 0o600); err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func TestAddRepository_KeepsTempFilesOfNewWriters(t *testing.T) {
 	root := t.TempDir()
 	stale, _ := writeTempAndObject(t, root)
 	fresh := filepath.Join(root, tempFilePrefix+"8899aabbccddeeff")
-	mod.Objects = &writingObjects{memObjects{repos: map[string]objectsmod.Repository{}}, fresh}
+	mod.Objects = &writingObjects{memObjects{repos: map[string]objects.Repository{}}, fresh}
 
 	if err := mod.addRepository("x", NewRepository(mod, "x", root)); err != nil {
 		t.Fatalf("addRepository: %v", err)

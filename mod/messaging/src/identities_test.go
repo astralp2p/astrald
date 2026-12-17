@@ -5,17 +5,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/messaging"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/dir"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
 	"gorm.io/gorm"
 )
 
 type stubApphost struct {
-	apphostmod.Module
+	apphost.Module
 	tokens map[string]*astral.Identity // issued tokens, keyed by token
 
 	// createErr is what CreateAccessToken answers instead of issuing a token.
@@ -54,7 +54,7 @@ func (s *stubApphost) DeleteAccessTokens(id *astral.Identity) error {
 }
 
 type stubDir struct {
-	dirmod.Module
+	dir.Module
 	aliases map[string]*astral.Identity
 }
 
@@ -257,8 +257,8 @@ func TestAFailedTokenRevokeKeepsTheMailbox(t *testing.T) {
 	identity := hostedParticipant(t, mod)
 	dir.aliases["scout"] = identity
 	apphost.tokens["issued"] = identity
-	mustInsertInbox(t, mod, &messaging.StoredMessage{
-		ID: messaging.NewMessageID(), Sender: astral.GenerateIdentity(), Recipient: identity, Content: "x",
+	mustInsertInbox(t, mod, &messagingapi.StoredMessage{
+		ID: messagingapi.NewMessageID(), Sender: astral.GenerateIdentity(), Recipient: identity, Content: "x",
 	})
 	apphost.deleteTokensErr = errors.New("token store is down")
 

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/astralp2p/astral-go/api/services"
+	servicesapi "github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	servicesmod "github.com/astralp2p/astrald/mod/services"
@@ -57,7 +57,7 @@ func registerService(mod servicesmod.Module, names string, e ServiceEvaluator) (
 	if e == nil {
 		return nil, errors.New("no evaluator")
 	}
-	list, err := services.ParseNames(names)
+	list, err := servicesapi.ParseNames(names)
 	if err != nil {
 		return nil, err
 	}
@@ -73,13 +73,13 @@ type nativeEvaluator struct {
 	e ServiceEvaluator
 }
 
-func (a nativeEvaluator) Evaluate(caller *astral.Identity, service string) *services.Update {
+func (a nativeEvaluator) Evaluate(caller *astral.Identity, service string) *servicesapi.Update {
 	if !a.e.Available(caller.String(), service) {
 		return nil
 	}
-	u := &services.Update{Available: true}
+	u := &servicesapi.Update{Available: true}
 	if ops := a.e.Operations(service); ops != "" {
-		list := &services.OperationsList{}
+		list := &servicesapi.OperationsList{}
 		for _, op := range strings.Split(ops, ",") {
 			list.Operations = append(list.Operations, astral.String8(strings.TrimSpace(op)))
 		}

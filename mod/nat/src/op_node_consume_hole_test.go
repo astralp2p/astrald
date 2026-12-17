@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nat"
+	natapi "github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/mod/dir"
@@ -46,12 +46,12 @@ type consumeFixture struct {
 func newConsumeFixture(t *testing.T) *consumeFixture {
 	t.Helper()
 	self, peer := astral.GenerateIdentity(), astral.GenerateIdentity()
-	shape := nat.Hole{
+	shape := natapi.Hole{
 		Nonce:           astral.NewNonce(),
 		ActiveIdentity:  self,
-		ActiveEndpoint:  nat.Endpoint{IP: ip.IP(net.ParseIP("10.0.0.1").To4()), Port: 40000},
+		ActiveEndpoint:  natapi.Endpoint{IP: ip.IP(net.ParseIP("10.0.0.1").To4()), Port: 40000},
 		PassiveIdentity: peer,
-		PassiveEndpoint: nat.Endpoint{IP: ip.IP(net.ParseIP("10.0.0.2").To4()), Port: 40001},
+		PassiveEndpoint: natapi.Endpoint{IP: ip.IP(net.ParseIP("10.0.0.2").To4()), Port: 40001},
 	}
 	aConn, bConn := NewMemPacketPair()
 	tick := WithPingInterval(50 * time.Millisecond)

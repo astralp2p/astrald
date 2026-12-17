@@ -6,7 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/astral"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 func newParserModule(aliases map[string]*astral.Identity) *Module {
@@ -18,8 +18,8 @@ func TestParseRejectsOtherNetworks(t *testing.T) {
 	gw, target := astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	ep, err := mod.Parse("tcp", gw.String()+":"+target.String())
-	if ep != nil || !errors.Is(err, exonetmod.ErrUnsupportedNetwork) {
-		t.Fatalf("Parse(tcp) = (%v, %v); want (nil, %v)", ep, err, exonetmod.ErrUnsupportedNetwork)
+	if ep != nil || !errors.Is(err, exonet.ErrUnsupportedNetwork) {
+		t.Fatalf("Parse(tcp) = (%v, %v); want (nil, %v)", ep, err, exonet.ErrUnsupportedNetwork)
 	}
 }
 

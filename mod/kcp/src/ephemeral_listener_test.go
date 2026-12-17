@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 // testServer builds a KCP server on an OS-chosen port. The handler is never
@@ -20,7 +20,7 @@ func testServer(t *testing.T, idleTimeout time.Duration) *Server {
 	t.Helper()
 
 	mod := &Module{log: log.New(astral.GenerateIdentity())}
-	handler := func(context.Context, exonetmod.Conn) (bool, error) { return false, nil }
+	handler := func(context.Context, exonet.Conn) (bool, error) { return false, nil }
 
 	return NewServer(mod, 0, handler, idleTimeout)
 }

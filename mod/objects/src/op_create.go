@@ -2,7 +2,7 @@ package objects
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -58,7 +58,7 @@ func (mod *Module) OpCreate(ctx *astral.Context, q *routing.IncomingQuery, args 
 			_, err = blob.WriteTo(w)
 			return
 		},
-		func(*objects.CommitMsg) error {
+		func(*objectsapi.CommitMsg) error {
 			// the commit response ends the op either way - the writer cannot
 			// accept blobs or a second commit past this point
 			objectID, err := w.Commit()

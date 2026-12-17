@@ -11,7 +11,7 @@ import (
 
 // purgeFloor is the default of Config.PurgeFloor, the shortest window a purge accepts.
 // note: the floor covers commits and reads. It closes the gap between the commit of a file's content and the write of its entry.
-// note: the operator accepted the floor for now; it may change later (VFS 6, §11 "objects: purge").
+// note: the floor is provisional (VFS 6, §11 "objects: purge").
 const purgeFloor = time.Hour
 
 // purgePageSize is how many candidates one listing query returns.

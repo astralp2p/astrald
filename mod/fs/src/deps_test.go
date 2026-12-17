@@ -10,16 +10,16 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/lib/paths"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // recordingObjects records the repositories a caller registers and answers nothing else.
 type recordingObjects struct {
-	objectsmod.Module
+	objects.Module
 	added []string
 }
 
-func (o *recordingObjects) AddRepository(name string, _ objectsmod.Repository) error {
+func (o *recordingObjects) AddRepository(name string, _ objects.Repository) error {
 	o.added = append(o.added, name)
 	return nil
 }

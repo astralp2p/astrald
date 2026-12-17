@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -17,11 +17,11 @@ import (
 // note: any cryptomod.Module method other than PrivateKey panics on the nil embedded interface.
 type privateKeyStore struct {
 	cryptomod.Module
-	key *crypto.PrivateKey
+	key *cryptoapi.PrivateKey
 	err error
 }
 
-func (s *privateKeyStore) PrivateKey(*astral.Context, *crypto.PublicKey) (*crypto.PrivateKey, error) {
+func (s *privateKeyStore) PrivateKey(*astral.Context, *cryptoapi.PublicKey) (*cryptoapi.PrivateKey, error) {
 	return s.key, s.err
 }
 
@@ -45,7 +45,7 @@ func TestEngineDerivePublicKey(t *testing.T) {
 }
 
 func TestEngineDerivePublicKeyRejectsForeignKeyType(t *testing.T) {
-	got, err := Engine{}.DerivePublicKey(astral.NewContext(nil), &crypto.PrivateKey{Type: "ed25519", Key: []byte{1}})
+	got, err := Engine{}.DerivePublicKey(astral.NewContext(nil), &cryptoapi.PrivateKey{Type: "ed25519", Key: []byte{1}})
 	if got != nil || !errors.Is(err, cryptomod.ErrUnsupportedKeyType) {
 		t.Fatalf("DerivePublicKey(ed25519) = %v, %v; want nil, %v", got, err, cryptomod.ErrUnsupportedKeyType)
 	}
@@ -56,12 +56,12 @@ func TestEngineNewHashSignerGuards(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		key    *crypto.PublicKey
+		key    *cryptoapi.PublicKey
 		scheme string
 		want   error
 	}{
-		{"foreign key type", &crypto.PublicKey{Type: "ed25519", Key: pub.Key}, crypto.SchemeASN1, cryptomod.ErrUnsupportedKeyType},
-		{"bip137 scheme", pub, crypto.SchemeBIP137, cryptomod.ErrUnsupportedScheme},
+		{"foreign key type", &cryptoapi.PublicKey{Type: "ed25519", Key: pub.Key}, cryptoapi.SchemeASN1, cryptomod.ErrUnsupportedKeyType},
+		{"bip137 scheme", pub, cryptoapi.SchemeBIP137, cryptomod.ErrUnsupportedScheme},
 	}
 
 	for _, tt := range tests {
@@ -80,7 +80,7 @@ func TestEngineNewHashSignerSignsVerifiableHash(t *testing.T) {
 	engine := engineWithStore(&privateKeyStore{key: key})
 	hash := sha256.Sum256([]byte("x"))
 
-	signer, err := engine.NewHashSigner(pub, crypto.SchemeASN1)
+	signer, err := engine.NewHashSigner(pub, cryptoapi.SchemeASN1)
 	if err != nil {
 		t.Fatalf("NewHashSigner err = %v; want nil", err)
 	}
@@ -99,7 +99,7 @@ func TestEngineNewHashSignerWrapsKeyLookupError(t *testing.T) {
 	lookupErr := errors.New("key not found")
 	engine := engineWithStore(&privateKeyStore{err: lookupErr})
 
-	_, err := engine.NewHashSigner(secp256k1api.PublicKey(secp256k1api.New()), crypto.SchemeASN1)
+	_, err := engine.NewHashSigner(secp256k1api.PublicKey(secp256k1api.New()), cryptoapi.SchemeASN1)
 	if !errors.Is(err, lookupErr) {
 		t.Fatalf("NewHashSigner err = %v; want it to wrap %v", err, lookupErr)
 	}

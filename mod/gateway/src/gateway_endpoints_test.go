@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/gateway"
-	"github.com/astralp2p/astral-go/api/nodes"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
+	gatewayapi "github.com/astralp2p/astral-go/api/gateway"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -26,7 +26,7 @@ const weekSeconds = 7 * 24 * 60 * 60
 
 type storedEndpoint struct {
 	identity *astral.Identity
-	endpoint *nodes.EndpointWithTTL
+	endpoint *nodesapi.EndpointWithTTL
 }
 
 // recordingNodes records every stored endpoint.
@@ -39,7 +39,7 @@ type recordingNodes struct {
 	stored []storedEndpoint
 }
 
-func (n *recordingNodes) AddEndpoint(identity *astral.Identity, endpoint *nodes.EndpointWithTTL) error {
+func (n *recordingNodes) AddEndpoint(identity *astral.Identity, endpoint *nodesapi.EndpointWithTTL) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.stored = append(n.stored, storedEndpoint{identity: identity, endpoint: endpoint})
@@ -63,7 +63,7 @@ type tcpExonet struct {
 	parsedEarly atomic.Bool
 }
 
-func (e *tcpExonet) Parse(network string, address string) (exonet.Endpoint, error) {
+func (e *tcpExonet) Parse(network string, address string) (exonetapi.Endpoint, error) {
 	select {
 	case <-e.ready:
 	default:
@@ -101,13 +101,13 @@ func (a yamlAssets) LoadYAML(_ string, out interface{}) error {
 }
 
 // resolveGatewayRows returns the gw rows the module resolves for an identity.
-func resolveGatewayRows(t *testing.T, mod *Module, identity *astral.Identity) []*nodes.EndpointWithTTL {
+func resolveGatewayRows(t *testing.T, mod *Module, identity *astral.Identity) []*nodesapi.EndpointWithTTL {
 	t.Helper()
 	ch, err := mod.ResolveEndpoints(astral.NewContext(context.Background()), identity)
 	if err != nil {
 		t.Fatalf("ResolveEndpoints: %v", err)
 	}
-	var rows []*nodes.EndpointWithTTL
+	var rows []*nodesapi.EndpointWithTTL
 	for row := range ch {
 		rows = append(rows, row)
 	}
@@ -193,20 +193,20 @@ func TestResolveEndpointsAdvertisesOnlyWhileRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	task := mod.NewMaintainGatewayConnectionsTask(gw, []exonet.Endpoint{configured}, gateway.VisibilityPublic)
+	task := mod.NewMaintainGatewayConnectionsTask(gw, []exonetapi.Endpoint{configured}, gatewayapi.VisibilityPublic)
 
 	registerEntered := make(chan struct{})
 	registerOK := make(chan struct{})
 	reregister := make(chan struct{})
 	var registers atomic.Uint64
-	task.register = func(ctx *astral.Context) (*gateway.Socket, error) {
+	task.register = func(ctx *astral.Context) (*gatewayapi.Socket, error) {
 		if registers.Add(1) == 1 {
 			close(registerEntered)
 			select {
 			case <-registerOK:
 			case <-time.After(time.Minute):
 			}
-			return &gateway.Socket{}, nil
+			return &gatewayapi.Socket{}, nil
 		}
 		close(reregister)
 		select {
@@ -219,7 +219,7 @@ func TestResolveEndpointsAdvertisesOnlyWhileRegistered(t *testing.T) {
 
 	poolUp := make(chan struct{})
 	poolEnd := make(chan struct{})
-	task.holdPool = func(*astral.Context, gateway.Socket) error {
+	task.holdPool = func(*astral.Context, gatewayapi.Socket) error {
 		close(poolUp)
 		select {
 		case <-poolEnd:
@@ -246,7 +246,7 @@ func TestResolveEndpointsAdvertisesOnlyWhileRegistered(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("while registered: got %v, want one gw row", rows)
 	}
-	want := gateway.NewEndpoint(gw, node.Identity())
+	want := gatewayapi.NewEndpoint(gw, node.Identity())
 	if rows[0].Network() != "gw" || rows[0].Address() != want.Address() {
 		t.Errorf("while registered: got %v:%v, want gw:%v", rows[0].Network(), rows[0].Address(), want.Address())
 	}
@@ -290,11 +290,11 @@ func TestHoldRegistrationRefreshesGatewayEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	task := mod.NewMaintainGatewayConnectionsTask(gw, []exonet.Endpoint{configured}, gateway.VisibilityPublic)
+	task := mod.NewMaintainGatewayConnectionsTask(gw, []exonetapi.Endpoint{configured}, gatewayapi.VisibilityPublic)
 	task.refreshInterval = 10 * time.Millisecond
 
 	refreshed := make(chan struct{})
-	task.holdPool = func(*astral.Context, gateway.Socket) error {
+	task.holdPool = func(*astral.Context, gatewayapi.Socket) error {
 		// why: one store at the start and two from the ticker.
 		deadline := time.After(10 * time.Second)
 		for len(store.list()) < 3 {
@@ -310,7 +310,7 @@ func TestHoldRegistrationRefreshesGatewayEndpoints(t *testing.T) {
 
 	ctx, cancel := astral.NewContext(context.Background()).WithCancel()
 	t.Cleanup(cancel)
-	if err := task.holdRegistration(ctx, gateway.Socket{}); !errors.Is(err, gatewaymod.ErrSocketUnreachable) {
+	if err := task.holdRegistration(ctx, gatewayapi.Socket{}); !errors.Is(err, gatewaymod.ErrSocketUnreachable) {
 		t.Fatalf("holdRegistration: got %v, want %v", err, gatewaymod.ErrSocketUnreachable)
 	}
 	waitClosed(t, refreshed, "the rows were not stored again while registered")

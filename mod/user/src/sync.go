@@ -18,7 +18,7 @@ func (mod *Module) syncAlias(ctx *astral.Context, nodeID *astral.Identity) (err 
 	}
 
 	// why this node as the caller: a member no longer relays as the user, and
-	// only the user adds nodes (operator decision, 2026-12-01). The peer's
+	// only the user adds nodes. The peer's
 	// SeeSwarm admits this node by the membership the user key signed.
 	var q = query.New(mod.node.Identity(), nodeID, user.OpInfo, nil)
 	ch, err := query.Route(ctx, mod.node, q)

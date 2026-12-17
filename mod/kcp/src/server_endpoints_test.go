@@ -10,7 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	kcpgo "github.com/xtaci/kcp-go/v5"
 )
 
@@ -26,8 +26,8 @@ func TestServerAcceptedConnEndpoints(t *testing.T) {
 	listenPort := probe.LocalAddr().(*net.UDPAddr).Port
 	probe.Close()
 
-	accepted := make(chan exonetmod.Conn, 1)
-	handler := func(_ context.Context, conn exonetmod.Conn) (bool, error) {
+	accepted := make(chan exonet.Conn, 1)
+	handler := func(_ context.Context, conn exonet.Conn) (bool, error) {
 		accepted <- conn
 		return false, nil
 	}
@@ -49,7 +49,7 @@ func TestServerAcceptedConnEndpoints(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	var conn exonetmod.Conn
+	var conn exonet.Conn
 	select {
 	case conn = <-accepted:
 	case <-time.After(5 * time.Second):

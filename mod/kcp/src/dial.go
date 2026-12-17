@@ -6,8 +6,8 @@ import (
 	kcpmod "github.com/astralp2p/astrald/mod/kcp"
 	"net"
 
-	"github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/kcp"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
+	kcpapi "github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/pkg/errors"
 	kcpgo "github.com/xtaci/kcp-go/v5"
@@ -16,7 +16,7 @@ import (
 var _ exonetmod.Dialer = &Module{}
 
 // Dial establishes a KCP session and wraps it as an exonet.Conn.
-func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (
+func (mod *Module) Dial(ctx *astral.Context, endpoint exonetapi.Endpoint) (
 	c exonetmod.Conn, err error) {
 	if endpoint.Network() != "kcp" {
 		return nil, exonetmod.ErrUnsupportedNetwork
@@ -26,7 +26,7 @@ func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (
 		return nil, exonetmod.ErrDisabledNetwork
 	}
 
-	remoteEndpoint, ok := endpoint.(*kcp.Endpoint)
+	remoteEndpoint, ok := endpoint.(*kcpapi.Endpoint)
 	if !ok {
 		return nil, fmt.Errorf("kcp/dial: endpoint is not a kcp endpoint")
 	}
@@ -49,7 +49,7 @@ func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (
 		}
 	}()
 
-	localEndpoint, err := kcp.ParseEndpoint(kcpConn.LocalAddr().String())
+	localEndpoint, err := kcpapi.ParseEndpoint(kcpConn.LocalAddr().String())
 	if err != nil {
 		return nil, fmt.Errorf("kcp/dial: parsing local endpoint failed: %w", err)
 	}
@@ -62,7 +62,7 @@ func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (
 
 // SetEndpointLocalSocket pins a local UDP port to a remote KCP endpoint address.
 // When replace is false, it fails if a mapping already exists; when true, it overwrites.
-func (mod *Module) SetEndpointLocalSocket(endpoint kcp.Endpoint, localSocket astral.Uint16, replace astral.Bool) error {
+func (mod *Module) SetEndpointLocalSocket(endpoint kcpapi.Endpoint, localSocket astral.Uint16, replace astral.Bool) error {
 	address := astral.String8(endpoint.Address())
 
 	if replace {
@@ -78,7 +78,7 @@ func (mod *Module) SetEndpointLocalSocket(endpoint kcp.Endpoint, localSocket ast
 	return nil
 }
 
-func (mod *Module) RemoveEndpointLocalSocket(endpoint kcp.Endpoint) error {
+func (mod *Module) RemoveEndpointLocalSocket(endpoint kcpapi.Endpoint) error {
 	address := astral.String8(endpoint.Address())
 
 	mod.ephemeralPortMappings.Delete(address)
@@ -90,7 +90,7 @@ func (mod *Module) GetEndpointsMappings() map[astral.String8]astral.Uint16 {
 }
 
 // prepareUDPConn creates a UDP connection, binding to an ephemeral local port if mapped.
-func (mod *Module) prepareUDPConn(endpoint *kcp.Endpoint) (*net.UDPConn, error) {
+func (mod *Module) prepareUDPConn(endpoint *kcpapi.Endpoint) (*net.UDPConn, error) {
 	laddr := &net.UDPAddr{Port: 0}
 	address := astral.String8(endpoint.Address())
 

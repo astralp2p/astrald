@@ -3,7 +3,7 @@ package nodes
 import (
 	"time"
 
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 // TransportProfile is every per-transport number that shapes link behaviour, keyed by Network() in transportProfiles.
@@ -85,7 +85,7 @@ func newPressureDetector(network string, now time.Time, onHigh func()) LinkPress
 
 // networkOf returns the network conn reports through its endpoints, or "unknown".
 func networkOf(conn any) string {
-	if c, ok := conn.(exonetmod.Conn); ok {
+	if c, ok := conn.(exonet.Conn); ok {
 		if e := c.RemoteEndpoint(); e != nil {
 			return e.Network()
 		}

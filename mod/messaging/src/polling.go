@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/messaging"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
 )
@@ -29,7 +29,7 @@ type pollRequest struct {
 // pollMessages parks until the owner's list holds a message the query matches,
 // and answers what it found. Nothing is stamped and nothing is taken, so two
 // participants waiting at once are answered the same messages.
-func (mod *Module) pollMessages(ctx context.Context, owner *astral.Identity, req pollRequest) ([]*messaging.StoredMessage, error) {
+func (mod *Module) pollMessages(ctx context.Context, owner *astral.Identity, req pollRequest) ([]*messagingapi.StoredMessage, error) {
 	deadline := time.NewTimer(req.Timeout)
 	defer deadline.Stop()
 

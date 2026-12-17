@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -26,20 +26,20 @@ type recordingAuth struct {
 	verdict bool
 
 	mu      sync.Mutex
-	actions []auth.ActionObject
+	actions []authapi.ActionObject
 }
 
-func (a *recordingAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
 	return a.verdict
 }
 
-func (a *recordingAuth) recorded() []auth.ActionObject {
+func (a *recordingAuth) recorded() []authapi.ActionObject {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]auth.ActionObject(nil), a.actions...)
+	return append([]authapi.ActionObject(nil), a.actions...)
 }
 
 // recordingWriter is the caller's end of the connection; it keeps the bytes the
@@ -140,7 +140,7 @@ func TestStoreObjectsRefusesCallerWithoutPermits(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: route: %v", op.name, err)
 			}
-			if got, want := w.refusal(t), auth.ErrNotPermitted.Error(); got != want {
+			if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
 				t.Fatalf("%s answered %q to a caller holding no permits; want %q", op.name, got, want)
 			}
 
@@ -149,9 +149,9 @@ func TestStoreObjectsRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("%s made %d authorization calls; want exactly 1", op.name, len(actions))
 			}
 
-			action, ok := actions[0].(*auth.StoreObjectsAction)
+			action, ok := actions[0].(*authapi.StoreObjectsAction)
 			if !ok {
-				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), (&auth.StoreObjectsAction{}).ObjectType())
+				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), (&authapi.StoreObjectsAction{}).ObjectType())
 			}
 
 			if !action.Actor().IsEqual(caller) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -19,7 +19,7 @@ type grantingAuth struct {
 	authmod.Module
 }
 
-func (grantingAuth) Authorize(*astral.Context, auth.ActionObject) bool { return true }
+func (grantingAuth) Authorize(*astral.Context, authapi.ActionObject) bool { return true }
 
 // unscannableRepository is a repository that exists and refuses to be scanned.
 //

@@ -5,20 +5,20 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/kcp"
+	kcpapi "github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	kcpmod "github.com/astralp2p/astrald/mod/kcp"
 )
 
 const testKCPAddr = "192.0.2.1:1792"
 
-func parseTestEndpoint(t *testing.T) *kcp.Endpoint {
+func parseTestEndpoint(t *testing.T) *kcpapi.Endpoint {
 	t.Helper()
 
-	e, err := kcp.ParseEndpoint(testKCPAddr)
+	e, err := kcpapi.ParseEndpoint(testKCPAddr)
 	if err != nil {
 		t.Fatalf("ParseEndpoint(%q): %v", testKCPAddr, err)
 	}
@@ -92,8 +92,8 @@ func TestParseNetworks(t *testing.T) {
 		t.Errorf("Parse(kcp).Address() = %q; want %q", got, testKCPAddr)
 	}
 
-	if _, err := mod.Parse("tcp", testKCPAddr); !errors.Is(err, exonetmod.ErrUnsupportedNetwork) {
-		t.Errorf("Parse(tcp) = %v; want %v", err, exonetmod.ErrUnsupportedNetwork)
+	if _, err := mod.Parse("tcp", testKCPAddr); !errors.Is(err, exonet.ErrUnsupportedNetwork) {
+		t.Errorf("Parse(tcp) = %v; want %v", err, exonet.ErrUnsupportedNetwork)
 	}
 }
 
@@ -109,8 +109,8 @@ func TestUnpackNetworks(t *testing.T) {
 		t.Errorf("Unpack(kcp).Address() = %q; want %q", got, testKCPAddr)
 	}
 
-	if _, err := mod.Unpack("udp", packed); !errors.Is(err, exonetmod.ErrUnsupportedNetwork) {
-		t.Errorf("Unpack(udp) = %v; want %v", err, exonetmod.ErrUnsupportedNetwork)
+	if _, err := mod.Unpack("udp", packed); !errors.Is(err, exonet.ErrUnsupportedNetwork) {
+		t.Errorf("Unpack(udp) = %v; want %v", err, exonet.ErrUnsupportedNetwork)
 	}
 
 	if _, err := mod.Unpack("kcp", []byte{1}); err == nil {
@@ -126,8 +126,8 @@ func TestDialGating(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tcp.ParseEndpoint: %v", err)
 	}
-	if _, err := mod.Dial(ctx, tcpEndpoint); !errors.Is(err, exonetmod.ErrUnsupportedNetwork) {
-		t.Errorf("Dial(tcp endpoint) = %v; want %v", err, exonetmod.ErrUnsupportedNetwork)
+	if _, err := mod.Dial(ctx, tcpEndpoint); !errors.Is(err, exonet.ErrUnsupportedNetwork) {
+		t.Errorf("Dial(tcp endpoint) = %v; want %v", err, exonet.ErrUnsupportedNetwork)
 	}
 
 	off := astral.Bool(false)
@@ -136,7 +136,7 @@ func TestDialGating(t *testing.T) {
 	}
 
 	// note: the gate returns before a UDP socket is bound, so no network is touched.
-	if _, err := mod.Dial(ctx, parseTestEndpoint(t)); !errors.Is(err, exonetmod.ErrDisabledNetwork) {
-		t.Errorf("Dial(kcp endpoint) with dial off = %v; want %v", err, exonetmod.ErrDisabledNetwork)
+	if _, err := mod.Dial(ctx, parseTestEndpoint(t)); !errors.Is(err, exonet.ErrDisabledNetwork) {
+		t.Errorf("Dial(kcp endpoint) with dial off = %v; want %v", err, exonet.ErrDisabledNetwork)
 	}
 }

@@ -19,6 +19,6 @@ long-lived mesh app, and the apps reach each other on the first attempt.
 The chain: `swarm-churn-setup` → `swarm-churn-restart` → `swarm-churn-join` →
 `swarm-churn-late-app` → `swarm-churn-leave` → `swarm-survives-churn`. Each
 step performs one churn event and its oracle judges recovery from the apps'
-records. The 60 s bound per step is the umbrella's decision D11.
+records. Each step has a 60 s bound.
 
 Spec: `.ai/system/topics/app-routing.md` (Reach).

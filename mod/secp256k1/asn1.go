@@ -7,13 +7,13 @@ import (
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 )
 
 // SignASN1 produces an ASN.1-encoded ECDSA signature over hash.
 // Rejects keys whose type is not KeyType.
-func SignASN1(key *crypto.PrivateKey, hash []byte) (*crypto.Signature, error) {
+func SignASN1(key *cryptoapi.PrivateKey, hash []byte) (*cryptoapi.Signature, error) {
 	switch {
 	case key.Type != secp256k1api.KeyType:
 		return nil, cryptomod.ErrUnsupportedKeyType
@@ -28,7 +28,7 @@ func SignASN1(key *crypto.PrivateKey, hash []byte) (*crypto.Signature, error) {
 		return nil, err
 	}
 
-	return &crypto.Signature{
+	return &cryptoapi.Signature{
 		Scheme: "asn1",
 		Data:   sig,
 	}, nil
@@ -36,7 +36,7 @@ func SignASN1(key *crypto.PrivateKey, hash []byte) (*crypto.Signature, error) {
 
 // VerifyASN1 checks an ASN.1-encoded ECDSA signature over hash.
 // Accepts only KeyType keys and the "asn1" scheme; returns ErrInvalidSignature on mismatch.
-func VerifyASN1(key *crypto.PublicKey, hash []byte, sig *crypto.Signature) error {
+func VerifyASN1(key *cryptoapi.PublicKey, hash []byte, sig *cryptoapi.Signature) error {
 	switch {
 	case key.Type != secp256k1api.KeyType:
 		return cryptomod.ErrUnsupportedKeyType

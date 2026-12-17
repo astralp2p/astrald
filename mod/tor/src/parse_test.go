@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/tor"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	"github.com/astralp2p/astrald/mod/tor/tc"
 )
 
@@ -118,8 +118,8 @@ func TestUnpackRoundTrip(t *testing.T) {
 		t.Errorf("Unpack = %v; want %v", got.Address(), e.Address())
 	}
 
-	if _, err := (&Module{}).Unpack("tcp", e.Pack()); !errors.Is(err, exonetmod.ErrUnsupportedNetwork) {
-		t.Errorf("Module.Unpack(tcp) = %v; want %v", err, exonetmod.ErrUnsupportedNetwork)
+	if _, err := (&Module{}).Unpack("tcp", e.Pack()); !errors.Is(err, exonet.ErrUnsupportedNetwork) {
+		t.Errorf("Module.Unpack(tcp) = %v; want %v", err, exonet.ErrUnsupportedNetwork)
 	}
 
 	if _, err := Unpack(e.Pack()[:10]); err == nil {

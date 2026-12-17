@@ -16,8 +16,7 @@ func loadConfig(t *testing.T, src string) (Config, error) {
 }
 
 // TestConfigDefaultsMatchTheDistribution: the code defaults are the
-// distribution's apphost.yaml, register_self_approve off among them (held
-// decision S7).
+// distribution's apphost.yaml, register_self_approve off among them.
 func TestConfigDefaultsMatchTheDistribution(t *testing.T) {
 	distribution := `
 gate:

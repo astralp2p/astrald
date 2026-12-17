@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/tcp"
@@ -62,14 +62,14 @@ type gatewayHost struct {
 	served  []net.Conn
 }
 
-func (h *gatewayHost) Parse(network string, address string) (exonet.Endpoint, error) {
+func (h *gatewayHost) Parse(network string, address string) (exonetapi.Endpoint, error) {
 	if network != "tcp" {
 		return nil, exonetmod.ErrUnsupportedNetwork
 	}
 	return tcp.ParseEndpoint(address)
 }
 
-func (h *gatewayHost) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (exonetmod.Conn, error) {
+func (h *gatewayHost) Dial(ctx *astral.Context, endpoint exonetapi.Endpoint) (exonetmod.Conn, error) {
 	if endpoint.Address() != gatewayAddr {
 		return nil, errors.New("no route to " + endpoint.Address())
 	}
@@ -124,7 +124,7 @@ func newConfiguredGateway(t *testing.T, endpoints []string) *configuredGateway {
 		log:             log.New(gwID),
 		ctx:             gwCtx,
 		config:          Config{Gateway: GatewayConfig{Enabled: true}},
-		configEndpoints: map[string]exonet.Endpoint{"tcp": &tcp.Endpoint{IP: ip.IP(net.ParseIP("198.51.100.1").To4()), Port: 1795}},
+		configEndpoints: map[string]exonetapi.Endpoint{"tcp": &tcp.Endpoint{IP: ip.IP(net.ParseIP("198.51.100.1").To4()), Port: 1795}},
 	}
 	f.host = &gatewayHost{gw: f.gw}
 

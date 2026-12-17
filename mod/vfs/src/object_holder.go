@@ -2,10 +2,10 @@ package vfs
 
 import (
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
-var _ objectsmod.Holder = &Module{}
+var _ objects.Holder = &Module{}
 
 // HoldObject reports whether any file of any VFS has the ObjectID as its content, or any folder as its cached
 // directory. The objects module never purges a held object.

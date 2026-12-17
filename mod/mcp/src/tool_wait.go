@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/messaging"
+	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,7 +45,7 @@ func (mod *Module) waitTool(agentID *astral.Identity) mcpsdk.ToolHandlerFor[wait
 			return nil, out, err
 		}
 
-		ans, err := mod.Messaging.Wait(ctx, agentID, messaging.WaitRequest{
+		ans, err := mod.Messaging.Wait(ctx, agentID, messagingapi.WaitRequest{
 			From:    in.From,
 			Since:   since,
 			Timeout: time.Duration(in.TimeoutSecs) * time.Second,

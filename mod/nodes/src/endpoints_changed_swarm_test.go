@@ -10,7 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/tcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // swarmAnnounceDelay replaces the 5 s announcement wait in the swarm tests.
@@ -123,7 +123,7 @@ func (n *swarmNode) userSwarm() swarmFake {
 
 // swarmNodeObjects is the objects module of a swarm node: a push reaches a linked node.
 type swarmNodeObjects struct {
-	objectsmod.Module
+	objects.Module
 	node *swarmNode
 }
 

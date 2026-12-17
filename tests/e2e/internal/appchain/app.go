@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
@@ -51,7 +51,7 @@ func Register(ctx *astral.Context, host provider.Node, name string) (*App, error
 		return nil, err
 	}
 	noVFS := astral.Bool(false)
-	tok, err := apphostcli.New(nil, host.Admin()).RegisterWith(ctx, &apphostapi.RegisterRequest{Name: astral.String8(name), Vfs: &noVFS})
+	tok, err := apphostcli.New(nil, host.Admin()).RegisterWith(ctx, &apphost.RegisterRequest{Name: astral.String8(name), Vfs: &noVFS})
 	if err != nil {
 		return nil, fmt.Errorf("register %q on %v: %w", name, hostID, err)
 	}

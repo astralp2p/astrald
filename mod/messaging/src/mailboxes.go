@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	messagingmod "github.com/astralp2p/astrald/mod/messaging"
+	"github.com/astralp2p/astrald/mod/messaging"
 	"gorm.io/gorm"
 )
 
@@ -76,7 +76,7 @@ func (mod *Module) withdrawMailbox(identity *astral.Identity) error {
 
 	err := mod.db.DeleteMailbox(identity)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return messagingmod.ErrIdentityNotFound
+		return messaging.ErrIdentityNotFound
 	}
 	return err
 }

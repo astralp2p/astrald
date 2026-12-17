@@ -4,12 +4,12 @@ import (
 	"bytes"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-func (mod *Module) Unpack(network string, data []byte) (exonet.Endpoint, error) {
+func (mod *Module) Unpack(network string, data []byte) (exonetapi.Endpoint, error) {
 	if network != NetworkName {
 		return nil, exonetmod.ErrUnsupportedNetwork
 	}

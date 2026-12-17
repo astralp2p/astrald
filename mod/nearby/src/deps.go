@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/auth"
@@ -58,7 +58,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 
 // bindSettings binds the mode and silent_listen to the tree under root and writes the
 // values nearby.yaml states.
-func (mod *Module) bindSettings(ctx *astral.Context, root tree.Node) error {
+func (mod *Module) bindSettings(ctx *astral.Context, root treeapi.Node) error {
 	if err := mod.mode.BindPath(ctx, root, modePath, true); err != nil {
 		return err
 	}

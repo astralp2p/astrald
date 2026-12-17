@@ -8,8 +8,8 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nearby"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
@@ -19,14 +19,14 @@ import (
 type statusCase struct {
 	name    string
 	owned   bool
-	stored  *nearby.Mode
+	stored  *nearbyapi.Mode
 	types   []string // note: nil when nothing is sent
 	stealth bool
 }
 
 func statusCases() []statusCase {
-	visible, stealth := nearby.ModeVisible, nearby.ModeStealth
-	flag, profile, hint := nearby.NewFlag("").ObjectType(), (&nearby.PublicProfile{}).ObjectType(), (&nearby.StealthHint{}).ObjectType()
+	visible, stealth := nearbyapi.ModeVisible, nearbyapi.ModeStealth
+	flag, profile, hint := nearbyapi.NewFlag("").ObjectType(), (&nearbyapi.PublicProfile{}).ObjectType(), (&nearbyapi.StealthHint{}).ObjectType()
 	return []statusCase{
 		{"unowned", false, nil, []string{flag, profile}, false},
 		{"owned, visible", true, &visible, []string{profile}, false},
@@ -66,10 +66,10 @@ func TestStatusCarriesTheProofLast(t *testing.T) {
 	}
 }
 
-func requireStatusTypes(t *testing.T, s *nearby.StatusMessage, want []string) {
+func requireStatusTypes(t *testing.T, s *nearbyapi.StatusMessage, want []string) {
 	t.Helper()
 	objs := s.Attachments.Objects()
-	want = append(want, (&nearby.StatusProof{}).ObjectType())
+	want = append(want, (&nearbyapi.StatusProof{}).ObjectType())
 	if len(objs) != len(want) {
 		t.Fatalf("status holds %d attachments; want %v", len(objs), want)
 	}
@@ -81,23 +81,23 @@ func requireStatusTypes(t *testing.T, s *nearby.StatusMessage, want []string) {
 }
 
 // requireProof checks the proof is the node's signature, plain or wrapped, stamped now.
-func requireProof(t *testing.T, h *harness, s *nearby.StatusMessage, stealth bool) {
+func requireProof(t *testing.T, h *harness, s *nearbyapi.StatusMessage, stealth bool) {
 	t.Helper()
-	others, proof, ok := nearby.SplitProof(s.Attachments.Objects())
+	others, proof, ok := nearbyapi.SplitProof(s.Attachments.Objects())
 	if !ok {
 		t.Fatal("status has no valid proof")
 	}
 	if !proof.Timestamp.Time().Equal(h.clock.now()) {
 		t.Fatalf("proof stamped %v; want %v", proof.Timestamp, h.clock.now())
 	}
-	hash, err := nearby.ProofHash(others, proof.Nonce, proof.Timestamp)
+	hash, err := nearbyapi.ProofHash(others, proof.Nonce, proof.Timestamp)
 	if err != nil {
 		t.Fatalf("ProofHash: %v", err)
 	}
 
-	key := secp256k1.FromIdentity(h.self)
+	key := secp256k1api.FromIdentity(h.self)
 	plain := secp256k1mod.VerifyASN1(key, hash, &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16(proof.Sig)})
-	unwrapped := nearby.WrapProofSig(h.self, proof.Nonce, proof.Sig)
+	unwrapped := nearbyapi.WrapProofSig(h.self, proof.Nonce, proof.Sig)
 	wrapped := secp256k1mod.VerifyASN1(key, hash, &crypto.Signature{Scheme: crypto.SchemeASN1, Data: unwrapped})
 
 	switch {
@@ -113,11 +113,11 @@ func requireProof(t *testing.T, h *harness, s *nearby.StatusMessage, stealth boo
 // A node sends nothing in Silent, and nothing in Stealth while its composers attach
 // nothing (no active contract); it then signs nothing.
 func TestStatusIsNilWithoutAttachmentsOrInSilent(t *testing.T) {
-	silent := nearby.ModeSilent
+	silent := nearbyapi.ModeSilent
 	cases := []struct {
 		name      string
 		owner     *astral.Identity
-		stored    *nearby.Mode
+		stored    *nearbyapi.Mode
 		composers uint64
 	}{
 		{"silent", astral.GenerateIdentity(), &silent, 0},
@@ -151,7 +151,7 @@ func TestStatusIsNilWithoutAttachmentsOrInSilent(t *testing.T) {
 type proofComposer struct{ err error }
 
 func (c *proofComposer) ComposeStatus(comp nearbymod.Composition) {
-	c.err = comp.Attach(&nearby.StatusProof{Nonce: 1, Sig: make([]byte, 8)})
+	c.err = comp.Attach(&nearbyapi.StatusProof{Nonce: 1, Sig: make([]byte, 8)})
 }
 
 // A composer cannot attach a StatusProof; the status keeps nearby's one proof, last.
@@ -168,7 +168,7 @@ func TestCompositionRefusesAStatusProof(t *testing.T) {
 	if !errors.Is(pc.err, nearbymod.ErrStatusProofAttached) {
 		t.Fatalf("Attach(StatusProof) = %v; want %v", pc.err, nearbymod.ErrStatusProofAttached)
 	}
-	if _, _, ok := nearby.SplitProof(s.Attachments.Objects()); !ok {
+	if _, _, ok := nearbyapi.SplitProof(s.Attachments.Objects()); !ok {
 		t.Fatal("status does not end in exactly one proof")
 	}
 }
@@ -180,7 +180,7 @@ func TestAStatusSentIsAcceptedByAPeer(t *testing.T) {
 		user := astral.GenerateIdentity()
 		sender, receiver := newHarness(t, user), newHarness(t, user)
 		if !stealth {
-			sender.setMode(t, nearby.ModeVisible)
+			sender.setMode(t, nearbyapi.ModeVisible)
 		}
 		sender.mod.AddStatusComposer(&modeComposer{mod: sender.mod, owner: user})
 		receiver.mod.recognizers.Add(userRecognizer(user))
@@ -214,10 +214,10 @@ func TestBroadcastAndScanPushToEverySubnet(t *testing.T) {
 	if len(pushed) != 2 || len(subnetted) != 0 {
 		t.Fatalf("sent %d broadcasts and %d subnet broadcasts; want 2 and 0", len(pushed), len(subnetted))
 	}
-	if _, ok := pushed[0].(*nearby.StatusMessage); !ok {
+	if _, ok := pushed[0].(*nearbyapi.StatusMessage); !ok {
 		t.Fatalf("first push is %v; want the status", pushed[0].ObjectType())
 	}
-	if _, ok := pushed[1].(*nearby.ScanMessage); !ok {
+	if _, ok := pushed[1].(*nearbyapi.ScanMessage); !ok {
 		t.Fatalf("second push is %v; want a scan", pushed[1].ObjectType())
 	}
 }
@@ -236,10 +236,10 @@ func TestAddressChangeSendsTheStatusThenAScan(t *testing.T) {
 	if len(pushed) != 2 {
 		t.Fatalf("sent %d datagrams; want the status and a scan", len(pushed))
 	}
-	if _, ok := pushed[0].(*nearby.StatusMessage); !ok {
+	if _, ok := pushed[0].(*nearbyapi.StatusMessage); !ok {
 		t.Fatalf("first push is %v; want the status", pushed[0].ObjectType())
 	}
-	if _, ok := pushed[1].(*nearby.ScanMessage); !ok {
+	if _, ok := pushed[1].(*nearbyapi.ScanMessage); !ok {
 		t.Fatalf("second push is %v; want a scan", pushed[1].ObjectType())
 	}
 }
@@ -249,7 +249,7 @@ func TestAddressChangeSendsTheStatusThenAScan(t *testing.T) {
 func TestPeriodicStatusInterval(t *testing.T) {
 	owner := astral.GenerateIdentity()
 	h := newHarness(t, owner)
-	h.setMode(t, nearby.ModeVisible)
+	h.setMode(t, nearbyapi.ModeVisible)
 	h.mod.AddStatusComposer(&modeComposer{mod: h.mod, owner: owner})
 
 	ctx, cancel := astral.NewContext(nil).WithCancel()
@@ -270,7 +270,7 @@ func TestPeriodicStatusInterval(t *testing.T) {
 	}
 
 	h.clock.nextWait(t)
-	h.setMode(t, nearby.ModeStealth)
+	h.setMode(t, nearbyapi.ModeStealth)
 	h.ether.waitSend(t)
 	h.clock.nextWait(t)
 
@@ -281,7 +281,7 @@ func TestPeriodicStatusInterval(t *testing.T) {
 	if len(pushed) != 5 {
 		t.Fatalf("sent %d statuses; want 5", len(pushed))
 	}
-	if _, ok := astral.First[*nearby.StealthHint](pushed[4].(*nearby.StatusMessage).Attachments.Objects()); !ok {
+	if _, ok := astral.First[*nearbyapi.StealthHint](pushed[4].(*nearbyapi.StatusMessage).Attachments.Objects()); !ok {
 		t.Fatal("the status after the mode change holds no stealth hint")
 	}
 }
@@ -305,7 +305,7 @@ func TestBroadcastIntervalRange(t *testing.T) {
 // scan reply, its own scan, nearby.broadcast and nearby.scan.
 func TestSilentSendsNothing(t *testing.T) {
 	h := newHarness(t, astral.GenerateIdentity())
-	h.setMode(t, nearby.ModeSilent)
+	h.setMode(t, nearbyapi.ModeSilent)
 	c := &modeComposer{mod: h.mod}
 	h.mod.AddStatusComposer(c)
 	h.mod.Auth = &recordingAuth{verdict: true}
@@ -348,7 +348,7 @@ func TestSilentSendsNothing(t *testing.T) {
 type switchingComposer struct {
 	modeComposer
 	t    *testing.T
-	mode nearby.Mode
+	mode nearbyapi.Mode
 }
 
 func (c *switchingComposer) ComposeStatus(comp nearbymod.Composition) {
@@ -361,11 +361,11 @@ func (c *switchingComposer) ComposeStatus(comp nearbymod.Composition) {
 // A mode change while the composers run leaves the status whole: a stealth hint carries a
 // wrapped signature and a public profile a plain one.
 func TestStatusWrapFollowsTheAttachments(t *testing.T) {
-	visible, stealth := nearby.ModeVisible, nearby.ModeStealth
-	hint, profile := (&nearby.StealthHint{}).ObjectType(), (&nearby.PublicProfile{}).ObjectType()
+	visible, stealth := nearbyapi.ModeVisible, nearbyapi.ModeStealth
+	hint, profile := (&nearbyapi.StealthHint{}).ObjectType(), (&nearbyapi.PublicProfile{}).ObjectType()
 	cases := []struct {
 		name         string
-		stored, next nearby.Mode
+		stored, next nearbyapi.Mode
 		types        []string
 		wrapped      bool
 	}{
@@ -402,7 +402,7 @@ func TestEveryStatusCarriesAFreshNonce(t *testing.T) {
 		if err != nil || s == nil {
 			t.Fatalf("status %d: status() = %v, %v", i, s, err)
 		}
-		_, proof, _ := nearby.SplitProof(s.Attachments.Objects())
+		_, proof, _ := nearbyapi.SplitProof(s.Attachments.Objects())
 		if seen[proof.Nonce] {
 			t.Fatalf("status %d reuses the nonce %v", i, proof.Nonce)
 		}

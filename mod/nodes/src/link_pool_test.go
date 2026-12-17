@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
@@ -155,7 +155,7 @@ func TestAddLinkCountsConcurrentLinksOnce(t *testing.T) {
 
 	var counts []int
 	for _, e := range events.recorded() {
-		if created, ok := e.(*nodes.LinkCreatedEvent); ok {
+		if created, ok := e.(*nodesapi.LinkCreatedEvent); ok {
 			counts = append(counts, int(created.LinkCount))
 		}
 	}
@@ -197,10 +197,10 @@ func (f *probeFixture) addIdleLink(t *testing.T, timeout time.Duration, answer b
 }
 
 // closedEvents returns the LinkClosedEvents emitted so far.
-func (f *probeFixture) closedEvents() []*nodes.LinkClosedEvent {
-	var closed []*nodes.LinkClosedEvent
+func (f *probeFixture) closedEvents() []*nodesapi.LinkClosedEvent {
+	var closed []*nodesapi.LinkClosedEvent
 	for _, e := range f.events.recorded() {
-		if c, ok := e.(*nodes.LinkClosedEvent); ok {
+		if c, ok := e.(*nodesapi.LinkClosedEvent); ok {
 			closed = append(closed, c)
 		}
 	}
@@ -283,16 +283,16 @@ func newPeerLink(t *testing.T, mod *Module, remote *astral.Identity, idle, timeo
 	t.Helper()
 	local, far := net.Pipe()
 	t.Cleanup(func() { local.Close(); far.Close() })
-	k := exonetmod.LinkKeepalive{Idle: idle, Timeout: timeout}
+	k := exonet.LinkKeepalive{Idle: idle, Timeout: timeout}
 	conn := peerConn{keepaliveConn{pipeIdentityConn{local}, k}, remote}
 	return newLink(mod, conn, astral.NewNonce(), false), far
 }
 
 // closedWith returns the LinkClosedEvents the pool emitted for links to id.
-func closedWith(events *recordingEvents, id *astral.Identity) []*nodes.LinkClosedEvent {
-	var closed []*nodes.LinkClosedEvent
+func closedWith(events *recordingEvents, id *astral.Identity) []*nodesapi.LinkClosedEvent {
+	var closed []*nodesapi.LinkClosedEvent
 	for _, e := range events.recorded() {
-		if c, ok := e.(*nodes.LinkClosedEvent); ok && c.RemoteIdentity.IsEqual(id) {
+		if c, ok := e.(*nodesapi.LinkClosedEvent); ok && c.RemoteIdentity.IsEqual(id) {
 			closed = append(closed, c)
 		}
 	}

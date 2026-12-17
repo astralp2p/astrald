@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -29,9 +29,9 @@ func (mod *Module) SetEvaluator(id *astral.Identity, endpoint string) error {
 // caller or a manage holder names any op.
 //
 // why: the field decides who reads and writes the VFS, so it is set by whoever may set a permit for it, and by an
-// administrator (operator decision, 2026-11-13).
+// administrator.
 // why the op rule: the node asks the evaluator as itself, so an app naming any op of another identity would make
-// the node run that op (operator decision, 2026-12-16).
+// the node run that op.
 // note: the lock is taken before the existence check, and existence is checked before the endpoint.
 func (v *vfs) SetEvaluator(ctx *astral.Context, endpoint string) error {
 	admin := v.mod.authorizeManage(ctx, v.caller) == nil
@@ -76,7 +76,7 @@ func parseEvaluator(endpoint string) (target, op string, ok bool) {
 //
 // note: nothing remembers an answer; every call puts the question again.
 // note: the timeout is the auth module's default for an external question.
-func (v *vfs) askEvaluator(ctx *astral.Context, action apiauth.ActionObject) bool {
+func (v *vfs) askEvaluator(ctx *astral.Context, action auth.ActionObject) bool {
 	mod, vfsID := v.mod, v.id
 	if action.Actor().IsZero() || vfsID.IsZero() {
 		return false

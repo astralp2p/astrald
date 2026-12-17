@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/exonet"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/tcp"
@@ -20,7 +20,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 )
 
 // useGatewayNode is this node as node_route sees it: an identity, and a router
@@ -52,7 +52,7 @@ func (n *useGatewayNode) queries() []*astral.InFlightQuery {
 // why: inbound node_route hands the connection on as a link and never answers
 // the caller, so `linked` — not the caller's writer — is what says the op ran.
 type useGatewayLinks struct {
-	nodesmod.Module
+	nodes.Module
 
 	mu      sync.Mutex
 	inbound []exonetmod.Conn
@@ -100,7 +100,7 @@ type useGatewayPolicy struct {
 	handler authmod.TypedHandler
 }
 
-func (a *useGatewayPolicy) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+func (a *useGatewayPolicy) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
 	return action.ObjectType() == a.handler.ActionType() && a.handler.Authorize(ctx, action)
 }
 
@@ -108,9 +108,9 @@ func (a *useGatewayPolicy) Authorize(ctx *astral.Context, action auth.ActionObje
 // registered node's idle connection.
 type useGatewayConn struct{ net.Conn }
 
-func (useGatewayConn) Outbound() bool                  { return false }
-func (useGatewayConn) LocalEndpoint() exonet.Endpoint  { return nil }
-func (useGatewayConn) RemoteEndpoint() exonet.Endpoint { return nil }
+func (useGatewayConn) Outbound() bool                     { return false }
+func (useGatewayConn) LocalEndpoint() exonetapi.Endpoint  { return nil }
+func (useGatewayConn) RemoteEndpoint() exonetapi.Endpoint { return nil }
 
 // useGatewayFixture is a gateway holding everything the three service ops need
 // to succeed: a tcp endpoint to hand out, and one registered target with one
@@ -145,7 +145,7 @@ func newUseGatewayFixture(t *testing.T, enabled bool, authority authmod.Module) 
 		Deps:   Deps{Auth: authority, Dir: &namingDir{aliases: map[string]*astral.Identity{"peer": f.target}}},
 		node:   f.node,
 		config: Config{Gateway: GatewayConfig{Enabled: enabled}},
-		configEndpoints: map[string]exonet.Endpoint{
+		configEndpoints: map[string]exonetapi.Endpoint{
 			"tcp": &tcp.Endpoint{IP: ip.IP(net.ParseIP("198.51.100.1")), Port: 1795},
 		},
 	}
@@ -224,7 +224,7 @@ func TestUseGatewayRefusesBeforeSideEffects(t *testing.T) {
 					if err != nil {
 						t.Fatalf("route: %v", err)
 					}
-					if got, want := w.refusal(t), auth.ErrNotPermitted.Error(); got != want {
+					if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
 						t.Fatalf("answered %q; want %q", got, want)
 					}
 				}
@@ -235,15 +235,15 @@ func TestUseGatewayRefusesBeforeSideEffects(t *testing.T) {
 	}
 }
 
-func assertUseGatewayCalls(t *testing.T, name string, actions []auth.ActionObject, caller *astral.Identity, want int) {
+func assertUseGatewayCalls(t *testing.T, name string, actions []authapi.ActionObject, caller *astral.Identity, want int) {
 	t.Helper()
 
 	if len(actions) != want {
 		t.Fatalf("%s made %d authorization calls; want %d", name, len(actions), want)
 	}
 	for _, a := range actions {
-		if _, ok := a.(*auth.UseGatewayAction); !ok {
-			t.Fatalf("%s named %q; want %q", name, a.ObjectType(), (&auth.UseGatewayAction{}).ObjectType())
+		if _, ok := a.(*authapi.UseGatewayAction); !ok {
+			t.Fatalf("%s named %q; want %q", name, a.ObjectType(), (&authapi.UseGatewayAction{}).ObjectType())
 		}
 		if !a.Actor().IsEqual(caller) {
 			t.Fatalf("%s named actor %v; want the caller %v", name, a.Actor(), caller)
@@ -275,7 +275,7 @@ func TestUseGatewayAllowsUnrelatedCaller(t *testing.T) {
 	for _, op := range useGatewayOps() {
 		t.Run(op.name, func(t *testing.T) {
 			f := newUseGatewayFixture(t, true, nil)
-			f.mod.Auth = &useGatewayPolicy{handler: authmod.Func[*auth.UseGatewayAction](f.mod.AuthorizeUseGateway)}
+			f.mod.Auth = &useGatewayPolicy{handler: authmod.Func[*authapi.UseGatewayAction](f.mod.AuthorizeUseGateway)}
 			caller := astral.GenerateIdentity()
 			w := newRecordingWriter()
 
@@ -383,7 +383,7 @@ func TestUseGatewayLeavesCleanupAndListingOpen(t *testing.T) {
 func TestUseGatewayAuthorizerFollowsEnabled(t *testing.T) {
 	handler := func(enabled bool) authmod.TypedHandler {
 		mod := &Module{config: Config{Gateway: GatewayConfig{Enabled: enabled}}}
-		return authmod.Func[*auth.UseGatewayAction](mod.AuthorizeUseGateway)
+		return authmod.Func[*authapi.UseGatewayAction](mod.AuthorizeUseGateway)
 	}
 
 	if got, want := handler(true).ActionType(), "mod.auth.use_gateway_action"; got != want {
@@ -392,7 +392,7 @@ func TestUseGatewayAuthorizerFollowsEnabled(t *testing.T) {
 
 	for _, enabled := range []bool{true, false} {
 		for _, actor := range []*astral.Identity{astral.GenerateIdentity(), astral.GenerateIdentity()} {
-			action := &auth.UseGatewayAction{Action: auth.NewAction(actor)}
+			action := &authapi.UseGatewayAction{Action: authapi.NewAction(actor)}
 			if got := handler(enabled).Authorize(astral.NewContext(nil), action); got != enabled {
 				t.Fatalf("enabled=%v: authorizer answered %v for %v; want %v", enabled, got, actor, enabled)
 			}

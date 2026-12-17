@@ -1,7 +1,7 @@
 package apphost
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -25,7 +25,7 @@ func (mod *Module) mayManageApps(ctx *astral.Context, principal *astral.Identity
 		return false
 	}
 
-	return mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, origin), &auth.AdminManageAppsAction{
-		Action: auth.NewAction(principal),
+	return mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, origin), &authapi.AdminManageAppsAction{
+		Action: authapi.NewAction(principal),
 	})
 }

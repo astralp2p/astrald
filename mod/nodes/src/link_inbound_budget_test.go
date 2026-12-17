@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/crypto"
-	exonetapi "github.com/astralp2p/astral-go/api/exonet"
+	"github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/nodes/src/noise"
 )
@@ -20,7 +20,7 @@ type endpointPipeConn struct {
 	network string
 }
 
-func (c *endpointPipeConn) LocalEndpoint() exonetapi.Endpoint {
+func (c *endpointPipeConn) LocalEndpoint() exonet.Endpoint {
 	return netEndpoint{network: c.network}
 }
 

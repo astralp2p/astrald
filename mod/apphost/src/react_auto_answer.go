@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -53,9 +53,9 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *app
 // answeredBy reports whether v holds an Approval or a Decline of the request
 // id that node signed, or a Decline that swarmUser signed.
 func answeredBy(v usermod.SwarmView, node, swarmUser *astral.Identity, id *astral.ObjectID) bool {
-	return holds(v, func(a *user.SignedApproval) bool {
+	return holds(v, func(a *userapi.SignedApproval) bool {
 		return !a.IsNil() && a.Issuer.IsEqual(node) && a.RequestID != nil && a.RequestID.IsEqual(id)
-	}) || holds(v, func(d *user.SignedDecline) bool {
+	}) || holds(v, func(d *userapi.SignedDecline) bool {
 		return !d.IsNil() && (d.Issuer.IsEqual(node) || d.Issuer.IsEqual(swarmUser)) && d.RequestID != nil && d.RequestID.IsEqual(id)
 	})
 }

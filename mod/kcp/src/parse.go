@@ -1,17 +1,17 @@
 package kcp
 
 import (
-	"github.com/astralp2p/astral-go/api/exonet"
-	kcpmod "github.com/astralp2p/astral-go/api/kcp"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
+	"github.com/astralp2p/astral-go/api/kcp"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 )
 
-func (mod *Module) Parse(network string, address string) (exonet.Endpoint, error) {
+func (mod *Module) Parse(network string, address string) (exonetapi.Endpoint, error) {
 	switch network {
 	case "kcp":
 	default:
 		return nil, exonetmod.ErrUnsupportedNetwork
 	}
 
-	return kcpmod.ParseEndpoint(address)
+	return kcp.ParseEndpoint(address)
 }

@@ -3,7 +3,7 @@ package objects
 import (
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -113,7 +113,7 @@ func TestTracking_SystemWriteCreatesRow(t *testing.T) {
 	before := astral.Now().Time().Unix()
 	id := commitData(t, astral.NewContext(nil), mod.System(), "system data")
 
-	row := expectTracked(t, mod, objects.RepoSystem, id)
+	row := expectTracked(t, mod, objectsapi.RepoSystem, id)
 	if row.CommittedAt < before {
 		t.Errorf("commit time %d; want at least %d", row.CommittedAt, before)
 	}
@@ -244,7 +244,7 @@ func TestTracking_GetRepoNameFindsWrappedLeaf(t *testing.T) {
 	ctx := astral.NewContext(nil)
 	id := commitData(t, ctx, mod.GetRepository("mem0"), "named")
 
-	for _, via := range []string{"mem0", objects.RepoMemory} {
+	for _, via := range []string{"mem0", objectsapi.RepoMemory} {
 		probe, err := mod.Probe(ctx, mod.GetRepository(via), id)
 		if err != nil {
 			t.Fatalf("probe via %v: %v", via, err)
@@ -321,7 +321,7 @@ func TestTracking_ProbeMarksHousekeeping(t *testing.T) {
 // TestTracking_SetupFailsWhenADefaultLeafCannotBeAdded: a name already taken by mem0 or system fails the setup
 // that registers the default leaves.
 func TestTracking_SetupFailsWhenADefaultLeafCannotBeAdded(t *testing.T) {
-	for _, name := range []string{"mem0", objects.RepoSystem} {
+	for _, name := range []string{"mem0", objectsapi.RepoSystem} {
 		mod := &Module{config: defaultConfig}
 		mod.repos.Set(name, mem.New("taken", 0))
 

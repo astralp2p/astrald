@@ -1,8 +1,8 @@
 package sys
 
 import (
-	apphostapi "github.com/astralp2p/astral-go/api/apphost"
-	sysapi "github.com/astralp2p/astral-go/api/sys"
+	"github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -23,7 +23,7 @@ type opRegisterManagerArgs struct {
 // Spec: .ai/system/protocols/sys/ops/sys.register_manager.md
 //
 // why the record last: a failure before it leaves the node fresh.
-// why: no named action guards this op, by decision (2026-11-06); only a fresh
+// why: no named action guards this op; only a fresh
 // node answers, and its first caller becomes the manager with the
 // ContractPermits it asks for, within authmod.RequestablePermit, which
 // ProvisionApp applies, and with sudo allowed.
@@ -36,7 +36,7 @@ func (mod *Module) OpRegisterManager(ctx *astral.Context, query *routing.Incomin
 		return ch.Send(astral.NewErrOriginNotAllowed(query.Origin()))
 	}
 
-	var req *sysapi.RegisterManagerRequest
+	var req *sys.RegisterManagerRequest
 	if err := ch.Switch(channel.Expect(&req), channel.FailOnEOF()); err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -53,12 +53,12 @@ func (mod *Module) OpRegisterManager(ctx *astral.Context, query *routing.Incomin
 
 // appointManager provisions the manager and records the appointment while no
 // other appointment runs.
-func (mod *Module) appointManager(ctx *astral.Context, req *sysapi.RegisterManagerRequest) (*apphostapi.AccessToken, error) {
+func (mod *Module) appointManager(ctx *astral.Context, req *sys.RegisterManagerRequest) (*apphost.AccessToken, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
 	if mod.NodeState(ctx) != user.StateFresh {
-		return nil, sysapi.ErrNotFresh
+		return nil, sys.ErrNotFresh
 	}
 
 	// why allowSudo: the manager keeps mod.auth.sudo_action (chain decision 4,

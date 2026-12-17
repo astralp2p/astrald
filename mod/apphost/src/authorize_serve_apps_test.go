@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -17,7 +17,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -95,7 +95,7 @@ func TestServeAppsRefusesCallerWithoutPermits(t *testing.T) {
 			if err != nil {
 				t.Fatalf("route: %v", err)
 			}
-			if got, want := w.refusal(t), auth.ErrNotPermitted.Error(); got != want {
+			if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
 				t.Fatalf("answered %q; want %q", got, want)
 			}
 
@@ -104,9 +104,9 @@ func TestServeAppsRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("%s made %d authorization calls; want exactly 1", op.name, len(actions))
 			}
 
-			action, ok := actions[0].(*auth.ServeAppsAction)
+			action, ok := actions[0].(*authapi.ServeAppsAction)
 			if !ok {
-				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), auth.ServeAppsAction{}.ObjectType())
+				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), authapi.ServeAppsAction{}.ObjectType())
 			}
 
 			if !action.Actor().IsEqual(caller) {
@@ -233,9 +233,9 @@ func TestServeAppsRegisterServiceRefusesAHostWithoutPermits(t *testing.T) {
 		t.Fatalf("register_service_msg made %d authorization calls; want exactly 1", len(actions))
 	}
 
-	action, ok := actions[0].(*auth.ServeAppsAction)
+	action, ok := actions[0].(*authapi.ServeAppsAction)
 	if !ok {
-		t.Fatalf("register_service_msg named %q; want %q", actions[0].ObjectType(), auth.ServeAppsAction{}.ObjectType())
+		t.Fatalf("register_service_msg named %q; want %q", actions[0].ObjectType(), authapi.ServeAppsAction{}.ObjectType())
 	}
 
 	if !action.Actor().IsEqual(host) {
@@ -267,9 +267,9 @@ func TestServeAppsRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 		t.Fatalf("register_service_msg made %d authorization calls; want sudo then ServeApps", len(actions))
 	}
 
-	action, ok := actions[1].(*auth.ServeAppsAction)
+	action, ok := actions[1].(*authapi.ServeAppsAction)
 	if !ok {
-		t.Fatalf("register_service_msg named %q second; want %q", actions[1].ObjectType(), auth.ServeAppsAction{}.ObjectType())
+		t.Fatalf("register_service_msg named %q second; want %q", actions[1].ObjectType(), authapi.ServeAppsAction{}.ObjectType())
 	}
 
 	if !action.Actor().IsEqual(host) {
@@ -285,11 +285,11 @@ func TestServeAppsRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 // serveAppsSigner signs and indexes every contract without checking it.
 type serveAppsSigner struct{ authmod.Module }
 
-func (serveAppsSigner) SignContract(*astral.Context, *auth.SignedContract) error { return nil }
-func (serveAppsSigner) SignIssuer(*astral.Context, *auth.SignedContract) (*crypto.Signature, error) {
+func (serveAppsSigner) SignContract(*astral.Context, *authapi.SignedContract) error { return nil }
+func (serveAppsSigner) SignIssuer(*astral.Context, *authapi.SignedContract) (*cryptoapi.Signature, error) {
 	return nil, nil
 }
-func (serveAppsSigner) IndexContract(*astral.Context, *auth.SignedContract) error { return nil }
+func (serveAppsSigner) IndexContract(*astral.Context, *authapi.SignedContract) error { return nil }
 
 // serveAppsKeys accepts every key into the index, and signs every object with
 // a signature that no key made.
@@ -298,20 +298,20 @@ type serveAppsKeys struct{ cryptomod.Module }
 func (serveAppsKeys) AddToIndex(astral.Object) error { return nil }
 
 // PrivateKeyID holds the key of every identity.
-func (serveAppsKeys) PrivateKeyID(*crypto.PublicKey) (*astral.ObjectID, error) {
+func (serveAppsKeys) PrivateKeyID(*cryptoapi.PublicKey) (*astral.ObjectID, error) {
 	return &astral.ObjectID{}, nil
 }
 
-func (serveAppsKeys) Sign(*astral.Context, *crypto.PublicKey, crypto.SignableTextObject) (*crypto.Signature, error) {
-	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("test")}, nil
+func (serveAppsKeys) Sign(*astral.Context, *cryptoapi.PublicKey, cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+	return &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("test")}, nil
 }
 
 // serveAppsStore stores every object and keeps none of them.
-type serveAppsStore struct{ objectsmod.Module }
+type serveAppsStore struct{ objects.Module }
 
-func (serveAppsStore) WriteDefault() objectsmod.Repository { return nil }
+func (serveAppsStore) WriteDefault() objects.Repository { return nil }
 
-func (serveAppsStore) Store(*astral.Context, objectsmod.Repository, astral.Object) (*astral.ObjectID, error) {
+func (serveAppsStore) Store(*astral.Context, objects.Repository, astral.Object) (*astral.ObjectID, error) {
 	return &astral.ObjectID{}, nil
 }
 
@@ -362,10 +362,10 @@ func serveAppsRegistrar(t *testing.T) *Module {
 // contract.
 type permitSigner struct {
 	serveAppsSigner
-	signed chan *auth.Contract
+	signed chan *authapi.Contract
 }
 
-func (s permitSigner) SignIssuer(_ *astral.Context, sc *auth.SignedContract) (*crypto.Signature, error) {
+func (s permitSigner) SignIssuer(_ *astral.Context, sc *authapi.SignedContract) (*cryptoapi.Signature, error) {
 	s.signed <- sc.Contract
 	return nil, nil
 }
@@ -375,7 +375,7 @@ func (s permitSigner) SignIssuer(_ *astral.Context, sc *auth.SignedContract) (*c
 // and its hosted_app contract alone.
 func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 	mod := serveAppsRegistrar(t)
-	signer := permitSigner{signed: make(chan *auth.Contract, 4)}
+	signer := permitSigner{signed: make(chan *authapi.Contract, 4)}
 	mod.Auth = signer
 	w := newRecordingWriter()
 
@@ -404,11 +404,11 @@ func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 // Delegation they carry, in the manager's one hosted_app contract.
 func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
 	mod := serveAppsRegistrar(t)
-	signer := permitSigner{signed: make(chan *auth.Contract, 4)}
+	signer := permitSigner{signed: make(chan *authapi.Contract, 4)}
 	mod.Auth = signer
 
-	permit := &auth.Permit{Action: "mod.auth.admin_network_action", Delegation: 2}
-	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Permit{permit}, false); err != nil {
+	permit := &authapi.Permit{Action: "mod.auth.admin_network_action", Delegation: 2}
+	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*authapi.Permit{permit}, false); err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 	if len(signer.signed) != 1 {

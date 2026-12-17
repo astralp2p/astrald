@@ -3,13 +3,13 @@ package apphost_test
 import (
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	sysclient "github.com/astralp2p/astral-go/api/sys/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	sysmod "github.com/astralp2p/astrald/mod/sys"
 )
@@ -20,7 +20,7 @@ import (
 // the node hosts it.
 func TestProvisionAppStillServesManager(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	host := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module)
+	host := n.Modules().Find(apphost.ModuleName).(apphost.Module)
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
 	manager := n.Modules().Find(sysmod.ModuleName).(sysmod.Module)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -38,7 +38,7 @@ func TestProvisionAppStillServesManager(t *testing.T) {
 	if id, err := host.AuthenticateToken(string(token.Token)); err != nil || !id.IsEqual(token.Identity) {
 		t.Fatalf("the token authenticates as %v, %v; want %v", id, err, token.Identity)
 	}
-	serve := &auth.ServeAppsAction{Action: auth.NewAction(token.Identity)}
+	serve := &authapi.ServeAppsAction{Action: authapi.NewAction(token.Identity)}
 	if !authority.Authorize(ctx, serve) {
 		t.Fatalf("the node refuses to host its manager %v", token.Identity)
 	}

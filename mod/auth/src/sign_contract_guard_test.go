@@ -11,7 +11,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -40,7 +40,7 @@ type signRule struct {
 	signed atomic.Uint64
 }
 
-func (r *signRule) AuthorizeSigner(_ *astral.Context, caller *astral.Identity, key *crypto.PublicKey) error {
+func (r *signRule) AuthorizeSigner(_ *astral.Context, caller *astral.Identity, key *cryptoapi.PublicKey) error {
 	signer := secp256k1.Identity(key)
 	switch {
 	case signer.IsEqual(caller) && signer.IsEqual(r.node):
@@ -51,7 +51,7 @@ func (r *signRule) AuthorizeSigner(_ *astral.Context, caller *astral.Identity, k
 	return cryptomod.ErrForeignKey
 }
 
-func (r *signRule) Sign(*astral.Context, *crypto.PublicKey, crypto.SignableTextObject) (*crypto.Signature, error) {
+func (r *signRule) Sign(*astral.Context, *cryptoapi.PublicKey, cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
 	r.signed.Add(1)
 	return dummySig(), nil
 }

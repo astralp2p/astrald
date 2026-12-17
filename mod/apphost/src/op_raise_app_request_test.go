@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
@@ -56,10 +56,10 @@ func raiseAppRequestQuery(t *testing.T, mod *Module, q *astral.InFlightQuery) []
 
 // openAppRequestBy returns an AppRequest app filed for a subject that times out
 // at timeout.
-func openAppRequestBy(app *astral.Identity, timeout time.Time) *apphost.SignedAppRequest {
-	body := apphost.NewAppRequest(app, astral.GenerateIdentity(), "play")
+func openAppRequestBy(app *astral.Identity, timeout time.Time) *apphostapi.SignedAppRequest {
+	body := apphostapi.NewAppRequest(app, astral.GenerateIdentity(), "play")
 	body.Timeout = astral.Time(timeout)
-	return &apphost.SignedAppRequest{AppRequest: body, FiledBySig: fakeSig}
+	return &apphostapi.SignedAppRequest{AppRequest: body, FiledBySig: fakeSig}
 }
 
 // TestRaiseAppRequestFilesTheRequestAsTheApp: the op files one AppRequest of
@@ -126,7 +126,7 @@ func TestRaiseAppRequestRefusalRows(t *testing.T) {
 			return raiseAppRequest(t, h.mod, h.app, subject, "play")
 		}, ErrNoUser.Error(), false},
 		"an intent past the limit": {func(t *testing.T, h *contractHost) []astral.Object {
-			return raiseAppRequest(t, h.mod, h.app, subject, strings.Repeat("a", apphost.MaxAppIntent+1))
+			return raiseAppRequest(t, h.mod, h.app, subject, strings.Repeat("a", apphostapi.MaxAppIntent+1))
 		}, ErrInvalidAppRequest.Error(), false},
 		"an intent that is not printable ASCII": {func(t *testing.T, h *contractHost) []astral.Object {
 			return raiseAppRequest(t, h.mod, h.app, subject, "zażółć")
@@ -161,16 +161,16 @@ func TestRaiseAppRequestRefusalRows(t *testing.T) {
 func TestRaiseAppRequestCountsOnlyTheOpenRequestsOfTheApp(t *testing.T) {
 	now := time.Now()
 	for name, tc := range map[string]struct {
-		seed func(app *astral.Identity) *apphost.SignedAppRequest
+		seed func(app *astral.Identity) *apphostapi.SignedAppRequest
 		want string // empty: the request is filed
 	}{
-		"open ones of the app": {func(app *astral.Identity) *apphost.SignedAppRequest {
+		"open ones of the app": {func(app *astral.Identity) *apphostapi.SignedAppRequest {
 			return openAppRequestBy(app, now.Add(time.Hour))
 		}, ErrTooManyOpenAppRequests.Error()},
-		"timed out ones": {func(app *astral.Identity) *apphost.SignedAppRequest {
+		"timed out ones": {func(app *astral.Identity) *apphostapi.SignedAppRequest {
 			return openAppRequestBy(app, now.Add(-time.Minute))
 		}, ""},
-		"open ones of another app": {func(*astral.Identity) *apphost.SignedAppRequest {
+		"open ones of another app": {func(*astral.Identity) *apphostapi.SignedAppRequest {
 			return openAppRequestBy(astral.GenerateIdentity(), now.Add(time.Hour))
 		}, ""},
 	} {

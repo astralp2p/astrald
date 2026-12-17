@@ -2,7 +2,7 @@ package nodes
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -26,7 +26,7 @@ func (mod *Module) OpMigrateSession(ctx *astral.Context, q *routing.IncomingQuer
 	// why: the responder path is what the node across a session's link calls on
 	// this node to keep connectivity; Start is this node's own self-call and
 	// stays network administration.
-	var action auth.ActionObject = &nodes.ConnectAction{Action: auth.NewAction(q.Caller())}
+	var action auth.ActionObject = &nodesapi.ConnectAction{Action: auth.NewAction(q.Caller())}
 	if args.Start {
 		action = &auth.AdminNetworkAction{Action: auth.NewAction(q.Caller())}
 	}
@@ -90,7 +90,7 @@ func (mod *Module) acceptMigration(ctx *astral.Context, ch *channel.Channel, ses
 	}
 
 	var peerBuffer astral.Uint32
-	err = ch.Switch(nodes.ExpectMigrateSignal(nodes.MigrateSignalReady, &peerBuffer), channel.FailOnEOF())
+	err = ch.Switch(nodesapi.ExpectMigrateSignal(nodesapi.MigrateSignalReady, &peerBuffer), channel.FailOnEOF())
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func (mod *Module) respondMigration(ctx *astral.Context, ch *channel.Channel, se
 		return err
 	}
 
-	err = ch.Send(&nodes.MigrateSignal{Signal: nodes.MigrateSignalSwitched, Buffer: astral.Uint32(defaultBufferSize)})
+	err = ch.Send(&nodesapi.MigrateSignal{Signal: nodesapi.MigrateSignalSwitched, Buffer: astral.Uint32(defaultBufferSize)})
 	if err != nil {
 		return err
 	}
@@ -129,7 +129,7 @@ func (mod *Module) respondMigration(ctx *astral.Context, ch *channel.Channel, se
 		return err
 	}
 
-	err = ch.Switch(nodes.ExpectMigrateSignal(nodes.MigrateSignalResume, nil), channel.FailOnEOF())
+	err = ch.Switch(nodesapi.ExpectMigrateSignal(nodesapi.MigrateSignalResume, nil), channel.FailOnEOF())
 	if err != nil {
 		return err
 	}
@@ -139,5 +139,5 @@ func (mod *Module) respondMigration(ctx *astral.Context, ch *channel.Channel, se
 		return err
 	}
 
-	return ch.Send(&nodes.MigrateSignal{Signal: nodes.MigrateSignalDone})
+	return ch.Send(&nodesapi.MigrateSignal{Signal: nodesapi.MigrateSignalDone})
 }

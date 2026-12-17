@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -29,7 +29,7 @@ import (
 // note: the embedded nil interface panics on any other method.
 type authzVerifier struct{ cryptomod.Module }
 
-func (authzVerifier) Verify(*crypto.PublicKey, *crypto.Signature, crypto.SignableTextObject) error {
+func (authzVerifier) Verify(*cryptoapi.PublicKey, *cryptoapi.Signature, cryptoapi.SignableTextObject) error {
 	return nil
 }
 
@@ -82,10 +82,10 @@ func authzModule(t *testing.T) (*Module, *authsrc.Module) {
 
 // authzContract is an unexpired contract from issuer to subject with one permit for action, constrained to the
 // listed VFSes when any are given.
-func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral.Object, vfses ...*astral.Identity) *apiauth.SignedContract {
+func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral.Object, vfses ...*astral.Identity) *authapi.SignedContract {
 	t.Helper()
 
-	permit := &apiauth.Permit{Action: astral.String8(action.ObjectType())}
+	permit := &authapi.Permit{Action: astral.String8(action.ObjectType())}
 	if len(vfses) > 0 {
 		permit.Constraints = astral.NewBundle()
 		for _, id := range vfses {
@@ -95,13 +95,13 @@ func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral
 		}
 	}
 
-	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
+	sig := &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("unchecked")}
 
-	return &apiauth.SignedContract{
-		Contract: &apiauth.Contract{
+	return &authapi.SignedContract{
+		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Permits:   []*apiauth.Permit{permit},
+			Permits:   []*authapi.Permit{permit},
 			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		},
 		IssuerSig:  sig,
@@ -109,7 +109,7 @@ func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral
 	}
 }
 
-func authzIndex(t *testing.T, authority authmod.Module, sc *apiauth.SignedContract) {
+func authzIndex(t *testing.T, authority authmod.Module, sc *authapi.SignedContract) {
 	t.Helper()
 
 	if err := authority.IndexContract(testContext(), sc); err != nil {
@@ -118,19 +118,19 @@ func authzIndex(t *testing.T, authority authmod.Module, sc *apiauth.SignedContra
 }
 
 func readAction(actor, vfs *astral.Identity) *vfsapi.ReadAction {
-	return &vfsapi.ReadAction{Action: apiauth.NewAction(actor), VFSID: vfs}
+	return &vfsapi.ReadAction{Action: authapi.NewAction(actor), VFSID: vfs}
 }
 
 func writeAction(actor, vfs *astral.Identity) *vfsapi.WriteAction {
-	return &vfsapi.WriteAction{Action: apiauth.NewAction(actor), VFSID: vfs}
+	return &vfsapi.WriteAction{Action: authapi.NewAction(actor), VFSID: vfs}
 }
 
 func manageAction(actor *astral.Identity) *vfsapi.ManageAction {
-	return &vfsapi.ManageAction{Action: apiauth.NewAction(actor)}
+	return &vfsapi.ManageAction{Action: authapi.NewAction(actor)}
 }
 
-func seeAction(actor *astral.Identity, id *astral.ObjectID) *apiauth.SeeObjectsAction {
-	return &apiauth.SeeObjectsAction{Action: apiauth.NewAction(actor), ObjectID: id}
+func seeAction(actor *astral.Identity, id *astral.ObjectID) *authapi.SeeObjectsAction {
+	return &authapi.SeeObjectsAction{Action: authapi.NewAction(actor), ObjectID: id}
 }
 
 func TestTheVFSIdentityIsAllowedOnItsOwnVFSOnly(t *testing.T) {
@@ -365,7 +365,7 @@ func TestSeeObjectsDoesNotReachDescribeOrFind(t *testing.T) {
 	f.auth.permit(&vfsapi.ReadAction{}, reader, f.vfs)
 
 	for _, actor := range []*astral.Identity{f.vfs, reader} {
-		if f.mod.AuthorizeSeeObjects(testContext(), &apiauth.SeeObjectsAction{Action: apiauth.NewAction(actor)}) {
+		if f.mod.AuthorizeSeeObjects(testContext(), &authapi.SeeObjectsAction{Action: authapi.NewAction(actor)}) {
 			t.Fatalf("%v is allowed an action that names no ObjectID", actor)
 		}
 	}
@@ -437,7 +437,7 @@ func TestSeeObjectsIsNodeLocal(t *testing.T) {
 	vol := createVFS(t, mod, vfs)
 	file := addFile(t, mod, vol, vol.RootID, "a.txt", "hello\n")
 
-	authzIndex(t, authority, authzContract(t, vfs, app, &apiauth.SeeObjectsAction{}))
+	authzIndex(t, authority, authzContract(t, vfs, app, &authapi.SeeObjectsAction{}))
 
 	if !authority.Authorize(ctx, seeAction(vfs, file.ObjectID)) {
 		t.Fatal("the VFS identity is refused its own file")

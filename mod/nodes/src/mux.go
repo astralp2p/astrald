@@ -14,7 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/sig"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
 
@@ -224,7 +224,7 @@ func (m *Mux) Handle(obj astral.Object) error {
 		m.handleMigrate(f)
 	case *frames.Close:
 		// why an error: the read loop closes the link on it and keeps it as the link's cause of death.
-		return &nodesmod.ErrPeerClosed{Reason: f.Reason.Known()}
+		return &nodes.ErrPeerClosed{Reason: f.Reason.Known()}
 	default:
 		return fmt.Errorf("unhandled frame type: %T", frame)
 	}
@@ -247,7 +247,7 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery, reset <-chan struc
 
 	// why: an admitted relay delivers the query as its relayed caller; the relay
 	// issued that caller its hosted_app contract (admitRelay).
-	// note: no node relays as the user, whatever its powers (decided 2026-12-01), so a
+	// note: no node relays as the user, whatever its powers, so a
 	// relayed query whose caller is the user is answered CodeRejected above.
 	m.handleInboundQuery(
 		relayQuery.Query.Nonce,

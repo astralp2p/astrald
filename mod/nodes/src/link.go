@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/sig"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
 
@@ -72,7 +72,7 @@ func (s *Link) CloseWithError(err error) error {
 	}
 	// note: a link whose read loop already ended holds an error, so a link the peer closed sends nothing back.
 	// why not on a write stall: the frame would queue behind the stuck write, and every blocked writer would wait out closeNoticeBound (astral-docs topics/link-mux.md, Close notice, No frame).
-	if _, first := s.err.Swap(nil, err); first && !errors.Is(err, nodesmod.ErrWriteStalled) {
+	if _, first := s.err.Swap(nil, err); first && !errors.Is(err, nodes.ErrWriteStalled) {
 		s.sendCloseNotice(closeReasonOf(err))
 	}
 	return closedOK(s.Channel.Close())
@@ -91,7 +91,7 @@ func closedOK(err error) error {
 // why context.Canceled: the link pool closes its links with it when the module stops.
 func closeReasonOf(err error) frames.CloseReason {
 	switch {
-	case errors.Is(err, nodesmod.ErrExcessLink):
+	case errors.Is(err, nodes.ErrExcessLink):
 		return frames.CloseExcess
 	case errors.Is(err, context.Canceled):
 		return frames.CloseShutdown
@@ -163,14 +163,14 @@ func (s *Link) Network() string {
 	return networkOf(s.conn)
 }
 
-func (s *Link) LocalEndpoint() exonet.Endpoint {
+func (s *Link) LocalEndpoint() exonetapi.Endpoint {
 	if c, ok := s.conn.(exonetmod.Conn); ok {
 		return c.LocalEndpoint()
 	}
 	return nil
 }
 
-func (s *Link) RemoteEndpoint() exonet.Endpoint {
+func (s *Link) RemoteEndpoint() exonetapi.Endpoint {
 	if c, ok := s.conn.(exonetmod.Conn); ok {
 		return c.RemoteEndpoint()
 	}
@@ -338,7 +338,7 @@ func newLink(mod *Module, conn astral.Conn, id astral.Nonce, outbound bool) *Lin
 	// why link.conn stays the raw conn: keepaliveOf, Network and the endpoints read the transport's conn by type assertion.
 	// note: the watchdog reads link only after a Write, and nothing writes before the loops below start.
 	var link *Link
-	watched := newWatchedConn(conn, keepalive.Timeout, func() { link.CloseWithError(nodesmod.ErrWriteStalled) })
+	watched := newWatchedConn(conn, keepalive.Timeout, func() { link.CloseWithError(nodes.ErrWriteStalled) })
 	ch := channel.New(watched, channel.WithLockedWrites())
 	link = &Link{
 		Channel:     ch,

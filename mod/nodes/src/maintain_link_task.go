@@ -8,7 +8,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
@@ -179,7 +179,7 @@ func (a *MaintainLinkTask) ReceiveEvent(e *events.Event) {
 		a.actionRequired.Store(true)
 		a.signal()
 
-	case *nodes.LinkClosedEvent:
+	case *nodesapi.LinkClosedEvent:
 		if !typed.RemoteIdentity.IsEqual(a.Target) || typed.LinkCount != 0 {
 			return
 		}

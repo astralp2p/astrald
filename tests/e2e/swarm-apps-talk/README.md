@@ -44,5 +44,5 @@ contract and, over kcp, `swarm-apps-matrix-kcp` (M14).
 A call routes through the hosted_app contract the consumer's node holds, which its
 SwarmState follow of the host delivers (astral-docs `topics/app-routing.md`,
 Resolving the host; Reach). The 10 s bound is the umbrella's
-discovery-to-first-query bound (operator decision D11, 2026-11-20). A mesh app
+discovery-to-first-query bound. A mesh app
 records a call `ok` only when the reply is `hello, <the calling app>`.

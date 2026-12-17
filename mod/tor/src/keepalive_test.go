@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 )
 
 // TestLinkKeepaliveConfig pins that tor.yaml's link_idle_ping and
@@ -14,11 +14,11 @@ func TestLinkKeepaliveConfig(t *testing.T) {
 	var tests = []struct {
 		name   string
 		config string
-		want   exonetmod.LinkKeepalive
+		want   exonet.LinkKeepalive
 	}{
-		{"defaults", "", exonetmod.LinkKeepalive{Idle: 30 * time.Second, Timeout: 30 * time.Second}},
-		{"idle only", "link_idle_ping: 1m\n", exonetmod.LinkKeepalive{Idle: time.Minute, Timeout: 30 * time.Second}},
-		{"both", "link_idle_ping: 2m\nlink_ping_timeout: 45s\n", exonetmod.LinkKeepalive{Idle: 2 * time.Minute, Timeout: 45 * time.Second}},
+		{"defaults", "", exonet.LinkKeepalive{Idle: 30 * time.Second, Timeout: 30 * time.Second}},
+		{"idle only", "link_idle_ping: 1m\n", exonet.LinkKeepalive{Idle: time.Minute, Timeout: 30 * time.Second}},
+		{"both", "link_idle_ping: 2m\nlink_ping_timeout: 45s\n", exonet.LinkKeepalive{Idle: 2 * time.Minute, Timeout: 45 * time.Second}},
 	}
 
 	for _, test := range tests {
