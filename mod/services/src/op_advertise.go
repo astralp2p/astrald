@@ -33,24 +33,22 @@ func (mod *Module) OpAdvertise(ctx *astral.Context, q *routing.IncomingQuery, ar
 	}
 
 	changes := mod.authority.changeCount()
-	// note: ServeApps authorizes advertising the caller itself, never another
-	// identity.
-	if !mod.Auth.Authorize(ctx, &auth.ServeAppsAction{Action: auth.NewAction(q.Caller())}) {
-		return ch.Send(auth.ErrNotPermitted)
-	}
-
 	id := q.Caller()
 	// why: the router substitutes the node identity for a caller-less local
-	// query, and the node holds ServeApps, so without this check such a query
+	// query, and the node holds the action, so without this check such a query
 	// could claim the node's native services.
-	if id == nil || id.IsZero() || id.IsEqual(mod.node.Identity()) {
+	if id.IsZero() || id.IsEqual(mod.node.Identity()) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
 	names, err := services.ParseNames(args.Services)
-
 	if err != nil {
 		return ch.Send(astral.Err(err))
+	}
+	for _, name := range names {
+		if !mod.Auth.Authorize(ctx, &services.AdvertiseServiceAction{Check: auth.NewCheck(id), Service: astral.String8(name)}) {
+			return ch.Send(auth.ErrNotPermitted)
+		}
 	}
 
 	transport := &bindingTransport{ch: ch, ready: make(chan struct{})}

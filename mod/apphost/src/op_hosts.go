@@ -16,12 +16,10 @@ type opHostsArgs struct {
 
 // OpHosts sends each node that hosts the app once, as an astral.Identity, then EOS.
 // An app with no known host, or a name that resolves to no app, gets EOS alone.
-// A host is the issuer of the app's hosted_app contract, as in PreprocessQuery,
+// A host is the issuer of a contract that gives the app HostedIdentityRole, as in PreprocessQuery,
 // with this node included when it hosts the app.
 // On a claimed node only current swarm members are listed (isAppHost).
-// note: a sibling's app is known once its hosted_app contract reaches this node's auth
-// index through the swarm state sync (mod/user/src/swarm_store.go onSwarmEntryAdded,
-// swarm_sync.go followPeer).
+// note: a sibling's app is known once its contract reaches this node's auth index through the swarm state sync.
 func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args opHostsArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
@@ -32,8 +30,6 @@ func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	// why SeeSwarm: the answer is which swarm nodes run an app, a read of who
-	// belongs to the swarm.
 	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
@@ -47,7 +43,7 @@ func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args o
 
 	contracts, err := mod.Auth.SignedContracts().
 		WithSubject(app).
-		WithAction(&apphost.HostedAppAction{}).
+		WithAction(&apphost.HostedIdentityRole{}).
 		Find(ctx.ExcludeZone(astral.ZoneNetwork))
 	if err != nil {
 		mod.log.Errorv(1, "error finding hosts of %v: %v", app, err)

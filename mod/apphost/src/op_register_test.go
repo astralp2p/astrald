@@ -68,7 +68,7 @@ type registerAuth struct {
 }
 
 func (a registerAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) error {
-	if len(sc.HasClause(apphostapi.HostedAppAction{}.ObjectType())) == 0 {
+	if len(sc.HasClause(apphostapi.HostedIdentityRole{}.ObjectType())) == 0 {
 		return nil
 	}
 	if a.steps.indexErr != nil {
@@ -892,7 +892,7 @@ type visibleAuth struct {
 
 func (a visibleAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
 	err := a.mintAuth.IndexContract(ctx, sc)
-	if err == nil && len(sc.HasClause(apphostapi.HostedAppAction{}.ObjectType())) > 0 {
+	if err == nil && len(sc.HasClause(apphostapi.HostedIdentityRole{}.ObjectType())) > 0 {
 		a.visible <- sc
 	}
 	return err

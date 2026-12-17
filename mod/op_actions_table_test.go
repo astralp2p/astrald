@@ -3,18 +3,18 @@ package mod_test
 // opActions holds, per op, the sorted types it asks Authorize for, each named <last import path element>.<type>, or one
 // "why: <reason>" for an op that asks none.
 var opActions = map[string][]string{
-	"apphost.bind":              {"auth.AdminManageAppsAction"},
-	"apphost.cancel":            {"auth.AdminManageAppsAction"},
-	"apphost.create_token":      {"auth.AdminManageAppsAction"},
-	"apphost.delete_token":      {"auth.AdminManageAppsAction"},
-	"apphost.hold_object":       {"auth.StoreObjectsAction"},
+	"apphost.bind":              {"apphost.ManageHandlerAction"},
+	"apphost.cancel":            {"apphost.CancelQueryAction"},
+	"apphost.create_token":      {"apphost.ManageTokenAction"},
+	"apphost.delete_token":      {"apphost.ManageTokenAction"},
+	"apphost.hold_object":       {"apphost.HoldObjectAction"},
 	"apphost.hosts":             {"user.SeeSwarmAction"},
 	"apphost.list_held_objects": {"why: lists the caller's own holds"},
-	"apphost.list_tokens":       {"auth.AdminManageAppsAction"},
-	"apphost.raise_app_request": {"why: hosted app only, as request_contract"},
+	"apphost.list_tokens":       {"apphost.ManageTokenAction"},
+	"apphost.raise_app_request": {"apphost.HostedIdentityRole"},
 	"apphost.register":          {"apphost.ApproveAppRegistrationAction"},
-	"apphost.register_handler":  {"auth.ServeAppsAction"},
-	"apphost.request_contract":  {"user.ManageSwarmAction"},
+	"apphost.register_handler":  {"apphost.RegisterHandlerAction"},
+	"apphost.request_contract":  {"apphost.HostedIdentityRole", "user.SwarmManagerRole"},
 	"apphost.unhold_object":     {"why: deletes the caller's own holds"},
 	"apphost.whoami":            {"why: answers the caller's own identity"},
 
@@ -128,8 +128,8 @@ var opActions = map[string][]string{
 
 	"secp256k1.new": {"why: fresh key, node keeps no copy"},
 
-	"services.advertise": {"auth.ServeAppsAction"},
-	"services.discover":  {"services.ServiceDiscoveryAction", "user.ManageSwarmAction"},
+	"services.advertise": {"services.AdvertiseServiceAction"},
+	"services.discover":  {"services.DiscoverServiceAction", "user.SwarmManagerRole"},
 
 	"shell.shell": {"auth.SudoAction", "shell.ShellAction"},
 	"shell.spec":  {"why: lists op names, changes no state"},
@@ -144,8 +144,8 @@ var opActions = map[string][]string{
 	"tree.list":   {"auth.SeeNodeStateAction"},
 	"tree.set":    {"auth.ConfigureNodeStateAction"},
 
-	"user.adopt":               {"apphost.ApproveAppRegistrationAction", "user.AdoptNodeAction", "user.ApproveContractRequestAction", "user.ExpelNodeAction", "user.ManageSwarmAction"},
-	"user.answer_request":      {"apphost.ApproveAppRegistrationAction", "user.AdoptNodeAction", "user.AnswerRequestAction", "user.ApproveContractRequestAction", "user.ExpelNodeAction", "user.ManageSwarmAction"},
+	"user.adopt":               {"apphost.ApproveAppRegistrationAction", "user.AdoptNodeAction", "user.ApproveContractRequestAction", "user.ExpelNodeAction", "user.SwarmManagerRole"},
+	"user.answer_request":      {"apphost.ApproveAppRegistrationAction", "user.AdoptNodeAction", "user.AnswerRequestAction", "user.ApproveContractRequestAction", "user.ExpelNodeAction", "user.SwarmManagerRole"},
 	"user.bootstrap":           {"user.ClaimNodeAction"},
 	"user.carry_join":          {"user.SwarmManagerRole"}, // note: a contract lookup for the issuer's membership, not an Authorize call.
 	"user.contract":            {"why: the direct link is the guard"},

@@ -1,13 +1,12 @@
 package apphost
 
-/*
-	op cancel cancels an en route query
-*/
-
 import (
+	"github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 type opCancelArgs struct {
@@ -16,11 +15,8 @@ type opCancelArgs struct {
 	Out     string
 }
 
-// OpCancel cancels an en-route query.
-//
-// why: no named action guards this op; a session cancels only queries it
-// launched, and a holder of mod.auth.admin_manage_apps_action cancels any
-// (mayCancel).
+// OpCancel cancels an en-route query. A session cancels the queries it launched, and a holder of CancelQueryAction
+// cancels any.
 func (mod *Module) OpCancel(ctx *astral.Context, q *routing.IncomingQuery, args opCancelArgs) (err error) {
 	// why: both lookups run before accepting - accepting resolves this query and
 	// drops the en-route entry that names the session behind it.
@@ -36,11 +32,14 @@ func (mod *Module) OpCancel(ctx *astral.Context, q *routing.IncomingQuery, args 
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	allowed := found && mod.mayCancel(ctx, owner, enRoute, q.Origin())
-
 	// note: a query this session may not cancel answers as a missing one, so a
 	// caller learns nothing about the nonces other apps hold en route.
-	if !allowed {
+	if !found {
+		return ch.Send(astral.NewError("query not found"))
+	}
+	// why: an entry a token-less session launched records no owner, so only the action reaches it.
+	own := !enRoute.owner.IsZero() && owner.IsEqual(enRoute.owner)
+	if !own && !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &apphost.CancelQueryAction{Check: auth.NewCheck(owner), QueryID: args.QueryID}) {
 		return ch.Send(astral.NewError("query not found"))
 	}
 
@@ -53,17 +52,4 @@ func (mod *Module) OpCancel(ctx *astral.Context, q *routing.IncomingQuery, args 
 	mod.log.Logv(2, "cancelled query %v", args.QueryID)
 
 	return ch.Send(&astral.Ack{})
-}
-
-// mayCancel reports whether principal may cancel the en-route entry, for a
-// query of origin.
-//
-// why: an entry launched by a token-less session records no owner, and no
-// session proves it launched that entry. Only the administrative path reaches it.
-func (mod *Module) mayCancel(ctx *astral.Context, principal *astral.Identity, e *queryEnRoute, origin string) bool {
-	if !e.owner.IsZero() && principal.IsEqual(e.owner) {
-		return true
-	}
-
-	return mod.mayManageApps(ctx, principal, origin)
 }

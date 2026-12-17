@@ -95,13 +95,13 @@ func awaitPending(t *testing.T, n *nodetest.Node, answer <-chan registration, wa
 }
 
 // registeredApps returns the number of apps n minted for a registration
-// request: the hosted_app contracts from n that name a request.
+// request: the hosting contracts from n that name a request.
 func registeredApps(t *testing.T, n *nodetest.Node) (count int) {
 	t.Helper()
 	list, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
-		WithIssuer(n.Identity()).WithAction(&apphost.HostedAppAction{}).Find(astral.NewContext(nil))
+		WithIssuer(n.Identity()).WithAction(&apphost.HostedIdentityRole{}).Find(astral.NewContext(nil))
 	if err != nil {
-		t.Fatalf("find the hosted_app contracts of %v: %v", n.Identity(), err)
+		t.Fatalf("find the hosting contracts of %v: %v", n.Identity(), err)
 	}
 	for _, sc := range list {
 		if sc.RequestID != nil {

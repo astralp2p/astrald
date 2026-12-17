@@ -9,12 +9,10 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// IsSwarmApp reports whether app is hosted on this node or on a Privileged
-// node of the local swarm: the issuer of its hosted_app contract.
-// why this node or a Privileged host: an app sees open offerings through its
-// host's standing, and service discovery is in the Privileged row of the
-// authorizers matrix alone. An app hosted here keeps its
-// view whatever powers this node holds.
+// IsSwarmApp reports whether app is hosted on this node or on a manager of the local swarm: the issuer of a contract
+// that gives it HostedIdentityRole.
+// why this node or a manager: an app sees open offerings through its host's standing, and the manager role backs
+// service discovery. An app hosted here keeps its view whatever role this node holds.
 func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	if app == nil || app.IsZero() || mod.User == nil {
 		return false
@@ -25,7 +23,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 	}
 	contracts, err := mod.Auth.SignedContracts().
 		WithSubject(app).
-		WithAction(&apphost.HostedAppAction{}).
+		WithAction(&apphost.HostedIdentityRole{}).
 		Find(ctx.ExcludeZone(astral.ZoneNetwork))
 	if err != nil {
 		// why: a lookup fault must not read as membership.
@@ -37,7 +35,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 		if host == nil || !slices.ContainsFunc(swarm, host.IsEqual) {
 			continue
 		}
-		if host.IsEqual(mod.node.Identity()) || mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(host)}) {
+		if host.IsEqual(mod.node.Identity()) || mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(host)}}) {
 			return true
 		}
 	}
@@ -49,7 +47,7 @@ func (mod *Module) IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool {
 // or lapsed former member is no host. An unclaimed node counts every host.
 // Spec: .ai/system/topics/app-routing.md, Resolving the host.
 //
-// why: a former member's hosted_app contracts stay indexed after it leaves, and
+// why: a former member's contracts stay indexed after it leaves, and
 // the reach of an app is its host's swarm.
 //
 // why: claimed is read from the user identity and not from an empty swarm, so

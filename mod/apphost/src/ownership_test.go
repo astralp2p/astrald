@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -24,7 +23,7 @@ import (
 // verdict, and the recorder holding what it was asked.
 func ownershipModule(verdict bool) (*Module, *recordingAuth) {
 	authority := &recordingAuth{verdict: verdict}
-	mod := &Module{Deps: Deps{Auth: authority}, log: log.New(nil)}
+	mod := &Module{Deps: Deps{Auth: authority}, node: &serveAppsNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
 	mod.config.Gate = openGate
 	return mod, authority
 }
@@ -158,9 +157,9 @@ func TestCancelRefusesAnotherApp(t *testing.T) {
 		t.Fatalf("apphost.cancel made %d authorization calls; want exactly 1", len(actions))
 	}
 
-	action, ok := actions[0].(*auth.AdminManageAppsAction)
-	if !ok {
-		t.Fatalf("apphost.cancel named %q; want %q", actions[0].ObjectType(), auth.AdminManageAppsAction{}.ObjectType())
+	action, ok := actions[0].(*apphost.CancelQueryAction)
+	if !ok || action.QueryID != nonce {
+		t.Fatalf("apphost.cancel named %v; want %q of %v", actions[0], apphost.CancelQueryAction{}.ObjectType(), nonce)
 	}
 
 	if !action.Actor().IsEqual(other) {
@@ -196,11 +195,12 @@ func TestCancelAnswersAForeignQueryAsMissing(t *testing.T) {
 	}
 }
 
-// TestCancelRefusesATokenLessSession: an anonymous session owns nothing and is
-// refused before the authority is asked. The core router's substitution of the
-// node identity for a missing caller must not reach the administrative path.
+// TestCancelRefusesATokenLessSession: an anonymous session owns nothing, and the walk refuses it
+// CancelQueryAction. The core router's substitution of the node identity for a missing caller does not
+// reach the session owner the op asks about.
 func TestCancelRefusesATokenLessSession(t *testing.T) {
-	mod, authority := ownershipModule(true)
+	_, mod := hostingWalk(t, astral.GenerateIdentity(), nil, nil)
+	mod.config.Gate = openGate
 	nonce, cancelled := enRouteQuery(mod, astral.GenerateIdentity())
 	w := newRecordingWriter()
 
@@ -213,15 +213,11 @@ func TestCancelRefusesATokenLessSession(t *testing.T) {
 	if cancelled.Load() {
 		t.Fatal("a token-less session cancelled an authenticated app's query")
 	}
-
-	if n := len(authority.recorded()); n != 0 {
-		t.Fatalf("apphost.cancel asked the authority %d times about a token-less session; want none", n)
-	}
 }
 
 // TestCancelRefusesAnUnownedQuery: a query launched without a token records no
 // owner, and no session proves it launched it. Neither a token-less session nor
-// an app without AdminManageApps cancels it.
+// an app without CancelQueryAction cancels it.
 func TestCancelRefusesAnUnownedQuery(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -299,7 +295,7 @@ func TestCancelRefusesAQueryOffALink(t *testing.T) {
 }
 
 // TestCancelAdminEndsAnotherAppsQuery covers the administrative override: an
-// identity holding AdminManageApps ends an app's query without holding that
+// identity holding CancelQueryAction ends an app's query without holding that
 // app's token.
 func TestCancelAdminEndsAnotherAppsQuery(t *testing.T) {
 	mod, authority := ownershipModule(true)
@@ -322,8 +318,8 @@ func TestCancelAdminEndsAnotherAppsQuery(t *testing.T) {
 		t.Fatalf("apphost.cancel made %d authorization calls; want exactly 1", len(actions))
 	}
 
-	if _, ok := actions[0].(*auth.AdminManageAppsAction); !ok {
-		t.Fatalf("apphost.cancel named %q; want %q", actions[0].ObjectType(), auth.AdminManageAppsAction{}.ObjectType())
+	if _, ok := actions[0].(*apphost.CancelQueryAction); !ok {
+		t.Fatalf("apphost.cancel named %q; want %q", actions[0].ObjectType(), apphost.CancelQueryAction{}.ObjectType())
 	}
 }
 

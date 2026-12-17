@@ -64,10 +64,9 @@ func entryID(t *testing.T, e astral.Object) *astral.ObjectID {
 	return id
 }
 
-// approves reports whether the host clause, as auth registers it, lets actor
-// approve the request with the entry ID.
+// approves reports whether selfApproves lets actor approve the request with the entry ID.
 func approves(mod *Module, actor *astral.Identity, request *astral.ObjectID) bool {
-	return mod.approveAppRegistrationAuthorizer().Authorize(astral.NewContext(nil), &apphost.ApproveAppRegistrationAction{
+	return mod.selfApproves(astral.NewContext(nil), &apphost.ApproveAppRegistrationAction{
 		Action:    auth.NewAction(actor),
 		RequestID: request,
 	})
@@ -77,8 +76,7 @@ func approves(mod *Module, actor *astral.Identity, request *astral.ObjectID) boo
 // node approves a registration it filed, and nothing else: no request of
 // another host, no request of another kind, no request the set lacks, no
 // missing request on a claimed node, and no other actor. An unclaimed node
-// approves a registration that names no request. The clause answers only for
-// the caller.
+// approves a registration that names no request.
 func TestHostMayApproveOwnAppRegistrationWhenSwitchOn(t *testing.T) {
 	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	own, foreign := registrationFiledBy(self), registrationFiledBy(other)
@@ -118,10 +116,6 @@ func TestHostMayApproveOwnAppRegistrationWhenSwitchOn(t *testing.T) {
 			t.Errorf("%s: another node approved a registration that names no request", name)
 		}
 	}
-
-	if _, ok := mod.approveAppRegistrationAuthorizer().(interface{ NodeLocal() }); !ok {
-		t.Error("the host clause is not node-local, so a contract the host signs would hand the switch on")
-	}
 }
 
 // TestHostMayNotApproveWhenSwitchOffDefault: the switch is off by default, and
@@ -149,49 +143,5 @@ func TestHostMayNotApproveWhenSwitchOffDefault(t *testing.T) {
 	}
 	if !cfg.RegisterSelfApprove {
 		t.Fatal("register_self_approve: true did not turn the switch on")
-	}
-}
-
-// TestPrivilegedMayApproveAppRegistration: the user's clause allows what the
-// walk allows ManageSwarmAction, a Privileged node, and no Member, Trusted
-// node, zero identity or node without a user module. It is not node-local, so
-// a contract that the user or a Privileged node signs hands the right on.
-//
-// note: the walk allows the user ManageSwarmAction through the user module's
-// handler, which mod/user's TestUserMayApprove pins with this clause.
-func TestPrivilegedMayApproveAppRegistration(t *testing.T) {
-	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod := &Module{
-		Deps: Deps{Auth: &powerAuth{powers: map[string][]string{
-			privileged.String(): {manageSwarmAction},
-			trusted.String():    {manageUserDataAction},
-		}}},
-		OptionalDeps: OptionalDeps{User: &swarmUser{}},
-	}
-	clause := mod.userApproveAppRegistrationAuthorizer()
-	approves := func(actor *astral.Identity) bool {
-		return clause.Authorize(astral.NewContext(nil), &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(actor)})
-	}
-
-	for _, c := range []struct {
-		name  string
-		actor *astral.Identity
-		want  bool
-	}{
-		{"a Privileged node", privileged, true},
-		{"a Trusted node", trusted, false},
-		{"a Member", member, false},
-		{"the zero identity", &astral.Identity{}, false},
-	} {
-		if got := approves(c.actor); got != c.want {
-			t.Errorf("%s: approves = %v, want %v", c.name, got, c.want)
-		}
-	}
-	mod.User = nil
-	if approves(privileged) {
-		t.Error("a node without a user module allowed a Privileged node")
-	}
-	if _, ok := clause.(interface{ NodeLocal() }); ok {
-		t.Error("the user's clause is node-local, so no contract hands the right on")
 	}
 }

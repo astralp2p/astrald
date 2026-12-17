@@ -26,23 +26,23 @@ func (u *entriesUser) SwarmGet(id *astral.ObjectID) (astral.Object, bool) {
 	return obj, ok
 }
 
-// managersAuth allows ManageSwarmAction to the identities in managers.
+// managersAuth allows SwarmManagerRole to the identities in managers.
 type managersAuth struct {
 	authmod.Module
 	managers []*astral.Identity
 }
 
 func (a managersAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
-	_, ok := action.(*userapi.ManageSwarmAction)
+	_, ok := action.(*userapi.SwarmManagerRole)
 	return ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual)
 }
 
-// TestAuthorizeSeeAppRequests: an app sees one entry of SwarmState when it is
+// TestSeesAppEntry: an app sees one entry of SwarmState when it is
 // an AppRequest the app filed or is the subject of, an answer to one whose
-// issuer is the swarm's user or holds ManageSwarmAction, or a contract whose
+// issuer is the swarm's user or holds SwarmManagerRole, or a contract whose
 // issuer or subject is the app. It sees nothing of the swarm as a whole, and
 // nothing else.
-func TestAuthorizeSeeAppRequests(t *testing.T) {
+func TestSeesAppEntry(t *testing.T) {
 	owner, manager, outsider := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	app, subject, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 
@@ -102,7 +102,7 @@ func TestAuthorizeSeeAppRequests(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a := &userapi.SeeSwarmAction{Action: authapi.NewAction(tt.actor), EntryID: tt.entry}
-			if got := mod.AuthorizeSeeAppRequests(astral.NewContext(nil), a); got != tt.want {
+			if got := mod.seesAppEntry(astral.NewContext(nil), a); got != tt.want {
 				t.Errorf("allowed %v; want %v", got, tt.want)
 			}
 		})

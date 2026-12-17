@@ -150,13 +150,14 @@ func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 	u := newContractUser(self)
 	mod.User = u
 	// why a handler of the test: the user module's handler and the contracts it
-	// reads are not under test; the host holds ManageSwarmAction when the test
+	// reads are not under test; the host holds SwarmManagerRole when the test
 	// gave it.
-	authority.Add(authmod.Func[*userapi.ManageSwarmAction](func(_ *astral.Context, a *userapi.ManageSwarmAction) bool {
+	authority.Add(mod.Authorizers()...)
+	authority.Add(authmod.Func[*userapi.SwarmManagerRole](func(_ *astral.Context, a authapi.Authorizable) bool {
 		return a.Actor().IsEqual(self) && slices.Contains(u.powers, a.ObjectType())
 	}))
 	app := astral.GenerateIdentity()
-	indexContract(t, authority, self, app, hostedAppType)
+	indexContract(t, authority, self, app, hostedRoleType)
 	return &contractHost{mod: mod, authority: authority, user: u, app: app}
 }
 
@@ -371,7 +372,7 @@ func TestRequestContractFilesRequestOnce(t *testing.T) {
 	}
 
 	other := astral.GenerateIdentity()
-	indexContract(t, h.authority, h.mod.node.Identity(), other, hostedAppType)
+	indexContract(t, h.authority, h.mod.node.Identity(), other, hostedRoleType)
 	requestContract(t, h.mod, other, asked)
 	requestContract(t, h.mod, h.app, want[:1])
 	if n := len(h.user.filedRequests()); n != 3 {
@@ -461,7 +462,7 @@ func TestRequestContractRefusalRows(t *testing.T) {
 		}, authapi.ErrNotPermitted.Error()},
 		"an app of another host": {func(t *testing.T, h *contractHost) []astral.Object {
 			app := astral.GenerateIdentity()
-			indexContract(t, h.authority, astral.GenerateIdentity(), app, hostedAppType)
+			indexContract(t, h.authority, astral.GenerateIdentity(), app, hostedRoleType)
 			return requestContract(t, h.mod, app, asked)
 		}, authapi.ErrNotPermitted.Error()},
 		"an unclaimed node": {func(t *testing.T, h *contractHost) []astral.Object {
@@ -517,7 +518,7 @@ func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
 		powers  []string
 		covered bool
 	}{
-		{"a Privileged host", []string{manageSwarmAction}, true},
+		{"a manager host", []string{managerRole}, true},
 		{"a Member host", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -664,7 +665,7 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 	self := secp256k1api.Identity(secp256k1api.PublicKey(hostKey))
 	h := newContractHost(t, self)
 	h.app = secp256k1api.Identity(secp256k1api.PublicKey(appKey))
-	indexContract(t, h.authority, self, h.app, hostedAppType)
+	indexContract(t, h.authority, self, h.app, hostedRoleType)
 	h.user.members = []*astral.Identity{secp256k1api.Identity(secp256k1api.PublicKey(approverKey))}
 
 	request := requestIDOf(t, "request")

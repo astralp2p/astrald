@@ -27,7 +27,7 @@ import (
 // provider is never asked.
 func TestSwarmMemberRefusesACarryItMayNotDiscover(t *testing.T) {
 	s := newSwarm()
-	s.authB.refuse[services.ServiceDiscoveryAction{}.ObjectType()] = true
+	s.authB.refuse[services.DiscoverServiceAction{}.ObjectType()] = true
 	asked := make(chan struct{}, 1)
 	advertise(t, s.b, "player", func(*services.Ask) *services.Update {
 		asked <- struct{}{}
@@ -311,7 +311,7 @@ func (w *failingWriter) Close() error {
 
 // A failed ack ends the advertisement and releases the binding.
 func TestAdvertiseReleasesTheBindingWhenTheAckFails(t *testing.T) {
-	mod := serveAppsModule(&recordingAuth{verdict: true})
+	mod := advertiseModule(&recordingAuth{verdict: true})
 	caller := astral.GenerateIdentity()
 	w := &failingWriter{closed: make(chan struct{})}
 	_ = route(t, mod.OpAdvertise, caller, "services.advertise?services=contacts", w)

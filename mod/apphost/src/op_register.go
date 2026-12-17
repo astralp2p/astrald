@@ -52,7 +52,7 @@ var (
 // errShortNonce refuses a nonce shorter than minNonceLength.
 var errShortNonce = fmt.Errorf("nonce shorter than %v characters", minNonceLength)
 
-// errForeignResult refuses a registration result that is no hosted_app
+// errForeignResult refuses a registration result that is no hosting
 // contract from this node to an app whose key it holds.
 var errForeignResult = errors.New("the registration result names no app of this node")
 
@@ -64,14 +64,14 @@ type opRegisterArgs struct {
 
 // OpRegister registers an app on this node: it files an
 // RegisterIdentityRequest that this node signs, waits for the result of
-// the request, this node's hosted_app contract to the app that the MintApp reactor signs once
+// the request, this node's hosting contract to the app that the MintApp reactor signs once
 // an approver auth allows approves, and answers an access token of the app.
 //
 // The op reads one mod.apphost.register_request after accept. Its Name and the
 // caller's web origin are display fields of the request for the approver, and
 // the node verifies neither. Its Vfs and Evaluator, both on when omitted, are
 // asks of the request: a VFS of the app, and the app as the evaluator of that
-// VFS. The request asks for no permits: the app gets the hosted_app contract
+// VFS. The request asks for no permits: the app gets the hosting contract
 // from this node alone, and asks for others with apphost.request_contract.
 //
 // The optional nonce argument binds the call to its request, which holds the
@@ -348,7 +348,7 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 }
 
 // provisionApp creates an App identity with no registration request: a key
-// pair, its hosted_app contract carrying permits, and an access token.
+// pair, its hosting contract carrying permits, and an access token.
 //
 // A write failure returns the error rather than a token, because a token for
 // an identity holding less than it was given is a registration the app cannot
@@ -393,9 +393,8 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, er
 	return token, nil
 }
 
-// storeAppContract signs, as both parties, the hosted_app contract from this
-// node to the identity of key, stores and indexes key, then indexes and stores
-// the contract.
+// storeAppContract signs, as both parties, the hosting contract from this node to the identity of key, which gives
+// it HostedIdentityRole, stores and indexes key, then indexes and stores the contract.
 // why the key before the contract: indexing makes the contract the result of
 // requestID in the swarm state, and a result whose key is lost is never minted
 // again. A failed index leaves an unused key and no result, and the next pass
@@ -403,9 +402,13 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, er
 // https://wiki.satforge.dev/doc/apphost-a-reactor-minted-app-can-be-visible-before-its-key-is-held-23SYkEFfkb
 func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID, permits ...*auth.Clause) (*auth.SignedContract, error) {
 	contract := &auth.Contract{
-		Issuer:    mod.node.Identity(),
-		Subject:   secp256k1api.Identity(secp256k1api.PublicKey(key)),
-		Clauses:   append([]*auth.Clause{{Type: astral.String8(apphostapi.HostedAppAction{}.ObjectType())}}, permits...),
+		Issuer:  mod.node.Identity(),
+		Subject: secp256k1api.Identity(secp256k1api.PublicKey(key)),
+		Clauses: append([]*auth.Clause{
+			{Type: astral.String8(apphostapi.HostedIdentityRole{}.ObjectType())},
+			// todo: drop once mod/user and mod/nodes find hosts by hosted_identity_role.
+			{Type: astral.String8(apphostapi.HostedAppAction{}.ObjectType())},
+		}, permits...),
 		ExpiresAt: astral.Time(time.Now().Add(RegisterDuration)),
 		RequestID: requestID,
 	}
@@ -433,7 +436,7 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 	return signed, nil
 }
 
-// shareAppContract adds the hosted_app contract of an app made outside the
+// shareAppContract adds the hosting contract of an app made outside the
 // reactor loop to SwarmState on a claimed node, so the siblings learn it.
 //
 // why not in storeAppContract: the mint reactor returns its contract, and the
@@ -446,7 +449,7 @@ func (mod *Module) shareAppContract(ctx *astral.Context, signed *auth.SignedCont
 		return nil
 	}
 	if _, err := mod.User.SwarmAdd(ctx, signed); err != nil {
-		return fmt.Errorf("add the hosted_app contract to the swarm state: %w", err)
+		return fmt.Errorf("add the hosting contract to the swarm state: %w", err)
 	}
 	return nil
 }

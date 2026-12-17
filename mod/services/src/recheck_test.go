@@ -251,7 +251,7 @@ func TestClaimRevealsOpenProvidersToALocalFollow(t *testing.T) {
 	expectUpdateFrom(t, c, player)
 }
 
-// A hosted_app contract the caller issued and indexed after the follow opened
+// A hosting contract indexed after the follow opened
 // makes it a swarm app; the follow then gets open local providers.
 func TestIndexedHostedAppContractRevealsOpenProviders(t *testing.T) {
 	v := newRecheckSwarm(t)
@@ -269,9 +269,9 @@ func TestIndexedHostedAppContractRevealsOpenProviders(t *testing.T) {
 	expectUpdateFrom(t, c, player)
 }
 
-// A provider whose serve_apps was revoked loses its binding: followers get
+// A provider that may no longer advertise loses its binding: followers get
 // services.removed with cause binding_closed and the advertise channel ends.
-func TestServeAppsRevokeClosesTheBinding(t *testing.T) {
+func TestAdvertiseRevokeClosesTheBinding(t *testing.T) {
 	v := newRecheckSwarm(t)
 	provider := astral.GenerateIdentity()
 	pc := open(t, v.a.OpAdvertise, provider, "services.advertise?services=player", false)
@@ -290,7 +290,7 @@ func TestServeAppsRevokeClosesTheBinding(t *testing.T) {
 	expectUpdateFrom(t, c, provider)
 	expect[*astral.EOS](t, c)
 
-	v.auth.refuse(auth.ServeAppsAction{}.ObjectType())
+	v.auth.refuse(services.AdvertiseServiceAction{}.ObjectType())
 	v.auth.indexed(contractFor(provider))
 	expectRemoved(t, c, provider, services.CauseBindingClosed)
 	expectEnd(t, pc)
@@ -338,7 +338,7 @@ func TestChangeForTheCarrierClosesItsCarry(t *testing.T) {
 		t.Fatalf("offered %v; want the member's player", offered)
 	}
 
-	v.auth.refuse(apphost.HostedAppAction{}.ObjectType())
+	v.auth.refuse(apphost.HostedIdentityRole{}.ObjectType())
 	v.auth.indexed(contractFor(nodeA))
 	expectRemoved(t, c, player, services.CauseMemberLost)
 }
@@ -359,7 +359,7 @@ func TestChangeForTheCarrierClosesTheUserCarry(t *testing.T) {
 		t.Fatalf("offered %v; want the member's player", offered)
 	}
 
-	v.auth.refuse(services.ServiceDiscoveryAction{}.ObjectType())
+	v.auth.refuse(services.DiscoverServiceAction{}.ObjectType())
 	v.auth.indexed(contractFor(nodeA))
 	expectRemoved(t, c, player, services.CauseMemberLost)
 }

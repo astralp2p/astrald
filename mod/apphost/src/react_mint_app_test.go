@@ -17,7 +17,7 @@ import (
 
 // mintAuth signs and indexes as registerAuth does. It allows
 // ApproveAppRegistrationAction to every identity in approvers, and to the
-// actors the host clause of host allows.
+// actors selfApproves of host allows.
 type mintAuth struct {
 	registerAuth
 	host      *Module
@@ -26,7 +26,7 @@ type mintAuth struct {
 
 func (a mintAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
 	approve, ok := action.(*apphost.ApproveAppRegistrationAction)
-	return ok && (slices.ContainsFunc(a.approvers, approve.Actor().IsEqual) || a.host.AuthorizeApproveAppRegistration(ctx, approve))
+	return ok && (slices.ContainsFunc(a.approvers, approve.Actor().IsEqual) || a.host.selfApproves(ctx, approve))
 }
 
 // minter returns the module of host self with register_self_approve in its
@@ -103,7 +103,7 @@ func TestReactorSignsHostedAppWithRequestID(t *testing.T) {
 }
 
 // TestStoreAppContractHostedApp: storeAppContract signs with the key a contract
-// from this node to the key's identity that permits HostedAppAction alone and
+// from this node to the key's identity that holds the hosting clauses alone and
 // names the request it is given, and indexes the contract after the key is
 // stored and indexed. Salvaged from #655.
 func TestStoreAppContractHostedApp(t *testing.T) {
@@ -124,8 +124,8 @@ func TestStoreAppContractHostedApp(t *testing.T) {
 	if !sc.Issuer.IsEqual(mod.node.Identity()) || !sc.Subject.IsEqual(guestID) {
 		t.Fatalf("signed a contract from %v to %v; want from %v to %v", sc.Issuer, sc.Subject, mod.node.Identity(), guestID)
 	}
-	if len(sc.Clauses) != 1 || sc.Clauses[0].Type != astral.String8(apphost.HostedAppAction{}.ObjectType()) {
-		t.Fatalf("the contract permits %v; want HostedAppAction alone", sc.Clauses)
+	if got := actions(sc.Clauses); !slices.Equal(got, hostingClauses) {
+		t.Fatalf("the contract holds %v; want %v", got, hostingClauses)
 	}
 	if sc.RequestID == nil || !sc.RequestID.IsEqual(requestID) {
 		t.Fatalf("the contract names request %v; want %v", sc.RequestID, requestID)

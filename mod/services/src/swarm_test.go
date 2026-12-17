@@ -66,10 +66,10 @@ func (n *swarmNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w i
 	return op.RouteQuery(ctx, q, w)
 }
 
-// The management permits a test gives a node.
+// The roles a test gives a node.
 var (
-	manageSwarmAction    = userapi.ManageSwarmAction{}.ObjectType()
-	manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
+	managerRole       = userapi.SwarmManagerRole{}.ObjectType()
+	trustedMemberRole = userapi.SwarmTrustedMemberRole{}.ObjectType()
 )
 
 type swarmUser struct {
@@ -79,15 +79,14 @@ type swarmUser struct {
 	user  *astral.Identity // nil: the node has no user
 }
 
-// powerAuth is the part of an auth fake that answers the management actions:
+// powerAuth is the part of an auth fake that answers the swarm roles:
 // the walk allows a node the ones the test gave it, and nobody else.
 type powerAuth struct {
 	powerMu sync.Mutex
-	powers  map[string][]string // node identity → the management permits the test set
+	powers  map[string][]string // node identity → the roles the test set
 }
 
-// setPowers gives node the management permits powers in the swarm, in place
-// of those it held.
+// setPowers gives node the roles powers in the swarm, in place of those it held.
 func (p *powerAuth) setPowers(node *astral.Identity, powers ...string) {
 	p.powerMu.Lock()
 	defer p.powerMu.Unlock()
@@ -97,10 +96,9 @@ func (p *powerAuth) setPowers(node *astral.Identity, powers ...string) {
 	p.powers[node.String()] = powers
 }
 
-// answers reports whether the walk allows action, when it is a management
-// action; ok is false for any other action.
+// answers reports whether the walk allows action, when it is a swarm role; ok is false for any other action.
 func (p *powerAuth) answers(action authapi.ActionObject) (allowed, ok bool) {
-	if !slices.Contains(userapi.ManagementActions, action.ObjectType()) {
+	if action.ObjectType() != managerRole && action.ObjectType() != trustedMemberRole {
 		return false, false
 	}
 	p.powerMu.Lock()
@@ -160,9 +158,9 @@ type swarmAuth struct {
 	refuse map[string]bool // action type → refused
 }
 
-// SignedContracts finds a hosted_app contract unless refuse names its type.
+// SignedContracts finds a hosting contract unless refuse names its type.
 func (a *swarmAuth) SignedContracts() authmod.ContractQueryBuilder {
-	return hostedQuery{refused: a.refuse[apphostapi.HostedAppAction{}.ObjectType()]}
+	return hostedQuery{refused: a.refuse[apphostapi.HostedIdentityRole{}.ObjectType()]}
 }
 
 func (a *swarmAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
@@ -228,7 +226,7 @@ func TestSwarmDiscoveryCarriesTheAppToAMember(t *testing.T) {
 }
 
 // TestServicesSwarmPushesNothing: node A carries an app's swarm discovery to a
-// member with the discovery alone, and pushes the member no hosted_app contract
+// member with the discovery alone, and pushes the member no hosting contract
 // first; the member learns the contract through the swarm state.
 func TestServicesSwarmPushesNothing(t *testing.T) {
 	s := newSwarm()
@@ -309,7 +307,7 @@ func TestSwarmFollowCarriesMemberRemovals(t *testing.T) {
 // app with an incomplete outcome rather than a false complete one.
 func TestSwarmMemberFailureIsIncomplete(t *testing.T) {
 	for name, fail := range map[string]func(*swarm){
-		"refuses relay": func(s *swarm) { s.authB.refuse[apphostapi.HostedAppAction{}.ObjectType()] = true },
+		"refuses relay": func(s *swarm) { s.authB.refuse[apphostapi.HostedIdentityRole{}.ObjectType()] = true },
 		"unreachable":   func(s *swarm) { s.nodeA.down.Store(true) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -351,7 +349,7 @@ func TestSwarmHostFiltersWhatItCarries(t *testing.T) {
 		asked <- struct{}{}
 		return &services.Update{Available: true}
 	})
-	s.authA.refuse[services.ServiceDiscoveryAction{}.ObjectType()] = true
+	s.authA.refuse[services.DiscoverServiceAction{}.ObjectType()] = true
 
 	c := open(t, s.a.OpDiscover, astral.GenerateIdentity(), "services.discover?services=player&reach=swarm", false)
 	if ng := expect[*services.NotGranted](t, c); len(ng.Services) != 1 || ng.Services[0] != "player" {
@@ -368,13 +366,13 @@ func TestSwarmHostFiltersWhatItCarries(t *testing.T) {
 
 // TestMemberDiscoveryReachSwarmEmpty: an app on node A discovers with
 // reach=swarm, and B refuses A the discovery of its services, as it refuses
-// every node of its swarm below Privileged. B contributes nothing, with names
+// every node of its swarm that is no manager. B contributes nothing, with names
 // or without, and its providers are never asked; the app still sees A's own
 // provider. A asking B directly is no swarm caller there, so B's open provider
 // stays hidden from it.
 func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
 	s := newSwarm()
-	s.authB.refuse[services.ServiceDiscoveryAction{}.ObjectType()] = true
+	s.authB.refuse[services.DiscoverServiceAction{}.ObjectType()] = true
 	_, localP := advertise(t, s.a, "player", available)
 	asked := make(chan struct{}, 8)
 	offer := func(*services.Ask) *services.Update {
@@ -405,12 +403,12 @@ func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
 	expect[*astral.EOS](t, c)
 }
 
-// TestPrivilegedCarrierDiscoversWithoutNames: an app on node A discovers every
-// service with reach=swarm. B refuses the carry while A holds no power, or is a
-// Member or Trusted, in B's swarm, though B's auth admits A to the discovery of
-// every named service, and admits it once A is Privileged: no service is named
-// to authorize, so the carry without names reads the power.
-func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
+// TestManagerCarrierDiscoversWithoutNames: an app on node A discovers every
+// service with reach=swarm. B refuses the carry while A holds no role, or is a
+// trusted member, in B's swarm, though B's auth admits A to the discovery of
+// every named service, and admits it once A is a manager: no service is named
+// to authorize, so the carry without names reads the role.
+func TestManagerCarrierDiscoversWithoutNames(t *testing.T) {
 	s := newSwarm()
 	_, localP := advertise(t, s.a, "player", available)
 	_, playerP := advertise(t, s.b, "player", available)
@@ -418,7 +416,7 @@ func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
 	app := astral.GenerateIdentity()
 	const query = "services.discover?reach=swarm"
 
-	for _, powers := range [][]string{nil, {manageUserDataAction}} {
+	for _, powers := range [][]string{nil, {trustedMemberRole}} {
 		s.authB.setPowers(s.nodeA.id, powers...)
 		providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 		if len(providers) != 1 || !providers[0].IsEqual(localP) || !incomplete {
@@ -426,28 +424,28 @@ func TestPrivilegedCarrierDiscoversWithoutNames(t *testing.T) {
 		}
 	}
 
-	s.authB.setPowers(s.nodeA.id, manageSwarmAction)
+	s.authB.setPowers(s.nodeA.id, managerRole)
 
 	providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
 	for _, want := range []*astral.Identity{localP, playerP, radioP} {
 		if !slices.ContainsFunc(providers, want.IsEqual) {
-			t.Errorf("A Privileged: offered %v; want %v among them", providers, want)
+			t.Errorf("A manager: offered %v; want %v among them", providers, want)
 		}
 	}
 	if len(providers) != 3 || incomplete {
-		t.Fatalf("A Privileged: offered %v, incomplete %v; want three providers, complete", providers, incomplete)
+		t.Fatalf("A manager: offered %v, incomplete %v; want three providers, complete", providers, incomplete)
 	}
 }
 
 // TestThisNodeCarriesNoDiscoveryWithoutNames: a remote HTTP client holding a
 // token issued to node B reaches B's discover op with network origin, as B. B
-// refuses it a discovery without names for an app, though B is Privileged in
+// refuses it a discovery without names for an app, though B is a manager in
 // its own swarm.
 func TestThisNodeCarriesNoDiscoveryWithoutNames(t *testing.T) {
 	s := newSwarm()
 	advertise(t, s.b, "player", available)
 	self := s.b.node.Identity()
-	s.authB.setPowers(self, manageSwarmAction)
+	s.authB.setPowers(self, managerRole)
 
 	c := open(t, s.b.OpDiscover, self, "services.discover?for="+astral.GenerateIdentity().String(), true)
 	if err := expect[*astral.ErrorMessage](t, c); err.Error() != errCarryWithoutNames.Error() {

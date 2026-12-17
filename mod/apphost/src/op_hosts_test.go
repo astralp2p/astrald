@@ -87,7 +87,7 @@ func (l *contractLookup) Find(*astral.Context) (found []*authapi.SignedContract,
 }
 
 func hostedContract(app, host *astral.Identity) *authapi.SignedContract {
-	return contractFor(host, app, apphost.HostedAppAction{}.ObjectType())
+	return contractFor(host, app, apphost.HostedIdentityRole{}.ObjectType())
 }
 
 func contractFor(issuer, subject *astral.Identity, action string) *authapi.SignedContract {
@@ -197,7 +197,7 @@ func TestHostsNamesTheIssuersOfTheAppsHostedAppContracts(t *testing.T) {
 	if !lookup.subject.IsEqual(app) || lookup.issuer != nil {
 		t.Fatalf("apphost.hosts looked up issuer %v subject %v; want subject %v and any issuer", lookup.issuer, lookup.subject, app)
 	}
-	if want := []string{apphost.HostedAppAction{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
+	if want := []string{apphost.HostedIdentityRole{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
 		t.Fatalf("apphost.hosts looked up actions %v; want %v", lookup.actions, want)
 	}
 }

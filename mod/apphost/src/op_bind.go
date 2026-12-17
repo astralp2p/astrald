@@ -2,9 +2,11 @@ package apphost
 
 import (
 	"github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 type opBindArgs struct {
@@ -14,9 +16,7 @@ type opBindArgs struct {
 // OpBind keeps a session alive so the caller can associate cleanup actions (handler removal) with its lifetime.
 // Each BindMsg received during the session registers a token whose handlers are removed on session close.
 // apphost ends the session itself when a failed dial removes one of its handlers (endBindSession).
-//
-// why: no named action guards this op; a session removes only the handlers it
-// owns, and a holder of mod.auth.admin_manage_apps_action removes any (bindScope).
+// A session removes the handlers it owns, and a holder of ManageHandlerAction removes any (bindScope).
 func (mod *Module) OpBind(ctx *astral.Context, q *routing.IncomingQuery, args opBindArgs) error {
 	// why: the owner is read before accepting and the scope is resolved before
 	// the session runs. Accepting drops the en-route entry that names this
@@ -32,7 +32,8 @@ func (mod *Module) OpBind(ctx *astral.Context, q *routing.IncomingQuery, args op
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	scope := bindScope{owner: owner, anyOwner: mod.mayManageApps(ctx, owner, q.Origin())}
+	anyOwner := mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &apphost.ManageHandlerAction{Check: auth.NewCheck(owner)})
+	scope := bindScope{owner: owner, anyOwner: anyOwner}
 
 	if err := ch.Send(&astral.Ack{}); err != nil {
 		return err

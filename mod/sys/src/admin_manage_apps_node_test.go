@@ -64,8 +64,8 @@ func requireNotPermitted(t *testing.T, what string, err error) {
 // administers its apps on its own: apphost.create_token for the user answers a
 // token of the user, and apphost.list_tokens and auth.list_authorizers answer.
 // An app that apphost.register minted is refused create_token, and so is the
-// subject of a contract from the manager that names admin_manage_apps: the
-// manager holds the action by appointment, which no contract extends (D134).
+// subject of a contract from the manager that names manage_token_action: the
+// manager holds the action by appointment, which no contract extends.
 func TestManagerMintsTheUserTokenOnItsClaimedNode(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -106,7 +106,7 @@ func TestManagerMintsTheUserTokenOnItsClaimedNode(t *testing.T) {
 	extended := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    appointed.Identity,
 		Subject:   app.Identity,
-		Clauses:   []*authapi.Clause{{Type: astral.String8(authapi.AdminManageAppsAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(apphost.ManageTokenAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err = authority.SignContract(ctx, extended); err != nil {

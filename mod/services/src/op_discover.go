@@ -31,7 +31,7 @@ var (
 	errForIsLocal         = errors.New("a discovery for an app is not carried further")
 	errSwarmFromLink      = errors.New("reach=swarm is accepted only from a local app")
 	errNotHost            = errors.New("not permitted to discover for this app")
-	errCarryWithoutNames  = errors.New("a discovery for an app without services requires a Privileged node")
+	errCarryWithoutNames  = errors.New("a discovery for an app without services requires a swarm manager")
 	errFollowWithoutNames = errors.New("follow requires services")
 	errTaggedWithoutFor   = errors.New("tagged is accepted only with for")
 )
@@ -203,7 +203,7 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 }
 
 // hostsApp reports whether host is app, as for the user, or issued app an
-// active hosted_app contract.
+// active contract that gives it HostedIdentityRole.
 // note: no membership check; authorizeDiscovery refuses a banned carrier.
 func (mod *Module) hostsApp(ctx *astral.Context, host, app *astral.Identity) bool {
 	if host.IsEqual(app) {
@@ -212,36 +212,24 @@ func (mod *Module) hostsApp(ctx *astral.Context, host, app *astral.Identity) boo
 	contracts, err := mod.Auth.SignedContracts().
 		WithIssuer(host).
 		WithSubject(app).
-		WithAction(&apphost.HostedAppAction{}).
+		WithAction(&apphost.HostedIdentityRole{}).
 		Find(ctx)
 	return err == nil && len(contracts) > 0
 }
 
 // authorizeDiscovery checks the actor may discover every named service on this
 // node. One refusal refuses the request. An empty list asks for every service
-// here, which only a Privileged node of this node's swarm may discover.
+// here, which only a manager of this node's swarm may discover.
 //
-// why the power for an empty list: no service is named to ask ServiceDiscovery
-// about, and its Privileged clause admits a Privileged node for every service
-// on this node (authorizers matrix).
-// why not this node: ServiceDiscovery refuses it, though it is Privileged on a
-// claimed node.
-// note: this node arrives as a carrier from a remote HTTP client that holds a
-// token issued to it; a link never connects a node to itself.
+// why not this node: a local caller carrying no identity is promoted to it (core/router.go). It arrives as a carrier
+// from a remote HTTP client that holds a token issued to it; a link never connects a node to itself.
 func (mod *Module) authorizeDiscovery(ctx *astral.Context, actor *astral.Identity, names []string) error {
-	if len(names) == 0 {
-		if !actor.IsEqual(mod.node.Identity()) && mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(actor)}) {
-			return nil
-		}
+	self := actor.IsEqual(mod.node.Identity())
+	if len(names) == 0 && (self || !mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(actor)}})) {
 		return errCarryWithoutNames
 	}
 	for _, name := range names {
-		action := &services.ServiceDiscoveryAction{
-			Action:  auth.NewAction(actor),
-			Service: astral.String8(name),
-			NodeID:  mod.node.Identity(),
-		}
-		if !mod.Auth.Authorize(ctx, action) {
+		if self || !mod.Auth.Authorize(ctx, &services.DiscoverServiceAction{Check: auth.NewCheck(actor), Service: astral.String8(name), NodeID: mod.node.Identity()}) {
 			return fmt.Errorf("not permitted to discover %q", name)
 		}
 	}

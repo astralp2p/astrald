@@ -59,7 +59,7 @@ func (mod *Module) OpRaiseAppRequest(ctx *astral.Context, query *routing.Incomin
 		return ch.Send(astral.NewErrOriginNotAllowed(webOrigin))
 	}
 	app := query.Caller()
-	if !mod.isHostedApp(ctx, app) {
+	if !mod.Auth.Authorize(ctx, &apphostapi.HostedIdentityRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(app)}}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 	if mod.User == nil || mod.User.Identity() == nil {
