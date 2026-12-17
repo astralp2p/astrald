@@ -5,7 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -51,11 +51,11 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 			return nil, s.readLink(o)
 		}
 		return nil, s.readCarrierMembership(o)
-	case *user.SignedJoinRequest:
+	case *userapi.SignedJoinRequest:
 		id, err := astral.ResolveObjectID(o)
 		s.request = id
 		return nil, err
-	case *user.SignedContractProposal:
+	case *userapi.SignedContractProposal:
 		return s.sign(ctx, o)
 	}
 	return nil, nil
@@ -68,7 +68,7 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 // why: the issuer of the carrier's membership is a manager node, and only its
 // own membership by the user roots the carrier's in the swarm.
 func (s *joinSession) readLink(l *auth.SignedContract) error {
-	if !user.IsMembership(l.Contract) || len(l.HasPermit(user.ManageSwarmAction{}.ObjectType())) == 0 {
+	if !userapi.IsMembership(l.Contract) || len(l.HasPermit(userapi.ManageSwarmAction{}.ObjectType())) == 0 {
 		return usermod.ErrCarrierNotMember
 	}
 	if err := s.mod.Auth.VerifyContract(l); err != nil {
@@ -89,7 +89,7 @@ func (s *joinSession) readLink(l *auth.SignedContract) error {
 // invites this node (user.adopt), would carry it back into the swarm that
 // expelled it, or hand over its old membership.
 func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
-	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !user.IsMembership(mc.Contract) {
+	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !userapi.IsMembership(mc.Contract) {
 		return usermod.ErrCarrierNotMember
 	}
 	if err := s.mod.Auth.VerifyContract(mc); err != nil {
@@ -103,7 +103,7 @@ func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
 		swarmUser = s.link.Issuer
 	}
 	if s.mod.isExpelled(swarmUser, s.mod.node.Identity()) {
-		return user.ErrExpelled
+		return userapi.ErrExpelled
 	}
 	s.user = swarmUser
 	s.carrierMembership = mc
@@ -116,7 +116,7 @@ func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
 //
 // why once: the carrier sends a proposal only while its set lacks this node's
 // signature, so a second one in a stream is not the carrier's protocol.
-func (s *joinSession) sign(ctx *astral.Context, p *user.SignedContractProposal) (astral.Object, error) {
+func (s *joinSession) sign(ctx *astral.Context, p *userapi.SignedContractProposal) (astral.Object, error) {
 	switch {
 	case s.signed:
 		return nil, astral.NewErrUnexpectedObject(p)

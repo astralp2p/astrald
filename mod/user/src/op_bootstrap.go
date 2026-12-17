@@ -8,13 +8,13 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/bip137sig"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	"github.com/astralp2p/astrald/mod/apphost"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -61,7 +61,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 	}
 
 	if mod.ActiveContract() != nil {
-		return ch.Send(user.ErrAlreadyClaimed)
+		return ch.Send(userapi.ErrAlreadyClaimed)
 	}
 
 	if !mod.isNodeOrManager(q.Caller()) {
@@ -76,7 +76,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 	// why: once the node is claimed, a session without a token reaches the
 	// gate's tokenless list only, so the claiming app receives its credential
 	// as the user here.
-	token, err := mod.Apphost.CreateAccessToken(result.Identity, apphostmod.DefaultTokenDuration)
+	token, err := mod.Apphost.CreateAccessToken(result.Identity, apphost.DefaultTokenDuration)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -88,7 +88,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 // claimFor claims this node in the mode args name and returns the reply
 // without its token: key mode with Key, else the words of the stream or
 // generated ones, which the reply carries only when generated.
-func (mod *Module) claimFor(ctx *astral.Context, ch *channel.Channel, args opBootstrapArgs) (*user.BootstrapResult, error) {
+func (mod *Module) claimFor(ctx *astral.Context, ch *channel.Channel, args opBootstrapArgs) (*userapi.BootstrapResult, error) {
 	if !args.Key.IsZero() {
 		if args.Generate || args.Passphrase != "" {
 			return nil, errKeyWithWords
@@ -96,7 +96,7 @@ func (mod *Module) claimFor(ctx *astral.Context, ch *channel.Channel, args opBoo
 		if err := mod.bootstrapKey(ctx, args.Key); err != nil {
 			return nil, err
 		}
-		return &user.BootstrapResult{Identity: args.Key}, nil
+		return &userapi.BootstrapResult{Identity: args.Key}, nil
 	}
 
 	words, err := receiveWords(ch, args.Generate)
@@ -109,7 +109,7 @@ func (mod *Module) claimFor(ctx *astral.Context, ch *channel.Channel, args opBoo
 		return nil, err
 	}
 
-	result := &user.BootstrapResult{Identity: userID}
+	result := &userapi.BootstrapResult{Identity: userID}
 	if args.Generate {
 		result.Mnemonic = astral.String16(strings.Join(words, " "))
 	}
@@ -153,9 +153,9 @@ func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase str
 		return nil, err
 	}
 
-	userID := secp256k1.Identity(secp256k1.PublicKey(&key))
+	userID := secp256k1api.Identity(secp256k1api.PublicKey(&key))
 	signed, err := mod.signClaim(ctx, userID, func(c *auth.Contract) (*crypto.Signature, error) {
-		return secp256k1sig.SignASN1(&key, c.SignableHash())
+		return secp256k1mod.SignASN1(&key, c.SignableHash())
 	})
 	if err != nil {
 		return nil, err
@@ -187,7 +187,7 @@ func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase str
 // storeMnemonic stores words as the Mnemonic of userID and records it.
 // Spec: .ai/system/protocols/user/types/mod.user.mnemonic.md
 func (mod *Module) storeMnemonic(ctx *astral.Context, userID *astral.Identity, words []string) error {
-	objectID, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), &user.Mnemonic{
+	objectID, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), &userapi.Mnemonic{
 		Words: astral.String16(strings.Join(words, " ")),
 	})
 	if err != nil {
@@ -226,7 +226,7 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 // that user; the custody of that key is deferred (join decision 3a).
 func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) error {
 	signed, err := mod.signClaim(ctx, userID, func(c *auth.Contract) (*crypto.Signature, error) {
-		return mod.Crypto.Sign(ctx, secp256k1.FromIdentity(userID), c)
+		return mod.Crypto.Sign(ctx, secp256k1api.FromIdentity(userID), c)
 	})
 	if err != nil {
 		return err
@@ -243,7 +243,7 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 // contract, the claim of this node, and asks no signer rule.
 func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signUser func(*auth.Contract) (*crypto.Signature, error)) (*auth.SignedContract, error) {
 	until := astral.Time(time.Now().Add(usermod.DefaultContractValidity))
-	contract, err := user.NewMembership(userID, mod.node.Identity(), nil, until, user.ManagementActions...)
+	contract, err := userapi.NewMembership(userID, mod.node.Identity(), nil, until, userapi.ManagementActions...)
 	if err != nil {
 		return nil, err
 	}

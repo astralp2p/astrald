@@ -11,13 +11,13 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/dir"
+	dirapi "github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nearby"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/tcp"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -90,12 +90,12 @@ func (n *joinNodes) IsLinked(id *astral.Identity) bool {
 	return n.linked != nil && id.IsEqual(n.linked)
 }
 
-func (n *joinNodes) ResolveEndpoints(_ *astral.Context, id *astral.Identity) (<-chan *nodes.EndpointWithTTL, error) {
+func (n *joinNodes) ResolveEndpoints(_ *astral.Context, id *astral.Identity) (<-chan *nodesapi.EndpointWithTTL, error) {
 	if !n.hasRoute(id) {
-		return sig.ArrayToChan([]*nodes.EndpointWithTTL{}), nil
+		return sig.ArrayToChan([]*nodesapi.EndpointWithTTL{}), nil
 	}
 	ep := &tcp.Endpoint{IP: ip.IP{192, 168, 1, 20}, Port: 1791}
-	return sig.ArrayToChan([]*nodes.EndpointWithTTL{nodes.NewEndpointWithTTL(ep, time.Minute)}), nil
+	return sig.ArrayToChan([]*nodesapi.EndpointWithTTL{nodesapi.NewEndpointWithTTL(ep, time.Minute)}), nil
 }
 
 // hasRoute reports whether id is the swarm node and resolves an endpoint now.
@@ -112,15 +112,15 @@ type joinNearby struct {
 	nearbymod.Module
 	mod        *Module
 	routes     *joinNodes
-	status     *nearby.StatusMessage
+	status     *nearbyapi.StatusMessage
 	replyAfter time.Duration
-	mode       nearby.Mode
+	mode       nearbyapi.Mode
 
 	scans      atomic.Uint64
 	recognized atomic.Pointer[nearbymod.Recognition]
 }
 
-func (n *joinNearby) Mode() nearby.Mode { return n.mode }
+func (n *joinNearby) Mode() nearbyapi.Mode { return n.mode }
 
 func (n *joinNearby) Scan() error {
 	n.scans.Add(1)
@@ -160,7 +160,7 @@ func newJoinFixture(t *testing.T, answer astral.Object) *joinFixture {
 			"swarm":  f.swarmID,
 			"anyone": astral.Anyone,
 			"self":   f.node.id,
-		}}, Apphost: &tokenIssuer{state: user.StateUnclaimed}, Sys: &tokenIssuer{state: user.StateUnclaimed},
+		}}, Apphost: &tokenIssuer{state: userapi.StateUnclaimed}, Sys: &tokenIssuer{state: userapi.StateUnclaimed},
 			Nodes: f.routes},
 		node:  f.node,
 		log:   log.New(f.node.id),
@@ -168,7 +168,7 @@ func newJoinFixture(t *testing.T, answer astral.Object) *joinFixture {
 	}
 	close(f.mod.ready)
 	f.mod.bans.Store(&banSet{})
-	f.nearby = &joinNearby{mod: f.mod, routes: f.routes, status: statusOf(t, stealthHint(t, f.swarmID, f.swarmUser)), mode: nearby.ModeVisible}
+	f.nearby = &joinNearby{mod: f.mod, routes: f.routes, status: statusOf(t, stealthHint(t, f.swarmID, f.swarmUser)), mode: nearbyapi.ModeVisible}
 	f.mod.Nearby = f.nearby
 	return f
 }
@@ -236,8 +236,8 @@ func TestJoinAsksTheNodeToCarryIt(t *testing.T) {
 		t.Fatalf("request sent as %v; want the node %v", routed.query.Caller, f.node.id)
 	}
 	op, params := query.Parse(routed.query.QueryString.String())
-	if op != user.OpCarryJoin || params["powers"] != "manage_user_data" {
-		t.Fatalf("request %q; want %v for the powers manage_user_data", routed.query.QueryString, user.OpCarryJoin)
+	if op != userapi.OpCarryJoin || params["powers"] != "manage_user_data" {
+		t.Fatalf("request %q; want %v for the powers manage_user_data", routed.query.QueryString, userapi.OpCarryJoin)
 	}
 	if !routed.zone.Is(astral.ZoneNetwork) {
 		t.Fatalf("request routed in zone %v; want the Network zone", routed.zone)
@@ -281,9 +281,9 @@ func TestJoinRejects(t *testing.T) {
 		{"network origin", astral.OriginNetwork, func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm", astral.NewErrOriginNotAllowed(astral.OriginNetwork)},
 		{"mcp origin", astral.OriginMCP, func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm", astral.NewErrOriginNotAllowed(astral.OriginMCP)},
 		{"caller other than the node", "", func(*joinFixture) *astral.Identity { return astral.GenerateIdentity() }, "swarm", auth.ErrNotPermitted},
-		{"unknown node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "nobody", dir.ErrUnknownIdentity},
+		{"unknown node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "nobody", dirapi.ErrUnknownIdentity},
 		{"anonymous node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "anyone", astral.ErrZeroIdentity},
-		{"this node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "self", user.ErrJoinSelf},
+		{"this node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "self", userapi.ErrJoinSelf},
 		{"invalid powers", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm&powers=owner", astral.Err(errors.New(`"owner" is not a power`))},
 	}
 
@@ -323,7 +323,7 @@ func TestJoinRefusesAClaimedNode(t *testing.T) {
 	if len(objs) != 1 || objs[0].ObjectType() != "error_message" {
 		t.Fatalf("the op answered %v; want one error_message", objs)
 	}
-	if got, want := objs[0].(astral.Error).Error(), user.ErrAlreadyClaimed.Error(); got != want {
+	if got, want := objs[0].(astral.Error).Error(), userapi.ErrAlreadyClaimed.Error(); got != want {
 		t.Fatalf("error %q; want %q", got, want)
 	}
 	select {
@@ -338,7 +338,7 @@ func TestJoinRefusesAClaimedNode(t *testing.T) {
 func TestJoinAdmitsTheManager(t *testing.T) {
 	f := newJoinFixture(t, errDeclined)
 	manager := astral.GenerateIdentity()
-	f.mod.Apphost = &tokenIssuer{state: user.StateUnclaimed, manager: manager}
+	f.mod.Apphost = &tokenIssuer{state: userapi.StateUnclaimed, manager: manager}
 	f.mod.Sys = f.mod.Apphost.(*tokenIssuer)
 
 	objs, err := routeJoin(t, f, manager, astral.OriginLocal, "user.join?node=swarm")
@@ -432,14 +432,14 @@ func TestAdmitJoinRefusesInvitationWhenClaimed(t *testing.T) {
 		t.Fatalf("seed active contract: %v", err)
 	}
 	f.routes.linked = f.swarmID
-	requireInvitationRefused(t, f, f.swarmID, astral.OriginNetwork, user.ErrAlreadyClaimed)
+	requireInvitationRefused(t, f, f.swarmID, astral.OriginNetwork, userapi.ErrAlreadyClaimed)
 }
 
 // TestAdmitJoinRefusesInvitationWhileSilent: a node whose operator chose the
 // Silent mode is not adopted.
 func TestAdmitJoinRefusesInvitationWhileSilent(t *testing.T) {
 	f := newJoinFixture(t, errDeclined)
-	f.nearby.mode = nearby.ModeSilent
+	f.nearby.mode = nearbyapi.ModeSilent
 	f.routes.linked = f.swarmID
 	requireInvitationRefused(t, f, f.swarmID, astral.OriginNetwork, auth.ErrNotPermitted)
 }
@@ -539,7 +539,7 @@ func newSessionFixture() *sessionFixture {
 // request rid, in force for an hour.
 func membership(t *testing.T, issuer, subject *astral.Identity, rid *astral.ObjectID) *auth.SignedContract {
 	t.Helper()
-	c, err := user.NewMembership(issuer, subject, rid, astral.Time(time.Now().Add(time.Hour)))
+	c, err := userapi.NewMembership(issuer, subject, rid, astral.Time(time.Now().Add(time.Hour)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -547,9 +547,9 @@ func membership(t *testing.T, issuer, subject *astral.Identity, rid *astral.Obje
 }
 
 // proposal returns the carrier's proposal of the contract of m.
-func (f *sessionFixture) proposal(m *auth.SignedContract) *user.SignedContractProposal {
-	return &user.SignedContractProposal{
-		ContractProposal: &user.ContractProposal{Contract: m.Contract, ProposedBy: f.carrier},
+func (f *sessionFixture) proposal(m *auth.SignedContract) *userapi.SignedContractProposal {
+	return &userapi.SignedContractProposal{
+		ContractProposal: &userapi.ContractProposal{Contract: m.Contract, ProposedBy: f.carrier},
 		ProposedBySig:    validSig(),
 	}
 }
@@ -759,8 +759,8 @@ func TestJoinRefusesCarrierOfTheUserThatExpelledThisNode(t *testing.T) {
 	f := newSessionFixture()
 	ban(f, f.userID)
 	_, err := f.receive(t, membership(t, f.userID, f.carrier, nil))
-	if !errors.Is(err, user.ErrExpelled) || f.s.user != nil {
-		t.Fatalf("receive = %v, user %v; want %v and no user", err, f.s.user, user.ErrExpelled)
+	if !errors.Is(err, userapi.ErrExpelled) || f.s.user != nil {
+		t.Fatalf("receive = %v, user %v; want %v and no user", err, f.s.user, userapi.ErrExpelled)
 	}
 
 	f = newSessionFixture()

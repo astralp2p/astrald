@@ -2,7 +2,7 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -27,8 +27,8 @@ func (assembler) React(_ *astral.Context, v usermod.SwarmView) ([]astral.Object,
 	var out []astral.Object
 	for proposalID, sigs := range signaturesByProposal(v) {
 		obj, _ := v.Get(&proposalID)
-		p, _ := obj.(*user.SignedContractProposal)
-		sc := user.AssembleContract(p, sigs)
+		p, _ := obj.(*userapi.SignedContractProposal)
+		sc := userapi.AssembleContract(p, sigs)
 		// why holds before Expelled: Expelled scans the set, and most
 		// proposals of a pass are already assembled.
 		if sc == nil || holds(v, sc) || v.Expelled(sc.Issuer) || v.Expelled(sc.Subject) {
@@ -54,10 +54,10 @@ func holds(v usermod.SwarmView, sc *auth.SignedContract) bool {
 
 // signaturesByProposal returns the signatures in v by the proposal each
 // signs.
-func signaturesByProposal(v usermod.SwarmView) map[astral.ObjectID][]*user.ContractSignature {
-	byProposal := map[astral.ObjectID][]*user.ContractSignature{}
+func signaturesByProposal(v usermod.SwarmView) map[astral.ObjectID][]*userapi.ContractSignature {
+	byProposal := map[astral.ObjectID][]*userapi.ContractSignature{}
 	v.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		if s, ok := obj.(*user.ContractSignature); ok && s.ProposalID != nil {
+		if s, ok := obj.(*userapi.ContractSignature); ok && s.ProposalID != nil {
 			byProposal[*s.ProposalID] = append(byProposal[*s.ProposalID], s)
 		}
 		return true

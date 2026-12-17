@@ -1,8 +1,8 @@
 package user
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -41,8 +41,8 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 	if err := mod.waitReady(ctx); err != nil {
 		return err
 	}
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &user.AnswerRequestAction{Action: auth.NewAction(q.Caller())}) {
-		return ch.Send(auth.ErrNotPermitted)
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &userapi.AnswerRequestAction{Action: authapi.NewAction(q.Caller())}) {
+		return ch.Send(authapi.ErrNotPermitted)
 	}
 
 	var approve bool

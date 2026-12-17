@@ -6,7 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
@@ -57,36 +57,36 @@ func (mod *Module) answerOf(ctx *astral.Context, signer *astral.Identity, id *as
 		if a := approvalOf(mod.swarmState, signer, id); a != nil {
 			return []astral.Object{a}, nil
 		}
-		body = user.NewApproval(signer, id)
+		body = userapi.NewApproval(signer, id)
 	} else {
 		if d := declineOf(mod.swarmState, signer, id); d != nil {
 			return []astral.Object{d}, nil
 		}
-		body = user.NewDecline(signer, id)
+		body = userapi.NewDecline(signer, id)
 	}
 
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(signer), body)
 	if err != nil {
 		return nil, fmt.Errorf("sign the answer: %w", err)
 	}
-	if a, ok := body.(*user.Approval); ok {
-		return []astral.Object{&user.SignedApproval{Approval: a, IssuerSig: sig}}, nil
+	if a, ok := body.(*userapi.Approval); ok {
+		return []astral.Object{&userapi.SignedApproval{Approval: a, IssuerSig: sig}}, nil
 	}
-	return []astral.Object{&user.SignedDecline{Decline: body.(*user.Decline), IssuerSig: sig}}, nil
+	return []astral.Object{&userapi.SignedDecline{Decline: body.(*userapi.Decline), IssuerSig: sig}}, nil
 }
 
 // declineOf returns the Decline of the request id by issuer that v holds, or
 // nil.
-func declineOf(v swarmstate.View, issuer *astral.Identity, id *astral.ObjectID) *user.SignedDecline {
-	return findEntry(v, func(d *user.SignedDecline) bool {
+func declineOf(v swarmstate.View, issuer *astral.Identity, id *astral.ObjectID) *userapi.SignedDecline {
+	return findEntry(v, func(d *userapi.SignedDecline) bool {
 		return !d.IsNil() && d.Issuer.IsEqual(issuer) && d.RequestID != nil && d.RequestID.IsEqual(id)
 	})
 }
 
 // approvalOf returns the Approval of the request id by issuer that v holds,
 // or nil.
-func approvalOf(v swarmstate.View, issuer *astral.Identity, id *astral.ObjectID) *user.SignedApproval {
-	return findEntry(v, func(a *user.SignedApproval) bool {
+func approvalOf(v swarmstate.View, issuer *astral.Identity, id *astral.ObjectID) *userapi.SignedApproval {
+	return findEntry(v, func(a *userapi.SignedApproval) bool {
 		return !a.IsNil() && a.Issuer.IsEqual(issuer) && a.RequestID != nil && a.RequestID.IsEqual(id)
 	})
 }

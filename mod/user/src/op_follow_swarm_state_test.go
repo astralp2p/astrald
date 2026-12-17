@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -164,7 +164,7 @@ type seeEntriesAuth struct {
 	set   *swarmstate.Store
 }
 
-func (a *seeEntriesAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *seeEntriesAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	s, ok := action.(*user.SeeSwarmAction)
 	if !ok || s.EntryID == nil || !a.see[*s.EntryID] {
 		return false
@@ -211,8 +211,8 @@ func TestFollowStreamsOnlyTheEntriesAnAppMaySee(t *testing.T) {
 			rig := startFollowQuery(t, f.mod, caller, "user.follow_swarm_state?follow=false")
 
 			if !c.app {
-				if obj := rig.next(t); obj.ObjectType() != "error_message" || obj.(astral.Error).Error() != auth.ErrNotPermitted.Error() {
-					t.Fatalf("the op sent %v; want %v", obj, auth.ErrNotPermitted)
+				if obj := rig.next(t); obj.ObjectType() != "error_message" || obj.(astral.Error).Error() != authapi.ErrNotPermitted.Error() {
+					t.Fatalf("the op sent %v; want %v", obj, authapi.ErrNotPermitted)
 				}
 				return
 			}
@@ -373,7 +373,7 @@ type readyGatedAuth struct {
 	ready <-chan struct{}
 }
 
-func (a *readyGatedAuth) Authorize(*astral.Context, auth.ActionObject) bool {
+func (a *readyGatedAuth) Authorize(*astral.Context, authapi.ActionObject) bool {
 	select {
 	case <-a.ready:
 		return true

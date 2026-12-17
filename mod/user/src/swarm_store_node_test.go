@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -53,19 +53,19 @@ func TestSwarmStateSurvivesRestart(t *testing.T) {
 
 // membershipFrom returns a membership of a new node that userID issues. The
 // node n holds the key of userID after its claim and signs as the issuer.
-func membershipFrom(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity) *auth.SignedContract {
+func membershipFrom(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity) *authapi.SignedContract {
 	t.Helper()
 
-	key := secp256k1.New()
-	c, err := user.NewMembership(userID, secp256k1.Identity(secp256k1.PublicKey(key)), nil, astral.Time(time.Now().Add(time.Hour)))
+	key := secp256k1api.New()
+	c, err := user.NewMembership(userID, secp256k1api.Identity(secp256k1api.PublicKey(key)), nil, astral.Time(time.Now().Add(time.Hour)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc := &auth.SignedContract{Contract: c}
+	sc := &authapi.SignedContract{Contract: c}
 	if _, err := n.Modules().Find("auth").(authmod.Module).SignIssuer(ctx, sc); err != nil {
 		t.Fatalf("sign as the user: %v", err)
 	}
-	if sc.SubjectSig, err = secp256k1sig.SignASN1(key, sc.SignableHash()); err != nil {
+	if sc.SubjectSig, err = secp256k1mod.SignASN1(key, sc.SignableHash()); err != nil {
 		t.Fatalf("sign as the member: %v", err)
 	}
 	return sc

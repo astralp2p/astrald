@@ -6,7 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -25,7 +25,7 @@ var joinKind = answerKind{
 
 // joinAction returns the action actor needs to approve the join request id.
 func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-	return &user.ApproveJoinAction{Action: auth.NewAction(actor), RequestID: id}
+	return &userapi.ApproveJoinAction{Action: auth.NewAction(actor), RequestID: id}
 }
 
 // approveJoinRequest returns the signature of signer, the user or this node, on
@@ -47,9 +47,9 @@ func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
 // note: a key that a signer binding holds, such as a Coldcard's, signs after
 // a press; nothing is written before the op adds the signature.
 func approveJoinRequest(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
-	r := req.(*user.SignedJoinRequest)
+	r := req.(*userapi.SignedJoinRequest)
 	if mod.isBanned(r.Joiner) || mod.isBanned(r.Carrier) {
-		return nil, user.ErrExpelled
+		return nil, userapi.ErrExpelled
 	}
 
 	body, err := joinProposal(signer, id, r.JoinRequest)
@@ -88,5 +88,5 @@ func approveJoinRequest(mod *Module, ctx *astral.Context, signer *astral.Identit
 	if err != nil {
 		return nil, fmt.Errorf("sign the membership: %w", err)
 	}
-	return []astral.Object{&user.ContractSignature{ProposalID: proposalID, Signer: signer, Sig: sig}}, nil
+	return []astral.Object{&userapi.ContractSignature{ProposalID: proposalID, Signer: signer, Sig: sig}}, nil
 }

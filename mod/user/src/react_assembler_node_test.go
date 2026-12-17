@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -33,10 +33,10 @@ func TestProposalSignedByBothPartiesAssemblesOnThirdNode(t *testing.T) {
 
 	// why no RequestID: b filed no request, so its subject signer adds no
 	// second signature.
-	body := &auth.Contract{
+	body := &authapi.Contract{
 		Issuer:    a.Identity(),
 		Subject:   b.Identity(),
-		Permits:   []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}},
+		Permits:   []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	p := &user.ContractProposal{Contract: body, ProposedBy: a.Identity()}
@@ -80,11 +80,11 @@ func addEntry(t *testing.T, ctx *astral.Context, store *swarmstate.Store, obj as
 }
 
 // contractsOf returns the IDs of the contracts in store whose body is body.
-func contractsOf(t *testing.T, store *swarmstate.Store, body *auth.Contract) (ids []*astral.ObjectID) {
+func contractsOf(t *testing.T, store *swarmstate.Store, body *authapi.Contract) (ids []*astral.ObjectID) {
 	t.Helper()
 	bodyID := resolveID(t, body)
 	store.Each(func(id *astral.ObjectID, obj astral.Object) bool {
-		if sc, ok := obj.(*auth.SignedContract); ok && resolveID(t, sc.Contract).IsEqual(bodyID) {
+		if sc, ok := obj.(*authapi.SignedContract); ok && resolveID(t, sc.Contract).IsEqual(bodyID) {
 			ids = append(ids, id)
 		}
 		return true
@@ -94,7 +94,7 @@ func contractsOf(t *testing.T, store *swarmstate.Store, body *auth.Contract) (id
 
 // indexedContracts returns the IDs of the contracts in the auth index of n
 // between the parties of body.
-func indexedContracts(t *testing.T, ctx *astral.Context, n *nodetest.Node, body *auth.Contract) (ids []*astral.ObjectID) {
+func indexedContracts(t *testing.T, ctx *astral.Context, n *nodetest.Node, body *authapi.Contract) (ids []*astral.ObjectID) {
 	t.Helper()
 	found, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
 		WithIssuer(body.Issuer).WithSubject(body.Subject).Find(ctx)

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -22,7 +22,7 @@ import (
 )
 
 func connectAction(actor *astral.Identity) *nodes.ConnectAction {
-	return &nodes.ConnectAction{Action: auth.NewAction(actor)}
+	return &nodes.ConnectAction{Action: authapi.NewAction(actor)}
 }
 
 // TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers pins the split once
@@ -97,7 +97,7 @@ func TestConnectGrantsThisNodeBeforeAUserExists(t *testing.T) {
 // note: the embedded nil interface panics on any other method.
 type connectVerifier struct{ cryptomod.Module }
 
-func (connectVerifier) Verify(*crypto.PublicKey, *crypto.Signature, crypto.SignableTextObject) error {
+func (connectVerifier) Verify(*cryptoapi.PublicKey, *cryptoapi.Signature, cryptoapi.SignableTextObject) error {
 	return nil
 }
 
@@ -151,7 +151,7 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 	// why: the module reads its members from SwarmState, and a node learns a
 	// membership there before it indexes it; a test that indexes a membership
 	// adds it to SwarmState too.
-	authority.OnContractIndexed(func(sc *auth.SignedContract) {
+	authority.OnContractIndexed(func(sc *authapi.SignedContract) {
 		if user.IsMembership(sc.Contract) {
 			if _, err := mod.swarmState.Add(astral.NewContext(nil), sc); err != nil {
 				t.Errorf("add the membership of %v: %v", sc.Subject, err)
@@ -166,35 +166,35 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 // action, delegable delegation hops further.
 func indexPermit(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
 	t.Helper()
-	indexPermitObject(t, authority, issuer, subject, &auth.Permit{Action: astral.String8(action), Delegation: astral.Uint8(delegation)})
+	indexPermitObject(t, authority, issuer, subject, &authapi.Permit{Action: astral.String8(action), Delegation: astral.Uint8(delegation)})
 }
 
 // indexPermitObject indexes an unexpired issuer→subject contract carrying p.
-func indexPermitObject(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *auth.Permit) {
+func indexPermitObject(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Permit) {
 	t.Helper()
 
-	indexUnchecked(t, authority, &auth.Contract{
+	indexUnchecked(t, authority, &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   []*auth.Permit{p},
+		Permits:   []*authapi.Permit{p},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	})
 }
 
 // indexUnchecked indexes c with signatures that connectVerifier accepts
 // unchecked.
-func indexUnchecked(t *testing.T, authority *authsrc.Module, c *auth.Contract) {
+func indexUnchecked(t *testing.T, authority *authsrc.Module, c *authapi.Contract) {
 	t.Helper()
 
-	sig := &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
-	sc := &auth.SignedContract{Contract: c, IssuerSig: sig, SubjectSig: sig}
+	sig := &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("unchecked")}
+	sc := &authapi.SignedContract{Contract: c, IssuerSig: sig, SubjectSig: sig}
 	if err := authority.IndexContract(astral.NewContext(nil), sc); err != nil {
 		t.Fatalf("index contract: %v", err)
 	}
 }
 
 var (
-	adminNetworkType = auth.AdminNetworkAction{}.ObjectType()
+	adminNetworkType = authapi.AdminNetworkAction{}.ObjectType()
 	connectType      = nodes.ConnectAction{}.ObjectType()
 )
 
@@ -381,7 +381,7 @@ type connectAsking struct {
 	t *testing.T
 }
 
-func (a connectAsking) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a connectAsking) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	if _, ok := action.(*nodes.ConnectAction); ok {
 		a.t.Fatal("AuthorizeAdminNetwork asked for ConnectAction; AuthorizeConnectAsNetworkAdmin would recurse")
 	}

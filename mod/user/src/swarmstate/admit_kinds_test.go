@@ -11,13 +11,13 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	"github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 // sign returns the hash signature of k on body.
 func sign(t *testing.T, k key, body crypto.SignableObject) *crypto.Signature {
 	t.Helper()
-	sig, err := secp256k1sig.SignASN1(k.priv, body.SignableHash())
+	sig, err := secp256k1.SignASN1(k.priv, body.SignableHash())
 	if err != nil {
 		t.Fatal(err)
 	}

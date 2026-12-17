@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/ether"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	etherapi "github.com/astralp2p/astral-go/api/ether"
 	"github.com/astralp2p/astral-go/api/nearby"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core/assets"
@@ -32,7 +32,7 @@ func (noAssets) LoadYAML(string, any) error { return resources.ErrNotFound }
 // keyCrypto signs as the node with key.
 type keyCrypto struct {
 	cryptomod.Module
-	key *crypto.PrivateKey
+	key *cryptoapi.PrivateKey
 }
 
 func (c keyCrypto) NodeSigner() cryptomod.HashSigner { return secp256k1mod.NewHashSignerASN1(c.key) }
@@ -55,10 +55,10 @@ func (e *pushEther) Push(obj astral.Object) error {
 // stealthDatagram returns the datagram that a node of user, with node key key and
 // transports, broadcasts with a stored mode left unset: the user module composes the
 // status, the nearby module signs it, and the ether Envelope carries it.
-func stealthDatagram(t *testing.T, key *crypto.PrivateKey, userID *astral.Identity, transports Transports) []byte {
+func stealthDatagram(t *testing.T, key *cryptoapi.PrivateKey, userID *astral.Identity, transports Transports) []byte {
 	t.Helper()
 
-	nodeID := secp256k1.Identity(secp256k1.PublicKey(key))
+	nodeID := secp256k1api.Identity(secp256k1api.PublicKey(key))
 	node := &identityNode{id: nodeID}
 	userMod := &Module{node: node, log: log.New(nodeID), Transports: transports}
 	signed := &auth.SignedContract{Contract: &auth.Contract{Issuer: userID, Subject: nodeID}}
@@ -80,7 +80,7 @@ func stealthDatagram(t *testing.T, key *crypto.PrivateKey, userID *astral.Identi
 		t.Fatalf("Broadcast = %v, pushed %v objects; want one status", err, len(pushed.pushed))
 	}
 	var buf bytes.Buffer
-	if _, err := (&ether.Envelope{Version: ether.EnvelopeVersion, Object: pushed.pushed[0]}).WriteTo(&buf); err != nil {
+	if _, err := (&etherapi.Envelope{Version: etherapi.EnvelopeVersion, Object: pushed.pushed[0]}).WriteTo(&buf); err != nil {
 		t.Fatalf("write envelope: %v", err)
 	}
 	return buf.Bytes()
@@ -113,11 +113,11 @@ func recoversKey(sig, hash []byte, want *astral.Identity) bool {
 // the user's 33 key bytes nor their hashes, and its signature recovers no key;
 // unwrapped, the same signature recovers the node.
 func TestStealthDatagramHidesTheNodeAndTheUser(t *testing.T) {
-	nodeKey, userID := secp256k1.New(), secp256k1.Identity(secp256k1.PublicKey(secp256k1.New()))
-	nodeID := secp256k1.Identity(secp256k1.PublicKey(nodeKey))
+	nodeKey, userID := secp256k1api.New(), secp256k1api.Identity(secp256k1api.PublicKey(secp256k1api.New()))
+	nodeID := secp256k1api.Identity(secp256k1api.PublicKey(nodeKey))
 	data := stealthDatagram(t, nodeKey, userID, defaultTransports())
 
-	var env ether.Envelope
+	var env etherapi.Envelope
 	if _, err := env.ReadFrom(bytes.NewReader(data)); err != nil {
 		t.Fatalf("read envelope: %v", err)
 	}
@@ -156,11 +156,11 @@ func TestStealthDatagramHidesTheNodeAndTheUser(t *testing.T) {
 // the plaintext ports, the ports open with the node and the hint's nonce, and
 // the proof signs them.
 func TestStealthDatagramSealsTheListenPorts(t *testing.T) {
-	nodeKey, userID := secp256k1.New(), secp256k1.Identity(secp256k1.PublicKey(secp256k1.New()))
-	nodeID := secp256k1.Identity(secp256k1.PublicKey(nodeKey))
+	nodeKey, userID := secp256k1api.New(), secp256k1api.Identity(secp256k1api.PublicKey(secp256k1api.New()))
+	nodeID := secp256k1api.Identity(secp256k1api.PublicKey(nodeKey))
 	data := stealthDatagram(t, nodeKey, userID, Transports{TCP: portModule(1800), KCP: portModule(1792)})
 
-	var env ether.Envelope
+	var env etherapi.Envelope
 	if _, err := env.ReadFrom(bytes.NewReader(data)); err != nil {
 		t.Fatalf("read envelope: %v", err)
 	}

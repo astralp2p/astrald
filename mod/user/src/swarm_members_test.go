@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -34,21 +34,21 @@ func (r *eventRecorder) take() []astral.Object {
 	return d
 }
 
-func memberContract(t testing.TB, issuer, subject *astral.Identity) *auth.SignedContract {
+func memberContract(t testing.TB, issuer, subject *astral.Identity) *authapi.SignedContract {
 	t.Helper()
 	return memberContractFor(t, issuer, subject, time.Hour)
 }
 
-func memberContractFor(t testing.TB, issuer, subject *astral.Identity, validity time.Duration) *auth.SignedContract {
+func memberContractFor(t testing.TB, issuer, subject *astral.Identity, validity time.Duration) *authapi.SignedContract {
 	t.Helper()
-	return &auth.SignedContract{Contract: membershipOf(t, issuer, subject, validity)}
+	return &authapi.SignedContract{Contract: membershipOf(t, issuer, subject, validity)}
 }
 
 // stageMembers replaces the SwarmState of mod with one that holds contracts.
 //
 // why a new store: SwarmState is grow-only, and a test that removes a member
 // starts from a new set.
-func stageMembers(t testing.TB, mod *Module, contracts ...*auth.SignedContract) {
+func stageMembers(t testing.TB, mod *Module, contracts ...*authapi.SignedContract) {
 	t.Helper()
 	mod.swarmState = bareStore()
 	for _, sc := range contracts {
@@ -76,7 +76,7 @@ func newMemberEnv(t *testing.T) *memberEnv {
 	return e
 }
 
-func (e *memberEnv) stage(t testing.TB, contracts ...*auth.SignedContract) {
+func (e *memberEnv) stage(t testing.TB, contracts ...*authapi.SignedContract) {
 	t.Helper()
 	stageMembers(t, e.mod, contracts...)
 }
@@ -131,7 +131,7 @@ func TestNonMembershipContractPublishesNothing(t *testing.T) {
 	e := newMemberEnv(t)
 	e.stage(t)
 	e.mod.recordSwarm()
-	other := &auth.SignedContract{Contract: &auth.Contract{Issuer: e.issuer, Subject: astral.GenerateIdentity(), ExpiresAt: astral.Time(time.Now().Add(time.Hour))}}
+	other := &authapi.SignedContract{Contract: &authapi.Contract{Issuer: e.issuer, Subject: astral.GenerateIdentity(), ExpiresAt: astral.Time(time.Now().Add(time.Hour))}}
 	if _, err := e.mod.swarmState.Add(astral.NewContext(nil), other); err != nil {
 		t.Fatalf("add the contract: %v", err)
 	}

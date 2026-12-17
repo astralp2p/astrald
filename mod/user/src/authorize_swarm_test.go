@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -27,20 +27,20 @@ type recordingAuth struct {
 	verdict bool
 
 	mu      sync.Mutex
-	actions []auth.ActionObject
+	actions []authapi.ActionObject
 }
 
-func (a *recordingAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
 	return a.verdict
 }
 
-func (a *recordingAuth) recorded() []auth.ActionObject {
+func (a *recordingAuth) recorded() []authapi.ActionObject {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]auth.ActionObject(nil), a.actions...)
+	return append([]authapi.ActionObject(nil), a.actions...)
 }
 
 // resolvingDir resolves every name to one identity. user.expel resolves its
@@ -183,7 +183,7 @@ func TestSwarmOpsRefuseCallerWithoutPermits(t *testing.T) {
 			if err != nil {
 				t.Fatalf("route: %v", err)
 			}
-			if got, want := w.refusal(t), auth.ErrNotPermitted.Error(); got != want {
+			if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
 				t.Fatalf("answered %q; want %q", got, want)
 			}
 
@@ -221,16 +221,16 @@ func TestAuthorizeSwarmAllowsTheUser(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	mod := claimedModule(t, userID)
 
-	if !mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: auth.NewAction(userID)}) {
+	if !mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: authapi.NewAction(userID)}) {
 		t.Fatal("the active contract's issuer must be allowed to see the swarm")
 	}
 
 	// note: the clauses ignore EntryID, so the user reads any one entry.
-	if !mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: auth.NewAction(userID), EntryID: &astral.ObjectID{}}) {
+	if !mod.AuthorizeSeeSwarm(nil, &user.SeeSwarmAction{Action: authapi.NewAction(userID), EntryID: &astral.ObjectID{}}) {
 		t.Fatal("the active contract's issuer must be allowed to see one entry of the swarm")
 	}
 
-	if !mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: auth.NewAction(userID)}) {
+	if !mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: authapi.NewAction(userID)}) {
 		t.Fatal("the active contract's issuer must be allowed to administer the swarm")
 	}
 }
@@ -244,7 +244,7 @@ func TestAuthorizeAdminSwarmRefusesEveryoneElse(t *testing.T) {
 	mod := claimedModule(t, userID)
 
 	for _, actor := range []*astral.Identity{astral.GenerateIdentity(), {}, nil} {
-		if mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: auth.NewAction(actor)}) {
+		if mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: authapi.NewAction(actor)}) {
 			t.Fatalf("%v is not the issuer and must not administer the swarm", actor)
 		}
 	}
@@ -258,12 +258,12 @@ func TestAuthorizeSwarmRefusesOnUnclaimedNode(t *testing.T) {
 	mod := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &recordingAuth{}}}
 
 	for _, actor := range []*astral.Identity{astral.GenerateIdentity(), nodeID} {
-		see := &user.SeeSwarmAction{Action: auth.NewAction(actor)}
+		see := &user.SeeSwarmAction{Action: authapi.NewAction(actor)}
 		if mod.AuthorizeSeeSwarm(nil, see) || mod.AuthorizeMemberSeeSwarm(nil, see) {
 			t.Fatalf("%v: an unclaimed node has no swarm to see", actor)
 		}
 
-		if mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: auth.NewAction(actor)}) {
+		if mod.AuthorizeAdminSwarm(nil, &user.AdminSwarmAction{Action: authapi.NewAction(actor)}) {
 			t.Fatalf("%v: an unclaimed node has no swarm to administer", actor)
 		}
 	}
@@ -272,7 +272,7 @@ func TestAuthorizeSwarmRefusesOnUnclaimedNode(t *testing.T) {
 var seeSwarmType = user.SeeSwarmAction{}.ObjectType()
 
 func seeSwarmAction(actor *astral.Identity) *user.SeeSwarmAction {
-	return &user.SeeSwarmAction{Action: auth.NewAction(actor)}
+	return &user.SeeSwarmAction{Action: authapi.NewAction(actor)}
 }
 
 // TestMemberSeeSwarmNodeLocal pins the SeeSwarm row of the authorizers matrix

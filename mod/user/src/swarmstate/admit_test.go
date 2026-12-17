@@ -8,10 +8,10 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 var (
@@ -27,10 +27,10 @@ func signContract(t *testing.T, c *auth.Contract, issuer, subject key) *auth.Sig
 	t.Helper()
 	sc := &auth.SignedContract{Contract: c}
 	var err error
-	if sc.IssuerSig, err = secp256k1sig.SignASN1(issuer.priv, sc.SignableHash()); err != nil {
+	if sc.IssuerSig, err = secp256k1mod.SignASN1(issuer.priv, sc.SignableHash()); err != nil {
 		t.Fatal(err)
 	}
-	if sc.SubjectSig, err = secp256k1sig.SignASN1(subject.priv, sc.SignableHash()); err != nil {
+	if sc.SubjectSig, err = secp256k1mod.SignASN1(subject.priv, sc.SignableHash()); err != nil {
 		t.Fatal(err)
 	}
 	return sc
@@ -96,7 +96,7 @@ func expulsionFor(t *testing.T, issuer key, subject *astral.Identity, req *astra
 // names. A ContractSignature has none of its own.
 func verifyEntry(obj astral.Object) error {
 	if e, ok := obj.(*user.SignedExpulsion); ok {
-		return secp256k1sig.VerifyASN1(secp256k1.FromIdentity(e.Issuer), e.SignableHash(), e.IssuerSig)
+		return secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(e.Issuer), e.SignableHash(), e.IssuerSig)
 	}
 	if _, ok := obj.(*user.ContractSignature); ok {
 		return nil
@@ -112,7 +112,7 @@ func verifyEntry(obj astral.Object) error {
 
 // verifySig checks a hash signature of signer on obj.
 func verifySig(signer *astral.Identity, sig *crypto.Signature, obj crypto.SignableTextObject) error {
-	return secp256k1sig.VerifyASN1(secp256k1.FromIdentity(signer), obj.SignableHash(), sig)
+	return secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(signer), obj.SignableHash(), sig)
 }
 
 // setOf returns a set that holds objs, each admitted without an anchor.

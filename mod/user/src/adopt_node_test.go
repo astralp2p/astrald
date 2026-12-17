@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
@@ -14,7 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	"github.com/astralp2p/astrald/mod/crypto"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -26,7 +26,7 @@ import (
 
 // requireMembership fails unless m is a Membership of subject issued by
 // issuer.
-func requireMembership(t *testing.T, m *auth.SignedContract, issuer, subject *astral.Identity) {
+func requireMembership(t *testing.T, m *authapi.SignedContract, issuer, subject *astral.Identity) {
 	t.Helper()
 	if m.IsNil() || !m.Issuer.IsEqual(issuer) || !m.Subject.IsEqual(subject) || !user.IsMembership(m.Contract) {
 		t.Fatalf("got %v; want a Membership of %v issued by %v", m, subject, issuer)
@@ -173,7 +173,7 @@ func requireAdoptWaitsForTheUser(t *testing.T, carrier, keyNode *nodetest.Node, 
 	ctx, cancel := netContext()
 	defer cancel()
 	type adopted struct {
-		m   *auth.SignedContract
+		m   *authapi.SignedContract
 		err error
 	}
 	result := make(chan adopted, 1)
@@ -237,7 +237,7 @@ func TestAdoptOfExpelledNodeIsRefused(t *testing.T) {
 	ctx, cancel := netContext()
 	defer cancel()
 	e := &user.Expulsion{Issuer: claim.Identity, Subject: b.Identity(), ExpelledAt: astral.Now()}
-	sig, err := b.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(claim.Identity), e)
+	sig, err := b.Modules().Find("crypto").(crypto.Module).Sign(ctx, secp256k1.FromIdentity(claim.Identity), e)
 	if err != nil {
 		t.Fatalf("sign the expulsion as the user: %v", err)
 	}

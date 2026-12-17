@@ -3,9 +3,9 @@ package user
 import (
 	"fmt"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -22,8 +22,8 @@ var contractRequestKind = answerKind{
 
 // contractRequestAction returns the action actor needs to approve the
 // contract request id.
-func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-	return &user.ApproveContractRequestAction{Action: auth.NewAction(actor), RequestID: id}
+func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) authapi.ActionObject {
+	return &userapi.ApproveContractRequestAction{Action: authapi.NewAction(actor), RequestID: id}
 }
 
 // approveContractRequest returns signer's answer to the contract request id,
@@ -45,7 +45,7 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) auth.Act
 // filer's node approves its own request as the user.
 // note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func approveContractRequest(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
-	r, _ := req.(*user.SignedContractRequest)
+	r, _ := req.(*userapi.SignedContractRequest)
 	if r.IsNil() {
 		return nil, usermod.ErrNotAnswerable
 	}
@@ -79,22 +79,22 @@ func approveContractRequest(mod *Module, ctx *astral.Context, signer *astral.Ide
 //
 // why the lookup: an ASN.1 signature is randomized, so a second proposal of
 // the same link is a second entry, and the filer would sign both.
-func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, r *user.ContractRequest) (*user.SignedContractProposal, error) {
+func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, r *userapi.ContractRequest) (*userapi.SignedContractProposal, error) {
 	node := mod.node.Identity()
 	if p := proposalOf(mod.swarmState, node, signer, id); p != nil {
 		return p, nil
 	}
 
-	permits := make([]*auth.Permit, len(r.Permits))
+	permits := make([]*authapi.Permit, len(r.Permits))
 	for i, p := range r.Permits {
-		permits[i] = &auth.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: 1}
+		permits[i] = &authapi.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: 1}
 	}
 	var until astral.Time
 	if ac := mod.ActiveContract(); ac != nil && signer.IsEqual(node) {
 		until = ac.ExpiresAt
 	}
-	p := &user.ContractProposal{
-		Contract: &auth.Contract{
+	p := &userapi.ContractProposal{
+		Contract: &authapi.Contract{
 			Issuer:    signer,
 			Subject:   r.FiledBy,
 			Permits:   permits,
@@ -107,12 +107,12 @@ func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *as
 	if err != nil {
 		return nil, fmt.Errorf("sign the proposal: %w", err)
 	}
-	return &user.SignedContractProposal{ContractProposal: p, ProposedBySig: sig}, nil
+	return &userapi.SignedContractProposal{ContractProposal: p, ProposedBySig: sig}, nil
 }
 
 // issuerSignature returns signer's signature on the contract that p proposes:
 // the one the set holds, else a new one by the key of signer.
-func (mod *Module) issuerSignature(ctx *astral.Context, signer *astral.Identity, p *user.SignedContractProposal) (*user.ContractSignature, error) {
+func (mod *Module) issuerSignature(ctx *astral.Context, signer *astral.Identity, p *userapi.SignedContractProposal) (*userapi.ContractSignature, error) {
 	proposalID, err := astral.ResolveObjectID(p)
 	if err != nil {
 		return nil, err
@@ -125,13 +125,13 @@ func (mod *Module) issuerSignature(ctx *astral.Context, signer *astral.Identity,
 	if err != nil {
 		return nil, fmt.Errorf("sign the contract: %w", err)
 	}
-	return &user.ContractSignature{ProposalID: proposalID, Signer: signer, Sig: sig}, nil
+	return &userapi.ContractSignature{ProposalID: proposalID, Signer: signer, Sig: sig}, nil
 }
 
 // proposalOf returns the proposal by proposer of a contract by issuer that v
 // holds for the request id, or nil.
-func proposalOf(v swarmstate.View, proposer, issuer *astral.Identity, id *astral.ObjectID) *user.SignedContractProposal {
-	return findEntry(v, func(p *user.SignedContractProposal) bool {
+func proposalOf(v swarmstate.View, proposer, issuer *astral.Identity, id *astral.ObjectID) *userapi.SignedContractProposal {
+	return findEntry(v, func(p *userapi.SignedContractProposal) bool {
 		return !p.IsNil() && p.ProposedBy.IsEqual(proposer) && p.Contract != nil && p.Contract.Issuer.IsEqual(issuer) &&
 			p.Contract.RequestID != nil && p.Contract.RequestID.IsEqual(id)
 	})

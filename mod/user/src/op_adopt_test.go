@@ -5,7 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/dir"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -104,7 +104,7 @@ func TestAdoptRefusesCallerWithoutAdminSwarm(t *testing.T) {
 	if len(asked) != 1 {
 		t.Fatalf("asked %v; want one authorization", asked)
 	}
-	a, ok := asked[0].(*user.AdminSwarmAction)
+	a, ok := asked[0].(*userapi.AdminSwarmAction)
 	if !ok || !a.Actor().IsEqual(f.userID) || !a.Subject.IsEqual(f.target) {
 		t.Fatalf("asked %v; want the AdminSwarm action of %v on %v", asked, f.userID, f.target)
 	}
@@ -146,9 +146,9 @@ func TestMayAdoptAdmitsTheUserTheNodeAndItsManager(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f.mod.Auth = actionAuth{recordingAuth: f.authority, allow: func(action auth.ActionObject) bool {
 				switch a := action.(type) {
-				case *user.AdminSwarmAction:
+				case *userapi.AdminSwarmAction:
 					return a.Actor().IsEqual(f.userID) && a.Subject.IsEqual(f.target)
-				case *user.ManageSwarmAction:
+				case *userapi.ManageSwarmAction:
 					return c.manages && a.Actor().IsEqual(f.nodeID)
 				}
 				return false
@@ -169,7 +169,7 @@ func TestAdoptRefusesZeroSelfAndUnknownNode(t *testing.T) {
 	}{
 		{"nobody", dir.ErrUnknownIdentity},
 		{"anyone", astral.ErrZeroIdentity},
-		{"self", user.ErrJoinSelf},
+		{"self", userapi.ErrJoinSelf},
 	} {
 		t.Run(c.node, func(t *testing.T) {
 			f := newAdminSwarmFixture(t)
@@ -192,7 +192,7 @@ func TestAdoptRefusesTargetThatIsAlreadyAMember(t *testing.T) {
 
 	f.add(t, sampleSignedValid(f.userID, f.target))
 	before = SwarmIDsForTest(f.mod.swarmState)
-	f.requireRefused(t, f.adopt(t, astral.OriginLocal, "target"), user.ErrExpelled, before)
+	f.requireRefused(t, f.adopt(t, astral.OriginLocal, "target"), userapi.ErrExpelled, before)
 }
 
 // TestAdoptRefusesUnclaimedNode: a node without an active contract has no
@@ -204,5 +204,5 @@ func TestAdoptRefusesUnclaimedNode(t *testing.T) {
 	}
 	before := SwarmIDsForTest(f.mod.swarmState)
 
-	f.requireRefused(t, f.adopt(t, astral.OriginLocal, "target"), user.ErrNoActiveContract, before)
+	f.requireRefused(t, f.adopt(t, astral.OriginLocal, "target"), userapi.ErrNoActiveContract, before)
 }

@@ -6,25 +6,25 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/crypto"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/services"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // nodeKey is a fake signer over a node key. It counts the signatures it
 // makes.
 type nodeKey struct {
-	key   *cryptoapi.PrivateKey
+	key   *crypto.PrivateKey
 	signs int
 }
 
-func (k *nodeKey) sign(_ *astral.Context, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+func (k *nodeKey) sign(_ *astral.Context, obj crypto.SignableTextObject) (*crypto.Signature, error) {
 	k.signs++
-	return secp256k1sig.SignASN1(k.key, obj.SignableHash())
+	return secp256k1mod.SignASN1(k.key, obj.SignableHash())
 }
 
 // expelView is a fakeView that expels the identities in expelled.
@@ -47,8 +47,8 @@ type signerFixture struct {
 }
 
 func newSignerFixture() *signerFixture {
-	key := &nodeKey{key: secp256k1.New()}
-	f := &signerFixture{key: key, node: secp256k1.Identity(secp256k1.PublicKey(key.key)), view: &expelView{}}
+	key := &nodeKey{key: secp256k1api.New()}
+	f := &signerFixture{key: key, node: secp256k1api.Identity(secp256k1api.PublicKey(key.key)), view: &expelView{}}
 	f.signer = f.restart()
 	return f
 }
@@ -83,8 +83,8 @@ func (f *signerFixture) fileFor(t *testing.T, filer, identity *astral.Identity, 
 	for _, action := range actions {
 		permits = append(permits, &auth.Permit{Action: astral.String8(action)})
 	}
-	r := user.NewContractRequest(filer, identity, permits)
-	return f.add(t, &user.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
+	r := userapi.NewContractRequest(filer, identity, permits)
+	return f.add(t, &userapi.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
 }
 
 // answer returns a contract from issuer to subject, for actions, that answers
@@ -97,16 +97,16 @@ func answer(issuer, subject *astral.Identity, requestID *astral.ObjectID, action
 
 // propose adds a proposal, by a new member, of a contract from a new issuer
 // to subject, for SeeObjects, that answers requestID.
-func (f *signerFixture) propose(t *testing.T, subject *astral.Identity, requestID *astral.ObjectID) *user.SignedContractProposal {
+func (f *signerFixture) propose(t *testing.T, subject *astral.Identity, requestID *astral.ObjectID) *userapi.SignedContractProposal {
 	t.Helper()
 	return f.proposeContract(t, answer(astral.GenerateIdentity(), subject, requestID, seeObjects))
 }
 
 // proposeContract adds a proposal of c by a new member.
-func (f *signerFixture) proposeContract(t *testing.T, c *auth.Contract) *user.SignedContractProposal {
+func (f *signerFixture) proposeContract(t *testing.T, c *auth.Contract) *userapi.SignedContractProposal {
 	t.Helper()
-	p := &user.SignedContractProposal{
-		ContractProposal: &user.ContractProposal{Contract: c, ProposedBy: astral.GenerateIdentity()},
+	p := &userapi.SignedContractProposal{
+		ContractProposal: &userapi.ContractProposal{Contract: c, ProposedBy: astral.GenerateIdentity()},
 		ProposedBySig:    validSig(),
 	}
 	f.add(t, p)
@@ -125,19 +125,19 @@ func (f *signerFixture) react(t *testing.T, s *subjectSigner) []astral.Object {
 
 // requireSignature checks that out is one signature of signer on the contract
 // of p, and that it verifies against the contract body.
-func requireSignature(t *testing.T, out []astral.Object, p *user.SignedContractProposal, signer *astral.Identity) {
+func requireSignature(t *testing.T, out []astral.Object, p *userapi.SignedContractProposal, signer *astral.Identity) {
 	t.Helper()
 	if len(out) != 1 {
 		t.Fatalf("React returned %v entries, want one signature", len(out))
 	}
-	s, ok := out[0].(*user.ContractSignature)
+	s, ok := out[0].(*userapi.ContractSignature)
 	if !ok {
 		t.Fatalf("React returned a %v, want a signature", out[0].ObjectType())
 	}
 	if !s.ProposalID.IsEqual(mustID(t, p)) || !s.Signer.IsEqual(signer) {
 		t.Errorf("signature of %v on %v, want of %v on %v", s.Signer, s.ProposalID, signer, mustID(t, p))
 	}
-	if err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(signer), p.Contract.SignableHash(), s.Sig); err != nil {
+	if err := secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(signer), p.Contract.SignableHash(), s.Sig); err != nil {
 		t.Errorf("the signature does not verify against the contract body: %v", err)
 	}
 }
@@ -149,46 +149,46 @@ func requireSignature(t *testing.T, out []astral.Object, p *user.SignedContractP
 func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 	cases := []struct {
 		name    string
-		propose func(t *testing.T, f *signerFixture) (subject *astral.Identity, p *user.SignedContractProposal)
+		propose func(t *testing.T, f *signerFixture) (subject *astral.Identity, p *userapi.SignedContractProposal)
 	}{
-		{"no request", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"no request", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			return nil, f.propose(t, f.node, nil)
 		}},
-		{"request not in the set", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"request not in the set", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			return nil, f.propose(t, f.node, mustID(t, astral.NewString8("not a request")))
 		}},
-		{"subject the request does not name", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"subject the request does not name", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
 			return nil, f.propose(t, astral.GenerateIdentity(), r)
 		}},
-		{"subject is the user", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"subject is the user", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			userID := astral.GenerateIdentity()
 			return nil, f.propose(t, userID, f.file(t, f.node, userID))
 		}},
-		{"subject is the app the request names", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"subject is the app the request names", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			app := astral.GenerateIdentity()
 			return nil, f.propose(t, app, f.file(t, f.node, app))
 		}},
-		{"action the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"action the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
 			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, seeObjects, storeObjects))
 		}},
-		{"management permit the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"management permit the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
-			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, user.ManageSwarmAction{}.ObjectType()))
+			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, userapi.ManageSwarmAction{}.ObjectType()))
 		}},
-		{"issuer is the subject, the node", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"issuer is the subject, the node", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
 			return nil, f.proposeContract(t, answer(f.node, f.node, r, seeObjects))
 		}},
-		{"issuer is the subject, a hosted app", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"issuer is the subject, a hosted app", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			app := astral.GenerateIdentity()
 			return nil, f.proposeContract(t, answer(app, app, f.file(t, f.node, app), seeObjects))
 		}},
-		{"subject is the filer", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"subject is the filer", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			return f.node, f.propose(t, f.node, f.file(t, f.node, astral.GenerateIdentity()))
 		}},
-		{"some of the actions the request asks for", func(t *testing.T, f *signerFixture) (*astral.Identity, *user.SignedContractProposal) {
+		{"some of the actions the request asks for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.fileFor(t, f.node, astral.GenerateIdentity(), seeObjects, storeObjects)
 			return f.node, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, storeObjects))
 		}},
@@ -235,12 +235,12 @@ func TestNeverSignsTwiceAfterRestart(t *testing.T) {
 func TestOtherSignaturesDoNotStopSigning(t *testing.T) {
 	cases := []struct {
 		name   string
-		signed func(t *testing.T, f *signerFixture, p *user.SignedContractProposal) (signer *astral.Identity, proposal *user.SignedContractProposal)
+		signed func(t *testing.T, f *signerFixture, p *userapi.SignedContractProposal) (signer *astral.Identity, proposal *userapi.SignedContractProposal)
 	}{
-		{"the issuer on this proposal", func(t *testing.T, f *signerFixture, p *user.SignedContractProposal) (*astral.Identity, *user.SignedContractProposal) {
+		{"the issuer on this proposal", func(t *testing.T, f *signerFixture, p *userapi.SignedContractProposal) (*astral.Identity, *userapi.SignedContractProposal) {
 			return p.Contract.Issuer, p
 		}},
-		{"the node on another proposal", func(t *testing.T, f *signerFixture, p *user.SignedContractProposal) (*astral.Identity, *user.SignedContractProposal) {
+		{"the node on another proposal", func(t *testing.T, f *signerFixture, p *userapi.SignedContractProposal) (*astral.Identity, *userapi.SignedContractProposal) {
 			return f.node, f.propose(t, f.node, p.Contract.RequestID)
 		}},
 	}
@@ -249,7 +249,7 @@ func TestOtherSignaturesDoNotStopSigning(t *testing.T) {
 			f := newSignerFixture()
 			p := f.propose(t, f.node, f.file(t, f.node, astral.GenerateIdentity()))
 			signer, signed := tc.signed(t, f, p)
-			f.add(t, &user.ContractSignature{ProposalID: mustID(t, signed), Signer: signer, Sig: validSig()})
+			f.add(t, &userapi.ContractSignature{ProposalID: mustID(t, signed), Signer: signer, Sig: validSig()})
 
 			requireSignature(t, f.react(t, f.signer), p, f.node)
 		})
@@ -274,8 +274,8 @@ func TestSubjectSignerRefusesProposalDroppingAConstraint(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSignerFixture()
 			permits := []*auth.Permit{{Action: discovery, Constraints: discoveryScope(t, "player")}}
-			r := user.NewContractRequest(f.node, astral.GenerateIdentity(), permits)
-			id := f.add(t, &user.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
+			r := userapi.NewContractRequest(f.node, astral.GenerateIdentity(), permits)
+			id := f.add(t, &userapi.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
 			c := answer(astral.GenerateIdentity(), f.node, id)
 			c.Permits = []*auth.Permit{{Action: discovery, Constraints: tc.constraints, Delegation: 1}}
 			p := f.proposeContract(t, c)
@@ -314,8 +314,8 @@ func TestIgnoresForeignAndJoinProposal(t *testing.T) {
 
 	joiner := astral.GenerateIdentity()
 	now := astral.Time(time.Now())
-	join := &user.SignedJoinRequest{
-		JoinRequest: &user.JoinRequest{Joiner: joiner, Carrier: f.node, FiledAt: now, Timeout: user.RequestDeadline(now)},
+	join := &userapi.SignedJoinRequest{
+		JoinRequest: &userapi.JoinRequest{Joiner: joiner, Carrier: f.node, FiledAt: now, Timeout: userapi.RequestDeadline(now)},
 		CarrierSig:  validSig(),
 	}
 	joinID := f.add(t, join)

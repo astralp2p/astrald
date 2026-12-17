@@ -9,7 +9,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -55,7 +55,7 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 	if !mod.Nodes.IsLinked(joiner) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
-	words, err := user.ParsePowers(args.Powers)
+	words, err := userapi.ParsePowers(args.Powers)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -67,19 +67,19 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 	membership := mod.ActiveContract()
 	switch {
 	case membership == nil:
-		return ch.Send(user.ErrNoActiveContract)
+		return ch.Send(userapi.ErrNoActiveContract)
 	case mod.isBanned(joiner):
-		return ch.Send(user.ErrExpelled)
+		return ch.Send(userapi.ErrExpelled)
 	}
 
 	// why: a node a manager admitted holds a membership the manager issued, and
 	// the joiner roots it in the user by the membership of the manager.
 	if !membership.Issuer.IsEqual(mod.Identity()) {
 		links, err := mod.Auth.SignedContracts().WithIssuer(mod.Identity()).WithSubject(membership.Issuer).
-			WithAction(&user.ManageSwarmAction{}).Find(ctx)
-		i := slices.IndexFunc(links, func(sc *auth.SignedContract) bool { return user.IsMembership(sc.Contract) })
+			WithAction(&userapi.ManageSwarmAction{}).Find(ctx)
+		i := slices.IndexFunc(links, func(sc *auth.SignedContract) bool { return userapi.IsMembership(sc.Contract) })
 		if err != nil || i < 0 {
-			return ch.Send(user.ErrNoActiveContract)
+			return ch.Send(userapi.ErrNoActiveContract)
 		}
 		if err := ch.Send(links[i]); err != nil {
 			return err
@@ -106,8 +106,8 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 // and the proposal of the membership that answers it.
 type carriedJoin struct {
 	membership *auth.SignedContract
-	request    *user.SignedJoinRequest
-	proposal   *user.SignedContractProposal
+	request    *userapi.SignedJoinRequest
+	proposal   *userapi.SignedContractProposal
 }
 
 // carrySession streams what follows this node's membership in
@@ -159,7 +159,7 @@ func (mod *Module) carrySession(ctx *astral.Context, conn io.ReadWriteCloser, ch
 // be another entry; the set keeps the first.
 // note: admission checks that the signature verifies against the contract of
 // p.
-func (mod *Module) askJoinerSignature(ctx *astral.Context, ch *channel.Channel, p *user.SignedContractProposal) error {
+func (mod *Module) askJoinerSignature(ctx *astral.Context, ch *channel.Channel, p *userapi.SignedContractProposal) error {
 	id, err := astral.ResolveObjectID(p)
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ func (mod *Module) askJoinerSignature(ctx *astral.Context, ch *channel.Channel, 
 	if signedBy(mod.swarmState, id, joiner) {
 		return nil
 	}
-	_, err = mod.swarmState.Add(ctx, &user.ContractSignature{ProposalID: id, Signer: joiner, Sig: sig})
+	_, err = mod.swarmState.Add(ctx, &userapi.ContractSignature{ProposalID: id, Signer: joiner, Sig: sig})
 	return err
 }
 
@@ -192,13 +192,13 @@ func (mod *Module) askJoinerSignature(ctx *astral.Context, ch *channel.Channel, 
 // why no proposal: the joiner replies to a proposal with its signature, and
 // askJoinerSignature alone reads one.
 // note: a send fails only when the joiner left, which ends ctx.
-func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *user.SignedJoinRequest) (astral.Object, error) {
+func (mod *Module) awaitJoin(ctx *astral.Context, ch *channel.Channel, r *userapi.SignedJoinRequest) (astral.Object, error) {
 	id, err := astral.ResolveObjectID(r)
 	if err != nil {
 		return nil, err
 	}
 	return mod.SwarmAwait(ctx, id, func(answer astral.Object) {
-		if _, ok := answer.(*user.SignedContractProposal); !ok {
+		if _, ok := answer.(*userapi.SignedContractProposal); !ok {
 			_ = ch.Send(answer)
 		}
 	})

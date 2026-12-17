@@ -11,7 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 )
 
@@ -25,7 +25,7 @@ func (signingCrypto) Sign(*astral.Context, *crypto.PublicKey, crypto.SignableTex
 // orderedNodes records CloseLinks and EnforceLinkPolicy calls on a shared log,
 // and reports every node linked unless unlinked is set.
 type orderedNodes struct {
-	nodesmod.Module
+	nodes.Module
 	steps    chan string
 	unlinked bool
 }

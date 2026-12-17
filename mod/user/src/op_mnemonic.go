@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 type opMnemonicArgs struct {
@@ -81,7 +81,7 @@ func (mod *Module) OpForgetMnemonic(ctx *astral.Context, q *routing.IncomingQuer
 	}
 
 	err = mod.Objects.DeleteUnheld(ctx, mod.Objects.WriteDefault(), objectID, time.Now())
-	if err != nil && !errors.Is(err, objectsmod.ErrNotFound) {
+	if err != nil && !errors.Is(err, objects.ErrNotFound) {
 		return ch.Send(astral.Err(err))
 	}
 

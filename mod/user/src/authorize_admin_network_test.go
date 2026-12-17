@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -15,12 +15,12 @@ import (
 // panics on the embedded nil interface.
 type adminNetworkContracts struct {
 	authmod.Module
-	contracts []*auth.SignedContract
+	contracts []*authapi.SignedContract
 }
 
 // Authorize allows nobody: the walk of a node with no handler or contract that
 // grants the action.
-func (a *adminNetworkContracts) Authorize(*astral.Context, auth.ActionObject) bool { return false }
+func (a *adminNetworkContracts) Authorize(*astral.Context, authapi.ActionObject) bool { return false }
 
 func (a *adminNetworkContracts) SignedContracts() authmod.ContractQueryBuilder {
 	return &adminNetworkContractQuery{all: a.contracts}
@@ -31,7 +31,7 @@ func (a *adminNetworkContracts) SignedContracts() authmod.ContractQueryBuilder {
 // note: every staged contract is a membership, so WithAction narrows nothing
 // here.
 type adminNetworkContractQuery struct {
-	all    []*auth.SignedContract
+	all    []*authapi.SignedContract
 	issuer *astral.Identity
 }
 
@@ -48,7 +48,7 @@ func (q *adminNetworkContractQuery) WithAction(...astral.Object) authmod.Contrac
 	return q
 }
 
-func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedContract, _ error) {
+func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*authapi.SignedContract, _ error) {
 	for _, c := range q.all {
 		if q.issuer == nil || c.Issuer.IsEqual(q.issuer) {
 			found = append(found, c)
@@ -59,17 +59,17 @@ func (q *adminNetworkContractQuery) Find(*astral.Context) (found []*auth.SignedC
 
 // why: it panics, since its callers build contract lists with no testing.TB
 // at hand; an error is a broken fixture.
-func adminNetworkMembership(issuer, subject *astral.Identity) *auth.SignedContract {
+func adminNetworkMembership(issuer, subject *astral.Identity) *authapi.SignedContract {
 	c, err := user.NewMembership(issuer, subject, nil, astral.Time(time.Now().Add(time.Hour)))
 	if err != nil {
 		panic(err)
 	}
-	return &auth.SignedContract{Contract: c}
+	return &authapi.SignedContract{Contract: c}
 }
 
 // membershipOf is user.NewMembership answering no request, with the permits of
 // powers. An error fails t as a broken fixture.
-func membershipOf(t testing.TB, issuer, subject *astral.Identity, validity time.Duration, powers ...string) *auth.Contract {
+func membershipOf(t testing.TB, issuer, subject *astral.Identity, validity time.Duration, powers ...string) *authapi.Contract {
 	t.Helper()
 	c, err := user.NewMembership(issuer, subject, nil, astral.Time(time.Now().Add(validity)), powers...)
 	if err != nil {
@@ -78,8 +78,8 @@ func membershipOf(t testing.TB, issuer, subject *astral.Identity, validity time.
 	return c
 }
 
-func adminNetworkAction(actor *astral.Identity) *auth.AdminNetworkAction {
-	return &auth.AdminNetworkAction{Action: auth.NewAction(actor)}
+func adminNetworkAction(actor *astral.Identity) *authapi.AdminNetworkAction {
+	return &authapi.AdminNetworkAction{Action: authapi.NewAction(actor)}
 }
 
 // TestAdminNetworkGrantsThisNodeBeforeAUserExists is the property the NAT link

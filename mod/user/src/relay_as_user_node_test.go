@@ -6,16 +6,16 @@ import (
 	"io"
 	"testing"
 
-	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/objects"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	"github.com/astralp2p/astrald/mod/dir"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user"
 )
 
 // note: these tests run two nodes of one user in the process (core/nodetest), claimed from the
@@ -61,8 +61,8 @@ func siblings(t *testing.T, setup ...func(a, b *nodetest.Node)) (a, b *nodetest.
 }
 
 // usersOf returns the user module of n.
-func usersOf(n *nodetest.Node) usermod.Module {
-	return n.Modules().Find("user").(usermod.Module)
+func usersOf(n *nodetest.Node) user.Module {
+	return n.Modules().Find("user").(user.Module)
 }
 
 // netContext returns a context that reaches other nodes, bounded by nodetest.Timeout.
@@ -178,12 +178,12 @@ func writeFile(ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity, c
 	if err = ch.Send(&blob); err != nil {
 		return err
 	}
-	if err = ch.Send(&objectsapi.CommitMsg{}); err != nil {
+	if err = ch.Send(&objects.CommitMsg{}); err != nil {
 		return err
 	}
 	if answer, err := ch.Receive(); err != nil {
 		return err
-	} else if _, ok := answer.(*vfsapi.Entry); !ok {
+	} else if _, ok := answer.(*vfs.Entry); !ok {
 		return fmt.Errorf("vfs.write answered %v", answer)
 	}
 	return nil

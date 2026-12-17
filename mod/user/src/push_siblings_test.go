@@ -7,8 +7,8 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // siblingPush is one push the user module made.
@@ -19,7 +19,7 @@ type siblingPush struct {
 
 // deadlinePushRecorder is an objects module that records the target and deadline of every push.
 type deadlinePushRecorder struct {
-	objectsmod.Module
+	objects.Module
 	pushed chan siblingPush
 }
 
@@ -31,7 +31,7 @@ func (r *deadlinePushRecorder) Push(ctx *astral.Context, target *astral.Identity
 
 // linkedNodes is a nodes module that reports a link to the listed identities alone.
 type linkedNodes struct {
-	nodesmod.Module
+	nodes.Module
 	linked []*astral.Identity
 }
 

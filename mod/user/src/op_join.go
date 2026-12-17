@@ -5,7 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nearby"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -62,7 +62,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	if _, err := user.ParsePowers(args.Powers); err != nil {
+	if _, err := userapi.ParsePowers(args.Powers); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 
@@ -132,11 +132,11 @@ func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Ide
 	case q.Origin() != "" && q.Origin() != astral.OriginLocal:
 		return nil, astral.NewErrOriginNotAllowed(q.Origin())
 	case mod.ActiveContract() != nil:
-		return nil, user.ErrAlreadyClaimed
+		return nil, userapi.ErrAlreadyClaimed
 	case err != nil:
 		return nil, err
 	case nodeID.IsEqual(self):
-		return nil, user.ErrJoinSelf
+		return nil, userapi.ErrJoinSelf
 	}
 	return nodeID, nil
 }
@@ -148,7 +148,7 @@ func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Ide
 func (mod *Module) admitInvitation() error {
 	switch {
 	case mod.ActiveContract() != nil:
-		return user.ErrAlreadyClaimed
+		return userapi.ErrAlreadyClaimed
 	case mod.Nearby.Mode() == nearby.ModeSilent:
 		return auth.ErrNotPermitted
 	}

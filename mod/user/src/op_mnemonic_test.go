@@ -7,7 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -25,9 +25,9 @@ func memDB() *DB {
 	return db
 }
 
-func (o *memObjects) ReadDefault() objectsmod.Repository { return nil }
+func (o *memObjects) ReadDefault() objects.Repository { return nil }
 
-func (o *memObjects) Load(_ *astral.Context, _ objectsmod.Repository, id *astral.ObjectID) (astral.Object, error) {
+func (o *memObjects) Load(_ *astral.Context, _ objects.Repository, id *astral.ObjectID) (astral.Object, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, obj := range o.stored {
@@ -35,10 +35,10 @@ func (o *memObjects) Load(_ *astral.Context, _ objectsmod.Repository, id *astral
 			return obj, nil
 		}
 	}
-	return nil, objectsmod.ErrNotFound
+	return nil, objects.ErrNotFound
 }
 
-func (o *memObjects) DeleteUnheld(_ *astral.Context, _ objectsmod.Repository, id *astral.ObjectID, _ time.Time) error {
+func (o *memObjects) DeleteUnheld(_ *astral.Context, _ objects.Repository, id *astral.ObjectID, _ time.Time) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for i, obj := range o.stored {
@@ -47,7 +47,7 @@ func (o *memObjects) DeleteUnheld(_ *astral.Context, _ objectsmod.Repository, id
 			return nil
 		}
 	}
-	return objectsmod.ErrNotFound
+	return objects.ErrNotFound
 }
 
 // bootstrapped is a node claimed with input under the query string qs, and

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -63,7 +63,7 @@ func TestSwarmStateReadAsksSeeSwarm(t *testing.T) {
 			t.Fatalf("%v refused; want the SeeSwarm verdict", tc.path)
 		}
 		asked := auth.recorded()
-		see, ok := asked[len(asked)-1].(*user.SeeSwarmAction)
+		see, ok := asked[len(asked)-1].(*userapi.SeeSwarmAction)
 		if !ok || !see.Actor().IsEqual(actor) || (see.EntryID == nil) != (tc.want == nil) || (tc.want != nil && !see.EntryID.IsEqual(tc.want)) {
 			t.Fatalf("%v asked %v; want SeeSwarm of %v", tc.path, asked[len(asked)-1], tc.want)
 		}
@@ -119,8 +119,8 @@ func TestExchangeMembershipIsMounted(t *testing.T) {
 		t.Fatalf("mount: %v", err)
 	}
 
-	name, ok := strings.CutPrefix(user.OpExchangeMembership, usermod.ModuleName+".")
+	name, ok := strings.CutPrefix(userapi.OpExchangeMembership, usermod.ModuleName+".")
 	if !ok || !mod.router.HasRoute(name) {
-		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, user.OpExchangeMembership)
+		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, userapi.OpExchangeMembership)
 	}
 }

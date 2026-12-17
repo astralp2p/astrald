@@ -14,7 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/dir"
 )
 
 // aliasNode is the local node; it records the caller of each query it routes
@@ -57,7 +57,7 @@ func (n *aliasNode) asked() []*astral.Identity {
 
 // recordingDir is a dir module that records the aliases set and names no one.
 type recordingDir struct {
-	dirmod.Module
+	dir.Module
 
 	mu      sync.Mutex
 	aliases map[string]string

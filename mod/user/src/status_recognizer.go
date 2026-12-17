@@ -1,7 +1,7 @@
 package user
 
 import (
-	"github.com/astralp2p/astral-go/api/nearby"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 )
@@ -13,7 +13,7 @@ var _ nearbymod.Recognizer = &Module{}
 // and a node. It returns the node and the user, or nil. A node without a user
 // recognizes only the node user.join is joining; see recognizeJoinTarget.
 // Spec: .ai/system/protocols/nearby/README.md
-func (mod *Module) RecognizeStatus(status *nearby.StatusMessage) *nearbymod.Recognition {
+func (mod *Module) RecognizeStatus(status *nearbyapi.StatusMessage) *nearbymod.Recognition {
 	if status == nil || status.Attachments == nil {
 		return nil
 	}
@@ -37,12 +37,12 @@ func (mod *Module) RecognizeStatus(status *nearby.StatusMessage) *nearbymod.Reco
 // why: nearby still checks the proof's nonce and its signature under the
 // target's key, so a replayed hint never resolves the target to another IP.
 // Spec: .ai/system/protocols/user/ops/user.join.md
-func (mod *Module) recognizeJoinTarget(status *nearby.StatusMessage) *nearbymod.Recognition {
+func (mod *Module) recognizeJoinTarget(status *nearbyapi.StatusMessage) *nearbymod.Recognition {
 	target := mod.joinTarget.Load()
 	if target == nil {
 		return nil
 	}
-	hint, ok := astral.First[*nearby.StealthHint](status.Attachments.Objects())
+	hint, ok := astral.First[*nearbyapi.StealthHint](status.Attachments.Objects())
 	if !ok {
 		return nil
 	}
@@ -56,9 +56,9 @@ func (mod *Module) recognizeJoinTarget(status *nearby.StatusMessage) *nearbymod.
 // recognizeAttachment returns the node that obj names as a node of userID.
 func recognizeAttachment(obj astral.Object, userID *astral.Identity) (*astral.Identity, bool) {
 	switch a := obj.(type) {
-	case *nearby.StealthHint:
+	case *nearbyapi.StealthHint:
 		return a.Open(userID)
-	case *nearby.PublicProfile:
+	case *nearbyapi.PublicProfile:
 		if a == nil || a.NodeID.IsZero() || a.UserID.IsZero() || !a.UserID.IsEqual(userID) {
 			return nil, false
 		}

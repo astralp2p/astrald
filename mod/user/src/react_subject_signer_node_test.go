@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -64,7 +64,7 @@ func TestMemberProposalToAppGetsNoAppSignature(t *testing.T) {
 }
 
 // signAsNode signs obj with the node key of n.
-func signAsNode(t *testing.T, ctx *astral.Context, n *nodetest.Node, obj crypto.SignableTextObject) *crypto.Signature {
+func signAsNode(t *testing.T, ctx *astral.Context, n *nodetest.Node, obj cryptoapi.SignableTextObject) *cryptoapi.Signature {
 	t.Helper()
 
 	sig, err := n.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(n.Identity()), obj)

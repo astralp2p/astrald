@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
@@ -64,8 +64,8 @@ func TestFilesWriteOverByteLimitIsErrFullOnRealVFS(t *testing.T) {
 	files := swarmFilesOf(t, n)
 
 	_, err := files.Write(ctx, "big", make([]byte, 2000))
-	if !errors.Is(err, swarmstate.ErrFull) || !errors.Is(err, vfsapi.ErrQuotaExceeded) {
-		t.Errorf("Write = %v, want %v and %v", err, swarmstate.ErrFull, vfsapi.ErrQuotaExceeded)
+	if !errors.Is(err, swarmstate.ErrFull) || !errors.Is(err, vfs.ErrQuotaExceeded) {
+		t.Errorf("Write = %v, want %v and %v", err, swarmstate.ErrFull, vfs.ErrQuotaExceeded)
 	}
 	if names, err := files.List(ctx); err != nil || len(names) != 0 {
 		t.Errorf("List after a refused write = %v, %v; want none", names, err)

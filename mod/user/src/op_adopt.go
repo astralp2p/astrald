@@ -7,13 +7,13 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/core"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	"github.com/astralp2p/astrald/mod/crypto"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -64,7 +64,7 @@ func (mod *Module) OpAdopt(ctx *astral.Context, q *routing.IncomingQuery, args o
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	words, err := user.ParsePowers(args.Powers)
+	words, err := userapi.ParsePowers(args.Powers)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -98,7 +98,7 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 	case q.Origin() == astral.OriginNetwork:
 		return nil, astral.NewErrOriginNotAllowed(q.Origin())
 	case mod.ActiveContract() == nil:
-		return nil, user.ErrNoActiveContract
+		return nil, userapi.ErrNoActiveContract
 	}
 
 	nodeID, err := mod.resolveNode(node)
@@ -106,11 +106,11 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 	case err != nil:
 		return nil, err
 	case nodeID.IsEqual(mod.node.Identity()):
-		return nil, user.ErrJoinSelf
+		return nil, userapi.ErrJoinSelf
 	case !mod.mayAdopt(ctx, q.Caller(), nodeID):
 		return nil, auth.ErrNotPermitted
 	case mod.isBanned(nodeID):
-		return nil, user.ErrExpelled
+		return nil, userapi.ErrExpelled
 	case membershipIn(mod.swarmState, mod.Identity(), nodeID, time.Now()) != nil:
 		return nil, usermod.ErrNodeAlreadyMember
 	}
@@ -124,11 +124,11 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 // why this node and its manager: they run the node that issues the
 // membership, and they reach this op only locally (admitAdopt).
 func (mod *Module) mayAdopt(ctx *astral.Context, caller, nodeID *astral.Identity) bool {
-	if mod.Auth.Authorize(ctx, &user.AdminSwarmAction{Action: auth.NewAction(caller), Subject: nodeID}) {
+	if mod.Auth.Authorize(ctx, &userapi.AdminSwarmAction{Action: auth.NewAction(caller), Subject: nodeID}) {
 		return true
 	}
 	node := mod.node.Identity()
-	return mod.isNodeOrManager(caller) && mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(node)})
+	return mod.isNodeOrManager(caller) && mod.Auth.Authorize(ctx, &userapi.ManageSwarmAction{Action: auth.NewAction(node)})
 }
 
 // adopt asks target, as this node, to join the swarm through this node for
@@ -179,18 +179,18 @@ func (mod *Module) approveJoin(ctx *astral.Context, joiner *astral.Identity, pow
 		return
 	}
 	_, _ = mod.SwarmAwait(ctx, id, func(answer astral.Object) {
-		s, ok := answer.(*user.ContractSignature)
+		s, ok := answer.(*userapi.ContractSignature)
 		if !ok || !s.Signer.IsEqual(joiner) {
 			return
 		}
 		obj, _ := mod.swarmState.Get(s.ProposalID)
-		p, ok := obj.(*user.SignedContractProposal)
+		p, ok := obj.(*userapi.SignedContractProposal)
 		if !ok || p.IsNil() || (only != nil && !p.Contract.Issuer.IsEqual(only)) {
 			return
 		}
 		_, err := mod.answerRequest(ctx, p.Contract.Issuer, id, true)
 		switch {
-		case errors.Is(err, &cryptomod.ErrKeyNotHeld{}):
+		case errors.Is(err, &crypto.ErrKeyNotHeld{}):
 			mod.log.Logv(1, "adopt %v: this node holds no key of the user; the request %v waits for user.answer_request", joiner, id)
 		case err != nil:
 			mod.log.Error("adopt %v: approve the request %v as %v: %v", joiner, id, p.Contract.Issuer, err)
@@ -208,7 +208,7 @@ func (mod *Module) awaitJoinRequest(ctx *astral.Context, joiner *astral.Identity
 	carrier := mod.node.Identity()
 	for id := range mod.swarmState.Scan(ctx, true) {
 		obj, _ := mod.swarmState.Get(id)
-		r, ok := obj.(*user.SignedJoinRequest)
+		r, ok := obj.(*userapi.SignedJoinRequest)
 		if ok && !r.IsNil() && r.Carrier.IsEqual(carrier) && r.Joiner.IsEqual(joiner) && string(r.Powers) == powers &&
 			time.Now().Before(r.Timeout.Time()) {
 			return id

@@ -10,7 +10,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -64,7 +64,7 @@ func (f *carryFixture) member(t *testing.T) *astral.Identity {
 // returns what the op answered.
 func (f *carryFixture) carry(t *testing.T, caller *astral.Identity, powers string) []astral.Object {
 	t.Helper()
-	q := query.New(caller, f.nodeID, user.OpCarryJoin+"?powers="+powers, nil)
+	q := query.New(caller, f.nodeID, userapi.OpCarryJoin+"?powers="+powers, nil)
 	objs, err := routeOp(t, f.mod.OpCarryJoin, q, astral.OriginNetwork, nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -88,7 +88,7 @@ func (f *carryFixture) requireUnchanged(t *testing.T, ids []*astral.ObjectID) {
 //
 // note: the caller of carry sends nothing, so the op ends when it reads no
 // signature.
-func (f *carryFixture) requireFiled(t *testing.T, objs []astral.Object, joiner *astral.Identity, powers string) (*user.SignedJoinRequest, *user.SignedContractProposal) {
+func (f *carryFixture) requireFiled(t *testing.T, objs []astral.Object, joiner *astral.Identity, powers string) (*userapi.SignedJoinRequest, *userapi.SignedContractProposal) {
 	t.Helper()
 	if len(objs) != 4 {
 		t.Fatalf("answered %v; want the membership, a request, a proposal and an end", objs)
@@ -104,19 +104,19 @@ func (f *carryFixture) requireFiled(t *testing.T, objs []astral.Object, joiner *
 // requireJoin fails unless objs are an open join request this node carries
 // for joiner for powers and the proposal joinProposal builds for it, and the set
 // holds both. It returns the request and the proposal.
-func (f *carryFixture) requireJoin(t *testing.T, objs []astral.Object, joiner *astral.Identity, powers string) (*user.SignedJoinRequest, *user.SignedContractProposal) {
+func (f *carryFixture) requireJoin(t *testing.T, objs []astral.Object, joiner *astral.Identity, powers string) (*userapi.SignedJoinRequest, *userapi.SignedContractProposal) {
 	t.Helper()
 	if len(objs) != 2 {
 		t.Fatalf("got %v; want a request and a proposal", objs)
 	}
-	r, ok := objs[0].(*user.SignedJoinRequest)
+	r, ok := objs[0].(*userapi.SignedJoinRequest)
 	if !ok || r.IsNil() || !r.Joiner.IsEqual(joiner) || !r.Carrier.IsEqual(f.nodeID) || string(r.Powers) != powers {
 		t.Fatalf("got %v; want a join request of %v for %q carried by %v", objs[0], joiner, powers, f.nodeID)
 	}
-	if !user.ValidRequestTimeout(r.FiledAt, r.Timeout) || !time.Now().Before(r.Timeout.Time()) {
+	if !userapi.ValidRequestTimeout(r.FiledAt, r.Timeout) || !time.Now().Before(r.Timeout.Time()) {
 		t.Fatalf("the request is open from %v to %v; want open now", r.FiledAt, r.Timeout)
 	}
-	p, ok := objs[1].(*user.SignedContractProposal)
+	p, ok := objs[1].(*userapi.SignedContractProposal)
 	if !ok || p.IsNil() {
 		t.Fatalf("got %v; want a proposal", objs[1])
 	}
@@ -147,15 +147,15 @@ func (f *carryFixture) requireCarrierMembership(t *testing.T, obj astral.Object)
 // joinRequestAt returns a join request carrier carries for joiner for powers,
 // filed at filedAt and open for user.RequestTimeout, with the marker
 // signature.
-func joinRequestAt(carrier, joiner *astral.Identity, powers string, filedAt time.Time) *user.SignedJoinRequest {
+func joinRequestAt(carrier, joiner *astral.Identity, powers string, filedAt time.Time) *userapi.SignedJoinRequest {
 	at := astral.Time(filedAt)
-	return &user.SignedJoinRequest{JoinRequest: &user.JoinRequest{
-		Joiner: joiner, Carrier: carrier, Powers: astral.String8(powers), FiledAt: at, Timeout: user.RequestDeadline(at),
+	return &userapi.SignedJoinRequest{JoinRequest: &userapi.JoinRequest{
+		Joiner: joiner, Carrier: carrier, Powers: astral.String8(powers), FiledAt: at, Timeout: userapi.RequestDeadline(at),
 	}, CarrierSig: validSig()}
 }
 
 // expiredAt is a filing time whose request has expired.
-func expiredAt() time.Time { return time.Now().Add(-2 * user.RequestTimeout) }
+func expiredAt() time.Time { return time.Now().Add(-2 * userapi.RequestTimeout) }
 
 // TestCarryJoinHandsOverExistingMembership: a caller whose membership the set
 // holds gets this node's membership, then its own membership that expires
@@ -217,7 +217,7 @@ func TestCarryJoinProposalIssuer(t *testing.T) {
 
 			objs := f.carry(t, f.joiner, c.powers)
 
-			p, ok := objs[2].(*user.SignedContractProposal)
+			p, ok := objs[2].(*userapi.SignedContractProposal)
 			if !ok {
 				t.Fatalf("answered %v; want a proposal third", objs)
 			}
@@ -242,7 +242,7 @@ func TestCarryJoinSendsTheIssuerLink(t *testing.T) {
 	if err := setActive(f.mod, f.userID, active); err != nil {
 		t.Fatal(err)
 	}
-	link := contractWith(f.userID, manager, user.MemberAction{}.ObjectType(), manageSwarmAction)
+	link := contractWith(f.userID, manager, userapi.MemberAction{}.ObjectType(), manageSwarmAction)
 	f.auth.seed(contractWith(f.userID, manager, manageSwarmAction))
 	f.auth.seed(link)
 
@@ -323,18 +323,18 @@ func TestCarryJoinRefusesMemberAndExpelled(t *testing.T) {
 		{"an expelled caller", func(t *testing.T, f *carryFixture) *astral.Identity {
 			expel(t, f)
 			return f.joiner
-		}, user.ErrExpelled},
+		}, userapi.ErrExpelled},
 		{"an expelled caller with a membership", func(t *testing.T, f *carryFixture) *astral.Identity {
 			f.add(t, nodeContract(f.userID, f.joiner))
 			expel(t, f)
 			return f.joiner
-		}, user.ErrExpelled},
+		}, userapi.ErrExpelled},
 		{"a caller of an unclaimed node", func(t *testing.T, f *carryFixture) *astral.Identity {
 			if err := f.mod.config.ActiveContract.Clear(f.mod.ctx); err != nil {
 				t.Fatal(err)
 			}
 			return f.joiner
-		}, user.ErrNoActiveContract},
+		}, userapi.ErrNoActiveContract},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newCarryFixture(t)
@@ -372,7 +372,7 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	switch {
 	case !c.Issuer.IsEqual(userID) || !c.Subject.IsEqual(joiner):
 		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, userID, joiner)
-	case len(c.Permits) != 2 || !user.IsMembership(c) || len(c.HasPermit(user.ManageUserDataAction{}.ObjectType())) == 0:
+	case len(c.Permits) != 2 || !userapi.IsMembership(c) || len(c.HasPermit(userapi.ManageUserDataAction{}.ObjectType())) == 0:
 		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Permits)
 	case c.RequestID == nil || !c.RequestID.IsEqual(id):
 		t.Fatalf("proposed for the request %v; want %v", c.RequestID, id)
@@ -554,7 +554,7 @@ func (f *carryFixture) startCarry(t *testing.T, caller *astral.Identity, powers 
 	rig := &carryRig{objs: make(chan astral.Object), reported: make(chan error, 1)}
 	op.LogFunc = func(r *routing.Report) { rig.reported <- r.Err }
 
-	q := astral.Launch(query.New(caller, f.nodeID, user.OpCarryJoin+"?powers="+powers, nil))
+	q := astral.Launch(query.New(caller, f.nodeID, userapi.OpCarryJoin+"?powers="+powers, nil))
 	q.Extra.Set("origin", astral.OriginNetwork)
 	outReader, outWriter := io.Pipe()
 	if rig.in, err = op.RouteQuery(astral.NewContext(nil), q, outWriter); err != nil {
@@ -627,16 +627,16 @@ func requireSame(t *testing.T, got, want astral.Object) {
 }
 
 // joinerSignature returns the signature sig of joiner on the proposal p.
-func joinerSignature(t *testing.T, joiner *astral.Identity, p *user.SignedContractProposal, sig *crypto.Signature) *user.ContractSignature {
-	return &user.ContractSignature{ProposalID: mustID(t, p), Signer: joiner, Sig: sig}
+func joinerSignature(t *testing.T, joiner *astral.Identity, p *userapi.SignedContractProposal, sig *crypto.Signature) *userapi.ContractSignature {
+	return &userapi.ContractSignature{ProposalID: mustID(t, p), Signer: joiner, Sig: sig}
 }
 
 // signaturesBy returns the signatures of signer on the proposal p in the set.
-func (f *carryFixture) signaturesBy(t *testing.T, p *user.SignedContractProposal, signer *astral.Identity) (found []*user.ContractSignature) {
+func (f *carryFixture) signaturesBy(t *testing.T, p *userapi.SignedContractProposal, signer *astral.Identity) (found []*userapi.ContractSignature) {
 	t.Helper()
 	id := mustID(t, p)
 	f.mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		if s, ok := obj.(*user.ContractSignature); ok && s.ProposalID.IsEqual(id) && s.Signer.IsEqual(signer) {
+		if s, ok := obj.(*userapi.ContractSignature); ok && s.ProposalID.IsEqual(id) && s.Signer.IsEqual(signer) {
 			found = append(found, s)
 		}
 		return true
@@ -647,7 +647,7 @@ func (f *carryFixture) signaturesBy(t *testing.T, p *user.SignedContractProposal
 // startAsked starts user.carry_join for powers from the joiner and reads the
 // carrier's membership, the request and the proposal. It returns the rig, the
 // request and the proposal.
-func (f *carryFixture) startAsked(t *testing.T, powers string) (*carryRig, *user.SignedJoinRequest, *user.SignedContractProposal) {
+func (f *carryFixture) startAsked(t *testing.T, powers string) (*carryRig, *userapi.SignedJoinRequest, *userapi.SignedContractProposal) {
 	t.Helper()
 	rig := f.startCarry(t, f.joiner, powers)
 	f.requireCarrierMembership(t, rig.next(t))
@@ -723,17 +723,17 @@ func TestJoinerSignatureAddedOnce(t *testing.T) {
 func TestRefusedReplyAddsNothing(t *testing.T) {
 	for _, c := range []struct {
 		name  string
-		reply func(p *user.SignedContractProposal) astral.Object
+		reply func(p *userapi.SignedContractProposal) astral.Object
 		want  func(reply astral.Object) error
 	}{
 		{
 			"a signature that does not verify",
-			func(*user.SignedContractProposal) astral.Object { return forgedSig() },
+			func(*userapi.SignedContractProposal) astral.Object { return forgedSig() },
 			func(astral.Object) error { return swarmstate.ErrRejected },
 		},
 		{
 			"an object other than a signature",
-			func(p *user.SignedContractProposal) astral.Object { return p },
+			func(p *userapi.SignedContractProposal) astral.Object { return p },
 			func(reply astral.Object) error { return astral.NewErrUnexpectedObject(reply) },
 		},
 	} {
@@ -779,7 +779,7 @@ func TestAwaitEndsOnDisconnect(t *testing.T) {
 func TestExpiredReturnsError(t *testing.T) {
 	f := newCarryFixture(t)
 	// why two seconds: the call must find the request open to wait on it.
-	own := joinRequestAt(f.nodeID, f.joiner, "", time.Now().Add(2*time.Second-user.RequestTimeout))
+	own := joinRequestAt(f.nodeID, f.joiner, "", time.Now().Add(2*time.Second-userapi.RequestTimeout))
 	f.add(t, own)
 
 	rig, r, _ := f.startAsked(t, "")
@@ -801,12 +801,12 @@ func TestCarryJoinStreamsAnswersUntilMembership(t *testing.T) {
 	rig.send(t, validSig())
 	rig.next(t)
 
-	decline := &user.SignedDecline{Decline: user.NewDecline(f.nodeID, mustID(t, r)), IssuerSig: validSig()}
+	decline := &userapi.SignedDecline{Decline: userapi.NewDecline(f.nodeID, mustID(t, r)), IssuerSig: validSig()}
 	f.add(t, decline)
 	requireSame(t, rig.next(t), decline)
 
-	f.add(t, &user.SignedContractProposal{
-		ContractProposal: &user.ContractProposal{Contract: p.Contract, ProposedBy: f.member(t)},
+	f.add(t, &userapi.SignedContractProposal{
+		ContractProposal: &userapi.ContractProposal{Contract: p.Contract, ProposedBy: f.member(t)},
 		ProposedBySig:    validSig(),
 	})
 	m := &auth.SignedContract{Contract: p.Contract, IssuerSig: validSig(), SubjectSig: validSig()}

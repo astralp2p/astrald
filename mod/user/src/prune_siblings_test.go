@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/mod/scheduler"
@@ -66,7 +66,7 @@ func newLinkerEnv(t *testing.T, members ...*astral.Identity) *linkerEnv {
 }
 
 func (e *linkerEnv) setSwarm(t *testing.T, members ...*astral.Identity) {
-	var contracts []*auth.SignedContract
+	var contracts []*authapi.SignedContract
 	for _, m := range members {
 		contracts = append(contracts, memberContract(t, e.issuer, m))
 	}

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -213,7 +213,7 @@ func TestDeclinedOrExpiredJoinLeavesNothing(t *testing.T) {
 		pending := r.startJoin()
 		id := r.waitPending(t)
 
-		if d, ok := r.key.AnswerAsUser(r.userID, r.joiner.Identity(), false).(*user.SignedDecline); !ok || d.IsNil() {
+		if d, ok := r.key.AnswerAsUser(r.userID, r.joiner.Identity(), false).(*userapi.SignedDecline); !ok || d.IsNil() {
 			t.Fatalf("the user declined and got %v; want a decline", d)
 		}
 		select {
@@ -260,14 +260,14 @@ func fileJoinRequestExpiringIn(t *testing.T, carrier *nodetest.Node, joiner *ast
 
 	ctx, cancel := netContext()
 	defer cancel()
-	filed := astral.Time(time.Now().Add(left - user.RequestTimeout))
-	body := &user.JoinRequest{
+	filed := astral.Time(time.Now().Add(left - userapi.RequestTimeout))
+	body := &userapi.JoinRequest{
 		Joiner:  joiner,
 		Carrier: carrier.Identity(),
 		FiledAt: filed,
-		Timeout: user.RequestDeadline(filed),
+		Timeout: userapi.RequestDeadline(filed),
 	}
-	signed := &user.SignedJoinRequest{JoinRequest: body, CarrierSig: signAsNode(t, ctx, carrier, body)}
+	signed := &userapi.SignedJoinRequest{JoinRequest: body, CarrierSig: signAsNode(t, ctx, carrier, body)}
 	id, err := usersOf(carrier).SwarmAdd(ctx, signed)
 	if err != nil {
 		t.Fatalf("add the join request: %v", err)
@@ -277,8 +277,8 @@ func fileJoinRequestExpiringIn(t *testing.T, carrier *nodetest.Node, joiner *ast
 
 // joinRequestsOf returns the IDs of the join requests of joiner in store, whatever their status.
 func joinRequestsOf(store *swarmstate.Store, joiner *astral.Identity) (ids []*astral.ObjectID) {
-	store.EachRequest(time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
-		if r, ok := obj.(*user.SignedJoinRequest); ok && !r.IsNil() && r.Joiner.IsEqual(joiner) {
+	store.EachRequest(time.Now(), func(id *astral.ObjectID, _ userapi.RequestStatus, obj astral.Object) bool {
+		if r, ok := obj.(*userapi.SignedJoinRequest); ok && !r.IsNil() && r.Joiner.IsEqual(joiner) {
 			ids = append(ids, id)
 		}
 		return true
@@ -289,7 +289,7 @@ func joinRequestsOf(store *swarmstate.Store, joiner *astral.Identity) (ids []*as
 // signaturesOf returns how many signatures of signer on a proposal store holds.
 func signaturesOf(store *swarmstate.Store, signer *astral.Identity) (n int) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		if s, ok := obj.(*user.ContractSignature); ok && s.Signer.IsEqual(signer) {
+		if s, ok := obj.(*userapi.ContractSignature); ok && s.Signer.IsEqual(signer) {
 			n++
 		}
 		return true
@@ -360,15 +360,15 @@ func TestRestoredFromWordsNodeIsRefusedASecondMembership(t *testing.T) {
 func joinerStores(t *testing.T, ctx *astral.Context, joiner *nodetest.Node) func(astral.Object) (astral.Object, error) {
 	return func(obj astral.Object) (astral.Object, error) {
 		switch o := obj.(type) {
-		case *auth.SignedContract, *user.SignedJoinRequest:
+		case *auth.SignedContract, *userapi.SignedJoinRequest:
 			_, err := usersOf(joiner).SwarmAdd(ctx, o)
 			return nil, err
-		case *user.SignedContractProposal:
+		case *userapi.SignedContractProposal:
 			if _, err := usersOf(joiner).SwarmAdd(ctx, o); err != nil {
 				return nil, err
 			}
 			sig := signAsNode(t, ctx, joiner, o.Contract)
-			_, err := usersOf(joiner).SwarmAdd(ctx, &user.ContractSignature{ProposalID: resolveID(t, o), Signer: joiner.Identity(), Sig: sig})
+			_, err := usersOf(joiner).SwarmAdd(ctx, &userapi.ContractSignature{ProposalID: resolveID(t, o), Signer: joiner.Identity(), Sig: sig})
 			return sig, err
 		}
 		return nil, nil

@@ -2,7 +2,7 @@ package user
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -38,7 +38,7 @@ func (k answerKind) bind(mod *Module) usermod.AnswerKind {
 // why one map: each kind adds one entry here and its approve function in a
 // file of its own.
 var ownAnswerKinds = map[string]answerKind{
-	user.SignedJoinRequest{}.ObjectType():     joinKind,
-	user.SignedExpelRequest{}.ObjectType():    expelKind,
-	user.SignedContractRequest{}.ObjectType(): contractRequestKind,
+	userapi.SignedJoinRequest{}.ObjectType():     joinKind,
+	userapi.SignedExpelRequest{}.ObjectType():    expelKind,
+	userapi.SignedContractRequest{}.ObjectType(): contractRequestKind,
 }
