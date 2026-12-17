@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -122,7 +122,7 @@ func (mod *Module) OpRead(ctx *astral.Context, q *routing.IncomingQuery, args op
 					// itself and trusts that decision (objects.read spec).
 					// note: the context identity must be the node too, or the link relays for the caller (core/router_adapter.go).
 					a.r, a.err = core.NewClientAs(mod.node, mod.node.Identity()).WithTarget(source).Query(
-						attemptCtx.WithIdentity(mod.node.Identity()), objects.MethodRead, query.Args{
+						attemptCtx.WithIdentity(mod.node.Identity()), objectsapi.MethodRead, query.Args{
 							"id":     args.ID,
 							"offset": int64(args.Offset),
 							"limit":  int64(args.Limit),

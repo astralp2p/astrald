@@ -4,10 +4,10 @@ import (
 	"errors"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
-func (mod *Module) AddIndexer(indexer objectsmod.Indexer) error {
+func (mod *Module) AddIndexer(indexer objects.Indexer) error {
 	if indexer == nil {
 		return errors.New("indexer is nil")
 	}

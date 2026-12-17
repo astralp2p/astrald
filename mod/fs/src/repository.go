@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -274,7 +274,7 @@ func (repo *Repository) Label() string {
 }
 
 // Create opens a new object writer, refusing if opts requests more space than is currently free.
-func (repo *Repository) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objects.Writer, error) {
+func (repo *Repository) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objectsapi.Writer, error) {
 	if free, err := repo.Free(nil); err == nil {
 		if opts != nil && free < int64(opts.Alloc) {
 			return nil, objectsmod.ErrNoSpaceLeft

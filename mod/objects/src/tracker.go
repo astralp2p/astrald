@@ -6,7 +6,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // tracker keeps the tracking rows, the reads journal and the per-leaf locks of every leaf repository.
@@ -17,7 +17,7 @@ type tracker struct {
 	log     *log.Logger
 	journal *objectsReadsJournal
 
-	leaves sig.Map[string, objectsmod.Repository] // leaf name → the repository it wraps
+	leaves sig.Map[string, objects.Repository] // leaf name → the repository it wraps
 
 	// locks holds one lock per leaf name. Commit, delete and purge of a leaf hold its lock.
 	// why: purge holds the lock for each candidate from its re-check to its delete, so commit, delete and purge
@@ -34,12 +34,12 @@ func (t *tracker) attach(db *DB, log *log.Logger) {
 }
 
 // add records repo as the leaf named name.
-func (t *tracker) add(name string, repo objectsmod.Repository) {
+func (t *tracker) add(name string, repo objects.Repository) {
 	t.leaves.Replace(name, repo)
 }
 
 // leaf returns the repository of the leaf named name.
-func (t *tracker) leaf(name string) (objectsmod.Repository, bool) {
+func (t *tracker) leaf(name string) (objects.Repository, bool) {
 	return t.leaves.Get(name)
 }
 
@@ -63,7 +63,7 @@ func (t *tracker) committed(leaf string, objectID *astral.ObjectID) {
 
 // deleteLocked deletes the object from repo, the leaf named leaf, and then removes its row. The caller holds the
 // leaf's lock.
-func (t *tracker) deleteLocked(ctx *astral.Context, leaf string, repo objectsmod.Repository, objectID *astral.ObjectID) error {
+func (t *tracker) deleteLocked(ctx *astral.Context, leaf string, repo objects.Repository, objectID *astral.ObjectID) error {
 	resolved, err := resolveFullID(ctx, repo, objectID)
 	if err != nil {
 		return err
@@ -99,9 +99,9 @@ func (t *tracker) forget(name string) {
 // openReader returns a reader of r that counts the read, unless ctx is housekeeping. offset is the offset r was
 // opened at.
 // note: the rules are in VFS 6, §11 "objects: last touched": https://wiki.satforge.dev/doc/vfs-6-specification-BxBnrSeTfT
-func (t *tracker) openReader(ctx *astral.Context, r objectsmod.Reader, offset int64) objectsmod.Reader {
+func (t *tracker) openReader(ctx *astral.Context, r objects.Reader, offset int64) objects.Reader {
 	cr := &countedReader{Reader: r, tracker: t}
-	cr.counted.Store(!objectsmod.IsHousekeeping(ctx))
+	cr.counted.Store(!objects.IsHousekeeping(ctx))
 
 	// why: an object smaller than or equal to the offset delivers no byte, and the operator counts such a read when it closes.
 	cr.zeroOnly = offset >= 0 && uint64(offset) >= r.ID().Size
@@ -122,7 +122,7 @@ func (t *tracker) flush() error {
 
 // resolveFullID returns the full ID of the object a partial objectID names in repo.
 // why: a row is keyed by the full ID, and only the repository knows which object a partial ID names.
-func resolveFullID(ctx *astral.Context, repo objectsmod.Repository, objectID *astral.ObjectID) (*astral.ObjectID, error) {
+func resolveFullID(ctx *astral.Context, repo objects.Repository, objectID *astral.ObjectID) (*astral.ObjectID, error) {
 	if !objectID.IsPartial() {
 		return objectID, nil
 	}

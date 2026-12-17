@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
@@ -16,10 +16,10 @@ import (
 // describe.SourcesOnly is set, and asks each of describe.Sources when the
 // context zone permits the network. It merges their descriptors onto one
 // channel, closed when every describer and source is done or ctx is cancelled.
-func (mod *Module) Describe(ctx *astral.Context, describe *objects.Describe) (<-chan *objects.Descriptor, error) {
+func (mod *Module) Describe(ctx *astral.Context, describe *objectsapi.Describe) (<-chan *objectsapi.Descriptor, error) {
 	objectID := describe.ObjectID
 
-	var results = make(chan *objects.Descriptor)
+	var results = make(chan *objectsapi.Descriptor)
 
 	go func() {
 		defer close(results)
@@ -28,7 +28,7 @@ func (mod *Module) Describe(ctx *astral.Context, describe *objects.Describe) (<-
 
 		now := time.Now()
 
-		var describers []objects.Describer
+		var describers []objectsapi.Describer
 		if !describe.SourcesOnly {
 			describers = mod.describers.Clone()
 		}
@@ -127,7 +127,7 @@ func (mod *Module) Describe(ctx *astral.Context, describe *objects.Describe) (<-
 
 // AddDescriber registers a describer, skipping it if one with the same source
 // identity is already registered.
-func (mod *Module) AddDescriber(describer objects.Describer) error {
+func (mod *Module) AddDescriber(describer objectsapi.Describer) error {
 	source, ok, err := objectsmod.SourceIdentity(describer)
 	if err != nil {
 		return err

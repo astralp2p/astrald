@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	treemod "github.com/astralp2p/astrald/mod/tree"
 )
@@ -22,7 +22,7 @@ func TestNodeWrapperSiblingPaths(t *testing.T) {
 
 	names := []string{"x", "y", "z"}
 	for _, name := range names {
-		if _, err := tree.Query(ctx, mod.Root(), "/a/b/c/"+name+"/m", true); err != nil {
+		if _, err := treeapi.Query(ctx, mod.Root(), "/a/b/c/"+name+"/m", true); err != nil {
 			t.Fatalf("create /a/b/c/%s/m: %v", name, err)
 		}
 	}
@@ -32,7 +32,7 @@ func TestNodeWrapperSiblingPaths(t *testing.T) {
 		t.Fatalf("mount: %v", err)
 	}
 
-	c, err := tree.Query(ctx, mod.Root(), "/a/b/c", false)
+	c, err := treeapi.Query(ctx, mod.Root(), "/a/b/c", false)
 	if err != nil {
 		t.Fatalf("query /a/b/c: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestNodeWrapperSiblingPaths(t *testing.T) {
 			t.Fatalf("sub /a/b/c/%s: %v", name, err)
 		}
 
-		isMounted := grand["m"].(*NodeWrapper).Node == tree.Node(mounted)
+		isMounted := grand["m"].(*NodeWrapper).Node == treeapi.Node(mounted)
 		if isMounted != (name == "x") {
 			t.Errorf("/a/b/c/%s/m resolved to the mount = %v, want %v", name, isMounted, name == "x")
 		}

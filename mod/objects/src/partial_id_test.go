@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -481,7 +481,7 @@ func TestPartialID_Probe(t *testing.T) {
 				f := newOpFixture(t)
 				full := f.storeIn(t, repo.repo, typedData(t))
 
-				probe := only[*objects.Probe](t, call(t, f.mod.OpProbe, queryOf("objects.probe", "id="+form.render(full), repo.arg)))
+				probe := only[*objectsapi.Probe](t, call(t, f.mod.OpProbe, queryOf("objects.probe", "id="+form.render(full), repo.arg)))
 				expectProbed(t, f, probe, full, repo.repo)
 			})
 		}
@@ -490,14 +490,14 @@ func TestPartialID_Probe(t *testing.T) {
 			f := newOpFixture(t)
 			full := f.storeIn(t, repo.repo, typedData(t))
 
-			probe := streamed[*objects.Probe](t, stream(t, f.mod.OpProbe, queryOf("objects.probe", repo.arg), &astral.ObjectID{Hash: full.Hash}))
+			probe := streamed[*objectsapi.Probe](t, stream(t, f.mod.OpProbe, queryOf("objects.probe", repo.arg), &astral.ObjectID{Hash: full.Hash}))
 			expectProbed(t, f, probe, full, repo.repo)
 		})
 	}
 }
 
 // expectProbed fails unless probe reports full, the stored type and the repository named repoName, and tracking holds only full.
-func expectProbed(t *testing.T, f *opFixture, probe *objects.Probe, full *astral.ObjectID, repoName string) {
+func expectProbed(t *testing.T, f *opFixture, probe *objectsapi.Probe, full *astral.ObjectID, repoName string) {
 	t.Helper()
 
 	if probe.ObjectID == nil || !probe.ObjectID.IsEqual(full) {
@@ -526,7 +526,7 @@ func TestPartialID_EmptyObject(t *testing.T) {
 	}
 	expectOnly(t, "journal", f.journalKeys(t), empty)
 
-	probe := only[*objects.Probe](t, call(t, f.mod.OpProbe, "objects.probe?id="+empty.String()))
+	probe := only[*objectsapi.Probe](t, call(t, f.mod.OpProbe, "objects.probe?id="+empty.String()))
 	if probe.ObjectID == nil || !probe.ObjectID.IsEqual(empty) {
 		t.Fatalf("probe reported ID %v; want %v", probe.ObjectID, empty)
 	}
@@ -597,18 +597,18 @@ func (f *recordingFinder) recorded() []astral.ObjectID {
 
 // recordingDescriber answers DescribeObject with descriptor and keeps the IDs it was asked about.
 type recordingDescriber struct {
-	descriptor *objects.Descriptor
+	descriptor *objectsapi.Descriptor
 
 	mu    sync.Mutex
 	asked []astral.ObjectID
 }
 
-func (d *recordingDescriber) DescribeObject(_ *astral.Context, objectID *astral.ObjectID) (<-chan *objects.Descriptor, error) {
+func (d *recordingDescriber) DescribeObject(_ *astral.Context, objectID *astral.ObjectID) (<-chan *objectsapi.Descriptor, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.asked = append(d.asked, *objectID)
 
-	out := make(chan *objects.Descriptor, 1)
+	out := make(chan *objectsapi.Descriptor, 1)
 	out <- d.descriptor
 	close(out)
 	return out, nil
@@ -659,7 +659,7 @@ func TestPartialID_FindAndDescribePassThePartialToProviders(t *testing.T) {
 		t.Fatalf("find answered %v; want the finder's provider %v, this node and an EOS", providers, finder.provider)
 	}
 
-	descriptor := streamed[*objects.Descriptor](t, call(t, f.mod.OpDescribe, "objects.describe?id="+full.PartialString()))
+	descriptor := streamed[*objectsapi.Descriptor](t, call(t, f.mod.OpDescribe, "objects.describe?id="+full.PartialString()))
 	if !descriptor.SourceID.IsEqual(describer.descriptor.SourceID) {
 		t.Fatalf("describe answered a descriptor from %v; want the describer's %v", descriptor.SourceID, describer.descriptor.SourceID)
 	}
@@ -911,7 +911,7 @@ func addRecordingProviders(t *testing.T, mod *Module) (*recordingFinder, *record
 	t.Helper()
 
 	finder := &recordingFinder{provider: astral.GenerateIdentity()}
-	describer := &recordingDescriber{descriptor: &objects.Descriptor{
+	describer := &recordingDescriber{descriptor: &objectsapi.Descriptor{
 		SourceID: astral.GenerateIdentity(),
 		ObjectID: &astral.ObjectID{},
 		Data:     astral.NewString8("described"),

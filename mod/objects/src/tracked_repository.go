@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 )
@@ -36,7 +36,7 @@ func (mod *Module) addLeaf(name string, repo objectsmod.Repository) (objectsmod.
 }
 
 // Create opens a writer whose successful commit is tracked.
-func (leaf *trackedLeaf) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objects.Writer, error) {
+func (leaf *trackedLeaf) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objectsapi.Writer, error) {
 	w, err := leaf.Repository.Create(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -73,7 +73,7 @@ func (leaf *trackedLeaf) AfterRemoved(name string) {
 
 // trackedWriter commits under the leaf's lock and tracks the commit.
 type trackedWriter struct {
-	objects.Writer
+	objectsapi.Writer
 	leaf    string
 	tracker *tracker
 }

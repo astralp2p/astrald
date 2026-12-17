@@ -2,7 +2,7 @@ package fs
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -61,7 +61,7 @@ func (mod *Module) OpNewRepo(ctx *astral.Context, q *routing.IncomingQuery, args
 		return ch.Send(astral.Err(err))
 	}
 
-	err = mod.Objects.AddGroup(objects.RepoLocal, args.Name)
+	err = mod.Objects.AddGroup(objectsapi.RepoLocal, args.Name)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

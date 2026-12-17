@@ -6,7 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
@@ -47,7 +47,7 @@ func (repo *Repository) Label() string {
 	return repo.name
 }
 
-func (repo *Repository) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objects.Writer, error) {
+func (repo *Repository) Create(ctx *astral.Context, opts *objectsmod.CreateOpts) (objectsapi.Writer, error) {
 	if free, err := repo.Free(ctx); err == nil {
 		if opts != nil && int64(opts.Alloc) > free {
 			return nil, objectsmod.ErrNoSpaceLeft

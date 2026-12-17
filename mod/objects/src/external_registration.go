@@ -3,7 +3,7 @@ package objects
 import (
 	"time"
 
-	"github.com/astralp2p/astral-go/api/objects"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -70,8 +70,8 @@ func renewExternal[T comparable](set *sig.Set[T], id *astral.Identity, now time.
 	return time.Time{}, false
 }
 
-func newRegistrationLease(granted time.Duration, expiresAt time.Time) *objects.RegistrationLease {
-	return &objects.RegistrationLease{
+func newRegistrationLease(granted time.Duration, expiresAt time.Time) *objectsapi.RegistrationLease {
+	return &objectsapi.RegistrationLease{
 		Duration:  astral.Duration(granted),
 		ExpiresAt: astral.Time(expiresAt),
 	}
@@ -79,7 +79,7 @@ func newRegistrationLease(granted time.Duration, expiresAt time.Time) *objects.R
 
 // registerExternalDescriber registers id as an external describer, or renews the
 // registration it already holds, and reports the lease granted either way.
-func (mod *Module) registerExternalDescriber(id *astral.Identity, requested time.Duration) (*objects.RegistrationLease, error) {
+func (mod *Module) registerExternalDescriber(id *astral.Identity, requested time.Duration) (*objectsapi.RegistrationLease, error) {
 	granted := mod.grantLease(requested)
 	now := time.Now()
 
@@ -103,7 +103,7 @@ func (mod *Module) registerExternalDescriber(id *astral.Identity, requested time
 
 // registerExternalSearcher registers id as an external searcher, or renews the
 // registration it already holds, and reports the lease granted either way.
-func (mod *Module) registerExternalSearcher(id *astral.Identity, requested time.Duration) (*objects.RegistrationLease, error) {
+func (mod *Module) registerExternalSearcher(id *astral.Identity, requested time.Duration) (*objectsapi.RegistrationLease, error) {
 	granted := mod.grantLease(requested)
 	now := time.Now()
 
@@ -125,7 +125,7 @@ func (mod *Module) registerExternalSearcher(id *astral.Identity, requested time.
 
 // registerExternalFinder registers id as an external finder, or renews the
 // registration it already holds, and reports the lease granted either way.
-func (mod *Module) registerExternalFinder(id *astral.Identity, requested time.Duration) (*objects.RegistrationLease, error) {
+func (mod *Module) registerExternalFinder(id *astral.Identity, requested time.Duration) (*objectsapi.RegistrationLease, error) {
 	granted := mod.grantLease(requested)
 	now := time.Now()
 

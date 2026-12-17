@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
@@ -21,7 +21,7 @@ type memNode struct {
 	subs   map[string]*memNode
 }
 
-var _ tree.Node = &memNode{}
+var _ treeapi.Node = &memNode{}
 
 func newMemNode(parent *memNode, name string) *memNode {
 	return &memNode{parent: parent, name: name, value: &astral.Nil{}, subs: map[string]*memNode{}}
@@ -54,23 +54,23 @@ func (n *memNode) Delete(*astral.Context) error {
 	return nil
 }
 
-func (n *memNode) Sub(*astral.Context) (map[string]tree.Node, error) {
+func (n *memNode) Sub(*astral.Context) (map[string]treeapi.Node, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
-	subs := make(map[string]tree.Node, len(n.subs))
+	subs := make(map[string]treeapi.Node, len(n.subs))
 	for name, sub := range n.subs {
 		subs[name] = sub
 	}
 	return subs, nil
 }
 
-func (n *memNode) Create(_ *astral.Context, name string) (tree.Node, error) {
+func (n *memNode) Create(_ *astral.Context, name string) (treeapi.Node, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
 	if _, ok := n.subs[name]; ok {
-		return nil, tree.ErrAlreadyExists
+		return nil, treeapi.ErrAlreadyExists
 	}
 	sub := newMemNode(n, name)
 	n.subs[name] = sub
@@ -83,7 +83,7 @@ type memTree struct {
 	root *memNode
 }
 
-func (t *memTree) Root() tree.Node { return t.root }
+func (t *memTree) Root() treeapi.Node { return t.root }
 
 // memObjects is a repository registry that fires AfterRemoved on removal, as the objects
 // module does, and answers nothing else.

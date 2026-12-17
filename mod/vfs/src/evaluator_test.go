@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -16,12 +16,12 @@ import (
 type fakeEvaluator struct {
 	allow bool
 	err   error
-	asked []apiauth.ActionObject
+	asked []authapi.ActionObject
 	// actors holds the actor of each question as it was asked; the auth module restores it after a chain step.
 	actors []*astral.Identity
 }
 
-func (e *fakeEvaluator) Ask(_ *astral.Context, action apiauth.ActionObject) (bool, error) {
+func (e *fakeEvaluator) Ask(_ *astral.Context, action authapi.ActionObject) (bool, error) {
 	e.asked = append(e.asked, action)
 	e.actors = append(e.actors, action.Actor())
 
@@ -38,7 +38,7 @@ type evaluatorAuth struct {
 	evaluators map[string]*fakeEvaluator
 }
 
-func (a *evaluatorAuth) NewAuthorizeAsk(endpoint string, timeout time.Duration) (apiauth.AuthorizeAsk, error) {
+func (a *evaluatorAuth) NewAuthorizeAsk(endpoint string, timeout time.Duration) (authapi.AuthorizeAsk, error) {
 	if _, err := a.Module.NewAuthorizeAsk(endpoint, timeout); err != nil {
 		return nil, err
 	}

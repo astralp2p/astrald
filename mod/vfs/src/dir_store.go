@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // errDirStore reports that at least one directory of a plan was not stored.
@@ -123,12 +123,12 @@ func (mod *Module) storeDirs(plan *dirPlan, out *storeOutcome) []bool {
 }
 
 // storeDirectory writes one directory to a repository and commits it. A commit under another ObjectID fails.
-func (mod *Module) storeDirectory(repo objectsmod.Repository, d *plannedDir) error {
+func (mod *Module) storeDirectory(repo objects.Repository, d *plannedDir) error {
 	if repo == nil {
 		return errNoWriteRepository
 	}
 
-	w, err := repo.Create(mod.ctx, &objectsmod.CreateOpts{Alloc: len(d.Bytes)})
+	w, err := repo.Create(mod.ctx, &objects.CreateOpts{Alloc: len(d.Bytes)})
 	if err != nil {
 		return err
 	}

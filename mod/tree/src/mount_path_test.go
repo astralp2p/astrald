@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/tree"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/sig"
@@ -26,7 +26,7 @@ func (statusNode) Get(*astral.Context, bool) (<-chan astral.Object, error) {
 }
 
 // newMountedTree returns an empty tree with statusNode mounted at /mod/myapp/status.
-func newMountedTree(t *testing.T) (*Module, *astral.Context, tree.Node) {
+func newMountedTree(t *testing.T) (*Module, *astral.Context, treeapi.Node) {
 	t.Helper()
 
 	mod := newConfigureNodeStateTree(t, &recordingAuth{verdict: true})
@@ -54,7 +54,7 @@ func TestMountReachableWithoutStoredPath(t *testing.T) {
 	mod, ctx, mounted := newMountedTree(t)
 
 	for _, create := range []bool{false, true} {
-		node, err := tree.Query(ctx, mod.Root(), "/mod/myapp/status", create)
+		node, err := treeapi.Query(ctx, mod.Root(), "/mod/myapp/status", create)
 		if err != nil {
 			t.Fatalf("Query(create=%v): %v", create, err)
 		}
@@ -93,7 +93,7 @@ func TestMountPathListed(t *testing.T) {
 		"/mod":       {"myapp", "tcp"},
 		"/mod/myapp": {"status"},
 	} {
-		node, err := tree.Query(ctx, mod.Root(), path, false)
+		node, err := treeapi.Query(ctx, mod.Root(), path, false)
 		if err != nil {
 			t.Fatalf("Query(%s): %v", path, err)
 		}
@@ -129,7 +129,7 @@ func TestMountPathWriteStoresSegment(t *testing.T) {
 		}
 	}
 
-	node, err := tree.Query(ctx, mod.Root(), "/mod/myapp/status", false)
+	node, err := treeapi.Query(ctx, mod.Root(), "/mod/myapp/status", false)
 	if err != nil {
 		t.Fatalf("Query(/mod/myapp/status): %v", err)
 	}
@@ -154,8 +154,8 @@ func TestMountPathReadAndDelete(t *testing.T) {
 		t.Errorf("Get(/mod/myapp) = %v; want nil", got)
 	}
 
-	if err := mod.Delete(ctx, "/mod/myapp"); !errors.Is(err, tree.ErrNodeHasSubnodes) {
-		t.Errorf("Delete(/mod/myapp) err = %v; want %v", err, tree.ErrNodeHasSubnodes)
+	if err := mod.Delete(ctx, "/mod/myapp"); !errors.Is(err, treeapi.ErrNodeHasSubnodes) {
+		t.Errorf("Delete(/mod/myapp) err = %v; want %v", err, treeapi.ErrNodeHasSubnodes)
 	}
 
 	if n := countRows(t, mod); n != 0 {
@@ -167,7 +167,7 @@ func TestMountPathReadAndDelete(t *testing.T) {
 func TestMountPathFollowStaysOpen(t *testing.T) {
 	mod, ctx, _ := newMountedTree(t)
 
-	node, err := tree.Query(ctx, mod.Root(), "/mod/myapp", false)
+	node, err := treeapi.Query(ctx, mod.Root(), "/mod/myapp", false)
 	if err != nil {
 		t.Fatalf("Query(/mod/myapp): %v", err)
 	}
@@ -217,11 +217,11 @@ func TestMountPathRecursiveDeleteRefused(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("tree.delete answered %v; want one error", got)
 	}
-	if e, ok := got[0].(*astral.ErrorMessage); !ok || e.Error() != tree.ErrUnsupported.Error() {
-		t.Errorf("tree.delete answered %v; want %v", got[0], tree.ErrUnsupported)
+	if e, ok := got[0].(*astral.ErrorMessage); !ok || e.Error() != treeapi.ErrUnsupported.Error() {
+		t.Errorf("tree.delete answered %v; want %v", got[0], treeapi.ErrUnsupported)
 	}
 
-	node, err := tree.Query(ctx, mod.Root(), "/mod/myapp/status", false)
+	node, err := treeapi.Query(ctx, mod.Root(), "/mod/myapp/status", false)
 	if err != nil {
 		t.Fatalf("Query(/mod/myapp/status) after delete: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestUnmountRemovesMountPath(t *testing.T) {
 	}
 
 	for _, path := range []string{"/mod", "/mod/myapp", "/mod/myapp/status"} {
-		if _, err := tree.Query(ctx, mod.Root(), path, false); err == nil {
+		if _, err := treeapi.Query(ctx, mod.Root(), path, false); err == nil {
 			t.Errorf("Query(%s) after Unmount succeeded; want not found", path)
 		}
 	}
@@ -249,13 +249,13 @@ func TestUnmountRemovesMountPath(t *testing.T) {
 func TestNodeWrapperCreateRefusesMountedName(t *testing.T) {
 	mod, ctx, _ := newMountedTree(t)
 
-	myapp, err := tree.Query(ctx, mod.Root(), "/mod/myapp", false)
+	myapp, err := treeapi.Query(ctx, mod.Root(), "/mod/myapp", false)
 	if err != nil {
 		t.Fatalf("Query(/mod/myapp): %v", err)
 	}
 
-	if _, err := myapp.Create(ctx, "status"); !errors.Is(err, tree.ErrAlreadyExists) {
-		t.Errorf("Create(status) err = %v; want %v", err, tree.ErrAlreadyExists)
+	if _, err := myapp.Create(ctx, "status"); !errors.Is(err, treeapi.ErrAlreadyExists) {
+		t.Errorf("Create(status) err = %v; want %v", err, treeapi.ErrAlreadyExists)
 	}
 }
 
@@ -301,7 +301,7 @@ func answers(t *testing.T, op any, caller *astral.Identity, query string) (objec
 	}
 }
 
-func sortedKeys(m map[string]tree.Node) []string {
+func sortedKeys(m map[string]treeapi.Node) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

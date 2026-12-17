@@ -1,7 +1,7 @@
 package vfs
 
 import (
-	apiauth "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -16,8 +16,8 @@ type access struct {
 func readAt(path string) access  { return access{path: path} }
 func writeAt(path string) access { return access{write: true, path: path} }
 
-func (a access) action(caller, vfsID *astral.Identity) apiauth.ActionObject {
-	base := apiauth.NewAction(caller)
+func (a access) action(caller, vfsID *astral.Identity) auth.ActionObject {
+	base := auth.NewAction(caller)
 	path := astral.String16(a.path)
 	if a.write {
 		return &vfsapi.WriteAction{Action: base, VFSID: vfsID, Path: path}
@@ -48,7 +48,7 @@ func (mod *Module) authorizeManage(ctx *astral.Context, caller *astral.Identity)
 	case caller.IsZero():
 	case mod.isRootCaller(caller):
 		return nil
-	case mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Action: apiauth.NewAction(caller)}):
+	case mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Action: auth.NewAction(caller)}):
 		return nil
 	}
 

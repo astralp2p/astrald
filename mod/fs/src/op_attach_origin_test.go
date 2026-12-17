@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // attachAuth answers every action with verdict and keeps each action it was asked about.
@@ -25,10 +25,10 @@ import (
 type attachAuth struct {
 	authmod.Module
 	verdict bool
-	actions []auth.ActionObject
+	actions []authapi.ActionObject
 }
 
-func (a *attachAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *attachAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	a.actions = append(a.actions, action)
 	return a.verdict
 }
@@ -38,13 +38,13 @@ func (a *attachAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool
 // note: the embedded nil interface panics on any method other than AddRepository and AddGroup.
 // note: read only after the op returned (routeAttach waits on LogFunc), so no lock is needed.
 type attachObjects struct {
-	objectsmod.Module
-	repos map[string]objectsmod.Repository
+	objects.Module
+	repos map[string]objects.Repository
 }
 
-func (o *attachObjects) AddRepository(name string, repo objectsmod.Repository) error {
+func (o *attachObjects) AddRepository(name string, repo objects.Repository) error {
 	if o.repos == nil {
-		o.repos = map[string]objectsmod.Repository{}
+		o.repos = map[string]objects.Repository{}
 	}
 	o.repos[name] = repo
 	return nil
@@ -152,7 +152,7 @@ func newAttachModule(t *testing.T, authority *attachAuth) (*Module, *attachObjec
 
 	t.Cleanup(func() {
 		for name, repo := range store.repos {
-			if removed, ok := repo.(objectsmod.AfterRemovedCallback); ok {
+			if removed, ok := repo.(objects.AfterRemovedCallback); ok {
 				removed.AfterRemoved(name)
 			}
 		}
@@ -216,8 +216,8 @@ func TestAttachLocalWithPermit(t *testing.T) {
 			if len(actions) != 1 {
 				t.Fatalf("made %d authorization calls; want 1", len(actions))
 			}
-			if _, ok := actions[0].(*auth.AdminObjectsAction); !ok {
-				t.Fatalf("named %q; want %q", actions[0].ObjectType(), auth.AdminObjectsAction{}.ObjectType())
+			if _, ok := actions[0].(*authapi.AdminObjectsAction); !ok {
+				t.Fatalf("named %q; want %q", actions[0].ObjectType(), authapi.AdminObjectsAction{}.ObjectType())
 			}
 			if names := store.names(); len(names) != 1 || names[0] != "attached" {
 				t.Fatalf("registered %v; want [attached]", names)

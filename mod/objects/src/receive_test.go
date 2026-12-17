@@ -6,7 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // identityNode is an astral.Node that only answers Identity; every other method
@@ -24,7 +24,7 @@ type senderRecorder struct {
 	senders []*astral.Identity
 }
 
-func (r *senderRecorder) ReceiveObject(drop objectsmod.Drop) error {
+func (r *senderRecorder) ReceiveObject(drop objects.Drop) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.senders = append(r.senders, drop.SenderID())

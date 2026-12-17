@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -29,20 +29,20 @@ type recordingAuth struct {
 	verdict bool
 
 	mu      sync.Mutex
-	actions []auth.ActionObject
+	actions []authapi.ActionObject
 }
 
-func (a *recordingAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
 	return a.verdict
 }
 
-func (a *recordingAuth) recorded() []auth.ActionObject {
+func (a *recordingAuth) recorded() []authapi.ActionObject {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]auth.ActionObject(nil), a.actions...)
+	return append([]authapi.ActionObject(nil), a.actions...)
 }
 
 // recordingWriter is the caller's end of the connection. Bytes reaching it mean
