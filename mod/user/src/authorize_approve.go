@@ -3,7 +3,7 @@ package user
 import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	authmod "github.com/astralp2p/astrald/mod/auth"
+	"github.com/astralp2p/astrald/mod/auth"
 )
 
 // answerAuthorizers returns the handlers of the answer actions this module
@@ -13,12 +13,12 @@ import (
 //
 // why one list: the tests register the same handlers on a real auth module,
 // so a change here reaches them.
-func (mod *Module) answerAuthorizers() []authmod.TypedHandler {
-	return []authmod.TypedHandler{
-		authmod.Func[*user.ApproveContractRequestAction](mod.AuthorizeApproveContractRequest),
-		authmod.Func[*user.ApproveJoinAction](mod.AuthorizeApproveJoin),
-		authmod.Func[*user.ApproveExpelAction](mod.AuthorizeApproveExpel),
-		authmod.NodeLocal(authmod.Func[*user.AnswerRequestAction](mod.AuthorizeAnswerRequest)),
+func (mod *Module) answerAuthorizers() []auth.TypedHandler {
+	return []auth.TypedHandler{
+		auth.Func[*user.ApproveContractRequestAction](mod.AuthorizeApproveContractRequest),
+		auth.Func[*user.ApproveJoinAction](mod.AuthorizeApproveJoin),
+		auth.Func[*user.ApproveExpelAction](mod.AuthorizeApproveExpel),
+		auth.NodeLocal(auth.Func[*user.AnswerRequestAction](mod.AuthorizeAnswerRequest)),
 	}
 }
 
@@ -33,5 +33,5 @@ func (mod *Module) answerAuthorizers() []authmod.TypedHandler {
 // note: a local query with no caller is this node's (core/router.go), so it
 // passes.
 func (mod *Module) AuthorizeAnswerRequest(ctx *astral.Context, a *user.AnswerRequestAction) bool {
-	return authmod.IsLocalQuery(ctx) && mod.authorizeUserOrNode(a.Actor())
+	return auth.IsLocalQuery(ctx) && mod.authorizeUserOrNode(a.Actor())
 }

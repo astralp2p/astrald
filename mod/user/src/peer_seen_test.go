@@ -11,8 +11,8 @@ import (
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
 
@@ -22,7 +22,7 @@ const wakeBound = time.Second
 // linkNodes is a nodes module that reports the identities set linked as linked
 // and hands out link tasks that record their wakes.
 type linkNodes struct {
-	nodesmod.Module
+	nodes.Module
 
 	mu     sync.Mutex
 	linked map[string]bool
@@ -90,7 +90,7 @@ func (n *linkNodes) IsLinked(id *astral.Identity) bool {
 	return n.linked[id.String()]
 }
 
-func (n *linkNodes) NewMaintainLinkTask(target *astral.Identity) nodesmod.MaintainLinkTask {
+func (n *linkNodes) NewMaintainLinkTask(target *astral.Identity) nodes.MaintainLinkTask {
 	return newLinkTask(target)
 }
 
@@ -128,7 +128,7 @@ func requireWoken(t *testing.T, task *linkTask, bound time.Duration) {
 
 // failingPusher is an objects module that fails the test on any push.
 type failingPusher struct {
-	objectsmod.Module
+	objects.Module
 	t *testing.T
 }
 

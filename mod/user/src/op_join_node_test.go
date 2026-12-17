@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -70,13 +70,13 @@ func TestJoinCompletesAcrossThreeNodes(t *testing.T) {
 // approves the join request as the user on keyNode, which holds the user key,
 // while the join blocks, and returns the membership the join answers. It
 // fails unless that membership carries the user's answer.
-func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node, powers ...string) *auth.SignedContract {
+func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node, powers ...string) *authapi.SignedContract {
 	t.Helper()
 
 	ctx, cancel := netContext()
 	defer cancel()
 	type joined struct {
-		m   *auth.SignedContract
+		m   *authapi.SignedContract
 		err error
 	}
 	result := make(chan joined, 1)
@@ -86,7 +86,7 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node,
 	}()
 
 	userID := activeContractOf(keyNode).Issuer
-	answer, ok := keyNode.AnswerAsUser(userID, joiner.Identity(), true).(*user.ContractSignature)
+	answer, ok := keyNode.AnswerAsUser(userID, joiner.Identity(), true).(*userapi.ContractSignature)
 	if !ok {
 		t.Fatalf("the user answered %v; want a signature", answer)
 	}
@@ -96,7 +96,7 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node,
 	}
 	// note: the key node holds every power, so it issues the membership of a join for no more than
 	// manage_user_data itself, and the user does for any other.
-	if !r.m.Issuer.IsEqual(answer.Signer) || !r.m.Subject.IsEqual(joiner.Identity()) || !user.IsMembership(r.m.Contract) || len(r.m.Permits) != 1+len(powers) {
+	if !r.m.Issuer.IsEqual(answer.Signer) || !r.m.Subject.IsEqual(joiner.Identity()) || !userapi.IsMembership(r.m.Contract) || len(r.m.Permits) != 1+len(powers) {
 		t.Fatalf("joined with %v; want a Membership of %v issued by %v with the powers %v", r.m, joiner.Identity(), answer.Signer, powers)
 	}
 	// why: the membership carries the user's answer, so the join waited for it.
@@ -109,8 +109,8 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node,
 // membershipsOf returns how many memberships of id store holds.
 func membershipsOf(store *swarmstate.Store, id *astral.Identity) (n int) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		sc, ok := obj.(*auth.SignedContract)
-		if ok && !sc.IsNil() && sc.Subject.IsEqual(id) && user.IsMembership(sc.Contract) {
+		sc, ok := obj.(*authapi.SignedContract)
+		if ok && !sc.IsNil() && sc.Subject.IsEqual(id) && userapi.IsMembership(sc.Contract) {
 			n++
 		}
 		return true
@@ -146,7 +146,7 @@ func waitPowers(t *testing.T, id *astral.Identity, powers []string, nodes ...*no
 	t.Helper()
 	for _, n := range nodes {
 		for _, power := range powers {
-			action, _ := user.PowerAction(power)
+			action, _ := userapi.PowerAction(power)
 			nodetest.WaitFor(t, power+" of "+id.String()+" on "+n.Identity().String(), func() bool {
 				return walkAllows(n, id, action)
 			})
@@ -157,7 +157,7 @@ func waitPowers(t *testing.T, id *astral.Identity, powers []string, nodes ...*no
 // walkAllows reports whether the auth walk of n allows id the management
 // action.
 func walkAllows(n *nodetest.Node, id *astral.Identity, action string) bool {
-	a, _ := astral.New(action).(auth.ActionObject)
+	a, _ := astral.New(action).(authapi.ActionObject)
 	a.SetActor(id)
 	return n.Modules().Find("auth").(authmod.Module).Authorize(astral.NewContext(nil), a)
 }
@@ -195,7 +195,7 @@ func settleJoins(t *testing.T, keyNode *nodetest.Node, joined ...*nodetest.Node)
 // membershipIDs returns the sorted IDs of the memberships in store.
 func membershipIDs(store *swarmstate.Store) (ids []string) {
 	store.Each(func(id *astral.ObjectID, obj astral.Object) bool {
-		if sc, ok := obj.(*auth.SignedContract); ok && user.IsMembership(sc.Contract) {
+		if sc, ok := obj.(*authapi.SignedContract); ok && userapi.IsMembership(sc.Contract) {
 			ids = append(ids, id.String())
 		}
 		return true
@@ -206,6 +206,6 @@ func membershipIDs(store *swarmstate.Store) (ids []string) {
 
 // The management permits, for the tests.
 var (
-	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
-	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
+	manageSwarmAction    = userapi.ManageSwarmAction{}.ObjectType()
+	manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
 )

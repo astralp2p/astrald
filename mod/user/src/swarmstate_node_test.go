@@ -6,16 +6,16 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	"github.com/astralp2p/astrald/mod/nodes"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -194,7 +194,7 @@ func TestHostedAppOfRegisteredAppReachesSiblingStore(t *testing.T) {
 	if err := b.Modules().Find("apphost").(core.QueryPreprocessor).PreprocessQuery(q); err != nil {
 		t.Fatalf("preprocess a query to the app on b: %v", err)
 	}
-	relays, _ := q.Query().Extra.Get(nodesmod.ExtraRelayVia)
+	relays, _ := q.Query().Extra.Get(nodes.ExtraRelayVia)
 	if via, _ := relays.([]*astral.Identity); !slices.ContainsFunc(via, a.Identity().IsEqual) {
 		t.Errorf("b relays a query to the app via %v; want a", relays)
 	}
@@ -210,8 +210,8 @@ func TestHostedAppOfRegisteredAppReachesSiblingStore(t *testing.T) {
 func TestForeignAnchorEntryDroppedAndNotAdmitted(t *testing.T) {
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	words := string(a.Bootstrap("").Mnemonic)
-	outsider := secp256k1.New()
-	foreign := filedRequest(t, secp256k1.Identity(secp256k1.PublicKey(outsider)), outsider)
+	outsider := secp256k1api.New()
+	foreign := filedRequest(t, secp256k1api.Identity(secp256k1api.PublicKey(outsider)), outsider)
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	asked := observeSwarmReads(b)
 	if err := b.Modules().Find("user").(*usersrc.Module).FeedSwarmPullerForTest(a.Identity(), foreign); err != nil {
@@ -284,12 +284,12 @@ func requireEntryNotListed(t *testing.T, from, to *nodetest.Node, id *astral.Obj
 //
 // why Sudo: no request may ask for it (authmod.RequestablePermit), so no node
 // answers the request, and a set holds only the entries a test adds.
-func filedRequest(t *testing.T, filer *astral.Identity, key *crypto.PrivateKey) *user.SignedContractRequest {
+func filedRequest(t *testing.T, filer *astral.Identity, key *cryptoapi.PrivateKey) *user.SignedContractRequest {
 	t.Helper()
 
 	r := user.NewContractRequest(filer, astral.GenerateIdentity(),
 		[]*auth.Permit{{Action: astral.String8(auth.SudoAction{}.ObjectType())}})
-	filedBySig, err := secp256k1sig.SignASN1(key, r.SignableHash())
+	filedBySig, err := secp256k1mod.SignASN1(key, r.SignableHash())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,10 +301,10 @@ func filedRequest(t *testing.T, filer *astral.Identity, key *crypto.PrivateKey) 
 func requestOfNode(t *testing.T, ctx *astral.Context, n *nodetest.Node) *user.SignedContractRequest {
 	t.Helper()
 
-	signed := filedRequest(t, n.Identity(), secp256k1.New())
+	signed := filedRequest(t, n.Identity(), secp256k1api.New())
 	var err error
 	signed.FiledBySig, err = n.Modules().Find("crypto").(cryptomod.Module).
-		Sign(ctx, secp256k1.FromIdentity(n.Identity()), signed.ContractRequest)
+		Sign(ctx, secp256k1api.FromIdentity(n.Identity()), signed.ContractRequest)
 	if err != nil {
 		t.Fatalf("sign as %v: %v", n.Identity(), err)
 	}

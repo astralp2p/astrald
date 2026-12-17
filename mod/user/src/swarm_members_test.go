@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -17,7 +17,7 @@ import (
 // or err, for any filter, as the auth index does.
 type memberQuery struct {
 	mu    sync.Mutex
-	found []*auth.SignedContract
+	found []*authapi.SignedContract
 	err   error
 	finds atomic.Uint64
 }
@@ -26,11 +26,11 @@ func (q *memberQuery) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder 
 func (q *memberQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
 func (q *memberQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
 
-func (q *memberQuery) Find(*astral.Context) ([]*auth.SignedContract, error) {
+func (q *memberQuery) Find(*astral.Context) ([]*authapi.SignedContract, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.finds.Add(1)
-	var active []*auth.SignedContract
+	var active []*authapi.SignedContract
 	for _, c := range q.found {
 		if c.ExpiresAt.Time().After(time.Now()) {
 			active = append(active, c)
@@ -40,7 +40,7 @@ func (q *memberQuery) Find(*astral.Context) ([]*auth.SignedContract, error) {
 }
 
 // stage replaces the staged contracts.
-func (q *memberQuery) stage(found ...*auth.SignedContract) {
+func (q *memberQuery) stage(found ...*authapi.SignedContract) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.found = found
@@ -75,14 +75,14 @@ func (r *eventRecorder) take() []astral.Object {
 	return d
 }
 
-func memberContract(t testing.TB, issuer, subject *astral.Identity) *auth.SignedContract {
+func memberContract(t testing.TB, issuer, subject *astral.Identity) *authapi.SignedContract {
 	t.Helper()
 	return memberContractFor(t, issuer, subject, time.Hour)
 }
 
-func memberContractFor(t testing.TB, issuer, subject *astral.Identity, validity time.Duration) *auth.SignedContract {
+func memberContractFor(t testing.TB, issuer, subject *astral.Identity, validity time.Duration) *authapi.SignedContract {
 	t.Helper()
-	return &auth.SignedContract{Contract: membershipOf(t, issuer, subject, validity)}
+	return &authapi.SignedContract{Contract: membershipOf(t, issuer, subject, validity)}
 }
 
 type memberEnv struct {
@@ -115,7 +115,7 @@ func (e *memberEnv) stopExpiry() {
 func TestPublishSwarmEmitsOneEventPerChange(t *testing.T) {
 	e := newMemberEnv(t)
 	a := astral.GenerateIdentity()
-	e.query.found = []*auth.SignedContract{memberContract(t, e.issuer, a)}
+	e.query.found = []*authapi.SignedContract{memberContract(t, e.issuer, a)}
 	e.mod.recordSwarm()
 	if got := e.events.take(); len(got) != 0 {
 		t.Fatalf("recording the first set emitted %v", got)
@@ -154,8 +154,8 @@ func TestPublishSwarmEmitsOneEventPerChange(t *testing.T) {
 func TestIndexedNonNodeContractPublishesNothing(t *testing.T) {
 	e := newMemberEnv(t)
 	e.mod.recordSwarm()
-	e.query.found = []*auth.SignedContract{memberContract(t, e.issuer, astral.GenerateIdentity())}
-	e.mod.onContractIndexed(&auth.SignedContract{Contract: &auth.Contract{Issuer: e.issuer, Subject: astral.GenerateIdentity()}})
+	e.query.found = []*authapi.SignedContract{memberContract(t, e.issuer, astral.GenerateIdentity())}
+	e.mod.onContractIndexed(&authapi.SignedContract{Contract: &authapi.Contract{Issuer: e.issuer, Subject: astral.GenerateIdentity()}})
 	if got := e.events.take(); len(got) != 0 {
 		t.Fatalf("a non-node contract emitted %v", got)
 	}
@@ -184,7 +184,7 @@ func TestOnContractIndexedIgnoresOtherContracts(t *testing.T) {
 	a := astral.GenerateIdentity()
 	e.setSwarm(t, a, e.mod.node.Identity())
 
-	e.mod.onContractIndexed(&auth.SignedContract{Contract: &auth.Contract{Issuer: e.issuer, Subject: a}})
+	e.mod.onContractIndexed(&authapi.SignedContract{Contract: &authapi.Contract{Issuer: e.issuer, Subject: a}})
 
 	if _, ok := e.mod.sibs.Get(a.String()); ok {
 		t.Fatalf("a non-node contract gave %v a link task", a)
@@ -209,7 +209,7 @@ func TestOnContractIndexedBeforeReadyStartsNoLinker(t *testing.T) {
 // Before Run records the first set, nothing is published.
 func TestPublishSwarmBeforeRecordEmitsNothing(t *testing.T) {
 	e := newMemberEnv(t)
-	e.query.found = []*auth.SignedContract{memberContract(t, e.issuer, astral.GenerateIdentity())}
+	e.query.found = []*authapi.SignedContract{memberContract(t, e.issuer, astral.GenerateIdentity())}
 	e.mod.publishSwarm()
 	if got := e.events.take(); len(got) != 0 {
 		t.Fatalf("publishing before Run emitted %v", got)

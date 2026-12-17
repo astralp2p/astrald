@@ -11,17 +11,17 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/events"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
 
@@ -38,15 +38,15 @@ const absenceWindow = 200 * time.Millisecond
 // its data is validSigData; mod/auth and mod/crypto own the real verification.
 const validSigData = "valid"
 
-func validSig() *crypto.Signature {
-	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16(validSigData)}
+func validSig() *cryptoapi.Signature {
+	return &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16(validSigData)}
 }
 
-func forgedSig() *crypto.Signature {
-	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("forged")}
+func forgedSig() *cryptoapi.Signature {
+	return &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("forged")}
 }
 
-func isValidSig(sig *crypto.Signature) bool {
+func isValidSig(sig *cryptoapi.Signature) bool {
 	return sig != nil && string(sig.Data) == validSigData
 }
 
@@ -57,29 +57,29 @@ type indexAuth struct {
 	authmod.Module
 
 	mu      sync.Mutex
-	index   []*auth.SignedContract
-	indexed []*auth.SignedContract
+	index   []*authapi.SignedContract
+	indexed []*authapi.SignedContract
 	// onIndexed runs after each contract new to the index, as an
 	// OnContractIndexed callback does; nil runs nothing.
-	onIndexed func(*auth.SignedContract)
+	onIndexed func(*authapi.SignedContract)
 	// managers hold ManageSwarmAction for Authorize.
 	managers []*astral.Identity
 }
 
 // Authorize allows ManageSwarmAction to managers, and nothing else.
-func (a *indexAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
+func (a *indexAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
 	_, ok := action.(*user.ManageSwarmAction)
 	return ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual)
 }
 
-func (a *indexAuth) VerifyContract(sc *auth.SignedContract) error {
+func (a *indexAuth) VerifyContract(sc *authapi.SignedContract) error {
 	if !isValidSig(sc.IssuerSig) || !isValidSig(sc.SubjectSig) {
 		return errors.New("invalid signature")
 	}
 	return nil
 }
 
-func (a *indexAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) error {
+func (a *indexAuth) IndexContract(_ *astral.Context, sc *authapi.SignedContract) error {
 	if !a.add(sc) || a.onIndexed == nil {
 		return nil
 	}
@@ -88,7 +88,7 @@ func (a *indexAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) er
 }
 
 // add appends sc to the index and reports whether it was new.
-func (a *indexAuth) add(sc *auth.SignedContract) bool {
+func (a *indexAuth) add(sc *authapi.SignedContract) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	id, _ := astral.ResolveObjectID(sc)
@@ -103,16 +103,16 @@ func (a *indexAuth) add(sc *auth.SignedContract) bool {
 }
 
 // seed adds a contract to the index without recording it as received.
-func (a *indexAuth) seed(sc *auth.SignedContract) {
+func (a *indexAuth) seed(sc *authapi.SignedContract) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.index = append(a.index, sc)
 }
 
-func (a *indexAuth) received() []*auth.SignedContract {
+func (a *indexAuth) received() []*authapi.SignedContract {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]*auth.SignedContract(nil), a.indexed...)
+	return append([]*authapi.SignedContract(nil), a.indexed...)
 }
 
 func (a *indexAuth) SignedContracts() authmod.ContractQueryBuilder {
@@ -141,7 +141,7 @@ func (q *indexQuery) WithAction(actions ...astral.Object) authmod.ContractQueryB
 	return q
 }
 
-func (q *indexQuery) Find(*astral.Context) (list []*auth.SignedContract, _ error) {
+func (q *indexQuery) Find(*astral.Context) (list []*authapi.SignedContract, _ error) {
 	q.auth.mu.Lock()
 	defer q.auth.mu.Unlock()
 
@@ -162,7 +162,7 @@ func (q *indexQuery) Find(*astral.Context) (list []*auth.SignedContract, _ error
 
 // permitsAny matches a contract that permits any of the queried actions, as
 // the auth index does.
-func (q *indexQuery) permitsAny(sc *auth.SignedContract) bool {
+func (q *indexQuery) permitsAny(sc *authapi.SignedContract) bool {
 	if len(q.actions) == 0 {
 		return true
 	}
@@ -179,7 +179,7 @@ type markerCrypto struct {
 	cryptomod.Module
 }
 
-func (markerCrypto) Verify(_ *crypto.PublicKey, sig *crypto.Signature, _ crypto.SignableTextObject) error {
+func (markerCrypto) Verify(_ *cryptoapi.PublicKey, sig *cryptoapi.Signature, _ cryptoapi.SignableTextObject) error {
 	if !isValidSig(sig) {
 		return errors.New("invalid signature")
 	}
@@ -245,7 +245,7 @@ func (s *recordingScheduler) Schedule(task scheduler.Task, _ ...scheduler.Done) 
 
 // discardObjects is an objects module that drops every push, so that the push of
 // an expulsion to its subject, which the store's hook starts, has somewhere to go.
-type discardObjects struct{ objectsmod.Module }
+type discardObjects struct{ objects.Module }
 
 func (discardObjects) Push(*astral.Context, *astral.Identity, astral.Object) error { return nil }
 
@@ -324,7 +324,7 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 	}
 
 	if userID != nil {
-		err = setActive(f.mod, userID, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}})
+		err = setActive(f.mod, userID, &authapi.SignedContract{Contract: &authapi.Contract{Issuer: userID}})
 		if err != nil {
 			t.Fatalf("seed active contract: %v", err)
 		}
@@ -390,24 +390,24 @@ func (f *receiverFixture) requireNoEffect(t *testing.T, drop *recordingDrop) {
 	}
 }
 
-func contractWith(issuer, subject *astral.Identity, actions ...string) *auth.SignedContract {
-	contract := &auth.Contract{
+func contractWith(issuer, subject *astral.Identity, actions ...string) *authapi.SignedContract {
+	contract := &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	for _, action := range actions {
-		contract.Permits = append(contract.Permits, &auth.Permit{Action: astral.String8(action)})
+		contract.Permits = append(contract.Permits, &authapi.Permit{Action: astral.String8(action)})
 	}
 
-	return &auth.SignedContract{Contract: contract, IssuerSig: validSig(), SubjectSig: validSig()}
+	return &authapi.SignedContract{Contract: contract, IssuerSig: validSig(), SubjectSig: validSig()}
 }
 
-func nodeContract(issuer, subject *astral.Identity) *auth.SignedContract {
+func nodeContract(issuer, subject *astral.Identity) *authapi.SignedContract {
 	return contractWith(issuer, subject, user.MemberAction{}.ObjectType())
 }
 
-func hostedAppContract(host, app *astral.Identity) *auth.SignedContract {
+func hostedAppContract(host, app *astral.Identity) *authapi.SignedContract {
 	return contractWith(host, app, apphost.HostedAppAction{}.ObjectType())
 }
 
@@ -420,7 +420,7 @@ func hostedAppContract(host, app *astral.Identity) *auth.SignedContract {
 func TestPushedSignedContractIsRejected(t *testing.T) {
 	type push struct {
 		sender   *astral.Identity
-		contract *auth.SignedContract
+		contract *authapi.SignedContract
 	}
 
 	cases := map[string]func(f *receiverFixture) push{
@@ -590,7 +590,7 @@ func requireEventually(t *testing.T, what string, cond func() bool) {
 
 // recordingPusher records the target of every push.
 type recordingPusher struct {
-	objectsmod.Module
+	objects.Module
 
 	mu      sync.Mutex
 	targets []*astral.Identity
@@ -682,7 +682,7 @@ func TestReceiveLinkCreatedEventRequiresLocalSender(t *testing.T) {
 	linkEvent := func(remote *astral.Identity) *events.Event {
 		return &events.Event{
 			ID:   astral.NewNonce(),
-			Data: &nodes.LinkCreatedEvent{RemoteIdentity: remote, LinkCount: 1},
+			Data: &nodesapi.LinkCreatedEvent{RemoteIdentity: remote, LinkCount: 1},
 		}
 	}
 
@@ -749,7 +749,7 @@ func TestReceiveLinkClosedLeavesNoEffect(t *testing.T) {
 			event := &events.Event{
 				ID:       astral.NewNonce(),
 				SourceID: f.nodeID,
-				Data:     &nodes.LinkClosedEvent{RemoteIdentity: remote, LinkCount: astral.Uint8(tc.linkCount)},
+				Data:     &nodesapi.LinkClosedEvent{RemoteIdentity: remote, LinkCount: astral.Uint8(tc.linkCount)},
 			}
 			drop := &recordingDrop{sender: sender, object: event}
 			if err := f.mod.ReceiveObject(drop); err != nil {
@@ -798,7 +798,7 @@ func TestEndpointsUpdatedEventWakesSiblingDuringBackoff(t *testing.T) {
 			event := &events.Event{
 				ID:       astral.NewNonce(),
 				SourceID: f.mod.node.Identity(),
-				Data:     &nodes.EndpointsUpdatedEvent{Identity: named},
+				Data:     &nodesapi.EndpointsUpdatedEvent{Identity: named},
 			}
 			if err := f.mod.ReceiveObject(&recordingDrop{sender: sender, object: event}); err != nil {
 				t.Fatalf("ReceiveObject: %v", err)

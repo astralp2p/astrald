@@ -5,15 +5,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -42,12 +42,12 @@ func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 			ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 			defer cancel()
 
-			xKey := secp256k1.New()
+			xKey := secp256k1api.New()
 			addEntry(t, ctx, storeB, privilegedMembershipOf(t, ctx, a, userID, xKey))
 			if expelled {
-				addEntry(t, ctx, storeB, expulsionOf(t, ctx, a, userID, secp256k1.Identity(secp256k1.PublicKey(xKey))))
+				addEntry(t, ctx, storeB, expulsionOf(t, ctx, a, userID, secp256k1api.Identity(secp256k1api.PublicKey(xKey))))
 			}
-			r := user.NewContractRequest(b.Identity(), astral.GenerateIdentity(), []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}})
+			r := user.NewContractRequest(b.Identity(), astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}})
 			request := &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)}
 			batch, body := batchOf(t, xKey, request)
 			for _, e := range batch {
@@ -90,18 +90,18 @@ func holdsAll(store *swarmstate.Store, entries []astral.Object) bool {
 // privilegedMembershipOf returns the Membership with ManageSwarmAction that
 // userID issues to the identity of key, signed by node n, which holds the key
 // of userID, and by key.
-func privilegedMembershipOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, key *crypto.PrivateKey) *auth.SignedContract {
+func privilegedMembershipOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, key *cryptoapi.PrivateKey) *authapi.SignedContract {
 	t.Helper()
 
-	c, err := user.NewMembership(userID, secp256k1.Identity(secp256k1.PublicKey(key)), nil, astral.Time(time.Now().Add(time.Hour)), manageSwarmAction)
+	c, err := user.NewMembership(userID, secp256k1api.Identity(secp256k1api.PublicKey(key)), nil, astral.Time(time.Now().Add(time.Hour)), manageSwarmAction)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc := &auth.SignedContract{Contract: c}
+	sc := &authapi.SignedContract{Contract: c}
 	if _, err := n.Modules().Find("auth").(authmod.Module).SignIssuer(ctx, sc); err != nil {
 		t.Fatalf("sign as the user: %v", err)
 	}
-	if sc.SubjectSig, err = secp256k1sig.SignASN1(key, sc.SignableHash()); err != nil {
+	if sc.SubjectSig, err = secp256k1mod.SignASN1(key, sc.SignableHash()); err != nil {
 		t.Fatalf("sign as the member: %v", err)
 	}
 	return sc
@@ -113,7 +113,7 @@ func expulsionOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID, su
 	t.Helper()
 
 	e := &user.Expulsion{Issuer: userID, Subject: subject, ExpelledAt: astral.Now()}
-	sig, err := n.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(userID), e)
+	sig, err := n.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1api.FromIdentity(userID), e)
 	if err != nil {
 		t.Fatalf("sign as the user: %v", err)
 	}
@@ -124,12 +124,12 @@ func expulsionOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID, su
 // approver writes it: its Approval, its proposal of the link to the filer of
 // the request, and its signature as the issuer of that link. It returns the
 // body of the link too.
-func batchOf(t *testing.T, key *crypto.PrivateKey, request *user.SignedContractRequest) ([]astral.Object, *auth.Contract) {
+func batchOf(t *testing.T, key *cryptoapi.PrivateKey, request *user.SignedContractRequest) ([]astral.Object, *authapi.Contract) {
 	t.Helper()
 
-	self := secp256k1.Identity(secp256k1.PublicKey(key))
-	sign := func(obj crypto.SignableTextObject) *crypto.Signature {
-		sig, err := secp256k1sig.SignASN1(key, obj.SignableHash())
+	self := secp256k1api.Identity(secp256k1api.PublicKey(key))
+	sign := func(obj cryptoapi.SignableTextObject) *cryptoapi.Signature {
+		sig, err := secp256k1mod.SignASN1(key, obj.SignableHash())
 		if err != nil {
 			t.Fatalf("sign %v as %v: %v", obj.ObjectType(), self, err)
 		}
@@ -138,10 +138,10 @@ func batchOf(t *testing.T, key *crypto.PrivateKey, request *user.SignedContractR
 
 	requestID := resolveID(t, request)
 	a := user.NewApproval(self, requestID)
-	body := &auth.Contract{
+	body := &authapi.Contract{
 		Issuer:    self,
 		Subject:   request.FiledBy,
-		Permits:   []*auth.Permit{{Action: request.Permits[0].Action, Delegation: 1}},
+		Permits:   []*authapi.Permit{{Action: request.Permits[0].Action, Delegation: 1}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		RequestID: requestID,
 	}
@@ -153,9 +153,9 @@ func batchOf(t *testing.T, key *crypto.PrivateKey, request *user.SignedContractR
 
 // contractOf returns the contract of the request requestID that issuer issued
 // and store holds, or nil.
-func contractOf(store *swarmstate.Store, issuer *astral.Identity, requestID *astral.ObjectID) (found *auth.SignedContract) {
+func contractOf(store *swarmstate.Store, issuer *astral.Identity, requestID *astral.ObjectID) (found *authapi.SignedContract) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		sc, ok := obj.(*auth.SignedContract)
+		sc, ok := obj.(*authapi.SignedContract)
 		if ok && !sc.IsNil() && sc.Issuer.IsEqual(issuer) && sc.RequestID != nil && sc.RequestID.IsEqual(requestID) {
 			found = sc
 		}

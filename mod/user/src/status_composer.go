@@ -3,7 +3,7 @@ package user
 import (
 	"math"
 
-	"github.com/astralp2p/astral-go/api/nearby"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 )
@@ -19,9 +19,9 @@ var _ nearbymod.Composer = &Module{}
 // Spec: .ai/system/protocols/nearby/README.md
 func (mod *Module) ComposeStatus(c nearbymod.Composition) {
 	switch mod.Nearby.Mode() {
-	case nearby.ModeVisible:
+	case nearbyapi.ModeVisible:
 		mod.composeVisible(c)
-	case nearby.ModeStealth:
+	case nearbyapi.ModeStealth:
 		mod.composeStealth(c)
 	}
 }
@@ -33,10 +33,10 @@ func (mod *Module) ComposeStatus(c nearbymod.Composition) {
 func (mod *Module) composeVisible(c nearbymod.Composition) {
 	userID := mod.Identity()
 	if userID == nil {
-		mod.attach(c, nearby.NewFlag("adoptable"))
+		mod.attach(c, nearbyapi.NewFlag("adoptable"))
 	}
 
-	mod.attach(c, &nearby.PublicProfile{
+	mod.attach(c, &nearbyapi.PublicProfile{
 		NodeID:    mod.node.Identity(),
 		UserID:    userID,
 		NodeAlias: mod.profileAlias(),
@@ -59,7 +59,7 @@ func (mod *Module) composeStealth(c nearbymod.Composition) {
 		return
 	}
 
-	hint, err := nearby.NewStealthHint(mod.node.Identity(), userID, astral.NewNonce())
+	hint, err := nearbyapi.NewStealthHint(mod.node.Identity(), userID, astral.NewNonce())
 	if err != nil {
 		mod.log.Error("composing the stealth hint: %v", err)
 		return
@@ -70,7 +70,7 @@ func (mod *Module) composeStealth(c nearbymod.Composition) {
 	if ports == nil {
 		return
 	}
-	sealed, err := nearby.SealPorts(mod.node.Identity(), hint.Nonce, ports)
+	sealed, err := nearbyapi.SealPorts(mod.node.Identity(), hint.Nonce, ports)
 	if err != nil {
 		mod.log.Error("sealing the listen ports: %v", err)
 		return
@@ -80,8 +80,8 @@ func (mod *Module) composeStealth(c nearbymod.Composition) {
 
 // listenPorts returns the node's tcp and kcp listen ports, or nil when both are
 // the defaults. A missing transport, or a port out of range, reads 0.
-func (mod *Module) listenPorts() *nearby.ListenPorts {
-	ports := &nearby.ListenPorts{TCP: listenPortOf(mod.Transports.TCP), KCP: listenPortOf(mod.Transports.KCP)}
+func (mod *Module) listenPorts() *nearbyapi.ListenPorts {
+	ports := &nearbyapi.ListenPorts{TCP: listenPortOf(mod.Transports.TCP), KCP: listenPortOf(mod.Transports.KCP)}
 	if ports.IsDefault() {
 		return nil
 	}

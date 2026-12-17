@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
@@ -28,8 +28,8 @@ func newReadyStoreFixture(t *testing.T) (f *storeFixture, member *astral.Identit
 }
 
 // contractRequest returns a request that filer files for identity, signed.
-func contractRequest(filer, identity *astral.Identity) *user.SignedContractRequest {
-	return &user.SignedContractRequest{ContractRequest: user.NewContractRequest(filer, identity, nil), FiledBySig: validSig()}
+func contractRequest(filer, identity *astral.Identity) *userapi.SignedContractRequest {
+	return &userapi.SignedContractRequest{ContractRequest: userapi.NewContractRequest(filer, identity, nil), FiledBySig: validSig()}
 }
 
 // resultOf returns a contract from issuer to subject that names req as
@@ -131,7 +131,7 @@ func TestSwarmAwaitReturnsResultAndProgress(t *testing.T) {
 		done <- swarmAwaited{result, err}
 	}()
 
-	approval := &user.SignedApproval{Approval: user.NewApproval(f.userID, req), IssuerSig: validSig()}
+	approval := &userapi.SignedApproval{Approval: userapi.NewApproval(f.userID, req), IssuerSig: validSig()}
 	if _, err := f.mod.SwarmAdd(f.mod.ctx, approval); err != nil {
 		t.Fatalf("add the approval: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestSwarmAwaitExpiredReturnsErrRequestExpired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
-	decline := &user.SignedDecline{Decline: user.NewDecline(f.userID, req), IssuerSig: validSig()}
+	decline := &userapi.SignedDecline{Decline: userapi.NewDecline(f.userID, req), IssuerSig: validSig()}
 	if _, err := f.mod.SwarmAdd(f.mod.ctx, decline); err != nil {
 		t.Fatalf("add the decline: %v", err)
 	}

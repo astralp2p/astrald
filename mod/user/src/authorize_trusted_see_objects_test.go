@@ -4,15 +4,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-var seeObjectsType = auth.SeeObjectsAction{}.ObjectType()
+var seeObjectsType = authapi.SeeObjectsAction{}.ObjectType()
 
-func seeObjectsAction(actor *astral.Identity) *auth.SeeObjectsAction {
-	return &auth.SeeObjectsAction{Action: auth.NewAction(actor)}
+func seeObjectsAction(actor *astral.Identity) *authapi.SeeObjectsAction {
+	return &authapi.SeeObjectsAction{Action: authapi.NewAction(actor)}
 }
 
 // TestTrustedSeesObjectsOnThisNodeOnly pins the Trusted clause of SeeObjects,
@@ -81,7 +81,7 @@ func TestTrustedSeesObjectsOnThisNodeOnly(t *testing.T) {
 func TestTrustedSeeObjectsContractCarriesWithoutNodeLocal(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeTrustedSeeObjects))
+	authority.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeTrustedSeeObjects))
 	trusted, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
 	indexPermit(t, authority, trusted, subject, seeObjectsType, 0)

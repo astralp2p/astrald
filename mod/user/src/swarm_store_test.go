@@ -14,7 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/nearby"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -280,7 +280,7 @@ func (a probeAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) e
 
 // probeNodes runs probe at each CloseLinks call.
 type probeNodes struct {
-	nodesmod.Module
+	nodes.Module
 	probe func(id *astral.Identity)
 }
 

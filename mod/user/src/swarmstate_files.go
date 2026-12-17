@@ -7,7 +7,7 @@ import (
 
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -51,7 +51,7 @@ func (f swarmFiles) List(ctx *astral.Context) ([]string, error) {
 	var names []string
 	for _, kind := range f.kinds {
 		files, err := f.ls(ctx, user.SwarmStateDir+"/"+kind)
-		if errors.Is(err, vfsapi.ErrNotFound) {
+		if errors.Is(err, vfs.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -67,17 +67,17 @@ func (f swarmFiles) List(ctx *astral.Context) ([]string, error) {
 }
 
 // ls returns the entries of the folder at path.
-func (f swarmFiles) ls(ctx *astral.Context, path string) ([]*vfsapi.Entry, error) {
-	conn, err := f.route(ctx, vfsapi.MethodLs, query.Args{"path": path})
+func (f swarmFiles) ls(ctx *astral.Context, path string) ([]*vfs.Entry, error) {
+	conn, err := f.route(ctx, vfs.MethodLs, query.Args{"path": path})
 	if err != nil {
 		return nil, err
 	}
 	ch := channel.New(conn)
 	defer ch.Close()
 
-	var entries []*vfsapi.Entry
+	var entries []*vfs.Entry
 	err = ch.Switch(
-		func(e *vfsapi.Entry) { entries = append(entries, e) },
+		func(e *vfs.Entry) { entries = append(entries, e) },
 		channel.BreakOnEOS,
 		channel.PassErrors,
 		channel.FailOnEOF(),
@@ -117,14 +117,14 @@ func (f swarmFiles) Read(ctx *astral.Context, name string) ([]byte, error) {
 
 // stat returns the ID of the content of the named file.
 func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, error) {
-	conn, err := f.route(ctx, vfsapi.MethodStat, query.Args{"path": user.SwarmStateDir + "/" + name})
+	conn, err := f.route(ctx, vfs.MethodStat, query.Args{"path": user.SwarmStateDir + "/" + name})
 	if err != nil {
 		return nil, err
 	}
 	ch := channel.New(conn)
 	defer ch.Close()
 
-	var entry *vfsapi.Entry
+	var entry *vfs.Entry
 	err = ch.Switch(channel.Expect(&entry), channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, er
 // swarmstate.ErrFull.
 func (f swarmFiles) Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error) {
 	id, err := f.write(ctx, user.SwarmStateDir+"/"+name, data)
-	if errors.Is(err, vfsapi.ErrQuotaExceeded) || errors.Is(err, vfsapi.ErrNoInodesLeft) {
+	if errors.Is(err, vfs.ErrQuotaExceeded) || errors.Is(err, vfs.ErrNoInodesLeft) {
 		return nil, fmt.Errorf("%w: %w", swarmstate.ErrFull, err)
 	}
 	return id, err
@@ -145,7 +145,7 @@ func (f swarmFiles) Write(ctx *astral.Context, name string, data []byte) (*astra
 
 // write sends data to vfs.write and returns the ID the answered entry holds.
 func (f swarmFiles) write(ctx *astral.Context, file string, data []byte) (*astral.ObjectID, error) {
-	conn, err := f.route(ctx, vfsapi.MethodWrite, query.Args{"path": file})
+	conn, err := f.route(ctx, vfs.MethodWrite, query.Args{"path": file})
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (f swarmFiles) write(ctx *astral.Context, file string, data []byte) (*astra
 		}
 	}()
 
-	var entry *vfsapi.Entry
+	var entry *vfs.Entry
 	err = ch.Switch(channel.Expect(&entry), channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
 	// note: the close ends a send the vfs no longer reads.
 	ch.Close()

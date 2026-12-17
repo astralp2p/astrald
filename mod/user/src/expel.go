@@ -8,9 +8,9 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astrald/mod/objects"
+	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -23,7 +23,7 @@ import (
 //
 // Expelling does not revoke the node's underlying membership;
 // the authorizers refuse the node whatever the contract permits (isBanned).
-func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.SignedExpulsion, error) {
+func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*userapi.SignedExpulsion, error) {
 	signed, err := mod.signExpulsion(ctx, nodeID, nil)
 	if err != nil {
 		return nil, err
@@ -46,16 +46,16 @@ func (mod *Module) Expel(ctx *astral.Context, nodeID *astral.Identity) (*user.Si
 // signExpulsion returns the ban of subject that the user of the active
 // contract signs with the user key. requestID names the expel request the ban
 // answers, or nil for none. It refuses a ban of the user.
-func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, requestID *astral.ObjectID) (*user.SignedExpulsion, error) {
+func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, requestID *astral.ObjectID) (*userapi.SignedExpulsion, error) {
 	ac := mod.ActiveContract()
 	switch {
 	case ac == nil:
-		return nil, user.ErrNoActiveContract
+		return nil, userapi.ErrNoActiveContract
 	case subject.IsEqual(mod.Identity()):
 		return nil, usermod.ErrExpelSwarmUser
 	}
 
-	e := &user.Expulsion{
+	e := &userapi.Expulsion{
 		Issuer:     mod.Identity(),
 		Subject:    subject,
 		ExpelledAt: astral.Time(time.Now()),
@@ -65,7 +65,7 @@ func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, 
 	if err != nil {
 		return nil, err
 	}
-	return &user.SignedExpulsion{Expulsion: e, IssuerSig: sig}, nil
+	return &userapi.SignedExpulsion{Expulsion: e, IssuerSig: sig}, nil
 }
 
 // pushExpulsion pushes e once from this node to target, a node e voids
@@ -80,7 +80,7 @@ func (mod *Module) signExpulsion(ctx *astral.Context, subject *astral.Identity, 
 // why a push with no answer leaves the set: once target is unlinked, nothing
 // repeats it but the next link with target (onLinkCreated), which pushes the
 // ban again.
-func (mod *Module) pushExpulsion(e *user.SignedExpulsion, target *astral.Identity) {
+func (mod *Module) pushExpulsion(e *userapi.SignedExpulsion, target *astral.Identity) {
 	key := target.String() + " " + e.Subject.String()
 	if mod.expulsionPushes.Add(key) != nil {
 		return
@@ -102,7 +102,7 @@ func (mod *Module) pushExpulsion(e *user.SignedExpulsion, target *astral.Identit
 // why the retry while linked: a push rides a link that may close under it,
 // and the link that replaces it reports its creation while the push still
 // runs, so onLinkCreated pushes nothing.
-func (mod *Module) pushUntilAnswered(e *user.SignedExpulsion, target *astral.Identity) bool {
+func (mod *Module) pushUntilAnswered(e *userapi.SignedExpulsion, target *astral.Identity) bool {
 	for delay := swarmRetryFirst; ; delay = nextSwarmRetry(delay) {
 		err := mod.pushOnce(mod.ctx, target, e)
 		if isBanAnswer(err) {
@@ -127,7 +127,7 @@ func (mod *Module) pushUntilAnswered(e *user.SignedExpulsion, target *astral.Ide
 // still counts, and an expired membership stays in the grow-only set.
 // why the subject alone before Run builds the ban set: no member counts yet,
 // and loadSwarmState settles every ban once the set is built.
-func (mod *Module) voidedBy(e *user.SignedExpulsion) []*astral.Identity {
+func (mod *Module) voidedBy(e *userapi.SignedExpulsion) []*astral.Identity {
 	if !mod.bansBuilt() {
 		return []*astral.Identity{e.Subject}
 	}
@@ -140,7 +140,7 @@ func (mod *Module) voidedBy(e *user.SignedExpulsion) []*astral.Identity {
 func (mod *Module) admittedBy(issuer *astral.Identity) (ids []*astral.Identity) {
 	mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		if ok && !sc.IsNil() && sc.Issuer.IsEqual(issuer) && user.IsMembership(sc.Contract) &&
+		if ok && !sc.IsNil() && sc.Issuer.IsEqual(issuer) && userapi.IsMembership(sc.Contract) &&
 			!slices.ContainsFunc(ids, sc.Subject.IsEqual) {
 			ids = append(ids, sc.Subject)
 		}
@@ -152,13 +152,13 @@ func (mod *Module) admittedBy(issuer *astral.Identity) (ids []*astral.Identity) 
 // banVoiding returns the ban of the active user that voids peer, or nil: the
 // ban of peer itself, else, when peer no longer counts as a member, the ban
 // of the issuer of a membership of peer.
-func (mod *Module) banVoiding(peer *astral.Identity) (found *user.SignedExpulsion) {
+func (mod *Module) banVoiding(peer *astral.Identity) (found *userapi.SignedExpulsion) {
 	if found = mod.banOn(peer); found != nil || mod.IsSwarmMember(peer) {
 		return found
 	}
 	mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		if ok && !sc.IsNil() && sc.Subject.IsEqual(peer) && user.IsMembership(sc.Contract) {
+		if ok && !sc.IsNil() && sc.Subject.IsEqual(peer) && userapi.IsMembership(sc.Contract) {
 			found = mod.banOn(sc.Issuer)
 		}
 		return found == nil
@@ -178,7 +178,7 @@ func (mod *Module) pushOnce(ctx *astral.Context, target *astral.Identity, obj as
 // why both: the objects client reports a remote refusal with the wire error, and
 // a push to this node itself returns the local receiver's error.
 func isPushRejected(err error) bool {
-	return errors.Is(err, objectsapi.ErrPushRejected) || errors.Is(err, objects.ErrPushRejected)
+	return errors.Is(err, objectsapi.ErrPushRejected) || errors.Is(err, objectsmod.ErrPushRejected)
 }
 
 // receiveExpulsion accepts a pushed ban only when the active contract's user
@@ -188,19 +188,19 @@ func isPushRejected(err error) bool {
 //
 // why only these two: a member gets every other ban from SwarmState; the push
 // is how a voided node, which can no longer read SwarmState, learns its ban.
-func (mod *Module) receiveExpulsion(signed *user.SignedExpulsion) error {
+func (mod *Module) receiveExpulsion(signed *userapi.SignedExpulsion) error {
 	ac := mod.ActiveContract()
 	switch {
 	case signed.IsNil(), ac == nil:
-		return objects.ErrPushRejected
+		return objectsmod.ErrPushRejected
 	case !signed.Issuer.IsEqual(mod.Identity()),
 		!signed.Subject.IsEqual(mod.node.Identity()) && !signed.Subject.IsEqual(ac.Issuer):
-		return objects.ErrPushRejected
+		return objectsmod.ErrPushRejected
 	}
 
 	if _, err := mod.swarmState.Add(mod.ctx, signed); err != nil {
 		mod.log.Errorv(1, "add the pushed ban to the swarm state: %v", err)
-		return objects.ErrPushRejected
+		return objectsmod.ErrPushRejected
 	}
 	return nil
 }
@@ -246,11 +246,11 @@ func (mod *Module) leaveSwarm() {
 //
 // why the first: a second expel of a node signs a new expulsion, which the set
 // keeps beside the first, and a ban, once made, stays the first one.
-func expulsionsOf(set swarmstate.View) []*user.SignedExpulsion {
-	var list []*user.SignedExpulsion
+func expulsionsOf(set swarmstate.View) []*userapi.SignedExpulsion {
+	var list []*userapi.SignedExpulsion
 	seen := map[[2]string]bool{}
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		e, ok := obj.(*user.SignedExpulsion)
+		e, ok := obj.(*userapi.SignedExpulsion)
 		if !ok || e.IsNil() {
 			return true
 		}
@@ -266,8 +266,8 @@ func expulsionsOf(set swarmstate.View) []*user.SignedExpulsion {
 
 // expulsionsBy returns the expulsions in SwarmState that issuer signed, as
 // expulsionsOf lists them.
-func (mod *Module) expulsionsBy(issuer *astral.Identity) []*user.SignedExpulsion {
-	return slices.DeleteFunc(expulsionsOf(mod.swarmState), func(e *user.SignedExpulsion) bool {
+func (mod *Module) expulsionsBy(issuer *astral.Identity) []*userapi.SignedExpulsion {
+	return slices.DeleteFunc(expulsionsOf(mod.swarmState), func(e *userapi.SignedExpulsion) bool {
 		return !e.Issuer.IsEqual(issuer)
 	})
 }
@@ -278,7 +278,7 @@ var errBansUnknown = errors.New("the swarm's bans are not loaded yet")
 
 // banSet maps the subject of each ban in SwarmState to its bans, one per
 // issuer.
-type banSet map[string][]*user.SignedExpulsion
+type banSet map[string][]*userapi.SignedExpulsion
 
 // refreshBans rebuilds the ban set from SwarmState.
 //
@@ -326,7 +326,7 @@ func (mod *Module) bansBuilt() bool {
 // banOf returns the ban issuer issued on subject, or nil. It reads the ban
 // set, in memory, and returns nil before Run builds it; isExpelled reads that
 // as a ban.
-func (mod *Module) banOf(issuer, subject *astral.Identity) *user.SignedExpulsion {
+func (mod *Module) banOf(issuer, subject *astral.Identity) *userapi.SignedExpulsion {
 	set := mod.bans.Load()
 	if set == nil {
 		return nil
@@ -342,7 +342,7 @@ func (mod *Module) banOf(issuer, subject *astral.Identity) *user.SignedExpulsion
 // banOn returns the ban the active contract's issuer issued on subject, or nil
 // when there is no active contract or no such ban, and before Run builds the
 // ban set.
-func (mod *Module) banOn(subject *astral.Identity) *user.SignedExpulsion {
+func (mod *Module) banOn(subject *astral.Identity) *userapi.SignedExpulsion {
 	ac := mod.ActiveContract()
 	if ac == nil {
 		return nil
@@ -360,7 +360,7 @@ func (mod *Module) isExpelled(issuer, subject *astral.Identity) bool {
 }
 
 // verifyExpulsion checks that the issuer signature is present and valid.
-func (mod *Module) verifyExpulsion(signed *user.SignedExpulsion) error {
+func (mod *Module) verifyExpulsion(signed *userapi.SignedExpulsion) error {
 	if signed.IssuerSig == nil {
 		return errors.New("missing issuer signature")
 	}

@@ -6,8 +6,8 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
@@ -16,8 +16,8 @@ import (
 
 // expelRequestOf returns a stored request, filed now by a new member, to
 // expel subject.
-func expelRequestOf(subject *astral.Identity) *user.SignedExpelRequest {
-	return &user.SignedExpelRequest{ExpelRequest: user.NewExpelRequest(astral.GenerateIdentity(), subject), FiledBySig: validSig()}
+func expelRequestOf(subject *astral.Identity) *userapi.SignedExpelRequest {
+	return &userapi.SignedExpelRequest{ExpelRequest: userapi.NewExpelRequest(astral.GenerateIdentity(), subject), FiledBySig: validSig()}
 }
 
 // userKeyFixture is an answerFixture whose active contract names the user of
@@ -25,8 +25,8 @@ func expelRequestOf(subject *astral.Identity) *user.SignedExpelRequest {
 func userKeyFixture(t *testing.T, entries ...astral.Object) (*answerFixture, *crypto.PrivateKey) {
 	t.Helper()
 	f := newAnswerFixture(t, true, entries...)
-	key := secp256k1.New()
-	userID := secp256k1.Identity(secp256k1.PublicKey(key))
+	key := secp256k1api.New()
+	userID := secp256k1api.Identity(secp256k1api.PublicKey(key))
 	if err := setActive(f.mod, userID, &auth.SignedContract{Contract: &auth.Contract{Issuer: userID}}); err != nil {
 		t.Fatalf("seed the active contract: %v", err)
 	}
@@ -56,16 +56,16 @@ func TestApproveSignsExpulsionWithRequestID(t *testing.T) {
 	if len(first) != 1 || len(second) != 1 {
 		t.Fatalf("answered %v, then %v; want one ban each", first, second)
 	}
-	e, ok := first[0].(*user.SignedExpulsion)
+	e, ok := first[0].(*userapi.SignedExpulsion)
 	switch {
 	case !ok || e.IsNil():
-		t.Fatalf("answered %v; want a %v", first[0], user.SignedExpulsion{}.ObjectType())
+		t.Fatalf("answered %v; want a %v", first[0], userapi.SignedExpulsion{}.ObjectType())
 	case !e.Issuer.IsEqual(userID), !e.Subject.IsEqual(subject):
 		t.Fatalf("answered the ban of %v by %v; want the ban of %v by the user %v", e.Subject, e.Issuer, subject, userID)
 	case e.RequestID == nil || !e.RequestID.IsEqual(id):
 		t.Fatalf("the ban names the request %v; want %v", e.RequestID, id)
 	}
-	if err := secp256k1mod.VerifyASN1(secp256k1.PublicKey(key), e.SignableHash(), e.IssuerSig); err != nil {
+	if err := secp256k1mod.VerifyASN1(secp256k1api.PublicKey(key), e.SignableHash(), e.IssuerSig); err != nil {
 		t.Fatalf("the user key did not sign the ban: %v", err)
 	}
 	requireEntry(t, second[0], mustID(t, e))
@@ -75,9 +75,9 @@ func TestApproveSignsExpulsionWithRequestID(t *testing.T) {
 	f.requireUnchanged(t, after)
 
 	for _, action := range f.auth.recorded() {
-		got, ok := action.(*user.ApproveExpelAction)
+		got, ok := action.(*userapi.ApproveExpelAction)
 		if !ok || !got.Actor().IsEqual(userID) || !got.RequestID.IsEqual(id) {
-			t.Fatalf("asked auth for %v; want %v of %v for %v", action, user.ApproveExpelAction{}.ObjectType(), id, userID)
+			t.Fatalf("asked auth for %v; want %v of %v for %v", action, userapi.ApproveExpelAction{}.ObjectType(), id, userID)
 		}
 	}
 }
@@ -121,7 +121,7 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	seedMember(t, authority, userID, req.FiledBy, time.Hour, manageUserDataAction)
 
 	approve := func(caller *astral.Identity, as string) []astral.Object {
-		q := query.New(caller, nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer=approve&as="+as, nil)
+		q := query.New(caller, nodeID, userapi.OpAnswerRequest+"?id="+id.String()+"&answer=approve&as="+as, nil)
 		objs, err := routeOp(t, mod.OpAnswerRequest, q, "", nil)
 		if err != nil {
 			t.Fatalf("route: %v", err)
@@ -152,7 +152,7 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	if len(objs) != 1 {
 		t.Fatalf("the user's approval answered %v; want the ban", objs)
 	}
-	e, ok := objs[0].(*user.SignedExpulsion)
+	e, ok := objs[0].(*userapi.SignedExpulsion)
 	if !ok || e.IsNil() || !e.Issuer.IsEqual(userID) || !e.Subject.IsEqual(req.Subject) {
 		t.Fatalf("the user's approval answered %v; want the user's ban of %v", objs[0], req.Subject)
 	}

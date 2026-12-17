@@ -1,7 +1,7 @@
 package user
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -12,7 +12,7 @@ import (
 // why one constructor: the tests register the same handler on a real auth
 // module, so a change here reaches them.
 func (mod *Module) registerSignerAuthorizer() authmod.TypedHandler {
-	return authmod.ChainIssuer(authmod.Func[*auth.RegisterSignerAction](mod.AuthorizeRegisterSignerAsIssuer))
+	return authmod.ChainIssuer(authmod.Func[*authapi.RegisterSignerAction](mod.AuthorizeRegisterSignerAsIssuer))
 }
 
 // AuthorizeRegisterSignerAsIssuer allows this node, as the issuer of a
@@ -31,6 +31,6 @@ func (mod *Module) registerSignerAuthorizer() authmod.TypedHandler {
 // note: this is the only rule of the action. No identity claims a key as
 // itself, and crypto.register_signer refuses this node as the caller before it
 // asks.
-func (mod *Module) AuthorizeRegisterSignerAsIssuer(ctx *astral.Context, a *auth.RegisterSignerAction) bool {
+func (mod *Module) AuthorizeRegisterSignerAsIssuer(ctx *astral.Context, a *authapi.RegisterSignerAction) bool {
 	return a.Actor().IsEqual(mod.node.Identity())
 }

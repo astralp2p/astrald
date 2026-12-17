@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 // TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode: an unclaimed node
@@ -25,8 +25,8 @@ func TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode(t *testing.T) {
 	defer cancel()
 
 	// note: ProvisionApp fails when the index refuses the contract.
-	permits := []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}}
-	token, err := n.Modules().Find("apphost").(apphostmod.Module).ProvisionApp(ctx, permits, false)
+	permits := []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}}
+	token, err := n.Modules().Find("apphost").(apphost.Module).ProvisionApp(ctx, permits, false)
 	if err != nil {
 		t.Fatalf("provision an app with a permit: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestIndexStillRefusesForeignContractOnClaimedNode(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	issuerKey, subjectKey := secp256k1.New(), secp256k1.New()
+	issuerKey, subjectKey := secp256k1api.New(), secp256k1api.New()
 	subject := keyIdentity(subjectKey)
 	foreign := readContract(keyIdentity(issuerKey), subject)
 	foreign.IssuerSig = signContract(t, issuerKey, foreign)
@@ -76,19 +76,19 @@ func TestIndexStillRefusesForeignContractOnClaimedNode(t *testing.T) {
 
 // readContract returns an unsigned contract from issuer to subject with one
 // objects read permit, valid for an hour.
-func readContract(issuer, subject *astral.Identity) *auth.SignedContract {
-	return &auth.SignedContract{Contract: &auth.Contract{
+func readContract(issuer, subject *astral.Identity) *authapi.SignedContract {
+	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}},
+		Permits:   []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 }
 
 // signContract signs sc with key.
-func signContract(t *testing.T, key *crypto.PrivateKey, sc *auth.SignedContract) *crypto.Signature {
+func signContract(t *testing.T, key *crypto.PrivateKey, sc *authapi.SignedContract) *crypto.Signature {
 	t.Helper()
-	sig, err := secp256k1sig.SignASN1(key, sc.SignableHash())
+	sig, err := secp256k1mod.SignASN1(key, sc.SignableHash())
 	if err != nil {
 		t.Fatalf("sign the contract: %v", err)
 	}
@@ -97,5 +97,5 @@ func signContract(t *testing.T, key *crypto.PrivateKey, sc *auth.SignedContract)
 
 // keyIdentity returns the identity of key.
 func keyIdentity(key *crypto.PrivateKey) *astral.Identity {
-	return secp256k1.Identity(secp256k1.PublicKey(key))
+	return secp256k1api.Identity(secp256k1api.PublicKey(key))
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	vfsClient "github.com/astralp2p/astral-go/api/vfs/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -96,11 +96,11 @@ func TestMemberReadsSwarmStateOverRealLink(t *testing.T) {
 		t.Fatalf("read %d entries, follow ended with %v; want every entry of a", n, *errp)
 	}
 
-	if got := vfsAnswer(t, ctx, b, a, vfsapi.MethodLs, user.SwarmStateDir); got != "" {
+	if got := vfsAnswer(t, ctx, b, a, vfs.MethodLs, user.SwarmStateDir); got != "" {
 		t.Errorf("list %v = %v; want the kind folders", user.SwarmStateDir, got)
 	}
-	if got := vfsAnswer(t, ctx, b, a, vfsapi.MethodStat, "/"); got != vfsapi.ErrNotPermitted.Error() {
-		t.Errorf("stat / = %q; want %q", got, vfsapi.ErrNotPermitted)
+	if got := vfsAnswer(t, ctx, b, a, vfs.MethodStat, "/"); got != vfs.ErrNotPermitted.Error() {
+		t.Errorf("stat / = %q; want %q", got, vfs.ErrNotPermitted)
 	}
 
 	entry := membershipFrom(t, ctx, a, claim.Identity)

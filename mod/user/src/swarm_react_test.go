@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -252,7 +252,7 @@ func TestReactOnFiltersByType(t *testing.T) {
 	}}
 	errFirst := errors.New("first failed")
 
-	r := usermod.ReactOn(func(_ *astral.Context, _ usermod.SwarmView, e *user.SignedExpulsion) ([]astral.Object, error) {
+	r := usermod.ReactOn(func(_ *astral.Context, _ usermod.SwarmView, e *userapi.SignedExpulsion) ([]astral.Object, error) {
 		if e == first {
 			return []astral.Object{e}, errFirst
 		}

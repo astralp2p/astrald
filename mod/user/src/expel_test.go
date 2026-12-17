@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -58,7 +58,7 @@ type pushed struct {
 
 // targetPusher records every push and answers it with nil.
 type targetPusher struct {
-	objectsmod.Module
+	objects.Module
 	pushes chan pushed
 }
 

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -21,7 +21,7 @@ func readsWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Module {
 
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(
-		authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects),
+		authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects),
 		mod.trustedSeeObjectsAuthorizer(),
 		authmod.Func[*vfsapi.ReadAction](mod.AuthorizeVFSRead),
 		authmod.Func[*vfsapi.WriteAction](mod.AuthorizeVFSWrite),
@@ -42,13 +42,13 @@ func indexReads(t *testing.T, authority *authsrc.Module, issuer, subject, vfsID 
 	if err := vfses.Append(vfsID); err != nil {
 		t.Fatalf("list the VFS: %v", err)
 	}
-	c := &auth.Contract{Issuer: issuer, Subject: subject, ExpiresAt: astral.Time(time.Now().Add(time.Hour))}
+	c := &authapi.Contract{Issuer: issuer, Subject: subject, ExpiresAt: astral.Time(time.Now().Add(time.Hour))}
 	for action, constraints := range map[string]*astral.Bundle{
 		seeObjectsType:                    nil,
 		vfsapi.ReadAction{}.ObjectType():  vfses,
 		vfsapi.WriteAction{}.ObjectType(): vfses,
 	} {
-		c.Permits = append(c.Permits, &auth.Permit{
+		c.Permits = append(c.Permits, &authapi.Permit{
 			Action:      astral.String8(action),
 			Constraints: constraints,
 			Delegation:  astral.Uint8(delegation),
@@ -67,8 +67,8 @@ func checkReads(t *testing.T, authority *authsrc.Module, who string, actor, vfsI
 		got, want bool
 	}{
 		"SeeObjects": {authority.Authorize(ctx, seeObjectsAction(actor)), seeObjects},
-		"VFS read":   {authority.Authorize(ctx, &vfsapi.ReadAction{Action: auth.NewAction(actor), VFSID: vfsID}), vfs},
-		"VFS write":  {authority.Authorize(ctx, &vfsapi.WriteAction{Action: auth.NewAction(actor), VFSID: vfsID}), vfs},
+		"VFS read":   {authority.Authorize(ctx, &vfsapi.ReadAction{Action: authapi.NewAction(actor), VFSID: vfsID}), vfs},
+		"VFS write":  {authority.Authorize(ctx, &vfsapi.WriteAction{Action: authapi.NewAction(actor), VFSID: vfsID}), vfs},
 	} {
 		if c.got != c.want {
 			t.Errorf("%v for %s: authorized %v; want %v", action, who, c.got, c.want)
@@ -143,8 +143,8 @@ func TestPrivilegedVFSClausesRefuseAZeroVFS(t *testing.T) {
 		"a nil VFSID":  {nil, false},
 		"a zero VFSID": {&astral.Identity{}, false},
 	} {
-		read := mod.AuthorizeVFSRead(ctx, &vfsapi.ReadAction{Action: auth.NewAction(privileged), VFSID: c.vfsID})
-		write := mod.AuthorizeVFSWrite(ctx, &vfsapi.WriteAction{Action: auth.NewAction(privileged), VFSID: c.vfsID})
+		read := mod.AuthorizeVFSRead(ctx, &vfsapi.ReadAction{Action: authapi.NewAction(privileged), VFSID: c.vfsID})
+		write := mod.AuthorizeVFSWrite(ctx, &vfsapi.WriteAction{Action: authapi.NewAction(privileged), VFSID: c.vfsID})
 		if read != c.want || write != c.want {
 			t.Errorf("VFS read and write of %s by a Privileged node: %v and %v; want %v", name, read, write, c.want)
 		}

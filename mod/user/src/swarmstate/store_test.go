@@ -15,9 +15,9 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 // memFiles is an in-memory Files. It counts writes and the writes that hit
@@ -88,8 +88,8 @@ type key struct {
 }
 
 func newKey() key {
-	priv := secp256k1.New()
-	return key{priv: priv, id: secp256k1.Identity(secp256k1.PublicKey(priv))}
+	priv := secp256k1api.New()
+	return key{priv: priv, id: secp256k1api.Identity(secp256k1api.PublicKey(priv))}
 }
 
 // testAction is long, so a few hundred permits pass 64 KiB.
@@ -109,10 +109,10 @@ func signedContract(t *testing.T, issuer, subject key, n int) *auth.SignedContra
 	}
 	sc := &auth.SignedContract{Contract: c}
 	var err error
-	if sc.IssuerSig, err = secp256k1sig.SignASN1(issuer.priv, sc.SignableHash()); err != nil {
+	if sc.IssuerSig, err = secp256k1mod.SignASN1(issuer.priv, sc.SignableHash()); err != nil {
 		t.Fatal(err)
 	}
-	if sc.SubjectSig, err = secp256k1sig.SignASN1(subject.priv, sc.SignableHash()); err != nil {
+	if sc.SubjectSig, err = secp256k1mod.SignASN1(subject.priv, sc.SignableHash()); err != nil {
 		t.Fatal(err)
 	}
 	return sc
@@ -124,11 +124,11 @@ func verifyContract(obj astral.Object) error {
 	if !ok {
 		return fmt.Errorf("not a contract: %T", obj)
 	}
-	err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Issuer), sc.SignableHash(), sc.IssuerSig)
+	err := secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(sc.Issuer), sc.SignableHash(), sc.IssuerSig)
 	if err != nil {
 		return err
 	}
-	return secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Subject), sc.SignableHash(), sc.SubjectSig)
+	return secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(sc.Subject), sc.SignableHash(), sc.SubjectSig)
 }
 
 func acceptAll(View, astral.Object) Verdict { return Accept }

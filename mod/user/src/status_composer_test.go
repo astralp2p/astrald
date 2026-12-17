@@ -6,25 +6,25 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/nearby"
+	nearbyapi "github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/dir"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 )
 
 // modeNearby is a nearby module in mode.
 type modeNearby struct {
 	nearbymod.Module
-	mode nearby.Mode
+	mode nearbyapi.Mode
 }
 
-func (n modeNearby) Mode() nearby.Mode { return n.mode }
+func (n modeNearby) Mode() nearbyapi.Mode { return n.mode }
 
 // aliasDir is a dir module that names every identity alias, and has no alias
 // for any identity when alias is empty.
 type aliasDir struct {
-	dirmod.Module
+	dir.Module
 	alias string
 }
 
@@ -59,7 +59,7 @@ func defaultTransports() Transports {
 
 // composerModule is a node in mode named kitchen, on the default listen ports, owned by
 // userID unless userID is nil.
-func composerModule(t *testing.T, userID *astral.Identity, mode nearby.Mode) *Module {
+func composerModule(t *testing.T, userID *astral.Identity, mode nearbyapi.Mode) *Module {
 	t.Helper()
 
 	nodeID := astral.GenerateIdentity()
@@ -85,10 +85,10 @@ func compose(mod *Module) []astral.Object {
 }
 
 // requireProfile fails unless obj is a PublicProfile equal to want.
-func requireProfile(t *testing.T, obj astral.Object, want *nearby.PublicProfile) {
+func requireProfile(t *testing.T, obj astral.Object, want *nearbyapi.PublicProfile) {
 	t.Helper()
 
-	p, ok := obj.(*nearby.PublicProfile)
+	p, ok := obj.(*nearbyapi.PublicProfile)
 	if !ok {
 		t.Fatalf("attached %v; want a public profile", obj.ObjectType())
 	}
@@ -105,25 +105,25 @@ func requireProfile(t *testing.T, obj astral.Object, want *nearby.PublicProfile)
 // contract, endpoint or dir alias is attached.
 func TestComposeVisible(t *testing.T) {
 	t.Run("unowned", func(t *testing.T) {
-		mod := composerModule(t, nil, nearby.ModeVisible)
+		mod := composerModule(t, nil, nearbyapi.ModeVisible)
 		got := compose(mod)
 		if len(got) != 2 {
 			t.Fatalf("attached %v objects; want the flag and the profile", len(got))
 		}
-		if f, ok := got[0].(*nearby.Flag); !ok || f.String() != "adoptable" {
+		if f, ok := got[0].(*nearbyapi.Flag); !ok || f.String() != "adoptable" {
 			t.Fatalf("attached %v first; want the adoptable flag", got[0])
 		}
-		requireProfile(t, got[1], &nearby.PublicProfile{NodeID: mod.node.Identity(), NodeAlias: "kitchen"})
+		requireProfile(t, got[1], &nearbyapi.PublicProfile{NodeID: mod.node.Identity(), NodeAlias: "kitchen"})
 	})
 
 	t.Run("owned", func(t *testing.T) {
 		userID := astral.GenerateIdentity()
-		mod := composerModule(t, userID, nearby.ModeVisible)
+		mod := composerModule(t, userID, nearbyapi.ModeVisible)
 		got := compose(mod)
 		if len(got) != 1 {
 			t.Fatalf("attached %v objects; want the profile alone", len(got))
 		}
-		requireProfile(t, got[0], &nearby.PublicProfile{NodeID: mod.node.Identity(), UserID: userID, NodeAlias: "kitchen"})
+		requireProfile(t, got[0], &nearbyapi.PublicProfile{NodeID: mod.node.Identity(), UserID: userID, NodeAlias: "kitchen"})
 	})
 }
 
@@ -138,13 +138,13 @@ func TestComposeProfileAlias(t *testing.T) {
 		{"no alias", "", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			mod := composerModule(t, astral.GenerateIdentity(), nearby.ModeVisible)
+			mod := composerModule(t, astral.GenerateIdentity(), nearbyapi.ModeVisible)
 			mod.Dir = aliasDir{alias: tt.alias}
 			got := compose(mod)
 			if len(got) != 1 {
 				t.Fatalf("attached %v objects; want the profile alone", len(got))
 			}
-			p := got[0].(*nearby.PublicProfile)
+			p := got[0].(*nearbyapi.PublicProfile)
 			if string(p.NodeAlias) != tt.want {
 				t.Fatalf("profile alias of %v bytes; want %v bytes", len(p.NodeAlias), len(tt.want))
 			}
@@ -158,13 +158,13 @@ func TestComposeProfileAlias(t *testing.T) {
 func TestComposeStealth(t *testing.T) {
 	t.Run("owned", func(t *testing.T) {
 		userID := astral.GenerateIdentity()
-		mod := composerModule(t, userID, nearby.ModeStealth)
+		mod := composerModule(t, userID, nearbyapi.ModeStealth)
 		nodeID := mod.node.Identity()
 		first, second := compose(mod), compose(mod)
 		if len(first) != 1 || len(second) != 1 {
 			t.Fatalf("attached %v and %v objects; want one hint each", len(first), len(second))
 		}
-		hint, ok := first[0].(*nearby.StealthHint)
+		hint, ok := first[0].(*nearbyapi.StealthHint)
 		if !ok {
 			t.Fatalf("attached %v; want a stealth hint", first[0].ObjectType())
 		}
@@ -174,13 +174,13 @@ func TestComposeStealth(t *testing.T) {
 		if user, ok := hint.OpenWithNode(nodeID); !ok || !user.IsEqual(userID) {
 			t.Fatalf("the hint opens with the node to %v (%v); want %v", user, ok, userID)
 		}
-		if second[0].(*nearby.StealthHint).Nonce == hint.Nonce {
+		if second[0].(*nearbyapi.StealthHint).Nonce == hint.Nonce {
 			t.Fatal("two hints share a nonce; want a fresh nonce per hint")
 		}
 	})
 
 	t.Run("unowned", func(t *testing.T) {
-		if got := compose(composerModule(t, nil, nearby.ModeStealth)); len(got) != 0 {
+		if got := compose(composerModule(t, nil, nearbyapi.ModeStealth)); len(got) != 0 {
 			t.Fatalf("attached %v objects; want none", len(got))
 		}
 	})
@@ -189,7 +189,7 @@ func TestComposeStealth(t *testing.T) {
 // TestComposeSilent: a Silent node attaches nothing, owned or not.
 func TestComposeSilent(t *testing.T) {
 	for _, userID := range []*astral.Identity{nil, astral.GenerateIdentity()} {
-		if got := compose(composerModule(t, userID, nearby.ModeSilent)); len(got) != 0 {
+		if got := compose(composerModule(t, userID, nearbyapi.ModeSilent)); len(got) != 0 {
 			t.Fatalf("owned %v: attached %v objects; want none", userID != nil, len(got))
 		}
 	}
@@ -202,21 +202,21 @@ func TestComposeVisibleListenPorts(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
 		transports Transports
-		want       nearby.ListenPorts
+		want       nearbyapi.ListenPorts
 	}{
-		{"tcp 1800", Transports{TCP: portModule(1800), KCP: portModule(1792)}, nearby.ListenPorts{TCP: 1800, KCP: 1792}},
-		{"kcp 1801", Transports{TCP: portModule(1791), KCP: portModule(1801)}, nearby.ListenPorts{TCP: 1791, KCP: 1801}},
-		{"no kcp", Transports{TCP: portModule(1791)}, nearby.ListenPorts{TCP: 1791}},
-		{"tcp out of range", Transports{TCP: portModule(70000), KCP: portModule(1792)}, nearby.ListenPorts{KCP: 1792}},
+		{"tcp 1800", Transports{TCP: portModule(1800), KCP: portModule(1792)}, nearbyapi.ListenPorts{TCP: 1800, KCP: 1792}},
+		{"kcp 1801", Transports{TCP: portModule(1791), KCP: portModule(1801)}, nearbyapi.ListenPorts{TCP: 1791, KCP: 1801}},
+		{"no kcp", Transports{TCP: portModule(1791)}, nearbyapi.ListenPorts{TCP: 1791}},
+		{"tcp out of range", Transports{TCP: portModule(70000), KCP: portModule(1792)}, nearbyapi.ListenPorts{KCP: 1792}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			mod := composerModule(t, astral.GenerateIdentity(), nearby.ModeVisible)
+			mod := composerModule(t, astral.GenerateIdentity(), nearbyapi.ModeVisible)
 			mod.Transports = tt.transports
 			got := compose(mod)
 			if len(got) != 2 {
 				t.Fatalf("attached %v objects; want the profile and the ports", len(got))
 			}
-			ports, ok := got[1].(*nearby.ListenPorts)
+			ports, ok := got[1].(*nearbyapi.ListenPorts)
 			if !ok || *ports != tt.want {
 				t.Fatalf("attached %v second; want ListenPorts %+v", got[1], tt.want)
 			}
@@ -228,22 +228,22 @@ func TestComposeVisibleListenPorts(t *testing.T) {
 // attaches its ports after the hint, sealed under the node and the hint's nonce;
 // a node on both defaults attaches none (TestComposeStealth).
 func TestComposeStealthSealedPorts(t *testing.T) {
-	mod := composerModule(t, astral.GenerateIdentity(), nearby.ModeStealth)
+	mod := composerModule(t, astral.GenerateIdentity(), nearbyapi.ModeStealth)
 	mod.Transports = Transports{TCP: portModule(1800), KCP: portModule(1792)}
 
 	got := compose(mod)
 	if len(got) != 2 {
 		t.Fatalf("attached %v objects; want the hint and the sealed ports", len(got))
 	}
-	hint, ok := got[0].(*nearby.StealthHint)
+	hint, ok := got[0].(*nearbyapi.StealthHint)
 	if !ok {
 		t.Fatalf("attached %v first; want a stealth hint", got[0].ObjectType())
 	}
-	sealed, ok := got[1].(*nearby.SealedPorts)
+	sealed, ok := got[1].(*nearbyapi.SealedPorts)
 	if !ok {
 		t.Fatalf("attached %v second; want sealed ports", got[1].ObjectType())
 	}
-	want := nearby.ListenPorts{TCP: 1800, KCP: 1792}
+	want := nearbyapi.ListenPorts{TCP: 1800, KCP: 1792}
 	if ports, ok := sealed.Open(mod.node.Identity(), hint.Nonce); !ok || *ports != want {
 		t.Fatalf("sealed ports open to %+v (%v); want %+v", ports, ok, want)
 	}

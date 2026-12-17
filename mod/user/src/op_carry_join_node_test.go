@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	"github.com/astralp2p/astrald/mod/crypto"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -38,9 +38,9 @@ func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 	errLeave := errors.New("leave")
 	objs, err := carryJoinOn(ctx, joiner, carrier, func(obj astral.Object) (astral.Object, error) {
 		switch o := obj.(type) {
-		case *user.SignedContractProposal:
+		case *userapi.SignedContractProposal:
 			return signAsNode(t, ctx, joiner, o.Contract), nil
-		case *user.ContractSignature:
+		case *userapi.ContractSignature:
 			return nil, errLeave
 		}
 		return nil, nil
@@ -59,7 +59,7 @@ func TestCarryJoinStreamsRequestAndProposalToJoinerNode(t *testing.T) {
 	}
 
 	again, err := carryJoinOn(ctx, joiner, carrier, func(obj astral.Object) (astral.Object, error) {
-		if s, ok := obj.(*user.ContractSignature); ok && s.Signer.IsEqual(joiner.Identity()) {
+		if s, ok := obj.(*userapi.ContractSignature); ok && s.Signer.IsEqual(joiner.Identity()) {
 			approveAsUser(t, ctx, carrier, carrier.Identity(), resolveID(t, r))
 		}
 		return nil, nil
@@ -94,7 +94,7 @@ func approveAsUser(t *testing.T, ctx *astral.Context, n *nodetest.Node, signer *
 
 // isProposal reports whether obj is a proposal.
 func isProposal(obj astral.Object) bool {
-	_, ok := obj.(*user.SignedContractProposal)
+	_, ok := obj.(*userapi.SignedContractProposal)
 	return ok
 }
 
@@ -114,12 +114,12 @@ func TestCarryJoinRefusesExpelledNodeOverRealLink(t *testing.T) {
 
 	// why the set: user.expel also pushes the ban to its subject, and the
 	// subject's answer closes the link the call needs.
-	e := &user.Expulsion{Issuer: userID, Subject: joiner.Identity(), ExpelledAt: astral.Now()}
-	sig, err := carrier.Modules().Find("crypto").(cryptomod.Module).Sign(ctx, secp256k1.FromIdentity(userID), e)
+	e := &userapi.Expulsion{Issuer: userID, Subject: joiner.Identity(), ExpelledAt: astral.Now()}
+	sig, err := carrier.Modules().Find("crypto").(crypto.Module).Sign(ctx, secp256k1api.FromIdentity(userID), e)
 	if err != nil {
 		t.Fatalf("sign the expulsion as the user: %v", err)
 	}
-	if _, err := usersOf(carrier).SwarmAdd(ctx, &user.SignedExpulsion{Expulsion: e, IssuerSig: sig}); err != nil {
+	if _, err := usersOf(carrier).SwarmAdd(ctx, &userapi.SignedExpulsion{Expulsion: e, IssuerSig: sig}); err != nil {
 		t.Fatalf("add the expulsion: %v", err)
 	}
 	before := sortedIDs(swarmStoreOf(t, carrier))
@@ -127,8 +127,8 @@ func TestCarryJoinRefusesExpelledNodeOverRealLink(t *testing.T) {
 	objs, err := carryJoinOn(ctx, joiner, carrier, nil)
 
 	var rejected *astral.ErrRejected
-	if err == nil || (err.Error() != user.ErrExpelled.Error() && !errors.As(err, &rejected) && !errors.Is(err, io.ErrUnexpectedEOF)) {
-		t.Fatalf("carry_join = %v; want %v, a rejection or %v", err, user.ErrExpelled, io.ErrUnexpectedEOF)
+	if err == nil || (err.Error() != userapi.ErrExpelled.Error() && !errors.As(err, &rejected) && !errors.Is(err, io.ErrUnexpectedEOF)) {
+		t.Fatalf("carry_join = %v; want %v, a rejection or %v", err, userapi.ErrExpelled, io.ErrUnexpectedEOF)
 	}
 	if len(objs) != 0 {
 		t.Fatalf("got %v; want nothing", objs)
@@ -169,17 +169,17 @@ func carryJoinOn(ctx *astral.Context, joiner, carrier *nodetest.Node, got func(a
 // requireJoinRequest fails unless obj is an open join request for
 // manage_user_data that carrier carries for joiner and signed with its node
 // key.
-func requireJoinRequest(t *testing.T, obj astral.Object, carrier, joiner *astral.Identity) *user.SignedJoinRequest {
+func requireJoinRequest(t *testing.T, obj astral.Object, carrier, joiner *astral.Identity) *userapi.SignedJoinRequest {
 	t.Helper()
 
-	r, ok := obj.(*user.SignedJoinRequest)
+	r, ok := obj.(*userapi.SignedJoinRequest)
 	if !ok || r.IsNil() || !r.Carrier.IsEqual(carrier) || !r.Joiner.IsEqual(joiner) || r.Powers != "manage_user_data" {
 		t.Fatalf("got %v; want a join request for manage_user_data of %v carried by %v", obj, joiner, carrier)
 	}
-	if !user.ValidRequestTimeout(r.FiledAt, r.Timeout) || !time.Now().Before(r.Timeout.Time()) {
+	if !userapi.ValidRequestTimeout(r.FiledAt, r.Timeout) || !time.Now().Before(r.Timeout.Time()) {
 		t.Fatalf("the request is open from %v to %v; want open now", r.FiledAt, r.Timeout)
 	}
-	if err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(carrier), r.SignableHash(), r.CarrierSig); err != nil {
+	if err := secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(carrier), r.SignableHash(), r.CarrierSig); err != nil {
 		t.Fatalf("the carrier did not sign the request: %v", err)
 	}
 	return r
@@ -188,10 +188,10 @@ func requireJoinRequest(t *testing.T, obj astral.Object, carrier, joiner *astral
 // requireJoinProposal fails unless obj is the carrier's proposal of the
 // membership that answers r: issuer admits the joiner with manage_user_data,
 // for r, until a year after r was filed.
-func requireJoinProposal(t *testing.T, obj astral.Object, r *user.SignedJoinRequest, issuer *astral.Identity) *user.SignedContractProposal {
+func requireJoinProposal(t *testing.T, obj astral.Object, r *userapi.SignedJoinRequest, issuer *astral.Identity) *userapi.SignedContractProposal {
 	t.Helper()
 
-	p, ok := obj.(*user.SignedContractProposal)
+	p, ok := obj.(*userapi.SignedContractProposal)
 	if !ok || p.IsNil() || !p.ProposedBy.IsEqual(r.Carrier) {
 		t.Fatalf("got %v; want a proposal by the carrier %v", obj, r.Carrier)
 	}
@@ -199,14 +199,14 @@ func requireJoinProposal(t *testing.T, obj astral.Object, r *user.SignedJoinRequ
 	switch {
 	case !c.Issuer.IsEqual(issuer) || !c.Subject.IsEqual(r.Joiner):
 		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, issuer, r.Joiner)
-	case len(c.Permits) != 2 || !user.IsMembership(c) || len(c.HasPermit(user.ManageUserDataAction{}.ObjectType())) == 0:
+	case len(c.Permits) != 2 || !userapi.IsMembership(c) || len(c.HasPermit(userapi.ManageUserDataAction{}.ObjectType())) == 0:
 		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Permits)
 	case c.RequestID == nil || !c.RequestID.IsEqual(resolveID(t, r)):
 		t.Fatalf("proposed for the request %v; want %v", c.RequestID, resolveID(t, r))
 	case !c.ExpiresAt.Time().Equal(r.FiledAt.Time().Add(usermod.DefaultContractValidity)):
 		t.Fatalf("proposed until %v; want a year after %v", c.ExpiresAt, r.FiledAt)
 	}
-	if err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(r.Carrier), p.SignableHash(), p.ProposedBySig); err != nil {
+	if err := secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(r.Carrier), p.SignableHash(), p.ProposedBySig); err != nil {
 		t.Fatalf("the carrier did not sign the proposal: %v", err)
 	}
 	return p

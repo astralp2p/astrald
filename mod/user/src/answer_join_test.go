@@ -12,7 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -68,7 +68,7 @@ func newJoinAnswerFixture(t *testing.T) *joinAnswerFixture {
 
 // file adds a join request of the joiner for no powers that the carrier
 // carries, filed at filedAt, and returns it.
-func (f *joinAnswerFixture) file(t *testing.T, filedAt time.Time) *user.SignedJoinRequest {
+func (f *joinAnswerFixture) file(t *testing.T, filedAt time.Time) *userapi.SignedJoinRequest {
 	t.Helper()
 	r := joinRequestAt(f.carrier, f.joiner, "", filedAt)
 	f.add(t, r)
@@ -77,33 +77,33 @@ func (f *joinAnswerFixture) file(t *testing.T, filedAt time.Time) *user.SignedJo
 
 // propose adds the proposal that joinProposal builds for the request id as
 // if it were asked, issued by the user, and returns it.
-func (f *joinAnswerFixture) propose(t *testing.T, id *astral.ObjectID, asked *user.JoinRequest) *user.SignedContractProposal {
+func (f *joinAnswerFixture) propose(t *testing.T, id *astral.ObjectID, asked *userapi.JoinRequest) *userapi.SignedContractProposal {
 	t.Helper()
 	return f.proposeBy(t, f.userID, id, asked)
 }
 
 // proposeBy is propose with issuer as the issuer of the membership.
-func (f *joinAnswerFixture) proposeBy(t *testing.T, issuer *astral.Identity, id *astral.ObjectID, asked *user.JoinRequest) *user.SignedContractProposal {
+func (f *joinAnswerFixture) proposeBy(t *testing.T, issuer *astral.Identity, id *astral.ObjectID, asked *userapi.JoinRequest) *userapi.SignedContractProposal {
 	t.Helper()
 	body, err := joinProposal(issuer, id, asked)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &user.SignedContractProposal{ContractProposal: body, ProposedBySig: validSig()}
+	p := &userapi.SignedContractProposal{ContractProposal: body, ProposedBySig: validSig()}
 	f.add(t, p)
 	return p
 }
 
 // sign adds the signature of signer on the contract of p.
-func (f *joinAnswerFixture) sign(t *testing.T, p *user.SignedContractProposal, signer *astral.Identity) {
+func (f *joinAnswerFixture) sign(t *testing.T, p *userapi.SignedContractProposal, signer *astral.Identity) {
 	t.Helper()
-	f.add(t, &user.ContractSignature{ProposalID: mustID(t, p), Signer: signer, Sig: validSig()})
+	f.add(t, &userapi.ContractSignature{ProposalID: mustID(t, p), Signer: signer, Sig: validSig()})
 }
 
 // join files a request at filedAt, proposes its membership and adds the
 // joiner's signature on it, as user.carry_join does. It returns the ID of
 // the request and the proposal.
-func (f *joinAnswerFixture) join(t *testing.T, filedAt time.Time) (*astral.ObjectID, *user.SignedContractProposal) {
+func (f *joinAnswerFixture) join(t *testing.T, filedAt time.Time) (*astral.ObjectID, *userapi.SignedContractProposal) {
 	t.Helper()
 	r := f.file(t, filedAt)
 	id := mustID(t, r)
@@ -114,9 +114,9 @@ func (f *joinAnswerFixture) join(t *testing.T, filedAt time.Time) (*astral.Objec
 
 // requestStatus returns the status EachRequest gives the request id now, or ""
 // when the set holds no request with that ID.
-func (f *joinAnswerFixture) requestStatus(id *astral.ObjectID) user.RequestStatus {
-	var got user.RequestStatus
-	f.mod.swarmState.EachRequest(time.Now(), func(rid *astral.ObjectID, status user.RequestStatus, _ astral.Object) bool {
+func (f *joinAnswerFixture) requestStatus(id *astral.ObjectID) userapi.RequestStatus {
+	var got userapi.RequestStatus
+	f.mod.swarmState.EachRequest(time.Now(), func(rid *astral.ObjectID, status userapi.RequestStatus, _ astral.Object) bool {
 		if rid.IsEqual(id) {
 			got = status
 			return false
@@ -136,7 +136,7 @@ func (f *joinAnswerFixture) approve(t *testing.T, id *astral.ObjectID) []astral.
 // approveAs is approve with the as argument; "" leaves it out.
 func (f *joinAnswerFixture) approveAs(t *testing.T, id *astral.ObjectID, as string) []astral.Object {
 	t.Helper()
-	q := query.New(f.userID, f.nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer=approve&as="+as, nil)
+	q := query.New(f.userID, f.nodeID, userapi.OpAnswerRequest+"?id="+id.String()+"&answer=approve&as="+as, nil)
 	objs, err := routeOp(t, f.mod.OpAnswerRequest, q, "", nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -145,9 +145,9 @@ func (f *joinAnswerFixture) approveAs(t *testing.T, id *astral.ObjectID, as stri
 }
 
 // requireUserSignature fails unless obj is a signature of the user on p.
-func (f *joinAnswerFixture) requireUserSignature(t *testing.T, obj astral.Object, p *user.SignedContractProposal) {
+func (f *joinAnswerFixture) requireUserSignature(t *testing.T, obj astral.Object, p *userapi.SignedContractProposal) {
 	t.Helper()
-	s, ok := obj.(*user.ContractSignature)
+	s, ok := obj.(*userapi.ContractSignature)
 	if !ok || !s.Signer.IsEqual(f.userID) || !s.ProposalID.IsEqual(mustID(t, p)) {
 		t.Fatalf("answered %v; want the user's signature on the proposal %v", obj, mustID(t, p))
 	}
@@ -160,7 +160,7 @@ func TestApproveJoinChecks(t *testing.T) {
 	now := time.Now()
 	// other files a request and proposes its membership as asked, and the
 	// joiner signs that proposal.
-	other := func(t *testing.T, f *joinAnswerFixture, ask func(*user.JoinRequest)) *astral.ObjectID {
+	other := func(t *testing.T, f *joinAnswerFixture, ask func(*userapi.JoinRequest)) *astral.ObjectID {
 		r := f.file(t, now)
 		id := mustID(t, r)
 		asked := *r.JoinRequest
@@ -181,24 +181,24 @@ func TestApproveJoinChecks(t *testing.T) {
 			return id
 		}, usermod.ErrRequestExpired},
 		{"a request filed in the future", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
-			id, _ := f.join(t, now.Add(user.RequestTimeout/2))
+			id, _ := f.join(t, now.Add(userapi.RequestTimeout/2))
 			return id
 		}, usermod.ErrRequestFromFuture},
 		{"an expelled joiner", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
 			id, _ := f.join(t, now)
 			f.add(t, sampleSignedValid(f.userID, f.joiner))
 			return id
-		}, user.ErrExpelled},
+		}, userapi.ErrExpelled},
 		{"an expelled carrier", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
 			id, _ := f.join(t, now)
 			f.add(t, sampleSignedValid(f.userID, f.carrier))
 			return id
-		}, user.ErrExpelled},
+		}, userapi.ErrExpelled},
 		{"a proposal of other powers", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
-			return other(t, f, func(r *user.JoinRequest) { r.Powers = "manage_user_data" })
+			return other(t, f, func(r *userapi.JoinRequest) { r.Powers = "manage_user_data" })
 		}, usermod.ErrNoJoinProposal},
 		{"a proposal of another member", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
-			return other(t, f, func(r *user.JoinRequest) { r.Carrier = f.member(t) })
+			return other(t, f, func(r *userapi.JoinRequest) { r.Carrier = f.member(t) })
 		}, usermod.ErrNoJoinProposal},
 		{"no signature of the joiner", func(t *testing.T, f *joinAnswerFixture) *astral.ObjectID {
 			r := f.file(t, now)
@@ -275,7 +275,7 @@ func TestApproveJoinByManagerNode(t *testing.T) {
 	if err != nil || len(objs) != 1 {
 		t.Fatalf("AnswerAs as the node = %v, %v; want one signature", objs, err)
 	}
-	if s, ok := objs[0].(*user.ContractSignature); !ok || !s.Signer.IsEqual(f.nodeID) || !s.ProposalID.IsEqual(mustID(t, p)) {
+	if s, ok := objs[0].(*userapi.ContractSignature); !ok || !s.Signer.IsEqual(f.nodeID) || !s.ProposalID.IsEqual(mustID(t, p)) {
 		t.Fatalf("answered %v; want the node's signature on its proposal", objs[0])
 	}
 	call := f.crypto.calls[len(f.crypto.calls)-1]
@@ -354,9 +354,9 @@ func TestConcurrentApprovalsSignOnce(t *testing.T) {
 	}
 	wg.Wait()
 
-	var stored []*user.ContractSignature
+	var stored []*userapi.ContractSignature
 	f.mod.swarmState.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		if s, ok := obj.(*user.ContractSignature); ok && s.Signer.IsEqual(f.userID) {
+		if s, ok := obj.(*userapi.ContractSignature); ok && s.Signer.IsEqual(f.userID) {
 			stored = append(stored, s)
 		}
 		return true
@@ -389,8 +389,8 @@ func TestCrashAfterSignBeforeAddWritesNothing(t *testing.T) {
 		t.Fatalf("AnswerAs = %v, %v; want one signature", lost, err)
 	}
 	f.requireUnchanged(t, before)
-	if status := f.requestStatus(id); status != user.RequestOpen {
-		t.Fatalf("the request is %q; want %v", status, user.RequestOpen)
+	if status := f.requestStatus(id); status != userapi.RequestOpen {
+		t.Fatalf("the request is %q; want %v", status, userapi.RequestOpen)
 	}
 
 	objs := f.approve(t, id)
@@ -429,7 +429,7 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 		t.Fatalf("assembled a %v; want a contract", theirs[0].ObjectType())
 	case !m.Issuer.IsEqual(f.userID) || !m.Subject.IsEqual(f.joiner):
 		t.Fatalf("assembled %v -> %v; want %v -> %v", m.Issuer, m.Subject, f.userID, f.joiner)
-	case !user.IsMembership(m.Contract) || len(m.Permits) != 1 || !m.RequestID.IsEqual(id):
+	case !userapi.IsMembership(m.Contract) || len(m.Permits) != 1 || !m.RequestID.IsEqual(id):
 		t.Fatalf("assembled %v for %v; want the member permit alone for %v", m.Permits, m.RequestID, id)
 	}
 	mine, err := assembler{}.React(ctx, swarmView{f.mod.swarmState, f.mod.Identity})
@@ -438,8 +438,8 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 	}
 
 	f.add(t, m)
-	if status := f.requestStatus(id); status != user.RequestFulfilled {
-		t.Fatalf("the request is %q; want %v", status, user.RequestFulfilled)
+	if status := f.requestStatus(id); status != userapi.RequestFulfilled {
+		t.Fatalf("the request is %q; want %v", status, userapi.RequestFulfilled)
 	}
 }
 
