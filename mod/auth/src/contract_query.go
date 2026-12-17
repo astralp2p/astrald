@@ -7,10 +7,12 @@ import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/log"
 )
 
 type contractQuery struct {
 	*DB
+	log     *log.Logger
 	issuer  *astral.Identity
 	subject *astral.Identity
 	actions []string
@@ -49,7 +51,8 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, er
 
 		sc, err := toSignedContract(row, dbPermits)
 		if err != nil {
-			return nil, err
+			q.log.Error("contract %v skipped: %v", row.ObjectID, err)
+			continue
 		}
 		result = append(result, sc)
 	}

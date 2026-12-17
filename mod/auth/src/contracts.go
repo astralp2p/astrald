@@ -211,7 +211,7 @@ func (mod *Module) indexIfContract(ctx *astral.Context, repo objectsmod.Reposito
 }
 
 func (mod *Module) SignedContracts() authmod.ContractQueryBuilder {
-	return &contractQuery{DB: mod.db}
+	return &contractQuery{DB: mod.db, log: mod.log}
 }
 
 // HoldsContract reports whether the index holds a contract from issuer to

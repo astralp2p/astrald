@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
 	"time"
@@ -228,4 +229,33 @@ func TestIndexedContractReencodesToSameObjectID(t *testing.T) {
 	}
 
 	assertEveryFieldSet(t, indexed)
+}
+
+func TestFindSkipsContractWithUndecodableClauseRow(t *testing.T) {
+	mod := verifyingModule(t)
+	stale := indexSigned(t, mod, newContract(time.Hour, nil, permit(0)))
+	fresh := indexSigned(t, mod, newContract(time.Hour, nil, permit(0)))
+
+	staleID, err := astral.ResolveObjectID(stale)
+	if err != nil {
+		t.Fatalf("resolve id: %v", err)
+	}
+	var legacy bytes.Buffer
+	legacyObject := astral.String8("mod.auth.permit")
+	if _, err := astral.Encode(&legacy, &legacyObject); err != nil {
+		t.Fatalf("encode legacy row: %v", err)
+	}
+	err = mod.db.Model(&dbContractPermit{}).Where("object_id = ?", staleID).Update("data", legacy.Bytes()).Error
+	if err != nil {
+		t.Fatalf("overwrite clause row: %v", err)
+	}
+
+	found, err := mod.SignedContracts().Find(astral.NewContext(nil))
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if len(found) != 1 {
+		t.Fatalf("find returned %d contracts, want 1", len(found))
+	}
+	assertSameContract(t, mod, found[0], fresh)
 }
