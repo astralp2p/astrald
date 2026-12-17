@@ -30,7 +30,7 @@ Privileged node names the app.
     incomplete: node3 refuses the carry of node2, a Member that holds no
     discovery right there.
   - `discovery_request_answered`: the app calls `apphost.request_contract` on
-    node2 for a `ServiceDiscovery` permit scoped to that service. The User
+    node2 for a `DiscoverService` permit scoped to that service. The User
     approves the request on node1, and the call returns the contract from node2
     to the app, which names the request and carries the permit at delegation 0.
   - `discovery_through_chain`: the app's swarm discovery now finds the provider
@@ -61,7 +61,7 @@ signed a link, so the contracts reach it through the swarm state alone.
 
 The first request pins SeeObjects, and the chain the oracle judges in every set
 is that request's. The discovery steps ask a second request of the same app for
-a scoped `ServiceDiscovery` permit, which a Privileged node approves as its
+a scoped `DiscoverService` permit, which a Privileged node approves as its
 issuer (`TestApproveScopedDiscoveryRequest`). The oracle judges the second
 request by its effect only, not by the contracts it leaves: they name the second
 request, and the judged chain names the first.

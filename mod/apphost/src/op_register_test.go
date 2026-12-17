@@ -29,17 +29,17 @@ const testNonce = "k7m2q5x9r3v4n8p1w6c0h2j5t9"
 
 // The steps apphost.register takes that decide whether a registration can be
 // visible before its key is held: the key entering the store and the crypto
-// index, and the hosted_app contract entering the auth index, which makes it the
+// index, and the hosting contract entering the auth index, which makes it the
 // result of its request.
 const (
-	stepIndexRelay = "index hosted_app contract"
+	stepIndexRelay = "index hosting contract"
 	stepStoreKey   = "store key"
 	stepIndexKey   = "index key"
-	stepStoreRelay = "store hosted_app contract"
+	stepStoreRelay = "store hosting contract"
 )
 
 // registerSteps records, in order, the steps apphost.register takes. It
-// refuses to index a hosted_app contract when indexErr is set, and to store a key
+// refuses to index a hosting contract when indexErr is set, and to store a key
 // when keyErr is set.
 type registerSteps struct {
 	mu       sync.Mutex
@@ -61,14 +61,14 @@ func (r *registerSteps) taken() []string {
 }
 
 // registerAuth signs every contract without checking it, and records the
-// hosted_app contract it indexes.
+// hosting contract it indexes.
 type registerAuth struct {
-	serveAppsSigner
+	hostingSigner
 	steps *registerSteps
 }
 
 func (a registerAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) error {
-	if len(sc.HasClause(apphostapi.HostedAppAction{}.ObjectType())) == 0 {
+	if len(sc.HasClause(apphostapi.HostedIdentityRole{}.ObjectType())) == 0 {
 		return nil
 	}
 	if a.steps.indexErr != nil {
@@ -80,7 +80,7 @@ func (a registerAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) 
 
 // registerKeys records every key handed to the crypto index.
 type registerKeys struct {
-	serveAppsKeys
+	hostingKeys
 	steps *registerSteps
 }
 
@@ -94,7 +94,7 @@ func (k registerKeys) AddToIndex(obj astral.Object) error {
 // registerStore records every key it stores and keeps nothing. It refuses
 // a key while steps.keyErr is set.
 type registerStore struct {
-	serveAppsStore
+	hostingStore
 	steps *registerSteps
 }
 
@@ -120,7 +120,7 @@ func (r *registerSteps) failKey() error {
 func registerWith(t *testing.T, steps *registerSteps) *Module {
 	t.Helper()
 
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
@@ -129,13 +129,13 @@ func registerWith(t *testing.T, steps *registerSteps) *Module {
 	if err := register(t, mod, &apphostapi.RegisterRequest{}, w); err != nil {
 		t.Fatalf("apphost.register refused: %v", err)
 	}
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 
 	return mod
 }
 
 // TestRegisterStoresTheKeyBeforeTheHostedAppContract: the key apphost.register
-// mints enters the store and the crypto index before its hosted_app contract
+// mints enters the store and the crypto index before its hosting contract
 // is indexed, which makes the contract the result of its request.
 func TestRegisterStoresTheKeyBeforeTheHostedAppContract(t *testing.T) {
 	steps := &registerSteps{}
@@ -162,14 +162,14 @@ func (u *addingUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.Obj
 }
 
 // TestRegisterSharesTheContractThroughSwarmStateOnly: the provisioning of
-// apphost.register indexes the new app's hosted_app contract, adds it to
+// apphost.register indexes the new app's hosting contract, adds it to
 // SwarmState and issues the token. It calls nothing else on the user module,
 // and nothing but Store and WriteDefault on the objects module. A sibling
 // learns the contract through SwarmState.
 // why provisionApp and not the op: the op recovers a panic.
 func TestRegisterSharesTheContractThroughSwarmStateOnly(t *testing.T) {
 	steps := &registerSteps{}
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
@@ -186,22 +186,22 @@ func TestRegisterSharesTheContractThroughSwarmStateOnly(t *testing.T) {
 		t.Fatalf("provisioning answered token %v, error %v; want a token", token, err)
 	}
 	if !slices.Contains(steps.taken(), stepIndexRelay) {
-		t.Fatalf("apphost.register took steps %q; want the hosted_app contract indexed", steps.taken())
+		t.Fatalf("apphost.register took steps %q; want the hosting contract indexed", steps.taken())
 	}
 	if len(u.added) != 1 || !u.added[0].(*auth.SignedContract).Subject.IsEqual(token.Identity) {
-		t.Fatalf("added %v to SwarmState; want the hosted_app contract of %v", u.added, token.Identity)
+		t.Fatalf("added %v to SwarmState; want the hosting contract of %v", u.added, token.Identity)
 	}
 }
 
 // TestRegisterIssuesNoTokenWhenTheHostedAppContractFails injects a failure of the
-// index of the hosted_app contract: the registration indexes no hosted_app contract and
+// index of the hosting contract: the registration indexes no hosting contract and
 // issues no token. The key it stored before may stay, unused.
 func TestRegisterIssuesNoTokenWhenTheHostedAppContractFails(t *testing.T) {
 	steps := &registerSteps{indexErr: errors.New("index refused")}
 	mod := registerWith(t, steps)
 
 	if got := steps.taken(); slices.Contains(got, stepIndexRelay) {
-		t.Fatalf("a failed hosted_app contract left steps %q; want no hosted_app contract indexed", got)
+		t.Fatalf("a failed hosting contract left steps %q; want no hosting contract indexed", got)
 	}
 
 	var tokens []dbAccessToken
@@ -255,7 +255,7 @@ func (u *registrarUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, a
 	return nil
 }
 
-// SwarmAdd takes a registration request, or the hosted_app contract a claimed
+// SwarmAdd takes a registration request, or the hosting contract a claimed
 // node shares (shareAppContract).
 func (u *registrarUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
 	switch obj.(type) {
@@ -318,7 +318,7 @@ func registrarOf(mod *Module) *registrarUser { return mod.User.(*registrarUser) 
 // first object it answered.
 func answerOf(t *testing.T, w *recordingWriter) astral.Object {
 	t.Helper()
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -349,7 +349,7 @@ func registerToken(t *testing.T, mod *Module, queryString string, req *apphostap
 // registration request that this node files and signs, answerable for an
 // hour, and answers a token of the app its result names.
 func TestRegisterFilesOneRequestAndReturnsToken(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	u := registrarOf(mod)
 
 	token := registerToken(t, mod, "apphost.register", &apphostapi.RegisterRequest{})
@@ -372,7 +372,7 @@ func TestRegisterFilesOneRequestAndReturnsToken(t *testing.T) {
 // nonce of the first re-attaches to the request the first filed, which holds
 // the SHA-256 of the nonce, and receives another token of the same app.
 func TestRepeatedCallWithSameNonceReattaches(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 
 	first := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
 	second := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
@@ -394,7 +394,7 @@ func TestRepeatedCallWithSameNonceReattaches(t *testing.T) {
 // its own and receives a token of another app, and the first nonce still
 // re-attaches to its own request.
 func TestCallWithOtherNonceFilesOwnRequestAndNeverGetsTheToken(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 
 	owner := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
 	other := registerToken(t, mod, "apphost.register?nonce=p3w8z1c6m5q2r7v4k9n0h3j8s1", &apphostapi.RegisterRequest{})
@@ -427,7 +427,7 @@ func TestRegisterReattachesOnlyToAnOpenRequestOfThisNode(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			mod := serveAppsRegistrar(t)
+			mod := hostingRegistrar(t)
 			u := registrarOf(mod)
 			seeded := seed(mod.node.Identity())
 			hash := sha256.Sum256([]byte(testNonce))
@@ -464,7 +464,7 @@ func (u *gatedUser) SwarmEach(ctx *astral.Context, fn func(*astral.ObjectID, ast
 // run at once, the second waits until the first has filed its request and
 // re-attaches to it, so both receive a token of one app.
 func TestTwoCallsWithOneNonceFileOneRequest(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	u := &gatedUser{registrarUser: registrarOf(mod), entered: make(chan struct{}, 2), release: make(chan struct{})}
 	mod.User = u
 	entered := func(wait time.Duration) bool {
@@ -509,7 +509,7 @@ func TestTwoCallsWithOneNonceFileOneRequest(t *testing.T) {
 // empty one, files a request with no registrant hash and receives a token of
 // its own app, even when the requests of earlier calls are open.
 func TestRegisterWithoutNonceNeverReattaches(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 
 	apps := map[string]bool{}
 	for _, q := range []string{"apphost.register", "apphost.register", "apphost.register?nonce="} {
@@ -532,7 +532,7 @@ func TestRegisterWithoutNonceNeverReattaches(t *testing.T) {
 // holds no request; a call whose nonce is minNonceLength characters long files
 // one request.
 func TestRegisterRefusesAShortNonce(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	long := testNonce
 	if len(long) != minNonceLength {
 		t.Fatalf("the test nonce has %d characters; want %d", len(long), minNonceLength)
@@ -559,7 +559,7 @@ func TestRegisterRefusesAShortNonce(t *testing.T) {
 // app gives itself, the web origin of the caller, and the VFS asks of the
 // call, and the app is provisioned as the request asks.
 func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	rec := &recordingVFS{}
 	mod.VFS = rec
 
@@ -591,8 +591,8 @@ func (u *foreignResultUser) SwarmAwait(_ *astral.Context, id *astral.ObjectID, _
 	return &auth.SignedContract{Contract: &auth.Contract{Issuer: u.issuer, Subject: u.subject, RequestID: id}}, nil
 }
 
-// unheldKeys signs as serveAppsKeys does and holds no private key.
-type unheldKeys struct{ serveAppsKeys }
+// unheldKeys signs as hostingKeys does and holds no private key.
+type unheldKeys struct{ hostingKeys }
 
 func (unheldKeys) PrivateKeyID(*cryptoapi.PublicKey) (*astral.ObjectID, error) {
 	return nil, errors.New("key not held")
@@ -608,10 +608,10 @@ func TestRegisterRefusesAResultWhoseKeyIsNotHeld(t *testing.T) {
 		foreign bool
 	}{
 		"a subject whose key is not held": {keys: unheldKeys{}},
-		"an issuer other than this node":  {keys: serveAppsKeys{}, foreign: true},
+		"an issuer other than this node":  {keys: hostingKeys{}, foreign: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			mod := serveAppsRegistrar(t)
+			mod := hostingRegistrar(t)
 			mod.Crypto = c.keys
 			issuer := mod.node.Identity()
 			if c.foreign {
@@ -633,7 +633,7 @@ func TestRegisterRefusesAResultWhoseKeyIsNotHeld(t *testing.T) {
 // TestRegisterRefusesNetworkOrigin: a caller over a link is refused before
 // any request is filed, nonce or not, and no app is minted.
 func TestRegisterRefusesNetworkOrigin(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	caller := astral.GenerateIdentity()
 	q := astral.Launch(query.New(caller, caller, "apphost.register?nonce="+testNonce, nil))
 	q.Extra.Set("origin", astral.OriginNetwork)
@@ -668,7 +668,7 @@ func issuedTokens(t *testing.T, mod *Module) []dbAccessToken {
 // with no result is declined; no app is minted and no token issued.
 func TestRegisterExpiredRequestProvisionsNothing(t *testing.T) {
 	steps := &registerSteps{}
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	registrarOf(mod).expire = true
 	w := newRecordingWriter()
@@ -701,7 +701,7 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 		for _, on := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%v, switch on %v", name, on), func(t *testing.T) {
 				steps := &registerSteps{}
-				mod := serveAppsRegistrar(t)
+				mod := hostingRegistrar(t)
 				mod.config.RegisterSelfApprove = on
 				mod.Auth = mintAuth{registerAuth: registerAuth{steps: steps}, host: mod}
 				mod.Crypto = registerKeys{steps: steps}
@@ -794,7 +794,7 @@ func openRegistrations(host *astral.Identity, origin, name string, count int) (l
 // filed are not open requests of this node.
 func TestRegisterRefusesAboveOpenRequestCapPerNameAndOrigin(t *testing.T) {
 	const origin, name = "https://player.example", "Player"
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	u := registrarOf(mod)
 	self := mod.node.Identity()
 
@@ -825,7 +825,7 @@ func TestRegisterRefusesAboveOpenRequestCapPerNameAndOrigin(t *testing.T) {
 // filed are open: then a call of a name with no open request is declined with
 // the reason and files nothing.
 func TestFilerCapStopsNameRotation(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	u := registrarOf(mod)
 	self := mod.node.Identity()
 	for i := range maxOpenPerFiler - 1 {
@@ -847,10 +847,10 @@ func sudoPermit() *auth.Clause {
 
 // TestProvisionAppSignsASudoContractPermit: sys.register_manager provisions the
 // manager through ProvisionApp with sudo allowed, so a mod.auth.sudo_action
-// contract permit is signed into its hosted_app contract.
+// contract permit is signed into its hosting contract.
 func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	steps := &registerSteps{}
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
@@ -868,7 +868,7 @@ func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	}
 }
 
-// heldStore stores as registerStore does, and stores a hosted_app contract only
+// heldStore stores as registerStore does, and stores a hosting contract only
 // once release is closed.
 type heldStore struct {
 	registerStore
@@ -883,7 +883,7 @@ func (s heldStore) Store(ctx *astral.Context, repo objects.Repository, obj astra
 	return s.registerStore.Store(ctx, repo, obj)
 }
 
-// visibleAuth is mintAuth that passes each hosted_app contract it indexes to
+// visibleAuth is mintAuth that passes each hosting contract it indexes to
 // visible, as indexing adds the result of a request to SwarmState.
 type visibleAuth struct {
 	mintAuth
@@ -892,7 +892,7 @@ type visibleAuth struct {
 
 func (a visibleAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
 	err := a.mintAuth.IndexContract(ctx, sc)
-	if err == nil && len(sc.HasClause(apphostapi.HostedAppAction{}.ObjectType())) > 0 {
+	if err == nil && len(sc.HasClause(apphostapi.HostedIdentityRole{}.ObjectType())) > 0 {
 		a.visible <- sc
 	}
 	return err
@@ -921,7 +921,7 @@ func (u *mintingUser) SwarmAwait(ctx *astral.Context, id *astral.ObjectID, _ fun
 func TestRegisterAnswersOnceTheMintIsDone(t *testing.T) {
 	steps := &registerSteps{}
 	approver := astral.GenerateIdentity()
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	visible := make(chan *auth.SignedContract, 1)
 	mod.Auth = visibleAuth{mintAuth: mintAuth{registerAuth: registerAuth{steps: steps}, host: mod, approvers: []*astral.Identity{approver}}, visible: visible}
 	mod.Crypto = registerKeys{steps: steps}
@@ -938,7 +938,7 @@ func TestRegisterAnswersOnceTheMintIsDone(t *testing.T) {
 	// still writes.
 	for deadline := time.Now().Add(10 * time.Second); !slices.Contains(steps.taken(), stepIndexRelay); {
 		if time.Now().After(deadline) {
-			t.Fatal("the reactor indexed no hosted_app contract")
+			t.Fatal("the reactor indexed no hosting contract")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

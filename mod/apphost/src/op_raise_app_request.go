@@ -59,7 +59,11 @@ func (mod *Module) OpRaiseAppRequest(ctx *astral.Context, query *routing.Incomin
 		return ch.Send(astral.NewErrOriginNotAllowed(webOrigin))
 	}
 	app := query.Caller()
-	if !mod.isHostedApp(ctx, app) {
+	// why: this node would sign the request with its own key (core/router.go promotes a caller-less local query).
+	if app.IsEqual(mod.node.Identity()) {
+		return ch.Send(auth.ErrNotPermitted)
+	}
+	if !mod.Auth.Authorize(ctx, &apphostapi.HostedIdentityRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(app)}}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 	if mod.User == nil || mod.User.Identity() == nil {

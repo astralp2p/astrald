@@ -25,7 +25,7 @@ func wireModule(verdict bool) (*Module, *recordingAuth) {
 	cfg.InitialBudget = time.Second
 	return &Module{
 		Deps:  Deps{Auth: authority, Apphost: &swarmApps{}, User: &swarmUser{}},
-		node:  &serveAppsNode{id: astral.GenerateIdentity()},
+		node:  &testNode{id: astral.GenerateIdentity()},
 		coord: coordinator.New(cfg),
 	}, authority
 }
@@ -219,7 +219,7 @@ func TestDiscoverFiltersInsteadOfRefusing(t *testing.T) {
 
 	checked := map[string]bool{}
 	for _, a := range authority.recorded() {
-		if d, ok := a.(*services.ServiceDiscoveryAction); ok {
+		if d, ok := a.(*services.DiscoverServiceAction); ok {
 			if !d.Actor().IsEqual(caller) || !d.NodeID.IsEqual(mod.node.Identity()) {
 				t.Fatalf("checked %+v; want the caller on this node", d)
 			}
@@ -266,7 +266,7 @@ func TestDiscoverServesALinkCaller(t *testing.T) {
 	expect[*astral.EOS](t, c)
 
 	for _, a := range authority.recorded() {
-		if d, ok := a.(*services.ServiceDiscoveryAction); ok && !d.Actor().IsEqual(remote) {
+		if d, ok := a.(*services.DiscoverServiceAction); ok && !d.Actor().IsEqual(remote) {
 			t.Fatalf("checked discovery for %v; want the remote caller %v", d.Actor(), remote)
 		}
 	}
@@ -379,7 +379,7 @@ func TestAdvertiseEndsWhenAsksGoUnanswered(t *testing.T) {
 	cfg.ProbeInterval = 200 * time.Millisecond
 	mod := &Module{
 		Deps:  Deps{Auth: &recordingAuth{verdict: true}, Apphost: &swarmApps{}, User: &swarmUser{}},
-		node:  &serveAppsNode{id: astral.GenerateIdentity()},
+		node:  &testNode{id: astral.GenerateIdentity()},
 		coord: coordinator.New(cfg),
 	}
 	returned := make(chan struct{})

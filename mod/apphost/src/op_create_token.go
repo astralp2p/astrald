@@ -1,6 +1,7 @@
 package apphost
 
 import (
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -23,10 +24,6 @@ func (mod *Module) OpCreateToken(ctx *astral.Context, q *routing.IncomingQuery, 
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
-		return ch.Send(authapi.ErrNotPermitted)
-	}
-
 	identity, err := mod.Dir.ResolveIdentity(args.Identity)
 	if err != nil {
 		return ch.Send(astral.Err(err))
@@ -34,6 +31,10 @@ func (mod *Module) OpCreateToken(ctx *astral.Context, q *routing.IncomingQuery, 
 
 	if identity.IsZero() {
 		return ch.Send(astral.NewError("missing identity"))
+	}
+
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &apphostapi.ManageTokenAction{Check: authapi.NewCheck(q.Caller()), IdentityID: identity}) {
+		return ch.Send(authapi.ErrNotPermitted)
 	}
 
 	if args.Duration == 0 {

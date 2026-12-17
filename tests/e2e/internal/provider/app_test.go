@@ -27,10 +27,10 @@ func scopeOf(t *testing.T, p *auth.Clause) *services.DiscoveryScope {
 // service on any node and no other service.
 func TestDiscoveryPermitScopesTheServicesToAnyNode(t *testing.T) {
 	p := DiscoveryPermit("a", "b")
-	if string(p.Type) != (services.ServiceDiscoveryAction{}).ObjectType() {
-		t.Fatalf("action %q; want the ServiceDiscovery action", p.Type)
+	if string(p.Type) != (services.DiscoverServiceAction{}).ObjectType() {
+		t.Fatalf("action %q; want the DiscoverService action", p.Type)
 	}
-	if err := (services.ServiceDiscoveryAction{}).ValidateConstraints(p.Constraints); err != nil {
+	if err := (services.DiscoverServiceAction{}).ValidateConstraints(p.Constraints); err != nil {
 		t.Fatalf("the node refuses the constraints: %v", err)
 	}
 	scope := scopeOf(t, p)

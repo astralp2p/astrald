@@ -58,11 +58,7 @@ func (v *callerView) refresh(ctx *astral.Context) (widened bool) {
 		if err != nil {
 			continue
 		}
-		now := v.mod.Auth.Authorize(ctx, &services.ServiceDiscoveryAction{
-			Action:  auth.NewAction(v.caller),
-			Service: astral.String8(k.service),
-			NodeID:  node,
-		})
+		now := v.mod.Auth.Authorize(ctx, &services.DiscoverServiceAction{Check: auth.NewCheck(v.caller), Service: astral.String8(k.service), NodeID: node})
 		permits[k] = now
 		widened = widened || (now && !was)
 	}
@@ -81,12 +77,11 @@ func (v *callerView) offer(ctx *astral.Context, r *coordinator.Contribution, u *
 }
 
 // isSwarmCaller reports whether caller sees open offerings: an app hosted on
-// this node or on a Privileged node of the swarm, or the user.
+// this node or on a manager of the swarm, or the user.
 //
-// why no node: a node sees what ServiceDiscovery allows it. A node asks over a
-// link, so it reaches this node's offerings alone, and the Privileged clause
-// of ServiceDiscovery admits a Privileged node to every one of them, open or
-// private (authorizers matrix).
+// why no node: a node sees what DiscoverServiceAction allows it. A node asks over a
+// link, so it reaches this node's offerings alone, and the manager role admits a manager to every one of them,
+// open or private.
 func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) bool {
 	switch {
 	case caller == nil || caller.IsZero():
@@ -109,6 +104,10 @@ func (v *callerView) sees(ctx *astral.Context, service string, node *astral.Iden
 // permitted reports whether the caller holds a discovery permit for service on
 // node.
 func (v *callerView) permitted(ctx *astral.Context, service string, node *astral.Identity) bool {
+	// why: the router runs a caller-less local query as the node.
+	if v.caller.IsEqual(v.mod.node.Identity()) {
+		return false
+	}
 	k := permitKey{service, node.String()}
 	v.mu.Lock()
 	ok, known := v.permits[k]
@@ -116,11 +115,7 @@ func (v *callerView) permitted(ctx *astral.Context, service string, node *astral
 	if known {
 		return ok
 	}
-	ok = v.mod.Auth.Authorize(ctx, &services.ServiceDiscoveryAction{
-		Action:  auth.NewAction(v.caller),
-		Service: astral.String8(service),
-		NodeID:  node,
-	})
+	ok = v.mod.Auth.Authorize(ctx, &services.DiscoverServiceAction{Check: auth.NewCheck(v.caller), Service: astral.String8(service), NodeID: node})
 	v.mu.Lock()
 	v.permits[k] = ok
 	v.mu.Unlock()

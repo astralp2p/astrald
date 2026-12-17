@@ -13,21 +13,21 @@ import (
 	"github.com/astralp2p/astrald/mod/services/src/coordinator"
 )
 
-// serveAppsNode is an astral.Node that only answers Identity.
-type serveAppsNode struct {
+// testNode is an astral.Node that only answers Identity.
+type testNode struct {
 	astral.Node
 	id *astral.Identity
 }
 
-func (n *serveAppsNode) Identity() *astral.Identity { return n.id }
+func (n *testNode) Identity() *astral.Identity { return n.id }
 
-// serveAppsModule holds the auth dependency and the two fields the advertise op
+// advertiseModule holds the auth dependency and the two fields the advertise op
 // reaches past its guard: the node's identity and the coordinator. Every other
 // field stays the zero value.
-func serveAppsModule(authority *recordingAuth) *Module {
+func advertiseModule(authority *recordingAuth) *Module {
 	return &Module{
 		Deps:  Deps{Auth: authority, Apphost: &swarmApps{}, User: &swarmUser{}},
-		node:  &serveAppsNode{id: astral.GenerateIdentity()},
+		node:  &testNode{id: astral.GenerateIdentity()},
 		coord: coordinator.New(coordinator.DefaultConfig()),
 	}
 }
@@ -49,17 +49,17 @@ func owned(mod *Module, id *astral.Identity, name string) bool {
 	return false
 }
 
-// serveAppsOp is one row of the ServeApps surface in mod/services: the op, a
+// advertiseOp is one row of the AdvertiseServiceAction surface in mod/services: the op, a
 // query that binds its arguments, and whether it bound the caller.
-type serveAppsOp struct {
+type advertiseOp struct {
 	name      string
 	op        func(*Module) any
 	args      string
 	installed func(*Module, *astral.Identity) bool
 }
 
-func serveAppsOps() []serveAppsOp {
-	return []serveAppsOp{
+func advertiseOps() []advertiseOp {
+	return []advertiseOp{
 		{
 			name:      "services.advertise",
 			op:        func(m *Module) any { return m.OpAdvertise },
@@ -69,8 +69,8 @@ func serveAppsOps() []serveAppsOp {
 	}
 }
 
-// routeServeAppsFromNetwork is route for a query that arrived over a link.
-func routeServeAppsFromNetwork(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
+// routeFromNetwork is route for a query that arrived over a link.
+func routeFromNetwork(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
 	t.Helper()
 
 	op, err := routing.NewOp(fn)
@@ -88,16 +88,15 @@ func routeServeAppsFromNetwork(t *testing.T, fn any, caller *astral.Identity, qu
 	return err
 }
 
-// TestServeAppsRefusesCallerWithoutPermits is the coverage measure for the
-// ServeApps action in mod/services: every hosting op must ask before it acts,
-// and must reject when the answer is no.
-func TestServeAppsRefusesCallerWithoutPermits(t *testing.T) {
+// TestAdvertiseRefusesCallerWithoutPermits: every hosting op asks the action for each named service before it
+// acts, and rejects when the answer is no.
+func TestAdvertiseRefusesCallerWithoutPermits(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range serveAppsOps() {
+	for _, op := range advertiseOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
-			mod := serveAppsModule(authority)
+			mod := advertiseModule(authority)
 			w := newRecordingWriter()
 
 			err := route(t, op.op(mod), caller, op.name+op.args, w)
@@ -114,13 +113,13 @@ func TestServeAppsRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("%s made %d authorization calls; want exactly 1", op.name, len(actions))
 			}
 
-			action, ok := actions[0].(*auth.ServeAppsAction)
+			action, ok := actions[0].(*services.AdvertiseServiceAction)
 			if !ok {
-				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), auth.ServeAppsAction{}.ObjectType())
+				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), services.AdvertiseServiceAction{}.ObjectType())
 			}
 
-			if !action.Actor().IsEqual(caller) {
-				t.Fatalf("%s named actor %v; want the caller %v", op.name, action.Actor(), caller)
+			if !action.Actor().IsEqual(caller) || action.Service != "contacts" {
+				t.Fatalf("%s named actor %v for %q; want the caller %v for contacts", op.name, action.Actor(), action.Service, caller)
 			}
 
 			if op.installed(mod, caller) {
@@ -130,19 +129,18 @@ func TestServeAppsRefusesCallerWithoutPermits(t *testing.T) {
 	}
 }
 
-// TestServeAppsKeepsTheNetworkOriginRefusal holds the refusal that predates
-// ServeApps: a network caller is rejected before any authorization is asked,
+// TestAdvertiseKeepsTheNetworkOriginRefusal: a network caller is rejected before any authorization is asked,
 // so no grant or contract lets a remote identity advertise on this node.
-func TestServeAppsKeepsTheNetworkOriginRefusal(t *testing.T) {
+func TestAdvertiseKeepsTheNetworkOriginRefusal(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range serveAppsOps() {
+	for _, op := range advertiseOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: true}
-			mod := serveAppsModule(authority)
+			mod := advertiseModule(authority)
 			w := newRecordingWriter()
 
-			err := routeServeAppsFromNetwork(t, op.op(mod), caller, op.name+op.args, w)
+			err := routeFromNetwork(t, op.op(mod), caller, op.name+op.args, w)
 
 			if err != nil {
 				t.Fatalf("route: %v", err)
@@ -162,12 +160,12 @@ func TestServeAppsKeepsTheNetworkOriginRefusal(t *testing.T) {
 	}
 }
 
-// TestServeAppsAdvertisementStandsUntilTheSessionCloses covers the granted
+// TestAdvertisementStandsUntilTheSessionCloses covers the granted
 // path: the binding names the caller as its provider, and closing the caller's
 // end of the channel releases it.
-func TestServeAppsAdvertisementStandsUntilTheSessionCloses(t *testing.T) {
+func TestAdvertisementStandsUntilTheSessionCloses(t *testing.T) {
 	authority := &recordingAuth{verdict: true}
-	mod := serveAppsModule(authority)
+	mod := advertiseModule(authority)
 	caller := astral.GenerateIdentity()
 	w := newRecordingWriter()
 

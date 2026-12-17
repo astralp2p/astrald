@@ -113,7 +113,7 @@ func TestAppRequestKindDescribesTheRequest(t *testing.T) {
 
 // TestAnswerKindsAskTheActionOfTheSigner: an app registration is answered
 // under ApproveAppRegistrationAction of the request and an AppRequest under
-// ManageSwarmAction, each for the signer, and neither kind approves with a
+// SwarmManagerRole, each for the signer, and neither kind approves with a
 // function of its own, so AnswerAs writes a plain Approval by the signer.
 func TestAnswerKindsAskTheActionOfTheSigner(t *testing.T) {
 	var mod Module
@@ -125,8 +125,8 @@ func TestAnswerKindsAskTheActionOfTheSigner(t *testing.T) {
 	if a, ok := registration.Action(signer, id).(*apphost.ApproveAppRegistrationAction); !ok || !a.Actor().IsEqual(signer) || !a.RequestID.IsEqual(id) {
 		t.Errorf("registration action %v; want %v of %v for the signer", a, apphost.ApproveAppRegistrationAction{}.ObjectType(), id)
 	}
-	if a, ok := appRequest.Action(signer, id).(*userapi.ManageSwarmAction); !ok || !a.Actor().IsEqual(signer) {
-		t.Errorf("app request action %v; want %v for the signer", a, userapi.ManageSwarmAction{}.ObjectType())
+	if a, ok := appRequest.Action(signer, id).(*userapi.SwarmManagerRole); !ok || !a.Actor().IsEqual(signer) {
+		t.Errorf("app request action %v; want %v for the signer", a, userapi.SwarmManagerRole{}.ObjectType())
 	}
 	if len(kinds) != 2 || registration.Approve != nil || appRequest.Approve != nil {
 		t.Errorf("%d answer kinds, approving with %p and %p; want two with no approve function", len(kinds), registration.Approve, appRequest.Approve)

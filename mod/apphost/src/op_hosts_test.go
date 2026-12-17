@@ -87,7 +87,7 @@ func (l *contractLookup) Find(*astral.Context) (found []*authapi.SignedContract,
 }
 
 func hostedContract(app, host *astral.Identity) *authapi.SignedContract {
-	return contractFor(host, app, apphost.HostedAppAction{}.ObjectType())
+	return contractFor(host, app, apphost.HostedIdentityRole{}.ObjectType())
 }
 
 func contractFor(issuer, subject *astral.Identity, action string) *authapi.SignedContract {
@@ -104,7 +104,7 @@ func hostsModule(self *astral.Identity, contracts ...*authapi.SignedContract) (*
 	index := &contractIndex{recordingAuth: &recordingAuth{verdict: true}, contracts: contracts}
 	mod := &Module{
 		Deps: Deps{Auth: index, Dir: &namingDir{}},
-		node: &serveAppsNode{id: self},
+		node: &hostingNode{id: self},
 		log:  log.New(nil),
 	}
 	return mod, index
@@ -170,7 +170,7 @@ func sortedStrings(ids ...*astral.Identity) []string {
 }
 
 // TestHostsNamesTheIssuersOfTheAppsHostedAppContracts: apphost.hosts looks up the
-// app's hosted_app contracts and names each issuer once, this node among them. Another app's contract and the app's contract for another
+// app's hosting contracts and names each issuer once, this node among them. Another app's contract and the app's contract for another
 // action name no host.
 func TestHostsNamesTheIssuersOfTheAppsHostedAppContracts(t *testing.T) {
 	self, sibling, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -197,7 +197,7 @@ func TestHostsNamesTheIssuersOfTheAppsHostedAppContracts(t *testing.T) {
 	if !lookup.subject.IsEqual(app) || lookup.issuer != nil {
 		t.Fatalf("apphost.hosts looked up issuer %v subject %v; want subject %v and any issuer", lookup.issuer, lookup.subject, app)
 	}
-	if want := []string{apphost.HostedAppAction{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
+	if want := []string{apphost.HostedIdentityRole{}.ObjectType()}; !slices.Equal(lookup.actions, want) {
 		t.Fatalf("apphost.hosts looked up actions %v; want %v", lookup.actions, want)
 	}
 }
@@ -227,7 +227,7 @@ func TestHostsResolvesTheAppByAlias(t *testing.T) {
 	}
 }
 
-// TestHostsOfAnUnknownAppIsEOSAlone: an app with no hosted_app contract in the
+// TestHostsOfAnUnknownAppIsEOSAlone: an app with no hosting contract in the
 // index has no known host, and the reply is EOS alone.
 func TestHostsOfAnUnknownAppIsEOSAlone(t *testing.T) {
 	self, sibling := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -262,7 +262,7 @@ func TestHostsRefusesAQueryOffALink(t *testing.T) {
 	mod, index := hostsModule(self, hostedContract(app, self))
 	w := newRecordingWriter()
 
-	err := routeAdminManageAppsFromNetwork(t, mod.OpHosts, astral.GenerateIdentity(), "apphost.hosts?app="+app.String(), w)
+	err := routeFromNetwork(t, mod.OpHosts, astral.GenerateIdentity(), "apphost.hosts?app="+app.String(), w)
 
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -320,7 +320,7 @@ func TestHostsRefusesACallerWithoutSeeSwarm(t *testing.T) {
 	}
 }
 
-// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's hosted_app
+// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's hosting
 // contract stays indexed, and apphost.hosts on a claimed node leaves it out;
 // this node, a member of its own swarm, stays listed (A2G8).
 func TestHostsOnAClaimedNodeNamesOnlySwarmMembers(t *testing.T) {

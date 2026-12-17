@@ -26,8 +26,7 @@ func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
 	s := siblings(t)
 	a, b := s.a, s.b
 	private, open := advertiseOn(t, b, false), advertiseOn(t, b, true)
-	// why: no node discovers on a sibling as itself until the Privileged clause (authorizers
-	// phase 3), so a contract the user signs grants a the discovery of player on b.
+	// why: a is no manager, so a contract the user signs grants a the discovery of player on b.
 	indexSigned(t, discoveryContract(s.user, a.Identity(), b.Identity()), b, a, b)
 
 	if got := discoverOn(t, a, s.user); !sameIDs(got, private, open) {
@@ -35,9 +34,9 @@ func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
 	}
 
 	app := provisionApp(t, a)
-	// why: b answers a carry in the app's name once it holds a's hosted_app contract to the
+	// why: b answers a carry in the app's name once it holds a's hosting contract to the
 	// app, which reaches b through the swarm state.
-	nodetest.WaitFor(t, "b holds the app's hosted_app contract", func() bool {
+	nodetest.WaitFor(t, "b holds the app's hosting contract", func() bool {
 		return holdsHostedApp(b, a.Identity(), app)
 	})
 	if got := discoverOn(t, a, app); !sameIDs(got, open) {
@@ -137,7 +136,7 @@ func discoveryContract(issuer, subject, node *astral.Identity) *authapi.Contract
 		Issuer:  issuer,
 		Subject: subject,
 		Clauses: []*authapi.Clause{{
-			Type:        astral.String8(services.ServiceDiscoveryAction{}.ObjectType()),
+			Type:        astral.String8(services.DiscoverServiceAction{}.ObjectType()),
 			Constraints: scope,
 		}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
@@ -161,12 +160,12 @@ func indexSigned(t *testing.T, c *authapi.Contract, issuer, subject, target *nod
 	}
 }
 
-// holdsHostedApp reports whether n indexed the hosted_app contract host issued app.
+// holdsHostedApp reports whether n indexed the contract that gives app HostedIdentityRole from host.
 func holdsHostedApp(n *nodetest.Node, host, app *astral.Identity) bool {
 	contracts, err := authOf(n).SignedContracts().
 		WithIssuer(host).
 		WithSubject(app).
-		WithAction(&apphostapi.HostedAppAction{}).
+		WithAction(&apphostapi.HostedIdentityRole{}).
 		Find(astral.NewContext(nil))
 	return err == nil && len(contracts) > 0
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
@@ -60,9 +61,6 @@ type opRequestContractArgs struct {
 // of the request, each answer to it as it arrives, and its result: the one
 // link from this node to the app that names the request.
 //
-// why: no named action guards this op; it answers only an app this node
-// hosts, and a contract reaches the app only once a node that auth allows
-// answers its request (chain ticket, flow for one permit request).
 // note: the live link is read from the auth index; the walk decides at use
 // what it authorizes.
 func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.IncomingQuery, args opRequestContractArgs) error {
@@ -86,7 +84,11 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 		return ch.Send(astral.NewErrOriginNotAllowed(webOrigin))
 	}
 	app := query.Caller()
-	if !mod.isHostedApp(ctx, app) {
+	// why: a local caller carrying no identity is promoted to this node (core/router.go).
+	if app.IsEqual(mod.node.Identity()) {
+		return ch.Send(authapi.ErrNotPermitted)
+	}
+	if !mod.Auth.Authorize(ctx, &apphostapi.HostedIdentityRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(app)}}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
 	if mod.User == nil || mod.User.Identity() == nil {
@@ -160,11 +162,10 @@ func undelegable(permits []*authapi.Clause) []*authapi.Clause {
 }
 
 // liveChain returns an active contract from this node to app that names a
-// request and holds each permit of asked, while this node is Privileged or
+// request and holds each permit of asked, while this node is a manager or
 // the link has a live parent link, or nil.
 //
-// why a Privileged node needs no parent: it heads the chain of a link it
-// issues.
+// why a manager needs no parent: it heads the chain of a link it issues.
 func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []*authapi.Clause) *authapi.SignedContract {
 	self := mod.node.Identity()
 	links, err := mod.Auth.SignedContracts().
@@ -175,9 +176,9 @@ func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []
 		mod.log.Errorv(1, "error finding the contracts of %v: %v", app, err)
 		return nil
 	}
-	privileged := mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: authapi.NewAction(self)})
+	manager := mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(self)}})
 	for _, link := range links {
-		if link.RequestID != nil && holdsPermits(link.Clauses, asked) && (privileged || mod.hasLiveParent(ctx, link.RequestID)) {
+		if link.RequestID != nil && holdsPermits(link.Clauses, asked) && (manager || mod.hasLiveParent(ctx, link.RequestID)) {
 			return link
 		}
 	}

@@ -249,16 +249,14 @@ func (mod *Module) recheck(ctx *astral.Context, id *astral.Identity) {
 		}
 		mod.recheckCarry(ctx, od)
 	}
-	bindings := mod.authority.bindingsOf(id)
-	if len(bindings) == 0 {
-		return
-	}
-	if mod.Auth.Authorize(ctx, &auth.ServeAppsAction{Action: auth.NewAction(id)}) {
-		return
-	}
-	mod.log.Logv(1, "%v lost serve apps; closing its %v bindings", id, len(bindings))
-	for _, b := range bindings {
-		b.Close()
+	for _, b := range mod.authority.bindingsOf(id) {
+		for _, name := range b.Names() {
+			if !mod.Auth.Authorize(ctx, &services.AdvertiseServiceAction{Check: auth.NewCheck(id), Service: astral.String8(name)}) {
+				mod.log.Logv(1, "%v may no longer advertise %v; closing its binding", id, name)
+				b.Close()
+				break
+			}
+		}
 	}
 }
 

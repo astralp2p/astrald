@@ -54,6 +54,8 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 	}
 
 	n.Restart()
+	// why: the ban veto refuses the app until the user module has read the swarm state.
+	<-n.Modules().Find("user").(usermod.Module).Ready()
 	if second := requestContractOn(t, n, app, permits); !second.IsEqual(first) {
 		t.Fatalf("a call after a restart answered the request %v; want it to re-attach to %v", second, first)
 	}

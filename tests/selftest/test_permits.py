@@ -62,7 +62,7 @@ class TestDiscoveryPermit(unittest.TestCase):
     def test_it_scopes_the_services_to_any_node_with_one_rule(self):
         self.assertEqual(permits.discovery_permit("a", "b"), {
             "Type": "mod.auth.clause",
-            "Object": {"Type": "mod.services.service_discovery_action",
+            "Object": {"Type": "mod.services.discover_service_action",
                        "Constraints": [{"Type": "mod.services.discovery_scope",
                                         "Object": {"Rules": [{"Nodes": [], "Services": ["a", "b"]}]}}]}})
 

@@ -44,7 +44,9 @@ User stores the signed contract in `local`, which the auth indexer follows.
 node1 holds the keys of both parties, so it admits the contract as node-local
 (`admitToIndex` in `mod/user/src/index_admission.go`). The walk then reaches
 the User, who holds StoreObjects at every chain link (`objectsAuthorizer` in
-`mod/user/src/authorizers.go`).
+`mod/user/src/authorizers.go`). `apphost.hold_object` asks `HoldObjectAction`,
+which an app passes while it holds StoreObjects (`storesObjects` in
+`mod/apphost/src/authorizers.go`).
 
 ## What each object proves
 

@@ -8,7 +8,6 @@ import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	apphostsrc "github.com/astralp2p/astrald/mod/apphost/src"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 )
@@ -48,11 +47,12 @@ func answerActions() []answerAction {
 	return []answerAction{approveRegistration, approveJoin, approveExpel}
 }
 
-// registrationHandler returns the clause of the app registration that
-// mod/apphost registers for the user and every manager, read from mod.
+// registrationHandler returns the row of the app registration that
+// mod/apphost registers for the user and every manager, bound to the auth of mod.
 func registrationHandler(mod *Module) authmod.TypedHandler {
-	host := &apphostsrc.Module{Deps: apphostsrc.Deps{Auth: mod.Auth}, OptionalDeps: apphostsrc.OptionalDeps{User: mod}}
-	return authmod.Func[*apphost.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration)
+	h := authmod.ByRole[*user.SwarmManagerRole, *apphost.ApproveAppRegistrationAction]()
+	h.(interface{ Bind(authmod.Module) }).Bind(mod.Auth)
+	return h
 }
 
 // answerWalk is connectWalk with registrationHandler.

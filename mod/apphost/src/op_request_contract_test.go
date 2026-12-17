@@ -135,7 +135,7 @@ func (u *contractUser) called() int {
 }
 
 // contractHost is a module on a claimed node self over the real auth index,
-// with app hosted on it: self's hosted_app contract to the app is indexed.
+// with app hosted on it: self's hosting contract to the app is indexed.
 type contractHost struct {
 	mod       *Module
 	authority *authsrc.Module
@@ -146,17 +146,18 @@ type contractHost struct {
 func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 	t.Helper()
 	authority, mod := hostingAuthority(t, self)
-	mod.Crypto = serveAppsKeys{}
+	mod.Crypto = hostingKeys{}
 	u := newContractUser(self)
 	mod.User = u
 	// why a handler of the test: the user module's handler and the contracts it
-	// reads are not under test; the host holds ManageSwarmAction when the test
+	// reads are not under test; the host holds SwarmManagerRole when the test
 	// gave it.
-	authority.Add(authmod.Func[*userapi.ManageSwarmAction](func(_ *astral.Context, a *userapi.ManageSwarmAction) bool {
+	authority.Add(mod.Authorizers()...)
+	authority.Add(authmod.Func[*userapi.SwarmManagerRole](func(_ *astral.Context, a authapi.Authorizable) bool {
 		return a.Actor().IsEqual(self) && slices.Contains(u.powers, a.ObjectType())
 	}))
 	app := astral.GenerateIdentity()
-	indexContract(t, authority, self, app, hostedAppType)
+	indexContract(t, authority, self, app, hostedRoleType)
 	return &contractHost{mod: mod, authority: authority, user: u, app: app}
 }
 
@@ -189,7 +190,7 @@ func requestContractQuery(t *testing.T, mod *Module, q *astral.InFlightQuery, pe
 		_ = s.Send(p)
 	}
 	_ = s.Send(&astral.EOS{})
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 	return answersOf(t, w)
 }
 
@@ -371,7 +372,7 @@ func TestRequestContractFilesRequestOnce(t *testing.T) {
 	}
 
 	other := astral.GenerateIdentity()
-	indexContract(t, h.authority, h.mod.node.Identity(), other, hostedAppType)
+	indexContract(t, h.authority, h.mod.node.Identity(), other, hostedRoleType)
 	requestContract(t, h.mod, other, asked)
 	requestContract(t, h.mod, h.app, want[:1])
 	if n := len(h.user.filedRequests()); n != 3 {
@@ -436,9 +437,9 @@ func withConstraints(p *authapi.Clause) *authapi.Clause {
 }
 
 // TestRequestContractRefusalRows: the op refuses a query off a link, a query
-// from a web origin, a caller this node does not host, a call on an unclaimed
-// node and a call that asks for no permit, and reads and writes no SwarmState
-// entry.
+// from a web origin, a caller this node does not host, this node, a call on an
+// unclaimed node and a call that asks for no permit, and reads and writes no
+// SwarmState entry.
 func TestRequestContractRefusalRows(t *testing.T) {
 	asked := permits(seeObjectsType)
 	for name, tc := range map[string]struct {
@@ -459,9 +460,12 @@ func TestRequestContractRefusalRows(t *testing.T) {
 		"a caller this node does not host": {func(t *testing.T, h *contractHost) []astral.Object {
 			return requestContract(t, h.mod, astral.GenerateIdentity(), asked)
 		}, authapi.ErrNotPermitted.Error()},
+		"this node": {func(t *testing.T, h *contractHost) []astral.Object {
+			return requestContract(t, h.mod, h.mod.node.Identity(), asked)
+		}, authapi.ErrNotPermitted.Error()},
 		"an app of another host": {func(t *testing.T, h *contractHost) []astral.Object {
 			app := astral.GenerateIdentity()
-			indexContract(t, h.authority, astral.GenerateIdentity(), app, hostedAppType)
+			indexContract(t, h.authority, astral.GenerateIdentity(), app, hostedRoleType)
 			return requestContract(t, h.mod, app, asked)
 		}, authapi.ErrNotPermitted.Error()},
 		"an unclaimed node": {func(t *testing.T, h *contractHost) []astral.Object {
@@ -517,7 +521,7 @@ func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
 		powers  []string
 		covered bool
 	}{
-		{"a Privileged host", []string{manageSwarmAction}, true},
+		{"a manager host", []string{managerRole}, true},
 		{"a Member host", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -664,7 +668,7 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 	self := secp256k1api.Identity(secp256k1api.PublicKey(hostKey))
 	h := newContractHost(t, self)
 	h.app = secp256k1api.Identity(secp256k1api.PublicKey(appKey))
-	indexContract(t, h.authority, self, h.app, hostedAppType)
+	indexContract(t, h.authority, self, h.app, hostedRoleType)
 	h.user.members = []*astral.Identity{secp256k1api.Identity(secp256k1api.PublicKey(approverKey))}
 
 	request := requestIDOf(t, "request")

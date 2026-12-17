@@ -29,7 +29,7 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
 * The app registers a fresh identity on its node with `ServeApps`
   (`apphost.register`). With `APP_ANSWER_TOKEN` set, the User's token on the
   node `APP_ANSWER_ENDPOINT` names, it then asks its host for a
-  `ServiceDiscovery` permit scoped to `S` with `apphost.request_contract`, and
+  `DiscoverService` permit scoped to `S` with `apphost.request_contract`, and
   that node answers the request (`tests/e2e/internal/provider`
   `RequestPermits`). An app hosted on a Member is no swarm caller on the other
   nodes, so its follow sees their open providers of `S` only through the

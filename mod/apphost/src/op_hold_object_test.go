@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -112,10 +113,10 @@ func checkHoldCount(t *testing.T, mod *Module, app *astral.Identity, n int) {
 	}
 }
 
-// TestHoldObjectRefusesCallerWithoutStoreObjects: apphost.hold_object asks
-// StoreObjects for the caller before it places a hold, in single and batch mode,
+// TestHoldObjectRefusesCallerWithoutHoldObject: apphost.hold_object asks
+// HoldObjectAction for the caller before it places a hold, in single and batch mode,
 // and a refusal answers not permitted and stores nothing.
-func TestHoldObjectRefusesCallerWithoutStoreObjects(t *testing.T) {
+func TestHoldObjectRefusesCallerWithoutHoldObject(t *testing.T) {
 	for _, args := range []string{"?id=" + heldFullID().String(), ""} {
 		t.Run("args="+args, func(t *testing.T) {
 			mod := holdModule(t)
@@ -135,8 +136,8 @@ func TestHoldObjectRefusesCallerWithoutStoreObjects(t *testing.T) {
 			if len(actions) != 1 {
 				t.Fatalf("apphost.hold_object made %d authorization calls; want 1", len(actions))
 			}
-			if _, ok := actions[0].(*auth.StoreObjectsAction); !ok {
-				t.Fatalf("apphost.hold_object named %q; want %q", actions[0].ObjectType(), auth.StoreObjectsAction{}.ObjectType())
+			if _, ok := actions[0].(*apphostapi.HoldObjectAction); !ok {
+				t.Fatalf("apphost.hold_object named %q; want %q", actions[0].ObjectType(), apphostapi.HoldObjectAction{}.ObjectType())
 			}
 			if !actions[0].Actor().IsEqual(app) {
 				t.Fatalf("apphost.hold_object named actor %v; want the caller %v", actions[0].Actor(), app)

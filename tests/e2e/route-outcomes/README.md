@@ -36,7 +36,7 @@ node1's relay loop answers a relay's code 1 as the refusal it is
 never leaves node1: `core.Router` returns the directory filter's
 `ErrTargetNotAllowed` as it is (`core/router.go`).
 
-The caller asks its host for a `ServiceDiscovery` permit scoped to
+The caller asks its host for a `DiscoverService` permit scoped to
 `route-outcomes-echo` with `apphost.request_contract`, and the User answers on
 node1 (`tests/e2e/internal/provider` `RequestPermits`), so the swarm
 discovery in `handler_gone` lists the provider under the caller's permit. The

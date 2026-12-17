@@ -127,14 +127,14 @@ func awaitResult(t *testing.T, n *nodetest.Node, req *astral.ObjectID) *authapi.
 	return sc
 }
 
-// appsMinted returns the number of hosted_app contracts from n that name the
+// appsMinted returns the number of hosting contracts from n that name the
 // request req in the auth index of n.
 func appsMinted(t *testing.T, n *nodetest.Node, req *astral.ObjectID) (count int) {
 	t.Helper()
 	list, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
-		WithIssuer(n.Identity()).WithAction(&apphost.HostedAppAction{}).Find(astral.NewContext(nil))
+		WithIssuer(n.Identity()).WithAction(&apphost.HostedIdentityRole{}).Find(astral.NewContext(nil))
 	if err != nil {
-		t.Fatalf("find the hosted_app contracts of %v: %v", n.Identity(), err)
+		t.Fatalf("find the hosting contracts of %v: %v", n.Identity(), err)
 	}
 	for _, sc := range list {
 		if sc.RequestID != nil && sc.RequestID.IsEqual(req) {

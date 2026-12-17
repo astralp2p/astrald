@@ -52,14 +52,14 @@ func (a *permitAuth) setBlock(ch chan struct{}) {
 	a.block = ch
 }
 
-// SignedContracts finds a hosted_app contract unless refuse named its type.
+// SignedContracts finds a hosting contract unless refuse named its type.
 func (a *permitAuth) SignedContracts() authmod.ContractQueryBuilder {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return hostedQuery{refused: a.refused[apphost.HostedAppAction{}.ObjectType()]}
+	return hostedQuery{refused: a.refused[apphost.HostedIdentityRole{}.ObjectType()]}
 }
 
-// hostedQuery answers a lookup of a hosted_app contract with one contract, or
+// hostedQuery answers a lookup of a hosting contract with one contract, or
 // with none when refused.
 type hostedQuery struct{ refused bool }
 
@@ -112,7 +112,7 @@ func (a *permitAuth) Authorize(_ *astral.Context, action authapi.ActionObject) b
 	if refused {
 		return false
 	}
-	d, ok := action.(*services.ServiceDiscoveryAction)
+	d, ok := action.(*services.DiscoverServiceAction)
 	if !ok {
 		return true
 	}
@@ -218,12 +218,12 @@ func TestPrivateProviderNeedsAPermit(t *testing.T) {
 // A discovery without names returns exactly what the caller may see: open
 // providers for a swarm app, plus the private ones it holds permits for.
 //
-// note: A is Privileged in B's swarm, because only a Privileged node carries
-// a discovery without names (TestPrivilegedCarrierDiscoversWithoutNames). B
+// note: A is a manager in B's swarm, because only a manager carries
+// a discovery without names (TestManagerCarrierDiscoversWithoutNames). B
 // sends A every offering, and A filters them for its caller.
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.auth.setPowers(v.a.node.Identity(), manageSwarmAction)
+	v.auth.setPowers(v.a.node.Identity(), managerRole)
 	advertise(t, v.a, "player", available)
 	advertise(t, v.a, "wallet&open=false", available)
 	advertise(t, v.a, "secret&open=false", available)
@@ -371,11 +371,11 @@ func TestPrivateListChangeOnAMemberRetagsItsFollow(t *testing.T) {
 }
 
 // Who sees open offerings: a swarm app and the user; never a swarm node, a
-// Privileged one included, the node itself, the zero identity, or an identity
+// manager included, the node itself, the zero identity, or an identity
 // outside the swarm.
 func TestIsSwarmCaller(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.auth.setPowers(v.b.node.Identity(), manageSwarmAction)
+	v.auth.setPowers(v.b.node.Identity(), managerRole)
 	usr := astral.GenerateIdentity()
 	v.a.User.(*swarmUser).user = usr
 	ctx := astral.NewContext(nil)
@@ -386,7 +386,7 @@ func TestIsSwarmCaller(t *testing.T) {
 	}{
 		{"swarm app", v.app, true},
 		{"user", usr, true},
-		{"Privileged swarm node", v.b.node.Identity(), false},
+		{"manager swarm node", v.b.node.Identity(), false},
 		{"this node", v.a.node.Identity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

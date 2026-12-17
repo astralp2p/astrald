@@ -22,17 +22,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// serveAppsOp is one row of the ServeApps surface in mod/apphost: the op, a
+// hostingOp is one row of the RegisterHandlerAction surface in mod/apphost: the op, a
 // query that binds its required arguments, and a count of what it installed.
-type serveAppsOp struct {
+type hostingOp struct {
 	name      string
 	op        func(*Module) any
 	args      string
 	installed func(*Module) int
 }
 
-func serveAppsOps() []serveAppsOp {
-	return []serveAppsOp{
+func hostingOps() []hostingOp {
+	return []hostingOp{
 		{
 			name:      "apphost.register_handler",
 			op:        func(m *Module) any { return m.OpRegisterHandler },
@@ -42,8 +42,8 @@ func serveAppsOps() []serveAppsOp {
 	}
 }
 
-// routeServeAppsFromNetwork is route for a query that arrived over a link.
-func routeServeAppsFromNetwork(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
+// routeFromNetwork is route for a query that arrived over a link.
+func routeFromNetwork(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
 	t.Helper()
 
 	op, err := routing.NewOp(fn)
@@ -61,9 +61,9 @@ func routeServeAppsFromNetwork(t *testing.T, fn any, caller *astral.Identity, qu
 	return err
 }
 
-// awaitServeAppsClose waits for the op to close the caller's connection, which
+// awaitClose waits for the op to close the caller's connection, which
 // it does on return.
-func awaitServeAppsClose(t *testing.T, w *recordingWriter) {
+func awaitClose(t *testing.T, w *recordingWriter) {
 	t.Helper()
 
 	select {
@@ -73,21 +73,20 @@ func awaitServeAppsClose(t *testing.T, w *recordingWriter) {
 	}
 }
 
-// TestServeAppsRefusesCallerWithoutPermits is the coverage measure for the
-// ServeApps action in mod/apphost: every hosting op must ask before it acts,
-// and must reject when the answer is no.
+// TestRegisterHandlerRefusesCallerWithoutPermits: every hosting op must ask before it acts, and must reject when
+// the answer is no.
 //
-// The module is a bare struct holding only the auth dependency. An op that
+// The module is a bare struct holding only the auth dependency and the node. An op that
 // reached past its authorization check writes an ack or panics on a nil field,
 // so "installs nothing" is enforced by the byte count as well as the handler
 // count.
-func TestServeAppsRefusesCallerWithoutPermits(t *testing.T) {
+func TestRegisterHandlerRefusesCallerWithoutPermits(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range serveAppsOps() {
+	for _, op := range hostingOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
-			mod := &Module{Deps: Deps{Auth: authority}}
+			mod := &Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: astral.GenerateIdentity()}}
 			w := newRecordingWriter()
 
 			err := route(t, op.op(mod), caller, op.name+op.args, w)
@@ -104,9 +103,9 @@ func TestServeAppsRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("%s made %d authorization calls; want exactly 1", op.name, len(actions))
 			}
 
-			action, ok := actions[0].(*authapi.ServeAppsAction)
+			action, ok := actions[0].(*apphost.RegisterHandlerAction)
 			if !ok {
-				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), authapi.ServeAppsAction{}.ObjectType())
+				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), apphost.RegisterHandlerAction{}.ObjectType())
 			}
 
 			if !action.Actor().IsEqual(caller) {
@@ -120,19 +119,18 @@ func TestServeAppsRefusesCallerWithoutPermits(t *testing.T) {
 	}
 }
 
-// TestServeAppsKeepsTheNetworkOriginRefusal holds the refusal that predates
-// ServeApps: a network caller is rejected before any authorization is asked,
+// TestRegisterHandlerKeepsTheNetworkOriginRefusal: a network caller is rejected before any authorization is asked,
 // so no grant or contract lets a remote identity host on this node.
-func TestServeAppsKeepsTheNetworkOriginRefusal(t *testing.T) {
+func TestRegisterHandlerKeepsTheNetworkOriginRefusal(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range serveAppsOps() {
+	for _, op := range hostingOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: true}
 			mod := &Module{Deps: Deps{Auth: authority}}
 			w := newRecordingWriter()
 
-			err := routeServeAppsFromNetwork(t, op.op(mod), caller, op.name+op.args, w)
+			err := routeFromNetwork(t, op.op(mod), caller, op.name+op.args, w)
 
 			if err != nil {
 				t.Fatalf("route: %v", err)
@@ -152,20 +150,20 @@ func TestServeAppsKeepsTheNetworkOriginRefusal(t *testing.T) {
 	}
 }
 
-// TestServeAppsRegisterHandlerInstallsForTheCaller covers the granted path: the
+// TestRegisterHandlerInstallsForTheCaller covers the granted path: the
 // refusal table would still pass against an op that refuses unconditionally.
 // The handler answers for the caller, never for an identity the query names.
-func TestServeAppsRegisterHandlerInstallsForTheCaller(t *testing.T) {
+func TestRegisterHandlerInstallsForTheCaller(t *testing.T) {
 	authority := &recordingAuth{verdict: true}
-	mod := &Module{Deps: Deps{Auth: authority}, log: log.New(nil)}
+	mod := &Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
 	caller := astral.GenerateIdentity()
 	w := newRecordingWriter()
-	op := serveAppsOps()[0]
+	op := hostingOps()[0]
 
 	if err := route(t, op.op(mod), caller, op.name+op.args, w); err != nil {
 		t.Fatalf("%s refused an authorized caller: %v", op.name, err)
 	}
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 
 	if w.written() == 0 {
 		t.Fatalf("%s sent no ack to an authorized caller", op.name)
@@ -178,6 +176,29 @@ func TestServeAppsRegisterHandlerInstallsForTheCaller(t *testing.T) {
 
 	if !handlers[0].Identity.IsEqual(caller) {
 		t.Fatalf("%s installed a handler for %v; want the caller %v", op.name, handlers[0].Identity, caller)
+	}
+}
+
+// TestRegisterHandlerRefusesTheNode: this node's identity, which a caller-less local query runs as, is refused
+// whatever the authority answers, and nothing is asked or installed.
+func TestRegisterHandlerRefusesTheNode(t *testing.T) {
+	authority := &recordingAuth{verdict: true}
+	node := astral.GenerateIdentity()
+	mod := &Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: node}, log: log.New(nil)}
+	w := newRecordingWriter()
+	op := hostingOps()[0]
+
+	if err := route(t, op.op(mod), node, op.name+op.args, w); err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if n := len(authority.recorded()); n != 0 {
+		t.Fatalf("%s made %d authorization calls for the node; want none", op.name, n)
+	}
+	if n := op.installed(mod); n != 0 {
+		t.Fatalf("%s installed %d handlers for the node; want none", op.name, n)
 	}
 }
 
@@ -213,12 +234,12 @@ func registerService(t *testing.T, mod *Module, guestID, host *astral.Identity) 
 	return reply
 }
 
-// TestServeAppsRegisterServiceRefusesAHostWithoutPermits holds the WebSocket
+// TestRegisterServiceRefusesAHostWithoutPermits holds the WebSocket
 // hosting path to the op's bar: an authenticated guest hosting as itself is
-// denied without ServeApps, and no handler is installed.
-func TestServeAppsRegisterServiceRefusesAHostWithoutPermits(t *testing.T) {
+// denied without RegisterHandlerAction, and no handler is installed.
+func TestRegisterServiceRefusesAHostWithoutPermits(t *testing.T) {
 	authority := &recordingAuth{verdict: false}
-	mod := &Module{Deps: Deps{Auth: authority}, log: log.New(nil)}
+	mod := &Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
 	host := astral.GenerateIdentity()
 
 	reply := registerService(t, mod, host, host)
@@ -233,9 +254,9 @@ func TestServeAppsRegisterServiceRefusesAHostWithoutPermits(t *testing.T) {
 		t.Fatalf("register_service_msg made %d authorization calls; want exactly 1", len(actions))
 	}
 
-	action, ok := actions[0].(*authapi.ServeAppsAction)
+	action, ok := actions[0].(*apphost.RegisterHandlerAction)
 	if !ok {
-		t.Fatalf("register_service_msg named %q; want %q", actions[0].ObjectType(), authapi.ServeAppsAction{}.ObjectType())
+		t.Fatalf("register_service_msg named %q; want %q", actions[0].ObjectType(), apphost.RegisterHandlerAction{}.ObjectType())
 	}
 
 	if !action.Actor().IsEqual(host) {
@@ -247,12 +268,12 @@ func TestServeAppsRegisterServiceRefusesAHostWithoutPermits(t *testing.T) {
 	}
 }
 
-// TestServeAppsRegisterServiceNamesTheHostedIdentity covers the granted sudo
-// path: ServeApps is asked for the identity the handler answers for, never for
+// TestRegisterServiceNamesTheHostedIdentity covers the granted sudo
+// path: RegisterHandlerAction is asked for the identity the handler answers for, never for
 // the guest acting as it.
-func TestServeAppsRegisterServiceNamesTheHostedIdentity(t *testing.T) {
+func TestRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 	authority := &recordingAuth{verdict: true}
-	mod := &Module{Deps: Deps{Auth: authority}, log: log.New(nil)}
+	mod := &Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
 	guestID := astral.GenerateIdentity()
 	host := astral.GenerateIdentity()
 
@@ -264,12 +285,12 @@ func TestServeAppsRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 
 	actions := authority.recorded()
 	if len(actions) != 2 {
-		t.Fatalf("register_service_msg made %d authorization calls; want sudo then ServeApps", len(actions))
+		t.Fatalf("register_service_msg made %d authorization calls; want sudo then RegisterHandlerAction", len(actions))
 	}
 
-	action, ok := actions[1].(*authapi.ServeAppsAction)
+	action, ok := actions[1].(*apphost.RegisterHandlerAction)
 	if !ok {
-		t.Fatalf("register_service_msg named %q second; want %q", actions[1].ObjectType(), authapi.ServeAppsAction{}.ObjectType())
+		t.Fatalf("register_service_msg named %q second; want %q", actions[1].ObjectType(), apphost.RegisterHandlerAction{}.ObjectType())
 	}
 
 	if !action.Actor().IsEqual(host) {
@@ -282,51 +303,75 @@ func TestServeAppsRegisterServiceNamesTheHostedIdentity(t *testing.T) {
 	}
 }
 
-// serveAppsSigner signs and indexes every contract without checking it.
-type serveAppsSigner struct{ authmod.Module }
+// TestRegisterServiceRefusesTheNode: a guest registering a service for this node's identity, as itself or through
+// sudo, is refused whatever the authority answers, and nothing is asked or installed.
+func TestRegisterServiceRefusesTheNode(t *testing.T) {
+	node := astral.GenerateIdentity()
+	for name, guestID := range map[string]*astral.Identity{"as the node": node, "through sudo": astral.GenerateIdentity()} {
+		t.Run(name, func(t *testing.T) {
+			authority := &recordingAuth{verdict: true}
+			mod := &Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: node}, log: log.New(nil)}
 
-func (serveAppsSigner) SignContract(*astral.Context, *authapi.SignedContract) error { return nil }
-func (serveAppsSigner) SignIssuer(*astral.Context, *authapi.SignedContract) (*cryptoapi.Signature, error) {
+			reply := registerService(t, mod, guestID, node)
+
+			if refusal, ok := reply.(*apphost.ErrorMsg); !ok || refusal.Code != apphost.ErrCodeDenied {
+				t.Fatalf("register_service_msg for the node answered %v; want error_msg{%v}", reply.ObjectType(), apphost.ErrCodeDenied)
+			}
+			if n := len(authority.recorded()); n != 0 {
+				t.Fatalf("register_service_msg made %d authorization calls for the node; want none", n)
+			}
+			if n := len(mod.serviceHandlers.Clone()); n != 0 {
+				t.Fatalf("register_service_msg installed %d handlers for the node; want none", n)
+			}
+		})
+	}
+}
+
+// hostingSigner signs and indexes every contract without checking it.
+type hostingSigner struct{ authmod.Module }
+
+func (hostingSigner) SignContract(*astral.Context, *authapi.SignedContract) error { return nil }
+func (hostingSigner) SignIssuer(*astral.Context, *authapi.SignedContract) (*cryptoapi.Signature, error) {
 	return nil, nil
 }
-func (serveAppsSigner) IndexContract(*astral.Context, *authapi.SignedContract) error { return nil }
+func (hostingSigner) IndexContract(*astral.Context, *authapi.SignedContract) error { return nil }
 
-// serveAppsKeys accepts every key into the index, and signs every object with
+// hostingKeys accepts every key into the index, and signs every object with
 // a signature that no key made.
-type serveAppsKeys struct{ cryptomod.Module }
+type hostingKeys struct{ cryptomod.Module }
 
-func (serveAppsKeys) AddToIndex(astral.Object) error { return nil }
+func (hostingKeys) AddToIndex(astral.Object) error { return nil }
 
 // PrivateKeyID holds the key of every identity.
-func (serveAppsKeys) PrivateKeyID(*cryptoapi.PublicKey) (*astral.ObjectID, error) {
+func (hostingKeys) PrivateKeyID(*cryptoapi.PublicKey) (*astral.ObjectID, error) {
 	return &astral.ObjectID{}, nil
 }
 
-func (serveAppsKeys) Sign(*astral.Context, *cryptoapi.PublicKey, cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+func (hostingKeys) Sign(*astral.Context, *cryptoapi.PublicKey, cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
 	return &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("test")}, nil
 }
 
-// serveAppsStore stores every object and keeps none of them.
-type serveAppsStore struct{ objects.Module }
+// hostingStore stores every object and keeps none of them.
+type hostingStore struct{ objects.Module }
 
-func (serveAppsStore) WriteDefault() objects.Repository { return nil }
+func (hostingStore) WriteDefault() objects.Repository { return nil }
 
-func (serveAppsStore) Store(*astral.Context, objects.Repository, astral.Object) (*astral.ObjectID, error) {
+func (hostingStore) Store(*astral.Context, objects.Repository, astral.Object) (*astral.ObjectID, error) {
 	return &astral.ObjectID{}, nil
 }
 
-// serveAppsNode is an astral.Node that only answers Identity.
-type serveAppsNode struct {
+// hostingNode is an astral.Node that only answers Identity.
+type hostingNode struct {
 	astral.Node
 	id *astral.Identity
 }
 
-func (n *serveAppsNode) Identity() *astral.Identity { return n.id }
+func (n *hostingNode) Identity() *astral.Identity { return n.id }
 
-// serveAppsRegistrar is a module that completes apphost.register: tokens
+// hostingRegistrar is a module that completes apphost.register: tokens
 // live in an in-memory database, signing and storing succeed, and an approver
 // approves every registration request at once (registrarUser).
-func serveAppsRegistrar(t *testing.T) *Module {
+func hostingRegistrar(t *testing.T) *Module {
 	t.Helper()
 
 	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -348,9 +393,9 @@ func serveAppsRegistrar(t *testing.T) *Module {
 	}
 
 	mod := &Module{
-		Deps:   Deps{Auth: serveAppsSigner{}, Crypto: serveAppsKeys{}, Objects: serveAppsStore{}, VFS: &recordingVFS{}},
+		Deps:   Deps{Auth: hostingSigner{}, Crypto: hostingKeys{}, Objects: hostingStore{}, VFS: &recordingVFS{}},
 		config: defaultConfig(),
-		node:   &serveAppsNode{id: astral.GenerateIdentity()},
+		node:   &hostingNode{id: astral.GenerateIdentity()},
 		log:    log.New(nil),
 		db:     db,
 	}
@@ -358,10 +403,10 @@ func serveAppsRegistrar(t *testing.T) *Module {
 	return mod
 }
 
-// permitSigner records every contract SignIssuer signs: the hosted_app
+// permitSigner records every contract SignIssuer signs: the hosting
 // contract.
 type permitSigner struct {
-	serveAppsSigner
+	hostingSigner
 	signed chan *authapi.Contract
 }
 
@@ -370,11 +415,11 @@ func (s permitSigner) SignIssuer(_ *astral.Context, sc *authapi.SignedContract) 
 	return nil, nil
 }
 
-// TestServeAppsRegistrationSignsNoPermitContract: once its request is
+// TestRegistrationSignsTheHostingContractAlone: once its request is
 // approved, an app that asks for nothing leaves apphost.register with a token
-// and its hosted_app contract alone.
-func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+// and its hosting contract alone.
+func TestRegistrationSignsTheHostingContractAlone(t *testing.T) {
+	mod := hostingRegistrar(t)
 	signer := permitSigner{signed: make(chan *authapi.Contract, 4)}
 	mod.Auth = signer
 	w := newRecordingWriter()
@@ -382,7 +427,7 @@ func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 	if err := register(t, mod, &apphost.RegisterRequest{}, w); err != nil {
 		t.Fatalf("apphost.register refused: %v", err)
 	}
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 
 	var tokens []dbAccessToken
 	if err := mod.db.Find(&tokens).Error; err != nil {
@@ -394,16 +439,16 @@ func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 	if len(signer.signed) != 1 {
 		t.Fatalf("apphost.register signed %d contracts; want 1", len(signer.signed))
 	}
-	if got, want := actions((<-signer.signed).Clauses), []string{apphost.HostedAppAction{}.ObjectType()}; !slices.Equal(got, want) {
-		t.Fatalf("the contract holds %v; want %v", got, want)
+	if got := actions((<-signer.signed).Clauses); !slices.Equal(got, hostingClauses) {
+		t.Fatalf("the contract holds %v; want %v", got, hostingClauses)
 	}
 }
 
 // TestProvisionAppSignsManagerPermitsAsGiven: sys.register_manager passes the
 // manager's contract permits through ProvisionApp, which signs them, with the
-// Delegation they carry, in the manager's one hosted_app contract.
+// Delegation they carry, in the manager's one hosting contract.
 func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	signer := permitSigner{signed: make(chan *authapi.Contract, 4)}
 	mod.Auth = signer
 
@@ -415,10 +460,10 @@ func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
 		t.Fatalf("ProvisionApp signed %d contracts; want 1", len(signer.signed))
 	}
 	c := <-signer.signed
-	if got, want := actions(c.Clauses), []string{apphost.HostedAppAction{}.ObjectType(), string(permit.Type)}; !slices.Equal(got, want) {
+	if got, want := actions(c.Clauses), append(slices.Clone(hostingClauses), string(permit.Type)); !slices.Equal(got, want) {
 		t.Fatalf("the contract holds %v; want %v", got, want)
 	}
-	if d := c.Clauses[1].Delegation; d != 2 {
+	if d := c.Clauses[2].Delegation; d != 2 {
 		t.Fatalf("the permit was signed with Delegation %d; want 2", d)
 	}
 }

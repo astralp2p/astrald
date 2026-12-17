@@ -26,12 +26,6 @@ func (mod *Module) OpListTokens(ctx *astral.Context, q *routing.IncomingQuery, a
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	// why AdminManageApps for a listing: a listed token is the bearer credential
-	// itself, so reading the list is administration.
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
-		return ch.Send(authapi.ErrNotPermitted)
-	}
-
 	var identity *astral.Identity
 	if args.Identity != "" {
 		identity, err = mod.Dir.ResolveIdentity(args.Identity)
@@ -42,6 +36,11 @@ func (mod *Module) OpListTokens(ctx *astral.Context, q *routing.IncomingQuery, a
 		if identity.IsZero() {
 			return ch.Send(astral.NewError("missing identity"))
 		}
+	}
+
+	// why the manage action for a listing: a listed token is the bearer credential itself.
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &apphost.ManageTokenAction{Check: authapi.NewCheck(q.Caller()), IdentityID: identity}) {
+		return ch.Send(authapi.ErrNotPermitted)
 	}
 
 	// get token list

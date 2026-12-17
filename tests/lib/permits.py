@@ -48,7 +48,7 @@ from lib import joinreq, jsonops, swarmstate
 CONTRACT_REQUEST = "mod.user.signed_contract_request"
 CONTRACT = joinreq.CONTRACT
 PERMIT = "mod.auth.clause"
-SERVICE_DISCOVERY = "mod.services.service_discovery_action"
+DISCOVER_SERVICE = "mod.services.discover_service_action"
 DISCOVERY_SCOPE = "mod.services.discovery_scope"
 SEE_OBJECTS = "mod.auth.see_objects_action"
 
@@ -67,13 +67,13 @@ def permit(action: str) -> dict:
 
 
 def discovery_permit(*names: str) -> dict:
-    """The envelope of a ServiceDiscovery permit for `names` on any node.
+    """The envelope of a DiscoverService permit for `names` on any node.
 
     why scoped: an unconstrained discovery permit covers nothing, and
     `apphost.request_contract` refuses it. No node in the rule is any node.
     """
     scope = {"Type": DISCOVERY_SCOPE, "Object": {"Rules": [{"Nodes": [], "Services": list(names)}]}}
-    return {"Type": PERMIT, "Object": {"Type": SERVICE_DISCOVERY, "Constraints": [scope]}}
+    return {"Type": PERMIT, "Object": {"Type": DISCOVER_SERVICE, "Constraints": [scope]}}
 
 
 async def request_contract(endpoint: str, token: str, actions: list[str | dict]) -> dict:

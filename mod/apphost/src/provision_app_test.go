@@ -50,7 +50,7 @@ func deniedProvisionCalls() (calls []provisionCall) {
 // and sudo with constraints it ignores, stay refused.
 func TestProvisionAppRefusesDeniedPermit(t *testing.T) {
 	steps := &registerSteps{}
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}

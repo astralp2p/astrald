@@ -11,6 +11,10 @@ on node1 as it goes. One answer therefore carries two claims the oracle can
 check independently: the id is a content hash the oracle recomputes for itself,
 and the object is either in node1's repository afterwards or it is not.
 
+The app is an identity of its own, registered on node1 by the User, and
+node2 targets that identity. The app stores through node1's own token, since
+an app holds no StoreObjects.
+
 The service is closed before this driver exits, so by the time the oracle runs
 the app is gone. That is deliberate — the oracle judges what the app left
 behind, never a live process it could interrogate.
@@ -19,6 +23,7 @@ import asyncio
 
 import astral
 
+from lib import swarm
 from lib.sessionio import load, write_facts
 
 OP = "test.app_query.absorb"
@@ -29,17 +34,24 @@ async def main():
     doc = load()
     n1, n2 = doc["nodes"]["node1"], doc["nodes"]["node2"]
 
-    # why n1's own token and not user_token: apphost.register_handler
-    # registers under the query's caller, so the identity this connection
-    # authenticates as is the identity the handler answers for. node2 targets
-    # node1, so the handler has to sit under node1's identity — serving as the
-    # User would register an app the sibling's query never resolves to.
-    async with await astral.connect(n1["endpoint"], token=n1["token"]) as host:
+    async with await astral.connect(n1["endpoint"],
+                                    token=doc["facts"]["user_token"]) as u:
+        app = await u.apphost.register(name="app-query")
+
+    # why: node2 routes to the app through its hosting contract, which reaches
+    # node2 by the swarm state sync alone.
+    await swarm.await_host(n2, str(app.identity), n1["identity"])
+
+    # why the app's own token: apphost.register_handler registers under the
+    # query's caller and refuses the node identity, so the handler answers
+    # for the app and node2 targets the app.
+    async with await astral.connect(n1["endpoint"], token=app.token) as host, \
+            await astral.connect(n1["endpoint"], token=n1["token"]) as node:
 
         async def absorb(q):
             """Store what the caller sent; answer the id those bytes hash to."""
             payload = q.params["payload"].encode()
-            async with host.objects.create() as w:
+            async with node.objects.create() as w:
                 await w.write(payload)
                 object_id = await w.commit()
             async with await q.accept() as stream:
@@ -65,7 +77,7 @@ async def main():
                 # it hangs, and the client's default is 60 s. Failing in 15
                 # gives the same verdict four times sooner.
                 answered = await sibling.call_one(
-                    f"{OP}?payload={PAYLOAD}", target=n1["identity"],
+                    f"{OP}?payload={PAYLOAD}", target=str(app.identity),
                     timeout=15)
 
     write_facts({

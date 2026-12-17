@@ -53,7 +53,7 @@ call over it means routing was slow, and the oracle fails it.
 
 ## The consumers' permit
 
-Each consumer asks its host for a `ServiceDiscovery` permit scoped to
+Each consumer asks its host for a `DiscoverService` permit scoped to
 `relay-race` with `apphost.request_contract`, and the User answers on node1
 (`tests/e2e/internal/provider` `RequestPermits`). A follow therefore opens with
 a complete initial outcome and no `services.not_granted`: the step

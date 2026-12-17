@@ -6,7 +6,7 @@ which evaluates its providers for the app.
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go)
   in `drive` mode. The app registers on node1 and asks its host for a
-  `ServiceDiscovery` permit for `player` and `wallet` on node1 alone with
+  `DiscoverService` permit for `player` and `wallet` on node1 alone with
   `apphost.request_contract`; the User answers on node1
   (`tests/e2e/internal/provider` `RequestPermits`). The steps: node2's private
   member provider kept from the app, node2's evaluation of the app, the same

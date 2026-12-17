@@ -26,7 +26,7 @@ func (mod *Module) SwarmResultKinds() []usermod.SwarmResultKind {
 }
 
 // AnswerKinds returns how AnswerAs approves a registration request, under
-// ApproveAppRegistrationAction, and an AppRequest, under ManageSwarmAction:
+// ApproveAppRegistrationAction, and an AppRequest, under SwarmManagerRole:
 // each with a plain Approval by the signer.
 func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{
@@ -37,14 +37,14 @@ func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 		},
 		apphost.SignedAppRequest{}.ObjectType(): {
 			Action: func(signer *astral.Identity, _ *astral.ObjectID) auth.ActionObject {
-				return &userapi.ManageSwarmAction{Action: auth.NewAction(signer)}
+				return &userapi.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(signer)}}
 			},
 		},
 	}
 }
 
 // registrationKind is an app's registration request, which its host files and
-// signs, and which the host's hosted_app contract ends.
+// signs, and which the host's hosting contract ends.
 var registrationKind = usermod.SwarmKind{
 	Type: apphost.SignedRegisterIdentityRequest{}.ObjectType(),
 	Signing: func(obj astral.Object) usermod.SwarmSigning {
@@ -73,7 +73,7 @@ var registrationKind = usermod.SwarmKind{
 // with the app's key.
 //
 // why the app anchor: the app is no member, so the request rests on the
-// hosted_app contract a member issued to it.
+// hosting contract a member issued to it.
 // why ResultEntry with no result kind: answers never end an AppRequest, and no
 // SwarmResultKind names it, so nothing does; its status is open until
 // Timeout, then expired.

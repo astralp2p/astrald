@@ -4,8 +4,10 @@ An app served on node1 answers a query node2 issues, and the object it stores
 as a side effect is on node1 afterwards.
 
 - **env** node · **start** `two-nodes` · **saves** —
-- **driver** `script.py` — serve a handler on node1 through `Client.serve`,
-  bound at node1's `host_ip`, query it from node2, close the service.
+- **driver** `script.py` — the User registers an app on node1; once
+  `apphost.hosts` on node2 names node1 for it, the app serves a handler through
+  `Client.serve` on its own token, bound at node1's `host_ip`; node2 queries
+  the app's identity; the service closes.
 - **oracle** `verify.py` — the answer is the id the payload hashes to, and
   node1's `local` repo holds exactly those bytes.
 
@@ -18,28 +20,21 @@ invisible to the whole tree while `main.suite` stayed green.
 ## The identity the handler answers for
 
 `apphost.register_handler` takes no identity: astrald registers the handler
-under the query's caller, so the identity the serving connection authenticates
-as **is** the identity the app answers for. node2 targets node1, so the handler
-is served over node1's own token.
+under the query's caller (`mod/apphost/src/op_register_handler.go`), and it
+refuses the node identity. So the app serves over its own token, and node2
+targets the app's identity.
 
-Registration and routing key on different things: a handler is registered
-under the *registering* connection's caller
-(`mod/apphost/src/op_register_handler.go:27`), while an inbound query is
-matched on its **target** (`query_router.go:17`).
+node2 routes to the app through the hosting contract node1 signed at
+registration (`mod/apphost/src/query_preprocessor.go`). That contract reaches
+node2 by the swarm state sync alone, so a query sent before it arrives fails
+with `route_not_found`. The driver waits, within 30 s, until `apphost.hosts` on
+node2 names node1 for the app (`lib/swarm.py` `await_host`), and then calls
+once.
 
-The first draft served over `user_token` — node1's User identity — and the
-sibling's query to node1 hung until the client's deadline. Nothing was wrong
-with the routing; the handler was simply registered under an identity the query
-never resolved to.
+The handler stores through node1's own token: an app holds no StoreObjects.
 
-Reaching an app under an identity **of its own** is deferred, and it is a
-contract question rather than a routing one: a peer can only route to an app
-identity that a `mod.apphost.hosted_app_action` contract names, and the
-`two-nodes` state has none, so `query_preprocessor.go` runs here with both
-branches inert. This test is about apps; it is not about app identity.
-
-`user_token` also authenticates on node1 alone. node2 asks as itself, which is
-the caller this test wants anyway: a swarm member reaching an app on a peer.
+`user_token` authenticates on node1 alone. node2 asks as itself, which is the
+caller this test wants anyway: a swarm member reaching an app on a peer.
 
 ## One answer, two independent claims
 
@@ -52,27 +47,12 @@ asking the app anything:
 
 Either alone is weak. The answer could come from an app that hashed and stored
 nothing; the object could have been put there by anything. Together they say a
-query reached the app, was served under an identity that could write, and came
+query reached the app, the app wrote what it was sent, and the answer came
 back.
 
 The service is closed before the driver exits, so the app is gone by the time
 the oracle runs. The oracle judges what was left behind, never a live process
 it could interrogate.
-
-## The app is offered every query node1 receives
-
-Worth knowing before reading the handler: apphost registers at
-`RoutingPriorityHigh`, so while an app is registered under node1's identity the
-node offers it **every** query targeting node1 — its own ops included — before
-the op router sees them. The app declines what it has not mounted, that
-declination is `route_not_found` rather than a rejection, and the priority
-router falls through to the real op.
-
-One consequence is invisible in the code: the handler's own `objects.create`
-is dispatched back into the app before reaching the objects module. This test
-exercises apphost re-entrancy while answering, and survives it because
-astral-py serves each inbound connection on its own task, leaving the accept
-loop free while a handler awaits.
 
 ## Traps
 
