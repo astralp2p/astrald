@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/gateway"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
+	gatewayapi "github.com/astralp2p/astral-go/api/gateway"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	exonetmod "github.com/astralp2p/astrald/mod/exonet"
@@ -22,9 +22,9 @@ type pipeConn struct {
 	outbound bool
 }
 
-func (c pipeConn) Outbound() bool                  { return c.outbound }
-func (c pipeConn) LocalEndpoint() exonet.Endpoint  { return nil }
-func (c pipeConn) RemoteEndpoint() exonet.Endpoint { return nil }
+func (c pipeConn) Outbound() bool                     { return c.outbound }
+func (c pipeConn) LocalEndpoint() exonetapi.Endpoint  { return nil }
+func (c pipeConn) RemoteEndpoint() exonetapi.Endpoint { return nil }
 
 // pipeExonet dials every endpoint to the same prepared connection.
 //
@@ -35,7 +35,7 @@ type pipeExonet struct {
 	conn exonetmod.Conn
 }
 
-func (e *pipeExonet) Dial(*astral.Context, exonet.Endpoint) (exonetmod.Conn, error) {
+func (e *pipeExonet) Dial(*astral.Context, exonetapi.Endpoint) (exonetmod.Conn, error) {
 	return e.conn, nil
 }
 
@@ -66,7 +66,7 @@ func TestPoolNonceAddsIdleConnToRegisteredNode(t *testing.T) {
 			log:  logger,
 		},
 		ctx:       actx,
-		socket:    gateway.Socket{Nonce: nonce},
+		socket:    gatewayapi.Socket{Nonce: nonce},
 		gatewayID: id,
 	}
 
@@ -95,7 +95,7 @@ type gatewayExonet struct {
 	dials atomic.Int32
 }
 
-func (e *gatewayExonet) Dial(ctx *astral.Context, _ exonet.Endpoint) (exonetmod.Conn, error) {
+func (e *gatewayExonet) Dial(ctx *astral.Context, _ exonetapi.Endpoint) (exonetmod.Conn, error) {
 	e.dials.Add(1)
 	clientEnd, gatewayEnd := net.Pipe()
 	go e.gw.handleInbound(ctx, pipeConn{Conn: gatewayEnd})
@@ -115,7 +115,7 @@ func TestPoolReturnsWhenGatewayRejectsNonce(t *testing.T) {
 
 	// why: a gateway module with no registered node answers every nonce as unknown.
 	ex := &gatewayExonet{gw: &Module{log: logger, ctx: actx}}
-	pool := (&Module{Deps: Deps{Exonet: ex}, log: logger}).newConnPool(actx, id, gateway.Socket{Nonce: astral.NewNonce()})
+	pool := (&Module{Deps: Deps{Exonet: ex}, log: logger}).newConnPool(actx, id, gatewayapi.Socket{Nonce: astral.NewNonce()})
 
 	start := time.Now()
 	err := pool.Run()

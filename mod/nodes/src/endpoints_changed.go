@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/ip"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/objects"
@@ -104,12 +104,12 @@ func (mod *Module) announceEndpoints() {
 	}
 
 	mod.log.Logv(1, "announcing changed endpoints to siblings")
-	mod.User.PushToSiblings(mod.ctx, &nodes.EndpointsChangedMessage{Subject: mod.node.Identity()})
+	mod.User.PushToSiblings(mod.ctx, &nodesapi.EndpointsChangedMessage{Subject: mod.node.Identity()})
 }
 
 // receiveEndpointsChanged accepts an EndpointsChangedMessage that passes
 // acceptsEndpointsChanged and pulls the subject's endpoints in the background.
-func (mod *Module) receiveEndpointsChanged(sender *astral.Identity, m *nodes.EndpointsChangedMessage) error {
+func (mod *Module) receiveEndpointsChanged(sender *astral.Identity, m *nodesapi.EndpointsChangedMessage) error {
 	if !mod.acceptsEndpointsChanged(sender, m.Subject) {
 		return objects.ErrPushRejected
 	}
@@ -138,7 +138,7 @@ func (mod *Module) acceptsEndpointsChanged(sender, subject *astral.Identity) boo
 // pullChangedEndpoints pulls m.Subject's endpoints from sender, makes a running dial
 // round toward m.Subject dial the new rows and emits an EndpointsUpdatedEvent when new
 // rows arrived, and forwards a first-hand notice.
-func (mod *Module) pullChangedEndpoints(sender *astral.Identity, m *nodes.EndpointsChangedMessage) {
+func (mod *Module) pullChangedEndpoints(sender *astral.Identity, m *nodesapi.EndpointsChangedMessage) {
 	ctx, cancel := mod.ctx.WithTimeout(nodesmod.EndpointsPullTimeout)
 	added, err := mod.UpdateNodeEndpoints(ctx, sender, m.Subject)
 	cancel()
@@ -149,7 +149,7 @@ func (mod *Module) pullChangedEndpoints(sender *astral.Identity, m *nodes.Endpoi
 	case added > 0:
 		mod.log.Logv(1, "pulled %v new endpoints of %v from %v", added, m.Subject, sender)
 		mod.linkPool.endpointsAdded(m.Subject)
-		mod.Events.Emit(&nodes.EndpointsUpdatedEvent{Identity: m.Subject})
+		mod.Events.Emit(&nodesapi.EndpointsUpdatedEvent{Identity: m.Subject})
 	}
 
 	// why: only a notice from its subject is forwarded, so a notice travels at most
@@ -166,12 +166,12 @@ func (mod *Module) pullChangedEndpoints(sender *astral.Identity, m *nodes.Endpoi
 // EndpointsChangedMessage from subject does.
 // It blocks for the pull; the forward pushes run in the background.
 func (mod *Module) RefreshMemberEndpoints(subject *astral.Identity) {
-	mod.pullChangedEndpoints(subject, &nodes.EndpointsChangedMessage{Subject: subject})
+	mod.pullChangedEndpoints(subject, &nodesapi.EndpointsChangedMessage{Subject: subject})
 }
 
 // forwardEndpointsChanged pushes a first-hand m to every linked local swarm
 // member except m.Subject, its sender, each push on its own and bounded.
-func (mod *Module) forwardEndpointsChanged(m *nodes.EndpointsChangedMessage) {
+func (mod *Module) forwardEndpointsChanged(m *nodesapi.EndpointsChangedMessage) {
 	self := mod.node.Identity()
 	for _, member := range mod.User.LocalSwarm() {
 		if member.IsEqual(self) || member.IsEqual(m.Subject) || !mod.IsLinked(member) {

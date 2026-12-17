@@ -5,12 +5,12 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // countingObjects is the objects module of a node: it counts the pushes.
 type countingObjects struct {
-	objectsmod.Module
+	objects.Module
 	pushes atomic.Int32
 }
 

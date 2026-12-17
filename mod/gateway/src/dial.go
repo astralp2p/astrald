@@ -1,8 +1,8 @@
 package gateway
 
 import (
-	"github.com/astralp2p/astral-go/api/exonet"
-	"github.com/astralp2p/astral-go/api/gateway"
+	exonetapi "github.com/astralp2p/astral-go/api/exonet"
+	gatewayapi "github.com/astralp2p/astral-go/api/gateway"
 	gatewayClient "github.com/astralp2p/astral-go/api/gateway/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -17,12 +17,12 @@ var _ exonetmod.Dialer = &Module{}
 // Dial connects to a gateway endpoint by first attempting the fast socket path
 // (reserve an idle connection via the gateway's Connect RPC, then dial the raw
 // socket), and falling back to the slower link-routed path if either step fails.
-func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (exonetmod.Conn, error) {
+func (mod *Module) Dial(ctx *astral.Context, endpoint exonetapi.Endpoint) (exonetmod.Conn, error) {
 	if endpoint.Network() != NetworkName {
 		return nil, exonetmod.ErrUnsupportedNetwork
 	}
 
-	gwEndpoint, ok := endpoint.(*gateway.Endpoint)
+	gwEndpoint, ok := endpoint.(*gatewayapi.Endpoint)
 	if !ok {
 		return nil, exonetmod.ErrUnsupportedNetwork
 	}
@@ -53,17 +53,17 @@ func (mod *Module) Dial(ctx *astral.Context, endpoint exonet.Endpoint) (exonetmo
 
 	return &gatewayConn{
 		ReadWriteCloser: conn,
-		local:           gateway.NewEndpoint(mod.node.Identity(), mod.node.Identity()),
+		local:           gatewayapi.NewEndpoint(mod.node.Identity(), mod.node.Identity()),
 		remote:          gwEndpoint,
 		outbound:        conn.Outbound(),
 		keepalive:       mod.config.linkKeepalive(),
 	}, nil
 }
 
-func (mod *Module) route(ctx *astral.Context, gwEndpoint *gateway.Endpoint) (exonetmod.Conn, error) {
+func (mod *Module) route(ctx *astral.Context, gwEndpoint *gatewayapi.Endpoint) (exonetmod.Conn, error) {
 	mod.log.Logv(1, "socket path unavailable, trying link path to %v via %v", gwEndpoint.TargetID, gwEndpoint.GatewayID)
 
-	q := query.New(mod.node.Identity(), gwEndpoint.GatewayID, gateway.MethodNodeRoute, query.Args{"identity": gwEndpoint.TargetID})
+	q := query.New(mod.node.Identity(), gwEndpoint.GatewayID, gatewayapi.MethodNodeRoute, query.Args{"identity": gwEndpoint.TargetID})
 
 	conn, err := query.RouteInFlight(ctx, mod.node, astral.Launch(q))
 	if err != nil {
@@ -72,7 +72,7 @@ func (mod *Module) route(ctx *astral.Context, gwEndpoint *gateway.Endpoint) (exo
 
 	return &gatewayConn{
 		ReadWriteCloser: conn,
-		local:           gateway.NewEndpoint(mod.node.Identity(), mod.node.Identity()),
+		local:           gatewayapi.NewEndpoint(mod.node.Identity(), mod.node.Identity()),
 		remote:          gwEndpoint,
 		outbound:        true,
 		keepalive:       mod.config.linkKeepalive(),

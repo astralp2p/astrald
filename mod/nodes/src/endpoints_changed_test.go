@@ -16,7 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -50,7 +50,7 @@ func (l *pushLog) list() []push {
 
 // pushObjects is an objects module that records every push.
 type pushObjects struct {
-	objectsmod.Module
+	objects.Module
 	pushes pushLog
 }
 
@@ -612,8 +612,8 @@ func TestReceiveEndpointsChangedRejected(t *testing.T) {
 			sender, subject := tc.setup(f)
 			msg := &nodes.EndpointsChangedMessage{Subject: subject}
 
-			if err := f.mod.receiveEndpointsChanged(sender, msg); !errors.Is(err, objectsmod.ErrPushRejected) {
-				t.Fatalf("receiveEndpointsChanged = %v; want %v", err, objectsmod.ErrPushRejected)
+			if err := f.mod.receiveEndpointsChanged(sender, msg); !errors.Is(err, objects.ErrPushRejected) {
+				t.Fatalf("receiveEndpointsChanged = %v; want %v", err, objects.ErrPushRejected)
 			}
 
 			drop := &recordingDrop{sender: sender, object: msg}

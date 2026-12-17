@@ -9,7 +9,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	kcpsrc "github.com/astralp2p/astrald/mod/kcp/src"
 	kcpgo "github.com/xtaci/kcp-go/v5"
 )
@@ -46,7 +46,7 @@ type kcpLinkPair struct {
 
 // newKCPLinkPair dials a KCP listener on loopback, runs a link with
 // keepalive k on each end, and returns once a ping from the dialer was answered.
-func newKCPLinkPair(t *testing.T, k exonetmod.LinkKeepalive) kcpLinkPair {
+func newKCPLinkPair(t *testing.T, k exonet.LinkKeepalive) kcpLinkPair {
 	t.Helper()
 	listener, err := kcpgo.ListenWithOptions("127.0.0.1:0", nil, 0, 0)
 	if err != nil {
@@ -99,7 +99,7 @@ func newKCPLinkPair(t *testing.T, k exonetmod.LinkKeepalive) kcpLinkPair {
 // link closes this session; the "ping timeout" error pins the keepalive as the cause.
 func TestPassiveKCPLinkClosesOnSilentPeer(t *testing.T) {
 	const idle, timeout = 400 * time.Millisecond, 400 * time.Millisecond
-	pair := newKCPLinkPair(t, exonetmod.LinkKeepalive{Idle: idle, Timeout: timeout})
+	pair := newKCPLinkPair(t, exonet.LinkKeepalive{Idle: idle, Timeout: timeout})
 
 	// why: the pong is a frame the accepting end counts as hearing from its
 	// peer, so its idle interval starts at the silence.

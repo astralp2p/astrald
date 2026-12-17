@@ -13,17 +13,17 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
 
 // keepaliveConn is a pipe conn whose transport sets the keepalive k.
 type keepaliveConn struct {
 	pipeIdentityConn
-	k exonetmod.LinkKeepalive
+	k exonet.LinkKeepalive
 }
 
-func (c keepaliveConn) LinkKeepalive() exonetmod.LinkKeepalive { return c.k }
+func (c keepaliveConn) LinkKeepalive() exonet.LinkKeepalive { return c.k }
 
 // probePeer is the far end of a pipe link: it records the probes it receives
 // and answers each with a pong when answer is set.
@@ -76,7 +76,7 @@ func newKeepaliveLink(t *testing.T, mod *Module, idle, timeout time.Duration) (*
 	t.Helper()
 	local, remote := net.Pipe()
 	t.Cleanup(func() { local.Close(); remote.Close() })
-	conn := keepaliveConn{pipeIdentityConn{local}, exonetmod.LinkKeepalive{Idle: idle, Timeout: timeout}}
+	conn := keepaliveConn{pipeIdentityConn{local}, exonet.LinkKeepalive{Idle: idle, Timeout: timeout}}
 	return newLink(mod, conn, astral.NewNonce(), false), remote
 }
 
@@ -329,7 +329,7 @@ func TestLinksUseTheirTransportsKeepalive(t *testing.T) {
 	if got := keepaliveOf("unknown", pipeIdentityConn{local}); got.Idle != fallbackProfile.IdlePing || got.Timeout != fallbackProfile.PingTimeout {
 		t.Fatalf("a conn with no keepalive got %v; want %v/%v", got, fallbackProfile.IdlePing, fallbackProfile.PingTimeout)
 	}
-	half := keepaliveConn{pipeIdentityConn{local}, exonetmod.LinkKeepalive{Idle: fast}}
+	half := keepaliveConn{pipeIdentityConn{local}, exonet.LinkKeepalive{Idle: fast}}
 	if got := keepaliveOf("unknown", half); got.Idle != fast || got.Timeout != fallbackProfile.PingTimeout {
 		t.Fatalf("a conn setting only the interval got %v; want %v/%v", got, fast, fallbackProfile.PingTimeout)
 	}
@@ -433,7 +433,7 @@ func TestIdleLinkPairProbesOncePerNPerEnd(t *testing.T) {
 	tap := &frameTap{}
 	go tap.relay(aTap, bTap, 0)
 	go tap.relay(bTap, aTap, 1)
-	k := exonetmod.LinkKeepalive{Idle: idle, Timeout: timeout}
+	k := exonet.LinkKeepalive{Idle: idle, Timeout: timeout}
 	a := newLink(&Module{log: log.New(astral.Anyone)}, keepaliveConn{pipeIdentityConn{aConn}, k}, astral.NewNonce(), true)
 	b := newLink(&Module{log: log.New(astral.Anyone)}, keepaliveConn{pipeIdentityConn{bConn}, k}, astral.NewNonce(), false)
 	t.Cleanup(func() { a.Close(); b.Close() })

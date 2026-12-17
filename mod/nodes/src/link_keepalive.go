@@ -4,14 +4,14 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/exonet"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
 
 // keepaliveOf returns the keepalive timing conn's transport sets, filling a value it leaves zero from network's profile.
-func keepaliveOf(network string, conn any) exonetmod.LinkKeepalive {
-	var k exonetmod.LinkKeepalive
-	if c, ok := conn.(exonetmod.KeepaliveConn); ok {
+func keepaliveOf(network string, conn any) exonet.LinkKeepalive {
+	var k exonet.LinkKeepalive
+	if c, ok := conn.(exonet.KeepaliveConn); ok {
 		k = c.LinkKeepalive()
 	}
 	profile := profileOf(network)

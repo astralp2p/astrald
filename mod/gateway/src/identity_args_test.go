@@ -6,14 +6,14 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
-	dirmod "github.com/astralp2p/astrald/mod/dir"
+	"github.com/astralp2p/astrald/mod/dir"
 )
 
 // namingDir resolves names in the order mod/dir/src/module.go does: the empty
 // name and "anyone" to the zero identity, then a hex identity, then an alias.
 // Every other method panics.
 type namingDir struct {
-	dirmod.Module
+	dir.Module
 	aliases map[string]*astral.Identity
 }
 

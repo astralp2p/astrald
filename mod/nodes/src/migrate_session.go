@@ -1,7 +1,7 @@
 package nodes
 
 import (
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	nodesClient "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -59,13 +59,13 @@ func (mod *Module) initiateMigration(ctx *astral.Context, ch *channel.Channel, s
 		}
 	}()
 
-	err = ch.Send(&nodes.MigrateSignal{Signal: nodes.MigrateSignalReady, Buffer: astral.Uint32(defaultBufferSize)})
+	err = ch.Send(&nodesapi.MigrateSignal{Signal: nodesapi.MigrateSignalReady, Buffer: astral.Uint32(defaultBufferSize)})
 	if err != nil {
 		return err
 	}
 
 	var peerBuffer astral.Uint32
-	err = ch.Switch(nodes.ExpectMigrateSignal(nodes.MigrateSignalSwitched, &peerBuffer), channel.FailOnEOF())
+	err = ch.Switch(nodesapi.ExpectMigrateSignal(nodesapi.MigrateSignalSwitched, &peerBuffer), channel.FailOnEOF())
 	if err != nil {
 		return err
 	}
@@ -88,12 +88,12 @@ func (mod *Module) initiateMigration(ctx *astral.Context, ch *channel.Channel, s
 		return err
 	}
 
-	err = ch.Send(&nodes.MigrateSignal{Signal: nodes.MigrateSignalResume})
+	err = ch.Send(&nodesapi.MigrateSignal{Signal: nodesapi.MigrateSignalResume})
 	if err != nil {
 		return err
 	}
 
-	err = ch.Switch(nodes.ExpectMigrateSignal(nodes.MigrateSignalDone, nil), channel.FailOnEOF())
+	err = ch.Switch(nodesapi.ExpectMigrateSignal(nodesapi.MigrateSignalDone, nil), channel.FailOnEOF())
 	if err != nil {
 		return err
 	}

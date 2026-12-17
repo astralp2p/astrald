@@ -12,8 +12,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
-	exonetmod "github.com/astralp2p/astrald/mod/exonet"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/exonet"
+	"github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/nodes/frames"
 )
 
@@ -21,7 +21,7 @@ import (
 const peerCloseBound = time.Second
 
 // quietKeepalive keeps the keepalive out of a test: no probe within the test's run.
-var quietKeepalive = exonetmod.LinkKeepalive{Idle: time.Minute, Timeout: time.Minute}
+var quietKeepalive = exonet.LinkKeepalive{Idle: time.Minute, Timeout: time.Minute}
 
 // silentCloseConn is a conn whose Close stops this end and sends the peer
 // nothing, as a kcp close does: the peer's reads see no EOF.
@@ -73,7 +73,7 @@ func TestPeerClosesOnCloseFrame(t *testing.T) {
 		err  error
 		want frames.CloseReason
 	}{
-		{"excess", nodesmod.ErrExcessLink, frames.CloseExcess},
+		{"excess", nodes.ErrExcessLink, frames.CloseExcess},
 		{"shutdown", context.Canceled, frames.CloseShutdown},
 		{"other error", errors.New("node expelled"), frames.CloseClosed},
 		{"nil error", nil, frames.CloseClosed},
@@ -85,7 +85,7 @@ func TestPeerClosesOnCloseFrame(t *testing.T) {
 			}
 			waitDone(t, b, peerCloseBound, "peer after the close frame")
 
-			var closed *nodesmod.ErrPeerClosed
+			var closed *nodes.ErrPeerClosed
 			if !errors.As(b.Err(), &closed) {
 				t.Fatalf("peer link closed with %v; want ErrPeerClosed", b.Err())
 			}
@@ -102,11 +102,11 @@ func TestPeerClosesOnCloseFrame(t *testing.T) {
 // within 1 s with ErrPeerClosed (excess), long before its keepalive would.
 func TestKCPPeerClosesOnCloseFrame(t *testing.T) {
 	pair := newKCPLinkPair(t, quietKeepalive)
-	if err := pair.outbound.CloseWithError(nodesmod.ErrExcessLink); err != nil {
+	if err := pair.outbound.CloseWithError(nodes.ErrExcessLink); err != nil {
 		t.Fatalf("CloseWithError: %v", err)
 	}
 	waitDone(t, pair.inbound, peerCloseBound, "accepting end after the close frame")
-	var closed *nodesmod.ErrPeerClosed
+	var closed *nodes.ErrPeerClosed
 	if !errors.As(pair.inbound.Err(), &closed) || closed.Reason != frames.CloseExcess {
 		t.Fatalf("accepting end closed with %v; want ErrPeerClosed (excess)", pair.inbound.Err())
 	}
@@ -211,7 +211,7 @@ func (n *routingNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w
 }
 
 // silentPipeTo is pipeTo over a transport that delivers no EOF on close.
-func (to *linkEnd) silentPipeTo(t *testing.T) exonetmod.Conn {
+func (to *linkEnd) silentPipeTo(t *testing.T) exonet.Conn {
 	t.Helper()
 	a, b := tcpPair(t)
 	go func() {
@@ -269,7 +269,7 @@ func requireExcessDropsAtBothEnds(t *testing.T) bool {
 	lower.mod.node = &routingNode{identityNode: identityNode{id: lower.id}, router: router}
 
 	first := lower.silentDial(t, higher)
-	lower.mod.linkPool.offerStrategyLink(first, nodesmod.StrategyBasic)
+	lower.mod.linkPool.offerStrategyLink(first, nodes.StrategyBasic)
 	second := lower.silentDial(t, higher)
 	// note: of two links one end dialed, the link with the lower id survives.
 	kept, loser := first, second
@@ -277,14 +277,14 @@ func requireExcessDropsAtBothEnds(t *testing.T) bool {
 		kept, loser = second, first
 	}
 	loserAtPeer := higher.find(loser.id)
-	lower.mod.linkPool.offerStrategyLink(second, nodesmod.StrategyBasic)
+	lower.mod.linkPool.offerStrategyLink(second, nodes.StrategyBasic)
 
-	if !errors.Is(loser.Err(), nodesmod.ErrExcessLink) {
-		t.Fatalf("the losing link closed with %v; want %v", loser.Err(), nodesmod.ErrExcessLink)
+	if !errors.Is(loser.Err(), nodes.ErrExcessLink) {
+		t.Fatalf("the losing link closed with %v; want %v", loser.Err(), nodes.ErrExcessLink)
 	}
 	waitGone(t, lower, loser.id, "the settling end")
 	waitGone(t, higher, loser.id, "the peer")
-	var closed *nodesmod.ErrPeerClosed
+	var closed *nodes.ErrPeerClosed
 	if !errors.As(loserAtPeer.Err(), &closed) || closed.Reason != frames.CloseExcess {
 		t.Fatalf("the peer closed the excess link with %v; want ErrPeerClosed (excess)", loserAtPeer.Err())
 	}

@@ -4,12 +4,12 @@ import (
 	"fmt"
 
 	"github.com/astralp2p/astral-go/astral"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 )
 
 // AddLinkAdmitter registers admitter; every later dial, inbound handshake and
 // added link consults it.
-func (mod *Module) AddLinkAdmitter(admitter nodesmod.LinkAdmitter) {
+func (mod *Module) AddLinkAdmitter(admitter nodes.LinkAdmitter) {
 	if admitter != nil {
 		mod.admitters.Add(admitter)
 	}
@@ -30,7 +30,7 @@ func (mod *Module) EnforceLinkPolicy() {
 func (mod *Module) admit(remote *astral.Identity) error {
 	for _, admitter := range mod.admitters.Clone() {
 		if err := admitter.AdmitLink(remote); err != nil {
-			return fmt.Errorf("%w: %w", nodesmod.ErrLinkDenied, err)
+			return fmt.Errorf("%w: %w", nodes.ErrLinkDenied, err)
 		}
 	}
 	return nil

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/astral"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
 
@@ -122,7 +122,7 @@ func (mod *Module) hasLocalEndpoints(id *astral.Identity) bool {
 // note: every syncGate run for a sibling passes this function, as the gate
 // reruns the function of the call that started the run.
 func (mod *Module) pullSiblingEndpoints(id *astral.Identity) {
-	ctx, cancel := mod.ctx.WithTimeout(nodesmod.EndpointsPullTimeout)
+	ctx, cancel := mod.ctx.WithTimeout(nodes.EndpointsPullTimeout)
 	defer cancel()
 
 	if _, err := mod.UpdateNodeEndpoints(ctx, id, id); err != nil {

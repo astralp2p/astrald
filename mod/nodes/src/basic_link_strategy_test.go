@@ -19,7 +19,7 @@ import (
 	"github.com/astralp2p/astral-go/api/tor"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
-	"github.com/astralp2p/astrald/mod/exonet"
+	exonetmod "github.com/astralp2p/astrald/mod/exonet"
 )
 
 // testRowBudget stands in for a network budget, short enough to keep the tests fast.
@@ -27,10 +27,10 @@ const testRowBudget = 200 * time.Millisecond
 
 // stubExonet dials every endpoint with dial; the other methods are unused by the basic strategy.
 type stubExonet struct {
-	dial func(*astral.Context, exonetapi.Endpoint) (exonet.Conn, error)
+	dial func(*astral.Context, exonetapi.Endpoint) (exonetmod.Conn, error)
 }
 
-func (e *stubExonet) Dial(ctx *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+func (e *stubExonet) Dial(ctx *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 	return e.dial(ctx, ep)
 }
 func (e *stubExonet) Unpack(string, []byte) (exonetapi.Endpoint, error) {
@@ -39,9 +39,9 @@ func (e *stubExonet) Unpack(string, []byte) (exonetapi.Endpoint, error) {
 func (e *stubExonet) Parse(string, string) (exonetapi.Endpoint, error) {
 	return nil, errors.ErrUnsupported
 }
-func (e *stubExonet) SetDialer(string, exonet.Dialer)     {}
-func (e *stubExonet) SetUnpacker(string, exonet.Unpacker) {}
-func (e *stubExonet) SetParser(string, exonet.Parser)     {}
+func (e *stubExonet) SetDialer(string, exonetmod.Dialer)     {}
+func (e *stubExonet) SetUnpacker(string, exonetmod.Unpacker) {}
+func (e *stubExonet) SetParser(string, exonetmod.Parser)     {}
 
 // stubResolver yields a fixed list of rows for every identity.
 type stubResolver struct {
@@ -52,7 +52,7 @@ func (r *stubResolver) ResolveEndpoints(*astral.Context, *astral.Identity) (<-ch
 	return sig.ArrayToChan(r.rows), nil
 }
 
-func newBasicTestStrategy(t *testing.T, dial func(*astral.Context, exonetapi.Endpoint) (exonet.Conn, error)) *BasicLinkStrategy {
+func newBasicTestStrategy(t *testing.T, dial func(*astral.Context, exonetapi.Endpoint) (exonetmod.Conn, error)) *BasicLinkStrategy {
 	t.Helper()
 	localKey, peerKey := newNegotiationKey(t), newNegotiationKey(t)
 	mod := &Module{privateKey: &crypto.PrivateKey{Key: localKey.Serialize()}, ctx: astral.NewContext(context.Background())}
@@ -91,7 +91,7 @@ func newTestIdentity(t *testing.T) *astral.Identity {
 }
 
 // silentPeer returns the local end of a pipe whose remote end reads everything and never writes.
-func silentPeer(t *testing.T) exonet.Conn {
+func silentPeer(t *testing.T) exonetmod.Conn {
 	t.Helper()
 	a, b := net.Pipe()
 	t.Cleanup(func() {
@@ -138,7 +138,7 @@ func TestBasicLinkStrategyDefaults(t *testing.T) {
 }
 
 func TestBasicTryEndpointReleasesSilentKCPRow(t *testing.T) {
-	s := newBasicTestStrategy(t, func(*astral.Context, exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newBasicTestStrategy(t, func(*astral.Context, exonetapi.Endpoint) (exonetmod.Conn, error) {
 		return silentPeer(t), nil
 	})
 	elapsed := tryWithin(t, s, nodes.NewEndpointWithTTL(mustKCP(t, "127.0.0.1:1792")), 10*testRowBudget)
@@ -148,7 +148,7 @@ func TestBasicTryEndpointReleasesSilentKCPRow(t *testing.T) {
 }
 
 func TestBasicTryEndpointReleasesStalledGatewayDial(t *testing.T) {
-	s := newBasicTestStrategy(t, func(ctx *astral.Context, _ exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newBasicTestStrategy(t, func(ctx *astral.Context, _ exonetapi.Endpoint) (exonetmod.Conn, error) {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
@@ -163,7 +163,7 @@ func TestBasicTryEndpointReleasesStalledGatewayDial(t *testing.T) {
 func TestBasicTryEndpointBoundsOnlyBudgetedNetworks(t *testing.T) {
 	var mu sync.Mutex
 	deadlines := map[string]bool{}
-	s := newBasicTestStrategy(t, func(ctx *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newBasicTestStrategy(t, func(ctx *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		_, ok := ctx.Deadline()
 		mu.Lock()
 		defer mu.Unlock()
@@ -184,7 +184,7 @@ func TestBasicTryEndpointBoundsOnlyBudgetedNetworks(t *testing.T) {
 func TestBasicSignalDialsTCPKCPAndGatewayRows(t *testing.T) {
 	var mu sync.Mutex
 	var dialed []string
-	s := newBasicTestStrategy(t, func(_ *astral.Context, ep exonetapi.Endpoint) (exonet.Conn, error) {
+	s := newBasicTestStrategy(t, func(_ *astral.Context, ep exonetapi.Endpoint) (exonetmod.Conn, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		dialed = append(dialed, ep.Network())
