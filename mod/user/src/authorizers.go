@@ -43,10 +43,13 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		actorIs[*user.IntroduceNodeAction](mod.isUser),
 		actorIs[*user.FileExpelRequestAction](mod.isUser),
 		actorIs[*user.FileExpelRequestAction](mod.isNode),
-		actorIs[*user.AnswerRequestAction](mod.isLocalUser),
-		actorIs[*user.AnswerRequestAction](mod.isLocalNode),
+		authmod.NodeLocal(actorIs[*user.AnswerRequestAction](mod.isLocalUser)),
+		authmod.NodeLocal(actorIs[*user.AnswerRequestAction](mod.isLocalNode)),
 		authmod.ByRole[*user.SwarmManagerRole, *user.ApproveContractRequestAction](mod.mayApprove),
-		authmod.ByRole[*user.SwarmMemberRole, *user.SeeSwarmAction](),
+		// todo: one ByRole[SwarmMemberRole] row once contract validation refuses a see_swarm clause.
+		authmod.NodeLocal(actorIs[*user.SeeSwarmAction](mod.holdsMemberRole)),
+		authmod.ByRole[*user.SwarmManagerRole, *user.SeeSwarmAction](),
+		actorIs[*user.SeeSwarmAction](mod.isNode),
 		actorIs[*user.ManageMnemonicAction](mod.isLocalUser),
 
 		actorIs[*objects.ReadObjectAction](mod.isUser),
@@ -105,7 +108,6 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 	}
 }
 
-// actorIs authorizes T for an actor that is accepts.
 // why: a Func takes its exact action type, so a predicate on the actor needs this adapter to serve many types.
 func actorIs[T authapi.Authorizable](is func(*astral.Context, *astral.Identity) bool) authmod.TypedHandler {
 	return authmod.Func[T](func(ctx *astral.Context, a T) bool { return is(ctx, a.Actor()) })
@@ -133,8 +135,6 @@ func (mod *Module) managerMayAdopt(_ *astral.Context, a *user.AdoptNodeAction) b
 	return !slices.Contains(a.Powers, astral.String8(user.SwarmManagerRole{}.ObjectType()))
 }
 
-// mayApprove accepts a contract request the set holds that a member other than the actor filed, and whose every
-// permit a request may ask for and the actor or this node may issue.
 func (mod *Module) mayApprove(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
 	obj, _ := mod.swarmState.Get(a.RequestID)
 	r, ok := obj.(*user.SignedContractRequest)

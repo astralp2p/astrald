@@ -187,10 +187,6 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 
 	indexSigned(t, privilegedLink(m.Identity(), app.Identity(), a.Identity(), 0), m, app, a)
 	for op, probe := range privilegedProbes {
-		// note: a member's see_swarm clause carries until contract validation refuses a derived action as a clause.
-		if op == "user.info" {
-			continue
-		}
 		if err := probe(app, a); !errors.Is(err, auth.ErrNotPermitted) {
 			t.Errorf("%v for app with m's contract alone on a: %v; want %v", op, err, auth.ErrNotPermitted)
 		}
@@ -204,7 +200,7 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	}
 }
 
-// phase3Actions holds the seven actions that a Privileged node hands on along a contract chain
+// phase3Actions holds the eight actions that a Privileged node hands on along a contract chain
 // and a Member does not, each asked of actor on node as the ops on node ask it.
 //
 // note: ConnectAction has no permit of its own in privilegedLink. A caller holds it wherever it
@@ -218,11 +214,12 @@ func phase3Actions(actor, node *astral.Identity) []auth.ActionObject {
 		&auth.SeeObjectsAction{Action: auth.NewAction(actor)},
 		&vfs.ReadAction{Action: auth.NewAction(actor), VFSID: node},
 		&services.ServiceDiscoveryAction{Action: auth.NewAction(actor), Service: probeService, NodeID: node},
+		&user.SeeSwarmAction{Action: auth.NewAction(actor)},
 	}
 }
 
 // TestPhase3ActionsHavePrivilegedHandlers is the completeness check of
-// phase3Actions: for each of its seven actions, a booted node registers a handler that
+// phase3Actions: for each of its eight actions, a booted node registers a handler that
 // admits a Privileged node at a chain link. On a, the subject s of a contract from a sibling p
 // is refused each action while p is a Member, and holds each once the user also makes p
 // Privileged.

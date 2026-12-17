@@ -9,23 +9,20 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// nodeIssuedRoles are the roles a membership that a node issues may carry.
 var nodeIssuedRoles = []string{
 	user.SwarmMemberRole{}.ObjectType(),
 	user.SwarmTrustedMemberRole{}.ObjectType(),
 }
 
-// admitContract admits a signed contract. A membership rests on the swarm's
-// user as its issuer, or on a member that holds the manager role, which issues
-// a membership for the member and trusted-member roles alone. A
-// hosted_app contract to the user is rejected. Any other contract rests on a
-// party that is the user or a member.
+// admitContract admits a membership the swarm's user issued, or one a manager
+// issued for nodeIssuedRoles alone; any other contract rests on the user or a
+// member as a party.
 func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
 	if sc.IsNil() || sc.Issuer.IsZero() || sc.Subject.IsZero() {
 		return Reject
 	}
 
-	// why: the entry comes from the network, and HasClause reads every permit.
+	// why: the entry comes from the network, and HasClause reads every clause.
 	if slices.Contains(sc.Clauses, nil) {
 		return Reject
 	}
@@ -40,7 +37,14 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		}) {
 			return Reject
 		}
-		return anchoredIf(holdsManagerRole(set, swarmUser, sc.Issuer))
+		manager := false
+		set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+			m, ok := obj.(*auth.SignedContract)
+			manager = ok && user.IsMembership(m.Contract) && m.Issuer.IsEqual(swarmUser) && m.Subject.IsEqual(sc.Issuer) &&
+				len(m.HasClause(user.SwarmManagerRole{}.ObjectType())) > 0
+			return !manager
+		})
+		return anchoredIf(manager)
 	}
 
 	// why: the issuer relays as the subject, and no node relays as the user.

@@ -147,7 +147,7 @@ var opActions = map[string][]string{
 	"user.adopt":               {"apphost.ApproveAppRegistrationAction", "user.AdoptNodeAction", "user.ApproveContractRequestAction", "user.ExpelNodeAction", "user.ManageSwarmAction"},
 	"user.answer_request":      {"apphost.ApproveAppRegistrationAction", "user.AdoptNodeAction", "user.AnswerRequestAction", "user.ApproveContractRequestAction", "user.ExpelNodeAction", "user.ManageSwarmAction"},
 	"user.bootstrap":           {"user.ClaimNodeAction"},
-	"user.carry_join":          {"user.SwarmManagerRole"},
+	"user.carry_join":          {"user.SwarmManagerRole"}, // note: a contract lookup for the issuer's membership, not an Authorize call.
 	"user.contract":            {"why: the direct link is the guard"},
 	"user.derive_identity":     {"why: pure derivation, stores nothing"},
 	"user.exchange_membership": {"user.SeeSwarmAction"},

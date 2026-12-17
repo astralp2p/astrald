@@ -272,7 +272,8 @@ func seeSwarmAction(actor *astral.Identity) *user.SeeSwarmAction {
 // the user, this node and a member with any role read the swarm as
 // themselves; an outsider and an expelled member do not. A
 // mod.user.see_swarm_action contract that the user, this node or a manager
-// signs lets its subject read the swarm.
+// signs lets its subject read the swarm; one a trusted or plain member signs
+// does not.
 func TestSeeSwarmByMemberRole(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
@@ -308,6 +309,13 @@ func TestSeeSwarmByMemberRole(t *testing.T) {
 		indexPermit(t, authority, signer, subject, seeSwarmType, 0)
 		if !authority.Authorize(ctx, seeSwarmAction(subject)) {
 			t.Errorf("the subject of a see_swarm contract %s signed is refused", name)
+		}
+	}
+	for name, signer := range map[string]*astral.Identity{"a trusted member": trusted, "a plain member": member} {
+		subject := astral.GenerateIdentity()
+		indexPermit(t, authority, signer, subject, seeSwarmType, 0)
+		if authority.Authorize(ctx, seeSwarmAction(subject)) {
+			t.Errorf("the subject of a see_swarm contract %s signed reads the swarm", name)
 		}
 	}
 }

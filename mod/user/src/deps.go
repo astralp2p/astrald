@@ -100,8 +100,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 
 	mod.Nodes.AddLinkAdmitter(mod)
 	mod.Auth.AddAdmitter(mod.admitToIndex)
-	// why: expulsion leaves the node's contracts in force, so the authorizers
-	// refuse a banned identity at every level of a walk instead.
+	// why: expulsion leaves the node's contracts in force.
 	mod.Auth.AddVeto(mod.isBanned)
 
 	// todo: delete these once the modules that ask the former actions ask the actions of Authorizers.

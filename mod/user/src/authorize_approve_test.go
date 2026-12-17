@@ -297,3 +297,22 @@ func TestAnswerRequestCallers(t *testing.T) {
 		})
 	}
 }
+
+// TestAnswerRequestIsNotHandedOn: the subject of an answer_request contract
+// that the user or this node signs may not call user.answer_request.
+func TestAnswerRequestIsNotHandedOn(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := connectWalk(t, userID, nodeID)
+	ctx := authmod.WithQueryOrigin(astral.NewContext(nil), astral.OriginLocal)
+
+	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID} {
+		subject := astral.GenerateIdentity()
+		indexPermit(t, authority, signer, subject, user.AnswerRequestAction{}.ObjectType(), 0)
+		if authority.Authorize(ctx, &user.AnswerRequestAction{Action: authapi.NewAction(subject)}) {
+			t.Errorf("the subject of an answer_request contract %s signed may answer", name)
+		}
+		if !authority.Authorize(ctx, &user.AnswerRequestAction{Action: authapi.NewAction(signer)}) {
+			t.Errorf("%s may not answer", name)
+		}
+	}
+}

@@ -10,37 +10,22 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// joinSession is the joiner's side of one user.carry_join stream: the join it
-// asks for and what the carrier has sent so far.
-//
-// why no state beyond the stream: the carrier's set records whether this node
-// signed, and a later call starts a new session.
+// joinSession is the joiner's side of one user.carry_join stream.
 type joinSession struct {
 	mod     *Module
 	carrier *astral.Identity
-	// user is the user of the swarm, nil until the carrier's membership
-	// arrives: the issuer of that membership, or of the issuer link.
+	// user is the user of the swarm, nil until the carrier's membership arrives.
 	user *astral.Identity
-	// link is the membership of the issuer of the carrier's membership, which a
-	// node-admitted carrier sends first; nil for any other carrier.
-	link *auth.SignedContract
-	// carrierMembership is the carrier's membership, nil until it arrives.
+	// link is the manager's membership a manager-admitted carrier sends first.
+	link              *auth.SignedContract
 	carrierMembership *auth.SignedContract
-	// request is the ID of the join request the carrier sent, nil until then.
-	request *astral.ObjectID
-	// signed reports whether this session signed a proposal.
-	signed bool
-	// membership is the joiner's membership the carrier handed over.
-	membership *auth.SignedContract
+	request           *astral.ObjectID
+	signed            bool
+	membership        *auth.SignedContract
 }
 
-// receive reads obj, the next object of the stream, and returns the reply to
-// it: the node's signature for a proposal, else nil. The carrier's membership
-// comes first, after the issuer link when the carrier is node-admitted; a later
-// membership is the joiner's.
-//
-// note: an answer to the request, such as a Decline, changes nothing here,
-// and the wait goes on.
+// receive reads the next object of the stream and returns the reply to it:
+// this node's signature for a proposal, else nil.
 func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Object, error) {
 	switch o := obj.(type) {
 	case *auth.SignedContract:
@@ -61,12 +46,6 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 	return nil, nil
 }
 
-// readLink records l, the membership of the issuer of the carrier's membership
-// that a node-admitted carrier sends first, once it is a membership with the
-// manager role.
-//
-// why: the issuer of the carrier's membership is a manager node, and only its
-// own membership by the user roots the carrier's in the swarm.
 func (s *joinSession) readLink(l *auth.SignedContract) error {
 	if !userapi.IsMembership(l.Contract) || len(l.HasClause(userapi.SwarmManagerRole{}.ObjectType())) == 0 {
 		return usermod.ErrCarrierNotMember
@@ -78,16 +57,9 @@ func (s *joinSession) readLink(l *auth.SignedContract) error {
 	return nil
 }
 
-// readCarrierMembership records the user of the swarm, the issuer of mc, the
-// carrier's membership, or of the link when one came first. It refuses the
-// join when this node holds its own expulsion by that user.
-//
-// why the signatures: the joiner checks every membership it signs or claims
-// against this user, so a carrier must not name one it holds no membership
-// of.
-// why the expulsion: a carrier that lacks the ban, such as a member that
-// invites this node (user.adopt), would carry it back into the swarm that
-// expelled it, or hand over its old membership.
+// readCarrierMembership records the user of the swarm from mc, the carrier's
+// membership, or from the link.
+// why the expulsion: a carrier that lacks the ban would carry this node back into the swarm that expelled it.
 func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
 	if mc.IsNil() || !mc.Subject.IsEqual(s.carrier) || !userapi.IsMembership(mc.Contract) {
 		return usermod.ErrCarrierNotMember
@@ -110,12 +82,8 @@ func (s *joinSession) readCarrierMembership(mc *auth.SignedContract) error {
 	return nil
 }
 
-// sign returns the signature of this node on the membership p proposes, once
-// it is the membership the join asks for and answers the request the carrier
-// sent.
-//
-// why once: the carrier sends a proposal only while its set lacks this node's
-// signature, so a second one in a stream is not the carrier's protocol.
+// sign returns this node's signature on the membership p proposes, once per
+// session, when it answers the request the carrier sent.
 func (s *joinSession) sign(ctx *astral.Context, p *userapi.SignedContractProposal) (astral.Object, error) {
 	switch {
 	case s.signed:
@@ -138,14 +106,9 @@ func (s *joinSession) sign(ctx *astral.Context, p *userapi.SignedContractProposa
 	return sig, nil
 }
 
-// readMembership records m, the joiner's membership, once it is the
-// membership the join asks for, signed by both parties and in force.
-//
-// why no request check: the carrier hands over a membership in force first,
-// which may answer an older request, such as one the user approved while this
-// node was offline.
-// why the signatures and the expiry here: claim stores the membership before
-// it validates it, so a forged or expired one must end the join first.
+// readMembership records m, the joiner's membership, once it is valid.
+// why no request check: m may answer an older request the user approved while this node was offline.
+// why validate here: claim stores the membership before it validates it.
 func (s *joinSession) readMembership(m *auth.SignedContract) error {
 	if m.IsNil() {
 		return usermod.ErrMembershipMismatch
@@ -160,13 +123,8 @@ func (s *joinSession) readMembership(m *auth.SignedContract) error {
 	return nil
 }
 
-// check reports whether c is issued to this node by the user of the swarm or
-// by the carrier.
-//
-// why the carrier: a manager node issues the membership of a node it admits.
-// note: it reads no permit; what a permit grants is for the auth walk to decide.
-// note: a carrier that holds no manager role issues a membership no swarm
-// admits (swarmstate.admitContract).
+// check reports whether c is issued to this node by the user or the carrier.
+// note: a carrier without the manager role issues a membership no swarm admits (swarmstate.admitContract).
 func (s *joinSession) check(c *auth.Contract) error {
 	switch {
 	case c == nil:

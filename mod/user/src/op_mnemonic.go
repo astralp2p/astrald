@@ -21,19 +21,16 @@ type opMnemonicArgs struct {
 // OpMnemonic returns the BIP-39 words user.bootstrap kept for the node's user,
 // so the user can back them up later.
 // Spec: .ai/system/protocols/user/ops/user.mnemonic.md
-//
-// note: the words derive the user's key, so ManageMnemonicAction allows only
-// a local query.
 func (mod *Module) OpMnemonic(ctx *astral.Context, q *routing.IncomingQuery, args opMnemonicArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	userID := mod.Identity()
-	switch {
-	case userID == nil:
-		return ch.Send(user.ErrNoMnemonic)
-	case !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &user.ManageMnemonicAction{Check: auth.NewCheck(q.Caller())}):
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &user.ManageMnemonicAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
+	}
+	userID := mod.Identity()
+	if userID == nil {
+		return ch.Send(user.ErrNoMnemonic)
 	}
 
 	objectID, err := mod.db.MnemonicID(userID)
@@ -64,12 +61,12 @@ func (mod *Module) OpForgetMnemonic(ctx *astral.Context, q *routing.IncomingQuer
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	userID := mod.Identity()
-	switch {
-	case userID == nil:
-		return ch.Send(user.ErrNoMnemonic)
-	case !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &user.ManageMnemonicAction{Check: auth.NewCheck(q.Caller())}):
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &user.ManageMnemonicAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
+	}
+	userID := mod.Identity()
+	if userID == nil {
+		return ch.Send(user.ErrNoMnemonic)
 	}
 
 	objectID, err := mod.db.MnemonicID(userID)
