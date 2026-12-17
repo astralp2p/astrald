@@ -66,7 +66,7 @@ func Register(ctx *astral.Context, host provider.Node, name string) (*App, error
 // why the User: a Privileged node answers the request of a Member host only
 // when the User asks it to.
 func (a *App) Request(ctx *astral.Context, user *astrald.Client) (*auth.SignedContract, error) {
-	link, err := provider.RequestContract(ctx, a.Client, user, "node", &auth.Permit{Action: astral.String8(seeObjects)})
+	link, err := provider.RequestContract(ctx, a.Client, user, "node", &auth.Clause{Type: astral.String8(seeObjects)})
 	if err != nil {
 		return nil, fmt.Errorf("request_contract of %v on %v: %w", a.ID, a.HostID, err)
 	}
@@ -190,8 +190,8 @@ func (a *App) linkProblem(link *auth.SignedContract, err error) string {
 		return fmt.Sprintf("the link runs %v → %v; want %v → %v", link.Issuer, link.Subject, a.HostID, a.ID)
 	case link.RequestID == nil:
 		return "the link names no request"
-	case len(link.Permits) != 1 || link.Permits[0].Delegation != 0:
-		return fmt.Sprintf("the link permits %v; want one permit at delegation 0", link.Permits)
+	case len(link.Clauses) != 1 || link.Clauses[0].Delegation != 0:
+		return fmt.Sprintf("the link permits %v; want one permit at delegation 0", link.Clauses)
 	}
 	return ""
 }

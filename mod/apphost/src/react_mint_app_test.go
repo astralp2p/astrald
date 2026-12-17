@@ -124,8 +124,8 @@ func TestStoreAppContractHostedApp(t *testing.T) {
 	if !sc.Issuer.IsEqual(mod.node.Identity()) || !sc.Subject.IsEqual(guestID) {
 		t.Fatalf("signed a contract from %v to %v; want from %v to %v", sc.Issuer, sc.Subject, mod.node.Identity(), guestID)
 	}
-	if len(sc.Permits) != 1 || sc.Permits[0].Action != astral.String8(apphost.HostedAppAction{}.ObjectType()) {
-		t.Fatalf("the contract permits %v; want HostedAppAction alone", sc.Permits)
+	if len(sc.Clauses) != 1 || sc.Clauses[0].Type != astral.String8(apphost.HostedAppAction{}.ObjectType()) {
+		t.Fatalf("the contract permits %v; want HostedAppAction alone", sc.Clauses)
 	}
 	if sc.RequestID == nil || !sc.RequestID.IsEqual(requestID) {
 		t.Fatalf("the contract names request %v; want %v", sc.RequestID, requestID)

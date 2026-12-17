@@ -10,7 +10,7 @@ why raw queries: astral-py binds none of `user.join`'s answer, `user.swarm_reque
 `user.answer_request` or the SwarmState reads, and the node's own JSON form
 (lib/jsonops.py) carries every object whole: a join request is
 `{"JoinRequest": {"Joiner", "Carrier", "Powers", "FiledAt", "Timeout"}, "CarrierSig"}`
-and a membership is `{"Contract": {"Issuer", "Subject", "Permits", "RequestID"},
+and a membership is `{"Contract": {"Issuer", "Subject", "Clauses", "RequestID"},
 "IssuerSig", "SubjectSig"}`.
 """
 import asyncio
@@ -77,7 +77,7 @@ async def memberships(c, subject: str, issuer: str) -> list:
     """The Memberships among the `contracts` of `issuer` for `subject`: those
     that carry the member permit."""
     return [m for m in await contracts(c, subject, issuer)
-            if MEMBER in [p["Action"] for p in m["Contract"]["Permits"]]]
+            if MEMBER in [p["Type"] for p in m["Contract"]["Clauses"]]]
 
 
 async def signatures(c, signer: str) -> list:

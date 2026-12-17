@@ -37,8 +37,8 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 	switch {
 	case sc.IsNil() || sc.Issuer.IsZero() || sc.Subject.IsZero():
 		return errIncompleteContract
-	case slices.Contains(sc.Permits, nil):
-		// why: HasPermit and the auth index read every permit, and the
+	case slices.Contains(sc.Clauses, nil):
+		// why: HasClause and the auth index read every permit, and the
 		// indexer meets any object an app stores.
 		return errNilPermit
 	case mod.hostsSwarmIdentity(sc):
@@ -101,7 +101,7 @@ func (mod *Module) hostsSwarmIdentity(sc *auth.SignedContract) bool {
 
 // grantsHostedApp reports whether c carries a hosted_app permit.
 //
-// note: c must hold no nil permit; HasPermit reads every permit.
+// note: c must hold no nil permit; HasClause reads every permit.
 func grantsHostedApp(c *auth.Contract) bool {
-	return c != nil && len(c.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0
+	return c != nil && len(c.HasClause(apphost.HostedAppAction{}.ObjectType())) > 0
 }

@@ -41,7 +41,7 @@ from lib.swarm import admit
 # manager the same way).
 MANAGER = {"Type": "mod.sys.register_manager_request",
            "Object": {"Name": "manager",
-                      "ContractPermits": [{"Action": "mod.auth.admin_network_action"}]}}
+                      "ContractPermits": [{"Type": "mod.auth.admin_network_action"}]}}
 # why: the route wait is 3 s, and the join then waits for the User's answer on
 # node1 and for node1 to hand the membership over
 JOIN_TIMEOUT = 60

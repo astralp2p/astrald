@@ -106,5 +106,5 @@ async def contracts_to(admin, subject: str) -> list:
 def permits(envelope: dict) -> list:
     """The actions a signed contract envelope permits, with their delegation
     and constraints."""
-    return [(p["Action"], p["Delegation"], p["Constraints"])
-            for p in envelope["Object"]["Contract"]["Permits"]]
+    return [(p["Type"], p["Delegation"], p["Constraints"])
+            for p in envelope["Object"]["Contract"]["Clauses"]]

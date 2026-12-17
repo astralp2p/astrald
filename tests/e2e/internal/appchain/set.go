@@ -100,8 +100,8 @@ func linkProblems(hostLink, appLink *auth.SignedContract) (problems []string) {
 		link       *auth.SignedContract
 		delegation astral.Uint8
 	}{"host link": {hostLink, 1}, "app link": {appLink, 0}} {
-		if len(want.link.Permits) != 1 || string(want.link.Permits[0].Action) != seeObjects || want.link.Permits[0].Delegation != want.delegation {
-			problems = append(problems, fmt.Sprintf("the %v permits %v; want SeeObjects at delegation %d", name, want.link.Permits, want.delegation))
+		if len(want.link.Clauses) != 1 || string(want.link.Clauses[0].Type) != seeObjects || want.link.Clauses[0].Delegation != want.delegation {
+			problems = append(problems, fmt.Sprintf("the %v permits %v; want SeeObjects at delegation %d", name, want.link.Clauses, want.delegation))
 		}
 		if want.link.IssuerSig == nil || want.link.SubjectSig == nil {
 			problems = append(problems, fmt.Sprintf("the %v lacks a signature", name))

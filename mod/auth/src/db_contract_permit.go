@@ -18,15 +18,15 @@ type dbContractPermit struct {
 
 func (dbContractPermit) TableName() string { return authmod.DBPrefix + "contract_permits" }
 
-func toPermit(row *dbContractPermit) (*authapi.Permit, error) {
-	return astral.DecodeAs[*authapi.Permit](row.Data)
+func toPermit(row *dbContractPermit) (*authapi.Clause, error) {
+	return astral.DecodeAs[*authapi.Clause](row.Data)
 }
 
-func fromPermit(objectID *astral.ObjectID, p *authapi.Permit) (*dbContractPermit, error) {
+func fromPermit(objectID *astral.ObjectID, p *authapi.Clause) (*dbContractPermit, error) {
 	var buf bytes.Buffer
 	_, err := astral.Encode(&buf, p)
 	if err != nil {
 		return nil, fmt.Errorf("encode permit: %w", err)
 	}
-	return &dbContractPermit{ObjectID: objectID, Name: string(p.Action), Data: buf.Bytes()}, nil
+	return &dbContractPermit{ObjectID: objectID, Name: string(p.Type), Data: buf.Bytes()}, nil
 }

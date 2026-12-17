@@ -273,7 +273,7 @@ func TestIndexRefusesContractWithNilPermit(t *testing.T) {
 	for _, claimed := range []bool{false, true} {
 		f := newIndexFixture(t, claimed)
 		sc := hostedAppContract(f.nodeID, astral.GenerateIdentity())
-		sc.Permits = append(sc.Permits, nil)
+		sc.Clauses = append(sc.Clauses, nil)
 
 		if err := f.mod.admitToIndex(sc); !errors.Is(err, errNilPermit) {
 			t.Errorf("claimed %v: admitToIndex: %v; want %v", claimed, err, errNilPermit)

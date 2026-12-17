@@ -20,8 +20,8 @@ var Roles = []astral.String8{auth.RoleFinder, auth.RoleDescriber, auth.RoleSearc
 
 // ServeObjectsPermit is a ServeObjects permit limited to roles; no roles is
 // the unconstrained permit, which covers every role.
-func ServeObjectsPermit(roles ...astral.String8) (*auth.Permit, error) {
-	p := &auth.Permit{Action: ServeObjects}
+func ServeObjectsPermit(roles ...astral.String8) (*auth.Clause, error) {
+	p := &auth.Clause{Type: ServeObjects}
 	if len(roles) == 0 {
 		return p, nil
 	}
@@ -39,13 +39,13 @@ func ServeObjectsPermit(roles ...astral.String8) (*auth.Permit, error) {
 //
 // why scoped: an unconstrained discovery permit covers nothing, and
 // apphost.request_contract refuses it.
-func DiscoveryPermit(names ...string) *auth.Permit {
+func DiscoveryPermit(names ...string) *auth.Clause {
 	return DiscoveryPermitOn(nil, names...)
 }
 
 // DiscoveryPermitOn is a ServiceDiscovery permit for names on nodes alone; no
 // node is every node.
-func DiscoveryPermitOn(nodes []*astral.Identity, names ...string) *auth.Permit {
+func DiscoveryPermitOn(nodes []*astral.Identity, names ...string) *auth.Clause {
 	rule := &services.DiscoveryRule{Nodes: nodes}
 	for _, name := range names {
 		rule.Services = append(rule.Services, astral.String8(name))
@@ -56,12 +56,12 @@ func DiscoveryPermitOn(nodes []*astral.Identity, names ...string) *auth.Permit {
 	if err := cs.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
 		panic(err)
 	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}
+	return &auth.Clause{Type: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}
 }
 
 // StoreObjectsPermit is an unconstrained StoreObjects permit.
-func StoreObjectsPermit() *auth.Permit {
-	return &auth.Permit{Action: astral.String8(auth.StoreObjectsAction{}.ObjectType())}
+func StoreObjectsPermit() *auth.Clause {
+	return &auth.Clause{Type: astral.String8(auth.StoreObjectsAction{}.ObjectType())}
 }
 
 // App is a registered app identity with a client of its own on the node at
@@ -79,7 +79,7 @@ type App struct {
 // them with apphost.request_contract, and registrar, which must hold the
 // User's power, answers the request (RequestPermits). The node hosts every app
 // it registers, with ServeApps and UseBlueprints, without a permit.
-func Register(ctx *astral.Context, registrar *astrald.Client, n Node, permits ...*auth.Permit) (*App, error) {
+func Register(ctx *astral.Context, registrar *astrald.Client, n Node, permits ...*auth.Clause) (*App, error) {
 	tok, err := apphostcli.New(nil, registrar).Register(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("apphost.register: %w", err)

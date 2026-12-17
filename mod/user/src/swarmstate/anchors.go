@@ -70,7 +70,7 @@ func Memberships(set View, swarmUser *astral.Identity, now time.Time) []*auth.Si
 	manager := func(id *astral.Identity) bool {
 		return slices.ContainsFunc(all, func(sc *auth.SignedContract) bool {
 			return sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) &&
-				len(sc.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0
+				len(sc.HasClause(user.ManageSwarmAction{}.ObjectType())) > 0
 		})
 	}
 	return slices.DeleteFunc(all, func(sc *auth.SignedContract) bool {
@@ -95,7 +95,7 @@ func holdsManageSwarm(set View, swarmUser, id *astral.Identity) bool {
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
 		found = ok && user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) &&
-			len(sc.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0
+			len(sc.HasClause(user.ManageSwarmAction{}.ObjectType())) > 0
 		return !found
 	})
 	return found

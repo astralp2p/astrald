@@ -71,14 +71,14 @@ func dummySig() *crypto.Signature {
 }
 
 // seedContract stores an issuer→subject contract carrying the given permits.
-func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, permits ...*authapi.Permit) {
+func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, permits ...*authapi.Clause) {
 	t.Helper()
 
 	sc := &authapi.SignedContract{
 		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Permits:   permits,
+			Clauses:   permits,
 			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		},
 		IssuerSig:  dummySig(),
@@ -90,16 +90,16 @@ func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, p
 	}
 }
 
-func permit(delegation uint8) *authapi.Permit {
-	return &authapi.Permit{Action: "test.action", Delegation: astral.Uint8(delegation)}
+func permit(delegation uint8) *authapi.Clause {
+	return &authapi.Clause{Type: "test.action", Delegation: astral.Uint8(delegation)}
 }
 
-func constrainedPermit(delegation uint8) *authapi.Permit {
+func constrainedPermit(delegation uint8) *authapi.Clause {
 	cs := astral.NewBundle()
 	if err := cs.Append(&astral.Ack{}); err != nil {
 		panic(err)
 	}
-	return &authapi.Permit{Action: "test.action", Constraints: cs, Delegation: astral.Uint8(delegation)}
+	return &authapi.Clause{Type: "test.action", Constraints: cs, Delegation: astral.Uint8(delegation)}
 }
 
 func action(actor *astral.Identity) *testAction {
@@ -430,7 +430,7 @@ func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 
 	user := astral.GenerateIdentity()
 	wallet := astral.GenerateIdentity()
-	seedContract(t, mod, user, wallet, &authapi.Permit{Action: astral.String8(authapi.SudoAction{}.ObjectType())})
+	seedContract(t, mod, user, wallet, &authapi.Clause{Type: astral.String8(authapi.SudoAction{}.ObjectType())})
 
 	for _, empty := range []*astral.Identity{nil, {}} {
 		if mod.Authorize(ctx, action(empty)) {
@@ -625,7 +625,7 @@ func TestAuthorizeVetoRefusesSudo(t *testing.T) {
 	ctx := astral.NewContext(nil)
 	user := astral.GenerateIdentity()
 	wallet := astral.GenerateIdentity()
-	seedContract(t, mod, user, wallet, &authapi.Permit{Action: astral.String8(authapi.SudoAction{}.ObjectType())})
+	seedContract(t, mod, user, wallet, &authapi.Clause{Type: astral.String8(authapi.SudoAction{}.ObjectType())})
 
 	if !mod.Authorize(ctx, sudoAction(wallet, user)) {
 		t.Fatal("wallet: want sudo before the veto")

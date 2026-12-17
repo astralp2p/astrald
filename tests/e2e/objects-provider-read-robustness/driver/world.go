@@ -115,8 +115,8 @@ var roleOf = map[provider.Op]astral.String8{
 
 // serve registers an app with permit (none when nil) and serves it; each of
 // ops is registered with node1 from a registration hook, with lease.
-func (w *world) serve(n1 provider.Node, permit *auth.Permit, ops ...provider.Op) (*provider.Provider, error) {
-	var permits []*auth.Permit
+func (w *world) serve(n1 provider.Node, permit *auth.Clause, ops ...provider.Op) (*provider.Provider, error) {
+	var permits []*auth.Clause
 	if permit != nil {
 		permits = append(permits, permit)
 	}

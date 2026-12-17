@@ -680,7 +680,7 @@ func TestJoinVerifiesHandedOverMembership(t *testing.T) {
 	}{
 		{"a contract without the member permit", func(t *testing.T, f *sessionFixture) *auth.SignedContract {
 			m := membership(t, f.userID, f.nodeID, older)
-			m.Permits[0].Action = astral.String8(manageSwarmAction)
+			m.Clauses[0].Type = astral.String8(manageSwarmAction)
 			return m
 		}},
 		{"another issuer", func(t *testing.T, f *sessionFixture) *auth.SignedContract {

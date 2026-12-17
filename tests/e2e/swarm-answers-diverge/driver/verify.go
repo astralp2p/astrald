@@ -127,7 +127,7 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 			contracts++
 			signed = sc.IssuerSig != nil && sc.SubjectSig != nil
 		}
-		if user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(w.user) && sc.Subject.IsEqual(node3) && len(sc.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0 {
+		if user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(w.user) && sc.Subject.IsEqual(node3) && len(sc.HasClause(user.ManageSwarmAction{}.ObjectType())) > 0 {
 			privileged = true
 		}
 	})

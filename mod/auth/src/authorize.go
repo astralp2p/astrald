@@ -89,7 +89,7 @@ func (mod *Module) authorize(ctx *astral.Context, action authapi.ActionObject, h
 			continue
 		}
 
-		for _, p := range sc.HasPermit(actionType) {
+		for _, p := range sc.HasClause(actionType) {
 			// the link must permit the delegation that happened below it
 			if int(p.Delegation) < hopsBelow {
 				continue

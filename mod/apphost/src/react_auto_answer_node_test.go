@@ -163,7 +163,7 @@ func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astra
 	sc := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    n.Identity(),
 		Subject:   app,
-		Permits:   []*authapi.Permit{{Action: astral.String8(apphostapi.ApproveAppRegistrationAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(apphostapi.ApproveAppRegistrationAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)

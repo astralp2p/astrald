@@ -8,12 +8,12 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-func signedContract(issuer, subject *astral.Identity, validFor time.Duration, permits ...*auth.Permit) *auth.SignedContract {
+func signedContract(issuer, subject *astral.Identity, validFor time.Duration, permits ...*auth.Clause) *auth.SignedContract {
 	return &auth.SignedContract{
 		Contract: &auth.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Permits:   permits,
+			Clauses:   permits,
 			ExpiresAt: astral.Time(time.Now().Add(validFor)),
 		},
 		IssuerSig:  dummySig(),
@@ -84,8 +84,8 @@ func TestStoreSignedContractTwiceKeepsOnePermitSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("find permits: %v", err)
 	}
-	if len(rows) != len(sc.Permits) {
-		t.Fatalf("permit rows = %d, want %d", len(rows), len(sc.Permits))
+	if len(rows) != len(sc.Clauses) {
+		t.Fatalf("permit rows = %d, want %d", len(rows), len(sc.Clauses))
 	}
 }
 
@@ -122,7 +122,7 @@ func TestContractQueryFilters(t *testing.T) {
 	if !byIssuer[0].Issuer.IsEqual(a) {
 		t.Fatalf("find by issuer returned a contract from %v, want %v", byIssuer[0].Issuer, a)
 	}
-	if n := len(byIssuer[0].Permits); n != 2 {
+	if n := len(byIssuer[0].Clauses); n != 2 {
 		t.Fatalf("find by issuer returned %d permits, want 2", n)
 	}
 }

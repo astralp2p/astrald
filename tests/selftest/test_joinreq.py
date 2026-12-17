@@ -23,7 +23,7 @@ def join_request(joiner: str) -> dict:
 
 def contract(issuer: str, subject: str, action: str = joinreq.MEMBER) -> dict:
     return envelope(joinreq.CONTRACT, {"Contract": {
-        "Issuer": issuer, "Subject": subject, "Permits": [{"Action": action}]}})
+        "Issuer": issuer, "Subject": subject, "Clauses": [{"Type": action}]}})
 
 
 def connecting(c, dialled=None):

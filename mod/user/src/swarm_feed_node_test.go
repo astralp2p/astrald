@@ -50,7 +50,7 @@ func provisionApp(t *testing.T, n *nodetest.Node) *astral.Identity {
 func holdsHostedApp(store *swarmstate.Store, app *astral.Identity) (found bool) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*authapi.SignedContract)
-		found = ok && sc.Subject.IsEqual(app) && len(sc.HasPermit(apphostapi.HostedAppAction{}.ObjectType())) > 0
+		found = ok && sc.Subject.IsEqual(app) && len(sc.HasClause(apphostapi.HostedAppAction{}.ObjectType())) > 0
 		return !found
 	})
 	return found

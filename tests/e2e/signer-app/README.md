@@ -17,7 +17,7 @@ binding, and signs for it. This is the path a hardware signer takes.
 - **oracle** `verify.py` — every step held, and `signer1` still answers as the
   User's node after the app is gone, while nothing signs under the User's key.
 
-why the manager: an unclaimed node grants `mod.auth.register_signer_action` to
+why the manager: an unclaimed node grants `mod.crypto.register_signer_action` to
 its manager alone (`AuthorizeRegisterSigner` in `mod/sys`), and only until the
 claim. The bindings after the claim, the `asn1` one and the rebinding after the
 forgery, ask the User for the action with `apphost.request_contract`

@@ -46,8 +46,8 @@ func (mod *Module) signHosting(ctx *astral.Context, identity *astral.Identity) (
 	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:  mod.node.Identity(),
 		Subject: identity,
-		Permits: []*auth.Permit{{
-			Action:     astral.String8(messaging.HostMailboxAction{}.ObjectType()),
+		Clauses: []*auth.Clause{{
+			Type:       astral.String8(messaging.HostMailboxAction{}.ObjectType()),
 			Delegation: 0,
 		}},
 		ExpiresAt: astral.Time(time.Now().Add(mod.hostingDuration)),

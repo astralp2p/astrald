@@ -26,9 +26,9 @@ func verifyingModule(t *testing.T) *Module {
 }
 
 // newContract returns an unsigned contract that expires validFor from now.
-func newContract(validFor time.Duration, requestID *astral.ObjectID, permits ...*auth.Permit) *auth.Contract {
+func newContract(validFor time.Duration, requestID *astral.ObjectID, permits ...*auth.Clause) *auth.Contract {
 	return &auth.Contract{
-		Permits:   permits,
+		Clauses:   permits,
 		ExpiresAt: astral.Time(time.Now().Add(validFor)),
 		RequestID: requestID,
 	}
@@ -153,7 +153,7 @@ type rebuildCase struct {
 	name      string
 	validFor  time.Duration
 	requestID *astral.ObjectID
-	permits   []*auth.Permit
+	permits   []*auth.Clause
 }
 
 // rebuildCases covers nil and set RequestID, no permits, permits with
@@ -165,17 +165,17 @@ func rebuildCases(t *testing.T) []rebuildCase {
 	if err := twoConstraints.Append(&astral.Ack{}, &scope); err != nil {
 		t.Fatalf("build constraints: %v", err)
 	}
-	mixed := []*auth.Permit{
+	mixed := []*auth.Clause{
 		permit(0),
 		constrainedPermit(2),
-		{Action: "test.other", Constraints: twoConstraints, Delegation: 255},
+		{Type: "test.other", Constraints: twoConstraints, Delegation: 255},
 	}
 
 	return []rebuildCase{
 		{"no permits", time.Hour, nil, nil},
-		{"one permit", time.Hour, nil, []*auth.Permit{permit(0)}},
+		{"one permit", time.Hour, nil, []*auth.Clause{permit(0)}},
 		{"constraints and delegation", time.Hour, nil, mixed},
-		{"request id", time.Hour, newRequestID(t), []*auth.Permit{permit(1)}},
+		{"request id", time.Hour, newRequestID(t), []*auth.Clause{permit(1)}},
 		{"request id, constraints and delegation", time.Hour, newRequestID(t), mixed},
 		{"expired", -time.Hour, newRequestID(t), mixed},
 	}

@@ -288,7 +288,7 @@ func filedRequest(t *testing.T, filer *astral.Identity, key *cryptoapi.PrivateKe
 	t.Helper()
 
 	r := user.NewContractRequest(filer, astral.GenerateIdentity(),
-		[]*auth.Permit{{Action: astral.String8(auth.SudoAction{}.ObjectType())}})
+		[]*auth.Clause{{Type: astral.String8(auth.SudoAction{}.ObjectType())}})
 	filedBySig, err := secp256k1mod.SignASN1(key, r.SignableHash())
 	if err != nil {
 		t.Fatal(err)

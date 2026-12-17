@@ -140,8 +140,8 @@ func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *
 		services.ServiceDiscoveryAction{}.ObjectType(): scope,
 		user.SeeSwarmAction{}.ObjectType():             nil,
 	} {
-		c.Permits = append(c.Permits, &auth.Permit{
-			Action:      astral.String8(action),
+		c.Clauses = append(c.Clauses, &auth.Clause{
+			Type:        astral.String8(action),
 			Constraints: constraints,
 			Delegation:  astral.Uint8(delegation),
 		})
@@ -249,7 +249,7 @@ func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 			promotion := &auth.Contract{
 				Issuer:    userID,
 				Subject:   p.Identity(),
-				Permits:   []*auth.Permit{{Action: astral.String8(manageSwarmAction)}},
+				Clauses:   []*auth.Clause{{Type: astral.String8(manageSwarmAction)}},
 				ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 			}
 			storeSigned(t, promotion, a, p, a)

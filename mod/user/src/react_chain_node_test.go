@@ -56,8 +56,8 @@ func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 	if !link.Subject.IsEqual(app) {
 		t.Fatalf("b signed its link to %v; want to the app %v", link.Subject, app)
 	}
-	if len(hostLink.Permits) != 1 || hostLink.Permits[0].Delegation != 1 || len(link.Permits) != 1 || link.Permits[0].Delegation != 0 {
-		t.Fatalf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Permits, link.Permits)
+	if len(hostLink.Clauses) != 1 || hostLink.Clauses[0].Delegation != 1 || len(link.Clauses) != 1 || link.Clauses[0].Delegation != 0 {
+		t.Fatalf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Clauses, link.Clauses)
 	}
 	if link.ExpiresAt.Time().After(hostLink.ExpiresAt.Time()) {
 		t.Errorf("the app link expires at %v, after the host link at %v", link.ExpiresAt, hostLink.ExpiresAt)
@@ -78,7 +78,7 @@ func TestChainWithoutHostLinkRefused(t *testing.T) {
 	alone := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    b.Identity(),
 		Subject:   app,
-		Permits:   []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(auth.SeeObjectsAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err := authOf(b).SignContract(ctx, alone); err != nil {
@@ -108,9 +108,9 @@ func fileContractRequest(t *testing.T, host *nodetest.Node, app *astral.Identity
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	permits := make([]*auth.Permit, len(actions))
+	permits := make([]*auth.Clause, len(actions))
 	for i, action := range actions {
-		permits[i] = &auth.Permit{Action: astral.String8(action)}
+		permits[i] = &auth.Clause{Type: astral.String8(action)}
 	}
 	r := user.NewContractRequest(host.Identity(), app, permits)
 	return addEntry(t, ctx, swarmStoreOf(t, host), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, host, r)})

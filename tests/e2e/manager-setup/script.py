@@ -28,7 +28,7 @@ from lib.sessionio import load, write_facts
 # holder of admin_network holds too.
 REQUEST = {"Type": "mod.sys.register_manager_request",
            "Object": {"Name": "manager",
-                      "ContractPermits": [{"Action": "mod.auth.admin_network_action"}]}}
+                      "ContractPermits": [{"Type": "mod.auth.admin_network_action"}]}}
 SERVED_OP = "test.manager_setup.whoami"
 RESOLVE = "nodes.resolve_endpoints?identity=localnode&out=json"
 

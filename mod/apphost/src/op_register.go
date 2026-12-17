@@ -353,7 +353,7 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 // A write failure returns the error rather than a token, because a token for
 // an identity holding less than it was given is a registration the app cannot
 // detect went wrong.
-func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*apphostapi.AccessToken, error) {
+func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Clause) (*apphostapi.AccessToken, error) {
 	hosted, err := mod.storeAppContract(ctx, secp256k1api.New(), nil, permits...)
 	if err != nil {
 		return nil, err
@@ -401,11 +401,11 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, er
 // again. A failed index leaves an unused key and no result, and the next pass
 // mints a fresh app. This reverses the order 81b510b0 chose (D71); see
 // https://wiki.satforge.dev/doc/apphost-a-reactor-minted-app-can-be-visible-before-its-key-is-held-23SYkEFfkb
-func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID, permits ...*auth.Permit) (*auth.SignedContract, error) {
+func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID, permits ...*auth.Clause) (*auth.SignedContract, error) {
 	contract := &auth.Contract{
 		Issuer:    mod.node.Identity(),
 		Subject:   secp256k1api.Identity(secp256k1api.PublicKey(key)),
-		Permits:   append([]*auth.Permit{{Action: astral.String8(apphostapi.HostedAppAction{}.ObjectType())}}, permits...),
+		Clauses:   append([]*auth.Clause{{Type: astral.String8(apphostapi.HostedAppAction{}.ObjectType())}}, permits...),
 		ExpiresAt: astral.Time(time.Now().Add(RegisterDuration)),
 		RequestID: requestID,
 	}

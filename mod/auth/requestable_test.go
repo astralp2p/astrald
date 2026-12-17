@@ -15,18 +15,18 @@ import (
 )
 
 // permitFor is an unconstrained permit for action.
-func permitFor(action string) *auth.Permit {
-	return &auth.Permit{Action: astral.String8(action)}
+func permitFor(action string) *auth.Clause {
+	return &auth.Clause{Type: astral.String8(action)}
 }
 
 // constrainedTo is a permit for action whose constraints hold id.
-func constrainedTo(t *testing.T, action string, id *astral.Identity) *auth.Permit {
+func constrainedTo(t *testing.T, action string, id *astral.Identity) *auth.Clause {
 	t.Helper()
 	cs := astral.NewBundle()
 	if err := cs.Append(id); err != nil {
 		t.Fatalf("append a constraint: %v", err)
 	}
-	return &auth.Permit{Action: astral.String8(action), Constraints: cs}
+	return &auth.Clause{Type: astral.String8(action), Constraints: cs}
 }
 
 // TestDenyListTable: RequestablePermit refuses each action of the deny-list
@@ -38,7 +38,7 @@ func TestDenyListTable(t *testing.T) {
 
 	for _, c := range []struct {
 		name string
-		p    *auth.Permit
+		p    *auth.Clause
 		want error
 	}{
 		{"sudo", permitFor(sudo), ErrNotRequestable},
@@ -61,13 +61,13 @@ func TestDenyListTable(t *testing.T) {
 		{"contract request answer", permitFor(user.ApproveContractRequestAction{}.ObjectType()), ErrNotRequestable},
 		{"answer_request call", permitFor(user.AnswerRequestAction{}.ObjectType()), ErrNotRequestable},
 
-		{"sudo with constraints", constrainedTo(t, sudo, id), auth.ErrInvalidPermit},
-		{"shell with constraints", constrainedTo(t, shellAction, id), auth.ErrInvalidPermit},
+		{"sudo with constraints", constrainedTo(t, sudo, id), auth.ErrInvalidClause},
+		{"shell with constraints", constrainedTo(t, shellAction, id), auth.ErrInvalidClause},
 		{"vfs read of one VFS", constrainedTo(t, vfs.ReadAction{}.ObjectType(), id), nil},
-		{"vfs read of no VFS", permitFor(vfs.ReadAction{}.ObjectType()), auth.ErrInvalidPermit},
+		{"vfs read of no VFS", permitFor(vfs.ReadAction{}.ObjectType()), auth.ErrInvalidClause},
 
-		{"no permit", nil, auth.ErrInvalidPermit},
-		{"unknown action", permitFor("mod.user.shell_action"), auth.ErrInvalidPermit},
+		{"no permit", nil, auth.ErrInvalidClause},
+		{"unknown action", permitFor("mod.user.shell_action"), auth.ErrInvalidClause},
 		{"serve objects", permitFor(auth.ServeObjectsAction{}.ObjectType()), nil},
 		// note: its link carries ConnectAction, which the deny-list names
 		// (TestAdminNetworkLinkGivesConnectAction in mod/user/src).
@@ -79,7 +79,7 @@ func TestDenyListTable(t *testing.T) {
 			t.Errorf("%v: refused with %v; want it passed", c.name, err)
 		case c.want != nil && !errors.Is(err, c.want):
 			t.Errorf("%v: answered %v; want an error wrapping %q", c.name, err, c.want)
-		case errors.Is(c.want, auth.ErrInvalidPermit) && errors.Is(err, ErrNotRequestable):
+		case errors.Is(c.want, auth.ErrInvalidClause) && errors.Is(err, ErrNotRequestable):
 			t.Errorf("%v: refused as not requestable (%v); want invalid alone", c.name, err)
 		}
 	}

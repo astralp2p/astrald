@@ -76,8 +76,8 @@ func (l *contractLookup) Find(*astral.Context) (found []*authapi.SignedContract,
 		if l.subject != nil && !c.Subject.IsEqual(l.subject) {
 			continue
 		}
-		if len(l.actions) > 0 && !slices.ContainsFunc(c.Permits, func(p *authapi.Permit) bool {
-			return slices.Contains(l.actions, string(p.Action))
+		if len(l.actions) > 0 && !slices.ContainsFunc(c.Clauses, func(p *authapi.Clause) bool {
+			return slices.Contains(l.actions, string(p.Type))
 		}) {
 			continue
 		}
@@ -94,7 +94,7 @@ func contractFor(issuer, subject *astral.Identity, action string) *authapi.Signe
 	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:  issuer,
 		Subject: subject,
-		Permits: []*authapi.Permit{{Action: astral.String8(action)}},
+		Clauses: []*authapi.Clause{{Type: astral.String8(action)}},
 	}}
 }
 

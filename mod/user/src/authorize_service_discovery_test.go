@@ -65,7 +65,7 @@ func discoveryWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Modul
 //
 // why a scope: a discovery permit without one covers nothing
 // (ServiceDiscoveryAction.ApplyConstraints).
-func discoveryPermit(t *testing.T, service astral.String8, delegation uint8) *auth.Permit {
+func discoveryPermit(t *testing.T, service astral.String8, delegation uint8) *auth.Clause {
 	t.Helper()
 
 	scope := astral.NewBundle()
@@ -73,8 +73,8 @@ func discoveryPermit(t *testing.T, service astral.String8, delegation uint8) *au
 	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
 		t.Fatalf("build the discovery scope: %v", err)
 	}
-	return &auth.Permit{
-		Action:      astral.String8(services.ServiceDiscoveryAction{}.ObjectType()),
+	return &auth.Clause{
+		Type:        astral.String8(services.ServiceDiscoveryAction{}.ObjectType()),
 		Constraints: scope,
 		Delegation:  astral.Uint8(delegation),
 	}

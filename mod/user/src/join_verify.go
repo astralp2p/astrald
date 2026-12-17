@@ -68,7 +68,7 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 // why: the issuer of the carrier's membership is a manager node, and only its
 // own membership by the user roots the carrier's in the swarm.
 func (s *joinSession) readLink(l *auth.SignedContract) error {
-	if !userapi.IsMembership(l.Contract) || len(l.HasPermit(userapi.ManageSwarmAction{}.ObjectType())) == 0 {
+	if !userapi.IsMembership(l.Contract) || len(l.HasClause(userapi.ManageSwarmAction{}.ObjectType())) == 0 {
 		return usermod.ErrCarrierNotMember
 	}
 	if err := s.mod.Auth.VerifyContract(l); err != nil {

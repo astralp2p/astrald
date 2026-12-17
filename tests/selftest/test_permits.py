@@ -61,8 +61,8 @@ class TestRequestContract(unittest.IsolatedAsyncioTestCase):
 class TestDiscoveryPermit(unittest.TestCase):
     def test_it_scopes_the_services_to_any_node_with_one_rule(self):
         self.assertEqual(permits.discovery_permit("a", "b"), {
-            "Type": "mod.auth.permit",
-            "Object": {"Action": "mod.services.service_discovery_action",
+            "Type": "mod.auth.clause",
+            "Object": {"Type": "mod.services.service_discovery_action",
                        "Constraints": [{"Type": "mod.services.discovery_scope",
                                         "Object": {"Rules": [{"Nodes": [], "Services": ["a", "b"]}]}}]}})
 

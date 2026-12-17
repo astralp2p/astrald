@@ -9,7 +9,7 @@ import (
 )
 
 // scopeOf returns the one DiscoveryScope the permit's constraints hold.
-func scopeOf(t *testing.T, p *auth.Permit) *services.DiscoveryScope {
+func scopeOf(t *testing.T, p *auth.Clause) *services.DiscoveryScope {
 	t.Helper()
 	objects := p.Constraints.Objects()
 	if len(objects) != 1 {
@@ -27,8 +27,8 @@ func scopeOf(t *testing.T, p *auth.Permit) *services.DiscoveryScope {
 // service on any node and no other service.
 func TestDiscoveryPermitScopesTheServicesToAnyNode(t *testing.T) {
 	p := DiscoveryPermit("a", "b")
-	if string(p.Action) != (services.ServiceDiscoveryAction{}).ObjectType() {
-		t.Fatalf("action %q; want the ServiceDiscovery action", p.Action)
+	if string(p.Type) != (services.ServiceDiscoveryAction{}).ObjectType() {
+		t.Fatalf("action %q; want the ServiceDiscovery action", p.Type)
 	}
 	if err := (services.ServiceDiscoveryAction{}).ValidateConstraints(p.Constraints); err != nil {
 		t.Fatalf("the node refuses the constraints: %v", err)

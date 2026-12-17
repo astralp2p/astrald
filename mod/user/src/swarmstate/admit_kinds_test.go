@@ -28,7 +28,7 @@ func sign(t *testing.T, k key, body crypto.SignableObject) *crypto.Signature {
 // identity, open for d.
 func requestOpenFor(t *testing.T, filer key, identity *astral.Identity, d time.Duration) *user.SignedContractRequest {
 	t.Helper()
-	r := user.NewContractRequest(filer.id, identity, []*auth.Permit{{Action: astral.String8(otherAction)}})
+	r := user.NewContractRequest(filer.id, identity, []*auth.Clause{{Type: astral.String8(otherAction)}})
 	r.Timeout = astral.Time(r.FiledAt.Time().Add(d))
 	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
 }
@@ -69,7 +69,7 @@ func proposedContract(issuer, subject key) *auth.Contract {
 	return &auth.Contract{
 		Issuer:    issuer.id,
 		Subject:   subject.id,
-		Permits:   []*auth.Permit{{Action: astral.String8(otherAction)}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(otherAction)}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 }
@@ -115,7 +115,7 @@ func requestCases(t *testing.T, u, m key) []anchorCase {
 // a nil entry among its permits.
 func requestWithNilPermit(t *testing.T, filer key) *user.SignedContractRequest {
 	t.Helper()
-	r := user.NewContractRequest(filer.id, newKey().id, []*auth.Permit{{Action: astral.String8(otherAction)}, nil})
+	r := user.NewContractRequest(filer.id, newKey().id, []*auth.Clause{{Type: astral.String8(otherAction)}, nil})
 	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
 }
 
@@ -125,7 +125,7 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 	x := newKey()
 	inSet := []astral.Object{membership(t, u, m)}
 	requestID := mustID(t, contractRequest(t, m))
-	nilPermit := &auth.Contract{Issuer: m.id, Subject: x.id, Permits: []*auth.Permit{nil}}
+	nilPermit := &auth.Contract{Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}
 	return []anchorCase{
 		{"ApprovalByUser", nil, approval(t, u, requestID), Accept},
 		{"ApprovalByMember", inSet, approval(t, m, requestID), Accept},

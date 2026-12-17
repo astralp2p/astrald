@@ -144,7 +144,7 @@ func (f *awaitFixture) add(t *testing.T, objs ...astral.Object) *astral.ObjectID
 func contractFor(t *testing.T, issuer, subject key, action string, req *astral.ObjectID) *auth.SignedContract {
 	t.Helper()
 	c := proposedContract(issuer, subject)
-	c.Permits[0].Action = astral.String8(action)
+	c.Clauses[0].Type = astral.String8(action)
 	c.RequestID = req
 	return signContract(t, c, issuer, subject)
 }
@@ -357,7 +357,7 @@ func TestAwaitPrefersQueuedResultAtExpiry(t *testing.T) {
 func TestAwaitPastTimeoutExpiresAtOnce(t *testing.T) {
 	u, m := newKey(), newKey()
 	s := anchoredStore(t, u, m)
-	r := user.NewContractRequest(m.id, newKey().id, []*auth.Permit{{Action: astral.String8(otherAction)}})
+	r := user.NewContractRequest(m.id, newKey().id, []*auth.Clause{{Type: astral.String8(otherAction)}})
 	r.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
 	r.Timeout = user.RequestDeadline(r.FiledAt)
 	req, err := s.Add(astral.NewContext(nil), &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, m, r)})

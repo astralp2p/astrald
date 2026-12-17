@@ -40,9 +40,9 @@ func Throwaway() Signer {
 // Request returns the ContractRequest that filer files for a new app and signs,
 // asking for each of actions as a permit.
 func Request(ctx *astral.Context, filer Signer, actions ...string) (*user.SignedContractRequest, error) {
-	permits := make([]*auth.Permit, len(actions))
+	permits := make([]*auth.Clause, len(actions))
 	for i, action := range actions {
-		permits[i] = &auth.Permit{Action: astral.String8(action)}
+		permits[i] = &auth.Clause{Type: astral.String8(action)}
 	}
 	body := user.NewContractRequest(filer.ID, astral.GenerateIdentity(), permits)
 	sig, err := filer.Sign(ctx, body)
@@ -83,14 +83,14 @@ func Approve(ctx *astral.Context, approver Signer, req *user.SignedContractReque
 	if err != nil {
 		return nil, err
 	}
-	permits := make([]*auth.Permit, len(req.Permits))
+	permits := make([]*auth.Clause, len(req.Permits))
 	for i, p := range req.Permits {
-		permits[i] = &auth.Permit{Action: p.Action, Delegation: 1}
+		permits[i] = &auth.Clause{Type: p.Type, Delegation: 1}
 	}
 	link := &auth.Contract{
 		Issuer:    approver.ID,
 		Subject:   req.FiledBy,
-		Permits:   permits,
+		Clauses:   permits,
 		ExpiresAt: astral.Time(time.Now().Add(validity)),
 		RequestID: requestID,
 	}

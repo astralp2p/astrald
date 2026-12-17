@@ -166,17 +166,17 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 // action, delegable delegation hops further.
 func indexPermit(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
 	t.Helper()
-	indexPermitObject(t, authority, issuer, subject, &authapi.Permit{Action: astral.String8(action), Delegation: astral.Uint8(delegation)})
+	indexPermitObject(t, authority, issuer, subject, &authapi.Clause{Type: astral.String8(action), Delegation: astral.Uint8(delegation)})
 }
 
 // indexPermitObject indexes an unexpired issuer→subject contract carrying p.
-func indexPermitObject(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Permit) {
+func indexPermitObject(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Clause) {
 	t.Helper()
 
 	indexUnchecked(t, authority, &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   []*authapi.Permit{p},
+		Clauses:   []*authapi.Clause{p},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	})
 }

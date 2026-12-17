@@ -95,9 +95,9 @@ func hostingWalk(t *testing.T, self *astral.Identity) (*authsrc.Module, *Module)
 func indexContract(t *testing.T, authority authmod.Module, issuer, subject *astral.Identity, actions ...string) {
 	t.Helper()
 
-	var permits []*authapi.Permit
+	var permits []*authapi.Clause
 	for _, a := range actions {
-		permits = append(permits, &authapi.Permit{Action: astral.String8(a)})
+		permits = append(permits, &authapi.Clause{Type: astral.String8(a)})
 	}
 
 	sig := &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("unchecked")}
@@ -105,7 +105,7 @@ func indexContract(t *testing.T, authority authmod.Module, issuer, subject *astr
 		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Permits:   permits,
+			Clauses:   permits,
 			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		},
 		IssuerSig:  sig,

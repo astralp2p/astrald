@@ -13,7 +13,7 @@ import (
 // negative validFor stores a contract that has already expired.
 type adminNetworkLink struct {
 	issuer, subject *astral.Identity
-	permit          *authapi.Permit
+	permit          *authapi.Clause
 	validFor        time.Duration
 }
 
@@ -36,7 +36,7 @@ func storeAdminNetworkLink(t *testing.T, mod *Module, l adminNetworkLink) {
 		Contract: &authapi.Contract{
 			Issuer:    l.issuer,
 			Subject:   l.subject,
-			Permits:   []*authapi.Permit{l.permit},
+			Clauses:   []*authapi.Clause{l.permit},
 			ExpiresAt: astral.Time(time.Now().Add(l.validFor)),
 		},
 		IssuerSig:  dummySig(),
@@ -48,8 +48,8 @@ func storeAdminNetworkLink(t *testing.T, mod *Module, l adminNetworkLink) {
 	}
 }
 
-func adminNetworkPermit(delegation uint8, constrained bool) *authapi.Permit {
-	p := &authapi.Permit{Action: astral.String8(authapi.AdminNetworkAction{}.ObjectType()), Delegation: astral.Uint8(delegation)}
+func adminNetworkPermit(delegation uint8, constrained bool) *authapi.Clause {
+	p := &authapi.Clause{Type: astral.String8(authapi.AdminNetworkAction{}.ObjectType()), Delegation: astral.Uint8(delegation)}
 	if constrained {
 		p.Constraints = astral.NewBundle()
 		if err := p.Constraints.Append(&astral.Ack{}); err != nil {

@@ -45,18 +45,18 @@ const (
 // accept it for.
 type cellApp struct {
 	name     string
-	permits  func() ([]*auth.Permit, error)
+	permits  func() ([]*auth.Clause, error)
 	accepted []astral.String8
 }
 
-func serveObjects(roles ...astral.String8) func() ([]*auth.Permit, error) {
-	return func() ([]*auth.Permit, error) {
+func serveObjects(roles ...astral.String8) func() ([]*auth.Clause, error) {
+	return func() ([]*auth.Clause, error) {
 		p, err := provider.ServeObjectsPermit(roles...)
-		return []*auth.Permit{p}, err
+		return []*auth.Clause{p}, err
 	}
 }
 
-func noPermits() ([]*auth.Permit, error) { return nil, nil }
+func noPermits() ([]*auth.Clause, error) { return nil, nil }
 
 var matrix = []cellApp{
 	{"all", serveObjects(), provider.Roles},

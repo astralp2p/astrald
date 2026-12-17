@@ -136,8 +136,8 @@ func discoveryContract(issuer, subject, node *astral.Identity) *authapi.Contract
 	return &authapi.Contract{
 		Issuer:  issuer,
 		Subject: subject,
-		Permits: []*authapi.Permit{{
-			Action:      astral.String8(services.ServiceDiscoveryAction{}.ObjectType()),
+		Clauses: []*authapi.Clause{{
+			Type:        astral.String8(services.ServiceDiscoveryAction{}.ObjectType()),
 			Constraints: scope,
 		}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),

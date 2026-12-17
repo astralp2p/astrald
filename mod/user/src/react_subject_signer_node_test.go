@@ -31,8 +31,8 @@ func TestMemberProposalToAppGetsNoAppSignature(t *testing.T) {
 
 	app := provisionApp(t, b)
 	requestID := fileContractRequest(t, b, app, seeObjects)
-	permits := []*auth.Permit{{Action: astral.String8(seeObjects)}}
-	contract := &auth.Contract{Issuer: c.Identity(), Subject: app, Permits: permits, ExpiresAt: astral.Time(time.Now().Add(time.Hour)), RequestID: requestID}
+	permits := []*auth.Clause{{Type: astral.String8(seeObjects)}}
+	contract := &auth.Contract{Issuer: c.Identity(), Subject: app, Clauses: permits, ExpiresAt: astral.Time(time.Now().Add(time.Hour)), RequestID: requestID}
 	p := &user.ContractProposal{Contract: contract, ProposedBy: c.Identity()}
 	proposalID := addEntry(t, ctx, storeC, &user.SignedContractProposal{ContractProposal: p, ProposedBySig: signAsNode(t, ctx, c, p)})
 	addEntry(t, ctx, storeC, &user.ContractSignature{ProposalID: proposalID, Signer: c.Identity(), Sig: signAsNode(t, ctx, c, contract)})

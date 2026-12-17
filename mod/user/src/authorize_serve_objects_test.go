@@ -78,7 +78,7 @@ var serveObjectsRoles = []astral.String8{auth.RoleDescriber, auth.RoleFinder, au
 
 // serveObjectsPermit is a ServeObjects permit narrowed to roles. No roles is
 // the unconstrained permit, which covers every role.
-func serveObjectsPermit(t *testing.T, roles ...astral.String8) *auth.Permit {
+func serveObjectsPermit(t *testing.T, roles ...astral.String8) *auth.Clause {
 	t.Helper()
 
 	cs := astral.NewBundle()
@@ -87,7 +87,7 @@ func serveObjectsPermit(t *testing.T, roles ...astral.String8) *auth.Permit {
 			t.Fatalf("append role %v: %v", r, err)
 		}
 	}
-	return &auth.Permit{Action: astral.String8(auth.ServeObjectsAction{}.ObjectType()), Constraints: cs}
+	return &auth.Clause{Type: astral.String8(auth.ServeObjectsAction{}.ObjectType()), Constraints: cs}
 }
 
 // serveObjectsWalk returns a real auth walk holding the rules of ServeObjects

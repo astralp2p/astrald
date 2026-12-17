@@ -56,9 +56,9 @@ func TestExternalFinderQueriesLeaveThroughItsOwnNode(t *testing.T) {
 
 	// why the manager: sys.register_manager signs the node→app contract that lets the app
 	// register as a finder, and the node holds the app's key.
-	permit := &auth.Permit{Action: astral.String8(auth.ServeObjectsAction{}.ObjectType())}
+	permit := &auth.Clause{Type: astral.String8(auth.ServeObjectsAction{}.ObjectType())}
 	token, err := sysclient.New(first.Identity(), core.NewClientAs(first.Node, first.Identity())).
-		RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "finder", ContractPermits: []*auth.Permit{permit}})
+		RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "finder", ContractPermits: []*auth.Clause{permit}})
 	if err != nil {
 		t.Fatalf("sys.register_manager: %v", err)
 	}

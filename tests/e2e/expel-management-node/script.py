@@ -55,7 +55,7 @@ async def view(u) -> dict:
 
 def permits(membership: dict) -> list:
     """The actions a membership the User signed permits."""
-    return [p["Action"] for p in membership["Contract"]["Permits"]]
+    return [p["Type"] for p in membership["Contract"]["Clauses"]]
 
 
 async def swarm_has(u, identity: str, tries: int = 30) -> bool:

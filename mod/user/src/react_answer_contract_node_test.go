@@ -32,7 +32,7 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 	defer cancel()
 
 	app := provisionApp(t, b)
-	r := user.NewContractRequest(b.Identity(), app, []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}})
+	r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{{Type: astral.String8(auth.SeeObjectsAction{}.ObjectType())}})
 	requestID := addEntry(t, ctx, storeB, &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
 
 	var p *user.SignedContractProposal
@@ -49,8 +49,8 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 	if !c.Issuer.IsEqual(a.Identity()) || !c.Subject.IsEqual(b.Identity()) || !c.RequestID.IsEqual(requestID) {
 		t.Fatalf("a proposed %v → %v for %v; want %v → %v for %v", c.Issuer, c.Subject, c.RequestID, a.Identity(), b.Identity(), requestID)
 	}
-	if len(c.Permits) != 1 || c.Permits[0].Action != r.Permits[0].Action || c.Permits[0].Delegation != 1 {
-		t.Fatalf("a proposed the permits %v; want %v delegable one hop", c.Permits, r.Permits[0].Action)
+	if len(c.Clauses) != 1 || c.Clauses[0].Type != r.Permits[0].Type || c.Clauses[0].Delegation != 1 {
+		t.Fatalf("a proposed the permits %v; want %v delegable one hop", c.Clauses, r.Permits[0].Type)
 	}
 
 	// why the contract: the subject signature of b ends the flow, and a sync
@@ -73,7 +73,7 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 // answers one chain link above a caller (holdsPermit). Asked as a caller, a
 // would hold none of them.
 // why the unscoped ServiceDiscovery permit is refused: no request may ask for
-// it (auth.ValidatePermit).
+// it (auth.ValidateClause).
 // why the object, hosting, connect and answer actions are refused: no request
 // may ask for them (authmod.RequestablePermit), though the node clause of a
 // passes the first four on a.
@@ -91,7 +91,7 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{"player"}}}}
 	cases := []struct {
 		name    string
-		permit  *auth.Permit
+		permit  *auth.Clause
 		answers bool
 	}{
 		{"unscoped discovery", permitOf(discovery), false},
@@ -110,7 +110,7 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	}
 	ids := make([]*astral.ObjectID, len(cases))
 	for i, c := range cases {
-		r := user.NewContractRequest(b.Identity(), app, []*auth.Permit{c.permit})
+		r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{c.permit})
 		ids[i] = addEntry(t, ctx, storeB, &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
 		nodetest.WaitFor(t, "a holds the request for "+c.name, func() bool {
 			_, ok := storeA.Get(ids[i])
@@ -156,7 +156,7 @@ func TestHostAcceptsPrivilegedLinkForHostLocalAction(t *testing.T) {
 	}
 
 	permit := permitOf(auth.ServeObjectsAction{}.ObjectType(), astral.NewString8(string(auth.RoleFinder)))
-	r := user.NewContractRequest(b.Identity(), app, []*auth.Permit{permit})
+	r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{permit})
 	requestID := addEntry(t, ctx, swarmStoreOf(t, b), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
 	answerAsUser(t, a, requestID)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b))
@@ -172,8 +172,8 @@ func TestHostAcceptsPrivilegedLinkForHostLocalAction(t *testing.T) {
 //
 // why it panics: its callers build a fixture table with no error at hand; an
 // error is a broken fixture.
-func permitOf(action string, constraints ...astral.Object) *auth.Permit {
-	p := &auth.Permit{Action: astral.String8(action)}
+func permitOf(action string, constraints ...astral.Object) *auth.Clause {
+	p := &auth.Clause{Type: astral.String8(action)}
 	if len(constraints) == 0 {
 		return p
 	}

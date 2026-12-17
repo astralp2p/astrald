@@ -33,7 +33,7 @@ import (
 // and lapses soon after, so no later test meets the app in node2's fan-out.
 const lease = astral.Duration(2 * time.Minute)
 
-var serveObjects = &auth.Permit{Action: astral.String8(auth.ServeObjectsAction{}.ObjectType())}
+var serveObjects = &auth.Clause{Type: astral.String8(auth.ServeObjectsAction{}.ObjectType())}
 
 type node struct {
 	Endpoint string `json:"endpoint"`

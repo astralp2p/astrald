@@ -72,22 +72,22 @@ var notRequestable = []string{
 }
 
 // RequestablePermit returns the first reason no request may ask for p, or
-// nil. A permit that auth.ValidatePermit refuses, and a permit with
+// nil. A permit that auth.ValidateClause refuses, and a permit with
 // constraints for an action that is not auth.Constrainable, wrap
-// auth.ErrInvalidPermit. A permit for an action of the deny-list wraps
+// auth.ErrInvalidClause. A permit for an action of the deny-list wraps
 // ErrNotRequestable.
 //
 // why the constraint rule: the walk ignores the constraints of an action that
 // does not evaluate them, so such a permit would be honoured in full, wider
 // than the request shows.
-func RequestablePermit(p *auth.Permit) error {
-	if err := auth.ValidatePermit(p); err != nil {
+func RequestablePermit(p *auth.Clause) error {
+	if err := auth.ValidateClause(p); err != nil {
 		return err
 	}
-	action := string(p.Action)
+	action := string(p.Type)
 	_, constrainable := astral.New(action).(auth.Constrainable)
 	if !constrainable && p.Constraints != nil && len(p.Constraints.Objects()) > 0 {
-		return fmt.Errorf("%w: %v: constraints the action ignores", auth.ErrInvalidPermit, action)
+		return fmt.Errorf("%w: %v: constraints the action ignores", auth.ErrInvalidClause, action)
 	}
 	if slices.Contains(notRequestable, action) {
 		return fmt.Errorf("%w: %v", ErrNotRequestable, action)

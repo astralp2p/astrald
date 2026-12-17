@@ -441,7 +441,7 @@ func TestAcceptanceReadContractIsHonouredOnceIndexed(t *testing.T) {
 	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    owner.id,
 		Subject:   reader.id,
-		Permits:   []*auth.Permit{{Action: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints}},
+		Clauses:   []*auth.Clause{{Type: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err := a.auth().SignContract(a.ctx, signed); err != nil {

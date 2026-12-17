@@ -16,7 +16,7 @@ import (
 // requestContractOn calls apphost.request_contract on n as app through the
 // astral-go client, and returns the entry ID of the request the call filed or
 // re-attached to. The call leaves once it has the ID.
-func requestContractOn(t *testing.T, n *nodetest.Node, app *astral.Identity, permits []*authapi.Permit) *astral.ObjectID {
+func requestContractOn(t *testing.T, n *nodetest.Node, app *astral.Identity, permits []*authapi.Clause) *astral.ObjectID {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -43,7 +43,7 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.Bootstrap("")
 	app := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
-	permits := []*authapi.Permit{{Action: "mod.auth.see_objects_action"}}
+	permits := []*authapi.Clause{{Type: "mod.auth.see_objects_action"}}
 
 	first := requestContractOn(t, n, app, permits)
 
@@ -74,9 +74,9 @@ func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	userID := n.Bootstrap("").Identity
 	app := registerOn(t, n, "h3n8v2c6p4w9z1k7m5q2r8t0x3").Identity
-	permits := []*authapi.Permit{
-		{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())},
-		{Action: astral.String8(authapi.ServeObjectsAction{}.ObjectType())},
+	permits := []*authapi.Clause{
+		{Type: astral.String8(authapi.SeeObjectsAction{}.ObjectType())},
+		{Type: astral.String8(authapi.ServeObjectsAction{}.ObjectType())},
 	}
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -96,8 +96,8 @@ func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 	if !link.Issuer.IsEqual(n.Identity()) || !link.Subject.IsEqual(app) || !link.RequestID.IsEqual(id) {
 		t.Fatalf("answered %v → %v for %v; want %v → %v for %v", link.Issuer, link.Subject, link.RequestID, n.Identity(), app, id)
 	}
-	if len(link.Permits) != len(permits) || link.Permits[0].Delegation != 0 || link.Permits[1].Delegation != 0 {
-		t.Fatalf("the link carries %v; want %v undelegable", link.Permits, permits)
+	if len(link.Clauses) != len(permits) || link.Clauses[0].Delegation != 0 || link.Clauses[1].Delegation != 0 {
+		t.Fatalf("the link carries %v; want %v undelegable", link.Clauses, permits)
 	}
 	if err := authority.VerifyContract(link); err != nil {
 		t.Fatalf("the link does not verify: %v", err)
@@ -108,7 +108,7 @@ func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 		}
 	}
 	p := proposalFor(t, ctx, n, id)
-	if p == nil || !p.ProposedBy.IsEqual(n.Identity()) || !p.Contract.Issuer.IsEqual(userID) || !p.Contract.Subject.IsEqual(n.Identity()) || p.Contract.Permits[0].Delegation != 1 {
+	if p == nil || !p.ProposedBy.IsEqual(n.Identity()) || !p.Contract.Issuer.IsEqual(userID) || !p.Contract.Subject.IsEqual(n.Identity()) || p.Contract.Clauses[0].Delegation != 1 {
 		t.Fatalf("the set holds the proposal %v; want the host's of the link from the user %v to the host, delegable one hop", p, userID)
 	}
 
@@ -137,7 +137,7 @@ func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 //
 // why a refused approval ends the call: the request would wait for an answer
 // until the test's timeout.
-func requestApprovedContract(t *testing.T, ctx *astral.Context, n *nodetest.Node, app, userID *astral.Identity, permits []*authapi.Permit) (*authapi.SignedContract, *astral.ObjectID) {
+func requestApprovedContract(t *testing.T, ctx *astral.Context, n *nodetest.Node, app, userID *astral.Identity, permits []*authapi.Clause) (*authapi.SignedContract, *astral.ObjectID) {
 	t.Helper()
 	callCtx, stop := ctx.WithCancel()
 	defer stop()

@@ -25,8 +25,8 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Reject
 	}
 
-	// why: the entry comes from the network, and HasPermit reads every permit.
-	if slices.Contains(sc.Permits, nil) {
+	// why: the entry comes from the network, and HasClause reads every permit.
+	if slices.Contains(sc.Clauses, nil) {
 		return Reject
 	}
 
@@ -36,8 +36,8 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		}
 		// why: a manager node admits a node with no more than the user data,
 		// and the power to admit is the user's to give (join decision 5).
-		if slices.ContainsFunc(sc.Permits, func(p *auth.Permit) bool {
-			return !slices.Contains(nodeIssuedPermits, string(p.Action))
+		if slices.ContainsFunc(sc.Clauses, func(p *auth.Clause) bool {
+			return !slices.Contains(nodeIssuedPermits, string(p.Type))
 		}) {
 			return Reject
 		}
@@ -47,7 +47,7 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 	// why: the issuer relays as the subject, and no node relays as the user.
 	// note: a member subject is refused by the node's index (admitToIndex);
 	// the set reads no membership that may arrive later.
-	if len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 && sc.Subject.IsEqual(swarmUser) {
+	if len(sc.HasClause(apphost.HostedAppAction{}.ObjectType())) > 0 && sc.Subject.IsEqual(swarmUser) {
 		return Reject
 	}
 

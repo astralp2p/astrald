@@ -27,7 +27,7 @@ why raw queries: astral-py binds neither `apphost.request_contract`,
 `user.swarm_requests` nor `user.answer_request`, and the node's own JSON form
 (lib/jsonops.py) carries every object whole. A contract request is
 `{"ContractRequest": {"FiledBy", "Identity", "Permits", "FiledAt", "Timeout"},
-"FiledBySig"}`, and a permit is `{"Action", "Delegation", "Constraints"}`.
+"FiledBySig"}`, and a permit is `{"Type", "Delegation", "Constraints"}`.
 
 why the answer polls: the request of an app on a Member host reaches the
 answering node through the sync, and a host that already holds a live chain
@@ -47,7 +47,7 @@ from lib import joinreq, jsonops, swarmstate
 
 CONTRACT_REQUEST = "mod.user.signed_contract_request"
 CONTRACT = joinreq.CONTRACT
-PERMIT = "mod.auth.permit"
+PERMIT = "mod.auth.clause"
 SERVICE_DISCOVERY = "mod.services.service_discovery_action"
 DISCOVERY_SCOPE = "mod.services.discovery_scope"
 SEE_OBJECTS = "mod.auth.see_objects_action"
@@ -63,7 +63,7 @@ PROBE = str(object_id_of_bytes(b"lib/permits object_reader probe"))
 
 def permit(action: str) -> dict:
     """The envelope of an unconstrained permit for `action`."""
-    return {"Type": PERMIT, "Object": {"Action": action}}
+    return {"Type": PERMIT, "Object": {"Type": action}}
 
 
 def discovery_permit(*names: str) -> dict:
@@ -73,7 +73,7 @@ def discovery_permit(*names: str) -> dict:
     `apphost.request_contract` refuses it. No node in the rule is any node.
     """
     scope = {"Type": DISCOVERY_SCOPE, "Object": {"Rules": [{"Nodes": [], "Services": list(names)}]}}
-    return {"Type": PERMIT, "Object": {"Action": SERVICE_DISCOVERY, "Constraints": [scope]}}
+    return {"Type": PERMIT, "Object": {"Type": SERVICE_DISCOVERY, "Constraints": [scope]}}
 
 
 async def request_contract(endpoint: str, token: str, actions: list[str | dict]) -> dict:

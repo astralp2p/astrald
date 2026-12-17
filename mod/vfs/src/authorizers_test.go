@@ -85,7 +85,7 @@ func authzModule(t *testing.T) (*Module, *authsrc.Module) {
 func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral.Object, vfses ...*astral.Identity) *authapi.SignedContract {
 	t.Helper()
 
-	permit := &authapi.Permit{Action: astral.String8(action.ObjectType())}
+	permit := &authapi.Clause{Type: astral.String8(action.ObjectType())}
 	if len(vfses) > 0 {
 		permit.Constraints = astral.NewBundle()
 		for _, id := range vfses {
@@ -101,7 +101,7 @@ func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral
 		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Permits:   []*authapi.Permit{permit},
+			Clauses:   []*authapi.Clause{permit},
 			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		},
 		IssuerSig:  sig,

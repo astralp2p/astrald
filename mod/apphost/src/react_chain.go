@@ -64,7 +64,7 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *userap
 	link := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    self,
 		Subject:   req.Identity,
-		Permits:   undelegable(parent.Permits),
+		Clauses:   undelegable(parent.Clauses),
 		ExpiresAt: authmod.PermitExpiry(req.ContractRequest, authmod.PermitValidity, parent.ExpiresAt),
 		RequestID: id,
 	}}

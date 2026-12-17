@@ -59,7 +59,7 @@ func (f *chainFixture) link(issuer, subject *astral.Identity, delegation astral.
 		Contract: &auth.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Permits:   []*auth.Permit{{Action: astral.String8(seeObjects), Delegation: delegation}},
+			Clauses:   []*auth.Clause{{Type: astral.String8(seeObjects), Delegation: delegation}},
 			ExpiresAt: astral.Time(time.Now().Add(expires)),
 			RequestID: f.chain.RequestID,
 		},
@@ -74,7 +74,7 @@ func newChain(t *testing.T) *chainFixture {
 	f := &chainFixture{set: Set{}}
 	f.chain = Chain{Approver: astral.GenerateIdentity(), Host: astral.GenerateIdentity(), App: astral.GenerateIdentity()}
 
-	req := user.NewContractRequest(f.chain.Host, f.chain.App, []*auth.Permit{{Action: astral.String8(seeObjects)}})
+	req := user.NewContractRequest(f.chain.Host, f.chain.App, []*auth.Clause{{Type: astral.String8(seeObjects)}})
 	f.chain.RequestID = f.add(t, &user.SignedContractRequest{ContractRequest: req, FiledBySig: &crypto.Signature{}})
 	f.add(t, &user.SignedApproval{Approval: user.NewApproval(f.chain.Approver, f.chain.RequestID), IssuerSig: &crypto.Signature{}})
 	f.add(t, f.link(f.chain.Approver, f.chain.Host, 1, 2*time.Hour))

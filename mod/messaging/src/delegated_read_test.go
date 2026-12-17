@@ -18,8 +18,8 @@ import (
 // nothing in it.
 
 // readPermit is an unconstrained permit for read_mailbox_action.
-func readPermit() *auth.Permit {
-	return &auth.Permit{Action: astral.String8(messaging.ReadMailboxAction{}.ObjectType())}
+func readPermit() *auth.Clause {
+	return &auth.Clause{Type: astral.String8(messaging.ReadMailboxAction{}.ObjectType())}
 }
 
 // askRead asks the authority directly whether reader may read mailbox's

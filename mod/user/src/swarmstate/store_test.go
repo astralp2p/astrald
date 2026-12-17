@@ -105,7 +105,7 @@ func signedContract(t *testing.T, issuer, subject key, n int) *auth.SignedContra
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	for range n {
-		c.Permits = append(c.Permits, &auth.Permit{Action: testAction})
+		c.Clauses = append(c.Clauses, &auth.Clause{Type: testAction})
 	}
 	sc := &auth.SignedContract{Contract: c}
 	var err error

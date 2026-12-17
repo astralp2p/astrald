@@ -14,7 +14,7 @@ import (
 //
 // note: sys.register_manager is the only caller and passes allowSudo; a new
 // caller passes false unless it provisions the manager.
-func (mod *Module) ProvisionApp(ctx *astral.Context, permits []*authapi.Permit, allowSudo bool) (*apphost.AccessToken, error) {
+func (mod *Module) ProvisionApp(ctx *astral.Context, permits []*authapi.Clause, allowSudo bool) (*apphost.AccessToken, error) {
 	for _, p := range permits {
 		if err := provisionablePermit(p, allowSudo); err != nil {
 			return nil, err
@@ -29,9 +29,9 @@ func (mod *Module) ProvisionApp(ctx *astral.Context, permits []*authapi.Permit, 
 //
 // note: a sudo permit with constraints stays refused, since sudo ignores
 // constraints and RequestablePermit refuses it as invalid, not as denied.
-func provisionablePermit(p *authapi.Permit, allowSudo bool) error {
+func provisionablePermit(p *authapi.Clause, allowSudo bool) error {
 	err := authmod.RequestablePermit(p)
-	if allowSudo && errors.Is(err, authmod.ErrNotRequestable) && string(p.Action) == (authapi.SudoAction{}).ObjectType() {
+	if allowSudo && errors.Is(err, authmod.ErrNotRequestable) && string(p.Type) == (authapi.SudoAction{}).ObjectType() {
 		return nil
 	}
 	return err

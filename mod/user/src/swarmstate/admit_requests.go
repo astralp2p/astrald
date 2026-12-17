@@ -35,7 +35,7 @@ func IsHostedApp(set View, swarmUser, app *astral.Identity) bool {
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
 		found = ok && !sc.IsNil() && sc.Subject.IsEqual(app) &&
-			len(sc.HasPermit(apphost.HostedAppAction{}.ObjectType())) > 0 && IsMember(set, swarmUser, sc.Issuer)
+			len(sc.HasClause(apphost.HostedAppAction{}.ObjectType())) > 0 && IsMember(set, swarmUser, sc.Issuer)
 		return !found
 	})
 	return found

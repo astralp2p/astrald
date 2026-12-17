@@ -27,13 +27,13 @@ func admitAnswer(set View, swarmUser *astral.Identity, obj astral.Object) Verdic
 // parties to sign, once its proposer is a member.
 //
 // why the contract checks: a signature names the parties of the contract, and
-// readers of the proposal, like HasPermit, read every permit.
+// readers of the proposal, like HasClause, read every permit.
 func admitProposal(set View, swarmUser *astral.Identity, p *user.SignedContractProposal) Verdict {
 	if p.IsNil() || p.ProposedBy.IsZero() || p.Contract == nil {
 		return Reject
 	}
 	c := p.Contract
-	if c.Issuer.IsZero() || c.Subject.IsZero() || slices.Contains(c.Permits, nil) {
+	if c.Issuer.IsZero() || c.Subject.IsZero() || slices.Contains(c.Clauses, nil) {
 		return Reject
 	}
 	return anchoredIf(IsMember(set, swarmUser, p.ProposedBy))

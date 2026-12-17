@@ -61,7 +61,7 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, er
 // note: a contract field the row drops changes the rebuilt object ID, and
 // VerifyContract then fails on both signatures.
 func toSignedContract(row *dbContract, dbPermits []*dbContractPermit) (*authapi.SignedContract, error) {
-	var permits []*authapi.Permit
+	var permits []*authapi.Clause
 	for _, permit := range dbPermits {
 		permit, err := toPermit(permit)
 		if err != nil {
@@ -85,7 +85,7 @@ func toSignedContract(row *dbContract, dbPermits []*dbContractPermit) (*authapi.
 			Issuer:    row.IssuerID,
 			Subject:   row.SubjectID,
 			ExpiresAt: astral.Time(row.ExpiresAt),
-			Permits:   permits,
+			Clauses:   permits,
 			RequestID: row.RequestID,
 		},
 		IssuerSig:  issuerSig,

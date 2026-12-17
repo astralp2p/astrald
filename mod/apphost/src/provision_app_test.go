@@ -16,7 +16,7 @@ import (
 // provisionCall is one ProvisionApp call and the error it must answer.
 type provisionCall struct {
 	name      string
-	permits   []*authapi.Permit
+	permits   []*authapi.Clause
 	allowSudo bool
 	want      error
 }
@@ -41,7 +41,7 @@ func deniedProvisionCalls() (calls []provisionCall) {
 	constrained := sudoPermit()
 	constrained.Constraints = astral.NewBundle()
 	_ = constrained.Constraints.Append(astral.GenerateIdentity())
-	return append(calls, provisionCall{"sudo with constraints and sudo allowed", []*authapi.Permit{constrained}, true, authapi.ErrInvalidPermit})
+	return append(calls, provisionCall{"sudo with constraints and sudo allowed", []*authapi.Clause{constrained}, true, authapi.ErrInvalidClause})
 }
 
 // TestProvisionAppRefusesDeniedPermit: ProvisionApp refuses a permit that

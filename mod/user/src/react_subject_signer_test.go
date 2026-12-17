@@ -79,9 +79,9 @@ func (f *signerFixture) file(t *testing.T, filer, identity *astral.Identity) *as
 // fileFor adds a ContractRequest that filer files for identity, for actions.
 func (f *signerFixture) fileFor(t *testing.T, filer, identity *astral.Identity, actions ...string) *astral.ObjectID {
 	t.Helper()
-	var permits []*auth.Permit
+	var permits []*auth.Clause
 	for _, action := range actions {
-		permits = append(permits, &auth.Permit{Action: astral.String8(action)})
+		permits = append(permits, &auth.Clause{Type: astral.String8(action)})
 	}
 	r := userapi.NewContractRequest(filer, identity, permits)
 	return f.add(t, &userapi.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
@@ -273,11 +273,11 @@ func TestSubjectSignerRefusesProposalDroppingAConstraint(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSignerFixture()
-			permits := []*auth.Permit{{Action: discovery, Constraints: discoveryScope(t, "player")}}
+			permits := []*auth.Clause{{Type: discovery, Constraints: discoveryScope(t, "player")}}
 			r := userapi.NewContractRequest(f.node, astral.GenerateIdentity(), permits)
 			id := f.add(t, &userapi.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
 			c := answer(astral.GenerateIdentity(), f.node, id)
-			c.Permits = []*auth.Permit{{Action: discovery, Constraints: tc.constraints, Delegation: 1}}
+			c.Clauses = []*auth.Clause{{Type: discovery, Constraints: tc.constraints, Delegation: 1}}
 			p := f.proposeContract(t, c)
 
 			out := f.react(t, f.signer)

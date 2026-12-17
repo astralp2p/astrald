@@ -183,9 +183,9 @@ func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:  manager.id,
 		Subject: subject.id,
-		Permits: []*auth.Permit{
-			{Action: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints},
-			{Action: astral.String8((&vfs.ManageAction{}).ObjectType())},
+		Clauses: []*auth.Clause{
+			{Type: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints},
+			{Type: astral.String8((&vfs.ManageAction{}).ObjectType())},
 		},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}

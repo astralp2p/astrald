@@ -74,7 +74,7 @@ func (s *subjectSigner) mayAccept(v usermod.SwarmView, c *auth.Contract) bool {
 	if !ok || r.IsNil() || !r.FiledBy.IsEqual(s.node) {
 		return false
 	}
-	return asksFor(r.ContractRequest, c.Permits)
+	return asksFor(r.ContractRequest, c.Clauses)
 }
 
 // asksFor reports whether r asks for every permit in permits, constraints
@@ -83,17 +83,17 @@ func (s *subjectSigner) mayAccept(v usermod.SwarmView, c *auth.Contract) bool {
 // why the delegation is left out: the answering node sets the delegation of
 // each permit, so the permits of a proposal differ from the request there.
 // why the action first: it skips the encoding of the other permits.
-func asksFor(r *userapi.ContractRequest, permits []*auth.Permit) bool {
-	return !slices.ContainsFunc(permits, func(p *auth.Permit) bool {
-		return p == nil || !slices.ContainsFunc(r.Permits, func(rp *auth.Permit) bool {
-			return rp != nil && rp.Action == p.Action && samePermit(rp, p)
+func asksFor(r *userapi.ContractRequest, permits []*auth.Clause) bool {
+	return !slices.ContainsFunc(permits, func(p *auth.Clause) bool {
+		return p == nil || !slices.ContainsFunc(r.Permits, func(rp *auth.Clause) bool {
+			return rp != nil && rp.Type == p.Type && samePermit(rp, p)
 		})
 	})
 }
 
 // samePermit reports whether a and b, with their delegation set to 0,
 // resolve to the same object ID.
-func samePermit(a, b *auth.Permit) bool {
+func samePermit(a, b *auth.Clause) bool {
 	x, y := *a, *b
 	x.Delegation, y.Delegation = 0, 0
 	xID, err := astral.ResolveObjectID(&x)

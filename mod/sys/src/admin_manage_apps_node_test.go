@@ -106,7 +106,7 @@ func TestManagerMintsTheUserTokenOnItsClaimedNode(t *testing.T) {
 	extended := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    appointed.Identity,
 		Subject:   app.Identity,
-		Permits:   []*authapi.Permit{{Action: astral.String8(authapi.AdminManageAppsAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(authapi.AdminManageAppsAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err = authority.SignContract(ctx, extended); err != nil {

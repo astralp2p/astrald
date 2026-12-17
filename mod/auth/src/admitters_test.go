@@ -209,7 +209,7 @@ const anchoredAction = "mod.test.anchored_action"
 // subject, and never for the refused subject.
 func memberRule(mod *Module, refused *astral.Identity) func(*authapi.SignedContract) error {
 	return func(sc *authapi.SignedContract) error {
-		if len(sc.HasPermit(anchoredAction)) == 0 {
+		if len(sc.HasClause(anchoredAction)) == 0 {
 			return nil
 		}
 		if sc.Subject.IsEqual(refused) {
@@ -231,7 +231,7 @@ func memberRule(mod *Module, refused *astral.Identity) func(*authapi.SignedContr
 // on the first pass and indexed by the retry at the end of the snapshot.
 func TestIndexerRetriesRefusedContractsAfterTheSnapshot(t *testing.T) {
 	user, host := astral.GenerateIdentity(), astral.GenerateIdentity()
-	relay := signedContract(astral.GenerateIdentity(), host, time.Hour, &authapi.Permit{Action: anchoredAction})
+	relay := signedContract(astral.GenerateIdentity(), host, time.Hour, &authapi.Clause{Type: anchoredAction})
 	member := signedContract(user, host, time.Hour, permit(0))
 
 	o := newOrderedObjects(t, relay, member)
@@ -253,8 +253,8 @@ func TestIndexerRetriesRefusedContractsAfterTheSnapshot(t *testing.T) {
 // keeps refusing is not indexed, not even on the retry, while the others are.
 func TestIndexerKeepsARefusedContractOutAfterTheRetry(t *testing.T) {
 	user, expelled, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	expelledRelay := signedContract(astral.GenerateIdentity(), expelled, time.Hour, &authapi.Permit{Action: anchoredAction})
-	memberRelay := signedContract(astral.GenerateIdentity(), member, time.Hour, &authapi.Permit{Action: anchoredAction})
+	expelledRelay := signedContract(astral.GenerateIdentity(), expelled, time.Hour, &authapi.Clause{Type: anchoredAction})
+	memberRelay := signedContract(astral.GenerateIdentity(), member, time.Hour, &authapi.Clause{Type: anchoredAction})
 	contracts := []*authapi.SignedContract{
 		signedContract(user, expelled, time.Hour, permit(0)),
 		signedContract(user, member, time.Hour, permit(0)),

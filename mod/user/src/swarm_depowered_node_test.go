@@ -47,7 +47,7 @@ func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 			if expelled {
 				addEntry(t, ctx, storeB, expulsionOf(t, ctx, a, userID, secp256k1api.Identity(secp256k1api.PublicKey(xKey))))
 			}
-			r := user.NewContractRequest(b.Identity(), astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}})
+			r := user.NewContractRequest(b.Identity(), astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}})
 			request := &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)}
 			batch, body := batchOf(t, xKey, request)
 			for _, e := range batch {
@@ -141,7 +141,7 @@ func batchOf(t *testing.T, key *cryptoapi.PrivateKey, request *user.SignedContra
 	body := &authapi.Contract{
 		Issuer:    self,
 		Subject:   request.FiledBy,
-		Permits:   []*authapi.Permit{{Action: request.Permits[0].Action, Delegation: 1}},
+		Clauses:   []*authapi.Clause{{Type: request.Permits[0].Type, Delegation: 1}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		RequestID: requestID,
 	}

@@ -105,7 +105,7 @@ func (w *world) consumer() (*astral.Identity, *astrald.Client, error) {
 
 // request has the app behind cli ask its host for permits, which the User
 // answers on node1.
-func (w *world) request(cli *astrald.Client, permits ...*auth.Permit) error {
+func (w *world) request(cli *astrald.Client, permits ...*auth.Clause) error {
 	return provider.RequestPermits(w.ctx, cli, connect(w.n1.Endpoint, w.userToken), permits...)
 }
 

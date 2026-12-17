@@ -23,7 +23,7 @@ const answerPause = 500 * time.Millisecond
 
 // RequestPermits is RequestContract as the user, for callers that need only
 // the permits, not the contract.
-func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Permit) error {
+func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Clause) error {
 	_, err := RequestContract(ctx, app, answerer, "user", permits...)
 	return err
 }
@@ -52,7 +52,7 @@ func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits 
 // why the answerer tries again: the request of an app on a Member host reaches
 // the answering node through the sync, so the first tries may find no such
 // request.
-func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, as string, permits ...*auth.Permit) (*auth.SignedContract, error) {
+func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, as string, permits ...*auth.Clause) (*auth.SignedContract, error) {
 	ctx, cancel := ctx.WithTimeout(permitWindow)
 	defer cancel()
 

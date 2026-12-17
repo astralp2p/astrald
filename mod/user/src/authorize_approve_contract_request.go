@@ -45,7 +45,7 @@ func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.
 	if !ok || r.IsNil() || r.FiledBy.IsEqual(actor) || !mod.IsSwarmMember(r.FiledBy) {
 		return false
 	}
-	return !slices.ContainsFunc(r.Permits, func(p *authapi.Permit) bool {
+	return !slices.ContainsFunc(r.Permits, func(p *authapi.Clause) bool {
 		return !mod.holdsPermit(ctx, actor, p)
 	})
 }
@@ -67,11 +67,11 @@ func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.
 // this node as an issuer ignore them. The user's indexer clause of
 // ServeObjects refuses the empty role, and this node's issuer clause answers
 // for that action.
-func (mod *Module) holdsPermit(ctx *astral.Context, actor *astral.Identity, p *authapi.Permit) bool {
+func (mod *Module) holdsPermit(ctx *astral.Context, actor *astral.Identity, p *authapi.Clause) bool {
 	if authmod.RequestablePermit(p) != nil {
 		return false
 	}
-	action, ok := astral.New(string(p.Action)).(authapi.ActionObject)
+	action, ok := astral.New(string(p.Type)).(authapi.ActionObject)
 	if !ok {
 		return false
 	}

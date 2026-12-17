@@ -91,7 +91,7 @@ func contractOf(issuer, subject *astral.Identity, actions ...astral.Object) *aut
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	for _, a := range actions {
-		c.Permits = append(c.Permits, &auth.Permit{Action: astral.String8(a.ObjectType())})
+		c.Clauses = append(c.Clauses, &auth.Clause{Type: astral.String8(a.ObjectType())})
 	}
 	return c
 }
@@ -158,7 +158,7 @@ func TestAuthorizeContractParties(t *testing.T) {
 // auth.sign_contract has no claim exception.
 func TestSignContractRefusesNodeClaimContract(t *testing.T) {
 	r := newGuardRig(t)
-	sudo := &auth.Permit{Action: astral.String8(auth.SudoAction{}.ObjectType())}
+	sudo := &auth.Clause{Type: astral.String8(auth.SudoAction{}.ObjectType())}
 
 	for _, tc := range []struct {
 		name string
@@ -168,7 +168,7 @@ func TestSignContractRefusesNodeClaimContract(t *testing.T) {
 		{"the claim of a user", func(*auth.Contract) {}, cryptomod.ErrForeignKey},
 		{"the claim of an app", func(c *auth.Contract) { c.Issuer = r.app }, cryptomod.ErrForeignKey},
 		{"issued by the node", func(c *auth.Contract) { c.Issuer = r.node }, cryptomod.ErrNodeKeyNotSignable},
-		{"carrying a sudo permit", func(c *auth.Contract) { c.Permits = append(c.Permits, sudo) }, cryptomod.ErrForeignKey},
+		{"carrying a sudo permit", func(c *auth.Contract) { c.Clauses = append(c.Clauses, sudo) }, cryptomod.ErrForeignKey},
 		{"valid for a century", func(c *auth.Contract) { c.ExpiresAt = astral.Time(time.Now().Add(100 * 365 * 24 * time.Hour)) }, cryptomod.ErrForeignKey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

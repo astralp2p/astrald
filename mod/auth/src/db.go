@@ -122,7 +122,7 @@ func (db *DB) storeSignedContract(sc *authapi.SignedContract) error {
 			return err
 		}
 
-		if len(sc.Permits) == 0 {
+		if len(sc.Clauses) == 0 {
 			return nil
 		}
 
@@ -135,7 +135,7 @@ func (db *DB) storeSignedContract(sc *authapi.SignedContract) error {
 			return nil
 		}
 
-		for _, p := range sc.Permits {
+		for _, p := range sc.Clauses {
 			permit, err := fromPermit(row.ObjectID, p)
 			if err != nil {
 				return err

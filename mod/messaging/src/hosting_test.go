@@ -22,8 +22,8 @@ import (
 
 // hostingPermit is the permit create_mailbox writes, with the constraints the
 // test names.
-func hostingPermit(constraints ...astral.Object) *authapi.Permit {
-	p := &authapi.Permit{Action: astral.String8(messagingapi.HostMailboxAction{}.ObjectType())}
+func hostingPermit(constraints ...astral.Object) *authapi.Clause {
+	p := &authapi.Clause{Type: astral.String8(messagingapi.HostMailboxAction{}.ObjectType())}
 	if len(constraints) == 0 {
 		return p
 	}
@@ -39,11 +39,11 @@ func hostingPermit(constraints ...astral.Object) *authapi.Permit {
 
 // newContract is an unsigned contract issuer→subject carrying permits until
 // expiresAt.
-func newContract(issuer, subject *astral.Identity, expiresAt time.Time, permits ...*authapi.Permit) *authapi.Contract {
+func newContract(issuer, subject *astral.Identity, expiresAt time.Time, permits ...*authapi.Clause) *authapi.Contract {
 	return &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   permits,
+		Clauses:   permits,
 		ExpiresAt: astral.Time(expiresAt),
 	}
 }
@@ -431,7 +431,7 @@ func hostedAppOnlyParticipant(t *testing.T, mod *Module) *astral.Identity {
 
 	u := keysOf(mod).mint()
 	hosted := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(time.Hour),
-		&authapi.Permit{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}))
+		&authapi.Clause{Type: astral.String8(apphost.HostedAppAction{}.ObjectType())}))
 	if err := authorityOf(mod).IndexContract(mod.ctx, hosted); err != nil {
 		t.Fatalf("index: %v", err)
 	}

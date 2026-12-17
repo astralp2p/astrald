@@ -45,7 +45,7 @@ const (
 	waitFor     = 15 * time.Second
 )
 
-var registerSigner = &auth.Permit{Action: astral.String8(auth.RegisterSignerAction{}.ObjectType())}
+var registerSigner = &auth.Clause{Type: astral.String8(auth.RegisterSignerAction{}.ObjectType())}
 
 type node struct {
 	Endpoint string `json:"endpoint"`
@@ -180,7 +180,7 @@ type world struct {
 
 // appClient registers one app, which asks its host for permits and gets them
 // from the User, and returns its session and identity.
-func (w *world) appClient(permits ...*auth.Permit) (*astrald.Client, *astral.Identity, error) {
+func (w *world) appClient(permits ...*auth.Clause) (*astrald.Client, *astral.Identity, error) {
 	token, err := w.apps.Register(w.ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("register: %w", err)
@@ -231,7 +231,7 @@ func run(path string, facts map[string]bool) (string, error) {
 	userID := secp256k1.Identity(w.userKey)
 
 	// why the manager: on an unclaimed node only the manager holds
-	// mod.auth.register_signer_action (AuthorizeRegisterSigner in mod/sys).
+	// mod.crypto.register_signer_action (AuthorizeRegisterSigner in mod/sys).
 	manager, err := syscli.New(nil, admin).RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "signer"})
 	if err != nil {
 		return userID.String(), fmt.Errorf("register manager: %w", err)

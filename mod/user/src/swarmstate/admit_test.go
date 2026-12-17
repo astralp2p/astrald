@@ -43,7 +43,7 @@ func contract(t *testing.T, issuer, subject key, action string, expiresAt time.T
 	c := &auth.Contract{
 		Issuer:    issuer.id,
 		Subject:   subject.id,
-		Permits:   []*auth.Permit{{Action: astral.String8(action)}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(action)}},
 		ExpiresAt: astral.Time(expiresAt),
 	}
 	return signContract(t, c, issuer, subject)
@@ -174,9 +174,9 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ContractWithoutSubjectRejected", nil,
 			&auth.SignedContract{Contract: &auth.Contract{Issuer: u.id}}, Reject},
 		{"ContractWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
-			Issuer: m.id, Subject: x.id, Permits: []*auth.Permit{nil}}}, Reject},
+			Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}}, Reject},
 		{"MembershipWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
-			Issuer: u.id, Subject: m.id, Permits: append([]*auth.Permit{nil}, memberM.Permits...)}}, Reject},
+			Issuer: u.id, Subject: m.id, Clauses: append([]*auth.Clause{nil}, memberM.Clauses...)}}, Reject},
 	}
 	tests = append(tests, requestCases(t, u, m)...)
 	tests = append(tests, answerCases(t, u, m)...)

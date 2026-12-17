@@ -31,16 +31,16 @@ var (
 // permitRequest returns a stored ContractRequest that a new host files for
 // a new app, asking for a permit for each of actions, open for an hour.
 func permitRequest(actions ...string) *userapi.SignedContractRequest {
-	var permits []*authapi.Permit
+	var permits []*authapi.Clause
 	for _, a := range actions {
-		permits = append(permits, &authapi.Permit{Action: astral.String8(a)})
+		permits = append(permits, &authapi.Clause{Type: astral.String8(a)})
 	}
 	return permitsRequest(permits...)
 }
 
 // permitsRequest returns a stored ContractRequest that a new host files for
 // a new app, asking for permits, open for an hour.
-func permitsRequest(permits ...*authapi.Permit) *userapi.SignedContractRequest {
+func permitsRequest(permits ...*authapi.Clause) *userapi.SignedContractRequest {
 	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), permits)
 	return &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 }
@@ -164,12 +164,12 @@ func requireBatchAs(t *testing.T, objs []astral.Object, req *userapi.SignedContr
 	if !p.ProposedBy.IsEqual(node) || !c.Issuer.IsEqual(signer) || !c.Subject.IsEqual(req.FiledBy) || !c.RequestID.IsEqual(id) {
 		t.Errorf("%v proposed %v → %v for %v; want %v → %v for %v", p.ProposedBy, c.Issuer, c.Subject, c.RequestID, signer, req.FiledBy, id)
 	}
-	if len(c.Permits) != len(req.Permits) {
-		t.Fatalf("proposed the permits %v; want those of %v", c.Permits, req.Permits)
+	if len(c.Clauses) != len(req.Permits) {
+		t.Fatalf("proposed the permits %v; want those of %v", c.Clauses, req.Permits)
 	}
-	for i, permit := range c.Permits {
-		if permit.Action != req.Permits[i].Action || permit.Delegation != 1 {
-			t.Errorf("proposed the permit %v:%v; want %v:1", permit.Action, permit.Delegation, req.Permits[i].Action)
+	for i, permit := range c.Clauses {
+		if permit.Type != req.Permits[i].Type || permit.Delegation != 1 {
+			t.Errorf("proposed the permit %v:%v; want %v:1", permit.Type, permit.Delegation, req.Permits[i].Type)
 		}
 	}
 	if !s.ProposalID.IsEqual(mustID(t, p)) || !s.Signer.IsEqual(signer) {
@@ -274,13 +274,13 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		powers  []string
-		permit  *authapi.Permit
+		permit  *authapi.Clause
 		reactor bool
 		byUser  bool
 	}{
 		{"a Privileged filer, by the reactor", managesSwarm, scoped, true, false},
 		{"a Member filer, by the user", nil, scoped, false, true},
-		{"an unscoped permit", managesSwarm, &authapi.Permit{Action: scoped.Action}, false, false},
+		{"an unscoped permit", managesSwarm, &authapi.Clause{Type: scoped.Type}, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
@@ -432,7 +432,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 		t.Run(fmt.Sprintf("expelled %v", expelled), func(t *testing.T) {
 			hostKey, userID := secp256k1api.New(), astral.GenerateIdentity()
 			host := secp256k1api.Identity(secp256k1api.PublicKey(hostKey))
-			body := userapi.NewContractRequest(host, astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(adminNetworkType)}})
+			body := userapi.NewContractRequest(host, astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(adminNetworkType)}})
 			req := &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 			f := newAnswerFixture(t, true, req)
 			batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true)
@@ -529,7 +529,7 @@ func TestApproveContractRequestUnknownRequest(t *testing.T) {
 // user may.
 func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	body := userapi.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(adminNetworkType)}})
+	body := userapi.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(adminNetworkType)}})
 	req := &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
@@ -749,7 +749,7 @@ func (f *walkFixture) storedAfter(n int) (out []astral.Object) {
 // contract carry the user's signatures.
 func TestFilerNodeApprovesItsOwnRequestAsTheUser(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	body := userapi.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(adminNetworkType)}})
+	body := userapi.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(adminNetworkType)}})
 	req := &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)

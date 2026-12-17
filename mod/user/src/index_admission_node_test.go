@@ -25,7 +25,7 @@ func TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode(t *testing.T) {
 	defer cancel()
 
 	// note: ProvisionApp fails when the index refuses the contract.
-	permits := []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}}
+	permits := []*authapi.Clause{{Type: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}}
 	token, err := n.Modules().Find("apphost").(apphost.Module).ProvisionApp(ctx, permits, false)
 	if err != nil {
 		t.Fatalf("provision an app with a permit: %v", err)
@@ -80,7 +80,7 @@ func readContract(issuer, subject *astral.Identity) *authapi.SignedContract {
 	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 }

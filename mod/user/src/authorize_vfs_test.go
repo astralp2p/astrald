@@ -48,8 +48,8 @@ func indexReads(t *testing.T, authority *authsrc.Module, issuer, subject, vfsID 
 		vfsapi.ReadAction{}.ObjectType():  vfses,
 		vfsapi.WriteAction{}.ObjectType(): vfses,
 	} {
-		c.Permits = append(c.Permits, &authapi.Permit{
-			Action:      astral.String8(action),
+		c.Clauses = append(c.Clauses, &authapi.Clause{
+			Type:        astral.String8(action),
 			Constraints: constraints,
 			Delegation:  astral.Uint8(delegation),
 		})

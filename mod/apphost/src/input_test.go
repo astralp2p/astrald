@@ -15,29 +15,29 @@ import (
 )
 
 // permits returns one unconstrained permit per action.
-func permits(actions ...string) (list []*auth.Permit) {
+func permits(actions ...string) (list []*auth.Clause) {
 	for _, action := range actions {
-		list = append(list, &auth.Permit{Action: astral.String8(action)})
+		list = append(list, &auth.Clause{Type: astral.String8(action)})
 	}
 	return
 }
 
 // actions returns the action names of permits.
-func actions(permits []*auth.Permit) (out []string) {
+func actions(permits []*auth.Clause) (out []string) {
 	for _, p := range permits {
-		out = append(out, string(p.Action))
+		out = append(out, string(p.Type))
 	}
 	return
 }
 
 // discoveryPermit returns a discovery permit whose one scope names the services.
-func discoveryPermit(names ...astral.String8) *auth.Permit {
+func discoveryPermit(names ...astral.String8) *auth.Clause {
 	cs := astral.NewBundle()
 	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: names}}}
 	if err := cs.Append(scope); err != nil {
 		panic(err)
 	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}
+	return &auth.Clause{Type: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}
 }
 
 // routeSending dispatches one query from caller to one op, sends obj as the

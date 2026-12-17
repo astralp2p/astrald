@@ -394,7 +394,7 @@ func TestServeAppsRegistrationSignsNoPermitContract(t *testing.T) {
 	if len(signer.signed) != 1 {
 		t.Fatalf("apphost.register signed %d contracts; want 1", len(signer.signed))
 	}
-	if got, want := actions((<-signer.signed).Permits), []string{apphost.HostedAppAction{}.ObjectType()}; !slices.Equal(got, want) {
+	if got, want := actions((<-signer.signed).Clauses), []string{apphost.HostedAppAction{}.ObjectType()}; !slices.Equal(got, want) {
 		t.Fatalf("the contract holds %v; want %v", got, want)
 	}
 }
@@ -407,18 +407,18 @@ func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
 	signer := permitSigner{signed: make(chan *authapi.Contract, 4)}
 	mod.Auth = signer
 
-	permit := &authapi.Permit{Action: "mod.auth.admin_network_action", Delegation: 2}
-	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*authapi.Permit{permit}, false); err != nil {
+	permit := &authapi.Clause{Type: "mod.auth.admin_network_action", Delegation: 2}
+	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*authapi.Clause{permit}, false); err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 	if len(signer.signed) != 1 {
 		t.Fatalf("ProvisionApp signed %d contracts; want 1", len(signer.signed))
 	}
 	c := <-signer.signed
-	if got, want := actions(c.Permits), []string{apphost.HostedAppAction{}.ObjectType(), string(permit.Action)}; !slices.Equal(got, want) {
+	if got, want := actions(c.Clauses), []string{apphost.HostedAppAction{}.ObjectType(), string(permit.Type)}; !slices.Equal(got, want) {
 		t.Fatalf("the contract holds %v; want %v", got, want)
 	}
-	if d := c.Permits[1].Delegation; d != 2 {
+	if d := c.Clauses[1].Delegation; d != 2 {
 		t.Fatalf("the permit was signed with Delegation %d; want 2", d)
 	}
 }

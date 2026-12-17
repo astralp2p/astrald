@@ -96,7 +96,7 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node,
 	}
 	// note: the key node holds every power, so it issues the membership of a join for no more than
 	// manage_user_data itself, and the user does for any other.
-	if !r.m.Issuer.IsEqual(answer.Signer) || !r.m.Subject.IsEqual(joiner.Identity()) || !userapi.IsMembership(r.m.Contract) || len(r.m.Permits) != 1+len(powers) {
+	if !r.m.Issuer.IsEqual(answer.Signer) || !r.m.Subject.IsEqual(joiner.Identity()) || !userapi.IsMembership(r.m.Contract) || len(r.m.Clauses) != 1+len(powers) {
 		t.Fatalf("joined with %v; want a Membership of %v issued by %v with the powers %v", r.m, joiner.Identity(), answer.Signer, powers)
 	}
 	// why: the membership carries the user's answer, so the join waited for it.

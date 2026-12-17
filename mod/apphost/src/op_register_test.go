@@ -68,7 +68,7 @@ type registerAuth struct {
 }
 
 func (a registerAuth) IndexContract(_ *astral.Context, sc *auth.SignedContract) error {
-	if len(sc.HasPermit(apphostapi.HostedAppAction{}.ObjectType())) == 0 {
+	if len(sc.HasClause(apphostapi.HostedAppAction{}.ObjectType())) == 0 {
 		return nil
 	}
 	if a.steps.indexErr != nil {
@@ -841,8 +841,8 @@ func TestFilerCapStopsNameRotation(t *testing.T) {
 }
 
 // sudoPermit is an unconstrained mod.auth.sudo_action permit.
-func sudoPermit() *auth.Permit {
-	return &auth.Permit{Action: astral.String8(auth.SudoAction{}.ObjectType())}
+func sudoPermit() *auth.Clause {
+	return &auth.Clause{Type: astral.String8(auth.SudoAction{}.ObjectType())}
 }
 
 // TestProvisionAppSignsASudoContractPermit: sys.register_manager provisions the
@@ -855,7 +855,7 @@ func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
 
-	token, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Permit{sudoPermit()}, true)
+	token, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Clause{sudoPermit()}, true)
 	if err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
@@ -892,7 +892,7 @@ type visibleAuth struct {
 
 func (a visibleAuth) IndexContract(ctx *astral.Context, sc *auth.SignedContract) error {
 	err := a.mintAuth.IndexContract(ctx, sc)
-	if err == nil && len(sc.HasPermit(apphostapi.HostedAppAction{}.ObjectType())) > 0 {
+	if err == nil && len(sc.HasClause(apphostapi.HostedAppAction{}.ObjectType())) > 0 {
 		a.visible <- sc
 	}
 	return err

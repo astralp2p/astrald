@@ -168,7 +168,7 @@ func (q *indexQuery) permitsAny(sc *authapi.SignedContract) bool {
 		return true
 	}
 	for _, action := range q.actions {
-		if len(sc.HasPermit(action.ObjectType())) > 0 {
+		if len(sc.HasClause(action.ObjectType())) > 0 {
 			return true
 		}
 	}
@@ -411,7 +411,7 @@ func contractWith(issuer, subject *astral.Identity, actions ...string) *authapi.
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	for _, action := range actions {
-		contract.Permits = append(contract.Permits, &authapi.Permit{Action: astral.String8(action)})
+		contract.Clauses = append(contract.Clauses, &authapi.Clause{Type: astral.String8(action)})
 	}
 
 	return &authapi.SignedContract{Contract: contract, IssuerSig: validSig(), SubjectSig: validSig()}

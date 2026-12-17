@@ -15,7 +15,7 @@ import (
 // holds none for another issuer, another subject or another action (D209).
 func TestHoldsContractInAnyState(t *testing.T) {
 	issuer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-	other := &auth.Permit{Action: "test.other_action"}
+	other := &auth.Clause{Type: "test.other_action"}
 
 	cases := []struct {
 		name  string
@@ -66,6 +66,6 @@ func TestHoldsContractInAnyState(t *testing.T) {
 	}
 }
 
-func hostedPermit() *auth.Permit {
-	return &auth.Permit{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}
+func hostedPermit() *auth.Clause {
+	return &auth.Clause{Type: astral.String8(apphost.HostedAppAction{}.ObjectType())}
 }

@@ -49,8 +49,8 @@ func TestAppOnMemberReachesServiceThroughChain(t *testing.T) {
 	})
 
 	hostLink, appLink := chainOf(t, swarmStoreOf(t, c), requestID, a.Identity(), b.Identity(), app)
-	if len(hostLink.Permits) != 1 || hostLink.Permits[0].Delegation != 1 || len(appLink.Permits) != 1 || appLink.Permits[0].Delegation != 0 {
-		t.Errorf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Permits, appLink.Permits)
+	if len(hostLink.Clauses) != 1 || hostLink.Clauses[0].Delegation != 1 || len(appLink.Clauses) != 1 || appLink.Clauses[0].Delegation != 0 {
+		t.Errorf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Clauses, appLink.Clauses)
 	}
 	for name, store := range map[string]*swarmstate.Store{"a": swarmStoreOf(t, a), "b": swarmStoreOf(t, b), "c": swarmStoreOf(t, c)} {
 		if from := issuersTo(store, app); len(from) != 1 || !from[0].IsEqual(b.Identity()) {
@@ -75,7 +75,7 @@ func TestAppCallRefusedWithoutHostLink(t *testing.T) {
 	alone := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    b.Identity(),
 		Subject:   app,
-		Permits:   []*auth.Permit{{Action: astral.String8(seeObjects)}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(seeObjects)}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err := authOf(b).SignContract(ctx, alone); err != nil {
@@ -170,7 +170,7 @@ func requestSeeObjects(t *testing.T, host, keyNode *nodetest.Node, app *astral.I
 		}
 	}
 	client := apphostclient.New(host.Identity(), core.NewClientAs(host.Node, app))
-	link, err := client.RequestContract(ctx, []*auth.Permit{{Action: astral.String8(seeObjects)}}, answer)
+	link, err := client.RequestContract(ctx, []*auth.Clause{{Type: astral.String8(seeObjects)}}, answer)
 	if err != nil {
 		t.Fatalf("apphost.request_contract of %v on %v: %v", app, host.Identity(), err)
 	}

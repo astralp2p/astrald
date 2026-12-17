@@ -320,7 +320,7 @@ func TestDuplicateProviderKindDropped(t *testing.T) {
 	}
 	// note: the own kind refuses a request with a nil permit, and the
 	// provider's would accept it.
-	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), []*auth.Permit{nil})
+	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), []*auth.Clause{nil})
 	if k.swarm.Requests[own.Type].Valid(body) {
 		t.Error("a provider's kind replaced the module's own contract request kind")
 	}

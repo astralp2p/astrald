@@ -83,7 +83,7 @@ func permitTo(issuer, subject *astral.Identity, action string) *authapi.Contract
 	return &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   []*authapi.Permit{{Action: astral.String8(action)}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(action)}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 }

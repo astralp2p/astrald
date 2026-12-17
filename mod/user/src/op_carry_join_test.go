@@ -372,8 +372,8 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	switch {
 	case !c.Issuer.IsEqual(userID) || !c.Subject.IsEqual(joiner):
 		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, userID, joiner)
-	case len(c.Permits) != 2 || !userapi.IsMembership(c) || len(c.HasPermit(userapi.ManageUserDataAction{}.ObjectType())) == 0:
-		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Permits)
+	case len(c.Clauses) != 2 || !userapi.IsMembership(c) || len(c.HasClause(userapi.ManageUserDataAction{}.ObjectType())) == 0:
+		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Clauses)
 	case c.RequestID == nil || !c.RequestID.IsEqual(id):
 		t.Fatalf("proposed for the request %v; want %v", c.RequestID, id)
 	case !c.ExpiresAt.Time().Equal(r.FiledAt.Time().Add(usermod.DefaultContractValidity)):

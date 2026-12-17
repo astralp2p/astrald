@@ -101,9 +101,9 @@ func (f *linkFixture) module() *Module {
 // permitRequest returns a stored ContractRequest that host filed for app,
 // asking for one permit per action.
 func permitRequest(host, app *astral.Identity, actions ...string) *userapi.SignedContractRequest {
-	permits := make([]*authapi.Permit, len(actions))
+	permits := make([]*authapi.Clause, len(actions))
 	for i, action := range actions {
-		permits[i] = &authapi.Permit{Action: astral.String8(action)}
+		permits[i] = &authapi.Clause{Type: astral.String8(action)}
 	}
 	return &userapi.SignedContractRequest{ContractRequest: userapi.NewContractRequest(host, app, permits)}
 }
@@ -112,14 +112,14 @@ func permitRequest(host, app *astral.Identity, actions ...string) *userapi.Signe
 // req: each permit of req delegable one hop, until an hour from now.
 func hostLinkFor(t *testing.T, issuer, subject *astral.Identity, req *userapi.SignedContractRequest) *authapi.SignedContract {
 	t.Helper()
-	permits := make([]*authapi.Permit, len(req.Permits))
+	permits := make([]*authapi.Clause, len(req.Permits))
 	for i, p := range req.Permits {
-		permits[i] = &authapi.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: 1}
+		permits[i] = &authapi.Clause{Type: p.Type, Constraints: p.Constraints, Delegation: 1}
 	}
 	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   permits,
+		Clauses:   permits,
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		RequestID: entryID(t, req),
 	}}
@@ -207,7 +207,7 @@ func TestAppLinkDelegationZeroHostLinkOne(t *testing.T) {
 	if err := vfses.Append(f.self); err != nil {
 		t.Fatal(err)
 	}
-	f.req.Permits = append(f.req.Permits, &authapi.Permit{Action: astral.String8(vfs.ReadAction{}.ObjectType()), Constraints: vfses})
+	f.req.Permits = append(f.req.Permits, &authapi.Clause{Type: astral.String8(vfs.ReadAction{}.ObjectType()), Constraints: vfses})
 	parent := hostLinkFor(t, f.issuer, f.self, f.req)
 	v := &answerView{entries: []astral.Object{f.req, parent}}
 
@@ -215,14 +215,14 @@ func TestAppLinkDelegationZeroHostLinkOne(t *testing.T) {
 	requireLinks(t, signed, f.self, f.req)
 	link := signed[0]
 
-	if len(link.Permits) != len(parent.Permits) {
-		t.Fatalf("the app link carries %d permits; want the %d of the host link", len(link.Permits), len(parent.Permits))
+	if len(link.Clauses) != len(parent.Clauses) {
+		t.Fatalf("the app link carries %d permits; want the %d of the host link", len(link.Clauses), len(parent.Clauses))
 	}
-	for i, p := range link.Permits {
-		hp := parent.Permits[i]
-		if hp.Delegation != 1 || p.Delegation != 0 || p.Action != hp.Action || p.Constraints != hp.Constraints {
+	for i, p := range link.Clauses {
+		hp := parent.Clauses[i]
+		if hp.Delegation != 1 || p.Delegation != 0 || p.Type != hp.Type || p.Constraints != hp.Constraints {
 			t.Errorf("permit %d: host link %v at %v, app link %v at %v; want one action and its constraints at 1 and 0",
-				i, hp.Action, hp.Delegation, p.Action, p.Delegation)
+				i, hp.Type, hp.Delegation, p.Type, p.Delegation)
 		}
 	}
 	if !link.ExpiresAt.Time().Equal(parent.ExpiresAt.Time()) {

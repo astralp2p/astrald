@@ -368,9 +368,9 @@ func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identi
 		t.Fatalf("active contract signatures: %v", err)
 	}
 	want := append([]string{user.MemberAction{}.ObjectType()}, user.ManagementActions...)
-	got := make([]string, len(ac.Permits))
-	for i, p := range ac.Permits {
-		got[i] = string(p.Action)
+	got := make([]string, len(ac.Clauses))
+	for i, p := range ac.Clauses {
+		got[i] = string(p.Type)
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("active contract carries %v; want the member permit and every power %v", got, want)

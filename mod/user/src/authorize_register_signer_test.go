@@ -30,7 +30,7 @@ func TestRegisterSignerNodeIssuedPermitAdmitsAppUnconstrainedOnly(t *testing.T) 
 		t.Fatalf("append key: %v", err)
 	}
 	indexPermit(t, authority, nodeID, app, registerSignerType, 0)
-	indexPermitObject(t, authority, nodeID, narrowed, &auth.Permit{Action: astral.String8(registerSignerType), Constraints: cs})
+	indexPermitObject(t, authority, nodeID, narrowed, &auth.Clause{Type: astral.String8(registerSignerType), Constraints: cs})
 	indexPermit(t, authority, otherNode, foreignApp, registerSignerType, 0)
 
 	ctx := astral.NewContext(nil)

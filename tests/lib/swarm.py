@@ -20,7 +20,7 @@ why a raw query: astral-py binds no `user.answer_request` and no
 against an astrald whose Contract differs from the one astral-py declares. The
 node's own JSON form reads whatever the node writes, so the answer is the
 `Object` of the JSON envelope (lib/jsonops.py): `answer["Contract"]["Issuer"]`,
-`["Subject"]`, `["Permits"]`, and the two signatures.
+`["Subject"]`, `["Clauses"]`, and the two signatures.
 
 why `RemoteError` on a refusal: the node's error_message raised it from the
 astral-py client, and the drivers and oracles that judge a refusal catch it,

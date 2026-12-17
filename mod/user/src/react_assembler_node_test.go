@@ -36,7 +36,7 @@ func TestProposalSignedByBothPartiesAssemblesOnThirdNode(t *testing.T) {
 	body := &authapi.Contract{
 		Issuer:    a.Identity(),
 		Subject:   b.Identity(),
-		Permits:   []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	p := &user.ContractProposal{Contract: body, ProposedBy: a.Identity()}
