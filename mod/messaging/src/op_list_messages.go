@@ -24,10 +24,6 @@ type opListMessagesArgs struct {
 // OpListMessages streams one list of a mailbox as envelopes, without bodies,
 // and ends the stream with eos. The mailbox is the caller's own, or the one
 // Mailbox names as a delegated read.
-//
-// why: no named action guards a read of the caller's own mailbox, which this
-// node must host; a delegated read asks mod.messaging.read_mailbox_action
-// (admitsListing, admitsReader in guards.go).
 func (mod *Module) OpListMessages(ctx *astral.Context, q *routing.IncomingQuery, args opListMessagesArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
@@ -68,17 +64,13 @@ func (mod *Module) OpListMessages(ctx *astral.Context, q *routing.IncomingQuery,
 }
 
 // admitsListing answers the mailbox a listing reads, and whether the query is
-// served. With no name, or a name for the caller, the mailbox is the caller's
-// own and the caller must be hosted here, as for every mail operation. Any
-// other name makes the listing a delegated read — see admitsReader.
+// served: the caller's own, or a delegated read of the one the name resolves to.
 //
-// why a name that resolves to nobody is refused and not answered an error: a
-// mailbox this node cannot name is one it does not host, and the refusal of a
-// delegated read carries no bytes.
+// why a name that resolves to nobody is refused and not answered an error: the refusal of a delegated read carries no bytes.
 func (mod *Module) admitsListing(ctx *astral.Context, q *routing.IncomingQuery, name string) (*astral.Identity, bool) {
 	caller := q.Caller()
 	if name == "" {
-		return caller, mod.hosts(caller)
+		return caller, mod.holdsMailbox(ctx, caller)
 	}
 
 	mailbox, err := mod.Dir.ResolveIdentity(name)
@@ -86,7 +78,7 @@ func (mod *Module) admitsListing(ctx *astral.Context, q *routing.IncomingQuery, 
 	case err != nil:
 		return nil, false
 	case mailbox.IsEqual(caller):
-		return caller, mod.hosts(caller)
+		return caller, mod.holdsMailbox(ctx, caller)
 	}
 
 	return mailbox, mod.admitsReader(ctx, caller, mailbox)

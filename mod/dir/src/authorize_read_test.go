@@ -5,37 +5,32 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	dirapi "github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// seeNodeStateOp is one row of the SeeNodeState surface in mod/dir: the op and a
-// query that binds its required arguments.
-type seeNodeStateOp struct {
+// readOp is a dir read, the action it asks and a query that binds its required arguments.
+type readOp struct {
 	name string
 	op   func(*Module) any
+	asks auth.ActionObject
 	args string
 }
 
-func seeNodeStateOps() []seeNodeStateOp {
-	return []seeNodeStateOp{
-		{"dir.alias_map", func(m *Module) any { return m.OpAliasMap }, ""},
-		{"dir.filters", func(m *Module) any { return m.OpFilters }, ""},
-		{"dir.apply_filters", func(m *Module) any { return m.OpApplyFilters }, "?filters=all"},
+func readOps() []readOp {
+	return []readOp{
+		{"dir.alias_map", func(m *Module) any { return m.OpAliasMap }, &dirapi.ListAliasesAction{}, ""},
+		{"dir.filters", func(m *Module) any { return m.OpFilters }, &dirapi.ApplyFiltersAction{}, ""},
+		{"dir.apply_filters", func(m *Module) any { return m.OpApplyFilters }, &dirapi.ApplyFiltersAction{}, "?filters=all"},
 	}
 }
 
-// TestSeeNodeStateRefusesCallerWithoutPermits is the coverage measure for the
-// SeeNodeState action in mod/dir: every guarded read must ask before it acts,
-// and must reject when the answer is no.
-//
-// note: the module is a bare struct with no database, so dir.alias_map past its
-// authorization check would panic on the nil database.
-// note: dir.filters and dir.apply_filters answer from empty filter sets past the
-// check, which the byte count catches.
-func TestSeeNodeStateRefusesCallerWithoutPermits(t *testing.T) {
+// note: the module is a bare struct with no database, so dir.alias_map past its check would panic.
+// note: dir.filters and dir.apply_filters answer from empty filter sets past the check, which the byte count catches.
+func TestReadRefusesCallerWithoutPermits(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range seeNodeStateOps() {
+	for _, op := range readOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
 			mod := &Module{Deps: Deps{Auth: authority}}
@@ -55,21 +50,18 @@ func TestSeeNodeStateRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("%s made %d authorization calls; want exactly 1", op.name, len(actions))
 			}
 
-			action, ok := actions[0].(*auth.SeeNodeStateAction)
-			if !ok {
-				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), (&auth.SeeNodeStateAction{}).ObjectType())
+			if actions[0].ObjectType() != op.asks.ObjectType() {
+				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), op.asks.ObjectType())
 			}
 
-			if !action.Actor().IsEqual(caller) {
-				t.Fatalf("%s named actor %v; want the caller %v", op.name, action.Actor(), caller)
+			if !actions[0].Actor().IsEqual(caller) {
+				t.Fatalf("%s named actor %v; want the caller %v", op.name, actions[0].Actor(), caller)
 			}
 		})
 	}
 }
 
-// TestSeeNodeStateAnswersHolder is the allowed path: a caller holding the action
-// receives the filter names.
-func TestSeeNodeStateAnswersHolder(t *testing.T) {
+func TestReadAnswersHolder(t *testing.T) {
 	authority := &recordingAuth{verdict: true}
 	mod := &Module{Deps: Deps{Auth: authority}}
 	mod.filters.Set("all", func(*astral.Identity) bool { return true })

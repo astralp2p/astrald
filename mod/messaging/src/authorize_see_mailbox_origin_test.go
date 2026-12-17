@@ -8,9 +8,9 @@ import (
 	"github.com/astralp2p/astrald/mod/dir"
 )
 
-// TestSeeNodeStateKeepsOriginRefusal: a query off a link or from an MCP agent
+// TestSeeMailboxKeepsOriginRefusal: a query off a link or from an MCP agent
 // is refused by origin, as before the guard, and the authority is never asked.
-func TestSeeNodeStateKeepsOriginRefusal(t *testing.T) {
+func TestSeeMailboxKeepsOriginRefusal(t *testing.T) {
 	for _, origin := range []string{astral.OriginNetwork, astral.OriginMCP} {
 		t.Run(origin, func(t *testing.T) {
 			authority := &recordingAuth{verdict: true}
@@ -36,26 +36,26 @@ func TestSeeNodeStateKeepsOriginRefusal(t *testing.T) {
 	}
 }
 
-// seeNodeStateDir resolves every name to one identity and knows its alias.
+// seeMailboxDir resolves every name to one identity and knows its alias.
 //
 // note: the embedded nil interface panics on any other method.
-type seeNodeStateDir struct {
+type seeMailboxDir struct {
 	dir.Module
 	id    *astral.Identity
 	alias string
 }
 
-func (d *seeNodeStateDir) ResolveIdentity(string) (*astral.Identity, error) {
+func (d *seeMailboxDir) ResolveIdentity(string) (*astral.Identity, error) {
 	return d.id, nil
 }
 
-func (d *seeNodeStateDir) GetAlias(*astral.Identity) (string, error) {
+func (d *seeMailboxDir) GetAlias(*astral.Identity) (string, error) {
 	return d.alias, nil
 }
 
-// TestSeeNodeStateAnswersHolder is the allowed path: a caller holding the action
+// TestSeeMailboxAnswersHolder is the allowed path: a caller holding the action
 // receives the participant's record.
-func TestSeeNodeStateAnswersHolder(t *testing.T) {
+func TestSeeMailboxAnswersHolder(t *testing.T) {
 	identity := astral.GenerateIdentity()
 	db := testDB(t)
 
@@ -64,7 +64,7 @@ func TestSeeNodeStateAnswersHolder(t *testing.T) {
 	}
 
 	authority := &recordingAuth{verdict: true}
-	mod := &Module{Deps: Deps{Auth: authority, Dir: &seeNodeStateDir{id: identity, alias: "scout"}}, db: db}
+	mod := &Module{Deps: Deps{Auth: authority, Dir: &seeMailboxDir{id: identity, alias: "scout"}}, db: db}
 	w := newRecordingWriter()
 
 	if err := route(t, mod.OpMailbox, astral.GenerateIdentity(), "messaging.mailbox?identity=scout", w); err != nil {

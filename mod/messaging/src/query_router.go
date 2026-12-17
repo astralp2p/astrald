@@ -59,21 +59,16 @@ func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io
 
 	// why a receipt is admitted without asking the authority: the outbox row is
 	// the permission, and permissions are granted per side — asking
-	// receive_action would refuse a receipt whenever the two differ.
+	// receive_message_action would refuse a receipt whenever the two differ.
 	if path == messaging.MethodReceipt {
 		return mod.acceptReceipt(q, w)
 	}
 
-	// why the actor is the target and not the caller: auth walks the contracts
-	// the actor is subject to, and taking a message is this participant's act.
+	// why the actor is the target and not the caller: taking a message is this participant's act.
 	//
-	// why an answer and not a route miss: the target's mailbox is hosted here,
-	// so the refusal is terminal, and an accepted delivery answered
-	// messaging.ErrNotAdmitted is what tells a sender a refusal from an absence.
-	// Which of the authority's reasons it was does not travel: the authority
-	// answers one bit and the node holds no more.
-	admitted := mod.Auth.Authorize(ctx, &messaging.ReceiveAction{
-		Action: auth.NewAction(q.Target),
+	// why an answer and not a route miss: an accepted delivery answered messaging.ErrNotAdmitted tells a sender a refusal from an absence.
+	admitted := mod.Auth.Authorize(ctx, &messaging.ReceiveMessageAction{
+		Check:  auth.NewCheck(q.Target),
 		FromID: q.Caller,
 	})
 

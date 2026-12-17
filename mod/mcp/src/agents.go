@@ -36,7 +36,7 @@ func (mod *Module) deleteAgent(ctx *astral.Context, row *dbAgent) error {
 // findAgent answers the agent row for identity, and gorm.ErrRecordNotFound for
 // a row whose participant is withdrawn — see isWithdrawn. It changes no state.
 //
-// why the row is left: mcp.agent reads through here under SeeNodeStateAction,
+// why the row is left: mcp.agent reads through here under SeeAgentAction,
 // which grants no change to the state it reads. mcp.list_agents and
 // mcp.delete_agent remove the row.
 func (mod *Module) findAgent(identity *astral.Identity) (*dbAgent, error) {

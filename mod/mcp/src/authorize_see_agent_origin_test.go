@@ -10,9 +10,9 @@ import (
 	"github.com/astralp2p/astrald/mod/dir"
 )
 
-// TestSeeNodeStateKeepsOriginRefusal: a query off a link is refused by origin,
+// TestSeeAgentKeepsOriginRefusal: a query off a link is refused by origin,
 // as before the guard, and the authority is never asked.
-func TestSeeNodeStateKeepsOriginRefusal(t *testing.T) {
+func TestSeeAgentKeepsOriginRefusal(t *testing.T) {
 	authority := &recordingAuth{verdict: true}
 	mod := &Module{Deps: Deps{Auth: authority}}
 	w := newRecordingWriter()
@@ -43,21 +43,21 @@ func TestSeeNodeStateKeepsOriginRefusal(t *testing.T) {
 	}
 }
 
-// seeNodeStateDir resolves every name to one identity.
+// seeAgentDir resolves every name to one identity.
 //
 // note: the embedded nil interface panics on any other method.
-type seeNodeStateDir struct {
+type seeAgentDir struct {
 	dir.Module
 	id *astral.Identity
 }
 
-func (d *seeNodeStateDir) ResolveIdentity(string) (*astral.Identity, error) {
+func (d *seeAgentDir) ResolveIdentity(string) (*astral.Identity, error) {
 	return d.id, nil
 }
 
-// TestSeeNodeStateAnswersHolder is the allowed path: a caller holding the action
+// TestSeeAgentAnswersHolder is the allowed path: a caller holding the action
 // receives the agent's record.
-func TestSeeNodeStateAnswersHolder(t *testing.T) {
+func TestSeeAgentAnswersHolder(t *testing.T) {
 	agentID := astral.GenerateIdentity()
 	db := testDB(t)
 
@@ -67,7 +67,7 @@ func TestSeeNodeStateAnswersHolder(t *testing.T) {
 	}
 
 	authority := &recordingAuth{verdict: true}
-	mod := &Module{Deps: Deps{Auth: authority, Dir: &seeNodeStateDir{id: agentID}, Messaging: &fakeMessaging{}}, db: db}
+	mod := &Module{Deps: Deps{Auth: authority, Dir: &seeAgentDir{id: agentID}, Messaging: &fakeMessaging{}}, db: db}
 	w := newRecordingWriter()
 
 	if err := route(t, mod.OpAgent, astral.GenerateIdentity(), "mcp.agent?identity=scout", w); err != nil {

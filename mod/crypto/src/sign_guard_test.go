@@ -7,6 +7,7 @@ import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
@@ -20,7 +21,7 @@ type identityNode struct {
 
 func (n *identityNode) Identity() *astral.Identity { return n.id }
 
-// sudoTable answers SudoAction for the listed actor→target pairs and nothing
+// sudoTable answers shell.SudoAction for the listed actor→target pairs and nothing
 // else. Every other auth method panics through the embedded nil interface.
 type sudoTable struct {
 	authmod.Module
@@ -28,7 +29,7 @@ type sudoTable struct {
 }
 
 func (s *sudoTable) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
-	sudo, ok := action.(*authapi.SudoAction)
+	sudo, ok := action.(*shell.SudoAction)
 	return ok && s.pairs[[2]string{sudo.Actor().String(), sudo.AsID.String()}]
 }
 
@@ -45,8 +46,7 @@ func TestAuthorizeSigner(t *testing.T) {
 		Deps: Deps{Auth: &sudoTable{pairs: map[[2]string]bool{
 			{sudoer.String(), user.String()}: true,
 			{sudoer.String(), node.String()}: true,
-			// note: AuthorizeSudo admits an identity as itself, so the node
-			// always holds sudo for itself; the self branch refuses first.
+			// note: an identity may sudo to itself, so the node always holds sudo for itself; the self branch refuses first.
 			{node.String(), node.String()}: true,
 		}}},
 	}

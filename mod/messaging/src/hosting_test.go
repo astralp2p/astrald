@@ -23,7 +23,7 @@ import (
 // hostingPermit is the permit create_mailbox writes, with the constraints the
 // test names.
 func hostingPermit(constraints ...astral.Object) *authapi.Clause {
-	p := &authapi.Clause{Type: astral.String8(messagingapi.HostMailboxAction{}.ObjectType())}
+	p := &authapi.Clause{Type: astral.String8(messagingapi.HostedMailboxRole{}.ObjectType())}
 	if len(constraints) == 0 {
 		return p
 	}
@@ -278,8 +278,8 @@ func TestHostingWithoutPermissionToCorrespondRefusesDelivery(t *testing.T) {
 	}
 
 	authority.Add(
-		authmod.Func[*messagingapi.SendAction](func(*astral.Context, *messagingapi.SendAction) bool { return true }),
-		authmod.Func[*messagingapi.ReceiveAction](func(*astral.Context, *messagingapi.ReceiveAction) bool { return true }),
+		authmod.Func[*messagingapi.SendMessageAction](func(*astral.Context, *messagingapi.SendMessageAction) bool { return true }),
+		authmod.Func[*messagingapi.ReceiveMessageAction](func(*astral.Context, *messagingapi.ReceiveMessageAction) bool { return true }),
 	)
 	if _, err := mod.SendMessage(context.Background(), a, req); err != nil {
 		t.Fatalf("a send with both permissions: %v", err)
@@ -382,7 +382,7 @@ func checkLastHostingQuestion(t *testing.T, mod *Module, owner *astral.Identity,
 	if len(asked) == 0 {
 		t.Fatalf("%v asked auth nothing", path)
 	}
-	hosting, ok := asked[len(asked)-1].(*messagingapi.HostMailboxAction)
+	hosting, ok := asked[len(asked)-1].(*messagingapi.HostedMailboxRole)
 	if !ok || !hosting.Actor().IsEqual(owner) {
 		t.Fatalf("%v last asked %T, want whether the node hosts %v", path, asked[len(asked)-1], owner)
 	}

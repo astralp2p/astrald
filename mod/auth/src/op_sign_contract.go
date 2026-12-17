@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"fmt"
+
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -32,10 +35,16 @@ func (mod *Module) OpSignContract(ctx *astral.Context, q *routing.IncomingQuery,
 	}
 
 	return channel.Batch(ch, func(c *auth.Contract) astral.Object {
-		// why: authorized per contract and before any key is touched, because
-		// each contract names its own parties.
-		if err := mod.authorizeContract(ctx, q.Caller(), c); err != nil {
-			return astral.Err(err)
+		if c == nil || c.Issuer.IsZero() || c.Subject.IsZero() {
+			return astral.Err(auth.ErrInvalidContract)
+		}
+
+		// why: "authorize" and not "sign as", which setup clients read as a missing key.
+		if err := mod.Crypto.AuthorizeSigner(ctx, q.Caller(), secp256k1.FromIdentity(c.Issuer)); err != nil {
+			return astral.Err(fmt.Errorf("authorize issuer: %w", err))
+		}
+		if err := mod.Crypto.AuthorizeSigner(ctx, q.Caller(), secp256k1.FromIdentity(c.Subject)); err != nil {
+			return astral.Err(fmt.Errorf("authorize subject: %w", err))
 		}
 
 		signed := &auth.SignedContract{Contract: c}

@@ -130,7 +130,7 @@ func checkHostingContract(t *testing.T, mod *Module, sc *auth.SignedContract, be
 		t.Fatalf("%v permits, want exactly the hosting one", len(sc.Clauses))
 	}
 	p := sc.Clauses[0]
-	if string(p.Type) != (messaging.HostMailboxAction{}).ObjectType() || p.Delegation != 0 || p.Constraints != nil {
+	if string(p.Type) != (messaging.HostedMailboxRole{}).ObjectType() || p.Delegation != 0 || p.Constraints != nil {
 		t.Fatalf("permit %v delegation %v constraints %v, want host_mailbox_action, 0, none", p.Type, p.Delegation, p.Constraints)
 	}
 

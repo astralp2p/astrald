@@ -25,22 +25,9 @@ var errReadRefused = errors.New("read refused")
 // delegated read. The request arrives after the query is accepted, as one
 // messaging.read_messages_request.
 //
-// why only the origin and the caller's identity are checked before the query
-// is accepted: the request names the mailbox read and arrives once the query
-// is accepted, and a delegated reader need not have a mailbox here.
+// why a refused delegated read ends the query with no answer: the request names the mailbox, and a refusal carries no bytes.
 //
-// why a delegated reader refused after the request ends the query with no
-// answer: the refusal of a delegated read carries no bytes, as a rejected query
-// carries none.
-//
-// why a caller whose own mailbox this node does not host is answered
-// errNotParticipant: the mailbox read is the caller's own, so the answer tells
-// no other identity anything, and a caller told its mailbox is not hosted
-// tells that apart from a node that went silent.
-//
-// why: no named action guards a read of the caller's own mailbox, which this
-// node must host; a delegated read asks mod.messaging.read_mailbox_action
-// (readFor, admitsReader in guards.go).
+// why a caller whose own mailbox is not hosted is answered errNotParticipant: it tells that apart from a node that went silent.
 func (mod *Module) OpReadMessages(ctx *astral.Context, q *routing.IncomingQuery, args opReadMessagesArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -68,16 +55,16 @@ func (mod *Module) OpReadMessages(ctx *astral.Context, q *routing.IncomingQuery,
 	return ch.Send(res)
 }
 
-// readFor answers the read the caller asked for. With no mailbox, or the
-// caller's, the caller reads its own mailbox through ReadMessages, which
-// answers errNotParticipant where this node does not host it, or through peek
-// where the caller peeks, which stamps nothing. Any other
-// mailbox is a delegated read — see admitsReader. A delegated reader the read
-// refuses is answered errReadRefused.
+// readFor answers the read the caller asked for: its own mailbox, answered
+// errNotParticipant where this node does not host it, or a delegated read of
+// another, answered errReadRefused where admitsReader refuses it.
 func (mod *Module) readFor(ctx *astral.Context, caller *astral.Identity, req *messaging.ReadMessagesRequest, peek bool) (*messaging.ReadMessagesResult, error) {
 	mailbox := mailboxOf(req)
 
 	if mailbox == nil || mailbox.IsEqual(caller) {
+		if !mod.holdsMailbox(ctx, caller) {
+			return nil, errNotParticipant
+		}
 		if peek {
 			return mod.peek(caller, req)
 		}

@@ -27,30 +27,29 @@ type opSetAuthorizerArgs struct {
 // OpSetAuthorizer creates or replaces the external authorizer assignment for an
 // action type and, optionally, one actor. It answers Ack once the assignment is
 // persisted and applies to the next authorization.
-//
-// why AdminManageApps: an assignment decides what an app may do on this node,
-// which is the administration of app authority that action covers.
 func (mod *Module) OpSetAuthorizer(ctx *astral.Context, q *routing.IncomingQuery, args opSetAuthorizerArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+	// note: the action names the actor, so the name resolves first.
+	var actor *astral.Identity
+	if args.Actor != "" {
+		var err error
+		if actor, err = mod.Dir.ResolveIdentity(args.Actor); err != nil {
+			return ch.Send(astral.Err(err))
+		}
+	}
+
+	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(q.Caller()), Action: astral.String8(args.Action), TargetID: actor}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
 
 	a := &authapi.AuthorizerAssignment{
 		Action:     astral.String8(args.Action),
+		Actor:      actor,
 		Endpoint:   astral.String8(args.Endpoint),
 		Timeout:    args.Timeout,
 		TokenValue: astral.String8(args.Token),
-	}
-
-	if args.Actor != "" {
-		actor, err := mod.Dir.ResolveIdentity(args.Actor)
-		if err != nil {
-			return ch.Send(astral.Err(err))
-		}
-		a.Actor = actor
 	}
 
 	if err := mod.SetAuthorizer(ctx, a); err != nil {

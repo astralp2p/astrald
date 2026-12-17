@@ -129,19 +129,15 @@ func (mod *Module) resolveRecipient(senderID *astral.Identity, to string) (*astr
 		return nil, unknown
 	}
 
-	// why the empty name is refused here: ResolveIdentity answers the Anyone
-	// identity for an empty string rather than an error, and Anyone is a target
-	// the authorizer and the router would both accept.
+	// why the empty name is refused here: ResolveIdentity answers the Anyone identity for an empty string rather than an error.
 	if targetID.IsZero() {
 		return nil, unknown
 	}
 
-	// why the sender's own side is asked: whom this participant may write to is
-	// its owner's decision, and whether the recipient takes it is asked
-	// separately where the delivery arrives.
-	if !mod.Auth.Authorize(mod.ctx, &messaging.SendAction{
-		Action: auth.NewAction(senderID),
-		ToID:   targetID,
+	// why the sender's own side is asked: the recipient's side is asked where the delivery arrives.
+	if !mod.Auth.Authorize(mod.ctx, &messaging.SendMessageAction{
+		Check: auth.NewCheck(senderID),
+		ToID:  targetID,
 	}) {
 		return nil, unknown
 	}

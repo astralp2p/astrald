@@ -10,16 +10,11 @@ import (
 
 // hosts answers whether this node hosts the identity's mailbox now: the index
 // names an unexpired hosting contract for it, and auth holds an active one this
-// node issued the identity. Every eligibility decision asks this: the
-// routing of a delivery or a receipt, every mail operation and mail method, and
-// whether a sender is local when its message is fetched.
+// node issued the identity.
 //
-// why the index is asked first: it narrows the question to mailboxes this node
-// provisioned, so a target it never hosted costs a map lookup and never reaches
-// auth.
+// why the index is asked first: a target this node never hosted costs a map lookup and never reaches auth.
 //
-// why the node identity is refused by name: an anonymous local caller arrives
-// as the node identity.
+// why the node identity is refused by name: an anonymous local caller arrives as the node identity.
 func (mod *Module) hosts(identity *astral.Identity) bool {
 	if identity.IsZero() || identity.IsEqual(mod.node.Identity()) {
 		return false
@@ -32,7 +27,7 @@ func (mod *Module) hosts(identity *astral.Identity) bool {
 	contracts, err := mod.Auth.SignedContracts().
 		WithIssuer(mod.node.Identity()).
 		WithSubject(identity).
-		WithAction(&messaging.HostMailboxAction{}).
+		WithAction(&messaging.HostedMailboxRole{}).
 		Find(mod.ctx)
 	return err == nil && len(contracts) > 0
 }
@@ -40,14 +35,13 @@ func (mod *Module) hosts(identity *astral.Identity) bool {
 // signHosting signs, indexes and stores the hosting contract from this node to
 // the identity, and answers the index entry it earns.
 //
-// why not a permit in the hosted_app contract: an identity can get a mailbox
-// after its mint.
+// why not a clause in the hosted_app contract: an identity can get a mailbox after its mint.
 func (mod *Module) signHosting(ctx *astral.Context, identity *astral.Identity) (mailbox, error) {
 	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:  mod.node.Identity(),
 		Subject: identity,
 		Clauses: []*auth.Clause{{
-			Type:       astral.String8(messaging.HostMailboxAction{}.ObjectType()),
+			Type:       astral.String8(messaging.HostedMailboxRole{}.ObjectType()),
 			Delegation: 0,
 		}},
 		ExpiresAt: astral.Time(time.Now().Add(mod.hostingDuration)),

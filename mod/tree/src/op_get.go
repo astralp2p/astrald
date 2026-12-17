@@ -2,6 +2,7 @@ package tree
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	treecli "github.com/astralp2p/astral-go/api/tree/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -12,9 +13,8 @@ func (mod *Module) OpGet(ctx *astral.Context, q *routing.IncomingQuery, args tre
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// note: a path under a remote mount is walked on the remote node, so the check
-	// also keeps a refused caller from making this node query another one.
-	if !mod.Auth.Authorize(ctx, &auth.SeeNodeStateAction{Action: auth.NewAction(q.Caller())}) {
+	// note: a path under a remote mount is walked on the remote node, so a refused caller must not reach the walk.
+	if !mod.Auth.Authorize(ctx, &treeapi.ReadAction{Check: auth.NewCheck(q.Caller()), Path: astral.String16(args.Path)}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

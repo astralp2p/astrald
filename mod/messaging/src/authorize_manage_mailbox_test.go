@@ -6,42 +6,34 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
-// adminManageAppsOp is one row of the AdminManageApps surface in mod/messaging:
-// the op and a query that binds its required arguments.
-type adminManageAppsOp struct {
+// manageMailboxOp is a messaging credential op and a query that binds its required arguments.
+type manageMailboxOp struct {
 	name string
 	op   func(*Module) any
 	args string
 }
 
-func adminManageAppsOps() []adminManageAppsOp {
-	return []adminManageAppsOp{
+func manageMailboxOps() []manageMailboxOp {
+	return []manageMailboxOp{
 		{"messaging.create_mailbox", func(m *Module) any { return m.OpCreateMailbox }, "?alias=scout"},
 		{"messaging.delete_mailbox", func(m *Module) any { return m.OpDeleteMailbox }, "?identity=scout"},
 	}
 }
 
-// TestAdminManageAppsRefusesCallerWithoutPermits is the coverage measure for the
-// AdminManageApps action in mod/messaging: every identity-credential op must ask
-// before it reads or changes a participant, and must reject when the answer is
-// no.
-//
-// The module is a bare struct — no database, no directory, no apphost. An op
-// that reached past its authorization check would panic on a nil field, so
-// "touches no participant" is enforced by construction as well as by the byte
-// count.
-func TestAdminManageAppsRefusesCallerWithoutPermits(t *testing.T) {
+// note: the module is a bare struct, so an op that reached past its check would panic on a nil field.
+func TestManageMailboxRefusesCallerWithoutPermits(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range adminManageAppsOps() {
+	for _, op := range manageMailboxOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
-			mod := &Module{Deps: Deps{Auth: authority}}
+			mod := &Module{Deps: Deps{Auth: authority, Dir: &seeMailboxDir{id: astral.GenerateIdentity()}}}
 			w := newRecordingWriter()
 
 			err := route(t, op.op(mod), caller, op.name+op.args, w)
@@ -53,14 +45,14 @@ func TestAdminManageAppsRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("answered %q; want %q", got, want)
 			}
 
-			checkAdminManageAppsAsked(t, op.name, authority, caller)
+			checkManageMailboxAsked(t, op.name, authority, caller)
 		})
 	}
 }
 
-// TestAdminManageAppsDeletesForAuthorizedCaller: the check refuses only what
+// TestManageMailboxDeletesForAuthorizedCaller: the check refuses only what
 // the authority refuses. An authorized caller receives the answer.
-func TestAdminManageAppsDeletesForAuthorizedCaller(t *testing.T) {
+func TestManageMailboxDeletesForAuthorizedCaller(t *testing.T) {
 	mod, _, dir := testIdentityModule(t)
 	dir.aliases["scout"] = hostedParticipant(t, mod)
 
@@ -83,14 +75,14 @@ func TestAdminManageAppsDeletesForAuthorizedCaller(t *testing.T) {
 		t.Fatal("messaging.delete_mailbox answered an authorized caller nothing")
 	}
 
-	checkAdminManageAppsAsked(t, "messaging.delete_mailbox", authority, caller)
+	checkManageMailboxAsked(t, "messaging.delete_mailbox", authority, caller)
 }
 
-// TestAdminManageAppsKeepsOriginRefusal: every identity-credential op refuses a
+// TestManageMailboxKeepsOriginRefusal: every identity-credential op refuses a
 // query off a link or from an MCP agent, whatever the authority answers.
-func TestAdminManageAppsKeepsOriginRefusal(t *testing.T) {
+func TestManageMailboxKeepsOriginRefusal(t *testing.T) {
 	for _, origin := range []string{astral.OriginNetwork, astral.OriginMCP} {
-		for _, op := range adminManageAppsOps() {
+		for _, op := range manageMailboxOps() {
 			t.Run(origin+"/"+op.name, func(t *testing.T) {
 				mod := testMessagingModule(t)
 				authority := &recordingAuth{verdict: true}
@@ -114,9 +106,8 @@ func TestAdminManageAppsKeepsOriginRefusal(t *testing.T) {
 	}
 }
 
-// checkAdminManageAppsAsked asserts exactly one authorization call, naming
-// AdminManageApps with the query's caller as the actor.
-func checkAdminManageAppsAsked(t *testing.T, name string, authority *recordingAuth, caller *astral.Identity) {
+// checkManageMailboxAsked asserts exactly one authorization call, naming messaging.ManageMailboxAction with the query's caller as the actor.
+func checkManageMailboxAsked(t *testing.T, name string, authority *recordingAuth, caller *astral.Identity) {
 	t.Helper()
 
 	actions := authority.recorded()
@@ -124,9 +115,9 @@ func checkAdminManageAppsAsked(t *testing.T, name string, authority *recordingAu
 		t.Fatalf("%s made %d authorization calls; want exactly 1", name, len(actions))
 	}
 
-	action, ok := actions[0].(*auth.AdminManageAppsAction)
+	action, ok := actions[0].(*messaging.ManageMailboxAction)
 	if !ok {
-		t.Fatalf("%s named %q; want %q", name, actions[0].ObjectType(), (&auth.AdminManageAppsAction{}).ObjectType())
+		t.Fatalf("%s named %q; want %q", name, actions[0].ObjectType(), (&messaging.ManageMailboxAction{}).ObjectType())
 	}
 
 	if !action.Actor().IsEqual(caller) {

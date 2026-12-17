@@ -14,13 +14,13 @@ import (
 // TestSetAliasResolvesItsIdentity: -identity takes a name the directory
 // resolves, so an existing alias renames the identity it points at.
 func TestSetAliasResolvesItsIdentity(t *testing.T) {
-	mod := newConfigureNodeStateDir(t, &recordingAuth{verdict: true})
+	mod := newAliasDir(t, &recordingAuth{verdict: true})
 	subject := astral.GenerateIdentity()
 	if err := mod.SetAlias(subject, "alice"); err != nil {
 		t.Fatalf("set alias: %v", err)
 	}
 
-	answerConfigureNodeState(t, mod, astral.GenerateIdentity(), configureNodeStateOp{"dir.set_alias by alias", "dir.set_alias?identity=alice&alias=bob"})
+	answerSetAlias(t, mod, astral.GenerateIdentity(), aliasOp{"dir.set_alias by alias", "dir.set_alias?identity=alice&alias=bob"})
 
 	if alias, err := mod.GetAlias(subject); err != nil || alias != "bob" {
 		t.Fatalf("alias after set is %q (err %v); want bob", alias, err)
@@ -32,9 +32,9 @@ func TestSetAliasResolvesItsIdentity(t *testing.T) {
 func TestSetAliasRefusesTheZeroIdentity(t *testing.T) {
 	for _, name := range []string{"", "anyone"} {
 		t.Run("identity="+name, func(t *testing.T) {
-			mod := newConfigureNodeStateDir(t, &recordingAuth{verdict: true})
+			mod := newAliasDir(t, &recordingAuth{verdict: true})
 
-			answerConfigureNodeState(t, mod, astral.GenerateIdentity(), configureNodeStateOp{"dir.set_alias zero", "dir.set_alias?identity=" + name + "&alias=ghost"})
+			answerSetAlias(t, mod, astral.GenerateIdentity(), aliasOp{"dir.set_alias zero", "dir.set_alias?identity=" + name + "&alias=ghost"})
 
 			var n int64
 			if err := mod.db.Model(&dbAlias{}).Count(&n).Error; err != nil {
@@ -50,7 +50,7 @@ func TestSetAliasRefusesTheZeroIdentity(t *testing.T) {
 // TestGetAliasResolvesItsIdentity: dir.get_alias answers the alias for a hex
 // identity and for a name, and answers the zero identity with an error.
 func TestGetAliasResolvesItsIdentity(t *testing.T) {
-	mod := newConfigureNodeStateDir(t, &recordingAuth{verdict: true})
+	mod := newAliasDir(t, &recordingAuth{verdict: true})
 	subject := astral.GenerateIdentity()
 	if err := mod.SetAlias(subject, "alice"); err != nil {
 		t.Fatalf("set alias: %v", err)

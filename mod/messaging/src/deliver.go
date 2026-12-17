@@ -94,16 +94,16 @@ func launchDelivery(callerID, targetID *astral.Identity, path string) *astral.In
 // fromSendPath answers whether a delivery or a receipt came from a send path:
 // over a link, from the far node's, or from launchDelivery on this node.
 //
-// why only a send path's: the recipient's side asks receive_action alone and
-// relies on the sending side having asked send_action, and a receipt on the
+// why only a send path's: the recipient's side asks receive_message_action alone and
+// relies on the sending side having asked send_message_action, and a receipt on the
 // reader's node having handed the body out. A query an agent's declared tool
 // put, or a local app routed itself, did neither, and would store mail
-// send_action refuses with no outbox row behind it.
+// send_message_action refuses with no outbox row behind it.
 //
 // why a remote apphost HTTP query is not one: it carries network origin, as a
 // query from a link peer does, but it came from a client holding an app's token,
-// not from a node that asked send_action. Taking it as a send path would let that
-// token's holder deliver mail without send_action, a thing the same token over
+// not from a node that asked send_message_action. Taking it as a send path would let that
+// token's holder deliver mail without send_message_action, a thing the same token over
 // IPC or WebSocket is refused.
 func fromSendPath(q *astral.InFlightQuery) bool {
 	if fromRemoteHTTP(q) {

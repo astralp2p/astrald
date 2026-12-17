@@ -20,13 +20,7 @@ type opMailboxArgs struct {
 // Identity takes an identity or an alias. A participant is any identity the
 // hosting index names, served or not.
 //
-// why this op answers no token: its guard is SeeNodeStateAction, which grants
-// participant metadata and no credential, so the answer is MailboxInfo.
-//
-// why the caller is authorized as well as the origin refused: the origin
-// refusal reads what the query carries, and apphost's endpoints stamp none. A
-// participant's token authenticates there, so the origin refusal alone lets a
-// participant read every tenant's record.
+// why the caller is authorized as well as the origin refused: apphost's endpoints stamp no origin, and a participant's token authenticates there.
 func (mod *Module) OpMailbox(ctx *astral.Context, q *routing.IncomingQuery, args opMailboxArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
@@ -35,11 +29,11 @@ func (mod *Module) OpMailbox(ctx *astral.Context, q *routing.IncomingQuery, args
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	if !mod.Auth.Authorize(ctx, &auth.SeeNodeStateAction{Action: auth.NewAction(q.Caller())}) {
+	// note: the action names the identity, so the name resolves first and its error answers only an authorized caller.
+	identity, err := mod.Dir.ResolveIdentity(args.Identity)
+	if !mod.Auth.Authorize(ctx, &messaging.SeeMailboxAction{Check: auth.NewCheck(q.Caller()), MailboxID: identity}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
-
-	identity, err := mod.Dir.ResolveIdentity(args.Identity)
 	if err != nil {
 		return ch.Send(astral.NewError("unknown identity"))
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 func TestNodeRootCannotHoldValue(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	root := &Node{mod: mod}
 	ctx := astral.NewContext(nil)
 	const want = "root node cannot hold a value"
@@ -25,7 +25,7 @@ func TestNodeRootCannotHoldValue(t *testing.T) {
 }
 
 func TestNodeCreate(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	root := &Node{mod: mod}
 	ctx := astral.NewContext(nil)
 
@@ -48,7 +48,7 @@ func TestNodeCreate(t *testing.T) {
 }
 
 func TestNodeGetSetValue(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	ctx := astral.NewContext(nil)
 	node := createTestNode(t, mod, "k")
 
@@ -84,7 +84,7 @@ func TestNodeGetSetValue(t *testing.T) {
 }
 
 func TestNodeDeleteRefusesNodeWithSubnodes(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	ctx := astral.NewContext(nil)
 	root := &Node{mod: mod}
 	parent := createTestNode(t, mod, "k")
@@ -117,7 +117,7 @@ func TestNodeDeleteRefusesNodeWithSubnodes(t *testing.T) {
 }
 
 func TestDBGetNodeValueUnregisteredType(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	node := createTestNode(t, mod, "k")
 
 	err := mod.db.Model(&dbNode{}).Where("id = ?", node.id).
@@ -140,7 +140,7 @@ func TestDBGetNodeValueUnregisteredType(t *testing.T) {
 }
 
 func TestNodeGetFollow(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	node := createTestNode(t, mod, "k")
 
 	if err := node.Set(astral.NewContext(nil), astral.NewString8("v1")); err != nil {

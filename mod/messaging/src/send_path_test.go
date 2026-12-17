@@ -86,7 +86,7 @@ func TestALocalDeliveryIsTakenOnlyFromTheSendPath(t *testing.T) {
 	mod := testMessagingModule(t)
 	authority := authorityOf(mod)
 	mod.Auth = authority
-	authority.Add(auth.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }))
+	authority.Add(auth.Func[*messaging.ReceiveMessageAction](func(*astral.Context, *messaging.ReceiveMessageAction) bool { return true }))
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
 
 	// the control: send_action refuses a, so the send path puts nothing to b
@@ -167,7 +167,7 @@ func TestARemoteHTTPCallerWithoutSendActionIsRefused(t *testing.T) {
 	mod := testMessagingModule(t)
 	authority := authorityOf(mod)
 	mod.Auth = authority
-	authority.Add(auth.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }))
+	authority.Add(auth.Func[*messaging.ReceiveMessageAction](func(*astral.Context, *messaging.ReceiveMessageAction) bool { return true }))
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
 
 	for name, target := range map[string]*astral.Identity{"hosted": b, "elsewhere": astral.GenerateIdentity()} {
