@@ -14,10 +14,11 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*apphost.HostedIdentityRole](mod.isNode),
 		authmod.ByRole[*user.SwarmMemberRole, *apphost.HostedIdentityRole](),
 		authmod.ByRole[*apphost.HostedIdentityRole, *apphost.RegisterHandlerAction](),
-		authmod.Func[*apphost.ManageHandlerAction](mod.isNode),
-		authmod.Func[*apphost.CancelQueryAction](mod.isNode),
-		authmod.Func[*apphost.ManageTokenAction](mod.isNode),
-		authmod.Func[*apphost.HoldObjectAction](mod.isNode),
+		// todo: unwrap in wave 5; until wave 4's allow-list, a node link must not carry these four to its subject.
+		authmod.NodeLocal(authmod.Func[*apphost.ManageHandlerAction](mod.isNode)),
+		authmod.NodeLocal(authmod.Func[*apphost.CancelQueryAction](mod.isNode)),
+		authmod.NodeLocal(authmod.Func[*apphost.ManageTokenAction](mod.isNode)),
+		authmod.NodeLocal(authmod.Func[*apphost.HoldObjectAction](mod.isNode)),
 		// todo: wave 5 decides who holds objects once StoreObjectsAction is deleted.
 		authmod.NodeLocal(authmod.Func[*apphost.HoldObjectAction](mod.storesObjects)),
 		authmod.ByRole[*user.SwarmManagerRole, *apphost.ApproveAppRegistrationAction](),
@@ -62,8 +63,7 @@ func (mod *Module) selfApproves(ctx *astral.Context, a *apphost.ApproveAppRegist
 	return ok && !req.IsNil() && req.FiledBy.IsEqual(mod.node.Identity())
 }
 
-// seesAppEntry allows an app one SwarmState entry: an AppRequest it filed or is the subject of, an answer to one
-// by the user or a manager, or a contract it is a party to.
+// why: an app follows its own requests, their answers and its contracts (user.follow_swarm_state).
 func (mod *Module) seesAppEntry(ctx *astral.Context, a *user.SeeSwarmAction) bool {
 	if a.EntryID == nil || mod.User == nil {
 		return false

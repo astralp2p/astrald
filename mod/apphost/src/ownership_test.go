@@ -23,7 +23,7 @@ import (
 // verdict, and the recorder holding what it was asked.
 func ownershipModule(verdict bool) (*Module, *recordingAuth) {
 	authority := &recordingAuth{verdict: verdict}
-	mod := &Module{Deps: Deps{Auth: authority}, node: &serveAppsNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
+	mod := &Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
 	mod.config.Gate = openGate
 	return mod, authority
 }
@@ -492,9 +492,7 @@ func TestBindKeepsTheNetworkRefusal(t *testing.T) {
 	mod, authority := ownershipModule(true)
 	w := newRecordingWriter()
 
-	// note: reuses the ServeApps fixture's network route - one query stamped the
-	// way mod/nodes stamps one.
-	err := routeServeAppsFromNetwork(t, mod.OpBind, astral.GenerateIdentity(), "apphost.bind", w)
+	err := routeFromNetwork(t, mod.OpBind, astral.GenerateIdentity(), "apphost.bind", w)
 
 	if err != nil {
 		t.Fatalf("route: %v", err)

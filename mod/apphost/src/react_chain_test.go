@@ -92,7 +92,7 @@ func (f *linkFixture) links(t *testing.T) []*authapi.SignedContract {
 // module returns the module of the host of f.
 func (f *linkFixture) module() *Module {
 	return &Module{
-		node:         &serveAppsNode{id: f.self},
+		node:         &hostingNode{id: f.self},
 		Deps:         Deps{Auth: linkAuth{approvers: f.approvers}, Crypto: linkKeys{held: f.held}},
 		OptionalDeps: OptionalDeps{User: claimedBy{id: f.swarmUser}},
 	}

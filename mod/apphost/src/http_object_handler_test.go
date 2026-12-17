@@ -45,7 +45,7 @@ func gatewayModule(t *testing.T, verdict bool) (*Module, *astral.ObjectID, *reco
 	authority := &recordingAuth{verdict: verdict}
 	mod := &Module{
 		Deps: Deps{Auth: authority, Objects: gatewayObjects{repo: repo}},
-		node: &serveAppsNode{id: astral.GenerateIdentity()},
+		node: &hostingNode{id: astral.GenerateIdentity()},
 	}
 
 	return mod, full, authority

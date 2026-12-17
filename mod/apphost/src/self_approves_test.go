@@ -38,7 +38,7 @@ func hostModule(t *testing.T, self *astral.Identity, on bool, entries ...astral.
 	}
 	cfg := defaultConfig()
 	cfg.RegisterSelfApprove = on
-	return &Module{config: cfg, node: &serveAppsNode{id: self}, OptionalDeps: OptionalDeps{User: u}}
+	return &Module{config: cfg, node: &hostingNode{id: self}, OptionalDeps: OptionalDeps{User: u}}
 }
 
 // registrationFiledBy returns a stored registration request that host filed.

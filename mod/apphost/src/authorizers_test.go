@@ -56,7 +56,7 @@ func hostingAuthority(t *testing.T, self *astral.Identity) (*authsrc.Module, *Mo
 	l := log.New(self)
 	l.SetFilter(func(*log.Entry) bool { return false })
 
-	node := &serveAppsNode{id: self}
+	node := &hostingNode{id: self}
 	loaded, err := authsrc.Loader{}.Load(node, vfsAssets{db: gdb}, l)
 	if err != nil {
 		t.Fatalf("load auth: %v", err)
@@ -191,11 +191,18 @@ func TestHostedIdentityRoleIsNotPassedOn(t *testing.T) {
 	}
 }
 
-// TestNodeRowsOfApphost: this node manages handlers, queries, tokens and holds; an app it hosts does none of it.
+// TestNodeRowsOfApphost: this node manages handlers, queries, tokens and holds; an app it hosts does none of it,
+// nor does the subject of a link from this node that names each action.
 func TestNodeRowsOfApphost(t *testing.T) {
-	self, app := astral.GenerateIdentity(), astral.GenerateIdentity()
+	self, app, linked := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := hostingWalk(t, self, nil, nil)
 	indexContract(t, authority, self, app, hostedRoleType)
+	indexContract(t, authority, self, linked,
+		apphost.ManageHandlerAction{}.ObjectType(),
+		apphost.CancelQueryAction{}.ObjectType(),
+		apphost.ManageTokenAction{}.ObjectType(),
+		apphost.HoldObjectAction{}.ObjectType(),
+	)
 	ctx := astral.NewContext(nil)
 	actions := func(actor *astral.Identity) []authapi.Authorizable {
 		return []authapi.Authorizable{
@@ -214,6 +221,11 @@ func TestNodeRowsOfApphost(t *testing.T) {
 	for _, a := range actions(app) {
 		if authority.Authorize(ctx, a) {
 			t.Errorf("a hosted app was allowed %v", a.ObjectType())
+		}
+	}
+	for _, a := range actions(linked) {
+		if authority.Authorize(ctx, a) {
+			t.Errorf("a link from this node carried %v", a.ObjectType())
 		}
 	}
 }

@@ -1,7 +1,6 @@
 package apphost
 
 import (
-	"io"
 	"testing"
 	"time"
 
@@ -9,22 +8,20 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/astralp2p/astral-go/lib/query"
-	"github.com/astralp2p/astral-go/lib/routing"
 )
 
-// adminManageAppsOp is one row of the ManageTokenAction surface in mod/apphost: the
+// tokenOp is one row of the ManageTokenAction surface in mod/apphost: the
 // op, a query that binds its required arguments, and the identity it names.
-type adminManageAppsOp struct {
+type tokenOp struct {
 	name     string
 	op       func(*Module) any
 	args     string
 	identity *astral.Identity
 }
 
-func adminManageAppsOps() []adminManageAppsOp {
+func tokenOps() []tokenOp {
 	id := astral.GenerateIdentity()
-	return []adminManageAppsOp{
+	return []tokenOp{
 		{"apphost.create_token", func(m *Module) any { return m.OpCreateToken }, "?identity=" + id.String(), id},
 		{"apphost.list_tokens", func(m *Module) any { return m.OpListTokens }, "?identity=" + id.String(), id},
 		{"apphost.list_tokens", func(m *Module) any { return m.OpListTokens }, "", nil},
@@ -41,7 +38,7 @@ func adminManageAppsOps() []adminManageAppsOp {
 func TestManageTokenRefusesCallerWithoutPermits(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range adminManageAppsOps() {
+	for _, op := range tokenOps() {
 		t.Run(op.name+op.args, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
 			mod := &Module{Deps: Deps{Auth: authority, Dir: &namingDir{}}}
@@ -76,7 +73,7 @@ func TestManageTokenIssuesTokenToAuthorizedCaller(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apphost.create_token refused an authorized caller: %v", err)
 	}
-	waitAdminManageAppsAnswer(t, w)
+	awaitClose(t, w)
 
 	if w.written() == 0 {
 		t.Fatal("apphost.create_token answered an authorized caller nothing")
@@ -106,7 +103,7 @@ func TestManageTokenKeepsNetworkRefusal(t *testing.T) {
 	}
 
 	w := newRecordingWriter()
-	err = routeAdminManageAppsFromNetwork(t, mod.OpDeleteToken, astral.GenerateIdentity(), "apphost.delete_token?token="+string(token.Token), w)
+	err = routeFromNetwork(t, mod.OpDeleteToken, astral.GenerateIdentity(), "apphost.delete_token?token="+string(token.Token), w)
 
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -128,7 +125,7 @@ func TestManageTokenKeepsNetworkRefusal(t *testing.T) {
 // check. The origin refusal is the only thing standing between a link and a
 // minted token.
 func TestManageTokenRefusesEveryTokenOpOffALink(t *testing.T) {
-	for _, op := range adminManageAppsOps() {
+	for _, op := range tokenOps() {
 		t.Run(op.name+op.args, func(t *testing.T) {
 			mod := testTokenModule(t)
 			mod.log = log.New(nil)
@@ -136,7 +133,7 @@ func TestManageTokenRefusesEveryTokenOpOffALink(t *testing.T) {
 			mod.Auth = authority
 			w := newRecordingWriter()
 
-			err := routeAdminManageAppsFromNetwork(t, op.op(mod), astral.GenerateIdentity(), op.name+op.args, w)
+			err := routeFromNetwork(t, op.op(mod), astral.GenerateIdentity(), op.name+op.args, w)
 
 			if err != nil {
 				t.Fatalf("route: %v", err)
@@ -177,36 +174,4 @@ func checkManageTokenAsked(t *testing.T, name string, authority *recordingAuth, 
 	if !authority.localQuery(0) {
 		t.Fatalf("%s asked without the origin of the local query", name)
 	}
-}
-
-// waitAdminManageAppsAnswer waits for the op to close the caller's end, which it
-// does once it has answered.
-func waitAdminManageAppsAnswer(t *testing.T, w *recordingWriter) {
-	t.Helper()
-
-	select {
-	case <-w.closed:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the op never closed the caller's connection")
-	}
-}
-
-// routeAdminManageAppsFromNetwork dispatches one query stamped as arriving over a
-// link, the way mod/nodes stamps one, and returns the router's verdict.
-func routeAdminManageAppsFromNetwork(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
-	t.Helper()
-
-	op, err := routing.NewOp(fn)
-	if err != nil {
-		t.Fatalf("new op: %v", err)
-	}
-
-	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
-	defer cancel()
-
-	q := astral.Launch(query.New(caller, caller, queryString, nil))
-	q.Extra.Set("origin", astral.OriginNetwork)
-
-	_, err = op.RouteQuery(ctx, q, w)
-	return err
 }

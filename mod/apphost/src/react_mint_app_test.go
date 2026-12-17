@@ -108,7 +108,7 @@ func TestReactorSignsHostedAppWithRequestID(t *testing.T) {
 // stored and indexed. Salvaged from #655.
 func TestStoreAppContractHostedApp(t *testing.T) {
 	steps := &registerSteps{}
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
@@ -140,8 +140,8 @@ func TestStoreAppContractHostedApp(t *testing.T) {
 
 // TestMintRetriesAfterAFailedKeyWrite: a pass whose store of the app's key
 // fails returns the error and leaves the request with no result, since the
-// hosted_app contract is not indexed; the next pass, with a working store, mints
-// the app and returns its hosted_app contract, which names the request.
+// hosting contract is not indexed; the next pass, with a working store, mints
+// the app and returns its hosting contract, which names the request.
 func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
 	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
@@ -154,7 +154,7 @@ func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
 		t.Fatalf("a pass with a failing key store answered %v, %v; want an error and no result", out, err)
 	}
 	if got := steps.taken(); slices.Contains(got, stepIndexRelay) {
-		t.Fatalf("a failed key store took steps %q; want no hosted_app contract indexed", got)
+		t.Fatalf("a failed key store took steps %q; want no hosting contract indexed", got)
 	}
 
 	steps.mu.Lock()

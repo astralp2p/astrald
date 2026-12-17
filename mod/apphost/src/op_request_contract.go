@@ -84,6 +84,10 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 		return ch.Send(astral.NewErrOriginNotAllowed(webOrigin))
 	}
 	app := query.Caller()
+	// why: a local caller carrying no identity is promoted to this node (core/router.go).
+	if app.IsEqual(mod.node.Identity()) {
+		return ch.Send(authapi.ErrNotPermitted)
+	}
 	if !mod.Auth.Authorize(ctx, &apphostapi.HostedIdentityRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(app)}}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}

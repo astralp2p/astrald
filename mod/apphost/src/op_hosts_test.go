@@ -104,7 +104,7 @@ func hostsModule(self *astral.Identity, contracts ...*authapi.SignedContract) (*
 	index := &contractIndex{recordingAuth: &recordingAuth{verdict: true}, contracts: contracts}
 	mod := &Module{
 		Deps: Deps{Auth: index, Dir: &namingDir{}},
-		node: &serveAppsNode{id: self},
+		node: &hostingNode{id: self},
 		log:  log.New(nil),
 	}
 	return mod, index
@@ -170,7 +170,7 @@ func sortedStrings(ids ...*astral.Identity) []string {
 }
 
 // TestHostsNamesTheIssuersOfTheAppsHostedAppContracts: apphost.hosts looks up the
-// app's hosted_app contracts and names each issuer once, this node among them. Another app's contract and the app's contract for another
+// app's hosting contracts and names each issuer once, this node among them. Another app's contract and the app's contract for another
 // action name no host.
 func TestHostsNamesTheIssuersOfTheAppsHostedAppContracts(t *testing.T) {
 	self, sibling, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -227,7 +227,7 @@ func TestHostsResolvesTheAppByAlias(t *testing.T) {
 	}
 }
 
-// TestHostsOfAnUnknownAppIsEOSAlone: an app with no hosted_app contract in the
+// TestHostsOfAnUnknownAppIsEOSAlone: an app with no hosting contract in the
 // index has no known host, and the reply is EOS alone.
 func TestHostsOfAnUnknownAppIsEOSAlone(t *testing.T) {
 	self, sibling := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -262,7 +262,7 @@ func TestHostsRefusesAQueryOffALink(t *testing.T) {
 	mod, index := hostsModule(self, hostedContract(app, self))
 	w := newRecordingWriter()
 
-	err := routeAdminManageAppsFromNetwork(t, mod.OpHosts, astral.GenerateIdentity(), "apphost.hosts?app="+app.String(), w)
+	err := routeFromNetwork(t, mod.OpHosts, astral.GenerateIdentity(), "apphost.hosts?app="+app.String(), w)
 
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -320,7 +320,7 @@ func TestHostsRefusesACallerWithoutSeeSwarm(t *testing.T) {
 	}
 }
 
-// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's hosted_app
+// TestHostsOnAClaimedNodeNamesOnlySwarmMembers: a former member's hosting
 // contract stays indexed, and apphost.hosts on a claimed node leaves it out;
 // this node, a member of its own swarm, stays listed (A2G8).
 func TestHostsOnAClaimedNodeNamesOnlySwarmMembers(t *testing.T) {

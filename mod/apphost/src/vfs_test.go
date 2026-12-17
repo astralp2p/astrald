@@ -69,7 +69,7 @@ func (vfsAssets) LoadYAML(string, interface{}) error { return resources.ErrNotFo
 func realVFSRegistrar(t *testing.T) (*Module, *gorm.DB) {
 	t.Helper()
 
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 
 	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -128,7 +128,7 @@ func registerApp(t *testing.T, mod *Module) {
 	if err := register(t, mod, &apphost.RegisterRequest{}, w); err != nil {
 		t.Fatalf("apphost.register refused: %v", err)
 	}
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 }
 
 // TestRegisterCreatesTheVFSWithTheDefaultQuotas: the new app has a VFS whose stored limits are the
@@ -175,7 +175,7 @@ func TestRegisterTwiceIsHarmless(t *testing.T) {
 
 // TestRegisterCreatesTheVFSForTheTokenIdentity: the call carries the identity the token names.
 func TestRegisterCreatesTheVFSForTheTokenIdentity(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	rec := &recordingVFS{}
 	mod.VFS = rec
 
@@ -195,7 +195,7 @@ func registerAppWith(t *testing.T, mod *Module, req *apphost.RegisterRequest) *a
 	if err := register(t, mod, req, w); err != nil {
 		t.Fatalf("apphost.register refused: %v", err)
 	}
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 
 	tokens := issuedTokens(t, mod)
 	if len(tokens) == 0 {
@@ -250,7 +250,7 @@ func TestRegisterWithTheVFSOffLeavesNoVFS(t *testing.T) {
 // TestRegisterNamesTheEvaluatorForTheTokenIdentity: the evaluator call carries the identity the token names and
 // the endpoint of that identity.
 func TestRegisterNamesTheEvaluatorForTheTokenIdentity(t *testing.T) {
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	rec := &recordingVFS{}
 	mod.VFS = rec
 

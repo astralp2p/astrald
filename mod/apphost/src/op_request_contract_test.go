@@ -135,7 +135,7 @@ func (u *contractUser) called() int {
 }
 
 // contractHost is a module on a claimed node self over the real auth index,
-// with app hosted on it: self's hosted_app contract to the app is indexed.
+// with app hosted on it: self's hosting contract to the app is indexed.
 type contractHost struct {
 	mod       *Module
 	authority *authsrc.Module
@@ -146,7 +146,7 @@ type contractHost struct {
 func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 	t.Helper()
 	authority, mod := hostingAuthority(t, self)
-	mod.Crypto = serveAppsKeys{}
+	mod.Crypto = hostingKeys{}
 	u := newContractUser(self)
 	mod.User = u
 	// why a handler of the test: the user module's handler and the contracts it
@@ -190,7 +190,7 @@ func requestContractQuery(t *testing.T, mod *Module, q *astral.InFlightQuery, pe
 		_ = s.Send(p)
 	}
 	_ = s.Send(&astral.EOS{})
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 	return answersOf(t, w)
 }
 
@@ -437,9 +437,9 @@ func withConstraints(p *authapi.Clause) *authapi.Clause {
 }
 
 // TestRequestContractRefusalRows: the op refuses a query off a link, a query
-// from a web origin, a caller this node does not host, a call on an unclaimed
-// node and a call that asks for no permit, and reads and writes no SwarmState
-// entry.
+// from a web origin, a caller this node does not host, this node, a call on an
+// unclaimed node and a call that asks for no permit, and reads and writes no
+// SwarmState entry.
 func TestRequestContractRefusalRows(t *testing.T) {
 	asked := permits(seeObjectsType)
 	for name, tc := range map[string]struct {
@@ -459,6 +459,9 @@ func TestRequestContractRefusalRows(t *testing.T) {
 		}, astral.NewErrOriginNotAllowed("https://player.example").Error()},
 		"a caller this node does not host": {func(t *testing.T, h *contractHost) []astral.Object {
 			return requestContract(t, h.mod, astral.GenerateIdentity(), asked)
+		}, authapi.ErrNotPermitted.Error()},
+		"this node": {func(t *testing.T, h *contractHost) []astral.Object {
+			return requestContract(t, h.mod, h.mod.node.Identity(), asked)
 		}, authapi.ErrNotPermitted.Error()},
 		"an app of another host": {func(t *testing.T, h *contractHost) []astral.Object {
 			app := astral.GenerateIdentity()
