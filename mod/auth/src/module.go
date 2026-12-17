@@ -25,31 +25,25 @@ type Module struct {
 	router   routing.OpRouter
 	handlers sig.Map[string, []authmod.Handler]
 	indexMu  sync.Mutex
-	// onIndexed holds the OnContractIndexed callbacks.
+
 	onIndexedMu sync.Mutex
 	onIndexed   []func(*authapi.SignedContract)
-	// admitters holds the AddAdmitter callbacks.
 	admittersMu sync.Mutex
 	admitters   []func(*authapi.SignedContract) error
-	// vetoes holds the AddVeto callbacks.
-	vetoesMu sync.Mutex
-	vetoes   []func(*astral.Identity) bool
+	vetoesMu    sync.Mutex
+	vetoes      []func(*astral.Identity) bool
 
-	// handlersMu serializes Add's read-modify-write of handlers against
-	// other Adds and against get, so no registration is lost.
+	// note: handlersMu serializes the read-modify-write of handlers in Add, so no registration is lost.
 	handlersMu sync.RWMutex
 
-	// external holds at most one authorizer per action type and actor, keyed by
-	// externalKey; adding one for the same key replaces it.
+	// note: one external authorizer per action type and actor, keyed by externalKey.
 	external sig.Map[string, *ExternalAuthorizer]
 
-	// authorizers persists the assignments at /mod/auth/authorizers and feeds
-	// external. authorizersMu serializes the read-modify-write of the set.
+	// note: authorizers persists the assignments at /mod/auth/authorizers and feeds external.
 	authorizers   tree.Value[*authmod.AuthorizerAssignments]
 	authorizersMu sync.Mutex
 
-	// configured holds the assignments auth.yaml names, written to the tree on
-	// every start.
+	// note: configured holds the auth.yaml assignments, written to the tree on every start.
 	configured []*authapi.AuthorizerAssignment
 }
 
@@ -67,20 +61,21 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	return nil
 }
 
-// Add registers typed handlers; the action type is inferred from each handler.
 func (mod *Module) Add(handlers ...authmod.TypedHandler) {
 	mod.handlersMu.Lock()
 	defer mod.handlersMu.Unlock()
 
 	for _, h := range handlers {
+		if b, ok := h.(interface{ Bind(authmod.Module) }); ok {
+			b.Bind(mod)
+		}
 		t := h.ActionType()
 		old, _ := mod.handlers.Get(t)
 		mod.handlers.Replace(t, append(old, h))
 	}
 }
 
-// get returns the handlers for an action type. The lock covers only the
-// lookup; callers run the handlers without holding it.
+// why: a ByRole handler re-enters Authorize, so callers run the handlers without holding the lock.
 func (mod *Module) get(actionType string) []authmod.Handler {
 	mod.handlersMu.RLock()
 	defer mod.handlersMu.RUnlock()
