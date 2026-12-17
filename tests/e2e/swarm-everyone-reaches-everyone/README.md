@@ -50,8 +50,7 @@ The routing rules are astral-docs `topics/app-routing.md`: Resolving the host,
 Authorizing the relay, Answering and Reach ("an `App` outside
 the `Swarm` addresses none"). The stranger's reach is `topics/node-exposure.md`,
 Linked peers, and its follow's is `protocols/services/ops/services.discover.md`,
-Visibility. The 10 s bound is the umbrella's discovery-to-first-query bound
-(operator decision D11).
+Visibility. The 10 s bound is the umbrella's discovery-to-first-query bound.
 
 The stranger's app→app calls come from a fresh app per call (`-as-app`), not
 from its long-lived app's `-targets`: a `-targets` identity is recorded as

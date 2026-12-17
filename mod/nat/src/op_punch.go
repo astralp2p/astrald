@@ -41,7 +41,7 @@ func (mod *Module) OpPunch(ctx *astral.Context, q *routing.IncomingQuery, args o
 	}
 
 	// why: the peer is asked as this node; NAT traversal runs between nodes, and
-	// mod.auth.admin_network_action above decides who starts it (decided 2026-11-06).
+	// mod.auth.admin_network_action above decides who starts it.
 	client := natclient.New(target, core.NewNodeClient(mod.node))
 	hole, err := client.NodePunch(ctx, target, localIP, puncher, mod.reflectorFor(ctx, puncher, target))
 	if err != nil {

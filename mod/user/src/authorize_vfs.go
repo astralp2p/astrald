@@ -12,10 +12,10 @@ import (
 // VFS identity, the user and this node.
 //
 // why Privileged only: VFS read is in the Privileged row of the authorizers
-// matrix alone (operator, 2026-12-08). A Trusted node reads file contents by
+// matrix alone. A Trusted node reads file contents by
 // ObjectID through SeeObjects, and not their names.
 // why a chain reaches it: a Privileged node heads an app's contract chain for
-// the rights of its matrix row (operator, 2026-12-08).
+// the rights of its matrix row.
 // why in mod/user: the power is read here (the walk), as mod/sys keeps the
 // manager's read clause.
 // note: a zero or nil VFSID names no VFS, and is refused (mod/vfs isOwnerOrRoot).
@@ -28,9 +28,9 @@ func (mod *Module) AuthorizeVFSRead(ctx *astral.Context, a *vfsapi.ReadAction) b
 // VFS identity, the user and this node.
 //
 // why Privileged only: VFS write is in the Privileged row of the authorizers
-// matrix alone (operator, 2026-12-01).
+// matrix alone.
 // why a chain reaches it: a Privileged node heads an app's contract chain for
-// the rights of its matrix row (operator, 2026-12-08).
+// the rights of its matrix row.
 // note: every VFS includes this node's own, whose /swarmstate folder holds the
 // SwarmState files (swarmstate_files.go).
 // note: vfs.write stores content in the local repository, which the indexers

@@ -23,7 +23,7 @@ type opRegisterManagerArgs struct {
 // Spec: .ai/system/protocols/sys/ops/sys.register_manager.md
 //
 // why the record last: a failure before it leaves the node fresh.
-// why: no named action guards this op, by decision (2026-11-06); only a fresh
+// why: no named action guards this op; only a fresh
 // node answers, and its first caller becomes the manager with the
 // ContractPermits it asks for, within authmod.RequestablePermit, which
 // ProvisionApp applies, and with sudo allowed.

@@ -54,7 +54,6 @@ func (t *tracker) leafLock(name string) *sync.Mutex {
 
 // committed writes the commit time of objectID in the leaf. The caller holds the leaf's lock.
 // note: a failed tracking write leaves the commit successful and is logged; an untracked object is never purged.
-// note: operator decision 2026-11-12, recorded in https://wiki.satforge.dev/doc/implement-the-vfs-module-and-the-changes-that-ship-with-it-oofFdNw03v
 func (t *tracker) committed(leaf string, objectID *astral.ObjectID) {
 	err := t.db.trackCommit(leaf, objectID, astral.Now().Time().Unix())
 	if err != nil {

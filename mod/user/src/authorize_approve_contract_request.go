@@ -16,8 +16,7 @@ import (
 // that the actor or this node may issue (holdsPermit).
 //
 // why issue: the approving node issues the link to the filer, and a link
-// passes on only what its issuer may issue (chain ticket, auth model review
-// 2026-12-08).
+// passes on only what its issuer may issue.
 // why the user and Privileged nodes alone: a Member or a Trusted node holds its
 // rights for itself alone (NodeLocal), so a link it issued would head no
 // chain on another node, yet would fulfil the request.
@@ -29,8 +28,8 @@ import (
 // the same action of the issuer of its host link when it reads it
 // (apphost hostLink), so a lapsed host links no app either.
 // why the clause answers at every hop: the user and a Privileged node head
-// contract chains (authorizers ticket, operator 2026-12-08), so either may
-// extend the right with a contract that names the action.
+// contract chains, so either may extend the right with a contract that names
+// the action.
 //
 // note: this node's own clauses answer too, on the approving node and on the
 // host. The deny-list holds every action that only the user and the node

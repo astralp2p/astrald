@@ -26,8 +26,7 @@ var ErrTooManyOpenAppRequests = errors.New("too many open app requests")
 // answered or not, that one app may file.
 //
 // why a cap per app and none per node: SwarmState is grow-only and every
-// member keeps every request, and the cap bounds one app (operator,
-// 2026-12-16).
+// member keeps every request, and the cap bounds one app.
 const maxOpenAppRequestsPerApp = 64
 
 type opRaiseAppRequestArgs struct {

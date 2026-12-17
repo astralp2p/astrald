@@ -86,7 +86,7 @@ func (v *callerView) offer(ctx *astral.Context, r *coordinator.Contribution, u *
 // why no node: a node sees what ServiceDiscovery allows it. A node asks over a
 // link, so it reaches this node's offerings alone, and the Privileged clause
 // of ServiceDiscovery admits a Privileged node to every one of them, open or
-// private (authorizers matrix, operator 2026-12-01).
+// private (authorizers matrix).
 func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) bool {
 	switch {
 	case caller == nil || caller.IsZero():

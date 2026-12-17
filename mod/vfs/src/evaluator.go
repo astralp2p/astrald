@@ -29,9 +29,9 @@ func (mod *Module) SetEvaluator(id *astral.Identity, endpoint string) error {
 // caller or a manage holder names any op.
 //
 // why: the field decides who reads and writes the VFS, so it is set by whoever may set a permit for it, and by an
-// administrator (operator decision, 2026-11-13).
+// administrator.
 // why the op rule: the node asks the evaluator as itself, so an app naming any op of another identity would make
-// the node run that op (operator decision, 2026-12-16).
+// the node run that op.
 // note: the lock is taken before the existence check, and existence is checked before the endpoint.
 func (v *vfs) SetEvaluator(ctx *astral.Context, endpoint string) error {
 	admin := v.mod.authorizeManage(ctx, v.caller) == nil

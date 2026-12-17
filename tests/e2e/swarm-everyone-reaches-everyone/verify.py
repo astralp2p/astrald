@@ -17,8 +17,7 @@ topics/app-routing.md, Resolving the host); a node admits a query relayed in
 an app's name only under that app's hosted_app contract (Authorizing the relay),
 which sync delivers (Reach), so the driver starts the apps once every node
 holds each remote app's contract; a handler sees the original caller
-(Answering). The 10 s bound is the umbrella's discovery-to-first-query bound
-(operator decision D11).
+(Answering). The 10 s bound is the umbrella's discovery-to-first-query bound.
 
 Stranger, a node of another User linked to node1:
 

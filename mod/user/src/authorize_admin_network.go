@@ -18,10 +18,10 @@ import (
 // why before swarm membership: a node links and punches before any user exists,
 // when LocalSwarm is empty and Identity() answers nil.
 // why Privileged only: a sibling keeps connectivity through nodes.ConnectAction,
-// and the ops left here administer this node's network (authorizers matrix,
-// operator 2026-12-01). A Trusted node and a Member are refused.
+// and the ops left here administer this node's network (authorizers matrix).
+// A Trusted node and a Member are refused.
 // why a chain reaches the Privileged clause: a Privileged node heads an app's
-// contract chain for the rights of its matrix row (operator, 2026-12-08).
+// contract chain for the rights of its matrix row.
 // note: a network link or an app registration is not membership. The walk
 // allows ManageSwarmAction only for the user and for the subject of a user
 // contract that carries it, and refuses an expelled node.

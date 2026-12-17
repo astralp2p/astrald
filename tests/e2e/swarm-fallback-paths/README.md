@@ -68,7 +68,7 @@ restart-tor's one unit stops Tor, sleeps `--down` s and starts it. The LAN event
 and the links happen on different guests, so every time is the host's.
 
 Apps are not judged: a VM world runs no host app, so the pair is judged with
-node-level queries both ways (operator decision Q2, 2026-11-23). The gateway
+node-level queries both ways. The gateway
 path is `gateway-relay`'s.
 
 Tickets: MVuHGbOzi5 (onion re-register), soYSZDACSo (route over a working

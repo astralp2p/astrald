@@ -25,8 +25,7 @@ type Config struct {
 	// registrations of other hosts too.
 	// why off by default: a token-less local caller reaches apphost.register,
 	// so a Member or Trusted host that approves itself turns any local process
-	// into an app while no Privileged node answers (held decision S7 of the
-	// SwarmState plan).
+	// into an app while no Privileged node answers.
 	// note: the switch changes the outcome only while no Privileged node answers
 	// this host's request: an unclaimed or isolated Member or Trusted host. In a
 	// swarm with a reachable Privileged node a token-less apphost.register is

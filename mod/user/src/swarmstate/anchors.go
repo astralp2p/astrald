@@ -44,8 +44,7 @@ func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Ad
 			return admitResult(set, swarmUser, kind, obj)
 		}
 		// why NotYet: a kind not in the table belongs to a module this node
-		// does not load, and a node that loads it may admit the entry
-		// (operator, 2026-12-12).
+		// does not load, and a node that loads it may admit the entry.
 		return NotYet
 	}
 }
