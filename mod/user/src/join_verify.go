@@ -62,13 +62,13 @@ func (s *joinSession) receive(ctx *astral.Context, obj astral.Object) (astral.Ob
 }
 
 // readLink records l, the membership of the issuer of the carrier's membership
-// that a node-admitted carrier sends first, once it is a user-issued
-// membership with the manage_swarm power.
+// that a node-admitted carrier sends first, once it is a membership with the
+// manager role.
 //
 // why: the issuer of the carrier's membership is a manager node, and only its
 // own membership by the user roots the carrier's in the swarm.
 func (s *joinSession) readLink(l *auth.SignedContract) error {
-	if !userapi.IsMembership(l.Contract) || len(l.HasClause(userapi.ManageSwarmAction{}.ObjectType())) == 0 {
+	if !userapi.IsMembership(l.Contract) || len(l.HasClause(userapi.SwarmManagerRole{}.ObjectType())) == 0 {
 		return usermod.ErrCarrierNotMember
 	}
 	if err := s.mod.Auth.VerifyContract(l); err != nil {
@@ -165,8 +165,8 @@ func (s *joinSession) readMembership(m *auth.SignedContract) error {
 //
 // why the carrier: a manager node issues the membership of a node it admits.
 // note: it reads no permit; what a permit grants is for the auth walk to decide.
-// note: a carrier that holds no manage_swarm power issues a membership no
-// swarm admits (swarmstate.admitContract).
+// note: a carrier that holds no manager role issues a membership no swarm
+// admits (swarmstate.admitContract).
 func (s *joinSession) check(c *auth.Contract) error {
 	switch {
 	case c == nil:

@@ -14,6 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/mod/apphost"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
@@ -46,10 +47,6 @@ type opBootstrapArgs struct {
 // why local origin only: the words and the passphrase are the user's key, and
 // the op claims this node with it, so neither may arrive over a link;
 // auth.sign_contract admits only local origin for the same reason.
-// why the manager besides the node: the manager claims the node with its App
-// token.
-// why: no named action guards this op; only the node itself or the manager may
-// claim an unclaimed node (isNodeOrManager).
 func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, args opBootstrapArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -64,7 +61,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(userapi.ErrAlreadyClaimed)
 	}
 
-	if !mod.isNodeOrManager(q.Caller()) {
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &userapi.ClaimNodeAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
@@ -235,7 +232,7 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 }
 
 // signClaim builds the claim contract, a Membership from userID to this node
-// that carries every power, signs it as the user with signUser and as the node,
+// with the manager role, signs it as the user with signUser and as the node,
 // and validates it.
 //
 // why not auth.sign_contract: its signer rule admits a caller that signs as
@@ -243,7 +240,7 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 // contract, the claim of this node, and asks no signer rule.
 func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signUser func(*auth.Contract) (*crypto.Signature, error)) (*auth.SignedContract, error) {
 	until := astral.Time(time.Now().Add(usermod.DefaultContractValidity))
-	contract, err := userapi.NewMembership(userID, mod.node.Identity(), nil, until, userapi.ManagementActions...)
+	contract, err := userapi.NewMembership(userID, mod.node.Identity(), nil, until, userapi.SwarmManagerRole{}.ObjectType())
 	if err != nil {
 		return nil, err
 	}
@@ -261,16 +258,4 @@ func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signU
 	}
 
 	return signed, mod.validateActiveContract(signed)
-}
-
-// isNodeOrManager reports whether caller is this node or its manager.
-// note: user.bootstrap, user.join and user.file_expel_request admit only these
-// callers, and user.adopt admits them besides the user; a rule for one of the
-// ops alone goes at that op's call site.
-func (mod *Module) isNodeOrManager(caller *astral.Identity) bool {
-	if caller.IsEqual(mod.node.Identity()) {
-		return true
-	}
-	manager := mod.Sys.Manager()
-	return !manager.IsZero() && caller.IsEqual(manager)
 }

@@ -49,6 +49,8 @@ const PermitValidity = 10 * 365 * 24 * time.Hour
 // let its subject approve requests, its own host's registration included.
 // why the answer_request call: the node, the user and the manager hold it by
 // role, never by contract.
+// why the swarm roles and the swarm actions: a membership grants a role, and
+// a role backs the actions; no request carries either.
 var notRequestable = []string{
 	auth.SudoAction{}.ObjectType(),
 	apphost.HostedAppAction{}.ObjectType(),
@@ -69,6 +71,15 @@ var notRequestable = []string{
 	apphost.ApproveAppRegistrationAction{}.ObjectType(),
 	user.ApproveContractRequestAction{}.ObjectType(),
 	user.AnswerRequestAction{}.ObjectType(),
+	user.SwarmManagerRole{}.ObjectType(),
+	user.SwarmTrustedMemberRole{}.ObjectType(),
+	user.SwarmMemberRole{}.ObjectType(),
+	user.ClaimNodeAction{}.ObjectType(),
+	user.AdoptNodeAction{}.ObjectType(),
+	user.ExpelNodeAction{}.ObjectType(),
+	user.IntroduceNodeAction{}.ObjectType(),
+	user.FileExpelRequestAction{}.ObjectType(),
+	user.ManageMnemonicAction{}.ObjectType(),
 }
 
 // RequestablePermit returns the first reason no request may ask for p, or

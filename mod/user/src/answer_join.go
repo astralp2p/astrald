@@ -11,21 +11,21 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// joinKind approves a join request under ApproveJoinAction with the signature
+// joinKind approves a join request under AdoptNodeAction with the signature
 // of the signer on the membership that answers it.
 //
 // why no Approval: the signer's signature is the answer, and with the
 // joiner's it completes the membership (join decision 2a).
-// why the action decides who answers: its handler allows the user, and this
-// node when it holds the manage_swarm power.
 var joinKind = answerKind{
 	action:  joinAction,
 	approve: approveJoinRequest,
 }
 
-// joinAction returns the action actor needs to approve the join request id.
-func joinAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-	return &userapi.ApproveJoinAction{Action: auth.NewAction(actor), RequestID: id}
+// note: a request with invalid powers asks for none here, and the proposal of its membership refuses it.
+func joinAction(actor *astral.Identity, _ *astral.ObjectID, req astral.Object) auth.Authorizable {
+	r := req.(*userapi.SignedJoinRequest)
+	words, _ := userapi.ParsePowers(string(r.Powers))
+	return adoptAction(actor, r.Joiner, words)
 }
 
 // approveJoinRequest returns the signature of signer, the user or this node, on

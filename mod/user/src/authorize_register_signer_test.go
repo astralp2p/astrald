@@ -18,7 +18,8 @@ func registerSignerAction(actor, keyOf *astral.Identity) *auth.RegisterSignerAct
 // clause of RegisterSigner on the real walk. An unconstrained permit this node
 // issued admits its subject for any key. A permit this node narrowed to a key
 // admits nothing, because the action refuses every constrained permit. A
-// permit another node issued, this node as the caller and the user are refused.
+// permit another node issued and this node as the caller are refused. The user
+// registers a signer for any key as itself (Authorizers).
 func TestRegisterSignerNodeIssuedPermitAdmitsAppUnconstrainedOnly(t *testing.T) {
 	userID, nodeID, otherNode := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	app, narrowed, foreignApp := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -45,7 +46,7 @@ func TestRegisterSignerNodeIssuedPermitAdmitsAppUnconstrainedOnly(t *testing.T) 
 		{"the subject of a key-narrowed permit, that key", narrowed, narrowed, false},
 		{"the subject of another node's permit", foreignApp, foreignApp, false},
 		{"this node as the caller", nodeID, nodeID, false},
-		{"the user", userID, userID, false},
+		{"the user", userID, userID, true},
 	} {
 		if got := authority.Authorize(ctx, registerSignerAction(c.actor, c.keyOf)); got != c.want {
 			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)

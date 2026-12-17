@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/objects"
 )
 
@@ -21,19 +22,18 @@ type opMnemonicArgs struct {
 // so the user can back them up later.
 // Spec: .ai/system/protocols/user/ops/user.mnemonic.md
 //
-// why local origins only: the words derive the user's key, so they never leave
-// the node over the network.
-// why the user or the manager: the words belong to the user, and the manager
-// claimed the node for the user.
-// why: no named action guards this op; only the node's user or the manager
-// may read the words (mnemonicGate).
+// note: the words derive the user's key, so ManageMnemonicAction allows only
+// a local query.
 func (mod *Module) OpMnemonic(ctx *astral.Context, q *routing.IncomingQuery, args opMnemonicArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	userID, err := mod.mnemonicGate(q)
-	if err != nil {
-		return ch.Send(astral.Err(err))
+	userID := mod.Identity()
+	switch {
+	case userID == nil:
+		return ch.Send(user.ErrNoMnemonic)
+	case !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &user.ManageMnemonicAction{Check: auth.NewCheck(q.Caller())}):
+		return ch.Send(auth.ErrNotPermitted)
 	}
 
 	objectID, err := mod.db.MnemonicID(userID)
@@ -60,16 +60,16 @@ func (mod *Module) OpMnemonic(ctx *astral.Context, q *routing.IncomingQuery, arg
 // OpForgetMnemonic deletes the BIP-39 words user.bootstrap kept for the node's
 // user; user.mnemonic answers ErrNoMnemonic afterwards.
 // Spec: .ai/system/protocols/user/ops/user.forget_mnemonic.md
-//
-// why: no named action guards this op; the gate of user.mnemonic applies,
-// since who may read the words may drop them (mnemonicGate).
 func (mod *Module) OpForgetMnemonic(ctx *astral.Context, q *routing.IncomingQuery, args opMnemonicArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	userID, err := mod.mnemonicGate(q)
-	if err != nil {
-		return ch.Send(astral.Err(err))
+	userID := mod.Identity()
+	switch {
+	case userID == nil:
+		return ch.Send(user.ErrNoMnemonic)
+	case !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &user.ManageMnemonicAction{Check: auth.NewCheck(q.Caller())}):
+		return ch.Send(auth.ErrNotPermitted)
 	}
 
 	objectID, err := mod.db.MnemonicID(userID)
@@ -91,29 +91,4 @@ func (mod *Module) OpForgetMnemonic(ctx *astral.Context, q *routing.IncomingQuer
 	}
 
 	return ch.Send(&astral.Ack{})
-}
-
-// mnemonicGate admits a local query from the node's user or the manager, and
-// returns the node's user.
-func (mod *Module) mnemonicGate(q *routing.IncomingQuery) (*astral.Identity, error) {
-	switch q.Origin() {
-	case "", astral.OriginLocal:
-	default:
-		return nil, astral.NewErrOriginNotAllowed(q.Origin())
-	}
-
-	userID := mod.Identity()
-	if userID == nil {
-		return nil, user.ErrNoMnemonic
-	}
-
-	caller := q.Caller()
-	if caller.IsEqual(userID) {
-		return userID, nil
-	}
-	manager := mod.Sys.Manager()
-	if !manager.IsZero() && caller.IsEqual(manager) {
-		return userID, nil
-	}
-	return nil, auth.ErrNotPermitted
 }

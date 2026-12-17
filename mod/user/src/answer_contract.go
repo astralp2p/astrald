@@ -20,9 +20,7 @@ var contractRequestKind = answerKind{
 	approve: approveContractRequest,
 }
 
-// contractRequestAction returns the action actor needs to approve the
-// contract request id.
-func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) authapi.ActionObject {
+func contractRequestAction(actor *astral.Identity, id *astral.ObjectID, _ astral.Object) authapi.Authorizable {
 	return &userapi.ApproveContractRequestAction{Action: authapi.NewAction(actor), RequestID: id}
 }
 
@@ -41,8 +39,8 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID) authapi.
 // why the deny-list here too: an external authority answers the action
 // without its handler, and the link is signed here.
 //
-// note: AuthorizeApproveContractRequest refuses the filer as signer, so the
-// filer's node approves its own request as the user.
+// note: mayApprove refuses the filer as signer, so the filer's node approves
+// its own request as the user.
 // note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func approveContractRequest(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r, _ := req.(*userapi.SignedContractRequest)

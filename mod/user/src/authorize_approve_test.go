@@ -30,45 +30,36 @@ var (
 		},
 	}
 	approveJoin = answerAction{
-		name: user.ApproveJoinAction{}.ObjectType(),
+		name: user.AdoptNodeAction{}.ObjectType(),
 		action: func(id *astral.Identity) authapi.ActionObject {
-			return &user.ApproveJoinAction{Action: authapi.NewAction(id)}
+			return adoptAction(id, astral.GenerateIdentity(), nil)
 		},
 	}
 	approveExpel = answerAction{
-		name: user.ApproveExpelAction{}.ObjectType(),
+		name: user.ExpelNodeAction{}.ObjectType(),
 		action: func(id *astral.Identity) authapi.ActionObject {
-			return &user.ApproveExpelAction{Action: authapi.NewAction(id)}
+			return &user.ExpelNodeAction{Check: authapi.NewCheck(id), SubjectID: astral.GenerateIdentity()}
 		},
 	}
 )
 
-// answerActions are the answer actions answerHandlers holds a handler for.
+// answerActions are the answer actions the tests ask for.
 func answerActions() []answerAction {
 	return []answerAction{approveRegistration, approveJoin, approveExpel}
 }
 
-// userOnlyActions are the answer actions only the user may perform.
-func userOnlyActions() []answerAction {
-	return []answerAction{approveJoin, approveExpel}
-}
-
-// answerHandlers returns the answer handlers mod registers, and the clause of
-// the app registration that mod/apphost registers for the user and every
-// Privileged node, read from mod.
-//
-// why apphost's clause here: it asks the walk of mod for the powers.
-func answerHandlers(mod *Module) []authmod.TypedHandler {
+// registrationHandler returns the clause of the app registration that
+// mod/apphost registers for the user and every manager, read from mod.
+func registrationHandler(mod *Module) authmod.TypedHandler {
 	host := &apphostsrc.Module{Deps: apphostsrc.Deps{Auth: mod.Auth}, OptionalDeps: apphostsrc.OptionalDeps{User: mod}}
-	return append(mod.answerAuthorizers(),
-		authmod.Func[*apphost.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration))
+	return authmod.Func[*apphost.ApproveAppRegistrationAction](host.AuthorizeUserApproveAppRegistration)
 }
 
-// answerWalk is connectWalk with answerHandlers.
+// answerWalk is connectWalk with registrationHandler.
 func answerWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *Module) {
 	t.Helper()
 	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(answerHandlers(mod)...)
+	authority.Add(registrationHandler(mod))
 	return authority, mod
 }
 
@@ -99,7 +90,7 @@ func TestPrivilegedMayApprove(t *testing.T) {
 	privileged, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
 
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
 	indexPermit(t, authority, privileged, app, approveRegistration.name, 0)
 
 	checkAnswer(t, authority, approveRegistration, "a Privileged node", privileged, true)
@@ -118,7 +109,7 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 		powers []string
 	}{
 		{"a Member", nil},
-		{"a Trusted node", []string{manageUserDataAction}},
+		{"a Trusted node", []string{trustedRole}},
 	} {
 		node, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 		seedMember(t, authority, userID, node, time.Hour, c.powers...)
@@ -129,36 +120,61 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	}
 
 	lapsed := astral.GenerateIdentity()
-	seedMember(t, authority, userID, lapsed, -time.Minute, manageSwarmAction)
+	seedMember(t, authority, userID, lapsed, -time.Minute, managerRole)
 	seedMember(t, authority, userID, lapsed, time.Hour)
 	checkAnswer(t, authority, approveRegistration, "a Member whose Privileged membership expired", lapsed, false)
 }
 
-// TestWhoMayApproveJoinAndExpel: the user approves a join or an expulsion, and
-// this node approves a join alone when it is Privileged. No other power does,
-// and a manager holds the right only through a contract the user signs.
+// TestWhoMayApproveJoinAndExpel: the user approves a join or an expulsion,
+// and a manager approves a join; no trusted member or member does, and a
+// contract the user signs hands either right on.
 func TestWhoMayApproveJoinAndExpel(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
 	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	userManager, privilegedManager := astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, nodeID, time.Hour, managerRole)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
+	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
 	seedMember(t, authority, userID, member, time.Hour)
 
-	for _, a := range userOnlyActions() {
+	for _, a := range []answerAction{approveJoin, approveExpel} {
+		userManager := astral.GenerateIdentity()
 		indexPermit(t, authority, userID, userManager, a.name, 0)
-		indexPermit(t, authority, privileged, privilegedManager, a.name, 0)
 
 		checkAnswer(t, authority, a, "the user", userID, true)
 		checkAnswer(t, authority, a, "the subject of a user contract", userManager, true)
-		checkAnswer(t, authority, a, "this Privileged node", nodeID, a.name == approveJoin.name)
-		checkAnswer(t, authority, a, "a Privileged node", privileged, false)
-		checkAnswer(t, authority, a, "a Trusted node", trusted, false)
-		checkAnswer(t, authority, a, "a Member", member, false)
-		checkAnswer(t, authority, a, "the subject of a Privileged node's contract", privilegedManager, false)
+		checkAnswer(t, authority, a, "this manager node", nodeID, a.name == approveJoin.name)
+		checkAnswer(t, authority, a, "a manager node", privileged, a.name == approveJoin.name)
+		checkAnswer(t, authority, a, "a trusted member", trusted, false)
+		checkAnswer(t, authority, a, "a member", member, false)
+	}
+}
+
+// TestManagerAdoptsNoManager: a manager adopts a node as a member or a trusted
+// member, and is refused when the powers name the manager role; the user is
+// not.
+func TestManagerAdoptsNoManager(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := connectWalk(t, userID, nodeID)
+	seedMember(t, authority, userID, nodeID, time.Hour, managerRole)
+	ctx := astral.NewContext(nil)
+
+	for _, c := range []struct {
+		name  string
+		actor *astral.Identity
+		words []string
+		want  bool
+	}{
+		{"a manager, no power", nodeID, nil, true},
+		{"a manager, trusted member", nodeID, []string{"manage_user_data"}, true},
+		{"a manager, manager", nodeID, []string{"manage_swarm"}, false},
+		{"a manager, both", nodeID, []string{"manage_swarm", "manage_user_data"}, false},
+		{"the user, manager", userID, []string{"manage_swarm"}, true},
+	} {
+		if got := authority.Authorize(ctx, adoptAction(c.actor, astral.GenerateIdentity(), c.words)); got != c.want {
+			t.Errorf("%s: adopt %v; want %v", c.name, got, c.want)
+		}
 	}
 }
 
@@ -169,7 +185,7 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 	userID, nodeID, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
 
-	seedMember(t, authority, userID, expelled, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, expelled, time.Hour, managerRole)
 	for _, a := range answerActions() {
 		indexPermit(t, authority, userID, expelled, a.name, 0)
 	}
@@ -180,9 +196,9 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 	}
 }
 
-// TestRefusalTableRow asks the registered handlers themselves, with
-// no walk: on a claimed and on an unclaimed node, no handler allows the zero
-// or nil identity, an outsider, or this node without a power.
+// TestRefusalTableRow asks the registered handlers themselves, with no walk:
+// on a claimed and on an unclaimed node, no handler allows the zero or nil
+// identity, an outsider, or this node without a power.
 //
 // why without the walk: Authorize refuses a zero actor before any handler, and
 // a handler must still refuse it, since the user identity is nil on an
@@ -209,7 +225,7 @@ func TestRefusalTableRow(t *testing.T) {
 				{"an outsider", astral.GenerateIdentity()},
 				{"this node without a power", nodeID},
 			} {
-				if handlersAllow(mod.mod, a.action(actor.id)) {
+				if handlersAllow(mod.mod, authmod.WithQueryOrigin(astral.NewContext(nil), ""), a.action(actor.id)) {
 					t.Errorf("%s node: %s may %s", mod.name, actor.name, a.name)
 				}
 			}
@@ -217,22 +233,38 @@ func TestRefusalTableRow(t *testing.T) {
 	}
 }
 
-// handlersAllow reports whether any of answerHandlers of mod allows action on a
-// local query.
-func handlersAllow(mod *Module, action authapi.ActionObject) bool {
-	ctx := authmod.WithQueryOrigin(astral.NewContext(nil), "")
-	for _, h := range answerHandlers(mod) {
+// rowsAllow reports whether the handlers of mod.Authorizers, bound to
+// mod.Auth, or the rows mod/sys registers for the manager mod.Sys names allow
+// action.
+func rowsAllow(mod *Module, ctx *astral.Context, action authapi.ActionObject) bool {
+	for _, h := range mod.Authorizers() {
+		if b, ok := h.(interface{ Bind(authmod.Module) }); ok {
+			b.Bind(mod.Auth)
+		}
 		if h.ActionType() == action.ObjectType() && h.Authorize(ctx, action) {
 			return true
 		}
 	}
+	if mod.Sys == nil || mod.Sys.Manager().IsZero() || !action.Actor().IsEqual(mod.Sys.Manager()) {
+		return false
+	}
+	switch action.(type) {
+	case *user.FileExpelRequestAction:
+		return true
+	case *user.ClaimNodeAction, *user.ManageMnemonicAction, *user.AnswerRequestAction:
+		return authmod.IsLocalQuery(ctx)
+	}
 	return false
+}
+
+// handlersAllow reports whether rowsAllow or registrationHandler allows action.
+func handlersAllow(mod *Module, ctx *astral.Context, action authapi.ActionObject) bool {
+	return rowsAllow(mod, ctx, action) || registrationHandler(mod).Authorize(ctx, action)
 }
 
 // TestAnswerRequestCallers: this node and the user may call user.answer_request
 // on a query that originates on this node, and no one else may, nor a query
-// from a link or an mcp listener, nor a context that names no origin. The
-// clause is NodeLocal.
+// from a link or an mcp listener, nor a context that names no origin.
 func TestAnswerRequestCallers(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	_, claimed := answerWalk(t, userID, nodeID)
@@ -259,16 +291,9 @@ func TestAnswerRequestCallers(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a := &user.AnswerRequestAction{Action: authapi.NewAction(c.actor)}
-			if got := c.mod.AuthorizeAnswerRequest(c.ctx, a); got != c.want {
+			if got := handlersAllow(c.mod, c.ctx, a); got != c.want {
 				t.Fatalf("%v may call user.answer_request: %v; want %v", c.name, got, c.want)
 			}
 		})
-	}
-	for _, h := range claimed.answerAuthorizers() {
-		if h.ActionType() == (user.AnswerRequestAction{}).ObjectType() {
-			if _, ok := h.(interface{ NodeLocal() }); !ok {
-				t.Error("the clause of user.answer_request is not NodeLocal")
-			}
-		}
 	}
 }

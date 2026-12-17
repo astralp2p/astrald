@@ -39,7 +39,7 @@ func TestConnectAdmitsWhomAdminNetworkAdmitsAndMembers(t *testing.T) {
 
 	authority, mod := connectWalk(t, userID, nodeID)
 	seedMember(t, authority, userID, nodeID, time.Hour)
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
 	seedMember(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, userID, expelled, time.Hour)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour)
@@ -116,8 +116,9 @@ func (connectAssets) StoreYAML(string, interface{}) error { return os.ErrPermiss
 func (a connectAssets) Database() *gorm.DB                { return a.db }
 
 // connectWalk returns a user module whose user is userID, on node nodeID,
-// with the real auth module walking chains over the network handlers and the
-// ban veto this module registers.
+// with the real auth module walking chains over the module's authorizers, the
+// network handlers, the manage_swarm bridge and the ban veto this module
+// registers.
 func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *Module) {
 	t.Helper()
 
@@ -141,12 +142,9 @@ func connectWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module
 	mod.node = &identityNode{id: nodeID}
 	mod.log = l
 	mod.Deps.Auth = authority
+	authority.Add(mod.Authorizers()...)
 	authority.Add(mod.networkAuthorizers()...)
-	authority.Add(
-		authmod.Func[*user.ManageSwarmAction](mod.AuthorizeManageSwarm),
-		authmod.Func[*user.ManageUserDataAction](mod.AuthorizeManageUserData),
-		authmod.ChainIssuer(authmod.Func[*user.ManageUserDataAction](mod.AuthorizeManagerIssuesUserData)),
-	)
+	authority.Add(authmod.NodeLocal(actorIs[*user.ManageSwarmAction](mod.holdsManagerRole)))
 	authority.AddVeto(mod.isBanned)
 	// why: the module reads its members from SwarmState, and a node learns a
 	// membership there before it indexes it; a test that indexes a membership

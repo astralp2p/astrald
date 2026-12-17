@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/core"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -42,11 +43,8 @@ type opJoinArgs struct {
 // this node when it calls the op itself, as user.adopt does.
 // Spec: .ai/system/protocols/user/ops/user.join.md
 //
-// why the origin and caller gates of user.bootstrap: the op claims this node,
-// so it admits the same queries (isNodeOrManager), and the invitation
-// (admitJoin).
-// why: no named action guards this op; only the node itself, the manager, or
-// the node that invites this node may start the claim of an unclaimed node.
+// why the origin gate and the action of user.bootstrap: the op claims this
+// node, so it admits the same queries, and the invitation (admitJoin).
 // why the wait ends with the connection: the join keeps no state, and a call
 // after the user signed collects the membership from any member.
 // note: the claim follows the SwarmState of Node, which is linked
@@ -58,7 +56,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 	ch := channel.New(conn, channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	nodeID, err := mod.admitJoin(q, args.Node)
+	nodeID, err := mod.admitJoin(ctx, q, args.Node)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -99,7 +97,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 }
 
 // admitJoin returns the node a user.join query from q names, or the refusal
-// of the query. It admits a local query of this node or the manager, and an
+// of the query. It admits a local query that ClaimNodeAction allows, and an
 // invitation: a query that arrives over a link from the node it names, which
 // asks this node to join through it (user.adopt).
 //
@@ -115,7 +113,7 @@ func (mod *Module) OpJoin(ctx *astral.Context, q *routing.IncomingQuery, args op
 // why the caller check before the origin: the invitation is the only network
 // query this op admits, so a caller that does not invite has no origin worth
 // naming.
-func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Identity, error) {
+func (mod *Module) admitJoin(ctx *astral.Context, q *routing.IncomingQuery, node string) (*astral.Identity, error) {
 	self := mod.node.Identity()
 	nodeID, err := mod.resolveNode(node)
 	if err == nil && !nodeID.IsEqual(self) && q.Caller().IsEqual(nodeID) &&
@@ -127,7 +125,7 @@ func (mod *Module) admitJoin(q *routing.IncomingQuery, node string) (*astral.Ide
 	}
 
 	switch {
-	case !mod.isNodeOrManager(q.Caller()):
+	case !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &userapi.ClaimNodeAction{Check: auth.NewCheck(q.Caller())}):
 		return nil, auth.ErrNotPermitted
 	case q.Origin() != "" && q.Origin() != astral.OriginLocal:
 		return nil, astral.NewErrOriginNotAllowed(q.Origin())

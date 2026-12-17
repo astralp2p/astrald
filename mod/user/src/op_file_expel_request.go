@@ -34,9 +34,8 @@ type opFileExpelRequestArgs struct {
 // and EOS, or with ErrRequestExpired. A call for a node this node has an open
 // request for re-attaches to that request.
 //
-// why: no named action guards this op. The caller is this node or its
-// manager (isNodeOrManager), and SwarmState admits the request only while
-// this node is a member. The user alone approves it (ApproveExpelAction).
+// note: SwarmState admits the request only while this node is a member, and
+// the user alone approves it (ExpelNodeAction).
 // why no network origin: the request carries this node's signature, so a
 // remote caller relaying as this node could otherwise file one.
 // why the wait ends with the connection: nobody else reads its outcome, and a
@@ -48,11 +47,8 @@ func (mod *Module) OpFileExpelRequest(ctx *astral.Context, q *routing.IncomingQu
 	ch := channel.New(conn, channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	switch {
-	case q.Origin() == astral.OriginNetwork:
+	if q.Origin() == astral.OriginNetwork {
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
-	case !mod.isNodeOrManager(q.Caller()):
-		return ch.Send(auth.ErrNotPermitted)
 	}
 	if err := mod.waitReady(ctx); err != nil {
 		return err
@@ -67,6 +63,8 @@ func (mod *Module) OpFileExpelRequest(ctx *astral.Context, q *routing.IncomingQu
 		return ch.Send(astral.Err(err))
 	case subject.IsEqual(mod.Identity()):
 		return ch.Send(astral.Err(usermod.ErrExpelSwarmUser))
+	case !mod.Auth.Authorize(ctx, &userapi.FileExpelRequestAction{Check: auth.NewCheck(q.Caller()), SubjectID: subject}):
+		return ch.Send(auth.ErrNotPermitted)
 	}
 
 	id, err := mod.openExpelRequest(ctx, subject)

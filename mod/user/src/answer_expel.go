@@ -6,22 +6,19 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// expelKind approves an expel request under ApproveExpelAction with the
+// expelKind approves an expel request under ExpelNodeAction with the
 // Expulsion the user key signs.
 //
 // why no Approval: the Expulsion, which names the request, is both the answer
 // and the result, and an Approval would ask the user key for a second
 // signature that grants nothing.
-// why the action decides who answers: its handler allows the user alone, and
-// a contract the user signs is the only way to hand the right on.
 var expelKind = answerKind{
 	action:  expelAction,
 	approve: approveExpelRequest,
 }
 
-// expelAction returns the action actor needs to approve the expel request id.
-func expelAction(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-	return &user.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
+func expelAction(actor *astral.Identity, _ *astral.ObjectID, req astral.Object) auth.Authorizable {
+	return &user.ExpelNodeAction{Check: auth.NewCheck(actor), SubjectID: req.(*user.SignedExpelRequest).Subject}
 }
 
 // approveExpelRequest returns the user's ban of the subject of the expel

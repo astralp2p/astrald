@@ -83,8 +83,8 @@ func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 
 // proposeJoin returns the proposal of the membership that answers the join
 // request r: the one SwarmState holds, else a new one this node signs and
-// files. This node is the issuer when it holds the manage_swarm power and r
-// asks for no power or manage_user_data alone, else the user is.
+// files. This node is the issuer when it holds the manager role and r asks for
+// no power or manage_user_data alone, else the user is.
 //
 // why the lookup: an ASN.1 signature is randomized, so a second signature of
 // the same proposal is a second entry.
@@ -101,8 +101,8 @@ func (mod *Module) proposeJoin(ctx *astral.Context, r *userapi.SignedJoinRequest
 	}
 	issuer := mod.Identity()
 	node := mod.node.Identity()
-	if (len(words) == 0 || slices.Equal(words, []string{userapi.ManageUserDataAction{}.PermitWord()})) &&
-		mod.Auth.Authorize(ctx, &userapi.ManageSwarmAction{Action: auth.NewAction(node)}) {
+	if (len(words) == 0 || slices.Equal(words, []string{userapi.SwarmTrustedMemberRole{}.PermitWord()})) &&
+		mod.holdsManagerRole(ctx, node) {
 		issuer = node
 	}
 	body, err := joinProposal(issuer, id, r.JoinRequest)
@@ -137,15 +137,15 @@ func joinProposal(issuer *astral.Identity, id *astral.ObjectID, r *userapi.JoinR
 	if err != nil {
 		return nil, err
 	}
-	actions := make([]string, len(words))
+	roles := make([]string, len(words))
 	for i, w := range words {
-		actions[i], _ = userapi.PowerAction(w)
+		roles[i], _ = userapi.PowerRole(w)
 	}
 	// why no issuer bound: the user key holds no membership, and a node that
 	// issues one keeps the default expiry; readers check the issuer's own
 	// membership is in force.
 	expiry := userapi.JoinMembershipExpiry(r, usermod.DefaultContractValidity, astral.Time{})
-	c, err := userapi.NewMembership(issuer, r.Joiner, id, expiry, actions...)
+	c, err := userapi.NewMembership(issuer, r.Joiner, id, expiry, roles...)
 	if err != nil {
 		return nil, err
 	}

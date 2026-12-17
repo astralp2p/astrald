@@ -9,15 +9,15 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// nodeIssuedPermits are the permits a membership that a node issues may carry.
-var nodeIssuedPermits = []string{
-	user.MemberAction{}.ObjectType(),
-	user.ManageUserDataAction{}.ObjectType(),
+// nodeIssuedRoles are the roles a membership that a node issues may carry.
+var nodeIssuedRoles = []string{
+	user.SwarmMemberRole{}.ObjectType(),
+	user.SwarmTrustedMemberRole{}.ObjectType(),
 }
 
 // admitContract admits a signed contract. A membership rests on the swarm's
-// user as its issuer, or on a member that holds the manage_swarm power, which
-// issues a membership for the member permit and manage_user_data alone. A
+// user as its issuer, or on a member that holds the manager role, which issues
+// a membership for the member and trusted-member roles alone. A
 // hosted_app contract to the user is rejected. Any other contract rests on a
 // party that is the user or a member.
 func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract) Verdict {
@@ -34,14 +34,13 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		if sc.Issuer.IsEqual(swarmUser) {
 			return Accept
 		}
-		// why: a manager node admits a node with no more than the user data,
-		// and the power to admit is the user's to give (join decision 5).
+		// why: only the user makes a manager.
 		if slices.ContainsFunc(sc.Clauses, func(p *auth.Clause) bool {
-			return !slices.Contains(nodeIssuedPermits, string(p.Type))
+			return !slices.Contains(nodeIssuedRoles, string(p.Type))
 		}) {
 			return Reject
 		}
-		return anchoredIf(holdsManageSwarm(set, swarmUser, sc.Issuer))
+		return anchoredIf(holdsManagerRole(set, swarmUser, sc.Issuer))
 	}
 
 	// why: the issuer relays as the subject, and no node relays as the user.

@@ -20,14 +20,15 @@ type identityNode struct {
 func (n *identityNode) Identity() *astral.Identity { return n.id }
 
 // authorizeObjects asks the handlers LoadDependencies registers plain for the
-// three object actions, AuthorizeSeeObjects and objectsAuthorizer, for actor's
-// SeeObjects, StoreObjects and AdminObjects, and returns each answer by action.
+// three object actions for actor's SeeObjects, StoreObjects and AdminObjects,
+// and returns each answer by action.
 func authorizeObjects(mod *Module, actor *astral.Identity) map[string]bool {
 	a := authapi.NewAction(actor)
+	userOrNode := func(action authapi.ActionObject) bool { return mod.isUser(nil, actor) || mod.isNode(nil, actor) }
 	return map[string]bool{
 		"SeeObjects":   mod.AuthorizeSeeObjects(nil, &authapi.SeeObjectsAction{Action: a}),
-		"StoreObjects": objectsAuthorizer[*authapi.StoreObjectsAction](mod)(nil, &authapi.StoreObjectsAction{Action: a}),
-		"AdminObjects": objectsAuthorizer[*authapi.AdminObjectsAction](mod)(nil, &authapi.AdminObjectsAction{Action: a}),
+		"StoreObjects": userOrNode(&authapi.StoreObjectsAction{Action: a}),
+		"AdminObjects": userOrNode(&authapi.AdminObjectsAction{Action: a}),
 	}
 }
 
@@ -109,10 +110,10 @@ func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	authority.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects), mod.trustedSeeObjectsAuthorizer())
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
+	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
 	seedMember(t, authority, userID, member, time.Hour)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, managerRole)
 
 	ctx := astral.NewContext(nil)
 	for _, c := range []struct {

@@ -4,7 +4,7 @@
 Ported from netsim bootstrap-user-software-key/verify.sh: whoami must equal
 the user id; user.info succeeding IS the proof of an active contract (it
 rejects with code 2 when none is active). The contract is node1's Membership
-with the member permit and both powers, and the only contract from the user to
+with the member and manager roles, and the only contract from the user to
 node1 in its SwarmState; node1 is the only member of its swarm, and nobody is
 expelled.
 
@@ -19,10 +19,9 @@ import astral
 from lib import joinreq
 from lib.sessionio import load
 
-# why one contract: the claim is one Membership, which carries the member
-# permit and one permit per power (api/user/membership.go).
-CLAIM = ["mod.user.member_action", "mod.user.manage_swarm_action",
-         "mod.user.manage_user_data_action"]
+# why one contract: the claim is one Membership, which carries the member role
+# and the manager role (api/user/membership.go).
+CLAIM = ["mod.user.swarm_member_role", "mod.user.swarm_manager_role"]
 
 
 async def main():

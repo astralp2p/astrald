@@ -56,10 +56,10 @@ async def main():
     assert (f["banned_id"], f["member_id"]) == (id2, id3)
 
     # --- the record: node token, baseline, controls, expulsion, refusals -
-    # why these permits: the Membership carries the member permit and one
-    # permit per power asked for (api/user/membership.go).
+    # why these clauses: the Membership carries the member role and the highest
+    # role its powers grant (api/user/membership.go).
     assert f["member_permits"] == [MEMBER, MANAGE_SWARM], (
-        f"emn2 joined with {f['member_permits']}, not the member and manage_swarm permits alone")
+        f"emn2 joined with {f['member_permits']}, not the member and manager roles alone")
 
     na = f["node_answer"]
     assert na["outcome"] == "refused" and NO_POWER in na["detail"], (

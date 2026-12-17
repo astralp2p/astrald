@@ -15,11 +15,11 @@ import (
 )
 
 var (
-	memberAction         = user.MemberAction{}.ObjectType()
-	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
-	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
-	hostedAppAction      = apphost.HostedAppAction{}.ObjectType()
-	otherAction          = "mod.test.action"
+	memberRole      = user.SwarmMemberRole{}.ObjectType()
+	managerRole     = user.SwarmManagerRole{}.ObjectType()
+	trustedRole     = user.SwarmTrustedMemberRole{}.ObjectType()
+	hostedAppAction = apphost.HostedAppAction{}.ObjectType()
+	otherAction     = "mod.test.action"
 )
 
 // signContract signs c by issuer and by subject.
@@ -139,27 +139,27 @@ func TestAnchorsByKind(t *testing.T) {
 	u, m, x, y := newKey(), newKey(), newKey(), newKey()
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	memberM := membership(t, u, m)
-	managerM := membershipWith(t, u, m, manageSwarmAction)
+	managerM := membershipWith(t, u, m, managerRole)
 
 	tests := []anchorCase{
 		{"MembershipAnchoredOnUser", nil, membership(t, u, m), Accept},
 		// why NotYet: the issuer may still receive the manage_swarm power.
 		{"MembershipOfNonManagerNotYet", []astral.Object{memberM}, membership(t, m, x), NotYet},
-		{"MembershipOfManagerAccepted", []astral.Object{managerM}, membershipWith(t, m, x, manageUserDataAction), Accept},
-		{"MembershipOfManagerWithPowerRejected", []astral.Object{managerM}, membershipWith(t, m, x, manageSwarmAction), Reject},
+		{"MembershipOfManagerAccepted", []astral.Object{managerM}, membershipWith(t, m, x, trustedRole), Accept},
+		{"MembershipOfManagerWithPowerRejected", []astral.Object{managerM}, membershipWith(t, m, x, managerRole), Reject},
 		{"ContractIssuedByUser", nil, contract(t, u, x, otherAction, later), Accept},
 		{"ContractIssuedToUser", nil, contract(t, x, u, otherAction, later), Accept},
 		{"ContractIssuedByMember", []astral.Object{memberM}, contract(t, m, x, otherAction, later), Accept},
 		{"ContractIssuedToMember", []astral.Object{memberM}, contract(t, x, m, otherAction, later), Accept},
 		// why: a power permit has no rule of its own and takes the generic rule,
 		// so the user's contract is accepted and a stranger's is not yet.
-		{"PowerContractFromUser", nil, contract(t, u, x, manageSwarmAction, later), Accept},
-		{"PowerContractFromStrangerNotYet", []astral.Object{memberM}, contract(t, x, y, manageSwarmAction, later), NotYet},
+		{"PowerContractFromUser", nil, contract(t, u, x, managerRole, later), Accept},
+		{"PowerContractFromStrangerNotYet", []astral.Object{memberM}, contract(t, x, y, managerRole, later), NotYet},
 		// why NotYet: a membership of either key may still arrive, so the
 		// store drops the contract now and a later pull may admit it.
 		{"ForeignKeyContractNotYet", []astral.Object{memberM}, contract(t, x, y, otherAction, later), NotYet},
 		{"ContractOfMemberWithExpiredMembership",
-			[]astral.Object{contract(t, u, m, memberAction, earlier)},
+			[]astral.Object{contract(t, u, m, memberRole, earlier)},
 			contract(t, m, x, otherAction, later), Accept},
 		{"HostedAppOfMemberHost", []astral.Object{memberM}, contract(t, m, x, hostedAppAction, later), Accept},
 		{"HostedAppOfNonMemberHostNotYet", nil, contract(t, x, x, hostedAppAction, later), NotYet},
@@ -287,17 +287,17 @@ func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	set := setOf(t,
 		membership(t, u, m),
-		contract(t, u, x, memberAction, earlier),
+		contract(t, u, x, memberRole, earlier),
 		expulsion(t, u, x.id),
 		// note: setOf admits any entry; AdmitAnchored rejects the next one.
 		membership(t, m, y),
 		contract(t, u, z, otherAction, later),
 		// note: the manager and the node it admitted, and a manager of another
 		// user with the node it admitted.
-		membershipWith(t, u, mgr, manageSwarmAction),
-		membershipWith(t, mgr, w, manageUserDataAction),
-		membershipWith(t, other, otherMgr, manageSwarmAction),
-		membershipWith(t, otherMgr, v, manageUserDataAction),
+		membershipWith(t, u, mgr, managerRole),
+		membershipWith(t, mgr, w, trustedRole),
+		membershipWith(t, other, otherMgr, managerRole),
+		membershipWith(t, otherMgr, v, trustedRole),
 	)
 
 	tests := []struct {

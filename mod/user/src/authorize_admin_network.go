@@ -23,8 +23,8 @@ import (
 // why a chain reaches the Privileged clause: a Privileged node heads an app's
 // contract chain for the rights of its matrix row.
 // note: a network link or an app registration is not membership. The walk
-// allows ManageSwarmAction only for the user and for the subject of a user
-// contract that carries it, and refuses an expelled node.
+// grants the manager role only to the user and to the subject of a user
+// membership that carries it, and refuses an expelled node.
 // why not outsiders: the rows this node holds about links, sessions and other
 // nodes are private to the user's swarm.
 // note: a user-signed contract that delegates this action to an outsider admits

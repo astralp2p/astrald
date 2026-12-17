@@ -31,10 +31,9 @@ type opAdoptArgs struct {
 // the proposal. When the caller is the user, the op approves the request as
 // the issuer of the proposal, this node or the user, once Node has signed; on
 // a node without the user key the request waits for user.answer_request on a
-// node that holds it. When the caller is this node or its manager, the op
-// approves the request only when this node issued the proposal. The op waits while
-// the caller stays connected. The reply is the membership Node's join
-// returns.
+// node that holds it. When the caller is this node, the op approves the
+// request only when this node issued the proposal. The op waits while the
+// caller stays connected. The reply is the membership Node's join returns.
 // Spec: .ai/system/protocols/user/ops/user.adopt.md
 //
 // why no network origin: a member could otherwise relay the query as the
@@ -42,9 +41,8 @@ type opAdoptArgs struct {
 // why the user's call is the approval: the user names the node and the powers
 // in the call, and the request this node files for them asks for nothing
 // else.
-// why the call of this node or its manager approves only as this node: this
-// node then signs with its own key, which its manage_swarm power covers, and
-// never with the user key.
+// why this node approves only as itself: it then signs with its own key,
+// which its manager role covers, and never with the user key.
 // why no join protocol of its own: Node admits the invitation in user.join
 // (admitJoin), signs its own proposal, and the user key signs the membership,
 // so nothing bypasses SwarmState.
@@ -60,11 +58,11 @@ func (mod *Module) OpAdopt(ctx *astral.Context, q *routing.IncomingQuery, args o
 	if err := mod.waitReady(ctx); err != nil {
 		return err
 	}
-	nodeID, err := mod.admitAdopt(ctx, q, args.Node)
+	words, err := userapi.ParsePowers(args.Powers)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	words, err := userapi.ParsePowers(args.Powers)
+	nodeID, err := mod.admitAdopt(ctx, q, args.Node, words)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -87,13 +85,12 @@ func (mod *Module) OpAdopt(ctx *astral.Context, q *routing.IncomingQuery, args o
 	return ch.Send(m)
 }
 
-// admitAdopt returns the node a user.adopt query from q names, or the
-// refusal of the query.
+// admitAdopt returns the node a user.adopt query from q for the power words
+// names, or the refusal of the query.
 //
-// why the resolution before the authorization: the action carries the node.
 // why the ban and the membership: the join this node carries would refuse
 // both, after the node signed nothing; the refusal here names the cause.
-func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, node string) (*astral.Identity, error) {
+func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, node string, words []string) (*astral.Identity, error) {
 	switch {
 	case q.Origin() == astral.OriginNetwork:
 		return nil, astral.NewErrOriginNotAllowed(q.Origin())
@@ -107,7 +104,7 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 		return nil, err
 	case nodeID.IsEqual(mod.node.Identity()):
 		return nil, userapi.ErrJoinSelf
-	case !mod.mayAdopt(ctx, q.Caller(), nodeID):
+	case !mod.Auth.Authorize(ctx, adoptAction(q.Caller(), nodeID, words)):
 		return nil, auth.ErrNotPermitted
 	case mod.isBanned(nodeID):
 		return nil, userapi.ErrExpelled
@@ -117,37 +114,32 @@ func (mod *Module) admitAdopt(ctx *astral.Context, q *routing.IncomingQuery, nod
 	return nodeID, nil
 }
 
-// mayAdopt reports whether caller may start the adoption of nodeID: the
-// AdminSwarm action allows it (the user), or caller is this node or its
-// manager and this node holds the manage_swarm power.
-//
-// why this node and its manager: they run the node that issues the
-// membership, and they reach this op only locally (admitAdopt).
-func (mod *Module) mayAdopt(ctx *astral.Context, caller, nodeID *astral.Identity) bool {
-	if mod.Auth.Authorize(ctx, &userapi.AdminSwarmAction{Action: auth.NewAction(caller), Subject: nodeID}) {
-		return true
+// adoptAction returns the action actor needs to adopt node with the power words.
+func adoptAction(actor, node *astral.Identity, words []string) *userapi.AdoptNodeAction {
+	a := &userapi.AdoptNodeAction{Check: auth.NewCheck(actor), NodeID: node, Powers: []astral.String8{}}
+	for _, w := range words {
+		role, _ := userapi.PowerRole(w)
+		a.Powers = append(a.Powers, astral.String8(role))
 	}
-	node := mod.node.Identity()
-	return mod.isNodeOrManager(caller) && mod.Auth.Authorize(ctx, &userapi.ManageSwarmAction{Action: auth.NewAction(node)})
+	return a
 }
 
 // adopt asks target, as this node, to join the swarm through this node for
 // powers, and returns the membership its join returns. Meanwhile it approves
 // the join request (approveJoin): as any issuer when caller is the user, and
-// only as this node when caller is this node or its manager.
+// only as this node when caller is this node.
 func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, powers string) (*auth.SignedContract, error) {
 	ctx, cancel := ctx.WithCancel()
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer cancel()
 
-	// note: any other caller that passes AdminSwarm approves nothing, and its
-	// request waits for the issuer's answer.
-	isUser := caller.IsEqual(mod.Identity())
-	if isUser || mod.isNodeOrManager(caller) {
+	// note: another caller approves nothing, and its request waits for the issuer's answer.
+	isUser, isNode := caller.IsEqual(mod.Identity()), caller.IsEqual(mod.node.Identity())
+	if isUser || isNode {
 		var only *astral.Identity
-		if !isUser {
-			only = mod.node.Identity()
+		if isNode {
+			only = caller
 		}
 		wg.Add(1)
 		go func() {
@@ -162,8 +154,8 @@ func (mod *Module) adopt(ctx *astral.Context, caller, target *astral.Identity, p
 
 // approveJoin approves the open join request this node carries for joiner for
 // powers once joiner has signed the proposal of its membership, as the issuer
-// of that proposal: this node when it holds the manage_swarm power and the
-// request fits it, else the user. A non-nil only limits the approval to a
+// of that proposal: this node when it holds the manager role and the request
+// fits it, else the user. A non-nil only limits the approval to a
 // proposal that only issued. It returns when the request has its result or
 // ctx ends.
 //

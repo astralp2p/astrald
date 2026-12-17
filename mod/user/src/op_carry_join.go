@@ -76,7 +76,7 @@ func (mod *Module) OpCarryJoin(ctx *astral.Context, q *routing.IncomingQuery, ar
 	// the joiner roots it in the user by the membership of the manager.
 	if !membership.Issuer.IsEqual(mod.Identity()) {
 		links, err := mod.Auth.SignedContracts().WithIssuer(mod.Identity()).WithSubject(membership.Issuer).
-			WithAction(&userapi.ManageSwarmAction{}).Find(ctx)
+			WithAction(&userapi.SwarmManagerRole{}).Find(ctx)
 		i := slices.IndexFunc(links, func(sc *auth.SignedContract) bool { return userapi.IsMembership(sc.Contract) })
 		if err != nil || i < 0 {
 			return ch.Send(userapi.ErrNoActiveContract)

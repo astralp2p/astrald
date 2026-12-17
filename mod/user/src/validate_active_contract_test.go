@@ -55,12 +55,16 @@ func TestValidateActiveContract(t *testing.T) {
 			return contractWith(userID, nodeID, auth.SeeObjectsAction{}.ObjectType())
 		}, notMembership, notMembershipText},
 
-		{"member and management permits", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType())
+		{"member and manager roles", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, user.SwarmMemberRole{}.ObjectType(), user.SwarmManagerRole{}.ObjectType())
 		}, func(err error) bool { return err == nil }, "nil"},
 
-		{"a management contract", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.ManageSwarmAction{}.ObjectType())
+		{"a manager role contract", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, user.SwarmManagerRole{}.ObjectType())
+		}, notMembership, notMembershipText},
+
+		{"the former member permit", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType())
 		}, notMembership, notMembershipText},
 
 		// note: a former trusted or privileged tier contract is no Membership.

@@ -39,7 +39,7 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 	a := nodetest.Run(t, connectConfig)
 	m, trusted := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
 	userID := a.Bootstrap("").Identity
-	for sibling, powers := range map[*nodetest.Node][]string{m: nil, trusted: {manageUserDataAction}} {
+	for sibling, powers := range map[*nodetest.Node][]string{m: nil, trusted: {trustedRole}} {
 		sibling.AddEndpoint(a)
 		membership, err := user.NewMembership(userID, sibling.Identity(), nil, astral.Time(time.Now().Add(time.Hour)), powers...)
 		if err != nil {

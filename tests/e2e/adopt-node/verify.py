@@ -35,7 +35,7 @@ POLL = 1.0
 
 # why one permit: a Membership carries exactly the member permit
 # (api/user/membership.go).
-MEMBER = "mod.user.member_action"
+MEMBER = "mod.user.swarm_member_role"
 
 
 def linked_siblings(members) -> set:

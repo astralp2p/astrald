@@ -119,8 +119,8 @@ func TestAdminNetworkGrantsThisNodeAndPrivilegedNodes(t *testing.T) {
 
 	authority, mod := connectWalk(t, userID, nodeID)
 	seedMember(t, authority, userID, nodeID, time.Hour)
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, expelled, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
+	seedMember(t, authority, userID, expelled, time.Hour, managerRole)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	cases := []struct {
@@ -158,10 +158,10 @@ func TestMatrixTable(t *testing.T) {
 	authority, _ := connectWalk(t, userID, nodeID)
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, trusted, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
+	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
 	seedMember(t, authority, userID, member, time.Hour)
-	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, manageSwarmAction)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, managerRole)
 
 	cells := []struct {
 		caller                string
@@ -197,7 +197,7 @@ func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
 	authority, _ := connectWalk(t, userID, nodeID)
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
 	seedMember(t, authority, userID, host, time.Hour)
 	indexPermit(t, authority, privileged, subject, adminNetworkType, 0)
 	indexPermit(t, authority, host, app, adminNetworkType, 0)
@@ -223,7 +223,7 @@ func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
 // action, and a delegable mod.nodes.connect_action permit gives its subject no
 // ConnectAction.
 func TestMemberTrustedAdminNetworkNodeLocal(t *testing.T) {
-	for name, powers := range map[string][]string{"trusted": {manageUserDataAction}, "member": nil} {
+	for name, powers := range map[string][]string{"trusted": {trustedRole}, "member": nil} {
 		t.Run(name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 			authority, _ := connectWalk(t, userID, nodeID)

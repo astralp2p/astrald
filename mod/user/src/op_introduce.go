@@ -29,9 +29,6 @@ type opIntroduceArgs struct {
 // meet through SwarmState. The two nodes exchange their memberships
 // (user.exchange_membership), and each admits the other's by its signatures
 // and its anchor. The reply is an ack, or an error. Nothing is pushed.
-// Requires an active contract; the caller must be authorized for
-// user.AdminSwarmAction over the named node and must not be expelled
-// (auth.ErrNotPermitted otherwise).
 // Spec: .ai/system/protocols/user/ops/user.introduce.md
 //
 // why no network origin: the op makes this node read and follow any target,
@@ -58,7 +55,6 @@ func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(user.ErrNoActiveContract)
 	}
 
-	// why: the action carries the node, so resolution runs before authorization.
 	nodeID, err := mod.resolveNode(args.Identity)
 	if err != nil {
 		return ch.Send(astral.Err(err))
@@ -67,13 +63,9 @@ func (mod *Module) OpIntroduce(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(user.ErrIntroduceSelf)
 	}
 
-	// why the ban check: the veto this module registers makes Authorize refuse a
-	// banned caller already; the op names the refusal itself so it does not rest
-	// on the auth module alone, and it asks the predicate the veto asks.
-	if !mod.Auth.Authorize(ctx, &user.AdminSwarmAction{
-		Action:  auth.NewAction(q.Caller()),
-		Subject: nodeID,
-	}) || mod.isBanned(q.Caller()) {
+	// why the ban check: it binds every caller, so it does not rest on the auth module's veto alone.
+	if !mod.Auth.Authorize(ctx, &user.IntroduceNodeAction{Check: auth.NewCheck(q.Caller()), SubjectID: nodeID}) ||
+		mod.isBanned(q.Caller()) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

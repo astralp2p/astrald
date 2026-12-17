@@ -52,7 +52,7 @@ func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Ad
 
 // Memberships returns the memberships of the swarm of swarmUser in the set:
 // those swarmUser issued, and those a node issued that holds a membership of
-// swarmUser with the manage_swarm power. With a non-zero now, only those in
+// swarmUser with the manager role. With a non-zero now, only those in
 // force at now, the issuer's own included.
 //
 // why one definition: admission (IsMember, no clock) and the reads of the
@@ -70,7 +70,7 @@ func Memberships(set View, swarmUser *astral.Identity, now time.Time) []*auth.Si
 	manager := func(id *astral.Identity) bool {
 		return slices.ContainsFunc(all, func(sc *auth.SignedContract) bool {
 			return sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) &&
-				len(sc.HasClause(user.ManageSwarmAction{}.ObjectType())) > 0
+				len(sc.HasClause(user.SwarmManagerRole{}.ObjectType())) > 0
 		})
 	}
 	return slices.DeleteFunc(all, func(sc *auth.SignedContract) bool {
@@ -88,14 +88,14 @@ func IsMember(set View, swarmUser, id *astral.Identity) bool {
 	})
 }
 
-// holdsManageSwarm reports whether the set holds a membership swarmUser issued
-// to id that carries the manage_swarm permit.
-func holdsManageSwarm(set View, swarmUser, id *astral.Identity) bool {
+// holdsManagerRole reports whether the set holds a membership swarmUser issued
+// to id that carries the manager role.
+func holdsManagerRole(set View, swarmUser, id *astral.Identity) bool {
 	found := false
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
 		found = ok && user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) &&
-			len(sc.HasClause(user.ManageSwarmAction{}.ObjectType())) > 0
+			len(sc.HasClause(user.SwarmManagerRole{}.ObjectType())) > 0
 		return !found
 	})
 	return found

@@ -63,14 +63,19 @@ type indexAuth struct {
 	// onIndexed runs after each contract new to the index, as an
 	// OnContractIndexed callback does; nil runs nothing.
 	onIndexed func(*authapi.SignedContract)
-	// managers hold ManageSwarmAction for Authorize.
+	// managers hold the manager role for Authorize.
 	managers []*astral.Identity
+	// mod, when set, answers Authorize by its rows (rowsAllow).
+	mod *Module
 }
 
-// Authorize allows ManageSwarmAction to managers, and nothing else.
-func (a *indexAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
-	_, ok := action.(*user.ManageSwarmAction)
-	return ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual)
+// Authorize allows the manager role to managers, and with mod set what the
+// rows of mod allow.
+func (a *indexAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+	if _, ok := action.(*user.SwarmManagerRole); ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual) {
+		return true
+	}
+	return a.mod != nil && rowsAllow(a.mod, ctx, action)
 }
 
 func (a *indexAuth) VerifyContract(sc *authapi.SignedContract) error {
@@ -324,6 +329,7 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 		db:   db,
 	}
 	f.mod.reactors = newSwarmReactors(f.mod.log)
+	f.auth.mod = f.mod
 
 	if userID != nil {
 		err = setActive(f.mod, userID, &authapi.SignedContract{Contract: &authapi.Contract{Issuer: userID}})
@@ -418,7 +424,7 @@ func contractWith(issuer, subject *astral.Identity, actions ...string) *authapi.
 }
 
 func nodeContract(issuer, subject *astral.Identity) *authapi.SignedContract {
-	return contractWith(issuer, subject, user.MemberAction{}.ObjectType())
+	return contractWith(issuer, subject, user.SwarmMemberRole{}.ObjectType())
 }
 
 func hostedAppContract(host, app *astral.Identity) *authapi.SignedContract {

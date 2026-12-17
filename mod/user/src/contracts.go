@@ -95,9 +95,8 @@ func (mod *Module) ActiveContract() *auth.SignedContract {
 // Identity returns the user identity, not the local node identity: the user the
 // claim stored, while the node holds an active contract, else nil.
 //
-// why not the issuer of the active contract: a node that holds the manage_swarm
-// power issues the membership of a node it admits, so the issuer need not be
-// the user.
+// why not the issuer of the active contract: a node that holds the manager role
+// issues the membership of a node it admits, so the issuer need not be the user.
 func (mod *Module) Identity() *astral.Identity {
 	if mod.ActiveContract() == nil {
 		return nil

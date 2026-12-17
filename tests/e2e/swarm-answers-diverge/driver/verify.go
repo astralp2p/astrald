@@ -93,8 +93,8 @@ func (w *world) problems(ctx *astral.Context, f facts) (all []string) {
 
 // problemsOf returns what the node name lacks or holds beyond the
 // expectation: the request, the Approval of node1 and the Decline of node3,
-// one contract of the request to node2, a Membership of node3 with
-// ManageSwarmAction, and the status fulfilled.
+// one contract of the request to node2, a Membership of node3 with the
+// manager role, and the status fulfilled.
 //
 // note: a second Approval by node3 is no problem; see drive.
 func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems []string) {
@@ -127,7 +127,7 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 			contracts++
 			signed = sc.IssuerSig != nil && sc.SubjectSig != nil
 		}
-		if user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(w.user) && sc.Subject.IsEqual(node3) && len(sc.HasClause(user.ManageSwarmAction{}.ObjectType())) > 0 {
+		if user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(w.user) && sc.Subject.IsEqual(node3) && len(sc.HasClause(user.SwarmManagerRole{}.ObjectType())) > 0 {
 			privileged = true
 		}
 	})
@@ -138,7 +138,7 @@ func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems 
 		problems = append(problems, fmt.Sprintf("holds %d signed contracts of the request; want 1", contracts))
 	}
 	if !privileged {
-		problems = append(problems, "holds no Membership of node3 with ManageSwarmAction")
+		problems = append(problems, "holds no Membership of node3 with the manager role")
 	}
 
 	if status, err := statusOf(ctx, n, f.RequestID); err != nil || status != user.RequestFulfilled {

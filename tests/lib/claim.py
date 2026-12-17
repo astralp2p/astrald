@@ -8,7 +8,7 @@ The claim contract is a Membership from a user to the node that carries both
 powers, the contract `user.bootstrap` signs. `auth.sign_contract` has no
 exception for it (astrald `mod/auth/src/sign_contract_guard.go`):
 `claim-window` and `sign-contract-guard` build it the way a remote peer does,
-with the member permit and one permit per power (astral-go
+with the member role and the manager role (astral-go
 `user.NewMembership`), and ask the node to sign it, to see the signer rule
 refuse it.
 """
@@ -17,9 +17,9 @@ from astral.types import Identity, Time
 
 from lib import jsonops
 
-MEMBER = "mod.user.member_action"
-MANAGE_SWARM = "mod.user.manage_swarm_action"
-MANAGE_USER_DATA = "mod.user.manage_user_data_action"
+MEMBER = "mod.user.swarm_member_role"
+MANAGE_SWARM = "mod.user.swarm_manager_role"
+MANAGE_USER_DATA = "mod.user.swarm_trusted_member_role"
 # The validity a membership gets by default (astrald `mod/user/module.go`,
 # DefaultContractValidity).
 DEFAULT_HOURS = 365 * 24
@@ -45,5 +45,5 @@ def claim_contract(user, node, hours: int = DEFAULT_HOURS) -> Contract:
     return Contract(issuer=Identity.from_json(str(user)),
                     subject=Identity.from_json(str(node)),
                     permits=[Permit(action=a, constraints=None, delegation=0)
-                             for a in (MEMBER, MANAGE_SWARM, MANAGE_USER_DATA)],
+                             for a in (MEMBER, MANAGE_SWARM)],
                     expires_at=Time(Time.now() + hours * HOUR))

@@ -41,7 +41,7 @@ func (mod *Module) OpAnswerRequest(ctx *astral.Context, q *routing.IncomingQuery
 	if err := mod.waitReady(ctx); err != nil {
 		return err
 	}
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &userapi.AnswerRequestAction{Action: authapi.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &userapi.AnswerRequestAction{Action: authapi.NewAction(q.Caller()), RequestID: args.ID}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
 
