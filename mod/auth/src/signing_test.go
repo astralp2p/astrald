@@ -8,7 +8,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	"github.com/astralp2p/astrald/mod/crypto"
 	cryptosrc "github.com/astralp2p/astrald/mod/crypto/src"
 )
 
@@ -124,7 +124,7 @@ func TestSignIssuerNamesAnUnheldKey(t *testing.T) {
 	sc.IssuerSig, sc.SubjectSig = nil, nil
 
 	_, err := mod.SignIssuer(astral.NewContext(nil), sc)
-	if !errors.Is(err, &cryptomod.ErrKeyNotHeld{}) {
+	if !errors.Is(err, &crypto.ErrKeyNotHeld{}) {
 		t.Fatalf("SignIssuer err = %v; want ErrKeyNotHeld", err)
 	}
 	if want := "sign as issuer: no signing scheme available for key secp256k1:"; !strings.HasPrefix(err.Error(), want) {

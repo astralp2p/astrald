@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -32,8 +32,8 @@ type managersAuth struct {
 	managers []*astral.Identity
 }
 
-func (a managersAuth) Authorize(_ *astral.Context, action auth.ActionObject) bool {
-	_, ok := action.(*user.ManageSwarmAction)
+func (a managersAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+	_, ok := action.(*userapi.ManageSwarmAction)
 	return ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual)
 }
 
@@ -49,11 +49,11 @@ func TestAuthorizeSeeAppRequests(t *testing.T) {
 	request := &apphost.SignedAppRequest{AppRequest: apphost.NewAppRequest(app, subject, "play"), FiledBySig: fakeSig}
 	otherRequest := &apphost.SignedAppRequest{AppRequest: apphost.NewAppRequest(other, other, "play"), FiledBySig: fakeSig}
 	requestID, otherRequestID := entryID(t, request), entryID(t, otherRequest)
-	approvalBy := func(issuer *astral.Identity, id *astral.ObjectID) *user.SignedApproval {
-		return &user.SignedApproval{Approval: user.NewApproval(issuer, id), IssuerSig: fakeSig}
+	approvalBy := func(issuer *astral.Identity, id *astral.ObjectID) *userapi.SignedApproval {
+		return &userapi.SignedApproval{Approval: userapi.NewApproval(issuer, id), IssuerSig: fakeSig}
 	}
-	declineBy := func(issuer *astral.Identity, id *astral.ObjectID) *user.SignedDecline {
-		return &user.SignedDecline{Decline: user.NewDecline(issuer, id), IssuerSig: fakeSig}
+	declineBy := func(issuer *astral.Identity, id *astral.ObjectID) *userapi.SignedDecline {
+		return &userapi.SignedDecline{Decline: userapi.NewDecline(issuer, id), IssuerSig: fakeSig}
 	}
 
 	set := map[astral.ObjectID]astral.Object{}
@@ -66,8 +66,8 @@ func TestAuthorizeSeeAppRequests(t *testing.T) {
 	add(otherRequest)
 	missing := entryID(t, request.AppRequest)
 	registration := add(registrationFiledBy(app))
-	contractOf := func(issuer, subject *astral.Identity) *auth.SignedContract {
-		return &auth.SignedContract{Contract: &auth.Contract{Issuer: issuer, Subject: subject}, IssuerSig: fakeSig}
+	contractOf := func(issuer, subject *astral.Identity) *authapi.SignedContract {
+		return &authapi.SignedContract{Contract: &authapi.Contract{Issuer: issuer, Subject: subject}, IssuerSig: fakeSig}
 	}
 
 	tests := []struct {
@@ -87,7 +87,7 @@ func TestAuthorizeSeeAppRequests(t *testing.T) {
 		{"a non-manager's decline of its request", app, add(declineBy(outsider, requestID)), false},
 		{"a manager's approval of another app's request", app, add(approvalBy(manager, otherRequestID)), false},
 		{"an approval of a request the set lacks", app, add(approvalBy(manager, missing)), false},
-		{"an approval naming no request", app, add(&user.SignedApproval{Approval: &user.Approval{Issuer: manager}}), false},
+		{"an approval naming no request", app, add(&userapi.SignedApproval{Approval: &userapi.Approval{Issuer: manager}}), false},
 		{"a contract it issued", app, add(contractOf(app, other)), true},
 		{"a contract naming it as subject", app, add(contractOf(owner, app)), true},
 		{"a contract of no concern", app, add(contractOf(owner, other)), false},
@@ -101,7 +101,7 @@ func TestAuthorizeSeeAppRequests(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := &user.SeeSwarmAction{Action: auth.NewAction(tt.actor), EntryID: tt.entry}
+			a := &userapi.SeeSwarmAction{Action: authapi.NewAction(tt.actor), EntryID: tt.entry}
 			if got := mod.AuthorizeSeeAppRequests(astral.NewContext(nil), a); got != tt.want {
 				t.Errorf("allowed %v; want %v", got, tt.want)
 			}

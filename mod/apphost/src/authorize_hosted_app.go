@@ -2,7 +2,7 @@ package apphost
 
 import (
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -16,14 +16,14 @@ import (
 // the only way an app holds them on its host.
 func (mod *Module) addAuthorizers() {
 	mod.Auth.Add(
-		authmod.NodeLocal(authmod.Func[*auth.ServeAppsAction](mod.AuthorizeServeApps)),
-		authmod.NodeLocal(authmod.Func[*auth.UseBlueprintsAction](mod.AuthorizeUseBlueprints)),
+		authmod.NodeLocal(authmod.Func[*authapi.ServeAppsAction](mod.AuthorizeServeApps)),
+		authmod.NodeLocal(authmod.Func[*authapi.UseBlueprintsAction](mod.AuthorizeUseBlueprints)),
 	)
 }
 
 // AuthorizeServeApps allows an app this node hosts to host on this node:
 // install its own handler and advertise its own services.
-func (mod *Module) AuthorizeServeApps(ctx *astral.Context, a *auth.ServeAppsAction) bool {
+func (mod *Module) AuthorizeServeApps(ctx *astral.Context, a *authapi.ServeAppsAction) bool {
 	return mod.isHostedApp(ctx, a.Actor())
 }
 
@@ -32,7 +32,7 @@ func (mod *Module) AuthorizeServeApps(ctx *astral.Context, a *auth.ServeAppsActi
 //
 // why: a registered app syncs the blueprints of its types
 // (apps.WithBlueprintSync), so hosting it means serving them.
-func (mod *Module) AuthorizeUseBlueprints(ctx *astral.Context, a *auth.UseBlueprintsAction) bool {
+func (mod *Module) AuthorizeUseBlueprints(ctx *astral.Context, a *authapi.UseBlueprintsAction) bool {
 	return mod.isHostedApp(ctx, a.Actor())
 }
 

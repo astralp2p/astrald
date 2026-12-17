@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	secp256k1 "github.com/astralp2p/astrald/mod/secp256k1/src"
@@ -22,7 +22,7 @@ func TestIndexPrivateKeyRefusesUnsupportedKeyType(t *testing.T) {
 	mod := &Module{}
 	mod.AddEngine(secp256k1.Engine{})
 
-	err := mod.indexPrivateKey(&crypto.PrivateKey{Type: "ed25519", Key: []byte{1, 2, 3}})
+	err := mod.indexPrivateKey(&cryptoapi.PrivateKey{Type: "ed25519", Key: []byte{1, 2, 3}})
 	if !errors.Is(err, cryptomod.ErrUnsupported) {
 		t.Fatalf("indexPrivateKey returned %v; want %v", err, cryptomod.ErrUnsupported)
 	}

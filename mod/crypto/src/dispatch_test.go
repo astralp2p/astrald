@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 )
 
@@ -15,7 +15,7 @@ type fakeHashVerifier struct {
 	calls int
 }
 
-func (v *fakeHashVerifier) VerifyHashSignature(*crypto.PublicKey, *crypto.Signature, []byte) error {
+func (v *fakeHashVerifier) VerifyHashSignature(*cryptoapi.PublicKey, *cryptoapi.Signature, []byte) error {
 	v.calls++
 	return v.err
 }

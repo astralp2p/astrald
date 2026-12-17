@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	"github.com/btcsuite/btcd/btcec/v2"
@@ -74,11 +74,11 @@ func TestMessageSignerRoundTrip(t *testing.T) {
 				t.Fatalf("SignText err = %v; want nil", err)
 			}
 
-			if sig.Scheme != crypto.SchemeBIP137 || len(sig.Data) != 65 {
-				t.Fatalf("SignText = scheme %q, %d-byte data; want scheme %q, 65-byte data", sig.Scheme, len(sig.Data), crypto.SchemeBIP137)
+			if sig.Scheme != cryptoapi.SchemeBIP137 || len(sig.Data) != 65 {
+				t.Fatalf("SignText = scheme %q, %d-byte data; want scheme %q, 65-byte data", sig.Scheme, len(sig.Data), cryptoapi.SchemeBIP137)
 			}
 
-			pub := &crypto.PublicKey{Type: secp256k1.KeyType, Key: tt.pubKey}
+			pub := &cryptoapi.PublicKey{Type: secp256k1.KeyType, Key: tt.pubKey}
 
 			if err := (Engine{}).VerifyTextSignature(pub, sig, "hello"); err != nil {
 				t.Fatalf("VerifyTextSignature(hello) err = %v; want nil", err)
@@ -102,18 +102,18 @@ func TestVerifyTextSignatureErrors(t *testing.T) {
 		t.Fatalf("SignText: %v", err)
 	}
 
-	pub := &crypto.PublicKey{Type: secp256k1.KeyType, Key: priv.PubKey().SerializeCompressed()}
+	pub := &cryptoapi.PublicKey{Type: secp256k1.KeyType, Key: priv.PubKey().SerializeCompressed()}
 
 	tests := []struct {
 		name string
-		key  *crypto.PublicKey
-		sig  *crypto.Signature
+		key  *cryptoapi.PublicKey
+		sig  *cryptoapi.Signature
 		want error
 	}{
-		{"short signature data", pub, &crypto.Signature{Scheme: crypto.SchemeBIP137, Data: []byte{1, 2, 3}}, cryptomod.ErrInvalidSignature},
-		{"malformed public key", &crypto.PublicKey{Type: secp256k1.KeyType, Key: []byte{1, 2}}, sig, cryptomod.ErrInvalidSignature},
-		{"foreign key type", &crypto.PublicKey{Type: "ed25519", Key: pub.Key}, sig, cryptomod.ErrUnsupportedKeyType},
-		{"asn1 scheme", pub, &crypto.Signature{Scheme: crypto.SchemeASN1, Data: sig.Data}, cryptomod.ErrUnsupportedScheme},
+		{"short signature data", pub, &cryptoapi.Signature{Scheme: cryptoapi.SchemeBIP137, Data: []byte{1, 2, 3}}, cryptomod.ErrInvalidSignature},
+		{"malformed public key", &cryptoapi.PublicKey{Type: secp256k1.KeyType, Key: []byte{1, 2}}, sig, cryptomod.ErrInvalidSignature},
+		{"foreign key type", &cryptoapi.PublicKey{Type: "ed25519", Key: pub.Key}, sig, cryptomod.ErrUnsupportedKeyType},
+		{"asn1 scheme", pub, &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: sig.Data}, cryptomod.ErrUnsupportedScheme},
 	}
 
 	for _, tt := range tests {
@@ -155,12 +155,12 @@ func TestEngineNewTextSignerGuards(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		key    *crypto.PublicKey
+		key    *cryptoapi.PublicKey
 		scheme string
 		want   error
 	}{
-		{"asn1 scheme", pub, crypto.SchemeASN1, cryptomod.ErrUnsupportedScheme},
-		{"foreign key type", &crypto.PublicKey{Type: "ed25519", Key: pub.Key}, crypto.SchemeBIP137, cryptomod.ErrUnsupportedKeyType},
+		{"asn1 scheme", pub, cryptoapi.SchemeASN1, cryptomod.ErrUnsupportedScheme},
+		{"foreign key type", &cryptoapi.PublicKey{Type: "ed25519", Key: pub.Key}, cryptoapi.SchemeBIP137, cryptomod.ErrUnsupportedKeyType},
 	}
 
 	for _, tt := range tests {

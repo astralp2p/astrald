@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core"
@@ -31,7 +31,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 
 	mod.router.AddStructPrefix(mod, "Op")
 
-	mod.Add(authmod.Func[*auth.SudoAction](mod.AuthorizeSudo))
+	mod.Add(authmod.Func[*authapi.SudoAction](mod.AuthorizeSudo))
 
 	if err = resolveTokenFiles(mod.config.ExternalAuthorizers); err != nil {
 		return nil, err

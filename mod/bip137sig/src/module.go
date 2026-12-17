@@ -1,8 +1,8 @@
 package src
 
 import (
-	"github.com/astralp2p/astral-go/api/bip137sig"
-	"github.com/astralp2p/astral-go/api/crypto"
+	bip137sigapi "github.com/astralp2p/astral-go/api/bip137sig"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -46,8 +46,8 @@ func (mod *Module) String() string {
 }
 
 // DeriveKey derives a secp256k1 private key from seed along the BIP-32 path on mainnet.
-func (mod *Module) DeriveKey(seed bip137sig.Seed, path string) (privateKey crypto.PrivateKey, err error) {
-	derivationPath, err := bip137sig.ParseDerivationPath(path)
+func (mod *Module) DeriveKey(seed bip137sigapi.Seed, path string) (privateKey cryptoapi.PrivateKey, err error) {
+	derivationPath, err := bip137sigapi.ParseDerivationPath(path)
 	if err != nil {
 		return privateKey, err
 	}
@@ -69,23 +69,23 @@ func (mod *Module) DeriveKey(seed bip137sig.Seed, path string) (privateKey crypt
 		return
 	}
 
-	return crypto.PrivateKey{
+	return cryptoapi.PrivateKey{
 		Type: secp256k1.KeyType,
 		Key:  ecpPrivateKey.Serialize(),
 	}, nil
 }
 
 // GenerateSeed builds a seed from fresh default-strength entropy with an empty passphrase.
-func (mod *Module) GenerateSeed() (seed bip137sig.Seed, err error) {
-	entropy, err := bip137sig.NewEntropy(bip137sig.DefaultEntropyBits)
+func (mod *Module) GenerateSeed() (seed bip137sigapi.Seed, err error) {
+	entropy, err := bip137sigapi.NewEntropy(bip137sigapi.DefaultEntropyBits)
 	if err != nil {
 		return seed, err
 	}
 
-	words, err := bip137sig.EntropyToMnemonic(entropy)
+	words, err := bip137sigapi.EntropyToMnemonic(entropy)
 	if err != nil {
 		return seed, err
 	}
 
-	return bip137sig.MnemonicToSeed(words, "")
+	return bip137sigapi.MnemonicToSeed(words, "")
 }

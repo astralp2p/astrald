@@ -1,7 +1,7 @@
 package auth
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -18,8 +18,8 @@ func (mod *Module) OpListAuthorizers(ctx *astral.Context, q *routing.IncomingQue
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &auth.AdminManageAppsAction{Action: auth.NewAction(q.Caller())}) {
-		return ch.Send(auth.ErrNotPermitted)
+	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+		return ch.Send(authapi.ErrNotPermitted)
 	}
 
 	for _, a := range mod.listedAssignments() {
@@ -33,8 +33,8 @@ func (mod *Module) OpListAuthorizers(ctx *astral.Context, q *routing.IncomingQue
 
 // listedAssignments returns copies of the persisted assignments without their
 // token values.
-func (mod *Module) listedAssignments() []*auth.AuthorizerAssignment {
-	var list []*auth.AuthorizerAssignment
+func (mod *Module) listedAssignments() []*authapi.AuthorizerAssignment {
+	var list []*authapi.AuthorizerAssignment
 	for _, a := range mod.assignments() {
 		listed := *a
 		listed.TokenValue = ""

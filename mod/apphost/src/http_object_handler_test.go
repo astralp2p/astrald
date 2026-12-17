@@ -9,7 +9,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/objects/mem"
 )
 
@@ -18,11 +18,11 @@ var gatewayData = []byte("the gateway names the object it opened")
 
 // gatewayObjects is an objects module whose default read repository is repo.
 type gatewayObjects struct {
-	objectsmod.Module
-	repo objectsmod.Repository
+	objects.Module
+	repo objects.Repository
 }
 
-func (o gatewayObjects) ReadDefault() objectsmod.Repository { return o.repo }
+func (o gatewayObjects) ReadDefault() objects.Repository { return o.repo }
 
 // gatewayModule returns a Module whose objects module reads from a memory repository
 // holding gatewayData, the full ID of that object, and the module's authority.

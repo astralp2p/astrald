@@ -5,7 +5,7 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -81,7 +81,7 @@ func (db *DB) holdsContract(issuer, subject *astral.Identity, action string) (ex
 	return
 }
 
-func (db *DB) storeSignedContract(sc *auth.SignedContract) error {
+func (db *DB) storeSignedContract(sc *authapi.SignedContract) error {
 	objectID, err := astral.ResolveObjectID(sc)
 	if err != nil {
 		return fmt.Errorf("resolve object id: %w", err)

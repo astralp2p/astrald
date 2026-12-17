@@ -5,7 +5,7 @@ import (
 	"fmt"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/btcsuite/btcd/btcec/v2"
@@ -19,9 +19,9 @@ type Engine struct {
 
 // NewTextSigner returns a BIP-137 signer for the key.
 // Only the BIP137 scheme and secp256k1 key type are supported.
-func (e Engine) NewTextSigner(key *crypto.PublicKey, scheme string) (cryptomod.TextSigner, error) {
+func (e Engine) NewTextSigner(key *cryptoapi.PublicKey, scheme string) (cryptomod.TextSigner, error) {
 	switch {
-	case scheme != crypto.SchemeBIP137:
+	case scheme != cryptoapi.SchemeBIP137:
 		return nil, cryptomod.ErrUnsupportedScheme
 	case key.Type != secp256k1.KeyType:
 		return nil, cryptomod.ErrUnsupportedKeyType
@@ -45,11 +45,11 @@ func (e Engine) NewTextSigner(key *crypto.PublicKey, scheme string) (cryptomod.T
 
 }
 
-func (e Engine) VerifyTextSignature(key *crypto.PublicKey, sig *crypto.Signature, msg string) error {
+func (e Engine) VerifyTextSignature(key *cryptoapi.PublicKey, sig *cryptoapi.Signature, msg string) error {
 	switch {
 	case key.Type != secp256k1.KeyType:
 		return cryptomod.ErrUnsupportedKeyType
-	case sig.Scheme != crypto.SchemeBIP137:
+	case sig.Scheme != cryptoapi.SchemeBIP137:
 		return cryptomod.ErrUnsupportedScheme
 	}
 

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -156,7 +156,7 @@ func expectClosed(t *testing.T, ch *channel.Channel) {
 		if r.err != nil {
 			return
 		}
-		if _, ok := r.obj.(*crypto.SignAnswer); ok {
+		if _, ok := r.obj.(*cryptoapi.SignAnswer); ok {
 			continue
 		}
 	}
@@ -175,8 +175,8 @@ func awaitDone(t *testing.T, what string, done func() bool) {
 
 // signerIdentity is one key held only by a test's app.
 type signerIdentity struct {
-	private *crypto.PrivateKey
-	public  *crypto.PublicKey
+	private *cryptoapi.PrivateKey
+	public  *cryptoapi.PublicKey
 }
 
 func newSignerIdentity() signerIdentity {
@@ -184,7 +184,7 @@ func newSignerIdentity() signerIdentity {
 	return signerIdentity{private: private, public: secp256k1api.PublicKey(private)}
 }
 
-func (id signerIdentity) signText(text string) *crypto.Signature {
+func (id signerIdentity) signText(text string) *cryptoapi.Signature {
 	private, _ := btcec.PrivKeyFromBytes(id.private.Key)
 
 	var buf bytes.Buffer
@@ -193,7 +193,7 @@ func (id signerIdentity) signText(text string) *crypto.Signature {
 	first := sha256.Sum256(buf.Bytes())
 	second := sha256.Sum256(first[:])
 
-	return &crypto.Signature{Scheme: crypto.SchemeBIP137, Data: ecdsa.SignCompact(private, second[:], true)}
+	return &cryptoapi.Signature{Scheme: cryptoapi.SchemeBIP137, Data: ecdsa.SignCompact(private, second[:], true)}
 }
 
 func writeBitcoinString(buf *bytes.Buffer, s string) {
@@ -207,7 +207,7 @@ func writeBitcoinString(buf *bytes.Buffer, s string) {
 	buf.WriteString(s)
 }
 
-func (id signerIdentity) signHash(t *testing.T, hash []byte) *crypto.Signature {
+func (id signerIdentity) signHash(t *testing.T, hash []byte) *cryptoapi.Signature {
 	t.Helper()
 	signature, err := secp256k1mod.NewHashSignerASN1(id.private).SignHash(astral.NewContext(nil), hash)
 	if err != nil {
@@ -216,16 +216,16 @@ func (id signerIdentity) signHash(t *testing.T, hash []byte) *crypto.Signature {
 	return signature
 }
 
-func claimsOf(id signerIdentity, schemes ...string) *crypto.SignerKeys {
-	set := &crypto.SignerKeys{}
+func claimsOf(id signerIdentity, schemes ...string) *cryptoapi.SignerKeys {
+	set := &cryptoapi.SignerKeys{}
 	for _, scheme := range schemes {
-		set.Keys = append(set.Keys, &crypto.SignerKey{Key: id.public, Scheme: astral.String8(scheme)})
+		set.Keys = append(set.Keys, &cryptoapi.SignerKey{Key: id.public, Scheme: astral.String8(scheme)})
 	}
 	return set
 }
 
 // bind opens a binding that claims set and is acknowledged.
-func bind(t *testing.T, mod *Module, set *crypto.SignerKeys) *channel.Channel {
+func bind(t *testing.T, mod *Module, set *cryptoapi.SignerKeys) *channel.Channel {
 	t.Helper()
 	ch := openBinding(t, mod, astral.GenerateIdentity(), "")
 	if err := ch.Send(set); err != nil {
@@ -236,9 +236,9 @@ func bind(t *testing.T, mod *Module, set *crypto.SignerKeys) *channel.Channel {
 }
 
 // answerText answers the next request on ch through sign.
-func answerText(t *testing.T, ch *channel.Channel, sign func(*crypto.SignTextRequest) *crypto.SignAnswer) *crypto.SignTextRequest {
+func answerText(t *testing.T, ch *channel.Channel, sign func(*cryptoapi.SignTextRequest) *cryptoapi.SignAnswer) *cryptoapi.SignTextRequest {
 	t.Helper()
-	req := expectObject[*crypto.SignTextRequest](t, ch)
+	req := expectObject[*cryptoapi.SignTextRequest](t, ch)
 	answer := sign(req)
 	answer.RequestID = req.RequestID
 	if err := ch.Send(answer); err != nil {
@@ -248,16 +248,16 @@ func answerText(t *testing.T, ch *channel.Channel, sign func(*crypto.SignTextReq
 }
 
 type signResult struct {
-	signature *crypto.Signature
+	signature *cryptoapi.Signature
 	err       error
 }
 
 // signTextAsync signs through the module the way a signing op does.
-func signTextAsync(t *testing.T, mod *Module, ctx *astral.Context, key *crypto.PublicKey, text string) <-chan signResult {
+func signTextAsync(t *testing.T, mod *Module, ctx *astral.Context, key *cryptoapi.PublicKey, text string) <-chan signResult {
 	t.Helper()
 	out := make(chan signResult, 1)
 	go func() {
-		signer, err := mod.NewTextSigner(key, crypto.SchemeBIP137)
+		signer, err := mod.NewTextSigner(key, cryptoapi.SchemeBIP137)
 		if err != nil {
 			out <- signResult{nil, err}
 			return
@@ -283,40 +283,42 @@ func awaitSign(t *testing.T, out <-chan signResult) signResult {
 // signs through nobody afterwards.
 func TestRegisterSignerAdmission(t *testing.T) {
 	id := newSignerIdentity()
-	uncompressed := &crypto.PublicKey{Type: secp256k1api.KeyType, Key: append([]byte{4}, bytes.Repeat([]byte{1}, 64)...)}
-	badPoint := &crypto.PublicKey{Type: secp256k1api.KeyType, Key: append([]byte{2}, bytes.Repeat([]byte{0xff}, 32)...)}
+	uncompressed := &cryptoapi.PublicKey{Type: secp256k1api.KeyType, Key: append([]byte{4}, bytes.Repeat([]byte{1}, 64)...)}
+	badPoint := &cryptoapi.PublicKey{Type: secp256k1api.KeyType, Key: append([]byte{2}, bytes.Repeat([]byte{0xff}, 32)...)}
 
-	tooMany := &crypto.SignerKeys{}
-	for range crypto.MaxSignerKeys + 1 {
-		tooMany.Keys = append(tooMany.Keys, &crypto.SignerKey{Key: newSignerIdentity().public, Scheme: crypto.SchemeBIP137})
+	tooMany := &cryptoapi.SignerKeys{}
+	for range cryptoapi.MaxSignerKeys + 1 {
+		tooMany.Keys = append(tooMany.Keys, &cryptoapi.SignerKey{Key: newSignerIdentity().public, Scheme: cryptoapi.SchemeBIP137})
 	}
 
 	for _, tc := range []struct {
 		name string
-		set  func(*Module) *crypto.SignerKeys
+		set  func(*Module) *cryptoapi.SignerKeys
 		want string
 	}{
-		{"an empty set", func(*Module) *crypto.SignerKeys { return &crypto.SignerKeys{} }, "claims no keys"},
-		{"65 pairs", func(*Module) *crypto.SignerKeys { return tooMany }, "at most 64"},
-		{"a duplicate pair", func(*Module) *crypto.SignerKeys { return claimsOf(id, crypto.SchemeBIP137, crypto.SchemeBIP137) }, "twice"},
-		{"no key", func(*Module) *crypto.SignerKeys {
-			return &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Scheme: crypto.SchemeBIP137}}}
+		{"an empty set", func(*Module) *cryptoapi.SignerKeys { return &cryptoapi.SignerKeys{} }, "claims no keys"},
+		{"65 pairs", func(*Module) *cryptoapi.SignerKeys { return tooMany }, "at most 64"},
+		{"a duplicate pair", func(*Module) *cryptoapi.SignerKeys {
+			return claimsOf(id, cryptoapi.SchemeBIP137, cryptoapi.SchemeBIP137)
+		}, "twice"},
+		{"no key", func(*Module) *cryptoapi.SignerKeys {
+			return &cryptoapi.SignerKeys{Keys: []*cryptoapi.SignerKey{{Scheme: cryptoapi.SchemeBIP137}}}
 		}, "names no key"},
-		{"an unparseable key", func(*Module) *crypto.SignerKeys {
-			return &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Key: badPoint, Scheme: crypto.SchemeBIP137}}}
+		{"an unparseable key", func(*Module) *cryptoapi.SignerKeys {
+			return &cryptoapi.SignerKeys{Keys: []*cryptoapi.SignerKey{{Key: badPoint, Scheme: cryptoapi.SchemeBIP137}}}
 		}, "invalid key"},
-		{"an uncompressed key", func(*Module) *crypto.SignerKeys {
-			return &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Key: uncompressed, Scheme: crypto.SchemeBIP137}}}
+		{"an uncompressed key", func(*Module) *cryptoapi.SignerKeys {
+			return &cryptoapi.SignerKeys{Keys: []*cryptoapi.SignerKey{{Key: uncompressed, Scheme: cryptoapi.SchemeBIP137}}}
 		}, "compressed"},
-		{"a key of another type", func(*Module) *crypto.SignerKeys {
-			return &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Key: &crypto.PublicKey{Type: "ed25519", Key: make([]byte, 33)}, Scheme: crypto.SchemeBIP137}}}
+		{"a key of another type", func(*Module) *cryptoapi.SignerKeys {
+			return &cryptoapi.SignerKeys{Keys: []*cryptoapi.SignerKey{{Key: &cryptoapi.PublicKey{Type: "ed25519", Key: make([]byte, 33)}, Scheme: cryptoapi.SchemeBIP137}}}
 		}, cryptomod.ErrUnsupportedKeyType.Error()},
-		{"an unsupported scheme", func(*Module) *crypto.SignerKeys { return claimsOf(id, "any") }, cryptomod.ErrUnsupportedScheme.Error()},
-		{"the node's own key", func(mod *Module) *crypto.SignerKeys {
-			return &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Key: secp256k1api.FromIdentity(mod.node.Identity()), Scheme: crypto.SchemeBIP137}}}
+		{"an unsupported scheme", func(*Module) *cryptoapi.SignerKeys { return claimsOf(id, "any") }, cryptomod.ErrUnsupportedScheme.Error()},
+		{"the node's own key", func(mod *Module) *cryptoapi.SignerKeys {
+			return &cryptoapi.SignerKeys{Keys: []*cryptoapi.SignerKey{{Key: secp256k1api.FromIdentity(mod.node.Identity()), Scheme: cryptoapi.SchemeBIP137}}}
 		}, cryptomod.ErrNodeKeyNotSignable.Error()},
-		{"one good pair among bad ones", func(*Module) *crypto.SignerKeys {
-			return &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Key: id.public, Scheme: crypto.SchemeBIP137}, {Key: uncompressed, Scheme: crypto.SchemeBIP137}}}
+		{"one good pair among bad ones", func(*Module) *cryptoapi.SignerKeys {
+			return &cryptoapi.SignerKeys{Keys: []*cryptoapi.SignerKey{{Key: id.public, Scheme: cryptoapi.SchemeBIP137}, {Key: uncompressed, Scheme: cryptoapi.SchemeBIP137}}}
 		}, "compressed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -335,7 +337,7 @@ func TestRegisterSignerAdmission(t *testing.T) {
 			if authority.asked.Load() != 0 {
 				t.Fatal("a set that fails its check reached authorization")
 			}
-			if mod.signers.find(id.public, crypto.SchemeBIP137) != nil {
+			if mod.signers.find(id.public, cryptoapi.SchemeBIP137) != nil {
 				t.Fatal("a refused set holds a claim")
 			}
 		})
@@ -392,14 +394,14 @@ func TestKeysInTimeLeaveTheChannelOpen(t *testing.T) {
 	id := newSignerIdentity()
 
 	for range 200 {
-		ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
-		binding := mod.signers.find(id.public, crypto.SchemeBIP137)
+		ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
+		binding := mod.signers.find(id.public, cryptoapi.SchemeBIP137)
 		if binding == nil {
 			t.Fatal("the bound key has no binding")
 		}
 		ch.Close()
 		awaitDone(t, "releasing the pair", func() bool {
-			return mod.signers.find(id.public, crypto.SchemeBIP137) == nil
+			return mod.signers.find(id.public, cryptoapi.SchemeBIP137) == nil
 		})
 	}
 }
@@ -411,7 +413,7 @@ func TestRegisterSignerNeedsThePermit(t *testing.T) {
 	id := newSignerIdentity()
 
 	ch := openBinding(t, mod, astral.GenerateIdentity(), "")
-	if err := ch.Send(claimsOf(id, crypto.SchemeBIP137, crypto.SchemeASN1)); err != nil {
+	if err := ch.Send(claimsOf(id, cryptoapi.SchemeBIP137, cryptoapi.SchemeASN1)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -422,7 +424,7 @@ func TestRegisterSignerNeedsThePermit(t *testing.T) {
 	if got := authority.asked.Load(); got != 1 {
 		t.Fatalf("authorization ran %d times for one distinct key; want 1", got)
 	}
-	if mod.signers.find(id.public, crypto.SchemeBIP137) != nil {
+	if mod.signers.find(id.public, cryptoapi.SchemeBIP137) != nil {
 		t.Fatal("a refused caller holds a claim")
 	}
 }
@@ -433,33 +435,33 @@ func TestRegisterSignerClaims(t *testing.T) {
 	mod, _ := newSignerModule()
 	held, other := newSignerIdentity(), newSignerIdentity()
 
-	first := bind(t, mod, claimsOf(held, crypto.SchemeBIP137))
-	holder := mod.signers.find(held.public, crypto.SchemeBIP137)
+	first := bind(t, mod, claimsOf(held, cryptoapi.SchemeBIP137))
+	holder := mod.signers.find(held.public, cryptoapi.SchemeBIP137)
 
 	second := openBinding(t, mod, astral.GenerateIdentity(), "")
-	if err := second.Send(&crypto.SignerKeys{Keys: []*crypto.SignerKey{
-		{Key: other.public, Scheme: crypto.SchemeBIP137},
-		{Key: held.public, Scheme: crypto.SchemeBIP137},
+	if err := second.Send(&cryptoapi.SignerKeys{Keys: []*cryptoapi.SignerKey{
+		{Key: other.public, Scheme: cryptoapi.SchemeBIP137},
+		{Key: held.public, Scheme: cryptoapi.SchemeBIP137},
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	refusal := expectObject[*astral.ErrorMessage](t, second)
-	if refusal.Error() != crypto.ErrKeyClaimed.Error() {
-		t.Fatalf("refusal = %q; want %q", refusal, crypto.ErrKeyClaimed)
+	if refusal.Error() != cryptoapi.ErrKeyClaimed.Error() {
+		t.Fatalf("refusal = %q; want %q", refusal, cryptoapi.ErrKeyClaimed)
 	}
-	if mod.signers.find(other.public, crypto.SchemeBIP137) != nil {
+	if mod.signers.find(other.public, cryptoapi.SchemeBIP137) != nil {
 		t.Fatal("a refused set kept the pair that was free")
 	}
-	if mod.signers.find(held.public, crypto.SchemeBIP137) != holder {
+	if mod.signers.find(held.public, cryptoapi.SchemeBIP137) != holder {
 		t.Fatal("a refused set disturbed the binding that held the pair")
 	}
 
 	first.Close()
 	awaitDone(t, "releasing the closed binding's pair", func() bool {
-		return mod.signers.find(held.public, crypto.SchemeBIP137) == nil
+		return mod.signers.find(held.public, cryptoapi.SchemeBIP137) == nil
 	})
 
-	bind(t, mod, claimsOf(held, crypto.SchemeBIP137))
+	bind(t, mod, claimsOf(held, cryptoapi.SchemeBIP137))
 }
 
 // TestSignRoutesToTheClaim covers the path a hardware signer takes, for both
@@ -467,14 +469,14 @@ func TestRegisterSignerClaims(t *testing.T) {
 func TestSignRoutesToTheClaim(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137, crypto.SchemeASN1))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137, cryptoapi.SchemeASN1))
 	ctx := astral.NewContext(nil)
 
 	out := signTextAsync(t, mod, ctx, id.public, "hello")
-	req := answerText(t, ch, func(req *crypto.SignTextRequest) *crypto.SignAnswer {
-		return &crypto.SignAnswer{Signature: id.signText(string(req.Text))}
+	req := answerText(t, ch, func(req *cryptoapi.SignTextRequest) *cryptoapi.SignAnswer {
+		return &cryptoapi.SignAnswer{Signature: id.signText(string(req.Text))}
 	})
-	if req.Text != "hello" || req.Scheme != crypto.SchemeBIP137 || !bytes.Equal(req.Key.Key, id.public.Key) {
+	if req.Text != "hello" || req.Scheme != cryptoapi.SchemeBIP137 || !bytes.Equal(req.Key.Key, id.public.Key) {
 		t.Fatalf("request = %+v", req)
 	}
 	if req.RequestID == 0 {
@@ -487,7 +489,7 @@ func TestSignRoutesToTheClaim(t *testing.T) {
 	hash := bytes.Repeat([]byte{7}, 32)
 	hashOut := make(chan signResult, 1)
 	go func() {
-		signer, err := mod.NewHashSigner(id.public, crypto.SchemeASN1)
+		signer, err := mod.NewHashSigner(id.public, cryptoapi.SchemeASN1)
 		if err != nil {
 			hashOut <- signResult{nil, err}
 			return
@@ -495,11 +497,11 @@ func TestSignRoutesToTheClaim(t *testing.T) {
 		signature, err := signer.SignHash(ctx, hash)
 		hashOut <- signResult{signature, err}
 	}()
-	hashReq := expectObject[*crypto.SignHashRequest](t, ch)
+	hashReq := expectObject[*cryptoapi.SignHashRequest](t, ch)
 	if !bytes.Equal(hashReq.Hash, hash) {
 		t.Fatalf("hash request = %+v", hashReq)
 	}
-	if err := ch.Send(&crypto.SignAnswer{RequestID: hashReq.RequestID, Signature: id.signHash(t, hash)}); err != nil {
+	if err := ch.Send(&cryptoapi.SignAnswer{RequestID: hashReq.RequestID, Signature: id.signHash(t, hash)}); err != nil {
 		t.Fatal(err)
 	}
 	if r := awaitSign(t, hashOut); r.err != nil || r.signature == nil {
@@ -510,32 +512,32 @@ func TestSignRoutesToTheClaim(t *testing.T) {
 // localEngine holds one key and signs for it, standing in for a key the node
 // holds.
 type localEngine struct {
-	key   *crypto.PublicKey
+	key   *cryptoapi.PublicKey
 	calls atomic.Int32
 }
 
-func (e *localEngine) NewTextSigner(key *crypto.PublicKey, _ string) (cryptomod.TextSigner, error) {
+func (e *localEngine) NewTextSigner(key *cryptoapi.PublicKey, _ string) (cryptomod.TextSigner, error) {
 	if !bytes.Equal(key.Key, e.key.Key) {
 		return nil, cryptomod.ErrUnsupported
 	}
 	return e, nil
 }
 
-func (e *localEngine) NewHashSigner(key *crypto.PublicKey, _ string) (cryptomod.HashSigner, error) {
+func (e *localEngine) NewHashSigner(key *cryptoapi.PublicKey, _ string) (cryptomod.HashSigner, error) {
 	if !bytes.Equal(key.Key, e.key.Key) {
 		return nil, cryptomod.ErrUnsupported
 	}
 	return e, nil
 }
 
-func (e *localEngine) SignText(*astral.Context, string) (*crypto.Signature, error) {
+func (e *localEngine) SignText(*astral.Context, string) (*cryptoapi.Signature, error) {
 	e.calls.Add(1)
-	return &crypto.Signature{Scheme: crypto.SchemeBIP137, Data: []byte("local")}, nil
+	return &cryptoapi.Signature{Scheme: cryptoapi.SchemeBIP137, Data: []byte("local")}, nil
 }
 
-func (e *localEngine) SignHash(*astral.Context, []byte) (*crypto.Signature, error) {
+func (e *localEngine) SignHash(*astral.Context, []byte) (*cryptoapi.Signature, error) {
 	e.calls.Add(1)
-	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: []byte("local")}, nil
+	return &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: []byte("local")}, nil
 }
 
 // TestLocalKeySignsLocally: an app claiming a key the node holds sees nothing,
@@ -545,13 +547,13 @@ func TestLocalKeySignsLocally(t *testing.T) {
 	id := newSignerIdentity()
 	local := &localEngine{key: id.public}
 	mod.AddEngine(local)
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137, crypto.SchemeASN1))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137, cryptoapi.SchemeASN1))
 	ctx := astral.NewContext(nil)
 
 	if r := awaitSign(t, signTextAsync(t, mod, ctx, id.public, "secret")); r.err != nil || string(r.signature.Data) != "local" {
 		t.Fatalf("sign text = %+v", r)
 	}
-	signer, err := mod.NewHashSigner(id.public, crypto.SchemeASN1)
+	signer, err := mod.NewHashSigner(id.public, cryptoapi.SchemeASN1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -577,21 +579,21 @@ func TestLocalKeySignsLocally(t *testing.T) {
 func TestUnclaimedPairsFindNoSigner(t *testing.T) {
 	mod, _ := newSignerModule()
 	id, other := newSignerIdentity(), newSignerIdentity()
-	bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
-	if _, err := mod.NewTextSigner(other.public, crypto.SchemeBIP137); !errors.Is(err, cryptomod.ErrUnsupported) {
+	if _, err := mod.NewTextSigner(other.public, cryptoapi.SchemeBIP137); !errors.Is(err, cryptomod.ErrUnsupported) {
 		t.Fatalf("another key: %v", err)
 	}
-	if _, err := mod.NewHashSigner(id.public, crypto.SchemeASN1); !errors.Is(err, cryptomod.ErrUnsupported) {
+	if _, err := mod.NewHashSigner(id.public, cryptoapi.SchemeASN1); !errors.Is(err, cryptomod.ErrUnsupported) {
 		t.Fatalf("a scheme it did not claim: %v", err)
 	}
-	if _, err := mod.NewHashSigner(id.public, crypto.SchemeBIP137); !errors.Is(err, cryptomod.ErrUnsupported) {
+	if _, err := mod.NewHashSigner(id.public, cryptoapi.SchemeBIP137); !errors.Is(err, cryptomod.ErrUnsupported) {
 		t.Fatalf("a text scheme asked of a hash signer: %v", err)
 	}
 
 	mod2, _ := newSignerModule()
-	bind(t, mod2, claimsOf(id, crypto.SchemeASN1))
-	if _, err := mod2.NewTextSigner(id.public, crypto.SchemeASN1); !errors.Is(err, cryptomod.ErrUnsupported) {
+	bind(t, mod2, claimsOf(id, cryptoapi.SchemeASN1))
+	if _, err := mod2.NewTextSigner(id.public, cryptoapi.SchemeASN1); !errors.Is(err, cryptomod.ErrUnsupported) {
 		t.Fatalf("a hash scheme asked of a text signer: %v", err)
 	}
 
@@ -607,30 +609,30 @@ func TestSignatureMustVerify(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		sign func(signerIdentity, string) *crypto.Signature
+		sign func(signerIdentity, string) *cryptoapi.Signature
 	}{
-		{"another key's signature", func(_ signerIdentity, text string) *crypto.Signature { return stranger.signText(text) }},
-		{"a signature over another text", func(id signerIdentity, _ string) *crypto.Signature { return id.signText("other") }},
-		{"another scheme", func(id signerIdentity, text string) *crypto.Signature {
+		{"another key's signature", func(_ signerIdentity, text string) *cryptoapi.Signature { return stranger.signText(text) }},
+		{"a signature over another text", func(id signerIdentity, _ string) *cryptoapi.Signature { return id.signText("other") }},
+		{"another scheme", func(id signerIdentity, text string) *cryptoapi.Signature {
 			signature := id.signText(text)
-			signature.Scheme = crypto.SchemeASN1
+			signature.Scheme = cryptoapi.SchemeASN1
 			return signature
 		}},
-		{"garbage", func(signerIdentity, string) *crypto.Signature {
-			return &crypto.Signature{Scheme: crypto.SchemeBIP137, Data: []byte{1, 2, 3}}
+		{"garbage", func(signerIdentity, string) *cryptoapi.Signature {
+			return &cryptoapi.Signature{Scheme: cryptoapi.SchemeBIP137, Data: []byte{1, 2, 3}}
 		}},
-		{"an empty signature", func(signerIdentity, string) *crypto.Signature {
-			return &crypto.Signature{Scheme: crypto.SchemeBIP137}
+		{"an empty signature", func(signerIdentity, string) *cryptoapi.Signature {
+			return &cryptoapi.Signature{Scheme: cryptoapi.SchemeBIP137}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mod, _ := newSignerModule()
 			id := newSignerIdentity()
-			ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+			ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 			out := signTextAsync(t, mod, astral.NewContext(nil), id.public, "hello")
-			answerText(t, ch, func(req *crypto.SignTextRequest) *crypto.SignAnswer {
-				return &crypto.SignAnswer{Signature: tc.sign(id, string(req.Text))}
+			answerText(t, ch, func(req *cryptoapi.SignTextRequest) *cryptoapi.SignAnswer {
+				return &cryptoapi.SignAnswer{Signature: tc.sign(id, string(req.Text))}
 			})
 
 			r := awaitSign(t, out)
@@ -640,7 +642,7 @@ func TestSignatureMustVerify(t *testing.T) {
 
 			expectClosed(t, ch)
 			awaitDone(t, "releasing the failed binding's pair", func() bool {
-				return mod.signers.find(id.public, crypto.SchemeBIP137) == nil
+				return mod.signers.find(id.public, cryptoapi.SchemeBIP137) == nil
 			})
 		})
 	}
@@ -650,7 +652,9 @@ func TestSignatureMustVerify(t *testing.T) {
 // that takes a scheme this request was not asked for.
 type acceptAll struct{}
 
-func (acceptAll) VerifyTextSignature(*crypto.PublicKey, *crypto.Signature, string) error { return nil }
+func (acceptAll) VerifyTextSignature(*cryptoapi.PublicKey, *cryptoapi.Signature, string) error {
+	return nil
+}
 
 // TestSignatureMustCarryTheAskedScheme: the caller asked for one scheme, and a
 // verifier accepting another does not change what it asked for.
@@ -659,11 +663,11 @@ func TestSignatureMustCarryTheAskedScheme(t *testing.T) {
 	mod.Auth.(*signerAuth).verdict.Store(true)
 	mod.AddEngine(acceptAll{})
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 	out := signTextAsync(t, mod, astral.NewContext(nil), id.public, "hello")
-	answerText(t, ch, func(*crypto.SignTextRequest) *crypto.SignAnswer {
-		return &crypto.SignAnswer{Signature: &crypto.Signature{Scheme: crypto.SchemeASN1, Data: []byte{1}}}
+	answerText(t, ch, func(*cryptoapi.SignTextRequest) *cryptoapi.SignAnswer {
+		return &cryptoapi.SignAnswer{Signature: &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: []byte{1}}}
 	})
 
 	if r := awaitSign(t, out); !errors.Is(r.err, cryptomod.ErrInvalidSignature) {
@@ -675,12 +679,12 @@ func TestSignatureMustCarryTheAskedScheme(t *testing.T) {
 func TestHashSignatureMustVerify(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeASN1))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeASN1))
 	hash := bytes.Repeat([]byte{7}, 32)
 
 	out := make(chan signResult, 1)
 	go func() {
-		signer, err := mod.NewHashSigner(id.public, crypto.SchemeASN1)
+		signer, err := mod.NewHashSigner(id.public, cryptoapi.SchemeASN1)
 		if err != nil {
 			out <- signResult{nil, err}
 			return
@@ -689,8 +693,8 @@ func TestHashSignatureMustVerify(t *testing.T) {
 		out <- signResult{signature, err}
 	}()
 
-	req := expectObject[*crypto.SignHashRequest](t, ch)
-	if err := ch.Send(&crypto.SignAnswer{RequestID: req.RequestID, Signature: id.signHash(t, []byte{1})}); err != nil {
+	req := expectObject[*cryptoapi.SignHashRequest](t, ch)
+	if err := ch.Send(&cryptoapi.SignAnswer{RequestID: req.RequestID, Signature: id.signHash(t, []byte{1})}); err != nil {
 		t.Fatal(err)
 	}
 	if r := awaitSign(t, out); !errors.Is(r.err, cryptomod.ErrInvalidSignature) {
@@ -704,18 +708,18 @@ func TestHashSignatureMustVerify(t *testing.T) {
 func TestRefusalReachesTheCaller(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 	out := signTextAsync(t, mod, astral.NewContext(nil), id.public, "hello")
-	answerText(t, ch, func(*crypto.SignTextRequest) *crypto.SignAnswer {
-		return &crypto.SignAnswer{Error: "declined on the device"}
+	answerText(t, ch, func(*cryptoapi.SignTextRequest) *cryptoapi.SignAnswer {
+		return &cryptoapi.SignAnswer{Error: "declined on the device"}
 	})
 
 	r := awaitSign(t, out)
 	if r.err == nil || !strings.Contains(r.err.Error(), "declined on the device") {
 		t.Fatalf("sign = %+v; want the refusal", r)
 	}
-	if mod.signers.find(id.public, crypto.SchemeBIP137) == nil {
+	if mod.signers.find(id.public, cryptoapi.SchemeBIP137) == nil {
 		t.Fatal("a refusal ended the binding")
 	}
 }
@@ -725,10 +729,10 @@ func TestRefusalReachesTheCaller(t *testing.T) {
 func TestBindingCloseFailsItsRequests(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 	out := signTextAsync(t, mod, astral.NewContext(nil), id.public, "hello")
-	expectObject[*crypto.SignTextRequest](t, ch)
+	expectObject[*cryptoapi.SignTextRequest](t, ch)
 	ch.Close()
 
 	if r := awaitSign(t, out); !errors.Is(r.err, cryptomod.ErrSignerGone) {
@@ -741,27 +745,27 @@ func TestBindingCloseFailsItsRequests(t *testing.T) {
 func TestCallerGoneCancelsTheRequest(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 	ctx, cancel := astral.NewContext(nil).WithCancel()
 	defer cancel()
 	out := signTextAsync(t, mod, ctx, id.public, "hello")
-	req := expectObject[*crypto.SignTextRequest](t, ch)
+	req := expectObject[*cryptoapi.SignTextRequest](t, ch)
 	cancel()
 
 	if r := awaitSign(t, out); r.err == nil {
 		t.Fatalf("sign = %+v; want an error", r)
 	}
-	if got := expectObject[*crypto.SignCancel](t, ch); got.RequestID != req.RequestID {
+	if got := expectObject[*cryptoapi.SignCancel](t, ch); got.RequestID != req.RequestID {
 		t.Fatalf("cancel names %v; want %v", got.RequestID, req.RequestID)
 	}
 
-	if err := ch.Send(&crypto.SignAnswer{RequestID: req.RequestID, Signature: id.signText("hello")}); err != nil {
+	if err := ch.Send(&cryptoapi.SignAnswer{RequestID: req.RequestID, Signature: id.signText("hello")}); err != nil {
 		t.Fatal(err)
 	}
 	second := signTextAsync(t, mod, astral.NewContext(nil), id.public, "again")
-	answerText(t, ch, func(req *crypto.SignTextRequest) *crypto.SignAnswer {
-		return &crypto.SignAnswer{Signature: id.signText(string(req.Text))}
+	answerText(t, ch, func(req *cryptoapi.SignTextRequest) *cryptoapi.SignAnswer {
+		return &cryptoapi.SignAnswer{Signature: id.signText(string(req.Text))}
 	})
 	if r := awaitSign(t, second); r.err != nil {
 		t.Fatalf("after a late answer: %+v", r)
@@ -774,15 +778,15 @@ func TestSignerTimeoutBoundsTheWait(t *testing.T) {
 	mod, _ := newSignerModule()
 	mod.config.SignerTimeout = 10 * time.Millisecond
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 	out := signTextAsync(t, mod, astral.NewContext(nil), id.public, "hello")
-	req := expectObject[*crypto.SignTextRequest](t, ch)
+	req := expectObject[*cryptoapi.SignTextRequest](t, ch)
 
 	if r := awaitSign(t, out); r.err == nil {
 		t.Fatalf("sign = %+v; want a timeout", r)
 	}
-	if got := expectObject[*crypto.SignCancel](t, ch); got.RequestID != req.RequestID {
+	if got := expectObject[*cryptoapi.SignCancel](t, ch); got.RequestID != req.RequestID {
 		t.Fatalf("cancel names %v; want %v", got.RequestID, req.RequestID)
 	}
 }
@@ -793,7 +797,7 @@ func TestSignerTimeoutSurvivesAnAppThatDoesNotRead(t *testing.T) {
 	mod, _ := newSignerModule()
 	mod.config.SignerTimeout = 10 * time.Millisecond
 	id := newSignerIdentity()
-	bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 	if r := awaitSign(t, signTextAsync(t, mod, astral.NewContext(nil), id.public, "hello")); r.err == nil {
 		t.Fatalf("sign = %+v; want a timeout", r)
@@ -827,25 +831,25 @@ func TestSignerTimeoutDefault(t *testing.T) {
 func TestConcurrentRequestsResolve(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 	ctx := astral.NewContext(nil)
 
 	first := signTextAsync(t, mod, ctx, id.public, "first")
-	firstReq := expectObject[*crypto.SignTextRequest](t, ch)
+	firstReq := expectObject[*cryptoapi.SignTextRequest](t, ch)
 	second := signTextAsync(t, mod, ctx, id.public, "second")
-	secondReq := expectObject[*crypto.SignTextRequest](t, ch)
+	secondReq := expectObject[*cryptoapi.SignTextRequest](t, ch)
 
 	if firstReq.RequestID == secondReq.RequestID {
 		t.Fatal("two requests share an ID")
 	}
 
-	if err := ch.Send(&crypto.SignAnswer{RequestID: secondReq.RequestID, Signature: id.signText(string(secondReq.Text))}); err != nil {
+	if err := ch.Send(&cryptoapi.SignAnswer{RequestID: secondReq.RequestID, Signature: id.signText(string(secondReq.Text))}); err != nil {
 		t.Fatal(err)
 	}
 	if r := awaitSign(t, second); r.err != nil {
 		t.Fatalf("second = %+v", r)
 	}
-	if err := ch.Send(&crypto.SignAnswer{RequestID: firstReq.RequestID, Signature: id.signText(string(firstReq.Text))}); err != nil {
+	if err := ch.Send(&cryptoapi.SignAnswer{RequestID: firstReq.RequestID, Signature: id.signText(string(firstReq.Text))}); err != nil {
 		t.Fatal(err)
 	}
 	if r := awaitSign(t, first); r.err != nil {
@@ -861,21 +865,21 @@ func TestMalformedFramesEndTheBinding(t *testing.T) {
 		frame func(signerIdentity, astral.Nonce) astral.Object
 	}{
 		{"an answer with neither", func(_ signerIdentity, id astral.Nonce) astral.Object {
-			return &crypto.SignAnswer{RequestID: id}
+			return &cryptoapi.SignAnswer{RequestID: id}
 		}},
 		{"an answer with both", func(key signerIdentity, id astral.Nonce) astral.Object {
-			return &crypto.SignAnswer{RequestID: id, Signature: key.signText("hello"), Error: "no"}
+			return &cryptoapi.SignAnswer{RequestID: id, Signature: key.signText("hello"), Error: "no"}
 		}},
 		{"an unexpected object", func(signerIdentity, astral.Nonce) astral.Object { return &astral.Ack{} }},
-		{"a second key set", func(key signerIdentity, _ astral.Nonce) astral.Object { return claimsOf(key, crypto.SchemeASN1) }},
+		{"a second key set", func(key signerIdentity, _ astral.Nonce) astral.Object { return claimsOf(key, cryptoapi.SchemeASN1) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mod, _ := newSignerModule()
 			id := newSignerIdentity()
-			ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+			ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 			out := signTextAsync(t, mod, astral.NewContext(nil), id.public, "hello")
-			req := expectObject[*crypto.SignTextRequest](t, ch)
+			req := expectObject[*cryptoapi.SignTextRequest](t, ch)
 			if err := ch.Send(tc.frame(id, req.RequestID)); err != nil {
 				t.Fatal(err)
 			}
@@ -884,7 +888,7 @@ func TestMalformedFramesEndTheBinding(t *testing.T) {
 				t.Fatalf("sign = %+v; want ErrSignerGone", r)
 			}
 			awaitDone(t, "releasing the pair", func() bool {
-				return mod.signers.find(id.public, crypto.SchemeBIP137) == nil
+				return mod.signers.find(id.public, cryptoapi.SchemeBIP137) == nil
 			})
 		})
 	}
@@ -895,15 +899,15 @@ func TestMalformedFramesEndTheBinding(t *testing.T) {
 func TestAnswerWithUnknownIDIsIgnored(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
-	if err := ch.Send(&crypto.SignAnswer{RequestID: astral.NewNonce(), Error: "for nobody"}); err != nil {
+	if err := ch.Send(&cryptoapi.SignAnswer{RequestID: astral.NewNonce(), Error: "for nobody"}); err != nil {
 		t.Fatal(err)
 	}
 
 	out := signTextAsync(t, mod, astral.NewContext(nil), id.public, "hello")
-	answerText(t, ch, func(req *crypto.SignTextRequest) *crypto.SignAnswer {
-		return &crypto.SignAnswer{Signature: id.signText(string(req.Text))}
+	answerText(t, ch, func(req *cryptoapi.SignTextRequest) *cryptoapi.SignAnswer {
+		return &cryptoapi.SignAnswer{Signature: id.signText(string(req.Text))}
 	})
 	if r := awaitSign(t, out); r.err != nil {
 		t.Fatalf("sign = %+v", r)
@@ -916,14 +920,14 @@ func TestDuplicateAnswerDoesNotStall(t *testing.T) {
 	b := newSignerBinding(&Module{}, astral.GenerateIdentity(), nil, nil)
 	id, reply := b.addPending()
 
-	answer := &crypto.SignAnswer{RequestID: id, Error: "first"}
+	answer := &cryptoapi.SignAnswer{RequestID: id, Error: "first"}
 	done := make(chan error, 1)
 	go func() {
 		if err := b.receiveAnswer(answer); err != nil {
 			done <- err
 			return
 		}
-		done <- b.receiveAnswer(&crypto.SignAnswer{RequestID: id, Error: "second"})
+		done <- b.receiveAnswer(&cryptoapi.SignAnswer{RequestID: id, Error: "second"})
 	}()
 
 	select {
@@ -944,10 +948,10 @@ func TestDuplicateAnswerDoesNotStall(t *testing.T) {
 func TestUnsignablePayloadKeepsTheBinding(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137, crypto.SchemeASN1))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137, cryptoapi.SchemeASN1))
 	ctx := astral.NewContext(nil)
 
-	text, err := mod.NewTextSigner(id.public, crypto.SchemeBIP137)
+	text, err := mod.NewTextSigner(id.public, cryptoapi.SchemeBIP137)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -958,7 +962,7 @@ func TestUnsignablePayloadKeepsTheBinding(t *testing.T) {
 		t.Fatal("an empty text was accepted")
 	}
 
-	hash, err := mod.NewHashSigner(id.public, crypto.SchemeASN1)
+	hash, err := mod.NewHashSigner(id.public, cryptoapi.SchemeASN1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -972,8 +976,8 @@ func TestUnsignablePayloadKeepsTheBinding(t *testing.T) {
 	// why a signature and not a lookup: the claims are released after the binding
 	// ends, so a lookup can still find a binding that is gone.
 	out := signTextAsync(t, mod, ctx, id.public, "still here")
-	answerText(t, ch, func(req *crypto.SignTextRequest) *crypto.SignAnswer {
-		return &crypto.SignAnswer{Signature: id.signText(string(req.Text))}
+	answerText(t, ch, func(req *cryptoapi.SignTextRequest) *cryptoapi.SignAnswer {
+		return &cryptoapi.SignAnswer{Signature: id.signText(string(req.Text))}
 	})
 	if r := awaitSign(t, out); r.err != nil {
 		t.Fatalf("an oversized payload ended the binding: %v", r.err)
@@ -982,19 +986,19 @@ func TestUnsignablePayloadKeepsTheBinding(t *testing.T) {
 
 // failingHashSigner stands in for a signer that fails after being asked, and
 // textCounter counts any text attempt that follows.
-type failingHashSigner struct{ key *crypto.PublicKey }
+type failingHashSigner struct{ key *cryptoapi.PublicKey }
 
-func (e *failingHashSigner) NewHashSigner(*crypto.PublicKey, string) (cryptomod.HashSigner, error) {
+func (e *failingHashSigner) NewHashSigner(*cryptoapi.PublicKey, string) (cryptomod.HashSigner, error) {
 	return e, nil
 }
 
-func (e *failingHashSigner) SignHash(*astral.Context, []byte) (*crypto.Signature, error) {
+func (e *failingHashSigner) SignHash(*astral.Context, []byte) (*cryptoapi.Signature, error) {
 	return nil, errors.New("declined on the device")
 }
 
 type textCounter struct{ calls atomic.Int32 }
 
-func (e *textCounter) NewTextSigner(*crypto.PublicKey, string) (cryptomod.TextSigner, error) {
+func (e *textCounter) NewTextSigner(*cryptoapi.PublicKey, string) (cryptomod.TextSigner, error) {
 	e.calls.Add(1)
 	return nil, cryptomod.ErrUnsupported
 }
@@ -1023,7 +1027,7 @@ func TestSignDoesNotFallBackAfterAFailure(t *testing.T) {
 func TestSignFallsBackToAClaimedTextKey(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 	contract := &authapi.Contract{Issuer: astral.GenerateIdentity(), Subject: astral.GenerateIdentity()}
 	out := make(chan signResult, 1)
@@ -1032,12 +1036,12 @@ func TestSignFallsBackToAClaimedTextKey(t *testing.T) {
 		out <- signResult{signature, err}
 	}()
 
-	answerText(t, ch, func(req *crypto.SignTextRequest) *crypto.SignAnswer {
-		return &crypto.SignAnswer{Signature: id.signText(string(req.Text))}
+	answerText(t, ch, func(req *cryptoapi.SignTextRequest) *cryptoapi.SignAnswer {
+		return &cryptoapi.SignAnswer{Signature: id.signText(string(req.Text))}
 	})
 
 	r := awaitSign(t, out)
-	if r.err != nil || r.signature == nil || r.signature.Scheme != crypto.SchemeBIP137 {
+	if r.err != nil || r.signature == nil || r.signature.Scheme != cryptoapi.SchemeBIP137 {
 		t.Fatalf("Sign = %+v; want a bip137 signature", r)
 	}
 	if err := mod.Verify(id.public, r.signature, contract); err != nil {
@@ -1050,7 +1054,7 @@ func TestSignFallsBackToAClaimedTextKey(t *testing.T) {
 func TestAuthorizeSignerGuardsTheApp(t *testing.T) {
 	mod, _ := newSignerModule()
 	id := newSignerIdentity()
-	ch := bind(t, mod, claimsOf(id, crypto.SchemeBIP137))
+	ch := bind(t, mod, claimsOf(id, cryptoapi.SchemeBIP137))
 
 	keyText, err := id.public.MarshalText()
 	if err != nil {

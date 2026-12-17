@@ -15,7 +15,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
-	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/apphost"
 )
 
 // TestHTTPQueryObeysTheStateGate: an HTTP query holds a token, and a query to
@@ -131,7 +131,7 @@ func TestLaunchHTTPQueryMarksARemoteClient(t *testing.T) {
 		request := overTCP(httptest.NewRequest(http.MethodGet, "/", nil), remote)
 		q := launchHTTPQuery(request, query.New(astral.GenerateIdentity(), astral.GenerateIdentity(), "x", nil))
 
-		v, ok := q.Extra.Get(apphostmod.ExtraHTTPRemote)
+		v, ok := q.Extra.Get(apphost.ExtraHTTPRemote)
 		if marked := ok && v == true; marked != want {
 			t.Errorf("%v: marked %v; want %v", remote, marked, want)
 		}

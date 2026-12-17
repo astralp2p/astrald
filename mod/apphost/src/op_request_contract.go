@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -87,7 +87,7 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	}
 	app := query.Caller()
 	if !mod.isHostedApp(ctx, app) {
-		return ch.Send(auth.ErrNotPermitted)
+		return ch.Send(authapi.ErrNotPermitted)
 	}
 	if mod.User == nil || mod.User.Identity() == nil {
 		return ch.Send(astral.Err(ErrNoUser))
@@ -125,8 +125,8 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 //
 // why Delegation zero: the app's link is the last of its chain and carries
 // each permit undelegable; the parent link carries it one higher.
-func receivePermits(ch *channel.Channel) ([]*auth.Permit, error) {
-	var asked []*auth.Permit
+func receivePermits(ch *channel.Channel) ([]*authapi.Permit, error) {
+	var asked []*authapi.Permit
 	if err := ch.Switch(channel.Collect(&asked), channel.BreakOnEOS, channel.FailOnEOF()); err != nil {
 		return nil, err
 	}
@@ -146,8 +146,8 @@ func receivePermits(ch *channel.Channel) ([]*auth.Permit, error) {
 //
 // why: an app asks for authority it holds and does not pass on, so its link
 // carries each permit without the hop count the request wrote.
-func undelegable(permits []*auth.Permit) []*auth.Permit {
-	out := make([]*auth.Permit, 0, len(permits))
+func undelegable(permits []*authapi.Permit) []*authapi.Permit {
+	out := make([]*authapi.Permit, 0, len(permits))
 	for _, permit := range permits {
 		if permit == nil {
 			continue
@@ -165,7 +165,7 @@ func undelegable(permits []*auth.Permit) []*auth.Permit {
 //
 // why a Privileged node needs no parent: it heads the chain of a link it
 // issues.
-func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) *auth.SignedContract {
+func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []*authapi.Permit) *authapi.SignedContract {
 	self := mod.node.Identity()
 	links, err := mod.Auth.SignedContracts().
 		WithIssuer(self).
@@ -175,7 +175,7 @@ func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []
 		mod.log.Errorv(1, "error finding the contracts of %v: %v", app, err)
 		return nil
 	}
-	privileged := mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(self)})
+	privileged := mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: authapi.NewAction(self)})
 	for _, link := range links {
 		if link.RequestID != nil && holdsPermits(link.Permits, asked) && (privileged || mod.hasLiveParent(ctx, link.RequestID)) {
 			return link
@@ -226,7 +226,7 @@ type contractRequestTally struct {
 // why mu: two calls with the same permits would each find no request and
 // file one.
 // why no cache of requests: the set holds them, and it survives a restart.
-func (mod *Module) contractRequest(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) (*astral.ObjectID, error) {
+func (mod *Module) contractRequest(ctx *astral.Context, app *astral.Identity, asked []*authapi.Permit) (*astral.ObjectID, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
@@ -252,13 +252,13 @@ func (mod *Module) contractRequest(ctx *astral.Context, app *astral.Identity, as
 // why no re-attach to a request with a result: liveChain answers its link
 // while the chain is live, and a chain whose approver left needs a fresh
 // request.
-func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identity, asked []*auth.Permit) (open contractRequestTally, err error) {
+func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identity, asked []*authapi.Permit) (open contractRequestTally, err error) {
 	self, now := mod.node.Identity(), time.Now()
 	var matches []*astral.ObjectID
 	answered := map[astral.ObjectID]bool{}
 	err = mod.User.SwarmEach(ctx, func(id *astral.ObjectID, obj astral.Object) bool {
 		switch e := obj.(type) {
-		case *auth.SignedContract:
+		case *authapi.SignedContract:
 			if !e.IsNil() && e.RequestID != nil && e.Subject.IsEqual(app) {
 				answered[*e.RequestID] = true
 			}
@@ -287,7 +287,7 @@ func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identit
 
 // fileContractRequest signs, as this node, a ContractRequest of permits for
 // app, adds it to SwarmState, and returns its entry ID.
-func (mod *Module) fileContractRequest(ctx *astral.Context, app *astral.Identity, permits []*auth.Permit) (*astral.ObjectID, error) {
+func (mod *Module) fileContractRequest(ctx *astral.Context, app *astral.Identity, permits []*authapi.Permit) (*astral.ObjectID, error) {
 	self := mod.node.Identity()
 	body := user.NewContractRequest(self, app, permits)
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(self), body)
@@ -303,7 +303,7 @@ func (mod *Module) fileContractRequest(ctx *astral.Context, app *astral.Identity
 
 // holdsPermits reports whether have holds a permit equal to each permit of
 // want: the same action, constraints and delegation.
-func holdsPermits(have, want []*auth.Permit) bool {
+func holdsPermits(have, want []*authapi.Permit) bool {
 	held := map[astral.ObjectID]bool{}
 	for _, p := range have {
 		if p == nil {
