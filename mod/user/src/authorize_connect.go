@@ -1,7 +1,7 @@
 package user
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -14,7 +14,7 @@ import (
 // a change here reaches them.
 func (mod *Module) networkAuthorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		authmod.Func[*auth.AdminNetworkAction](mod.AuthorizeAdminNetwork),
+		authmod.Func[*authapi.AdminNetworkAction](mod.AuthorizeAdminNetwork),
 		authmod.Func[*nodes.ConnectAction](mod.AuthorizeConnect),
 		authmod.NodeLocal(authmod.Func[*nodes.ConnectAction](mod.AuthorizeMemberConnect)),
 		authmod.NodeLocal(authmod.Func[*nodes.ConnectAction](mod.AuthorizeConnectAsNetworkAdmin)),
@@ -89,5 +89,5 @@ func (mod *Module) AuthorizeConnectAsNetworkAdmin(ctx *astral.Context, a *nodes.
 		return false
 	}
 
-	return mod.Auth.Authorize(ctx, &auth.AdminNetworkAction{Action: auth.NewAction(actor)})
+	return mod.Auth.Authorize(ctx, &authapi.AdminNetworkAction{Action: authapi.NewAction(actor)})
 }

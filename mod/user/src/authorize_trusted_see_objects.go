@@ -1,7 +1,7 @@
 package user
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -13,7 +13,7 @@ import (
 // why one constructor: the tests register the same handler on a real auth
 // module, so a change here reaches them.
 func (mod *Module) trustedSeeObjectsAuthorizer() authmod.TypedHandler {
-	return authmod.NodeLocal(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeTrustedSeeObjects))
+	return authmod.NodeLocal(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeTrustedSeeObjects))
 }
 
 // AuthorizeTrustedSeeObjects grants object reads to a Trusted or Privileged
@@ -30,6 +30,6 @@ func (mod *Module) trustedSeeObjectsAuthorizer() authmod.TypedHandler {
 // software-key node included. The exposure is known (operator, 2026-12-08).
 // note: it grants no vfs.ReadAction. Browsing a VFS stays Privileged only
 // (operator, 2026-12-08).
-func (mod *Module) AuthorizeTrustedSeeObjects(ctx *astral.Context, a *auth.SeeObjectsAction) bool {
-	return mod.Auth.Authorize(ctx, &user.ManageUserDataAction{Action: auth.NewAction(a.Actor())})
+func (mod *Module) AuthorizeTrustedSeeObjects(ctx *astral.Context, a *authapi.SeeObjectsAction) bool {
+	return mod.Auth.Authorize(ctx, &user.ManageUserDataAction{Action: authapi.NewAction(a.Actor())})
 }

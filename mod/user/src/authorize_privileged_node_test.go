@@ -11,7 +11,7 @@ import (
 	objectsClient "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -59,7 +59,7 @@ func vfsOn(from, target *nodetest.Node, op, path string) error {
 	}
 	defer ch.Close()
 	return ch.Switch(
-		func(*vfsapi.Entry) error { return channel.ErrBreak },
+		func(*vfs.Entry) error { return channel.ErrBreak },
 		channel.ExpectAck,
 		channel.PassErrors,
 		channel.FailOnEOF(),
@@ -105,10 +105,10 @@ var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
 	"objects.blueprints":   blueprintsOn,
 	"objects.repositories": repositoriesOn,
 	"vfs.stat": func(from, target *nodetest.Node) error {
-		return vfsOn(from, target, vfsapi.MethodStat, "/")
+		return vfsOn(from, target, vfs.MethodStat, "/")
 	},
 	"vfs.mkdir": func(from, target *nodetest.Node) error {
-		return vfsOn(from, target, vfsapi.MethodMkdir, "/probe")
+		return vfsOn(from, target, vfs.MethodMkdir, "/probe")
 	},
 	"services.discover": discoverOn,
 	"user.info":         infoOn,
@@ -135,8 +135,8 @@ func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *
 		auth.SeeNodeStateAction{}.ObjectType():         nil,
 		auth.UseBlueprintsAction{}.ObjectType():        nil,
 		auth.SeeObjectsAction{}.ObjectType():           nil,
-		vfsapi.ReadAction{}.ObjectType():               vfses,
-		vfsapi.WriteAction{}.ObjectType():              vfses,
+		vfs.ReadAction{}.ObjectType():                  vfses,
+		vfs.WriteAction{}.ObjectType():                 vfses,
 		services.ServiceDiscoveryAction{}.ObjectType(): scope,
 		user.SeeSwarmAction{}.ObjectType():             nil,
 	} {
@@ -216,8 +216,8 @@ func phase3Actions(actor, node *astral.Identity) []auth.ActionObject {
 		&auth.SeeNodeStateAction{Action: auth.NewAction(actor)},
 		&auth.UseBlueprintsAction{Action: auth.NewAction(actor)},
 		&auth.SeeObjectsAction{Action: auth.NewAction(actor)},
-		&vfsapi.ReadAction{Action: auth.NewAction(actor), VFSID: node},
-		&vfsapi.WriteAction{Action: auth.NewAction(actor), VFSID: node},
+		&vfs.ReadAction{Action: auth.NewAction(actor), VFSID: node},
+		&vfs.WriteAction{Action: auth.NewAction(actor), VFSID: node},
 		&services.ServiceDiscoveryAction{Action: auth.NewAction(actor), Service: probeService, NodeID: node},
 		&user.SeeSwarmAction{Action: auth.NewAction(actor)},
 	}

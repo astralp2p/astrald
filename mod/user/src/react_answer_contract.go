@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
@@ -34,11 +34,11 @@ import (
 // finishes it, and a stored batch saves the auth checks of each pass.
 //
 // note: the design is https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
-func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req *user.SignedContractRequest) ([]astral.Object, error) {
+func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req *userapi.SignedContractRequest) ([]astral.Object, error) {
 	// why the timeout first: an expired request stays in the set, and every
 	// pass reads every request.
 	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) ||
-		!mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(req.FiledBy)}) {
+		!mod.Auth.Authorize(ctx, &userapi.ManageSwarmAction{Action: auth.NewAction(req.FiledBy)}) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)

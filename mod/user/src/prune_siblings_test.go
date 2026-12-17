@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -154,7 +154,7 @@ type gatedQuery struct {
 func (q *gatedQuery) WithIssuer(*astral.Identity) authmod.ContractQueryBuilder  { return q }
 func (q *gatedQuery) WithSubject(*astral.Identity) authmod.ContractQueryBuilder { return q }
 func (q *gatedQuery) WithAction(...astral.Object) authmod.ContractQueryBuilder  { return q }
-func (q *gatedQuery) Find(ctx *astral.Context) ([]*auth.SignedContract, error) {
+func (q *gatedQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, error) {
 	q.once.Do(func() { close(q.entered) })
 	<-q.open
 	return q.memberQuery.Find(ctx)

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	apphostsrc "github.com/astralp2p/astrald/mod/apphost/src"
@@ -17,7 +17,7 @@ import (
 // registration, has a handler for.
 type answerAction struct {
 	name   string
-	action func(actor *astral.Identity) auth.ActionObject
+	action func(actor *astral.Identity) authapi.ActionObject
 }
 
 // why named vars: a test picks its action by name, so reordering a list
@@ -25,20 +25,20 @@ type answerAction struct {
 var (
 	approveRegistration = answerAction{
 		name: apphost.ApproveAppRegistrationAction{}.ObjectType(),
-		action: func(id *astral.Identity) auth.ActionObject {
-			return &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(id)}
+		action: func(id *astral.Identity) authapi.ActionObject {
+			return &apphost.ApproveAppRegistrationAction{Action: authapi.NewAction(id)}
 		},
 	}
 	approveJoin = answerAction{
 		name: user.ApproveJoinAction{}.ObjectType(),
-		action: func(id *astral.Identity) auth.ActionObject {
-			return &user.ApproveJoinAction{Action: auth.NewAction(id)}
+		action: func(id *astral.Identity) authapi.ActionObject {
+			return &user.ApproveJoinAction{Action: authapi.NewAction(id)}
 		},
 	}
 	approveExpel = answerAction{
 		name: user.ApproveExpelAction{}.ObjectType(),
-		action: func(id *astral.Identity) auth.ActionObject {
-			return &user.ApproveExpelAction{Action: auth.NewAction(id)}
+		action: func(id *astral.Identity) authapi.ActionObject {
+			return &user.ApproveExpelAction{Action: authapi.NewAction(id)}
 		},
 	}
 )
@@ -219,7 +219,7 @@ func TestRefusalTableRow(t *testing.T) {
 
 // handlersAllow reports whether any of answerHandlers of mod allows action on a
 // local query.
-func handlersAllow(mod *Module, action auth.ActionObject) bool {
+func handlersAllow(mod *Module, action authapi.ActionObject) bool {
 	ctx := authmod.WithQueryOrigin(astral.NewContext(nil), "")
 	for _, h := range answerHandlers(mod) {
 		if h.ActionType() == action.ObjectType() && h.Authorize(ctx, action) {
@@ -258,7 +258,7 @@ func TestAnswerRequestCallers(t *testing.T) {
 		{"nil on an unclaimed node", unclaimed, nil, query(""), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			a := &user.AnswerRequestAction{Action: auth.NewAction(c.actor)}
+			a := &user.AnswerRequestAction{Action: authapi.NewAction(c.actor)}
 			if got := c.mod.AuthorizeAnswerRequest(c.ctx, a); got != c.want {
 				t.Fatalf("%v may call user.answer_request: %v; want %v", c.name, got, c.want)
 			}

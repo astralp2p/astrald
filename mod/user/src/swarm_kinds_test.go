@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core"
@@ -94,7 +94,7 @@ func (m *kindModule) SwarmKinds() []usermod.SwarmKind {
 		Signing: kindSigning,
 		Valid: func(body crypto.SignableTextObject) bool {
 			b := body.(*KindBody)
-			return user.ValidRequestTimeout(b.FiledAt, b.Timeout)
+			return userapi.ValidRequestTimeout(b.FiledAt, b.Timeout)
 		},
 		Window: func(body crypto.SignableTextObject) (time.Time, time.Time) {
 			b := body.(*KindBody)
@@ -126,7 +126,7 @@ func (m *kindModule) SwarmResultKinds() []usermod.SwarmResultKind {
 func (m *kindModule) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{kindRequest{}.ObjectType(): {
 		Action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-			return &user.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
+			return &userapi.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
 		},
 	}}
 }
@@ -151,7 +151,7 @@ func kindSigning(obj astral.Object) usermod.SwarmSigning {
 // an hour.
 func newKindRequest(filer *astral.Identity) *kindRequest {
 	now := astral.Now()
-	return &kindRequest{KindBody: &KindBody{Signer: filer, FiledAt: now, Timeout: user.RequestDeadline(now)}, Sig: validSig()}
+	return &kindRequest{KindBody: &KindBody{Signer: filer, FiledAt: now, Timeout: userapi.RequestDeadline(now)}, Sig: validSig()}
 }
 
 // newKindResult returns a result of the test kind signed by signer that ends
@@ -183,7 +183,7 @@ func TestApphostKindAdmittedOnlyWhereApphostLoads(t *testing.T) {
 	registration := func(filer *astral.Identity) astral.Object {
 		now := astral.Now()
 		return &apphost.SignedRegisterIdentityRequest{RegisterIdentityRequest: &apphost.RegisterIdentityRequest{
-			FiledBy: filer, Name: "app", FiledAt: now, Timeout: user.RequestDeadline(now),
+			FiledBy: filer, Name: "app", FiledAt: now, Timeout: userapi.RequestDeadline(now),
 		}, FiledBySig: validSig()}
 	}
 	typ := apphost.SignedRegisterIdentityRequest{}.ObjectType()
@@ -229,15 +229,15 @@ func TestProviderResultKindFulfillsRequest(t *testing.T) {
 	if err != nil || !mustID(t, got).IsEqual(mustID(t, result)) {
 		t.Fatalf("SwarmAwait = %v, %v; want the result", got, err)
 	}
-	var status user.RequestStatus
-	f.mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, s user.RequestStatus, _ astral.Object) bool {
+	var status userapi.RequestStatus
+	f.mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, s userapi.RequestStatus, _ astral.Object) bool {
 		if id.IsEqual(req) {
 			status = s
 		}
 		return true
 	})
-	if status != user.RequestFulfilled {
-		t.Errorf("status %q, want %q", status, user.RequestFulfilled)
+	if status != userapi.RequestFulfilled {
+		t.Errorf("status %q, want %q", status, userapi.RequestFulfilled)
 	}
 }
 
@@ -298,7 +298,7 @@ func (m claimModule) AnswerKinds() map[string]usermod.AnswerKind {
 // lose it, and a kind that lacks a function is dropped.
 func TestDuplicateProviderKindDropped(t *testing.T) {
 	own := (&kindModule{}).SwarmKinds()[0]
-	own.Type = user.SignedContractRequest{}.ObjectType()
+	own.Type = userapi.SignedContractRequest{}.ObjectType()
 	own.Valid = func(crypto.SignableTextObject) bool { return true }
 	shared := (&kindModule{}).SwarmKinds()[0]
 	incomplete := shared
@@ -320,11 +320,11 @@ func TestDuplicateProviderKindDropped(t *testing.T) {
 	}
 	// note: the own kind refuses a request with a nil permit, and the
 	// provider's would accept it.
-	body := user.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), []*auth.Permit{nil})
+	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), []*auth.Permit{nil})
 	if k.swarm.Requests[own.Type].Valid(body) {
 		t.Error("a provider's kind replaced the module's own contract request kind")
 	}
-	if a := k.answers[own.Type]; a.Action(nil, nil).ObjectType() != (user.ApproveContractRequestAction{}).ObjectType() {
+	if a := k.answers[own.Type]; a.Action(nil, nil).ObjectType() != (userapi.ApproveContractRequestAction{}).ObjectType() {
 		t.Error("a provider's answer kind replaced the module's own")
 	}
 }

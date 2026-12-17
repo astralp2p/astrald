@@ -12,7 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	"github.com/astralp2p/astrald/mod/crypto"
 )
 
 // readOn reads the object id from target's objects.read as from itself, through from's links.
@@ -51,7 +51,7 @@ func TestMemberCannotReadUserKeyObjectOnSibling(t *testing.T) {
 		}
 	}
 
-	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(userID))
+	keyID, err := a.Modules().Find("crypto").(crypto.Module).PrivateKeyID(secp256k1.FromIdentity(userID))
 	if err != nil {
 		t.Fatalf("find the user's key on a: %v", err)
 	}

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -59,7 +59,7 @@ func (f *fileFixture) addEntry(t *testing.T, obj astral.Object) *astral.ObjectID
 // with origin, disconnects at once, and returns what the op answered.
 func (f *fileFixture) file(t *testing.T, caller *astral.Identity, origin string) []astral.Object {
 	t.Helper()
-	objs, err := routeOp(t, f.mod.OpFileExpelRequest, query.New(caller, f.nodeID, user.OpFileExpelRequest+"?identity=x", nil), origin, nil)
+	objs, err := routeOp(t, f.mod.OpFileExpelRequest, query.New(caller, f.nodeID, userapi.OpFileExpelRequest+"?identity=x", nil), origin, nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -90,14 +90,14 @@ func TestMemberFilesExpelRequest(t *testing.T) {
 		t.Fatalf("answered %v; want an entry ID", first[0])
 	}
 	stored, _ := f.mod.swarmState.Get(id)
-	r, ok := stored.(*user.SignedExpelRequest)
+	r, ok := stored.(*userapi.SignedExpelRequest)
 	switch {
 	case !ok || r.IsNil():
-		t.Fatalf("the set holds %v at %v; want a %v", stored, id, user.SignedExpelRequest{}.ObjectType())
+		t.Fatalf("the set holds %v at %v; want a %v", stored, id, userapi.SignedExpelRequest{}.ObjectType())
 	case !r.FiledBy.IsEqual(f.nodeID), !r.Subject.IsEqual(f.subject):
 		t.Fatalf("%v asks to expel %v; want the node %v to ask to expel %v", r.FiledBy, r.Subject, f.nodeID, f.subject)
-	case !isValidSig(r.FiledBySig), !r.Timeout.Time().Equal(user.RequestDeadline(r.FiledAt).Time()):
-		t.Fatalf("the request is signed %v and open until %v; want the node's signature, open until %v", r.FiledBySig, r.Timeout, user.RequestDeadline(r.FiledAt))
+	case !isValidSig(r.FiledBySig), !r.Timeout.Time().Equal(userapi.RequestDeadline(r.FiledAt).Time()):
+		t.Fatalf("the request is signed %v and open until %v; want the node's signature, open until %v", r.FiledBySig, r.Timeout, userapi.RequestDeadline(r.FiledAt))
 	}
 
 	again := f.file(t, f.manager, "")
@@ -143,7 +143,7 @@ func TestFileExpelRequestRefusals(t *testing.T) {
 		{"an unclaimed node", func(f *fileFixture) *astral.Identity {
 			_ = f.mod.config.ActiveContract.Clear(nil)
 			return f.nodeID
-		}, "", user.ErrNoActiveContract.Error()},
+		}, "", userapi.ErrNoActiveContract.Error()},
 		{"the zero identity", func(f *fileFixture) *astral.Identity {
 			f.mod.Dir = &resolvingDir{id: &astral.Identity{}}
 			return f.nodeID
@@ -173,13 +173,13 @@ func TestFileExpelRequestRefusesAboveOpenRequestCap(t *testing.T) {
 	f := newFileFixture(t, true)
 	ctx := astral.NewContext(nil)
 
-	expired := user.NewExpelRequest(f.nodeID, f.subject)
-	expired.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
-	expired.Timeout = user.RequestDeadline(expired.FiledAt)
-	f.addEntry(t, &user.SignedExpelRequest{ExpelRequest: expired, FiledBySig: validSig()})
+	expired := userapi.NewExpelRequest(f.nodeID, f.subject)
+	expired.FiledAt = astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
+	expired.Timeout = userapi.RequestDeadline(expired.FiledAt)
+	f.addEntry(t, &userapi.SignedExpelRequest{ExpelRequest: expired, FiledBySig: validSig()})
 	other := astral.GenerateIdentity()
 	f.addEntry(t, nodeContract(f.userID, other))
-	f.addEntry(t, &user.SignedExpelRequest{ExpelRequest: user.NewExpelRequest(other, f.subject), FiledBySig: validSig()})
+	f.addEntry(t, &userapi.SignedExpelRequest{ExpelRequest: userapi.NewExpelRequest(other, f.subject), FiledBySig: validSig()})
 
 	var last *astral.ObjectID
 	for range maxOpenExpelRequests - 1 {
@@ -201,7 +201,7 @@ func TestFileExpelRequestRefusesAboveOpenRequestCap(t *testing.T) {
 	f.requireCount(t, len(held))
 
 	lastRequest, _ := f.mod.swarmState.Get(last)
-	f.mod.Dir = &resolvingDir{id: lastRequest.(*user.SignedExpelRequest).Subject}
+	f.mod.Dir = &resolvingDir{id: lastRequest.(*userapi.SignedExpelRequest).Subject}
 	objs := f.file(t, f.nodeID, "")
 	if len(objs) != 1 {
 		t.Fatalf("the call for an open request answered %v; want its entry ID", objs)
@@ -242,7 +242,7 @@ func TestAwaitReturnsExpulsionOutcome(t *testing.T) {
 	if _, ok := objs[3].(*astral.EOS); !ok {
 		t.Fatalf("the op answered %v last; want eos", objs[3])
 	}
-	e, ok := ban.(*user.SignedExpulsion)
+	e, ok := ban.(*userapi.SignedExpulsion)
 	if !ok || e.RequestID == nil || !e.RequestID.IsEqual(id) || !e.Subject.IsEqual(f.subject) {
 		t.Fatalf("the approval answered %v; want the ban of %v naming the request %v", ban, f.subject, id)
 	}
@@ -269,7 +269,7 @@ func (f *fileFixture) startFiling(t *testing.T) (*answerWriter, <-chan struct{})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
 	t.Cleanup(cancel)
 	w := &answerWriter{}
-	q := astral.Launch(query.New(f.nodeID, f.nodeID, user.OpFileExpelRequest+"?identity=x", nil))
+	q := astral.Launch(query.New(f.nodeID, f.nodeID, userapi.OpFileExpelRequest+"?identity=x", nil))
 	requester, err := op.RouteQuery(ctx, q, w)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -285,8 +285,8 @@ func (f *fileFixture) awaitRequest(t *testing.T) *astral.ObjectID {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		var found *astral.ObjectID
-		f.mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, _ user.RequestStatus, obj astral.Object) bool {
-			if _, ok := obj.(*user.SignedExpelRequest); ok {
+		f.mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, _ userapi.RequestStatus, obj astral.Object) bool {
+			if _, ok := obj.(*userapi.SignedExpelRequest); ok {
 				found = id
 			}
 			return found == nil
@@ -304,7 +304,7 @@ func (f *fileFixture) awaitRequest(t *testing.T) *astral.ObjectID {
 // from caller, and returns the entry the op answered.
 func (f *fileFixture) answer(t *testing.T, caller *astral.Identity, id *astral.ObjectID, answer string) astral.Object {
 	t.Helper()
-	q := query.New(caller, f.nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer="+answer, nil)
+	q := query.New(caller, f.nodeID, userapi.OpAnswerRequest+"?id="+id.String()+"&answer="+answer, nil)
 	objs, err := routeOp(t, f.mod.OpAnswerRequest, q, "", nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)

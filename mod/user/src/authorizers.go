@@ -1,7 +1,7 @@
 package user
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -90,7 +90,7 @@ func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAc
 // note: AuthorizeSeeObjects answers the object reads.
 // note: widening StoreObjects or AdminObjects to siblings is a decision the
 // node's operator makes, not a default (operator, 2026-12-08).
-func objectsAuthorizer[T auth.ActionObject](mod *Module) authmod.Func[T] {
+func objectsAuthorizer[T authapi.ActionObject](mod *Module) authmod.Func[T] {
 	return func(_ *astral.Context, a T) bool {
 		return mod.authorizeUserOrNode(a.Actor())
 	}

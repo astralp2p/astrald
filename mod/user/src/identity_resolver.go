@@ -3,7 +3,7 @@ package user
 import (
 	"errors"
 
-	"github.com/astralp2p/astral-go/api/dir"
+	dirapi "github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	dirmod "github.com/astralp2p/astrald/mod/dir"
@@ -41,7 +41,7 @@ func (mod *Module) resolveNode(name string) (*astral.Identity, error) {
 	id, err := mod.Dir.ResolveIdentity(name)
 	switch {
 	case err != nil:
-		return nil, dir.ErrUnknownIdentity
+		return nil, dirapi.ErrUnknownIdentity
 	case id.IsZero():
 		return nil, astral.ErrZeroIdentity
 	}

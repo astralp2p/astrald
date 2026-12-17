@@ -3,7 +3,7 @@ package user
 import (
 	"slices"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -38,7 +38,7 @@ import (
 // (authmod.RequestablePermit).
 func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
 	actor := a.Actor()
-	if !mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(actor)}) {
+	if !mod.Auth.Authorize(ctx, &user.ManageSwarmAction{Action: authapi.NewAction(actor)}) {
 		return false
 	}
 	obj, _ := mod.swarmState.Get(a.RequestID)
@@ -46,7 +46,7 @@ func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.
 	if !ok || r.IsNil() || r.FiledBy.IsEqual(actor) || !mod.IsSwarmMember(r.FiledBy) {
 		return false
 	}
-	return !slices.ContainsFunc(r.Permits, func(p *auth.Permit) bool {
+	return !slices.ContainsFunc(r.Permits, func(p *authapi.Permit) bool {
 		return !mod.holdsPermit(ctx, actor, p)
 	})
 }
@@ -68,11 +68,11 @@ func (mod *Module) AuthorizeApproveContractRequest(ctx *astral.Context, a *user.
 // this node as an issuer ignore them. The user's indexer clause of
 // ServeObjects refuses the empty role, and this node's issuer clause answers
 // for that action.
-func (mod *Module) holdsPermit(ctx *astral.Context, actor *astral.Identity, p *auth.Permit) bool {
+func (mod *Module) holdsPermit(ctx *astral.Context, actor *astral.Identity, p *authapi.Permit) bool {
 	if authmod.RequestablePermit(p) != nil {
 		return false
 	}
-	action, ok := astral.New(string(p.Action)).(auth.ActionObject)
+	action, ok := astral.New(string(p.Action)).(authapi.ActionObject)
 	if !ok {
 		return false
 	}

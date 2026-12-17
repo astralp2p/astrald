@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -68,7 +68,7 @@ func (mod *Module) verifySwarmEntry(obj astral.Object) error {
 }
 
 // verifySignature checks that sig is the signature of signer on obj.
-func (mod *Module) verifySignature(signer *astral.Identity, sig *cryptoapi.Signature, obj cryptoapi.SignableTextObject) error {
+func (mod *Module) verifySignature(signer *astral.Identity, sig *crypto.Signature, obj crypto.SignableTextObject) error {
 	return mod.Crypto.Verify(secp256k1.FromIdentity(signer), sig, obj)
 }
 

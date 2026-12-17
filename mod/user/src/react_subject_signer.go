@@ -5,9 +5,9 @@ import (
 	"slices"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
@@ -27,11 +27,11 @@ import (
 // note: the design is signing rule 2 of https://wiki.satforge.dev/doc/orchestrate-contract-signing-through-swarmstate-proposals-gVU0mtp5k9
 type subjectSigner struct {
 	node *astral.Identity
-	sign func(ctx *astral.Context, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error)
+	sign func(ctx *astral.Context, obj crypto.SignableTextObject) (*crypto.Signature, error)
 }
 
 // react returns the signature of node on the contract of p, or nothing.
-func (s *subjectSigner) react(ctx *astral.Context, v usermod.SwarmView, p *user.SignedContractProposal) ([]astral.Object, error) {
+func (s *subjectSigner) react(ctx *astral.Context, v usermod.SwarmView, p *userapi.SignedContractProposal) ([]astral.Object, error) {
 	// why mayAccept first: Expelled scans the set, and most proposals answer
 	// requests of other nodes.
 	if p.IsNil() || p.Contract == nil || !s.mayAccept(v, p.Contract) || v.Expelled(p.ProposedBy) {
@@ -53,7 +53,7 @@ func (s *subjectSigner) react(ctx *astral.Context, v usermod.SwarmView, p *user.
 	if err != nil {
 		return nil, fmt.Errorf("sign proposal %v as %v: %w", proposalID, s.node, err)
 	}
-	return []astral.Object{&user.ContractSignature{ProposalID: proposalID, Signer: s.node, Sig: sig}}, nil
+	return []astral.Object{&userapi.ContractSignature{ProposalID: proposalID, Signer: s.node, Sig: sig}}, nil
 }
 
 // mayAccept reports whether c names node as its subject and not as its
@@ -70,7 +70,7 @@ func (s *subjectSigner) mayAccept(v usermod.SwarmView, c *auth.Contract) bool {
 		return false
 	}
 	obj, _ := v.Get(c.RequestID)
-	r, ok := obj.(*user.SignedContractRequest)
+	r, ok := obj.(*userapi.SignedContractRequest)
 	if !ok || r.IsNil() || !r.FiledBy.IsEqual(s.node) {
 		return false
 	}
@@ -83,7 +83,7 @@ func (s *subjectSigner) mayAccept(v usermod.SwarmView, c *auth.Contract) bool {
 // why the delegation is left out: the answering node sets the delegation of
 // each permit, so the permits of a proposal differ from the request there.
 // why the action first: it skips the encoding of the other permits.
-func asksFor(r *user.ContractRequest, permits []*auth.Permit) bool {
+func asksFor(r *userapi.ContractRequest, permits []*auth.Permit) bool {
 	return !slices.ContainsFunc(permits, func(p *auth.Permit) bool {
 		return p == nil || !slices.ContainsFunc(r.Permits, func(rp *auth.Permit) bool {
 			return rp != nil && rp.Action == p.Action && samePermit(rp, p)
@@ -112,8 +112,8 @@ func signedBy(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Ide
 
 // signatureOf returns the first signature of signer on the proposal
 // proposalID that v holds, or nil.
-func signatureOf(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Identity) *user.ContractSignature {
-	return findEntry(v, func(s *user.ContractSignature) bool {
+func signatureOf(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.Identity) *userapi.ContractSignature {
+	return findEntry(v, func(s *userapi.ContractSignature) bool {
 		return s.ProposalID != nil && s.ProposalID.IsEqual(proposalID) && s.Signer.IsEqual(signer)
 	})
 }
@@ -121,6 +121,6 @@ func signatureOf(v swarmstate.View, proposalID *astral.ObjectID, signer *astral.
 // signAsNode signs obj with the node key.
 // todo: answer_contract.go and join_verify.go sign with the node key inline;
 // have them call signAsNode.
-func (mod *Module) signAsNode(ctx *astral.Context, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+func (mod *Module) signAsNode(ctx *astral.Context, obj crypto.SignableTextObject) (*crypto.Signature, error) {
 	return mod.Crypto.Sign(ctx, secp256k1.FromIdentity(mod.node.Identity()), obj)
 }

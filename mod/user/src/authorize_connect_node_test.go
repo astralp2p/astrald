@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/nodes"
 	nodesClient "github.com/astralp2p/astral-go/api/nodes/client"
 	"github.com/astralp2p/astral-go/api/user"
@@ -43,7 +43,7 @@ func authOf(n *nodetest.Node) authmod.Module {
 }
 
 // indexSigned has issuer sign c as its issuer and subject as its subject, and target index it.
-func indexSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodetest.Node) {
+func indexSigned(t *testing.T, c *authapi.Contract, issuer, subject, target *nodetest.Node) {
 	t.Helper()
 
 	sc := signedBy(t, c, issuer, subject)
@@ -54,7 +54,7 @@ func indexSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodete
 
 // storeSigned has issuer sign c as its issuer and subject as its subject, and
 // adds it to the swarm state of target, which indexes it.
-func storeSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodetest.Node) {
+func storeSigned(t *testing.T, c *authapi.Contract, issuer, subject, target *nodetest.Node) {
 	t.Helper()
 
 	sc := signedBy(t, c, issuer, subject)
@@ -64,11 +64,11 @@ func storeSigned(t *testing.T, c *auth.Contract, issuer, subject, target *nodete
 }
 
 // signedBy has issuer sign c as its issuer and subject as its subject.
-func signedBy(t *testing.T, c *auth.Contract, issuer, subject *nodetest.Node) *auth.SignedContract {
+func signedBy(t *testing.T, c *authapi.Contract, issuer, subject *nodetest.Node) *authapi.SignedContract {
 	t.Helper()
 
 	ctx := astral.NewContext(nil)
-	sc := &auth.SignedContract{Contract: c}
+	sc := &authapi.SignedContract{Contract: c}
 	if _, err := authOf(issuer).SignIssuer(ctx, sc); err != nil {
 		t.Fatalf("%v signs as the issuer: %v", issuer.Identity(), err)
 	}
@@ -79,11 +79,11 @@ func signedBy(t *testing.T, c *auth.Contract, issuer, subject *nodetest.Node) *a
 }
 
 // permitTo is a contract from issuer to subject with one permit for action.
-func permitTo(issuer, subject *astral.Identity, action string) *auth.Contract {
-	return &auth.Contract{
+func permitTo(issuer, subject *astral.Identity, action string) *authapi.Contract {
+	return &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   []*auth.Permit{{Action: astral.String8(action)}},
+		Permits:   []*authapi.Permit{{Action: astral.String8(action)}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 }
@@ -115,17 +115,17 @@ func TestMemberKeepsConnectivityBetweenRealNodes(t *testing.T) {
 	if err := resolveOn(m, a); err != nil {
 		t.Fatalf("the Member m on a: %v; want endpoints", err)
 	}
-	if err := linksOn(m, a); !errors.Is(err, auth.ErrNotPermitted) {
-		t.Fatalf("nodes.links for the Member m on a: %v; want %v", err, auth.ErrNotPermitted)
+	if err := linksOn(m, a); !errors.Is(err, authapi.ErrNotPermitted) {
+		t.Fatalf("nodes.links for the Member m on a: %v; want %v", err, authapi.ErrNotPermitted)
 	}
-	if err := resolveOn(outsider, a); !errors.Is(err, auth.ErrNotPermitted) {
-		t.Fatalf("the outsider on a: %v; want %v", err, auth.ErrNotPermitted)
+	if err := resolveOn(outsider, a); !errors.Is(err, authapi.ErrNotPermitted) {
+		t.Fatalf("the outsider on a: %v; want %v", err, authapi.ErrNotPermitted)
 	}
 
-	for _, action := range []string{nodes.ConnectAction{}.ObjectType(), auth.AdminNetworkAction{}.ObjectType()} {
+	for _, action := range []string{nodes.ConnectAction{}.ObjectType(), authapi.AdminNetworkAction{}.ObjectType()} {
 		indexSigned(t, permitTo(m.Identity(), outsider.Identity(), action), m, outsider, a)
-		if err := resolveOn(outsider, a); !errors.Is(err, auth.ErrNotPermitted) {
-			t.Fatalf("the outsider holding m's %v contract on a: %v; want %v", action, err, auth.ErrNotPermitted)
+		if err := resolveOn(outsider, a); !errors.Is(err, authapi.ErrNotPermitted) {
+			t.Fatalf("the outsider holding m's %v contract on a: %v; want %v", action, err, authapi.ErrNotPermitted)
 		}
 	}
 }

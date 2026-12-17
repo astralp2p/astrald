@@ -3,7 +3,7 @@ package user
 import (
 	"github.com/astralp2p/astral-go/api/events"
 	"github.com/astralp2p/astral-go/api/nearby"
-	"github.com/astralp2p/astral-go/api/nodes"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	nodesmod "github.com/astralp2p/astrald/mod/nodes"
@@ -35,9 +35,9 @@ func (mod *Module) ReceiveObject(drop objects.Drop) error {
 		}
 
 		switch e := o.Data.(type) {
-		case *nodes.LinkCreatedEvent:
+		case *nodesapi.LinkCreatedEvent:
 			mod.onLinkCreated(e.RemoteIdentity)
-		case *nodes.LinkClosedEvent:
+		case *nodesapi.LinkClosedEvent:
 			mod.forgetUnlinkedPeer(e.RemoteIdentity)
 		case *user.SwarmMemberJoined:
 			// why: a member learned while linked gets no link-up of its own.
@@ -50,7 +50,7 @@ func (mod *Module) ReceiveObject(drop objects.Drop) error {
 		case *nearby.PeerSeen:
 			// why: onPeerSeen waits for the module to be ready, which must not hold up the receivers.
 			go mod.onPeerSeen(e)
-		case *nodes.EndpointsUpdatedEvent:
+		case *nodesapi.EndpointsUpdatedEvent:
 			mod.wakeSibling(e.Identity)
 		}
 	}

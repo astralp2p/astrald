@@ -1,7 +1,7 @@
 package user
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -12,8 +12,8 @@ import (
 // a change here reaches them.
 func (mod *Module) serveObjectsAuthorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		authmod.Func[*auth.ServeObjectsAction](mod.AuthorizeServeObjects),
-		authmod.ChainIssuer(authmod.Func[*auth.ServeObjectsAction](mod.AuthorizeServeObjectsAsIssuer)),
+		authmod.Func[*authapi.ServeObjectsAction](mod.AuthorizeServeObjects),
+		authmod.ChainIssuer(authmod.Func[*authapi.ServeObjectsAction](mod.AuthorizeServeObjectsAsIssuer)),
 	}
 }
 
@@ -32,8 +32,8 @@ func (mod *Module) serveObjectsAuthorizers() []authmod.TypedHandler {
 // app reaches every role, the indexer included, through a contract this node
 // signed (AuthorizeServeObjectsAsIssuer), narrowed by the role constraint of
 // its permit, and the indexer role through a contract chain rooted in the user.
-func (mod *Module) AuthorizeServeObjects(ctx *astral.Context, a *auth.ServeObjectsAction) bool {
-	if a.Role != auth.RoleIndexer || a.Actor().IsZero() {
+func (mod *Module) AuthorizeServeObjects(ctx *astral.Context, a *authapi.ServeObjectsAction) bool {
+	if a.Role != authapi.RoleIndexer || a.Actor().IsZero() {
 		return false
 	}
 	return a.Actor().IsEqual(mod.Identity())
@@ -50,6 +50,6 @@ func (mod *Module) AuthorizeServeObjects(ctx *astral.Context, a *auth.ServeObjec
 // node that issues each link of it (holdsPermit).
 // why every role: the permit narrows the role at its link, and without this
 // clause no chain reaches the describer, finder or searcher role.
-func (mod *Module) AuthorizeServeObjectsAsIssuer(ctx *astral.Context, a *auth.ServeObjectsAction) bool {
+func (mod *Module) AuthorizeServeObjectsAsIssuer(ctx *astral.Context, a *authapi.ServeObjectsAction) bool {
 	return a.Actor().IsEqual(mod.node.Identity())
 }

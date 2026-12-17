@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -33,7 +33,7 @@ func contractOpModule(t *testing.T, nodeID *astral.Identity, active *auth.Signed
 func askContract(t *testing.T, mod *Module, caller *astral.Identity) []astral.Object {
 	t.Helper()
 
-	objs, err := routeOp(t, mod.OpContract, query.New(caller, mod.node.Identity(), user.OpContract, nil), "", nil)
+	objs, err := routeOp(t, mod.OpContract, query.New(caller, mod.node.Identity(), userapi.OpContract, nil), "", nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestContractRefuses(t *testing.T) {
 		{"not linked", contractOpModule(t, nodeID, active), auth.ErrNotPermitted},
 		{"another node linked", contractOpModule(t, nodeID, active, astral.GenerateIdentity()), auth.ErrNotPermitted},
 		{"not linked and no contract", contractOpModule(t, nodeID, nil), auth.ErrNotPermitted},
-		{"linked and no contract", contractOpModule(t, nodeID, nil, caller), user.ErrNoActiveContract},
+		{"linked and no contract", contractOpModule(t, nodeID, nil, caller), userapi.ErrNoActiveContract},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,8 +102,8 @@ func TestContractIsMounted(t *testing.T) {
 		t.Fatalf("mount: %v", err)
 	}
 
-	name, ok := strings.CutPrefix(user.OpContract, usermod.ModuleName+".")
+	name, ok := strings.CutPrefix(userapi.OpContract, usermod.ModuleName+".")
 	if !ok || !mod.router.HasRoute(name) {
-		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, user.OpContract)
+		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, userapi.OpContract)
 	}
 }

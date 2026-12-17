@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/bip137sig"
-	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -24,8 +24,8 @@ import (
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	bip137src "github.com/astralp2p/astrald/mod/bip137sig/src"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	"github.com/astralp2p/astrald/mod/objects"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 // bootstrapWords are the words of tests/e2e/import-user-software-key.
@@ -44,21 +44,21 @@ const bootstrapUser = "02564ba75b0fc5869e12c0c89e56a9c4fbec9d23ed01e6d240aac8053
 // contract index is in memory.
 type claimAuth struct {
 	*indexAuth
-	nodeKey *crypto.PrivateKey
+	nodeKey *cryptoapi.PrivateKey
 }
 
-func (a *claimAuth) SignSubject(_ *astral.Context, sc *auth.SignedContract) (*crypto.Signature, error) {
-	sig, err := secp256k1sig.SignASN1(a.nodeKey, sc.SignableHash())
+func (a *claimAuth) SignSubject(_ *astral.Context, sc *auth.SignedContract) (*cryptoapi.Signature, error) {
+	sig, err := secp256k1mod.SignASN1(a.nodeKey, sc.SignableHash())
 	sc.SubjectSig = sig
 	return sig, err
 }
 
 func (a *claimAuth) VerifyContract(sc *auth.SignedContract) error {
-	err := secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Issuer), sc.SignableHash(), sc.IssuerSig)
+	err := secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(sc.Issuer), sc.SignableHash(), sc.IssuerSig)
 	if err != nil {
 		return err
 	}
-	return secp256k1sig.VerifyASN1(secp256k1.FromIdentity(sc.Subject), sc.SignableHash(), sc.SubjectSig)
+	return secp256k1mod.VerifyASN1(secp256k1api.FromIdentity(sc.Subject), sc.SignableHash(), sc.SubjectSig)
 }
 
 var errStoreFailed = errors.New("store failed")
@@ -66,16 +66,16 @@ var errStoreFailed = errors.New("store failed")
 // memObjects keeps every stored object and fails the store of objects of type
 // failType.
 type memObjects struct {
-	objectsmod.Module
+	objects.Module
 
 	mu       sync.Mutex
 	failType string
 	stored   []astral.Object
 }
 
-func (o *memObjects) WriteDefault() objectsmod.Repository { return nil }
+func (o *memObjects) WriteDefault() objects.Repository { return nil }
 
-func (o *memObjects) Store(_ *astral.Context, _ objectsmod.Repository, obj astral.Object) (*astral.ObjectID, error) {
+func (o *memObjects) Store(_ *astral.Context, _ objects.Repository, obj astral.Object) (*astral.ObjectID, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if obj.ObjectType() == o.failType {
@@ -119,7 +119,7 @@ type tokenIssuer struct {
 
 	mu     sync.Mutex
 	fail   error
-	issued []*apphost.AccessToken
+	issued []*apphostapi.AccessToken
 	ttl    []astral.Duration
 
 	// manager and state answer Manager and NodeState.
@@ -127,13 +127,13 @@ type tokenIssuer struct {
 	state   string
 }
 
-func (a *tokenIssuer) CreateAccessToken(id *astral.Identity, ttl astral.Duration) (*apphost.AccessToken, error) {
+func (a *tokenIssuer) CreateAccessToken(id *astral.Identity, ttl astral.Duration) (*apphostapi.AccessToken, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.fail != nil {
 		return nil, a.fail
 	}
-	token := &apphost.AccessToken{Identity: id, Token: astral.String8(astral.GenerateIdentity().String()[:16])}
+	token := &apphostapi.AccessToken{Identity: id, Token: astral.String8(astral.GenerateIdentity().String()[:16])}
 	a.issued = append(a.issued, token)
 	a.ttl = append(a.ttl, ttl)
 	return token, nil
@@ -143,10 +143,10 @@ func (a *tokenIssuer) Manager() *astral.Identity { return a.manager }
 
 func (a *tokenIssuer) NodeState(*astral.Context) string { return a.state }
 
-func (a *tokenIssuer) tokens() []*apphost.AccessToken {
+func (a *tokenIssuer) tokens() []*apphostapi.AccessToken {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]*apphost.AccessToken(nil), a.issued...)
+	return append([]*apphostapi.AccessToken(nil), a.issued...)
 }
 
 type bootstrapFixture struct {
@@ -160,9 +160,9 @@ type bootstrapFixture struct {
 
 // newBootstrapFixture is an unclaimed node with the real bip137sig derivation.
 func newBootstrapFixture() *bootstrapFixture {
-	nodeKey := secp256k1.New()
+	nodeKey := secp256k1api.New()
 	f := &bootstrapFixture{
-		nodeID:  secp256k1.Identity(secp256k1.PublicKey(nodeKey)),
+		nodeID:  secp256k1api.Identity(secp256k1api.PublicKey(nodeKey)),
 		auth:    &claimAuth{indexAuth: &indexAuth{}, nodeKey: nodeKey},
 		objects: &memObjects{},
 		keys:    &keyIndex{},
@@ -191,7 +191,7 @@ func identityOf(t *testing.T, words string) *astral.Identity {
 	if err != nil {
 		t.Fatalf("derive: %v", err)
 	}
-	return secp256k1.Identity(secp256k1.PublicKey(&key))
+	return secp256k1api.Identity(secp256k1api.PublicKey(&key))
 }
 
 // routeBootstrap sends one user.bootstrap query with origin, writes input to
@@ -379,8 +379,8 @@ func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identi
 
 func holdsKeyOf(objs []astral.Object, userID *astral.Identity) bool {
 	for _, obj := range objs {
-		key, ok := obj.(*crypto.PrivateKey)
-		if ok && secp256k1.Identity(secp256k1.PublicKey(key)).IsEqual(userID) {
+		key, ok := obj.(*cryptoapi.PrivateKey)
+		if ok && secp256k1api.Identity(secp256k1api.PublicKey(key)).IsEqual(userID) {
 			return true
 		}
 	}
@@ -653,11 +653,11 @@ func TestConcurrentClaimsCommitOnce(t *testing.T) {
 	f := newBootstrapFixture()
 	claims := make([]*auth.SignedContract, n)
 	for i := range claims {
-		userKey := secp256k1.New()
-		userID := secp256k1.Identity(secp256k1.PublicKey(userKey))
+		userKey := secp256k1api.New()
+		userID := secp256k1api.Identity(secp256k1api.PublicKey(userKey))
 		sc := &auth.SignedContract{Contract: membershipOf(t, userID, f.nodeID, 24*time.Hour)}
 		var err error
-		if sc.IssuerSig, err = secp256k1sig.SignASN1(userKey, sc.SignableHash()); err != nil {
+		if sc.IssuerSig, err = secp256k1mod.SignASN1(userKey, sc.SignableHash()); err != nil {
 			t.Fatalf("issuer sig: %v", err)
 		}
 		if _, err = f.auth.SignSubject(nil, sc); err != nil {
@@ -767,30 +767,30 @@ func TestBootstrapRefusesAnAppThatIsNotTheManager(t *testing.T) {
 // is set.
 type keySigner struct {
 	*keyIndex
-	key *crypto.PrivateKey
+	key *cryptoapi.PrivateKey
 
 	mu     sync.Mutex
 	fail   error
-	signed []crypto.SignableTextObject
+	signed []cryptoapi.SignableTextObject
 }
 
-func (c *keySigner) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
+func (c *keySigner) Sign(_ *astral.Context, key *cryptoapi.PublicKey, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.fail != nil {
 		return nil, c.fail
 	}
-	if !secp256k1.Identity(key).IsEqual(secp256k1.Identity(secp256k1.PublicKey(c.key))) {
+	if !secp256k1api.Identity(key).IsEqual(secp256k1api.Identity(secp256k1api.PublicKey(c.key))) {
 		return nil, errors.New("no signer holds the key")
 	}
 	c.signed = append(c.signed, obj)
-	return secp256k1sig.SignASN1(c.key, obj.SignableHash())
+	return secp256k1mod.SignASN1(c.key, obj.SignableHash())
 }
 
-func (c *keySigner) objects() []crypto.SignableTextObject {
+func (c *keySigner) objects() []cryptoapi.SignableTextObject {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return append([]crypto.SignableTextObject(nil), c.signed...)
+	return append([]cryptoapi.SignableTextObject(nil), c.signed...)
 }
 
 // newKeyModeFixture is an unclaimed node without the bip137sig module whose
@@ -798,17 +798,17 @@ func (c *keySigner) objects() []crypto.SignableTextObject {
 func newKeyModeFixture() (*bootstrapFixture, *keySigner, *astral.Identity) {
 	f := newBootstrapFixture()
 	f.mod.Bip137sig = nil
-	signer := &keySigner{keyIndex: f.keys, key: secp256k1.New()}
+	signer := &keySigner{keyIndex: f.keys, key: secp256k1api.New()}
 	f.mod.Crypto = signer
-	return f, signer, secp256k1.Identity(secp256k1.PublicKey(signer.key))
+	return f, signer, secp256k1api.Identity(secp256k1api.PublicKey(signer.key))
 }
 
 // otherKeySigner is keySigner that signs with its own key whatever key it is
 // asked to sign with.
 type otherKeySigner struct{ *keySigner }
 
-func (c otherKeySigner) Sign(_ *astral.Context, _ *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
-	return secp256k1sig.SignASN1(c.key, obj.SignableHash())
+func (c otherKeySigner) Sign(_ *astral.Context, _ *cryptoapi.PublicKey, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+	return secp256k1mod.SignASN1(c.key, obj.SignableHash())
 }
 
 // TestBootstrapKeyModeRefusesASignatureByAnotherKey: user.bootstrap in key
@@ -818,7 +818,7 @@ func (c otherKeySigner) Sign(_ *astral.Context, _ *crypto.PublicKey, obj crypto.
 func TestBootstrapKeyModeRefusesASignatureByAnotherKey(t *testing.T) {
 	f, signer, _ := newKeyModeFixture()
 	f.mod.Crypto = otherKeySigner{signer}
-	userID := secp256k1.Identity(secp256k1.PublicKey(secp256k1.New()))
+	userID := secp256k1api.Identity(secp256k1api.PublicKey(secp256k1api.New()))
 
 	objs, err := routeBootstrap(t, f, f.nodeID, "", "user.bootstrap?key="+userID.String(), nil)
 	if err != nil {

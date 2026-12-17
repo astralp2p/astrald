@@ -13,7 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
-	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	"github.com/astralp2p/astrald/mod/crypto"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -197,7 +197,7 @@ func permitOf(action string, constraints ...astral.Object) *auth.Permit {
 func TestMemberCannotReadUserKeyByFilingARequest(t *testing.T) {
 	a, b := runJoinedPair(t)
 	storeA := swarmStoreOf(t, a)
-	keyID, err := a.Modules().Find("crypto").(cryptomod.Module).PrivateKeyID(secp256k1.FromIdentity(activeContractOf(a).Issuer))
+	keyID, err := a.Modules().Find("crypto").(crypto.Module).PrivateKeyID(secp256k1.FromIdentity(activeContractOf(a).Issuer))
 	if err != nil {
 		t.Fatalf("find the user's key on a: %v", err)
 	}

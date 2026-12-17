@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 // TestRelayAdmissionStillGuardsIndex: admitToIndex guards the auth index of
@@ -35,10 +35,10 @@ func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 		t.Fatal("the index of n lacks the hosted_app contract of an app it hosts")
 	}
 
-	outsiderKey := secp256k1.New()
-	foreign, foreignApp := hostedBy(t, secp256k1.Identity(secp256k1.PublicKey(outsiderKey)))
+	outsiderKey := secp256k1api.New()
+	foreign, foreignApp := hostedBy(t, secp256k1api.Identity(secp256k1api.PublicKey(outsiderKey)))
 	var err error
-	if foreign.IssuerSig, err = secp256k1sig.SignASN1(outsiderKey, foreign.SignableHash()); err != nil {
+	if foreign.IssuerSig, err = secp256k1mod.SignASN1(outsiderKey, foreign.SignableHash()); err != nil {
 		t.Fatalf("sign as the outsider: %v", err)
 	}
 	if err = authOf(n).IndexContract(ctx, foreign); !errors.Is(err, authmod.ErrNotAdmitted) {
@@ -51,19 +51,19 @@ func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 
 // hostedBy returns a hosted_app contract from host to a new app, signed by
 // the app alone, and the app's identity.
-func hostedBy(t *testing.T, host *astral.Identity) (*auth.SignedContract, *astral.Identity) {
+func hostedBy(t *testing.T, host *astral.Identity) (*authapi.SignedContract, *astral.Identity) {
 	t.Helper()
 
-	key := secp256k1.New()
-	app := secp256k1.Identity(secp256k1.PublicKey(key))
-	sc := &auth.SignedContract{Contract: &auth.Contract{
+	key := secp256k1api.New()
+	app := secp256k1api.Identity(secp256k1api.PublicKey(key))
+	sc := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    host,
 		Subject:   app,
-		Permits:   []*auth.Permit{{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}},
+		Permits:   []*authapi.Permit{{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	var err error
-	if sc.SubjectSig, err = secp256k1sig.SignASN1(key, sc.SignableHash()); err != nil {
+	if sc.SubjectSig, err = secp256k1mod.SignASN1(key, sc.SignableHash()); err != nil {
 		t.Fatalf("sign as the app: %v", err)
 	}
 	return sc, app

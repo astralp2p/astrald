@@ -6,34 +6,34 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
-	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/crypto"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
+	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
 // heldKeys is a fake signer over the keys it holds.
 type heldKeys struct {
-	keys map[string]*cryptoapi.PrivateKey
+	keys map[string]*crypto.PrivateKey
 }
 
 // hold creates a key, holds it and returns its identity.
 func (h *heldKeys) hold() *astral.Identity {
-	key := secp256k1.New()
-	id := secp256k1.Identity(secp256k1.PublicKey(key))
+	key := secp256k1api.New()
+	id := secp256k1api.Identity(secp256k1api.PublicKey(key))
 	h.keys[id.String()] = key
 	return id
 }
 
 // sign signs obj with the key of id, and fails t when the key is not held.
-func (h *heldKeys) sign(t *testing.T, id *astral.Identity, obj cryptoapi.SignableTextObject) *cryptoapi.Signature {
+func (h *heldKeys) sign(t *testing.T, id *astral.Identity, obj crypto.SignableTextObject) *crypto.Signature {
 	t.Helper()
 	key, ok := h.keys[id.String()]
 	if !ok {
 		t.Fatalf("key of %v not held", id)
 	}
-	sig, err := secp256k1sig.SignASN1(key, obj.SignableHash())
+	sig, err := secp256k1mod.SignASN1(key, obj.SignableHash())
 	if err != nil {
 		t.Fatalf("sign as %v: %v", id, err)
 	}
@@ -49,7 +49,7 @@ type assemblyFixture struct {
 }
 
 func newAssemblyFixture() *assemblyFixture {
-	keys := &heldKeys{keys: map[string]*cryptoapi.PrivateKey{}}
+	keys := &heldKeys{keys: map[string]*crypto.PrivateKey{}}
 	issuer := keys.hold()
 	p := &user.SignedContractProposal{
 		ContractProposal: &user.ContractProposal{Contract: contractWith(issuer, keys.hold(), seeObjects).Contract, ProposedBy: issuer},
@@ -104,7 +104,7 @@ func requireContract(t *testing.T, out []astral.Object, p *user.SignedContractPr
 	return sc
 }
 
-func sameSig(a, b *cryptoapi.Signature) bool {
+func sameSig(a, b *crypto.Signature) bool {
 	return a != nil && b != nil && a.Scheme == b.Scheme && bytes.Equal(a.Data, b.Data)
 }
 

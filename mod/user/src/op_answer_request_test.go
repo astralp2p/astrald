@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/crypto"
-	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -26,11 +26,11 @@ import (
 // nodeKeyCrypto signs with key, the node key, and holds no other key.
 type nodeKeyCrypto struct {
 	cryptomod.Module
-	key *crypto.PrivateKey
+	key *cryptoapi.PrivateKey
 }
 
-func (c nodeKeyCrypto) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto.SignableTextObject) (*crypto.Signature, error) {
-	if !bytes.Equal(key.Key, secp256k1.PublicKey(c.key).Key) {
+func (c nodeKeyCrypto) Sign(_ *astral.Context, key *cryptoapi.PublicKey, obj cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+	if !bytes.Equal(key.Key, secp256k1api.PublicKey(c.key).Key) {
 		return nil, errors.New("key not held")
 	}
 	return secp256k1mod.SignASN1(c.key, obj.SignableHash())
@@ -42,12 +42,12 @@ func (c nodeKeyCrypto) Sign(_ *astral.Context, key *crypto.PublicKey, obj crypto
 type answerAuth struct {
 	recordingAuth
 	callerOK bool
-	callers  []*user.AnswerRequestAction
+	callers  []*userapi.AnswerRequestAction
 	local    []bool
 }
 
-func (a *answerAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
-	c, ok := action.(*user.AnswerRequestAction)
+func (a *answerAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+	c, ok := action.(*userapi.AnswerRequestAction)
 	if !ok {
 		return a.recordingAuth.Authorize(ctx, action)
 	}
@@ -61,18 +61,18 @@ func (a *answerAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bo
 type answerFixture struct {
 	mod    *Module
 	auth   *answerAuth
-	key    *crypto.PrivateKey
+	key    *cryptoapi.PrivateKey
 	nodeID *astral.Identity
 }
 
 func newAnswerFixture(t *testing.T, verdict bool, entries ...astral.Object) *answerFixture {
 	t.Helper()
-	key := secp256k1.New()
+	key := secp256k1api.New()
 	f := &answerFixture{
 		mod:    readModule(t, newMemFiles(), entries...),
 		auth:   &answerAuth{recordingAuth: recordingAuth{verdict: verdict}, callerOK: true},
 		key:    key,
-		nodeID: secp256k1.Identity(secp256k1.PublicKey(key)),
+		nodeID: secp256k1api.Identity(secp256k1api.PublicKey(key)),
 	}
 	f.mod.Auth = f.auth
 	f.mod.Crypto = nodeKeyCrypto{key: key}
@@ -90,7 +90,7 @@ func (f *answerFixture) answer(t *testing.T, caller *astral.Identity, id *astral
 // answerAs is answer with the as argument; "" leaves it out.
 func (f *answerFixture) answerAs(t *testing.T, caller *astral.Identity, id *astral.ObjectID, answer, as, origin string) []astral.Object {
 	t.Helper()
-	q := query.New(caller, f.nodeID, user.OpAnswerRequest+"?id="+id.String()+"&answer="+answer+"&as="+as, nil)
+	q := query.New(caller, f.nodeID, userapi.OpAnswerRequest+"?id="+id.String()+"&answer="+answer+"&as="+as, nil)
 	objs, err := routeOp(t, f.mod.OpAnswerRequest, q, origin, nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -116,43 +116,43 @@ func answerRequests() []astral.Object {
 // at filedAt and open for an hour from then.
 func answerRequestsFiledAt(filedAt astral.Time) []astral.Object {
 	filer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
-	contract := user.NewContractRequest(filer, subject, nil)
-	contract.FiledAt, contract.Timeout = filedAt, user.RequestDeadline(filedAt)
-	expel := user.NewExpelRequest(filer, subject)
-	expel.FiledAt, expel.Timeout = filedAt, user.RequestDeadline(filedAt)
+	contract := userapi.NewContractRequest(filer, subject, nil)
+	contract.FiledAt, contract.Timeout = filedAt, userapi.RequestDeadline(filedAt)
+	expel := userapi.NewExpelRequest(filer, subject)
+	expel.FiledAt, expel.Timeout = filedAt, userapi.RequestDeadline(filedAt)
 	return []astral.Object{
-		&user.SignedContractRequest{ContractRequest: contract, FiledBySig: validSig()},
-		&user.SignedExpelRequest{ExpelRequest: expel, FiledBySig: validSig()},
-		&user.SignedJoinRequest{JoinRequest: &user.JoinRequest{
-			Joiner: subject, Carrier: filer, FiledAt: filedAt, Timeout: user.RequestDeadline(filedAt),
+		&userapi.SignedContractRequest{ContractRequest: contract, FiledBySig: validSig()},
+		&userapi.SignedExpelRequest{ExpelRequest: expel, FiledBySig: validSig()},
+		&userapi.SignedJoinRequest{JoinRequest: &userapi.JoinRequest{
+			Joiner: subject, Carrier: filer, FiledAt: filedAt, Timeout: userapi.RequestDeadline(filedAt),
 		}, CarrierSig: validSig()},
 	}
 }
 
 // expiredExpelRequest returns an expel request whose Timeout passed an hour
 // ago.
-func expiredExpelRequest() *user.SignedExpelRequest {
-	body := user.NewExpelRequest(astral.GenerateIdentity(), astral.GenerateIdentity())
-	body.FiledAt = astral.Time(time.Now().Add(-2 * user.RequestTimeout))
-	body.Timeout = user.RequestDeadline(body.FiledAt)
-	return &user.SignedExpelRequest{ExpelRequest: body, FiledBySig: validSig()}
+func expiredExpelRequest() *userapi.SignedExpelRequest {
+	body := userapi.NewExpelRequest(astral.GenerateIdentity(), astral.GenerateIdentity())
+	body.FiledAt = astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
+	body.Timeout = userapi.RequestDeadline(body.FiledAt)
+	return &userapi.SignedExpelRequest{ExpelRequest: body, FiledBySig: validSig()}
 }
 
 // stubKind approves a request with an Approval this node signs, under
 // ApproveExpelAction, and counts its calls in calls.
 func stubKind(calls *int) answerKind {
 	return answerKind{
-		action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-			return &user.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
+		action: func(actor *astral.Identity, id *astral.ObjectID) authapi.ActionObject {
+			return &userapi.ApproveExpelAction{Action: authapi.NewAction(actor), RequestID: id}
 		},
 		approve: func(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
 			*calls++
-			a := user.NewApproval(signer, id)
-			sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(a.Issuer), a)
+			a := userapi.NewApproval(signer, id)
+			sig, err := mod.Crypto.Sign(ctx, secp256k1api.FromIdentity(a.Issuer), a)
 			if err != nil {
 				return nil, err
 			}
-			return []astral.Object{&user.SignedApproval{Approval: a, IssuerSig: sig}}, nil
+			return []astral.Object{&userapi.SignedApproval{Approval: a, IssuerSig: sig}}, nil
 		},
 	}
 }
@@ -204,14 +204,14 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 			if len(objs) != 1 {
 				t.Fatalf("answered %v; want one decline", objs)
 			}
-			d, ok := objs[0].(*user.SignedDecline)
+			d, ok := objs[0].(*userapi.SignedDecline)
 			if !ok || d.IsNil() {
-				t.Fatalf("answered %v; want a %v", objs[0], user.SignedDecline{}.ObjectType())
+				t.Fatalf("answered %v; want a %v", objs[0], userapi.SignedDecline{}.ObjectType())
 			}
 			if !d.Issuer.IsEqual(f.nodeID) || !d.RequestID.IsEqual(id) {
 				t.Fatalf("declined %v as %v; want %v as the node %v", d.RequestID, d.Issuer, id, f.nodeID)
 			}
-			if err := secp256k1mod.VerifyASN1(secp256k1.PublicKey(f.key), d.SignableHash(), d.IssuerSig); err != nil {
+			if err := secp256k1mod.VerifyASN1(secp256k1api.PublicKey(f.key), d.SignableHash(), d.IssuerSig); err != nil {
 				t.Fatalf("the node key did not sign the decline: %v", err)
 			}
 			if _, stored := f.mod.swarmState.Get(mustID(t, d)); !stored {
@@ -235,7 +235,7 @@ func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
 
 	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
 
-	requireRefusal(t, objs, auth.ErrNotPermitted.Error())
+	requireRefusal(t, objs, authapi.ErrNotPermitted.Error())
 	f.requireUnchanged(t, before)
 	requireBatch(t, react(t, f.mod), req, f.key)
 }
@@ -245,7 +245,7 @@ func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
 // auth is asked, and writes nothing.
 func TestApproveRefusesFutureRequestOfEveryKind(t *testing.T) {
 	calls := 0
-	requests := answerRequestsFiledAt(astral.Time(time.Now().Add(user.RequestTimeout / 2)))
+	requests := answerRequestsFiledAt(astral.Time(time.Now().Add(userapi.RequestTimeout / 2)))
 	kinds := map[string]answerKind{}
 	for _, req := range requests {
 		kinds[req.ObjectType()] = stubKind(&calls)
@@ -293,7 +293,7 @@ func loadLater(t *testing.T, mod *Module, entries ...astral.Object) {
 // closes ready wait for it, so a request that Run loads is answered and
 // listed, not refused as unknown or left out of a bare eos.
 func TestAnswerRequestAndSwarmRequestsWaitForReady(t *testing.T) {
-	t.Run(user.OpAnswerRequest, func(t *testing.T) {
+	t.Run(userapi.OpAnswerRequest, func(t *testing.T) {
 		req := answerRequests()[1]
 		f := newAnswerFixture(t, true)
 		loadLater(t, f.mod, req)
@@ -303,17 +303,17 @@ func TestAnswerRequestAndSwarmRequestsWaitForReady(t *testing.T) {
 		if len(objs) != 1 {
 			t.Fatalf("answered %v; want one decline", objs)
 		}
-		if d, ok := objs[0].(*user.SignedDecline); !ok || d.IsNil() || !d.RequestID.IsEqual(mustID(t, req)) {
+		if d, ok := objs[0].(*userapi.SignedDecline); !ok || d.IsNil() || !d.RequestID.IsEqual(mustID(t, req)) {
 			t.Fatalf("answered %v; want the Decline of %v", objs[0], mustID(t, req))
 		}
 	})
-	t.Run(user.OpSwarmRequests, func(t *testing.T) {
+	t.Run(userapi.OpSwarmRequests, func(t *testing.T) {
 		req := answerRequests()[1]
 		mod := readModule(t, newMemFiles())
 		loadLater(t, mod, req)
 		caller := astral.GenerateIdentity()
 
-		objs, err := routeOp(t, mod.OpSwarmRequests, query.New(caller, caller, user.OpSwarmRequests, nil), "", nil)
+		objs, err := routeOp(t, mod.OpSwarmRequests, query.New(caller, caller, userapi.OpSwarmRequests, nil), "", nil)
 
 		if err != nil {
 			t.Fatalf("route: %v", err)
@@ -342,7 +342,7 @@ func TestAnswerAsksTheCallerFirst(t *testing.T) {
 	for _, origin := range []string{"", astral.OriginLocal, astral.OriginNetwork} {
 		local = append(local, origin != astral.OriginNetwork)
 		for _, c := range []struct{ answer, as string }{{"approve", ""}, {"decline", "user"}, {"yes", "root"}} {
-			requireRefusal(t, f.answerAs(t, caller, mustID(t, req), c.answer, c.as, origin), auth.ErrNotPermitted.Error())
+			requireRefusal(t, f.answerAs(t, caller, mustID(t, req), c.answer, c.as, origin), authapi.ErrNotPermitted.Error())
 		}
 	}
 
@@ -393,7 +393,7 @@ func TestAnswerRefusesInvalidAnswerOrAs(t *testing.T) {
 // is written.
 func TestAnswerRefusesExpired(t *testing.T) {
 	fulfilled := expiredExpelRequest()
-	result := &user.SignedExpulsion{Expulsion: &user.Expulsion{
+	result := &userapi.SignedExpulsion{Expulsion: &userapi.Expulsion{
 		Issuer: astral.GenerateIdentity(), Subject: fulfilled.Subject, RequestID: mustID(t, fulfilled),
 	}}
 	tests := []struct {
@@ -543,7 +543,7 @@ func TestAnswerAsIsTheOnlyAnswerPath(t *testing.T) {
 			byReactor.mod.Crypto = signingCrypto{}
 			byReactor.mod.node = byOp.mod.node
 			reactors := newSwarmReactors(silentLog(byOp.nodeID))
-			reactors.attach("answer", usermod.ReactOn(func(ctx *astral.Context, _ usermod.SwarmView, _ *user.SignedExpelRequest) ([]astral.Object, error) {
+			reactors.attach("answer", usermod.ReactOn(func(ctx *astral.Context, _ usermod.SwarmView, _ *userapi.SignedExpelRequest) ([]astral.Object, error) {
 				return byReactor.mod.AnswerAs(ctx, byReactor.mod.node.Identity(), id, approve)
 			}))
 			reactors.pass(astral.NewContext(nil), swarmView{byReactor.mod.swarmState, byReactor.mod.Identity}, byReactor.mod.swarmState.Add)
@@ -573,8 +573,8 @@ func TestAnswerRequestIsMounted(t *testing.T) {
 		t.Fatalf("mount: %v", err)
 	}
 
-	name, ok := strings.CutPrefix(user.OpAnswerRequest, usermod.ModuleName+".")
+	name, ok := strings.CutPrefix(userapi.OpAnswerRequest, usermod.ModuleName+".")
 	if !ok || !mod.router.HasRoute(name) {
-		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, user.OpAnswerRequest)
+		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, userapi.OpAnswerRequest)
 	}
 }

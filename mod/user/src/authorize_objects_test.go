@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -23,11 +23,11 @@ func (n *identityNode) Identity() *astral.Identity { return n.id }
 // three object actions, AuthorizeSeeObjects and objectsAuthorizer, for actor's
 // SeeObjects, StoreObjects and AdminObjects, and returns each answer by action.
 func authorizeObjects(mod *Module, actor *astral.Identity) map[string]bool {
-	a := auth.NewAction(actor)
+	a := authapi.NewAction(actor)
 	return map[string]bool{
-		"SeeObjects":   mod.AuthorizeSeeObjects(nil, &auth.SeeObjectsAction{Action: a}),
-		"StoreObjects": objectsAuthorizer[*auth.StoreObjectsAction](mod)(nil, &auth.StoreObjectsAction{Action: a}),
-		"AdminObjects": objectsAuthorizer[*auth.AdminObjectsAction](mod)(nil, &auth.AdminObjectsAction{Action: a}),
+		"SeeObjects":   mod.AuthorizeSeeObjects(nil, &authapi.SeeObjectsAction{Action: a}),
+		"StoreObjects": objectsAuthorizer[*authapi.StoreObjectsAction](mod)(nil, &authapi.StoreObjectsAction{Action: a}),
+		"AdminObjects": objectsAuthorizer[*authapi.AdminObjectsAction](mod)(nil, &authapi.AdminObjectsAction{Action: a}),
 	}
 }
 
@@ -106,7 +106,7 @@ func TestAuthorizeObjectAccessRefusesZeroActorOnUnclaimedNode(t *testing.T) {
 func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(authmod.Func[*auth.SeeObjectsAction](mod.AuthorizeSeeObjects), mod.trustedSeeObjectsAuthorizer())
+	authority.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects), mod.trustedSeeObjectsAuthorizer())
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)

@@ -5,13 +5,13 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	nodesmod "github.com/astralp2p/astrald/mod/nodes"
+	"github.com/astralp2p/astrald/mod/nodes"
 )
 
 // cancelCheckingNodes records, at each CloseLinks call, whether the sibling's
 // link-maintenance task was already cancelled.
 type cancelCheckingNodes struct {
-	nodesmod.Module
+	nodes.Module
 	cancelled        *bool
 	cancelledAtClose []bool
 }

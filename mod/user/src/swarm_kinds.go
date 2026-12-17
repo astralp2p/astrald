@@ -3,7 +3,7 @@ package user
 import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
-	usermod "github.com/astralp2p/astrald/mod/user"
+	"github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
@@ -15,15 +15,15 @@ import (
 // later, so readers take no lock.
 type swarmKinds struct {
 	swarm   swarmstate.Kinds
-	answers map[string]usermod.AnswerKind
+	answers map[string]user.AnswerKind
 }
 
 // kindClaims are the kinds the SwarmKindProviders among a list of modules
 // declare.
 type kindClaims struct {
-	requests []usermod.SwarmKind
-	results  []usermod.SwarmResultKind
-	answers  map[string][]usermod.AnswerKind
+	requests []user.SwarmKind
+	results  []user.SwarmResultKind
+	answers  map[string][]user.AnswerKind
 	// types counts the request and result kinds that declare each type.
 	types map[string]int
 }
@@ -50,7 +50,7 @@ func loadedModules(node astral.Node) []core.Module {
 // of every module at once, so a provider's own LoadDependencies may still be
 // setting the fields its functions read later.
 func (mod *Module) newSwarmKinds(modules []core.Module) *swarmKinds {
-	k := &swarmKinds{swarm: swarmstate.UserKinds(), answers: map[string]usermod.AnswerKind{}}
+	k := &swarmKinds{swarm: swarmstate.UserKinds(), answers: map[string]user.AnswerKind{}}
 	for t, kind := range ownAnswerKinds {
 		k.answers[t] = kind.bind(mod)
 	}
@@ -85,9 +85,9 @@ func (mod *Module) newSwarmKinds(modules []core.Module) *swarmKinds {
 
 // claimsOf returns the kinds the SwarmKindProviders among modules declare.
 func claimsOf(modules []core.Module) kindClaims {
-	c := kindClaims{answers: map[string][]usermod.AnswerKind{}, types: map[string]int{}}
+	c := kindClaims{answers: map[string][]user.AnswerKind{}, types: map[string]int{}}
 	for _, m := range modules {
-		p, ok := m.(usermod.SwarmKindProvider)
+		p, ok := m.(user.SwarmKindProvider)
 		if !ok {
 			continue
 		}
@@ -125,10 +125,10 @@ func (mod *Module) claimable(own swarmstate.Kinds, objectType string, claims int
 
 // requestKindOf returns the swarmstate form of a provider's request kind, and
 // false when it lacks its type or a function, or its Result or Anchor is out of range.
-func requestKindOf(d usermod.SwarmKind) (swarmstate.RequestKind, bool) {
+func requestKindOf(d user.SwarmKind) (swarmstate.RequestKind, bool) {
 	complete := d.Type != "" && d.Signing != nil && d.Valid != nil && d.Window != nil && d.Parties != nil &&
-		d.Result >= usermod.ResultContract && d.Result <= usermod.ResultEntry &&
-		d.Anchor >= usermod.AnchorMember && d.Anchor <= usermod.AnchorApp
+		d.Result >= user.ResultContract && d.Result <= user.ResultEntry &&
+		d.Anchor >= user.AnchorMember && d.Anchor <= user.AnchorApp
 	sign := d.Signing
 	return swarmstate.RequestKind{
 		Signing: func(obj astral.Object) swarmstate.Signing { return swarmstate.Signing(sign(obj)) },
@@ -145,7 +145,7 @@ func requestKindOf(d usermod.SwarmKind) (swarmstate.RequestKind, bool) {
 
 // resultKindOf returns the swarmstate form of a provider's result kind, and
 // false when it lacks its type or a function.
-func resultKindOf(d usermod.SwarmResultKind) (swarmstate.ResultKind, bool) {
+func resultKindOf(d user.SwarmResultKind) (swarmstate.ResultKind, bool) {
 	complete := d.Type != "" && d.Signing != nil && d.Admit != nil && d.Ends != nil
 	sign, admit := d.Signing, d.Admit
 	return swarmstate.ResultKind{

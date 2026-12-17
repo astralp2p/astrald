@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/user"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -58,7 +58,7 @@ func (mod *Module) OpFileExpelRequest(ctx *astral.Context, q *routing.IncomingQu
 		return err
 	}
 	if mod.ActiveContract() == nil {
-		return ch.Send(user.ErrNoActiveContract)
+		return ch.Send(userapi.ErrNoActiveContract)
 	}
 
 	subject, err := mod.resolveNode(args.Identity)
@@ -117,9 +117,9 @@ func (mod *Module) openExpelRequest(ctx *astral.Context, subject *astral.Identit
 	filer := mod.node.Identity()
 	var found *astral.ObjectID
 	open := 0
-	mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, status user.RequestStatus, obj astral.Object) bool {
-		r, ok := obj.(*user.SignedExpelRequest)
-		if !ok || status != user.RequestOpen || !r.FiledBy.IsEqual(filer) {
+	mod.swarmState.EachRequest(time.Now(), func(id *astral.ObjectID, status userapi.RequestStatus, obj astral.Object) bool {
+		r, ok := obj.(*userapi.SignedExpelRequest)
+		if !ok || status != userapi.RequestOpen || !r.FiledBy.IsEqual(filer) {
 			return true
 		}
 		open++
@@ -141,13 +141,13 @@ func (mod *Module) openExpelRequest(ctx *astral.Context, subject *astral.Identit
 // fileExpelRequest files a request, signed by this node, to expel subject,
 // and returns its entry ID. It is filed now and open for user.RequestTimeout.
 func (mod *Module) fileExpelRequest(ctx *astral.Context, subject *astral.Identity) (*astral.ObjectID, error) {
-	r := user.NewExpelRequest(mod.node.Identity(), subject)
+	r := userapi.NewExpelRequest(mod.node.Identity(), subject)
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(r.FiledBy), r)
 	if err != nil {
 		return nil, fmt.Errorf("sign the expel request: %w", err)
 	}
 
-	id, err := mod.swarmState.Add(ctx, &user.SignedExpelRequest{ExpelRequest: r, FiledBySig: sig})
+	id, err := mod.swarmState.Add(ctx, &userapi.SignedExpelRequest{ExpelRequest: r, FiledBySig: sig})
 	if err != nil {
 		return nil, fmt.Errorf("file the expel request: %w", err)
 	}

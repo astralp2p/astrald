@@ -8,7 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // banPush is one push of a ban the user module made.
@@ -20,7 +20,7 @@ type banPush struct {
 
 // banPusher is an objects module that records every pushed ban.
 type banPusher struct {
-	objectsmod.Module
+	objects.Module
 	pushed chan banPush
 }
 
@@ -140,7 +140,7 @@ func TestBannedPeerGetsExpulsionOnLinkUp(t *testing.T) {
 // forwardPusher delivers every push to member's node to member's receiver, as
 // a push over a stable link does; it drops pushes to other nodes.
 type forwardPusher struct {
-	objectsmod.Module
+	objects.Module
 	sender *astral.Identity
 	member *receiverFixture
 }
