@@ -23,8 +23,6 @@ import (
 //
 // why: the embedded nil interface satisfies authmod.Module without implementing
 // it. Any method other than Authorize panics.
-// note: a ServeObjects grant covers the indexer role alone, so an op naming
-// another role is refused.
 type policyAuth struct {
 	authmod.Module
 
@@ -57,10 +55,6 @@ func (a *policyAuth) Authorize(_ *astral.Context, action authapi.ActionObject) b
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
-
-	if serve, ok := action.(*authapi.ServeObjectsAction); ok && serve.Role != authapi.RoleIndexer {
-		return false
-	}
 	return a.grants[grantKey(action.ObjectType(), action.Actor())]
 }
 
@@ -119,7 +113,7 @@ func newIndexerFixture(t *testing.T) *indexerFixture {
 
 	root := newMemNode(nil, "")
 	authority := newPolicyAuth()
-	mod := &Module{Deps: Deps{Auth: authority}, indexers: root}
+	mod := &Module{Deps: Deps{Auth: authority}, node: testNode{id: astral.GenerateIdentity()}, indexers: root}
 
 	return &indexerFixture{t: t, ctx: ctx, root: root, mod: mod, auth: authority, scopes: mountLikeShell(t, mod)}
 }
@@ -250,9 +244,9 @@ func requireOnlyAction(t *testing.T, actions []authapi.ActionObject, want authap
 	}
 }
 
-// TestRegisterIndexerRequiresTheIndexerRole: a caller without ServeObjects for
-// the indexer role is rejected before any registration exists.
-func TestRegisterIndexerRequiresTheIndexerRole(t *testing.T) {
+// TestRegisterIndexerRequiresTheRegisterAction: a caller without
+// RegisterIndexerAction is rejected before any registration exists.
+func TestRegisterIndexerRequiresTheRegisterAction(t *testing.T) {
 	f := newIndexerFixture(t)
 	caller := astral.GenerateIdentity()
 
@@ -260,10 +254,7 @@ func TestRegisterIndexerRequiresTheIndexerRole(t *testing.T) {
 	requireRefused(t, "indexing.register_indexer", out, err, authapi.ErrNotPermitted)
 
 	actions := f.auth.recorded()
-	requireOnlyAction(t, actions, &authapi.ServeObjectsAction{}, caller)
-	if role := actions[0].(*authapi.ServeObjectsAction).Role; role != authapi.RoleIndexer {
-		t.Fatalf("named role %q; want %q", role, authapi.RoleIndexer)
-	}
+	requireOnlyAction(t, actions, &indexing.RegisterIndexerAction{}, caller)
 	if n := f.registrations(); n != 0 {
 		t.Fatalf("%d registrations exist after a refusal; want none", n)
 	}
@@ -275,8 +266,8 @@ func TestRegisterIndexerRequiresTheIndexerRole(t *testing.T) {
 func TestRegisterIndexerKeepsANameToItsOwner(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	f.auth.grant(&authapi.ServeObjectsAction{}, owner)
-	f.auth.grant(&authapi.ServeObjectsAction{}, other)
+	f.auth.grant(&indexing.RegisterIndexerAction{}, owner)
+	f.auth.grant(&indexing.RegisterIndexerAction{}, other)
 
 	first, err := f.query(owner, "", "indexing.register_indexer?name=search&out=json")
 	if err != nil {
@@ -311,13 +302,13 @@ func TestRegisterIndexerKeepsANameToItsOwner(t *testing.T) {
 }
 
 // TestUnregisterIndexerAnswersAnotherIdentityAsMissing: a caller that neither
-// owns the registration nor holds AdminObjects is told the nonce is unknown, and
+// owns the registration nor may manage indexing is told the nonce is unknown, and
 // the registration and its cursor survive.
 func TestUnregisterIndexerAnswersAnotherIdentityAsMissing(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&authapi.ServeObjectsAction{}, other)
+	f.auth.grant(&indexing.RegisterIndexerAction{}, other)
 
 	out, err := f.query(other, "", "indexing.unregister_indexer?out=json&nonce="+nonce.String())
 	if err != nil {
@@ -327,19 +318,19 @@ func TestUnregisterIndexerAnswersAnotherIdentityAsMissing(t *testing.T) {
 		t.Fatalf("another identity got %q; want %q", out, indexing.ErrIndexNotFound)
 	}
 
-	requireOnlyAction(t, f.auth.recorded(), &authapi.AdminObjectsAction{}, other)
+	requireOnlyAction(t, f.auth.recorded(), &indexing.ManageIndexingAction{}, other)
 	if version := f.cursor(nonce); version != 1 {
 		t.Fatalf("owner's cursor is %d after a refused unregister; want 1", version)
 	}
 }
 
-// TestUnregisterIndexerLetsAdminObjectsDeleteAnyRegistration: a holder of
-// AdminObjects deletes a registration another identity owns.
-func TestUnregisterIndexerLetsAdminObjectsDeleteAnyRegistration(t *testing.T) {
+// TestUnregisterIndexerLetsAManagerDeleteAnyRegistration: a holder of
+// ManageIndexingAction deletes a registration another identity owns.
+func TestUnregisterIndexerLetsAManagerDeleteAnyRegistration(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner, admin := astral.GenerateIdentity(), astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&authapi.AdminObjectsAction{}, admin)
+	f.auth.grant(&indexing.ManageIndexingAction{}, admin)
 
 	out, err := f.query(admin, "", "indexing.unregister_indexer?out=json&nonce="+nonce.String())
 	if err != nil {
@@ -376,27 +367,27 @@ func TestUnregisterIndexerOwnerNeedsNoPermit(t *testing.T) {
 	}
 }
 
-// TestSubscribeRequiresTheIndexerRole: an owner without ServeObjects for the
-// indexer role is rejected.
-func TestSubscribeRequiresTheIndexerRole(t *testing.T) {
+// TestSubscribeRequiresTheRegisterAction: an owner without RegisterIndexerAction
+// is rejected.
+func TestSubscribeRequiresTheRegisterAction(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner := astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
 
 	out, err := f.query(owner, "", "indexing.subscribe?nonce="+nonce.String())
 	requireRefused(t, "indexing.subscribe", out, err, authapi.ErrNotPermitted)
-	requireOnlyAction(t, f.auth.recorded(), &authapi.ServeObjectsAction{}, owner)
+	requireOnlyAction(t, f.auth.recorded(), &indexing.RegisterIndexerAction{}, owner)
 }
 
-// TestSubscribeAnswersAnotherIdentityAsMissing: a caller holding the indexer
-// role and AdminObjects still cannot consume a stream it does not own, and the
+// TestSubscribeAnswersAnotherIdentityAsMissing: a caller holding
+// RegisterIndexerAction and ManageIndexingAction still cannot consume a stream it does not own, and the
 // owner's cursor does not move.
 func TestSubscribeAnswersAnotherIdentityAsMissing(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&authapi.ServeObjectsAction{}, other)
-	f.auth.grant(&authapi.AdminObjectsAction{}, other)
+	f.auth.grant(&indexing.RegisterIndexerAction{}, other)
+	f.auth.grant(&indexing.ManageIndexingAction{}, other)
 
 	out, err := f.query(other, "", "indexing.subscribe?out=json&nonce="+nonce.String())
 	if err != nil {
@@ -410,7 +401,7 @@ func TestSubscribeAnswersAnotherIdentityAsMissing(t *testing.T) {
 	}
 }
 
-// TestSubscribeAcceptsTheOwner: the owner holding the indexer role is accepted
+// TestSubscribeAcceptsTheOwner: the owner holding RegisterIndexerAction is accepted
 // and, with no change to deliver, waits with its stream open.
 //
 // note: routing.Op runs the op on a detached context, so the waiting op outlives
@@ -419,7 +410,7 @@ func TestSubscribeAcceptsTheOwner(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner := astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&authapi.ServeObjectsAction{}, owner)
+	f.auth.grant(&indexing.RegisterIndexerAction{}, owner)
 
 	w, err := f.start(owner, "", "indexing.subscribe?out=json&nonce="+nonce.String())
 	if err != nil {
@@ -449,8 +440,8 @@ func TestIndexerOpsRefuseNetworkOrigin(t *testing.T) {
 			f := newIndexerFixture(t)
 			owner := astral.GenerateIdentity()
 			nonce := f.register(owner, "search")
-			f.auth.grant(&authapi.ServeObjectsAction{}, owner)
-			f.auth.grant(&authapi.AdminObjectsAction{}, owner)
+			f.auth.grant(&indexing.RegisterIndexerAction{}, owner)
+			f.auth.grant(&indexing.ManageIndexingAction{}, owner)
 
 			queryString := op
 			if strings.HasSuffix(op, "=") {

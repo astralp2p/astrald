@@ -8,6 +8,7 @@ import (
 	"time"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -110,57 +111,34 @@ func route(t *testing.T, fn any, caller *astral.Identity, queryString string, w 
 	return err
 }
 
-// TestStoreObjectsRefusesCallerWithoutPermits is the coverage measure for the
-// StoreObjects action in mod/indexing: the op that changes which repositories
-// the node indexes must ask before it acts, and must reject when the answer is
-// no.
-//
-// The module is a bare struct — no database, no tree nodes, no logger. An op
-// that reached past its authorization check would panic on a nil field, so
-// "leaves node state unchanged" is enforced by construction as well as by the
-// byte count.
-func TestStoreObjectsRefusesCallerWithoutPermits(t *testing.T) {
+// TestEnableRepoAsksManageIndexing: the op that changes which repositories the
+// node indexes asks ManageIndexingAction for its repository before it acts, and
+// a refusal ends it. The module is a bare struct, so an op that reached past the
+// refusal would panic on a nil field.
+func TestEnableRepoAsksManageIndexing(t *testing.T) {
 	caller := astral.GenerateIdentity()
+	authority := &recordingAuth{verdict: false}
+	mod := &Module{Deps: Deps{Auth: authority}}
+	w := newRecordingWriter()
 
-	for _, op := range []struct {
-		name     string
-		op       func(*Module) any
-		args     string
-		wantRepo astral.String8
-	}{
-		{"indexing.enable_repo", func(m *Module) any { return m.OpEnableRepo }, "?repo=local", "local"},
-	} {
-		t.Run(op.name, func(t *testing.T) {
-			authority := &recordingAuth{verdict: false}
-			mod := &Module{Deps: Deps{Auth: authority}}
-			w := newRecordingWriter()
+	if err := route(t, mod.OpEnableRepo, caller, "indexing.enable_repo?repo=local", w); err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
 
-			err := route(t, op.op(mod), caller, op.name+op.args, w)
-
-			if err != nil {
-				t.Fatalf("%s: route: %v", op.name, err)
-			}
-			if got, want := w.refusal(t), authapi.ErrNotPermitted.Error(); got != want {
-				t.Fatalf("%s answered %q to a caller holding no permits; want %q", op.name, got, want)
-			}
-
-			actions := authority.recorded()
-			if len(actions) != 1 {
-				t.Fatalf("%s made %d authorization calls; want exactly 1", op.name, len(actions))
-			}
-
-			action, ok := actions[0].(*authapi.StoreObjectsAction)
-			if !ok {
-				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), (&authapi.StoreObjectsAction{}).ObjectType())
-			}
-
-			if !action.Actor().IsEqual(caller) {
-				t.Fatalf("%s named actor %v; want the caller %v", op.name, action.Actor(), caller)
-			}
-
-			if action.Repo != op.wantRepo {
-				t.Fatalf("%s declared repo %q; want %q", op.name, action.Repo, op.wantRepo)
-			}
-		})
+	actions := authority.recorded()
+	if len(actions) != 1 {
+		t.Fatalf("made %d authorization calls; want 1", len(actions))
+	}
+	action, ok := actions[0].(*indexing.ManageIndexingAction)
+	switch {
+	case !ok:
+		t.Fatalf("asked %q; want %q", actions[0].ObjectType(), indexing.ManageIndexingAction{}.ObjectType())
+	case !action.Actor().IsEqual(caller):
+		t.Fatalf("asked for %v; want the caller %v", action.Actor(), caller)
+	case action.Repo != "local":
+		t.Fatalf("asked for repo %q; want local", action.Repo)
 	}
 }

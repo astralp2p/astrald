@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -49,9 +48,10 @@ func (r *countingRouter) queries() int {
 // the role it serves, how it is registered, and how many of its kind the module
 // holds. add returns the call the node makes on the provider.
 type externalProvider struct {
-	role  astral.String8
-	add   func(m *Module, id *astral.Identity, c *objectscli.Client) (call func(*astral.Context) error, err error)
-	count func(m *Module) int
+	role   string
+	action astral.Object
+	add    func(m *Module, id *astral.Identity, c *objectscli.Client) (call func(*astral.Context) error, err error)
+	count  func(m *Module) int
 }
 
 func externalProviders() []externalProvider {
@@ -59,7 +59,8 @@ func externalProviders() []externalProvider {
 
 	return []externalProvider{
 		{
-			role: auth.RoleDescriber,
+			role:   "describer",
+			action: &objectsapi.RegisterDescriberAction{},
 			add: func(m *Module, id *astral.Identity, c *objectscli.Client) (func(*astral.Context) error, error) {
 				d := &ExternalDescriber{mod: m, id: id, client: c, log: log.New(id), timeout: time.Second}
 				call := func(ctx *astral.Context) error {
@@ -71,7 +72,8 @@ func externalProviders() []externalProvider {
 			count: func(m *Module) int { return m.describers.Count() },
 		},
 		{
-			role: auth.RoleFinder,
+			role:   "finder",
+			action: &objectsapi.RegisterFinderAction{},
 			add: func(m *Module, id *astral.Identity, c *objectscli.Client) (func(*astral.Context) error, error) {
 				f := &ExternalFinder{mod: m, id: id, client: c, log: log.New(id), timeout: time.Second}
 				call := func(ctx *astral.Context) error {
@@ -83,7 +85,8 @@ func externalProviders() []externalProvider {
 			count: func(m *Module) int { return m.finders.Count() },
 		},
 		{
-			role: auth.RoleSearcher,
+			role:   "searcher",
+			action: &objectsapi.RegisterSearcherAction{},
 			add: func(m *Module, id *astral.Identity, c *objectscli.Client) (func(*astral.Context) error, error) {
 				s := &ExternalSearcher{mod: m, id: id, client: c, log: log.New(id), timeout: time.Second}
 				call := func(ctx *astral.Context) error {
@@ -98,11 +101,11 @@ func externalProviders() []externalProvider {
 }
 
 // TestExternalProviderRemovedWhenNotAuthorized is the revocation measure for
-// external providers: a provider that holds no ServeObjects grant for its role
-// is removed on its next call, and its peer is not queried.
+// external providers: a provider that may no longer register for its role is
+// removed on its next call, and its peer is not queried.
 func TestExternalProviderRemovedWhenNotAuthorized(t *testing.T) {
 	for _, p := range externalProviders() {
-		t.Run(string(p.role), func(t *testing.T) {
+		t.Run(p.role, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
 			mod := &Module{Deps: Deps{Auth: authority}, log: log.New(astral.GenerateIdentity())}
 			router := &countingRouter{id: astral.GenerateIdentity()}
@@ -131,15 +134,11 @@ func TestExternalProviderRemovedWhenNotAuthorized(t *testing.T) {
 				t.Fatalf("Authorize called %d times; want 1", len(actions))
 			}
 
-			action, ok := actions[0].(*auth.ServeObjectsAction)
-			if !ok {
-				t.Fatalf("authorized %T; want *auth.ServeObjectsAction", actions[0])
+			if got, want := actions[0].ObjectType(), p.action.ObjectType(); got != want {
+				t.Fatalf("authorized %v; want %v", got, want)
 			}
-			if !action.Actor().IsEqual(id) {
-				t.Fatalf("authorized actor %v; want the provider %v", action.Actor(), id)
-			}
-			if action.Role != p.role {
-				t.Fatalf("authorized role %q; want %q", action.Role, p.role)
+			if !actions[0].Actor().IsEqual(id) {
+				t.Fatalf("authorized actor %v; want the provider %v", actions[0].Actor(), id)
 			}
 		})
 	}
@@ -150,7 +149,7 @@ func TestExternalProviderRemovedWhenNotAuthorized(t *testing.T) {
 // registered across a call, and its peer is queried.
 func TestExternalProviderRegistersAgainWhenAuthorized(t *testing.T) {
 	for _, p := range externalProviders() {
-		t.Run(string(p.role), func(t *testing.T) {
+		t.Run(p.role, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
 			mod := &Module{Deps: Deps{Auth: authority}, log: log.New(astral.GenerateIdentity())}
 			router := &countingRouter{id: astral.GenerateIdentity()}

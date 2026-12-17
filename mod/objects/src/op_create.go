@@ -23,9 +23,9 @@ func (mod *Module) OpCreate(ctx *astral.Context, q *routing.IncomingQuery, args 
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.StoreObjectsAction{
-		Action: auth.NewAction(q.Caller()),
-		Repo:   astral.String8(args.Repo),
+	if !mod.Auth.Authorize(ctx, &objectsapi.StoreObjectAction{
+		Check: auth.NewCheck(q.Caller()),
+		Repo:  astral.String8(args.Repo),
 	}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

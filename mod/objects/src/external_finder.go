@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	log "github.com/astralp2p/astral-go/astral/log"
@@ -48,14 +49,8 @@ func (f *ExternalFinder) renew(now time.Time, dur time.Duration) time.Time {
 // errors, or the timeout fires. A peer not authorized as a finder is removed
 // and not queried.
 func (f *ExternalFinder) FindObject(ctx *astral.Context, id *astral.ObjectID) (<-chan *astral.Identity, error) {
-	// why: a registration never outlives the authorization that permitted it, so a
-	// provider whose grant was revoked or has expired is removed on its next call.
-	// note: an external authority that cannot be reached refuses, so it removes a
-	// permitted provider too.
-	if !f.mod.Auth.Authorize(ctx, &auth.ServeObjectsAction{
-		Action: auth.NewAction(f.id),
-		Role:   auth.RoleFinder,
-	}) {
+	// why: a registration never outlives the right to register, so a provider that lost it is removed on its next call.
+	if !f.mod.Auth.Authorize(ctx, &objectsapi.RegisterFinderAction{Check: auth.NewCheck(f.id)}) {
 		f.mod.removeExternalFinder(f)
 		return nil, objects.ErrExternalNotAuthorized
 	}

@@ -2,6 +2,7 @@ package objects
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -19,9 +20,9 @@ func (mod *Module) OpScan(ctx *astral.Context, q *routing.IncomingQuery, args op
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.SeeObjectsAction{
-		Action: auth.NewAction(q.Caller()),
-		Repo:   astral.String8(args.Repo),
+	if !mod.Auth.Authorize(ctx, &objectsapi.SearchObjectAction{
+		Check: auth.NewCheck(q.Caller()),
+		Repo:  astral.String8(args.Repo),
 	}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

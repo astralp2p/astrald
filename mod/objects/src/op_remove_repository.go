@@ -2,6 +2,7 @@ package objects
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -17,11 +18,9 @@ func (mod *Module) OpRemoveRepository(ctx *astral.Context, q *routing.IncomingQu
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// why AdminObjects and not StoreObjects: a grant to add objects does not grant
-	// destroying them.
-	if !mod.Auth.Authorize(ctx, &auth.AdminObjectsAction{
-		Action: auth.NewAction(q.Caller()),
-		Repo:   astral.String8(args.Name),
+	if !mod.Auth.Authorize(ctx, &objectsapi.ManageRepositoryAction{
+		Check: auth.NewCheck(q.Caller()),
+		Repo:  astral.String8(args.Name),
 	}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

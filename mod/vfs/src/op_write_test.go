@@ -93,8 +93,6 @@ func TestWriteChecksTheTargetBeforeTheWriterOpens(t *testing.T) {
 
 func TestWriteRefusesAStrangerBeforeTheWriterOpens(t *testing.T) {
 	mod, vol, repo := changeTestModule(t)
-	mod.Auth = newFakeAuth()
-
 	c := changeTestRoute(t, mod.OpWrite, astral.GenerateIdentity(), map[string]any{"path": "/f", "vfs": vol.Identity.String()})
 	changeTestErr(t, c.receive(), vfsapi.ErrNotPermitted)
 
