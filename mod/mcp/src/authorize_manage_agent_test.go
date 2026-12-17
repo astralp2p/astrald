@@ -6,41 +6,35 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/mcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
-// adminManageAppsOp is one row of the AdminManageApps surface in mod/mcp: the op
-// and a query that binds its required arguments.
-type adminManageAppsOp struct {
+// manageAgentOp is an mcp credential op and a query that binds its required arguments.
+type manageAgentOp struct {
 	name string
 	op   func(*Module) any
 	args string
 }
 
-func adminManageAppsOps() []adminManageAppsOp {
-	return []adminManageAppsOp{
+func manageAgentOps() []manageAgentOp {
+	return []manageAgentOp{
 		{"mcp.create_agent", func(m *Module) any { return m.OpCreateAgent }, "?alias=scout"},
 		{"mcp.list_agents", func(m *Module) any { return m.OpListAgents }, ""},
 		{"mcp.delete_agent", func(m *Module) any { return m.OpDeleteAgent }, "?identity=scout"},
 	}
 }
 
-// TestAdminManageAppsRefusesCallerWithoutPermits is the coverage measure for the
-// AdminManageApps action in mod/mcp: every agent-credential op must ask before
-// it reads or changes an agent record, and must reject when the answer is no.
-//
-// The module is a bare struct — no database, no directory, no apphost. An op
-// that reached past its authorization check would panic on a nil field, so
-// "touches no agent" is enforced by construction as well as by the byte count.
-func TestAdminManageAppsRefusesCallerWithoutPermits(t *testing.T) {
+// note: the module is a bare struct, so an op that reached past its check would panic on a nil field.
+func TestManageAgentRefusesCallerWithoutPermits(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range adminManageAppsOps() {
+	for _, op := range manageAgentOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
-			mod := &Module{Deps: Deps{Auth: authority}}
+			mod := &Module{Deps: Deps{Auth: authority, Dir: &seeAgentDir{id: astral.GenerateIdentity()}}}
 			w := newRecordingWriter()
 
 			err := route(t, op.op(mod), caller, op.name+op.args, w)
@@ -52,14 +46,14 @@ func TestAdminManageAppsRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("answered %q; want %q", got, want)
 			}
 
-			checkAdminManageAppsAsked(t, op.name, authority, caller)
+			checkManageAgentAsked(t, op.name, authority, caller)
 		})
 	}
 }
 
-// TestAdminManageAppsListsAgentsToAuthorizedCaller: the check refuses only what
+// TestManageAgentListsAgentsToAuthorizedCaller: the check refuses only what
 // the authority refuses. An authorized caller receives the stream.
-func TestAdminManageAppsListsAgentsToAuthorizedCaller(t *testing.T) {
+func TestManageAgentListsAgentsToAuthorizedCaller(t *testing.T) {
 	mod, _ := testAgentModule(t)
 	authority := &recordingAuth{verdict: true}
 	mod.Auth = authority
@@ -84,19 +78,19 @@ func TestAdminManageAppsListsAgentsToAuthorizedCaller(t *testing.T) {
 		t.Fatal("mcp.list_agents answered an authorized caller nothing")
 	}
 
-	checkAdminManageAppsAsked(t, "mcp.list_agents", authority, caller)
+	checkManageAgentAsked(t, "mcp.list_agents", authority, caller)
 }
 
-// TestAdminManageAppsKeepsNetworkRefusal: every agent-credential op refuses a
+// TestManageAgentKeepsNetworkRefusal: every agent-credential op refuses a
 // query off a link whatever the authority answers.
-func TestAdminManageAppsKeepsNetworkRefusal(t *testing.T) {
-	for _, op := range adminManageAppsOps() {
+func TestManageAgentKeepsNetworkRefusal(t *testing.T) {
+	for _, op := range manageAgentOps() {
 		t.Run(op.name, func(t *testing.T) {
 			mod, _ := testAgentModule(t)
 			mod.Auth = &recordingAuth{verdict: true}
 			w := newRecordingWriter()
 
-			err := routeAdminManageAppsFromNetwork(t, op.op(mod), astral.GenerateIdentity(), op.name+op.args, w)
+			err := routeManageAgentFromNetwork(t, op.op(mod), astral.GenerateIdentity(), op.name+op.args, w)
 
 			if err != nil {
 				t.Fatalf("route: %v", err)
@@ -108,9 +102,8 @@ func TestAdminManageAppsKeepsNetworkRefusal(t *testing.T) {
 	}
 }
 
-// checkAdminManageAppsAsked asserts exactly one authorization call, naming
-// AdminManageApps with the query's caller as the actor.
-func checkAdminManageAppsAsked(t *testing.T, name string, authority *recordingAuth, caller *astral.Identity) {
+// checkManageAgentAsked asserts exactly one authorization call, naming mcp.ManageAgentAction with the query's caller as the actor.
+func checkManageAgentAsked(t *testing.T, name string, authority *recordingAuth, caller *astral.Identity) {
 	t.Helper()
 
 	actions := authority.recorded()
@@ -118,9 +111,9 @@ func checkAdminManageAppsAsked(t *testing.T, name string, authority *recordingAu
 		t.Fatalf("%s made %d authorization calls; want exactly 1", name, len(actions))
 	}
 
-	action, ok := actions[0].(*auth.AdminManageAppsAction)
+	action, ok := actions[0].(*mcp.ManageAgentAction)
 	if !ok {
-		t.Fatalf("%s named %q; want %q", name, actions[0].ObjectType(), (&auth.AdminManageAppsAction{}).ObjectType())
+		t.Fatalf("%s named %q; want %q", name, actions[0].ObjectType(), (&mcp.ManageAgentAction{}).ObjectType())
 	}
 
 	if !action.Actor().IsEqual(caller) {
@@ -128,9 +121,9 @@ func checkAdminManageAppsAsked(t *testing.T, name string, authority *recordingAu
 	}
 }
 
-// routeAdminManageAppsFromNetwork dispatches one query stamped as arriving over a
+// routeManageAgentFromNetwork dispatches one query stamped as arriving over a
 // link, the way mod/nodes stamps one, and returns the router's verdict.
-func routeAdminManageAppsFromNetwork(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
+func routeManageAgentFromNetwork(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
 	t.Helper()
 
 	op, err := routing.NewOp(fn)

@@ -44,17 +44,17 @@ func TestReceiveGateAsksAboutTheCalledParticipant(t *testing.T) {
 		t.Fatalf("the authority was asked %d times, want 2", len(asked))
 	}
 
-	hosting, ok := asked[0].(*messaging.HostMailboxAction)
+	hosting, ok := asked[0].(*messaging.HostedMailboxRole)
 	if !ok {
-		t.Fatalf("first question: got %T, want *messaging.HostMailboxAction", asked[0])
+		t.Fatalf("first question: got %T, want *messaging.HostedMailboxRole", asked[0])
 	}
 	if !hosting.Actor().IsEqual(participant) {
 		t.Fatalf("hosting looked up for %v, want %v", hosting.Actor(), participant)
 	}
 
-	action, ok := asked[1].(*messaging.ReceiveAction)
+	action, ok := asked[1].(*messaging.ReceiveMessageAction)
 	if !ok {
-		t.Fatalf("second question: got %T, want *messaging.ReceiveAction", asked[1])
+		t.Fatalf("second question: got %T, want *messaging.ReceiveMessageAction", asked[1])
 	}
 	if !action.Actor().IsEqual(participant) {
 		t.Fatalf("actor: got %v, want the called participant %v", action.Actor(), participant)
@@ -104,9 +104,9 @@ func TestAnUnrelatedQueryToAHostedMailboxIsNotClaimed(t *testing.T) {
 func TestSendActionNamesTheSenderAndRecipient(t *testing.T) {
 	sender, recipient := astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	action := &messaging.SendAction{
-		Action: auth.NewAction(sender),
-		ToID:   recipient,
+	action := &messaging.SendMessageAction{
+		Check: auth.NewCheck(sender),
+		ToID:  recipient,
 	}
 
 	if !action.Actor().IsEqual(sender) {
@@ -115,7 +115,7 @@ func TestSendActionNamesTheSenderAndRecipient(t *testing.T) {
 	if !action.ToID.IsEqual(recipient) {
 		t.Fatalf("to: got %v, want %v", action.ToID, recipient)
 	}
-	if action.ObjectType() == (&messaging.ReceiveAction{}).ObjectType() {
+	if action.ObjectType() == (&messaging.ReceiveMessageAction{}).ObjectType() {
 		t.Fatal("both directions report one object type; auth cannot tell them apart")
 	}
 }

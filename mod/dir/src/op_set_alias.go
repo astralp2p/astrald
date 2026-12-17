@@ -2,6 +2,7 @@ package dir
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	dirapi "github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -17,10 +18,8 @@ func (mod *Module) OpSetAlias(ctx *astral.Context, q *routing.IncomingQuery, arg
 	ch := q.Accept(channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	// why: the check sits at the op and not in Module.SetAlias, because SetAlias
-	// also serves in-process callers, which carry no query caller to authorize.
-	// note: clearing an alias is a change and passes the same check as setting one.
-	if !mod.Auth.Authorize(ctx, &auth.ConfigureNodeStateAction{Action: auth.NewAction(q.Caller())}) {
+	// why: Module.SetAlias also serves in-process callers, which carry no query caller, so the check sits here.
+	if !mod.Auth.Authorize(ctx, &dirapi.SetAliasAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

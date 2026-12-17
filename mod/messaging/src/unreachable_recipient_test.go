@@ -25,9 +25,9 @@ type directionsAuth struct {
 
 func (a *directionsAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
 	switch action.(type) {
-	case *messaging.SendAction:
+	case *messaging.SendMessageAction:
 		return a.outbound
-	case *messaging.ReceiveAction:
+	case *messaging.ReceiveMessageAction:
 		return a.inbound
 	}
 	return false

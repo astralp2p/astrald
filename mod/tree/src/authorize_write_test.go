@@ -5,27 +5,27 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
-// configureNodeStateOp is one row of the ConfigureNodeState surface in mod/tree:
-// the op and a query that binds its required arguments.
-type configureNodeStateOp struct {
+// writeOp is a tree write and a query that binds its required arguments.
+type writeOp struct {
 	name  string
 	op    func(*Module) any
 	query string
 }
 
-// configureNodeStateOps lists every tree op that changes state, once per write
+// writeOps lists every tree op that changes state, once per write
 // mode: single-value and batch sets, plain and recursive deletes.
-func configureNodeStateOps() []configureNodeStateOp {
+func writeOps() []writeOp {
 	set := func(m *Module) any { return m.OpSet }
 	del := func(m *Module) any { return m.OpDelete }
 
-	return []configureNodeStateOp{
+	return []writeOp{
 		{"tree.set single value", set, "tree.set?path=/cfg/key&type=string8&value=hello"},
 		{"tree.set batch", set, "tree.set?path=/cfg/key"},
 		{"tree.delete", del, "tree.delete?path=/cfg/key"},
@@ -33,17 +33,11 @@ func configureNodeStateOps() []configureNodeStateOp {
 	}
 }
 
-// TestConfigureNodeStateRefusesCallerWithoutPermits is the coverage measure for
-// the ConfigureNodeState action in mod/tree: every op that changes the tree must
-// ask before it acts, and must reject when the answer is no.
-//
-// The module is a bare struct — no mounts and no database. An op that
-// reached past its authorization check would panic on a nil field, so "changes
-// nothing" is enforced by construction as well as by the byte count.
-func TestConfigureNodeStateRefusesCallerWithoutPermits(t *testing.T) {
+// note: the module is a bare struct, so an op that reached past its check would panic on a nil field.
+func TestWriteRefusesCallerWithoutPermits(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range configureNodeStateOps() {
+	for _, op := range writeOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
 			mod := &Module{Deps: Deps{Auth: authority}}
@@ -58,18 +52,14 @@ func TestConfigureNodeStateRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("%s answered %q to a caller holding no permits; want %q", op.name, got, want)
 			}
 
-			checkConfigureNodeStateAsked(t, op.name, authority, caller)
+			checkWriteAsked(t, op.name, authority, caller)
 		})
 	}
 }
 
-// TestConfigureNodeStateAllowsGrantedCaller covers the granted path once: the
-// same guard must let a permitted caller through, and the write must land.
-// Without it the refusal table above would still pass on an op that rejects
-// unconditionally.
-func TestConfigureNodeStateAllowsGrantedCaller(t *testing.T) {
+func TestWriteAllowsGrantedCaller(t *testing.T) {
 	authority := &recordingAuth{verdict: true}
-	mod := newConfigureNodeStateTree(t, authority)
+	mod := newWriteTree(t, authority)
 	caller := astral.GenerateIdentity()
 	w := newRecordingWriter()
 
@@ -87,7 +77,7 @@ func TestConfigureNodeStateAllowsGrantedCaller(t *testing.T) {
 		t.Fatal("tree.set wrote nothing to a granted caller")
 	}
 
-	checkConfigureNodeStateAsked(t, "tree.set", authority, caller)
+	checkWriteAsked(t, "tree.set", authority, caller)
 
 	got, err := mod.Get(astral.NewContext(nil), "/cfg/key")
 	if err != nil {
@@ -99,9 +89,8 @@ func TestConfigureNodeStateAllowsGrantedCaller(t *testing.T) {
 	}
 }
 
-// checkConfigureNodeStateAsked fails the test unless the op made exactly one
-// authorization call, for ConfigureNodeState, naming the caller as the actor.
-func checkConfigureNodeStateAsked(t *testing.T, name string, authority *recordingAuth, caller *astral.Identity) {
+// checkWriteAsked fails the test unless the op made exactly one authorization call, for tree.WriteAction on /cfg/key or /cfg.
+func checkWriteAsked(t *testing.T, name string, authority *recordingAuth, caller *astral.Identity) {
 	t.Helper()
 
 	actions := authority.recorded()
@@ -109,9 +98,12 @@ func checkConfigureNodeStateAsked(t *testing.T, name string, authority *recordin
 		t.Fatalf("%s made %d authorization calls; want exactly 1", name, len(actions))
 	}
 
-	action, ok := actions[0].(*auth.ConfigureNodeStateAction)
+	action, ok := actions[0].(*treeapi.WriteAction)
 	if !ok {
-		t.Fatalf("%s named %q; want %q", name, actions[0].ObjectType(), (&auth.ConfigureNodeStateAction{}).ObjectType())
+		t.Fatalf("%s named %q; want %q", name, actions[0].ObjectType(), (&treeapi.WriteAction{}).ObjectType())
+	}
+	if path := string(action.Path); path != "/cfg/key" && path != "/cfg" {
+		t.Fatalf("%s named path %q; want the path it writes", name, path)
 	}
 
 	if !action.Actor().IsEqual(caller) {
@@ -119,9 +111,9 @@ func checkConfigureNodeStateAsked(t *testing.T, name string, authority *recordin
 	}
 }
 
-// newConfigureNodeStateTree returns a module over an in-memory tree database,
+// newWriteTree returns a module over an in-memory tree database,
 // with the database root mounted at "/" as the loader mounts it.
-func newConfigureNodeStateTree(t *testing.T, authority *recordingAuth) *Module {
+func newWriteTree(t *testing.T, authority *recordingAuth) *Module {
 	t.Helper()
 
 	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})

@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -108,9 +107,28 @@ func claimOf(issuer, subject *astral.Identity) *auth.Contract {
 	return c
 }
 
-// TestAuthorizeContractParties: the caller signs only as parties the signer rule lets it sign as, both of them, and a refusal
+// signAnswer routes one contract from caller through auth.sign_contract and returns the op's answer.
+func signAnswer(t *testing.T, r *guardRig, caller *astral.Identity, c *auth.Contract) astral.Object {
+	t.Helper()
+	in, out, err := routeSignContract(t, r.mod, caller, nil)
+	if err != nil {
+		t.Fatalf("route: %v", err)
+	}
+	defer in.Close()
+	defer out.Close()
+	if err = channel.NewSender(in).Send(c); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	answer, err := channel.NewReceiver(out).Receive()
+	if err != nil {
+		t.Fatalf("receive: %v", err)
+	}
+	return answer
+}
+
+// TestSignContractParties: the caller signs only as parties the signer rule lets it sign as, both of them, and a refusal
 // names the party it refused.
-func TestAuthorizeContractParties(t *testing.T) {
+func TestSignContractParties(t *testing.T) {
 	r := newGuardRig(t)
 	agent := astral.GenerateIdentity()
 
@@ -133,20 +151,26 @@ func TestAuthorizeContractParties(t *testing.T) {
 		{"the node signs as itself", r.node, sudoOf(r.node, r.app), cryptomod.ErrNodeKeyNotSignable, "issuer"},
 		{"a zero issuer", r.app, sudoOf(nil, r.app), auth.ErrInvalidContract, ""},
 		{"a zero subject", r.app, sudoOf(r.app, &astral.Identity{}), auth.ErrInvalidContract, ""},
-		{"a nil contract", r.app, nil, auth.ErrInvalidContract, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := r.mod.authorizeContract(r.ctx, tc.caller, tc.c)
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("authorizeContract = %v; want %v", err, tc.want)
+			answer := signAnswer(t, r, tc.caller, tc.c)
+			if tc.want == nil {
+				if _, ok := answer.(*auth.SignedContract); !ok {
+					t.Fatalf("answered %v; want a signed contract", answer)
+				}
+				return
+			}
+			refusal, ok := answer.(astral.Error)
+			if !ok || !strings.HasSuffix(refusal.Error(), tc.want.Error()) {
+				t.Fatalf("answered %v; want a refusal ending %q", answer, tc.want)
 			}
 			if tc.party == "" {
 				return
 			}
 			// why: setup clients read "sign as issuer:" as a missing key, so a
 			// refusal must not read as one.
-			if !strings.HasPrefix(err.Error(), "authorize "+tc.party+": ") || strings.Contains(err.Error(), "sign as") {
-				t.Fatalf("refusal %q does not name the %v as a refusal", err, tc.party)
+			if !strings.HasPrefix(refusal.Error(), "authorize "+tc.party+": ") || strings.Contains(refusal.Error(), "sign as") {
+				t.Fatalf("refusal %q does not name the %v as a refusal", refusal, tc.party)
 			}
 		})
 	}
@@ -175,9 +199,9 @@ func TestSignContractRefusesNodeClaimContract(t *testing.T) {
 			c := claimOf(r.userKey, r.node)
 			tc.edit(c)
 
-			err := r.mod.authorizeContract(r.ctx, r.node, c)
-			if !errors.Is(err, tc.want) || !strings.HasPrefix(err.Error(), "authorize issuer: ") {
-				t.Fatalf("authorizeContract = %v; want %v at the issuer", err, tc.want)
+			refusal, ok := signAnswer(t, r, r.node, c).(astral.Error)
+			if !ok || !strings.HasPrefix(refusal.Error(), "authorize issuer: ") || !strings.HasSuffix(refusal.Error(), tc.want.Error()) {
+				t.Fatalf("answered %v; want %v at the issuer", refusal, tc.want)
 			}
 		})
 	}

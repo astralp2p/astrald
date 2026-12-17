@@ -34,7 +34,7 @@ row. `messaging.delete_mailbox` on an agent's identity withdraws the
 participant and leaves the row. `mcp.agent` and `mcp.list_agents` ask
 mod/messaging whether its hosting index still names each agent they read.
 `mcp.agent` answers `agent not found` for an agent the index does not name,
-and leaves the row, because `SeeNodeStateAction` grants no change to state.
+and leaves the row, because `SeeAgentAction` grants no change to state.
 `mcp.list_agents` leaves such an agent out and drops its row.
 `mcp.delete_agent` reads the row alone, so `mcp.delete_agent` removes the row
 of a withdrawn participant.

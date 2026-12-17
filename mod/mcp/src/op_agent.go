@@ -21,10 +21,8 @@ type opAgentArgs struct {
 // token, which is how a lost one is recovered. A read made per agent is a
 // different question and answers a different object.
 //
-// why this op answers no token: its guard is SeeNodeStateAction, which grants
-// agent metadata and no credential, so the token is left out of the object.
-// The origin refusal below narrows who reaches the guard and identifies no
-// caller; see OpListAgents for what the refusal covers.
+// why this op answers no token: SeeAgentAction grants agent metadata and no
+// credential, so the token is left out of the object.
 func (mod *Module) OpAgent(ctx *astral.Context, q *routing.IncomingQuery, args opAgentArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
@@ -33,11 +31,11 @@ func (mod *Module) OpAgent(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	if !mod.Auth.Authorize(ctx, &auth.SeeNodeStateAction{Action: auth.NewAction(q.Caller())}) {
+	// note: the action names the identity, so the name resolves first and its error answers only an authorized caller.
+	agentID, err := mod.Dir.ResolveIdentity(args.Identity)
+	if !mod.Auth.Authorize(ctx, &mcp.SeeAgentAction{Check: auth.NewCheck(q.Caller()), AgentID: agentID}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
-
-	agentID, err := mod.Dir.ResolveIdentity(args.Identity)
 	if err != nil {
 		return ch.Send(astral.NewError("unknown identity"))
 	}

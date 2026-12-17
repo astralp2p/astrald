@@ -77,8 +77,8 @@ func routeAndAnswer(t *testing.T, mod *Module, q *astral.InFlightQuery, obj astr
 }
 
 // A delivery that did not come over a link is taken only from this module's
-// send path. The recipient's side asks receive_action alone and relies on
-// send_action having been asked where the message was sent; a delivery an
+// send path. The recipient's side asks receive_message_action alone and relies on
+// send_message_action having been asked where the message was sent; a delivery an
 // agent's declared tool put, or a local app routed itself, was never asked it.
 // Such a delivery is answered astral.ErrOriginNotAllowed whether its target is
 // hosted here or not, and stores nothing.
@@ -86,13 +86,13 @@ func TestALocalDeliveryIsTakenOnlyFromTheSendPath(t *testing.T) {
 	mod := testMessagingModule(t)
 	authority := authorityOf(mod)
 	mod.Auth = authority
-	authority.Add(auth.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }))
+	authority.Add(auth.Func[*messaging.ReceiveMessageAction](func(*astral.Context, *messaging.ReceiveMessageAction) bool { return true }))
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
 
-	// the control: send_action refuses a, so the send path puts nothing to b
+	// the control: send_message_action refuses a, so the send path puts nothing to b
 	req := &messaging.SendMessageRequest{To: astral.String8(b.String()), Content: "sent"}
 	if _, err := mod.SendMessage(context.Background(), a, req); err == nil || !strings.Contains(err.Error(), "unknown recipient") {
-		t.Fatalf("a send send_action refuses: got %v, want the recipient refused", err)
+		t.Fatalf("a send send_message_action refuses: got %v, want the recipient refused", err)
 	}
 
 	for _, origin := range localOrigins {
@@ -107,7 +107,7 @@ func TestALocalDeliveryIsTakenOnlyFromTheSendPath(t *testing.T) {
 	}
 
 	if n := countOwned(t, mod.db, b); n != 0 {
-		t.Fatalf("b holds %v messages, want none: mail send_action refuses was stored", n)
+		t.Fatalf("b holds %v messages, want none: mail send_message_action refuses was stored", n)
 	}
 }
 
@@ -160,14 +160,14 @@ func remoteHTTPQuery(caller, target *astral.Identity, path string) *astral.InFli
 
 // A client holding an app's token on another host, through apphost's HTTP
 // endpoint, is not a send path: its query carries network origin as a link
-// peer's does, but no send_action was asked. It is refused as network whether
+// peer's does, but no send_message_action was asked. It is refused as network whether
 // the target is hosted here or not, and stores nothing; the genuine send path
 // still delivers.
 func TestARemoteHTTPCallerWithoutSendActionIsRefused(t *testing.T) {
 	mod := testMessagingModule(t)
 	authority := authorityOf(mod)
 	mod.Auth = authority
-	authority.Add(auth.Func[*messaging.ReceiveAction](func(*astral.Context, *messaging.ReceiveAction) bool { return true }))
+	authority.Add(auth.Func[*messaging.ReceiveMessageAction](func(*astral.Context, *messaging.ReceiveMessageAction) bool { return true }))
 	a, b := hostedParticipant(t, mod), hostedParticipant(t, mod)
 
 	for name, target := range map[string]*astral.Identity{"hosted": b, "elsewhere": astral.GenerateIdentity()} {
@@ -184,7 +184,7 @@ func TestARemoteHTTPCallerWithoutSendActionIsRefused(t *testing.T) {
 	}
 
 	if n := countOwned(t, mod.db, b); n != 0 {
-		t.Fatalf("b holds %v messages, want none: mail send_action was never asked for was stored", n)
+		t.Fatalf("b holds %v messages, want none: mail send_message_action was never asked for was stored", n)
 	}
 
 	// the genuine send path: the query launchDelivery builds is taken, and so is

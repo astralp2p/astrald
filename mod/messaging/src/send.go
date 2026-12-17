@@ -10,17 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// A caller reads its outbox row differently depending on whether the message is
-// known not to be stored or merely not known to be, so delivery names the four
-// outcomes apart.
-//
-// why errNotAdmitted is apart from errUnreachable: a sender that is turned away
-// must stop and ask its operator, and a sender that found nobody must retry
-// later. One answer for both left every failure looking like the other.
-//
-// why errUnreachable still names two causes: an identity no node holds and a
-// node that could not be reached both answer with one silence, and no code
-// tells them apart.
+// Delivery outcomes. errNotAdmitted is apart from errUnreachable because a turned-away sender must stop and a sender that found nobody must retry.
 var (
 	errNotAdmitted = errors.New("the recipient does not take messages from you")
 	errUnreachable = errors.New("the recipient took nothing; they may not exist, or their node may be unreachable")
@@ -65,9 +55,7 @@ func (mod *Module) sendMessage(senderID *astral.Identity, to, content string, pa
 		ParentID: parent,
 	}
 
-	// why nothing above this writes a row: a stored list of refusals would tell
-	// a recipient that refuses apart from one that does not exist, which is the
-	// collapse resolveRecipient is built on.
+	// why nothing above this writes a row: a stored refusal would tell a refusing recipient from a missing one.
 	err = mod.whileIndexed(senderID, func() error {
 		return mod.db.InsertOutbox(&messaging.StoredMessage{
 			ID:        msg.ID,
@@ -84,8 +72,7 @@ func (mod *Module) sendMessage(senderID *astral.Identity, to, content string, pa
 	if err = mod.deliverMessage(senderID, targetID, msg); err != nil {
 		mod.noteDeliveryFailed(senderID, msg.ID, err)
 
-		// why the caller is told the same words in all three cases: which one
-		// happened is a fact about the row, and the sent list is what answers it.
+		// why one message for every case: the sent list holds which one happened.
 		return id, fmt.Errorf("delivery failed: %v", err)
 	}
 
@@ -96,11 +83,7 @@ func (mod *Module) sendMessage(senderID *astral.Identity, to, content string, pa
 	return msg.ID, nil
 }
 
-// checkParent refuses a parent the sender does not hold.
-//
-// why the parent is checked here too: the recipient's node refuses a parent it
-// does not hold, so a send naming one this participant cannot see would write
-// an outbox row and then fail delivery.
+// checkParent refuses a parent the sender does not hold, which the recipient's node would refuse after the outbox row is written.
 func (mod *Module) checkParent(senderID *astral.Identity, parent messaging.MessageID) error {
 	if parent.IsZero() {
 		return nil
@@ -117,10 +100,7 @@ func (mod *Module) checkParent(senderID *astral.Identity, parent messaging.Messa
 }
 
 // resolveRecipient answers who a name means, if this participant may reach
-// them.
-//
-// why all three refusals answer the same words: a participant learns that it
-// cannot reach this recipient, and not whether the recipient exists.
+// them. All three refusals answer the same words, so existence does not leak.
 func (mod *Module) resolveRecipient(senderID *astral.Identity, to string) (*astral.Identity, error) {
 	unknown := fmt.Errorf("unknown recipient: %v", to)
 
@@ -129,19 +109,15 @@ func (mod *Module) resolveRecipient(senderID *astral.Identity, to string) (*astr
 		return nil, unknown
 	}
 
-	// why the empty name is refused here: ResolveIdentity answers the Anyone
-	// identity for an empty string rather than an error, and Anyone is a target
-	// the authorizer and the router would both accept.
+	// why the empty name is refused here: ResolveIdentity answers the Anyone identity for an empty string rather than an error.
 	if targetID.IsZero() {
 		return nil, unknown
 	}
 
-	// why the sender's own side is asked: whom this participant may write to is
-	// its owner's decision, and whether the recipient takes it is asked
-	// separately where the delivery arrives.
-	if !mod.Auth.Authorize(mod.ctx, &messaging.SendAction{
-		Action: auth.NewAction(senderID),
-		ToID:   targetID,
+	// why the sender's own side is asked: the recipient's side is asked where the delivery arrives.
+	if !mod.Auth.Authorize(mod.ctx, &messaging.SendMessageAction{
+		Check: auth.NewCheck(senderID),
+		ToID:  targetID,
 	}) {
 		return nil, unknown
 	}
@@ -150,13 +126,7 @@ func (mod *Module) resolveRecipient(senderID *astral.Identity, to string) (*astr
 }
 
 // noteDeliveryFailed records what became of a send that did not land.
-//
-// why errNoAnswer is the only outcome that stamps nothing: an answer that never
-// arrived proves nothing about the write, and the row that says nothing is the
-// row that is right. Every other outcome is a delivery known not to be stored.
-//
-// why a failed stamp is logged and not returned: the delivery happened as it
-// happened, and every state here is read off which instants are set.
+// errNoAnswer stamps nothing, because an answer that never arrived proves nothing about the write.
 func (mod *Module) noteDeliveryFailed(senderID *astral.Identity, id messaging.MessageID, cause error) {
 	if errors.Is(cause, errNoAnswer) {
 		return
@@ -166,8 +136,7 @@ func (mod *Module) noteDeliveryFailed(senderID *astral.Identity, id messaging.Me
 		mod.log.Error("outbox %v: stamping failed_at: %v", id, err)
 	}
 
-	// why only these two leave words: they are the recipient's side saying no,
-	// and the row is where the sender reads that back after the call returned.
+	// why only these two leave words: they are the recipient's side saying no.
 	if !errors.Is(cause, errRefused) && !errors.Is(cause, errNotAdmitted) {
 		return
 	}

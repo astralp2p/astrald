@@ -29,7 +29,7 @@ func (statusNode) Get(*astral.Context, bool) (<-chan astral.Object, error) {
 func newMountedTree(t *testing.T) (*Module, *astral.Context, treeapi.Node) {
 	t.Helper()
 
-	mod := newConfigureNodeStateTree(t, &recordingAuth{verdict: true})
+	mod := newWriteTree(t, &recordingAuth{verdict: true})
 	mounted := &statusNode{}
 	if err := mod.Mount("/mod/myapp/status", mounted); err != nil {
 		t.Fatalf("Mount(/mod/myapp/status): %v", err)

@@ -4,35 +4,29 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	logapi "github.com/astralp2p/astral-go/api/log"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// seeNodeStateOp is one row of the SeeNodeState surface in mod/log: the op and a
-// query that binds its required arguments.
-type seeNodeStateOp struct {
+// listenOp is a log op and a query that binds its required arguments.
+type listenOp struct {
 	name string
 	op   func(*Module) any
 	args string
 }
 
-func seeNodeStateOps() []seeNodeStateOp {
-	return []seeNodeStateOp{
+func listenOps() []listenOp {
+	return []listenOp{
 		{"log.listen", func(m *Module) any { return m.OpListen }, ""},
 	}
 }
 
-// TestSeeNodeStateRefusesCallerWithoutPermits is the coverage measure for the
-// SeeNodeState action in mod/log: log.listen must ask before it subscribes, and
-// must reject when the answer is no.
-//
-// note: the module is a bare struct with no logger, so an op that reached
-// AddLogger past its authorization check would panic on the nil logger.
-// note: the allowed path is startListen in op_listen_test.go, which holds the
-// action.
-func TestSeeNodeStateRefusesCallerWithoutPermits(t *testing.T) {
+// note: the module is a bare struct with no logger, so an op that reached AddLogger past its check would panic.
+// note: the allowed path is startListen in op_listen_test.go.
+func TestListenRefusesCallerWithoutPermits(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
-	for _, op := range seeNodeStateOps() {
+	for _, op := range listenOps() {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &recordingAuth{verdict: false}
 			mod := &Module{Deps: Deps{Auth: authority}}
@@ -52,9 +46,9 @@ func TestSeeNodeStateRefusesCallerWithoutPermits(t *testing.T) {
 				t.Fatalf("%s made %d authorization calls; want exactly 1", op.name, len(actions))
 			}
 
-			action, ok := actions[0].(*auth.SeeNodeStateAction)
+			action, ok := actions[0].(*logapi.ListenAction)
 			if !ok {
-				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), (&auth.SeeNodeStateAction{}).ObjectType())
+				t.Fatalf("%s named %q; want %q", op.name, actions[0].ObjectType(), (&logapi.ListenAction{}).ObjectType())
 			}
 
 			if !action.Actor().IsEqual(caller) {

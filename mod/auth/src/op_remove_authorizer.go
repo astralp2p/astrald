@@ -25,19 +25,21 @@ func (mod *Module) OpRemoveAuthorizer(ctx *astral.Context, q *routing.IncomingQu
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+	// note: the action names the actor, so the name resolves first and its error answers only an authorized caller.
+	var actor *astral.Identity
+	var err error
+	if args.Actor != "" {
+		actor, err = mod.Dir.ResolveIdentity(args.Actor)
+	}
+
+	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(q.Caller()), Action: astral.String8(args.Action), TargetID: actor}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
-
-	var actor *astral.Identity
-	if args.Actor != "" {
-		var err error
-		if actor, err = mod.Dir.ResolveIdentity(args.Actor); err != nil {
-			return ch.Send(astral.Err(err))
-		}
+	if err != nil {
+		return ch.Send(astral.Err(err))
 	}
 
-	if err := mod.RemoveAuthorizer(ctx, args.Action, actor); err != nil {
+	if err = mod.RemoveAuthorizer(ctx, args.Action, actor); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 

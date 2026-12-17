@@ -33,9 +33,7 @@ func (mod *Module) OpCreateAgent(ctx *astral.Context, q *routing.IncomingQuery, 
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	// why AdminManageApps, as for apphost's token ops: an agent's credential is an
-	// apphost access token, so administering agents is administering tokens.
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &mcp.ManageAgentAction{Check: authapi.NewCheck(q.Caller())}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
 

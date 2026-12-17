@@ -64,7 +64,7 @@ type Module interface {
 
 	// AuthorizeSigner reports whether caller may obtain a signature under key:
 	// its own key other than the node's, or the key of an identity it may act
-	// as through mod.auth.sudo_action. It returns ErrForeignKey or
+	// as through mod.shell.sudo_action. It returns ErrForeignKey or
 	// ErrNodeKeyNotSignable when the caller may not.
 	AuthorizeSigner(ctx *astral.Context, caller *astral.Identity, key *crypto.PublicKey) error
 }

@@ -8,7 +8,7 @@ import (
 )
 
 func TestNodeWrapperRootPath(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 
 	root, ok := mod.Root().(*NodeWrapper)
 	if !ok {
@@ -21,7 +21,7 @@ func TestNodeWrapperRootPath(t *testing.T) {
 }
 
 func TestNodeWrapperCreatePathAtDepthOne(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	ctx := astral.NewContext(nil)
 
 	created, err := tree.Query(ctx, mod.Root(), "/a", true)
@@ -40,7 +40,7 @@ func TestNodeWrapperCreatePathAtDepthOne(t *testing.T) {
 }
 
 func TestNodeWrapperSubPathsAtDepthOne(t *testing.T) {
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	ctx := astral.NewContext(nil)
 
 	for _, p := range []string{"/a", "/b", "/c"} {

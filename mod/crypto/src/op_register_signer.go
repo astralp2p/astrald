@@ -23,18 +23,14 @@ type opRegisterSignerArgs struct {
 // the app sends answers. Closing the channel, or any other object from the app,
 // ends the binding.
 //
-// why the requests travel on this channel: a query back to the app needs an op
-// gated on the caller being the node, and core.Router gives a token-less local
-// query that identity (see AuthorizeSigner). With no such op there is no way to
-// reach the signer past AuthorizeSigner.
+// why the requests travel on this channel: a query back to the app would arrive as the node identity, which AuthorizeSigner refuses.
 //
 // Spec: .ai/system/protocols/crypto/ops/crypto.register_signer.md
 func (mod *Module) OpRegisterSigner(ctx *astral.Context, q *routing.IncomingQuery, args opRegisterSignerArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out), channel.WithLockedWrites())
 	defer ch.Close()
 
-	// why: the origin is admitted by name, so an origin added later is refused
-	// until it is judged.
+	// why by name: an origin added later is refused until it is judged.
 	switch q.Origin() {
 	case "", astral.OriginLocal:
 	default:
@@ -57,8 +53,16 @@ func (mod *Module) OpRegisterSigner(ctx *astral.Context, q *routing.IncomingQuer
 		return ch.Send(astral.Err(err))
 	}
 
-	if !mod.authorizeSignerKeys(ctx, caller, keys) {
-		return ch.Send(auth.ErrNotPermitted)
+	seen := make(map[string]bool, len(keys.Keys))
+	for _, entry := range keys.Keys {
+		if seen[string(entry.Key.Key)] {
+			continue
+		}
+		seen[string(entry.Key.Key)] = true
+
+		if !mod.Auth.Authorize(ctx, &auth.RegisterSignerAction{Action: auth.NewAction(caller), Key: entry.Key}) {
+			return ch.Send(auth.ErrNotPermitted)
+		}
 	}
 
 	binding := newSignerBinding(mod, caller, ch, pairs)
@@ -97,22 +101,4 @@ func receiveSignerKeys(ch *channel.Channel, timeout time.Duration) (*crypto.Sign
 	var keys *crypto.SignerKeys
 	err := ch.Switch(channel.Expect(&keys), channel.FailOnEOF())
 	return keys, err
-}
-
-// authorizeSignerKeys reports whether caller may claim every distinct key.
-func (mod *Module) authorizeSignerKeys(ctx *astral.Context, caller *astral.Identity, keys *crypto.SignerKeys) bool {
-	seen := make(map[string]struct{}, len(keys.Keys))
-
-	for _, entry := range keys.Keys {
-		if _, dup := seen[string(entry.Key.Key)]; dup {
-			continue
-		}
-		seen[string(entry.Key.Key)] = struct{}{}
-
-		if !mod.Auth.Authorize(ctx, &auth.RegisterSignerAction{Action: auth.NewAction(caller), Key: entry.Key}) {
-			return false
-		}
-	}
-
-	return true
 }
