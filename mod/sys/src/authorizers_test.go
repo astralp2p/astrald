@@ -16,7 +16,6 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// managerRow is one sys row of the Authorizers table.
 type managerRow struct {
 	name  string
 	local bool
@@ -62,6 +61,12 @@ var managerRows = []managerRow{
 	}},
 	{"messaging.manage_mailbox", true, func(a *astral.Identity) authapi.ActionObject {
 		return &messaging.ManageMailboxAction{Check: authapi.NewCheck(a)}
+	}},
+	{"auth.configure_node_state", false, func(a *astral.Identity) authapi.ActionObject {
+		return &authapi.ConfigureNodeStateAction{Action: authapi.NewAction(a)}
+	}},
+	{"auth.admin_manage_apps", true, func(a *astral.Identity) authapi.ActionObject {
+		return &authapi.AdminManageAppsAction{Action: authapi.NewAction(a)}
 	}},
 	{"auth.manage_authorizer", true, func(a *astral.Identity) authapi.ActionObject {
 		return &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(a)}
@@ -172,19 +177,12 @@ func TestManagerRegistersASignerOnlyWhileUnclaimed(t *testing.T) {
 	}
 }
 
-func TestOldActionTypesStayNodeLocal(t *testing.T) {
+func TestEveryRowIsNodeLocal(t *testing.T) {
 	mod, _, _ := freshModule()
-	old := map[string]bool{
-		user.AnswerRequestAction{}.ObjectType():     true,
-		vfs.ManageAction{}.ObjectType():             true,
-		vfs.ReadAction{}.ObjectType():               true,
-		authapi.RegisterSignerAction{}.ObjectType(): true,
-	}
 
 	for _, h := range mod.Authorizers() {
-		_, nodeLocal := h.(interface{ NodeLocal() })
-		if nodeLocal != old[h.ActionType()] {
-			t.Errorf("%v: NodeLocal is %v; want %v", h.ActionType(), nodeLocal, old[h.ActionType()])
+		if _, ok := h.(interface{ NodeLocal() }); !ok {
+			t.Errorf("%v is not NodeLocal", h.ActionType())
 		}
 	}
 }

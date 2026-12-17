@@ -15,23 +15,23 @@ import (
 
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		byLocalManager[*user.ClaimNodeAction](mod),
-		byManager[*user.FileExpelRequestAction](mod),
-		byLocalManager[*user.ManageMnemonicAction](mod),
-		byManager[*tree.WriteAction](mod),
-		byManager[*dir.SetAliasAction](mod),
-		byLocalManager[*apphost.ManageTokenAction](mod),
-		byLocalManager[*apphost.ManageHandlerAction](mod),
-		byLocalManager[*apphost.CancelQueryAction](mod),
-		byLocalManager[*mcp.ManageAgentAction](mod),
-		byLocalManager[*messaging.ManageMailboxAction](mod),
-		byLocalManager[*authapi.ManageAuthorizerAction](mod),
-
-		// why NodeLocal: a contract clause can still name these types, and the manager's appointment must not extend a hop.
+		authmod.NodeLocal(byLocalManager[*user.ClaimNodeAction](mod)),
+		authmod.NodeLocal(byManager[*user.FileExpelRequestAction](mod)),
+		authmod.NodeLocal(byLocalManager[*user.ManageMnemonicAction](mod)),
+		authmod.NodeLocal(byManager[*tree.WriteAction](mod)),
+		authmod.NodeLocal(byManager[*dir.SetAliasAction](mod)),
+		authmod.NodeLocal(byLocalManager[*apphost.ManageTokenAction](mod)),
+		authmod.NodeLocal(byLocalManager[*apphost.ManageHandlerAction](mod)),
+		authmod.NodeLocal(byLocalManager[*apphost.CancelQueryAction](mod)),
+		authmod.NodeLocal(byLocalManager[*mcp.ManageAgentAction](mod)),
+		authmod.NodeLocal(byLocalManager[*messaging.ManageMailboxAction](mod)),
+		authmod.NodeLocal(byLocalManager[*authapi.ManageAuthorizerAction](mod)),
 		authmod.NodeLocal(byLocalManager[*user.AnswerRequestAction](mod)),
 		authmod.NodeLocal(byManager[*vfs.ManageAction](mod)),
 		authmod.NodeLocal(byManager[*vfs.ReadAction](mod)),
 		authmod.NodeLocal(authmod.Func[*authapi.RegisterSignerAction](mod.isManagerOfUnclaimedNode)),
+		authmod.NodeLocal(byManager[*authapi.ConfigureNodeStateAction](mod)),
+		authmod.NodeLocal(byLocalManager[*authapi.AdminManageAppsAction](mod)),
 	}
 }
 
