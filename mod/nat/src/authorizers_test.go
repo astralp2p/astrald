@@ -139,7 +139,7 @@ var authorizerRows = []authorizerRow{
 func TestAuthorizersPassTheRolesTheTableNames(t *testing.T) {
 	node, manager, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	roles := &swarmRoles{members: []*astral.Identity{node, member}, managers: []*astral.Identity{manager}}
-	mod := &Module{node: &identityNode{id: node}}
+	mod := &Module{Deps: Deps{Auth: roles}, node: &identityNode{id: node}}
 	handlers := mod.Authorizers()
 	for _, h := range handlers {
 		if b, ok := h.(interface{ Bind(authmod.Module) }); ok {

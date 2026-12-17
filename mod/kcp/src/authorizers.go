@@ -10,7 +10,8 @@ import (
 
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		authmod.ByRole[*user.SwarmMemberRole, *kcp.ManageEndpointPortAction](),
+		// todo: one ByRole[SwarmMemberRole] row once contract validation refuses this clause.
+		authmod.NodeLocal(authmod.Func[*kcp.ManageEndpointPortAction](mod.holdsMemberRole)),
 
 		authmod.Func[*kcp.SeeEndpointPortsAction](mod.isNode),
 		authmod.ByRole[*user.SwarmManagerRole, *kcp.SeeEndpointPortsAction](),
@@ -19,4 +20,8 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 
 func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
 	return a.Actor().IsEqual(mod.node.Identity())
+}
+
+func (mod *Module) holdsMemberRole(ctx *astral.Context, a authapi.Authorizable) bool {
+	return mod.Auth.Authorize(ctx, &user.SwarmMemberRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(a.Actor())}})
 }

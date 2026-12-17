@@ -4,11 +4,10 @@ import (
 	"errors"
 	"strings"
 
-	nodesapi "github.com/astralp2p/astral-go/api/nodes"
-
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/dir"
 	"github.com/astralp2p/astral-go/api/exonet"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"

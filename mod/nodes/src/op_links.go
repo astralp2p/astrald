@@ -3,9 +3,8 @@ package nodes
 import (
 	"slices"
 
-	nodesapi "github.com/astralp2p/astral-go/api/nodes"
-
 	"github.com/astralp2p/astral-go/api/auth"
+	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"

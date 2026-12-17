@@ -37,13 +37,6 @@ func (mod *Module) OpNodeConsumeHole(ctx *astral.Context, q *routing.IncomingQue
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
-	// why: TraverseAction admits every swarm member; only the hole's peer takes the hole.
-	if args.Identity == "" {
-		if hole, ok := mod.pool.Get(args.Pair); ok && !hole.MatchesPeer(q.Caller()) {
-			return ch.Send(auth.ErrNotPermitted)
-		}
-	}
-
 	// why: the target resolves before the hole leaves the pool, so a name naming
 	// no node costs no hole. Nothing puts a taken hole back once BeginLock
 	// succeeds: finalizeLock closes the socket and frees the punched mapping.
@@ -75,6 +68,11 @@ func (mod *Module) OpNodeConsumeHole(ctx *astral.Context, q *routing.IncomingQue
 			mod.log.Errorv(1, "return hole %v to pool: %v", hole.Nonce, err)
 		}
 	}()
+
+	// why: TraverseAction admits every swarm member; only the hole's peer takes the hole.
+	if target == nil && !hole.MatchesPeer(q.Caller()) {
+		return ch.Send(auth.ErrNotPermitted)
+	}
 
 	holeNonce := hole.Nonce
 
