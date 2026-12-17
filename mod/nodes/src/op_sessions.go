@@ -20,7 +20,7 @@ func (mod *Module) OpSessions(ctx *astral.Context, q *routing.IncomingQuery, arg
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.AdminNetworkAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &nodes.SeeSessionsAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

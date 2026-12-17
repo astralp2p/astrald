@@ -1,25 +1,34 @@
 package nodes
 
 import (
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// admitsRelayer reports whether this node admits relayed queries from relayer.
-// A claimed node admits only current members of its local swarm, before any
-// contract is consulted.
-// An unclaimed node admits every relayer.
-// Spec: .ai/system/topics/app-routing.md, Authorizing the relay.
-//
-// why: a former member's hosted_app contracts stays indexed after it leaves, and the
-// contract chain alone would keep admitting it.
-//
-// why: claimed is read from the user identity, so a swarm lookup fault on a
-// claimed node refuses and never reads as an unclaimed node.
-// why a relayer of any power: relaying is connectivity, which a Member keeps
-// (authorizers matrix); the relayed query is still authorized for its caller.
-func (mod *Module) admitsRelayer(relayer *astral.Identity) bool {
-	if mod.User == nil || mod.User.Identity() == nil {
-		return true
+func (mod *Module) Authorizers() []authmod.TypedHandler {
+	return []authmod.TypedHandler{
+		// todo: one ByRole[SwarmMemberRole] row per action once contract validation refuses these clauses.
+		authmod.NodeLocal(authmod.Func[*nodes.ResolveEndpointsAction](mod.holdsMemberRole)),
+		authmod.NodeLocal(authmod.Func[*nodes.MigrateSessionAction](mod.holdsMemberRole)),
+
+		authmod.Func[*nodes.SeeLinksAction](mod.isNode),
+		authmod.ByRole[*user.SwarmManagerRole, *nodes.SeeLinksAction](),
+		authmod.Func[*nodes.SeeSessionsAction](mod.isNode),
+		authmod.ByRole[*user.SwarmManagerRole, *nodes.SeeSessionsAction](),
+
+		authmod.Func[*nodes.ManageLinksAction](mod.isNode),
+		authmod.Func[*nodes.ManageEndpointsAction](mod.isNode),
+		authmod.Func[*nodes.ManageSessionsAction](mod.isNode),
 	}
-	return mod.User.IsSwarmMember(relayer)
+}
+
+func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
+	return a.Actor().IsEqual(mod.node.Identity())
+}
+
+func (mod *Module) holdsMemberRole(ctx *astral.Context, a authapi.Authorizable) bool {
+	return mod.Auth.Authorize(ctx, &user.SwarmMemberRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(a.Actor())}})
 }

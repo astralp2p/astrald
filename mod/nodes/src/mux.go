@@ -272,7 +272,8 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery, reset <-chan struc
 // note: the wait runs in the query's own goroutine (Handle), never on the read loop.
 func (m *Mux) admitRelay(caller *astral.Identity, reset <-chan struct{}) bool {
 	relayer := m.RemoteIdentity()
-	if !m.mod.admitsRelayer(relayer) {
+	// why: a former member's hosted_app contract stays indexed, so a claimed node checks membership first.
+	if m.mod.User != nil && m.mod.User.Identity() != nil && !m.mod.User.IsSwarmMember(relayer) {
 		m.mod.log.Logv(1, "refused relay from %v for %v: not a swarm member", relayer, caller)
 		return false
 	}

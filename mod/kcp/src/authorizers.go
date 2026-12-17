@@ -1,0 +1,27 @@
+package kcp
+
+import (
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/kcp"
+	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
+)
+
+func (mod *Module) Authorizers() []authmod.TypedHandler {
+	return []authmod.TypedHandler{
+		// todo: one ByRole[SwarmMemberRole] row once contract validation refuses this clause.
+		authmod.NodeLocal(authmod.Func[*kcp.ManageEndpointPortAction](mod.holdsMemberRole)),
+
+		authmod.Func[*kcp.SeeEndpointPortsAction](mod.isNode),
+		authmod.ByRole[*user.SwarmManagerRole, *kcp.SeeEndpointPortsAction](),
+	}
+}
+
+func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
+	return a.Actor().IsEqual(mod.node.Identity())
+}
+
+func (mod *Module) holdsMemberRole(ctx *astral.Context, a authapi.Authorizable) bool {
+	return mod.Auth.Authorize(ctx, &user.SwarmMemberRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(a.Actor())}})
+}
