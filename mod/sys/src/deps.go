@@ -2,8 +2,6 @@ package sys
 
 import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
-	"github.com/astralp2p/astral-go/api/user"
-	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -26,15 +24,10 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// optional — sys runs without the user module
 	core.Inject(mod.node, &mod.OptionalDeps)
 
-	// why NodeLocal: the manager is a record of this node, and a contract chain
-	// must not extend it a hop.
+	// note: the ops of other modules still ask these types; wave 5 deletes them.
 	mod.Auth.Add(
-		authmod.NodeLocal(authmod.Func[*authapi.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState)),
-		authmod.NodeLocal(authmod.Func[*vfs.ManageAction](mod.AuthorizeVFSManage)),
-		authmod.NodeLocal(authmod.Func[*vfs.ReadAction](mod.AuthorizeVFSRead)),
-		authmod.NodeLocal(authmod.Func[*authapi.RegisterSignerAction](mod.AuthorizeRegisterSigner)),
-		authmod.NodeLocal(authmod.Func[*authapi.AdminManageAppsAction](mod.AuthorizeAdminManageApps)),
-		authmod.NodeLocal(authmod.Func[*user.AnswerRequestAction](mod.AuthorizeAnswerRequest)),
+		authmod.NodeLocal(byManager[*authapi.ConfigureNodeStateAction](mod)),
+		authmod.NodeLocal(byLocalManager[*authapi.AdminManageAppsAction](mod)),
 	)
 
 	return

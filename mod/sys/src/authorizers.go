@@ -1,82 +1,56 @@
 package sys
 
 import (
+	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/dir"
+	"github.com/astralp2p/astral-go/api/mcp"
+	"github.com/astralp2p/astral-go/api/messaging"
+	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// AuthorizeConfigureNodeState grants changes to this node's tree, its mounts
-// and its alias table to the appointed manager, in every node state.
-//
-// why the manager: it configures the node it manages; see
-// .ai/system/protocols/sys/README.md#manager.
-// why after the claim too: a claim keeps the manager, and the manager keeps
-// configuring the node.
-func (mod *Module) AuthorizeConfigureNodeState(_ *astral.Context, a *authapi.ConfigureNodeStateAction) bool {
-	return mod.isManager(a.Actor())
+func (mod *Module) Authorizers() []authmod.TypedHandler {
+	return []authmod.TypedHandler{
+		byLocalManager[*user.ClaimNodeAction](mod),
+		byManager[*user.FileExpelRequestAction](mod),
+		byLocalManager[*user.ManageMnemonicAction](mod),
+		byManager[*tree.WriteAction](mod),
+		byManager[*dir.SetAliasAction](mod),
+		byLocalManager[*apphost.ManageTokenAction](mod),
+		byLocalManager[*apphost.ManageHandlerAction](mod),
+		byLocalManager[*apphost.CancelQueryAction](mod),
+		byLocalManager[*mcp.ManageAgentAction](mod),
+		byLocalManager[*messaging.ManageMailboxAction](mod),
+		byLocalManager[*authapi.ManageAuthorizerAction](mod),
+
+		// why NodeLocal: a contract clause can still name these types, and the manager's appointment must not extend a hop.
+		authmod.NodeLocal(byLocalManager[*user.AnswerRequestAction](mod)),
+		authmod.NodeLocal(byManager[*vfs.ManageAction](mod)),
+		authmod.NodeLocal(byManager[*vfs.ReadAction](mod)),
+		authmod.NodeLocal(authmod.Func[*authapi.RegisterSignerAction](mod.isManagerOfUnclaimedNode)),
+	}
 }
 
-// AuthorizeVFSManage grants the administration of every VFS of this node to
-// the appointed manager, in every node state.
-//
-// why the manager: it lists every VFS and sets its limits and evaluator for
-// the node it manages; see .ai/system/protocols/sys/README.md#manager.
-func (mod *Module) AuthorizeVFSManage(_ *astral.Context, a *vfs.ManageAction) bool {
-	return mod.isManager(a.Actor())
+func byManager[T authapi.ActionObject](mod *Module) authmod.Func[T] {
+	return func(_ *astral.Context, a T) bool {
+		return mod.isManager(a.Actor())
+	}
 }
 
-// AuthorizeVFSRead grants reading every VFS of this node to the appointed
-// manager, in every node state. No write is granted.
-func (mod *Module) AuthorizeVFSRead(_ *astral.Context, a *vfs.ReadAction) bool {
-	return mod.isManager(a.Actor())
+func byLocalManager[T authapi.ActionObject](mod *Module) authmod.Func[T] {
+	return func(ctx *astral.Context, a T) bool {
+		return authmod.IsLocalQuery(ctx) && mod.isManager(a.Actor())
+	}
 }
 
-// AuthorizeRegisterSigner grants the appointed manager a crypto.register_signer
-// binding of any key while the node is unclaimed.
-//
-// why the manager: it claims the node with user.bootstrap, and in key mode a
-// binding of the user's key, such as a Coldcard's app, signs the claim; see
-// https://wiki.satforge.dev/doc/join-nodes-through-a-carrier-and-the-user-key-claim-carry_join-and-answer_request-waqi5XhEp9
-// (join decision 4a).
-// why unclaimed only: once the node is claimed, the manager must not take a
-// binding of the user's key.
-// note: the op checks the action at admission only, so a binding opened before
-// the claim serves after it until its channel closes.
-func (mod *Module) AuthorizeRegisterSigner(ctx *astral.Context, a *authapi.RegisterSignerAction) bool {
-	return mod.NodeState(ctx) == user.StateUnclaimed && mod.isManager(a.Actor())
+func (mod *Module) isManagerOfUnclaimedNode(ctx *astral.Context, a *authapi.RegisterSignerAction) bool {
+	return mod.isManager(a.Actor()) && mod.NodeState(ctx) == user.StateUnclaimed
 }
 
-// AuthorizeAdminManageApps grants the administration of this node's app and
-// agent credentials to the appointed manager, in every node state, for a
-// query that originates on this node.
-//
-// why the manager: it provisions the apps of the node it manages, the user's
-// token included.
-// It holds the action by appointment, not by contract, so the action stays on
-// the notRequestable list of mod/auth.
-// why local queries only: a token minted here authenticates as any identity it
-// names, so a query from a link or an mcp listener is refused, and so is a
-// context that names no origin (authmod.IsLocalQuery).
-func (mod *Module) AuthorizeAdminManageApps(ctx *astral.Context, a *authapi.AdminManageAppsAction) bool {
-	return authmod.IsLocalQuery(ctx) && mod.isManager(a.Actor())
-}
-
-// AuthorizeAnswerRequest grants calling user.answer_request to the appointed
-// manager, in every node state, for a query that originates on this node.
-//
-// why the manager: it answers the requests of the node it manages, as the node
-// or, on a node that holds the user key, as the user. It holds the action by
-// appointment, so the action stays on the notRequestable list of mod/auth.
-// why local queries only: an answer is signed with the keys this node holds
-// (authmod.IsLocalQuery).
-func (mod *Module) AuthorizeAnswerRequest(ctx *astral.Context, a *user.AnswerRequestAction) bool {
-	return authmod.IsLocalQuery(ctx) && mod.isManager(a.Actor())
-}
-
-// isManager reports whether actor is the non-zero appointed manager.
 func (mod *Module) isManager(actor *astral.Identity) bool {
 	manager := mod.Manager()
 	return !manager.IsZero() && actor.IsEqual(manager)

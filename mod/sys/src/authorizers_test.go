@@ -3,212 +3,188 @@ package sys
 import (
 	"testing"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/dir"
+	"github.com/astralp2p/astral-go/api/mcp"
+	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-func configureNodeState(actor *astral.Identity) *authapi.ConfigureNodeStateAction {
-	return &authapi.ConfigureNodeStateAction{Action: authapi.NewAction(actor)}
+// managerRow is one sys row of the Authorizers table.
+type managerRow struct {
+	name  string
+	local bool
+	of    func(actor *astral.Identity) authapi.ActionObject
 }
 
-// TestManagerHoldsConfigureNodeState: the manager holds the action in every
-// state, a claimed node included; nobody else holds it through sys.
-func TestManagerHoldsConfigureNodeState(t *testing.T) {
-	ctx := astral.NewContext(nil)
-	mod, _, u := freshModule()
-	manager := astral.GenerateIdentity()
-
-	if mod.AuthorizeConfigureNodeState(ctx, configureNodeState(manager)) {
-		t.Fatal("a node without a manager granted the action")
-	}
-
-	mod.appointment.Manager.Set(ctx, manager)
-	if !mod.AuthorizeConfigureNodeState(ctx, configureNodeState(manager)) {
-		t.Fatal("the manager does not hold the action")
-	}
-
-	u.id = astral.GenerateIdentity() // claimed
-	if !mod.AuthorizeConfigureNodeState(ctx, configureNodeState(manager)) {
-		t.Fatal("the manager lost the action after the claim")
-	}
-	if mod.AuthorizeConfigureNodeState(ctx, configureNodeState(astral.GenerateIdentity())) {
-		t.Fatal("another identity holds the action")
-	}
+var managerRows = []managerRow{
+	{"user.claim_node", true, func(a *astral.Identity) authapi.ActionObject {
+		return &user.ClaimNodeAction{Check: authapi.NewCheck(a)}
+	}},
+	{"user.file_expel_request", false, func(a *astral.Identity) authapi.ActionObject {
+		return &user.FileExpelRequestAction{Check: authapi.NewCheck(a)}
+	}},
+	{"user.answer_request", true, func(a *astral.Identity) authapi.ActionObject {
+		return &user.AnswerRequestAction{Action: authapi.NewAction(a)}
+	}},
+	{"user.manage_mnemonic", true, func(a *astral.Identity) authapi.ActionObject {
+		return &user.ManageMnemonicAction{Check: authapi.NewCheck(a)}
+	}},
+	{"tree.write", false, func(a *astral.Identity) authapi.ActionObject {
+		return &tree.WriteAction{Check: authapi.NewCheck(a)}
+	}},
+	{"dir.set_alias", false, func(a *astral.Identity) authapi.ActionObject {
+		return &dir.SetAliasAction{Check: authapi.NewCheck(a)}
+	}},
+	{"vfs.manage", false, func(a *astral.Identity) authapi.ActionObject {
+		return &vfs.ManageAction{Action: authapi.NewAction(a)}
+	}},
+	{"vfs.read", false, func(a *astral.Identity) authapi.ActionObject {
+		return &vfs.ReadAction{Action: authapi.NewAction(a), VFSID: astral.GenerateIdentity()}
+	}},
+	{"apphost.manage_token", true, func(a *astral.Identity) authapi.ActionObject {
+		return &apphost.ManageTokenAction{Check: authapi.NewCheck(a)}
+	}},
+	{"apphost.manage_handler", true, func(a *astral.Identity) authapi.ActionObject {
+		return &apphost.ManageHandlerAction{Check: authapi.NewCheck(a)}
+	}},
+	{"apphost.cancel_query", true, func(a *astral.Identity) authapi.ActionObject {
+		return &apphost.CancelQueryAction{Check: authapi.NewCheck(a)}
+	}},
+	{"mcp.manage_agent", true, func(a *astral.Identity) authapi.ActionObject {
+		return &mcp.ManageAgentAction{Check: authapi.NewCheck(a)}
+	}},
+	{"messaging.manage_mailbox", true, func(a *astral.Identity) authapi.ActionObject {
+		return &messaging.ManageMailboxAction{Check: authapi.NewCheck(a)}
+	}},
+	{"auth.manage_authorizer", true, func(a *astral.Identity) authapi.ActionObject {
+		return &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(a)}
+	}},
 }
 
 func registerSigner(actor *astral.Identity) *authapi.RegisterSignerAction {
 	return &authapi.RegisterSignerAction{Action: authapi.NewAction(actor), Key: secp256k1.PublicKey(secp256k1.New())}
 }
 
-// TestManagerHoldsRegisterSignerWhileUnclaimed: the manager holds the action
-// while the node is unclaimed, and not once the node is claimed; an ended claim
-// gives it back, as it gives back user.bootstrap. A node without a manager
-// grants it to nobody, and nobody else holds it through sys.
-func TestManagerHoldsRegisterSignerWhileUnclaimed(t *testing.T) {
+func holds(mod *Module, ctx *astral.Context, a authapi.ActionObject) bool {
+	for _, h := range mod.Authorizers() {
+		if h.ActionType() == a.ObjectType() && h.Authorize(ctx, a) {
+			return true
+		}
+	}
+	return false
+}
+
+func queryFrom(origin string) *astral.Context {
+	return authmod.WithQueryOrigin(astral.NewContext(nil), origin)
+}
+
+func TestManagerPassesEachRow(t *testing.T) {
+	manager, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+
+	for _, row := range managerRows {
+		t.Run(row.name, func(t *testing.T) {
+			mod, _, u := freshModule()
+			local := queryFrom(astral.OriginLocal)
+
+			if holds(mod, local, row.of(manager)) {
+				t.Fatal("a node without a manager granted the action")
+			}
+
+			mod.appointment.Manager.Set(astral.NewContext(nil), manager)
+			if !holds(mod, local, row.of(manager)) {
+				t.Fatal("the manager is refused on a local query")
+			}
+			if holds(mod, local, row.of(other)) || holds(mod, local, row.of(astral.Anyone)) {
+				t.Fatal("another identity passes")
+			}
+
+			u.id = astral.GenerateIdentity() // claimed
+			if !holds(mod, local, row.of(manager)) {
+				t.Fatal("the manager is refused on a claimed node")
+			}
+			if holds(mod, local, row.of(u.id)) {
+				t.Fatal("the user passes through sys")
+			}
+
+			successor := astral.GenerateIdentity()
+			mod.appointment.Manager.Set(astral.NewContext(nil), successor)
+			if holds(mod, local, row.of(manager)) || !holds(mod, local, row.of(successor)) {
+				t.Fatal("the appointment did not move to the new manager")
+			}
+		})
+	}
+}
+
+func TestManagerIsRefusedLocalRowsOnOtherQueries(t *testing.T) {
+	manager := astral.GenerateIdentity()
+
+	for _, row := range managerRows {
+		for _, origin := range []string{astral.OriginLocal, "", astral.OriginNetwork, astral.OriginMCP, "unmarked"} {
+			t.Run(row.name+"/"+origin, func(t *testing.T) {
+				mod, _, _ := freshModule()
+				mod.appointment.Manager.Set(astral.NewContext(nil), manager)
+
+				ctx := queryFrom(origin)
+				if origin == "unmarked" {
+					ctx = astral.NewContext(nil)
+				}
+				want := !row.local || origin == astral.OriginLocal || origin == ""
+				if got := holds(mod, ctx, row.of(manager)); got != want {
+					t.Fatalf("manager from origin %q: %v; want %v", origin, got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestManagerRegistersASignerOnlyWhileUnclaimed(t *testing.T) {
 	ctx := astral.NewContext(nil)
 	mod, _, u := freshModule()
 	manager := astral.GenerateIdentity()
 
-	if mod.AuthorizeRegisterSigner(ctx, registerSigner(manager)) {
+	if holds(mod, ctx, registerSigner(manager)) {
 		t.Fatal("a node without a manager granted the action")
 	}
 
-	mod.appointment.Manager.Set(ctx, manager) // unclaimed
-	if !mod.AuthorizeRegisterSigner(ctx, registerSigner(manager)) {
-		t.Fatal("the manager of an unclaimed node does not hold the action")
+	mod.appointment.Manager.Set(ctx, manager)
+	if !holds(mod, ctx, registerSigner(manager)) {
+		t.Fatal("the manager of an unclaimed node is refused")
 	}
-	for _, actor := range []*astral.Identity{astral.GenerateIdentity(), astral.Anyone} {
-		if mod.AuthorizeRegisterSigner(ctx, registerSigner(actor)) {
-			t.Fatalf("%v holds the action through sys", actor)
-		}
+	if holds(mod, ctx, registerSigner(astral.GenerateIdentity())) || holds(mod, ctx, registerSigner(astral.Anyone)) {
+		t.Fatal("another identity passes")
 	}
 
 	u.id = astral.GenerateIdentity() // claimed
-	for _, actor := range []*astral.Identity{manager, u.id} {
-		if mod.AuthorizeRegisterSigner(ctx, registerSigner(actor)) {
-			t.Fatalf("%v holds the action on a claimed node", actor)
-		}
+	if holds(mod, ctx, registerSigner(manager)) || holds(mod, ctx, registerSigner(u.id)) {
+		t.Fatal("a signer is registered on a claimed node")
 	}
 
 	u.id, u.owned = nil, true // the claim ended
-	if !mod.AuthorizeRegisterSigner(ctx, registerSigner(manager)) {
-		t.Fatal("the manager does not hold the action after the claim ended")
+	if !holds(mod, ctx, registerSigner(manager)) {
+		t.Fatal("the manager is refused after the claim ended")
 	}
 }
 
-func vfsManage(actor *astral.Identity) *vfs.ManageAction {
-	return &vfs.ManageAction{Action: authapi.NewAction(actor)}
-}
+func TestOldActionTypesStayNodeLocal(t *testing.T) {
+	mod, _, _ := freshModule()
+	old := map[string]bool{
+		user.AnswerRequestAction{}.ObjectType():     true,
+		vfs.ManageAction{}.ObjectType():             true,
+		vfs.ReadAction{}.ObjectType():               true,
+		authapi.RegisterSignerAction{}.ObjectType(): true,
+	}
 
-func vfsRead(actor, vfsID *astral.Identity) *vfs.ReadAction {
-	return &vfs.ReadAction{Action: authapi.NewAction(actor), VFSID: vfsID}
-}
-
-// TestManagerHoldsVFSManageAndRead: the manager holds the vfs manage action
-// and the vfs read action for any VFS, in every state; a node without a
-// manager grants neither, and nobody else, the zero identity included, holds
-// either through sys. A new appointment moves both to the new manager.
-func TestManagerHoldsVFSManageAndRead(t *testing.T) {
-	ctx := astral.NewContext(nil)
-	mod, _, u := freshModule()
-	manager, other, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-
-	for _, actor := range []*astral.Identity{manager, other, astral.Anyone} {
-		if mod.AuthorizeVFSManage(ctx, vfsManage(actor)) || mod.AuthorizeVFSRead(ctx, vfsRead(actor, vfsID)) {
-			t.Fatalf("a node without a manager granted %v a vfs action", actor)
+	for _, h := range mod.Authorizers() {
+		_, nodeLocal := h.(interface{ NodeLocal() })
+		if nodeLocal != old[h.ActionType()] {
+			t.Errorf("%v: NodeLocal is %v; want %v", h.ActionType(), nodeLocal, old[h.ActionType()])
 		}
-	}
-
-	mod.appointment.Manager.Set(ctx, manager)
-	for name, vfs := range map[string]*astral.Identity{"another VFS": vfsID, "the manager's VFS": manager, "the zero VFS": astral.Anyone} {
-		if !mod.AuthorizeVFSRead(ctx, vfsRead(manager, vfs)) {
-			t.Fatalf("the manager does not hold the read action for %v", name)
-		}
-	}
-	if !mod.AuthorizeVFSManage(ctx, vfsManage(manager)) {
-		t.Fatal("the manager does not hold the manage action")
-	}
-
-	u.id = astral.GenerateIdentity() // claimed
-	if !mod.AuthorizeVFSManage(ctx, vfsManage(manager)) || !mod.AuthorizeVFSRead(ctx, vfsRead(manager, vfsID)) {
-		t.Fatal("the manager lost a vfs action after the claim")
-	}
-	for _, actor := range []*astral.Identity{other, u.id, astral.Anyone} {
-		if mod.AuthorizeVFSManage(ctx, vfsManage(actor)) || mod.AuthorizeVFSRead(ctx, vfsRead(actor, vfsID)) {
-			t.Fatalf("%v holds a vfs action through sys", actor)
-		}
-	}
-
-	successor := astral.GenerateIdentity()
-	mod.appointment.Manager.Set(ctx, successor)
-	if mod.AuthorizeVFSManage(ctx, vfsManage(manager)) || mod.AuthorizeVFSRead(ctx, vfsRead(manager, vfsID)) {
-		t.Fatal("the former manager keeps a vfs action")
-	}
-	if !mod.AuthorizeVFSManage(ctx, vfsManage(successor)) || !mod.AuthorizeVFSRead(ctx, vfsRead(successor, vfsID)) {
-		t.Fatal("the new manager does not hold the vfs actions")
-	}
-}
-
-func adminManageApps(actor *astral.Identity) *authapi.AdminManageAppsAction {
-	return &authapi.AdminManageAppsAction{Action: authapi.NewAction(actor)}
-}
-
-// TestManagerHoldsAdminManageAppsOnLocalQueriesOnly: the appointed manager
-// holds admin_manage_apps for a query that originates on this node, and for
-// no query from a link or an mcp listener, nor for a context that names no
-// origin. Another identity, and the manager of a node without a manager, hold
-// it through sys for no query (D134).
-func TestManagerHoldsAdminManageAppsOnLocalQueriesOnly(t *testing.T) {
-	manager, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	query := func(origin string) *astral.Context {
-		return authmod.WithQueryOrigin(astral.NewContext(nil), origin)
-	}
-
-	for _, c := range []struct {
-		name      string
-		appointed bool
-		actor     *astral.Identity
-		ctx       *astral.Context
-		want      bool
-	}{
-		{"manager, empty origin", true, manager, query(""), true},
-		{"manager, local origin", true, manager, query(astral.OriginLocal), true},
-		{"manager, network origin", true, manager, query(astral.OriginNetwork), false},
-		{"manager, mcp origin", true, manager, query(astral.OriginMCP), false},
-		{"manager, unmarked context", true, manager, astral.NewContext(nil), false},
-		{"another app, local origin", true, other, query(astral.OriginLocal), false},
-		{"no manager appointed", false, manager, query(astral.OriginLocal), false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			mod, _, _ := freshModule()
-			if c.appointed {
-				mod.appointment.Manager.Set(astral.NewContext(nil), manager)
-			}
-			if got := mod.AuthorizeAdminManageApps(c.ctx, adminManageApps(c.actor)); got != c.want {
-				t.Fatalf("admin_manage_apps for %v: %v; want %v", c.name, got, c.want)
-			}
-		})
-	}
-}
-
-// TestManagerMayCallAnswerRequestOnLocalQueriesOnly: the appointed manager may
-// call user.answer_request for a query that originates on this node, and no
-// query from a link or an mcp listener, nor a context that names no origin,
-// nor another identity, nor any identity when no manager is appointed.
-func TestManagerMayCallAnswerRequestOnLocalQueriesOnly(t *testing.T) {
-	manager, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	query := func(origin string) *astral.Context {
-		return authmod.WithQueryOrigin(astral.NewContext(nil), origin)
-	}
-
-	for _, c := range []struct {
-		name      string
-		appointed bool
-		actor     *astral.Identity
-		ctx       *astral.Context
-		want      bool
-	}{
-		{"manager, empty origin", true, manager, query(""), true},
-		{"manager, local origin", true, manager, query(astral.OriginLocal), true},
-		{"manager, network origin", true, manager, query(astral.OriginNetwork), false},
-		{"manager, mcp origin", true, manager, query(astral.OriginMCP), false},
-		{"manager, unmarked context", true, manager, astral.NewContext(nil), false},
-		{"another app, local origin", true, other, query(astral.OriginLocal), false},
-		{"no manager appointed", false, manager, query(astral.OriginLocal), false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			mod, _, _ := freshModule()
-			if c.appointed {
-				mod.appointment.Manager.Set(astral.NewContext(nil), manager)
-			}
-			a := &user.AnswerRequestAction{Action: authapi.NewAction(c.actor)}
-			if got := mod.AuthorizeAnswerRequest(c.ctx, a); got != c.want {
-				t.Fatalf("answer_request for %v: %v; want %v", c.name, got, c.want)
-			}
-		})
 	}
 }
