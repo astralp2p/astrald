@@ -139,10 +139,6 @@ func (mod *Module) mayApprove(ctx *astral.Context, a *user.ApproveContractReques
 			return false
 		}
 		action.SetActor(a.Actor())
-		if mod.Auth.AuthorizeIssuer(ctx, action) {
-			continue
-		}
-		action.SetActor(mod.node.Identity())
 		if !mod.Auth.AuthorizeIssuer(ctx, action) {
 			return false
 		}
