@@ -14,10 +14,10 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            → objects-provider-read-robustness → app-discover-follow
            → app-discover-swarm → app-ping-pong → app-call-remote
            → app-reject-code → app-op-surface-remote → swarm-authz-matrix
-           → stranger-disclosure → node-query-sibling-app → object-store-peer
-           → read-remote-peer → read-swarm → discover-swarm
-           → adopt-claimed-node-setup → adopt-claimed-node
-           → blueprints-two-node
+           → swarmstate-vfs-read-gate → stranger-disclosure
+           → node-query-sibling-app → object-store-peer → read-remote-peer
+           → read-swarm → discover-swarm → adopt-claimed-node-setup
+           → adopt-claimed-node → blueprints-two-node
            config node1.objects.external_registration_sweep_interval = "1s"
            config nomcp1.mcp.bind_mcp = ""
            config selfapprove-off.apphost.register_self_approve = false

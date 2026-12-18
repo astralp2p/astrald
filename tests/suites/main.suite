@@ -81,6 +81,7 @@ app-routing-two-apps
 app-op-surface
 app-op-surface-remote
 swarm-authz-matrix
+swarmstate-vfs-read-gate
 stranger-disclosure
 services-swarm-outcome-rules
 services-swarm-membership

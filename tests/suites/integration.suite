@@ -30,6 +30,7 @@ blueprints-two-node
 apphost-origin
 sign-contract-guard
 swarm-authz-matrix
+swarmstate-vfs-read-gate
 services-swarm
 object-store
 object-store-peer
