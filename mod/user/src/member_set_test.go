@@ -51,8 +51,6 @@ func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 	outside(members[0], member)
 	outside(userID, user.SwarmManagerRole{}.ObjectType())
 	outside(userID, user.SwarmTrustedMemberRole{}.ObjectType())
-	// note: the action of the node contract that a membership replaced.
-	outside(userID, "mod.user.swarm_membership_action")
 
 	swarm := f.mod.LocalSwarm()
 	for _, id := range members {

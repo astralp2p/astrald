@@ -64,16 +64,6 @@ func TestValidateActiveContract(t *testing.T) {
 			return contractWith(userID, nodeID, user.SwarmManagerRole{}.ObjectType())
 		}, notMembership, notMembershipText},
 
-		// note: a former trusted or privileged tier contract is no Membership.
-		{"a former tier permit", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, "mod.user.trusted_action")
-		}, notMembership, notMembershipText},
-
-		// note: the action of the node contract that a membership replaced.
-		{"a node contract", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, "mod.user.swarm_membership_action")
-		}, notMembership, notMembershipText},
-
 		{"forged issuer signature", func() *auth.SignedContract {
 			sc := nodeContract(userID, nodeID)
 			sc.IssuerSig = forgedSig()

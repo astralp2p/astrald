@@ -35,7 +35,7 @@ func TestManagerGetsValidClausesOnly(t *testing.T) {
 		{shell.SudoAction{}.ObjectType(), "takes no constraints"},
 		{shell.OpenShellAction{}.ObjectType(), "takes no constraints"},
 		{user.SwarmManagerRole{}.ObjectType(), "a role is not requestable"},
-		{"mod.user.shell_action", "unknown type"},
+		{"mod.nope.action", "unknown type"},
 	} {
 		clause := &authapi.Clause{Type: astral.String8(c.typ)}
 		if c.want == "takes no constraints" {

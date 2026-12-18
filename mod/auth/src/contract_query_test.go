@@ -240,12 +240,12 @@ func TestFindSkipsContractWithUndecodableClauseRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve id: %v", err)
 	}
-	var legacy bytes.Buffer
-	legacyObject := astral.String8("mod.auth.permit")
-	if _, err := astral.Encode(&legacy, &legacyObject); err != nil {
-		t.Fatalf("encode legacy row: %v", err)
+	var row bytes.Buffer
+	undecodable := astral.String8("not.a.clause")
+	if _, err := astral.Encode(&row, &undecodable); err != nil {
+		t.Fatalf("encode undecodable row: %v", err)
 	}
-	err = mod.db.Model(&dbContractClause{}).Where("object_id = ?", staleID).Update("data", legacy.Bytes()).Error
+	err = mod.db.Model(&dbContractClause{}).Where("object_id = ?", staleID).Update("data", row.Bytes()).Error
 	if err != nil {
 		t.Fatalf("overwrite clause row: %v", err)
 	}
