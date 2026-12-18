@@ -11,16 +11,12 @@ import (
 )
 
 // autoAnswer is the AutoAnswer reactor: while register_self_approve is on, it
-// approves, as this node, an open app registration that this node filed, whose
-// filer is not expelled, and that this node has not answered, through
-// AnswerAs. Auth still decides whether this node may: a refusal writes
-// nothing. No node approves another registration without
-// user.answer_request, whatever role it holds.
+// approves, as this node, an open app registration that this node filed and
+// has not answered, unless the set expels this node, through AnswerAs. Auth
+// decides whether this node may: a refusal writes nothing.
 //
-// why the switch and the filer here and not only in auth: the manager role
-// lets a node approve any registration, its own included, through
-// user.answer_request. Approving with no answer is the host's alone, for its
-// own apps, and only while the switch is on (operator, 2026-12-17).
+// why the switch and the filer here: the manager role lets a node approve any
+// registration, but only through user.answer_request.
 // why a request filed in the future writes nothing and reports no error: it
 // is early, not wrong, and the reactor loop passes again at its FiledAt.
 // why any answer of this node, or a Decline of the user, ends the rule: a
@@ -30,21 +26,18 @@ import (
 // since AnswerAs would return the same Approval.
 //
 // note: the design is https://wiki.satforge.dev/doc/answer-actions-request-status-and-the-answer-op-5-8-vKOhxbyO0n
-// note: the host-only rule is https://wiki.satforge.dev/doc/auto-approve-app-registrations-only-on-their-host-behind-register_self_approve-zDKci3wI3C
 func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *apphost.SignedRegisterIdentityRequest) ([]astral.Object, error) {
-	self := mod.node.Identity()
-	// why the switch and the filer first: every pass reads every request of
-	// the swarm, and most are filed by other hosts.
-	// why the timeout before Expelled: an expired request stays in the set,
-	// and Expelled scans the set.
-	if req.IsNil() || !mod.config.RegisterSelfApprove || !req.FiledBy.IsEqual(self) ||
-		!time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) {
+	// why the timeout first: an expired request stays in the set, and every
+	// pass reads every request.
+	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || !mod.config.RegisterSelfApprove ||
+		!req.FiledBy.IsEqual(mod.node.Identity()) || v.Expelled(req.FiledBy) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)
 	if err != nil {
 		return nil, err
 	}
+	self := mod.node.Identity()
 	if answeredBy(v, self, mod.User.Identity(), id) {
 		return nil, nil
 	}

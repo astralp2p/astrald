@@ -107,9 +107,6 @@ func requireApprovals(t *testing.T, out []astral.Object, issuer *astral.Identity
 // TestAutoAnswerPrivilegedNodeLeavesForeignRegistration: a Privileged node
 // approves no registration another host filed, with the switch on or off, and
 // asks nothing about it, though auth would let it approve.
-//
-// why: only the host approves with no user.answer_request, and only its own
-// apps; a manager approves another host's app through the op alone.
 func TestAutoAnswerPrivilegedNodeLeavesForeignRegistration(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -144,9 +141,6 @@ func TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn(t *testing.T) {
 // TestAutoAnswerSwitchOffWritesNothing: with the switch off, a host approves
 // no registration, its own included, whether it is Privileged or not, and
 // asks nothing: its registrations wait for user.answer_request.
-//
-// why the Privileged host too: the manager role lets it approve its own
-// registration through the op, and the reactor must not use that power.
 func TestAutoAnswerSwitchOffWritesNothing(t *testing.T) {
 	for _, privileged := range []bool{false, true} {
 		self, other := astral.GenerateIdentity(), astral.GenerateIdentity()

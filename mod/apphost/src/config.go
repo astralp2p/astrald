@@ -19,12 +19,9 @@ type Config struct {
 	Gate Gate `yaml:"gate,omitempty"`
 
 	// RegisterSelfApprove lets this node approve the registration of an app it
-	// hosts: its AutoAnswer reactor approves the requests this node files with
-	// no user.answer_request, and an unclaimed node mints with no request. Off,
-	// every registration of this node waits for user.answer_request, by the
-	// user or by a Privileged node, this node included when it is Privileged.
-	// No node approves the registration of another host on its own, whatever
-	// this says.
+	// hosts with no user.answer_request. Off, its registrations wait for an
+	// answer of the user or a Privileged node. No node approves another host's
+	// registration on its own.
 	// why off by default: a token-less local caller reaches apphost.register,
 	// so a host that approves itself turns any local process into an app.
 	RegisterSelfApprove bool `yaml:"register_self_approve,omitempty"`

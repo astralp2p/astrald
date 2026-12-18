@@ -182,8 +182,6 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 // runs again and holds the request, a approves it through
 // user.answer_request as the node, and the call receives a token of the app b
 // minted for it.
-//
-// why the answer: a approves no registration of another host on its own.
 func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.T) {
 	userKey := secp256k1api.New()
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})

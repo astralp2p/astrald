@@ -211,9 +211,6 @@ func TestAutoAnswerWritesOneApprovalAcrossRestart(t *testing.T) {
 // the request through user.answer_request, as the node or as the user whose
 // key a holds, b mints the app on that Approval, and a receives its contract
 // through sync.
-//
-// why a with the switch on: the switch lets a node approve only the
-// registrations it files, never another host's.
 func TestPrivilegedNodeApprovesMemberHostRegistrationOnlyWhenAnswered(t *testing.T) {
 	for _, as := range []string{"node", "user"} {
 		t.Run(as, func(t *testing.T) {
