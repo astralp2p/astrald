@@ -22,7 +22,7 @@ func seeAgentOps(agentID *astral.Identity) []seeAgentOp {
 }
 
 // note: the module is a bare struct with no database, so an op that reached past its check would panic on a nil field.
-func TestSeeAgentRefusesCallerWithoutPermits(t *testing.T) {
+func TestSeeAgentRefusesCallerWithoutClauses(t *testing.T) {
 	caller, agentID := astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	for _, op := range seeAgentOps(agentID) {

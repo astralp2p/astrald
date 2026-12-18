@@ -53,7 +53,7 @@ func TestIndexRefusesInvalidClauses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			mod := admitModule(t)
-			sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0), bad)
+			sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0), bad)
 
 			err := mod.IndexContract(astral.NewContext(nil), sc)
 			if !errors.Is(err, authapi.ErrInvalidContract) || !errors.Is(err, authapi.ErrInvalidClause) {

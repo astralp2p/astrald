@@ -344,9 +344,9 @@ func TestUnregisterIndexerLetsAManagerDeleteAnyRegistration(t *testing.T) {
 	}
 }
 
-// TestUnregisterIndexerOwnerNeedsNoPermit: an owner whose grants are gone still
+// TestUnregisterIndexerOwnerNeedsNoClause: an owner whose grants are gone still
 // deletes its own registration, and the op asks the auth module nothing.
-func TestUnregisterIndexerOwnerNeedsNoPermit(t *testing.T) {
+func TestUnregisterIndexerOwnerNeedsNoClause(t *testing.T) {
 	f := newIndexerFixture(t)
 	owner := astral.GenerateIdentity()
 	nonce := f.register(owner, "search")

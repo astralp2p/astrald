@@ -27,7 +27,7 @@ func aliasOps(subject *astral.Identity) []aliasOp {
 }
 
 // note: the module is a bare struct with no database, so an op that reached past its check would panic.
-func TestSetAliasRefusesCallerWithoutPermits(t *testing.T) {
+func TestSetAliasRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range aliasOps(astral.GenerateIdentity()) {

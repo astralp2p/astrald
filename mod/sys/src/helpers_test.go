@@ -45,16 +45,16 @@ type fakeApphost struct {
 	mu      sync.Mutex
 	err     error
 	tokens  []*apphost.AccessToken
-	permits []*auth.Clause
+	clauses []*auth.Clause
 }
 
-func (f *fakeApphost) ProvisionApp(_ *astral.Context, permits []*auth.Clause) (*apphost.AccessToken, error) {
+func (f *fakeApphost) ProvisionApp(_ *astral.Context, clauses []*auth.Clause) (*apphost.AccessToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
 	}
-	f.permits = permits
+	f.clauses = clauses
 	t := &apphost.AccessToken{Identity: astral.GenerateIdentity(), Token: astral.String8(astral.NewNonce().String())}
 	f.tokens = append(f.tokens, t)
 	return t, nil

@@ -19,14 +19,14 @@ var (
 )
 
 // admitToIndex is the rule of the auth index, which every path into it
-// passes, the indexer included. A node-local contract enters it (isNodeLocal);
+// passes, the indexer included. A local contract enters it (isLocalContract);
 // another membership enters it once SwarmState holds it; any other contract
 // enters it when SwarmState would admit it. A hosting contract to this
 // node, the user or a member never enters it.
 //
 // why the anchor: an app that stores objects and a peer that pushes them reach
 // the index too, and the index holds no swarm contract that SwarmState refuses.
-// why the hosting refusal, before the node-local clause: its issuer relays
+// why the hosting refusal, before the local-contract case: its issuer relays
 // as its subject, and no node relays as the user or a swarm node.
 // note: the rule reads no clock and no other ban; the walk and the vetoes
 // decide the power of an indexed contract.
@@ -36,7 +36,7 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 		return errIncompleteContract
 	case mod.hostsSwarmIdentity(sc):
 		return errHostsSwarmIdentity
-	case mod.isNodeLocal(sc):
+	case mod.isLocalContract(sc):
 		return nil
 	case user.IsMembership(sc.Contract):
 		// why: the member set reads SwarmState alone, so no walk grants power
@@ -56,7 +56,7 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 	return swarmstate.ErrRejected
 }
 
-// isNodeLocal reports whether this node issued or received sc, or sc passes
+// isLocalContract reports whether this node issued or received sc, or sc passes
 // between two identities whose keys this node holds.
 //
 // why this node: an unclaimed node has no swarm, yet indexes the contracts of
@@ -66,7 +66,7 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 // such identity part of what it holds, as a VFS shared with another app; the
 // grant never leaves the identities of this node.
 // note: such a contract is a path into the index outside SwarmState.
-func (mod *Module) isNodeLocal(sc *auth.SignedContract) bool {
+func (mod *Module) isLocalContract(sc *auth.SignedContract) bool {
 	node := mod.node.Identity()
 	if sc.Issuer.IsEqual(node) || sc.Subject.IsEqual(node) {
 		return true

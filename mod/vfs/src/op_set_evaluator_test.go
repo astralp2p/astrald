@@ -55,7 +55,7 @@ func TestSetEvaluatorRefusesEveryoneElse(t *testing.T) {
 	reader, writer, constrained := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	f.auth.grant(reader, &auth.Clause{Type: astral.String8(vfsapi.ReadAction{}.ObjectType())})
 	f.auth.grant(writer, &auth.Clause{Type: astral.String8(vfsapi.WriteAction{}.ObjectType())})
-	f.auth.grant(constrained, managePermit(vfs))
+	f.auth.grant(constrained, manageClause(vfs))
 
 	callers := map[string]*astral.Identity{
 		"stranger": astral.GenerateIdentity(), "other vfs": other,

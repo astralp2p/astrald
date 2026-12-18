@@ -15,8 +15,8 @@ import (
 	"github.com/astralp2p/astrald/mod/apphost"
 )
 
-// ErrNoPermits answers an apphost.request_contract that asks for no permit.
-var ErrNoPermits = errors.New("no permits asked")
+// ErrNoClauses answers an apphost.request_contract that asks for no permit.
+var ErrNoClauses = errors.New("no permits asked")
 
 // ErrNoUser answers an apphost.request_contract on a node no user claimed:
 // it has no swarm to file the request in.
@@ -93,7 +93,7 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	if mod.User == nil || mod.User.Identity() == nil {
 		return ch.Send(astral.Err(ErrNoUser))
 	}
-	asked, err := receivePermits(ch)
+	asked, err := receiveClauses(ch)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -120,20 +120,20 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	return ch.Send(res)
 }
 
-// receivePermits reads the permits of an apphost.request_contract until eos
+// receiveClauses reads the permits of an apphost.request_contract until eos
 // and returns them with Delegation zero. It refuses an empty list and a
 // permit authapi.ValidateClause refuses as requested.
 //
 // why Delegation zero: the app's link is the last of its chain and carries
 // each permit undelegable; the parent link carries it one higher.
-func receivePermits(ch *channel.Channel) ([]*authapi.Clause, error) {
+func receiveClauses(ch *channel.Channel) ([]*authapi.Clause, error) {
 	var asked []*authapi.Clause
 	if err := ch.Switch(channel.Collect(&asked), channel.BreakOnEOS, channel.FailOnEOF()); err != nil {
 		return nil, err
 	}
 	asked = undelegable(asked)
 	if len(asked) == 0 {
-		return nil, ErrNoPermits
+		return nil, ErrNoClauses
 	}
 	for _, p := range asked {
 		if err := authapi.ValidateClause(p, true); err != nil {
@@ -147,13 +147,13 @@ func receivePermits(ch *channel.Channel) ([]*authapi.Clause, error) {
 //
 // why: an app asks for authority it holds and does not pass on, so its link
 // carries each permit without the hop count the request wrote.
-func undelegable(permits []*authapi.Clause) []*authapi.Clause {
-	out := make([]*authapi.Clause, 0, len(permits))
-	for _, permit := range permits {
-		if permit == nil {
+func undelegable(clauses []*authapi.Clause) []*authapi.Clause {
+	out := make([]*authapi.Clause, 0, len(clauses))
+	for _, clause := range clauses {
+		if clause == nil {
 			continue
 		}
-		p := *permit
+		p := *clause
 		p.Delegation = 0
 		out = append(out, &p)
 	}
@@ -177,7 +177,7 @@ func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []
 	}
 	manager := mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(self)}})
 	for _, link := range links {
-		if link.RequestID != nil && holdsPermits(link.Clauses, asked) && (manager || mod.hasLiveParent(ctx, link.RequestID)) {
+		if link.RequestID != nil && holdsClauses(link.Clauses, asked) && (manager || mod.hasLiveParent(ctx, link.RequestID)) {
 			return link
 		}
 	}
@@ -269,7 +269,7 @@ func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identit
 			open.total++
 			if e.Identity.IsEqual(app) {
 				open.forApp++
-				if holdsPermits(e.Permits, asked) && holdsPermits(asked, e.Permits) {
+				if holdsClauses(e.Permits, asked) && holdsClauses(asked, e.Permits) {
 					matches = append(matches, id)
 				}
 			}
@@ -287,9 +287,9 @@ func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identit
 
 // fileContractRequest signs, as this node, a ContractRequest of permits for
 // app, adds it to SwarmState, and returns its entry ID.
-func (mod *Module) fileContractRequest(ctx *astral.Context, app *astral.Identity, permits []*authapi.Clause) (*astral.ObjectID, error) {
+func (mod *Module) fileContractRequest(ctx *astral.Context, app *astral.Identity, clauses []*authapi.Clause) (*astral.ObjectID, error) {
 	self := mod.node.Identity()
-	body := user.NewContractRequest(self, app, permits)
+	body := user.NewContractRequest(self, app, clauses)
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(self), body)
 	if err != nil {
 		return nil, fmt.Errorf("sign the contract request: %w", err)
@@ -301,9 +301,9 @@ func (mod *Module) fileContractRequest(ctx *astral.Context, app *astral.Identity
 	return id, nil
 }
 
-// holdsPermits reports whether have holds a permit equal to each permit of
+// holdsClauses reports whether have holds a permit equal to each permit of
 // want: the same action, constraints and delegation.
-func holdsPermits(have, want []*authapi.Clause) bool {
+func holdsClauses(have, want []*authapi.Clause) bool {
 	held := map[astral.ObjectID]bool{}
 	for _, p := range have {
 		if p == nil {

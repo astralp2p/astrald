@@ -155,7 +155,7 @@ func TestIndexerLoadsOnlyContracts(t *testing.T) {
 // TestIndexerStillIndexesContractInLocal: a signed contract in local is probed,
 // loaded, and stored.
 func TestIndexerStillIndexesContractInLocal(t *testing.T) {
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 	id, err := astral.ResolveObjectID(sc)
 	if err != nil {
 		t.Fatalf("resolve object id: %v", err)
@@ -179,7 +179,7 @@ func TestIndexerStillIndexesContractInLocal(t *testing.T) {
 // note: reads are counted by the tracked wrapper only in part 2b; until then the
 // mark is the testable fact, not an unchanged read time.
 func TestIndexerRunsUnderHousekeeping(t *testing.T) {
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 	o := newFollowObjects((&auth.SignedContract{}).ObjectType(), sc, 100)
 	followModule(t, o).indexer(astral.NewContext(nil))
 
@@ -196,7 +196,7 @@ func TestIndexerRunsUnderHousekeeping(t *testing.T) {
 // TestProbedContractTypeEqualsObjectType: the type a probe reads from an encoded
 // contract equals the ObjectType the follower compares against.
 func TestProbedContractTypeEqualsObjectType(t *testing.T) {
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 
 	var buf bytes.Buffer
 	if _, err := astral.Encode(&buf, sc, astral.Canonical()); err != nil {

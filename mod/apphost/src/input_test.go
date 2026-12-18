@@ -14,24 +14,24 @@ import (
 	"github.com/astralp2p/astral-go/lib/routing"
 )
 
-// permits returns one unconstrained permit per action.
-func permits(actions ...string) (list []*auth.Clause) {
+// unconstrainedClauses returns one unconstrained clause per action.
+func unconstrainedClauses(actions ...string) (list []*auth.Clause) {
 	for _, action := range actions {
 		list = append(list, &auth.Clause{Type: astral.String8(action)})
 	}
 	return
 }
 
-// actions returns the action names of permits.
-func actions(permits []*auth.Clause) (out []string) {
-	for _, p := range permits {
+// actions returns the action names of clauses.
+func actions(clauses []*auth.Clause) (out []string) {
+	for _, p := range clauses {
 		out = append(out, string(p.Type))
 	}
 	return
 }
 
-// discoveryPermit returns a discovery permit whose one scope names the services.
-func discoveryPermit(names ...astral.String8) *auth.Clause {
+// discoveryClause returns a discovery clause whose one scope names the services.
+func discoveryClause(names ...astral.String8) *auth.Clause {
 	cs := astral.NewBundle()
 	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: names}}}
 	if err := cs.Append(scope); err != nil {

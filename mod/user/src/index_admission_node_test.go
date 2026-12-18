@@ -16,18 +16,18 @@ import (
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
-// TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode: an unclaimed node
+// TestIndexAdmitsNodeIssuedClauseContractOnUnclaimedNode: an unclaimed node
 // indexes the hosted_app contract ProvisionApp writes, the path
 // sys.register_manager takes on a fresh node, although its store anchors
 // nothing.
-func TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode(t *testing.T) {
+func TestIndexAdmitsNodeIssuedClauseContractOnUnclaimedNode(t *testing.T) {
 	n := nodetest.Run(t, connectConfig)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
 	// note: ProvisionApp fails when the index refuses the contract.
-	permits := []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}}
-	token, err := n.Modules().Find("apphost").(apphost.Module).ProvisionApp(ctx, permits)
+	clauses := []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}}
+	token, err := n.Modules().Find("apphost").(apphost.Module).ProvisionApp(ctx, clauses)
 	if err != nil {
 		t.Fatalf("provision an app with a permit: %v", err)
 	}

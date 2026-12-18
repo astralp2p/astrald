@@ -18,7 +18,7 @@ import (
 // request, with this node as subject, from an issuer auth allows to approve
 // the request. The app link is the contract from this node to the app that
 // carries each permit of the host link at delegation 0, names the request, and
-// expires at authmod.PermitExpiry of the request, bound by the host link. The
+// expires at authmod.ClauseExpiry of the request, bound by the host link. The
 // app link is the request's result.
 //
 // why this node signs as the app too: it holds the key of every app it hosts,
@@ -65,7 +65,7 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *userap
 		Issuer:    self,
 		Subject:   req.Identity,
 		Clauses:   undelegable(parent.Clauses),
-		ExpiresAt: authmod.PermitExpiry(req.ContractRequest, authmod.PermitValidity, parent.ExpiresAt),
+		ExpiresAt: authmod.ClauseExpiry(req.ContractRequest, authmod.ClauseValidity, parent.ExpiresAt),
 		RequestID: id,
 	}}
 	if err = mod.Auth.SignContract(ctx, link); err != nil {

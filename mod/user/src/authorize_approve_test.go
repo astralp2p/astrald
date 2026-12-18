@@ -77,7 +77,7 @@ func TestUserMayApprove(t *testing.T) {
 	userID, nodeID, manager := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
 
-	refusePermit(t, authority, userID, manager, approveRegistration.name, 0)
+	refuseActionClause(t, authority, userID, manager, approveRegistration.name, 0)
 
 	checkAnswer(t, authority, approveRegistration, "the user", userID, true)
 	checkAnswer(t, authority, approveRegistration, "the subject of a user contract", manager, false)
@@ -91,7 +91,7 @@ func TestPrivilegedMayApprove(t *testing.T) {
 	authority, _ := answerWalk(t, userID, nodeID)
 
 	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
-	refusePermit(t, authority, privileged, app, approveRegistration.name, 0)
+	refuseActionClause(t, authority, privileged, app, approveRegistration.name, 0)
 
 	checkAnswer(t, authority, approveRegistration, "a Privileged node", privileged, true)
 	checkAnswer(t, authority, approveRegistration, "the subject of a Privileged node's contract", app, false)
@@ -113,7 +113,7 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	} {
 		node, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 		seedMember(t, authority, userID, node, time.Hour, c.powers...)
-		refusePermit(t, authority, node, app, approveRegistration.name, 0)
+		refuseActionClause(t, authority, node, app, approveRegistration.name, 0)
 
 		checkAnswer(t, authority, approveRegistration, c.name, node, false)
 		checkAnswer(t, authority, approveRegistration, "the subject of a contract by "+c.name, app, false)
@@ -140,7 +140,7 @@ func TestWhoMayApproveJoinAndExpel(t *testing.T) {
 
 	for _, a := range []answerAction{approveJoin, approveExpel} {
 		userManager := astral.GenerateIdentity()
-		refusePermit(t, authority, userID, userManager, a.name, 0)
+		refuseActionClause(t, authority, userID, userManager, a.name, 0)
 
 		checkAnswer(t, authority, a, "the user", userID, true)
 		checkAnswer(t, authority, a, "the subject of a user contract", userManager, false)
@@ -303,7 +303,7 @@ func TestAnswerRequestIsNotHandedOn(t *testing.T) {
 
 	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID} {
 		subject := astral.GenerateIdentity()
-		refusePermit(t, authority, signer, subject, user.AnswerRequestAction{}.ObjectType(), 0)
+		refuseActionClause(t, authority, signer, subject, user.AnswerRequestAction{}.ObjectType(), 0)
 		if authority.Authorize(ctx, &user.AnswerRequestAction{Check: authapi.NewCheck(subject)}) {
 			t.Errorf("the subject of an answer_request contract %s signed may answer", name)
 		}

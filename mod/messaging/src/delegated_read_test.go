@@ -17,8 +17,8 @@ import (
 // another identity, under mod.messaging.read_mailbox_action, and changes
 // nothing in it.
 
-// readPermit is an unconstrained permit for read_mailbox_action.
-func readPermit() *auth.Clause {
+// readClause is an unconstrained permit for read_mailbox_action.
+func readClause() *auth.Clause {
 	return &auth.Clause{Type: astral.String8(messaging.ReadMailboxAction{}.ObjectType())}
 }
 
@@ -97,7 +97,7 @@ func withReadAuthority(t *testing.T, mod *Module, reader *astral.Identity, mailb
 func mustForgeRead(t *testing.T, mod *Module, issuer, subject *astral.Identity, delegation uint8) {
 	t.Helper()
 
-	p := readPermit()
+	p := readClause()
 	p.Delegation = astral.Uint8(delegation)
 	forged := signContract(t, mod, newContract(issuer, subject, time.Now().Add(time.Hour), p))
 	if err := authorityOf(mod).IndexContract(mod.ctx, forged); !errors.Is(err, auth.ErrInvalidClause) {

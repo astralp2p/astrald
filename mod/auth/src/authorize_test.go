@@ -48,7 +48,7 @@ func testModule(t *testing.T) *Module {
 	}
 
 	db := &DB{gdb}
-	if err := db.AutoMigrate(&dbContract{}, &dbContractPermit{}); err != nil {
+	if err := db.AutoMigrate(&dbContract{}, &dbContractClause{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 
@@ -67,14 +67,14 @@ func dummySig() *crypto.Signature {
 }
 
 // seedContract stores an issuer→subject contract carrying the given permits.
-func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, permits ...*authapi.Clause) {
+func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, clauses ...*authapi.Clause) {
 	t.Helper()
 
 	sc := &authapi.SignedContract{
 		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Clauses:   permits,
+			Clauses:   clauses,
 			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		},
 		IssuerSig:  dummySig(),
@@ -86,11 +86,11 @@ func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, p
 	}
 }
 
-func permit(delegation uint8) *authapi.Clause {
+func testClause(delegation uint8) *authapi.Clause {
 	return &authapi.Clause{Type: "test.action", Delegation: astral.Uint8(delegation)}
 }
 
-func constrainedPermit(delegation uint8) *authapi.Clause {
+func constrainedClause(delegation uint8) *authapi.Clause {
 	cs := astral.NewBundle()
 	if err := cs.Append(&astral.Ack{}); err != nil {
 		panic(err)
@@ -125,7 +125,7 @@ func TestAuthorizeOneHop(t *testing.T) {
 	allowRoot(mod, root)
 
 	// a non-delegable permit still authorizes the direct subject
-	seedContract(t, mod, root, leaf, permit(0))
+	seedContract(t, mod, root, leaf, testClause(0))
 
 	if !mod.Authorize(ctx, action(leaf)) {
 		t.Fatal("leaf: want allow via one-hop contract")
@@ -141,8 +141,8 @@ func TestAuthorizeTwoHopChain(t *testing.T) {
 	// root link permits one hop below it: chain resolves
 	mod := testModule(t)
 	allowRoot(mod, root)
-	seedContract(t, mod, root, mid, permit(1))
-	seedContract(t, mod, mid, leaf, permit(0))
+	seedContract(t, mod, root, mid, testClause(1))
+	seedContract(t, mod, mid, leaf, testClause(0))
 	if !mod.Authorize(ctx, action(leaf)) {
 		t.Fatal("leaf: want allow via two-hop chain")
 	}
@@ -153,8 +153,8 @@ func TestAuthorizeTwoHopChain(t *testing.T) {
 	// root link non-delegable: mid still passes, leaf does not
 	mod = testModule(t)
 	allowRoot(mod, root)
-	seedContract(t, mod, root, mid, permit(0))
-	seedContract(t, mod, mid, leaf, permit(0))
+	seedContract(t, mod, root, mid, testClause(0))
+	seedContract(t, mod, mid, leaf, testClause(0))
 	if mod.Authorize(ctx, action(leaf)) {
 		t.Fatal("leaf: want deny - root link is non-delegable")
 	}
@@ -172,8 +172,8 @@ func TestAuthorizeInflatedMiddle(t *testing.T) {
 	allowRoot(mod, root)
 
 	// the middle link overpromises; the root link's 0 caps the chain
-	seedContract(t, mod, root, mid, permit(0))
-	seedContract(t, mod, mid, leaf, permit(255))
+	seedContract(t, mod, root, mid, testClause(0))
+	seedContract(t, mod, mid, leaf, testClause(255))
 
 	if mod.Authorize(ctx, action(leaf)) {
 		t.Fatal("leaf: want deny - intermediary cannot inflate delegation")
@@ -190,8 +190,8 @@ func TestAuthorizeConstraintOnRootLink(t *testing.T) {
 
 	// constraints apply at every link: the root link's constraints fail the
 	// action even though the leaf link is unconstrained
-	seedContract(t, mod, root, mid, constrainedPermit(1))
-	seedContract(t, mod, mid, leaf, permit(0))
+	seedContract(t, mod, root, mid, constrainedClause(1))
+	seedContract(t, mod, mid, leaf, testClause(0))
 
 	if mod.Authorize(ctx, action(leaf)) {
 		t.Fatal("leaf: want deny - root link constraints must apply")
@@ -205,8 +205,8 @@ func TestAuthorizeCycle(t *testing.T) {
 	b := astral.GenerateIdentity()
 	allowRoot(mod, astral.GenerateIdentity()) // root unreachable from the cycle
 
-	seedContract(t, mod, a, b, permit(255))
-	seedContract(t, mod, b, a, permit(255))
+	seedContract(t, mod, a, b, testClause(255))
+	seedContract(t, mod, b, a, testClause(255))
 
 	if mod.Authorize(ctx, action(a)) {
 		t.Fatal("a: want deny - cyclic contracts grant nothing")
@@ -243,8 +243,8 @@ func TestAuthorizeIssuerStartsAtIssuerLevel(t *testing.T) {
 	mod := testModule(t)
 	root, holder, delegate := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	allowRoot(mod, root)
-	seedContract(t, mod, root, holder, permit(0))
-	seedContract(t, mod, root, delegate, permit(1))
+	seedContract(t, mod, root, holder, testClause(0))
+	seedContract(t, mod, root, delegate, testClause(1))
 	if mod.AuthorizeIssuer(ctx, action(holder)) {
 		t.Error("holder: want deny - its permit is not delegable, so it issues nothing")
 	}
@@ -263,8 +263,8 @@ func TestAuthorizeActorRestored(t *testing.T) {
 	mid := astral.GenerateIdentity()
 	leaf := astral.GenerateIdentity()
 	allowRoot(mod, root)
-	seedContract(t, mod, root, mid, permit(1))
-	seedContract(t, mod, mid, leaf, permit(0))
+	seedContract(t, mod, root, mid, testClause(1))
+	seedContract(t, mod, mid, leaf, testClause(0))
 
 	allowed := action(leaf)
 	if !mod.Authorize(ctx, allowed) {
@@ -300,7 +300,7 @@ func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 
 	user := astral.GenerateIdentity()
 	wallet := astral.GenerateIdentity()
-	seedContract(t, mod, user, wallet, permit(0))
+	seedContract(t, mod, user, wallet, testClause(0))
 
 	for _, empty := range []*astral.Identity{nil, {}} {
 		if mod.Authorize(ctx, action(empty)) {
@@ -343,8 +343,8 @@ func TestAuthorizeVetoRefusesTheActor(t *testing.T) {
 	member := astral.GenerateIdentity()
 	other := astral.GenerateIdentity()
 	allowRoot(mod, root)
-	seedContract(t, mod, root, member, permit(0))
-	seedContract(t, mod, root, other, permit(0))
+	seedContract(t, mod, root, member, testClause(0))
+	seedContract(t, mod, root, other, testClause(0))
 	vetoing(mod, member)
 
 	if mod.Authorize(ctx, action(member)) {
@@ -376,8 +376,8 @@ func TestAuthorizeVetoRefusesAManagementSubject(t *testing.T) {
 	expelled := astral.GenerateIdentity()
 	sibling := astral.GenerateIdentity()
 	allowRoot(mod, root)
-	seedContract(t, mod, root, expelled, permit(1))
-	seedContract(t, mod, root, sibling, permit(1))
+	seedContract(t, mod, root, expelled, testClause(1))
+	seedContract(t, mod, root, sibling, testClause(1))
 
 	if !mod.Authorize(ctx, action(expelled)) {
 		t.Fatal("expelled: want allow before the veto")
@@ -404,11 +404,11 @@ func TestAuthorizeVetoRefusesAChainThroughAVetoedIssuer(t *testing.T) {
 	onlyVia := astral.GenerateIdentity()
 	both := astral.GenerateIdentity()
 	allowRoot(mod, root)
-	seedContract(t, mod, root, vetoed, permit(1))
-	seedContract(t, mod, root, clean, permit(1))
-	seedContract(t, mod, vetoed, onlyVia, permit(0))
-	seedContract(t, mod, vetoed, both, permit(0))
-	seedContract(t, mod, clean, both, permit(0))
+	seedContract(t, mod, root, vetoed, testClause(1))
+	seedContract(t, mod, root, clean, testClause(1))
+	seedContract(t, mod, vetoed, onlyVia, testClause(0))
+	seedContract(t, mod, vetoed, both, testClause(0))
+	seedContract(t, mod, clean, both, testClause(0))
 
 	for _, id := range []*astral.Identity{onlyVia, both} {
 		if !mod.Authorize(ctx, action(id)) {
@@ -438,8 +438,8 @@ func TestAuthorizeVetoLiftsWithTheSet(t *testing.T) {
 	mid := astral.GenerateIdentity()
 	leaf := astral.GenerateIdentity()
 	allowRoot(mod, root)
-	seedContract(t, mod, root, mid, permit(1))
-	seedContract(t, mod, mid, leaf, permit(0))
+	seedContract(t, mod, root, mid, testClause(1))
+	seedContract(t, mod, mid, leaf, testClause(0))
 	set := vetoing(mod, mid)
 
 	refused := action(leaf)
@@ -485,7 +485,7 @@ func TestAuthorizeVetoPrecedesTheExternalAuthority(t *testing.T) {
 	vetoedActor := astral.GenerateIdentity()
 	issuer := astral.GenerateIdentity()
 	subject := astral.GenerateIdentity()
-	seedContract(t, mod, issuer, subject, permit(0))
+	seedContract(t, mod, issuer, subject, testClause(0))
 
 	// the authority permits the vetoed actor and the issuer, and not the subject
 	stub := withAuthority(t, mod)

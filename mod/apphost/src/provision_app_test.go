@@ -27,7 +27,7 @@ func TestProvisionAppRefusesInvalidClause(t *testing.T) {
 		shell.SudoAction{}.ObjectType(), user.AdoptNodeAction{}.ObjectType(), shell.OpenShellAction{}.ObjectType(),
 		objects.StoreObjectAction{}.ObjectType(), apphost.HoldObjectAction{}.ObjectType(), vfs.ManageAction{}.ObjectType(),
 	} {
-		token, err := mod.ProvisionApp(astral.NewContext(nil), permits(typ))
+		token, err := mod.ProvisionApp(astral.NewContext(nil), unconstrainedClauses(typ))
 		if token != nil || !errors.Is(err, authapi.ErrInvalidClause) {
 			t.Errorf("%v: answered token %v, error %v; want ErrInvalidClause", typ, token, err)
 		}

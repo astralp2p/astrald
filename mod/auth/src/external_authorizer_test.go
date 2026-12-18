@@ -124,7 +124,7 @@ func TestExternalAuthorityIsNotAskedWhenAContractAllows(t *testing.T) {
 	root := astral.GenerateIdentity()
 	leaf := astral.GenerateIdentity()
 	allowRoot(mod, root)
-	seedContract(t, mod, root, leaf, permit(0))
+	seedContract(t, mod, root, leaf, testClause(0))
 
 	stub := withAuthority(t, mod)
 	stub.answer = true
@@ -147,7 +147,7 @@ func TestAuthorityCarriesAContractsSubject(t *testing.T) {
 	subject := astral.GenerateIdentity()
 
 	// no handler allows anyone; the only local fact is the contract
-	seedContract(t, mod, issuer, subject, permit(0))
+	seedContract(t, mod, issuer, subject, testClause(0))
 
 	stub := withAuthority(t, mod)
 	stub.allow = map[string]bool{issuer.String(): true}
@@ -167,7 +167,7 @@ func TestAuthorityRefusingAnIssuerRefusesTheSubject(t *testing.T) {
 	issuer := astral.GenerateIdentity()
 	subject := astral.GenerateIdentity()
 
-	seedContract(t, mod, issuer, subject, permit(0))
+	seedContract(t, mod, issuer, subject, testClause(0))
 
 	stub := withAuthority(t, mod)
 	stub.answer = false

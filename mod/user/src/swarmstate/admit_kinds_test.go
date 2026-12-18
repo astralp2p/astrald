@@ -111,13 +111,13 @@ func requestCases(t *testing.T, u, m key) []anchorCase {
 		{"RequestOpenPastRequestTimeoutRejected", inSet, requestOpenFor(t, m, newKey().id, 2*user.RequestTimeout), Reject},
 		{"RequestTimingOutBeforeFilingRejected", inSet, requestOpenFor(t, m, newKey().id, -time.Minute), Reject},
 		{"RequestWithoutBodyRejected", inSet, &user.SignedExpelRequest{}, Reject},
-		{"RequestWithNilPermitRejected", inSet, requestWithNilPermit(t, m), Reject},
+		{"RequestWithNilClauseRejected", inSet, requestWithNilClause(t, m), Reject},
 	}
 }
 
-// requestWithNilPermit returns a contract request filer files and signs with
+// requestWithNilClause returns a contract request filer files and signs with
 // a nil entry among its permits.
-func requestWithNilPermit(t *testing.T, filer key) *user.SignedContractRequest {
+func requestWithNilClause(t *testing.T, filer key) *user.SignedContractRequest {
 	t.Helper()
 	r := user.NewContractRequest(filer.id, newKey().id, []*auth.Clause{{Type: astral.String8(otherAction)}, nil})
 	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
@@ -129,7 +129,7 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 	x := newKey()
 	inSet := []astral.Object{membership(t, u, m)}
 	requestID := mustID(t, contractRequest(t, m))
-	nilPermit := &auth.Contract{Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}
+	nilClause := &auth.Contract{Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}
 	return []anchorCase{
 		{"ApprovalByUser", nil, approval(t, u, requestID), Accept},
 		{"ApprovalByMember", inSet, approval(t, m, requestID), Accept},
@@ -142,8 +142,8 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 		{"ProposalByNonMemberNotYet", inSet, proposal(t, x, proposedContract(m, x)), NotYet},
 		{"ProposalWithoutContractRejected", inSet, &user.SignedContractProposal{
 			ContractProposal: &user.ContractProposal{ProposedBy: m.id}}, Reject},
-		{"ProposalWithNilPermitRejected", inSet, &user.SignedContractProposal{
-			ContractProposal: &user.ContractProposal{Contract: nilPermit, ProposedBy: m.id}}, Reject},
+		{"ProposalWithNilClauseRejected", inSet, &user.SignedContractProposal{
+			ContractProposal: &user.ContractProposal{Contract: nilClause, ProposedBy: m.id}}, Reject},
 		{"ProposalWithDerivedActionRejected", inSet, proposal(t, m, proposedContractFor(m, x, user.AdoptNodeAction{}.ObjectType())), Reject},
 	}
 }

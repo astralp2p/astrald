@@ -83,10 +83,10 @@ func TestAcceptanceRepositoryObjectReaders(t *testing.T) {
 	}
 }
 
-// TestAcceptanceAReadPermitChangesNothing (criterion 3): a trusted member and the holder of a read clause from the
+// TestAcceptanceAReadClauseChangesNothing (criterion 3): a trusted member and the holder of a read clause from the
 // user read an object, and are refused objects.store, objects.delete, objects.purge, objects.new_mem and
 // objects.remove_repository; the object stays.
-func TestAcceptanceAReadPermitChangesNothing(t *testing.T) {
+func TestAcceptanceAReadClauseChangesNothing(t *testing.T) {
 	a := startAcceptanceNode(t)
 	userID := a.claim()
 	id := a.commit(objectsapi.RepoLocal, []byte("kept"))

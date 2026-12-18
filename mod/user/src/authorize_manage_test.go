@@ -54,7 +54,7 @@ func TestSwarmRolesWalk(t *testing.T) {
 	seedMember(t, authority, userID, bare, time.Hour)
 	seedMember(t, authority, userID, expelled, time.Hour, managerRole)
 	seedMember(t, authority, userID, promoted, time.Hour)
-	indexPermit(t, authority, userID, promoted, managerRole, 0)
+	indexClause(t, authority, userID, promoted, managerRole, 0)
 	seedMember(t, authority, swarm, admitted, time.Hour, trustedRole)
 	seedMember(t, authority, bare, admittedByBare, time.Hour, trustedRole)
 	seedMember(t, authority, expelled, admittedByExpelled, time.Hour, trustedRole)

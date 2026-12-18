@@ -34,7 +34,7 @@ func writeOps() []writeOp {
 }
 
 // note: the module is a bare struct, so an op that reached past its check would panic on a nil field.
-func TestWriteRefusesCallerWithoutPermits(t *testing.T) {
+func TestWriteRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range writeOps() {

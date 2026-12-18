@@ -109,11 +109,11 @@ func fileContractRequest(t *testing.T, host *nodetest.Node, app *astral.Identity
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	permits := make([]*auth.Clause, len(actions))
+	clauses := make([]*auth.Clause, len(actions))
 	for i, action := range actions {
-		permits[i] = &auth.Clause{Type: astral.String8(action)}
+		clauses[i] = &auth.Clause{Type: astral.String8(action)}
 	}
-	r := user.NewContractRequest(host.Identity(), app, permits)
+	r := user.NewContractRequest(host.Identity(), app, clauses)
 	return addEntry(t, ctx, swarmStoreOf(t, host), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, host, r)})
 }
 

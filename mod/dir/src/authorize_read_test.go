@@ -27,7 +27,7 @@ func readOps() []readOp {
 
 // note: the module is a bare struct with no database, so dir.alias_map past its check would panic.
 // note: dir.filters and dir.apply_filters answer from empty filter sets past the check, which the byte count catches.
-func TestReadRefusesCallerWithoutPermits(t *testing.T) {
+func TestReadRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range readOps() {

@@ -158,7 +158,7 @@ func (q *indexQuery) Find(*astral.Context) (list []*authapi.SignedContract, _ er
 		if q.subject != nil && !sc.Subject.IsEqual(q.subject) {
 			continue
 		}
-		if !q.permitsAny(sc) {
+		if !q.clausesAny(sc) {
 			continue
 		}
 		list = append(list, sc)
@@ -166,9 +166,9 @@ func (q *indexQuery) Find(*astral.Context) (list []*authapi.SignedContract, _ er
 	return list, nil
 }
 
-// permitsAny matches a contract that permits any of the queried actions, as
+// clausesAny matches a contract that permits any of the queried actions, as
 // the auth index does.
-func (q *indexQuery) permitsAny(sc *authapi.SignedContract) bool {
+func (q *indexQuery) clausesAny(sc *authapi.SignedContract) bool {
 	if len(q.actions) == 0 {
 		return true
 	}

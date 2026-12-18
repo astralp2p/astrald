@@ -28,7 +28,7 @@ func manageAgentOps() []manageAgentOp {
 }
 
 // note: the module is a bare struct, so an op that reached past its check would panic on a nil field.
-func TestManageAgentRefusesCallerWithoutPermits(t *testing.T) {
+func TestManageAgentRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range manageAgentOps() {

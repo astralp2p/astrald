@@ -61,9 +61,9 @@ func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *as
 		return p, nil
 	}
 
-	permits := make([]*authapi.Clause, len(r.Permits))
+	clauses := make([]*authapi.Clause, len(r.Permits))
 	for i, p := range r.Permits {
-		permits[i] = &authapi.Clause{Type: p.Type, Constraints: p.Constraints, Delegation: 1}
+		clauses[i] = &authapi.Clause{Type: p.Type, Constraints: p.Constraints, Delegation: 1}
 	}
 	var until astral.Time
 	if ac := mod.ActiveContract(); ac != nil && signer.IsEqual(node) {
@@ -73,8 +73,8 @@ func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *as
 		Contract: &authapi.Contract{
 			Issuer:    signer,
 			Subject:   r.FiledBy,
-			Clauses:   permits,
-			ExpiresAt: authmod.PermitExpiry(r, authmod.PermitValidity, until),
+			Clauses:   clauses,
+			ExpiresAt: authmod.ClauseExpiry(r, authmod.ClauseValidity, until),
 			RequestID: id,
 		},
 		ProposedBy: node,

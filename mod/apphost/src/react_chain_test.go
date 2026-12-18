@@ -76,7 +76,7 @@ func newLinkFixture() *linkFixture {
 	self, app, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	return &linkFixture{
 		self: self, app: app, issuer: privileged, linked: self,
-		req:       permitRequest(self, app, readObjectType),
+		req:       clauseRequest(self, app, readObjectType),
 		approvers: []*astral.Identity{privileged},
 		held:      []*astral.Identity{app},
 	}
@@ -99,28 +99,28 @@ func (f *linkFixture) module() *Module {
 	}
 }
 
-// permitRequest returns a stored ContractRequest that host filed for app,
+// clauseRequest returns a stored ContractRequest that host filed for app,
 // asking for one permit per action.
-func permitRequest(host, app *astral.Identity, actions ...string) *userapi.SignedContractRequest {
-	permits := make([]*authapi.Clause, len(actions))
+func clauseRequest(host, app *astral.Identity, actions ...string) *userapi.SignedContractRequest {
+	clauses := make([]*authapi.Clause, len(actions))
 	for i, action := range actions {
-		permits[i] = &authapi.Clause{Type: astral.String8(action)}
+		clauses[i] = &authapi.Clause{Type: astral.String8(action)}
 	}
-	return &userapi.SignedContractRequest{ContractRequest: userapi.NewContractRequest(host, app, permits)}
+	return &userapi.SignedContractRequest{ContractRequest: userapi.NewContractRequest(host, app, clauses)}
 }
 
 // hostLinkFor returns the stored contract from issuer to subject that answers
 // req: each permit of req delegable one hop, until an hour from now.
 func hostLinkFor(t *testing.T, issuer, subject *astral.Identity, req *userapi.SignedContractRequest) *authapi.SignedContract {
 	t.Helper()
-	permits := make([]*authapi.Clause, len(req.Permits))
+	clauses := make([]*authapi.Clause, len(req.Permits))
 	for i, p := range req.Permits {
-		permits[i] = &authapi.Clause{Type: p.Type, Constraints: p.Constraints, Delegation: 1}
+		clauses[i] = &authapi.Clause{Type: p.Type, Constraints: p.Constraints, Delegation: 1}
 	}
 	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Clauses:   permits,
+		Clauses:   clauses,
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		RequestID: entryID(t, req),
 	}}
@@ -169,7 +169,7 @@ func TestHostLinkSignedOncePerRequest(t *testing.T) {
 	f := newLinkFixture()
 	second := astral.GenerateIdentity()
 	f.approvers = append(f.approvers, second)
-	other := permitRequest(f.self, f.app, objects.SearchObjectAction{}.ObjectType())
+	other := clauseRequest(f.self, f.app, objects.SearchObjectAction{}.ObjectType())
 	v := &answerView{entries: []astral.Object{
 		f.req, other, hostLinkFor(t, f.issuer, f.self, f.req), hostLinkFor(t, second, f.self, f.req),
 	}}

@@ -78,8 +78,8 @@ func signedBy(t *testing.T, c *authapi.Contract, issuer, subject *nodetest.Node)
 	return sc
 }
 
-// permitTo is a contract from issuer to subject with one permit for action.
-func permitTo(issuer, subject *astral.Identity, action string) *authapi.Contract {
+// clauseTo is a contract from issuer to subject with one permit for action.
+func clauseTo(issuer, subject *astral.Identity, action string) *authapi.Contract {
 	return &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
@@ -121,8 +121,8 @@ func TestMemberKeepsConnectivityBetweenRealNodes(t *testing.T) {
 		t.Fatalf("the outsider on a: %v; want %v", err, authapi.ErrNotPermitted)
 	}
 
-	resolve := permitTo(m.Identity(), outsider.Identity(), nodes.ResolveEndpointsAction{}.ObjectType())
-	member := permitTo(m.Identity(), outsider.Identity(), user.SwarmMemberRole{}.ObjectType())
+	resolve := clauseTo(m.Identity(), outsider.Identity(), nodes.ResolveEndpointsAction{}.ObjectType())
+	member := clauseTo(m.Identity(), outsider.Identity(), user.SwarmMemberRole{}.ObjectType())
 	member.Clauses[0].Delegation = 1
 	for _, c := range []*authapi.Contract{resolve, member} {
 		sc := signedBy(t, c, m, outsider)

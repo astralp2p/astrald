@@ -7,11 +7,11 @@ import (
 )
 
 // ProvisionApp mints an App identity with no registration request; see apphost.Module.
-func (mod *Module) ProvisionApp(ctx *astral.Context, permits []*authapi.Clause) (*apphost.AccessToken, error) {
-	for _, p := range permits {
+func (mod *Module) ProvisionApp(ctx *astral.Context, clauses []*authapi.Clause) (*apphost.AccessToken, error) {
+	for _, p := range clauses {
 		if err := authapi.ValidateClause(p, true); err != nil {
 			return nil, err
 		}
 	}
-	return mod.provisionApp(ctx, permits)
+	return mod.provisionApp(ctx, clauses)
 }

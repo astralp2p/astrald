@@ -37,7 +37,7 @@ type Module interface {
 	// ProvisionApp mints an App identity with no registration request: a key
 	// pair, its hosting contract carrying permits, and an access token. Before it writes
 	// anything, it refuses a permit that auth.ValidateClause refuses as requested.
-	ProvisionApp(ctx *astral.Context, permits []*auth.Clause) (*apphost.AccessToken, error)
+	ProvisionApp(ctx *astral.Context, clauses []*auth.Clause) (*apphost.AccessToken, error)
 
 	// MintApp mints an identity and its hosting contract, with no token.
 	MintApp(ctx *astral.Context) (*astral.Identity, error)
@@ -52,7 +52,7 @@ type Module interface {
 var ErrMissingAppIdentity = errors.New("missing app identity")
 var ErrMissingObjectID = errors.New("missing object id")
 var ErrInvalidIdentity = errors.New("invalid identity")
-var ErrInvalidPermit = errors.New("invalid permit")
+var ErrInvalidClause = errors.New("invalid permit")
 
 // ErrRegistrationDeclined is the answer apphost.register sends once it has
 // accepted the query and the registration is refused.

@@ -29,13 +29,13 @@ func tokenOps() []tokenOp {
 	}
 }
 
-// TestManageTokenRefusesCallerWithoutPermits: every token op must ask before it reads
+// TestManageTokenRefusesCallerWithoutClauses: every token op must ask before it reads
 // or changes a token, and must reject when the answer is no.
 //
 // The module is a bare struct — no database, no logger. An op that reached past
 // its authorization check would panic on a nil field, so "touches no token" is
 // enforced by construction as well as by the byte count.
-func TestManageTokenRefusesCallerWithoutPermits(t *testing.T) {
+func TestManageTokenRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range tokenOps() {

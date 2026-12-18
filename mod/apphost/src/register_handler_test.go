@@ -74,14 +74,14 @@ func awaitClose(t *testing.T, w *recordingWriter) {
 	}
 }
 
-// TestRegisterHandlerRefusesCallerWithoutPermits: every hosting op must ask before it acts, and must reject when
+// TestRegisterHandlerRefusesCallerWithoutClauses: every hosting op must ask before it acts, and must reject when
 // the answer is no.
 //
 // The module is a bare struct holding only the auth dependency and the node. An op that
 // reached past its authorization check writes an ack or panics on a nil field,
 // so "installs nothing" is enforced by the byte count as well as the handler
 // count.
-func TestRegisterHandlerRefusesCallerWithoutPermits(t *testing.T) {
+func TestRegisterHandlerRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range hostingOps() {
@@ -235,10 +235,10 @@ func registerService(t *testing.T, mod *Module, guestID, host *astral.Identity) 
 	return reply
 }
 
-// TestRegisterServiceRefusesAHostWithoutPermits holds the WebSocket
+// TestRegisterServiceRefusesAHostWithoutClauses holds the WebSocket
 // hosting path to the op's bar: an authenticated guest hosting as itself is
 // denied without RegisterHandlerAction, and no handler is installed.
-func TestRegisterServiceRefusesAHostWithoutPermits(t *testing.T) {
+func TestRegisterServiceRefusesAHostWithoutClauses(t *testing.T) {
 	authority := &recordingAuth{verdict: false}
 	mod := &Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: astral.GenerateIdentity()}, log: log.New(nil)}
 	host := astral.GenerateIdentity()
@@ -404,14 +404,14 @@ func hostingRegistrar(t *testing.T) *Module {
 	return mod
 }
 
-// permitSigner records every contract SignIssuer signs: the hosting
+// clauseSigner records every contract SignIssuer signs: the hosting
 // contract.
-type permitSigner struct {
+type clauseSigner struct {
 	hostingSigner
 	signed chan *authapi.Contract
 }
 
-func (s permitSigner) SignIssuer(_ *astral.Context, sc *authapi.SignedContract) (*cryptoapi.Signature, error) {
+func (s clauseSigner) SignIssuer(_ *astral.Context, sc *authapi.SignedContract) (*cryptoapi.Signature, error) {
 	s.signed <- sc.Contract
 	return nil, nil
 }
@@ -421,7 +421,7 @@ func (s permitSigner) SignIssuer(_ *astral.Context, sc *authapi.SignedContract) 
 // and its hosting contract alone.
 func TestRegistrationSignsTheHostingContractAlone(t *testing.T) {
 	mod := hostingRegistrar(t)
-	signer := permitSigner{signed: make(chan *authapi.Contract, 4)}
+	signer := clauseSigner{signed: make(chan *authapi.Contract, 4)}
 	mod.Auth = signer
 	w := newRecordingWriter()
 
@@ -445,23 +445,23 @@ func TestRegistrationSignsTheHostingContractAlone(t *testing.T) {
 	}
 }
 
-// TestProvisionAppSignsManagerPermitsAsGiven: sys.register_manager passes the
+// TestProvisionAppSignsManagerClausesAsGiven: sys.register_manager passes the
 // manager's grantable clauses through ProvisionApp, which signs them, with the
 // Delegation they carry, in the manager's one hosting contract.
-func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
+func TestProvisionAppSignsManagerClausesAsGiven(t *testing.T) {
 	mod := hostingRegistrar(t)
-	signer := permitSigner{signed: make(chan *authapi.Contract, 4)}
+	signer := clauseSigner{signed: make(chan *authapi.Contract, 4)}
 	mod.Auth = signer
 
-	permit := &authapi.Clause{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType()), Delegation: 2}
-	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*authapi.Clause{permit}); err != nil {
+	clause := &authapi.Clause{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType()), Delegation: 2}
+	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*authapi.Clause{clause}); err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 	if len(signer.signed) != 1 {
 		t.Fatalf("ProvisionApp signed %d contracts; want 1", len(signer.signed))
 	}
 	c := <-signer.signed
-	if got, want := actions(c.Clauses), append(slices.Clone(hostingClauses), string(permit.Type)); !slices.Equal(got, want) {
+	if got, want := actions(c.Clauses), append(slices.Clone(hostingClauses), string(clause.Type)); !slices.Equal(got, want) {
 		t.Fatalf("the contract holds %v; want %v", got, want)
 	}
 	if d := c.Clauses[len(hostingClauses)].Delegation; d != 2 {

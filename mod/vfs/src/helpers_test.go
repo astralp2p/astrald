@@ -141,22 +141,22 @@ func recountUsage(t *testing.T, mod *Module, vfsID *astral.Identity) vfsUsage {
 type fakeAuth struct {
 	authmod.Module
 	rows    []authmod.TypedHandler
-	permits map[string]bool
+	clauses map[string]bool
 
 	mu    sync.Mutex
 	asked []authapi.Authorizable
 }
 
 func newFakeAuth(mod *Module) *fakeAuth {
-	return &fakeAuth{rows: mod.Authorizers(), permits: map[string]bool{}}
+	return &fakeAuth{rows: mod.Authorizers(), clauses: map[string]bool{}}
 }
 
-func permitKey(actionType string, actor, vfs *astral.Identity) string {
+func clauseKey(actionType string, actor, vfs *astral.Identity) string {
 	return actionType + "|" + actor.String() + "|" + vfs.String()
 }
 
-func (a *fakeAuth) permit(action astral.Object, actor, vfs *astral.Identity) {
-	a.permits[permitKey(action.ObjectType(), actor, vfs)] = true
+func (a *fakeAuth) clause(action astral.Object, actor, vfs *astral.Identity) {
+	a.clauses[clauseKey(action.ObjectType(), actor, vfs)] = true
 }
 
 func (a *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
@@ -181,7 +181,7 @@ func (a *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) b
 		vfs = v.VFSID
 	}
 
-	return a.permits[permitKey(action.ObjectType(), action.Actor(), vfs)]
+	return a.clauses[clauseKey(action.ObjectType(), action.Actor(), vfs)]
 }
 
 // fakeUser answers the identity of the node's user.

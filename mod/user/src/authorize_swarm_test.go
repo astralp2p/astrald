@@ -168,10 +168,10 @@ func swarmOps() []swarmOp {
 	}
 }
 
-// TestSwarmOpsRefuseCallerWithoutPermits is the coverage measure for the two
+// TestSwarmOpsRefuseCallerWithoutClauses is the coverage measure for the two
 // swarm actions: every op in the module must ask before it acts, name the right
 // action, and reject when the answer is no.
-func TestSwarmOpsRefuseCallerWithoutPermits(t *testing.T) {
+func TestSwarmOpsRefuseCallerWithoutClauses(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	caller := astral.GenerateIdentity()
 
@@ -306,7 +306,7 @@ func TestSeeSwarmByMemberRole(t *testing.T) {
 	}
 	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID, "a manager": privileged, "a trusted member": trusted, "a plain member": member} {
 		subject := astral.GenerateIdentity()
-		refusePermit(t, authority, signer, subject, seeSwarmType, 0)
+		refuseActionClause(t, authority, signer, subject, seeSwarmType, 0)
 		if authority.Authorize(ctx, seeSwarmAction(subject)) {
 			t.Errorf("the subject of a see_swarm contract %s signed reads the swarm", name)
 		}
@@ -356,9 +356,9 @@ func TestExpelledMembersContractGrantsNothing(t *testing.T) {
 	}
 
 	seedMember(t, authority, userID, member, time.Hour)
-	indexPermit(t, authority, userID, member, readObjectType, 1)
-	indexPermit(t, authority, member, viaMember, readObjectType, 0)
-	indexPermit(t, authority, userID, direct, readObjectType, 0)
+	indexClause(t, authority, userID, member, readObjectType, 1)
+	indexClause(t, authority, member, viaMember, readObjectType, 0)
+	indexClause(t, authority, userID, direct, readObjectType, 0)
 	for name, id := range map[string]*astral.Identity{"the member": member, "its subject": viaMember, "a direct subject": direct} {
 		if !authority.Authorize(ctx, read(id)) {
 			t.Fatalf("%s lacks the object read before the ban", name)
@@ -422,7 +422,7 @@ func TestMemberRoleBacksResolveEndpoints(t *testing.T) {
 
 	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID, "a member": member} {
 		subject := astral.GenerateIdentity()
-		refusePermit(t, authority, signer, subject, nodes.ResolveEndpointsAction{}.ObjectType(), 0)
+		refuseActionClause(t, authority, signer, subject, nodes.ResolveEndpointsAction{}.ObjectType(), 0)
 		if authority.Authorize(ctx, resolve(subject)) {
 			t.Errorf("the subject of a resolve_endpoints contract %s signed resolves endpoints", name)
 		}
@@ -461,7 +461,7 @@ func TestManageMnemonicIsTheLocalUser(t *testing.T) {
 	}
 
 	subject := astral.GenerateIdentity()
-	refusePermit(t, authority, userID, subject, user.ManageMnemonicAction{}.ObjectType(), 0)
+	refuseActionClause(t, authority, userID, subject, user.ManageMnemonicAction{}.ObjectType(), 0)
 	if authority.Authorize(query(astral.OriginLocal), mnemonic(subject)) {
 		t.Error("the subject of a manage_mnemonic contract the user signed manages the mnemonic")
 	}

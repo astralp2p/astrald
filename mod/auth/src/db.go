@@ -38,8 +38,8 @@ func (db *DB) findActiveContracts(q *contractQuery) ([]*dbContract, error) {
 	return rows, gq.Find(&rows).Error
 }
 
-func (db *DB) findContractPermits(objectID *astral.ObjectID) ([]*dbContractPermit, error) {
-	var rows []*dbContractPermit
+func (db *DB) findContractClauses(objectID *astral.ObjectID) ([]*dbContractClause, error) {
+	var rows []*dbContractClause
 	return rows, db.Where("object_id = ?", objectID).Order("id").Find(&rows).Error
 }
 
@@ -66,7 +66,7 @@ func (db *DB) activeContractExists(objectID *astral.ObjectID) (exists bool, err 
 // a permit named action is indexed, whatever its start or expiry.
 func (db *DB) holdsContract(issuer, subject *astral.Identity, action string) (exists bool, err error) {
 	permitted := db.DB.
-		Model(&dbContractPermit{}).
+		Model(&dbContractClause{}).
 		Select("object_id").
 		Where("name = ?", action)
 
@@ -127,7 +127,7 @@ func (db *DB) storeSignedContract(sc *authapi.SignedContract) error {
 		}
 
 		var count int64
-		err = tx.Model(&dbContractPermit{}).Where("object_id = ?", row.ObjectID).Count(&count).Error
+		err = tx.Model(&dbContractClause{}).Where("object_id = ?", row.ObjectID).Count(&count).Error
 		if err != nil {
 			return err
 		}
@@ -136,11 +136,11 @@ func (db *DB) storeSignedContract(sc *authapi.SignedContract) error {
 		}
 
 		for _, p := range sc.Clauses {
-			permit, err := fromPermit(row.ObjectID, p)
+			clause, err := fromClause(row.ObjectID, p)
 			if err != nil {
 				return err
 			}
-			err = tx.Create(permit).Error
+			err = tx.Create(clause).Error
 			if err != nil {
 				return err
 			}

@@ -84,28 +84,28 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{"player"}}}}
 	cases := []struct {
 		name    string
-		permit  *auth.Clause
+		clause  *auth.Clause
 		answers bool
 	}{
-		{"unscoped discovery", permitOf(discovery), false},
-		{"store objects", permitOf(objectsapi.StoreObjectAction{}.ObjectType()), false},
-		{"hold objects", permitOf(apphost.HoldObjectAction{}.ObjectType()), false},
-		{"delete objects", permitOf(objectsapi.DeleteObjectAction{}.ObjectType()), false},
-		{"register a handler", permitOf(apphost.RegisterHandlerAction{}.ObjectType()), false},
-		{"resolve endpoints", permitOf(nodes.ResolveEndpointsAction{}.ObjectType()), false},
-		{"approve app registration", permitOf(apphost.ApproveAppRegistrationAction{}.ObjectType()), false},
-		{"approve contract request", permitOf(user.ApproveContractRequestAction{}.ObjectType()), false},
-		{"sudo", permitOf(shell.SudoAction{}.ObjectType()), false},
-		{"register a finder", permitOf(objectsapi.RegisterFinderAction{}.ObjectType()), false},
-		{"register an indexer", permitOf(indexing.RegisterIndexerAction{}.ObjectType()), false},
-		{"the member role", permitOf(user.SwarmMemberRole{}.ObjectType()), false},
-		{"read objects", permitOf(objectsapi.ReadObjectAction{}.ObjectType()), true},
-		{"search objects", permitOf(objectsapi.SearchObjectAction{}.ObjectType()), true},
-		{"scoped discovery", permitOf(discovery, scope), true},
+		{"unscoped discovery", clauseOf(discovery), false},
+		{"store objects", clauseOf(objectsapi.StoreObjectAction{}.ObjectType()), false},
+		{"hold objects", clauseOf(apphost.HoldObjectAction{}.ObjectType()), false},
+		{"delete objects", clauseOf(objectsapi.DeleteObjectAction{}.ObjectType()), false},
+		{"register a handler", clauseOf(apphost.RegisterHandlerAction{}.ObjectType()), false},
+		{"resolve endpoints", clauseOf(nodes.ResolveEndpointsAction{}.ObjectType()), false},
+		{"approve app registration", clauseOf(apphost.ApproveAppRegistrationAction{}.ObjectType()), false},
+		{"approve contract request", clauseOf(user.ApproveContractRequestAction{}.ObjectType()), false},
+		{"sudo", clauseOf(shell.SudoAction{}.ObjectType()), false},
+		{"register a finder", clauseOf(objectsapi.RegisterFinderAction{}.ObjectType()), false},
+		{"register an indexer", clauseOf(indexing.RegisterIndexerAction{}.ObjectType()), false},
+		{"the member role", clauseOf(user.SwarmMemberRole{}.ObjectType()), false},
+		{"read objects", clauseOf(objectsapi.ReadObjectAction{}.ObjectType()), true},
+		{"search objects", clauseOf(objectsapi.SearchObjectAction{}.ObjectType()), true},
+		{"scoped discovery", clauseOf(discovery, scope), true},
 	}
 	ids := make([]*astral.ObjectID, len(cases))
 	for i, c := range cases {
-		r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{c.permit})
+		r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{c.clause})
 		ids[i] = addEntry(t, ctx, storeB, &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
 		nodetest.WaitFor(t, "a holds the request for "+c.name, func() bool {
 			_, ok := storeA.Get(ids[i])
@@ -139,8 +139,8 @@ func TestHostLocalActionIsNotApproved(t *testing.T) {
 	defer cancel()
 
 	app := provisionApp(t, b)
-	permit := permitOf(objectsapi.RegisterFinderAction{}.ObjectType())
-	r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{permit})
+	clause := clauseOf(objectsapi.RegisterFinderAction{}.ObjectType())
+	r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{clause})
 	requestID := addEntry(t, ctx, swarmStoreOf(t, b), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
 	nodetest.WaitFor(t, "a holds the request", func() bool { return swarmStoreOf(t, a).Has(requestID) })
 
@@ -149,11 +149,11 @@ func TestHostLocalActionIsNotApproved(t *testing.T) {
 	}
 }
 
-// permitOf returns a permit for action narrowed by constraints.
+// clauseOf returns a permit for action narrowed by constraints.
 //
 // why it panics: its callers build a fixture table with no error at hand; an
 // error is a broken fixture.
-func permitOf(action string, constraints ...astral.Object) *auth.Clause {
+func clauseOf(action string, constraints ...astral.Object) *auth.Clause {
 	p := &auth.Clause{Type: astral.String8(action)}
 	if len(constraints) == 0 {
 		return p

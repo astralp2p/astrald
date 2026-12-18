@@ -199,10 +199,10 @@ func TestAttachRefusesNetworkOrigin(t *testing.T) {
 	}
 }
 
-// TestAttachLocalWithPermit: a local caller holding AttachPathAction attaches the
+// TestAttachLocalWithClause: a local caller holding AttachPathAction attaches the
 // directory: the op asks AttachPathAction for the repository and the path, answers
 // ack and registers the repository.
-func TestAttachLocalWithPermit(t *testing.T) {
+func TestAttachLocalWithClause(t *testing.T) {
 	for _, op := range attachOps {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &attachAuth{verdict: true}

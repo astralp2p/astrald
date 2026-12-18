@@ -27,9 +27,9 @@ func verifyingModule(t *testing.T) *Module {
 }
 
 // newContract returns an unsigned contract that expires validFor from now.
-func newContract(validFor time.Duration, requestID *astral.ObjectID, permits ...*auth.Clause) *auth.Contract {
+func newContract(validFor time.Duration, requestID *astral.ObjectID, clauses ...*auth.Clause) *auth.Contract {
 	return &auth.Contract{
-		Clauses:   permits,
+		Clauses:   clauses,
 		ExpiresAt: astral.Time(time.Now().Add(validFor)),
 		RequestID: requestID,
 	}
@@ -96,11 +96,11 @@ func rebuild(t *testing.T, mod *Module, id *astral.ObjectID) *auth.SignedContrac
 	if err := mod.db.Where("object_id = ?", id).Take(&row).Error; err != nil {
 		t.Fatalf("read row: %v", err)
 	}
-	permits, err := mod.db.findContractPermits(id)
+	clauses, err := mod.db.findContractClauses(id)
 	if err != nil {
 		t.Fatalf("read permits: %v", err)
 	}
-	sc, err := toSignedContract(&row, permits)
+	sc, err := toSignedContract(&row, clauses)
 	if err != nil {
 		t.Fatalf("rebuild contract: %v", err)
 	}
@@ -130,7 +130,7 @@ func assertSameContract(t *testing.T, mod *Module, got, want *auth.SignedContrac
 func TestFindReturnsRequestID(t *testing.T) {
 	mod := verifyingModule(t)
 	rid := newRequestID(t)
-	sc := indexSigned(t, mod, newContract(time.Hour, rid, permit(0)))
+	sc := indexSigned(t, mod, newContract(time.Hour, rid, testClause(0)))
 
 	got := findOne(t, mod, sc.Issuer)
 	if got.RequestID == nil || !got.RequestID.IsEqual(rid) {
@@ -140,7 +140,7 @@ func TestFindReturnsRequestID(t *testing.T) {
 
 func TestContractWithoutRequestIDStillIndexes(t *testing.T) {
 	mod := verifyingModule(t)
-	sc := indexSigned(t, mod, newContract(time.Hour, nil, permit(0)))
+	sc := indexSigned(t, mod, newContract(time.Hour, nil, testClause(0)))
 
 	got := findOne(t, mod, sc.Issuer)
 	if got.RequestID != nil {
@@ -154,7 +154,7 @@ type rebuildCase struct {
 	name      string
 	validFor  time.Duration
 	requestID *astral.ObjectID
-	permits   []*auth.Clause
+	clauses   []*auth.Clause
 }
 
 // rebuildCases covers nil and set RequestID, no permits, permits with
@@ -167,16 +167,16 @@ func rebuildCases(t *testing.T) []rebuildCase {
 		t.Fatalf("build constraints: %v", err)
 	}
 	mixed := []*auth.Clause{
-		permit(0),
-		constrainedPermit(2),
+		testClause(0),
+		constrainedClause(2),
 		{Type: "test.action", Constraints: twoConstraints, Delegation: 255},
 	}
 
 	return []rebuildCase{
 		{"no permits", time.Hour, nil, nil},
-		{"one permit", time.Hour, nil, []*auth.Clause{permit(0)}},
+		{"one permit", time.Hour, nil, []*auth.Clause{testClause(0)}},
 		{"constraints and delegation", time.Hour, nil, mixed},
-		{"request id", time.Hour, newRequestID(t), []*auth.Clause{permit(1)}},
+		{"request id", time.Hour, newRequestID(t), []*auth.Clause{testClause(1)}},
 		{"request id, constraints and delegation", time.Hour, newRequestID(t), mixed},
 		{"expired", -time.Hour, newRequestID(t), mixed},
 	}
@@ -214,7 +214,7 @@ func TestIndexedContractReencodesToSameObjectID(t *testing.T) {
 	for _, c := range rebuildCases(t) {
 		t.Run(c.name, func(t *testing.T) {
 			mod := verifyingModule(t)
-			sc := indexSigned(t, mod, newContract(c.validFor, c.requestID, c.permits...))
+			sc := indexSigned(t, mod, newContract(c.validFor, c.requestID, c.clauses...))
 			indexed = append(indexed, sc.Contract)
 			id, err := astral.ResolveObjectID(sc)
 			if err != nil {
@@ -233,8 +233,8 @@ func TestIndexedContractReencodesToSameObjectID(t *testing.T) {
 
 func TestFindSkipsContractWithUndecodableClauseRow(t *testing.T) {
 	mod := verifyingModule(t)
-	stale := indexSigned(t, mod, newContract(time.Hour, nil, permit(0)))
-	fresh := indexSigned(t, mod, newContract(time.Hour, nil, permit(0)))
+	stale := indexSigned(t, mod, newContract(time.Hour, nil, testClause(0)))
+	fresh := indexSigned(t, mod, newContract(time.Hour, nil, testClause(0)))
 
 	staleID, err := astral.ResolveObjectID(stale)
 	if err != nil {
@@ -245,7 +245,7 @@ func TestFindSkipsContractWithUndecodableClauseRow(t *testing.T) {
 	if _, err := astral.Encode(&legacy, &legacyObject); err != nil {
 		t.Fatalf("encode legacy row: %v", err)
 	}
-	err = mod.db.Model(&dbContractPermit{}).Where("object_id = ?", staleID).Update("data", legacy.Bytes()).Error
+	err = mod.db.Model(&dbContractClause{}).Where("object_id = ?", staleID).Update("data", legacy.Bytes()).Error
 	if err != nil {
 		t.Fatalf("overwrite clause row: %v", err)
 	}

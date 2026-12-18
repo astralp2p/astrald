@@ -44,12 +44,12 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, er
 
 	var result []*authapi.SignedContract
 	for _, row := range rows {
-		dbPermits, err := q.DB.findContractPermits(row.ObjectID)
+		dbClauses, err := q.DB.findContractClauses(row.ObjectID)
 		if err != nil {
 			return nil, err
 		}
 
-		sc, err := toSignedContract(row, dbPermits)
+		sc, err := toSignedContract(row, dbClauses)
 		if err != nil {
 			q.log.Error("contract %v skipped: %v", row.ObjectID, err)
 			continue
@@ -68,14 +68,14 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, er
 // toSignedContract rebuilds the signed contract that row and its permit rows index.
 // note: a contract field the row drops changes the rebuilt object ID, and
 // VerifyContract then fails on both signatures.
-func toSignedContract(row *dbContract, dbPermits []*dbContractPermit) (*authapi.SignedContract, error) {
-	var permits []*authapi.Clause
-	for _, permit := range dbPermits {
-		permit, err := toPermit(permit)
+func toSignedContract(row *dbContract, dbClauses []*dbContractClause) (*authapi.SignedContract, error) {
+	var clauses []*authapi.Clause
+	for _, clause := range dbClauses {
+		clause, err := toClause(clause)
 		if err != nil {
 			return nil, err
 		}
-		permits = append(permits, permit)
+		clauses = append(clauses, clause)
 	}
 
 	issuerSig, err := astral.DecodeAs[*crypto.Signature](row.IssuerSig)
@@ -93,7 +93,7 @@ func toSignedContract(row *dbContract, dbPermits []*dbContractPermit) (*authapi.
 			Issuer:    row.IssuerID,
 			Subject:   row.SubjectID,
 			ExpiresAt: astral.Time(row.ExpiresAt),
-			Clauses:   permits,
+			Clauses:   clauses,
 			RequestID: row.RequestID,
 		},
 		IssuerSig:  issuerSig,

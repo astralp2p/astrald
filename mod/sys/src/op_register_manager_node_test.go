@@ -36,8 +36,8 @@ func TestManagerGetsGrantableClausesOnly(t *testing.T) {
 		{user.SwarmManagerRole{}.ObjectType(), "a role is not requestable"},
 		{"mod.user.shell_action", "unknown type"},
 	} {
-		permit := &authapi.Clause{Type: astral.String8(c.typ)}
-		token, err := client.RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "manager", ContractPermits: []*authapi.Clause{permit}})
+		clause := &authapi.Clause{Type: astral.String8(c.typ)}
+		token, err := client.RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "manager", ContractPermits: []*authapi.Clause{clause}})
 		if err == nil || !strings.Contains(err.Error(), authapi.ErrInvalidClause.Error()) || !strings.Contains(err.Error(), c.want) {
 			t.Fatalf("a manager asking for %v: token %v, error %v; want an invalid clause with %q", c.typ, token, err, c.want)
 		}

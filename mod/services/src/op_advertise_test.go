@@ -88,9 +88,9 @@ func routeFromNetwork(t *testing.T, fn any, caller *astral.Identity, queryString
 	return err
 }
 
-// TestAdvertiseRefusesCallerWithoutPermits: every hosting op asks the action for each named service before it
+// TestAdvertiseRefusesCallerWithoutClauses: every hosting op asks the action for each named service before it
 // acts, and rejects when the answer is no.
-func TestAdvertiseRefusesCallerWithoutPermits(t *testing.T) {
+func TestAdvertiseRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range advertiseOps() {

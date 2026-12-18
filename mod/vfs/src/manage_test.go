@@ -22,7 +22,7 @@ const manageWait = 2 * time.Second
 type manageAuth struct {
 	authmod.Module
 	rows    []authmod.TypedHandler
-	permits map[string][]*authapi.Clause
+	clauses map[string][]*authapi.Clause
 }
 
 func newManageAuth(mod *Module, user *astral.Identity) *manageAuth {
@@ -32,11 +32,11 @@ func newManageAuth(mod *Module, user *astral.Identity) *manageAuth {
 		authmod.Func[*vfsapi.WriteAction](isUser),
 		authmod.Func[*vfsapi.ManageAction](isUser),
 	)
-	return &manageAuth{rows: rows, permits: map[string][]*authapi.Clause{}}
+	return &manageAuth{rows: rows, clauses: map[string][]*authapi.Clause{}}
 }
 
 func (a *manageAuth) grant(actor *astral.Identity, p *authapi.Clause) {
-	a.permits[actor.String()] = append(a.permits[actor.String()], p)
+	a.clauses[actor.String()] = append(a.clauses[actor.String()], p)
 }
 
 func (a *manageAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
@@ -45,7 +45,7 @@ func (a *manageAuth) Authorize(ctx *astral.Context, action authapi.Authorizable)
 			return true
 		}
 	}
-	for _, p := range a.permits[action.Actor().String()] {
+	for _, p := range a.clauses[action.Actor().String()] {
 		if p.Allows(action) {
 			return true
 		}
@@ -59,7 +59,7 @@ func (a *manageAuth) NewAuthorizeAsk(string, time.Duration) (authapi.AuthorizeAs
 	return &fakeEvaluator{}, nil
 }
 
-func managePermit(constraints ...astral.Object) *authapi.Clause {
+func manageClause(constraints ...astral.Object) *authapi.Clause {
 	p := &authapi.Clause{Type: astral.String8((&vfsapi.ManageAction{}).ObjectType())}
 	if len(constraints) > 0 {
 		p.Constraints = astral.NewBundle()
@@ -89,7 +89,7 @@ func newManageFixture(t *testing.T) *manageFixture {
 	}
 	f.auth = newManageAuth(f.mod, f.user)
 	f.mod.Auth = f.auth
-	f.auth.grant(f.holder, managePermit())
+	f.auth.grant(f.holder, manageClause())
 
 	return f
 }
@@ -219,7 +219,7 @@ func TestManageOperationsAllowTheNodeAndTheUser(t *testing.T) {
 	}
 }
 
-func TestManageOperationsAllowAPermitHolder(t *testing.T) {
+func TestManageOperationsAllowAClauseHolder(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()
 	createVFS(t, f.mod, target)
@@ -235,7 +235,7 @@ func TestManageOperationsAllowAPermitHolder(t *testing.T) {
 	}
 }
 
-func TestManageOperationsRefuseACallerWithoutAPermit(t *testing.T) {
+func TestManageOperationsRefuseACallerWithoutAClause(t *testing.T) {
 	f := newManageFixture(t)
 	stranger := astral.GenerateIdentity()
 	target := astral.GenerateIdentity()
@@ -246,20 +246,20 @@ func TestManageOperationsRefuseACallerWithoutAPermit(t *testing.T) {
 	}
 }
 
-func TestManageOperationsRefuseAConstrainedPermit(t *testing.T) {
+func TestManageOperationsRefuseAConstrainedClause(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()
 	createVFS(t, f.mod, target)
 
 	constrained := astral.GenerateIdentity()
-	f.auth.grant(constrained, managePermit(target))
+	f.auth.grant(constrained, manageClause(target))
 
 	for op, c := range f.manageOps(t, constrained, "", target) {
 		t.Run(op, func(t *testing.T) { manageExpectError(t, c, vfsapi.ErrNotPermitted) })
 	}
 }
 
-func TestManageOperationsRefuseAPermitForAnotherAction(t *testing.T) {
+func TestManageOperationsRefuseAClauseForAnotherAction(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()
 	createVFS(t, f.mod, target)

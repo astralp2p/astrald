@@ -22,7 +22,7 @@ func seeMailboxOps(identity *astral.Identity) []seeMailboxOp {
 }
 
 // note: the module is a bare struct with no database, so an op that reached past its check would panic on a nil field.
-func TestSeeMailboxRefusesCallerWithoutPermits(t *testing.T) {
+func TestSeeMailboxRefusesCallerWithoutClauses(t *testing.T) {
 	caller, mailbox := astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	for _, op := range seeMailboxOps(mailbox) {

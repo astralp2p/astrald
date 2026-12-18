@@ -46,7 +46,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 	}
 
 	mod.db = &DB{DB: assets.Database()}
-	if err = mod.db.AutoMigrate(&dbContract{}, &dbContractPermit{}); err != nil {
+	if err = mod.db.AutoMigrate(&dbContract{}, &dbContractClause{}); err != nil {
 		return nil, err
 	}
 

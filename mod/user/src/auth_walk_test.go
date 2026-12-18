@@ -164,20 +164,20 @@ func authWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *
 	return authority, mod
 }
 
-// indexPermit indexes an unexpired issuer→subject contract with one clause
+// indexClause indexes an unexpired issuer→subject contract with one clause
 // for action, delegable delegation hops further.
-func indexPermit(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
+func indexClause(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
 	t.Helper()
-	indexPermitObject(t, authority, issuer, subject, &authapi.Clause{Type: astral.String8(action), Delegation: astral.Uint8(delegation)})
+	indexClauseObject(t, authority, issuer, subject, &authapi.Clause{Type: astral.String8(action), Delegation: astral.Uint8(delegation)})
 }
 
-// refusePermit checks that the index refuses the contract indexPermit would index.
-func refusePermit(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
+// refuseActionClause checks that the index refuses the contract indexClause would index.
+func refuseActionClause(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
 	t.Helper()
 	refuseClause(t, authority, issuer, subject, &authapi.Clause{Type: astral.String8(action), Delegation: astral.Uint8(delegation)})
 }
 
-// refuseClause checks that the index refuses the contract indexPermitObject would index.
+// refuseClause checks that the index refuses the contract indexClauseObject would index.
 func refuseClause(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Clause) {
 	t.Helper()
 
@@ -193,8 +193,8 @@ func refuseClause(t *testing.T, authority *authsrc.Module, issuer, subject *astr
 	}
 }
 
-// indexPermitObject indexes an unexpired issuer→subject contract carrying p.
-func indexPermitObject(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Clause) {
+// indexClauseObject indexes an unexpired issuer→subject contract carrying p.
+func indexClauseObject(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Clause) {
 	t.Helper()
 
 	indexUnchecked(t, authority, &authapi.Contract{

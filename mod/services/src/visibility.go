@@ -23,7 +23,7 @@ type callerView struct {
 	swarm  atomic.Bool
 
 	mu      sync.Mutex
-	permits map[permitKey]bool // authorization results, asked once each until refresh
+	clauses map[clauseKey]bool // authorization results, asked once each until refresh
 
 	// refreshMu orders refresh against member views being applied: a view
 	// decided on old answers is applied before refresh starts, so the re-check
@@ -31,10 +31,10 @@ type callerView struct {
 	refreshMu sync.RWMutex
 }
 
-type permitKey struct{ service, node string }
+type clauseKey struct{ service, node string }
 
 func (mod *Module) newCallerView(ctx *astral.Context, caller *astral.Identity) *callerView {
-	v := &callerView{mod: mod, caller: caller, permits: map[permitKey]bool{}}
+	v := &callerView{mod: mod, caller: caller, clauses: map[clauseKey]bool{}}
 	v.swarm.Store(mod.isSwarmCaller(ctx, caller))
 	return v
 }
@@ -50,20 +50,20 @@ func (v *callerView) refresh(ctx *astral.Context) (widened bool) {
 	v.swarm.Store(swarm)
 
 	v.mu.Lock()
-	old := v.permits
+	old := v.clauses
 	v.mu.Unlock()
-	permits := make(map[permitKey]bool, len(old))
+	clauses := make(map[clauseKey]bool, len(old))
 	for k, was := range old {
 		node, err := astral.ParseIdentity(k.node)
 		if err != nil {
 			continue
 		}
 		now := v.mod.Auth.Authorize(ctx, &services.DiscoverServiceAction{Check: auth.NewCheck(v.caller), Service: astral.String8(k.service), NodeID: node})
-		permits[k] = now
+		clauses[k] = now
 		widened = widened || (now && !was)
 	}
 	v.mu.Lock()
-	v.permits = permits
+	v.clauses = clauses
 	v.mu.Unlock()
 	return widened
 }
@@ -108,16 +108,16 @@ func (v *callerView) permitted(ctx *astral.Context, service string, node *astral
 	if v.caller.IsEqual(v.mod.node.Identity()) {
 		return false
 	}
-	k := permitKey{service, node.String()}
+	k := clauseKey{service, node.String()}
 	v.mu.Lock()
-	ok, known := v.permits[k]
+	ok, known := v.clauses[k]
 	v.mu.Unlock()
 	if known {
 		return ok
 	}
 	ok = v.mod.Auth.Authorize(ctx, &services.DiscoverServiceAction{Check: auth.NewCheck(v.caller), Service: astral.String8(service), NodeID: node})
 	v.mu.Lock()
-	v.permits[k] = ok
+	v.clauses[k] = ok
 	v.mu.Unlock()
 	return ok
 }

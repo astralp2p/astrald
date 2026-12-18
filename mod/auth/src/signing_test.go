@@ -89,7 +89,7 @@ func TestVerifyReportsAMissingSignature(t *testing.T) {
 
 func TestIndexContractSkipsAnIndexedContract(t *testing.T) {
 	mod := testModule(t)
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 	storeContract(t, mod, sc)
 
 	if err := mod.IndexContract(astral.NewContext(nil), sc); err != nil {
@@ -99,7 +99,7 @@ func TestIndexContractSkipsAnIndexedContract(t *testing.T) {
 
 func TestIndexContractRefusesAnUnsignedContract(t *testing.T) {
 	mod := testModule(t)
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 	sc.IssuerSig, sc.SubjectSig = nil, nil
 
 	id, err := astral.ResolveObjectID(sc)

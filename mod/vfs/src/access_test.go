@@ -35,7 +35,7 @@ func (f *authFixture) authorize(vfs, caller *astral.Identity, want access) error
 	return err
 }
 
-func TestAuthorizeVFSIdentityAndNodeNeedNoPermit(t *testing.T) {
+func TestAuthorizeVFSIdentityAndNodeNeedNoClause(t *testing.T) {
 	f := newAuthFixture(t)
 
 	for name, caller := range map[string]*astral.Identity{"vfs": f.vfs, "node": f.mod.identity} {
@@ -52,7 +52,7 @@ func TestAuthorizeZeroCallerIsNeverAllowed(t *testing.T) {
 	zero := &astral.Identity{}
 
 	// even a permit naming the zero identity does not help it
-	f.auth.permit(&vfsapi.ReadAction{}, zero, f.vfs)
+	f.auth.clause(&vfsapi.ReadAction{}, zero, f.vfs)
 
 	for _, caller := range []*astral.Identity{nil, zero} {
 		if err := f.authorize(f.vfs, caller, accessRead); !errors.Is(err, vfsapi.ErrNotPermitted) {
@@ -66,10 +66,10 @@ func TestAuthorizeZeroCallerIsNeverAllowed(t *testing.T) {
 	}
 }
 
-func TestAuthorizeAsksAuthForThePermitWithTheVFS(t *testing.T) {
+func TestAuthorizeAsksAuthForTheClauseWithTheVFS(t *testing.T) {
 	f := newAuthFixture(t)
 
-	f.auth.permit(&vfsapi.ReadAction{}, f.caller, f.vfs)
+	f.auth.clause(&vfsapi.ReadAction{}, f.caller, f.vfs)
 	if err := f.authorize(f.vfs, f.caller, accessRead); err != nil {
 		t.Fatalf("read permit holder: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestAuthorizeAsksAuthForThePermitWithTheVFS(t *testing.T) {
 		t.Fatalf("asked %v for %v, want caller %v on %v", last.Actor(), last.VFSID, f.caller, f.vfs)
 	}
 
-	f.auth.permit(&vfsapi.WriteAction{}, f.caller, f.vfs)
+	f.auth.clause(&vfsapi.WriteAction{}, f.caller, f.vfs)
 	if err := f.authorize(f.vfs, f.caller, accessWrite); err != nil {
 		t.Fatalf("write permit holder: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestAuthorizeAsksAuthForThePermitWithTheVFS(t *testing.T) {
 func TestAuthorizeWriteDoesNotImplyRead(t *testing.T) {
 	f := newAuthFixture(t)
 
-	f.auth.permit(&vfsapi.WriteAction{}, f.caller, f.vfs)
+	f.auth.clause(&vfsapi.WriteAction{}, f.caller, f.vfs)
 
 	if err := f.authorize(f.vfs, f.caller, accessWrite); err != nil {
 		t.Errorf("write with a write permit: %v", err)
@@ -101,18 +101,18 @@ func TestAuthorizeWriteDoesNotImplyRead(t *testing.T) {
 	}
 
 	g := newAuthFixture(t)
-	g.auth.permit(&vfsapi.ReadAction{}, g.caller, g.vfs)
+	g.auth.clause(&vfsapi.ReadAction{}, g.caller, g.vfs)
 	if err := g.authorize(g.vfs, g.caller, accessWrite); !errors.Is(err, vfsapi.ErrNotPermitted) {
 		t.Errorf("write with only a read permit = %v, want not permitted", err)
 	}
 }
 
-func TestAuthorizePermitIsForOneVFS(t *testing.T) {
+func TestAuthorizeClauseIsForOneVFS(t *testing.T) {
 	f := newAuthFixture(t)
 	other := astral.GenerateIdentity()
 	createVFS(t, f.mod, other)
 
-	f.auth.permit(&vfsapi.ReadAction{}, f.caller, f.vfs)
+	f.auth.clause(&vfsapi.ReadAction{}, f.caller, f.vfs)
 
 	if err := f.authorize(other, f.caller, accessRead); !errors.Is(err, vfsapi.ErrNotPermitted) {
 		t.Errorf("a permit for one VFS opened another: %v", err)

@@ -328,7 +328,7 @@ func TestReadOpsAuthorizationOrder(t *testing.T) {
 	f := newReadOpsFixture(t)
 	holder := astral.GenerateIdentity()
 	missing := astral.GenerateIdentity()
-	f.auth.permit(&vfsapi.ReadAction{}, holder, missing)
+	f.auth.clause(&vfsapi.ReadAction{}, holder, missing)
 
 	for _, op := range []string{"ls", "stat", "statfs", "read"} {
 		t.Run(op, func(t *testing.T) {
@@ -359,10 +359,10 @@ func TestReadOpsRefuseTheZeroCaller(t *testing.T) {
 	}
 }
 
-func TestReadOpsAllowAPermitHolderAndRootCaller(t *testing.T) {
+func TestReadOpsAllowAClauseHolderAndRootCaller(t *testing.T) {
 	f := newReadOpsFixture(t)
 	holder := astral.GenerateIdentity()
-	f.auth.permit(&vfsapi.ReadAction{}, holder, f.vfs)
+	f.auth.clause(&vfsapi.ReadAction{}, holder, f.vfs)
 
 	for name, caller := range map[string]*astral.Identity{"holder": holder, "node": f.mod.identity} {
 		res := f.run(t, "statfs", caller, "vfs", f.vfs.String())
@@ -372,10 +372,10 @@ func TestReadOpsAllowAPermitHolderAndRootCaller(t *testing.T) {
 	}
 }
 
-func TestReadOpsWritePermitDoesNotAllowReading(t *testing.T) {
+func TestReadOpsWriteClauseDoesNotAllowReading(t *testing.T) {
 	f := newReadOpsFixture(t)
 	writer := astral.GenerateIdentity()
-	f.auth.permit(&vfsapi.WriteAction{}, writer, f.vfs)
+	f.auth.clause(&vfsapi.WriteAction{}, writer, f.vfs)
 
 	f.run(t, "ls", writer, "vfs", f.vfs.String()).wantError(t, vfsapi.ErrNotPermitted)
 }
@@ -810,13 +810,13 @@ func TestReadRejectsWithoutALocalRepository(t *testing.T) {
 	f.run(t, "read", f.vfs, "path", "/a.txt").wantRejected(t)
 }
 
-func TestReadAnOtherVFSNeedsAPermit(t *testing.T) {
+func TestReadAnOtherVFSNeedsAClause(t *testing.T) {
 	f := newReadOpsFixture(t)
 	f.putFile(t, f.vol.RootID, "a.txt", "mine")
 
 	f.run(t, "read", f.other, "vfs", f.vfs.String(), "path", "/a.txt").wantRejected(t)
 
-	f.auth.permit(&vfsapi.ReadAction{}, f.other, f.vfs)
+	f.auth.clause(&vfsapi.ReadAction{}, f.other, f.vfs)
 	if res := f.run(t, "read", f.other, "vfs", f.vfs.String(), "path", "/a.txt"); res.Err != nil || string(res.Raw) != "mine" {
 		t.Fatalf("read = %q, %v", res.Raw, res.Err)
 	}

@@ -27,7 +27,7 @@ func manageMailboxOps() []manageMailboxOp {
 }
 
 // note: the module is a bare struct, so an op that reached past its check would panic on a nil field.
-func TestManageMailboxRefusesCallerWithoutPermits(t *testing.T) {
+func TestManageMailboxRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range manageMailboxOps() {

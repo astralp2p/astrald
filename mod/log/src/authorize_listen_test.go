@@ -23,7 +23,7 @@ func listenOps() []listenOp {
 
 // note: the module is a bare struct with no logger, so an op that reached AddLogger past its check would panic.
 // note: the allowed path is startListen in op_listen_test.go.
-func TestListenRefusesCallerWithoutPermits(t *testing.T) {
+func TestListenRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range listenOps() {

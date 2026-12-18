@@ -187,9 +187,9 @@ func TestAnchorsByKind(t *testing.T) {
 		{"KindNotInTableNotYet", nil, memberM.Contract, NotYet},
 		{"ContractWithoutSubjectRejected", nil,
 			&auth.SignedContract{Contract: &auth.Contract{Issuer: u.id}}, Reject},
-		{"ContractWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
+		{"ContractWithNilClauseRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
 			Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}}, Reject},
-		{"MembershipWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
+		{"MembershipWithNilClauseRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
 			Issuer: u.id, Subject: m.id, Clauses: append([]*auth.Clause{nil}, memberM.Clauses...)}}, Reject},
 		{"MembershipWithDelegableRoleRejected", nil, delegable(t, membership(t, u, m), u, m), Reject},
 		{"ContractWithDerivedActionRejected", nil, contract(t, u, x, user.AdoptNodeAction{}.ObjectType(), later), Reject},

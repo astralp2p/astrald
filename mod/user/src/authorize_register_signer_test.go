@@ -24,9 +24,9 @@ func TestUserPassesRegisterSignerByContract(t *testing.T) {
 	manager := astral.GenerateIdentity()
 	seedMember(t, authority, userID, manager, time.Hour, managerRole)
 
-	indexPermit(t, authority, userID, app, registerSignerType, 0)
-	indexPermit(t, authority, manager, ofManager, registerSignerType, 0)
-	indexPermit(t, authority, astral.GenerateIdentity(), ofStranger, registerSignerType, 0)
+	indexClause(t, authority, userID, app, registerSignerType, 0)
+	indexClause(t, authority, manager, ofManager, registerSignerType, 0)
+	indexClause(t, authority, astral.GenerateIdentity(), ofStranger, registerSignerType, 0)
 	cs := astral.NewBundle()
 	if err := cs.Append(secp256k1.FromIdentity(app)); err != nil {
 		t.Fatalf("append key: %v", err)

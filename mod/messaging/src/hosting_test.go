@@ -20,9 +20,9 @@ import (
 // in these tests is provisioned by the module's own code, and every contract is
 // signed with a key the test holds.
 
-// hostingPermit is the permit create_mailbox writes, with the constraints the
+// hostingClause is the permit create_mailbox writes, with the constraints the
 // test names.
-func hostingPermit(constraints ...astral.Object) *authapi.Clause {
+func hostingClause(constraints ...astral.Object) *authapi.Clause {
 	p := &authapi.Clause{Type: astral.String8(messagingapi.HostedMailboxRole{}.ObjectType())}
 	if len(constraints) == 0 {
 		return p
@@ -39,11 +39,11 @@ func hostingPermit(constraints ...astral.Object) *authapi.Clause {
 
 // newContract is an unsigned contract issuer→subject carrying permits until
 // expiresAt.
-func newContract(issuer, subject *astral.Identity, expiresAt time.Time, permits ...*authapi.Clause) *authapi.Contract {
+func newContract(issuer, subject *astral.Identity, expiresAt time.Time, clauses ...*authapi.Clause) *authapi.Contract {
 	return &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Clauses:   permits,
+		Clauses:   clauses,
 		ExpiresAt: astral.Time(expiresAt),
 	}
 }
@@ -114,11 +114,11 @@ func TestAContractNamingAnotherNodeDoesNotAuthorize(t *testing.T) {
 	u, other := keysOf(mod).mint(), keysOf(mod).mint()
 	later := time.Now().Add(time.Hour)
 
-	elsewhere := signContract(t, mod, newContract(other, u, later, hostingPermit()))
+	elsewhere := signContract(t, mod, newContract(other, u, later, hostingClause()))
 	if err := authorityOf(mod).IndexContract(mod.ctx, elsewhere); err != nil {
 		t.Fatalf("index: %v", err)
 	}
-	self := signContract(t, mod, newContract(node, node, later, hostingPermit()))
+	self := signContract(t, mod, newContract(node, node, later, hostingClause()))
 	if err := authorityOf(mod).IndexContract(mod.ctx, self); err != nil {
 		t.Fatalf("index: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestAnUnindexableContractDoesNotAuthorize(t *testing.T) {
 	u := keysOf(mod).mint()
 	later := time.Now().Add(time.Hour)
 
-	sc := signContract(t, mod, newContract(mod.node.Identity(), u, later, hostingPermit()))
+	sc := signContract(t, mod, newContract(mod.node.Identity(), u, later, hostingClause()))
 	sc.ExpiresAt = astral.Time(later.Add(time.Hour)) // the signatures no longer cover it
 	if err := authorityOf(mod).IndexContract(mod.ctx, sc); err == nil {
 		t.Fatal("the auth index took a contract whose signatures do not verify")
@@ -164,7 +164,7 @@ func TestAnExpiredContractDoesNotAuthorize(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := keysOf(mod).mint()
 
-	expired := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(-time.Minute), hostingPermit()))
+	expired := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(-time.Minute), hostingClause()))
 	if err := authorityOf(mod).IndexContract(mod.ctx, expired); err != nil {
 		t.Fatalf("index: %v", err)
 	}

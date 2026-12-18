@@ -22,12 +22,12 @@ func discoveryWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Modul
 	return authority
 }
 
-// discoveryPermit returns a discover_service_action clause that covers the
+// discoveryClause returns a discover_service_action clause that covers the
 // discovery of service on any node, delegable delegation hops further.
 //
 // why a scope: a discovery clause without one covers nothing
 // (DiscoverServiceAction.ApplyConstraints).
-func discoveryPermit(t *testing.T, service astral.String8, delegation uint8) *auth.Clause {
+func discoveryClause(t *testing.T, service astral.String8, delegation uint8) *auth.Clause {
 	t.Helper()
 
 	scope := astral.NewBundle()
@@ -43,10 +43,10 @@ func discoveryPermit(t *testing.T, service astral.String8, delegation uint8) *au
 }
 
 // indexDiscovery indexes an unexpired issuer→subject contract carrying
-// discoveryPermit of service.
+// discoveryClause of service.
 func indexDiscovery(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, service astral.String8, delegation uint8) {
 	t.Helper()
-	indexPermitObject(t, authority, issuer, subject, discoveryPermit(t, service, delegation))
+	indexClauseObject(t, authority, issuer, subject, discoveryClause(t, service, delegation))
 }
 
 // discoversService asks authority whether actor holds DiscoverServiceAction for service on node.

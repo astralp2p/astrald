@@ -24,7 +24,7 @@ func readOps() []readOp {
 }
 
 // note: the module is a bare struct with no mounts, so an op that walked a path past its check would panic on the nil root.
-func TestReadRefusesCallerWithoutPermits(t *testing.T) {
+func TestReadRefusesCallerWithoutClauses(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for _, op := range readOps() {

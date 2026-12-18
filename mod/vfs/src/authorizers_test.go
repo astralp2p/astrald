@@ -93,11 +93,11 @@ func authzModule(t *testing.T) (*Module, *authsrc.Module) {
 func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral.Object, vfses ...*astral.Identity) *authapi.SignedContract {
 	t.Helper()
 
-	permit := &authapi.Clause{Type: astral.String8(action.ObjectType())}
+	clause := &authapi.Clause{Type: astral.String8(action.ObjectType())}
 	if len(vfses) > 0 {
-		permit.Constraints = astral.NewBundle()
+		clause.Constraints = astral.NewBundle()
 		for _, id := range vfses {
-			if err := permit.Constraints.Append(id); err != nil {
+			if err := clause.Constraints.Append(id); err != nil {
 				t.Fatalf("append constraint: %v", err)
 			}
 		}
@@ -109,7 +109,7 @@ func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral
 		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Clauses:   []*authapi.Clause{permit},
+			Clauses:   []*authapi.Clause{clause},
 			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		},
 		IssuerSig:  sig,
@@ -247,7 +247,7 @@ func TestAContractFromARootCallerIsHonoured(t *testing.T) {
 	}
 }
 
-func TestAWritePermitGrantsNoRead(t *testing.T) {
+func TestAWriteClauseGrantsNoRead(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, app := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -320,7 +320,7 @@ func (f *holdsFixture) holds(actor *astral.Identity, id *astral.ObjectID) bool {
 func TestObjectRowsFollowTheVFSOfTheObject(t *testing.T) {
 	f := newHoldsFixture(t)
 	reader := astral.GenerateIdentity()
-	f.auth.permit(&vfsapi.ReadAction{}, reader, f.vfs)
+	f.auth.clause(&vfsapi.ReadAction{}, reader, f.vfs)
 
 	switch {
 	case !f.holds(f.vfs, f.file):
