@@ -32,7 +32,7 @@ type managersAuth struct {
 	managers []*astral.Identity
 }
 
-func (a managersAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a managersAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	_, ok := action.(*userapi.SwarmManagerRole)
 	return ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual)
 }
@@ -101,7 +101,7 @@ func TestSeesAppEntry(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := &userapi.SeeSwarmAction{Action: authapi.NewAction(tt.actor), EntryID: tt.entry}
+			a := &userapi.SeeSwarmAction{Check: authapi.NewCheck(tt.actor), EntryID: tt.entry}
 			if got := mod.seesAppEntry(astral.NewContext(nil), a); got != tt.want {
 				t.Errorf("allowed %v; want %v", got, tt.want)
 			}

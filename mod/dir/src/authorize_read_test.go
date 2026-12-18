@@ -13,7 +13,7 @@ import (
 type readOp struct {
 	name string
 	op   func(*Module) any
-	asks auth.ActionObject
+	asks auth.Authorizable
 	args string
 }
 

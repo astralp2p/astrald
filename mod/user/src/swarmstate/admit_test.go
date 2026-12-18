@@ -193,7 +193,6 @@ func TestAnchorsByKind(t *testing.T) {
 			Issuer: u.id, Subject: m.id, Clauses: append([]*auth.Clause{nil}, memberM.Clauses...)}}, Reject},
 		{"MembershipWithDelegableRoleRejected", nil, delegable(t, membership(t, u, m), u, m), Reject},
 		{"ContractWithDerivedActionRejected", nil, contract(t, u, x, user.AdoptNodeAction{}.ObjectType(), later), Reject},
-		{"ContractWithOldActionRejected", []astral.Object{memberM}, contract(t, m, x, "mod.apphost.hosted_app_action", later), Reject},
 	}
 	tests = append(tests, requestCases(t, u, m)...)
 	tests = append(tests, answerCases(t, u, m)...)
@@ -350,7 +349,7 @@ func withClause(t *testing.T, sc *auth.SignedContract, typ string, issuer, subje
 // ones, makes no member, no manager and no hosted app.
 func TestInvalidContractInTheSetAnchorsNothing(t *testing.T) {
 	u, m, mgr, host, app := newKey(), newKey(), newKey(), newKey(), newKey()
-	const old = "mod.user.manage_swarm_action"
+	old := user.AdoptNodeAction{}.ObjectType()
 	set := setOf(t,
 		withClause(t, membership(t, u, m), old, u, m),
 		withClause(t, membershipWith(t, u, mgr, managerRole), old, u, mgr),

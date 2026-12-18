@@ -28,7 +28,7 @@ func (mod *Module) OpSetQuota(ctx *astral.Context, q *routing.IncomingQuery, arg
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	if !mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Action: auth.NewAction(q.Caller()), VFSID: args.VFS}) {
+	if !mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Check: auth.NewCheck(q.Caller()), VFSID: args.VFS}) {
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 

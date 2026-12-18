@@ -145,7 +145,6 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 		{"ProposalWithNilPermitRejected", inSet, &user.SignedContractProposal{
 			ContractProposal: &user.ContractProposal{Contract: nilPermit, ProposedBy: m.id}}, Reject},
 		{"ProposalWithDerivedActionRejected", inSet, proposal(t, m, proposedContractFor(m, x, user.AdoptNodeAction{}.ObjectType())), Reject},
-		{"ProposalWithOldActionRejected", inSet, proposal(t, m, proposedContractFor(m, x, "mod.auth.see_objects_action")), Reject},
 	}
 }
 

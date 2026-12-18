@@ -157,7 +157,7 @@ func waitPowers(t *testing.T, id *astral.Identity, powers []string, nodes ...*no
 // walkAllows reports whether the auth walk of n allows id the management
 // action.
 func walkAllows(n *nodetest.Node, id *astral.Identity, action string) bool {
-	a, _ := astral.New(action).(authapi.ActionObject)
+	a, _ := astral.New(action).(authapi.Authorizable)
 	a.SetActor(id)
 	return n.Modules().Find("auth").(authmod.Module).Authorize(astral.NewContext(nil), a)
 }

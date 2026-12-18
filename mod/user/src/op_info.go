@@ -36,7 +36,7 @@ func (mod *Module) OpInfo(ctx *astral.Context, q *routing.IncomingQuery, args op
 		return ch.Send(info)
 	}
 
-	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

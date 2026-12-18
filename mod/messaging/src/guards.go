@@ -38,7 +38,7 @@ func (mod *Module) admitsReader(ctx *astral.Context, caller, mailbox *astral.Ide
 	}
 
 	return mod.Auth.Authorize(ctx, &messaging.ReadMailboxAction{
-		Action:    auth.NewAction(caller),
+		Check:     auth.NewCheck(caller),
 		MailboxID: mailbox,
 	})
 }

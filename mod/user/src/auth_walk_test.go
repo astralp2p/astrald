@@ -38,7 +38,7 @@ type fixedContracts struct {
 	contracts []*authapi.SignedContract
 }
 
-func (a *fixedContracts) Authorize(*astral.Context, authapi.ActionObject) bool { return false }
+func (a *fixedContracts) Authorize(*astral.Context, authapi.Authorizable) bool { return false }
 
 func (a *fixedContracts) SignedContracts() authmod.ContractQueryBuilder {
 	return &fixedContractQuery{all: a.contracts}

@@ -26,10 +26,10 @@ type fakeAuth struct {
 	allow bool
 
 	mu    sync.Mutex
-	asked []authapi.ActionObject
+	asked []authapi.Authorizable
 }
 
-func (f *fakeAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (f *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	f.record(action)
 	return f.allow
 }
@@ -70,17 +70,17 @@ func (r *recordingQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, e
 	return r.q.Find(ctx)
 }
 
-func (f *fakeAuth) record(action authapi.ActionObject) {
+func (f *fakeAuth) record(action authapi.Authorizable) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, action)
 }
 
 // questions answers every action the authority was asked about, in order.
-func (f *fakeAuth) questions() []authapi.ActionObject {
+func (f *fakeAuth) questions() []authapi.Authorizable {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]authapi.ActionObject(nil), f.asked...)
+	return append([]authapi.Authorizable(nil), f.asked...)
 }
 
 type bufWriteCloser struct {

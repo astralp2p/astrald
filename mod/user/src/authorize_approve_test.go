@@ -16,7 +16,7 @@ import (
 // registration, has a handler for.
 type answerAction struct {
 	name   string
-	action func(actor *astral.Identity) authapi.ActionObject
+	action func(actor *astral.Identity) authapi.Authorizable
 }
 
 // why named vars: a test picks its action by name, so reordering a list
@@ -24,19 +24,19 @@ type answerAction struct {
 var (
 	approveRegistration = answerAction{
 		name: apphost.ApproveAppRegistrationAction{}.ObjectType(),
-		action: func(id *astral.Identity) authapi.ActionObject {
-			return &apphost.ApproveAppRegistrationAction{Action: authapi.NewAction(id)}
+		action: func(id *astral.Identity) authapi.Authorizable {
+			return &apphost.ApproveAppRegistrationAction{Check: authapi.NewCheck(id)}
 		},
 	}
 	approveJoin = answerAction{
 		name: user.AdoptNodeAction{}.ObjectType(),
-		action: func(id *astral.Identity) authapi.ActionObject {
+		action: func(id *astral.Identity) authapi.Authorizable {
 			return adoptAction(id, astral.GenerateIdentity(), nil)
 		},
 	}
 	approveExpel = answerAction{
 		name: user.ExpelNodeAction{}.ObjectType(),
-		action: func(id *astral.Identity) authapi.ActionObject {
+		action: func(id *astral.Identity) authapi.Authorizable {
 			return &user.ExpelNodeAction{Check: authapi.NewCheck(id), SubjectID: astral.GenerateIdentity()}
 		},
 	}
@@ -232,7 +232,7 @@ func TestRefusalTableRow(t *testing.T) {
 // rowsAllow reports whether the handlers of mod.Authorizers, bound to
 // mod.Auth, or the rows mod/sys registers for the manager mod.Sys names allow
 // action.
-func rowsAllow(mod *Module, ctx *astral.Context, action authapi.ActionObject) bool {
+func rowsAllow(mod *Module, ctx *astral.Context, action authapi.Authorizable) bool {
 	for _, h := range mod.Authorizers() {
 		if b, ok := h.(interface{ Bind(authmod.Module) }); ok {
 			b.Bind(mod.Auth)
@@ -254,7 +254,7 @@ func rowsAllow(mod *Module, ctx *astral.Context, action authapi.ActionObject) bo
 }
 
 // handlersAllow reports whether rowsAllow or registrationHandler allows action.
-func handlersAllow(mod *Module, ctx *astral.Context, action authapi.ActionObject) bool {
+func handlersAllow(mod *Module, ctx *astral.Context, action authapi.Authorizable) bool {
 	return rowsAllow(mod, ctx, action) || registrationHandler(mod).Authorize(ctx, action)
 }
 
@@ -286,7 +286,7 @@ func TestAnswerRequestCallers(t *testing.T) {
 		{"nil on an unclaimed node", unclaimed, nil, query(""), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			a := &user.AnswerRequestAction{Action: authapi.NewAction(c.actor)}
+			a := &user.AnswerRequestAction{Check: authapi.NewCheck(c.actor)}
 			if got := handlersAllow(c.mod, c.ctx, a); got != c.want {
 				t.Fatalf("%v may call user.answer_request: %v; want %v", c.name, got, c.want)
 			}
@@ -304,10 +304,10 @@ func TestAnswerRequestIsNotHandedOn(t *testing.T) {
 	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID} {
 		subject := astral.GenerateIdentity()
 		refusePermit(t, authority, signer, subject, user.AnswerRequestAction{}.ObjectType(), 0)
-		if authority.Authorize(ctx, &user.AnswerRequestAction{Action: authapi.NewAction(subject)}) {
+		if authority.Authorize(ctx, &user.AnswerRequestAction{Check: authapi.NewCheck(subject)}) {
 			t.Errorf("the subject of an answer_request contract %s signed may answer", name)
 		}
-		if !authority.Authorize(ctx, &user.AnswerRequestAction{Action: authapi.NewAction(signer)}) {
+		if !authority.Authorize(ctx, &user.AnswerRequestAction{Check: authapi.NewCheck(signer)}) {
 			t.Errorf("%s may not answer", name)
 		}
 	}

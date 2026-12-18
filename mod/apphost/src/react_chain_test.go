@@ -26,7 +26,7 @@ type linkAuth struct {
 	approvers []*astral.Identity
 }
 
-func (a linkAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a linkAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	approve, ok := action.(*userapi.ApproveContractRequestAction)
 	return ok && slices.ContainsFunc(a.approvers, approve.Actor().IsEqual)
 }

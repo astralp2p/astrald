@@ -26,7 +26,7 @@ func readPermit() *auth.Clause {
 // mailbox.
 func askRead(mod *Module, reader, mailbox *astral.Identity) bool {
 	return authorityOf(mod).Authorize(mod.ctx, &messaging.ReadMailboxAction{
-		Action:    auth.NewAction(reader),
+		Check:     auth.NewCheck(reader),
 		MailboxID: mailbox,
 	})
 }
@@ -67,7 +67,7 @@ type readAuthority struct {
 	asked  []*astral.Identity
 }
 
-func (a *readAuthority) Ask(_ *astral.Context, action auth.ActionObject) (bool, error) {
+func (a *readAuthority) Ask(_ *astral.Context, action auth.Authorizable) (bool, error) {
 	read, ok := action.(*messaging.ReadMailboxAction)
 	if !ok {
 		return false, errors.New("not a read_mailbox_action")

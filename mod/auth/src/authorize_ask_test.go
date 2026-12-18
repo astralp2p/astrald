@@ -17,7 +17,7 @@ type waitingAsk struct {
 	deadline time.Time
 }
 
-func (w *waitingAsk) Ask(ctx *astral.Context, _ auth.ActionObject) (bool, error) {
+func (w *waitingAsk) Ask(ctx *astral.Context, _ auth.Authorizable) (bool, error) {
 	w.deadline, _ = ctx.Deadline()
 	<-ctx.Done()
 	return false, ctx.Err()

@@ -10,7 +10,7 @@ import (
 // Handler authorizes a typed action object.
 // The action object carries the actor identity — no separate identity argument.
 type Handler interface {
-	Authorize(*astral.Context, auth.ActionObject) bool
+	Authorize(*astral.Context, auth.Authorizable) bool
 }
 
 // TypedHandler is a Handler that also knows its action ObjectType string.
@@ -30,7 +30,7 @@ func Func[T auth.Authorizable, P func(*astral.Context, T) bool | func(*astral.Co
 
 type typedFunc[T auth.Authorizable] func(*astral.Context, T) bool
 
-func (f typedFunc[T]) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+func (f typedFunc[T]) Authorize(ctx *astral.Context, action auth.Authorizable) bool {
 	t, ok := action.(T)
 	return ok && f(ctx, t)
 }

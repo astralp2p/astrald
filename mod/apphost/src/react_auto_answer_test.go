@@ -59,7 +59,7 @@ func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id
 	if r, ok := u.entries[*id].(*apphost.SignedRegisterIdentityRequest); ok && time.Now().Before(r.FiledAt.Time()) {
 		return nil, usermod.ErrRequestFromFuture
 	}
-	action := &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
+	action := &apphost.ApproveAppRegistrationAction{Check: auth.NewCheck(actor), RequestID: id}
 	if !actor.IsEqual(u.privileged) && !u.host.selfApproves(ctx, action) {
 		return nil, usermod.ErrNoPower
 	}

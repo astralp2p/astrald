@@ -27,7 +27,7 @@ func (mod *Module) OpSetEvaluator(ctx *astral.Context, q *routing.IncomingQuery,
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	admin := mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Action: auth.NewAction(q.Caller()), VFSID: args.VFS})
+	admin := mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Check: auth.NewCheck(q.Caller()), VFSID: args.VFS})
 	if !admin && (q.Caller().IsZero() || !q.Caller().IsEqual(args.VFS)) {
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}

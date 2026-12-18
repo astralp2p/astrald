@@ -46,7 +46,7 @@ func (mod *Module) OpNodeRoute(ctx *astral.Context, q *routing.IncomingQuery, ar
 	}
 
 	// why: forwarding uses the gateway service; accepting an inbound link above does not.
-	if !mod.config.Gateway.Enabled || !mod.Auth.Authorize(ctx, &auth.UseGatewayAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.config.Gateway.Enabled || !mod.Auth.Authorize(ctx, &auth.UseGatewayAction{Check: auth.NewCheck(q.Caller())}) {
 		return q.Reject()
 	}
 

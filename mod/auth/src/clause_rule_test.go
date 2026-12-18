@@ -34,7 +34,7 @@ func vfsRead(delegation uint8, vfses ...*astral.Identity) *authapi.Clause {
 }
 
 func readOf(actor, vfsID *astral.Identity) *vfs.ReadAction {
-	return &vfs.ReadAction{Action: authapi.NewAction(actor), VFSID: vfsID}
+	return &vfs.ReadAction{Check: authapi.NewCheck(actor), VFSID: vfsID}
 }
 
 func role(typ string, delegation uint8) *authapi.Clause {

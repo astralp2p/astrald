@@ -43,7 +43,7 @@ func opProbe(ctx *astral.Context, q *routing.IncomingQuery) error {
 // allowAuth admits every action; only Authorize is called by OpShell.
 type allowAuth struct{ authmod.Module }
 
-func (allowAuth) Authorize(*astral.Context, authapi.ActionObject) bool { return true }
+func (allowAuth) Authorize(*astral.Context, authapi.Authorizable) bool { return true }
 
 // probeModule returns a module that admits every caller to shell.shell and
 // whose node serves opProbe as "probe".

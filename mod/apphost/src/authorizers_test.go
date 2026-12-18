@@ -265,7 +265,7 @@ func TestManagerApprovesAppRegistration(t *testing.T) {
 		{"this node with the switch off", self, false},
 		{"the zero identity", &astral.Identity{}, false},
 	} {
-		a := &apphost.ApproveAppRegistrationAction{Action: authapi.NewAction(tc.actor), RequestID: &astral.ObjectID{}}
+		a := &apphost.ApproveAppRegistrationAction{Check: authapi.NewCheck(tc.actor), RequestID: &astral.ObjectID{}}
 		if got := authority.Authorize(ctx, a); got != tc.want {
 			t.Errorf("%s: approves = %v, want %v", tc.name, got, tc.want)
 		}

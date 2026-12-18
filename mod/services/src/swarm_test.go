@@ -97,7 +97,7 @@ func (p *powerAuth) setPowers(node *astral.Identity, powers ...string) {
 }
 
 // answers reports whether the walk allows action, when it is a swarm role; ok is false for any other action.
-func (p *powerAuth) answers(action authapi.ActionObject) (allowed, ok bool) {
+func (p *powerAuth) answers(action authapi.Authorizable) (allowed, ok bool) {
 	if action.ObjectType() != managerRole && action.ObjectType() != trustedMemberRole {
 		return false, false
 	}
@@ -163,7 +163,7 @@ func (a *swarmAuth) SignedContracts() authmod.ContractQueryBuilder {
 	return hostedQuery{refused: a.refuse[apphostapi.HostedIdentityRole{}.ObjectType()]}
 }
 
-func (a *swarmAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *swarmAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	if allowed, ok := a.answers(action); ok {
 		return allowed
 	}

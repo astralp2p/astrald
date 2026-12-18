@@ -20,59 +20,59 @@ import (
 type managerRow struct {
 	name  string
 	local bool
-	of    func(actor *astral.Identity) authapi.ActionObject
+	of    func(actor *astral.Identity) authapi.Authorizable
 }
 
 var managerRows = []managerRow{
-	{"user.claim_node", true, func(a *astral.Identity) authapi.ActionObject {
+	{"user.claim_node", true, func(a *astral.Identity) authapi.Authorizable {
 		return &user.ClaimNodeAction{Check: authapi.NewCheck(a)}
 	}},
-	{"user.file_expel_request", false, func(a *astral.Identity) authapi.ActionObject {
+	{"user.file_expel_request", false, func(a *astral.Identity) authapi.Authorizable {
 		return &user.FileExpelRequestAction{Check: authapi.NewCheck(a)}
 	}},
-	{"user.answer_request", true, func(a *astral.Identity) authapi.ActionObject {
-		return &user.AnswerRequestAction{Action: authapi.NewAction(a)}
+	{"user.answer_request", true, func(a *astral.Identity) authapi.Authorizable {
+		return &user.AnswerRequestAction{Check: authapi.NewCheck(a)}
 	}},
-	{"user.manage_mnemonic", true, func(a *astral.Identity) authapi.ActionObject {
+	{"user.manage_mnemonic", true, func(a *astral.Identity) authapi.Authorizable {
 		return &user.ManageMnemonicAction{Check: authapi.NewCheck(a)}
 	}},
-	{"tree.write", false, func(a *astral.Identity) authapi.ActionObject {
+	{"tree.write", false, func(a *astral.Identity) authapi.Authorizable {
 		return &tree.WriteAction{Check: authapi.NewCheck(a)}
 	}},
-	{"dir.set_alias", false, func(a *astral.Identity) authapi.ActionObject {
+	{"dir.set_alias", false, func(a *astral.Identity) authapi.Authorizable {
 		return &dir.SetAliasAction{Check: authapi.NewCheck(a)}
 	}},
-	{"vfs.manage", false, func(a *astral.Identity) authapi.ActionObject {
-		return &vfs.ManageAction{Action: authapi.NewAction(a)}
+	{"vfs.manage", false, func(a *astral.Identity) authapi.Authorizable {
+		return &vfs.ManageAction{Check: authapi.NewCheck(a)}
 	}},
-	{"vfs.read", false, func(a *astral.Identity) authapi.ActionObject {
-		return &vfs.ReadAction{Action: authapi.NewAction(a), VFSID: astral.GenerateIdentity()}
+	{"vfs.read", false, func(a *astral.Identity) authapi.Authorizable {
+		return &vfs.ReadAction{Check: authapi.NewCheck(a), VFSID: astral.GenerateIdentity()}
 	}},
-	{"apphost.manage_token", true, func(a *astral.Identity) authapi.ActionObject {
+	{"apphost.manage_token", true, func(a *astral.Identity) authapi.Authorizable {
 		return &apphost.ManageTokenAction{Check: authapi.NewCheck(a)}
 	}},
-	{"apphost.manage_handler", true, func(a *astral.Identity) authapi.ActionObject {
+	{"apphost.manage_handler", true, func(a *astral.Identity) authapi.Authorizable {
 		return &apphost.ManageHandlerAction{Check: authapi.NewCheck(a)}
 	}},
-	{"apphost.cancel_query", true, func(a *astral.Identity) authapi.ActionObject {
+	{"apphost.cancel_query", true, func(a *astral.Identity) authapi.Authorizable {
 		return &apphost.CancelQueryAction{Check: authapi.NewCheck(a)}
 	}},
-	{"mcp.manage_agent", true, func(a *astral.Identity) authapi.ActionObject {
+	{"mcp.manage_agent", true, func(a *astral.Identity) authapi.Authorizable {
 		return &mcp.ManageAgentAction{Check: authapi.NewCheck(a)}
 	}},
-	{"messaging.manage_mailbox", true, func(a *astral.Identity) authapi.ActionObject {
+	{"messaging.manage_mailbox", true, func(a *astral.Identity) authapi.Authorizable {
 		return &messaging.ManageMailboxAction{Check: authapi.NewCheck(a)}
 	}},
-	{"auth.manage_authorizer", true, func(a *astral.Identity) authapi.ActionObject {
+	{"auth.manage_authorizer", true, func(a *astral.Identity) authapi.Authorizable {
 		return &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(a)}
 	}},
 }
 
 func registerSigner(actor *astral.Identity) *authapi.RegisterSignerAction {
-	return &authapi.RegisterSignerAction{Action: authapi.NewAction(actor), Key: secp256k1.PublicKey(secp256k1.New())}
+	return &authapi.RegisterSignerAction{Check: authapi.NewCheck(actor), Key: secp256k1.PublicKey(secp256k1.New())}
 }
 
-func holds(mod *Module, ctx *astral.Context, a authapi.ActionObject) bool {
+func holds(mod *Module, ctx *astral.Context, a authapi.Authorizable) bool {
 	for _, h := range mod.Authorizers() {
 		if h.ActionType() == a.ObjectType() && h.Authorize(ctx, a) {
 			return true

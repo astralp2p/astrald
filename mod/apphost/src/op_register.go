@@ -189,7 +189,7 @@ func (mod *Module) unclaimed() bool {
 // why auth and not the switch: the host clause is the one reader of
 // register_self_approve.
 func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.RegisterRequest) (*apphostapi.RegisterIdentityRequest, *astral.Identity, error) {
-	approve := &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(mod.node.Identity())}
+	approve := &apphostapi.ApproveAppRegistrationAction{Check: auth.NewCheck(mod.node.Identity())}
 	if !mod.Auth.Authorize(ctx, approve) {
 		return nil, nil, errUnclaimed
 	}

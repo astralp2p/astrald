@@ -26,10 +26,10 @@ import (
 type attachAuth struct {
 	authmod.Module
 	verdict bool
-	actions []authapi.ActionObject
+	actions []authapi.Authorizable
 }
 
-func (a *attachAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *attachAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	a.actions = append(a.actions, action)
 	return a.verdict
 }

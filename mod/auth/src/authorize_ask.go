@@ -26,7 +26,7 @@ type boundedAsk struct {
 	timeout time.Duration
 }
 
-func (b *boundedAsk) Ask(ctx *astral.Context, action auth.ActionObject) (bool, error) {
+func (b *boundedAsk) Ask(ctx *astral.Context, action auth.Authorizable) (bool, error) {
 	ctx, cancel := ctx.WithTimeout(b.timeout)
 	defer cancel()
 

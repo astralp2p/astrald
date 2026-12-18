@@ -36,7 +36,7 @@ func newRoleAuthority(manager *astral.Identity, handlers ...authmod.TypedHandler
 	return a
 }
 
-func (a *roleAuthority) Authorize(ctx *astral.Context, x authapi.ActionObject) bool {
+func (a *roleAuthority) Authorize(ctx *astral.Context, x authapi.Authorizable) bool {
 	return slices.ContainsFunc(a.handlers, func(h authmod.TypedHandler) bool {
 		return h.ActionType() == x.ObjectType() && h.Authorize(ctx, x)
 	})

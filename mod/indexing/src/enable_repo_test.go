@@ -19,7 +19,7 @@ type grantingAuth struct {
 	authmod.Module
 }
 
-func (grantingAuth) Authorize(*astral.Context, authapi.ActionObject) bool { return true }
+func (grantingAuth) Authorize(*astral.Context, authapi.Authorizable) bool { return true }
 
 // unscannableRepository is a repository that exists and refuses to be scanned.
 //

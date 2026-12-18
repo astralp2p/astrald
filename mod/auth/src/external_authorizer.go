@@ -168,7 +168,7 @@ func (h *ExternalAuthorizer) ActionType() string { return h.action }
 //
 // why a failure refuses: a question that could not be put is not an answer, and
 // an authority that cannot be reached has permitted nothing.
-func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	ctx, cancel := ctx.WithTimeout(h.config.Timeout)
 	defer cancel()
 

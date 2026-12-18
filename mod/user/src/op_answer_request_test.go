@@ -46,7 +46,7 @@ type answerAuth struct {
 	local    []bool
 }
 
-func (a *answerAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (a *answerAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	c, ok := action.(*userapi.AnswerRequestAction)
 	if !ok {
 		return a.recordingAuth.Authorize(ctx, action)

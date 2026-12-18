@@ -31,12 +31,12 @@ func (mod *Module) SwarmResultKinds() []usermod.SwarmResultKind {
 func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{
 		apphost.SignedRegisterIdentityRequest{}.ObjectType(): {
-			Action: func(signer *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-				return &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(signer), RequestID: id}
+			Action: func(signer *astral.Identity, id *astral.ObjectID) auth.Authorizable {
+				return &apphost.ApproveAppRegistrationAction{Check: auth.NewCheck(signer), RequestID: id}
 			},
 		},
 		apphost.SignedAppRequest{}.ObjectType(): {
-			Action: func(signer *astral.Identity, _ *astral.ObjectID) auth.ActionObject {
+			Action: func(signer *astral.Identity, _ *astral.ObjectID) auth.Authorizable {
 				return &userapi.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(signer)}}
 			},
 		},

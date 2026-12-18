@@ -71,7 +71,7 @@ type indexAuth struct {
 
 // Authorize allows the manager role to managers, and with mod set what the
 // rows of mod allow.
-func (a *indexAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (a *indexAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	if _, ok := action.(*user.SwarmManagerRole); ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual) {
 		return true
 	}

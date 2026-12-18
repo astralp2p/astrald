@@ -30,7 +30,7 @@ else.
 
 | entry | signed by | anchor | result |
 |-------|-----------|--------|--------|
-| three Memberships: a filer, and two approvers that carry ManageSwarmAction | the User and the key | the User | kept |
+| three Memberships: a filer, and two approvers that carry swarm_manager_role | the User and the key | the User | kept |
 | a request for `mod.objects.read_object_action`, filed by the filer | the filer | a member | kept |
 | an expulsion of the first approver | the User | the User | kept |
 | a Decline of the request | the User | the User | kept (the control that spreads) |

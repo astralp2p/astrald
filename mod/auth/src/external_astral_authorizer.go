@@ -65,7 +65,7 @@ func newAstralAuthorizer(mod *Module, config ExternalConfig) (*astralAuthorizer,
 func (a *astralAuthorizer) String() string { return astralScheme + a.name + ":" + a.path }
 
 // Ask sends the action to the authority and reads one object back. The context bounds the send and the receive.
-func (a *astralAuthorizer) Ask(ctx *astral.Context, action auth.ActionObject) (bool, error) {
+func (a *astralAuthorizer) Ask(ctx *astral.Context, action auth.Authorizable) (bool, error) {
 	target, err := a.resolveTarget()
 	if err != nil {
 		return false, err

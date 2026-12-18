@@ -15,7 +15,7 @@ import (
 // allowingIndexAuth is indexAuth that allows every action.
 type allowingIndexAuth struct{ *indexAuth }
 
-func (allowingIndexAuth) Authorize(*astral.Context, auth.ActionObject) bool { return true }
+func (allowingIndexAuth) Authorize(*astral.Context, auth.Authorizable) bool { return true }
 
 // fileFixture is a ready storeFixture whose SwarmState admits by the swarm's
 // anchors and, when it is claimed, holds the membership of its node. Its keys

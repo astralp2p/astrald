@@ -28,7 +28,7 @@ type policyAuth struct {
 
 	mu      sync.Mutex
 	grants  map[string]bool
-	actions []authapi.ActionObject
+	actions []authapi.Authorizable
 }
 
 func newPolicyAuth() *policyAuth {
@@ -39,7 +39,7 @@ func grantKey(actionType string, actor *astral.Identity) string {
 	return actionType + " " + actor.String()
 }
 
-func (a *policyAuth) grant(action authapi.ActionObject, actor *astral.Identity) {
+func (a *policyAuth) grant(action authapi.Authorizable, actor *astral.Identity) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.grants[grantKey(action.ObjectType(), actor)] = true
@@ -51,17 +51,17 @@ func (a *policyAuth) revokeAll() {
 	a.grants = map[string]bool{}
 }
 
-func (a *policyAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *policyAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
 	return a.grants[grantKey(action.ObjectType(), action.Actor())]
 }
 
-func (a *policyAuth) recorded() []authapi.ActionObject {
+func (a *policyAuth) recorded() []authapi.Authorizable {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]authapi.ActionObject(nil), a.actions...)
+	return append([]authapi.Authorizable(nil), a.actions...)
 }
 
 // captureWriter is the caller's end of the connection. It keeps what the op
@@ -230,7 +230,7 @@ func requireRefused(t *testing.T, name string, out string, err error, want error
 
 // requireOnlyAction checks that the op asked exactly one question, of type want,
 // about actor.
-func requireOnlyAction(t *testing.T, actions []authapi.ActionObject, want authapi.ActionObject, actor *astral.Identity) {
+func requireOnlyAction(t *testing.T, actions []authapi.Authorizable, want authapi.Authorizable, actor *astral.Identity) {
 	t.Helper()
 
 	if len(actions) != 1 {

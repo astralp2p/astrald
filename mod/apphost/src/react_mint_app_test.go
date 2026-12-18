@@ -24,7 +24,7 @@ type mintAuth struct {
 	approvers []*astral.Identity
 }
 
-func (a mintAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+func (a mintAuth) Authorize(ctx *astral.Context, action auth.Authorizable) bool {
 	approve, ok := action.(*apphost.ApproveAppRegistrationAction)
 	return ok && (slices.ContainsFunc(a.approvers, approve.Actor().IsEqual) || a.host.selfApproves(ctx, approve))
 }

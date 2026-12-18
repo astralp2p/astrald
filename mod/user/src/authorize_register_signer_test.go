@@ -10,7 +10,7 @@ import (
 )
 
 func registerSignerAction(actor, keyOf *astral.Identity) *auth.RegisterSignerAction {
-	return &auth.RegisterSignerAction{Action: auth.NewAction(actor), Key: secp256k1.FromIdentity(keyOf)}
+	return &auth.RegisterSignerAction{Check: auth.NewCheck(actor), Key: secp256k1.FromIdentity(keyOf)}
 }
 
 // TestUserPassesRegisterSignerByContract: the user registers a signer for any

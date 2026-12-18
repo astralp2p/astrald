@@ -28,7 +28,7 @@ type sudoTable struct {
 	pairs map[[2]string]bool
 }
 
-func (s *sudoTable) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (s *sudoTable) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	sudo, ok := action.(*shell.SudoAction)
 	return ok && s.pairs[[2]string{sudo.Actor().String(), sudo.AsID.String()}]
 }

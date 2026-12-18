@@ -39,7 +39,7 @@ func adoptNode(actor *astral.Identity, powers ...astral.String8) *user.AdoptNode
 }
 
 func seeSwarm(actor *astral.Identity) *user.SeeSwarmAction {
-	return &user.SeeSwarmAction{Action: authapi.NewAction(actor)}
+	return &user.SeeSwarmAction{Check: authapi.NewCheck(actor)}
 }
 
 func TestLoadedModuleAuthorizersAnswerAuthorize(t *testing.T) {

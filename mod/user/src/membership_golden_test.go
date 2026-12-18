@@ -13,8 +13,8 @@ import (
 // goldenMemberships are the Membership by which the secp256k1 generator G
 // admits 2G with the member role, expiring 2027-12-08 00:00:00 UTC, without
 // and with a RequestID: the contract vectors of astral-go
-// api/user/testdata/swarmstate_vectors.json with the clause type
-// mod.user.swarm_member_role in place of mod.user.member_action. encoded is astral.EncodeBytes, id is
+// api/user/testdata/swarmstate_vectors.json with mod.user.swarm_member_role as the
+// clause type. encoded is astral.EncodeBytes, id is
 // astral.ResolveObjectID.
 var goldenMemberships = []struct {
 	name      string
