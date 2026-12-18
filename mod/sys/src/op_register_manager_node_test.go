@@ -31,8 +31,8 @@ func TestManagerGetsGrantableClausesOnly(t *testing.T) {
 		typ  string
 		want string
 	}{
-		{authapi.SudoAction{}.ObjectType(), "not grantable"},
-		{shell.ShellAction{}.ObjectType(), "not grantable"},
+		{shell.SudoAction{}.ObjectType(), "not grantable"},
+		{shell.OpenShellAction{}.ObjectType(), "not grantable"},
 		{user.SwarmManagerRole{}.ObjectType(), "a role is not requestable"},
 		{"mod.user.shell_action", "unknown type"},
 	} {

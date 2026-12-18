@@ -66,11 +66,18 @@ func (f *fakeApphost) issued() int {
 	return len(f.tokens)
 }
 
+type stubNode struct {
+	astral.Node
+	id *astral.Identity
+}
+
+func (n stubNode) Identity() *astral.Identity { return n.id }
+
 // freshModule is a sys module on a fresh node with a user module stub.
 func freshModule() (*Module, *fakeApphost, *stubUser) {
 	apps := &fakeApphost{}
 	u := &stubUser{ready: closedChan()}
-	mod := &Module{log: log.New(nil), apps: apps}
+	mod := &Module{log: log.New(nil), apps: apps, node: stubNode{id: astral.GenerateIdentity()}}
 	mod.User = u
 	return mod, apps, u
 }

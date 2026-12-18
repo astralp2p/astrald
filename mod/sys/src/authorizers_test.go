@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/api/mcp"
 	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
@@ -61,12 +62,6 @@ var managerRows = []managerRow{
 	}},
 	{"messaging.manage_mailbox", true, func(a *astral.Identity) authapi.ActionObject {
 		return &messaging.ManageMailboxAction{Check: authapi.NewCheck(a)}
-	}},
-	{"auth.configure_node_state", false, func(a *astral.Identity) authapi.ActionObject {
-		return &authapi.ConfigureNodeStateAction{Action: authapi.NewAction(a)}
-	}},
-	{"auth.admin_manage_apps", true, func(a *astral.Identity) authapi.ActionObject {
-		return &authapi.AdminManageAppsAction{Action: authapi.NewAction(a)}
 	}},
 	{"auth.manage_authorizer", true, func(a *astral.Identity) authapi.ActionObject {
 		return &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(a)}
@@ -177,12 +172,46 @@ func TestManagerRegistersASignerOnlyWhileUnclaimed(t *testing.T) {
 	}
 }
 
-func TestEveryRowIsNodeLocal(t *testing.T) {
-	mod, _, _ := freshModule()
+func sudo(actor, as *astral.Identity) *shell.SudoAction {
+	return &shell.SudoAction{Check: authapi.NewCheck(actor), AsID: as}
+}
 
-	for _, h := range mod.Authorizers() {
-		if _, ok := h.(interface{ NodeLocal() }); !ok {
-			t.Errorf("%v is not NodeLocal", h.ActionType())
+func TestManagerSudoesAsTheNodeOnLocalQueriesOnly(t *testing.T) {
+	manager, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod, _, u := freshModule()
+	node := mod.node.Identity()
+	local := queryFrom(astral.OriginLocal)
+
+	if holds(mod, local, sudo(manager, node)) {
+		t.Fatal("a node without a manager granted sudo")
+	}
+
+	mod.appointment.Manager.Set(astral.NewContext(nil), manager)
+	if !holds(mod, local, sudo(manager, node)) {
+		t.Fatal("the manager is refused sudo as the node on a local query")
+	}
+	for _, origin := range []string{astral.OriginNetwork, astral.OriginMCP} {
+		if holds(mod, queryFrom(origin), sudo(manager, node)) {
+			t.Fatalf("the manager passes sudo as the node from origin %q", origin)
 		}
+	}
+	if holds(mod, astral.NewContext(nil), sudo(manager, node)) {
+		t.Fatal("the manager passes sudo as the node on an unmarked context")
+	}
+	for name, as := range map[string]*astral.Identity{"another identity": other, "the manager": manager, "nobody": nil, "anyone": astral.Anyone} {
+		if holds(mod, local, sudo(manager, as)) {
+			t.Fatalf("the manager passes sudo as %v", name)
+		}
+	}
+	if holds(mod, local, sudo(other, node)) || holds(mod, local, sudo(node, node)) || holds(mod, local, sudo(astral.Anyone, node)) {
+		t.Fatal("an identity that is not the manager passes sudo as the node")
+	}
+
+	u.id = astral.GenerateIdentity() // claimed
+	if !holds(mod, local, sudo(manager, node)) {
+		t.Fatal("the manager is refused sudo as the node on a claimed node")
+	}
+	if holds(mod, local, sudo(u.id, node)) {
+		t.Fatal("the user passes sudo through sys")
 	}
 }
