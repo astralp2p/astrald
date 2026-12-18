@@ -9,6 +9,7 @@ import (
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
@@ -75,7 +76,7 @@ func newLinkFixture() *linkFixture {
 	self, app, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	return &linkFixture{
 		self: self, app: app, issuer: privileged, linked: self,
-		req:       permitRequest(self, app, authapi.SeeObjectsAction{}.ObjectType()),
+		req:       permitRequest(self, app, readObjectType),
 		approvers: []*astral.Identity{privileged},
 		held:      []*astral.Identity{app},
 	}
@@ -168,7 +169,7 @@ func TestHostLinkSignedOncePerRequest(t *testing.T) {
 	f := newLinkFixture()
 	second := astral.GenerateIdentity()
 	f.approvers = append(f.approvers, second)
-	other := permitRequest(f.self, f.app, authapi.AdminNetworkAction{}.ObjectType())
+	other := permitRequest(f.self, f.app, objects.SearchObjectAction{}.ObjectType())
 	v := &answerView{entries: []astral.Object{
 		f.req, other, hostLinkFor(t, f.issuer, f.self, f.req), hostLinkFor(t, second, f.self, f.req),
 	}}

@@ -181,7 +181,7 @@ func TestHostsNamesTheIssuersOfTheAppsHostedAppContracts(t *testing.T) {
 		hostedContract(app, self),
 		hostedContract(app, sibling),
 		hostedContract(otherApp, other),
-		contractFor(app, other, authapi.SeeObjectsAction{}.ObjectType()),
+		contractFor(app, other, readObjectType),
 	)
 
 	got := identities(t, askHosts(t, mod, app.String()))

@@ -38,9 +38,8 @@ func membership(t *testing.T, key *cryptoapi.PrivateKey, subject *astral.Identit
 }
 
 // claimWithKey claims n for the user of key with user.bootstrap in key mode,
-// and returns the claim Membership; n also holds the ManageSwarmAction and
-// ManageUserDataAction contracts of the claim. n indexes key as a software
-// key and signs the claim as the user through it.
+// and returns the claim Membership. n indexes key as a software key and signs
+// the claim as the user through it.
 //
 // why key mode: the test signs entries of the swarm with the user key, and no
 // word derives a key the test generates.
