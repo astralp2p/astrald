@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	authapi "github.com/astralp2p/astral-go/api/auth"
+	shellapi "github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
@@ -114,10 +114,10 @@ func TestAddKeysHandlersByActionType(t *testing.T) {
 	mod := &Module{}
 	mod.Add(
 		authmod.Func[*testAction](func(*astral.Context, *testAction) bool { return true }),
-		authmod.Func[*authapi.SudoAction](func(*astral.Context, *authapi.SudoAction) bool { return true }),
+		authmod.Func[*shellapi.SudoAction](func(*astral.Context, *shellapi.SudoAction) bool { return true }),
 	)
 
-	for _, actionType := range []string{"test.action", "mod.auth.sudo_action"} {
+	for _, actionType := range []string{"test.action", "mod.shell.sudo_action"} {
 		if n := len(mod.get(actionType)); n != 1 {
 			t.Errorf("get(%q) holds %d handlers, want 1", actionType, n)
 		}

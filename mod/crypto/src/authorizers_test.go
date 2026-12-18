@@ -23,3 +23,19 @@ func TestOnlyTheNodeRegistersASignerWithoutAGrant(t *testing.T) {
 		}
 	}
 }
+
+// TestTheNodeIsRefusedByTheOpThoughItsRowPasses: the row lets the node pass without a contract, and the op still
+// refuses a node caller, so a contract naming register_signer_action cannot make the node a signer.
+func TestTheNodeIsRefusedByTheOpThoughItsRowPasses(t *testing.T) {
+	mod, _ := newSignerModule()
+	node := mod.node.Identity()
+
+	if !mod.Authorizers()[0].Authorize(astral.NewContext(nil), &authapi.RegisterSignerAction{Action: authapi.NewAction(node)}) {
+		t.Fatal("the node's row refuses the node")
+	}
+
+	ch := openBinding(t, mod, node, "")
+	if refusal := expectObject[*astral.ErrorMessage](t, ch); refusal.Error() != authapi.ErrNotPermitted.Error() {
+		t.Fatalf("refusal = %q", refusal)
+	}
+}
