@@ -8,14 +8,14 @@ calls it; the provider stops, and the follow removes it.
 - **driver** `script.py` — runs `driver/` (Go, this repository's pinned
   astral-go) in `drive` mode:
   1. the consumer app registers on node1 and asks its host for a
-     `ServiceDiscovery` permit scoped to `echo-follow` with
+     `DiscoverService` clause scoped to `echo-follow` with
      `apphost.request_contract`; the User answers the request on node1
-     (`tests/e2e/internal/provider` `RequestPermits`). Once `apphost.hosts` on
+     (`tests/e2e/internal/provider` `RequestClauses`). Once `apphost.hosts` on
      node2 names node1 as its host, it opens a `services.discover` follow of
      `echo-follow` with `reach=swarm`; the first event is a complete initial
      outcome with no offering, and no `services.not_granted`
      (`follow_starts_empty`);
-  2. the provider app registers on node2 with ServeApps and serves itself
+  2. the provider app registers on node2, which hosts it, and serves itself
      through `apps.ServeWith` with its own client: it answers the `echo` op
      with the `msg` it receives and advertises `echo-follow`; the next follow
      event is the provider's available offering of `echo-follow`
@@ -34,17 +34,17 @@ calls it; the provider stops, and the follow removes it.
   fresh identities (`driver verify`).
 
 The consumer's follow is carried to node2 in the consumer's name, and node2
-answers it only once it holds the consumer's hosted_app contract, which reaches
-node2 by the swarm state sync alone (`mod/user/src/swarm_sync.go`
+answers it only once it holds the consumer's hosted identity contract, which
+reaches node2 by the swarm state sync alone (`mod/user/src/swarm_sync.go`
 `followPeer`). Before that the carried follow comes back incomplete, so the
 driver waits, within 30 s, until `apphost.hosts` on node2 names node1 for the
 consumer (`tests/e2e/internal/swarm` `AwaitHost`).
 
-A follow event does not wait for the provider's hosted_app contract: the contract
-reaches node1 by the same sync. Until discovery waits for it before it emits, a
-call made right after the follow shows the provider can fail with
-`route_not_found`, so the driver polls `apphost.hosts` on node1 until it
-names node2, for up to 60 s, and only then calls, exactly once.
+A follow event does not wait for the provider's hosted identity contract: the
+contract reaches node1 by the same sync. Until discovery waits for it before it
+emits, a call made right after the follow shows the provider can fail with
+`route_not_found`, so the driver polls `apphost.hosts` on node1 until it names
+node2, for up to 60 s, and only then calls, exactly once.
 
 Each follow event has 60 s to arrive. `services-swarm` covers a follow and a
 member provider's loss without calling the provider; here the consumer calls

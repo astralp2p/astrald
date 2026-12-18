@@ -1,6 +1,7 @@
 package vfs
 
 import (
+	"github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -15,7 +16,8 @@ type opSetEvaluatorArgs struct {
 }
 
 // OpSetEvaluator names the evaluator of a VFS and answers ack. An empty endpoint clears it. An endpoint that is
-// not astral://<identity-or-alias>:vfs.authorize answers invalid endpoint.
+// not astral://<identity-or-alias>:<op> answers invalid endpoint. The VFS identity names vfs.authorize, or any op
+// on itself; a caller that may manage the VFS names any op.
 func (mod *Module) OpSetEvaluator(ctx *astral.Context, q *routing.IncomingQuery, args opSetEvaluatorArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -25,7 +27,12 @@ func (mod *Module) OpSetEvaluator(ctx *astral.Context, q *routing.IncomingQuery,
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	if err := mod.vfsOf(q.Caller(), args.VFS).SetEvaluator(ctx, args.Endpoint); err != nil {
+	admin := mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Check: auth.NewCheck(q.Caller()), VFSID: args.VFS})
+	if !admin && (q.Caller().IsZero() || !q.Caller().IsEqual(args.VFS)) {
+		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
+	}
+
+	if err := mod.setEvaluator(args.VFS, args.Endpoint, admin); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 

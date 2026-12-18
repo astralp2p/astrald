@@ -8,8 +8,8 @@ recompute the id independently, so neither one asks the app what it did.
 The two together are what make this about routing. The answer alone could come
 from an app that computed a hash and stored nothing; the object alone could
 have been put there by anything. An answer that matches the bytes *and* those
-bytes in node1's repository is a query that reached the app, was served under
-an identity that could write, and came back.
+bytes in node1's repository is a query that reached the app, which wrote what
+it was sent, and an answer that came back.
 """
 import asyncio
 

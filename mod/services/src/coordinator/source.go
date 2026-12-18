@@ -65,6 +65,9 @@ func newBinding(c *Coordinator, provider *astral.Identity, names []string, t Tra
 // Provider is the identity the binding answers as.
 func (b *Binding) Provider() *astral.Identity { return b.provider }
 
+// Names are the services the binding provides, sorted.
+func (b *Binding) Names() []string { return b.names }
+
 func (b *Binding) slot(caller *astral.Identity) *askSlot {
 	ck := callerKey(caller)
 	sl := b.slots[ck]

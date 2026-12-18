@@ -41,9 +41,9 @@ func observe(w *world) (*observation, error) {
 	}
 	// the consumer asks its host for discovery of the three services it asks
 	// for across the swarm, and the User answers on node1
-	permit := provider.DiscoveryPermit(open, slow, gone)
-	if err := provider.RequestPermits(ctx, consumerCli, w.user, permit); err != nil {
-		return nil, fmt.Errorf("the consumer's discovery permit: %w", err)
+	clause := provider.DiscoveryClause(open, slow, gone)
+	if err := provider.RequestClauses(ctx, consumerCli, w.user, clause); err != nil {
+		return nil, fmt.Errorf("the consumer's discovery clause: %w", err)
 	}
 	f := servicescli.New(nil, consumerCli)
 	providerID, providerCli, err := app(w.admin2, w.n2)
@@ -118,8 +118,8 @@ func observe(w *world) (*observation, error) {
 	obs.SwarmAnswered = discover(f, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.DiscoverIn(ctx, services.ReachSwarm, names, false)
 	})
-	// why after the app's swarm discovery: node1 shows node2 the hosted_app contract
-	// of the app when it carries the app's discovery, and node2 admits a
+	// why after the app's swarm discovery: node1 shows node2 the hosted identity
+	// contract of the app when it carries the app's discovery, and node2 admits a
 	// carried discovery for the app only once it holds that contract.
 	obs.MemberForApp = discover(member, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.DiscoverForTagged(ctx, consumer, names, false)

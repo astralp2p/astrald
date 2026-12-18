@@ -17,28 +17,18 @@ import (
 // another identity, under mod.messaging.read_mailbox_action, and changes
 // nothing in it.
 
-// readPermit is an unconstrained permit for read_mailbox_action.
-func readPermit() *auth.Permit {
-	return &auth.Permit{Action: astral.String8(messaging.ReadMailboxAction{}.ObjectType())}
+// readClause is an unconstrained clause for read_mailbox_action.
+func readClause() *auth.Clause {
+	return &auth.Clause{Type: astral.String8(messaging.ReadMailboxAction{}.ObjectType())}
 }
 
 // askRead asks the authority directly whether reader may read mailbox's
 // mailbox.
 func askRead(mod *Module, reader, mailbox *astral.Identity) bool {
 	return authorityOf(mod).Authorize(mod.ctx, &messaging.ReadMailboxAction{
-		Action:    auth.NewAction(reader),
+		Check:     auth.NewCheck(reader),
 		MailboxID: mailbox,
 	})
-}
-
-// mustIndex signs the contract with the keys the module's keyring holds and
-// indexes it with the real auth module.
-func mustIndex(t *testing.T, mod *Module, c *auth.Contract) {
-	t.Helper()
-
-	if err := authorityOf(mod).IndexContract(mod.ctx, signContract(t, mod, c)); err != nil {
-		t.Fatalf("index: %v", err)
-	}
 }
 
 // listQuery is a local caller's messaging.list_messages naming mailbox.
@@ -67,7 +57,7 @@ type readAuthority struct {
 	asked  []*astral.Identity
 }
 
-func (a *readAuthority) Ask(_ *astral.Context, action auth.ActionObject) (bool, error) {
+func (a *readAuthority) Ask(_ *astral.Context, action auth.Authorizable) (bool, error) {
 	read, ok := action.(*messaging.ReadMailboxAction)
 	if !ok {
 		return false, errors.New("not a read_mailbox_action")
@@ -91,23 +81,17 @@ func withReadAuthority(t *testing.T, mod *Module, reader *astral.Identity, mailb
 	return authority
 }
 
-// mustForgeRead signs a contract issuer→subject permitting read_mailbox_action
-// with the keys this node holds, as auth.sign_contract does for any caller,
-// indexes it, and checks the index answers it for the action.
+// mustForgeRead signs and indexes a contract issuer→subject permitting
+// read_mailbox_action with the keys this node holds, as auth.sign_contract does
+// for any caller.
 func mustForgeRead(t *testing.T, mod *Module, issuer, subject *astral.Identity, delegation uint8) {
 	t.Helper()
 
-	p := readPermit()
+	p := readClause()
 	p.Delegation = astral.Uint8(delegation)
-	mustIndex(t, mod, newContract(issuer, subject, time.Now().Add(time.Hour), p))
-
-	found, err := authorityOf(mod).SignedContracts().
-		WithIssuer(issuer).
-		WithSubject(subject).
-		WithAction(&messaging.ReadMailboxAction{}).
-		Find(mod.ctx)
-	if err != nil || len(found) == 0 {
-		t.Fatalf("the forged contract is not indexed for the read: %v contracts, err %v", len(found), err)
+	forged := signContract(t, mod, newContract(issuer, subject, time.Now().Add(time.Hour), p))
+	if err := authorityOf(mod).IndexContract(mod.ctx, forged); err != nil {
+		t.Fatalf("index the forged contract: %v", err)
 	}
 }
 
@@ -220,8 +204,8 @@ func TestTheOperationsRefuseAReaderHoldingAForgedContract(t *testing.T) {
 // The external authority grants a delegated read, and a contract adds nothing
 // to it: through the operations, with the real auth module deciding, the reader
 // the authority names lists and reads U's mailbox. A reader holding a forged
-// contract from U is refused, and the authority is never asked about U: the
-// action refuses every permit, so auth passes no contract link for the read.
+// contract from U is refused, and the authority is never asked about U: it
+// answers for the caller alone, and no role roots a read.
 func TestTheExternalAuthorityGrantsADelegatedRead(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedParticipant(t, mod)

@@ -7,10 +7,12 @@ import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/log"
 )
 
 type contractQuery struct {
 	*DB
+	log     *log.Logger
 	issuer  *astral.Identity
 	subject *astral.Identity
 	actions []string
@@ -42,14 +44,20 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, er
 
 	var result []*authapi.SignedContract
 	for _, row := range rows {
-		dbPermits, err := q.DB.findContractPermits(row.ObjectID)
+		dbClauses, err := q.DB.findContractClauses(row.ObjectID)
 		if err != nil {
 			return nil, err
 		}
 
-		sc, err := toSignedContract(row, dbPermits)
+		sc, err := toSignedContract(row, dbClauses)
 		if err != nil {
-			return nil, err
+			q.log.Error("contract %v skipped: %v", row.ObjectID, err)
+			continue
+		}
+		// why: a contract indexed before the clause rule grants nothing.
+		if err = validateClauses(sc); err != nil {
+			q.log.Logv(1, "contract %v skipped: %v", row.ObjectID, err)
+			continue
 		}
 		result = append(result, sc)
 	}
@@ -57,17 +65,17 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, er
 	return result, nil
 }
 
-// toSignedContract rebuilds the signed contract that row and its permit rows index.
+// toSignedContract rebuilds the signed contract that row and its clause rows index.
 // note: a contract field the row drops changes the rebuilt object ID, and
 // VerifyContract then fails on both signatures.
-func toSignedContract(row *dbContract, dbPermits []*dbContractPermit) (*authapi.SignedContract, error) {
-	var permits []*authapi.Permit
-	for _, permit := range dbPermits {
-		permit, err := toPermit(permit)
+func toSignedContract(row *dbContract, dbClauses []*dbContractClause) (*authapi.SignedContract, error) {
+	var clauses []*authapi.Clause
+	for _, row := range dbClauses {
+		clause, err := astral.DecodeAs[*authapi.Clause](row.Data)
 		if err != nil {
 			return nil, err
 		}
-		permits = append(permits, permit)
+		clauses = append(clauses, clause)
 	}
 
 	issuerSig, err := astral.DecodeAs[*crypto.Signature](row.IssuerSig)
@@ -85,7 +93,7 @@ func toSignedContract(row *dbContract, dbPermits []*dbContractPermit) (*authapi.
 			Issuer:    row.IssuerID,
 			Subject:   row.SubjectID,
 			ExpiresAt: astral.Time(row.ExpiresAt),
-			Permits:   permits,
+			Clauses:   clauses,
 			RequestID: row.RequestID,
 		},
 		IssuerSig:  issuerSig,

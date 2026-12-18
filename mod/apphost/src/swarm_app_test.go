@@ -11,10 +11,10 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// The management permits a test gives a node.
+// The roles a test gives a node.
 var (
-	manageSwarmAction    = userapi.ManageSwarmAction{}.ObjectType()
-	manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
+	managerRole       = userapi.SwarmManagerRole{}.ObjectType()
+	trustedMemberRole = userapi.SwarmTrustedMemberRole{}.ObjectType()
 )
 
 // swarmUser is a user module whose local swarm is fixed.
@@ -25,21 +25,21 @@ type swarmUser struct {
 
 func (u *swarmUser) LocalSwarm() []*astral.Identity { return u.swarm }
 
-// powerAuth is an auth module whose walk allows a node the management actions
+// powerAuth is an auth module whose walk allows a node the roles
 // the test gave it, and nothing else. It reads the contracts of the module it
 // wraps.
 type powerAuth struct {
 	authmod.Module
-	powers map[string][]string // node identity → the management permits the test set
+	powers map[string][]string // node identity → the roles the test set
 }
 
-func (a *powerAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *powerAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	return slices.Contains(a.powers[action.Actor().String()], action.ObjectType())
 }
 
-// TestIsSwarmApp: an app hosted on this node or on a Privileged sibling is a
-// swarm app, and an app hosted on a Trusted or Member sibling is not. This node
-// is a Member here, so an app hosted on it counts whatever powers its host holds.
+// TestIsSwarmApp: an app hosted on this node or on a manager sibling is a
+// swarm app, and an app hosted on a trusted or plain member sibling is not. This node
+// is a plain member here, so an app hosted on it counts whatever role its host holds.
 func TestIsSwarmApp(t *testing.T) {
 	self, privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, friend := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -51,12 +51,12 @@ func TestIsSwarmApp(t *testing.T) {
 		hostedContract(onTrusted, trusted),
 		hostedContract(onMember, member),
 		hostedContract(foreign, friend),
-		contractFor(other, self, "mod.auth.serve_apps_action"),
+		contractFor(other, self, "mod.objects.read_object_action"),
 	)
 	mod.User = &swarmUser{swarm: []*astral.Identity{self, privileged, trusted, member}}
 	mod.Auth = &powerAuth{Module: mod.Auth, powers: map[string][]string{
-		privileged.String(): {manageSwarmAction},
-		trusted.String():    {manageUserDataAction},
+		privileged.String(): {managerRole},
+		trusted.String():    {trustedMemberRole},
 	}}
 	ctx := astral.NewContext(nil)
 
@@ -66,11 +66,11 @@ func TestIsSwarmApp(t *testing.T) {
 		want bool
 	}{
 		{"hosted on this node", local, true},
-		{"hosted on a Privileged sibling", onPrivileged, true},
-		{"hosted on a Trusted sibling", onTrusted, false},
-		{"hosted on a Member sibling", onMember, false},
+		{"hosted on a manager sibling", onPrivileged, true},
+		{"hosted on a trusted sibling", onTrusted, false},
+		{"hosted on a member sibling", onMember, false},
 		{"hosted on a friend's node", foreign, false},
-		{"no hosted_app contract", other, false},
+		{"no hosting contract", other, false},
 		{"unknown", astral.GenerateIdentity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

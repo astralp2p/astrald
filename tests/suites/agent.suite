@@ -14,7 +14,7 @@
 # runs it by script before the flows that continue its world.
 #
 # Two tests destroy their world, so the plan has two worlds.
-# blueprints-two-node ends the first: its SeeObjects chain keeps node2 able
+# blueprints-two-node ends the first: its object-read chain keeps node2 able
 # to read node1's objects. expel-node runs in a second world of its own,
 # because a ban cannot be lifted.
 bootstrap-user-software-key

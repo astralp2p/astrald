@@ -17,8 +17,7 @@ import (
 //
 // why no check of its own: power comes only from the handlers of
 // ApproveAppRegistrationAction, so register_self_approve decides the host's
-// approval of its own app, and the walk for ManageSwarmAction decides a
-// Privileged node's.
+// approval of its own app, and the manager role decides a manager's.
 // why a request filed in the future writes nothing and reports no error: it
 // is early, not wrong, and the reactor loop passes again at its FiledAt.
 // why any answer of this node, or a Decline of the user, ends the rule: a

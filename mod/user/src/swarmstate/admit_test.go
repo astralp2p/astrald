@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -15,11 +16,11 @@ import (
 )
 
 var (
-	memberAction         = user.MemberAction{}.ObjectType()
-	manageSwarmAction    = user.ManageSwarmAction{}.ObjectType()
-	manageUserDataAction = user.ManageUserDataAction{}.ObjectType()
-	hostedAppAction      = apphost.HostedAppAction{}.ObjectType()
-	otherAction          = "mod.test.action"
+	memberRole  = user.SwarmMemberRole{}.ObjectType()
+	managerRole = user.SwarmManagerRole{}.ObjectType()
+	trustedRole = user.SwarmTrustedMemberRole{}.ObjectType()
+	hostedRole  = apphost.HostedIdentityRole{}.ObjectType()
+	otherAction = objects.ReadObjectAction{}.ObjectType()
 )
 
 // signContract signs c by issuer and by subject.
@@ -36,17 +37,46 @@ func signContract(t *testing.T, c *auth.Contract, issuer, subject key) *auth.Sig
 	return sc
 }
 
-// contract returns a contract from issuer to subject with one permit for
+// contract returns a contract from issuer to subject with one clause for
 // action, expiring at expiresAt.
 func contract(t *testing.T, issuer, subject key, action string, expiresAt time.Time) *auth.SignedContract {
 	t.Helper()
 	c := &auth.Contract{
 		Issuer:    issuer.id,
 		Subject:   subject.id,
-		Permits:   []*auth.Permit{{Action: astral.String8(action)}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(action)}},
 		ExpiresAt: astral.Time(expiresAt),
 	}
 	return signContract(t, c, issuer, subject)
+}
+
+// delegable re-signs sc with each clause delegable one hop.
+func delegable(t *testing.T, sc *auth.SignedContract, issuer, subject key) *auth.SignedContract {
+	t.Helper()
+	c := *sc.Contract
+	c.Clauses = nil
+	for _, p := range sc.Clauses {
+		d := *p
+		d.Delegation = 1
+		c.Clauses = append(c.Clauses, &d)
+	}
+	return signContract(t, &c, issuer, subject)
+}
+
+// constrained re-signs sc with each clause carrying an Ack constraint.
+func constrained(t *testing.T, sc *auth.SignedContract, issuer, subject key) *auth.SignedContract {
+	t.Helper()
+	c := *sc.Contract
+	c.Clauses = nil
+	for _, p := range sc.Clauses {
+		d := *p
+		d.Constraints = astral.NewBundle()
+		if err := d.Constraints.Append(&astral.Ack{}); err != nil {
+			t.Fatal(err)
+		}
+		c.Clauses = append(c.Clauses, &d)
+	}
+	return signContract(t, &c, issuer, subject)
 }
 
 // membership returns the Membership issuer gives subject.
@@ -67,7 +97,7 @@ func membershipFor(t *testing.T, issuer, subject key, req *astral.ObjectID) *aut
 }
 
 // membershipWith returns the Membership issuer gives subject that carries the
-// permits of powers.
+// clauses of powers.
 func membershipWith(t *testing.T, issuer, subject key, powers ...string) *auth.SignedContract {
 	t.Helper()
 	c, err := user.NewMembership(issuer.id, subject.id, nil, astral.Time(time.Now().Add(time.Hour)), powers...)
@@ -139,32 +169,32 @@ func TestAnchorsByKind(t *testing.T) {
 	u, m, x, y := newKey(), newKey(), newKey(), newKey()
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	memberM := membership(t, u, m)
-	managerM := membershipWith(t, u, m, manageSwarmAction)
+	managerM := membershipWith(t, u, m, managerRole)
 
 	tests := []anchorCase{
 		{"MembershipAnchoredOnUser", nil, membership(t, u, m), Accept},
 		// why NotYet: the issuer may still receive the manage_swarm power.
 		{"MembershipOfNonManagerNotYet", []astral.Object{memberM}, membership(t, m, x), NotYet},
-		{"MembershipOfManagerAccepted", []astral.Object{managerM}, membershipWith(t, m, x, manageUserDataAction), Accept},
-		{"MembershipOfManagerWithPowerRejected", []astral.Object{managerM}, membershipWith(t, m, x, manageSwarmAction), Reject},
+		{"MembershipOfManagerAccepted", []astral.Object{managerM}, membershipWith(t, m, x, trustedRole), Accept},
+		{"MembershipOfManagerWithPowerRejected", []astral.Object{managerM}, membershipWith(t, m, x, managerRole), Reject},
 		{"ContractIssuedByUser", nil, contract(t, u, x, otherAction, later), Accept},
 		{"ContractIssuedToUser", nil, contract(t, x, u, otherAction, later), Accept},
 		{"ContractIssuedByMember", []astral.Object{memberM}, contract(t, m, x, otherAction, later), Accept},
 		{"ContractIssuedToMember", []astral.Object{memberM}, contract(t, x, m, otherAction, later), Accept},
-		// why: a power permit has no rule of its own and takes the generic rule,
+		// why: a power clause has no rule of its own and takes the generic rule,
 		// so the user's contract is accepted and a stranger's is not yet.
-		{"PowerContractFromUser", nil, contract(t, u, x, manageSwarmAction, later), Accept},
-		{"PowerContractFromStrangerNotYet", []astral.Object{memberM}, contract(t, x, y, manageSwarmAction, later), NotYet},
+		{"PowerContractFromUser", nil, contract(t, u, x, managerRole, later), Accept},
+		{"PowerContractFromStrangerNotYet", []astral.Object{memberM}, contract(t, x, y, managerRole, later), NotYet},
 		// why NotYet: a membership of either key may still arrive, so the
 		// store drops the contract now and a later pull may admit it.
 		{"ForeignKeyContractNotYet", []astral.Object{memberM}, contract(t, x, y, otherAction, later), NotYet},
 		{"ContractOfMemberWithExpiredMembership",
-			[]astral.Object{contract(t, u, m, memberAction, earlier)},
+			[]astral.Object{contract(t, u, m, memberRole, earlier)},
 			contract(t, m, x, otherAction, later), Accept},
-		{"HostedAppOfMemberHost", []astral.Object{memberM}, contract(t, m, x, hostedAppAction, later), Accept},
-		{"HostedAppOfNonMemberHostNotYet", nil, contract(t, x, x, hostedAppAction, later), NotYet},
-		{"HostedAppToMemberLeftToTheIndex", []astral.Object{memberM}, contract(t, x, m, hostedAppAction, later), Accept},
-		{"HostedAppToUserRejected", nil, contract(t, x, u, hostedAppAction, later), Reject},
+		{"HostedAppOfMemberHost", []astral.Object{memberM}, contract(t, m, x, hostedRole, later), Accept},
+		{"HostedAppOfNonMemberHostNotYet", nil, contract(t, x, x, hostedRole, later), NotYet},
+		{"HostedAppToMemberLeftToTheIndex", []astral.Object{memberM}, contract(t, x, m, hostedRole, later), Accept},
+		{"HostedAppToUserRejected", nil, contract(t, x, u, hostedRole, later), Reject},
 		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
 		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},
 		{"ExpulsionOfUserRejected", nil, expulsion(t, u, u.id), Reject},
@@ -173,10 +203,12 @@ func TestAnchorsByKind(t *testing.T) {
 		{"KindNotInTableNotYet", nil, memberM.Contract, NotYet},
 		{"ContractWithoutSubjectRejected", nil,
 			&auth.SignedContract{Contract: &auth.Contract{Issuer: u.id}}, Reject},
-		{"ContractWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
-			Issuer: m.id, Subject: x.id, Permits: []*auth.Permit{nil}}}, Reject},
-		{"MembershipWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
-			Issuer: u.id, Subject: m.id, Permits: append([]*auth.Permit{nil}, memberM.Permits...)}}, Reject},
+		{"ContractWithNilClauseRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
+			Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}}, Reject},
+		{"MembershipWithNilClauseRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
+			Issuer: u.id, Subject: m.id, Clauses: append([]*auth.Clause{nil}, memberM.Clauses...)}}, Reject},
+		{"MembershipWithDelegableRoleRejected", nil, delegable(t, membership(t, u, m), u, m), Reject},
+		{"ContractWithConstraintsTheActionTakesNotRejected", nil, constrained(t, contract(t, u, x, user.AdoptNodeAction{}.ObjectType(), later), u, x), Reject},
 	}
 	tests = append(tests, requestCases(t, u, m)...)
 	tests = append(tests, answerCases(t, u, m)...)
@@ -287,17 +319,17 @@ func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 	later, earlier := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
 	set := setOf(t,
 		membership(t, u, m),
-		contract(t, u, x, memberAction, earlier),
+		contract(t, u, x, memberRole, earlier),
 		expulsion(t, u, x.id),
 		// note: setOf admits any entry; AdmitAnchored rejects the next one.
 		membership(t, m, y),
 		contract(t, u, z, otherAction, later),
 		// note: the manager and the node it admitted, and a manager of another
 		// user with the node it admitted.
-		membershipWith(t, u, mgr, manageSwarmAction),
-		membershipWith(t, mgr, w, manageUserDataAction),
-		membershipWith(t, other, otherMgr, manageSwarmAction),
-		membershipWith(t, otherMgr, v, manageUserDataAction),
+		membershipWith(t, u, mgr, managerRole),
+		membershipWith(t, mgr, w, trustedRole),
+		membershipWith(t, other, otherMgr, managerRole),
+		membershipWith(t, otherMgr, v, trustedRole),
 	)
 
 	tests := []struct {
@@ -317,5 +349,41 @@ func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 		if got := IsMember(set, u.id, tt.id); got != tt.member {
 			t.Errorf("%s: IsMember = %v, want %v", tt.name, got, tt.member)
 		}
+	}
+}
+
+// withClause re-signs sc with one more clause of type typ.
+func withClause(t *testing.T, sc *auth.SignedContract, typ string, issuer, subject key) *auth.SignedContract {
+	t.Helper()
+	c := *sc.Contract
+	c.Clauses = append(append([]*auth.Clause{}, sc.Clauses...), &auth.Clause{Type: astral.String8(typ)})
+	return signContract(t, &c, issuer, subject)
+}
+
+// TestInvalidContractInTheSetAnchorsNothing: a contract the set kept from
+// before auth.ValidateClause, with a clause the rule refuses beside valid
+// ones, makes no member, no manager and no hosted app.
+func TestInvalidContractInTheSetAnchorsNothing(t *testing.T) {
+	u, m, mgr, host, app := newKey(), newKey(), newKey(), newKey(), newKey()
+	old := "mod.user.retired_action"
+	set := setOf(t,
+		withClause(t, membership(t, u, m), old, u, m),
+		withClause(t, membershipWith(t, u, mgr, managerRole), old, u, mgr),
+		membership(t, u, host),
+		withClause(t, contract(t, host, app, hostedRole, time.Now().Add(time.Hour)), old, host, app),
+	)
+
+	if IsMember(set, u.id, m.id) || len(Memberships(set, u.id, time.Time{})) != 1 {
+		t.Error("a membership with an invalid clause makes a member")
+	}
+	if IsHostedApp(set, u.id, app.id) {
+		t.Error("a hosting contract with an invalid clause makes a hosted app")
+	}
+	admit := AdmitAnchored(testKinds(), u.id, verifySig)
+	if got := admit(set, membershipWith(t, mgr, newKey(), trustedRole)); got != NotYet {
+		t.Errorf("a membership issued by the manager of an invalid membership: %v; want NotYet", got)
+	}
+	if got := admit(set, contract(t, m, newKey(), otherAction, time.Now().Add(time.Hour))); got != NotYet {
+		t.Errorf("a contract issued by the member of an invalid membership: %v; want NotYet", got)
 	}
 }

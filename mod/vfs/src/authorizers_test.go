@@ -9,6 +9,7 @@ import (
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -57,7 +58,7 @@ func (authzNode) RouteQuery(*astral.Context, *astral.InFlightQuery, io.WriteClos
 }
 
 // authzModule returns the vfs module with the real auth module over the same store and the module's handlers
-// registered, on a node with a user.
+// registered, on a node with a user. The user's rows stand in for those of mod/user.
 func authzModule(t *testing.T) (*Module, *authsrc.Module) {
 	t.Helper()
 
@@ -74,22 +75,28 @@ func authzModule(t *testing.T) (*Module, *authsrc.Module) {
 	authority := loaded.(*authsrc.Module)
 	authority.Crypto = authzVerifier{}
 
+	isUser := func(_ *astral.Context, a authapi.Authorizable) bool { return a.Actor().IsEqual(mod.User.Identity()) }
+	authority.Add(mod.Authorizers()...)
+	authority.Add(
+		authmod.Func[*vfsapi.ReadAction](isUser),
+		authmod.Func[*vfsapi.WriteAction](isUser),
+		authmod.Func[*vfsapi.ManageAction](isUser),
+	)
 	mod.Auth = authority
-	mod.addAuthorizers()
 
 	return mod, authority
 }
 
-// authzContract is an unexpired contract from issuer to subject with one permit for action, constrained to the
+// authzContract is an unexpired contract from issuer to subject with one clause for action, constrained to the
 // listed VFSes when any are given.
 func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral.Object, vfses ...*astral.Identity) *authapi.SignedContract {
 	t.Helper()
 
-	permit := &authapi.Permit{Action: astral.String8(action.ObjectType())}
+	clause := &authapi.Clause{Type: astral.String8(action.ObjectType())}
 	if len(vfses) > 0 {
-		permit.Constraints = astral.NewBundle()
+		clause.Constraints = astral.NewBundle()
 		for _, id := range vfses {
-			if err := permit.Constraints.Append(id); err != nil {
+			if err := clause.Constraints.Append(id); err != nil {
 				t.Fatalf("append constraint: %v", err)
 			}
 		}
@@ -101,7 +108,7 @@ func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral
 		Contract: &authapi.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Permits:   []*authapi.Permit{permit},
+			Clauses:   []*authapi.Clause{clause},
 			ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		},
 		IssuerSig:  sig,
@@ -118,61 +125,57 @@ func authzIndex(t *testing.T, authority authmod.Module, sc *authapi.SignedContra
 }
 
 func readAction(actor, vfs *astral.Identity) *vfsapi.ReadAction {
-	return &vfsapi.ReadAction{Action: authapi.NewAction(actor), VFSID: vfs}
+	return &vfsapi.ReadAction{Check: authapi.NewCheck(actor), VFSID: vfs}
 }
 
 func writeAction(actor, vfs *astral.Identity) *vfsapi.WriteAction {
-	return &vfsapi.WriteAction{Action: authapi.NewAction(actor), VFSID: vfs}
+	return &vfsapi.WriteAction{Check: authapi.NewCheck(actor), VFSID: vfs}
 }
 
 func manageAction(actor *astral.Identity) *vfsapi.ManageAction {
-	return &vfsapi.ManageAction{Action: authapi.NewAction(actor)}
+	return &vfsapi.ManageAction{Check: authapi.NewCheck(actor)}
 }
 
-func seeAction(actor *astral.Identity, id *astral.ObjectID) *authapi.SeeObjectsAction {
-	return &authapi.SeeObjectsAction{Action: authapi.NewAction(actor), ObjectID: id}
+func readObjectAction(actor *astral.Identity, id *astral.ObjectID) *objectsapi.ReadObjectAction {
+	return &objectsapi.ReadObjectAction{Check: authapi.NewCheck(actor), ObjectID: id}
+}
+
+func searchObjectAction(actor *astral.Identity, id *astral.ObjectID) *objectsapi.SearchObjectAction {
+	return &objectsapi.SearchObjectAction{Check: authapi.NewCheck(actor), ObjectID: id}
 }
 
 func TestTheVFSIdentityIsAllowedOnItsOwnVFSOnly(t *testing.T) {
 	mod := testModule(t)
+	rows := newFakeAuth(mod)
 	ctx := testContext()
-	own, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	own, other, without := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, mod, own)
+	createVFS(t, mod, other)
 
-	if !mod.AuthorizeReadAction(ctx, readAction(own, own)) || !mod.AuthorizeWriteAction(ctx, writeAction(own, own)) {
+	if !rows.Authorize(ctx, readAction(own, own)) || !rows.Authorize(ctx, writeAction(own, own)) {
 		t.Fatal("the VFS identity is refused on its own VFS")
 	}
-	if mod.AuthorizeReadAction(ctx, readAction(own, other)) || mod.AuthorizeWriteAction(ctx, writeAction(own, other)) {
+	if rows.Authorize(ctx, readAction(own, other)) || rows.Authorize(ctx, writeAction(own, other)) {
 		t.Fatal("the VFS identity is allowed on another VFS")
 	}
-	if mod.AuthorizeManageAction(ctx, manageAction(own)) {
+	if rows.Authorize(ctx, manageAction(own)) {
 		t.Fatal("a VFS identity is allowed to manage")
 	}
-	if mod.AuthorizeReadAction(ctx, readAction(nil, nil)) || mod.AuthorizeWriteAction(ctx, writeAction(nil, nil)) {
-		t.Fatal("the zero identity matches the zero VFS")
+	if rows.Authorize(ctx, readAction(without, without)) || rows.Authorize(ctx, writeAction(without, without)) {
+		t.Fatal("an identity without a VFS on this node is allowed on its own identity")
 	}
 }
 
-func TestRootCallersAreAllowedEverything(t *testing.T) {
+func TestTheNodeIsAllowedEverything(t *testing.T) {
 	mod := testModule(t)
+	rows := newFakeAuth(mod)
 	ctx := testContext()
-	user, vfs := astral.GenerateIdentity(), astral.GenerateIdentity()
-	mod.User = fakeUser{id: user}
+	vfs := astral.GenerateIdentity()
 
-	for name, root := range map[string]*astral.Identity{"node": mod.identity, "user": user} {
-		if !mod.AuthorizeReadAction(ctx, readAction(root, vfs)) ||
-			!mod.AuthorizeWriteAction(ctx, writeAction(root, vfs)) ||
-			!mod.AuthorizeManageAction(ctx, manageAction(root)) {
-			t.Fatalf("the %v is refused", name)
-		}
-	}
-
-	if mod.AuthorizeReadAction(ctx, readAction(user, nil)) {
-		t.Fatal("a root caller is allowed on the zero VFS")
-	}
-
-	mod.User = fakeUser{}
-	if mod.AuthorizeManageAction(ctx, manageAction(user)) {
-		t.Fatal("a former user is allowed to manage on a node whose user identity is zero")
+	if !rows.Authorize(ctx, readAction(mod.identity, vfs)) ||
+		!rows.Authorize(ctx, writeAction(mod.identity, vfs)) ||
+		!rows.Authorize(ctx, manageAction(mod.identity)) {
+		t.Fatal("the node is refused")
 	}
 }
 
@@ -180,6 +183,7 @@ func TestTheHandlersAnswerThroughTheAuthModule(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, mod, vfs)
 
 	switch {
 	case !authority.Authorize(ctx, readAction(vfs, vfs)):
@@ -219,23 +223,57 @@ func TestAContractIsHonouredOnlyOnceIndexed(t *testing.T) {
 	}
 }
 
-func TestAContractFromARootCallerIsHonoured(t *testing.T) {
+// TestAContractFromAFuncRowGrantsNothing: a write contract from the user and a manage contract from the node are
+// indexed, and neither is honoured, since their Func rows answer only for the caller.
+func TestAContractFromAFuncRowGrantsNothing(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, app, operator := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, mod, vfs)
 
 	authzIndex(t, authority, authzContract(t, mod.User.Identity(), app, &vfsapi.WriteAction{}, vfs))
 	authzIndex(t, authority, authzContract(t, mod.identity, operator, &vfsapi.ManageAction{}))
 
-	if !authority.Authorize(ctx, writeAction(app, vfs)) {
-		t.Fatal("a write contract from the user is not honoured")
+	if authority.Authorize(ctx, writeAction(app, vfs)) {
+		t.Fatal("a write contract from the user is honoured")
 	}
-	if mod.authorizeManage(ctx, operator) != nil {
-		t.Fatal("a manage contract from the node is not honoured")
+	if authority.Authorize(ctx, manageAction(operator)) {
+		t.Fatal("a manage contract from the node is honoured")
 	}
 }
 
-func TestAWritePermitGrantsNoRead(t *testing.T) {
+// TestOwnerRoleRootsVFSContracts: the owner of a VFS lends reads and writes of that VFS down a contract, and nothing
+// else: not another VFS, and not the role itself.
+func TestOwnerRoleRootsVFSContracts(t *testing.T) {
+	mod, authority := authzModule(t)
+	ctx := testContext()
+	b, c, d, x, y := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, mod, b)
+	createVFS(t, mod, d)
+	createVFS(t, mod, x)
+
+	authzIndex(t, authority, authzContract(t, b, c, &vfsapi.ReadAction{}, b, d))
+	authzIndex(t, authority, authzContract(t, b, c, &vfsapi.WriteAction{}, b))
+	authzIndex(t, authority, authzContract(t, x, y, &vfsapi.OwnerRole{}))
+
+	if _, err := mod.vfsOf(c, b).volume(ctx, accessRead); err != nil {
+		t.Errorf("C reads VFS B through B's contract: %v", err)
+	}
+	if _, err := mod.vfsOf(c, b).volume(ctx, accessWrite); err != nil {
+		t.Errorf("C writes VFS B through B's contract: %v", err)
+	}
+	if authority.Authorize(ctx, readAction(c, d)) {
+		t.Error("C reads VFS D through B's contract, which lists D")
+	}
+	if authority.Authorize(ctx, &vfsapi.OwnerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(y)}}) {
+		t.Error("Y holds vfs.owner_role through X's contract")
+	}
+	if authority.Authorize(ctx, readAction(y, x)) || authority.Authorize(ctx, readAction(y, y)) {
+		t.Error("Y reads a VFS through X's role contract")
+	}
+}
+
+func TestAWriteClauseGrantsNoRead(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, app := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -250,7 +288,7 @@ func TestAWritePermitGrantsNoRead(t *testing.T) {
 	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessRead); err != vfsapi.ErrNotPermitted {
 		t.Fatalf("read: %v; want not permitted", err)
 	}
-	if authority.Authorize(ctx, seeAction(app, file.ObjectID)) {
+	if authority.Authorize(ctx, readObjectAction(app, file.ObjectID)) {
 		t.Fatal("a write permit reads a file by ObjectID")
 	}
 }
@@ -266,8 +304,8 @@ func mustVolume(t *testing.T, mod *Module, id *astral.Identity) *dbVolume {
 	return vol
 }
 
-// seeFixture is two VFSes, each with one file, a folder in the first with a cached ObjectID, and a fake auth.
-type seeFixture struct {
+// holdsFixture is two VFSes, each with one file, a folder in the first with a cached ObjectID, and a fake auth.
+type holdsFixture struct {
 	mod           *Module
 	auth          *fakeAuth
 	vfs, other    *astral.Identity
@@ -275,11 +313,11 @@ type seeFixture struct {
 	folder        *astral.ObjectID
 }
 
-func newSeeFixture(t *testing.T) *seeFixture {
+func newHoldsFixture(t *testing.T) *holdsFixture {
 	t.Helper()
 
-	f := &seeFixture{mod: testModule(t), auth: newFakeAuth(), vfs: astral.GenerateIdentity(), other: astral.GenerateIdentity()}
-	f.mod.Auth = f.auth
+	f := &holdsFixture{mod: testModule(t), vfs: astral.GenerateIdentity(), other: astral.GenerateIdentity()}
+	f.auth = f.mod.Auth.(*fakeAuth)
 
 	vol, otherVol := createVFS(t, f.mod, f.vfs), createVFS(t, f.mod, f.other)
 	f.file = addFile(t, f.mod, vol, vol.RootID, "mine", "mine").ObjectID
@@ -295,109 +333,104 @@ func newSeeFixture(t *testing.T) *seeFixture {
 	return f
 }
 
-func (f *seeFixture) see(actor *astral.Identity, id *astral.ObjectID) bool {
-	return f.mod.AuthorizeSeeObjects(testContext(), seeAction(actor, id))
+// holds answers the two object rows: whether the VFS of actor holds id, for a read and for a search.
+func (f *holdsFixture) holds(actor *astral.Identity, id *astral.ObjectID) bool {
+	ctx := testContext()
+	read, search := f.mod.holdsRead(ctx, readObjectAction(actor, id)), f.mod.holdsSearch(ctx, searchObjectAction(actor, id))
+	if read != search {
+		panic("the read and the search rows differ")
+	}
+	return read
 }
 
-func TestSeeObjectsFollowsTheVFSOfTheFile(t *testing.T) {
-	f := newSeeFixture(t)
+func TestObjectRowsFollowTheVFSOfTheObject(t *testing.T) {
+	f := newHoldsFixture(t)
+	reader := astral.GenerateIdentity()
+	f.auth.clause(&vfsapi.ReadAction{}, reader, f.vfs)
 
 	switch {
-	case !f.see(f.vfs, f.file):
+	case !f.holds(f.vfs, f.file):
 		t.Fatal("the VFS identity is refused its own file")
-	case f.see(f.vfs, f.foreign):
+	case f.holds(f.vfs, f.foreign):
 		t.Fatal("the VFS identity reads a file of another VFS")
-	case f.see(f.vfs, &astral.ObjectID{Size: 4, Hash: sha256.Sum256([]byte("none"))}):
+	case f.holds(f.vfs, &astral.ObjectID{Size: 4, Hash: sha256.Sum256([]byte("none"))}):
 		t.Fatal("an unknown ObjectID is allowed")
-	case !f.see(f.vfs, f.folder):
+	case !f.holds(f.vfs, f.folder):
 		t.Fatal("the VFS identity is refused the current directory of its folder")
-	case f.see(f.other, f.folder):
+	case f.holds(f.other, f.folder):
 		t.Fatal("the identity of another VFS reads the directory of a folder")
-	case f.see(f.vfs, nil):
+	case f.holds(f.vfs, nil):
 		t.Fatal("an action without ObjectID is allowed")
-	case f.see(nil, f.file):
+	case f.holds(f.vfs, &astral.ObjectID{Hash: f.file.Hash}):
+		t.Fatal("a partial ObjectID is allowed")
+	case f.holds(nil, f.file):
 		t.Fatal("the zero identity is allowed")
+	case f.holds(reader, f.file):
+		t.Fatal("a read permit on the VFS reads its objects by ObjectID")
+	case f.holds(f.mod.identity, f.file):
+		t.Fatal("the node passes the object rows of the vfs module")
 	}
 }
 
-func TestSeeObjectsAllowsAReadPermitAndNotAWritePermit(t *testing.T) {
-	f := newSeeFixture(t)
-	reader, writer := astral.GenerateIdentity(), astral.GenerateIdentity()
-	f.auth.permit(&vfsapi.ReadAction{}, reader, f.vfs)
-	f.auth.permit(&vfsapi.WriteAction{}, writer, f.vfs)
+// TestAVFSIdentityLendsNoObjectReads: the object rows of the vfs module are Func rows, so a read or search contract
+// from the VFS identity covers none of the objects its VFS holds, and neither does a VFS read contract.
+func TestAVFSIdentityLendsNoObjectReads(t *testing.T) {
+	mod, authority := authzModule(t)
+	ctx := testContext()
+	vfs, other, app, reader := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	vol, otherVol := createVFS(t, mod, vfs), createVFS(t, mod, other)
+	file := addFile(t, mod, vol, vol.RootID, "a.txt", "hello\n")
+	foreign := addFile(t, mod, otherVol, otherVol.RootID, "b.txt", "world\n")
 
-	if !f.see(reader, f.file) {
-		t.Fatal("a read permit holder is refused")
-	}
-	if f.see(reader, f.foreign) {
-		t.Fatal("a read permit holder reads a file of a VFS the permit does not name")
-	}
-	if f.see(writer, f.file) {
-		t.Fatal("a write permit holder is allowed")
-	}
-}
+	authzIndex(t, authority, authzContract(t, vfs, app, &objectsapi.ReadObjectAction{}))
+	authzIndex(t, authority, authzContract(t, vfs, app, &objectsapi.SearchObjectAction{}))
+	authzIndex(t, authority, authzContract(t, vfs, reader, &vfsapi.ReadAction{}, vfs))
 
-// TestSeeObjectsHasNoRootCallerShortcut checks that the handler itself allows a root caller only through a read
-// permit, as VFS 6, section 6 "Reading by ObjectID" lists.
-func TestSeeObjectsHasNoRootCallerShortcut(t *testing.T) {
-	f := newSeeFixture(t)
-	user := astral.GenerateIdentity()
-	f.mod.User = fakeUser{id: user}
-
-	for name, root := range map[string]*astral.Identity{"node": f.mod.identity, "user": user} {
-		if f.see(root, f.file) {
-			t.Fatalf("the %v is allowed without a read permit", name)
-		}
-	}
-
-	f.auth.permit(&vfsapi.ReadAction{}, user, f.vfs)
-	if !f.see(user, f.file) {
-		t.Fatal("the user is refused with a read permit")
+	switch {
+	case !authority.Authorize(ctx, readObjectAction(vfs, file.ObjectID)):
+		t.Fatal("the VFS identity is refused its own file")
+	case !authority.Authorize(ctx, searchObjectAction(vfs, file.ObjectID)):
+		t.Fatal("the VFS identity is refused a search for its own file")
+	case authority.Authorize(ctx, readObjectAction(app, file.ObjectID)):
+		t.Fatal("a read contract from the VFS identity reads its file")
+	case authority.Authorize(ctx, searchObjectAction(app, file.ObjectID)):
+		t.Fatal("a search contract from the VFS identity finds its file")
+	case authority.Authorize(ctx, readObjectAction(app, foreign.ObjectID)):
+		t.Fatal("a read contract from the VFS identity reads a file of another VFS")
+	case authority.Authorize(ctx, searchObjectAction(app, foreign.ObjectID)):
+		t.Fatal("a search contract from the VFS identity finds a file of another VFS")
+	case authority.Authorize(ctx, readObjectAction(reader, file.ObjectID)):
+		t.Fatal("a VFS read contract reads a file by ObjectID")
 	}
 }
 
-// TestSeeObjectsDoesNotReachDescribeOrFind checks the action objects.describe and objects.find ask: it names no
-// ObjectID (mod/objects/src/authorize_see_objects_test.go pins that), so a VFS identity is refused even for its
-// own file.
-func TestSeeObjectsDoesNotReachDescribeOrFind(t *testing.T) {
-	f := newSeeFixture(t)
-	reader := astral.GenerateIdentity()
-	f.auth.permit(&vfsapi.ReadAction{}, reader, f.vfs)
-
-	for _, actor := range []*astral.Identity{f.vfs, reader} {
-		if f.mod.AuthorizeSeeObjects(testContext(), &authapi.SeeObjectsAction{Action: authapi.NewAction(actor)}) {
-			t.Fatalf("%v is allowed an action that names no ObjectID", actor)
-		}
-	}
-}
-
-func TestSeeObjectsIgnoresTheRepo(t *testing.T) {
-	f := newSeeFixture(t)
-	action := seeAction(f.vfs, f.file)
+func TestObjectRowsIgnoreTheRepo(t *testing.T) {
+	f := newHoldsFixture(t)
+	action := readObjectAction(f.vfs, f.file)
 	action.Repo = "anything"
 
-	if !f.mod.AuthorizeSeeObjects(testContext(), action) {
+	if !f.mod.holdsRead(testContext(), action) {
 		t.Fatal("a named repository changes the answer")
 	}
 }
 
-func TestSeeObjectsRefusesAPartialObjectID(t *testing.T) {
-	f := newSeeFixture(t)
+func TestObjectRowsRefuseAPartialObjectID(t *testing.T) {
+	f := newHoldsFixture(t)
 	vol := mustVolume(t, f.mod, f.vfs)
 
 	partial := &astral.ObjectID{Hash: f.file.Hash}
 	insertEntry(t, f.mod, &dbEntry{VFS: f.vfs, ParentID: vol.RootID, Name: "partial", ObjectID: partial, ModTime: testModTime})
 
-	if f.see(f.vfs, partial) {
+	if f.holds(f.vfs, partial) {
 		t.Fatal("an ObjectID of size 0 is allowed")
 	}
 }
 
-func TestSeeObjectsTreatsTheEmptyObjectAsAFullID(t *testing.T) {
-	f := newSeeFixture(t)
+func TestObjectRowsTreatTheEmptyObjectAsAFullID(t *testing.T) {
+	f := newHoldsFixture(t)
 	empty := contentID("")
 
-	if f.see(f.vfs, &empty) {
+	if f.holds(f.vfs, &empty) {
 		t.Fatal("the empty object is allowed while no file holds it")
 	}
 
@@ -405,15 +438,15 @@ func TestSeeObjectsTreatsTheEmptyObjectAsAFullID(t *testing.T) {
 	insertEntry(t, f.mod, &dbEntry{VFS: f.vfs, ParentID: vol.RootID, Name: "empty", ObjectID: &empty, ModTime: testModTime})
 
 	switch {
-	case !f.see(f.vfs, &empty):
+	case !f.holds(f.vfs, &empty):
 		t.Fatal("the VFS identity is refused its own empty file")
-	case f.see(f.other, &empty):
+	case f.holds(f.other, &empty):
 		t.Fatal("the identity of another VFS sees the empty file")
 	}
 }
 
-func TestSeeObjectsRefusesOnADatabaseError(t *testing.T) {
-	f := newSeeFixture(t)
+func TestObjectRowsRefuseOnADatabaseError(t *testing.T) {
+	f := newHoldsFixture(t)
 
 	sqlDB, err := f.mod.db.DB.DB()
 	if err != nil {
@@ -423,64 +456,29 @@ func TestSeeObjectsRefusesOnADatabaseError(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 
-	if f.see(f.vfs, f.file) {
+	if f.holds(f.vfs, f.file) {
 		t.Fatal("a database error allows")
 	}
 }
 
-// TestSeeObjectsIsNodeLocal checks that the handler answers for the caller alone: a VFS identity cannot hand
-// reading its files by ObjectID down a contract chain.
-func TestSeeObjectsIsNodeLocal(t *testing.T) {
-	mod, authority := authzModule(t)
-	ctx := testContext()
-	vfs, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	vol := createVFS(t, mod, vfs)
-	file := addFile(t, mod, vol, vol.RootID, "a.txt", "hello\n")
+// TestObjectRowsFollowTheCurrentDirectoryOfAFolder: a folder's cached ObjectID is its current directory, held like a
+// file by the VFS identity only; a replaced directory is held by no one.
+func TestObjectRowsFollowTheCurrentDirectoryOfAFolder(t *testing.T) {
+	f := newHoldsFixture(t)
 
-	authzIndex(t, authority, authzContract(t, vfs, app, &authapi.SeeObjectsAction{}))
-
-	if !authority.Authorize(ctx, seeAction(vfs, file.ObjectID)) {
-		t.Fatal("the VFS identity is refused its own file")
-	}
-	if authority.Authorize(ctx, seeAction(app, file.ObjectID)) {
-		t.Fatal("a see_objects contract from the VFS identity reads its file")
-	}
-
-	authzIndex(t, authority, authzContract(t, vfs, app, &vfsapi.ReadAction{}, vfs))
-
-	if !authority.Authorize(ctx, seeAction(app, file.ObjectID)) {
-		t.Fatal("a read contract from the VFS identity does not read its file by ObjectID")
-	}
-}
-
-// TestSeeObjectsFollowsTheCurrentDirectoryOfAFolder: a folder's cached ObjectID is its current directory, read by
-// ObjectID under the rule of a file: the VFS identity and a read permit holder are allowed, another VFS is not, and
-// a replaced directory is refused. The owner is allowed without a question.
-func TestSeeObjectsFollowsTheCurrentDirectoryOfAFolder(t *testing.T) {
-	f := newSeeFixture(t)
-	reader := astral.GenerateIdentity()
-	f.auth.permit(&vfsapi.ReadAction{}, reader, f.vfs)
-
-	if !f.see(f.vfs, f.folder) {
+	if !f.holds(f.vfs, f.folder) {
 		t.Fatal("the VFS identity is refused the directory of its folder")
 	}
-	if len(f.auth.asked) != 0 {
-		t.Fatalf("the owner was asked about: %v", f.auth.asked)
-	}
-	if !f.see(reader, f.folder) {
-		t.Fatal("a read permit holder is refused the directory")
-	}
-	if f.see(f.other, f.folder) {
+	if f.holds(f.other, f.folder) {
 		t.Fatal("another VFS identity reads the directory")
 	}
 
-	// the folder changes: its directory is replaced, and no row has it
 	dir := mustVolume(t, f.mod, f.vfs)
 	row := changeTestMustFind(t, f.mod, dir, "/dir")
 	if err := f.mod.db.clearFolderIDs(row.ID, 0); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	if f.see(f.vfs, f.folder) || f.see(reader, f.folder) {
+	if f.holds(f.vfs, f.folder) {
 		t.Fatal("a replaced directory is allowed")
 	}
 	if f.mod.HoldObject(f.folder) {

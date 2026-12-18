@@ -14,30 +14,30 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// permitAuth grants every action except service discovery, which it grants to
+// clauseAuth grants every action except service discovery, which it grants to
 // the swarm's nodes, as a discovery contract the user signs for them would, and
-// to the (actor, service, node) permits it holds, and the action types it
+// to the (actor, service, node) clauses it holds, and the action types it
 // refuses. With block set, every Authorize waits for it to
 // close.
-type permitAuth struct {
+type clauseAuth struct {
 	authmod.Module
 	powerAuth
 	nodes []*astral.Identity
 
 	mu        sync.Mutex
-	permits   map[string]bool
+	clauses   map[string]bool
 	refused   map[string]bool // action type → refused
 	block     chan struct{}
 	onIndexed []func(*authapi.SignedContract)
 }
 
-func (a *permitAuth) revoke(actor *astral.Identity, service string, node *astral.Identity) {
+func (a *clauseAuth) revoke(actor *astral.Identity, service string, node *astral.Identity) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	delete(a.permits, permitKeyOf(actor, service, node))
+	delete(a.clauses, clauseKeyOf(actor, service, node))
 }
 
-func (a *permitAuth) refuse(actionType string) {
+func (a *clauseAuth) refuse(actionType string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.refused == nil {
@@ -46,20 +46,20 @@ func (a *permitAuth) refuse(actionType string) {
 	a.refused[actionType] = true
 }
 
-func (a *permitAuth) setBlock(ch chan struct{}) {
+func (a *clauseAuth) setBlock(ch chan struct{}) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.block = ch
 }
 
-// SignedContracts finds a hosted_app contract unless refuse named its type.
-func (a *permitAuth) SignedContracts() authmod.ContractQueryBuilder {
+// SignedContracts finds a hosting contract unless refuse named its type.
+func (a *clauseAuth) SignedContracts() authmod.ContractQueryBuilder {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return hostedQuery{refused: a.refused[apphost.HostedAppAction{}.ObjectType()]}
+	return hostedQuery{refused: a.refused[apphost.HostedIdentityRole{}.ObjectType()]}
 }
 
-// hostedQuery answers a lookup of a hosted_app contract with one contract, or
+// hostedQuery answers a lookup of a hosting contract with one contract, or
 // with none when refused.
 type hostedQuery struct{ refused bool }
 
@@ -73,14 +73,14 @@ func (q hostedQuery) Find(*astral.Context) ([]*authapi.SignedContract, error) {
 	return []*authapi.SignedContract{{Contract: &authapi.Contract{}}}, nil
 }
 
-func (a *permitAuth) OnContractIndexed(fn func(*authapi.SignedContract)) {
+func (a *clauseAuth) OnContractIndexed(fn func(*authapi.SignedContract)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.onIndexed = append(a.onIndexed, fn)
 }
 
 // indexed runs the callbacks as auth does after indexing sc.
-func (a *permitAuth) indexed(sc *authapi.SignedContract) {
+func (a *clauseAuth) indexed(sc *authapi.SignedContract) {
 	a.mu.Lock()
 	callbacks := slices.Clone(a.onIndexed)
 	a.mu.Unlock()
@@ -89,17 +89,17 @@ func (a *permitAuth) indexed(sc *authapi.SignedContract) {
 	}
 }
 
-func permitKeyOf(actor *astral.Identity, service string, node *astral.Identity) string {
+func clauseKeyOf(actor *astral.Identity, service string, node *astral.Identity) string {
 	return actor.String() + "|" + service + "|" + node.String()
 }
 
-func (a *permitAuth) grant(actor *astral.Identity, service string, node *astral.Identity) {
+func (a *clauseAuth) grant(actor *astral.Identity, service string, node *astral.Identity) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.permits[permitKeyOf(actor, service, node)] = true
+	a.clauses[clauseKeyOf(actor, service, node)] = true
 }
 
-func (a *permitAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *clauseAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	if allowed, ok := a.answers(action); ok {
 		return allowed
 	}
@@ -112,7 +112,7 @@ func (a *permitAuth) Authorize(_ *astral.Context, action authapi.ActionObject) b
 	if refused {
 		return false
 	}
-	d, ok := action.(*services.ServiceDiscoveryAction)
+	d, ok := action.(*services.DiscoverServiceAction)
 	if !ok {
 		return true
 	}
@@ -121,20 +121,20 @@ func (a *permitAuth) Authorize(_ *astral.Context, action authapi.ActionObject) b
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.permits[permitKeyOf(d.Actor(), string(d.Service), d.NodeID)]
+	return a.clauses[clauseKeyOf(d.Actor(), string(d.Service), d.NodeID)]
 }
 
-// visibilitySwarm is two nodes, A and B, with one swarm app and the permits
+// visibilitySwarm is two nodes, A and B, with one swarm app and the clauses
 // the test grants.
 type visibilitySwarm struct {
 	*swarm
-	auth *permitAuth
+	auth *clauseAuth
 	app  *astral.Identity
 }
 
 func newVisibilitySwarm() *visibilitySwarm {
 	s := newSwarm()
-	pa := &permitAuth{nodes: []*astral.Identity{s.a.node.Identity(), s.b.node.Identity()}, permits: map[string]bool{}}
+	pa := &clauseAuth{nodes: []*astral.Identity{s.a.node.Identity(), s.b.node.Identity()}, clauses: map[string]bool{}}
 	s.a.Auth, s.b.Auth = pa, pa
 	app := astral.GenerateIdentity()
 	s.apps.apps = []*astral.Identity{app}
@@ -185,9 +185,9 @@ func TestSwarmAppFindsAnOpenProviderWithoutAGrant(t *testing.T) {
 	}
 }
 
-// A private provider reaches only a caller holding a permit for it on its
+// A private provider reaches only a caller holding a clause for it on its
 // node, on this node and on a swarm member.
-func TestPrivateProviderNeedsAPermit(t *testing.T) {
+func TestPrivateProviderNeedsAClause(t *testing.T) {
 	for _, where := range []string{"local", "member"} {
 		t.Run(where, func(t *testing.T) {
 			v := newVisibilitySwarm()
@@ -216,14 +216,14 @@ func TestPrivateProviderNeedsAPermit(t *testing.T) {
 }
 
 // A discovery without names returns exactly what the caller may see: open
-// providers for a swarm app, plus the private ones it holds permits for.
+// providers for a swarm app, plus the private ones it holds clauses for.
 //
-// note: A is Privileged in B's swarm, because only a Privileged node carries
-// a discovery without names (TestPrivilegedCarrierDiscoversWithoutNames). B
+// note: A is a manager in B's swarm, because only a manager carries
+// a discovery without names (TestManagerCarrierDiscoversWithoutNames). B
 // sends A every offering, and A filters them for its caller.
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.auth.setPowers(v.a.node.Identity(), manageSwarmAction)
+	v.auth.setPowers(v.a.node.Identity(), managerRole)
 	advertise(t, v.a, "player", available)
 	advertise(t, v.a, "wallet&open=false", available)
 	advertise(t, v.a, "secret&open=false", available)
@@ -245,7 +245,7 @@ func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	}
 }
 
-// A linked identity outside the swarm finds nothing without a permit, open
+// A linked identity outside the swarm finds nothing without a clause, open
 // providers included.
 func TestLinkedIdentityOutsideTheSwarmSeesNothing(t *testing.T) {
 	v := newVisibilitySwarm()
@@ -264,7 +264,7 @@ func TestLinkedIdentityOutsideTheSwarmSeesNothing(t *testing.T) {
 }
 
 // A private list entry hides an open provider from swarm apps without a
-// permit; nothing in the list makes an open:false provider visible.
+// clause; nothing in the list makes an open:false provider visible.
 func TestPrivateListOnlyHides(t *testing.T) {
 	v := newVisibilitySwarm()
 	_, player := advertise(t, v.a, "player", available)
@@ -371,11 +371,11 @@ func TestPrivateListChangeOnAMemberRetagsItsFollow(t *testing.T) {
 }
 
 // Who sees open offerings: a swarm app and the user; never a swarm node, a
-// Privileged one included, the node itself, the zero identity, or an identity
+// manager included, the node itself, the zero identity, or an identity
 // outside the swarm.
 func TestIsSwarmCaller(t *testing.T) {
 	v := newVisibilitySwarm()
-	v.auth.setPowers(v.b.node.Identity(), manageSwarmAction)
+	v.auth.setPowers(v.b.node.Identity(), managerRole)
 	usr := astral.GenerateIdentity()
 	v.a.User.(*swarmUser).user = usr
 	ctx := astral.NewContext(nil)
@@ -386,7 +386,7 @@ func TestIsSwarmCaller(t *testing.T) {
 	}{
 		{"swarm app", v.app, true},
 		{"user", usr, true},
-		{"Privileged swarm node", v.b.node.Identity(), false},
+		{"manager swarm node", v.b.node.Identity(), false},
 		{"this node", v.a.node.Identity(), false},
 		{"zero", &astral.Identity{}, false},
 		{"nil", nil, false},

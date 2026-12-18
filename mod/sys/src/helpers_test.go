@@ -39,23 +39,22 @@ func closedChan() chan struct{} {
 	return c
 }
 
-// fakeApphost provisions App identities in memory and records the permits and
-// the allowSudo of each call. A non-nil err fails ProvisionApp.
+// fakeApphost provisions App identities in memory and records the clauses of
+// each call. A non-nil err fails ProvisionApp.
 type fakeApphost struct {
-	mu        sync.Mutex
-	err       error
-	tokens    []*apphost.AccessToken
-	permits   []*auth.Permit
-	allowSudo bool
+	mu      sync.Mutex
+	err     error
+	tokens  []*apphost.AccessToken
+	clauses []*auth.Clause
 }
 
-func (f *fakeApphost) ProvisionApp(_ *astral.Context, permits []*auth.Permit, allowSudo bool) (*apphost.AccessToken, error) {
+func (f *fakeApphost) ProvisionApp(_ *astral.Context, clauses []*auth.Clause) (*apphost.AccessToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
 	}
-	f.permits, f.allowSudo = permits, allowSudo
+	f.clauses = clauses
 	t := &apphost.AccessToken{Identity: astral.GenerateIdentity(), Token: astral.String8(astral.NewNonce().String())}
 	f.tokens = append(f.tokens, t)
 	return t, nil
@@ -67,11 +66,18 @@ func (f *fakeApphost) issued() int {
 	return len(f.tokens)
 }
 
+type stubNode struct {
+	astral.Node
+	id *astral.Identity
+}
+
+func (n stubNode) Identity() *astral.Identity { return n.id }
+
 // freshModule is a sys module on a fresh node with a user module stub.
 func freshModule() (*Module, *fakeApphost, *stubUser) {
 	apps := &fakeApphost{}
 	u := &stubUser{ready: closedChan()}
-	mod := &Module{log: log.New(nil), apps: apps}
+	mod := &Module{log: log.New(nil), apps: apps, node: stubNode{id: astral.GenerateIdentity()}}
 	mod.User = u
 	return mod, apps, u
 }

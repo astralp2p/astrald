@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Oracle: an expelled ManageSwarm node is refused every swarm call on node1,
+"""Oracle: an expelled manager node is refused every swarm call on node1,
 and node1's roster and bans stay as the expulsion left them.
 
 Judged from the driver's record and the oracle's own reads:
 
-- emn2's membership, the answer of its join, permits the member and
-  manage_swarm permits alone;
+- emn2's membership, the answer of its join, carries the member and manager
+  roles alone;
 - emn1's own node token, the node the User claimed, was refused the answer of
   emn3's join with "no power", and emn3 stayed out of emn1's roster: the right
   to answer a join is the User's alone, so a node's own token signs no
@@ -16,7 +16,7 @@ Judged from the driver's record and the oracle's own reads:
   `user.list_expelled` and `user.list_siblings` answered, which shows the
   token acts as a member, so the refusals of the reads below are the ban's
   doing; `user.expel` naming the User read "not permitted", since the
-  ManageSwarm emn2 holds no AdminSwarm;
+  manager emn2 holds no mod.user.expel_node_action;
 - after the User expelled emn2: emn1's roster is emn1 and emn3, and its one
   ban names emn2;
 - the four calls made then, with the same token, are each refused "not
@@ -30,7 +30,7 @@ import asyncio
 
 import astral
 
-from lib.claim import MANAGE_SWARM, MEMBER
+from lib.claim import MANAGER, MEMBER
 from lib.sessionio import load
 
 CALLS = ("list_expelled", "list_siblings", "expel_user")
@@ -56,10 +56,10 @@ async def main():
     assert (f["banned_id"], f["member_id"]) == (id2, id3)
 
     # --- the record: node token, baseline, controls, expulsion, refusals -
-    # why these permits: the Membership carries the member permit and one
-    # permit per power asked for (api/user/membership.go).
-    assert f["member_permits"] == [MEMBER, MANAGE_SWARM], (
-        f"emn2 joined with {f['member_permits']}, not the member and manage_swarm permits alone")
+    # why these clauses: the Membership carries the member role and the highest
+    # role its powers grant (api/user/membership.go).
+    assert f["member_roles"] == [MEMBER, MANAGER], (
+        f"emn2 joined with {f['member_roles']}, not the member and manager roles alone")
 
     na = f["node_answer"]
     assert na["outcome"] == "refused" and NO_POWER in na["detail"], (
@@ -81,7 +81,7 @@ async def main():
             "was a member and should have been answered")
     assert ctl["expel_user"]["outcome"] == "refused" and DENIED in ctl["expel_user"]["detail"], (
         f"control expel_user: {ctl['expel_user']['outcome']}: {ctl['expel_user']['detail']!r}; "
-        f"wanted {DENIED!r}, since a ManageSwarm member holds no AdminSwarm")
+        f"wanted {DENIED!r}, since a manager holds no mod.user.expel_node_action")
 
     settled = f["expelled"]
     assert set(settled["roster"]) == {id1, id3} and settled["bans"] == [id2], (
@@ -122,7 +122,7 @@ async def main():
     assert bans == [id2], f"emn1 holds bans on {bans}, not on emn2 alone"
 
     print("oracle: emn1's node token was refused the join's answer and expel; "
-          f"the expelled ManageSwarm node read each swarm call as {DENIED!r} on "
+          f"the expelled manager node read each swarm call as {DENIED!r} on "
           "emn1 after its reads were answered before the ban; emn1's roster and "
           "bans stayed as the expulsion left them")
 

@@ -15,7 +15,7 @@ swarm's roster from either. A session with no link to node1 is not answered
   each answered. As the User on node1, call `user.contract` locally.
 - **oracle** `verify.py` — measured as the User on node1: the contract the
   stranger read has node1's active contract's object id, issuer (the User),
-  subject (node1), permits and expiry (about 365 days out); `localuser`
+  subject (node1), clauses and expiry (about 365 days out); `localuser`
   resolved to the same User identity; neither answer holds node2's identity or
   the stranger's; the User's own session was answered `not permitted`. The
   stranger is linked to node1 and claimed by another User.
@@ -24,7 +24,7 @@ swarm's roster from either. A session with no link to node1 is not answered
 
 astral-docs `topics/node-exposure.md`, "Linked peers": a linked peer with no
 grant reaches `user.contract` and `dir.resolve`; "the contract names the
-user. Its permits show whether the node is a management node. Its expiry …
+user. Its clauses show whether the node is a management node. Its expiry …
 shows when the user claimed or adopted the node." `protocols/user/ops/
 user.contract.md` repeats it under "Disclosure" and names the one guard: a
 caller with no direct link is answered `not permitted`, and a User token calls

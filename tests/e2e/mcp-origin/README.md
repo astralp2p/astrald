@@ -31,12 +31,12 @@ names fails the test.
 ## Why the driver serves an authority
 
 A declared tool asks the node no authorization action: its target decides whom
-it answers. A message proceeds only when `mod.messaging.send_action` is granted
-to its sender and `mod.messaging.receive_action` to its recipient. No handler
-grants either, so a node carries no message unless an external authority does.
-The harness names one for every local or Docker node in `auth.yaml`, at the
-node's own leased port on its `host_ip` (`authority_url` in `session.json`);
-an unserved port refuses.
+it answers. A message proceeds only when `mod.messaging.send_message_action` is
+granted to its sender and `mod.messaging.receive_message_action` to its
+recipient. No handler grants either, so a node carries no message unless an
+external authority does. The harness names one for every local or Docker node in
+`auth.yaml`, at the node's own leased port on its `host_ip` (`authority_url` in
+`session.json`); an unserved port refuses.
 
 The driver serves it. It admits alpha and beta to each other in both
 directions, and nothing else, and it records every question with its answer.
@@ -52,19 +52,22 @@ test, so such a node fails.
 
 ## Which refusals show the origin guard
 
-Each node op also refuses a caller without its permit, and the test grants
-alpha none: neither `mod.shell.shell_action` nor
-`mod.auth.admin_manage_apps_action`. The ops refuse a missing permit in two
-different ways, and only one of them reads like the guard.
+Each node op also refuses a caller that does not hold its action, and alpha
+holds none: neither `mod.shell.open_shell_action`, nor
+`mod.mcp.manage_agent_action`, nor `mod.messaging.manage_mailbox_action`. The
+ops refuse a missing action in two different ways, and only one of them reads
+like the guard.
 
-`shell.shell` rejects the query when `mod.shell.shell_action` is not granted,
-the same `query rejected` the origin guard in mod/shell gives. Its refusal over
-MCP is therefore not told apart from a refusal for a missing permit.
+`shell.shell` rejects the query when `mod.shell.open_shell_action` is not
+granted, the same `query rejected` the origin guard in mod/shell gives. Its
+refusal over MCP is therefore not told apart from a refusal for a missing
+action.
 
 `mcp.list_agents` and `messaging.create_mailbox` accept the query and answer an
 error object instead: `not permitted` for a missing
-`mod.auth.admin_manage_apps_action`, or `origin not allowed: mcp` from
-`messaging.create_mailbox`'s own origin check. The driver records an answered
+`mod.mcp.manage_agent_action` or `mod.messaging.manage_mailbox_action`, or
+`origin not allowed: mcp` from `messaging.create_mailbox`'s own origin
+check. The driver records an answered
 error object as answered, not refused, and keeps the texts of its
 `error_message` objects as `answered_error`, so the refusals of these two ops
 are the origin guard's. Without the guard, the oracle fails with "the shell
@@ -80,10 +83,11 @@ The guard refuses before any scope is reached, so an op that was never mounted
 would read as refused too. The driver therefore asks the same two ops over
 apphost, with the node token, in the same run: `mcp.list_agents` must name the
 three agents the driver minted, and `messaging.create_mailbox` must mint an
-identity. The node token holds `mod.auth.admin_manage_apps_action`, which both
-ask. The control is the node token, not alpha, which holds no permit. It shows
-that the ops are mounted and answer; it does not show that a permitted alpha
-would be refused by the origin alone.
+identity. The node token holds `mod.mcp.manage_agent_action` and
+`mod.messaging.manage_mailbox_action`, which they ask. The control is the node
+token, not alpha, which holds neither. It shows that the ops are mounted and
+answer; it does not show that an alpha holding them would be refused by the
+origin alone.
 
 The oracle also requires each failure to *read* as a refusal. A timeout, a 401
 or a dead listener would otherwise keep this green while the MCP server

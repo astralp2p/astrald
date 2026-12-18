@@ -51,18 +51,14 @@ func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Ad
 }
 
 // Memberships returns the memberships of the swarm of swarmUser in the set:
-// those swarmUser issued, and those a node issued that holds a membership of
-// swarmUser with the manage_swarm power. With a non-zero now, only those in
-// force at now, the issuer's own included.
-//
-// why one definition: admission (IsMember, no clock) and the reads of the
-// user module (in force at now) differ only by the clock; the set keeps the
-// memberships of a former user, so both match the issuer against swarmUser.
+// those swarmUser issued, and those a node with the manager role issued. With
+// a non-zero now, only those in force at now, the issuer's own included.
+// note: the set keeps the memberships of a former user, so the issuer is matched against swarmUser.
 func Memberships(set View, swarmUser *astral.Identity, now time.Time) []*auth.SignedContract {
 	var all []*auth.SignedContract
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		if ok && user.IsMembership(sc.Contract) && (now.IsZero() || now.Before(sc.ExpiresAt.Time())) {
+		if ok && user.IsMembership(sc.Contract) && validClauses(sc.Contract) && (now.IsZero() || now.Before(sc.ExpiresAt.Time())) {
 			all = append(all, sc)
 		}
 		return true
@@ -70,7 +66,7 @@ func Memberships(set View, swarmUser *astral.Identity, now time.Time) []*auth.Si
 	manager := func(id *astral.Identity) bool {
 		return slices.ContainsFunc(all, func(sc *auth.SignedContract) bool {
 			return sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) &&
-				len(sc.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0
+				len(sc.HasClause(user.SwarmManagerRole{}.ObjectType())) > 0
 		})
 	}
 	return slices.DeleteFunc(all, func(sc *auth.SignedContract) bool {
@@ -88,19 +84,6 @@ func IsMember(set View, swarmUser, id *astral.Identity) bool {
 	})
 }
 
-// holdsManageSwarm reports whether the set holds a membership swarmUser issued
-// to id that carries the manage_swarm permit.
-func holdsManageSwarm(set View, swarmUser, id *astral.Identity) bool {
-	found := false
-	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
-		sc, ok := obj.(*auth.SignedContract)
-		found = ok && user.IsMembership(sc.Contract) && sc.Issuer.IsEqual(swarmUser) && sc.Subject.IsEqual(id) &&
-			len(sc.HasPermit(user.ManageSwarmAction{}.ObjectType())) > 0
-		return !found
-	})
-	return found
-}
-
 // Expelled reports whether the set holds an expulsion of id that swarmUser
 // issued.
 //
@@ -114,6 +97,12 @@ func Expelled(set View, swarmUser, id *astral.Identity) bool {
 		return !expelled
 	})
 	return expelled
+}
+
+// validClauses reports whether every clause of c passes auth.ValidateClause,
+// so a contract the set kept from before the rule anchors nothing.
+func validClauses(c *auth.Contract) bool {
+	return !slices.ContainsFunc(c.Clauses, func(p *auth.Clause) bool { return auth.ValidateClause(p, false) != nil })
 }
 
 // anchoredIf answers Accept when the anchor is in the set and NotYet when it

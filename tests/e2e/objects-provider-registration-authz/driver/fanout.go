@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
@@ -22,13 +21,13 @@ type probe struct {
 
 // opOf is the op through which node1 dials a registrant of role.
 var opOf = map[astral.String8]provider.Op{
-	auth.RoleFinder:    provider.Find,
-	auth.RoleDescriber: provider.Describe,
-	auth.RoleSearcher:  provider.Search,
+	provider.Finder:    provider.Find,
+	provider.Describer: provider.Describe,
+	provider.Searcher:  provider.Search,
 }
 
 func (p probe) key(role astral.String8) string {
-	if role == auth.RoleSearcher {
+	if role == provider.Searcher {
 		return p.word
 	}
 	return p.id.String()
@@ -75,24 +74,19 @@ func fanOut(ctx *astral.Context, user *astrald.Client, firstLease time.Time, f *
 	return current, nil
 }
 
-// checkDials checks that node1 dialed each accepted (app, role) once and no
-// other pair at all.
+// checkDials checks that node1 dialed each (app, role) once.
 func checkDials(providers map[string]*provider.Provider, current probe, f *facts) error {
 	var bad []string
-	for _, c := range matrix {
+	for _, name := range matrix {
 		for _, role := range provider.Roles {
-			cell := c.name + "/" + string(role)
-			n := providers[c.name].Count(opOf[role], current.key(role))
+			cell := name + "/" + string(role)
+			n := providers[name].Count(opOf[role], current.key(role))
 			f.Dials[cell] = n
-			want := 0
-			if accepts(c, role) {
-				want = 1
-			}
-			if n != want {
-				bad = append(bad, fmt.Sprintf("%s dialed %d times, want %d", cell, n, want))
+			if n != 1 {
+				bad = append(bad, fmt.Sprintf("%s dialed %d times, want 1", cell, n))
 			}
 		}
 	}
 	sort.Strings(bad)
-	return f.checks.Check("dials", len(bad) == 0, "node1's fan-out dialed otherwise than the accepted cells once each: %v", bad)
+	return f.checks.Check("dials", len(bad) == 0, "node1's fan-out dialed otherwise than every cell once: %v", bad)
 }

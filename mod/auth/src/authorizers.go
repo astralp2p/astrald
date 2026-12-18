@@ -1,17 +1,24 @@
 package auth
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
+	authapi "github.com/astralp2p/astral-go/api/auth"
+	shellapi "github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// AuthorizeSudo allows an identity to act as itself.
-//
-// why the zero target is refused before the self test: Identity.IsEqual answers
-// true when both sides are zero, and Dir.ResolveIdentity maps the empty name and
-// "anyone" to the zero identity. An actor that arrives zero would otherwise pass
-// the self test against that name. The anonymous identity is not a party, so
-// nothing acts as it.
-func (mod *Module) AuthorizeSudo(ctx *astral.Context, a *auth.SudoAction) bool {
+func (mod *Module) Authorizers() []authmod.TypedHandler {
+	return []authmod.TypedHandler{
+		authmod.Func[*authapi.ManageAuthorizerAction](mod.isNode),
+		authmod.Func[*shellapi.SudoAction](isSelf),
+	}
+}
+
+func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
+	return a.Actor().IsEqual(mod.node.Identity())
+}
+
+// why: an actor that arrives zero would equal the zero identity that "anyone" and the empty name resolve to.
+func isSelf(_ *astral.Context, a *shellapi.SudoAction) bool {
 	return !a.AsID.IsZero() && a.Actor().IsEqual(a.AsID)
 }

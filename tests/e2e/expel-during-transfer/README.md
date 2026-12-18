@@ -6,8 +6,8 @@ node1, and the app cannot read again.
 - **after** `adopt-node` (node1 and node2 in the User's swarm) ·
   **destroys** `true` — a ban cannot be lifted.
 - **driver** `script.py` — the User stores a 32 MiB object on node1; node2
-  registers the reader, an app that holds SeeObjects through the chain
-  node1 → node2 → app, which the User approves on node1 (`lib/permits.py`
+  registers the reader, an app that holds ReadObject through the chain
+  node1 → node2 → app, which the User approves on node1 (`lib/clauses.py`
   `object_reader`); the reader opens a streaming read of the object from node1
   and takes the first megabyte at about 5 MB/s; the User expels node2 with the
   stream open; the reader keeps reading until the stream ends, breaks or
@@ -26,8 +26,9 @@ node1, and the app cannot read again.
 
 ## Why an app reads
 
-node2 is a Member, and a Member reads no object of a sibling as itself
-(`mod/user/src/authorize_see_objects.go`). An app of node2 reads one through
+node2 is a Member, and a Member reads no object of a sibling as itself:
+`mod.objects.read_object_action` goes to a trusted member or a manager
+(`mod/user` authorizers). An app of node2 reads one through
 the chain node1 → node2 → app, as in `app-chain-reach`, and its query rides
 the link from node2 to node1 that the ban closes.
 
@@ -36,7 +37,7 @@ the link from node2 to node1 that the ban closes.
 Not asserted. astral-docs (`topics/user-and-swarm.md`, `user.expel`) say the
 ban is "for good" and that the node's contract is cleared, and say nothing
 about a stream the member opened earlier. In astrald, a query is authorized
-once, when it arrives (`mod/objects/src/op_read.go` asks SeeObjects, which the
+once, when it arrives (`mod/objects/src/op_read.go` asks ReadObject, which the
 reader holds through its chain), and nothing re-checks a running stream. The
 ban closes the links between node1 and node2 from both sides: node1's when it
 adds the expulsion (`mod/user/src/swarm_store.go` `onExpulsionAdded`,

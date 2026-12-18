@@ -2,7 +2,7 @@
 
 A provider app on node1 advertises a private service through services
 discovery; a consumer app that asked its host for discovery of it finds the
-provider and calls it, and an app without a discovery permit is told the
+provider and calls it, and an app without a discovery clause is told the
 service is not granted and sees no offering.
 
 - **env** node · **start** claimed node1 (`bootstrap-user-software-key`) ·
@@ -13,15 +13,15 @@ service is not granted and sees no offering.
      `apps.ServeWith` with its own client: it answers the `echo` op with the
      `msg` it receives and advertises the `echo-local` service, private;
   2. the consumer app registers on node1 and asks its host for a
-     `ServiceDiscovery` permit scoped to `echo-local` with
+     `DiscoverService` clause scoped to `echo-local` with
      `apphost.request_contract`; the User answers the request on node1
-     (`tests/e2e/internal/provider` `RequestPermits`). Its one-shot discovery
+     (`tests/e2e/internal/provider` `RequestClauses`). Its one-shot discovery
      of `echo-local` finds the provider alone, with a complete initial outcome
      and no `services.not_granted` (`consumer_found_the_provider`);
   3. the consumer calls `echo` on the discovered provider with `msg=hello` and
      receives `hello` (`provider_echoed`); the provider saw the consumer as the
      caller (`provider_saw_the_consumer`);
-  4. a stranger app with no discovery permit runs the same one-shot discovery:
+  4. a stranger app with no discovery clause runs the same one-shot discovery:
      it receives no offering, a complete outcome, and `services.not_granted`
      naming `echo-local` (`stranger_filtered`).
 - **oracle** `verify.py` — every step held, plus the whole story again with
@@ -41,11 +41,11 @@ the only Privileged node's answerer, approves the consumer's request on node1
 itself.
 
 On a claimed node every app hosted there is a swarm caller and sees the open
-offerings without a permit (`isSwarmCaller`, `mod/services/src/visibility.go`).
-The provider is private so that the permit alone decides what an app sees: the
+offerings without a clause (`isSwarmCaller`, `mod/services/src/visibility.go`).
+The provider is private so that the clause alone decides what an app sees: the
 consumer finds it, and the stranger, which holds the same standing but no
-permit, sees nothing. The `not_granted` notice is computed from the names asked
-for and the caller's permits alone (`notGranted` in the same file), so the
+clause, sees nothing. The `not_granted` notice is computed from the names asked
+for and the caller's clauses alone (`notGranted` in the same file), so the
 consumer's discovery carrying none, and the stranger's carrying `echo-local`,
 is what pairs the two.
 

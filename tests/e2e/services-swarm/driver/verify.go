@@ -17,7 +17,7 @@ func verify(w *world) error {
 	if err != nil {
 		return err
 	}
-	if err := w.request(cli, provider.DiscoveryPermit("oracle-check")); err != nil {
+	if err := w.request(cli, provider.DiscoveryClause("oracle-check")); err != nil {
 		return err
 	}
 	f := servicescli.New(nil, cli)

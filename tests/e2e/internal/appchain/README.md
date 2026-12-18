@@ -6,14 +6,14 @@ loads it.
 
 | file | holds |
 |------|-------|
-| `app.go` | `App`, `Register` on a node, `Request` and `CheckRequest` for SeeObjects, `StoreBait`, `Read` from another node, `AwaitRefusal` and `AwaitRead` with their `Check` forms |
+| `app.go` | `App`, `Register` on a node, `Request` and `CheckRequest` for ReadObject (`objects.ReadObjectAction`), `StoreBait`, `Read` from another node, `AwaitRefusal` and `AwaitRead` with their `Check` forms |
 | `discovery.go` | `Advertise` a provider on a node, `Discover` as an app (a `provider.Discovery`, which holds `Hidden` and `Finds`), `AwaitDiscovery`, and the `Check` forms of the discovery steps: `CheckDiscoveryRequest`, `CheckDiscoveryHidden`, `CheckDiscoveryFound` |
 | `set.go` | `ReadSet` of a node's swarm state, `Chain`, and `Set.Problems`, the check of a request's contracts |
 | `judge.go` | `NewChain` from the strings of a fact, and `Judge`, the wait for every node's set to hold a chain |
 
 An `App` is registered through the node's own token with no VFS, and calls with
 a client of its own token. `Request` calls `apphost.request_contract` for
-SeeObjects at delegation 0, has a client of the User approve the request on a
+ReadObject at delegation 0, has a client of the User approve the request on a
 Privileged node as that node (`provider.RequestContract`), and returns the contract from the
 host to the app.
 
@@ -25,7 +25,7 @@ since a route that the swarm state sync has not made yet is no refusal.
 `Set.Problems(Chain)` lists what a node's set lacks of a request's chain or
 holds beyond it: the request, the Approval, one host link from the approver and
 one app link from the host, both naming the request and signed by both parties.
-The host link passes SeeObjects at delegation 1, the app link at delegation 0,
+The host link passes ReadObject at delegation 1, the app link at delegation 0,
 and the app link expires no later than the host link. No contract names the app
 but one of its host.
 

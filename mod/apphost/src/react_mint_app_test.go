@@ -17,16 +17,16 @@ import (
 
 // mintAuth signs and indexes as registerAuth does. It allows
 // ApproveAppRegistrationAction to every identity in approvers, and to the
-// actors the host clause of host allows.
+// actors selfApproves of host allows.
 type mintAuth struct {
 	registerAuth
 	host      *Module
 	approvers []*astral.Identity
 }
 
-func (a mintAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+func (a mintAuth) Authorize(ctx *astral.Context, action auth.Authorizable) bool {
 	approve, ok := action.(*apphost.ApproveAppRegistrationAction)
-	return ok && (slices.ContainsFunc(a.approvers, approve.Actor().IsEqual) || a.host.AuthorizeApproveAppRegistration(ctx, approve))
+	return ok && (slices.ContainsFunc(a.approvers, approve.Actor().IsEqual) || a.host.selfApproves(ctx, approve))
 }
 
 // minter returns the module of host self with register_self_approve in its
@@ -103,12 +103,12 @@ func TestReactorSignsHostedAppWithRequestID(t *testing.T) {
 }
 
 // TestStoreAppContractHostedApp: storeAppContract signs with the key a contract
-// from this node to the key's identity that permits HostedAppAction alone and
+// from this node to the key's identity that holds the hosting clauses alone and
 // names the request it is given, and indexes the contract after the key is
 // stored and indexed. Salvaged from #655.
 func TestStoreAppContractHostedApp(t *testing.T) {
 	steps := &registerSteps{}
-	mod := serveAppsRegistrar(t)
+	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
@@ -124,8 +124,8 @@ func TestStoreAppContractHostedApp(t *testing.T) {
 	if !sc.Issuer.IsEqual(mod.node.Identity()) || !sc.Subject.IsEqual(guestID) {
 		t.Fatalf("signed a contract from %v to %v; want from %v to %v", sc.Issuer, sc.Subject, mod.node.Identity(), guestID)
 	}
-	if len(sc.Permits) != 1 || sc.Permits[0].Action != astral.String8(apphost.HostedAppAction{}.ObjectType()) {
-		t.Fatalf("the contract permits %v; want HostedAppAction alone", sc.Permits)
+	if got := actions(sc.Clauses); !slices.Equal(got, hostingClauses) {
+		t.Fatalf("the contract holds %v; want %v", got, hostingClauses)
 	}
 	if sc.RequestID == nil || !sc.RequestID.IsEqual(requestID) {
 		t.Fatalf("the contract names request %v; want %v", sc.RequestID, requestID)
@@ -140,8 +140,8 @@ func TestStoreAppContractHostedApp(t *testing.T) {
 
 // TestMintRetriesAfterAFailedKeyWrite: a pass whose store of the app's key
 // fails returns the error and leaves the request with no result, since the
-// hosted_app contract is not indexed; the next pass, with a working store, mints
-// the app and returns its hosted_app contract, which names the request.
+// hosting contract is not indexed; the next pass, with a working store, mints
+// the app and returns its hosting contract, which names the request.
 func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
 	self, privileged := astral.GenerateIdentity(), astral.GenerateIdentity()
 	req := registrationFiledBy(self)
@@ -154,7 +154,7 @@ func TestMintRetriesAfterAFailedKeyWrite(t *testing.T) {
 		t.Fatalf("a pass with a failing key store answered %v, %v; want an error and no result", out, err)
 	}
 	if got := steps.taken(); slices.Contains(got, stepIndexRelay) {
-		t.Fatalf("a failed key store took steps %q; want no hosted_app contract indexed", got)
+		t.Fatalf("a failed key store took steps %q; want no hosting contract indexed", got)
 	}
 
 	steps.mu.Lock()

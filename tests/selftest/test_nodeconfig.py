@@ -60,10 +60,11 @@ class TestNodeConfig(unittest.TestCase):
         self.assertEqual(authorizer["endpoint"],
                          "http://127.0.0.1:20805/authorize")
         # the authority answers mail and delegated reads, nothing else; a node
-        # hosts a mailbox under its identity's contract, never under an
-        # external authority's word
+        # hosts a mailbox under the contract it issues the identity, never
+        # under an external authority's word
         self.assertEqual(authorizer["actions"], [
-            "mod.messaging.send_action", "mod.messaging.receive_action",
+            "mod.messaging.send_message_action",
+            "mod.messaging.receive_message_action",
             "mod.messaging.read_mailbox_action"])
         self.assertEqual(authorizer["actions"], AUTH_ACTIONS)
 

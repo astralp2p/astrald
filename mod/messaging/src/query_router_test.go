@@ -26,16 +26,16 @@ type fakeAuth struct {
 	allow bool
 
 	mu    sync.Mutex
-	asked []authapi.ActionObject
+	asked []authapi.Authorizable
 }
 
-func (f *fakeAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (f *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	f.record(action)
 	return f.allow
 }
 
 // SignedContracts answers from the real index and records a hosting lookup as
-// a HostMailboxAction of the mailbox.
+// a HostedMailboxRole of the mailbox.
 func (f *fakeAuth) SignedContracts() authmod.ContractQueryBuilder {
 	return &recordingQuery{f: f, q: f.Module.SignedContracts()}
 }
@@ -57,7 +57,7 @@ func (r *recordingQuery) WithSubject(id *astral.Identity) authmod.ContractQueryB
 }
 func (r *recordingQuery) WithAction(actions ...astral.Object) authmod.ContractQueryBuilder {
 	for _, a := range actions {
-		_, isHosting := a.(*messaging.HostMailboxAction)
+		_, isHosting := a.(*messaging.HostedMailboxRole)
 		r.hosting = r.hosting || isHosting
 	}
 	r.q = r.q.WithAction(actions...)
@@ -65,22 +65,22 @@ func (r *recordingQuery) WithAction(actions ...astral.Object) authmod.ContractQu
 }
 func (r *recordingQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, error) {
 	if r.hosting {
-		r.f.record(&messaging.HostMailboxAction{Action: authapi.NewAction(r.subject)})
+		r.f.record(&messaging.HostedMailboxRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(r.subject)}})
 	}
 	return r.q.Find(ctx)
 }
 
-func (f *fakeAuth) record(action authapi.ActionObject) {
+func (f *fakeAuth) record(action authapi.Authorizable) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, action)
 }
 
 // questions answers every action the authority was asked about, in order.
-func (f *fakeAuth) questions() []authapi.ActionObject {
+func (f *fakeAuth) questions() []authapi.Authorizable {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]authapi.ActionObject(nil), f.asked...)
+	return append([]authapi.Authorizable(nil), f.asked...)
 }
 
 type bufWriteCloser struct {

@@ -19,28 +19,20 @@ var evaluatorName = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
 // maxEndpointLen is the longest endpoint mod.vfs.info carries.
 const maxEndpointLen = 255
 
-// SetEvaluator sets the evaluator of a VFS as the node; see vfs.Module.
+// SetEvaluator sets the evaluator of a VFS as the node, which names any op; see vfs.Module.
 func (mod *Module) SetEvaluator(id *astral.Identity, endpoint string) error {
-	return mod.vfsOf(mod.identity, id).SetEvaluator(astral.NewContext(nil), endpoint)
+	return mod.setEvaluator(id, endpoint, true)
 }
 
-// SetEvaluator writes the evaluator endpoint of the VFS; an empty endpoint clears it. The caller must be the VFS
-// identity, a root caller or a manage holder. The VFS identity names vfs.authorize, or any op on itself; a root
-// caller or a manage holder names any op.
+// setEvaluator writes the evaluator endpoint of the VFS id; an empty endpoint clears it. Unless anyOp, the endpoint
+// names vfs.authorize, or any op on id.
 //
-// why: the field decides who reads and writes the VFS, so it is set by whoever may set a permit for it, and by an
-// administrator.
 // why the op rule: the node asks the evaluator as itself, so an app naming any op of another identity would make
 // the node run that op.
 // note: the lock is taken before the existence check, and existence is checked before the endpoint.
-func (v *vfs) SetEvaluator(ctx *astral.Context, endpoint string) error {
-	admin := v.mod.authorizeManage(ctx, v.caller) == nil
-	if !admin && (v.caller.IsZero() || !v.caller.IsEqual(v.id)) {
-		return vfsapi.ErrNotPermitted
-	}
-
-	return v.mod.runLockedTx(v.id, func(tx *DB) error {
-		vol, err := tx.findVolume(v.id)
+func (mod *Module) setEvaluator(id *astral.Identity, endpoint string, anyOp bool) error {
+	return mod.runLockedTx(id, func(tx *DB) error {
+		vol, err := tx.findVolume(id)
 		if err != nil {
 			return err
 		}
@@ -52,7 +44,7 @@ func (v *vfs) SetEvaluator(ctx *astral.Context, endpoint string) error {
 		switch {
 		case !ok:
 			return vfsapi.ErrInvalidEndpoint
-		case !admin && op != vfsapi.MethodAuthorize && !isIdentity(target, v.id):
+		case !anyOp && op != vfsapi.MethodAuthorize && !isIdentity(target, id):
 			return vfsapi.ErrNotPermitted
 		}
 		return tx.setVolumeEvaluator(vol.ID, endpoint)
@@ -76,7 +68,7 @@ func parseEvaluator(endpoint string) (target, op string, ok bool) {
 //
 // note: nothing remembers an answer; every call puts the question again.
 // note: the timeout is the auth module's default for an external question.
-func (v *vfs) askEvaluator(ctx *astral.Context, action auth.ActionObject) bool {
+func (v *vfs) askEvaluator(ctx *astral.Context, action auth.Authorizable) bool {
 	mod, vfsID := v.mod, v.id
 	if action.Actor().IsZero() || vfsID.IsZero() {
 		return false

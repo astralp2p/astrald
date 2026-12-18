@@ -29,7 +29,7 @@ type stubApphost struct {
 }
 
 // MintApp mints an identity whose key the node's crypto index holds, as
-// apphost does; it signs no hosted_app contract, which apphost's tests cover.
+// apphost does; it signs no hosting contract, which apphost's tests cover.
 func (s *stubApphost) MintApp(*astral.Context) (*astral.Identity, error) {
 	key := secp256k1.New()
 	if err := s.crypto.AddToIndex(key); err != nil {

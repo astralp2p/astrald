@@ -1,0 +1,52 @@
+package user
+
+import (
+	"testing"
+	"time"
+
+	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/astral"
+)
+
+func registerSignerAction(actor, keyOf *astral.Identity) *auth.RegisterSignerAction {
+	return &auth.RegisterSignerAction{Check: auth.NewCheck(actor), Key: secp256k1.FromIdentity(keyOf)}
+}
+
+// TestOnlyTheUserRegistersASigner: the user registers a signer for any key as
+// itself, and its row answers for the user alone, so a contract from the user,
+// a manager or a stranger carries nothing; the index refuses a key-narrowed
+// clause.
+func TestOnlyTheUserRegistersASigner(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	app, ofManager, ofStranger := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := authWalk(t, userID, nodeID)
+	manager := astral.GenerateIdentity()
+	seedMember(t, authority, userID, manager, time.Hour, managerRole)
+
+	indexClause(t, authority, userID, app, registerSignerType, 0)
+	indexClause(t, authority, manager, ofManager, registerSignerType, 0)
+	indexClause(t, authority, astral.GenerateIdentity(), ofStranger, registerSignerType, 0)
+	cs := astral.NewBundle()
+	if err := cs.Append(secp256k1.FromIdentity(app)); err != nil {
+		t.Fatalf("append key: %v", err)
+	}
+	refuseClause(t, authority, userID, astral.GenerateIdentity(), &auth.Clause{Type: astral.String8(registerSignerType), Constraints: cs})
+
+	ctx := astral.NewContext(nil)
+	for _, c := range []struct {
+		name  string
+		actor *astral.Identity
+		want  bool
+	}{
+		{"the user", userID, true},
+		{"the subject of the user's contract", app, false},
+		{"a manager", manager, false},
+		{"the subject of a manager's contract", ofManager, false},
+		{"the subject of a stranger's contract", ofStranger, false},
+	} {
+		if got := authority.Authorize(ctx, registerSignerAction(c.actor, c.actor)); got != c.want {
+			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
+		}
+	}
+}

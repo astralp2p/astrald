@@ -38,13 +38,13 @@ func Throwaway() Signer {
 }
 
 // Request returns the ContractRequest that filer files for a new app and signs,
-// asking for each of actions as a permit.
+// asking for each of actions as a clause.
 func Request(ctx *astral.Context, filer Signer, actions ...string) (*user.SignedContractRequest, error) {
-	permits := make([]*auth.Permit, len(actions))
+	clauses := make([]*auth.Clause, len(actions))
 	for i, action := range actions {
-		permits[i] = &auth.Permit{Action: astral.String8(action)}
+		clauses[i] = &auth.Clause{Type: astral.String8(action)}
 	}
-	body := user.NewContractRequest(filer.ID, astral.GenerateIdentity(), permits)
+	body := user.NewContractRequest(filer.ID, astral.GenerateIdentity(), clauses)
 	sig, err := filer.Sign(ctx, body)
 	if err != nil {
 		return nil, err
@@ -77,20 +77,20 @@ func (b *Batch) Entries() []astral.Object {
 }
 
 // Approve returns the batch of approver for the request req: one link from
-// approver to the filer, with each permit of req delegable one hop.
+// approver to the filer, with each clause of req delegable one hop.
 func Approve(ctx *astral.Context, approver Signer, req *user.SignedContractRequest) (*Batch, error) {
 	requestID, err := astral.ResolveObjectID(req)
 	if err != nil {
 		return nil, err
 	}
-	permits := make([]*auth.Permit, len(req.Permits))
+	clauses := make([]*auth.Clause, len(req.Permits))
 	for i, p := range req.Permits {
-		permits[i] = &auth.Permit{Action: p.Action, Delegation: 1}
+		clauses[i] = &auth.Clause{Type: p.Type, Delegation: 1}
 	}
 	link := &auth.Contract{
 		Issuer:    approver.ID,
 		Subject:   req.FiledBy,
-		Permits:   permits,
+		Clauses:   clauses,
 		ExpiresAt: astral.Time(time.Now().Add(validity)),
 		RequestID: requestID,
 	}
@@ -132,9 +132,9 @@ func Countersign(ctx *astral.Context, subject Signer, b *Batch) (*user.ContractS
 }
 
 // Membership returns the Membership that userSigner issues to subject, with the
-// permits of actions, signed by both.
-func Membership(ctx *astral.Context, userSigner, subject Signer, actions ...string) (*auth.SignedContract, error) {
-	c, err := user.NewMembership(userSigner.ID, subject.ID, nil, astral.Time(time.Now().Add(validity)), actions...)
+// roles named, signed by both.
+func Membership(ctx *astral.Context, userSigner, subject Signer, roles ...string) (*auth.SignedContract, error) {
+	c, err := user.NewMembership(userSigner.ID, subject.ID, nil, astral.Time(time.Now().Add(validity)), roles...)
 	if err != nil {
 		return nil, err
 	}

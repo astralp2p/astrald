@@ -13,30 +13,14 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// The caps on the open join requests this node carries, which it checks
-// before it files one.
-//
-// why: user.carry_join needs only a link, and every entry a carrier files
-// stays in the set of every member, so the carrier rate-limits what it files.
-// why only the requests this node carries: a member may file a join request
-// for any joiner, and such requests must not refuse the joiner here.
-// note: an expired request stays in the set and counts toward no cap.
+// why: user.carry_join needs only a link, and every entry a carrier files stays in every member's set.
 const (
-	// maxOpenJoinRequestsPerCaller caps the open requests this node carries
-	// for one joiner.
-	//
-	// note: reuse keeps one open request per set of powers, so this cap trips
-	// only when reuse is bypassed.
-	maxOpenJoinRequestsPerCaller = 4
-	// maxOpenJoinRequestsPerCarrier caps the open requests this node carries.
+	maxOpenJoinRequestsPerCaller  = 4
 	maxOpenJoinRequestsPerCarrier = 64
 )
 
 // openJoinRequest returns the open join request this node carries for joiner
 // for powers, else files a new one unless a cap refuses it.
-//
-// why reuse: the joiner calls again after a restart of either node, and a
-// request filed per call would only grow the set.
 func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers string) (*userapi.SignedJoinRequest, error) {
 	carrier := mod.node.Identity()
 	var found *userapi.SignedJoinRequest
@@ -65,8 +49,6 @@ func (mod *Module) openJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 	return mod.fileJoinRequest(ctx, joiner, powers)
 }
 
-// fileJoinRequest files a join request this node carries for joiner for
-// powers. It is filed now and open for user.RequestTimeout.
 func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity, powers string) (*userapi.SignedJoinRequest, error) {
 	r := userapi.NewJoinRequest(joiner, mod.node.Identity(), powers)
 	sig, err := mod.Crypto.Sign(ctx, secp256k1.FromIdentity(r.Carrier), r)
@@ -81,15 +63,10 @@ func (mod *Module) fileJoinRequest(ctx *astral.Context, joiner *astral.Identity,
 	return signed, nil
 }
 
-// proposeJoin returns the proposal of the membership that answers the join
-// request r: the one SwarmState holds, else a new one this node signs and
-// files. This node is the issuer when it holds the manage_swarm power and r
-// asks for no power or manage_user_data alone, else the user is.
-//
-// why the lookup: an ASN.1 signature is randomized, so a second signature of
-// the same proposal is a second entry.
-// why the issuer is picked here: the joiner signs the body before anyone
-// approves it, so the body names who approves.
+// proposeJoin returns the proposal that answers r, the one SwarmState holds
+// or a new one this node files. This node issues it when it holds the manager
+// role and r asks for no more than the trusted-member role, else the user.
+// why the lookup: an ASN.1 signature is randomized, so a second signature would be a second entry.
 func (mod *Module) proposeJoin(ctx *astral.Context, r *userapi.SignedJoinRequest) (*userapi.SignedContractProposal, error) {
 	id, err := astral.ResolveObjectID(r)
 	if err != nil {
@@ -101,8 +78,8 @@ func (mod *Module) proposeJoin(ctx *astral.Context, r *userapi.SignedJoinRequest
 	}
 	issuer := mod.Identity()
 	node := mod.node.Identity()
-	if (len(words) == 0 || slices.Equal(words, []string{userapi.ManageUserDataAction{}.PermitWord()})) &&
-		mod.Auth.Authorize(ctx, &userapi.ManageSwarmAction{Action: auth.NewAction(node)}) {
+	if (len(words) == 0 || slices.Equal(words, []string{userapi.SwarmTrustedMemberRole{}.ClauseWord()})) &&
+		mod.Auth.Authorize(ctx, &userapi.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(node)}}) {
 		issuer = node
 	}
 	body, err := joinProposal(issuer, id, r.JoinRequest)
@@ -124,35 +101,25 @@ func (mod *Module) proposeJoin(ctx *astral.Context, r *userapi.SignedJoinRequest
 	return p, nil
 }
 
-// joinProposal returns the one proposal that answers the join request r,
-// whose entry ID is id: issuer admits the joiner with the powers r asks for and
-// nothing else, until JoinMembershipExpiry of r, and the carrier of r proposes
-// it. It reads no clock, so every node builds the same body for r.
-//
-// why one body: the joiner and the issuer sign the same contract at different
-// times and on different nodes, and the approver checks the proposal against
-// this body.
+// joinProposal returns the one proposal that answers r, whose entry ID is id.
+// why no clock: the joiner, the issuer and the approver build the same body on different nodes.
 func joinProposal(issuer *astral.Identity, id *astral.ObjectID, r *userapi.JoinRequest) (*userapi.ContractProposal, error) {
 	words, err := userapi.ParsePowers(string(r.Powers))
 	if err != nil {
 		return nil, err
 	}
-	actions := make([]string, len(words))
+	roles := make([]string, len(words))
 	for i, w := range words {
-		actions[i], _ = userapi.PowerAction(w)
+		roles[i], _ = userapi.PowerRole(w)
 	}
-	// why no issuer bound: the user key holds no membership, and a node that
-	// issues one keeps the default expiry; readers check the issuer's own
-	// membership is in force.
 	expiry := userapi.JoinMembershipExpiry(r, usermod.DefaultContractValidity, astral.Time{})
-	c, err := userapi.NewMembership(issuer, r.Joiner, id, expiry, actions...)
+	c, err := userapi.NewMembership(issuer, r.Joiner, id, expiry, roles...)
 	if err != nil {
 		return nil, err
 	}
 	return &userapi.ContractProposal{Contract: c, ProposedBy: r.Carrier}, nil
 }
 
-// proposalIn returns the entry of set that proposes body, or nil.
 func proposalIn(set swarmstate.View, body *userapi.ContractProposal) (found *userapi.SignedContractProposal) {
 	want, err := astral.ResolveObjectID(body)
 	if err != nil {
@@ -172,8 +139,7 @@ func proposalIn(set swarmstate.View, body *userapi.ContractProposal) (found *use
 	return found
 }
 
-// membershipIn returns the membership of id in the swarm of swarmUser in set
-// that is in force at now and expires last, or nil. It reads no ban.
+// membershipIn returns the membership of id in force at now that expires last, or nil; it reads no ban.
 func membershipIn(set swarmstate.View, swarmUser, id *astral.Identity, now time.Time) (found *auth.SignedContract) {
 	for _, sc := range swarmstate.Memberships(set, swarmUser, now) {
 		if sc.Subject.IsEqual(id) && (found == nil || sc.ExpiresAt.Time().After(found.ExpiresAt.Time())) {

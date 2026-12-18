@@ -47,7 +47,7 @@ def first_difference(want: list, got: list) -> int | None:
 async def write_object(c, data: bytes, *, chunk: int = MiB) -> str:
     """Store data as one raw object on the node behind c; its object id text.
 
-    why no target: StoreObjects admits the User and the node itself, and no
+    why no target: StoreObject admits the User and the node itself, and no
     sibling, so the node that stores the object is the one that writes it.
 
     why create + write + commit: objects.store canonicalizes a typed object

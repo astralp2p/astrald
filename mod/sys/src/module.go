@@ -9,7 +9,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/sys"
 	"github.com/astralp2p/astrald/mod/tree"
 	"github.com/astralp2p/astrald/mod/user"
@@ -17,7 +16,6 @@ import (
 
 type Deps struct {
 	Apphost apphostmod.Module
-	Auth    authmod.Module
 	Tree    tree.Module
 }
 
@@ -28,7 +26,7 @@ type OptionalDeps struct {
 // appProvisioner mints an App identity: a key pair, a signed app contract
 // and an access token.
 type appProvisioner interface {
-	ProvisionApp(ctx *astral.Context, permits []*authapi.Permit, allowSudo bool) (*apphostapi.AccessToken, error)
+	ProvisionApp(ctx *astral.Context, clauses []*authapi.Clause) (*apphostapi.AccessToken, error)
 }
 
 type Module struct {

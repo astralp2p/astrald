@@ -190,11 +190,11 @@ func TestCarryJoinHandsOverExistingMembership(t *testing.T) {
 	}
 }
 
-// TestCarryJoinProposalIssuer: a carrier that holds the manage_swarm power
-// proposes a membership issued by itself for no power or manage_user_data
-// alone, and one issued by the user for manage_swarm; a carrier without the
-// power proposes the user's. The node approves only what it issues: it finds
-// no proposal for manage_swarm, and is refused without the power.
+// TestCarryJoinProposalIssuer: a carrier that holds the manager role proposes
+// a membership issued by itself for no power or manage_user_data alone, and
+// one issued by the user for manage_swarm; a carrier without the role proposes
+// the user's. The node approves only what it issues: it is refused a join for
+// manage_swarm, and any join without the role.
 func TestCarryJoinProposalIssuer(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -205,8 +205,8 @@ func TestCarryJoinProposalIssuer(t *testing.T) {
 	}{
 		{"a manager, no power", true, "", true, usermod.ErrJoinerNotSigned},
 		{"a manager, manage_user_data", true, "manage_user_data", true, usermod.ErrJoinerNotSigned},
-		{"a manager, manage_swarm", true, "manage_swarm", false, usermod.ErrNoJoinProposal},
-		{"a manager, both powers", true, "manage_swarm,manage_user_data", false, usermod.ErrNoJoinProposal},
+		{"a manager, manage_swarm", true, "manage_swarm", false, usermod.ErrNoPower},
+		{"a manager, both powers", true, "manage_swarm,manage_user_data", false, usermod.ErrNoPower},
 		{"no manager, no power", false, "", false, usermod.ErrNoPower},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -242,8 +242,8 @@ func TestCarryJoinSendsTheIssuerLink(t *testing.T) {
 	if err := setActive(f.mod, f.userID, active); err != nil {
 		t.Fatal(err)
 	}
-	link := contractWith(f.userID, manager, userapi.MemberAction{}.ObjectType(), manageSwarmAction)
-	f.auth.seed(contractWith(f.userID, manager, manageSwarmAction))
+	link := contractWith(f.userID, manager, userapi.SwarmMemberRole{}.ObjectType(), managerRole)
+	f.auth.seed(contractWith(f.userID, manager, managerRole))
 	f.auth.seed(link)
 
 	objs := f.carry(t, f.joiner, "")
@@ -372,8 +372,8 @@ func TestProposalBodyCanonicalForRequest(t *testing.T) {
 	switch {
 	case !c.Issuer.IsEqual(userID) || !c.Subject.IsEqual(joiner):
 		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, userID, joiner)
-	case len(c.Permits) != 2 || !userapi.IsMembership(c) || len(c.HasPermit(userapi.ManageUserDataAction{}.ObjectType())) == 0:
-		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Permits)
+	case len(c.Clauses) != 2 || !userapi.IsMembership(c) || len(c.HasClause(userapi.SwarmTrustedMemberRole{}.ObjectType())) == 0:
+		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Clauses)
 	case c.RequestID == nil || !c.RequestID.IsEqual(id):
 		t.Fatalf("proposed for the request %v; want %v", c.RequestID, id)
 	case !c.ExpiresAt.Time().Equal(r.FiledAt.Time().Add(usermod.DefaultContractValidity)):

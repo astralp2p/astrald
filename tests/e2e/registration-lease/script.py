@@ -37,7 +37,7 @@ import time
 import astral
 from astral.types import Duration, ObjectID
 
-from lib import jsonops, permits
+from lib import jsonops
 from lib.sessionio import load, write_facts
 
 # why short: the node clamps a request down, never up, so a small lease is
@@ -62,9 +62,8 @@ RENEWED_LEASE_SECONDS = 120
 
 # why a minted identity and not the node's token: the op refuses to register the
 # node as a describer of its own objects (ErrExternalRegistrationSelf), and the
-# node's token authenticates as the node. Registering is also gated on
-# serve_objects, which the minted app asks its host for after registering.
-SERVE_OBJECTS = "mod.auth.serve_objects_action"
+# node's token authenticates as the node. A minted app registers as a
+# describer by its hosted identity role, with no contract.
 
 # Any well-formed id. Nothing has to resolve: the fan-out reaches every
 # registered describer whatever the object is, and the fan-out is the subject.
@@ -85,11 +84,8 @@ def _docs(raw: bytes) -> list:
     return out
 
 
-async def mint_describer(node, endpoint: str, user_token: str) -> dict:
-    """A fresh identity holding serve_objects, which is what registering needs.
-
-    The app registers with no permits, then asks its host for serve_objects
-    with `apphost.request_contract` while the User answers (lib/permits.py).
+async def mint_describer(node) -> dict:
+    """A fresh app the node hosts, which is what registering needs.
 
     why jsonops: the registration is one `mod.apphost.register_request` sent
     as JSON, and the token comes back as JSON with no codec of the script's own.
@@ -97,9 +93,7 @@ async def mint_describer(node, endpoint: str, user_token: str) -> dict:
     token = await jsonops.value(
         node, "apphost.register?in=json&out=json",
         body={"Type": "mod.apphost.register_request", "Object": {}})
-    app = {k.lower(): v for k, v in token.items()}
-    await permits.grant(endpoint, app["token"], app["identity"], user_token, [SERVE_OBJECTS])
-    return app
+    return {k.lower(): v for k, v in token.items()}
 
 
 async def timed_describe(client) -> float:
@@ -111,12 +105,12 @@ async def timed_describe(client) -> float:
 
 async def main():
     doc = load()
-    n1, user = doc["nodes"]["node1"], doc["facts"]["user_token"]
+    n1 = doc["nodes"]["node1"]
     facts = {"lease_seconds": LEASE_SECONDS}
 
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as node:
-        gone = await mint_describer(node, n1["endpoint"], user)
-        kept = await mint_describer(node, n1["endpoint"], user)
+        gone = await mint_describer(node)
+        kept = await mint_describer(node)
 
     facts["gone_identity"] = gone["identity"]
     facts["kept_identity"] = kept["identity"]

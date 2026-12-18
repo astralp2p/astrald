@@ -30,7 +30,7 @@ func scenarios(w *world, facts map[string]bool) error {
 		return err
 	}
 	f := servicescli.New(nil, cli)
-	if err := w.request(cli, provider.DiscoveryPermitOn([]*astral.Identity{w.node1}, "player", "wallet")); err != nil {
+	if err := w.request(cli, provider.DiscoveryClauseOn([]*astral.Identity{w.node1}, "player", "wallet")); err != nil {
 		return err
 	}
 	id1, c1, err := w.app(w.admin1, w.n1)
@@ -87,7 +87,7 @@ func scenarios(w *world, facts map[string]bool) error {
 	}
 
 	// the scope widens to player and wallet, slow and none, on any node
-	if err := w.request(cli, provider.DiscoveryPermit("player", "wallet", "slow", "none")); err != nil {
+	if err := w.request(cli, provider.DiscoveryClause("player", "wallet", "slow", "none")); err != nil {
 		return err
 	}
 	if err := step(facts, "swarm_one_shot_complete", awaitTwo(w, f)); err != nil {
@@ -100,7 +100,7 @@ func scenarios(w *world, facts map[string]bool) error {
 // node1's provider and node2's private one.
 //
 // why a wait: node2's provider answers for the app only once the swarm state
-// sync delivered the contracts of the widened permit to node2.
+// sync delivered the contracts of the widened clause to node2.
 func awaitTwo(w *world, f *servicescli.Client) error {
 	deadline := time.Now().Add(30 * time.Second)
 	for {
@@ -109,15 +109,15 @@ func awaitTwo(w *world, f *servicescli.Client) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("swarm discovery after the permit widened: %+v; want node1's player and node2's private one", r)
+			return fmt.Errorf("swarm discovery after the clause widened: %+v; want node1's player and node2's private one", r)
 		}
 		time.Sleep(time.Second)
 	}
 }
 
 // userSeesPrivate is the control of swarm_hides_private_from_app: the User is a
-// swarm caller and holds every discovery permit (mod/user
-// AuthorizeServiceDiscovery), so the same discovery from it finds node2's
+// swarm caller and holds mod.services.discover_service_action unconstrained
+// (mod/user authorizers), so the same discovery from it finds node2's
 // private player too, and the app's view is hidden, not empty.
 func userSeesPrivate(w *world, id1, id2 *astral.Identity, facts map[string]bool) error {
 	if w.userToken == "" {

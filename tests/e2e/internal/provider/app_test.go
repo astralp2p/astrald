@@ -8,8 +8,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// scopeOf returns the one DiscoveryScope the permit's constraints hold.
-func scopeOf(t *testing.T, p *auth.Permit) *services.DiscoveryScope {
+// scopeOf returns the one DiscoveryScope the clause's constraints hold.
+func scopeOf(t *testing.T, p *auth.Clause) *services.DiscoveryScope {
 	t.Helper()
 	objects := p.Constraints.Objects()
 	if len(objects) != 1 {
@@ -22,15 +22,15 @@ func scopeOf(t *testing.T, p *auth.Permit) *services.DiscoveryScope {
 	return scope
 }
 
-// TestDiscoveryPermitScopesTheServicesToAnyNode: the permit names the discovery
+// TestDiscoveryClauseScopesTheServicesToAnyNode: the clause names the discovery
 // action, passes the node's constraint validation, and allows each named
 // service on any node and no other service.
-func TestDiscoveryPermitScopesTheServicesToAnyNode(t *testing.T) {
-	p := DiscoveryPermit("a", "b")
-	if string(p.Action) != (services.ServiceDiscoveryAction{}).ObjectType() {
-		t.Fatalf("action %q; want the ServiceDiscovery action", p.Action)
+func TestDiscoveryClauseScopesTheServicesToAnyNode(t *testing.T) {
+	p := DiscoveryClause("a", "b")
+	if string(p.Type) != (services.DiscoverServiceAction{}).ObjectType() {
+		t.Fatalf("action %q; want the DiscoverService action", p.Type)
 	}
-	if err := (services.ServiceDiscoveryAction{}).ValidateConstraints(p.Constraints); err != nil {
+	if err := (services.DiscoverServiceAction{}).ValidateConstraints(p.Constraints); err != nil {
 		t.Fatalf("the node refuses the constraints: %v", err)
 	}
 	scope := scopeOf(t, p)
@@ -45,11 +45,11 @@ func TestDiscoveryPermitScopesTheServicesToAnyNode(t *testing.T) {
 	}
 }
 
-// TestDiscoveryPermitOnScopesTheServicesToTheNodesNamed: the permit allows its
+// TestDiscoveryClauseOnScopesTheServicesToTheNodesNamed: the clause allows its
 // services on the nodes named and on no other node.
-func TestDiscoveryPermitOnScopesTheServicesToTheNodesNamed(t *testing.T) {
+func TestDiscoveryClauseOnScopesTheServicesToTheNodesNamed(t *testing.T) {
 	named, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	scope := scopeOf(t, DiscoveryPermitOn([]*astral.Identity{named}, "a"))
+	scope := scopeOf(t, DiscoveryClauseOn([]*astral.Identity{named}, "a"))
 	if !scope.Allows("a", named) {
 		t.Error("scope refuses the named node")
 	}

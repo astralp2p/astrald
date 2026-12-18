@@ -1,38 +1,26 @@
 package apphost
 
 import (
-	"errors"
-
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// ProvisionApp mints an App identity with no registration request; see
-// apphost.Module. sys.register_manager provisions the manager with it.
-//
-// note: sys.register_manager is the only caller and passes allowSudo; a new
-// caller passes false unless it provisions the manager.
-func (mod *Module) ProvisionApp(ctx *astral.Context, permits []*authapi.Permit, allowSudo bool) (*apphost.AccessToken, error) {
-	for _, p := range permits {
-		if err := provisionablePermit(p, allowSudo); err != nil {
+// ProvisionApp mints an App identity with no registration request; see apphost.Module.
+// A failed write returns the error, not a token: the app could not detect that it holds less than it was given.
+func (mod *Module) ProvisionApp(ctx *astral.Context, clauses []*authapi.Clause) (*apphost.AccessToken, error) {
+	for _, p := range clauses {
+		if err := authapi.ValidateClause(p, true); err != nil {
 			return nil, err
 		}
 	}
-	return mod.provisionApp(ctx, permits)
-}
-
-// provisionablePermit returns why ProvisionApp refuses p: the refusal of
-// authmod.RequestablePermit, lifted for mod.auth.sudo_action when allowSudo
-// is set.
-//
-// note: a sudo permit with constraints stays refused, since sudo ignores
-// constraints and RequestablePermit refuses it as invalid, not as denied.
-func provisionablePermit(p *authapi.Permit, allowSudo bool) error {
-	err := authmod.RequestablePermit(p)
-	if allowSudo && errors.Is(err, authmod.ErrNotRequestable) && string(p.Action) == (authapi.SudoAction{}).ObjectType() {
-		return nil
+	hosted, err := mod.storeAppContract(ctx, secp256k1api.New(), nil, clauses...)
+	if err != nil {
+		return nil, err
 	}
-	return err
+	if err = mod.shareAppContract(ctx, hosted); err != nil {
+		return nil, err
+	}
+	return mod.issueToken(hosted.Subject)
 }

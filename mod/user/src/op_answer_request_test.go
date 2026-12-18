@@ -46,7 +46,7 @@ type answerAuth struct {
 	local    []bool
 }
 
-func (a *answerAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (a *answerAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	c, ok := action.(*userapi.AnswerRequestAction)
 	if !ok {
 		return a.recordingAuth.Authorize(ctx, action)
@@ -145,11 +145,11 @@ func expiredExpelRequest() *userapi.SignedExpelRequest {
 }
 
 // stubKind approves a request with an Approval this node signs, under
-// ApproveExpelAction, and counts its calls in calls.
+// ExpelNodeAction, and counts its calls in calls.
 func stubKind(calls *int) answerKind {
 	return answerKind{
-		action: func(actor *astral.Identity, id *astral.ObjectID) authapi.ActionObject {
-			return &userapi.ApproveExpelAction{Action: authapi.NewAction(actor), RequestID: id}
+		action: func(actor *astral.Identity, _ *astral.ObjectID, _ astral.Object) authapi.Authorizable {
+			return &userapi.ExpelNodeAction{Check: authapi.NewCheck(actor)}
 		},
 		approve: func(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, _ astral.Object) ([]astral.Object, error) {
 			*calls++
@@ -196,7 +196,7 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 				t.Fatalf("no answer kind for %v", req.ObjectType())
 			}
 			id, caller := mustID(t, req), astral.GenerateIdentity()
-			want := kind.action(caller, id).ObjectType()
+			want := kind.action(caller, id, req).ObjectType()
 
 			refused := newAnswerFixture(t, false, req)
 			before := SwarmIDsForTest(refused.mod.swarmState)
@@ -230,13 +230,13 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 // TestRefusedDeclineLeavesTheAutoAnswer: a decline by a caller the node does
 // not let call the op over a contract request of a Privileged filer writes no
 // Decline of this node, so the AnswerContract reactor of a Privileged node
-// that holds the permit still writes its batch.
+// that holds the clause still writes its batch.
 //
 // why: this node's Decline ends its auto-answer rules, so a decline open to
 // any local caller would let it veto them.
 func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	req := f.file(t, managesSwarm, adminNetworkType)
+	req := f.file(t, managesSwarm, readObjectType)
 	before := SwarmIDsForTest(f.mod.swarmState)
 
 	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")

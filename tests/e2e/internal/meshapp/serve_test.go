@@ -32,7 +32,7 @@ func TestReadEnvReadsTheAnswerer(t *testing.T) {
 }
 
 // TestRequestDiscoveryAsksForNothingWithoutAnAnswerer: with no answerer in the
-// environment the app asks for no permit, so it needs no host to answer.
+// environment the app asks for no clause, so it needs no host to answer.
 func TestRequestDiscoveryAsksForNothingWithoutAnAnswerer(t *testing.T) {
 	if err := requestDiscovery(astral.NewContext(nil), env{}, nil, "svc"); err != nil {
 		t.Fatalf("requestDiscovery without an answerer: %v", err)

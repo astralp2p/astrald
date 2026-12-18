@@ -18,7 +18,7 @@ type mountedNode struct {
 // Siblings below depth 3 each keep their own path, and a mount resolves under its own parent only.
 func TestNodeWrapperSiblingPaths(t *testing.T) {
 	ctx := astral.NewContext(context.Background())
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 
 	names := []string{"x", "y", "z"}
 	for _, name := range names {

@@ -46,15 +46,15 @@ func pushFixture(t *testing.T, members, linked []*astral.Identity) *Module {
 
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	contracts := []*auth.SignedContract{adminNetworkMembership(userID, nodeID)}
+	contracts := []*auth.SignedContract{fixedMembership(userID, nodeID)}
 	for _, m := range members {
-		contracts = append(contracts, adminNetworkMembership(userID, m))
+		contracts = append(contracts, fixedMembership(userID, m))
 	}
 
 	mod := banModule(t, userID)
 	mod.node = &identityNode{id: nodeID}
 	mod.log = log.New(nodeID)
-	mod.Deps.Auth = &adminNetworkContracts{}
+	mod.Deps.Auth = &fixedContracts{}
 	stageMembers(t, mod, contracts...)
 	mod.Deps.Nodes = &linkedNodes{linked: linked}
 

@@ -2,7 +2,7 @@
 
 An agent on node1 calls declared tools that name node2, and node2 reads the
 agent as the caller: its app hears the agent, and its operations refuse an
-agent that holds no permit while they answer node1.
+agent that holds no clause while they answer node1.
 
 - **env** node · **start** `two-nodes` · **saves** — · **host_listener** —
   node2's app listens at node2's `host_ip`
@@ -31,16 +31,16 @@ node1 is a sibling in node2's swarm, so node2 answers node1 `nodes.links` and
 both. The driver asks both as node1 over apphost in this run, so a refusal to
 the agent is evidence about the caller node2 read.
 
-## Why the driver waits for the hosted_app contract
+## Why the driver waits for the hosted identity contract
 
-node2 admits a relay query naming the agent only under the hosted_app contract the
-agent issued to node1. `mcp.create_agent` signs and indexes one on node1, node1
-adds it to its swarm state, and node2 follows that swarm state (mod/user's
-`onContractIndexed` and `followPeer`). No step of the test hands node2 the
-contract. The sync runs on its own goroutines, so the driver waits until
-`apphost.hosts` on node2 names node1 for the agent. Without the contract every
-peer tool is refused at the link, and the refusals would say nothing about the
-operations.
+node2 admits a relay query naming the agent only under the hosted identity
+contract the agent issued to node1. `mcp.create_agent` signs and indexes one on
+node1, node1 adds it to its swarm state, and node2 follows that swarm state
+(mod/user's `onContractIndexed` and `followPeer`). No step of the test hands
+node2 the contract. The sync runs on its own goroutines, so the driver waits
+until `apphost.hosts` on node2 names node1 for the agent. Without the contract
+every peer tool is refused at the link, and the refusals would say nothing about
+the operations.
 
 ## Why an app is in here
 

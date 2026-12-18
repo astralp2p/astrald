@@ -203,8 +203,8 @@ func watch() error {
 		return err
 	}
 	cli := connect(token)
-	if err := provider.RequestPermits(ctx, cli, connect(os.Getenv("APP_USER_TOKEN")), provider.DiscoveryPermit(service)); err != nil {
-		return fmt.Errorf("the discovery permit: %w", err)
+	if err := provider.RequestClauses(ctx, cli, connect(os.Getenv("APP_USER_TOKEN")), provider.DiscoveryClause(service)); err != nil {
+		return fmt.Errorf("the discovery clause: %w", err)
 	}
 	ws := &watcherState{Identity: id.String(), Pid: os.Getpid(), Offerings: []string{}}
 	st, err := newStateFile(ws)

@@ -26,7 +26,7 @@ func (unencodableObject) ReadFrom(io.Reader) (int64, error) { return 0, nil }
 func TestNodeSetFailureDoesNotNotify(t *testing.T) {
 	ctx, cancel := astral.NewContext(context.Background()).WithCancel()
 	defer cancel()
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 
 	node, err := tree.Query(ctx, mod.Root(), "/k", true)
 	if err != nil {

@@ -38,9 +38,8 @@ func membership(t *testing.T, key *cryptoapi.PrivateKey, subject *astral.Identit
 }
 
 // claimWithKey claims n for the user of key with user.bootstrap in key mode,
-// and returns the claim Membership; n also holds the ManageSwarmAction and
-// ManageUserDataAction contracts of the claim. n indexes key as a software
-// key and signs the claim as the user through it.
+// and returns the claim Membership. n indexes key as a software key and signs
+// the claim as the user through it.
 //
 // why key mode: the test signs entries of the swarm with the user key, and no
 // word derives a key the test generates.
@@ -127,14 +126,14 @@ func awaitResult(t *testing.T, n *nodetest.Node, req *astral.ObjectID) *authapi.
 	return sc
 }
 
-// appsMinted returns the number of hosted_app contracts from n that name the
+// appsMinted returns the number of hosting contracts from n that name the
 // request req in the auth index of n.
 func appsMinted(t *testing.T, n *nodetest.Node, req *astral.ObjectID) (count int) {
 	t.Helper()
 	list, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
-		WithIssuer(n.Identity()).WithAction(&apphost.HostedAppAction{}).Find(astral.NewContext(nil))
+		WithIssuer(n.Identity()).WithAction(&apphost.HostedIdentityRole{}).Find(astral.NewContext(nil))
 	if err != nil {
-		t.Fatalf("find the hosted_app contracts of %v: %v", n.Identity(), err)
+		t.Fatalf("find the hosting contracts of %v: %v", n.Identity(), err)
 	}
 	for _, sc := range list {
 		if sc.RequestID != nil && sc.RequestID.IsEqual(req) {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -16,7 +17,7 @@ const notMembershipText = "contract is not a membership"
 func notMembership(err error) bool { return err != nil && err.Error() == notMembershipText }
 
 // TestValidateActiveContract: the active contract is a Membership, with or
-// without power permits; a contract with no member permit, such as a management
+// without power clauses; a contract with no member clause, such as a management
 // contract, a former tier contract or a node contract, is refused.
 func TestValidateActiveContract(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -52,15 +53,15 @@ func TestValidateActiveContract(t *testing.T) {
 		}, func(err error) bool { return errors.Is(err, auth.ErrContractExpired) }, auth.ErrContractExpired.Error()},
 
 		{"no member permit", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, auth.SeeObjectsAction{}.ObjectType())
+			return contractWith(userID, nodeID, objects.ReadObjectAction{}.ObjectType())
 		}, notMembership, notMembershipText},
 
-		{"member and management permits", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType())
+		{"member and manager roles", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, user.SwarmMemberRole{}.ObjectType(), user.SwarmManagerRole{}.ObjectType())
 		}, func(err error) bool { return err == nil }, "nil"},
 
-		{"a management contract", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.ManageSwarmAction{}.ObjectType())
+		{"a manager role contract", func() *auth.SignedContract {
+			return contractWith(userID, nodeID, user.SwarmManagerRole{}.ObjectType())
 		}, notMembership, notMembershipText},
 
 		// note: a former trusted or privileged tier contract is no Membership.

@@ -25,7 +25,7 @@ type contractAuth struct {
 	checks  chan struct{}
 	// holds counts HoldsContract calls.
 	holds atomic.Uint64
-	// held is a hosted_app contract the index holds and no lookup finds, as an
+	// held is a hosting contract the index holds and no lookup finds, as an
 	// expired one; nil holds none.
 	held *heldContract
 	// holdErr fails every HoldsContract call when set.
@@ -38,7 +38,7 @@ type contractAuth struct {
 	only *astral.Identity
 }
 
-// heldContract is a hosted_app contract from issuer to subject.
+// heldContract is a hosting contract from issuer to subject.
 type heldContract struct {
 	issuer, subject *astral.Identity
 }
@@ -48,7 +48,7 @@ func newContractAuth() *contractAuth {
 }
 
 // HoldsContract counts the call, runs indexOnHold, and reports whether held is
-// a hosted_app contract from issuer to subject.
+// a hosting contract from issuer to subject.
 func (a *contractAuth) HoldsContract(issuer, subject *astral.Identity, action astral.Object) (bool, error) {
 	a.holds.Add(1)
 	if a.holdErr != nil {
@@ -58,16 +58,16 @@ func (a *contractAuth) HoldsContract(issuer, subject *astral.Identity, action as
 		a.indexOnHold()
 	}
 	h := a.held
-	isHosted := action.ObjectType() == apphost.HostedAppAction{}.ObjectType()
+	isHosted := action.ObjectType() == apphost.HostedIdentityRole{}.ObjectType()
 	return isHosted && h != nil && h.issuer.IsEqual(issuer) && h.subject.IsEqual(subject), nil
 }
 
-// SignedContracts answers the relay's lookup of a hosted_app contract.
+// SignedContracts answers the relay's lookup of a hosting contract.
 func (a *contractAuth) SignedContracts() authmod.ContractQueryBuilder {
 	return &contractQuery{a: a}
 }
 
-// contractQuery finds one hosted_app contract while the fake has indexed it,
+// contractQuery finds one hosting contract while the fake has indexed it,
 // for every subject or only for only, and counts and signals each lookup.
 type contractQuery struct {
 	a       *contractAuth
@@ -82,7 +82,7 @@ func (q *contractQuery) WithSubject(id *astral.Identity) authmod.ContractQueryBu
 }
 func (q *contractQuery) WithAction(actions ...astral.Object) authmod.ContractQueryBuilder {
 	for _, action := range actions {
-		q.hosted = q.hosted || action.ObjectType() == apphost.HostedAppAction{}.ObjectType()
+		q.hosted = q.hosted || action.ObjectType() == apphost.HostedIdentityRole{}.ObjectType()
 	}
 	return q
 }
@@ -250,7 +250,7 @@ func TestRelayAdmittedAtOnceNeverReadsTheGrace(t *testing.T) {
 }
 
 // TestRelayAdmittedWhenTheContractArrivesBeforeTheGraceRead: the caller's
-// hosted_app contract is indexed after the check at arrival and before the grace
+// hosting contract is indexed after the check at arrival and before the grace
 // reads the index, so the grace finds it held and reports no wait; one more
 // check admits the relay (D209, e2e app-contract-late-sibling).
 func TestRelayAdmittedWhenTheContractArrivesBeforeTheGraceRead(t *testing.T) {
@@ -274,7 +274,7 @@ func TestRelayAdmittedWhenTheContractArrivesBeforeTheGraceRead(t *testing.T) {
 }
 
 // TestRelayAdmittedWhenTheContractArrivesDuringTheGrace: a member relays for
-// an app whose hosted_app contract this node has not indexed yet; the contract is
+// an app whose hosting contract this node has not indexed yet; the contract is
 // indexed during the grace, and the query is routed as the app before the
 // grace ends (D205, e2e app-contract-late-sibling).
 func TestRelayAdmittedWhenTheContractArrivesDuringTheGrace(t *testing.T) {
@@ -363,7 +363,7 @@ func awaitImmediateRefusal(t *testing.T, answer <-chan relayAnswer, auth *contra
 }
 
 // TestRelayOnAnUnclaimedNodeIsRefusedWithoutTheGrace: an unclaimed node
-// admits every relayer but follows no SwarmState, so no hosted_app contract can
+// admits every relayer but follows no SwarmState, so no hosting contract can
 // arrive; a relay no contract permits is refused with no wait, under a 1 min
 // grace.
 func TestRelayOnAnUnclaimedNodeIsRefusedWithoutTheGrace(t *testing.T) {
@@ -384,7 +384,7 @@ func TestRelayOnAnUnclaimedNodeIsRefusedWithoutTheGrace(t *testing.T) {
 }
 
 // TestHostedAppTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace: the auth
-// index never indexes a hosted_app contract whose subject is the user, this
+// index never indexes a hosting contract whose subject is the user, this
 // node or a member (mod/user/src/index_admission.go admitToIndex), so a member's
 // relay for one of them is refused with no wait, under a 1 min grace.
 func TestHostedAppTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace(t *testing.T) {
@@ -408,7 +408,7 @@ func TestHostedAppTheUserThisNodeOrAMemberIsRefusedWithoutTheGrace(t *testing.T)
 }
 
 // TestHostedAppACallerWhoseContractArrivedIsRefusedWithoutTheGrace: this node
-// already holds the relayer's hosted_app contract to the caller, expired, so no
+// already holds the relayer's hosting contract to the caller, expired, so no
 // swarm-state sync is pending; the relay is refused with no wait, under a 1 min
 // grace (D209).
 func TestHostedAppACallerWhoseContractArrivedIsRefusedWithoutTheGrace(t *testing.T) {
@@ -421,7 +421,7 @@ func TestHostedAppACallerWhoseContractArrivedIsRefusedWithoutTheGrace(t *testing
 	awaitImmediateRefusal(t, sendRelay(t, peer, app, self), auth)
 }
 
-// TestHostedAppACallerWithAContractToAnotherRelayerWaits: the only hosted_app
+// TestHostedAppACallerWithAContractToAnotherRelayerWaits: the only hosting
 // contract to the caller this node holds is another relayer's, so this
 // relayer's may still be in flight; the relay waits and is
 // admitted when that contract is indexed during the grace (D209).
@@ -441,7 +441,7 @@ func TestHostedAppACallerWithAContractToAnotherRelayerWaits(t *testing.T) {
 }
 
 // TestRelayRefusedWithoutTheGraceWhenTheContractLookupFails: a fault of the
-// index read for the caller's hosted_app contract refuses the relay with no wait,
+// index read for the caller's hosting contract refuses the relay with no wait,
 // as before the grace existed, under a 1 min grace (D209).
 func TestRelayRefusedWithoutTheGraceWhenTheContractLookupFails(t *testing.T) {
 	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -454,7 +454,7 @@ func TestRelayRefusedWithoutTheGraceWhenTheContractLookupFails(t *testing.T) {
 }
 
 // TestRelayWaitEndsAtTheCallersReset: the caller's node resets a relayed
-// query that waits for its caller's hosted_app contract, as at the caller's
+// query that waits for its caller's hosting contract, as at the caller's
 // deadline; the wait ends at once and the relay is refused, under a 1 min
 // grace.
 func TestRelayWaitEndsAtTheCallersReset(t *testing.T) {
@@ -555,7 +555,7 @@ func (c relayerConn) LocalIdentity() *astral.Identity  { return c.local }
 func (c relayerConn) RemoteIdentity() *astral.Identity { return c.remote }
 
 // TestRelayWaitEndsWhenTheLinkCloses: a member's relay that waits for its
-// caller's hosted_app contract stops waiting when its link closes, under a 1 min
+// caller's hosting contract stops waiting when its link closes, under a 1 min
 // grace.
 func TestRelayWaitEndsWhenTheLinkCloses(t *testing.T) {
 	self, relayer, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()

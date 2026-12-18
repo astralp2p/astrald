@@ -65,25 +65,20 @@ func (f *signerFixture) add(t *testing.T, obj astral.Object) *astral.ObjectID {
 	return mustID(t, obj)
 }
 
-var (
-	seeObjects   = auth.SeeObjectsAction{}.ObjectType()
-	storeObjects = auth.StoreObjectsAction{}.ObjectType()
-)
-
-// file adds a ContractRequest that filer files for identity, for SeeObjects.
+// file adds a ContractRequest that filer files for identity, for ReadObject.
 func (f *signerFixture) file(t *testing.T, filer, identity *astral.Identity) *astral.ObjectID {
 	t.Helper()
-	return f.fileFor(t, filer, identity, seeObjects)
+	return f.fileFor(t, filer, identity, readObjectType)
 }
 
 // fileFor adds a ContractRequest that filer files for identity, for actions.
 func (f *signerFixture) fileFor(t *testing.T, filer, identity *astral.Identity, actions ...string) *astral.ObjectID {
 	t.Helper()
-	var permits []*auth.Permit
+	var clauses []*auth.Clause
 	for _, action := range actions {
-		permits = append(permits, &auth.Permit{Action: astral.String8(action)})
+		clauses = append(clauses, &auth.Clause{Type: astral.String8(action)})
 	}
-	r := userapi.NewContractRequest(filer, identity, permits)
+	r := userapi.NewContractRequest(filer, identity, clauses)
 	return f.add(t, &userapi.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
 }
 
@@ -96,10 +91,10 @@ func answer(issuer, subject *astral.Identity, requestID *astral.ObjectID, action
 }
 
 // propose adds a proposal, by a new member, of a contract from a new issuer
-// to subject, for SeeObjects, that answers requestID.
+// to subject, for ReadObject, that answers requestID.
 func (f *signerFixture) propose(t *testing.T, subject *astral.Identity, requestID *astral.ObjectID) *userapi.SignedContractProposal {
 	t.Helper()
-	return f.proposeContract(t, answer(astral.GenerateIdentity(), subject, requestID, seeObjects))
+	return f.proposeContract(t, answer(astral.GenerateIdentity(), subject, requestID, readObjectType))
 }
 
 // proposeContract adds a proposal of c by a new member.
@@ -171,26 +166,26 @@ func TestSignsOnlyProposalOfOwnRequest(t *testing.T) {
 		}},
 		{"action the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
-			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, seeObjects, storeObjects))
+			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, readObjectType, searchObjectType))
 		}},
-		{"management permit the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
+		{"role the request does not ask for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
-			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, userapi.ManageSwarmAction{}.ObjectType()))
+			return nil, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, userapi.SwarmManagerRole{}.ObjectType()))
 		}},
 		{"issuer is the subject, the node", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			r := f.file(t, f.node, astral.GenerateIdentity())
-			return nil, f.proposeContract(t, answer(f.node, f.node, r, seeObjects))
+			return nil, f.proposeContract(t, answer(f.node, f.node, r, readObjectType))
 		}},
 		{"issuer is the subject, a hosted app", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			app := astral.GenerateIdentity()
-			return nil, f.proposeContract(t, answer(app, app, f.file(t, f.node, app), seeObjects))
+			return nil, f.proposeContract(t, answer(app, app, f.file(t, f.node, app), readObjectType))
 		}},
 		{"subject is the filer", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
 			return f.node, f.propose(t, f.node, f.file(t, f.node, astral.GenerateIdentity()))
 		}},
 		{"some of the actions the request asks for", func(t *testing.T, f *signerFixture) (*astral.Identity, *userapi.SignedContractProposal) {
-			r := f.fileFor(t, f.node, astral.GenerateIdentity(), seeObjects, storeObjects)
-			return f.node, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, storeObjects))
+			r := f.fileFor(t, f.node, astral.GenerateIdentity(), readObjectType, searchObjectType)
+			return f.node, f.proposeContract(t, answer(astral.GenerateIdentity(), f.node, r, searchObjectType))
 		}},
 	}
 	for _, tc := range cases {
@@ -269,15 +264,15 @@ func TestSubjectSignerRefusesProposalDroppingAConstraint(t *testing.T) {
 		{"no scope", nil, false},
 		{"another scope", discoveryScope(t, "storage"), false},
 	}
-	discovery := astral.String8(services.ServiceDiscoveryAction{}.ObjectType())
+	discovery := astral.String8(services.DiscoverServiceAction{}.ObjectType())
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSignerFixture()
-			permits := []*auth.Permit{{Action: discovery, Constraints: discoveryScope(t, "player")}}
-			r := userapi.NewContractRequest(f.node, astral.GenerateIdentity(), permits)
+			clauses := []*auth.Clause{{Type: discovery, Constraints: discoveryScope(t, "player")}}
+			r := userapi.NewContractRequest(f.node, astral.GenerateIdentity(), clauses)
 			id := f.add(t, &userapi.SignedContractRequest{ContractRequest: r, FiledBySig: validSig()})
 			c := answer(astral.GenerateIdentity(), f.node, id)
-			c.Permits = []*auth.Permit{{Action: discovery, Constraints: tc.constraints, Delegation: 1}}
+			c.Clauses = []*auth.Clause{{Type: discovery, Constraints: tc.constraints, Delegation: 1}}
 			p := f.proposeContract(t, c)
 
 			out := f.react(t, f.signer)

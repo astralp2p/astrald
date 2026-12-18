@@ -62,12 +62,12 @@ func TestIntroduceRefusesUnknownOrZeroNode(t *testing.T) {
 	}
 }
 
-// TestIntroduceRefusesCallerWithoutAdminSwarmOrBanned: a caller that auth
-// refuses the AdminSwarm action on the target gets auth.ErrNotPermitted, and
-// the action asked names the caller and the target; a caller that auth
+// TestIntroduceRefusesCallerWithoutIntroduceNodeOrBanned: a caller that auth
+// refuses the introduce_node action on the target gets auth.ErrNotPermitted,
+// and the action asked names the caller and the target; a caller that auth
 // grants it but the user banned gets the same refusal.
-func TestIntroduceRefusesCallerWithoutAdminSwarmOrBanned(t *testing.T) {
-	t.Run("without AdminSwarm", func(t *testing.T) {
+func TestIntroduceRefusesCallerWithoutIntroduceNodeOrBanned(t *testing.T) {
+	t.Run("without introduce_node", func(t *testing.T) {
 		f := newAdminSwarmFixture(t)
 		f.authority.verdict = false
 		before := SwarmIDsForTest(f.mod.swarmState)
@@ -78,9 +78,9 @@ func TestIntroduceRefusesCallerWithoutAdminSwarmOrBanned(t *testing.T) {
 		if len(asked) != 1 {
 			t.Fatalf("asked %v; want one authorization", asked)
 		}
-		a, ok := asked[0].(*user.AdminSwarmAction)
-		if !ok || !a.Actor().IsEqual(f.userID) || !a.Subject.IsEqual(f.target) {
-			t.Fatalf("asked %v; want the AdminSwarm action of %v on %v", asked, f.userID, f.target)
+		a, ok := asked[0].(*user.IntroduceNodeAction)
+		if !ok || !a.Actor().IsEqual(f.userID) || !a.SubjectID.IsEqual(f.target) {
+			t.Fatalf("asked %v; want the introduce_node action of %v on %v", asked, f.userID, f.target)
 		}
 	})
 	t.Run("banned", func(t *testing.T) {

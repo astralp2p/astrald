@@ -17,8 +17,8 @@ type opCreateAgentArgs struct {
 	Out      string
 }
 
-// OpCreateAgent mints a new agent: a messaging participant with a signed hosted_app
-// contract, a signed hosting contract for its mailbox, an alias and an access
+// OpCreateAgent mints a new agent: a messaging participant with a signed hosting
+// contract, a signed hosted_mailbox_role contract for its mailbox, an alias and an access
 // token the agent uses as its PAT, and the agent row that keeps the token for
 // list_agents.
 //
@@ -33,9 +33,7 @@ func (mod *Module) OpCreateAgent(ctx *astral.Context, q *routing.IncomingQuery, 
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	// why AdminManageApps, as for apphost's token ops: an agent's credential is an
-	// apphost access token, so administering agents is administering tokens.
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &mcp.ManageAgentAction{Check: authapi.NewCheck(q.Caller())}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
 

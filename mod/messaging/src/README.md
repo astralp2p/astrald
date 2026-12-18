@@ -33,14 +33,15 @@ tools call the `messaging.Module` methods under the bearer's identity.
 ## Hosting
 
 * A hosting contract has this node `N` as issuer and the participant `U` as
-  subject. The mailbox's host is its issuer. The contract carries one permit for
-  `mod.messaging.host_mailbox_action`, with delegation `0` and no constraints.
+  subject. The mailbox's host is its issuer. The contract carries one clause for
+  `mod.messaging.hosted_mailbox_role`, with delegation `0` and no constraints.
   The contract expires after `ContractDuration`, ten 365-day years. The length
   is not configurable.
 * The hosting contract is separate from the hosted_app contract, so an
   identity can get a mailbox after its mint.
-* No handler answers `mod.messaging.host_mailbox_action`. `hosts` looks the
-  contract up: an active contract with issuer `N`, subject `U` and the permit.
+* The node holds `mod.messaging.hosted_mailbox_role` without a contract, so the
+  chain walk ends at it. `hosts` looks the contract up: an active contract with
+  issuer `N`, subject `U` and the clause.
 * `messaging__mailboxes` is the hosting index: `identity`, `contract_id`,
   `expires_at` and `created_at`. Every column is required.
 * The index is mirrored into memory at load.
@@ -74,7 +75,7 @@ tools call the `messaging.Module` methods under the bearer's identity.
 
 ## Delivery
 
-* A send asks `mod.messaging.send_action` with the sender as actor and the
+* A send asks `mod.messaging.send_message_action` with the sender as actor and the
   recipient as `ToID`. A refusal answers `unknown recipient`, the same words as
   a recipient that does not exist.
 * The sending node writes the outbox row, then routes a `messaging.message`
@@ -82,7 +83,7 @@ tools call the `messaging.Module` methods under the bearer's identity.
 * A recipient on another node is reached over a link as a relay query. The
   sending node finds the recipient's node through the recipient's hosted_app
   contract, which it must hold.
-* The recipient's node asks `mod.messaging.receive_action` with the recipient
+* The recipient's node asks `mod.messaging.receive_message_action` with the recipient
   as actor and the sender as `FromID`. A refusal accepts the query, reads the
   message, and answers `messaging.ErrNotAdmitted`.
 * A read of the caller's own mailbox that hands out an inbox body stamps the
@@ -102,13 +103,13 @@ tools call the `messaging.Module` methods under the bearer's identity.
 
 * `create_mailbox`, `identity` and `delete_mailbox` refuse network and MCP
   origin. `create_mailbox` and `delete_mailbox` ask
-  `mod.auth.admin_manage_apps_action`, and `identity` asks
-  `mod.auth.see_node_state_action`.
+  `mod.messaging.manage_mailbox_action`, and `identity` asks
+  `mod.messaging.see_mailbox_action`.
 * `send_message`, `list_messages`, `read_messages`, `wait` and `archive` refuse
   network and MCP origin.
-* `send_message`, `wait` and `archive` refuse a caller whose own mailbox this
-  node does not host. `list_messages` and `read_messages` refuse such a caller
-  on its own mailbox.
+* `send_message`, `wait` and `archive` ask `mod.messaging.hosted_mailbox_role`
+  and refuse a caller whose own mailbox this node does not host.
+  `list_messages` and `read_messages` refuse such a caller on its own mailbox.
 * `send_message`, `list_messages`, `read_messages`, `wait` and `archive` accept
   the query first. A network or MCP origin is answered
   `origin not allowed: <origin>`. A refused caller is answered `not permitted`.
@@ -142,8 +143,9 @@ tools call the `messaging.Module` methods under the bearer's identity.
   contract link for it, and auth asks the handlers and the external authority
   about the caller alone. The astral-go `ReadMailboxAction` doc comment holds
   the reason no contract carries the action.
-* `addAuthorizers` in `authorizers.go` holds the reason no rule exists and the
-  limit of the refusal.
+* `authorizers.go` registers no handler for `send_message_action`,
+  `receive_message_action` or `read_mailbox_action`; an external authority
+  answers them.
 * A refused `list_messages` is rejected before it is accepted.
 * `read_messages` learns its mailbox from the request, which arrives after the
   query is accepted. A refused delegated read therefore ends the query with no

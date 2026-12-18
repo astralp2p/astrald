@@ -17,7 +17,7 @@ func (mod *Module) OpRepositories(ctx *astral.Context, q *routing.IncomingQuery,
 	ch := q.Accept(channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.SeeObjectsAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &objectsapi.ListRepositoriesAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

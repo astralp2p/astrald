@@ -161,7 +161,7 @@ func hostingContracts(t *testing.T, mod *Module, mailbox *astral.Identity) []*au
 	list, err := authorityOf(mod).SignedContracts().
 		WithIssuer(mod.node.Identity()).
 		WithSubject(mailbox).
-		WithAction(&messaging.HostMailboxAction{}).
+		WithAction(&messaging.HostedMailboxRole{}).
 		Find(mod.ctx)
 	if err != nil {
 		t.Fatalf("find hosting contracts: %v", err)

@@ -52,7 +52,7 @@ type app struct {
 }
 
 // register mints a fresh app identity on n through the node's admin token. The
-// node hosts it with ServeApps, as it does every app it registers.
+// node hosts it, as it does every app it registers.
 func register(ctx *astral.Context, n node) (*app, error) {
 	tok, err := apphostcli.New(nil, connect(n.Endpoint, n.Token)).Register(ctx)
 	if err != nil {

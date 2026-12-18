@@ -2,6 +2,7 @@ package nat
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	natapi "github.com/astralp2p/astral-go/api/nat"
 	natclient "github.com/astralp2p/astral-go/api/nat/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -20,7 +21,7 @@ func (mod *Module) OpPunch(ctx *astral.Context, q *routing.IncomingQuery, args o
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out), channel.WithInputFormat(args.In))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.AdminNetworkAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &natapi.PunchAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
@@ -40,8 +41,7 @@ func (mod *Module) OpPunch(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return ch.Send(astral.Err(err))
 	}
 
-	// why: the peer is asked as this node; NAT traversal runs between nodes, and
-	// mod.auth.admin_network_action above decides who starts it.
+	// why: the peer is asked as this node; NAT traversal runs between nodes.
 	client := natclient.New(target, core.NewNodeClient(mod.node))
 	hole, err := client.NodePunch(ctx, target, localIP, puncher, mod.reflectorFor(ctx, puncher, target))
 	if err != nil {

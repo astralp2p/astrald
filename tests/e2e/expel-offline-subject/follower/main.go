@@ -123,8 +123,8 @@ func follow(ctx *astral.Context, n provider.Node, user *astrald.Client) (*servic
 		return nil, nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
 	app := provider.Connect(n.Endpoint, string(tok.Token))
-	if err := provider.RequestPermits(ctx, app, user, provider.DiscoveryPermit(service)); err != nil {
-		return nil, nil, fmt.Errorf("the discovery permit of the app on %v: %w", n.Identity, err)
+	if err := provider.RequestClauses(ctx, app, user, provider.DiscoveryClause(service)); err != nil {
+		return nil, nil, fmt.Errorf("the discovery clause of the app on %v: %w", n.Identity, err)
 	}
 	// why a short backoff: the follow reopens within 2 s of node3's restart,
 	// so a carry restarted on a node that still believes it is a member shows.

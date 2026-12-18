@@ -200,7 +200,7 @@ func TestModuleRequestKindAdmittedByTable(t *testing.T) {
 }
 
 // TestAppAnchorNeedsHostedAppFromMember: an app-anchored request enters once a
-// member's hosted_app contract to its signer is in the set, in any order.
+// member's hosting contract to its signer is in the set, in any order.
 func TestAppAnchorNeedsHostedAppFromMember(t *testing.T) {
 	u, m, app, other := newKey(), newKey(), newKey(), newKey()
 	later := time.Now().Add(time.Hour)
@@ -213,15 +213,15 @@ func TestAppAnchorNeedsHostedAppFromMember(t *testing.T) {
 	tooLong := moduleRequest(t, app)
 	tooLong.Timeout = astral.Time(tooLong.FiledAt.Time().Add(2 * user.RequestTimeout))
 	tooLong.Sig = sign(t, app, tooLong.ModuleBody)
-	relay := contract(t, m, app, hostedAppAction, later)
+	relay := contract(t, m, app, hostedRole, later)
 
 	admit := AdmitAnchored(kinds, u.id, verifySig)
 	for _, tt := range []anchorCase{
 		{"HostedAppFromMember", []astral.Object{member, relay}, moduleRequest(t, app), Accept},
 		{"HostedAppBeforeMembership", []astral.Object{relay, member}, moduleRequest(t, app), Accept},
 		{"NoContractNotYet", []astral.Object{member}, moduleRequest(t, app), NotYet},
-		{"ContractFromNonMemberNotYet", []astral.Object{member, contract(t, other, app, hostedAppAction, later)}, moduleRequest(t, app), NotYet},
-		{"ContractToOtherSubjectNotYet", []astral.Object{member, contract(t, m, other, hostedAppAction, later)}, moduleRequest(t, app), NotYet},
+		{"ContractFromNonMemberNotYet", []astral.Object{member, contract(t, other, app, hostedRole, later)}, moduleRequest(t, app), NotYet},
+		{"ContractToOtherSubjectNotYet", []astral.Object{member, contract(t, m, other, hostedRole, later)}, moduleRequest(t, app), NotYet},
 		{"ContractWithoutHostedAppNotYet", []astral.Object{member, contract(t, app, m, otherAction, later)}, moduleRequest(t, app), NotYet},
 		{"BadBodyRejected", []astral.Object{member, relay}, tooLong, Reject},
 	} {

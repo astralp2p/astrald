@@ -11,7 +11,7 @@ import (
 )
 
 // defaultRelayContractGrace bounds the wait of a swarm member's relayed query
-// for the hosted_app contract of its caller (D205).
+// for the hosting contract of its caller.
 // why 5 s: the contract reaches this node by a live swarm-state follow
 // (mod/user/src/swarm_sync.go followPeer), which delivers in milliseconds over
 // a link; the bound covers that delivery and one reopen of the follow after
@@ -20,7 +20,7 @@ const defaultRelayContractGrace = 5 * time.Second
 
 var (
 	// errNoRelayContract ends a wait whose grace passed with no contract that permits the relay.
-	errNoRelayContract = errors.New("no hosted_app contract permits it")
+	errNoRelayContract = errors.New("no hosting contract permits it")
 	// errRelayReset ends a wait at the caller's Reset of the relayed query.
 	errRelayReset = errors.New("the caller reset the query during the wait")
 	// errRelayLinkClosed ends a wait at the close of the link the relay came over.
@@ -63,26 +63,25 @@ func (mod *Module) onContractIndexed(*auth.SignedContract) {
 }
 
 // relayGrace returns how long a member's relay for caller waits for the
-// hosted_app contract relayer issued to caller.
+// hosting contract relayer issued to caller.
 func (mod *Module) relayGrace(relayer, caller *astral.Identity) time.Duration {
 	// why 0 on an unclaimed node: it follows no SwarmState, so nothing arrives.
 	if mod.User == nil || mod.User.Identity() == nil {
 		return 0
 	}
 	// why 0 for the user, this node or a member: the auth index never indexes
-	// a hosted_app contract whose subject is one of them
-	// (mod/user/src/index_admission.go admitToIndex).
+	// a hosting contract whose subject is one of them (admitToIndex in mod/user).
 	if caller.IsEqual(mod.User.Identity()) || caller.IsEqual(mod.node.Identity()) || mod.User.IsSwarmMember(caller) {
 		return 0
 	}
 	// why 0 when relayer's contract to caller is indexed, active or not: it
-	// already arrived, so a wait ends in the same refusal (D209).
+	// already arrived, so a wait ends in the same refusal.
 	// note: a contract indexed after the first check is held here too;
 	// authorizeWithin checks once more when this reports no wait.
-	held, err := mod.Auth.HoldsContract(relayer, caller, &apphost.HostedAppAction{})
+	held, err := mod.Auth.HoldsContract(relayer, caller, &apphost.HostedIdentityRole{})
 	if err != nil {
-		// why 0: a fault of the read refuses at once, as before the grace (D205).
-		mod.log.Errorv(1, "cannot read the hosted_app contracts of %v to %v: %v", relayer, caller, err)
+		// why 0: a fault of the read refuses at once.
+		mod.log.Errorv(1, "cannot read the hosting contracts of %v to %v: %v", relayer, caller, err)
 		return 0
 	}
 	if held {

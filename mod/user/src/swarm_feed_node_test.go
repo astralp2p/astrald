@@ -12,7 +12,7 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestAppEntersStoreOnlyWhenRegisteredOnAClaimedNode: the hosted_app contract
+// TestAppEntersStoreOnlyWhenRegisteredOnAClaimedNode: the hosting contract
 // of an app registered on a claimed node enters SwarmState; that of an app
 // registered before the claim stays out, after the claim too (operator,
 // 2026-12-16).
@@ -25,10 +25,10 @@ func TestAppEntersStoreOnlyWhenRegisteredOnAClaimedNode(t *testing.T) {
 	late := provisionApp(t, n)
 
 	if holdsHostedApp(store, early) {
-		t.Error("the swarm state holds the hosted_app contract of the app registered before the claim")
+		t.Error("the swarm state holds the hosting contract of the app registered before the claim")
 	}
 	if !holdsHostedApp(store, late) {
-		t.Error("the swarm state lacks the hosted_app contract of the app registered after the claim")
+		t.Error("the swarm state lacks the hosting contract of the app registered after the claim")
 	}
 }
 
@@ -39,33 +39,33 @@ func provisionApp(t *testing.T, n *nodetest.Node) *astral.Identity {
 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	token, err := n.Modules().Find("apphost").(apphostmod.Module).ProvisionApp(ctx, nil, false)
+	token, err := n.Modules().Find("apphost").(apphostmod.Module).ProvisionApp(ctx, nil)
 	if err != nil {
 		t.Fatalf("provision an app: %v", err)
 	}
 	return token.Identity
 }
 
-// holdsHostedApp reports whether store holds a hosted_app contract to app.
+// holdsHostedApp reports whether store holds a hosting contract to app.
 func holdsHostedApp(store *swarmstate.Store, app *astral.Identity) (found bool) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*authapi.SignedContract)
-		found = ok && sc.Subject.IsEqual(app) && len(sc.HasPermit(apphostapi.HostedAppAction{}.ObjectType())) > 0
+		found = ok && sc.Subject.IsEqual(app) && len(sc.HasClause(apphostapi.HostedIdentityRole{}.ObjectType())) > 0
 		return !found
 	})
 	return found
 }
 
-// indexHoldsHostedApp reports whether the auth index of n holds a hosted_app
+// indexHoldsHostedApp reports whether the auth index of n holds a hosting
 // contract to app.
 func indexHoldsHostedApp(t *testing.T, n *nodetest.Node, app *astral.Identity) bool {
 	t.Helper()
 	contracts, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
 		WithSubject(app).
-		WithAction(&apphostapi.HostedAppAction{}).
+		WithAction(&apphostapi.HostedIdentityRole{}).
 		Find(astral.NewContext(nil))
 	if err != nil {
-		t.Fatalf("find the hosted_app contracts of %v: %v", app, err)
+		t.Fatalf("find the hosting contracts of %v: %v", app, err)
 	}
 	return len(contracts) > 0
 }

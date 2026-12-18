@@ -14,19 +14,13 @@ type opRegisterManagerArgs struct {
 	Out string
 }
 
-// OpRegisterManager provisions a brand-new App identity, as apphost.register
-// does, and appoints it the node's manager. The op reads one
-// mod.sys.register_manager_request after accept. The node writes the manager
-// record last and answers the access token.
+// OpRegisterManager provisions an App identity and appoints it the node's
+// manager. The appointment is recorded last, so a failure before it leaves the
+// node fresh.
 //
-// A node that is not fresh answers sysapi.ErrNotFresh.
+// No action guards this op: only a fresh node answers, and its first caller
+// becomes the manager with the clauses it asks for.
 // Spec: .ai/system/protocols/sys/ops/sys.register_manager.md
-//
-// why the record last: a failure before it leaves the node fresh.
-// why: no named action guards this op; only a fresh
-// node answers, and its first caller becomes the manager with the
-// ContractPermits it asks for, within authmod.RequestablePermit, which
-// ProvisionApp applies, and with sudo allowed.
 func (mod *Module) OpRegisterManager(ctx *astral.Context, query *routing.IncomingQuery, args opRegisterManagerArgs) error {
 	ch := channel.New(query.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -61,9 +55,7 @@ func (mod *Module) appointManager(ctx *astral.Context, req *sys.RegisterManagerR
 		return nil, sys.ErrNotFresh
 	}
 
-	// why allowSudo: the manager keeps mod.auth.sudo_action (chain decision 4,
-	// proposed); every other action of the deny-list is refused to it.
-	token, err := mod.apps.ProvisionApp(ctx, req.ContractPermits, true)
+	token, err := mod.apps.ProvisionApp(ctx, req.ContractPermits)
 	if err != nil {
 		return nil, err
 	}

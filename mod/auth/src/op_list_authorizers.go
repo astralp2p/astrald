@@ -18,7 +18,7 @@ func (mod *Module) OpListAuthorizers(ctx *astral.Context, q *routing.IncomingQue
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(q.Caller())}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
 

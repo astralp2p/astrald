@@ -79,7 +79,7 @@ func TestGateAdmitsDefaults(t *testing.T) {
 		{user.StateUnclaimed, true, false, "apphost.bind", false},
 		{user.StateUnclaimed, true, false, "apphost.register_handler", false},
 		{user.StateUnclaimed, false, true, "app.anything", true},
-		// note: the op asks for admin_network itself, so the gate admits any token.
+		// note: the op authorizes nodes.ResolveEndpointsAction itself, so the gate admits any token.
 		{user.StateUnclaimed, false, false, "nodes.resolve_endpoints?identity=localnode", true},
 		{user.StateUnclaimed, true, false, "nodes.resolve_endpoints?identity=localnode", false},
 

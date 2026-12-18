@@ -1,12 +1,8 @@
 package user
 
 import (
-	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/bip137sig"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
-	shellapi "github.com/astralp2p/astral-go/api/shell"
-	userapi "github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/apphost"
@@ -101,32 +97,8 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 
 	mod.Nodes.AddLinkAdmitter(mod)
 	mod.Auth.AddAdmitter(mod.admitToIndex)
-	// why: expulsion leaves the node's contracts in force, so the authorizers
-	// refuse a banned identity at every level of a walk instead.
+	// why: expulsion leaves the node's contracts in force.
 	mod.Auth.AddVeto(mod.isBanned)
-
-	mod.Auth.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects))
-	mod.Auth.Add(mod.trustedSeeObjectsAuthorizer())
-	mod.Auth.Add(objectsAuthorizer[*authapi.StoreObjectsAction](mod))
-	mod.Auth.Add(objectsAuthorizer[*authapi.AdminObjectsAction](mod))
-	mod.Auth.Add(mod.serveObjectsAuthorizers()...)
-	mod.Auth.Add(mod.registerSignerAuthorizer())
-	mod.Auth.Add(mod.serviceDiscoveryAuthorizers()...)
-	mod.Auth.Add(mod.seeSwarmAuthorizers()...)
-	mod.Auth.Add(authmod.Func[*userapi.AdminSwarmAction](mod.AuthorizeAdminSwarm))
-	mod.Auth.Add(authmod.Func[*userapi.ManageSwarmAction](mod.AuthorizeManageSwarm))
-	mod.Auth.Add(authmod.Func[*userapi.ManageUserDataAction](mod.AuthorizeManageUserData))
-	mod.Auth.Add(authmod.ChainIssuer(authmod.Func[*userapi.ManageUserDataAction](mod.AuthorizeManagerIssuesUserData)))
-	mod.Auth.Add(mod.networkAuthorizers()...)
-	mod.Auth.Add(authmod.Func[*authapi.AdminManageAppsAction](mod.AuthorizeAdminManageApps))
-	mod.Auth.Add(authmod.Func[*authapi.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState))
-	mod.Auth.Add(authmod.Func[*authapi.ServeAppsAction](mod.AuthorizeServeApps))
-	mod.Auth.Add(authmod.Func[*authapi.SeeNodeStateAction](mod.AuthorizeSeeNodeState))
-	mod.Auth.Add(authmod.Func[*authapi.UseBlueprintsAction](mod.AuthorizeUseBlueprints))
-	mod.Auth.Add(authmod.Func[*vfsapi.ReadAction](mod.AuthorizeVFSRead))
-	mod.Auth.Add(authmod.Func[*vfsapi.WriteAction](mod.AuthorizeVFSWrite))
-	mod.Auth.Add(authmod.Func[*shellapi.ShellAction](mod.AuthorizeShell))
-	mod.Auth.Add(mod.answerAuthorizers()...)
 
 	// why: localuser as a name, to match localuser as a filter
 	err = mod.Dir.AddResolver(mod)

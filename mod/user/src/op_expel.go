@@ -15,36 +15,22 @@ type opExpelArgs struct {
 }
 
 // OpExpel permanently bans the named node from the swarm and returns the signed ban.
-// Requires an active contract; the caller must be authorized for
-// user.AdminSwarmAction (auth.ErrNotPermitted otherwise) - the user always is, other
-// identities via authorizers.
-//
-// why no network origin: a swarm member could otherwise relay the query as the
-// user and expel any node.
 func (mod *Module) OpExpel(ctx *astral.Context, q *routing.IncomingQuery, args opExpelArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
+	// why: a member could otherwise relay the query as the user and expel any node.
 	if q.Origin() == astral.OriginNetwork {
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
-
 	if mod.ActiveContract() == nil {
 		return ch.Send(user.ErrNoActiveContract)
 	}
-
-	// why: the action carries the node, so resolution runs before authorization.
-	// The empty name and "anyone" resolve to the zero identity, which names no
-	// node, so the name is refused here instead of banned.
 	nodeID, err := mod.resolveNode(args.Identity)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-
-	if !mod.Auth.Authorize(ctx, &user.AdminSwarmAction{
-		Action:  auth.NewAction(q.Caller()),
-		Subject: nodeID,
-	}) {
+	if !mod.Auth.Authorize(ctx, &user.ExpelNodeAction{Check: auth.NewCheck(q.Caller()), SubjectID: nodeID}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

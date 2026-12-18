@@ -2,6 +2,7 @@ package nat
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	natapi "github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -16,7 +17,7 @@ func (mod *Module) OpListHoles(ctx *astral.Context, q *routing.IncomingQuery, ar
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.AdminNetworkAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &natapi.SeeHolesAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apps"
@@ -79,26 +78,19 @@ func setUp(path, o1 string, f *facts) (*world, error) {
 // startApps registers the apps as the User and serves F, H, L and G; D is
 // registered and never served.
 func (w *world) startApps(n1 provider.Node) error {
-	all, err := provider.ServeObjectsPermit()
-	if err != nil {
-		return err
-	}
-	liar, err := provider.ServeObjectsPermit(auth.RoleDescriber, auth.RoleSearcher)
-	if err != nil {
-		return err
-	}
-	if w.f, err = w.serve(n1, all, provider.Find); err != nil {
+	var err error
+	if w.f, err = w.serve(n1, provider.Find); err != nil {
 		return fmt.Errorf("finder F: %w", err)
 	}
 	w.f.SetMode(provider.Find, provider.Claim)
-	if w.h, err = w.serve(n1, all, provider.Find); err != nil {
+	if w.h, err = w.serve(n1, provider.Find); err != nil {
 		return fmt.Errorf("finder H: %w", err)
 	}
 	w.h.SetMode(provider.Find, provider.Hang)
-	if w.l, err = w.serve(n1, liar, provider.Describe, provider.Search); err != nil {
+	if w.l, err = w.serve(n1, provider.Describe, provider.Search); err != nil {
 		return fmt.Errorf("liar L: %w", err)
 	}
-	if w.g, err = w.serve(n1, nil); err != nil {
+	if w.g, err = w.serve(n1); err != nil {
 		return fmt.Errorf("silent reader G: %w", err)
 	}
 	w.g.SetMode(provider.Read, provider.Hang)
@@ -110,17 +102,13 @@ func (w *world) startApps(n1 provider.Node) error {
 
 // roleOf is the registration each op a provider serves for node1 needs.
 var roleOf = map[provider.Op]astral.String8{
-	provider.Find: auth.RoleFinder, provider.Describe: auth.RoleDescriber, provider.Search: auth.RoleSearcher,
+	provider.Find: provider.Finder, provider.Describe: provider.Describer, provider.Search: provider.Searcher,
 }
 
-// serve registers an app with permit (none when nil) and serves it; each of
-// ops is registered with node1 from a registration hook, with lease.
-func (w *world) serve(n1 provider.Node, permit *auth.Permit, ops ...provider.Op) (*provider.Provider, error) {
-	var permits []*auth.Permit
-	if permit != nil {
-		permits = append(permits, permit)
-	}
-	app, err := provider.Register(w.ctx, w.user, n1, permits...)
+// serve registers an app and serves it; each of ops is registered with node1
+// from a registration hook, with lease.
+func (w *world) serve(n1 provider.Node, ops ...provider.Op) (*provider.Provider, error) {
+	app, err := provider.Register(w.ctx, w.user, n1)
 	if err != nil {
 		return nil, err
 	}

@@ -8,18 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// deleteAgent deletes the agent's messaging participant — its tokens, grants,
-// alias and mail — and then its agent row.
-//
-// why a participant already gone is not an error: messaging.delete_mailbox may
-// have removed it, or an earlier delete_agent may have stopped after it, and
-// the row left behind must stay removable.
-//
-// why the participant first: a failure there keeps the row, and the row is what
-// lets the operator run delete_agent again.
-//
-// why a row already gone is not an error: mcp.list_agents drops the row of a
-// withdrawn participant, and may do so between the two deletes.
+// deleteAgent deletes the agent's messaging participant, then its agent row.
+// Either already gone is not an error, and the participant goes first so a failure keeps the row to retry from.
 func (mod *Module) deleteAgent(ctx *astral.Context, row *dbAgent) error {
 	err := mod.Messaging.DeleteMailbox(ctx, row.Identity)
 	if err != nil && !errors.Is(err, messaging.ErrIdentityNotFound) {
@@ -34,11 +24,7 @@ func (mod *Module) deleteAgent(ctx *astral.Context, row *dbAgent) error {
 }
 
 // findAgent answers the agent row for identity, and gorm.ErrRecordNotFound for
-// a row whose participant is withdrawn — see isWithdrawn. It changes no state.
-//
-// why the row is left: mcp.agent reads through here under SeeNodeStateAction,
-// which grants no change to the state it reads. mcp.list_agents and
-// mcp.delete_agent remove the row.
+// a row whose participant is withdrawn — see isWithdrawn. It changes no state, because mcp.agent reads through here.
 func (mod *Module) findAgent(identity *astral.Identity) (*dbAgent, error) {
 	row, err := mod.db.FindAgent(identity)
 	if err != nil {

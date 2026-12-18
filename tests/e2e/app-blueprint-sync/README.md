@@ -9,7 +9,7 @@ a query with an object of the other; a consumer app on node1 decodes both.
   astral-go) in `drive` mode. The provider is a child process of its own
   (`driver provide`): the types live in the process-wide registry, and the
   consumer must be a process that never had them.
-  1. the provider registers on node2 with ServeApps, adds `Offer`
+  1. the provider registers on node2, which hosts it, adds `Offer`
      (`Label string16`, `Tier uint8`) and `Reading` (`Label string16`,
      `Serial uint64`) to its registry, and serves through `apps.ServeWith`
      with the hooks in this order: `apps.WithBlueprintSync()`, a look at
@@ -61,9 +61,9 @@ Changed assertion: the driver used to ask node2 for the blueprints from node1 as
 the User, which node2 admitted as a swarm node relaying for the User, and the
 oracle read node2's blueprints through a User token it minted on node2. Relaying
 as the User ends for every member, and a query that rides that path is then
-rejected before any op answers. `UseBlueprints` admits the User, the node
-itself and, since AUTH-P3a #727, a Privileged sibling. The driver and the
-oracle read node2 with node2's own token, locally. The schemas the consumer
+rejected before any op answers. `mod.objects.read_blueprint_action` admits the
+User, the node itself and an app it hosts. The driver and the oracle read node2
+with node2's own token, locally. The schemas the consumer
 learns and what the nodes hold are unchanged.
 
 ## Out of scope

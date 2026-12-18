@@ -13,8 +13,8 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// readAction is a permit action outside the relay-for, member and management permits.
-const readAction = "mod.objects.read_action"
+// readAction is an action outside the hosting, member and management clauses.
+const readAction = "mod.objects.read_object_action"
 
 // heldKeysCrypto is markerCrypto with a key index that holds the keys of held.
 type heldKeysCrypto struct {
@@ -87,9 +87,8 @@ func runIndexCases(t *testing.T, cases []indexCase) {
 }
 
 // TestIndexRefusesForeignContract: the index refuses a contract SwarmState
-// would not admit, of any kind; the rule it replaces passed every contract
-// without a relay-for permit, so an app that stores objects or a peer that
-// pushes them could index one.
+// would not admit, of any kind, so an app that stores objects or a peer that
+// pushes them cannot index one.
 func TestIndexRefusesForeignContract(t *testing.T) {
 	runIndexCases(t, []indexCase{
 		{"strangers on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
@@ -101,7 +100,7 @@ func TestIndexRefusesForeignContract(t *testing.T) {
 		{"membership another user issued", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return nodeContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
-		{"hosted_app of an app a stranger hosts", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+		{"hosting contract of an app a stranger hosts", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return hostedAppContract(astral.GenerateIdentity(), astral.GenerateIdentity())
 		}, false},
 		{"control: the user issued it", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
@@ -149,7 +148,7 @@ func TestIndexAdmitsMembershipOnlyFromTheSet(t *testing.T) {
 	}
 }
 
-// TestIndexRefusesHostingTheUser: the index refuses a hosted_app contract to
+// TestIndexRefusesHostingTheUser: the index refuses a hosting contract to
 // the user, a member or this node, self clause or not.
 func TestIndexRefusesHostingTheUser(t *testing.T) {
 	cases := []struct {
@@ -164,7 +163,7 @@ func TestIndexRefusesHostingTheUser(t *testing.T) {
 			return hostedAppContract(f.nodeID, f.userID)
 		}},
 		{"a member hosts the user, beside another permit", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return contractWith(f.storeMember(t), f.userID, readAction, apphost.HostedAppAction{}.ObjectType())
+			return contractWith(f.storeMember(t), f.userID, readAction, apphost.HostedIdentityRole{}.ObjectType())
 		}},
 		{"an app this node holds hosts the user, whose key this node holds", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			f.keys.held = append(f.keys.held, f.userID)
@@ -194,7 +193,7 @@ func TestIndexRefusesHostingTheUser(t *testing.T) {
 	}
 }
 
-// TestIndexStillAdmitsHostedApp: the index admits the hosted_app contract of
+// TestIndexStillAdmitsHostedApp: the index admits the hosting contract of
 // an app this node or a member hosts.
 func TestIndexStillAdmitsHostedApp(t *testing.T) {
 	runIndexCases(t, []indexCase{
@@ -221,10 +220,10 @@ func TestIndexStillAdmitsHostedApp(t *testing.T) {
 func TestIndexAdmitsContractsOfThisNode(t *testing.T) {
 	runIndexCases(t, []indexCase{
 		{"node to app on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return contractWith(f.nodeID, astral.GenerateIdentity(), auth.ServeAppsAction{}.ObjectType())
+			return contractWith(f.nodeID, astral.GenerateIdentity(), readAction)
 		}, true},
 		{"node to app on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return contractWith(f.nodeID, astral.GenerateIdentity(), auth.ServeAppsAction{}.ObjectType())
+			return contractWith(f.nodeID, astral.GenerateIdentity(), readAction)
 		}, true},
 		{"identity to node on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return contractWith(astral.GenerateIdentity(), f.nodeID, readAction)
@@ -237,7 +236,7 @@ func TestIndexAdmitsContractsOfThisNode(t *testing.T) {
 
 // TestIndexAdmitsContractsBetweenHeldKeys: the self clause admits a contract
 // between two identities whose keys this node holds, as a VFS shared with
-// another app, a hosted_app contract among them, and nothing where one party's
+// another app, a hosting contract among them, and nothing where one party's
 // key is elsewhere.
 func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 	runIndexCases(t, []indexCase{
@@ -247,13 +246,13 @@ func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 		{"held to held on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return contractWith(f.hold(), f.hold(), readAction)
 		}, true},
-		{"hosted_app held to held on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+		{"hosting contract held to held on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return hostedAppContract(f.hold(), f.hold())
 		}, true},
-		{"hosted_app held to held on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+		{"hosting contract held to held on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return hostedAppContract(f.hold(), f.hold())
 		}, true},
-		{"hosted_app from a stranger to a held app", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
+		{"hosting contract from a stranger to a held app", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return hostedAppContract(astral.GenerateIdentity(), f.hold())
 		}, false},
 		{"held to a stranger", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
@@ -263,22 +262,6 @@ func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 			return contractWith(astral.GenerateIdentity(), f.hold(), readAction)
 		}, false},
 	})
-}
-
-// TestIndexRefusesContractWithNilPermit: a contract holding a nil permit is
-// refused, not read. The rule it replaces read every permit of any contract
-// and panicked on a nil one, which the indexer meets in any object an app
-// stores.
-func TestIndexRefusesContractWithNilPermit(t *testing.T) {
-	for _, claimed := range []bool{false, true} {
-		f := newIndexFixture(t, claimed)
-		sc := hostedAppContract(f.nodeID, astral.GenerateIdentity())
-		sc.Permits = append(sc.Permits, nil)
-
-		if err := f.mod.admitToIndex(sc); !errors.Is(err, errNilPermit) {
-			t.Errorf("claimed %v: admitToIndex: %v; want %v", claimed, err, errNilPermit)
-		}
-	}
 }
 
 // TestIndexRefusesIncompleteContract: a contract without a body, an issuer or

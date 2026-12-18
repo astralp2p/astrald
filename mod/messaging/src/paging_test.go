@@ -43,8 +43,12 @@ func TestAPeekOfAnUnhostedCallerIsRefused(t *testing.T) {
 	mod := testMessagingModule(t)
 	stranger := astral.GenerateIdentity()
 
-	if _, err := mod.readFor(mod.ctx, stranger, &messaging.ReadMessagesRequest{}, true); err != errNotParticipant {
-		t.Fatalf("the peek answered %v, want %v", err, errNotParticipant)
+	objs := callOp(t, mod.OpReadMessages, localQuery(stranger, messaging.MethodReadMessages+"?peek=true"), &messaging.ReadMessagesRequest{})
+	if len(objs) != 1 {
+		t.Fatalf("the peek answered %v objects, want one error", len(objs))
+	}
+	if e, ok := objs[0].(astral.Error); !ok || e.Error() != errNotParticipant.Error() {
+		t.Fatalf("the peek answered %v, want %v", objs[0], errNotParticipant)
 	}
 }
 

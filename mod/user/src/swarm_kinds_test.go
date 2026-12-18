@@ -83,7 +83,7 @@ func init() {
 
 // kindModule is a module that owns the test kinds: a request, the result that
 // ends it, and an answer kind that approves the request with a plain Approval
-// under ApproveExpelAction, which the user holds.
+// under ExpelNodeAction, which the user holds.
 type kindModule struct {
 	core.Module
 }
@@ -125,8 +125,8 @@ func (m *kindModule) SwarmResultKinds() []usermod.SwarmResultKind {
 
 func (m *kindModule) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{kindRequest{}.ObjectType(): {
-		Action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
-			return &userapi.ApproveExpelAction{Action: auth.NewAction(actor), RequestID: id}
+		Action: func(actor *astral.Identity, id *astral.ObjectID) auth.Authorizable {
+			return &userapi.ExpelNodeAction{Check: auth.NewCheck(actor)}
 		},
 	}}
 }
@@ -318,9 +318,9 @@ func TestDuplicateProviderKindDropped(t *testing.T) {
 			t.Errorf("an answer kind for %v", typ)
 		}
 	}
-	// note: the own kind refuses a request with a nil permit, and the
+	// note: the own kind refuses a request with a nil clause, and the
 	// provider's would accept it.
-	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), []*auth.Permit{nil})
+	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), []*auth.Clause{nil})
 	if k.swarm.Requests[own.Type].Valid(body) {
 		t.Error("a provider's kind replaced the module's own contract request kind")
 	}

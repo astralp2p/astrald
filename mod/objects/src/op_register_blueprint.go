@@ -2,6 +2,7 @@ package objects
 
 import (
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -16,17 +17,16 @@ type opRegisterBlueprintArgs struct {
 // (struct kind or alias kind) from the channel until EOS or EOF, performs registration for
 // each, sends the resulting ObjectID or an error per input. An explicit EOS
 // input is answered with a final EOS; a stream ended by EOF is not.
-//
-// note: registration mutates DefaultBlueprints for the whole node — the caller squats a
-// type name permanently and defines the wire schema everyone parses it with.
-//
-// why: a type-name squat is not recoverable the way a stored object is, so a grant of
-// object writes does not carry it.
+// Refuses network-origin callers: a registered type name is permanent for the whole node.
 func (mod *Module) OpRegisterBlueprint(ctx *astral.Context, q *routing.IncomingQuery, args opRegisterBlueprintArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.UseBlueprintsAction{Action: auth.NewAction(q.Caller())}) {
+	if q.Origin() == astral.OriginNetwork {
+		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
+	}
+
+	if !mod.Auth.Authorize(ctx, &objectsapi.RegisterBlueprintAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

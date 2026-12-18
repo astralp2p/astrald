@@ -28,7 +28,7 @@ func sign(t *testing.T, k key, body crypto.SignableObject) *crypto.Signature {
 // identity, open for d.
 func requestOpenFor(t *testing.T, filer key, identity *astral.Identity, d time.Duration) *user.SignedContractRequest {
 	t.Helper()
-	r := user.NewContractRequest(filer.id, identity, []*auth.Permit{{Action: astral.String8(otherAction)}})
+	r := user.NewContractRequest(filer.id, identity, []*auth.Clause{{Type: astral.String8(otherAction)}})
 	r.Timeout = astral.Time(r.FiledAt.Time().Add(d))
 	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
 }
@@ -66,10 +66,14 @@ func decline(t *testing.T, issuer key, requestID *astral.ObjectID) *user.SignedD
 
 // proposedContract returns an unsigned contract from issuer to subject.
 func proposedContract(issuer, subject key) *auth.Contract {
+	return proposedContractFor(issuer, subject, otherAction)
+}
+
+func proposedContractFor(issuer, subject key, action string) *auth.Contract {
 	return &auth.Contract{
 		Issuer:    issuer.id,
 		Subject:   subject.id,
-		Permits:   []*auth.Permit{{Action: astral.String8(otherAction)}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(action)}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 }
@@ -107,15 +111,15 @@ func requestCases(t *testing.T, u, m key) []anchorCase {
 		{"RequestOpenPastRequestTimeoutRejected", inSet, requestOpenFor(t, m, newKey().id, 2*user.RequestTimeout), Reject},
 		{"RequestTimingOutBeforeFilingRejected", inSet, requestOpenFor(t, m, newKey().id, -time.Minute), Reject},
 		{"RequestWithoutBodyRejected", inSet, &user.SignedExpelRequest{}, Reject},
-		{"RequestWithNilPermitRejected", inSet, requestWithNilPermit(t, m), Reject},
+		{"RequestWithNilClauseRejected", inSet, requestWithNilClause(t, m), Reject},
 	}
 }
 
-// requestWithNilPermit returns a contract request filer files and signs with
-// a nil entry among its permits.
-func requestWithNilPermit(t *testing.T, filer key) *user.SignedContractRequest {
+// requestWithNilClause returns a contract request filer files and signs with
+// a nil entry among its clauses.
+func requestWithNilClause(t *testing.T, filer key) *user.SignedContractRequest {
 	t.Helper()
-	r := user.NewContractRequest(filer.id, newKey().id, []*auth.Permit{{Action: astral.String8(otherAction)}, nil})
+	r := user.NewContractRequest(filer.id, newKey().id, []*auth.Clause{{Type: astral.String8(otherAction)}, nil})
 	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
 }
 
@@ -125,7 +129,7 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 	x := newKey()
 	inSet := []astral.Object{membership(t, u, m)}
 	requestID := mustID(t, contractRequest(t, m))
-	nilPermit := &auth.Contract{Issuer: m.id, Subject: x.id, Permits: []*auth.Permit{nil}}
+	nilClause := &auth.Contract{Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}
 	return []anchorCase{
 		{"ApprovalByUser", nil, approval(t, u, requestID), Accept},
 		{"ApprovalByMember", inSet, approval(t, m, requestID), Accept},
@@ -138,8 +142,9 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 		{"ProposalByNonMemberNotYet", inSet, proposal(t, x, proposedContract(m, x)), NotYet},
 		{"ProposalWithoutContractRejected", inSet, &user.SignedContractProposal{
 			ContractProposal: &user.ContractProposal{ProposedBy: m.id}}, Reject},
-		{"ProposalWithNilPermitRejected", inSet, &user.SignedContractProposal{
-			ContractProposal: &user.ContractProposal{Contract: nilPermit, ProposedBy: m.id}}, Reject},
+		{"ProposalWithNilClauseRejected", inSet, &user.SignedContractProposal{
+			ContractProposal: &user.ContractProposal{Contract: nilClause, ProposedBy: m.id}}, Reject},
+		{"ProposalWithUnknownTypeRejected", inSet, proposal(t, m, proposedContractFor(m, x, "mod.user.retired_action")), Reject},
 	}
 }
 

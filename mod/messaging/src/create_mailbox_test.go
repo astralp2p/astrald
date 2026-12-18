@@ -81,7 +81,7 @@ func TestACreatedIdentityReceivesMail(t *testing.T) {
 }
 
 // create_mailbox signs a hosting contract from this node to the new identity,
-// carrying one non-delegable host_mailbox_action permit that expires after the
+// carrying one non-delegable hosted_mailbox_role clause that expires after the
 // module's hostingDuration, and the index row names it.
 func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
@@ -111,14 +111,14 @@ func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 		t.Fatalf("the index row names %v, want the hosting contract %v", row.ContractID, hostingID)
 	}
 
-	// why one: apphost's MintApp stores the key and the hosted_app contract.
+	// why one: apphost's MintApp stores the key and the hosting contract.
 	if n := len(mod.Objects.(*stubObjects).stored); n != 1 {
 		t.Fatalf("%v objects stored, want the hosting contract alone", n)
 	}
 }
 
 // checkHostingContract asserts the hosting contract's shape: issuer this node,
-// one permit for host_mailbox_action with no constraint and no delegation,
+// one clause for hosted_mailbox_role with no constraint and no delegation,
 // expiring the module's hostingDuration after before.
 func checkHostingContract(t *testing.T, mod *Module, sc *auth.SignedContract, before time.Time) {
 	t.Helper()
@@ -126,12 +126,12 @@ func checkHostingContract(t *testing.T, mod *Module, sc *auth.SignedContract, be
 	if !sc.Issuer.IsEqual(mod.node.Identity()) {
 		t.Fatalf("the contract's issuer is %v, want this node %v", sc.Issuer, mod.node.Identity())
 	}
-	if len(sc.Permits) != 1 {
-		t.Fatalf("%v permits, want exactly the hosting one", len(sc.Permits))
+	if len(sc.Clauses) != 1 {
+		t.Fatalf("%v permits, want exactly the hosting one", len(sc.Clauses))
 	}
-	p := sc.Permits[0]
-	if string(p.Action) != (messaging.HostMailboxAction{}).ObjectType() || p.Delegation != 0 || p.Constraints != nil {
-		t.Fatalf("permit %v delegation %v constraints %v, want host_mailbox_action, 0, none", p.Action, p.Delegation, p.Constraints)
+	p := sc.Clauses[0]
+	if string(p.Type) != (messaging.HostedMailboxRole{}).ObjectType() || p.Delegation != 0 || p.Constraints != nil {
+		t.Fatalf("permit %v delegation %v constraints %v, want hosted_mailbox_role, 0, none", p.Type, p.Delegation, p.Constraints)
 	}
 
 	expires := sc.ExpiresAt.Time()

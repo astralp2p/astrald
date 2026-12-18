@@ -7,6 +7,7 @@ import (
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -15,18 +16,18 @@ import (
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
 
-// TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode: an unclaimed node
-// indexes the hosted_app contract ProvisionApp writes, the path
+// TestIndexAdmitsNodeIssuedClauseContractOnUnclaimedNode: an unclaimed node
+// indexes the hosting contract ProvisionApp writes, the path
 // sys.register_manager takes on a fresh node, although its store anchors
 // nothing.
-func TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode(t *testing.T) {
+func TestIndexAdmitsNodeIssuedClauseContractOnUnclaimedNode(t *testing.T) {
 	n := nodetest.Run(t, connectConfig)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
 	// note: ProvisionApp fails when the index refuses the contract.
-	permits := []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}}
-	token, err := n.Modules().Find("apphost").(apphost.Module).ProvisionApp(ctx, permits, false)
+	clauses := []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}}
+	token, err := n.Modules().Find("apphost").(apphost.Module).ProvisionApp(ctx, clauses)
 	if err != nil {
 		t.Fatalf("provision an app with a permit: %v", err)
 	}
@@ -75,12 +76,12 @@ func TestIndexStillRefusesForeignContractOnClaimedNode(t *testing.T) {
 }
 
 // readContract returns an unsigned contract from issuer to subject with one
-// objects read permit, valid for an hour.
+// objects read clause, valid for an hour.
 func readContract(issuer, subject *astral.Identity) *authapi.SignedContract {
 	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 }

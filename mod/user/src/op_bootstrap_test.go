@@ -177,6 +177,7 @@ func newBootstrapFixture() *bootstrapFixture {
 	f.mod.db = memDB()
 	f.mod.swarmState = f.mod.newSwarmState(newMemFiles())
 	f.mod.refreshBans()
+	f.auth.mod = f.mod
 	return f
 }
 
@@ -353,7 +354,7 @@ func checkClaimed(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 }
 
 // checkClaimContract fails unless the active contract is a Membership with
-// every power from userID to the node, signed by both.
+// the manager role from userID to the node, signed by both.
 func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identity) {
 	t.Helper()
 
@@ -367,13 +368,13 @@ func checkClaimContract(t *testing.T, f *bootstrapFixture, userID *astral.Identi
 	if err := f.auth.VerifyContract(ac); err != nil {
 		t.Fatalf("active contract signatures: %v", err)
 	}
-	want := append([]string{user.MemberAction{}.ObjectType()}, user.ManagementActions...)
-	got := make([]string, len(ac.Permits))
-	for i, p := range ac.Permits {
-		got[i] = string(p.Action)
+	want := []string{user.SwarmMemberRole{}.ObjectType(), user.SwarmManagerRole{}.ObjectType()}
+	got := make([]string, len(ac.Clauses))
+	for i, p := range ac.Clauses {
+		got[i] = string(p.Type)
 	}
 	if !slices.Equal(got, want) {
-		t.Fatalf("active contract carries %v; want the member permit and every power %v", got, want)
+		t.Fatalf("active contract carries %v; want %v", got, want)
 	}
 }
 

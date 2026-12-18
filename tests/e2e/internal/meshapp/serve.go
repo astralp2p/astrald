@@ -87,8 +87,8 @@ func serve(f serveFlags) error {
 // registerApp mints the app on its node, or takes the app APP_TOKEN names.
 //
 // why APP_TOKEN: an app calls at once, and a driver that must first see its
-// hosted_app contract reach the other nodes registers the app itself, waits, and
-// then starts it.
+// hosted identity contract reach the other nodes registers the app itself,
+// waits, and then starts it.
 func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
 	token := e.appToken
 	if token == "" {
@@ -111,19 +111,19 @@ func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
 	}, nil
 }
 
-// requestDiscovery has app ask its host for a ServiceDiscovery permit scoped to
+// requestDiscovery has app ask its host for a DiscoverService clause scoped to
 // service while the User answers on the node the environment names; it does
 // nothing when the environment names none.
 //
 // why: an app hosted on a Member is no swarm caller on the other nodes, so its
-// follow carried there sees the open providers only through a permit's chain.
+// follow carried there sees the open providers only through a clause's chain.
 func requestDiscovery(ctx *astral.Context, e env, app *provider.App, service string) error {
 	if e.answerToken == "" {
 		return nil
 	}
 	user := provider.Connect(e.answerEndpoint, e.answerToken)
-	if err := provider.RequestPermits(ctx, app.Client, user, provider.DiscoveryPermit(service)); err != nil {
-		return fmt.Errorf("the discovery permit of %v: %w", app.ID, err)
+	if err := provider.RequestClauses(ctx, app.Client, user, provider.DiscoveryClause(service)); err != nil {
+		return fmt.Errorf("the discovery clause of %v: %w", app.ID, err)
 	}
 	return nil
 }

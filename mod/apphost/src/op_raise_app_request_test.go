@@ -19,13 +19,13 @@ import (
 
 // signedAsKeys records the identity each object is signed as.
 type signedAsKeys struct {
-	serveAppsKeys
+	hostingKeys
 	signers *[]*astral.Identity
 }
 
 func (k signedAsKeys) Sign(ctx *astral.Context, key *crypto.PublicKey, body crypto.SignableTextObject) (*crypto.Signature, error) {
 	*k.signers = append(*k.signers, secp256k1.Identity(key))
-	return k.serveAppsKeys.Sign(ctx, key, body)
+	return k.hostingKeys.Sign(ctx, key, body)
 }
 
 // raiseAppRequest routes apphost.raise_app_request of the subject and intent
@@ -50,7 +50,7 @@ func raiseAppRequestQuery(t *testing.T, mod *Module, q *astral.InFlightQuery) []
 	if _, err = op.RouteQuery(ctx, q, w); err != nil {
 		t.Fatalf("route: %v", err)
 	}
-	awaitServeAppsClose(t, w)
+	awaitClose(t, w)
 	return answersOf(t, w)
 }
 
@@ -96,8 +96,8 @@ func TestRaiseAppRequestFilesTheRequestAsTheApp(t *testing.T) {
 }
 
 // TestRaiseAppRequestRefusalRows: the op refuses a query off a link, a query
-// from a web origin, a caller this node does not host, an unclaimed node, a
-// request ValidBody refuses and an app at the cap, and files nothing.
+// from a web origin, a caller this node does not host, this node, an unclaimed
+// node, a request ValidBody refuses and an app at the cap, and files nothing.
 func TestRaiseAppRequestRefusalRows(t *testing.T) {
 	subject := astral.GenerateIdentity()
 	now := time.Now()
@@ -120,6 +120,9 @@ func TestRaiseAppRequestRefusalRows(t *testing.T) {
 		}, astral.NewErrOriginNotAllowed("https://player.example").Error(), false},
 		"a caller this node does not host": {func(t *testing.T, h *contractHost) []astral.Object {
 			return raiseAppRequest(t, h.mod, astral.GenerateIdentity(), subject, "play")
+		}, auth.ErrNotPermitted.Error(), false},
+		"this node": {func(t *testing.T, h *contractHost) []astral.Object {
+			return raiseAppRequest(t, h.mod, h.mod.node.Identity(), subject, "play")
 		}, auth.ErrNotPermitted.Error(), false},
 		"an unclaimed node": {func(t *testing.T, h *contractHost) []astral.Object {
 			h.mod.User = nil

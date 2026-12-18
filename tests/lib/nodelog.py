@@ -8,7 +8,7 @@ the world closes (lib/worlds/vm.py _pull_logs), after every oracle has run.
 why log.listen: it streams every entry the node logs while the query is open,
 whatever the console's verbosity, since a subscriber is not filtered
 (astral-go astral/log/logger.go, logEntry), to a caller the node lets see its
-state (mod/log/src/op_listen.go, SeeNodeStateAction). The node's own token is
+state (mod/log/src/op_listen.go, mod.log.listen_action). The node's own token is
 such a caller. A driver keeps the entries it needs as facts, and the oracle
 judges those.
 

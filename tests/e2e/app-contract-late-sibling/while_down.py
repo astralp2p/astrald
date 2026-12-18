@@ -2,10 +2,10 @@
 """While node2 is stopped: a provider app registers on node1.
 
 The runner runs this between stopping node2 and starting it again. A mesh app
-(lib/meshapps.py) serving `hello` registers on node1 and advertises
-`m2-late`. node2 is not linked, so node1 adds the app's hosted_app contract to its
-swarm state while node2 cannot follow it. It writes no facts: the oracle
-reads the app's state.
+(lib/meshapps.py) serving `hello` registers on node1 and advertises `m2-late`.
+node2 is not linked, so node1 adds the app's hosted identity contract to its
+swarm state while node2 cannot follow it. It writes no facts: the oracle reads
+the app's state.
 """
 from lib import apps, meshapps
 from lib.sessionio import load

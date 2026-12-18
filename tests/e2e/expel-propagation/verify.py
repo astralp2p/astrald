@@ -24,7 +24,7 @@ Every check is the oracle's own read, never the driver's `probes`:
   way (a refusal, never a membership), and node1 holds no open join request of
   node3: it files none for a banned node (mod/user/src/op_carry_join.go);
 - control: node2 is still a linked member, and its app reads the same bait
-  from node1 through the chain node1 → node2 → app (lib/permits.py
+  from node1 through the chain node1 → node2 → app (lib/clauses.py
   `object_reader`): node2, a Member, reads no object of node1 as itself.
 
 note: link state between node2 and node3 is NOT asserted. Suspected astrald
@@ -49,7 +49,7 @@ import time
 
 import astral
 
-from lib import joinreq, permits
+from lib import clauses, joinreq
 from lib.sessionio import load
 from lib.swarm import admit
 from lib.swarmstate import expulsions
@@ -152,7 +152,7 @@ async def main():
     print(f"oracle: note: node2 holds {stale} link(s) to expelled node3")
     # why an app of node2 for the control read: node2, a Member, reads no
     # object of node1 as itself, and its app reads through the chain.
-    reader = await permits.object_reader(n2, n1, user_token, "expel-propagation-reader")
+    reader = await clauses.object_reader(n2, n1, user_token, "expel-propagation-reader")
     async with await astral.connect(n2["endpoint"], token=reader) as c:
         bait_via_node2 = await refusal(c.objects.read(bait, target=id1))
     r2 = roster(members2)

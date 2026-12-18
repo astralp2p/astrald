@@ -90,7 +90,7 @@ func run(path string) (map[string]any, error) {
 		return facts, fmt.Errorf("registering the caller on node1: %w", err)
 	}
 	// why: node2 admits a relay for the app only once it holds the app's
-	// hosted_app contract, which reaches node2 by the swarm state sync alone;
+	// hosted identity contract, which reaches node2 by the swarm state sync alone;
 	// before that every query from the app reads as node2's relay refusal.
 	facts["node2_knows_the_caller"] = waitHost(ctx, admin2, app.Identity, n1.Identity)
 	if !facts["node2_knows_the_caller"].(bool) {
@@ -100,8 +100,8 @@ func run(path string) (map[string]any, error) {
 	// the caller discovers the provider below, so it asks its host for
 	// discovery of the service, and the User answers on node1
 	user := connect(n1.Endpoint, s.Facts.UserToken)
-	if err := provider.RequestPermits(ctx, caller, user, provider.DiscoveryPermit(service)); err != nil {
-		return facts, fmt.Errorf("the caller's discovery permit: %w", err)
+	if err := provider.RequestClauses(ctx, caller, user, provider.DiscoveryClause(service)); err != nil {
+		return facts, fmt.Errorf("the caller's discovery clause: %w", err)
 	}
 	as := asker{endpoint: n1.Endpoint, token: string(app.Token)}
 

@@ -41,7 +41,7 @@ func newResolveDir(t *testing.T) (*Module, *astral.Identity) {
 	t.Helper()
 
 	nodeID := astral.GenerateIdentity()
-	mod := newConfigureNodeStateDir(t, &recordingAuth{})
+	mod := newAliasDir(t, &recordingAuth{})
 	mod.node = &identityNode{id: nodeID}
 	mod.log = log.New(nil)
 

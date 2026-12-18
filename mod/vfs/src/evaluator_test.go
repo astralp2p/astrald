@@ -16,12 +16,12 @@ import (
 type fakeEvaluator struct {
 	allow bool
 	err   error
-	asked []authapi.ActionObject
+	asked []authapi.Authorizable
 	// actors holds the actor of each question as it was asked; the auth module restores it after a chain step.
 	actors []*astral.Identity
 }
 
-func (e *fakeEvaluator) Ask(_ *astral.Context, action authapi.ActionObject) (bool, error) {
+func (e *fakeEvaluator) Ask(_ *astral.Context, action authapi.Authorizable) (bool, error) {
 	e.asked = append(e.asked, action)
 	e.actors = append(e.actors, action.Actor())
 
@@ -235,9 +235,8 @@ func TestTheManageActionIsNeverSentToAnEvaluator(t *testing.T) {
 	if f.auth.Authorize(testContext(), manageAction(stranger)) {
 		t.Fatal("a stranger may manage")
 	}
-	if f.mod.authorizeManage(testContext(), stranger) == nil {
-		t.Fatal("a stranger passes the manage check")
-	}
+	c := manageOpen(t, f.mod.OpVolumes, stranger, "vfs.volumes", "")
+	manageExpectError(t, c, vfsapi.ErrNotPermitted)
 	if len(e.asked) != 0 || f.auth.questions() != 0 {
 		t.Fatalf("a manage question reached an evaluator: %d questions", f.auth.questions())
 	}

@@ -16,11 +16,11 @@ import (
 // subjectSigner is the SubjectSigner reactor: it signs the contract of a
 // proposal as its subject when node filed the ContractRequest the contract
 // answers, the contract names node as its subject, and the request asks for
-// every permit the contract carries. node signs with its own key.
+// every clause the contract carries. node signs with its own key.
 //
-// why only the permits of a request node filed: a member never makes node
+// why only the clauses of a request node filed: a member never makes node
 // accept an action it did not ask for, such as a membership in a swarm node
-// never asked to join, nor a permit wider than the one it asked for.
+// never asked to join, nor a clause wider than the one it asked for.
 // why no JoinRequest: the joiner signs its membership in its carry session,
 // before it is a member; this amends signing rules 1 and 2 for joins only.
 //
@@ -57,7 +57,7 @@ func (s *subjectSigner) react(ctx *astral.Context, v usermod.SwarmView, p *usera
 }
 
 // mayAccept reports whether c names node as its subject and not as its
-// issuer, answers a ContractRequest node filed, and carries only permits the
+// issuer, answers a ContractRequest node filed, and carries only clauses the
 // request asks for.
 //
 // why the filer alone: the host signs its app link itself (linkApp), so a
@@ -74,26 +74,26 @@ func (s *subjectSigner) mayAccept(v usermod.SwarmView, c *auth.Contract) bool {
 	if !ok || r.IsNil() || !r.FiledBy.IsEqual(s.node) {
 		return false
 	}
-	return asksFor(r.ContractRequest, c.Permits)
+	return asksFor(r.ContractRequest, c.Clauses)
 }
 
-// asksFor reports whether r asks for every permit in permits, constraints
+// asksFor reports whether r asks for every clause in clauses, constraints
 // included.
 //
 // why the delegation is left out: the answering node sets the delegation of
-// each permit, so the permits of a proposal differ from the request there.
-// why the action first: it skips the encoding of the other permits.
-func asksFor(r *userapi.ContractRequest, permits []*auth.Permit) bool {
-	return !slices.ContainsFunc(permits, func(p *auth.Permit) bool {
-		return p == nil || !slices.ContainsFunc(r.Permits, func(rp *auth.Permit) bool {
-			return rp != nil && rp.Action == p.Action && samePermit(rp, p)
+// each clause, so the clauses of a proposal differ from the request there.
+// why the action first: it skips the encoding of the other clauses.
+func asksFor(r *userapi.ContractRequest, clauses []*auth.Clause) bool {
+	return !slices.ContainsFunc(clauses, func(p *auth.Clause) bool {
+		return p == nil || !slices.ContainsFunc(r.Permits, func(rp *auth.Clause) bool {
+			return rp != nil && rp.Type == p.Type && sameClause(rp, p)
 		})
 	})
 }
 
-// samePermit reports whether a and b, with their delegation set to 0,
+// sameClause reports whether a and b, with their delegation set to 0,
 // resolve to the same object ID.
-func samePermit(a, b *auth.Permit) bool {
+func sameClause(a, b *auth.Clause) bool {
 	x, y := *a, *b
 	x.Delegation, y.Delegation = 0, 0
 	xID, err := astral.ResolveObjectID(&x)

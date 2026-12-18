@@ -35,7 +35,7 @@ func userKeyFixture(t *testing.T, entries ...astral.Object) (*answerFixture, *cr
 }
 
 // TestApproveSignsExpulsionWithRequestID: an approval of an expel request as
-// the user asks auth for ApproveExpelAction of the request with the user as
+// the user asks auth for ExpelNodeAction of the subject with the user as
 // actor, then writes and answers the user's ban of the request's subject, signed by
 // the user key and naming the request as RequestID. A second approval answers
 // the same ban and writes nothing.
@@ -75,9 +75,9 @@ func TestApproveSignsExpulsionWithRequestID(t *testing.T) {
 	f.requireUnchanged(t, after)
 
 	for _, action := range f.auth.recorded() {
-		got, ok := action.(*userapi.ApproveExpelAction)
-		if !ok || !got.Actor().IsEqual(userID) || !got.RequestID.IsEqual(id) {
-			t.Fatalf("asked auth for %v; want %v of %v for %v", action, userapi.ApproveExpelAction{}.ObjectType(), id, userID)
+		got, ok := action.(*userapi.ExpelNodeAction)
+		if !ok || !got.Actor().IsEqual(userID) || !got.SubjectID.IsEqual(subject) {
+			t.Fatalf("asked auth for %v; want %v of %v for %v", action, userapi.ExpelNodeAction{}.ObjectType(), subject, userID)
 		}
 	}
 }
@@ -116,9 +116,9 @@ func TestOnlyUserMayApproveExpelRequest(t *testing.T) {
 	id := mustID(t, req)
 
 	privileged := astral.GenerateIdentity()
-	seedMember(t, authority, userID, nodeID, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, privileged, time.Hour, manageSwarmAction)
-	seedMember(t, authority, userID, req.FiledBy, time.Hour, manageUserDataAction)
+	seedMember(t, authority, userID, nodeID, time.Hour, managerRole)
+	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
+	seedMember(t, authority, userID, req.FiledBy, time.Hour, trustedRole)
 
 	approve := func(caller *astral.Identity, as string) []astral.Object {
 		q := query.New(caller, nodeID, userapi.OpAnswerRequest+"?id="+id.String()+"&answer=approve&as="+as, nil)

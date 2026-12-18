@@ -11,25 +11,16 @@ import (
 )
 
 // RouteQuery answers a delivery or a receipt addressed to a mailbox this node
-// hosts.
-//
-// The node holds no reachability of its own. It hosts many tenants' mailboxes
-// and knows no relation between them, so which callers a participant answers is
-// asked of auth and never decided here.
+// hosts. Which callers a participant answers is asked of auth, never decided here.
 func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
 	path, _ := query.Parse(q.QueryString.String())
 
-	// why every other path is a miss, asked before anything else: a mailbox is
-	// not a service, and hosting one for the target claims no other query
-	// addressed to it. The other routers try it as if this module were absent.
+	// why every other path is a miss: hosting a mailbox claims no other query to it.
 	if path != messaging.MethodMessage && path != messaging.MethodReceipt {
 		return query.RouteNotFound()
 	}
 
-	// why before hosting, and a refusal: a query from outside a send path —
-	// see fromSendPath — to a target hosted elsewhere crosses a link, where the
-	// far node cannot tell it from a send. This node is the only place it is
-	// refused.
+	// why before hosting: past a link the far node cannot tell this query from a send, so only this node refuses it.
 	if !fromSendPath(q) {
 		origin := astral.OriginLocal
 		switch {
@@ -49,31 +40,21 @@ func (mod *Module) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io
 		})
 	}
 
-	// why hosting before the correspondent: only a mailbox this node hosts is
-	// this module's to answer for, and every other target must fall through to
-	// the other routers — without reaching an authority that has nothing to say
-	// about who writes to it.
+	// why hosting first: every other target must fall through to the other routers without reaching an authority.
 	if !mod.hosts(q.Target) {
 		return query.RouteNotFound()
 	}
 
-	// why a receipt is admitted without asking the authority: the outbox row is
-	// the permission, and permissions are granted per side — asking
-	// receive_action would refuse a receipt whenever the two differ.
+	// why a receipt skips the authority: the outbox row is the permission, granted per side.
 	if path == messaging.MethodReceipt {
 		return mod.acceptReceipt(q, w)
 	}
 
-	// why the actor is the target and not the caller: auth walks the contracts
-	// the actor is subject to, and taking a message is this participant's act.
+	// why the actor is the target and not the caller: taking a message is this participant's act.
 	//
-	// why an answer and not a route miss: the target's mailbox is hosted here,
-	// so the refusal is terminal, and an accepted delivery answered
-	// messaging.ErrNotAdmitted is what tells a sender a refusal from an absence.
-	// Which of the authority's reasons it was does not travel: the authority
-	// answers one bit and the node holds no more.
-	admitted := mod.Auth.Authorize(ctx, &messaging.ReceiveAction{
-		Action: auth.NewAction(q.Target),
+	// why an answer and not a route miss: an accepted delivery answered messaging.ErrNotAdmitted tells a sender a refusal from an absence.
+	admitted := mod.Auth.Authorize(ctx, &messaging.ReceiveMessageAction{
+		Check:  auth.NewCheck(q.Target),
 		FromID: q.Caller,
 	})
 

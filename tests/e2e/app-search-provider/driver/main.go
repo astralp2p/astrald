@@ -15,7 +15,6 @@ import (
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -81,12 +80,8 @@ func run(path string) (map[string]bool, error) {
 		return facts, err
 	}
 
-	// 1. the User registers the catalog app, asking for the searcher role alone
-	permit, err := provider.ServeObjectsPermit(auth.RoleSearcher)
-	if err != nil {
-		return facts, err
-	}
-	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint, HostIP: n1.HostIP}, permit)
+	// 1. the User registers the catalog app
+	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint, HostIP: n1.HostIP})
 	if err != nil {
 		return facts, fmt.Errorf("registering the catalog app: %w", err)
 	}

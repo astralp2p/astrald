@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Driver: a ManageSwarm node of the User is expelled, and acts on node1 anyway.
+"""Driver: a manager node of the User is expelled, and acts on node1 anyway.
 
 emn1 claims itself for a User made from new words (`user.bootstrap`), so it
 holds the User's key. emn2 joins through emn1 with the manage_swarm power, and
 emn3 with none, the User answering on emn1 each time (lib/swarm.py `admit`):
 emn2 holds a Membership the User's key signed, which carries the member and
-manage_swarm permits and no AdminSwarm. Before the User answers emn3's join,
-emn1's own node token tries to answer it and is refused: the right to answer a
-join is the User's alone, as AdminSwarm is.
+manager roles and nothing more. Before the User answers emn3's join, emn1's own
+node token tries to answer it and is refused: the right to answer a join is
+the User's alone, as mod.user.expel_node_action is.
 
 Controls first: with a token minted on emn1 for emn2's identity, the calls
 the report names while emn2 is a member: `user.list_siblings` and
 `user.list_expelled`, which every member is allowed, and `user.expel` naming
-the User, which a ManageSwarm member is refused.
+the User, which a manager is refused.
 
 Then the User on emn1 expels emn2, and the same three calls are made with the
 same token, plus `user.expel` naming emn3. The token is local to emn1, so no
@@ -53,9 +53,9 @@ async def view(u) -> dict:
                            for e in await u.user.list_expelled())}
 
 
-def permits(membership: dict) -> list:
-    """The actions a membership the User signed permits."""
-    return [p["Action"] for p in membership["Contract"]["Permits"]]
+def clauses(membership: dict) -> list:
+    """The roles a membership the User signed carries."""
+    return [p["Type"] for p in membership["Contract"]["Clauses"]]
 
 
 async def swarm_has(u, identity: str, tries: int = 30) -> bool:
@@ -114,7 +114,7 @@ async def main():
                 r["after"] = await view(u)
                 refusals[name] = r
 
-    write_facts({"user_id": user_id, "member_permits": permits(joined),
+    write_facts({"user_id": user_id, "member_roles": clauses(joined),
                  "node_answer": node_answer, "controls": controls,
                  "refusals": refusals, "baseline": baseline, "banned_id": n2["identity"],
                  "member_id": n3["identity"], "expelled": expelled})

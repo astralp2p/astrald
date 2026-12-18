@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
@@ -50,7 +51,7 @@ func TestAdmitterRefusalStoresNothing(t *testing.T) {
 	refusal := errors.New("not a member")
 	mod.AddAdmitter(func(*authapi.SignedContract) error { return refusal })
 
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 	err := mod.IndexContract(astral.NewContext(nil), sc)
 
 	if !errors.Is(err, authmod.ErrNotAdmitted) || !errors.Is(err, refusal) {
@@ -73,7 +74,7 @@ func TestAdmittersAdmitIntoTheIndex(t *testing.T) {
 	mod.AddAdmitter(func(*authapi.SignedContract) error { asked.Add(1); return nil })
 	mod.AddAdmitter(func(*authapi.SignedContract) error { asked.Add(1); return nil })
 
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 	if err := mod.IndexContract(astral.NewContext(nil), sc); err != nil {
 		t.Fatalf("IndexContract: %v", err)
 	}
@@ -90,7 +91,7 @@ func TestAdmittersAdmitIntoTheIndex(t *testing.T) {
 // put to the admitters again, so a startup re-scan reads no other module.
 func TestAdmittersSkipAHeldContract(t *testing.T) {
 	mod := admitModule(t)
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 	storeContract(t, mod, sc)
 
 	var asked atomic.Int32
@@ -121,7 +122,7 @@ func TestAdmittersRunOutsideTheIndexLock(t *testing.T) {
 		return nil
 	})
 
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0))
 	if err := mod.IndexContract(astral.NewContext(nil), sc); err != nil {
 		t.Fatalf("IndexContract: %v", err)
 	}
@@ -151,7 +152,7 @@ func TestIndexingWhileTheIndexIsReadEnds(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for range perWorker {
-					sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, hostedPermit())
+					sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, hostedClause())
 					if err := mod.IndexContract(ctx, sc); err != nil {
 						t.Errorf("IndexContract: %v", err)
 					}
@@ -201,15 +202,15 @@ func (o *orderedObjects) Load(_ *astral.Context, _ objectsmod.Repository, id *as
 	return o.objects[id.String()], nil
 }
 
-// anchoredAction is the permit of a contract memberRule anchors.
-const anchoredAction = "mod.test.anchored_action"
+// anchoredAction is the clause of a contract memberRule anchors: a hosting contract.
+var anchoredAction = apphost.HostedIdentityRole{}.ObjectType()
 
 // memberRule stands in for an admitter: a contract carrying anchoredAction is
-// admitted only while the index holds a "membership" contract (permit) for its
+// admitted only while the index holds a "membership" contract (clause) for its
 // subject, and never for the refused subject.
 func memberRule(mod *Module, refused *astral.Identity) func(*authapi.SignedContract) error {
 	return func(sc *authapi.SignedContract) error {
-		if len(sc.HasPermit(anchoredAction)) == 0 {
+		if len(sc.HasClause(anchoredAction)) == 0 {
 			return nil
 		}
 		if sc.Subject.IsEqual(refused) {
@@ -231,8 +232,8 @@ func memberRule(mod *Module, refused *astral.Identity) func(*authapi.SignedContr
 // on the first pass and indexed by the retry at the end of the snapshot.
 func TestIndexerRetriesRefusedContractsAfterTheSnapshot(t *testing.T) {
 	user, host := astral.GenerateIdentity(), astral.GenerateIdentity()
-	relay := signedContract(astral.GenerateIdentity(), host, time.Hour, &authapi.Permit{Action: anchoredAction})
-	member := signedContract(user, host, time.Hour, permit(0))
+	relay := signedContract(astral.GenerateIdentity(), host, time.Hour, &authapi.Clause{Type: astral.String8(anchoredAction)})
+	member := signedContract(user, host, time.Hour, testClause(0))
 
 	o := newOrderedObjects(t, relay, member)
 	mod := admitModule(t)
@@ -253,11 +254,11 @@ func TestIndexerRetriesRefusedContractsAfterTheSnapshot(t *testing.T) {
 // keeps refusing is not indexed, not even on the retry, while the others are.
 func TestIndexerKeepsARefusedContractOutAfterTheRetry(t *testing.T) {
 	user, expelled, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	expelledRelay := signedContract(astral.GenerateIdentity(), expelled, time.Hour, &authapi.Permit{Action: anchoredAction})
-	memberRelay := signedContract(astral.GenerateIdentity(), member, time.Hour, &authapi.Permit{Action: anchoredAction})
+	expelledRelay := signedContract(astral.GenerateIdentity(), expelled, time.Hour, &authapi.Clause{Type: astral.String8(anchoredAction)})
+	memberRelay := signedContract(astral.GenerateIdentity(), member, time.Hour, &authapi.Clause{Type: astral.String8(anchoredAction)})
 	contracts := []*authapi.SignedContract{
-		signedContract(user, expelled, time.Hour, permit(0)),
-		signedContract(user, member, time.Hour, permit(0)),
+		signedContract(user, expelled, time.Hour, testClause(0)),
+		signedContract(user, member, time.Hour, testClause(0)),
 		expelledRelay,
 		memberRelay,
 	}

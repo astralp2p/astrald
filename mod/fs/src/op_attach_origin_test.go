@@ -9,6 +9,7 @@ import (
 	"time"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	fsapi "github.com/astralp2p/astral-go/api/fs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -25,10 +26,10 @@ import (
 type attachAuth struct {
 	authmod.Module
 	verdict bool
-	actions []authapi.ActionObject
+	actions []authapi.Authorizable
 }
 
-func (a *attachAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *attachAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	a.actions = append(a.actions, action)
 	return a.verdict
 }
@@ -198,10 +199,10 @@ func TestAttachRefusesNetworkOrigin(t *testing.T) {
 	}
 }
 
-// TestAttachLocalWithPermit: a local caller holding AdminObjects still attaches the
-// directory: the op asks AdminObjects for the caller, answers ack and registers the
-// repository.
-func TestAttachLocalWithPermit(t *testing.T) {
+// TestAttachLocalWithClause: a local caller holding AttachPathAction attaches the
+// directory: the op asks AttachPathAction for the repository and the path, answers
+// ack and registers the repository.
+func TestAttachLocalWithClause(t *testing.T) {
 	for _, op := range attachOps {
 		t.Run(op.name, func(t *testing.T) {
 			authority := &attachAuth{verdict: true}
@@ -216,8 +217,12 @@ func TestAttachLocalWithPermit(t *testing.T) {
 			if len(actions) != 1 {
 				t.Fatalf("made %d authorization calls; want 1", len(actions))
 			}
-			if _, ok := actions[0].(*authapi.AdminObjectsAction); !ok {
-				t.Fatalf("named %q; want %q", actions[0].ObjectType(), authapi.AdminObjectsAction{}.ObjectType())
+			action, ok := actions[0].(*fsapi.AttachPathAction)
+			if !ok {
+				t.Fatalf("named %q; want %q", actions[0].ObjectType(), fsapi.AttachPathAction{}.ObjectType())
+			}
+			if action.Repo != "attached" || action.Path == "" {
+				t.Fatalf("asked for repo %q at %q; want attached at the path", action.Repo, action.Path)
 			}
 			if names := store.names(); len(names) != 1 || names[0] != "attached" {
 				t.Fatalf("registered %v; want [attached]", names)

@@ -52,7 +52,7 @@ async def main():
         facts["links_before"] = linkview.to(before, id2)
         print(f"driver: node1 holds {sorted(linkview.ids(before, id2))} to node2")
 
-        # why node2's own token: StoreObjects admits the User and the node
+        # why node2's own token: StoreObject admits the User and the node
         # itself, so node1 holds no credential that writes on node2
         object_id = await blobgen.write_object(c2, data)
         facts["object_id"] = object_id

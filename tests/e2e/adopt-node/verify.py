@@ -2,7 +2,7 @@
 """Oracle: symmetric swarm — port of netsim adopt-node/verify.py assertions.
 
 Both-ends check: same User issued both contracts; node2's contract names
-node2 and grants the member permit alone; each node counts the other among its
+node2 and grants the member role alone; each node counts the other among its
 linked siblings; node2 holds a live link back to node1; neither node holds an
 expulsion.
 
@@ -33,9 +33,9 @@ from lib.sessionio import load
 CONVERGE = 30.0
 POLL = 1.0
 
-# why one permit: a Membership carries exactly the member permit
+# why one clause: a Membership carries exactly the member role
 # (api/user/membership.go).
-MEMBER = "mod.user.member_action"
+MEMBER = "mod.user.swarm_member_role"
 
 
 def linked_siblings(members) -> set:
@@ -55,7 +55,7 @@ async def await_sibling(c, peer: str) -> set:
 
 
 def contract_actions(info) -> list:
-    """The actions the node's active contract permits."""
+    """The clauses the node's active contract carries."""
     return [p.action for p in info.contract.contract.permits]
 
 
@@ -83,7 +83,7 @@ async def main():
         assert str(i2.node_id) == n2["identity"], (
             f"node2's contract names {i2.node_id}, not node2")
         assert contract_actions(i2) == [MEMBER], (
-            f"node2's contract permits {contract_actions(i2)}, not the member permit alone")
+            f"node2's contract carries {contract_actions(i2)}, not the member role alone")
         sibs2 = await await_sibling(c, n1["identity"])
         assert n1["identity"] in sibs2, (
             f"node2 has no live link to node1 {n1['identity']}; "
@@ -96,7 +96,7 @@ async def main():
                    if l.remote_identity is not None}
         assert n1["identity"] in remotes, f"no link back to node1 in {remotes}"
 
-    print("oracle: symmetric roster, same issuer, member permit, no expulsion, linkback present")
+    print("oracle: symmetric roster, same issuer, member role, no expulsion, linkback present")
 
 
 asyncio.run(main())

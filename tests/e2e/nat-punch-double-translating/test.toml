@@ -6,8 +6,8 @@ after   = "adopt-node"
 destroys = true
 # why this order (as in nat-punch): configure-nat-tor restarts astrald, and
 # add-reflector arms the nat module through an in-memory reflected endpoint, so
-# it runs last. --grant lets both nodes call nat.reflect_udp on the reflector,
-# which belongs to no swarm.
+# it runs last. --grant fails: nat.reflect_udp asks mod.nat.traverse_action,
+# which only a swarm member holds, and the reflector belongs to no swarm.
 ops     = ["enable-tor node1 node2",
            "enter-nat node1 node2 --translating",
            "configure-nat-tor node1 node2",

@@ -56,7 +56,7 @@ func managerOps(vfsID *astral.Identity) map[string]query.Args {
 }
 
 // TestAcceptanceManagerAdministersEveryVFS (criteria 1 and 4): the appointed manager, calling locally through its
-// app token with no permit, runs vfs.volumes, vfs.create, vfs.set_quota and vfs.set_evaluator on another
+// app token with no clause, runs vfs.volumes, vfs.create, vfs.set_quota and vfs.set_evaluator on another
 // identity's VFS; the same operations from the network are refused.
 func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
@@ -99,9 +99,10 @@ func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 	}
 }
 
-// TestAcceptanceManagerReadsButDoesNotChangeEveryVFS (criteria 2 and 3): the appointed manager, with no permit,
-// runs vfs.statfs, vfs.ls, vfs.stat and vfs.read on another app's VFS and reads its file by ObjectID; it is
-// refused vfs.write, vfs.mkdir, vfs.move, vfs.remove and vfs.touch there, and the VFS stays as it was.
+// TestAcceptanceManagerReadsButDoesNotChangeEveryVFS (criteria 2 and 3): the appointed manager, with no clause,
+// runs vfs.statfs, vfs.ls, vfs.stat and vfs.read on another app's VFS, and is refused its file by ObjectID, which
+// only the app's own VFS answers; it is refused vfs.write, vfs.mkdir, vfs.move, vfs.remove and vfs.touch there, and
+// the VFS stays as it was.
 func TestAcceptanceManagerReadsButDoesNotChangeEveryVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
@@ -128,9 +129,8 @@ func TestAcceptanceManagerReadsButDoesNotChangeEveryVFS(t *testing.T) {
 		t.Errorf("vfs.read by the manager = %q, %v; want hello", content, err)
 	}
 
-	content, err = a.readRaw(manager.client, "objects.read", query.Args{"id": &file.ID})
-	if err != nil || string(content) != "hello" {
-		t.Errorf("objects.read of the file by the manager = %q, %v; want hello", content, err)
+	if content, err = a.readRaw(manager.client, "objects.read", query.Args{"id": &file.ID}); err == nil {
+		t.Errorf("objects.read of the file by the manager answered %q; want a rejection", content)
 	}
 
 	expectManagerChangesNothing(t, a, manager, app)
@@ -166,8 +166,8 @@ func expectManagerChangesNothing(t *testing.T, a *acceptanceNode, manager, app *
 	}
 }
 
-// TestAcceptanceManagerContractPassesNothing (criterion 5): a contract the manager signs and the node indexes, with
-// a read permit for another app's VFS and a manage permit, gives its subject neither action.
+// TestAcceptanceManagerContractPassesNothing (criterion 5): a contract the manager signs, with a read clause for
+// another app's VFS and a manage clause, gives its subject neither action, since the manager holds no chain root.
 func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
@@ -183,9 +183,9 @@ func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:  manager.id,
 		Subject: subject.id,
-		Permits: []*auth.Permit{
-			{Action: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints},
-			{Action: astral.String8((&vfs.ManageAction{}).ObjectType())},
+		Clauses: []*auth.Clause{
+			{Type: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints},
+			{Type: astral.String8((&vfs.ManageAction{}).ObjectType())},
 		},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}

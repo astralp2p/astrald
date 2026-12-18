@@ -17,8 +17,7 @@ const (
 // ErrNotAdmitted wraps the refusal of an admitter: IndexContract stored nothing.
 var ErrNotAdmitted = errors.New("contract not admitted")
 
-// ContractQueryBuilder builds and executes queries for active signed contracts.
-// Filters are cumulative; call Find to execute.
+// ContractQueryBuilder finds active signed contracts; filters are cumulative.
 type ContractQueryBuilder interface {
 	WithIssuer(*astral.Identity) ContractQueryBuilder
 	WithSubject(*astral.Identity) ContractQueryBuilder
@@ -26,18 +25,17 @@ type ContractQueryBuilder interface {
 	Find(*astral.Context) ([]*auth.SignedContract, error)
 }
 
+// HasAuthorizers is a module whose handlers the auth module adds in its LoadDependencies.
+type HasAuthorizers interface {
+	Authorizers() []TypedHandler
+}
+
 type Module interface {
-	// Authorize checks whether the action is permitted.
-	Authorize(ctx *astral.Context, action auth.ActionObject) bool
+	Authorize(ctx *astral.Context, action auth.Authorizable) bool
 
-	// AuthorizeIssuer checks whether the actor may issue the action to another
-	// identity: the walk Authorize runs for the issuer of a contract whose
-	// subject is the caller. A ChainIssuer handler answers, a NodeLocal one
-	// does not, a contract must carry the permit delegable one hop further,
-	// and a veto refuses.
-	AuthorizeIssuer(ctx *astral.Context, action auth.ActionObject) bool
+	// AuthorizeIssuer runs the Authorize walk for the issuer of a contract whose subject is the caller.
+	AuthorizeIssuer(ctx *astral.Context, action auth.Authorizable) bool
 
-	// Add registers typed handlers; the action type is inferred from each handler.
 	Add(handlers ...TypedHandler)
 
 	// VerifyContract verifies both signatures on a signed contract.
@@ -58,46 +56,27 @@ type Module interface {
 	// SignContract signs the contract with both issuer and subject private keys if needed.
 	SignContract(ctx *astral.Context, contract *auth.SignedContract) error
 
-	// IndexContract verifies and adds a signed contract to the auth index.
-	// A contract an admitter refuses is not added, and the error wraps
-	// ErrNotAdmitted.
+	// IndexContract verifies and indexes a contract; an admitter's refusal wraps ErrNotAdmitted.
 	IndexContract(ctx *astral.Context, contract *auth.SignedContract) error
 
-	// AddAdmitter registers fn to run on each contract IndexContract would add
-	// to the index. A non-nil answer refuses the contract. fn runs outside the
-	// index lock and never for a contract the index already holds.
+	// AddAdmitter registers fn to refuse a contract new to the index; fn runs outside the index lock.
 	AddAdmitter(fn func(*auth.SignedContract) error)
 
-	// AddVeto registers fn to run first at every level of an authorization
-	// walk, with the identity that level names: the caller at the first level,
-	// then each contract issuer the walk reaches. A true answer refuses the
-	// level: no handler, contract or external authority is asked for that
-	// identity, though the walk goes on to the caller's other contracts. It
-	// cuts an identity off whatever permits it still holds. fn runs often and
-	// must answer from memory.
+	// AddVeto registers fn to refuse an identity at every level of a walk; fn answers from memory.
 	AddVeto(fn func(actor *astral.Identity) bool)
 
-	// OnContractIndexed registers fn to run after each contract the index did
-	// not hold before is added to it. fn runs outside the index lock.
+	// OnContractIndexed registers fn to run, outside the index lock, after a contract new to the index is added.
 	OnContractIndexed(fn func(*auth.SignedContract))
 
 	// SignedContracts returns a query builder for finding active signed contracts.
 	SignedContracts() ContractQueryBuilder
 
-	// HoldsContract reports whether the index holds a contract issued by issuer
-	// to subject that carries a permit for action, in any state: active, not
-	// yet started or expired.
+	// HoldsContract reports whether the index holds an issuer to subject contract for action, active or not.
 	HoldsContract(issuer, subject *astral.Identity, action astral.Object) (bool, error)
 
-	// SetAuthorizer persists an external authorizer assignment, replacing the
-	// one with the same action and actor, and applies it to the next
-	// authorization. A failure leaves both the tree and the registry unchanged.
+	// SetAuthorizer persists an external authorizer assignment, replacing the one for the same action and actor.
 	SetAuthorizer(ctx *astral.Context, assignment *auth.AuthorizerAssignment) error
 
-	// NewAuthorizeAsk builds an asker for an endpoint, in the forms an external
-	// authorizer takes: http://, https:// or astral://<identity-or-alias>:<op>.
-	// Every question, its send and its receive, is bounded by timeout; a
-	// timeout of 0 or less is the default of an external authorizer. The asker
-	// remembers no answer.
+	// NewAuthorizeAsk builds an asker for an http://, https:// or astral://<identity-or-alias>:<op> endpoint; timeout <= 0 takes the default.
 	NewAuthorizeAsk(endpoint string, timeout time.Duration) (auth.AuthorizeAsk, error)
 }

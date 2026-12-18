@@ -44,8 +44,8 @@ func (v *answerView) Expelled(id *astral.Identity) bool {
 
 // answeringUser answers as AnswerAs in mod/user does for an app
 // registration: it refuses a request filed later than now with
-// ErrRequestFromFuture, approves with this node's Approval when the host
-// clause of host or the Privileged identity privileged allows the actor, and
+// ErrRequestFromFuture, approves with this node's Approval when selfApproves
+// of host or the Privileged identity privileged allows the actor, and
 // answers ErrNoPower otherwise. It records the requests it is asked about.
 type answeringUser struct {
 	*requestsUser
@@ -59,8 +59,8 @@ func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id
 	if r, ok := u.entries[*id].(*apphost.SignedRegisterIdentityRequest); ok && time.Now().Before(r.FiledAt.Time()) {
 		return nil, usermod.ErrRequestFromFuture
 	}
-	action := &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(actor), RequestID: id}
-	if !actor.IsEqual(u.privileged) && !u.host.AuthorizeApproveAppRegistration(ctx, action) {
+	action := &apphost.ApproveAppRegistrationAction{Check: auth.NewCheck(actor), RequestID: id}
+	if !actor.IsEqual(u.privileged) && !u.host.selfApproves(ctx, action) {
 		return nil, usermod.ErrNoPower
 	}
 	return []astral.Object{&userapi.SignedApproval{Approval: userapi.NewApproval(u.host.node.Identity(), id)}}, nil

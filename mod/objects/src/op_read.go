@@ -23,8 +23,7 @@ type opReadArgs struct {
 	Repo   string
 }
 
-// OpRead authorizes the caller under SeeObjects, then streams raw object bytes
-// over the accepted connection. With a repo it reads that repository. Without
+// OpRead streams raw object bytes over the accepted connection. With a repo it reads that repository. Without
 // one it reads from the first candidate the finders name that delivers bytes.
 //
 // why every failure is a plain rejection (astral.CodeRejected): the answer is
@@ -41,8 +40,8 @@ func (mod *Module) OpRead(ctx *astral.Context, q *routing.IncomingQuery, args op
 		ctx = ctx.ExcludeZone(astral.ZoneNetwork)
 	}
 
-	if !mod.Auth.Authorize(ctx, &auth.SeeObjectsAction{
-		Action:   auth.NewAction(q.Caller()),
+	if !mod.Auth.Authorize(ctx, &objectsapi.ReadObjectAction{
+		Check:    auth.NewCheck(q.Caller()),
 		ObjectID: args.ID,
 		Repo:     astral.String8(args.Repo),
 	}) {

@@ -2,6 +2,7 @@ package vfs
 
 import (
 	"crypto/sha256"
+	"sync"
 	"testing"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
@@ -40,6 +41,7 @@ func testModule(t *testing.T) *Module {
 	if err := mod.db.migrate(); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	mod.Auth = newFakeAuth(mod)
 
 	setupDirTest(t, mod)
 
@@ -134,25 +136,48 @@ func recountUsage(t *testing.T, mod *Module, vfsID *astral.Identity) vfsUsage {
 	return vfsUsage{Bytes: bytes, Inodes: inodes}
 }
 
-// fakeAuth answers Authorize from a set of permits: the action type, the actor and the VFS.
+// fakeAuth answers Authorize from the rows of the module, then from a set of clauses: the action type, the actor
+// and the VFS. It refuses the zero actor, as the auth module does.
 type fakeAuth struct {
 	authmod.Module
-	permits map[string]bool
-	asked   []authapi.ActionObject
+	rows    []authmod.TypedHandler
+	clauses map[string]bool
+
+	mu    sync.Mutex
+	asked []authapi.Authorizable
 }
 
-func newFakeAuth() *fakeAuth { return &fakeAuth{permits: map[string]bool{}} }
+func newFakeAuth(mod *Module) *fakeAuth {
+	a := &fakeAuth{rows: mod.Authorizers(), clauses: map[string]bool{}}
+	for _, h := range a.rows {
+		if b, ok := h.(interface{ Bind(authmod.Module) }); ok {
+			b.Bind(a)
+		}
+	}
+	return a
+}
 
-func permitKey(actionType string, actor, vfs *astral.Identity) string {
+func clauseKey(actionType string, actor, vfs *astral.Identity) string {
 	return actionType + "|" + actor.String() + "|" + vfs.String()
 }
 
-func (a *fakeAuth) permit(action astral.Object, actor, vfs *astral.Identity) {
-	a.permits[permitKey(action.ObjectType(), actor, vfs)] = true
+func (a *fakeAuth) clause(action astral.Object, actor, vfs *astral.Identity) {
+	a.clauses[clauseKey(action.ObjectType(), actor, vfs)] = true
 }
 
-func (a *fakeAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+	a.mu.Lock()
 	a.asked = append(a.asked, action)
+	a.mu.Unlock()
+
+	if action.Actor().IsZero() {
+		return false
+	}
+	for _, h := range a.rows {
+		if h.ActionType() == action.ObjectType() && h.Authorize(ctx, action) {
+			return true
+		}
+	}
 
 	var vfs *astral.Identity
 	switch v := action.(type) {
@@ -162,7 +187,7 @@ func (a *fakeAuth) Authorize(_ *astral.Context, action authapi.ActionObject) boo
 		vfs = v.VFSID
 	}
 
-	return a.permits[permitKey(action.ObjectType(), action.Actor(), vfs)]
+	return a.clauses[clauseKey(action.ObjectType(), action.Actor(), vfs)]
 }
 
 // fakeUser answers the identity of the node's user.

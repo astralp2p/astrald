@@ -171,12 +171,6 @@ func (mod *Module) connectorByNonce(nonce astral.Nonce) (*connector, bool) {
 	return nil, false
 }
 
-// canGateway reports whether this node serves as a gateway.
-// note: it is the one reading of Gateway.Enabled that gates service use.
-func (mod *Module) canGateway() bool {
-	return mod.config.Gateway.Enabled
-}
-
 func (mod *Module) addPersistentGateway(gatewayID *astral.Identity, endpoints []exonetapi.Endpoint) {
 	mod.gateways.Add(gatewayID)
 	mod.storeGatewayEndpoints(gatewayID, endpoints)

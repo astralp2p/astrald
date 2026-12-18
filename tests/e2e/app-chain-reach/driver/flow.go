@@ -62,7 +62,7 @@ func (r *result) chain(w *world) (appchain.Chain, error) {
 
 // flow runs the story once with fresh identities. A Member host registers an
 // app and a control app. The service node refuses the app its object, the
-// app asks its host for SeeObjects, and once the User approves the request on
+// app asks its host for ReadObject, and once the User approves the request on
 // the Privileged node, the service node serves it. The control app, which
 // asked for nothing, is still refused. The story then repeats for discovery:
 // the service node hides a private provider of its own from both apps, the app

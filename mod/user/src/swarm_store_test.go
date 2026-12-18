@@ -469,7 +469,7 @@ func TestSwarmStateVerifiesContractSignatureWithCrypto(t *testing.T) {
 		t.Fatalf("Add the membership: %v", err)
 	}
 	p := &user.SignedContractProposal{ContractProposal: &user.ContractProposal{
-		Contract:   contractWith(member, astral.GenerateIdentity(), "mod.test.action").Contract,
+		Contract:   contractWith(member, astral.GenerateIdentity(), readObjectType).Contract,
 		ProposedBy: member,
 	}, ProposedBySig: validSig()}
 	if _, err := f.mod.swarmState.Add(f.mod.ctx, p); err != nil {

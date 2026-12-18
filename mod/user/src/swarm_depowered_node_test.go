@@ -7,6 +7,7 @@ import (
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -47,7 +48,7 @@ func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 			if expelled {
 				addEntry(t, ctx, storeB, expulsionOf(t, ctx, a, userID, secp256k1api.Identity(secp256k1api.PublicKey(xKey))))
 			}
-			r := user.NewContractRequest(b.Identity(), astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}})
+			r := user.NewContractRequest(b.Identity(), astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}})
 			request := &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)}
 			batch, body := batchOf(t, xKey, request)
 			for _, e := range batch {
@@ -87,13 +88,13 @@ func holdsAll(store *swarmstate.Store, entries []astral.Object) bool {
 	return true
 }
 
-// privilegedMembershipOf returns the Membership with ManageSwarmAction that
+// privilegedMembershipOf returns the Membership with the manager role that
 // userID issues to the identity of key, signed by node n, which holds the key
 // of userID, and by key.
 func privilegedMembershipOf(t *testing.T, ctx *astral.Context, n *nodetest.Node, userID *astral.Identity, key *cryptoapi.PrivateKey) *authapi.SignedContract {
 	t.Helper()
 
-	c, err := user.NewMembership(userID, secp256k1api.Identity(secp256k1api.PublicKey(key)), nil, astral.Time(time.Now().Add(time.Hour)), manageSwarmAction)
+	c, err := user.NewMembership(userID, secp256k1api.Identity(secp256k1api.PublicKey(key)), nil, astral.Time(time.Now().Add(time.Hour)), managerRole)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +142,7 @@ func batchOf(t *testing.T, key *cryptoapi.PrivateKey, request *user.SignedContra
 	body := &authapi.Contract{
 		Issuer:    self,
 		Subject:   request.FiledBy,
-		Permits:   []*authapi.Permit{{Action: request.Permits[0].Action, Delegation: 1}},
+		Clauses:   []*authapi.Clause{{Type: request.Permits[0].Type, Delegation: 1}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		RequestID: requestID,
 	}

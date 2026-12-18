@@ -12,7 +12,7 @@ import (
 // The root mount is immutable: Mount and Unmount of "/" fail and leave it in place; other paths still mount.
 func TestMountRootRefused(t *testing.T) {
 	ctx := astral.NewContext(context.Background())
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 
 	root, _ := mod.mounts.Get("/")
 

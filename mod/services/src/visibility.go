@@ -13,7 +13,7 @@ import (
 
 // callerView decides which offerings a discovery's caller sees: open ones
 // when the caller is a swarm caller, and any one of a service the caller holds
-// a discovery permit for on the provider's node. refresh answers every
+// a discovery clause for on the provider's node. refresh answers every
 // question again after the caller's authority changed.
 //
 // Spec: .ai/system/protocols/services/ops/services.discover.md#visibility
@@ -23,7 +23,7 @@ type callerView struct {
 	swarm  atomic.Bool
 
 	mu      sync.Mutex
-	permits map[permitKey]bool // authorization results, asked once each until refresh
+	clauses map[clauseKey]bool // authorization results, asked once each until refresh
 
 	// refreshMu orders refresh against member views being applied: a view
 	// decided on old answers is applied before refresh starts, so the re-check
@@ -31,15 +31,15 @@ type callerView struct {
 	refreshMu sync.RWMutex
 }
 
-type permitKey struct{ service, node string }
+type clauseKey struct{ service, node string }
 
 func (mod *Module) newCallerView(ctx *astral.Context, caller *astral.Identity) *callerView {
-	v := &callerView{mod: mod, caller: caller, permits: map[permitKey]bool{}}
+	v := &callerView{mod: mod, caller: caller, clauses: map[clauseKey]bool{}}
 	v.swarm.Store(mod.isSwarmCaller(ctx, caller))
 	return v
 }
 
-// refresh answers the swarm caller question and every permit question asked
+// refresh answers the swarm caller question and every clause question asked
 // so far again, and reports whether the caller now sees something it did not.
 func (v *callerView) refresh(ctx *astral.Context) (widened bool) {
 	v.refreshMu.Lock()
@@ -50,24 +50,20 @@ func (v *callerView) refresh(ctx *astral.Context) (widened bool) {
 	v.swarm.Store(swarm)
 
 	v.mu.Lock()
-	old := v.permits
+	old := v.clauses
 	v.mu.Unlock()
-	permits := make(map[permitKey]bool, len(old))
+	clauses := make(map[clauseKey]bool, len(old))
 	for k, was := range old {
 		node, err := astral.ParseIdentity(k.node)
 		if err != nil {
 			continue
 		}
-		now := v.mod.Auth.Authorize(ctx, &services.ServiceDiscoveryAction{
-			Action:  auth.NewAction(v.caller),
-			Service: astral.String8(k.service),
-			NodeID:  node,
-		})
-		permits[k] = now
+		now := v.mod.Auth.Authorize(ctx, &services.DiscoverServiceAction{Check: auth.NewCheck(v.caller), Service: astral.String8(k.service), NodeID: node})
+		clauses[k] = now
 		widened = widened || (now && !was)
 	}
 	v.mu.Lock()
-	v.permits = permits
+	v.clauses = clauses
 	v.mu.Unlock()
 	return widened
 }
@@ -81,12 +77,11 @@ func (v *callerView) offer(ctx *astral.Context, r *coordinator.Contribution, u *
 }
 
 // isSwarmCaller reports whether caller sees open offerings: an app hosted on
-// this node or on a Privileged node of the swarm, or the user.
+// this node or on a manager of the swarm, or the user.
 //
-// why no node: a node sees what ServiceDiscovery allows it. A node asks over a
-// link, so it reaches this node's offerings alone, and the Privileged clause
-// of ServiceDiscovery admits a Privileged node to every one of them, open or
-// private (authorizers matrix).
+// why no node: a node sees what DiscoverServiceAction allows it. A node asks over a
+// link, so it reaches this node's offerings alone, and the manager role admits a manager to every one of them,
+// open or private.
 func (mod *Module) isSwarmCaller(ctx *astral.Context, caller *astral.Identity) bool {
 	switch {
 	case caller == nil || caller.IsZero():
@@ -106,23 +101,23 @@ func (v *callerView) sees(ctx *astral.Context, service string, node *astral.Iden
 	return (open && v.swarm.Load()) || v.permitted(ctx, service, node)
 }
 
-// permitted reports whether the caller holds a discovery permit for service on
+// permitted reports whether the caller holds a discovery clause for service on
 // node.
 func (v *callerView) permitted(ctx *astral.Context, service string, node *astral.Identity) bool {
-	k := permitKey{service, node.String()}
+	// why: the router runs a caller-less local query as the node.
+	if v.caller.IsEqual(v.mod.node.Identity()) {
+		return false
+	}
+	k := clauseKey{service, node.String()}
 	v.mu.Lock()
-	ok, known := v.permits[k]
+	ok, known := v.clauses[k]
 	v.mu.Unlock()
 	if known {
 		return ok
 	}
-	ok = v.mod.Auth.Authorize(ctx, &services.ServiceDiscoveryAction{
-		Action:  auth.NewAction(v.caller),
-		Service: astral.String8(service),
-		NodeID:  node,
-	})
+	ok = v.mod.Auth.Authorize(ctx, &services.DiscoverServiceAction{Check: auth.NewCheck(v.caller), Service: astral.String8(service), NodeID: node})
 	v.mu.Lock()
-	v.permits[k] = ok
+	v.clauses[k] = ok
 	v.mu.Unlock()
 	return ok
 }
@@ -137,7 +132,7 @@ func (v *callerView) localFilter(ctx *astral.Context, names []string) *coordinat
 	return f
 }
 
-// notGranted lists the names the caller holds no discovery permit for on at
+// notGranted lists the names the caller holds no discovery clause for on at
 // least one of nodes, sorted.
 func (v *callerView) notGranted(ctx *astral.Context, names []string, nodes []*astral.Identity) []string {
 	var list []string

@@ -14,4 +14,4 @@ from lib import godriver
 from lib.sessionio import write_facts
 
 write_facts(godriver.drive("app-chain-reach"))
-print("driver: an app of node2 asked for SeeObjects and discovery, read the object of node3 and found its provider")
+print("driver: an app of node2 asked for ReadObject and discovery, read the object of node3 and found its provider")

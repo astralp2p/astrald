@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -18,14 +19,14 @@ import (
 // does b sign the app link b → app, once: in the set of b, which keeps the
 // order b added its entries in, no contract of b that names the request sits
 // before the host link, and exactly one sits after it. The host link carries
-// the permit delegable one hop, the app link carries it at delegation 0, and
+// the clause delegable one hop, the app link carries it at delegation 0, and
 // the app link expires no later than the host link.
 func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 	a, b := runJoinedPair(t)
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 
 	app := provisionApp(t, b)
-	requestID := fileContractRequest(t, b, app, auth.SeeObjectsAction{}.ObjectType())
+	requestID := fileContractRequest(t, b, app, objectsapi.ReadObjectAction{}.ObjectType())
 	answerAsUser(t, a, requestID)
 	awaitAppLink(t, requestID, app, storeA, storeB)
 
@@ -56,8 +57,8 @@ func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 	if !link.Subject.IsEqual(app) {
 		t.Fatalf("b signed its link to %v; want to the app %v", link.Subject, app)
 	}
-	if len(hostLink.Permits) != 1 || hostLink.Permits[0].Delegation != 1 || len(link.Permits) != 1 || link.Permits[0].Delegation != 0 {
-		t.Fatalf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Permits, link.Permits)
+	if len(hostLink.Clauses) != 1 || hostLink.Clauses[0].Delegation != 1 || len(link.Clauses) != 1 || link.Clauses[0].Delegation != 0 {
+		t.Fatalf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Clauses, link.Clauses)
 	}
 	if link.ExpiresAt.Time().After(hostLink.ExpiresAt.Time()) {
 		t.Errorf("the app link expires at %v, after the host link at %v", link.ExpiresAt, hostLink.ExpiresAt)
@@ -65,7 +66,7 @@ func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 }
 
 // TestChainWithoutHostLinkRefused: on Privileged node a, an app of Member host
-// b that holds b's link to it alone is refused SeeObjects, since b's Member
+// b that holds b's link to it alone is refused ReadObject, since b's Member
 // rights head no chain. Once the user approves a request of the app on a, and
 // a's host link to b and b's app link, both for that request, are in, a allows
 // the app.
@@ -78,7 +79,7 @@ func TestChainWithoutHostLinkRefused(t *testing.T) {
 	alone := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    b.Identity(),
 		Subject:   app,
-		Permits:   []*auth.Permit{{Action: astral.String8(auth.SeeObjectsAction{}.ObjectType())}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err := authOf(b).SignContract(ctx, alone); err != nil {
@@ -88,31 +89,31 @@ func TestChainWithoutHostLinkRefused(t *testing.T) {
 		t.Fatalf("index the app link on a: %v", err)
 	}
 
-	see := &auth.SeeObjectsAction{Action: auth.NewAction(app)}
+	see := &objectsapi.ReadObjectAction{Check: auth.NewCheck(app), ObjectID: &astral.ObjectID{Size: 1}}
 	if authOf(a).Authorize(ctx, see) {
-		t.Fatal("a allows the app SeeObjects through b's link alone; want a refusal")
+		t.Fatal("a allows the app ReadObject through b's link alone; want a refusal")
 	}
 
-	requestID := fileContractRequest(t, b, app, auth.SeeObjectsAction{}.ObjectType())
+	requestID := fileContractRequest(t, b, app, objectsapi.ReadObjectAction{}.ObjectType())
 	answerAsUser(t, a, requestID)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b))
 	if !authOf(a).Authorize(ctx, see) {
-		t.Fatal("a refuses the app SeeObjects through a → b → app; want it allowed")
+		t.Fatal("a refuses the app ReadObject through a → b → app; want it allowed")
 	}
 }
 
 // fileContractRequest adds to the set of host a ContractRequest that host
-// signs, for app and one permit per action, and returns its ID.
+// signs, for app and one clause per action, and returns its ID.
 func fileContractRequest(t *testing.T, host *nodetest.Node, app *astral.Identity, actions ...string) *astral.ObjectID {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	permits := make([]*auth.Permit, len(actions))
+	clauses := make([]*auth.Clause, len(actions))
 	for i, action := range actions {
-		permits[i] = &auth.Permit{Action: astral.String8(action)}
+		clauses[i] = &auth.Clause{Type: astral.String8(action)}
 	}
-	r := user.NewContractRequest(host.Identity(), app, permits)
+	r := user.NewContractRequest(host.Identity(), app, clauses)
 	return addEntry(t, ctx, swarmStoreOf(t, host), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, host, r)})
 }
 

@@ -63,14 +63,19 @@ type indexAuth struct {
 	// onIndexed runs after each contract new to the index, as an
 	// OnContractIndexed callback does; nil runs nothing.
 	onIndexed func(*authapi.SignedContract)
-	// managers hold ManageSwarmAction for Authorize.
+	// managers hold the manager role for Authorize.
 	managers []*astral.Identity
+	// mod, when set, answers Authorize by its rows (rowsAllow).
+	mod *Module
 }
 
-// Authorize allows ManageSwarmAction to managers, and nothing else.
-func (a *indexAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
-	_, ok := action.(*user.ManageSwarmAction)
-	return ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual)
+// Authorize allows the manager role to managers, and with mod set what the
+// rows of mod allow.
+func (a *indexAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+	if _, ok := action.(*user.SwarmManagerRole); ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual) {
+		return true
+	}
+	return a.mod != nil && rowsAllow(a.mod, ctx, action)
 }
 
 func (a *indexAuth) VerifyContract(sc *authapi.SignedContract) error {
@@ -153,7 +158,7 @@ func (q *indexQuery) Find(*astral.Context) (list []*authapi.SignedContract, _ er
 		if q.subject != nil && !sc.Subject.IsEqual(q.subject) {
 			continue
 		}
-		if !q.permitsAny(sc) {
+		if !q.clausesAny(sc) {
 			continue
 		}
 		list = append(list, sc)
@@ -161,14 +166,14 @@ func (q *indexQuery) Find(*astral.Context) (list []*authapi.SignedContract, _ er
 	return list, nil
 }
 
-// permitsAny matches a contract that permits any of the queried actions, as
+// clausesAny matches a contract that permits any of the queried actions, as
 // the auth index does.
-func (q *indexQuery) permitsAny(sc *authapi.SignedContract) bool {
+func (q *indexQuery) clausesAny(sc *authapi.SignedContract) bool {
 	if len(q.actions) == 0 {
 		return true
 	}
 	for _, action := range q.actions {
-		if len(sc.HasPermit(action.ObjectType())) > 0 {
+		if len(sc.HasClause(action.ObjectType())) > 0 {
 			return true
 		}
 	}
@@ -324,6 +329,7 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 		db:   db,
 	}
 	f.mod.reactors = newSwarmReactors(f.mod.log)
+	f.auth.mod = f.mod
 
 	if userID != nil {
 		err = setActive(f.mod, userID, &authapi.SignedContract{Contract: &authapi.Contract{Issuer: userID}})
@@ -411,24 +417,24 @@ func contractWith(issuer, subject *astral.Identity, actions ...string) *authapi.
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	for _, action := range actions {
-		contract.Permits = append(contract.Permits, &authapi.Permit{Action: astral.String8(action)})
+		contract.Clauses = append(contract.Clauses, &authapi.Clause{Type: astral.String8(action)})
 	}
 
 	return &authapi.SignedContract{Contract: contract, IssuerSig: validSig(), SubjectSig: validSig()}
 }
 
 func nodeContract(issuer, subject *astral.Identity) *authapi.SignedContract {
-	return contractWith(issuer, subject, user.MemberAction{}.ObjectType())
+	return contractWith(issuer, subject, user.SwarmMemberRole{}.ObjectType())
 }
 
 func hostedAppContract(host, app *astral.Identity) *authapi.SignedContract {
-	return contractWith(host, app, apphost.HostedAppAction{}.ObjectType())
+	return contractWith(host, app, apphost.HostedIdentityRole{}.ObjectType())
 }
 
 // TestPushedSignedContractIsRejected: a contract reaches a node through
 // SwarmState alone. Each contract below passed the receiver while contracts
 // were pushed: it is valid, and it is a membership of the current user or the
-// hosted_app contract of a member, pushed by its subject, by a sibling or by a
+// hosting contract of a member, pushed by its subject, by a sibling or by a
 // stranger. The receiver now takes none: it indexes, saves, pulls and
 // schedules nothing, and SwarmState stays empty.
 func TestPushedSignedContractIsRejected(t *testing.T) {
@@ -444,11 +450,11 @@ func TestPushedSignedContractIsRejected(t *testing.T) {
 		"a membership from a stranger": func(f *receiverFixture) push {
 			return push{astral.GenerateIdentity(), nodeContract(f.userID, astral.GenerateIdentity())}
 		},
-		"a hosted_app contract from its host": func(f *receiverFixture) push {
+		"a hosting contract from its host": func(f *receiverFixture) push {
 			host := f.addSibling()
 			return push{host, hostedAppContract(host, astral.GenerateIdentity())}
 		},
-		"a hosted_app contract forwarded by a sibling": func(f *receiverFixture) push {
+		"a hosting contract forwarded by a sibling": func(f *receiverFixture) push {
 			return push{f.addSibling(), hostedAppContract(f.addSibling(), astral.GenerateIdentity())}
 		},
 	}

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/mcp"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -27,13 +28,11 @@ func (mod *Module) OpDeleteAgent(ctx *astral.Context, q *routing.IncomingQuery, 
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	// why AdminManageApps, as for apphost's token ops: an agent's credential is an
-	// apphost access token, so administering agents is administering tokens.
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+	// note: the action names the identity, so the name resolves first and its error answers only an authorized caller.
+	agentID, err := mod.Dir.ResolveIdentity(args.Identity)
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &mcp.ManageAgentAction{Check: authapi.NewCheck(q.Caller()), AgentID: agentID}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
-
-	agentID, err := mod.Dir.ResolveIdentity(args.Identity)
 	if err != nil {
 		return ch.Send(astral.NewError("unknown identity"))
 	}

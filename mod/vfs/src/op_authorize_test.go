@@ -27,7 +27,7 @@ func (u *swarmReadUser) AuthorizeSwarmStateRead(_ *astral.Context, _ *astral.Ide
 }
 
 // askNode puts action to the node's vfs.authorize as the node and returns the type of the answer.
-func askNode(t *testing.T, mod *Module, action auth.ActionObject) string {
+func askNode(t *testing.T, mod *Module, action auth.Authorizable) string {
 	t.Helper()
 	c := manageOpen(t, mod.OpAuthorize, mod.identity, vfsapi.MethodAuthorize, "")
 	if err := c.ch.Send(action); err != nil {
@@ -49,9 +49,9 @@ func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	file := addFile(t, mod, vol, kind.ID, "entry", "content")
 	u := &swarmReadUser{allow: true}
 	mod.User = u
-	reader := auth.NewAction(astral.GenerateIdentity())
+	reader := auth.NewCheck(astral.GenerateIdentity())
 	read := func(vfsID *astral.Identity, path string) string {
-		return askNode(t, mod, &vfsapi.ReadAction{Action: reader, VFSID: vfsID, Path: astral.String16(path)})
+		return askNode(t, mod, &vfsapi.ReadAction{Check: reader, VFSID: vfsID, Path: astral.String16(path)})
 	}
 	ack, refused := (&astral.Ack{}).ObjectType(), "error_message"
 
@@ -63,7 +63,7 @@ func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	}
 
 	u.asked = 0
-	write := &vfsapi.WriteAction{Action: reader, VFSID: mod.identity, Path: "/kind/entry"}
+	write := &vfsapi.WriteAction{Check: reader, VFSID: mod.identity, Path: "/kind/entry"}
 	if askNode(t, mod, write) != refused || read(astral.GenerateIdentity(), "/kind/entry") != refused ||
 		read(mod.identity, "kind") != refused || u.asked != 0 {
 		t.Fatalf("a write, another VFS or an invalid path reached the user module %d times", u.asked)

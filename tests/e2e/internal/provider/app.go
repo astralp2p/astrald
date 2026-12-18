@@ -12,40 +12,27 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 )
 
-// ServeObjects is the action every object-provider registration answers to.
-const ServeObjects = "mod.auth.serve_objects_action"
+// The roles an app registers for, each with its own register op.
+const (
+	Finder    = astral.String8("finder")
+	Describer = astral.String8("describer")
+	Searcher  = astral.String8("searcher")
+)
 
-// The three roles a provider registers for.
-var Roles = []astral.String8{auth.RoleFinder, auth.RoleDescriber, auth.RoleSearcher}
+// Roles are the three roles a provider registers for.
+var Roles = []astral.String8{Finder, Describer, Searcher}
 
-// ServeObjectsPermit is a ServeObjects permit limited to roles; no roles is
-// the unconstrained permit, which covers every role.
-func ServeObjectsPermit(roles ...astral.String8) (*auth.Permit, error) {
-	p := &auth.Permit{Action: ServeObjects}
-	if len(roles) == 0 {
-		return p, nil
-	}
-	cs := astral.NewBundle()
-	for _, r := range roles {
-		if err := cs.Append(astral.NewString8(string(r))); err != nil {
-			return nil, err
-		}
-	}
-	p.Constraints = cs
-	return p, nil
-}
-
-// DiscoveryPermit is a ServiceDiscovery permit for names on any node.
+// DiscoveryClause is a DiscoverService clause for names on any node.
 //
-// why scoped: an unconstrained discovery permit covers nothing, and
+// why scoped: an unconstrained discovery clause covers nothing, and
 // apphost.request_contract refuses it.
-func DiscoveryPermit(names ...string) *auth.Permit {
-	return DiscoveryPermitOn(nil, names...)
+func DiscoveryClause(names ...string) *auth.Clause {
+	return DiscoveryClauseOn(nil, names...)
 }
 
-// DiscoveryPermitOn is a ServiceDiscovery permit for names on nodes alone; no
+// DiscoveryClauseOn is a DiscoverService clause for names on nodes alone; no
 // node is every node.
-func DiscoveryPermitOn(nodes []*astral.Identity, names ...string) *auth.Permit {
+func DiscoveryClauseOn(nodes []*astral.Identity, names ...string) *auth.Clause {
 	rule := &services.DiscoveryRule{Nodes: nodes}
 	for _, name := range names {
 		rule.Services = append(rule.Services, astral.String8(name))
@@ -56,12 +43,7 @@ func DiscoveryPermitOn(nodes []*astral.Identity, names ...string) *auth.Permit {
 	if err := cs.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
 		panic(err)
 	}
-	return &auth.Permit{Action: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}
-}
-
-// StoreObjectsPermit is an unconstrained StoreObjects permit.
-func StoreObjectsPermit() *auth.Permit {
-	return &auth.Permit{Action: astral.String8(auth.StoreObjectsAction{}.ObjectType())}
+	return &auth.Clause{Type: astral.String8(services.DiscoverServiceAction{}.ObjectType()), Constraints: cs}
 }
 
 // App is a registered app identity with a client of its own on the node at
@@ -75,11 +57,12 @@ type App struct {
 }
 
 // Register mints a fresh app on node n through registrar, a client that may
-// register apps there. When permits are named, the app then asks its host for
+// register apps there. When clauses are named, the app then asks its host for
 // them with apphost.request_contract, and registrar, which must hold the
-// User's power, answers the request (RequestPermits). The node hosts every app
-// it registers, with ServeApps and UseBlueprints, without a permit.
-func Register(ctx *astral.Context, registrar *astrald.Client, n Node, permits ...*auth.Permit) (*App, error) {
+// User's power, answers the request (RequestClauses). The node hosts every app
+// it registers, and a hosted app registers as a finder, describer, searcher or
+// indexer by its hosted identity role, without a contract.
+func Register(ctx *astral.Context, registrar *astrald.Client, n Node, clauses ...*auth.Clause) (*App, error) {
 	tok, err := apphostcli.New(nil, registrar).Register(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("apphost.register: %w", err)
@@ -91,8 +74,8 @@ func Register(ctx *astral.Context, registrar *astrald.Client, n Node, permits ..
 		HostIP:   n.HostIP,
 		Client:   Connect(n.Endpoint, string(tok.Token)),
 	}
-	if len(permits) > 0 {
-		if err = RequestPermits(ctx, app.Client, registrar, permits...); err != nil {
+	if len(clauses) > 0 {
+		if err = RequestClauses(ctx, app.Client, registrar, clauses...); err != nil {
 			return nil, err
 		}
 	}
@@ -108,11 +91,11 @@ func (a *App) RegisterAs(ctx *astral.Context, role astral.String8, lease astral.
 // RegisterRole calls the register op of role through cli.
 func RegisterRole(ctx *astral.Context, cli *objectscli.Client, role astral.String8, lease astral.Duration) (*objects.RegistrationLease, error) {
 	switch role {
-	case auth.RoleFinder:
+	case Finder:
 		return cli.RegisterFinder(ctx, lease)
-	case auth.RoleDescriber:
+	case Describer:
 		return cli.RegisterDescriber(ctx, lease)
-	case auth.RoleSearcher:
+	case Searcher:
 		return cli.RegisterSearcher(ctx, lease)
 	}
 	return nil, fmt.Errorf("no register op for role %q", role)

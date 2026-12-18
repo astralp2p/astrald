@@ -16,21 +16,36 @@ import (
 
 const manageWait = 2 * time.Second
 
-// manageAuth holds the permits of the manage action, as the auth module evaluates them: the type of the action
-// must match and the constraints of the permit pass through the action.
+// manageAuth answers the rows of the module and of the user, then the clauses as the auth module evaluates them:
+// the type of the action must match and the constraints of the clause pass through the action. The user's rows
+// stand in for those of mod/user.
 type manageAuth struct {
 	authmod.Module
-	permits map[string][]*authapi.Permit
+	rows    []authmod.TypedHandler
+	clauses map[string][]*authapi.Clause
 }
 
-func newManageAuth() *manageAuth { return &manageAuth{permits: map[string][]*authapi.Permit{}} }
-
-func (a *manageAuth) grant(actor *astral.Identity, p *authapi.Permit) {
-	a.permits[actor.String()] = append(a.permits[actor.String()], p)
+func newManageAuth(mod *Module, user *astral.Identity) *manageAuth {
+	isUser := func(_ *astral.Context, a authapi.Authorizable) bool { return a.Actor().IsEqual(user) }
+	rows := append(mod.Authorizers(),
+		authmod.Func[*vfsapi.ReadAction](isUser),
+		authmod.Func[*vfsapi.WriteAction](isUser),
+		authmod.Func[*vfsapi.ManageAction](isUser),
+	)
+	return &manageAuth{rows: rows, clauses: map[string][]*authapi.Clause{}}
 }
 
-func (a *manageAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
-	for _, p := range a.permits[action.Actor().String()] {
+func (a *manageAuth) grant(actor *astral.Identity, p *authapi.Clause) {
+	a.clauses[actor.String()] = append(a.clauses[actor.String()], p)
+}
+
+func (a *manageAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+	for _, h := range a.rows {
+		if h.ActionType() == action.ObjectType() && h.Authorize(ctx, action) {
+			return true
+		}
+	}
+	for _, p := range a.clauses[action.Actor().String()] {
 		if p.Allows(action) {
 			return true
 		}
@@ -44,19 +59,7 @@ func (a *manageAuth) NewAuthorizeAsk(string, time.Duration) (authapi.AuthorizeAs
 	return &fakeEvaluator{}, nil
 }
 
-func managePermit(constraints ...astral.Object) *authapi.Permit {
-	p := &authapi.Permit{Action: astral.String8((&vfsapi.ManageAction{}).ObjectType())}
-	if len(constraints) > 0 {
-		p.Constraints = astral.NewBundle()
-		if err := p.Constraints.Append(constraints...); err != nil {
-			panic(err)
-		}
-	}
-
-	return p
-}
-
-// manageFixture is a module with one user, one permit holder and a manage-aware auth module.
+// manageFixture is a module with one user, one clause holder and a manage-aware auth module.
 type manageFixture struct {
 	mod    *Module
 	auth   *manageAuth
@@ -69,13 +72,12 @@ func newManageFixture(t *testing.T) *manageFixture {
 
 	f := &manageFixture{
 		mod:    testModule(t),
-		auth:   newManageAuth(),
 		user:   astral.GenerateIdentity(),
 		holder: astral.GenerateIdentity(),
 	}
+	f.auth = newManageAuth(f.mod, f.user)
 	f.mod.Auth = f.auth
-	f.mod.User = fakeUser{id: f.user}
-	f.auth.grant(f.holder, managePermit())
+	f.auth.grant(f.holder, &authapi.Clause{Type: astral.String8((&vfsapi.ManageAction{}).ObjectType())})
 
 	return f
 }
@@ -187,7 +189,7 @@ func (f *manageFixture) manageOps(t *testing.T, caller *astral.Identity, origin 
 	}
 }
 
-func TestManageOperationsAllowRootCallersWithoutAPermit(t *testing.T) {
+func TestManageOperationsAllowTheNodeAndTheUser(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()
 	createVFS(t, f.mod, target)
@@ -205,7 +207,7 @@ func TestManageOperationsAllowRootCallersWithoutAPermit(t *testing.T) {
 	}
 }
 
-func TestManageOperationsAllowAPermitHolder(t *testing.T) {
+func TestManageOperationsAllowAClauseHolder(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()
 	createVFS(t, f.mod, target)
@@ -221,7 +223,7 @@ func TestManageOperationsAllowAPermitHolder(t *testing.T) {
 	}
 }
 
-func TestManageOperationsRefuseACallerWithoutAPermit(t *testing.T) {
+func TestManageOperationsRefuseACallerWithoutAClause(t *testing.T) {
 	f := newManageFixture(t)
 	stranger := astral.GenerateIdentity()
 	target := astral.GenerateIdentity()
@@ -232,33 +234,20 @@ func TestManageOperationsRefuseACallerWithoutAPermit(t *testing.T) {
 	}
 }
 
-func TestManageOperationsRefuseAConstrainedPermit(t *testing.T) {
-	f := newManageFixture(t)
-	target := astral.GenerateIdentity()
-	createVFS(t, f.mod, target)
-
-	constrained := astral.GenerateIdentity()
-	f.auth.grant(constrained, managePermit(target))
-
-	for op, c := range f.manageOps(t, constrained, "", target) {
-		t.Run(op, func(t *testing.T) { manageExpectError(t, c, vfsapi.ErrNotPermitted) })
-	}
-}
-
-func TestManageOperationsRefuseAPermitForAnotherAction(t *testing.T) {
+func TestManageOperationsRefuseAClauseForAnotherAction(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()
 	createVFS(t, f.mod, target)
 
 	writer := astral.GenerateIdentity()
-	f.auth.grant(writer, &authapi.Permit{Action: astral.String8((&vfsapi.WriteAction{}).ObjectType())})
+	f.auth.grant(writer, &authapi.Clause{Type: astral.String8((&vfsapi.WriteAction{}).ObjectType())})
 
 	for op, c := range f.manageOps(t, writer, "", target) {
 		t.Run(op, func(t *testing.T) { manageExpectError(t, c, vfsapi.ErrNotPermitted) })
 	}
 }
 
-// A query from the network is refused for every caller, a root caller and a permit holder included.
+// A query from the network is refused for every caller, the node, the user and a clause holder included.
 func TestManageOperationsRefuseTheNetwork(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()

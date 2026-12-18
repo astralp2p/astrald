@@ -51,7 +51,7 @@ type bindPathConfig struct {
 // missing the shared /mod prefix.
 func TestBindPathParallelSharedPrefix(t *testing.T) {
 	const binders = 8
-	mod := newConfigureNodeStateTree(t, &recordingAuth{})
+	mod := newWriteTree(t, &recordingAuth{})
 	// why: every binder lists an empty root before any creates /mod, so all but one lose the race.
 	mod.mounts.Replace("/", &gatedNode{Node: &Node{mod: mod}, n: binders, open: make(chan struct{})})
 	ctx, cancel := astral.NewContext(nil).WithCancel()

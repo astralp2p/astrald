@@ -20,10 +20,10 @@ import (
 // in these tests is provisioned by the module's own code, and every contract is
 // signed with a key the test holds.
 
-// hostingPermit is the permit create_mailbox writes, with the constraints the
+// hostingClause is the clause create_mailbox writes, with the constraints the
 // test names.
-func hostingPermit(constraints ...astral.Object) *authapi.Permit {
-	p := &authapi.Permit{Action: astral.String8(messagingapi.HostMailboxAction{}.ObjectType())}
+func hostingClause(constraints ...astral.Object) *authapi.Clause {
+	p := &authapi.Clause{Type: astral.String8(messagingapi.HostedMailboxRole{}.ObjectType())}
 	if len(constraints) == 0 {
 		return p
 	}
@@ -37,13 +37,13 @@ func hostingPermit(constraints ...astral.Object) *authapi.Permit {
 	return p
 }
 
-// newContract is an unsigned contract issuer→subject carrying permits until
+// newContract is an unsigned contract issuer→subject carrying clauses until
 // expiresAt.
-func newContract(issuer, subject *astral.Identity, expiresAt time.Time, permits ...*authapi.Permit) *authapi.Contract {
+func newContract(issuer, subject *astral.Identity, expiresAt time.Time, clauses ...*authapi.Clause) *authapi.Contract {
 	return &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   permits,
+		Clauses:   clauses,
 		ExpiresAt: astral.Time(expiresAt),
 	}
 }
@@ -80,7 +80,7 @@ func mustRecord(t *testing.T, mod *Module, identity *astral.Identity, entry mail
 	}
 }
 
-// A contract N→U permitting host_mailbox_action lets N host U's mailbox.
+// A contract N→U permitting hosted_mailbox_role lets N host U's mailbox.
 func TestAContractToTheMailboxIdentityHostsItsMailbox(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedParticipant(t, mod)
@@ -114,11 +114,11 @@ func TestAContractNamingAnotherNodeDoesNotAuthorize(t *testing.T) {
 	u, other := keysOf(mod).mint(), keysOf(mod).mint()
 	later := time.Now().Add(time.Hour)
 
-	elsewhere := signContract(t, mod, newContract(other, u, later, hostingPermit()))
+	elsewhere := signContract(t, mod, newContract(other, u, later, hostingClause()))
 	if err := authorityOf(mod).IndexContract(mod.ctx, elsewhere); err != nil {
 		t.Fatalf("index: %v", err)
 	}
-	self := signContract(t, mod, newContract(node, node, later, hostingPermit()))
+	self := signContract(t, mod, newContract(node, node, later, hostingClause()))
 	if err := authorityOf(mod).IndexContract(mod.ctx, self); err != nil {
 		t.Fatalf("index: %v", err)
 	}
@@ -129,14 +129,14 @@ func TestAContractNamingAnotherNodeDoesNotAuthorize(t *testing.T) {
 	}
 }
 
-// The hosted_app contract the mint signs hosts the identity, not its mailbox:
+// The hosting contract the mint signs hosts the identity, not its mailbox:
 // an index row naming it serves nothing.
 func TestTheHostedAppContractAloneDoesNotHost(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedAppOnlyParticipant(t, mod)
 
 	if mod.hosts(u) {
-		t.Fatal("the hosted_app contract alone lets the node host U's mailbox")
+		t.Fatal("the hosting contract alone lets the node host U's mailbox")
 	}
 }
 
@@ -147,7 +147,7 @@ func TestAnUnindexableContractDoesNotAuthorize(t *testing.T) {
 	u := keysOf(mod).mint()
 	later := time.Now().Add(time.Hour)
 
-	sc := signContract(t, mod, newContract(mod.node.Identity(), u, later, hostingPermit()))
+	sc := signContract(t, mod, newContract(mod.node.Identity(), u, later, hostingClause()))
 	sc.ExpiresAt = astral.Time(later.Add(time.Hour)) // the signatures no longer cover it
 	if err := authorityOf(mod).IndexContract(mod.ctx, sc); err == nil {
 		t.Fatal("the auth index took a contract whose signatures do not verify")
@@ -164,7 +164,7 @@ func TestAnExpiredContractDoesNotAuthorize(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := keysOf(mod).mint()
 
-	expired := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(-time.Minute), hostingPermit()))
+	expired := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(-time.Minute), hostingClause()))
 	if err := authorityOf(mod).IndexContract(mod.ctx, expired); err != nil {
 		t.Fatalf("index: %v", err)
 	}
@@ -278,8 +278,8 @@ func TestHostingWithoutPermissionToCorrespondRefusesDelivery(t *testing.T) {
 	}
 
 	authority.Add(
-		authmod.Func[*messagingapi.SendAction](func(*astral.Context, *messagingapi.SendAction) bool { return true }),
-		authmod.Func[*messagingapi.ReceiveAction](func(*astral.Context, *messagingapi.ReceiveAction) bool { return true }),
+		authmod.Func[*messagingapi.SendMessageAction](func(*astral.Context, *messagingapi.SendMessageAction) bool { return true }),
+		authmod.Func[*messagingapi.ReceiveMessageAction](func(*astral.Context, *messagingapi.ReceiveMessageAction) bool { return true }),
 	)
 	if _, err := mod.SendMessage(context.Background(), a, req); err != nil {
 		t.Fatalf("a send with both permissions: %v", err)
@@ -382,7 +382,7 @@ func checkLastHostingQuestion(t *testing.T, mod *Module, owner *astral.Identity,
 	if len(asked) == 0 {
 		t.Fatalf("%v asked auth nothing", path)
 	}
-	hosting, ok := asked[len(asked)-1].(*messagingapi.HostMailboxAction)
+	hosting, ok := asked[len(asked)-1].(*messagingapi.HostedMailboxRole)
 	if !ok || !hosting.Actor().IsEqual(owner) {
 		t.Fatalf("%v last asked %T, want whether the node hosts %v", path, asked[len(asked)-1], owner)
 	}
@@ -425,13 +425,13 @@ func TestAFetchStampsTheSenderDirectlyOnlyWhileItIsHosted(t *testing.T) {
 }
 
 // hostedAppOnlyParticipant mints an identity whose index row names its
-// hosted_app contract, which hosts no mailbox.
+// hosting contract, which hosts no mailbox.
 func hostedAppOnlyParticipant(t *testing.T, mod *Module) *astral.Identity {
 	t.Helper()
 
 	u := keysOf(mod).mint()
 	hosted := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(time.Hour),
-		&authapi.Permit{Action: astral.String8(apphost.HostedAppAction{}.ObjectType())}))
+		&authapi.Clause{Type: astral.String8(apphost.HostedIdentityRole{}.ObjectType())}))
 	if err := authorityOf(mod).IndexContract(mod.ctx, hosted); err != nil {
 		t.Fatalf("index: %v", err)
 	}

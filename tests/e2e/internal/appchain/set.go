@@ -23,7 +23,7 @@ func ReadSet(ctx *astral.Context, n provider.Node) (Set, error) {
 	return set, nil
 }
 
-// Chain names the parties of the request that gave App its permit: Approver
+// Chain names the parties of the request that gave App its clause: Approver
 // answered it, Host filed it and signs the last link.
 type Chain struct {
 	RequestID           *astral.ObjectID
@@ -33,7 +33,7 @@ type Chain struct {
 // Problems lists what the set lacks of the chain c, or holds beyond it. An
 // empty list is a set that holds the request, the Approval of the approver,
 // and the host link and the app link of the request, signed by both parties
-// and naming it. The host link passes SeeObjects one hop and the app link
+// and naming it. The host link passes ReadObject one hop and the app link
 // passes it at delegation 0, and the app link expires no later than the host
 // link. No contract names the app but the one of its host.
 func (s Set) Problems(c Chain) (problems []string) {
@@ -93,15 +93,15 @@ func named(sc *auth.SignedContract, id *astral.ObjectID) bool {
 	return sc.RequestID != nil && sc.RequestID.IsEqual(id)
 }
 
-// linkProblems lists what is wrong with the permits, the signatures and the
+// linkProblems lists what is wrong with the clauses, the signatures and the
 // expiry of a host link and its app link.
 func linkProblems(hostLink, appLink *auth.SignedContract) (problems []string) {
 	for name, want := range map[string]struct {
 		link       *auth.SignedContract
 		delegation astral.Uint8
 	}{"host link": {hostLink, 1}, "app link": {appLink, 0}} {
-		if len(want.link.Permits) != 1 || string(want.link.Permits[0].Action) != seeObjects || want.link.Permits[0].Delegation != want.delegation {
-			problems = append(problems, fmt.Sprintf("the %v permits %v; want SeeObjects at delegation %d", name, want.link.Permits, want.delegation))
+		if len(want.link.Clauses) != 1 || string(want.link.Clauses[0].Type) != readObject || want.link.Clauses[0].Delegation != want.delegation {
+			problems = append(problems, fmt.Sprintf("the %v carries %v; want ReadObject at delegation %d", name, want.link.Clauses, want.delegation))
 		}
 		if want.link.IssuerSig == nil || want.link.SubjectSig == nil {
 			problems = append(problems, fmt.Sprintf("the %v lacks a signature", name))

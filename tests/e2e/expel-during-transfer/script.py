@@ -2,8 +2,8 @@
 """Driver: the User bans node2 while its app is reading a large object from node1.
 
 1. The User stores a large object on node1, in its `local` repository.
-2. node2 registers the reader, an app that holds SeeObjects through the chain
-   node1 → node2 → app (lib/permits.py `object_reader`): node2, a Member,
+2. node2 registers the reader, an app that holds ReadObject through the chain
+   node1 → node2 → app (lib/clauses.py `object_reader`): node2, a Member,
    reads no object of node1 as itself. The reader opens a streaming read of
    the object from node1 and takes the first megabyte at a throttled pace.
 3. The User expels node2 on node1, with the read still open.
@@ -20,7 +20,7 @@ import time
 
 import astral
 
-from lib import permits
+from lib import clauses
 from lib.sessionio import load, write_facts
 
 SIZE = 32 * 1024 * 1024    # large enough that the link cannot buffer it whole
@@ -45,7 +45,7 @@ async def main():
             for i in range(SIZE // CHUNK):
                 await w.write(block(i))
             object_id = str(await w.commit())
-    reader = await permits.object_reader(n2, n1, user_token, "expel-during-transfer-reader")
+    reader = await clauses.object_reader(n2, n1, user_token, "expel-during-transfer-reader")
 
     got = 0
     transfer = {"size": SIZE, "ended": None}

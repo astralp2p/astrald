@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	shellapi "github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
@@ -169,10 +170,10 @@ func TestNonMemberRefusedByBothOps(t *testing.T) {
 
 // TestHostedAppOfRegisteredAppReachesSiblingStore: an app provisioned on node a
 // enters the swarm state of a through its host (shareAppContract). Node b pulls
-// its hosted_app contract into its swarm state and its auth index, and routes a
+// its hosting contract into its swarm state and its auth index, and routes a
 // query to the app through a.
 //
-// note: a hosted_app contract whose issuer is another node reaches the swarm
+// note: a hosting contract whose issuer is another node reaches the swarm
 // state of b only by a SwarmState pull (a host shares only the contracts it
 // issues), so b's swarm state proves the pull.
 func TestHostedAppOfRegisteredAppReachesSiblingStore(t *testing.T) {
@@ -184,10 +185,10 @@ func TestHostedAppOfRegisteredAppReachesSiblingStore(t *testing.T) {
 
 	app := provisionApp(t, a)
 
-	nodetest.WaitFor(t, "b's swarm state holds the hosted_app contract of the app", func() bool {
+	nodetest.WaitFor(t, "b's swarm state holds the hosting contract of the app", func() bool {
 		return holdsHostedApp(storeB, app)
 	})
-	nodetest.WaitFor(t, "b indexes the hosted_app contract of the app", func() bool {
+	nodetest.WaitFor(t, "b indexes the hosting contract of the app", func() bool {
 		return indexHoldsHostedApp(t, b, app)
 	})
 	q := core.NewQueryModifier(astral.Launch(astral.NewQuery(b.Identity(), app, "ping")))
@@ -279,16 +280,16 @@ func requireEntryNotListed(t *testing.T, from, to *nodetest.Node, id *astral.Obj
 	}
 }
 
-// filedRequest returns a request for a Sudo permit that filer files and key
+// filedRequest returns a request for a Sudo clause that filer files and key
 // signs.
 //
-// why Sudo: no request may ask for it (authmod.RequestablePermit), so no node
+// why Sudo: no request may ask for it (auth.ValidateClause), so no node
 // answers the request, and a set holds only the entries a test adds.
 func filedRequest(t *testing.T, filer *astral.Identity, key *cryptoapi.PrivateKey) *user.SignedContractRequest {
 	t.Helper()
 
 	r := user.NewContractRequest(filer, astral.GenerateIdentity(),
-		[]*auth.Permit{{Action: astral.String8(auth.SudoAction{}.ObjectType())}})
+		[]*auth.Clause{{Type: astral.String8(shellapi.SudoAction{}.ObjectType())}})
 	filedBySig, err := secp256k1mod.SignASN1(key, r.SignableHash())
 	if err != nil {
 		t.Fatal(err)

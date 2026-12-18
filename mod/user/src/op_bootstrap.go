@@ -14,57 +14,41 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/mod/apphost"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// errNoKeyDeriver answers user.bootstrap and user.derive_identity on a node
-// without the bip137sig module.
 var errNoKeyDeriver = errors.New("user key derivation requires the bip137sig module")
 
-// errKeyWithWords answers user.bootstrap called with a key and with generate
-// or a passphrase.
 var errKeyWithWords = errors.New("key excludes generate and passphrase")
 
 type opBootstrapArgs struct {
 	Generate   bool
 	Passphrase string
-	// Key names the user in key mode: the node reads no words and signs the
-	// claim as the user through the signer that holds the key.
-	Key *astral.Identity
-	In  string
-	Out string
+	Key        *astral.Identity
+	In         string
+	Out        string
 }
 
-// OpBootstrap claims this unclaimed node for the user that BIP-39 words derive
-// along UserKeyPath, and returns an access token for that user. The words
-// arrive in the stream, or the node generates them under Generate and returns
-// them in the reply. With Key, the node claims itself for that user instead,
-// and a signer of the key signs the claim (bootstrapKey).
+// OpBootstrap claims this unclaimed node for the user that BIP-39 words derive,
+// or for Key through the signer of that key, and returns an access token for
+// the user.
 // Spec: .ai/system/protocols/user/ops/user.bootstrap.md
-//
-// why local origin only: the words and the passphrase are the user's key, and
-// the op claims this node with it, so neither may arrive over a link;
-// auth.sign_contract admits only local origin for the same reason.
-// why the manager besides the node: the manager claims the node with its App
-// token.
-// why: no named action guards this op; only the node itself or the manager may
-// claim an unclaimed node (isNodeOrManager).
 func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, args opBootstrapArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
+	// why: the words and the passphrase are the user's key.
 	switch q.Origin() {
 	case "", astral.OriginLocal:
 	default:
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
-
 	if mod.ActiveContract() != nil {
 		return ch.Send(userapi.ErrAlreadyClaimed)
 	}
-
-	if !mod.isNodeOrManager(q.Caller()) {
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &userapi.ClaimNodeAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 
@@ -73,9 +57,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 		return ch.Send(astral.Err(err))
 	}
 
-	// why: once the node is claimed, a session without a token reaches the
-	// gate's tokenless list only, so the claiming app receives its credential
-	// as the user here.
+	// why: once the node is claimed, a session without a token reaches only the tokenless ops.
 	token, err := mod.Apphost.CreateAccessToken(result.Identity, apphost.DefaultTokenDuration)
 	if err != nil {
 		return ch.Send(astral.Err(err))
@@ -86,8 +68,7 @@ func (mod *Module) OpBootstrap(ctx *astral.Context, q *routing.IncomingQuery, ar
 }
 
 // claimFor claims this node in the mode args name and returns the reply
-// without its token: key mode with Key, else the words of the stream or
-// generated ones, which the reply carries only when generated.
+// without its token.
 func (mod *Module) claimFor(ctx *astral.Context, ch *channel.Channel, args opBootstrapArgs) (*userapi.BootstrapResult, error) {
 	if !args.Key.IsZero() {
 		if args.Generate || args.Passphrase != "" {
@@ -136,17 +117,9 @@ func receiveWords(ch *channel.Channel, generate bool) ([]string, error) {
 	return strings.Fields(string(*phrase)), nil
 }
 
-// bootstrap derives the user's key from words, signs the claim contract as the
-// user and as the node, stores the user's key and the words, and claims the
-// node.
-//
-// why the words are kept: the user reads them back through user.mnemonic for a
-// backup; the passphrase is never stored, and the words are no user asset, so
-// they never sync to sibling nodes.
-//
-// why the key is stored before the claim: a repeat call with the same words
-// completes a claim that failed after the store, while a claimed node without
-// the user's key cannot answer user.answer_request.
+// bootstrap derives the user's key from words, signs the claim as the user and
+// as the node, stores the key and the words, and claims the node.
+// why the key before the claim: a claimed node without the user's key cannot answer user.answer_request.
 func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase string) (*astral.Identity, error) {
 	key, err := mod.deriveUserKey(words, passphrase)
 	if err != nil {
@@ -184,7 +157,6 @@ func (mod *Module) bootstrap(ctx *astral.Context, words []string, passphrase str
 	return signed.Issuer, nil
 }
 
-// storeMnemonic stores words as the Mnemonic of userID and records it.
 // Spec: .ai/system/protocols/user/types/mod.user.mnemonic.md
 func (mod *Module) storeMnemonic(ctx *astral.Context, userID *astral.Identity, words []string) error {
 	objectID, err := mod.Objects.Store(ctx, mod.Objects.WriteDefault(), &userapi.Mnemonic{
@@ -197,10 +169,6 @@ func (mod *Module) storeMnemonic(ctx *astral.Context, userID *astral.Identity, w
 	return mod.db.SetMnemonic(userID, objectID)
 }
 
-// deriveUserKey derives the user's key from BIP-39 words along UserKeyPath.
-//
-// why one function: user.derive_identity previews the user that user.bootstrap
-// claims the node for, so both derive through it.
 func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.PrivateKey, error) {
 	if mod.Bip137sig == nil {
 		return crypto.PrivateKey{}, errNoKeyDeriver
@@ -214,16 +182,9 @@ func (mod *Module) deriveUserKey(words []string, passphrase string) (crypto.Priv
 	return mod.Bip137sig.DeriveKey(seed, usermod.UserKeyPath)
 }
 
-// bootstrapKey claims the node for userID with a claim contract that the
-// signer of userID's key signs as the user. The node stores no key and no
-// words.
-//
-// why Crypto.Sign: it reaches a key this node indexes and a key that a
-// crypto.register_signer binding holds, such as a Coldcard's, alike; the
-// binding waits for the device's press.
-// note: a key this node indexes, such as one kept from an earlier claim, signs
-// with no press, so the node itself or the manager may claim the node again for
-// that user; the custody of that key is deferred (join decision 3a).
+// bootstrapKey claims the node for userID with a claim the signer of userID's
+// key signs; the node stores no key and no words.
+// note: a key this node indexes signs with no device press, so the node or the manager may claim again for that user.
 func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) error {
 	signed, err := mod.signClaim(ctx, userID, func(c *auth.Contract) (*crypto.Signature, error) {
 		return mod.Crypto.Sign(ctx, secp256k1api.FromIdentity(userID), c)
@@ -234,16 +195,11 @@ func (mod *Module) bootstrapKey(ctx *astral.Context, userID *astral.Identity) er
 	return mod.claim(ctx, signed.Issuer, signed)
 }
 
-// signClaim builds the claim contract, a Membership from userID to this node
-// that carries every power, signs it as the user with signUser and as the node,
-// and validates it.
-//
-// why not auth.sign_contract: its signer rule admits a caller that signs as
-// itself, and the claiming caller is the node or the manager; the op signs one
-// contract, the claim of this node, and asks no signer rule.
+// signClaim builds the claim, a membership from userID to this node with the
+// manager role, signs it with signUser and as the node, and validates it.
 func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signUser func(*auth.Contract) (*crypto.Signature, error)) (*auth.SignedContract, error) {
 	until := astral.Time(time.Now().Add(usermod.DefaultContractValidity))
-	contract, err := userapi.NewMembership(userID, mod.node.Identity(), nil, until, userapi.ManagementActions...)
+	contract, err := userapi.NewMembership(userID, mod.node.Identity(), nil, until, userapi.SwarmManagerRole{}.ObjectType())
 	if err != nil {
 		return nil, err
 	}
@@ -261,16 +217,4 @@ func (mod *Module) signClaim(ctx *astral.Context, userID *astral.Identity, signU
 	}
 
 	return signed, mod.validateActiveContract(signed)
-}
-
-// isNodeOrManager reports whether caller is this node or its manager.
-// note: user.bootstrap, user.join and user.file_expel_request admit only these
-// callers, and user.adopt admits them besides the user; a rule for one of the
-// ops alone goes at that op's call site.
-func (mod *Module) isNodeOrManager(caller *astral.Identity) bool {
-	if caller.IsEqual(mod.node.Identity()) {
-		return true
-	}
-	manager := mod.Sys.Manager()
-	return !manager.IsZero() && caller.IsEqual(manager)
 }

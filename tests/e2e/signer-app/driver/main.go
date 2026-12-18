@@ -45,7 +45,7 @@ const (
 	waitFor     = 15 * time.Second
 )
 
-var registerSigner = &auth.Permit{Action: astral.String8(auth.RegisterSignerAction{}.ObjectType())}
+var registerSigner = &auth.Clause{Type: astral.String8(auth.RegisterSignerAction{}.ObjectType())}
 
 type node struct {
 	Endpoint string `json:"endpoint"`
@@ -178,16 +178,16 @@ type world struct {
 	userCrypto *cryptocli.Client
 }
 
-// appClient registers one app, which asks its host for permits and gets them
+// appClient registers one app, which asks its host for clauses and gets them
 // from the User, and returns its session and identity.
-func (w *world) appClient(permits ...*auth.Permit) (*astrald.Client, *astral.Identity, error) {
+func (w *world) appClient(clauses ...*auth.Clause) (*astrald.Client, *astral.Identity, error) {
 	token, err := w.apps.Register(w.ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("register: %w", err)
 	}
 	client := connect(w.endpoint, string(token.Token))
-	if len(permits) > 0 {
-		if err = provider.RequestPermits(w.ctx, client, w.answerer, permits...); err != nil {
+	if len(clauses) > 0 {
+		if err = provider.RequestClauses(w.ctx, client, w.answerer, clauses...); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -231,7 +231,7 @@ func run(path string, facts map[string]bool) (string, error) {
 	userID := secp256k1.Identity(w.userKey)
 
 	// why the manager: on an unclaimed node only the manager holds
-	// mod.auth.register_signer_action (AuthorizeRegisterSigner in mod/sys).
+	// mod.crypto.register_signer_action (mod/sys authorizers).
 	manager, err := syscli.New(nil, admin).RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "signer"})
 	if err != nil {
 		return userID.String(), fmt.Errorf("register manager: %w", err)
@@ -255,9 +255,9 @@ func run(path string, facts map[string]bool) (string, error) {
 		return userID.String(), err
 	}
 
-	// why a permit after the claim: the manager holds the action only while
+	// why a contract after the claim: the manager holds the action only while
 	// the node is unclaimed, and the probes below bind again.
-	if err = provider.RequestPermits(ctx, w.signerApp, w.answerer, registerSigner); err != nil {
+	if err = provider.RequestClauses(ctx, w.signerApp, w.answerer, registerSigner); err != nil {
 		return userID.String(), err
 	}
 	if err = signHashAsUser(w, facts); err != nil {
@@ -373,7 +373,7 @@ func probeAdmission(w *world, facts map[string]bool) error {
 	facts["foreign_caller_never_reached_the_app"] = len(w.signer.seen()) == before
 
 	userPair := &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Key: w.userKey, Scheme: crypto.SchemeBIP137}}}
-	facts["no_permit_refused"] = claim(w.ctx, stranger, userPair) == auth.ErrNotPermitted.Error()
+	facts["no_contract_refused"] = claim(w.ctx, stranger, userPair) == auth.ErrNotPermitted.Error()
 
 	permitted, _, err := w.appClient(registerSigner)
 	if err != nil {

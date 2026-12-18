@@ -52,7 +52,7 @@ var (
 // errShortNonce refuses a nonce shorter than minNonceLength.
 var errShortNonce = fmt.Errorf("nonce shorter than %v characters", minNonceLength)
 
-// errForeignResult refuses a registration result that is no hosted_app
+// errForeignResult refuses a registration result that is no hosting
 // contract from this node to an app whose key it holds.
 var errForeignResult = errors.New("the registration result names no app of this node")
 
@@ -64,14 +64,14 @@ type opRegisterArgs struct {
 
 // OpRegister registers an app on this node: it files an
 // RegisterIdentityRequest that this node signs, waits for the result of
-// the request, this node's hosted_app contract to the app that the MintApp reactor signs once
+// the request, this node's hosting contract to the app that the MintApp reactor signs once
 // an approver auth allows approves, and answers an access token of the app.
 //
 // The op reads one mod.apphost.register_request after accept. Its Name and the
 // caller's web origin are display fields of the request for the approver, and
 // the node verifies neither. Its Vfs and Evaluator, both on when omitted, are
 // asks of the request: a VFS of the app, and the app as the evaluator of that
-// VFS. The request asks for no permits: the app gets the hosted_app contract
+// VFS. The request asks for no clauses: the app gets the hosting contract
 // from this node alone, and asks for others with apphost.request_contract.
 //
 // The optional nonce argument binds the call to its request, which holds the
@@ -189,7 +189,7 @@ func (mod *Module) unclaimed() bool {
 // why auth and not the switch: the host clause is the one reader of
 // register_self_approve.
 func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.RegisterRequest) (*apphostapi.RegisterIdentityRequest, *astral.Identity, error) {
-	approve := &apphostapi.ApproveAppRegistrationAction{Action: auth.NewAction(mod.node.Identity())}
+	approve := &apphostapi.ApproveAppRegistrationAction{Check: auth.NewCheck(mod.node.Identity())}
 	if !mod.Auth.Authorize(ctx, approve) {
 		return nil, nil, errUnclaimed
 	}
@@ -347,23 +347,6 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 	return signed, id, nil
 }
 
-// provisionApp creates an App identity with no registration request: a key
-// pair, its hosted_app contract carrying permits, and an access token.
-//
-// A write failure returns the error rather than a token, because a token for
-// an identity holding less than it was given is a registration the app cannot
-// detect went wrong.
-func (mod *Module) provisionApp(ctx *astral.Context, permits []*auth.Permit) (*apphostapi.AccessToken, error) {
-	hosted, err := mod.storeAppContract(ctx, secp256k1api.New(), nil, permits...)
-	if err != nil {
-		return nil, err
-	}
-	if err = mod.shareAppContract(ctx, hosted); err != nil {
-		return nil, err
-	}
-	return mod.issueToken(hosted.Subject)
-}
-
 // MintApp: see apphost.Module.
 func (mod *Module) MintApp(ctx *astral.Context) (*astral.Identity, error) {
 	hosted, err := mod.storeAppContract(ctx, secp256k1api.New(), nil)
@@ -393,19 +376,20 @@ func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, er
 	return token, nil
 }
 
-// storeAppContract signs, as both parties, the hosted_app contract from this
-// node to the identity of key, stores and indexes key, then indexes and stores
-// the contract.
+// storeAppContract signs, as both parties, the hosting contract from this node to the identity of key, which gives
+// it HostedIdentityRole, stores and indexes key, then indexes and stores the contract.
 // why the key before the contract: indexing makes the contract the result of
 // requestID in the swarm state, and a result whose key is lost is never minted
 // again. A failed index leaves an unused key and no result, and the next pass
 // mints a fresh app. This reverses the order 81b510b0 chose (D71); see
 // https://wiki.satforge.dev/doc/apphost-a-reactor-minted-app-can-be-visible-before-its-key-is-held-23SYkEFfkb
-func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID, permits ...*auth.Permit) (*auth.SignedContract, error) {
+func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey, requestID *astral.ObjectID, clauses ...*auth.Clause) (*auth.SignedContract, error) {
 	contract := &auth.Contract{
-		Issuer:    mod.node.Identity(),
-		Subject:   secp256k1api.Identity(secp256k1api.PublicKey(key)),
-		Permits:   append([]*auth.Permit{{Action: astral.String8(apphostapi.HostedAppAction{}.ObjectType())}}, permits...),
+		Issuer:  mod.node.Identity(),
+		Subject: secp256k1api.Identity(secp256k1api.PublicKey(key)),
+		Clauses: append([]*auth.Clause{
+			{Type: astral.String8(apphostapi.HostedIdentityRole{}.ObjectType())},
+		}, clauses...),
 		ExpiresAt: astral.Time(time.Now().Add(RegisterDuration)),
 		RequestID: requestID,
 	}
@@ -433,20 +417,20 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 	return signed, nil
 }
 
-// shareAppContract adds the hosted_app contract of an app made outside the
+// shareAppContract adds the hosting contract of an app made outside the
 // reactor loop to SwarmState on a claimed node, so the siblings learn it.
 //
 // why not in storeAppContract: the mint reactor returns its contract, and the
 // loop adds it.
 // why the error: an app its siblings never learn is a registration the app
-// cannot detect went wrong, as a failed write is (provisionApp).
+// cannot detect went wrong, as a failed write is (ProvisionApp).
 // note: a contract made before the claim stays local (operator, 2026-12-16).
 func (mod *Module) shareAppContract(ctx *astral.Context, signed *auth.SignedContract) error {
 	if mod.User == nil || mod.User.Identity() == nil {
 		return nil
 	}
 	if _, err := mod.User.SwarmAdd(ctx, signed); err != nil {
-		return fmt.Errorf("add the hosted_app contract to the swarm state: %w", err)
+		return fmt.Errorf("add the hosting contract to the swarm state: %w", err)
 	}
 	return nil
 }
@@ -463,7 +447,7 @@ func receiveRegisterRequest(ch *channel.Channel) (*apphostapi.RegisterRequest, e
 // provisionAppVFS creates the VFS of a new app when the request r asks for
 // one, and names the app the evaluator of it when r asks for that too.
 //
-// why here: sys.register_manager shares provisionApp through ProvisionApp,
+// why here: sys.register_manager provisions through ProvisionApp,
 // and the manager app gets no VFS.
 // why a direct call: the VFS belongs to the identity just made, and the
 // call is not an authorized query (VFS 6, section 11).

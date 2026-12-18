@@ -1,6 +1,7 @@
 package apphost
 
 import (
+	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -28,9 +29,11 @@ func (mod *Module) OpRegisterHandler(ctx *astral.Context, q *routing.IncomingQue
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	// note: ServeApps authorizes adding the caller's own handler. It does not
-	// authorize removing another identity's handler.
-	if !mod.Auth.Authorize(ctx, &auth.ServeAppsAction{Action: auth.NewAction(q.Caller())}) {
+	// why: a local caller carrying no identity is promoted to this node (core/router.go).
+	if q.Caller().IsEqual(mod.node.Identity()) {
+		return ch.Send(auth.ErrNotPermitted)
+	}
+	if !mod.Auth.Authorize(ctx, &apphost.RegisterHandlerAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

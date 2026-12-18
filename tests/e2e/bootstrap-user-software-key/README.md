@@ -7,6 +7,6 @@ User that carries both powers, and answers the User's identity and a User
 apphost token, which the driver publishes as session facts user_id /
 user_token. The oracle connects WITH that token and asserts whoami == user,
 that user.info shows the contract issued by the user for this node with the
-member permit and both powers, that it is the only contract of the user for
+member role and both powers, that it is the only contract of the user for
 node1, that node1 is the only member of its swarm, and that nobody is
 expelled.

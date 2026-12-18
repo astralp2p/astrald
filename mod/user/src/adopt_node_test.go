@@ -2,6 +2,7 @@ package user_test
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -81,8 +82,8 @@ func TestUserAdoptsUnclaimedNodeInOneCall(t *testing.T) {
 	})
 	waitPowers(t, b.Identity(), []string{"manage_user_data"}, a, b)
 	for _, n := range []*nodetest.Node{a, b} {
-		if walkAllows(n, b.Identity(), manageSwarmAction) {
-			t.Errorf("%v reads that the node holds %v; want the power asked for alone", n.Identity(), manageSwarmAction)
+		if walkAllows(n, b.Identity(), managerRole) {
+			t.Errorf("%v reads that the node holds %v; want the power asked for alone", n.Identity(), managerRole)
 		}
 	}
 	settleJoins(t, a, b)
@@ -105,19 +106,19 @@ func TestAdoptThroughMemberWithoutKeyWaitsForTheUser(t *testing.T) {
 	settleJoins(t, a, c, b)
 }
 
-// TestAdoptByAnotherCallerWaitsForTheUser: a caller other than the user, whom
-// the member that holds the user key grants the AdminSwarm action, calls
-// user.adopt on that member. The member does not sign as the user: the
+// TestAdoptByAnotherCallerWaitsForTheUser: a caller other than the user and
+// the node, whom the member that holds the user key grants the adopt_node
+// action, calls user.adopt on that member. The member does not sign as the user: the
 // request stays open, with no answer of the user, until the user approves it
 // with user.answer_request.
 //
 // why: only the user's own call is the approval; an approval for every
-// caller that passes AdminSwarm would give a delegate the user's signature
+// caller that passes adopt_node would give a delegate the user's signature
 // on a membership of its choosing.
 func TestAdoptByAnotherCallerWaitsForTheUser(t *testing.T) {
 	a := runClaimed(t, "")
 	delegate := astral.GenerateIdentity()
-	authOf(a).Add(authmod.Func[*user.AdminSwarmAction](func(_ *astral.Context, action *user.AdminSwarmAction) bool {
+	authOf(a).Add(authmod.Func[*user.AdoptNodeAction](func(_ *astral.Context, action *user.AdoptNodeAction) bool {
 		return action.Actor().IsEqual(delegate)
 	}))
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
@@ -145,20 +146,22 @@ func TestNodeAdoptsWithItsOwnKey(t *testing.T) {
 	settleJoins(t, a, b)
 }
 
-// TestNodeAdoptForAUserPowerWaitsForTheUser: the node's own identity calls
-// user.adopt for manage_swarm, which only the user grants, on the member that
-// holds the user key. The member does not sign as the user: the request waits
-// for the user's answer.
-//
-// why: the call of the node approves only as the node, so it never gets the
-// user's signature on a membership of its choosing.
-func TestNodeAdoptForAUserPowerWaitsForTheUser(t *testing.T) {
+// TestNodeAdoptForAUserPowerIsRefused: the node's own identity, a manager,
+// calls user.adopt for manage_swarm, which only the user grants, on itself.
+// The call is refused and files no join request.
+func TestNodeAdoptForAUserPowerIsRefused(t *testing.T) {
 	a := runClaimed(t, "")
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	a.AddEndpoint(b)
 
-	requireAdoptWaitsForTheUser(t, a, a, a.Identity(), b.Identity(), "manage_swarm")
-	settleJoins(t, a, b)
+	ctx, cancel := netContext()
+	defer cancel()
+	if _, err := userOn(a, a, a.Identity()).Adopt(ctx, b.Identity().String(), "manage_swarm"); !errors.Is(err, authapi.ErrNotPermitted) {
+		t.Fatalf("user.adopt for manage_swarm as the node: %v; want %v", err, authapi.ErrNotPermitted)
+	}
+	if ids := joinRequestsOf(swarmStoreOf(t, a), b.Identity()); len(ids) != 0 {
+		t.Fatalf("the refused adoption filed the join requests %v", ids)
+	}
 }
 
 // requireAdoptWaitsForTheUser calls user.adopt of target for powers on

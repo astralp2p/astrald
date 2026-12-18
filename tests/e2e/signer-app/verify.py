@@ -23,7 +23,7 @@ STEPS = [
     "app_saw_the_hash",
     "foreign_caller_refused",
     "foreign_caller_never_reached_the_app",
-    "no_permit_refused",
+    "no_contract_refused",
     "node_key_refused",
     "claimed_key_refused",
     "empty_set_refused",

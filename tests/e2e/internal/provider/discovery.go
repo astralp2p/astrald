@@ -49,7 +49,7 @@ func DiscoverOnce(ctx *astral.Context, c *astrald.Client, reach services.Reach, 
 func (d Discovery) Complete() bool { return d.Err == nil && d.Outcome != nil && d.Outcome.Complete }
 
 // Hidden reports whether d shows no provider and names service as not granted:
-// the caller holds no permit for it. d is complete when the provider's node
+// the caller holds no clause for it. d is complete when the provider's node
 // answered the carry, and incomplete when it refused the carry of a host that
 // holds no discovery right there.
 func (d Discovery) Hidden(service string) bool {

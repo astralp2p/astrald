@@ -3,6 +3,7 @@ package apphost_test
 import (
 	"testing"
 
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	sysclient "github.com/astralp2p/astral-go/api/sys/client"
@@ -38,8 +39,7 @@ func TestProvisionAppStillServesManager(t *testing.T) {
 	if id, err := host.AuthenticateToken(string(token.Token)); err != nil || !id.IsEqual(token.Identity) {
 		t.Fatalf("the token authenticates as %v, %v; want %v", id, err, token.Identity)
 	}
-	serve := &authapi.ServeAppsAction{Action: authapi.NewAction(token.Identity)}
-	if !authority.Authorize(ctx, serve) {
+	if !authority.Authorize(ctx, &apphostapi.HostedIdentityRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(token.Identity)}}) {
 		t.Fatalf("the node refuses to host its manager %v", token.Identity)
 	}
 }

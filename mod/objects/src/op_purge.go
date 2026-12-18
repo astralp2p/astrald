@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -26,11 +27,9 @@ func (mod *Module) OpPurge(ctx *astral.Context, q *routing.IncomingQuery, args o
 	ch := channel.New(q.AcceptRaw(), channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	// why AdminObjects and not StoreObjects: a grant to add objects does not grant
-	// destroying them.
-	if !mod.Auth.Authorize(ctx, &auth.AdminObjectsAction{
-		Action: auth.NewAction(q.Caller()),
-		Repo:   astral.String8(args.Repo),
+	if !mod.Auth.Authorize(ctx, &objectsapi.DeleteObjectAction{
+		Check: auth.NewCheck(q.Caller()),
+		Repo:  astral.String8(args.Repo),
 	}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

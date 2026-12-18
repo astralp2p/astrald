@@ -17,8 +17,8 @@ import (
 // app link and returns it. The host link is a contract that names the
 // request, with this node as subject, from an issuer auth allows to approve
 // the request. The app link is the contract from this node to the app that
-// carries each permit of the host link at delegation 0, names the request, and
-// expires at authmod.PermitExpiry of the request, bound by the host link. The
+// carries each clause of the host link at delegation 0, names the request, and
+// expires at authmod.ClauseExpiry of the request, bound by the host link. The
 // app link is the request's result.
 //
 // why this node signs as the app too: it holds the key of every app it hosts,
@@ -28,7 +28,7 @@ import (
 // node, the proposal of any member that names the request, so without the
 // check the link of a member that may not approve would take the one app link
 // of the request.
-// why the permits of the host link: the app link passes on what its parent
+// why the clauses of the host link: the app link passes on what its parent
 // carries and nothing the request asks beyond it.
 // why one app link per request, and not per host link: two approvers may
 // each link this node for one request, and the stored app link ends the rule,
@@ -64,8 +64,8 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *userap
 	link := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    self,
 		Subject:   req.Identity,
-		Permits:   undelegable(parent.Permits),
-		ExpiresAt: authmod.PermitExpiry(req.ContractRequest, authmod.PermitValidity, parent.ExpiresAt),
+		Clauses:   undelegable(parent.Clauses),
+		ExpiresAt: authmod.ClauseExpiry(req.ContractRequest, parent.ExpiresAt),
 		RequestID: id,
 	}}
 	if err = mod.Auth.SignContract(ctx, link); err != nil {
@@ -95,7 +95,7 @@ func (mod *Module) hostLink(ctx *astral.Context, v usermod.SwarmView, id *astral
 		if sc.IsNil() || sc.RequestID == nil || !sc.RequestID.IsEqual(id) || !sc.Subject.IsEqual(self) || v.Expelled(sc.Issuer) {
 			return false
 		}
-		if mod.Auth.Authorize(ctx, &userapi.ApproveContractRequestAction{Action: authapi.NewAction(sc.Issuer), RequestID: id}) {
+		if mod.Auth.Authorize(ctx, &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(sc.Issuer), RequestID: id}) {
 			found = sc
 		}
 		return found != nil

@@ -1,6 +1,6 @@
 // Command driver checks that an app discovered on another swarm node can be
 // called by its app identity, with no relink, once apphost.register has pushed
-// its hosted_app contract to the sibling.
+// its hosted identity contract to the sibling.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same round trip with fresh identities
@@ -90,8 +90,8 @@ func run(path string) (map[string]bool, error) {
 	// the front-end asks its host for discovery of the service the provider
 	// advertises, and the User answers on node1
 	user := connect(n1.Endpoint, s.Facts.UserToken)
-	if err := provider.RequestPermits(ctx, frontCli, user, provider.DiscoveryPermit("player")); err != nil {
-		return facts, fmt.Errorf("the front-end's discovery permit: %w", err)
+	if err := provider.RequestClauses(ctx, frontCli, user, provider.DiscoveryClause("player")); err != nil {
+		return facts, fmt.Errorf("the front-end's discovery clause: %w", err)
 	}
 
 	found, err := discovered(ctx, frontCli, prov.Identity)
@@ -101,7 +101,7 @@ func run(path string) (map[string]bool, error) {
 	}
 
 	// note: the provider registered after the link came up, so only the push
-	// apphost.register makes carries its hosted_app contract to node1.
+	// apphost.register makes carries its hosted identity contract to node1.
 	var seen string
 	deadline := time.Now().Add(15 * time.Second)
 	for {
@@ -120,7 +120,8 @@ func run(path string) (map[string]bool, error) {
 		return facts, fmt.Errorf("the provider saw caller %v; want the app %v", seen, front.Identity)
 	}
 
-	// note: the call routed, so node1 holds the provider's hosted_app contract.
+	// note: the call routed, so node1 holds the provider's hosted identity
+	// contract.
 	hosts, err := hostsOf(ctx, admin1, prov.Identity)
 	facts["hosts_names_node2"] = err == nil && len(hosts) == 1 && hosts[0].String() == n2.Identity
 	if !facts["hosts_names_node2"] {

@@ -27,16 +27,16 @@ type consumer struct {
 
 // openConsumer registers a consumer app on the named node, has it ask its host
 // for discovery of the service while the User answers on node1, waits until
-// every other node holds its hosted_app contract, and opens its swarm follow. It
-// returns once the follow's initial outcome arrived complete.
+// every other node holds its hosted identity contract, and opens its swarm
+// follow. It returns once the follow's initial outcome arrived complete.
 func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, error) {
 	a, err := register(ctx, s.Nodes[name])
 	if err != nil {
 		return nil, fmt.Errorf("registering the consumer on %s: %w", name, err)
 	}
 	user := connect(s.Nodes["node1"].Endpoint, s.Facts.UserToken)
-	if err := provider.RequestPermits(ctx, a.client, user, provider.DiscoveryPermit(service)); err != nil {
-		return nil, fmt.Errorf("the discovery permit of the consumer on %s: %w", name, err)
+	if err := provider.RequestClauses(ctx, a.client, user, provider.DiscoveryClause(service)); err != nil {
+		return nil, fmt.Errorf("the discovery clause of the consumer on %s: %w", name, err)
 	}
 	if err := awaitSynced(ctx, s, name, a); err != nil {
 		return nil, err
@@ -59,8 +59,8 @@ func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, erro
 // the named node for a, at most converge on each node.
 //
 // why: a member answers a discovery its node carries in the app's name only
-// once it holds the app's hosted_app contract, which reaches it by sync; a follow
-// opened before that has an incomplete initial outcome.
+// once it holds the app's hosted identity contract, which reaches it by sync; a
+// follow opened before that has an incomplete initial outcome.
 func awaitSynced(ctx *astral.Context, s *session, name string, a *app) error {
 	for _, other := range names {
 		if other == name {
@@ -152,13 +152,13 @@ func (c *consumer) remoteProvider(ev servicescli.Event, dir *directory) (*astral
 	return ev.Update.ProviderID, node
 }
 
-// call waits until the consumer's node holds the provider's hosted_app contract,
-// then calls provider:echo once with the consumer's node name and times the
-// call.
+// call waits until the consumer's node holds the provider's hosted identity
+// contract, then calls provider:echo once with the consumer's node name and
+// times the call.
 //
-// why the wait: a node routes to an app through the hosts its hosted_app contracts
-// name (astral-docs topics/app-routing.md, Resolving the host), and sync may
-// deliver the provider's contract after the discovery update.
+// why the wait: a node routes to an app through the hosts its hosted identity
+// contracts name (astral-docs topics/app-routing.md, Resolving the host), and
+// sync may deliver the provider's contract after the discovery update.
 func (c *consumer) call(ctx *astral.Context, provider *astral.Identity, node string) pair {
 	p := pair{Consumer: c.name, Provider: node}
 	if !waitHost(ctx, admin(c.app.n), provider, c.nodes[node].Identity) {

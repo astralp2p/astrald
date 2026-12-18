@@ -82,10 +82,10 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	permit := provider.DiscoveryPermit(svcMain, svcRaw, svcSpoofApp, svcSpoofNode, svcSpoofName, svcLink, svcFresh)
+	clause := provider.DiscoveryClause(svcMain, svcRaw, svcSpoofApp, svcSpoofNode, svcSpoofName, svcLink, svcFresh)
 	for _, c := range []*app{c1, c2} {
-		if err := provider.RequestPermits(ctx, c.client, user, permit); err != nil {
-			return fmt.Errorf("the discovery permit of %v: %w", c.id, err)
+		if err := provider.RequestClauses(ctx, c.client, user, clause); err != nil {
+			return fmt.Errorf("the discovery clause of %v: %w", c.id, err)
 		}
 	}
 

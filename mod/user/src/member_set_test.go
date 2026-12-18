@@ -22,13 +22,13 @@ func requireRefusal(t *testing.T, objs []astral.Object, want string) {
 }
 
 // TestMemberSetHoldsOnlyUserIssuedMemberships: the member set lists the subject
-// of every Membership the user issued, with or without power permits, and
-// leaves out a Membership from another issuer, a contract with a power permit
-// alone, and a node contract.
+// of every Membership the user issued, with or without a power role, and
+// leaves out a Membership from another issuer, a contract with a power role
+// alone, a contract with the former member clause, and a node contract.
 func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	f := newReceiverFixture(t, userID)
-	member := user.MemberAction{}.ObjectType()
+	member := user.SwarmMemberRole{}.ObjectType()
 
 	var members []*astral.Identity
 	for i := range 3 {
@@ -36,7 +36,7 @@ func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 		members = append(members, id)
 		actions := []string{member}
 		if i == 1 {
-			actions = append(actions, user.ManageSwarmAction{}.ObjectType())
+			actions = append(actions, user.SwarmManagerRole{}.ObjectType())
 		}
 		f.seedMember(contractWith(userID, id, actions...))
 	}
@@ -49,9 +49,8 @@ func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 	}
 	outside(astral.GenerateIdentity(), member)
 	outside(members[0], member)
-	for _, action := range user.ManagementActions {
-		outside(userID, action)
-	}
+	outside(userID, user.SwarmManagerRole{}.ObjectType())
+	outside(userID, user.SwarmTrustedMemberRole{}.ObjectType())
 	// note: the action of the node contract that a membership replaced.
 	outside(userID, "mod.user.swarm_membership_action")
 

@@ -2,6 +2,7 @@ package messaging
 
 import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -28,10 +29,7 @@ func (mod *Module) OpCreateMailbox(ctx *astral.Context, q *routing.IncomingQuery
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	// why AdminManageApps, as for apphost's token ops: a participant's
-	// credential is an apphost access token, so administering participants is
-	// administering tokens.
-	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.AdminManageAppsAction{Action: authapi.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &messaging.ManageMailboxAction{Check: authapi.NewCheck(q.Caller())}) {
 		return ch.Send(authapi.ErrNotPermitted)
 	}
 

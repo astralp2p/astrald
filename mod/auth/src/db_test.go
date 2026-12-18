@@ -8,12 +8,12 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-func signedContract(issuer, subject *astral.Identity, validFor time.Duration, permits ...*auth.Permit) *auth.SignedContract {
+func signedContract(issuer, subject *astral.Identity, validFor time.Duration, clauses ...*auth.Clause) *auth.SignedContract {
 	return &auth.SignedContract{
 		Contract: &auth.Contract{
 			Issuer:    issuer,
 			Subject:   subject,
-			Permits:   permits,
+			Clauses:   clauses,
 			ExpiresAt: astral.Time(time.Now().Add(validFor)),
 		},
 		IssuerSig:  dummySig(),
@@ -53,7 +53,7 @@ func TestContractIndexExistenceAndHold(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			mod := testModule(t)
-			sc := signedContract(issuer, subject, c.validFor, permit(0))
+			sc := signedContract(issuer, subject, c.validFor, testClause(0))
 
 			id, err := astral.ResolveObjectID(sc)
 			if err != nil {
@@ -73,19 +73,19 @@ func TestContractIndexExistenceAndHold(t *testing.T) {
 	}
 }
 
-func TestStoreSignedContractTwiceKeepsOnePermitSet(t *testing.T) {
+func TestStoreSignedContractTwiceKeepsOneClauseSet(t *testing.T) {
 	mod := testModule(t)
-	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, permit(0), permit(1))
+	sc := signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, testClause(0), testClause(1))
 
 	storeContract(t, mod, sc)
 	id := storeContract(t, mod, sc)
 
-	rows, err := mod.db.findContractPermits(id)
+	rows, err := mod.db.findContractClauses(id)
 	if err != nil {
 		t.Fatalf("find permits: %v", err)
 	}
-	if len(rows) != len(sc.Permits) {
-		t.Fatalf("permit rows = %d, want %d", len(rows), len(sc.Permits))
+	if len(rows) != len(sc.Clauses) {
+		t.Fatalf("permit rows = %d, want %d", len(rows), len(sc.Clauses))
 	}
 }
 
@@ -94,8 +94,8 @@ func TestContractQueryFilters(t *testing.T) {
 	ctx := astral.NewContext(nil)
 	a, b, s := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 
-	storeContract(t, mod, signedContract(a, s, time.Hour, permit(0), permit(1)))
-	storeContract(t, mod, signedContract(b, s, time.Hour, permit(0)))
+	storeContract(t, mod, signedContract(a, s, time.Hour, testClause(0), testClause(1)))
+	storeContract(t, mod, signedContract(b, s, time.Hour, testClause(0)))
 
 	bySubject, err := mod.SignedContracts().WithSubject(s).WithAction(&testAction{}).Find(ctx)
 	if err != nil {
@@ -122,7 +122,7 @@ func TestContractQueryFilters(t *testing.T) {
 	if !byIssuer[0].Issuer.IsEqual(a) {
 		t.Fatalf("find by issuer returned a contract from %v, want %v", byIssuer[0].Issuer, a)
 	}
-	if n := len(byIssuer[0].Permits); n != 2 {
+	if n := len(byIssuer[0].Clauses); n != 2 {
 		t.Fatalf("find by issuer returned %d permits, want 2", n)
 	}
 }
@@ -130,7 +130,7 @@ func TestContractQueryFilters(t *testing.T) {
 func TestHoldObjectFailsClosedOnDBError(t *testing.T) {
 	mod := testModule(t)
 	// why: the contract is expired, so only the error path answers true.
-	id := storeContract(t, mod, signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), -time.Hour, permit(0)))
+	id := storeContract(t, mod, signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), -time.Hour, testClause(0)))
 
 	sqlDB, err := mod.db.DB.DB()
 	if err != nil {

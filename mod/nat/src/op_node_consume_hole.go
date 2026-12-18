@@ -7,7 +7,6 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	natapi "github.com/astralp2p/astral-go/api/nat"
 	natclient "github.com/astralp2p/astral-go/api/nat/client"
-	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -30,12 +29,9 @@ func (mod *Module) OpNodeConsumeHole(ctx *astral.Context, q *routing.IncomingQue
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// why: the responder path (no Identity) is what the peer of a hole calls on
-	// this node to keep connectivity; the initiator path is this node's own
-	// self-call from the NAT link strategy and stays network administration.
-	var action auth.ActionObject = &nodes.ConnectAction{Action: auth.NewAction(q.Caller())}
+	var action auth.Authorizable = &natapi.TraverseAction{Check: auth.NewCheck(q.Caller())}
 	if args.Identity != "" {
-		action = &auth.AdminNetworkAction{Action: auth.NewAction(q.Caller())}
+		action = &natapi.PunchAction{Check: auth.NewCheck(q.Caller())}
 	}
 	if !mod.Auth.Authorize(ctx, action) {
 		return ch.Send(auth.ErrNotPermitted)
@@ -72,6 +68,11 @@ func (mod *Module) OpNodeConsumeHole(ctx *astral.Context, q *routing.IncomingQue
 			mod.log.Errorv(1, "return hole %v to pool: %v", hole.Nonce, err)
 		}
 	}()
+
+	// why: TraverseAction admits every swarm member; only the hole's peer takes the hole.
+	if target == nil && !hole.MatchesPeer(q.Caller()) {
+		return ch.Send(auth.ErrNotPermitted)
+	}
 
 	holeNonce := hole.Nonce
 
@@ -160,7 +161,5 @@ func (mod *Module) consumeRemoteHole(ctx *astral.Context, peer *astral.Identity,
 		return mod.consumeRemote(ctx, peer, pair)
 	}
 
-	// why: the peer is asked as this node; NAT traversal runs between nodes, and
-	// mod.nodes.connect_action on the peer's responder path decides who drives it.
 	return natclient.New(peer, core.NewNodeClient(mod.node)).NodeConsumeHole(ctx, pair, nil)
 }

@@ -23,7 +23,7 @@ def join_request(joiner: str) -> dict:
 
 def contract(issuer: str, subject: str, action: str = joinreq.MEMBER) -> dict:
     return envelope(joinreq.CONTRACT, {"Contract": {
-        "Issuer": issuer, "Subject": subject, "Permits": [{"Action": action}]}})
+        "Issuer": issuer, "Subject": subject, "Clauses": [{"Type": action}]}})
 
 
 def connecting(c, dialled=None):
@@ -57,7 +57,8 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
     def holding(entries: dict) -> FakeClient:
         def script(qs):
             if qs.startswith("user.follow_swarm_state"):
-                return [envelope("object_id.sha256", i) for i in entries] + [jsonops.EOS]
+                return [envelope("mod.user.swarm_state_ref", {"ID": i, "Kind": entries[i]["Type"]})
+                        for i in entries] + [jsonops.EOS]
             return [entries[qs.split("id=")[1].split("&")[0]]]
         return FakeClient(script)
 
@@ -68,8 +69,8 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await joinreq.contracts(c, JOINER, USER),
                          [contract(USER, JOINER)["Object"]])
 
-    async def test_a_membership_is_a_contract_with_the_member_permit(self):
-        power = "mod.user.manage_swarm_action"
+    async def test_a_membership_is_a_contract_with_the_member_role(self):
+        power = "mod.user.swarm_manager_role"
         c = self.holding({REQ1: contract(USER, JOINER), REQ2: contract(USER, JOINER, power)})
         self.assertEqual(len(await joinreq.contracts(c, JOINER, USER)), 2)
         self.assertEqual(await joinreq.memberships(c, JOINER, USER), [contract(USER, JOINER)["Object"]])

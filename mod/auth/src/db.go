@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"fmt"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	"time"
@@ -38,8 +39,8 @@ func (db *DB) findActiveContracts(q *contractQuery) ([]*dbContract, error) {
 	return rows, gq.Find(&rows).Error
 }
 
-func (db *DB) findContractPermits(objectID *astral.ObjectID) ([]*dbContractPermit, error) {
-	var rows []*dbContractPermit
+func (db *DB) findContractClauses(objectID *astral.ObjectID) ([]*dbContractClause, error) {
+	var rows []*dbContractClause
 	return rows, db.Where("object_id = ?", objectID).Order("id").Find(&rows).Error
 }
 
@@ -63,10 +64,10 @@ func (db *DB) activeContractExists(objectID *astral.ObjectID) (exists bool, err 
 }
 
 // holdsContract reports whether a contract from issuer to subject that carries
-// a permit named action is indexed, whatever its start or expiry.
+// a clause named action is indexed, whatever its start or expiry.
 func (db *DB) holdsContract(issuer, subject *astral.Identity, action string) (exists bool, err error) {
 	permitted := db.DB.
-		Model(&dbContractPermit{}).
+		Model(&dbContractClause{}).
 		Select("object_id").
 		Where("name = ?", action)
 
@@ -122,12 +123,12 @@ func (db *DB) storeSignedContract(sc *authapi.SignedContract) error {
 			return err
 		}
 
-		if len(sc.Permits) == 0 {
+		if len(sc.Clauses) == 0 {
 			return nil
 		}
 
 		var count int64
-		err = tx.Model(&dbContractPermit{}).Where("object_id = ?", row.ObjectID).Count(&count).Error
+		err = tx.Model(&dbContractClause{}).Where("object_id = ?", row.ObjectID).Count(&count).Error
 		if err != nil {
 			return err
 		}
@@ -135,12 +136,12 @@ func (db *DB) storeSignedContract(sc *authapi.SignedContract) error {
 			return nil
 		}
 
-		for _, p := range sc.Permits {
-			permit, err := fromPermit(row.ObjectID, p)
-			if err != nil {
-				return err
+		for _, c := range sc.Clauses {
+			var buf bytes.Buffer
+			if _, err := astral.Encode(&buf, c); err != nil {
+				return fmt.Errorf("encode clause: %w", err)
 			}
-			err = tx.Create(permit).Error
+			err = tx.Create(&dbContractClause{ObjectID: row.ObjectID, Name: string(c.Type), Data: buf.Bytes()}).Error
 			if err != nil {
 				return err
 			}

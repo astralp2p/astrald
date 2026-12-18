@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
 	"time"
@@ -26,9 +27,9 @@ func verifyingModule(t *testing.T) *Module {
 }
 
 // newContract returns an unsigned contract that expires validFor from now.
-func newContract(validFor time.Duration, requestID *astral.ObjectID, permits ...*auth.Permit) *auth.Contract {
+func newContract(validFor time.Duration, requestID *astral.ObjectID, clauses ...*auth.Clause) *auth.Contract {
 	return &auth.Contract{
-		Permits:   permits,
+		Clauses:   clauses,
 		ExpiresAt: astral.Time(time.Now().Add(validFor)),
 		RequestID: requestID,
 	}
@@ -95,11 +96,11 @@ func rebuild(t *testing.T, mod *Module, id *astral.ObjectID) *auth.SignedContrac
 	if err := mod.db.Where("object_id = ?", id).Take(&row).Error; err != nil {
 		t.Fatalf("read row: %v", err)
 	}
-	permits, err := mod.db.findContractPermits(id)
+	clauses, err := mod.db.findContractClauses(id)
 	if err != nil {
 		t.Fatalf("read permits: %v", err)
 	}
-	sc, err := toSignedContract(&row, permits)
+	sc, err := toSignedContract(&row, clauses)
 	if err != nil {
 		t.Fatalf("rebuild contract: %v", err)
 	}
@@ -129,7 +130,7 @@ func assertSameContract(t *testing.T, mod *Module, got, want *auth.SignedContrac
 func TestFindReturnsRequestID(t *testing.T) {
 	mod := verifyingModule(t)
 	rid := newRequestID(t)
-	sc := indexSigned(t, mod, newContract(time.Hour, rid, permit(0)))
+	sc := indexSigned(t, mod, newContract(time.Hour, rid, testClause(0)))
 
 	got := findOne(t, mod, sc.Issuer)
 	if got.RequestID == nil || !got.RequestID.IsEqual(rid) {
@@ -139,7 +140,7 @@ func TestFindReturnsRequestID(t *testing.T) {
 
 func TestContractWithoutRequestIDStillIndexes(t *testing.T) {
 	mod := verifyingModule(t)
-	sc := indexSigned(t, mod, newContract(time.Hour, nil, permit(0)))
+	sc := indexSigned(t, mod, newContract(time.Hour, nil, testClause(0)))
 
 	got := findOne(t, mod, sc.Issuer)
 	if got.RequestID != nil {
@@ -153,10 +154,10 @@ type rebuildCase struct {
 	name      string
 	validFor  time.Duration
 	requestID *astral.ObjectID
-	permits   []*auth.Permit
+	clauses   []*auth.Clause
 }
 
-// rebuildCases covers nil and set RequestID, no permits, permits with
+// rebuildCases covers nil and set RequestID, no clauses, clauses with
 // constraints and delegation, and an expired contract.
 func rebuildCases(t *testing.T) []rebuildCase {
 	t.Helper()
@@ -165,17 +166,17 @@ func rebuildCases(t *testing.T) []rebuildCase {
 	if err := twoConstraints.Append(&astral.Ack{}, &scope); err != nil {
 		t.Fatalf("build constraints: %v", err)
 	}
-	mixed := []*auth.Permit{
-		permit(0),
-		constrainedPermit(2),
-		{Action: "test.other", Constraints: twoConstraints, Delegation: 255},
+	mixed := []*auth.Clause{
+		testClause(0),
+		constrainedClause(2),
+		{Type: "test.action", Constraints: twoConstraints, Delegation: 255},
 	}
 
 	return []rebuildCase{
 		{"no permits", time.Hour, nil, nil},
-		{"one permit", time.Hour, nil, []*auth.Permit{permit(0)}},
+		{"one permit", time.Hour, nil, []*auth.Clause{testClause(0)}},
 		{"constraints and delegation", time.Hour, nil, mixed},
-		{"request id", time.Hour, newRequestID(t), []*auth.Permit{permit(1)}},
+		{"request id", time.Hour, newRequestID(t), []*auth.Clause{testClause(1)}},
 		{"request id, constraints and delegation", time.Hour, newRequestID(t), mixed},
 		{"expired", -time.Hour, newRequestID(t), mixed},
 	}
@@ -213,7 +214,7 @@ func TestIndexedContractReencodesToSameObjectID(t *testing.T) {
 	for _, c := range rebuildCases(t) {
 		t.Run(c.name, func(t *testing.T) {
 			mod := verifyingModule(t)
-			sc := indexSigned(t, mod, newContract(c.validFor, c.requestID, c.permits...))
+			sc := indexSigned(t, mod, newContract(c.validFor, c.requestID, c.clauses...))
 			indexed = append(indexed, sc.Contract)
 			id, err := astral.ResolveObjectID(sc)
 			if err != nil {
@@ -228,4 +229,33 @@ func TestIndexedContractReencodesToSameObjectID(t *testing.T) {
 	}
 
 	assertEveryFieldSet(t, indexed)
+}
+
+func TestFindSkipsContractWithUndecodableClauseRow(t *testing.T) {
+	mod := verifyingModule(t)
+	stale := indexSigned(t, mod, newContract(time.Hour, nil, testClause(0)))
+	fresh := indexSigned(t, mod, newContract(time.Hour, nil, testClause(0)))
+
+	staleID, err := astral.ResolveObjectID(stale)
+	if err != nil {
+		t.Fatalf("resolve id: %v", err)
+	}
+	var legacy bytes.Buffer
+	legacyObject := astral.String8("mod.auth.permit")
+	if _, err := astral.Encode(&legacy, &legacyObject); err != nil {
+		t.Fatalf("encode legacy row: %v", err)
+	}
+	err = mod.db.Model(&dbContractClause{}).Where("object_id = ?", staleID).Update("data", legacy.Bytes()).Error
+	if err != nil {
+		t.Fatalf("overwrite clause row: %v", err)
+	}
+
+	found, err := mod.SignedContracts().Find(astral.NewContext(nil))
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if len(found) != 1 {
+		t.Fatalf("find returned %d contracts, want 1", len(found))
+	}
+	assertSameContract(t, mod, found[0], fresh)
 }

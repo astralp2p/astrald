@@ -10,10 +10,8 @@ func (mod *Module) LoadDependencies(*astral.Context) (err error) {
 		return
 	}
 
-	// note: the module runs without the user module; the node is then the only root caller.
+	// note: the module runs without the user module.
 	core.Inject(mod.node, &mod.OptionalDeps)
-
-	mod.addAuthorizers()
 
 	return
 }

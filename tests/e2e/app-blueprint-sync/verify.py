@@ -70,8 +70,8 @@ async def main():
         f"{f.get('info_label')!r} {f.get('info_tier')!r}")
 
     # 2. What the nodes hold. Each node is asked locally, node1 as the User and
-    # node2 with its own token: UseBlueprints admits both, and the User holds no
-    # token on node2.
+    # node2 with its own token: mod.objects.read_blueprint_action admits both,
+    # and the User holds no token on node2.
     on_node2 = await shapes_on(n2["endpoint"], n2["token"], "node2")
     on_node1 = await shapes_on(n1["endpoint"], facts["user_token"], "node1")
     for where, held in (("node2", on_node2), ("node1", on_node1)):

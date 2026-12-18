@@ -31,7 +31,7 @@ type stubAsk struct {
 
 func (s *stubAsk) String() string { return "stub://authority" }
 
-func (s *stubAsk) Ask(_ *astral.Context, action authapi.ActionObject) (bool, error) {
+func (s *stubAsk) Ask(_ *astral.Context, action authapi.Authorizable) (bool, error) {
 	s.asked = append(s.asked, action.Actor())
 
 	if s.err != nil {
@@ -124,7 +124,7 @@ func TestExternalAuthorityIsNotAskedWhenAContractAllows(t *testing.T) {
 	root := astral.GenerateIdentity()
 	leaf := astral.GenerateIdentity()
 	allowRoot(mod, root)
-	seedContract(t, mod, root, leaf, permit(0))
+	seedContract(t, mod, root, leaf, testClause(0))
 
 	stub := withAuthority(t, mod)
 	stub.answer = true
@@ -137,43 +137,27 @@ func TestExternalAuthorityIsNotAskedWhenAContractAllows(t *testing.T) {
 	}
 }
 
-// TestAuthorityCarriesAContractsSubject is what the placement inside the walk
-// buys: an authority that permits an issuer permits the subject the issuer
-// delegated to, exactly as a handler would.
-func TestAuthorityCarriesAContractsSubject(t *testing.T) {
+// TestAuthorityIsNotAskedAboutAnIssuer: the authority is not a role, so it answers for the caller alone and an
+// issuer it permits passes nothing to the contract's subject.
+func TestAuthorityIsNotAskedAboutAnIssuer(t *testing.T) {
 	mod := testModule(t)
 	ctx := astral.NewContext(nil)
 	issuer := astral.GenerateIdentity()
 	subject := astral.GenerateIdentity()
 
-	// no handler allows anyone; the only local fact is the contract
-	seedContract(t, mod, issuer, subject, permit(0))
+	seedContract(t, mod, issuer, subject, testClause(0))
 
 	stub := withAuthority(t, mod)
 	stub.allow = map[string]bool{issuer.String(): true}
 
-	if !mod.Authorize(ctx, action(subject)) {
-		t.Fatal("a subject whose issuer the authority permits was refused")
-	}
-	if !stub.askedAbout(issuer) {
-		t.Fatal("the authority was never asked about the issuer")
-	}
-}
-
-// TestAuthorityRefusingAnIssuerRefusesTheSubject is the same path denied.
-func TestAuthorityRefusingAnIssuerRefusesTheSubject(t *testing.T) {
-	mod := testModule(t)
-	ctx := astral.NewContext(nil)
-	issuer := astral.GenerateIdentity()
-	subject := astral.GenerateIdentity()
-
-	seedContract(t, mod, issuer, subject, permit(0))
-
-	stub := withAuthority(t, mod)
-	stub.answer = false
-
 	if mod.Authorize(ctx, action(subject)) {
-		t.Fatal("an issuer the authority refused still carried its subject")
+		t.Fatal("a subject whose issuer the authority permits was allowed")
+	}
+	if stub.askedAbout(issuer) {
+		t.Fatal("the authority was asked about the issuer")
+	}
+	if !stub.askedAbout(subject) {
+		t.Fatal("the authority was not asked about the caller")
 	}
 }
 

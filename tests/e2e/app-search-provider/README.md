@@ -6,8 +6,9 @@ the app's result comes back with the app as its source.
 - **roster** node1 · **after** `bootstrap-user-software-key` · `host_listener`
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go) in
   `drive` mode:
-  1. The User registers the catalog app with `apphost.register`, asking for
-     `mod.auth.serve_objects_action` limited to the `searcher` role.
+  1. The User registers the catalog app with `apphost.register`. It asks for
+     no contract: a hosted app registers as a searcher by its hosted identity
+     role.
   2. The app serves through `apps.ServeWith` with `apps.WithObjectSearcher`,
      which mounts `objects.search` and registers the app with
      `objects.register_searcher`. Its searcher answers one test-unique word
@@ -23,8 +24,9 @@ the app's result comes back with the app as its source.
 lease (`mod/objects/src/external_registration.go`). `objects.search` fans the
 query out to every registered searcher, and an external searcher queries
 `objects.search` on the app's identity and stamps each result with that
-identity (`mod/objects/src/external_searcher.go`). The node rechecks the
-searcher grant on every fan-out and drops a searcher that no longer holds it.
+identity (`mod/objects/src/external_searcher.go`). The node rechecks
+`mod.objects.register_searcher_action` on every fan-out and drops a searcher
+that no longer holds it.
 
 `apps.WithObjectSearcher` registers through the process-default objects client,
 so the driver makes the app's client the process default and gives the User a

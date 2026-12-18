@@ -15,11 +15,10 @@ Who may call `user.expel`, what it refuses, and what a ban made twice does.
   identity on node2 (a token minted there; node2 holds no User key), and the
   User on node1 naming the User. Then the User expels `ea-target` twice.
 - **oracle** `verify.py` —
-  - the three non-User callers read `not permitted`: AdminSwarm is the
-    User's alone (`AuthorizeAdminSwarm`, `authorizers.go`: the active
-    contract's issuer), and a Membership with ManageSwarmAction carries no
-    AdminSwarm permit, so the claimed node's own token is refused like any
-    other node's;
+  - the three non-User callers read `not permitted`:
+    `mod.user.expel_node_action` is the User's alone (`mod/user`
+    authorizers), and a Membership with the manager role does not carry it,
+    so the claimed node's own token is refused like any other node's;
   - the User on a node without the key reads `no signing scheme available`:
     the node holds the contract, so the call is authorized and fails when
     `Expel` signs through crypto. The `sign as issuer` prefix, which the auth

@@ -6,6 +6,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 type opSignTextArgs struct {
@@ -43,11 +44,8 @@ func (mod *Module) OpSignText(ctx *astral.Context, q *routing.IncomingQuery, arg
 
 	// signAndSend signs the text and sends the signature to the channel
 	var signAndSend = func(text string) error {
-		// why: the authorization sits here rather than beside the Key argument
-		// because the channel loop below rebinds signerKey mid-stream, so a
-		// check at parse time is bypassed by the second frame. Every signature
-		// passes through this function.
-		if err := mod.AuthorizeSigner(ctx, q.Caller(), signerKey); err != nil {
+		// why here: the channel loop rebinds signerKey mid-stream, so every signature is authorized.
+		if err := mod.AuthorizeSigner(authmod.WithQueryOrigin(ctx, q.Origin()), q.Caller(), signerKey); err != nil {
 			return ch.Send(astral.Err(err))
 		}
 

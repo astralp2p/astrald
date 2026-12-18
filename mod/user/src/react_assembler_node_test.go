@@ -6,6 +6,7 @@ import (
 	"time"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -36,7 +37,7 @@ func TestProposalSignedByBothPartiesAssemblesOnThirdNode(t *testing.T) {
 	body := &authapi.Contract{
 		Issuer:    a.Identity(),
 		Subject:   b.Identity(),
-		Permits:   []*authapi.Permit{{Action: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	p := &user.ContractProposal{Contract: body, ProposedBy: a.Identity()}

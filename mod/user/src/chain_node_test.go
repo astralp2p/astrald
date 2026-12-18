@@ -8,6 +8,7 @@ import (
 
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -15,18 +16,15 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// seeObjects is the action the chain tests ask for: the right to read the
+// readObject is the action the chain tests ask for: the right to read the
 // objects of a node, which is the service the apps reach on another node.
-//
-// note: ServiceDiscovery is not asked for, since no node approves a request
-// for it (TestPrivilegedNodeAnswersChainableActionsOnly).
-var seeObjects = auth.SeeObjectsAction{}.ObjectType()
+var readObject = objectsapi.ReadObjectAction{}.ObjectType()
 
 // TestAppOnMemberReachesServiceThroughChain: the app of Member host b is
-// refused SeeObjects on c, a third Member, until it calls
+// refused ReadObject on c, a third Member, until it calls
 // apphost.request_contract on b and the user approves the request on
 // Privileged node a. The call returns the contract from b to the app, and the
-// chain holds on c: a → b carries the permit one hop, b → app carries it at
+// chain holds on c: a → b carries the clause one hop, b → app carries it at
 // delegation 0, both name the request, and no contract from a or the user
 // names the app.
 //
@@ -38,19 +36,19 @@ func TestAppOnMemberReachesServiceThroughChain(t *testing.T) {
 	defer cancel()
 
 	app := provisionApp(t, b)
-	if authOf(c).Authorize(ctx, seeObjectsBy(app)) {
-		t.Fatal("c allows the app SeeObjects before it asked for it")
+	if authOf(c).Authorize(ctx, readObjectBy(app)) {
+		t.Fatal("c allows the app ReadObject before it asked for it")
 	}
 
-	requestID := requestSeeObjects(t, b, a, app)
+	requestID := requestReadObject(t, b, a, app)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b), swarmStoreOf(t, c))
-	nodetest.WaitFor(t, "c allows the app SeeObjects through a → b → app", func() bool {
-		return authOf(c).Authorize(ctx, seeObjectsBy(app))
+	nodetest.WaitFor(t, "c allows the app ReadObject through a → b → app", func() bool {
+		return authOf(c).Authorize(ctx, readObjectBy(app))
 	})
 
 	hostLink, appLink := chainOf(t, swarmStoreOf(t, c), requestID, a.Identity(), b.Identity(), app)
-	if len(hostLink.Permits) != 1 || hostLink.Permits[0].Delegation != 1 || len(appLink.Permits) != 1 || appLink.Permits[0].Delegation != 0 {
-		t.Errorf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Permits, appLink.Permits)
+	if len(hostLink.Clauses) != 1 || hostLink.Clauses[0].Delegation != 1 || len(appLink.Clauses) != 1 || appLink.Clauses[0].Delegation != 0 {
+		t.Errorf("the host link permits %v, the app link %v; want one permit at delegation 1 and 0", hostLink.Clauses, appLink.Clauses)
 	}
 	for name, store := range map[string]*swarmstate.Store{"a": swarmStoreOf(t, a), "b": swarmStoreOf(t, b), "c": swarmStoreOf(t, c)} {
 		if from := issuersTo(store, app); len(from) != 1 || !from[0].IsEqual(b.Identity()) {
@@ -60,12 +58,12 @@ func TestAppOnMemberReachesServiceThroughChain(t *testing.T) {
 }
 
 // TestAppCallRefusedWithoutHostLink: with b's link to its app in c's auth
-// index and no link from a to b in c's set, c refuses the app SeeObjects, and
+// index and no link from a to b in c's set, c refuses the app ReadObject, and
 // refuses b itself too, so no Member-wide right stands in for the chain. Once
 // the user approves a request of the app on a, the same call is allowed.
 //
-// why b is asked as itself: the Member-wide SeeObjects row is gone, so the
-// refusal of the app is the chain's and not an old row's.
+// why b is asked as itself: a Member reads no object, so the refusal of the
+// app is the chain's.
 func TestAppCallRefusedWithoutHostLink(t *testing.T) {
 	a, b, c := runChainTrio(t)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -75,7 +73,7 @@ func TestAppCallRefusedWithoutHostLink(t *testing.T) {
 	alone := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    b.Identity(),
 		Subject:   app,
-		Permits:   []*auth.Permit{{Action: astral.String8(seeObjects)}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(readObject)}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err := authOf(b).SignContract(ctx, alone); err != nil {
@@ -88,17 +86,17 @@ func TestAppCallRefusedWithoutHostLink(t *testing.T) {
 	if from := subjectsFrom(swarmStoreOf(t, c), a.Identity()); len(from) != 0 {
 		t.Fatalf("c holds contracts %v from a before any request; want none", from)
 	}
-	if authOf(c).Authorize(ctx, seeObjectsBy(b.Identity())) {
-		t.Fatal("c allows the Member b SeeObjects as itself; want the member-wide row gone")
+	if authOf(c).Authorize(ctx, readObjectBy(b.Identity())) {
+		t.Fatal("c allows the Member b ReadObject as itself; want the member-wide row gone")
 	}
-	if authOf(c).Authorize(ctx, seeObjectsBy(app)) {
-		t.Fatal("c allows the app SeeObjects through b's link alone; want a refusal")
+	if authOf(c).Authorize(ctx, readObjectBy(app)) {
+		t.Fatal("c allows the app ReadObject through b's link alone; want a refusal")
 	}
 
-	requestID := requestSeeObjects(t, b, a, app)
+	requestID := requestReadObject(t, b, a, app)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b), swarmStoreOf(t, c))
-	nodetest.WaitFor(t, "c allows the app SeeObjects once a → b is in the set", func() bool {
-		return authOf(c).Authorize(ctx, seeObjectsBy(app))
+	nodetest.WaitFor(t, "c allows the app ReadObject once a → b is in the set", func() bool {
+		return authOf(c).Authorize(ctx, readObjectBy(app))
 	})
 }
 
@@ -119,20 +117,20 @@ func TestMovedAppRegainsAccess(t *testing.T) {
 	stores := []*swarmstate.Store{swarmStoreOf(t, a), swarmStoreOf(t, b), swarmStoreOf(t, c)}
 
 	old := provisionApp(t, b)
-	first := requestSeeObjects(t, b, a, old)
+	first := requestReadObject(t, b, a, old)
 	awaitAppLink(t, first, old, stores...)
-	nodetest.WaitFor(t, "c allows the old app SeeObjects", func() bool {
-		return authOf(c).Authorize(ctx, seeObjectsBy(old))
+	nodetest.WaitFor(t, "c allows the old app ReadObject", func() bool {
+		return authOf(c).Authorize(ctx, readObjectBy(old))
 	})
 
 	moved := provisionApp(t, c)
-	if authOf(b).Authorize(ctx, seeObjectsBy(moved)) {
-		t.Fatal("b allows the moved app SeeObjects before its request; want the old chain left behind")
+	if authOf(b).Authorize(ctx, readObjectBy(moved)) {
+		t.Fatal("b allows the moved app ReadObject before its request; want the old chain left behind")
 	}
-	second := requestSeeObjects(t, c, a, moved)
+	second := requestReadObject(t, c, a, moved)
 	awaitAppLink(t, second, moved, stores...)
-	nodetest.WaitFor(t, "b allows the moved app SeeObjects through a → c → app", func() bool {
-		return authOf(b).Authorize(ctx, seeObjectsBy(moved))
+	nodetest.WaitFor(t, "b allows the moved app ReadObject through a → c → app", func() bool {
+		return authOf(b).Authorize(ctx, readObjectBy(moved))
 	})
 
 	chainOf(t, swarmStoreOf(t, b), second, a.Identity(), c.Identity(), moved)
@@ -153,11 +151,11 @@ func runChainTrio(t *testing.T) (a, b, c *nodetest.Node) {
 	return a, b, c
 }
 
-// requestSeeObjects has app call apphost.request_contract on its host for
-// SeeObjects, approves the request as the user on keyNode once the call names
+// requestReadObject has app call apphost.request_contract on its host for
+// ReadObject, approves the request as the user on keyNode once the call names
 // it, and returns the ID of the request, once the host has signed its link to
 // the app.
-func requestSeeObjects(t *testing.T, host, keyNode *nodetest.Node, app *astral.Identity) *astral.ObjectID {
+func requestReadObject(t *testing.T, host, keyNode *nodetest.Node, app *astral.Identity) *astral.ObjectID {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
@@ -170,7 +168,7 @@ func requestSeeObjects(t *testing.T, host, keyNode *nodetest.Node, app *astral.I
 		}
 	}
 	client := apphostclient.New(host.Identity(), core.NewClientAs(host.Node, app))
-	link, err := client.RequestContract(ctx, []*auth.Permit{{Action: astral.String8(seeObjects)}}, answer)
+	link, err := client.RequestContract(ctx, []*auth.Clause{{Type: astral.String8(readObject)}}, answer)
 	if err != nil {
 		t.Fatalf("apphost.request_contract of %v on %v: %v", app, host.Identity(), err)
 	}
@@ -180,9 +178,9 @@ func requestSeeObjects(t *testing.T, host, keyNode *nodetest.Node, app *astral.I
 	return link.RequestID
 }
 
-// seeObjectsBy is the SeeObjects action of actor.
-func seeObjectsBy(actor *astral.Identity) *auth.SeeObjectsAction {
-	return &auth.SeeObjectsAction{Action: auth.NewAction(actor)}
+// readObjectBy is the object read of actor.
+func readObjectBy(actor *astral.Identity) *objectsapi.ReadObjectAction {
+	return &objectsapi.ReadObjectAction{Check: auth.NewCheck(actor), ObjectID: &astral.ObjectID{Size: 1}}
 }
 
 // chainOf returns the host link and the app link of the request requestID in

@@ -10,7 +10,11 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/nodes"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/services"
+	shellapi "github.com/astralp2p/astral-go/api/shell"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -23,31 +27,31 @@ import (
 )
 
 var (
-	seeNodeStateType = authapi.SeeNodeStateAction{}.ObjectType()
-	sudoType         = authapi.SudoAction{}.ObjectType()
-	hostedAppType    = apphost.HostedAppAction{}.ObjectType()
+	readObjectType     = objectsapi.ReadObjectAction{}.ObjectType()
+	searchObjectType   = objectsapi.SearchObjectAction{}.ObjectType()
+	registerSignerType = authapi.RegisterSignerAction{}.ObjectType()
 )
 
-// permitRequest returns a stored ContractRequest that a new host files for
-// a new app, asking for a permit for each of actions, open for an hour.
-func permitRequest(actions ...string) *userapi.SignedContractRequest {
-	var permits []*authapi.Permit
+// clauseRequest returns a stored ContractRequest that a new host files for
+// a new app, asking for a clause for each of actions, open for an hour.
+func clauseRequest(actions ...string) *userapi.SignedContractRequest {
+	var clauses []*authapi.Clause
 	for _, a := range actions {
-		permits = append(permits, &authapi.Permit{Action: astral.String8(a)})
+		clauses = append(clauses, &authapi.Clause{Type: astral.String8(a)})
 	}
-	return permitsRequest(permits...)
+	return clausesRequest(clauses...)
 }
 
-// permitsRequest returns a stored ContractRequest that a new host files for
-// a new app, asking for permits, open for an hour.
-func permitsRequest(permits ...*authapi.Permit) *userapi.SignedContractRequest {
-	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), permits)
+// clausesRequest returns a stored ContractRequest that a new host files for
+// a new app, asking for clauses, open for an hour.
+func clausesRequest(clauses ...*authapi.Clause) *userapi.SignedContractRequest {
+	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), clauses)
 	return &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 }
 
 // answerIDs returns the IDs of the entries of store in insertion order,
 // leaving out the memberships the walk adds when a test indexes them
-// (connectWalk).
+// (authWalk).
 func answerIDs(store *swarmstate.Store) (ids []*astral.ObjectID) {
 	store.Each(func(id *astral.ObjectID, obj astral.Object) bool {
 		if sc, ok := obj.(*authapi.SignedContract); !ok || !userapi.IsMembership(sc.Contract) {
@@ -58,9 +62,9 @@ func answerIDs(store *swarmstate.Store) (ids []*astral.ObjectID) {
 	return ids
 }
 
-// walkFixture is an answerFixture whose auth is a real walk with the answer,
-// network and SeeObjects handlers of the module, and whose node holds a
-// Membership from the user that carries the permits of powers.
+// walkFixture is an answerFixture whose auth is a real walk with the
+// Authorizers and the answer handler of the module, and whose node holds a
+// Membership from the user that carries the clauses of powers.
 type walkFixture struct {
 	*answerFixture
 	authority *authsrc.Module
@@ -74,9 +78,8 @@ func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *wa
 	userKey := secp256k1api.New()
 	userID := secp256k1api.Identity(secp256k1api.PublicKey(userKey))
 	authority, mod := answerWalk(t, userID, f.nodeID)
-	authority.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	// why the set first: the membership the walk indexes goes to the set the
-	// module reads (connectWalk).
+	// module reads (authWalk).
 	mod.swarmState = f.mod.swarmState
 	seedMember(t, authority, userID, f.nodeID, time.Hour, powers...)
 	// why: the links of the node expire with its Membership.
@@ -98,15 +101,15 @@ func (f *walkFixture) holdUserKey() {
 }
 
 // file adds to the set of f a request that a filer holding a Membership with
-// the permits of powers files for a new app, asking for a permit for each of
+// the clauses of powers files for a new app, asking for a clause for each of
 // actions, and returns it.
 func (f *walkFixture) file(t *testing.T, powers []string, actions ...string) *userapi.SignedContractRequest {
 	t.Helper()
-	return f.fileRequest(t, powers, permitRequest(actions...))
+	return f.fileRequest(t, powers, clauseRequest(actions...))
 }
 
 // fileRequest adds req to the set of f, its filer holding a Membership with
-// the permits of powers, and returns it.
+// the clauses of powers, and returns it.
 func (f *walkFixture) fileRequest(t *testing.T, powers []string, req *userapi.SignedContractRequest) *userapi.SignedContractRequest {
 	t.Helper()
 	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, powers...)
@@ -135,7 +138,7 @@ func react(t *testing.T, mod *Module) []astral.Object {
 
 // requireBatch fails unless objs is the answer of the node of key to the
 // request req, in the order the set admits it: an Approval, a proposal of the
-// link from the node to the filer of req with each permit of req delegable one
+// link from the node to the filer of req with each clause of req delegable one
 // hop, and the signature of the node on that link, each signed by key.
 func requireBatch(t *testing.T, objs []astral.Object, req *userapi.SignedContractRequest, key *cryptoapi.PrivateKey) *authapi.Contract {
 	t.Helper()
@@ -164,12 +167,12 @@ func requireBatchAs(t *testing.T, objs []astral.Object, req *userapi.SignedContr
 	if !p.ProposedBy.IsEqual(node) || !c.Issuer.IsEqual(signer) || !c.Subject.IsEqual(req.FiledBy) || !c.RequestID.IsEqual(id) {
 		t.Errorf("%v proposed %v → %v for %v; want %v → %v for %v", p.ProposedBy, c.Issuer, c.Subject, c.RequestID, signer, req.FiledBy, id)
 	}
-	if len(c.Permits) != len(req.Permits) {
-		t.Fatalf("proposed the permits %v; want those of %v", c.Permits, req.Permits)
+	if len(c.Clauses) != len(req.Permits) {
+		t.Fatalf("proposed the permits %v; want those of %v", c.Clauses, req.Permits)
 	}
-	for i, permit := range c.Permits {
-		if permit.Action != req.Permits[i].Action || permit.Delegation != 1 {
-			t.Errorf("proposed the permit %v:%v; want %v:1", permit.Action, permit.Delegation, req.Permits[i].Action)
+	for i, clause := range c.Clauses {
+		if clause.Type != req.Permits[i].Type || clause.Delegation != 1 {
+			t.Errorf("proposed the permit %v:%v; want %v:1", clause.Type, clause.Delegation, req.Permits[i].Type)
 		}
 	}
 	if !s.ProposalID.IsEqual(mustID(t, p)) || !s.Signer.IsEqual(signer) {
@@ -196,7 +199,7 @@ func requireBatchAs(t *testing.T, objs []astral.Object, req *userapi.SignedContr
 // second approval answers the same Approval and writes nothing.
 func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	req := f.file(t, nil, adminNetworkType, seeObjectsType)
+	req := f.file(t, nil, readObjectType, searchObjectType)
 	id := mustID(t, req)
 
 	first := f.answer(t, f.userID, id, "approve", "")
@@ -222,22 +225,22 @@ func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 	}
 }
 
-// TestNodeWithoutOwnPermitDoesNotAnswer: the reactor of a node that may not
-// pass on every permit of a request of a Privileged filer writes nothing, and
+// TestNodeWithoutOwnClauseDoesNotAnswer: the reactor of a node that may not
+// pass on every clause of a request of a Privileged filer writes nothing, and
 // userapi.answer_request called by the user reports "no power" there: a
-// Privileged node that does not hold the permit, and a Member, which holds it
+// Privileged node that does not hold the clause, and a Member, which holds it
 // through its node clause on its own node alone. A Privileged node that holds
-// every permit answers on its own.
-func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
+// every clause answers on its own.
+func TestNodeWithoutOwnClauseDoesNotAnswer(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		powers  []string
 		action  string
 		answers bool
 	}{
-		{"a Privileged node without the permit", managesSwarm, seeNodeStateType, false},
-		{"a Member holding the permit on its own node", nil, adminNetworkType, false},
-		{"a Privileged node holding the permit", managesSwarm, adminNetworkType, true},
+		{"a Privileged node without the permit", managesSwarm, registerSignerType, false},
+		{"a Member holding the permit on its own node", nil, readObjectType, false},
+		{"a Privileged node holding the permit", managesSwarm, readObjectType, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, c.powers)
@@ -260,60 +263,39 @@ func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 	}
 }
 
-// TestApproveScopedDiscoveryRequest: a Privileged node may issue a scoped
-// ServiceDiscovery permit through its issuer clause, though its discovery
-// clause refuses it as the caller. Its reactor writes the batch for the
-// request of a Privileged filer, and the user's approval through
-// userapi.answer_request on it writes the batch for a Member filer. A request for
-// an unscoped permit is answered by neither.
-//
-// why: holdsPermit asks the permit at the issuer level (AuthorizeIssuer); at
-// the caller level no node approved a ServiceDiscovery permit.
-func TestApproveScopedDiscoveryRequest(t *testing.T) {
-	scoped := discoveryPermit(t, "player", 0)
+// TestNoNodeApprovesADiscoveryRequest: a Privileged node holds DiscoverService
+// by its manager role, which is no chain root, so it issues no clause of it:
+// its reactor writes nothing for a Privileged filer, and the user's approval
+// on it answers "no power" for a Member filer. A request for an unscoped
+// clause, which ValidateClause refuses, is answered by neither.
+func TestNoNodeApprovesADiscoveryRequest(t *testing.T) {
+	scoped := discoveryClause(t, "player", 0)
 	for _, c := range []struct {
-		name    string
-		powers  []string
-		permit  *authapi.Permit
-		reactor bool
-		byUser  bool
+		name   string
+		powers []string
+		clause *authapi.Clause
 	}{
-		{"a Privileged filer, by the reactor", managesSwarm, scoped, true, false},
-		{"a Member filer, by the user", nil, scoped, false, true},
-		{"an unscoped permit", managesSwarm, &authapi.Permit{Action: scoped.Action}, false, false},
+		{"a Privileged filer", managesSwarm, scoped},
+		{"a Member filer", nil, scoped},
+		{"an unscoped permit", managesSwarm, &authapi.Clause{Type: scoped.Type}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
-			f.authority.Add(f.mod.serviceDiscoveryAuthorizers()...)
-			req := f.fileRequest(t, c.powers, permitsRequest(c.permit))
+			f.authority.Add(authmod.ByRole[*userapi.SwarmManagerRole, *services.DiscoverServiceAction]())
+			req := f.fileRequest(t, c.powers, clausesRequest(c.clause))
 			before := answerIDs(f.mod.swarmState)
 
-			out := react(t, f.mod)
-			if c.reactor {
-				requireBatch(t, out, req, f.key)
-				return
-			}
-			if len(out) != 0 {
+			if out := react(t, f.mod); len(out) != 0 {
 				t.Fatalf("the reactor wrote %v; want nothing", out)
 			}
-			objs := f.answer(t, f.userID, mustID(t, req), "approve", "")
-			if !c.byUser {
-				requireRefusal(t, objs, usermod.ErrNoPower.Error())
-				f.requireUnchanged(t, before)
-				return
-			}
-			var stored []astral.Object
-			for _, eid := range answerIDs(f.mod.swarmState)[1:] {
-				obj, _ := f.mod.swarmState.Get(eid)
-				stored = append(stored, obj)
-			}
-			requireBatch(t, stored, req, f.key)
+			requireRefusal(t, f.answer(t, f.userID, mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
+			f.requireUnchanged(t, before)
 		})
 	}
 }
 
 // TestAnswerContractWaitsForFiledAt: the reactor of a Privileged node that
-// holds the permit writes nothing and reports no error for a request of a
+// holds the clause writes nothing and reports no error for a request of a
 // Privileged filer filed 200 ms ahead, and a pass after its FiledAt writes the
 // batch.
 //
@@ -321,10 +303,10 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 // refuses it until its FiledAt.
 func TestAnswerContractWaitsForFiledAt(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	req := permitRequest(adminNetworkType)
+	req := clauseRequest(readObjectType)
 	filedAt := time.Now().Add(200 * time.Millisecond)
 	req.FiledAt, req.Timeout = astral.Time(filedAt), userapi.RequestDeadline(astral.Time(filedAt))
-	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
+	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, managerRole)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
@@ -347,26 +329,31 @@ func (c signCounter) Sign(ctx *astral.Context, key *cryptoapi.PublicKey, obj cry
 	return c.nodeKeyCrypto.Sign(ctx, key, obj)
 }
 
-// TestDeniedPermitNeverSigned: a request that asks for a permit of the
-// deny-list beside one the node holds is answered by no node, and nothing is
+// TestDeniedClauseNeverSigned: a request that asks for an action no chain-root
+// role backs beside one the node holds is answered by no node, and nothing is
 // signed for it: the reactor of a Privileged node writes nothing for a
-// Privileged filer, and an approval answers "no power" and writes nothing
-// even when auth allows every action, as an external authority may. The
-// actions only the user and the node itself hold, which the node clause of
-// the answering node passes, and the answer actions are among them.
-func TestDeniedPermitNeverSigned(t *testing.T) {
+// Privileged filer, and the user's approval answers "no power". With the same
+// action carrying constraints it takes not, an approval answers "no power"
+// and writes nothing even when auth allows every action, as an external
+// authority may for the caller.
+func TestDeniedClauseNeverSigned(t *testing.T) {
 	for _, denied := range []string{
-		sudoType, hostedAppType,
-		authapi.StoreObjectsAction{}.ObjectType(), authapi.AdminObjectsAction{}.ObjectType(),
-		authapi.ServeAppsAction{}.ObjectType(), connectType,
+		shellapi.SudoAction{}.ObjectType(), objectsapi.StoreObjectAction{}.ObjectType(),
+		apphost.HoldObjectAction{}.ObjectType(), objectsapi.DeleteObjectAction{}.ObjectType(),
+		apphost.RegisterHandlerAction{}.ObjectType(), nodes.ResolveEndpointsAction{}.ObjectType(),
 		apphost.ApproveAppRegistrationAction{}.ObjectType(), userapi.ApproveContractRequestAction{}.ObjectType(),
 		userapi.AnswerRequestAction{}.ObjectType(),
 	} {
 		t.Run(denied, func(t *testing.T) {
 			walk := newWalkFixture(t, managesSwarm)
-			req := walk.file(t, managesSwarm, adminNetworkType, denied)
-			allowAll := newAnswerFixture(t, true, req)
-			before := answerIDs(allowAll.mod.swarmState)
+			req := walk.file(t, managesSwarm, readObjectType, denied)
+			constrained := &authapi.Clause{Type: astral.String8(denied), Constraints: astral.NewBundle()}
+			if err := constrained.Constraints.Append(&astral.Ack{}); err != nil {
+				t.Fatal(err)
+			}
+			invalid := clausesRequest(&authapi.Clause{Type: astral.String8(readObjectType)}, constrained)
+			allowAll := newAnswerFixture(t, true, invalid)
+			before, beforeInvalid := answerIDs(walk.mod.swarmState), answerIDs(allowAll.mod.swarmState)
 			var signed atomic.Int32
 			for _, f := range []*answerFixture{walk.answerFixture, allowAll} {
 				f.mod.Crypto = signCounter{nodeKeyCrypto: f.mod.Crypto.(nodeKeyCrypto), signed: &signed}
@@ -375,12 +362,13 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 			if out := react(t, walk.mod); len(out) != 0 {
 				t.Errorf("the reactor wrote %v; want nothing", out)
 			}
-			objs := allowAll.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
-
-			want := fmt.Errorf("%w: %w: %v", usermod.ErrNoPower, authmod.ErrNotRequestable, denied)
-			requireRefusal(t, objs, want.Error())
+			requireRefusal(t, walk.answer(t, walk.userID, mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
 			walk.requireUnchanged(t, before)
-			allowAll.requireUnchanged(t, before)
+
+			objs := allowAll.answer(t, astral.GenerateIdentity(), mustID(t, invalid), "approve", "")
+			want := fmt.Errorf("%w: %w: %v: takes no constraints", usermod.ErrNoPower, authapi.ErrInvalidClause, denied)
+			requireRefusal(t, objs, want.Error())
+			allowAll.requireUnchanged(t, beforeInvalid)
 			if n := signed.Load(); n != 0 {
 				t.Fatalf("signed %d times for a denied permit; want never", n)
 			}
@@ -395,10 +383,10 @@ func TestDeniedPermitNeverSigned(t *testing.T) {
 // answered.
 func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
 	first, second := newWalkFixture(t, managesSwarm), newWalkFixture(t, managesSwarm)
-	req := first.file(t, managesSwarm, adminNetworkType)
+	req := first.file(t, managesSwarm, readObjectType)
 	id := mustID(t, req)
 	second.mod.swarmState = first.mod.swarmState
-	seedMember(t, second.authority, second.userID, req.FiledBy, time.Hour, manageSwarmAction)
+	seedMember(t, second.authority, second.userID, req.FiledBy, time.Hour, managerRole)
 
 	approved := first.answer(t, first.userID, id, "approve", "")
 	declined := second.answer(t, second.userID, id, "decline", "")
@@ -432,7 +420,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 		t.Run(fmt.Sprintf("expelled %v", expelled), func(t *testing.T) {
 			hostKey, userID := secp256k1api.New(), astral.GenerateIdentity()
 			host := secp256k1api.Identity(secp256k1api.PublicKey(hostKey))
-			body := userapi.NewContractRequest(host, astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(adminNetworkType)}})
+			body := userapi.NewContractRequest(host, astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(readObjectType)}})
 			req := &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 			f := newAnswerFixture(t, true, req)
 			batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true)
@@ -480,7 +468,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 func TestAnswerIgnoresStoredAnswerWithoutRequestID(t *testing.T) {
 	other := newKindRequest(astral.GenerateIdentity())
 	f := newWalkFixture(t, managesSwarm, other)
-	contract := f.file(t, managesSwarm, adminNetworkType)
+	contract := f.file(t, managesSwarm, readObjectType)
 	noRequest := &authapi.Contract{Issuer: f.nodeID, Subject: astral.GenerateIdentity()}
 	entries := []astral.Object{
 		&userapi.SignedContractProposal{ContractProposal: &userapi.ContractProposal{Contract: noRequest, ProposedBy: f.nodeID}, ProposedBySig: validSig()},
@@ -517,7 +505,7 @@ func TestApproveContractRequestUnknownRequest(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm, other)
 	for _, id := range []*astral.ObjectID{nil, mustID(t, astral.NewString8("never stored")), mustID(t, other)} {
 		for _, actor := range []*astral.Identity{f.userID, f.nodeID} {
-			if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id)) {
+			if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id, nil)) {
 				t.Errorf("%v may approve %v; want no contract request to approve", actor, id)
 			}
 		}
@@ -525,21 +513,21 @@ func TestApproveContractRequestUnknownRequest(t *testing.T) {
 }
 
 // TestFilerMayNotApproveItsOwnContractRequest: a Privileged node that filed a
-// request, and holds every permit it asks for, may not approve it, while the
+// request, and holds every clause it asks for, may not approve it, while the
 // user may.
 func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	body := userapi.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(adminNetworkType)}})
+	body := userapi.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(readObjectType)}})
 	req := &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
 	}
 	id := mustID(t, req)
 
-	if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id)) {
+	if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id, nil)) {
 		t.Error("the filer may approve its own request; want refused")
 	}
-	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.userID, id)) {
+	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.userID, id, nil)) {
 		t.Error("the user may not approve the request; want allowed")
 	}
 	if out := react(t, f.mod); len(out) != 0 {
@@ -548,17 +536,17 @@ func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 }
 
 // TestReactorLeavesMemberFilerToTheUser: the reactor of a Privileged node that
-// holds SeeObjects writes nothing for the request of a Member or a Trusted
+// holds SearchObject writes nothing for the request of a Member or a Trusted
 // filer that asks for it, and the user's approval through
 // userapi.answer_request on that node writes the batch.
 //
 // why: the link names the filer with delegation 1, so an automatic answer
 // would give the filer the Privileged row, the user's key object included.
 func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
-	for name, powers := range map[string][]string{"member": nil, "trusted": {manageUserDataAction}} {
+	for name, powers := range map[string][]string{"member": nil, "trusted": {trustedRole}} {
 		t.Run(name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
-			req := f.file(t, powers, seeObjectsType)
+			req := f.file(t, powers, searchObjectType)
 			before := answerIDs(f.mod.swarmState)
 
 			if out := react(t, f.mod); len(out) != 0 {
@@ -580,7 +568,7 @@ func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
 }
 
 // TestApproveRefusesFilerWithoutActiveMembership: neither the user nor a
-// Privileged node that holds the permit may approve the request of a filer
+// Privileged node that holds the clause may approve the request of a filer
 // whose membership expired, or of a filer that was never a member. The
 // reactor of the node writes nothing, and the user's approval answers "no
 // power" and writes nothing.
@@ -594,9 +582,9 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
-			req := permitRequest(adminNetworkType)
+			req := clauseRequest(readObjectType)
 			if c.validity != 0 {
-				seedMember(t, f.authority, f.userID, req.FiledBy, c.validity, manageSwarmAction)
+				seedMember(t, f.authority, f.userID, req.FiledBy, c.validity, managerRole)
 			}
 			if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 				t.Fatalf("add the request: %v", err)
@@ -604,7 +592,7 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 			id, before := mustID(t, req), answerIDs(f.mod.swarmState)
 
 			for _, actor := range []*astral.Identity{f.userID, f.nodeID} {
-				if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id)) {
+				if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id, nil)) {
 					t.Errorf("%v may approve the request; want refused", actor)
 				}
 			}
@@ -625,7 +613,7 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 	const membership = 500 * time.Millisecond
 	f := newWalkFixture(t, managesSwarm)
-	req := permitRequest(seeObjectsType)
+	req := clauseRequest(searchObjectType)
 	seedMember(t, f.authority, f.userID, req.FiledBy, membership)
 	lapsed := time.Now().Add(membership)
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
@@ -636,23 +624,23 @@ func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 	if objs := f.answer(t, f.userID, id, "approve", ""); len(objs) != 1 {
 		t.Fatalf("the user's approval answered %v; want the Approval", objs)
 	}
-	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id)) {
+	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id, nil)) {
 		t.Fatal("the host refuses the issuer of its host link while it is a member; want allowed")
 	}
 	time.Sleep(time.Until(lapsed))
-	if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id)) {
+	if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.nodeID, id, nil)) {
 		t.Fatal("the host allows the issuer of its host link after its membership lapsed; want refused")
 	}
 }
 
 // TestAnswerContractSkipsExpelledFilerAndExpiredRequest: the reactor of a
-// Privileged node that holds the permit writes nothing for the request of a
+// Privileged node that holds the clause writes nothing for the request of a
 // Privileged filer whose Expulsion the set holds, or for a request whose
 // Timeout has passed.
 func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 	t.Run("expelled filer", func(t *testing.T) {
 		f := newWalkFixture(t, managesSwarm)
-		req := f.file(t, managesSwarm, adminNetworkType)
+		req := f.file(t, managesSwarm, readObjectType)
 		expulsion := &userapi.SignedExpulsion{Expulsion: &userapi.Expulsion{Issuer: f.userID, Subject: req.FiledBy}, IssuerSig: validSig()}
 		if _, err := f.mod.swarmState.Add(nil, expulsion); err != nil {
 			t.Fatalf("add the expulsion: %v", err)
@@ -666,10 +654,10 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 	})
 	t.Run("expired request", func(t *testing.T) {
 		f := newWalkFixture(t, managesSwarm)
-		req := permitRequest(adminNetworkType)
+		req := clauseRequest(readObjectType)
 		filedAt := astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
 		req.FiledAt, req.Timeout = filedAt, userapi.RequestDeadline(filedAt)
-		seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, manageSwarmAction)
+		seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, managerRole)
 		if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 			t.Fatalf("add the request: %v", err)
 		}
@@ -691,7 +679,7 @@ func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
 // proposal would be a second entry, and the filer would sign both proposals.
 func TestAnswerContractFinishesCutBatch(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	req := f.file(t, managesSwarm, adminNetworkType)
+	req := f.file(t, managesSwarm, readObjectType)
 	batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true)
 	if err != nil || len(batch) != 3 {
 		t.Fatalf("approve: %v, %v; want a batch of three", batch, err)
@@ -713,9 +701,9 @@ func TestAnswerContractFinishesCutBatch(t *testing.T) {
 }
 
 // partyKeys signs with each of keys, answers ErrKeyNotHeld for any other key,
-// and accepts every signature as connectVerifier does.
+// and accepts every signature as acceptingVerifier does.
 type partyKeys struct {
-	connectVerifier
+	acceptingVerifier
 	keys []*cryptoapi.PrivateKey
 }
 
@@ -749,7 +737,7 @@ func (f *walkFixture) storedAfter(n int) (out []astral.Object) {
 // contract carry the user's signatures.
 func TestFilerNodeApprovesItsOwnRequestAsTheUser(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	body := userapi.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*authapi.Permit{{Action: astral.String8(adminNetworkType)}})
+	body := userapi.NewContractRequest(f.nodeID, astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(readObjectType)}})
 	req := &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
 	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
 		t.Fatalf("add the request: %v", err)
@@ -797,7 +785,7 @@ func TestDeclineAsTheUserEndsTheAnswerContractRule(t *testing.T) {
 		t.Run("declined as "+as, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
 			f.holdUserKey()
-			req := f.file(t, managesSwarm, adminNetworkType)
+			req := f.file(t, managesSwarm, readObjectType)
 
 			if as != "" {
 				objs := f.answerAs(t, f.userID, mustID(t, req), "decline", as, "")

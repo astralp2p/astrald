@@ -199,8 +199,8 @@ func requireJoinProposal(t *testing.T, obj astral.Object, r *userapi.SignedJoinR
 	switch {
 	case !c.Issuer.IsEqual(issuer) || !c.Subject.IsEqual(r.Joiner):
 		t.Fatalf("proposed %v -> %v; want %v -> %v", c.Issuer, c.Subject, issuer, r.Joiner)
-	case len(c.Permits) != 2 || !userapi.IsMembership(c) || len(c.HasPermit(userapi.ManageUserDataAction{}.ObjectType())) == 0:
-		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Permits)
+	case len(c.Clauses) != 2 || !userapi.IsMembership(c) || len(c.HasClause(userapi.SwarmTrustedMemberRole{}.ObjectType())) == 0:
+		t.Fatalf("proposed the permits %v; want the member and manage_user_data permits", c.Clauses)
 	case c.RequestID == nil || !c.RequestID.IsEqual(resolveID(t, r)):
 		t.Fatalf("proposed for the request %v; want %v", c.RequestID, resolveID(t, r))
 	case !c.ExpiresAt.Time().Equal(r.FiledAt.Time().Add(usermod.DefaultContractValidity)):

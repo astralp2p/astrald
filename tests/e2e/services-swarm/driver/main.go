@@ -103,10 +103,10 @@ func (w *world) consumer() (*astral.Identity, *astrald.Client, error) {
 	return tok.Identity, connect(w.n1.Endpoint, string(tok.Token)), nil
 }
 
-// request has the app behind cli ask its host for permits, which the User
+// request has the app behind cli ask its host for clauses, which the User
 // answers on node1.
-func (w *world) request(cli *astrald.Client, permits ...*auth.Permit) error {
-	return provider.RequestPermits(w.ctx, cli, connect(w.n1.Endpoint, w.userToken), permits...)
+func (w *world) request(cli *astrald.Client, clauses ...*auth.Clause) error {
+	return provider.RequestClauses(w.ctx, cli, connect(w.n1.Endpoint, w.userToken), clauses...)
 }
 
 // evaluated records the callers a provider evaluated.

@@ -1,97 +1,147 @@
 package user
 
 import (
+	"slices"
+
+	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/dir"
+	"github.com/astralp2p/astral-go/api/fs"
+	"github.com/astralp2p/astral-go/api/indexing"
+	"github.com/astralp2p/astral-go/api/ip"
+	"github.com/astralp2p/astral-go/api/kcp"
+	"github.com/astralp2p/astral-go/api/log"
+	"github.com/astralp2p/astral-go/api/mcp"
+	"github.com/astralp2p/astral-go/api/messaging"
+	"github.com/astralp2p/astral-go/api/nat"
+	"github.com/astralp2p/astral-go/api/nearby"
+	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/services"
+	"github.com/astralp2p/astral-go/api/shell"
+	"github.com/astralp2p/astral-go/api/tcp"
+	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// seeSwarmAuthorizers returns the two rules of SeeSwarm.
-//
-// why one list: the tests register the same handlers on a real auth module, so
-// a change here reaches them.
-func (mod *Module) seeSwarmAuthorizers() []authmod.TypedHandler {
+func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		authmod.Func[*user.SeeSwarmAction](mod.AuthorizeSeeSwarm),
-		authmod.NodeLocal(authmod.Func[*user.SeeSwarmAction](mod.AuthorizeMemberSeeSwarm)),
+		authmod.Func[*user.SwarmManagerRole](mod.isUser),
+		authmod.Func[*user.SwarmTrustedMemberRole](mod.isUser),
+		authmod.ByRole[*user.SwarmManagerRole, *user.SwarmTrustedMemberRole](),
+		authmod.Func[*user.SwarmMemberRole](mod.isUser),
+		authmod.Func[*user.SwarmMemberRole](mod.isNode),
+		authmod.ByRole[*user.SwarmTrustedMemberRole, *user.SwarmMemberRole](),
+
+		authmod.Func[*user.ClaimNodeAction](mod.isNode),
+		authmod.Func[*user.AdoptNodeAction](mod.isUser),
+		authmod.ByRole[*user.SwarmManagerRole, *user.AdoptNodeAction](mod.managerMayAdopt),
+		authmod.Func[*user.ExpelNodeAction](mod.isUser),
+		authmod.Func[*user.IntroduceNodeAction](mod.isUser),
+		authmod.Func[*user.FileExpelRequestAction](mod.isUser),
+		authmod.Func[*user.FileExpelRequestAction](mod.isNode),
+		authmod.Func[*user.AnswerRequestAction](mod.isLocalUser),
+		authmod.Func[*user.AnswerRequestAction](mod.isLocalNode),
+		authmod.ByRole[*user.SwarmManagerRole, *user.ApproveContractRequestAction](mod.mayApprove),
+		authmod.ByRole[*user.SwarmMemberRole, *user.SeeSwarmAction](),
+		authmod.Func[*user.ManageMnemonicAction](mod.isLocalUser),
+
+		authmod.Func[*objects.ReadObjectAction](mod.isUser),
+		authmod.ByRole[*user.SwarmTrustedMemberRole, *objects.ReadObjectAction](),
+		authmod.Func[*objects.SearchObjectAction](mod.isUser),
+		authmod.ByRole[*user.SwarmTrustedMemberRole, *objects.SearchObjectAction](),
+		authmod.Func[*objects.ListRepositoriesAction](mod.isUser),
+		authmod.Func[*objects.StoreObjectAction](mod.isUser),
+		authmod.Func[*objects.DeleteObjectAction](mod.isUser),
+		authmod.Func[*objects.ManageRepositoryAction](mod.isUser),
+		authmod.Func[*objects.ReadBlueprintAction](mod.isUser),
+		authmod.Func[*objects.RegisterBlueprintAction](mod.isUser),
+		authmod.Func[*objects.RegisterDescriberAction](mod.isUser),
+		authmod.Func[*objects.RegisterFinderAction](mod.isUser),
+		authmod.Func[*objects.RegisterSearcherAction](mod.isUser),
+		authmod.Func[*indexing.RegisterIndexerAction](mod.isUser),
+		authmod.Func[*indexing.ManageIndexingAction](mod.isUser),
+		authmod.Func[*fs.AttachPathAction](mod.isUser),
+		authmod.Func[*vfs.ManageAction](mod.isUser),
+		authmod.Func[*vfs.ReadAction](mod.isUser),
+		authmod.ByRole[*user.SwarmTrustedMemberRole, *vfs.ReadAction](),
+		authmod.Func[*vfs.WriteAction](mod.isUser),
+		authmod.Func[*tree.ReadAction](mod.isUser),
+		authmod.Func[*tree.WriteAction](mod.isUser),
+		authmod.Func[*dir.ListAliasesAction](mod.isUser),
+		authmod.Func[*dir.ApplyFiltersAction](mod.isUser),
+		authmod.Func[*dir.SetAliasAction](mod.isUser),
+		authmod.Func[*log.ListenAction](mod.isUser),
+		authmod.Func[*mcp.SeeAgentAction](mod.isUser),
+		authmod.Func[*mcp.ManageAgentAction](mod.isUser),
+		authmod.Func[*nodes.SeeLinksAction](mod.isUser),
+		authmod.Func[*nodes.ManageLinksAction](mod.isUser),
+		authmod.Func[*nodes.ManageEndpointsAction](mod.isUser),
+		authmod.Func[*nodes.SeeSessionsAction](mod.isUser),
+		authmod.Func[*nodes.ManageSessionsAction](mod.isUser),
+		authmod.Func[*nat.PunchAction](mod.isUser),
+		authmod.Func[*nat.SeeHolesAction](mod.isUser),
+		authmod.Func[*nat.ConfigureNatAction](mod.isUser),
+		authmod.Func[*kcp.SeeEndpointPortsAction](mod.isUser),
+		authmod.Func[*tcp.ManageListenerAction](mod.isUser),
+		authmod.Func[*ip.SeeAddressesAction](mod.isUser),
+		authmod.Func[*nearby.SeeNearbyAction](mod.isUser),
+		authmod.Func[*nearby.BroadcastAction](mod.isUser),
+		authmod.Func[*messaging.SeeMailboxAction](mod.isUser),
+		authmod.Func[*messaging.ManageMailboxAction](mod.isUser),
+		authmod.Func[*apphost.RegisterHandlerAction](mod.isUser),
+		authmod.Func[*apphost.ManageHandlerAction](mod.isUser),
+		authmod.Func[*apphost.CancelQueryAction](mod.isUser),
+		authmod.Func[*apphost.ManageTokenAction](mod.isUser),
+		authmod.Func[*apphost.HoldObjectAction](mod.isUser),
+		authmod.Func[*services.AdvertiseServiceAction](mod.isUser),
+		authmod.Func[*services.DiscoverServiceAction](mod.isUser),
+		authmod.Func[*shell.OpenShellAction](mod.isUser),
+		authmod.Func[*authapi.RegisterSignerAction](mod.isUser),
+		authmod.Func[*authapi.ManageAuthorizerAction](mod.isUser),
 	}
 }
 
-// AuthorizeSeeSwarm allows the swarm's user, this node and every Privileged
-// node of this node's swarm to read the swarm's state. A contract chain
-// reaches it. AuthorizeMemberSeeSwarm adds every current member of this node's
-// swarm acting as itself.
-//
-// why the user: the policy is AuthorizeInfo's. SeeSwarm covers three reads
-// beside user.info, and those three were unauthorized entirely.
-// why this node: an app reads the swarm on its host through the node→app
-// contract its registration wrote, control-plane included, and a local caller
-// carrying no identity is promoted to this node's identity (core/router.go).
-// why a chain reaches the Privileged clause: SeeSwarm is in the row of every
-// member, and a Privileged node heads an app's contract
-// chain for the rights of its matrix row. A Trusted node
-// and a Member read the swarm as themselves alone.
-// why only on a claimed node: an unclaimed node has no swarm to read.
-func (mod *Module) AuthorizeSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
-	return mod.ActiveContract() != nil && mod.authorizeUserNodeOrPrivileged(ctx, a.Actor())
+// note: the user is nil on an unclaimed node, and a zero identity equals nil.
+func (mod *Module) isUser(_ *astral.Context, a authapi.Authorizable) bool {
+	return !a.Actor().IsZero() && a.Actor().IsEqual(mod.Identity())
 }
 
-// AuthorizeMemberSeeSwarm allows every current member of this node's swarm, of
-// whatever its powers, to read the swarm's state. seeSwarmAuthorizers registers it
-// NodeLocal.
-//
-// why every member: a sibling pulling the alias asks user.info as itself
-// (sync.go), and every member follows the swarm state through
-// user.follow_swarm_state and reads its files through vfs.read (authorizers
-// matrix).
-// why NodeLocal: membership is a node-local clause, and it answers for the
-// member acting as itself, never for a contract's issuer.
-// Asked at every hop, it would let any member sign
-// mod.user.see_swarm_action to any identity, an app it hosts included, and that
-// subject would read the swarm here.
-func (mod *Module) AuthorizeMemberSeeSwarm(ctx *astral.Context, a *user.SeeSwarmAction) bool {
-	return mod.IsSwarmMember(a.Actor())
+func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
+	return a.Actor().IsEqual(mod.node.Identity())
 }
 
-// AuthorizeAdminSwarm allows the swarm's user to change what the swarm holds,
-// and nobody else.
-//
-// why: the policy of every op that changes the swarm is the active contract's
-// issuer alone.
-//
-// why narrower than SeeSwarm, which grants the whole local swarm: a member holds
-// no right to change the swarm, so granting the swarm here would let any member
-// expel every other node.
-//
-// why this node's own identity is not in the grant, unlike objectsAuthorizer:
-// a local caller carrying no identity is promoted to it, so including it would
-// let any unauthenticated local caller expel. Managing the swarm from
-// the command line requires the user's identity, which is what it required
-// before this change.
-func (mod *Module) AuthorizeAdminSwarm(ctx *astral.Context, a *user.AdminSwarmAction) bool {
-	ac := mod.ActiveContract()
-	return ac != nil && a.Actor().IsEqual(mod.Identity())
+func (mod *Module) isLocalUser(ctx *astral.Context, a authapi.Authorizable) bool {
+	return authmod.IsLocalQuery(ctx) && mod.isUser(ctx, a)
 }
 
-// objectsAuthorizer authorizes T, one of the object actions StoreObjects and
-// AdminObjects, for the user identity and this node itself, and for nobody
-// else. LoadDependencies registers it for each of the two.
-//
-// why no node of the swarm: object writes and destructive calls belong to the
-// user and this node (authorizers matrix). A sibling
-// writes through a signed contract, or pushes with objects.push, which asks no
-// action (mod/objects/src/op_push.go).
-// why this node's own identity: a session with the node's token acts as it,
-// and a local caller carrying no identity is promoted to it (core/router.go).
-// That is how the CLI and apphost reach these ops, and how the
-// user-provisioning ceremony stores the derived user key on an unclaimed node
-// before any user or swarm exists.
-// note: AuthorizeSeeObjects answers the object reads.
-// note: widening StoreObjects or AdminObjects to siblings is a decision the
-// node's operator makes, not a default.
-func objectsAuthorizer[T authapi.ActionObject](mod *Module) authmod.Func[T] {
-	return func(_ *astral.Context, a T) bool {
-		return mod.authorizeUserOrNode(a.Actor())
+func (mod *Module) isLocalNode(ctx *astral.Context, a authapi.Authorizable) bool {
+	return authmod.IsLocalQuery(ctx) && mod.isNode(ctx, a)
+}
+
+// why: only the user makes a manager.
+func (mod *Module) managerMayAdopt(_ *astral.Context, a *user.AdoptNodeAction) bool {
+	return !slices.Contains(a.Powers, astral.String8(user.SwarmManagerRole{}.ObjectType()))
+}
+
+func (mod *Module) mayApprove(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
+	obj, _ := mod.swarmState.Get(a.RequestID)
+	r, ok := obj.(*user.SignedContractRequest)
+	if !ok || r.IsNil() || r.FiledBy.IsEqual(a.Actor()) || !mod.IsSwarmMember(r.FiledBy) {
+		return false
 	}
+	for _, p := range r.Permits {
+		action, ok := astral.New(string(p.Type)).(authapi.Authorizable)
+		if !ok || authapi.ValidateClause(p, true) != nil {
+			return false
+		}
+		action.SetActor(a.Actor())
+		if !mod.Auth.AuthorizeIssuer(ctx, action) {
+			return false
+		}
+	}
+	return true
 }

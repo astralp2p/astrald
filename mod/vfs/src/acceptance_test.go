@@ -28,6 +28,11 @@ func expectError(t *testing.T, what string, answer astral.Object, err error, wan
 	}
 }
 
+func isError(answer astral.Object) bool {
+	_, ok := answer.(astral.Error)
+	return ok
+}
+
 // expectEntry fails unless a call answered an entry.
 func expectEntry(t *testing.T, what string, answer astral.Object, err error) *vfs.Entry {
 	t.Helper()
@@ -40,7 +45,7 @@ func expectEntry(t *testing.T, what string, answer astral.Object, err error) *vf
 	return entry
 }
 
-// TestAcceptanceAppUsesItsOwnVFSOnly (acceptance criterion 2): an app registered with no permit writes, lists,
+// TestAcceptanceAppUsesItsOwnVFSOnly (acceptance criterion 2): an app registered with no clause writes, lists,
 // stats, reads, moves, touches and removes files in its own VFS through apphost, and each of those is refused on
 // another app's VFS.
 func TestAcceptanceAppUsesItsOwnVFSOnly(t *testing.T) {
@@ -119,9 +124,8 @@ func expectRefusedOnOtherVFS(t *testing.T, a *acceptanceNode, app, other *accept
 	}
 }
 
-// TestAcceptanceReadByObjectIDFollowsTheVFS (acceptance criterion 3): an app reads its own file with objects.read
-// by ObjectID and is refused for a file of another VFS; objects.describe and objects.find are refused for its own
-// file.
+// TestAcceptanceReadByObjectIDFollowsTheVFS (acceptance criterion 3): an app reads, describes and finds its own file
+// by ObjectID and is refused each for a file of another VFS.
 func TestAcceptanceReadByObjectIDFollowsTheVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
@@ -140,14 +144,17 @@ func TestAcceptanceReadByObjectIDFollowsTheVFS(t *testing.T) {
 	}
 
 	for _, method := range []string{"objects.describe", "objects.find"} {
-		answer, err := a.call(app.client, method, query.Args{"id": &mine.ID})
-		expectError(t, method+" of the own file", answer, err, vfs.ErrNotPermitted)
+		if answer, err := a.call(app.client, method, query.Args{"id": &mine.ID}); err != nil || isError(answer) {
+			t.Errorf("%v of the own file answered %#v, %v", method, answer, err)
+		}
+		answer, err := a.call(app.client, method, query.Args{"id": &theirs.ID})
+		expectError(t, method+" of another VFS's file", answer, err, vfs.ErrNotPermitted)
 	}
 }
 
 // TestAcceptanceManageOperations (acceptance criterion 4): vfs.volumes, vfs.create and vfs.set_quota are refused
 // for a query from the network and for a caller without the manage action; the node's user and the node are
-// allowed without a permit.
+// allowed without a clause.
 func TestAcceptanceManageOperations(t *testing.T) {
 	a := startAcceptanceNode(t)
 	user := a.claim()
@@ -222,7 +229,7 @@ var acceptanceOps = []string{
 // TestAcceptanceTokenlessSessionReachesNoOperation (acceptance criterion 5): a local apphost session without a
 // token is refused for each of the twelve operations, on a claimed node.
 //
-// note: a session without a token calls as the node, a root caller, so each refusal is the gate's: the same
+// note: a session without a token calls as the node, so each refusal is the gate's: the same
 // operations called by the node inside the node succeed.
 func TestAcceptanceTokenlessSessionReachesNoOperation(t *testing.T) {
 	a := startAcceptanceNode(t)
@@ -284,6 +291,11 @@ func TestAcceptanceEmptyFile(t *testing.T) {
 	a.restart()
 
 	// note: the app's session ends with the node, so the reads after the restart run as the app inside the node.
+	// note: the auth module refuses an app until the user module has built its bans.
+	a.eventually("the app reads its VFS after the restart", func() bool {
+		answer, err := a.call(a.as(app.id), "vfs.stat", query.Args{"path": "/new/empty"})
+		return err == nil && !isError(answer)
+	})
 	expectEmptyFile(t, a, a.as(app.id), "/new/empty")
 	expectEmptyFile(t, a, a.as(app.id), "/kept")
 }
@@ -441,7 +453,7 @@ func TestAcceptanceReadContractIsHonouredOnceIndexed(t *testing.T) {
 	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    owner.id,
 		Subject:   reader.id,
-		Permits:   []*auth.Permit{{Action: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints}},
+		Clauses:   []*auth.Clause{{Type: astral.String8((&vfs.ReadAction{}).ObjectType()), Constraints: constraints}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err := a.auth().SignContract(a.ctx, signed); err != nil {

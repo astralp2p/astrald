@@ -30,9 +30,9 @@ func (mod *Module) OpSearch(ctx *astral.Context, q *routing.IncomingQuery, args 
 	ch := q.Accept(channel.WithOutputFormat(args.Out))
 	defer ch.Close()
 
-	if !mod.Auth.Authorize(ctx, &auth.SeeObjectsAction{
-		Action: auth.NewAction(q.Caller()),
-		Repo:   astral.String8(args.Repo),
+	if !mod.Auth.Authorize(ctx, &objectsapi.SearchObjectAction{
+		Check: auth.NewCheck(q.Caller()),
+		Repo:  astral.String8(args.Repo),
 	}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}

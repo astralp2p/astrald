@@ -150,25 +150,13 @@ func (mod *Module) RemoveExternalAuthorizer(action string, actor *astral.Identit
 	mod.external.Delete(externalKey(action, actor))
 }
 
-// externalFor returns the authority that answers for actor at this level: the
-// actor's own assignment when one names the action type, otherwise the
-// action-wide one.
-//
-// why the actor's wins: it is the narrower statement.
-func (mod *Module) externalFor(actor *astral.Identity, actionType string) (*ExternalAuthorizer, bool) {
-	if h, ok := mod.external.Get(externalKey(actionType, actor)); ok {
-		return h, true
-	}
-	return mod.external.Get(actionType)
-}
-
 func (h *ExternalAuthorizer) ActionType() string { return h.action }
 
 // Authorize puts the question to the authority.
 //
 // why a failure refuses: a question that could not be put is not an answer, and
 // an authority that cannot be reached has permitted nothing.
-func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	ctx, cancel := ctx.WithTimeout(h.config.Timeout)
 	defer cancel()
 

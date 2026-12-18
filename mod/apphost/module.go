@@ -35,17 +35,16 @@ type Module interface {
 	DeleteAccessTokens(identity *astral.Identity) error
 
 	// ProvisionApp mints an App identity with no registration request: a key
-	// pair, its hosted_app contract carrying permits, and an access token. Before it writes
-	// anything, it refuses a permit that RequestablePermit (mod/auth) refuses;
-	// allowSudo lifts the refusal of mod.auth.sudo_action alone.
-	ProvisionApp(ctx *astral.Context, permits []*auth.Permit, allowSudo bool) (*apphost.AccessToken, error)
+	// pair, its hosting contract carrying clauses, and an access token. Before it writes
+	// anything, it refuses a clause that auth.ValidateClause refuses as requested.
+	ProvisionApp(ctx *astral.Context, clauses []*auth.Clause) (*apphost.AccessToken, error)
 
-	// MintApp mints an identity and its hosted_app contract, with no token.
+	// MintApp mints an identity and its hosting contract, with no token.
 	MintApp(ctx *astral.Context) (*astral.Identity, error)
 
 	// IsSwarmApp reports whether app is an app hosted on this node or on a
-	// Privileged node of the local swarm: the subject of an active hosted_app
-	// contract such a node issued. A node without a user has no
+	// manager of the local swarm: the subject of an active contract giving it
+	// HostedIdentityRole that such a node issued. A node without a user has no
 	// swarm apps.
 	IsSwarmApp(ctx *astral.Context, app *astral.Identity) bool
 }
@@ -53,7 +52,6 @@ type Module interface {
 var ErrMissingAppIdentity = errors.New("missing app identity")
 var ErrMissingObjectID = errors.New("missing object id")
 var ErrInvalidIdentity = errors.New("invalid identity")
-var ErrInvalidPermit = errors.New("invalid permit")
 
 // ErrRegistrationDeclined is the answer apphost.register sends once it has
 // accepted the query and the registration is refused.

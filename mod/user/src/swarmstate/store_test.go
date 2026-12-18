@@ -92,10 +92,10 @@ func newKey() key {
 	return key{priv: priv, id: secp256k1api.Identity(secp256k1api.PublicKey(priv))}
 }
 
-// testAction is long, so a few hundred permits pass 64 KiB.
+// testAction is long, so a few hundred clauses pass 64 KiB.
 var testAction = astral.String8("mod.test." + strings.Repeat("x", 200))
 
-// signedContract returns a contract from issuer to subject with n permits,
+// signedContract returns a contract from issuer to subject with n clauses,
 // signed by both.
 func signedContract(t *testing.T, issuer, subject key, n int) *auth.SignedContract {
 	t.Helper()
@@ -105,7 +105,7 @@ func signedContract(t *testing.T, issuer, subject key, n int) *auth.SignedContra
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 	for range n {
-		c.Permits = append(c.Permits, &auth.Permit{Action: testAction})
+		c.Clauses = append(c.Clauses, &auth.Clause{Type: testAction})
 	}
 	sc := &auth.SignedContract{Contract: c}
 	var err error

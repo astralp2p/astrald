@@ -43,8 +43,8 @@ type handlerAuth struct {
 	mod *Module
 }
 
-func (a handlerAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
-	return handlersAllow(a.mod, action) || a.indexAuth.Authorize(ctx, action)
+func (a handlerAuth) Authorize(ctx *astral.Context, action auth.Authorizable) bool {
+	return handlersAllow(a.mod, ctx, action) || a.indexAuth.Authorize(ctx, action)
 }
 
 // joinAnswerFixture is a claimed node that holds the user key, in a swarm
@@ -429,8 +429,8 @@ func TestAssemblerFinishesOnAnyNode(t *testing.T) {
 		t.Fatalf("assembled a %v; want a contract", theirs[0].ObjectType())
 	case !m.Issuer.IsEqual(f.userID) || !m.Subject.IsEqual(f.joiner):
 		t.Fatalf("assembled %v -> %v; want %v -> %v", m.Issuer, m.Subject, f.userID, f.joiner)
-	case !userapi.IsMembership(m.Contract) || len(m.Permits) != 1 || !m.RequestID.IsEqual(id):
-		t.Fatalf("assembled %v for %v; want the member permit alone for %v", m.Permits, m.RequestID, id)
+	case !userapi.IsMembership(m.Contract) || len(m.Clauses) != 1 || !m.RequestID.IsEqual(id):
+		t.Fatalf("assembled %v for %v; want the member permit alone for %v", m.Clauses, m.RequestID, id)
 	}
 	mine, err := assembler{}.React(ctx, swarmView{f.mod.swarmState, f.mod.Identity})
 	if err != nil || len(mine) != 1 || !mustID(t, mine[0]).IsEqual(mustID(t, m)) {

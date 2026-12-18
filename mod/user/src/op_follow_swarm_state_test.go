@@ -164,7 +164,7 @@ type seeEntriesAuth struct {
 	set   *swarmstate.Store
 }
 
-func (a *seeEntriesAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *seeEntriesAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	s, ok := action.(*user.SeeSwarmAction)
 	if !ok || s.EntryID == nil || !a.see[*s.EntryID] {
 		return false
@@ -373,7 +373,7 @@ type readyGatedAuth struct {
 	ready <-chan struct{}
 }
 
-func (a *readyGatedAuth) Authorize(*astral.Context, authapi.ActionObject) bool {
+func (a *readyGatedAuth) Authorize(*astral.Context, authapi.Authorizable) bool {
 	select {
 	case <-a.ready:
 		return true

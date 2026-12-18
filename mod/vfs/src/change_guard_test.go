@@ -22,13 +22,12 @@ var writeOpsCases = map[string]writeOpsCase{
 	"move":   {func(mod *Module) any { return mod.OpMove }, map[string]any{"from": "/f", "to": "/g"}},
 }
 
-// TestWriteOpsReadPermitDoesNotAllowChanging: a ReadAction permit refuses every change op and changes nothing; a
-// WriteAction permit allows it.
-func TestWriteOpsReadPermitDoesNotAllowChanging(t *testing.T) {
+// TestWriteOpsReadClauseDoesNotAllowChanging: a ReadAction clause refuses every change op and changes nothing; a
+// WriteAction clause allows it.
+func TestWriteOpsReadClauseDoesNotAllowChanging(t *testing.T) {
 	for name, tc := range writeOpsCases {
 		mod, vol, _ := changeTestModule(t)
-		auth := newFakeAuth()
-		mod.Auth = auth
+		auth := mod.Auth.(*fakeAuth)
 		addFile(t, mod, vol, vol.RootID, "f", "x")
 		changeTestSetTime(t, mod, vol.RootID, testModTime)
 		caller := astral.GenerateIdentity()
@@ -37,7 +36,7 @@ func TestWriteOpsReadPermitDoesNotAllowChanging(t *testing.T) {
 			args[k] = v
 		}
 
-		auth.permit(&vfsapi.ReadAction{}, caller, vol.Identity)
+		auth.clause(&vfsapi.ReadAction{}, caller, vol.Identity)
 		changeTestErr(t, changeTestRoute(t, tc.fn(mod), caller, args).receive(), vfsapi.ErrNotPermitted)
 
 		f := changeTestFind(t, mod, vol, "/f")
@@ -46,7 +45,7 @@ func TestWriteOpsReadPermitDoesNotAllowChanging(t *testing.T) {
 			t.Errorf("%s: a refused change changed the VFS", name)
 		}
 
-		auth.permit(&vfsapi.WriteAction{}, caller, vol.Identity)
+		auth.clause(&vfsapi.WriteAction{}, caller, vol.Identity)
 		if answer := changeTestRoute(t, tc.fn(mod), caller, args).receive(); answer == nil {
 			t.Errorf("%s: a write permit answered nothing", name)
 		} else if e, ok := answer.(astral.Error); ok {

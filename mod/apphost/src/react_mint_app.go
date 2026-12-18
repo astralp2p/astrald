@@ -14,7 +14,7 @@ import (
 
 // mintApp is the MintApp reactor: once an open registration request this node
 // filed holds an Approval that auth allows now, it mints the app's key and
-// returns its hosted_app contract, which names the request as RequestID and is
+// returns its hosting contract, which names the request as RequestID and is
 // the request's result.
 //
 // why the issuer is authorized at read: admission anchors an Approval on any
@@ -52,7 +52,7 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *apphos
 	return []astral.Object{signed}, nil
 }
 
-// mint mints an app's key and stores its hosted_app contract, which names the
+// mint mints an app's key and stores its hosting contract, which names the
 // request id, while it holds mu.
 //
 // why mu: indexing the contract adds the result of the request to SwarmState
@@ -72,7 +72,7 @@ func (mod *Module) mint(ctx *astral.Context, id *astral.ObjectID) (*auth.SignedC
 func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) bool {
 	return holds(v, func(a *userapi.SignedApproval) bool {
 		return !a.IsNil() && a.RequestID != nil && a.RequestID.IsEqual(id) && !v.Expelled(a.Issuer) &&
-			mod.Auth.Authorize(ctx, &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(a.Issuer), RequestID: id})
+			mod.Auth.Authorize(ctx, &apphost.ApproveAppRegistrationAction{Check: auth.NewCheck(a.Issuer), RequestID: id})
 	})
 }
 

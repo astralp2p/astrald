@@ -9,6 +9,7 @@ import (
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
@@ -25,7 +26,7 @@ type linkAuth struct {
 	approvers []*astral.Identity
 }
 
-func (a linkAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a linkAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	approve, ok := action.(*userapi.ApproveContractRequestAction)
 	return ok && slices.ContainsFunc(a.approvers, approve.Actor().IsEqual)
 }
@@ -75,7 +76,7 @@ func newLinkFixture() *linkFixture {
 	self, app, privileged := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	return &linkFixture{
 		self: self, app: app, issuer: privileged, linked: self,
-		req:       permitRequest(self, app, authapi.SeeObjectsAction{}.ObjectType()),
+		req:       clauseRequest(self, app, readObjectType),
 		approvers: []*astral.Identity{privileged},
 		held:      []*astral.Identity{app},
 	}
@@ -92,34 +93,34 @@ func (f *linkFixture) links(t *testing.T) []*authapi.SignedContract {
 // module returns the module of the host of f.
 func (f *linkFixture) module() *Module {
 	return &Module{
-		node:         &serveAppsNode{id: f.self},
+		node:         &hostingNode{id: f.self},
 		Deps:         Deps{Auth: linkAuth{approvers: f.approvers}, Crypto: linkKeys{held: f.held}},
 		OptionalDeps: OptionalDeps{User: claimedBy{id: f.swarmUser}},
 	}
 }
 
-// permitRequest returns a stored ContractRequest that host filed for app,
-// asking for one permit per action.
-func permitRequest(host, app *astral.Identity, actions ...string) *userapi.SignedContractRequest {
-	permits := make([]*authapi.Permit, len(actions))
+// clauseRequest returns a stored ContractRequest that host filed for app,
+// asking for one clause per action.
+func clauseRequest(host, app *astral.Identity, actions ...string) *userapi.SignedContractRequest {
+	clauses := make([]*authapi.Clause, len(actions))
 	for i, action := range actions {
-		permits[i] = &authapi.Permit{Action: astral.String8(action)}
+		clauses[i] = &authapi.Clause{Type: astral.String8(action)}
 	}
-	return &userapi.SignedContractRequest{ContractRequest: userapi.NewContractRequest(host, app, permits)}
+	return &userapi.SignedContractRequest{ContractRequest: userapi.NewContractRequest(host, app, clauses)}
 }
 
 // hostLinkFor returns the stored contract from issuer to subject that answers
-// req: each permit of req delegable one hop, until an hour from now.
+// req: each clause of req delegable one hop, until an hour from now.
 func hostLinkFor(t *testing.T, issuer, subject *astral.Identity, req *userapi.SignedContractRequest) *authapi.SignedContract {
 	t.Helper()
-	permits := make([]*authapi.Permit, len(req.Permits))
+	clauses := make([]*authapi.Clause, len(req.Permits))
 	for i, p := range req.Permits {
-		permits[i] = &authapi.Permit{Action: p.Action, Constraints: p.Constraints, Delegation: 1}
+		clauses[i] = &authapi.Clause{Type: p.Type, Constraints: p.Constraints, Delegation: 1}
 	}
 	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Permits:   permits,
+		Clauses:   clauses,
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 		RequestID: entryID(t, req),
 	}}
@@ -168,7 +169,7 @@ func TestHostLinkSignedOncePerRequest(t *testing.T) {
 	f := newLinkFixture()
 	second := astral.GenerateIdentity()
 	f.approvers = append(f.approvers, second)
-	other := permitRequest(f.self, f.app, authapi.AdminNetworkAction{}.ObjectType())
+	other := clauseRequest(f.self, f.app, objects.SearchObjectAction{}.ObjectType())
 	v := &answerView{entries: []astral.Object{
 		f.req, other, hostLinkFor(t, f.issuer, f.self, f.req), hostLinkFor(t, second, f.self, f.req),
 	}}
@@ -196,7 +197,7 @@ func TestAppLinkNotEndedByAnotherIssuer(t *testing.T) {
 	requireLinks(t, links(t, f.module(), v), f.self, f.req)
 }
 
-// TestAppLinkDelegationZeroHostLinkOne: the host link carries each permit of
+// TestAppLinkDelegationZeroHostLinkOne: the host link carries each clause of
 // the request delegable one hop, and the app link carries each of them, with
 // its constraints, at delegation 0. The app link expires with the host link
 // when that ends before the request's own validity, both parties sign it, and
@@ -207,7 +208,7 @@ func TestAppLinkDelegationZeroHostLinkOne(t *testing.T) {
 	if err := vfses.Append(f.self); err != nil {
 		t.Fatal(err)
 	}
-	f.req.Permits = append(f.req.Permits, &authapi.Permit{Action: astral.String8(vfs.ReadAction{}.ObjectType()), Constraints: vfses})
+	f.req.Permits = append(f.req.Permits, &authapi.Clause{Type: astral.String8(vfs.ReadAction{}.ObjectType()), Constraints: vfses})
 	parent := hostLinkFor(t, f.issuer, f.self, f.req)
 	v := &answerView{entries: []astral.Object{f.req, parent}}
 
@@ -215,14 +216,14 @@ func TestAppLinkDelegationZeroHostLinkOne(t *testing.T) {
 	requireLinks(t, signed, f.self, f.req)
 	link := signed[0]
 
-	if len(link.Permits) != len(parent.Permits) {
-		t.Fatalf("the app link carries %d permits; want the %d of the host link", len(link.Permits), len(parent.Permits))
+	if len(link.Clauses) != len(parent.Clauses) {
+		t.Fatalf("the app link carries %d permits; want the %d of the host link", len(link.Clauses), len(parent.Clauses))
 	}
-	for i, p := range link.Permits {
-		hp := parent.Permits[i]
-		if hp.Delegation != 1 || p.Delegation != 0 || p.Action != hp.Action || p.Constraints != hp.Constraints {
+	for i, p := range link.Clauses {
+		hp := parent.Clauses[i]
+		if hp.Delegation != 1 || p.Delegation != 0 || p.Type != hp.Type || p.Constraints != hp.Constraints {
 			t.Errorf("permit %d: host link %v at %v, app link %v at %v; want one action and its constraints at 1 and 0",
-				i, hp.Action, hp.Delegation, p.Action, p.Delegation)
+				i, hp.Type, hp.Delegation, p.Type, p.Delegation)
 		}
 	}
 	if !link.ExpiresAt.Time().Equal(parent.ExpiresAt.Time()) {

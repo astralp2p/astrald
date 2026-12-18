@@ -96,7 +96,7 @@ func joinWhileUserAnswers(t *testing.T, joiner, carrier, keyNode *nodetest.Node,
 	}
 	// note: the key node holds every power, so it issues the membership of a join for no more than
 	// manage_user_data itself, and the user does for any other.
-	if !r.m.Issuer.IsEqual(answer.Signer) || !r.m.Subject.IsEqual(joiner.Identity()) || !userapi.IsMembership(r.m.Contract) || len(r.m.Permits) != 1+len(powers) {
+	if !r.m.Issuer.IsEqual(answer.Signer) || !r.m.Subject.IsEqual(joiner.Identity()) || !userapi.IsMembership(r.m.Contract) || len(r.m.Clauses) != 1+len(powers) {
 		t.Fatalf("joined with %v; want a Membership of %v issued by %v with the powers %v", r.m, joiner.Identity(), answer.Signer, powers)
 	}
 	// why: the membership carries the user's answer, so the join waited for it.
@@ -140,13 +140,13 @@ func runJoiner(t *testing.T, keyNode *nodetest.Node, powers ...string) *nodetest
 	return n
 }
 
-// waitPowers waits until each of nodes reads that id holds the management
-// action of each of powers.
+// waitPowers waits until each of nodes reads that id holds the role of each
+// of powers.
 func waitPowers(t *testing.T, id *astral.Identity, powers []string, nodes ...*nodetest.Node) {
 	t.Helper()
 	for _, n := range nodes {
 		for _, power := range powers {
-			action, _ := userapi.PowerAction(power)
+			action, _ := userapi.PowerRole(power)
 			nodetest.WaitFor(t, power+" of "+id.String()+" on "+n.Identity().String(), func() bool {
 				return walkAllows(n, id, action)
 			})
@@ -157,7 +157,7 @@ func waitPowers(t *testing.T, id *astral.Identity, powers []string, nodes ...*no
 // walkAllows reports whether the auth walk of n allows id the management
 // action.
 func walkAllows(n *nodetest.Node, id *astral.Identity, action string) bool {
-	a, _ := astral.New(action).(authapi.ActionObject)
+	a, _ := astral.New(action).(authapi.Authorizable)
 	a.SetActor(id)
 	return n.Modules().Find("auth").(authmod.Module).Authorize(astral.NewContext(nil), a)
 }
@@ -204,8 +204,8 @@ func membershipIDs(store *swarmstate.Store) (ids []string) {
 	return ids
 }
 
-// The management permits, for the tests.
+// The management clauses, for the tests.
 var (
-	manageSwarmAction    = userapi.ManageSwarmAction{}.ObjectType()
-	manageUserDataAction = userapi.ManageUserDataAction{}.ObjectType()
+	managerRole = userapi.SwarmManagerRole{}.ObjectType()
+	trustedRole = userapi.SwarmTrustedMemberRole{}.ObjectType()
 )
