@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
+	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 )
@@ -154,4 +155,60 @@ func TestNewGuest_locksConcurrentWrites(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+// TestGuestSudoAsksShellSudoLocally: a session that routes a query as another caller, or registers a handler for
+// another identity, is asked shell.SudoAction for that identity, on a context marked local, and is denied when
+// refused.
+func TestGuestSudoAsksShellSudoLocally(t *testing.T) {
+	self, session, as := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+
+	for name, msg := range map[string]astral.Object{
+		"route query":      &apphost.RouteQueryMsg{Nonce: astral.NewNonce(), Caller: as, Target: astral.GenerateIdentity(), Query: "test.op"},
+		"register service": &apphost.RegisterServiceMsg{Identity: as},
+	} {
+		t.Run(name, func(t *testing.T) {
+			authority := &recordingAuth{verdict: false}
+			srvCxn, cliCxn := net.Pipe()
+			defer srvCxn.Close()
+			defer cliCxn.Close()
+			guest := NewGuest(&Module{Deps: Deps{Auth: authority}, node: &hostingNode{id: self}}, srvCxn)
+			guest.guestID = session
+
+			ctx := astral.NewContext(nil)
+			go func() {
+				switch msg := msg.(type) {
+				case *apphost.RouteQueryMsg:
+					guest.onRouteQueryMsg(ctx, msg)
+				case *apphost.RegisterServiceMsg:
+					guest.onRegisterServiceMsg(ctx, msg)
+				}
+			}()
+
+			if err := cliCxn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+				t.Fatalf("set read deadline: %v", err)
+			}
+			reply, err := channel.New(cliCxn).Receive()
+			if err != nil {
+				t.Fatalf("receive: %v", err)
+			}
+			if e, ok := reply.(*apphost.ErrorMsg); !ok || e.Code != apphost.ErrCodeDenied {
+				t.Fatalf("answered %v; want %q", reply, apphost.ErrCodeDenied)
+			}
+
+			actions := authority.recorded()
+			if len(actions) != 1 {
+				t.Fatalf("asked %d actions; want 1", len(actions))
+			}
+			sudo, ok := actions[0].(*shell.SudoAction)
+			switch {
+			case !ok:
+				t.Fatalf("asked %T; want *shell.SudoAction", actions[0])
+			case !sudo.Actor().IsEqual(session) || !sudo.AsID.IsEqual(as):
+				t.Fatalf("asked sudo for %v as %v; want %v as %v", sudo.Actor(), sudo.AsID, session, as)
+			case !authority.localQuery(0):
+				t.Fatal("asked sudo on a context not marked local")
+			}
+		})
+	}
 }

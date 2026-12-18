@@ -45,7 +45,7 @@ func enRouteQuery(mod *Module, owner *astral.Identity) (astral.Nonce, *atomic.Bo
 
 // sessionQuery builds a query the way a guest session does. principal is the
 // session that authenticated; caller is the identity the guest named, which
-// differs when an app queries as an identity it holds a SudoAction for. A nil
+// differs when an app queries as an identity it holds shell.SudoAction for. A nil
 // principal is a token-less session.
 func sessionQuery(mod *Module, principal, caller *astral.Identity, queryString string) *astral.InFlightQuery {
 	q := astral.Launch(query.New(caller, caller, queryString, nil))
