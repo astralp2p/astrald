@@ -287,11 +287,6 @@ func (s *scanner) funcFields(p *srcPackage, name string) []*fnode {
 					out = append(out, f)
 				}
 			}
-		case *ast.SelectorExpr:
-			out = append(out, fv.p.funcs[v.Sel.Name]...)
-			if v.Sel.Name != name {
-				out = append(out, s.funcFields(fv.p, v.Sel.Name)...)
-			}
 		}
 	}
 	return out
@@ -329,20 +324,12 @@ func returns(stmts []ast.Stmt, truth func(ast.Expr) (value, known bool)) []ast.E
 	return out
 }
 
-// bound returns the arguments call passes for the receiver or parameter name of f.
+// bound returns the argument call passes for the parameter name of f.
 func bound(f *fnode, name string, call *ast.CallExpr) []ast.Expr {
-	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && f.decl != nil && f.decl.Recv != nil {
-		if names := f.decl.Recv.List[0].Names; len(names) > 0 && names[0].Name == name {
-			return []ast.Expr{sel.X}
-		}
-	}
 	i := 0
 	for _, p := range f.typ.Params.List {
 		for _, n := range p.Names {
 			if n.Name == name && i < len(call.Args) {
-				if _, variadic := p.Type.(*ast.Ellipsis); variadic {
-					return call.Args[i:]
-				}
 				return call.Args[i : i+1]
 			}
 			i++
