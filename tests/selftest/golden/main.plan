@@ -3,14 +3,14 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            → app-handler-unroute → app-call-local → app-routing-two-apps
            → app-op-surface → bootstrap-user-software-key
            → claimed-node-keeps-owner → app-token-lifecycle
-           → authorizers-persist → authorizer-answers → app-register-reattach
-           → fs-watch → fs-index-live → registration-lease → app-index-provider
-           → app-describe-provider → app-search-provider → app-discover-local
-           → basic-strategy-gw-cycle → adopt-node → adopt-refusals
-           → object-store → app-query → app-register-host-approves
-           → app-blueprint-sync → apphost-origin → app-origin-guards
-           → sign-contract-guard → messaging-two-node → mcp-peer
-           → app-searcher-swarm → app-finder-read
+           → authorizers-persist → authorizer-answers → clause-refusals
+           → app-register-reattach → fs-watch → fs-index-live
+           → registration-lease → app-index-provider → app-describe-provider
+           → app-search-provider → app-discover-local → basic-strategy-gw-cycle
+           → adopt-node → adopt-refusals → object-store → app-query
+           → app-register-host-approves → app-blueprint-sync → apphost-origin
+           → app-origin-guards → sign-contract-guard → messaging-two-node
+           → mcp-peer → app-searcher-swarm → app-finder-read
            → objects-provider-read-robustness → app-discover-follow
            → app-discover-swarm → app-ping-pong → app-call-remote
            → app-reject-code → app-op-surface-remote → swarm-authz-matrix

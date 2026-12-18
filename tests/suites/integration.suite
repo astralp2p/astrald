@@ -96,6 +96,7 @@ basic-strategy-stalled-endpoint-released
 manager-setup
 authorizers-persist
 authorizer-answers
+clause-refusals
 app-register-reattach
 indexer-cursor
 swarm-member-restart

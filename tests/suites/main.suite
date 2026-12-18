@@ -24,6 +24,7 @@ claim-race
 app-token-lifecycle
 authorizers-persist
 authorizer-answers
+clause-refusals
 app-register-reattach
 adopt-node
 adopt-refusals
