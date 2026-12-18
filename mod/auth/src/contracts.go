@@ -20,8 +20,21 @@ func (mod *Module) IndexContract(ctx *astral.Context, sc *authapi.SignedContract
 	if err := validateClauses(sc); err != nil {
 		return err
 	}
-	if err := mod.admit(sc); err != nil {
-		return err
+
+	mod.admittersMu.Lock()
+	admitters := mod.admitters
+	mod.admittersMu.Unlock()
+
+	// why before storeContract: an admitter reads modules that read the index, so it runs outside indexMu.
+	// why the exists check: the indexer meets every stored contract on each start.
+	objectID, err := astral.ResolveObjectID(sc)
+	if err == nil && len(admitters) > 0 && mod.db.contractExists(objectID) {
+		admitters = nil
+	}
+	for _, fn := range admitters {
+		if err := fn(sc); err != nil {
+			return fmt.Errorf("%w: %w", authmod.ErrNotAdmitted, err)
+		}
 	}
 
 	stored, err := mod.storeContract(sc)
@@ -72,50 +85,6 @@ func (mod *Module) AddVeto(fn func(actor *astral.Identity) bool) {
 	defer mod.vetoesMu.Unlock()
 	// why: a new slice, so a reader iterating the old one never sees it change.
 	mod.vetoes = append(slices.Clip(mod.vetoes), fn)
-}
-
-// vetoed reports whether any veto refuses actor.
-func (mod *Module) vetoed(actor *astral.Identity) bool {
-	mod.vetoesMu.Lock()
-	vetoes := mod.vetoes
-	mod.vetoesMu.Unlock()
-
-	for _, fn := range vetoes {
-		if fn(actor) {
-			return true
-		}
-	}
-	return false
-}
-
-// admit runs every admitter on sc and wraps the first refusal in ErrNotAdmitted.
-// why before storeContract: an admitter reads other modules, which read the
-// index in turn, so holding indexMu across it would invert the lock order.
-func (mod *Module) admit(sc *authapi.SignedContract) error {
-	admitters := mod.currentAdmitters()
-	if len(admitters) == 0 {
-		return nil
-	}
-
-	// why: the indexer meets every stored contract on each start; one the index
-	// holds already needs no admitter read.
-	if objectID, err := astral.ResolveObjectID(sc); err == nil && mod.db.contractExists(objectID) {
-		return nil
-	}
-
-	for _, fn := range admitters {
-		if err := fn(sc); err != nil {
-			return fmt.Errorf("%w: %w", authmod.ErrNotAdmitted, err)
-		}
-	}
-	return nil
-}
-
-// currentAdmitters returns the admitters registered so far.
-func (mod *Module) currentAdmitters() []func(*authapi.SignedContract) error {
-	mod.admittersMu.Lock()
-	defer mod.admittersMu.Unlock()
-	return mod.admitters
 }
 
 // storeContract verifies and stores sc under indexMu, and reports whether sc

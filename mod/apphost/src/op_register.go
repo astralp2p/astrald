@@ -347,23 +347,6 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 	return signed, id, nil
 }
 
-// provisionApp creates an App identity with no registration request: a key
-// pair, its hosting contract carrying permits, and an access token.
-//
-// A write failure returns the error rather than a token, because a token for
-// an identity holding less than it was given is a registration the app cannot
-// detect went wrong.
-func (mod *Module) provisionApp(ctx *astral.Context, clauses []*auth.Clause) (*apphostapi.AccessToken, error) {
-	hosted, err := mod.storeAppContract(ctx, secp256k1api.New(), nil, clauses...)
-	if err != nil {
-		return nil, err
-	}
-	if err = mod.shareAppContract(ctx, hosted); err != nil {
-		return nil, err
-	}
-	return mod.issueToken(hosted.Subject)
-}
-
 // MintApp: see apphost.Module.
 func (mod *Module) MintApp(ctx *astral.Context) (*astral.Identity, error) {
 	hosted, err := mod.storeAppContract(ctx, secp256k1api.New(), nil)
@@ -440,7 +423,7 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 // why not in storeAppContract: the mint reactor returns its contract, and the
 // loop adds it.
 // why the error: an app its siblings never learn is a registration the app
-// cannot detect went wrong, as a failed write is (provisionApp).
+// cannot detect went wrong, as a failed write is (ProvisionApp).
 // note: a contract made before the claim stays local (operator, 2026-12-16).
 func (mod *Module) shareAppContract(ctx *astral.Context, signed *auth.SignedContract) error {
 	if mod.User == nil || mod.User.Identity() == nil {
@@ -464,7 +447,7 @@ func receiveRegisterRequest(ch *channel.Channel) (*apphostapi.RegisterRequest, e
 // provisionAppVFS creates the VFS of a new app when the request r asks for
 // one, and names the app the evaluator of it when r asks for that too.
 //
-// why here: sys.register_manager shares provisionApp through ProvisionApp,
+// why here: sys.register_manager provisions through ProvisionApp,
 // and the manager app gets no VFS.
 // why a direct call: the VFS belongs to the identity just made, and the
 // call is not an authorized query (VFS 6, section 11).

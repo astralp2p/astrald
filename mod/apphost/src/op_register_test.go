@@ -167,7 +167,7 @@ func (u *addingUser) SwarmAdd(_ *astral.Context, obj astral.Object) (*astral.Obj
 // SwarmState and issues the token. It calls nothing else on the user module,
 // and nothing but Store and WriteDefault on the objects module. A sibling
 // learns the contract through SwarmState.
-// why provisionApp and not the op: the op recovers a panic.
+// why ProvisionApp and not the op: the op recovers a panic.
 func TestRegisterSharesTheContractThroughSwarmStateOnly(t *testing.T) {
 	steps := &registerSteps{}
 	mod := hostingRegistrar(t)
@@ -182,7 +182,7 @@ func TestRegisterSharesTheContractThroughSwarmStateOnly(t *testing.T) {
 		}
 	}()
 
-	token, err := mod.provisionApp(astral.NewContext(nil), nil)
+	token, err := mod.ProvisionApp(astral.NewContext(nil), nil)
 	if err != nil || token == nil {
 		t.Fatalf("provisioning answered token %v, error %v; want a token", token, err)
 	}

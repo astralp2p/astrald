@@ -3,6 +3,7 @@ package apphost
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
@@ -93,12 +94,44 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	if mod.User == nil || mod.User.Identity() == nil {
 		return ch.Send(astral.Err(ErrNoUser))
 	}
-	asked, err := receiveClauses(ch)
-	if err != nil {
+	var asked []*authapi.Clause
+	if err := ch.Switch(channel.Collect(&asked), channel.BreakOnEOS, channel.FailOnEOF()); err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	if link := mod.liveChain(ctx, app, asked); link != nil {
-		return ch.Send(link)
+	asked = undelegable(asked)
+	if len(asked) == 0 {
+		return ch.Send(astral.Err(ErrNoClauses))
+	}
+	for _, c := range asked {
+		if err := authapi.ValidateClause(c, true); err != nil {
+			return ch.Send(astral.Err(err))
+		}
+	}
+
+	self := mod.node.Identity()
+	local := ctx.ExcludeZone(astral.ZoneNetwork)
+	links, err := mod.Auth.SignedContracts().WithIssuer(self).WithSubject(app).Find(local)
+	if err != nil {
+		mod.log.Errorv(1, "error finding the contracts of %v: %v", app, err)
+	}
+	manager := mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(self)}})
+	var parents []*authapi.SignedContract
+	if !manager && len(links) > 0 {
+		if parents, err = mod.Auth.SignedContracts().WithSubject(self).Find(local); err != nil {
+			mod.log.Errorv(1, "error finding the contracts of %v: %v", self, err)
+		}
+	}
+	for _, link := range links {
+		if link.RequestID == nil || !holdsClauses(link.Clauses, asked) {
+			continue
+		}
+		// why the parent's issuer: an app whose approver was expelled or lapsed files a fresh request.
+		if manager || slices.ContainsFunc(parents, func(p *authapi.SignedContract) bool {
+			return p.RequestID != nil && p.RequestID.IsEqual(link.RequestID) && !p.Issuer.IsEqual(self) &&
+				(p.Issuer.IsEqual(mod.User.Identity()) || mod.User.IsSwarmMember(p.Issuer))
+		}) {
+			return ch.Send(link)
+		}
 	}
 
 	// why after the permits: the watch reads the conn, so it starts once the
@@ -120,29 +153,6 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	return ch.Send(res)
 }
 
-// receiveClauses reads the permits of an apphost.request_contract until eos
-// and returns them with Delegation zero. It refuses an empty list and a
-// permit authapi.ValidateClause refuses as requested.
-//
-// why Delegation zero: the app's link is the last of its chain and carries
-// each permit undelegable; the parent link carries it one higher.
-func receiveClauses(ch *channel.Channel) ([]*authapi.Clause, error) {
-	var asked []*authapi.Clause
-	if err := ch.Switch(channel.Collect(&asked), channel.BreakOnEOS, channel.FailOnEOF()); err != nil {
-		return nil, err
-	}
-	asked = undelegable(asked)
-	if len(asked) == 0 {
-		return nil, ErrNoClauses
-	}
-	for _, p := range asked {
-		if err := authapi.ValidateClause(p, true); err != nil {
-			return nil, err
-		}
-	}
-	return asked, nil
-}
-
 // undelegable returns a copy of each permit with Delegation zero.
 //
 // why: an app asks for authority it holds and does not pass on, so its link
@@ -158,56 +168,6 @@ func undelegable(clauses []*authapi.Clause) []*authapi.Clause {
 		out = append(out, &p)
 	}
 	return out
-}
-
-// liveChain returns an active contract from this node to app that names a
-// request and holds each permit of asked, while this node is a manager or
-// the link has a live parent link, or nil.
-//
-// why a manager needs no parent: it heads the chain of a link it issues.
-func (mod *Module) liveChain(ctx *astral.Context, app *astral.Identity, asked []*authapi.Clause) *authapi.SignedContract {
-	self := mod.node.Identity()
-	links, err := mod.Auth.SignedContracts().
-		WithIssuer(self).
-		WithSubject(app).
-		Find(ctx.ExcludeZone(astral.ZoneNetwork))
-	if err != nil {
-		mod.log.Errorv(1, "error finding the contracts of %v: %v", app, err)
-		return nil
-	}
-	manager := mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(self)}})
-	for _, link := range links {
-		if link.RequestID != nil && holdsClauses(link.Clauses, asked) && (manager || mod.hasLiveParent(ctx, link.RequestID)) {
-			return link
-		}
-	}
-	return nil
-}
-
-// hasLiveParent reports whether an active contract to this node from another
-// identity names the request id, and its issuer is the user or a swarm
-// member.
-//
-// why the issuer: an app whose approver was expelled or lapsed files a fresh
-// request, which is the one path to re-issue its chain.
-func (mod *Module) hasLiveParent(ctx *astral.Context, id *astral.ObjectID) bool {
-	self := mod.node.Identity()
-	parents, err := mod.Auth.SignedContracts().
-		WithSubject(self).
-		Find(ctx.ExcludeZone(astral.ZoneNetwork))
-	if err != nil {
-		mod.log.Errorv(1, "error finding the contracts of %v: %v", self, err)
-		return false
-	}
-	for _, p := range parents {
-		if p.RequestID == nil || !p.RequestID.IsEqual(id) || p.Issuer.IsEqual(self) {
-			continue
-		}
-		if p.Issuer.IsEqual(mod.User.Identity()) || mod.User.IsSwarmMember(p.Issuer) {
-			return true
-		}
-	}
-	return false
 }
 
 // contractRequestTally is what contractRequest reads of the contract requests
@@ -249,7 +209,7 @@ func (mod *Module) contractRequest(ctx *astral.Context, app *astral.Identity, as
 // why a request with a result counts: the caps bound how many requests this
 // node adds to the grow-only set per request hour, and an answerer may answer
 // at once.
-// why no re-attach to a request with a result: liveChain answers its link
+// why no re-attach to a request with a result: the op answers the live link
 // while the chain is live, and a chain whose approver left needs a fresh
 // request.
 func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identity, asked []*authapi.Clause) (open contractRequestTally, err error) {

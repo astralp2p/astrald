@@ -36,11 +36,16 @@ func (mod *Module) authorize(ctx *astral.Context, action authapi.Authorizable, h
 	actionType := action.ObjectType()
 	actor := action.Actor()
 
-	if mod.vetoed(actor) {
-		if hopsBelow == 0 {
-			mod.log.Logv(1, "deny %v %v (vetoed)", actor, actionType)
+	mod.vetoesMu.Lock()
+	vetoes := mod.vetoes
+	mod.vetoesMu.Unlock()
+	for _, veto := range vetoes {
+		if veto(actor) {
+			if hopsBelow == 0 {
+				mod.log.Logv(1, "deny %v %v (vetoed)", actor, actionType)
+			}
+			return false
 		}
-		return false
 	}
 
 	for _, h := range mod.get(actionType) {
@@ -84,7 +89,11 @@ func (mod *Module) authorize(ctx *astral.Context, action authapi.Authorizable, h
 	}
 
 	// why last: the external authority may leave the host, so handlers and contracts answer first.
-	if ext, ok := mod.externalFor(actor, actionType); ok && ext.Authorize(ctx, action) {
+	ext, ok := mod.external.Get(externalKey(actionType, actor))
+	if !ok {
+		ext, ok = mod.external.Get(actionType)
+	}
+	if ok && ext.Authorize(ctx, action) {
 		if hopsBelow == 0 {
 			mod.log.Logv(1, "allow %v %v (external)", actor, actionType)
 		}

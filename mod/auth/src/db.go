@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"fmt"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	"time"
@@ -135,12 +136,12 @@ func (db *DB) storeSignedContract(sc *authapi.SignedContract) error {
 			return nil
 		}
 
-		for _, p := range sc.Clauses {
-			clause, err := fromClause(row.ObjectID, p)
-			if err != nil {
-				return err
+		for _, c := range sc.Clauses {
+			var buf bytes.Buffer
+			if _, err := astral.Encode(&buf, c); err != nil {
+				return fmt.Errorf("encode clause: %w", err)
 			}
-			err = tx.Create(clause).Error
+			err = tx.Create(&dbContractClause{ObjectID: row.ObjectID, Name: string(c.Type), Data: buf.Bytes()}).Error
 			if err != nil {
 				return err
 			}

@@ -41,10 +41,8 @@ func (mod *Module) OpSignContract(ctx *astral.Context, q *routing.IncomingQuery,
 			return astral.Err(auth.ErrInvalidContract)
 		}
 
-		for _, clause := range c.Clauses {
-			if err := auth.ValidateClause(clause, false); err != nil {
-				return astral.Err(err)
-			}
+		if err := validateClauses(&auth.SignedContract{Contract: c}); err != nil {
+			return astral.Err(err)
 		}
 
 		// why: "authorize" and not "sign as", which setup clients read as a missing key.

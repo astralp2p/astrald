@@ -70,8 +70,8 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, er
 // VerifyContract then fails on both signatures.
 func toSignedContract(row *dbContract, dbClauses []*dbContractClause) (*authapi.SignedContract, error) {
 	var clauses []*authapi.Clause
-	for _, clause := range dbClauses {
-		clause, err := toClause(clause)
+	for _, row := range dbClauses {
+		clause, err := astral.DecodeAs[*authapi.Clause](row.Data)
 		if err != nil {
 			return nil, err
 		}
