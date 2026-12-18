@@ -316,8 +316,6 @@ class TestShippedPlans(Invariants, unittest.TestCase):
         self.assertEqual(
             [(w.kind, w.steps[-1].test) for w in worlds],
             [("local", "app-contract-late-sibling"),
-             ("local", "app-discover-follow"),
-             ("local", "app-discover-swarm"),
              ("local", "app-node-restart-reconnect"),
              ("local", "app-two-providers"),
              ("local", "basic-strategy-dead-rows"),
