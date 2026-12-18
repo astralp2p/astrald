@@ -270,12 +270,13 @@ func TestAcceptanceHousekeepingLeavesReadTimes(t *testing.T) {
 			slices.Equal(a.indexed("crypto__private_keys", "key_id"), keys)
 	})
 	a.flushReads()
-	// note: the crypto module stores the node key in system again at every start and signs with it, so only the
-	// rows of local are compared across the restart.
+	// note: the crypto module stores the node key in system again at every start, and nearby signs its status with
+	// it from its own goroutines (the user module's start-up, an ad received from another node). Each signing
+	// counts as a read, whenever it runs, so the rows of system are left out of every comparison in this test.
 	expectSameRows(t, "after a run of each follower", a.trackingLeaf(a.localLeaf()), before)
 
 	a.age(2 * time.Hour)
-	before = a.trackingLeaf("")
+	before = a.trackingExcept(objects.RepoSystem)
 	for id := range before {
 		answer, err := a.call(a.as(a.nodeID()), "objects.probe", query.Args{"id": id, "repo": objects.RepoDevice})
 		if _, ok := answer.(*objects.Probe); err != nil || !ok {
@@ -283,11 +284,25 @@ func TestAcceptanceHousekeepingLeavesReadTimes(t *testing.T) {
 		}
 	}
 	a.flushReads()
-	expectSameRows(t, "after a probe of every object", a.trackingLeaf(""), before)
+	expectSameRows(t, "after a probe of every object", a.trackingExcept(objects.RepoSystem), before)
 }
 
 // trackingLeaf returns the tracking rows of one leaf, or of every leaf when leaf is empty, by ObjectID and leaf.
 func (a *acceptanceNode) trackingLeaf(leaf string) map[string]acceptanceTracking {
+	a.t.Helper()
+
+	return a.trackingRows("repository = ?", leaf, leaf != "")
+}
+
+// trackingExcept returns the tracking rows of every leaf but one, by ObjectID.
+func (a *acceptanceNode) trackingExcept(leaf string) map[string]acceptanceTracking {
+	a.t.Helper()
+
+	return a.trackingRows("repository <> ?", leaf, true)
+}
+
+// trackingRows returns the tracking rows that match the condition, or every row when filter is false.
+func (a *acceptanceNode) trackingRows(cond, leaf string, filter bool) map[string]acceptanceTracking {
 	a.t.Helper()
 
 	type row struct {
@@ -298,8 +313,8 @@ func (a *acceptanceNode) trackingLeaf(leaf string) map[string]acceptanceTracking
 	}
 	var rows []row
 	q := a.db.Table("objects__tracking")
-	if leaf != "" {
-		q = q.Where("repository = ?", leaf)
+	if filter {
+		q = q.Where(cond, leaf)
 	}
 	if err := q.Find(&rows).Error; err != nil {
 		a.t.Fatalf("tracking rows: %v", err)
