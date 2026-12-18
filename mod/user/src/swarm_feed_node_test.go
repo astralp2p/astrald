@@ -39,7 +39,7 @@ func provisionApp(t *testing.T, n *nodetest.Node) *astral.Identity {
 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	token, err := n.Modules().Find("apphost").(apphostmod.Module).ProvisionApp(ctx, nil, false)
+	token, err := n.Modules().Find("apphost").(apphostmod.Module).ProvisionApp(ctx, nil)
 	if err != nil {
 		t.Fatalf("provision an app: %v", err)
 	}
@@ -50,7 +50,7 @@ func provisionApp(t *testing.T, n *nodetest.Node) *astral.Identity {
 func holdsHostedApp(store *swarmstate.Store, app *astral.Identity) (found bool) {
 	store.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*authapi.SignedContract)
-		found = ok && sc.Subject.IsEqual(app) && len(sc.HasClause(apphostapi.HostedAppAction{}.ObjectType())) > 0
+		found = ok && sc.Subject.IsEqual(app) && len(sc.HasClause(apphostapi.HostedIdentityRole{}.ObjectType())) > 0
 		return !found
 	})
 	return found
@@ -62,7 +62,7 @@ func indexHoldsHostedApp(t *testing.T, n *nodetest.Node, app *astral.Identity) b
 	t.Helper()
 	contracts, err := n.Modules().Find("auth").(authmod.Module).SignedContracts().
 		WithSubject(app).
-		WithAction(&apphostapi.HostedAppAction{}).
+		WithAction(&apphostapi.HostedIdentityRole{}).
 		Find(astral.NewContext(nil))
 	if err != nil {
 		t.Fatalf("find the hosted_app contracts of %v: %v", app, err)

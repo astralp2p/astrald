@@ -1,6 +1,7 @@
 package apphost
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ import (
 var hostedRoleType = apphost.HostedIdentityRole{}.ObjectType()
 
 // hostingClauses are the clause types of the hosting contract, in order.
-var hostingClauses = []string{hostedRoleType, apphost.HostedAppAction{}.ObjectType()}
+var hostingClauses = []string{hostedRoleType}
 
 // hostingVerifier accepts every signature. Signature checks are the auth
 // module's concern; these tests cover which contracts the walk honours.
@@ -90,6 +91,21 @@ func hostingWalk(t *testing.T, self *astral.Identity, members, managers []*astra
 func indexContract(t *testing.T, authority authmod.Module, issuer, subject *astral.Identity, types ...string) {
 	t.Helper()
 
+	if err := tryIndex(authority, issuer, subject, types...); err != nil {
+		t.Fatalf("index contract: %v", err)
+	}
+}
+
+// refuseContract checks that the index refuses the contract indexContract would index.
+func refuseContract(t *testing.T, authority authmod.Module, issuer, subject *astral.Identity, types ...string) {
+	t.Helper()
+
+	if err := tryIndex(authority, issuer, subject, types...); !errors.Is(err, authapi.ErrInvalidClause) {
+		t.Fatalf("index contract for %v: %v; want %v", types, err, authapi.ErrInvalidClause)
+	}
+}
+
+func tryIndex(authority authmod.Module, issuer, subject *astral.Identity, types ...string) error {
 	var clauses []*authapi.Clause
 	for _, a := range types {
 		clauses = append(clauses, &authapi.Clause{Type: astral.String8(a)})
@@ -106,10 +122,7 @@ func indexContract(t *testing.T, authority authmod.Module, issuer, subject *astr
 		IssuerSig:  sig,
 		SubjectSig: sig,
 	}
-
-	if err := authority.IndexContract(astral.NewContext(nil), sc); err != nil {
-		t.Fatalf("index contract: %v", err)
-	}
+	return authority.IndexContract(astral.NewContext(nil), sc)
 }
 
 func hostedRole(actor *astral.Identity) authapi.Authorizable {
@@ -135,7 +148,7 @@ func TestHostedIdentityRole(t *testing.T) {
 	indexContract(t, authority, self, app, hostedRoleType)
 	indexContract(t, authority, member, memberApp, hostedRoleType)
 	indexContract(t, authority, outsider, outsiderApp, hostedRoleType)
-	indexContract(t, authority, self, other, apphost.HostedAppAction{}.ObjectType())
+	indexContract(t, authority, self, other, objects.ReadObjectAction{}.ObjectType())
 	ctx := astral.NewContext(nil)
 
 	for _, tc := range []struct {
@@ -148,7 +161,7 @@ func TestHostedIdentityRole(t *testing.T) {
 		{"an app this node hosts", app, true},
 		{"an app a member hosts", memberApp, true},
 		{"an app an outsider hosts", outsiderApp, false},
-		{"the subject of a hosted_app clause alone", other, false},
+		{"the subject of a contract for another type", other, false},
 		{"an outsider", outsider, false},
 		{"the zero identity", &astral.Identity{}, false},
 	} {
@@ -192,12 +205,12 @@ func TestHostedIdentityRoleIsNotPassedOn(t *testing.T) {
 }
 
 // TestNodeRowsOfApphost: this node manages handlers, queries, tokens and holds; an app it hosts does none of it,
-// nor does the subject of a link from this node that names each action.
+// nor does the subject of a link from this node that names each action, since the index refuses that link.
 func TestNodeRowsOfApphost(t *testing.T) {
 	self, app, linked := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := hostingWalk(t, self, nil, nil)
 	indexContract(t, authority, self, app, hostedRoleType)
-	indexContract(t, authority, self, linked,
+	refuseContract(t, authority, self, linked,
 		apphost.ManageHandlerAction{}.ObjectType(),
 		apphost.CancelQueryAction{}.ObjectType(),
 		apphost.ManageTokenAction{}.ObjectType(),
@@ -230,16 +243,16 @@ func TestNodeRowsOfApphost(t *testing.T) {
 	}
 }
 
-// TestHoldObjectFollowsStoreObjects: an app with a StoreObjects contract from the user holds objects; an app
-// without one does not, and neither does an identity the app hands the hold on to.
+// TestHoldObjectFollowsStoreObjects: an identity a handler allows StoreObjects holds objects. The index refuses a
+// StoreObjects contract to an app and a hold contract from it, so the app and its delegate hold none.
 func TestHoldObjectFollowsStoreObjects(t *testing.T) {
 	self, user, app, other, delegate := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := hostingWalk(t, self, nil, nil)
 	authority.Add(authmod.Func[*authapi.StoreObjectsAction](func(_ *astral.Context, a authapi.Authorizable) bool {
 		return a.Actor().IsEqual(user)
 	}))
-	indexContract(t, authority, user, app, authapi.StoreObjectsAction{}.ObjectType())
-	indexContract(t, authority, app, delegate, apphost.HoldObjectAction{}.ObjectType())
+	refuseContract(t, authority, user, app, authapi.StoreObjectsAction{}.ObjectType())
+	refuseContract(t, authority, app, delegate, apphost.HoldObjectAction{}.ObjectType())
 	ctx := astral.NewContext(nil)
 
 	for _, tc := range []struct {
@@ -247,7 +260,8 @@ func TestHoldObjectFollowsStoreObjects(t *testing.T) {
 		actor *astral.Identity
 		want  bool
 	}{
-		{"an app with a StoreObjects contract", app, true},
+		{"the user", user, true},
+		{"an app refused a StoreObjects contract", app, false},
 		{"an app without one", other, false},
 		{"the subject of the app's hold contract", delegate, false},
 	} {

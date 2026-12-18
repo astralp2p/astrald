@@ -7,7 +7,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	dirClient "github.com/astralp2p/astral-go/api/dir/client"
-	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/objects"
 	objectsClient "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/user"
@@ -19,7 +19,7 @@ import (
 	"github.com/astralp2p/astrald/core/nodetest"
 )
 
-// aliasMapOn asks target's dir.alias_map, an op that checks SeeNodeState, as from itself,
+// aliasMapOn asks target's dir.alias_map, an op that asks ListAliasesAction, as from itself,
 // through from's links.
 func aliasMapOn(from, target *nodetest.Node) error {
 	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)
@@ -28,7 +28,7 @@ func aliasMapOn(from, target *nodetest.Node) error {
 	return err
 }
 
-// blueprintsOn asks target's objects.blueprints, an op that checks UseBlueprints, as from
+// blueprintsOn asks target's objects.blueprints, an op that asks ReadBlueprintAction, as from
 // itself, through from's links.
 func blueprintsOn(from, target *nodetest.Node) error {
 	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)
@@ -37,7 +37,7 @@ func blueprintsOn(from, target *nodetest.Node) error {
 	return err
 }
 
-// repositoriesOn asks target's objects.repositories, an op that checks SeeObjects, as from
+// repositoriesOn asks target's objects.repositories, an op that asks ListRepositoriesAction, as from
 // itself, through from's links.
 func repositoriesOn(from, target *nodetest.Node) error {
 	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)
@@ -76,11 +76,16 @@ const probeService = "probe"
 //
 // note: nodetest runs no services module, so no node answers services.discover.
 func discoverOn(from, target *nodetest.Node) error {
-	action := &services.ServiceDiscoveryAction{
-		Action:  auth.NewAction(from.Identity()),
-		Service: probeService,
-		NodeID:  target.Identity(),
+	action := &services.DiscoverServiceAction{Check: auth.NewCheck(from.Identity()), Service: probeService, NodeID: target.Identity()}
+	if !authOf(target).Authorize(astral.NewContext(nil), action) {
+		return auth.ErrNotPermitted
 	}
+	return nil
+}
+
+// readObjectOn asks target's auth module whether from reads an object it holds no other right to.
+func readObjectOn(from, target *nodetest.Node) error {
+	action := &objects.ReadObjectAction{Check: auth.NewCheck(from.Identity()), ObjectID: &astral.ObjectID{Size: 1}}
 	if !authOf(target).Authorize(astral.NewContext(nil), action) {
 		return auth.ErrNotPermitted
 	}
@@ -96,24 +101,30 @@ func infoOn(from, target *nodetest.Node) error {
 	return err
 }
 
-// privilegedProbes holds one op per action of the Privileged row that
-// TestPrivilegedLinkRootsAChainBetweenRealNodes pins. A Member that calls them as itself is
-// refused each but user.info, the one op it passes, since every member reads the swarm as itself.
-var privilegedProbes = map[string]func(from, target *nodetest.Node) error{
-	"nodes.links":          linksOn,
-	"dir.alias_map":        aliasMapOn,
-	"objects.blueprints":   blueprintsOn,
-	"objects.repositories": repositoriesOn,
+// grantableProbes asks one op or action per grantable action privilegedLink carries.
+var grantableProbes = map[string]func(from, target *nodetest.Node) error{
 	"vfs.stat": func(from, target *nodetest.Node) error {
 		return vfsOn(from, target, vfs.MethodStat, "/")
 	},
 	"services.discover": discoverOn,
-	"user.info":         infoOn,
+	"objects.read":      readObjectOn,
 }
 
-// privilegedLink is a contract from issuer to subject that permits AdminNetwork,
-// SeeNodeState, UseBlueprints and SeeObjects, VFS read and write of the VFS of vfsID, the
-// discovery of probeService, and SeeSwarm, each delegable delegation hops further.
+// roleProbes asks one op per derived action, and the role-backed answer of a manager and a member
+// as themselves. No contract carries a derived action.
+var roleProbes = map[string]struct {
+	probe           func(from, target *nodetest.Node) error
+	manager, member bool
+}{
+	"nodes.links":          {linksOn, true, false},
+	"dir.alias_map":        {aliasMapOn, true, false},
+	"objects.blueprints":   {blueprintsOn, true, true},
+	"objects.repositories": {repositoriesOn, false, false},
+	"user.info":            {infoOn, true, true},
+}
+
+// privilegedLink is a contract from issuer to subject for VFS read of the VFS of vfsID, object
+// reads and searches, and the discovery of probeService, each delegable delegation hops further.
 //
 // why it panics: its callers pass it to indexSigned with no error at hand; an error is a
 // broken fixture.
@@ -128,14 +139,10 @@ func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *
 	}
 	c := &auth.Contract{Issuer: issuer, Subject: subject, ExpiresAt: astral.Time(time.Now().Add(time.Hour))}
 	for action, constraints := range map[string]*astral.Bundle{
-		auth.AdminNetworkAction{}.ObjectType():         nil,
-		auth.SeeNodeStateAction{}.ObjectType():         nil,
-		auth.UseBlueprintsAction{}.ObjectType():        nil,
-		auth.SeeObjectsAction{}.ObjectType():           nil,
-		vfs.ReadAction{}.ObjectType():                  vfses,
-		vfs.WriteAction{}.ObjectType():                 vfses,
-		services.ServiceDiscoveryAction{}.ObjectType(): scope,
-		user.SeeSwarmAction{}.ObjectType():             nil,
+		vfs.ReadAction{}.ObjectType():                 vfses,
+		objects.ReadObjectAction{}.ObjectType():       nil,
+		objects.SearchObjectAction{}.ObjectType():     nil,
+		services.DiscoverServiceAction{}.ObjectType(): scope,
 	} {
 		c.Clauses = append(c.Clauses, &auth.Clause{
 			Type:        astral.String8(action),
@@ -146,12 +153,12 @@ func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *
 	return c
 }
 
-// TestPrivilegedLinkRootsAChainBetweenRealNodes: on a, a sibling p that the user made
-// Privileged calls every op of privilegedProbes as itself, and a sibling m that the user made a
-// Member is refused each but user.info, since every member reads the swarm as itself. A node app
-// that holds a contract from m for the actions of those ops is refused them on a, a third node
-// to that link. Once p signs m a delegable contract for the same actions, app calls every op
-// through the chain p→m→app, so the right comes from the Privileged link.
+// TestPrivilegedLinkRootsAChainBetweenRealNodes: on a, a sibling p that the user made a manager
+// passes every grantable probe as itself, and a sibling m that the user made a Member passes none.
+// A node app that holds a contract from m for those actions is refused them on a, a third node to
+// that link. Once p signs m a delegable contract for the same actions, app passes them through
+// the chain p→m→app, so the right comes from the manager's link. The role-backed ops answer p and
+// m as themselves by their roles alone, and app never, since no contract carries a derived action.
 //
 // note: the VFS ops act on a's own VFS, which mod/user creates at start.
 func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
@@ -170,63 +177,58 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	}
 	app.AddEndpoint(a)
 
-	for op, probe := range privilegedProbes {
+	for op, probe := range grantableProbes {
 		if err := probe(p, a); err != nil {
-			t.Errorf("%v for the Privileged p on a: %v; want an answer", op, err)
+			t.Errorf("%v for the manager p on a: %v; want an answer", op, err)
 		}
-		err := probe(m, a)
-		if op == "user.info" {
-			// why: every member reads the swarm as itself (the member role).
-			if err != nil {
-				t.Errorf("%v for the Member m on a: %v; want an answer", op, err)
-			}
-		} else if !errors.Is(err, auth.ErrNotPermitted) {
+		if err := probe(m, a); !errors.Is(err, auth.ErrNotPermitted) {
 			t.Errorf("%v for the Member m on a: %v; want %v", op, err, auth.ErrNotPermitted)
+		}
+	}
+	for op, c := range roleProbes {
+		for who, holder := range map[*nodetest.Node]bool{p: c.manager, m: c.member} {
+			if err := c.probe(who, a); (err == nil) != holder {
+				t.Errorf("%v for %v on a: %v; want an answer %v", op, who.Identity(), err, holder)
+			}
 		}
 	}
 
 	indexSigned(t, privilegedLink(m.Identity(), app.Identity(), a.Identity(), 0), m, app, a)
-	for op, probe := range privilegedProbes {
+	for op, probe := range grantableProbes {
 		if err := probe(app, a); !errors.Is(err, auth.ErrNotPermitted) {
 			t.Errorf("%v for app with m's contract alone on a: %v; want %v", op, err, auth.ErrNotPermitted)
 		}
 	}
 
 	indexSigned(t, privilegedLink(p.Identity(), m.Identity(), a.Identity(), 1), p, m, a)
-	for op, probe := range privilegedProbes {
+	for op, probe := range grantableProbes {
 		if err := probe(app, a); err != nil {
 			t.Errorf("%v for app through p→m→app on a: %v; want an answer", op, err)
 		}
 	}
-}
-
-// phase3Actions holds the eight actions that a Privileged node hands on along a contract chain
-// and a Member does not, each asked of actor on node as the ops on node ask it.
-//
-// note: ConnectAction has no permit of its own in privilegedLink. A caller holds it wherever it
-// holds AdminNetwork (AuthorizeConnectAsNetworkAdmin).
-func phase3Actions(actor, node *astral.Identity) []auth.ActionObject {
-	return []auth.ActionObject{
-		&auth.AdminNetworkAction{Action: auth.NewAction(actor)},
-		&nodes.ConnectAction{Action: auth.NewAction(actor)},
-		&auth.SeeNodeStateAction{Action: auth.NewAction(actor)},
-		&auth.UseBlueprintsAction{Action: auth.NewAction(actor)},
-		&auth.SeeObjectsAction{Action: auth.NewAction(actor)},
-		&vfs.ReadAction{Action: auth.NewAction(actor), VFSID: node},
-		&services.ServiceDiscoveryAction{Action: auth.NewAction(actor), Service: probeService, NodeID: node},
-		&user.SeeSwarmAction{Action: auth.NewAction(actor)},
+	for op, c := range roleProbes {
+		if err := c.probe(app, a); !errors.Is(err, auth.ErrNotPermitted) {
+			t.Errorf("%v for app through p→m→app on a: %v; want %v", op, err, auth.ErrNotPermitted)
+		}
 	}
 }
 
-// TestPhase3ActionsHavePrivilegedHandlers is the completeness check of
-// phase3Actions: for each of its eight actions, a booted node registers a handler that
-// admits a Privileged node at a chain link. On a, the subject s of a contract from a sibling p
-// is refused each action while p is a Member, and holds each once the user also makes p
-// Privileged.
-//
-// why a booted node: LoadDependencies registers the handlers, so an action whose Privileged
-// handler is missing there, or registered NodeLocal, fails here.
-func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
+// grantableActions holds the grantable actions a manager hands on along a contract chain and a
+// Member does not, each asked of actor on node as the ops on node ask it.
+func grantableActions(actor, node *astral.Identity) []auth.Authorizable {
+	return []auth.Authorizable{
+		&vfs.ReadAction{Action: auth.NewAction(actor), VFSID: node},
+		&objects.ReadObjectAction{Check: auth.NewCheck(actor), ObjectID: &astral.ObjectID{Size: 1}},
+		&objects.SearchObjectAction{Check: auth.NewCheck(actor), ObjectID: &astral.ObjectID{Size: 1}},
+		&services.DiscoverServiceAction{Check: auth.NewCheck(actor), Service: probeService, NodeID: node},
+	}
+}
+
+// TestGrantableActionsHavePrivilegedHandlers is the completeness check of grantableActions: for
+// each, a booted node registers a handler that admits a manager at a chain link. On a, the
+// subject s of a contract from a sibling p is refused each action while p is a Member, and holds
+// each once the user also makes p a manager.
+func TestGrantableActionsHavePrivilegedHandlers(t *testing.T) {
 	a, p, s := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
 	userID := a.Bootstrap("").Identity
 	ctx := astral.NewContext(nil)
@@ -250,7 +252,7 @@ func TestPhase3ActionsHavePrivilegedHandlers(t *testing.T) {
 			}
 			storeSigned(t, promotion, a, p, a)
 		}
-		for _, action := range phase3Actions(s.Identity(), a.Identity()) {
+		for _, action := range grantableActions(s.Identity(), a.Identity()) {
 			if got := authOf(a).Authorize(ctx, action); got != power {
 				t.Errorf("%v for s through a contract of p on a, p holding the manager role %v: authorized %v; want %v", action.ObjectType(), power, got, power)
 			}

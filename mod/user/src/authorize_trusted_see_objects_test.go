@@ -66,26 +66,26 @@ func TestTrustedSeesObjectsOnThisNodeOnly(t *testing.T) {
 
 	for name, signer := range map[string]*astral.Identity{"a Trusted node": trusted, "a Privileged node": privileged} {
 		subject := astral.GenerateIdentity()
-		indexPermit(t, authority, signer, subject, seeObjectsType, 0)
+		refusePermit(t, authority, signer, subject, seeObjectsType, 0)
 		if authority.Authorize(ctx, seeObjectsAction(subject)) {
 			t.Errorf("a see_objects contract from %s authorized its subject", name)
 		}
 	}
 }
 
-// TestTrustedSeeObjectsContractCarriesWithoutNodeLocal is the control of the
-// contract cells of TestTrustedSeesObjectsOnThisNodeOnly: the same clause
-// registered without NodeLocal lets a contract from a Trusted node carry, so
-// the refusal there comes from NodeLocal and not from the contract.
-func TestTrustedSeeObjectsContractCarriesWithoutNodeLocal(t *testing.T) {
+// TestTrustedSeeObjectsContractIsRefusedByTheIndex is the control of the
+// contract cells of TestTrustedSeesObjectsOnThisNodeOnly: with the same clause
+// registered as a plain handler, a contract from a Trusted node still grants
+// nothing, because the index refuses it.
+func TestTrustedSeeObjectsContractIsRefusedByTheIndex(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
 	authority.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeTrustedSeeObjects))
 	trusted, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
-	indexPermit(t, authority, trusted, subject, seeObjectsType, 0)
+	refusePermit(t, authority, trusted, subject, seeObjectsType, 0)
 
-	if !authority.Authorize(astral.NewContext(nil), seeObjectsAction(subject)) {
-		t.Fatal("a see_objects contract from a Trusted node must carry when the clause is not NodeLocal")
+	if authority.Authorize(astral.NewContext(nil), seeObjectsAction(subject)) {
+		t.Fatal("a refused see_objects contract from a Trusted node carried")
 	}
 }

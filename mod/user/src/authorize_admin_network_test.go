@@ -186,43 +186,37 @@ func TestMatrixTable(t *testing.T) {
 	}
 }
 
-// TestPrivilegedAdminNetworkClauseRootsChain: a Privileged node heads an
-// AdminNetwork chain on this node. Its mod.auth.admin_network_action permit
-// gives its subject AdminNetwork and, with it, ConnectAction. A host→app link
-// from a Member host gives the app neither, and a delegable permit from the
-// Privileged node to that host carries both on to the app, so the right comes
-// from the Privileged link.
-func TestPrivilegedAdminNetworkClauseRootsChain(t *testing.T) {
+// TestPrivilegedAdminNetworkIsNotHandedOn: a Privileged node holds
+// AdminNetwork and ConnectAction as itself. The index refuses a
+// mod.auth.admin_network_action contract it signs, delegable or not, so
+// neither its subject nor an app behind a host it signs for holds either action.
+func TestPrivilegedAdminNetworkIsNotHandedOn(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := connectWalk(t, userID, nodeID)
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 	host, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
 	seedMember(t, authority, userID, host, time.Hour)
-	indexPermit(t, authority, privileged, subject, adminNetworkType, 0)
-	indexPermit(t, authority, host, app, adminNetworkType, 0)
+	refusePermit(t, authority, privileged, subject, adminNetworkType, 0)
+	refusePermit(t, authority, privileged, host, adminNetworkType, 1)
+	refusePermit(t, authority, host, app, adminNetworkType, 0)
 	ctx := astral.NewContext(nil)
 
-	if !authority.Authorize(ctx, adminNetworkAction(subject)) || !authority.Authorize(ctx, connectAction(subject)) {
-		t.Fatal("the subject of a Privileged node's permit must hold AdminNetwork and ConnectAction")
+	if !authority.Authorize(ctx, adminNetworkAction(privileged)) || !authority.Authorize(ctx, connectAction(privileged)) {
+		t.Fatal("a Privileged node must hold AdminNetwork and ConnectAction as itself")
 	}
-	if authority.Authorize(ctx, adminNetworkAction(app)) || authority.Authorize(ctx, connectAction(app)) {
-		t.Fatal("a host→app link from a Member must give the app nothing here")
-	}
-
-	indexPermit(t, authority, privileged, host, adminNetworkType, 1)
-
-	if !authority.Authorize(ctx, adminNetworkAction(app)) || !authority.Authorize(ctx, connectAction(app)) {
-		t.Fatal("the app must hold AdminNetwork and ConnectAction through the Privileged link")
+	for name, id := range map[string]*astral.Identity{"the subject": subject, "the app": app} {
+		if authority.Authorize(ctx, adminNetworkAction(id)) || authority.Authorize(ctx, connectAction(id)) {
+			t.Errorf("%s holds AdminNetwork or ConnectAction through a refused contract", name)
+		}
 	}
 }
 
-// TestMemberTrustedAdminNetworkNodeLocal: a Trusted node and a Member hold no
-// AdminNetwork, and hold ConnectAction as themselves alone. A delegable
-// mod.auth.admin_network_action permit either signs gives its subject neither
-// action, and a delegable mod.nodes.connect_action permit gives its subject no
-// ConnectAction.
-func TestMemberTrustedAdminNetworkNodeLocal(t *testing.T) {
+// TestMemberTrustedAdminNetworkAsThemselvesOnly: a Trusted node and a Member
+// hold no AdminNetwork, and hold ConnectAction as themselves alone. The index
+// refuses a delegable mod.auth.admin_network_action or mod.nodes.connect_action
+// contract either signs, so its subject holds neither action.
+func TestMemberTrustedAdminNetworkAsThemselvesOnly(t *testing.T) {
 	for name, powers := range map[string][]string{"trusted": {trustedRole}, "member": nil} {
 		t.Run(name, func(t *testing.T) {
 			userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -230,8 +224,8 @@ func TestMemberTrustedAdminNetworkNodeLocal(t *testing.T) {
 			signer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
 			connectSubject := astral.GenerateIdentity()
 			seedMember(t, authority, userID, signer, time.Hour, powers...)
-			indexPermit(t, authority, signer, subject, adminNetworkType, 1)
-			indexPermit(t, authority, signer, connectSubject, connectType, 1)
+			refusePermit(t, authority, signer, subject, adminNetworkType, 1)
+			refusePermit(t, authority, signer, connectSubject, connectType, 1)
 			ctx := astral.NewContext(nil)
 
 			if authority.Authorize(ctx, adminNetworkAction(signer)) {

@@ -10,58 +10,30 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// provisionCall is one ProvisionApp call and the error it must answer.
-type provisionCall struct {
-	name      string
-	permits   []*authapi.Clause
-	allowSudo bool
-	want      error
-}
-
-// deniedProvisionCalls asks for each action of the deny-list, and, with sudo
-// allowed, for each but sudo and for a sudo permit with constraints.
-func deniedProvisionCalls() (calls []provisionCall) {
-	sudo := authapi.SudoAction{}.ObjectType()
-	for _, action := range []string{
-		sudo, apphost.HostedAppAction{}.ObjectType(),
-		user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType(), user.ManageUserDataAction{}.ObjectType(),
-		user.AdminSwarmAction{}.ObjectType(), user.ApproveJoinAction{}.ObjectType(), user.ApproveExpelAction{}.ObjectType(),
-		shell.ShellAction{}.ObjectType(), authapi.ConfigureNodeStateAction{}.ObjectType(),
-		authapi.AdminManageAppsAction{}.ObjectType(), vfs.ManageAction{}.ObjectType(),
-	} {
-		calls = append(calls, provisionCall{action, permits(action), false, authmod.ErrNotRequestable})
-		if action != sudo {
-			calls = append(calls, provisionCall{action + " with sudo allowed", permits(action), true, authmod.ErrNotRequestable})
-		}
-	}
-
-	constrained := sudoPermit()
-	constrained.Constraints = astral.NewBundle()
-	_ = constrained.Constraints.Append(astral.GenerateIdentity())
-	return append(calls, provisionCall{"sudo with constraints and sudo allowed", []*authapi.Clause{constrained}, true, authapi.ErrInvalidClause})
-}
-
-// TestProvisionAppRefusesDeniedPermit: ProvisionApp refuses a permit that
-// RequestablePermit (mod/auth) refuses before it writes anything. allowSudo
-// lifts the refusal of mod.auth.sudo_action alone: every other denied action,
-// and sudo with constraints it ignores, stay refused.
-func TestProvisionAppRefusesDeniedPermit(t *testing.T) {
+// TestProvisionAppRefusesInvalidClause: ProvisionApp refuses, before it writes anything, every clause
+// authapi.ValidateClause refuses as requested: a role at Delegation 0, sudo and every other action that is not grantable.
+func TestProvisionAppRefusesInvalidClause(t *testing.T) {
 	steps := &registerSteps{}
 	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
 
-	for _, c := range deniedProvisionCalls() {
-		token, err := mod.ProvisionApp(astral.NewContext(nil), c.permits, c.allowSudo)
-		if token != nil || !errors.Is(err, c.want) {
-			t.Errorf("%v: answered token %v, error %v; want an error wrapping %q", c.name, token, err, c.want)
+	for _, typ := range []string{
+		user.SwarmManagerRole{}.ObjectType(), user.SwarmMemberRole{}.ObjectType(), apphost.HostedIdentityRole{}.ObjectType(),
+		authapi.SudoAction{}.ObjectType(), shell.SudoAction{}.ObjectType(), apphost.HostedAppAction{}.ObjectType(),
+		user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType(), user.AdoptNodeAction{}.ObjectType(),
+		shell.ShellAction{}.ObjectType(), authapi.AdminNetworkAction{}.ObjectType(), authapi.StoreObjectsAction{}.ObjectType(),
+		authapi.ServeObjectsAction{}.ObjectType(), vfs.ManageAction{}.ObjectType(),
+	} {
+		token, err := mod.ProvisionApp(astral.NewContext(nil), permits(typ))
+		if token != nil || !errors.Is(err, authapi.ErrInvalidClause) {
+			t.Errorf("%v: answered token %v, error %v; want ErrInvalidClause", typ, token, err)
 		}
 		if got := steps.taken(); len(got) != 0 {
-			t.Fatalf("%v: a refused provisioning took steps %q", c.name, got)
+			t.Fatalf("%v: a refused provisioning took steps %q", typ, got)
 		}
 	}
 }

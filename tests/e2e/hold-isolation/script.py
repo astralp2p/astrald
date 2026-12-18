@@ -71,9 +71,9 @@ async def store_permit(u, endpoint: str, user: Identity, app) -> None:
     User to the app that each party signs under its own key, stored in
     node1's `local`, where the auth indexer finds it.
 
-    why no apphost.request_contract: StoreObjects is on the deny-list of
-    astrald `mod/auth/requestable.go`, so the op refuses it at once with
-    `action not requestable`.
+    why no apphost.request_contract: StoreObjects is not grantable
+    (`auth.ValidateClause` in astral-go), so the op refuses it at once with
+    `not grantable`.
     why each party signs its own side: auth.sign_contract signs as both
     parties, and it refuses the User the app's side (sign-contract-guard).
     crypto.sign_hash signs the contract's hash under the caller's own key.

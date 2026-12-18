@@ -100,19 +100,18 @@ func serveObjectsWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Mo
 	return authority
 }
 
-// TestServeObjectsNodeIssuedPermitAdmitsAppForItsRoleOnly pins the issuer
-// clause on the real walk: a describer permit this node issued admits its
-// subject as a describer and for no other role. This node as the caller holds
-// no role.
-func TestServeObjectsNodeIssuedPermitAdmitsAppForItsRoleOnly(t *testing.T) {
+// TestServeObjectsNodeIssuedContractIsRefused: the index refuses a describer
+// contract this node issues, so its subject holds no role. This node as the
+// caller holds no role.
+func TestServeObjectsNodeIssuedContractIsRefused(t *testing.T) {
 	userID, nodeID, app := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority := serveObjectsWalk(t, userID, nodeID)
-	indexPermitObject(t, authority, nodeID, app, serveObjectsPermit(t, auth.RoleDescriber))
+	refuseClause(t, authority, nodeID, app, serveObjectsPermit(t, auth.RoleDescriber))
 
 	ctx := astral.NewContext(nil)
 	for _, role := range serveObjectsRoles {
-		if got, want := authority.Authorize(ctx, serveObjectsAction(app, role)), role == auth.RoleDescriber; got != want {
-			t.Errorf("an app with a describer permit, role %q: authorized %v; want %v", role, got, want)
+		if authority.Authorize(ctx, serveObjectsAction(app, role)) {
+			t.Errorf("the subject of a refused describer contract holds role %q", role)
 		}
 		if authority.Authorize(ctx, serveObjectsAction(nodeID, role)) {
 			t.Errorf("this node as the caller holds role %q", role)
@@ -120,24 +119,22 @@ func TestServeObjectsNodeIssuedPermitAdmitsAppForItsRoleOnly(t *testing.T) {
 	}
 }
 
-// TestServeObjectsContractIssuedByAnotherNodeGrantsNothing: the issuer clause
-// names this node alone. An unconstrained permit another node issued admits
-// its subject for no role, and the same permit from this node, the control,
-// admits every role.
+// TestServeObjectsContractIssuedByAnotherNodeGrantsNothing: the index refuses
+// an unconstrained serve_objects contract, from another node or from this one,
+// so neither subject holds any role.
 func TestServeObjectsContractIssuedByAnotherNodeGrantsNothing(t *testing.T) {
 	userID, nodeID, otherNode := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	foreignApp, ownApp := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority := serveObjectsWalk(t, userID, nodeID)
-	indexPermitObject(t, authority, otherNode, foreignApp, serveObjectsPermit(t))
-	indexPermitObject(t, authority, nodeID, ownApp, serveObjectsPermit(t))
+	refuseClause(t, authority, otherNode, foreignApp, serveObjectsPermit(t))
+	refuseClause(t, authority, nodeID, ownApp, serveObjectsPermit(t))
 
 	ctx := astral.NewContext(nil)
 	for _, role := range serveObjectsRoles {
-		if authority.Authorize(ctx, serveObjectsAction(foreignApp, role)) {
-			t.Errorf("a contract another node issued authorized role %q", role)
-		}
-		if !authority.Authorize(ctx, serveObjectsAction(ownApp, role)) {
-			t.Errorf("the control: a contract this node issued refused role %q", role)
+		for _, app := range []*astral.Identity{foreignApp, ownApp} {
+			if authority.Authorize(ctx, serveObjectsAction(app, role)) {
+				t.Errorf("a refused contract authorized role %q", role)
+			}
 		}
 	}
 }

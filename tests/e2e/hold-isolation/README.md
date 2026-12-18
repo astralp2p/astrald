@@ -31,10 +31,9 @@ merge of two holds on one object, the permit gate and `unhold_object`.
 
 ## Why a contract the User and the app sign
 
-StoreObjects is on the deny-list of `mod/auth/requestable.go`: only the
-User and the node hold it at a chain link, so `apphost.request_contract`
-refuses it at once with `action not requestable`, and no answer to a request
-gives it. The User gives it to an app directly, with a contract from the User
+StoreObjects is not grantable (`auth.ValidateClause` in astral-go), so
+`apphost.request_contract` refuses it at once with `not grantable`, and no
+answer to a request gives it. The User gives it to an app directly, with a contract from the User
 to the app.
 
 `auth.sign_contract` signs a contract as both of its parties, and it refuses

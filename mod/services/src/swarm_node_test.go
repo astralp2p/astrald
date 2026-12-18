@@ -99,7 +99,7 @@ func provisionApp(t *testing.T, n *nodetest.Node) *astral.Identity {
 
 	ctx, cancel := netContext()
 	defer cancel()
-	token, err := n.Modules().Find("apphost").(apphostmod.Module).ProvisionApp(ctx, nil, false)
+	token, err := n.Modules().Find("apphost").(apphostmod.Module).ProvisionApp(ctx, nil)
 	if err != nil {
 		t.Fatalf("provision an app on %v: %v", n.Identity(), err)
 	}

@@ -13,6 +13,7 @@ import (
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -840,22 +841,16 @@ func TestFilerCapStopsNameRotation(t *testing.T) {
 	}
 }
 
-// sudoPermit is an unconstrained mod.auth.sudo_action permit.
-func sudoPermit() *auth.Clause {
-	return &auth.Clause{Type: astral.String8(auth.SudoAction{}.ObjectType())}
-}
-
-// TestProvisionAppSignsASudoContractPermit: sys.register_manager provisions the
-// manager through ProvisionApp with sudo allowed, so a mod.auth.sudo_action
-// contract permit is signed into its hosting contract.
-func TestProvisionAppSignsASudoContractPermit(t *testing.T) {
+// TestProvisionAppSignsAGrantableClause: a grantable clause passes ProvisionApp and is signed into the hosting contract.
+func TestProvisionAppSignsAGrantableClause(t *testing.T) {
 	steps := &registerSteps{}
 	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}
 	mod.Crypto = registerKeys{steps: steps}
 	mod.Objects = registerStore{steps: steps}
 
-	token, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Clause{sudoPermit()}, true)
+	read := &auth.Clause{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}
+	token, err := mod.ProvisionApp(astral.NewContext(nil), []*auth.Clause{read})
 	if err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}

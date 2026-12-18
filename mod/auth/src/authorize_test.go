@@ -14,13 +14,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// testAction mirrors real actions: constraints pass only when absent.
+// testAction mirrors a grantable action: constraints pass only when absent.
 type testAction struct {
 	authapi.Action
 }
 
 // astral:blueprint-ignore
 func (testAction) ObjectType() string { return "test.action" }
+
+func (testAction) Grantable() {}
+
+func init() { astral.MustAdd(&testAction{}) }
 
 func (a testAction) WriteTo(w io.Writer) (int64, error) {
 	return astral.Objectify(&a).WriteTo(w)
@@ -418,7 +422,7 @@ func sudoAction(actor, as *astral.Identity) *authapi.SudoAction {
 }
 
 // TestAuthorizeRefusesAnEmptyActor covers an apphost session without a token,
-// which names no actor. A handler that allows everyone, a sudo contract made out
+// which names no actor. A handler that allows everyone, a contract made out
 // to another identity, and an authority that allows everyone each grant nothing.
 func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 	mod := testModule(t)
@@ -430,14 +434,14 @@ func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 
 	user := astral.GenerateIdentity()
 	wallet := astral.GenerateIdentity()
-	seedContract(t, mod, user, wallet, &authapi.Clause{Type: astral.String8(authapi.SudoAction{}.ObjectType())})
+	seedContract(t, mod, user, wallet, permit(0))
 
 	for _, empty := range []*astral.Identity{nil, {}} {
 		if mod.Authorize(ctx, action(empty)) {
 			t.Fatal("allow-all handler: want deny for an empty actor")
 		}
-		if mod.Authorize(ctx, sudoAction(empty, user)) {
-			t.Fatal("sudo contract for another subject: want deny for an empty actor")
+		if mod.Authorize(ctx, sudoAction(empty, empty)) {
+			t.Fatal("sudo as itself: want deny for an empty actor")
 		}
 	}
 	if len(stub.asked) > 0 {
@@ -447,8 +451,8 @@ func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 	if !mod.Authorize(ctx, action(wallet)) {
 		t.Fatal("allow-all handler: want allow for a named actor")
 	}
-	if !mod.Authorize(ctx, sudoAction(wallet, user)) {
-		t.Fatal("sudo contract: want allow for its subject")
+	if !mod.Authorize(ctx, sudoAction(wallet, wallet)) {
+		t.Fatal("sudo as itself: want allow for a named actor")
 	}
 }
 
@@ -617,22 +621,20 @@ func TestAuthorizeVetoLiftsWithTheSet(t *testing.T) {
 	}
 }
 
-// TestAuthorizeVetoRefusesSudo: a vetoed actor gets no sudo, though it holds a
-// contract naming the action, and the identity it would act as is not asked.
+// TestAuthorizeVetoRefusesSudo: a vetoed actor gets no sudo, not even as itself.
 func TestAuthorizeVetoRefusesSudo(t *testing.T) {
 	mod := testModule(t)
 	mod.Add(authmod.Func[*authapi.SudoAction](mod.AuthorizeSudo))
 	ctx := astral.NewContext(nil)
 	user := astral.GenerateIdentity()
 	wallet := astral.GenerateIdentity()
-	seedContract(t, mod, user, wallet, &authapi.Clause{Type: astral.String8(authapi.SudoAction{}.ObjectType())})
 
-	if !mod.Authorize(ctx, sudoAction(wallet, user)) {
-		t.Fatal("wallet: want sudo before the veto")
+	if !mod.Authorize(ctx, sudoAction(wallet, wallet)) {
+		t.Fatal("wallet: want sudo as itself before the veto")
 	}
 	vetoing(mod, wallet)
 
-	if mod.Authorize(ctx, sudoAction(wallet, user)) {
+	if mod.Authorize(ctx, sudoAction(wallet, wallet)) {
 		t.Fatal("wallet: want deny - the veto names it")
 	}
 	if !mod.Authorize(ctx, sudoAction(user, user)) {

@@ -71,30 +71,30 @@ func checkAnswer(t *testing.T, authority *authsrc.Module, a answerAction, who st
 	}
 }
 
-// TestUserMayApprove: the user approves an app's registration, and a contract
-// the user signs hands the approval on, as to a manager.
+// TestUserMayApprove: the user approves an app's registration, and the index
+// refuses a contract the user signs to hand the approval on.
 func TestUserMayApprove(t *testing.T) {
 	userID, nodeID, manager := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
 
-	indexPermit(t, authority, userID, manager, approveRegistration.name, 0)
+	refusePermit(t, authority, userID, manager, approveRegistration.name, 0)
 
 	checkAnswer(t, authority, approveRegistration, "the user", userID, true)
-	checkAnswer(t, authority, approveRegistration, "the subject of a user contract", manager, true)
+	checkAnswer(t, authority, approveRegistration, "the subject of a user contract", manager, false)
 }
 
 // TestPrivilegedMayApprove: a Privileged node approves an app's registration
-// as itself, and heads a contract chain for it.
+// as itself; the index refuses a contract it signs to hand the approval on.
 func TestPrivilegedMayApprove(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	privileged, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
 
 	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
-	indexPermit(t, authority, privileged, app, approveRegistration.name, 0)
+	refusePermit(t, authority, privileged, app, approveRegistration.name, 0)
 
 	checkAnswer(t, authority, approveRegistration, "a Privileged node", privileged, true)
-	checkAnswer(t, authority, approveRegistration, "the subject of a Privileged node's contract", app, true)
+	checkAnswer(t, authority, approveRegistration, "the subject of a Privileged node's contract", app, false)
 }
 
 // TestMemberAndTrustedMayNot: a Member or Trusted node approves no app's
@@ -113,7 +113,7 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 	} {
 		node, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 		seedMember(t, authority, userID, node, time.Hour, c.powers...)
-		indexPermit(t, authority, node, app, approveRegistration.name, 0)
+		refusePermit(t, authority, node, app, approveRegistration.name, 0)
 
 		checkAnswer(t, authority, approveRegistration, c.name, node, false)
 		checkAnswer(t, authority, approveRegistration, "the subject of a contract by "+c.name, app, false)
@@ -126,8 +126,8 @@ func TestMemberAndTrustedMayNot(t *testing.T) {
 }
 
 // TestWhoMayApproveJoinAndExpel: the user approves a join or an expulsion,
-// and a manager approves a join; no trusted member or member does, and a
-// contract the user signs hands either right on.
+// and a manager approves a join; no trusted member or member does, and the
+// index refuses a contract the user signs to hand either right on.
 func TestWhoMayApproveJoinAndExpel(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := answerWalk(t, userID, nodeID)
@@ -140,10 +140,10 @@ func TestWhoMayApproveJoinAndExpel(t *testing.T) {
 
 	for _, a := range []answerAction{approveJoin, approveExpel} {
 		userManager := astral.GenerateIdentity()
-		indexPermit(t, authority, userID, userManager, a.name, 0)
+		refusePermit(t, authority, userID, userManager, a.name, 0)
 
 		checkAnswer(t, authority, a, "the user", userID, true)
-		checkAnswer(t, authority, a, "the subject of a user contract", userManager, true)
+		checkAnswer(t, authority, a, "the subject of a user contract", userManager, false)
 		checkAnswer(t, authority, a, "this manager node", nodeID, a.name == approveJoin.name)
 		checkAnswer(t, authority, a, "a manager node", privileged, a.name == approveJoin.name)
 		checkAnswer(t, authority, a, "a trusted member", trusted, false)
@@ -179,16 +179,12 @@ func TestManagerAdoptsNoManager(t *testing.T) {
 }
 
 // TestExpelledPrivilegedMayNotApprove: the ban veto refuses an expelled
-// Privileged node every answer action, even one a contract from the user
-// would otherwise carry to it.
+// Privileged node every answer action its manager role would otherwise back.
 func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 	userID, nodeID, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := answerWalk(t, userID, nodeID)
 
 	seedMember(t, authority, userID, expelled, time.Hour, managerRole)
-	for _, a := range answerActions() {
-		indexPermit(t, authority, userID, expelled, a.name, 0)
-	}
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
 	for _, a := range answerActions() {
@@ -298,8 +294,8 @@ func TestAnswerRequestCallers(t *testing.T) {
 	}
 }
 
-// TestAnswerRequestIsNotHandedOn: the subject of an answer_request contract
-// that the user or this node signs may not call user.answer_request.
+// TestAnswerRequestIsNotHandedOn: the index refuses an answer_request contract
+// that the user or this node signs, and its subject may not call user.answer_request.
 func TestAnswerRequestIsNotHandedOn(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := connectWalk(t, userID, nodeID)
@@ -307,7 +303,7 @@ func TestAnswerRequestIsNotHandedOn(t *testing.T) {
 
 	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID} {
 		subject := astral.GenerateIdentity()
-		indexPermit(t, authority, signer, subject, user.AnswerRequestAction{}.ObjectType(), 0)
+		refusePermit(t, authority, signer, subject, user.AnswerRequestAction{}.ObjectType(), 0)
 		if authority.Authorize(ctx, &user.AnswerRequestAction{Action: authapi.NewAction(subject)}) {
 			t.Errorf("the subject of an answer_request contract %s signed may answer", name)
 		}

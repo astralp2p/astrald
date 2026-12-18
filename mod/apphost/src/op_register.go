@@ -406,8 +406,6 @@ func (mod *Module) storeAppContract(ctx *astral.Context, key *crypto.PrivateKey,
 		Subject: secp256k1api.Identity(secp256k1api.PublicKey(key)),
 		Clauses: append([]*auth.Clause{
 			{Type: astral.String8(apphostapi.HostedIdentityRole{}.ObjectType())},
-			// todo: drop once mod/user and mod/nodes find hosts by hosted_identity_role.
-			{Type: astral.String8(apphostapi.HostedAppAction{}.ObjectType())},
 		}, permits...),
 		ExpiresAt: astral.Time(time.Now().Add(RegisterDuration)),
 		RequestID: requestID,

@@ -39,23 +39,22 @@ func closedChan() chan struct{} {
 	return c
 }
 
-// fakeApphost provisions App identities in memory and records the permits and
-// the allowSudo of each call. A non-nil err fails ProvisionApp.
+// fakeApphost provisions App identities in memory and records the permits of
+// each call. A non-nil err fails ProvisionApp.
 type fakeApphost struct {
-	mu        sync.Mutex
-	err       error
-	tokens    []*apphost.AccessToken
-	permits   []*auth.Clause
-	allowSudo bool
+	mu      sync.Mutex
+	err     error
+	tokens  []*apphost.AccessToken
+	permits []*auth.Clause
 }
 
-func (f *fakeApphost) ProvisionApp(_ *astral.Context, permits []*auth.Clause, allowSudo bool) (*apphost.AccessToken, error) {
+func (f *fakeApphost) ProvisionApp(_ *astral.Context, permits []*auth.Clause) (*apphost.AccessToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
 	}
-	f.permits, f.allowSudo = permits, allowSudo
+	f.permits = permits
 	t := &apphost.AccessToken{Identity: astral.GenerateIdentity(), Token: astral.String8(astral.NewNonce().String())}
 	f.tokens = append(f.tokens, t)
 	return t, nil

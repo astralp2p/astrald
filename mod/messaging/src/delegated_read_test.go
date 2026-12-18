@@ -93,21 +93,15 @@ func withReadAuthority(t *testing.T, mod *Module, reader *astral.Identity, mailb
 
 // mustForgeRead signs a contract issuer→subject permitting read_mailbox_action
 // with the keys this node holds, as auth.sign_contract does for any caller,
-// indexes it, and checks the index answers it for the action.
+// and checks the index refuses it: the action is not grantable.
 func mustForgeRead(t *testing.T, mod *Module, issuer, subject *astral.Identity, delegation uint8) {
 	t.Helper()
 
 	p := readPermit()
 	p.Delegation = astral.Uint8(delegation)
-	mustIndex(t, mod, newContract(issuer, subject, time.Now().Add(time.Hour), p))
-
-	found, err := authorityOf(mod).SignedContracts().
-		WithIssuer(issuer).
-		WithSubject(subject).
-		WithAction(&messaging.ReadMailboxAction{}).
-		Find(mod.ctx)
-	if err != nil || len(found) == 0 {
-		t.Fatalf("the forged contract is not indexed for the read: %v contracts, err %v", len(found), err)
+	forged := signContract(t, mod, newContract(issuer, subject, time.Now().Add(time.Hour), p))
+	if err := authorityOf(mod).IndexContract(mod.ctx, forged); !errors.Is(err, auth.ErrInvalidClause) {
+		t.Fatalf("index the forged contract: %v; want %v", err, auth.ErrInvalidClause)
 	}
 }
 

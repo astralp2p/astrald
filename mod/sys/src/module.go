@@ -26,7 +26,7 @@ type OptionalDeps struct {
 // appProvisioner mints an App identity: a key pair, a signed app contract
 // and an access token.
 type appProvisioner interface {
-	ProvisionApp(ctx *astral.Context, permits []*authapi.Clause, allowSudo bool) (*apphostapi.AccessToken, error)
+	ProvisionApp(ctx *astral.Context, permits []*authapi.Clause) (*apphostapi.AccessToken, error)
 }
 
 type Module struct {

@@ -5,6 +5,7 @@ import (
 
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -43,7 +44,7 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.Bootstrap("")
 	app := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
-	permits := []*authapi.Clause{{Type: "mod.auth.see_objects_action"}}
+	permits := []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}}
 
 	first := requestContractOn(t, n, app, permits)
 
@@ -62,7 +63,7 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 }
 
 // TestUserApprovesHostsOwnRequestAsTheUser: in a one-node world, an app asks
-// its host, the claimed node, for SeeObjects and ServeObjects. The user's
+// its host, the claimed node, for object reads and searches. The user's
 // user.answer_request as the user on the host writes the host link, from the
 // user to the host, which the host proposed and both signed, and the host
 // links its app: the call ends with the link from the host to the app, which
@@ -77,15 +78,15 @@ func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 	userID := n.Bootstrap("").Identity
 	app := registerOn(t, n, "h3n8v2c6p4w9z1k7m5q2r8t0x3").Identity
 	permits := []*authapi.Clause{
-		{Type: astral.String8(authapi.SeeObjectsAction{}.ObjectType())},
-		{Type: astral.String8(authapi.ServeObjectsAction{}.ObjectType())},
+		{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())},
+		{Type: astral.String8(objectsapi.SearchObjectAction{}.ObjectType())},
 	}
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	actions := []authapi.ActionObject{
-		&authapi.SeeObjectsAction{Action: authapi.NewAction(app)},
-		&authapi.ServeObjectsAction{Action: authapi.NewAction(app), Role: authapi.RoleDescriber},
+	actions := []authapi.Authorizable{
+		&objectsapi.ReadObjectAction{Check: authapi.NewCheck(app), ObjectID: &astral.ObjectID{Size: 1}},
+		&objectsapi.SearchObjectAction{Check: authapi.NewCheck(app), ObjectID: &astral.ObjectID{Size: 1}},
 	}
 	for _, a := range actions {
 		if authority.Authorize(ctx, a) {

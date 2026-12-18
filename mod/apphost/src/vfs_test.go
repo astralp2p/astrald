@@ -266,7 +266,7 @@ func TestRegisterNamesTheEvaluatorForTheTokenIdentity(t *testing.T) {
 func TestProvisionAppCreatesNoVFS(t *testing.T) {
 	mod, gdb := realVFSRegistrar(t)
 
-	if _, err := mod.ProvisionApp(astral.NewContext(nil), nil, false); err != nil {
+	if _, err := mod.ProvisionApp(astral.NewContext(nil), nil); err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 

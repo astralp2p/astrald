@@ -8,6 +8,7 @@ import (
 
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -17,10 +18,7 @@ import (
 
 // seeObjects is the action the chain tests ask for: the right to read the
 // objects of a node, which is the service the apps reach on another node.
-//
-// note: ServiceDiscovery is not asked for, since no node approves a request
-// for it (TestPrivilegedNodeAnswersChainableActionsOnly).
-var seeObjects = auth.SeeObjectsAction{}.ObjectType()
+var seeObjects = objectsapi.ReadObjectAction{}.ObjectType()
 
 // TestAppOnMemberReachesServiceThroughChain: the app of Member host b is
 // refused SeeObjects on c, a third Member, until it calls
@@ -180,9 +178,9 @@ func requestSeeObjects(t *testing.T, host, keyNode *nodetest.Node, app *astral.I
 	return link.RequestID
 }
 
-// seeObjectsBy is the SeeObjects action of actor.
-func seeObjectsBy(actor *astral.Identity) *auth.SeeObjectsAction {
-	return &auth.SeeObjectsAction{Action: auth.NewAction(actor)}
+// seeObjectsBy is the object read of actor.
+func seeObjectsBy(actor *astral.Identity) *objectsapi.ReadObjectAction {
+	return &objectsapi.ReadObjectAction{Check: auth.NewCheck(actor), ObjectID: &astral.ObjectID{Size: 1}}
 }
 
 // chainOf returns the host link and the app link of the request requestID in

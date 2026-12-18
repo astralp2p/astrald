@@ -1,6 +1,7 @@
 package user
 
 import (
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/nodes"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -169,6 +171,28 @@ func indexPermit(t *testing.T, authority *authsrc.Module, issuer, subject *astra
 	indexPermitObject(t, authority, issuer, subject, &authapi.Clause{Type: astral.String8(action), Delegation: astral.Uint8(delegation)})
 }
 
+// refusePermit checks that the index refuses the contract indexPermit would index.
+func refusePermit(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
+	t.Helper()
+	refuseClause(t, authority, issuer, subject, &authapi.Clause{Type: astral.String8(action), Delegation: astral.Uint8(delegation)})
+}
+
+// refuseClause checks that the index refuses the contract indexPermitObject would index.
+func refuseClause(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Clause) {
+	t.Helper()
+
+	sig := &cryptoapi.Signature{Scheme: cryptoapi.SchemeASN1, Data: astral.Bytes16("unchecked")}
+	sc := &authapi.SignedContract{Contract: &authapi.Contract{
+		Issuer:    issuer,
+		Subject:   subject,
+		Clauses:   []*authapi.Clause{p},
+		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
+	}, IssuerSig: sig, SubjectSig: sig}
+	if err := authority.IndexContract(astral.NewContext(nil), sc); !errors.Is(err, authapi.ErrInvalidClause) {
+		t.Fatalf("index a contract for %v: %v; want %v", p.Type, err, authapi.ErrInvalidClause)
+	}
+}
+
 // indexPermitObject indexes an unexpired issuer→subject contract carrying p.
 func indexPermitObject(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Clause) {
 	t.Helper()
@@ -198,178 +222,86 @@ var (
 	connectType      = nodes.ConnectAction{}.ObjectType()
 )
 
-// TestConnectAdmitsAnAdminNetworkContract pins AdminNetwork implying Connect:
-// an identity whose only permit names mod.auth.admin_network_action, such as
-// an appointed manager, may call the ops that check ConnectAction.
-func TestConnectAdmitsAnAdminNetworkContract(t *testing.T) {
-	userID, nodeID, manager := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+// TestNoContractCarriesConnect: the index refuses every contract that names
+// mod.auth.admin_network_action or mod.nodes.connect_action, whoever signs it
+// and however far it delegates, so its subject holds neither action.
+func TestNoContractCarriesConnect(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
-	indexPermit(t, authority, nodeID, manager, adminNetworkType, 0)
-
-	if !authority.Authorize(ctx, connectAction(manager)) {
-		t.Fatal("an admin_network permit must cover ConnectAction")
-	}
-}
-
-// TestAdminNetworkLinkGivesConnectAction pins what the deny-list of
-// authmod.RequestablePermit leaves open: Privileged node p answers a request
-// of host h for AdminNetwork with the link p → h, delegable one hop. On p, h
-// and the app h passes the permit to then hold ConnectAction, which no request
-// may name.
-//
-// why h is no member: a member holds ConnectAction as itself
-// (AuthorizeMemberConnect), which would hide the rule pinned here.
-func TestAdminNetworkLinkGivesConnectAction(t *testing.T) {
-	userID, p := astral.GenerateIdentity(), astral.GenerateIdentity()
-	h, app := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, p)
-	ctx := astral.NewContext(nil)
-
-	indexPermit(t, authority, p, h, adminNetworkType, 1)
-	indexPermit(t, authority, h, app, adminNetworkType, 0)
-
-	for name, id := range map[string]*astral.Identity{"the host": h, "its app": app} {
-		if !authority.Authorize(ctx, connectAction(id)) {
-			t.Errorf("%v lacks ConnectAction on p through the admin_network link", name)
+	for _, c := range []struct {
+		issuer     *astral.Identity
+		action     string
+		delegation uint8
+	}{
+		{userID, connectType, 0},
+		{nodeID, connectType, 0},
+		{userID, connectType, 1},
+		{userID, adminNetworkType, 0},
+		{nodeID, adminNetworkType, 1},
+	} {
+		subject := astral.GenerateIdentity()
+		refusePermit(t, authority, c.issuer, subject, c.action, c.delegation)
+		if authority.Authorize(ctx, connectAction(subject)) || authority.Authorize(ctx, adminNetworkAction(subject)) {
+			t.Errorf("the subject of a refused %v contract holds Connect or AdminNetwork", c.action)
 		}
 	}
 }
 
-// TestAdminNetworkRefusesAConnectContract pins the converse: Connect does not
-// imply AdminNetwork.
-func TestAdminNetworkRefusesAConnectContract(t *testing.T) {
-	userID, nodeID, peer := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, nodeID)
-	ctx := astral.NewContext(nil)
-
-	indexPermit(t, authority, userID, peer, connectType, 0)
-
-	if !authority.Authorize(ctx, connectAction(peer)) {
-		t.Fatal("a connect_action permit from the user must cover ConnectAction")
-	}
-	if authority.Authorize(ctx, adminNetworkAction(peer)) {
-		t.Fatal("a connect_action permit must not cover AdminNetwork")
-	}
-}
-
-// TestConnectChainsThroughAdminNetwork pins what the actor is at each hop of
-// a ConnectAction walk. At the caller's level the actor is the caller, and
-// AdminNetwork implies Connect for it. At a contract link the actor is the
-// link's issuer: the user and this node admit Connect there, and neither a
-// member nor AdminNetwork does, so a holder of an undelegable admin_network
-// permit cannot hand ConnectAction on.
-func TestConnectChainsThroughAdminNetwork(t *testing.T) {
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-
-	cases := []struct {
-		name  string
-		chain func(t *testing.T, a *authsrc.Module, caller *astral.Identity)
-		want  bool
-	}{
-		{"a connect permit from the user", func(t *testing.T, a *authsrc.Module, caller *astral.Identity) {
-			indexPermit(t, a, userID, caller, connectType, 0)
-		}, true},
-		{"a connect permit from this node", func(t *testing.T, a *authsrc.Module, caller *astral.Identity) {
-			indexPermit(t, a, nodeID, caller, connectType, 0)
-		}, true},
-		{"admin_network delegated a hop by the user", func(t *testing.T, a *authsrc.Module, caller *astral.Identity) {
-			manager := astral.GenerateIdentity()
-			indexPermit(t, a, userID, manager, adminNetworkType, 1)
-			indexPermit(t, a, manager, caller, adminNetworkType, 0)
-		}, true},
-		{"admin_network delegated past its permit", func(t *testing.T, a *authsrc.Module, caller *astral.Identity) {
-			manager := astral.GenerateIdentity()
-			indexPermit(t, a, userID, manager, adminNetworkType, 0)
-			indexPermit(t, a, manager, caller, adminNetworkType, 0)
-		}, false},
-		{"connect from an undelegable admin_network holder", func(t *testing.T, a *authsrc.Module, caller *astral.Identity) {
-			manager := astral.GenerateIdentity()
-			indexPermit(t, a, userID, manager, adminNetworkType, 0)
-			indexPermit(t, a, manager, caller, connectType, 0)
-		}, false},
-		{"connect from a delegable admin_network holder", func(t *testing.T, a *authsrc.Module, caller *astral.Identity) {
-			manager := astral.GenerateIdentity()
-			indexPermit(t, a, userID, manager, adminNetworkType, 1)
-			indexPermit(t, a, manager, caller, connectType, 0)
-		}, false},
-		{"connect delegated a hop by the user", func(t *testing.T, a *authsrc.Module, caller *astral.Identity) {
-			peer := astral.GenerateIdentity()
-			indexPermit(t, a, userID, peer, connectType, 1)
-			indexPermit(t, a, peer, caller, connectType, 0)
-		}, true},
-		{"connect delegated past its permit", func(t *testing.T, a *authsrc.Module, caller *astral.Identity) {
-			peer := astral.GenerateIdentity()
-			indexPermit(t, a, userID, peer, connectType, 0)
-			indexPermit(t, a, peer, caller, connectType, 0)
-		}, false},
-		{"no permit", func(*testing.T, *authsrc.Module, *astral.Identity) {}, false},
-	}
-
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			authority, _ := connectWalk(t, userID, nodeID)
-			caller := astral.GenerateIdentity()
-			c.chain(t, authority, caller)
-
-			if got := authority.Authorize(astral.NewContext(nil), connectAction(caller)); got != c.want {
-				t.Fatalf("Connect authorized %v; want %v", got, c.want)
-			}
-		})
-	}
-}
-
-// TestConnectRefusesABannedAdminNetworkHolder: a caller the user banned is
-// refused ConnectAction even though it holds an admin_network permit, because
-// the veto runs before either Connect handler is asked.
-func TestConnectRefusesABannedAdminNetworkHolder(t *testing.T) {
-	userID, nodeID, manager := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+// TestConnectRefusesABannedMember: a member holds ConnectAction as itself
+// until the user bans it, because the veto runs before either Connect handler
+// is asked.
+func TestConnectRefusesABannedMember(t *testing.T) {
+	userID, nodeID, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
-	indexPermit(t, authority, userID, manager, adminNetworkType, 0)
-	if !authority.Authorize(ctx, connectAction(manager)) {
-		t.Fatal("an admin_network permit must cover ConnectAction before the ban")
+	seedMember(t, authority, userID, member, time.Hour)
+	if !authority.Authorize(ctx, connectAction(member)) {
+		t.Fatal("a member must hold ConnectAction before the ban")
 	}
 
-	seedBans(t, mod, sampleSigned(userID, manager))
+	seedBans(t, mod, sampleSigned(userID, member))
 
-	if authority.Authorize(ctx, connectAction(manager)) {
-		t.Fatal("a banned admin_network holder must not hold ConnectAction")
+	if authority.Authorize(ctx, connectAction(member)) {
+		t.Fatal("a banned member must not hold ConnectAction")
 	}
 }
 
 // TestExpelledMembersContractGrantsNothing: the ban veto, fed from SwarmState,
 // refuses an expelled member at every hop of a walk: the member acting as
 // itself, and the subject of a contract the member signed under a delegable
-// permit from the user. A subject whose chain skips the member keeps its
+// object read from the user. A subject whose chain skips the member keeps its
 // grant.
 func TestExpelledMembersContractGrantsNothing(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, viaMember, direct := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
+	read := func(id *astral.Identity) *objects.ReadObjectAction {
+		return &objects.ReadObjectAction{Check: authapi.NewCheck(id)}
+	}
 
 	seedMember(t, authority, userID, member, time.Hour)
-	indexPermit(t, authority, userID, member, adminNetworkType, 1)
-	indexPermit(t, authority, member, viaMember, adminNetworkType, 0)
-	indexPermit(t, authority, userID, direct, adminNetworkType, 0)
+	indexPermit(t, authority, userID, member, readObjectType, 1)
+	indexPermit(t, authority, member, viaMember, readObjectType, 0)
+	indexPermit(t, authority, userID, direct, readObjectType, 0)
 	for name, id := range map[string]*astral.Identity{"the member": member, "its subject": viaMember, "a direct subject": direct} {
-		if !authority.Authorize(ctx, adminNetworkAction(id)) {
-			t.Fatalf("%s lacks AdminNetwork before the ban", name)
+		if !authority.Authorize(ctx, read(id)) {
+			t.Fatalf("%s lacks the object read before the ban", name)
 		}
 	}
 
 	seedBans(t, mod, sampleSigned(userID, member))
 
-	if authority.Authorize(ctx, adminNetworkAction(member)) {
-		t.Error("the expelled member holds AdminNetwork as itself")
+	if authority.Authorize(ctx, read(member)) {
+		t.Error("the expelled member reads objects as itself")
 	}
-	if authority.Authorize(ctx, adminNetworkAction(viaMember)) {
-		t.Error("a contract the expelled member signed still grants AdminNetwork")
+	if authority.Authorize(ctx, read(viaMember)) {
+		t.Error("a contract the expelled member signed still grants the read")
 	}
-	if !authority.Authorize(ctx, adminNetworkAction(direct)) {
+	if !authority.Authorize(ctx, read(direct)) {
 		t.Error("the ban of the member refuses a subject whose chain skips it")
 	}
 }
@@ -403,8 +335,8 @@ func TestAdminNetworkNeverAsksConnect(t *testing.T) {
 }
 
 // TestConnectActionDelegatedByMemberIsRefused: a member connects as itself,
-// and a mod.nodes.connect_action contract it signs gives its subject nothing
-// here, because the member clause answers only for the caller.
+// and the index refuses a mod.nodes.connect_action contract it signs, so its
+// subject gets nothing.
 func TestConnectActionDelegatedByMemberIsRefused(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -412,7 +344,7 @@ func TestConnectActionDelegatedByMemberIsRefused(t *testing.T) {
 	ctx := astral.NewContext(nil)
 
 	seedMember(t, authority, userID, member, time.Hour)
-	indexPermit(t, authority, member, outsider, connectType, 0)
+	refusePermit(t, authority, member, outsider, connectType, 0)
 
 	if !mod.IsSwarmMember(member) {
 		t.Fatal("the member is not in the local swarm")

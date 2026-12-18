@@ -7,6 +7,7 @@ import (
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -25,8 +26,8 @@ func TestIndexAdmitsNodeIssuedPermitContractOnUnclaimedNode(t *testing.T) {
 	defer cancel()
 
 	// note: ProvisionApp fails when the index refuses the contract.
-	permits := []*authapi.Clause{{Type: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}}
-	token, err := n.Modules().Find("apphost").(apphost.Module).ProvisionApp(ctx, permits, false)
+	permits := []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}}
+	token, err := n.Modules().Find("apphost").(apphost.Module).ProvisionApp(ctx, permits)
 	if err != nil {
 		t.Fatalf("provision an app with a permit: %v", err)
 	}
@@ -80,7 +81,7 @@ func readContract(issuer, subject *astral.Identity) *authapi.SignedContract {
 	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,
 		Subject:   subject,
-		Clauses:   []*authapi.Clause{{Type: astral.String8(authapi.SeeObjectsAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 }

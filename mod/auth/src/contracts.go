@@ -13,10 +13,13 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// IndexContract admits, verifies and stores sc in the local DB; skips silently if already indexed.
+// IndexContract validates, admits, verifies and stores sc in the local DB; skips silently if already indexed.
 // Callers must hold no locks — the method acquires indexMu internally.
 // A newly stored contract runs every OnContractIndexed callback after indexMu is released.
 func (mod *Module) IndexContract(ctx *astral.Context, sc *authapi.SignedContract) error {
+	if err := validateClauses(sc); err != nil {
+		return err
+	}
 	if err := mod.admit(sc); err != nil {
 		return err
 	}
@@ -30,6 +33,19 @@ func (mod *Module) IndexContract(ctx *astral.Context, sc *authapi.SignedContract
 	mod.onIndexedMu.Unlock()
 	for _, fn := range callbacks {
 		fn(sc)
+	}
+	return nil
+}
+
+// validateClauses refuses a contract with a clause authapi.ValidateClause refuses.
+func validateClauses(sc *authapi.SignedContract) error {
+	if sc.IsNil() {
+		return authapi.ErrInvalidContract
+	}
+	for _, c := range sc.Clauses {
+		if err := authapi.ValidateClause(c, false); err != nil {
+			return fmt.Errorf("%w: %w", authapi.ErrInvalidContract, err)
+		}
 	}
 	return nil
 }

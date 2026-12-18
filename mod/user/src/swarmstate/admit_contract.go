@@ -22,8 +22,7 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Reject
 	}
 
-	// why: the entry comes from the network, and HasClause reads every clause.
-	if slices.Contains(sc.Clauses, nil) {
+	if slices.ContainsFunc(sc.Clauses, func(c *auth.Clause) bool { return auth.ValidateClause(c, false) != nil }) {
 		return Reject
 	}
 
@@ -50,7 +49,7 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 	// why: the issuer relays as the subject, and no node relays as the user.
 	// note: a member subject is refused by the node's index (admitToIndex);
 	// the set reads no membership that may arrive later.
-	if len(sc.HasClause(apphost.HostedAppAction{}.ObjectType())) > 0 && sc.Subject.IsEqual(swarmUser) {
+	if len(sc.HasClause(apphost.HostedIdentityRole{}.ObjectType())) > 0 && sc.Subject.IsEqual(swarmUser) {
 		return Reject
 	}
 

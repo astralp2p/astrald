@@ -2,6 +2,7 @@ package vfs
 
 import (
 	"crypto/sha256"
+	"errors"
 	"io"
 	"os"
 	"testing"
@@ -125,6 +126,14 @@ func authzIndex(t *testing.T, authority authmod.Module, sc *authapi.SignedContra
 	}
 }
 
+func authzRefused(t *testing.T, authority authmod.Module, sc *authapi.SignedContract) {
+	t.Helper()
+
+	if err := authority.IndexContract(testContext(), sc); !errors.Is(err, authapi.ErrInvalidClause) {
+		t.Fatalf("index contract: %v; want %v", err, authapi.ErrInvalidClause)
+	}
+}
+
 func readAction(actor, vfs *astral.Identity) *vfsapi.ReadAction {
 	return &vfsapi.ReadAction{Action: authapi.NewAction(actor), VFSID: vfs}
 }
@@ -225,19 +234,21 @@ func TestAContractIsHonouredOnlyOnceIndexed(t *testing.T) {
 	}
 }
 
+// TestAContractFromARootCallerIsHonoured: a write contract from the user is honoured; the index refuses a manage
+// contract from the node, since vfs.manage_action is not grantable.
 func TestAContractFromARootCallerIsHonoured(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, app, operator := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	authzIndex(t, authority, authzContract(t, mod.User.Identity(), app, &vfsapi.WriteAction{}, vfs))
-	authzIndex(t, authority, authzContract(t, mod.identity, operator, &vfsapi.ManageAction{}))
+	authzRefused(t, authority, authzContract(t, mod.identity, operator, &vfsapi.ManageAction{}))
 
 	if !authority.Authorize(ctx, writeAction(app, vfs)) {
 		t.Fatal("a write contract from the user is not honoured")
 	}
-	if !authority.Authorize(ctx, manageAction(operator)) {
-		t.Fatal("a manage contract from the node is not honoured")
+	if authority.Authorize(ctx, manageAction(operator)) {
+		t.Fatal("a refused manage contract from the node is honoured")
 	}
 }
 
@@ -443,16 +454,16 @@ func TestObjectRowsRefuseOnADatabaseError(t *testing.T) {
 	}
 }
 
-// TestSeeObjectsIsNodeLocal checks that the handler answers for the caller alone: a VFS identity cannot hand
-// reading its files by ObjectID down a contract chain.
-func TestSeeObjectsIsNodeLocal(t *testing.T) {
+// TestSeeObjectsIsNotHandedOn: the index refuses a see_objects contract from a VFS identity, so it cannot hand
+// reading its files by ObjectID down a contract chain; a VFS read contract does.
+func TestSeeObjectsIsNotHandedOn(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	vol := createVFS(t, mod, vfs)
 	file := addFile(t, mod, vol, vol.RootID, "a.txt", "hello\n")
 
-	authzIndex(t, authority, authzContract(t, vfs, app, &authapi.SeeObjectsAction{}))
+	authzRefused(t, authority, authzContract(t, vfs, app, &authapi.SeeObjectsAction{}))
 
 	if !authority.Authorize(ctx, seeAction(vfs, file.ObjectID)) {
 		t.Fatal("the VFS identity is refused its own file")

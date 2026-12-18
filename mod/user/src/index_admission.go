@@ -2,7 +2,6 @@ package user
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
@@ -15,21 +14,19 @@ import (
 var (
 	// errIncompleteContract answers a contract that names no issuer or subject.
 	errIncompleteContract = errors.New("incomplete contract")
-	// errNilPermit answers a contract that holds a nil permit.
-	errNilPermit = errors.New("contract holds a nil permit")
-	// errHostsSwarmIdentity answers a hosted_app contract to a swarm identity.
-	errHostsSwarmIdentity = errors.New("hosted_app contract to this node, the user or a member")
+	// errHostsSwarmIdentity answers a hosting contract to a swarm identity.
+	errHostsSwarmIdentity = errors.New("hosting contract to this node, the user or a member")
 )
 
 // admitToIndex is the rule of the auth index, which every path into it
 // passes, the indexer included. A node-local contract enters it (isNodeLocal);
 // another membership enters it once SwarmState holds it; any other contract
-// enters it when SwarmState would admit it. A hosted_app contract to this
+// enters it when SwarmState would admit it. A hosting contract to this
 // node, the user or a member never enters it.
 //
 // why the anchor: an app that stores objects and a peer that pushes them reach
 // the index too, and the index holds no swarm contract that SwarmState refuses.
-// why the hosted_app refusal, before the node-local clause: its issuer relays
+// why the hosting refusal, before the node-local clause: its issuer relays
 // as its subject, and no node relays as the user or a swarm node.
 // note: the rule reads no clock and no other ban; the walk and the vetoes
 // decide the power of an indexed contract.
@@ -37,10 +34,6 @@ func (mod *Module) admitToIndex(sc *auth.SignedContract) error {
 	switch {
 	case sc.IsNil() || sc.Issuer.IsZero() || sc.Subject.IsZero():
 		return errIncompleteContract
-	case slices.Contains(sc.Clauses, nil):
-		// why: HasClause and the auth index read every permit, and the
-		// indexer meets any object an app stores.
-		return errNilPermit
 	case mod.hostsSwarmIdentity(sc):
 		return errHostsSwarmIdentity
 	case mod.isNodeLocal(sc):
@@ -88,20 +81,13 @@ func (mod *Module) holdsKeyOf(id *astral.Identity) bool {
 	return err == nil
 }
 
-// hostsSwarmIdentity reports whether sc is a hosted_app contract to this node,
+// hostsSwarmIdentity reports whether sc is a hosting contract to this node,
 // the user or a member.
 func (mod *Module) hostsSwarmIdentity(sc *auth.SignedContract) bool {
-	if !grantsHostedApp(sc.Contract) {
+	if len(sc.HasClause(apphost.HostedIdentityRole{}.ObjectType())) == 0 {
 		return false
 	}
 	swarmUser := mod.Identity()
 	return sc.Subject.IsEqual(mod.node.Identity()) || sc.Subject.IsEqual(swarmUser) ||
 		swarmstate.IsMember(mod.swarmState, swarmUser, sc.Subject)
-}
-
-// grantsHostedApp reports whether c carries a hosted_app permit.
-//
-// note: c must hold no nil permit; HasClause reads every permit.
-func grantsHostedApp(c *auth.Contract) bool {
-	return c != nil && len(c.HasClause(apphost.HostedAppAction{}.ObjectType())) > 0
 }

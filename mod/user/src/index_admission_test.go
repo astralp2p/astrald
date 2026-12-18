@@ -14,7 +14,7 @@ import (
 )
 
 // readAction is a permit action outside the relay-for, member and management permits.
-const readAction = "mod.objects.read_action"
+const readAction = "mod.objects.read_object_action"
 
 // heldKeysCrypto is markerCrypto with a key index that holds the keys of held.
 type heldKeysCrypto struct {
@@ -164,7 +164,7 @@ func TestIndexRefusesHostingTheUser(t *testing.T) {
 			return hostedAppContract(f.nodeID, f.userID)
 		}},
 		{"a member hosts the user, beside another permit", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return contractWith(f.storeMember(t), f.userID, readAction, apphost.HostedAppAction{}.ObjectType())
+			return contractWith(f.storeMember(t), f.userID, readAction, apphost.HostedIdentityRole{}.ObjectType())
 		}},
 		{"an app this node holds hosts the user, whose key this node holds", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			f.keys.held = append(f.keys.held, f.userID)
@@ -263,22 +263,6 @@ func TestIndexAdmitsContractsBetweenHeldKeys(t *testing.T) {
 			return contractWith(astral.GenerateIdentity(), f.hold(), readAction)
 		}, false},
 	})
-}
-
-// TestIndexRefusesContractWithNilPermit: a contract holding a nil permit is
-// refused, not read. The rule it replaces read every permit of any contract
-// and panicked on a nil one, which the indexer meets in any object an app
-// stores.
-func TestIndexRefusesContractWithNilPermit(t *testing.T) {
-	for _, claimed := range []bool{false, true} {
-		f := newIndexFixture(t, claimed)
-		sc := hostedAppContract(f.nodeID, astral.GenerateIdentity())
-		sc.Clauses = append(sc.Clauses, nil)
-
-		if err := f.mod.admitToIndex(sc); !errors.Is(err, errNilPermit) {
-			t.Errorf("claimed %v: admitToIndex: %v; want %v", claimed, err, errNilPermit)
-		}
-	}
 }
 
 // TestIndexRefusesIncompleteContract: a contract without a body, an issuer or

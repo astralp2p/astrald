@@ -14,9 +14,11 @@ import (
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
-	"github.com/astralp2p/astral-go/api/shell"
+	"github.com/astralp2p/astral-go/api/user"
 	userapi "github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -28,7 +30,7 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-const seeObjectsType = "mod.auth.see_objects_action"
+const readObjectType = "mod.objects.read_object_action"
 
 // contractUser is the SwarmState of a claimed node for
 // apphost.request_contract. SwarmEach lists the seeded entries, then the
@@ -299,7 +301,7 @@ func checkFiledAndAnswered(t *testing.T, h *contractHost, answers []astral.Objec
 // once and nothing is filed. A link that misses a permit, names no request,
 // or has no live parent leaves the op to file a request.
 func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
-	seeObjects := permits(seeObjectsType)[0]
+	seeObjects := permits(readObjectType)[0]
 	discovery := discoveryPermit("echo")
 	for name, tc := range map[string]struct {
 		parent  bool
@@ -354,8 +356,8 @@ func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 // request of their own.
 func TestRequestContractFilesRequestOnce(t *testing.T) {
 	h := newContractHost(t, astral.GenerateIdentity())
-	asked := []*authapi.Clause{delegable(discoveryPermit("echo"), 2), permits(seeObjectsType)[0]}
-	want := []*authapi.Clause{discoveryPermit("echo"), permits(seeObjectsType)[0]}
+	asked := []*authapi.Clause{delegable(discoveryPermit("echo"), 2), permits(readObjectType)[0]}
+	want := []*authapi.Clause{discoveryPermit("echo"), permits(readObjectType)[0]}
 
 	first := requestContract(t, h.mod, h.app, asked)
 	checkFiledAndAnswered(t, h, first, want)
@@ -387,8 +389,8 @@ func TestRequestContractFilesRequestOnce(t *testing.T) {
 func TestRequestContractFilesAgainWhenTheAnsweredChainIsNotLive(t *testing.T) {
 	self, approver := astral.GenerateIdentity(), astral.GenerateIdentity()
 	h := newContractHost(t, self)
-	asked := permits(seeObjectsType)
-	answered := openRequestBy(self, h.app, seeObjectsType, time.Now())
+	asked := permits(readObjectType)
+	answered := openRequestBy(self, h.app, readObjectType, time.Now())
 	id := entryID(t, answered)
 	indexLink(t, h.authority, approver, self, id, delegable(asked[0], 1))
 	link := indexLink(t, h.authority, self, h.app, id, asked...)
@@ -399,27 +401,30 @@ func TestRequestContractFilesAgainWhenTheAnsweredChainIsNotLive(t *testing.T) {
 	checkFiledAndAnswered(t, h, answers, asked)
 }
 
-// TestRequestContractRefusesDeniedPermit: a permit that no request may ask
-// for, or an invalid one, refuses the call before a request is filed.
-func TestRequestContractRefusesDeniedPermit(t *testing.T) {
+// TestRequestContractRefusesInvalidClause: a role, even at Delegation 0, an
+// action that is not grantable and an invalid clause refuse the call before a
+// request is filed.
+func TestRequestContractRefusesInvalidClause(t *testing.T) {
 	for name, tc := range map[string]struct {
 		permit *authapi.Clause
-		want   error
+		want   string
 	}{
-		"sudo":                {permits(authapi.SudoAction{}.ObjectType())[0], authmod.ErrNotRequestable},
-		"hosted_app":          {permits(apphostapi.HostedAppAction{}.ObjectType())[0], authmod.ErrNotRequestable},
-		"shell":               {permits(shell.ShellAction{}.ObjectType())[0], authmod.ErrNotRequestable},
-		"an unknown action":   {permits("test.unknown_action")[0], authapi.ErrInvalidClause},
-		"constraints ignored": {withConstraints(permits(shell.ShellAction{}.ObjectType())[0]), authapi.ErrInvalidClause},
+		"a role":              {permits(user.SwarmMemberRole{}.ObjectType())[0], "a role is not requestable"},
+		"the hosting role":    {permits(apphostapi.HostedIdentityRole{}.ObjectType())[0], "a role is not requestable"},
+		"sudo":                {permits(authapi.SudoAction{}.ObjectType())[0], "not grantable"},
+		"hosted_app":          {permits(apphostapi.HostedAppAction{}.ObjectType())[0], "not grantable"},
+		"a derived action":    {permits(user.AdoptNodeAction{}.ObjectType())[0], "not grantable"},
+		"an unknown action":   {permits("test.unknown_action")[0], "unknown type"},
+		"constraints missing": {permits(vfs.ReadAction{}.ObjectType())[0], "requires constraints"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newContractHost(t, astral.GenerateIdentity())
-			asked := []*authapi.Clause{permits(seeObjectsType)[0], tc.permit}
+			asked := []*authapi.Clause{permits(readObjectType)[0], tc.permit}
 
 			got := refusalOf(t, requestContract(t, h.mod, h.app, asked))
 
-			if !strings.HasPrefix(got, tc.want.Error()) {
-				t.Fatalf("answered %q; want %q", got, tc.want)
+			if !strings.HasPrefix(got, authapi.ErrInvalidClause.Error()) || !strings.Contains(got, tc.want) {
+				t.Fatalf("answered %q; want an invalid clause refusal with %q", got, tc.want)
 			}
 			if n := len(h.user.filedRequests()); n != 0 {
 				t.Fatalf("filed %d requests for a refused permit; want none", n)
@@ -441,7 +446,7 @@ func withConstraints(p *authapi.Clause) *authapi.Clause {
 // unclaimed node and a call that asks for no permit, and reads and writes no
 // SwarmState entry.
 func TestRequestContractRefusalRows(t *testing.T) {
-	asked := permits(seeObjectsType)
+	asked := permits(readObjectType)
 	for name, tc := range map[string]struct {
 		call func(*testing.T, *contractHost) []astral.Object
 		want string
@@ -499,7 +504,7 @@ func TestRequestContractOnUnclaimedNodeNamesNoRegistration(t *testing.T) {
 	h := newContractHost(t, astral.GenerateIdentity())
 	h.user.owner = nil
 
-	got := refusalOf(t, requestContract(t, h.mod, h.app, permits(seeObjectsType)))
+	got := refusalOf(t, requestContract(t, h.mod, h.app, permits(readObjectType)))
 
 	if got != ErrNoUser.Error() {
 		t.Fatalf("answered %q; want %q", got, ErrNoUser)
@@ -515,7 +520,7 @@ func TestRequestContractOnUnclaimedNodeNamesNoRegistration(t *testing.T) {
 // answers a second call for the same permits at once, and nothing is filed.
 // On a Member host the same link leaves the op to file a request.
 func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
-	asked := permits(seeObjectsType, authapi.ServeObjectsAction{}.ObjectType())
+	asked := permits(readObjectType, objectsapi.SearchObjectAction{}.ObjectType())
 	for _, tc := range []struct {
 		name    string
 		powers  []string
@@ -583,10 +588,10 @@ func TestRequestContractRefusesAboveOpenRequestCap(t *testing.T) {
 			return openRequestBy(self, app, fmt.Sprintf("test.action_%d", i), now)
 		}, maxOpenContractRequestsPerApp, capRefused},
 		"per node": {func(self, _ *astral.Identity, _ int) astral.Object {
-			return openRequestBy(self, astral.GenerateIdentity(), seeObjectsType, now)
+			return openRequestBy(self, astral.GenerateIdentity(), readObjectType, now)
 		}, maxOpenContractRequests, capRefused},
 		"a repeated call at the cap": {func(self, app *astral.Identity, i int) astral.Object {
-			return openRequestBy(self, app, []string{seeObjectsType, "test.a", "test.b", "test.c"}[i], now)
+			return openRequestBy(self, app, []string{readObjectType, "test.a", "test.b", "test.c"}[i], now)
 		}, maxOpenContractRequestsPerApp, capReattached},
 		"timed out": {func(self, app *astral.Identity, i int) astral.Object {
 			return openRequestBy(self, app, fmt.Sprintf("test.action_%d", i), now.Add(-2*time.Hour))
@@ -601,7 +606,7 @@ func TestRequestContractRefusesAboveOpenRequestCap(t *testing.T) {
 				h.user.seeded = append(h.user.seeded, tc.seed(h.mod.node.Identity(), h.app, i))
 			}
 
-			answers := requestContract(t, h.mod, h.app, permits(seeObjectsType))
+			answers := requestContract(t, h.mod, h.app, permits(readObjectType))
 
 			checkCapOutcome(t, h, answers, tc.outcome)
 		})
@@ -615,7 +620,7 @@ func checkCapOutcome(t *testing.T, h *contractHost, answers []astral.Object, wan
 	filed := len(h.user.filedRequests())
 	switch want {
 	case capFiled:
-		checkFiledAndAnswered(t, h, answers, permits(seeObjectsType))
+		checkFiledAndAnswered(t, h, answers, permits(readObjectType))
 	case capReattached:
 		if filed != 0 || len(answers) != 3 {
 			t.Fatalf("a repeated call at the cap filed %d requests and answered %v; want it to re-attach", filed, answers)
@@ -672,7 +677,7 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 	h.user.members = []*astral.Identity{secp256k1api.Identity(secp256k1api.PublicKey(approverKey))}
 
 	request := requestIDOf(t, "request")
-	asked := []*authapi.Clause{discoveryPermit("echo", "inference"), permits(seeObjectsType)[0]}
+	asked := []*authapi.Clause{discoveryPermit("echo", "inference"), permits(readObjectType)[0]}
 	parent := signedLink(t, approverKey, hostKey, request, delegable(asked[0], 1), delegable(asked[1], 1))
 	link := signedLink(t, hostKey, appKey, request, asked...)
 	for _, sc := range []*authapi.SignedContract{parent, link} {

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -25,7 +26,7 @@ func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 
 	app := provisionApp(t, b)
-	requestID := fileContractRequest(t, b, app, auth.SeeObjectsAction{}.ObjectType())
+	requestID := fileContractRequest(t, b, app, objectsapi.ReadObjectAction{}.ObjectType())
 	answerAsUser(t, a, requestID)
 	awaitAppLink(t, requestID, app, storeA, storeB)
 
@@ -78,7 +79,7 @@ func TestChainWithoutHostLinkRefused(t *testing.T) {
 	alone := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:    b.Identity(),
 		Subject:   app,
-		Clauses:   []*auth.Clause{{Type: astral.String8(auth.SeeObjectsAction{}.ObjectType())}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	if err := authOf(b).SignContract(ctx, alone); err != nil {
@@ -88,12 +89,12 @@ func TestChainWithoutHostLinkRefused(t *testing.T) {
 		t.Fatalf("index the app link on a: %v", err)
 	}
 
-	see := &auth.SeeObjectsAction{Action: auth.NewAction(app)}
+	see := &objectsapi.ReadObjectAction{Check: auth.NewCheck(app), ObjectID: &astral.ObjectID{Size: 1}}
 	if authOf(a).Authorize(ctx, see) {
 		t.Fatal("a allows the app SeeObjects through b's link alone; want a refusal")
 	}
 
-	requestID := fileContractRequest(t, b, app, auth.SeeObjectsAction{}.ObjectType())
+	requestID := fileContractRequest(t, b, app, objectsapi.ReadObjectAction{}.ObjectType())
 	answerAsUser(t, a, requestID)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b))
 	if !authOf(a).Authorize(ctx, see) {

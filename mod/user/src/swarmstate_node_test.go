@@ -282,7 +282,7 @@ func requireEntryNotListed(t *testing.T, from, to *nodetest.Node, id *astral.Obj
 // filedRequest returns a request for a Sudo permit that filer files and key
 // signs.
 //
-// why Sudo: no request may ask for it (authmod.RequestablePermit), so no node
+// why Sudo: no request may ask for it (auth.ValidateClause), so no node
 // answers the request, and a set holds only the entries a test adds.
 func filedRequest(t *testing.T, filer *astral.Identity, key *cryptoapi.PrivateKey) *user.SignedContractRequest {
 	t.Helper()

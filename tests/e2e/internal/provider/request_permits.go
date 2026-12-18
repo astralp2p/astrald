@@ -44,9 +44,9 @@ func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits 
 //     links its app.
 //
 // An answer as "node" on a Member or Trusted node, or on the host that filed
-// the request, is refused "no power". A permit for an action on the deny-list
-// of astrald mod/auth/requestable.go, StoreObjects among them, is refused by
-// apphost.request_contract at once with "action not requestable", and no
+// the request, is refused "no power". A permit for an action that is not
+// grantable (auth.ValidateClause in astral-go), StoreObjects among them, is
+// refused by apphost.request_contract at once with "not grantable", and no
 // answer gives it.
 //
 // why the answerer tries again: the request of an app on a Member host reaches

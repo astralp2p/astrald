@@ -138,7 +138,7 @@ func (mod *Module) mayApprove(ctx *astral.Context, a *user.ApproveContractReques
 	}
 	for _, p := range r.Permits {
 		action, ok := astral.New(string(p.Type)).(authapi.Authorizable)
-		if !ok || authmod.RequestablePermit(p) != nil {
+		if !ok || authapi.ValidateClause(p, true) != nil {
 			return false
 		}
 		action.SetActor(a.Actor())

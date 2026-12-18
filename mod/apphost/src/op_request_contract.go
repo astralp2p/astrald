@@ -13,7 +13,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/mod/apphost"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // ErrNoPermits answers an apphost.request_contract that asks for no permit.
@@ -123,7 +122,7 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 
 // receivePermits reads the permits of an apphost.request_contract until eos
 // and returns them with Delegation zero. It refuses an empty list and a
-// permit authmod.RequestablePermit refuses.
+// permit authapi.ValidateClause refuses as requested.
 //
 // why Delegation zero: the app's link is the last of its chain and carries
 // each permit undelegable; the parent link carries it one higher.
@@ -137,7 +136,7 @@ func receivePermits(ch *channel.Channel) ([]*authapi.Clause, error) {
 		return nil, ErrNoPermits
 	}
 	for _, p := range asked {
-		if err := authmod.RequestablePermit(p); err != nil {
+		if err := authapi.ValidateClause(p, true); err != nil {
 			return nil, err
 		}
 	}

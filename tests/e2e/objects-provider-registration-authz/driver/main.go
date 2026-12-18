@@ -38,7 +38,7 @@ const (
 	notPermitted   = "not permitted"
 	selfRefusal    = "node identity cannot register as an external discoverer"
 	originRefusal  = "origin not allowed: network"
-	notRequestable = "action not requestable"
+	notRequestable = "not grantable"
 )
 
 // cellApp is one app of the matrix: its permits and the roles node1 must
@@ -197,8 +197,8 @@ func startApps(ctx *astral.Context, user *astrald.Client, n1 provider.Node) (map
 // answerer, and checks that apphost.request_contract refuses it with
 // notRequestable.
 //
-// why a refusal: StoreObjects is on the deny-list of astrald
-// mod/auth/requestable.go, so no request may ask for it and no answer gives it.
+// why a refusal: StoreObjects is not a grantable action (auth.ValidateClause in
+// astral-go), so no request may ask for it and no answer gives it.
 func requestStore(ctx *astral.Context, app *provider.App, user *astrald.Client, f *facts) error {
 	cctx, cancel := ctx.WithTimeout(callTimeout)
 	defer cancel()

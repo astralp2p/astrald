@@ -24,7 +24,7 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID, _ astral
 // approveContractRequest returns signer's Approval, this node's proposal of
 // the link from signer to the filer, and signer's signature on it, in the
 // order the set admits them.
-// why the deny-list here too: an external authority answers the action without mayApprove.
+// why the clause check here too: an external authority answers the action without mayApprove.
 // Design: https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func approveContractRequest(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
 	r, _ := req.(*userapi.SignedContractRequest)
@@ -32,7 +32,7 @@ func approveContractRequest(mod *Module, ctx *astral.Context, signer *astral.Ide
 		return nil, usermod.ErrNotAnswerable
 	}
 	for _, p := range r.Permits {
-		if err := authmod.RequestablePermit(p); err != nil {
+		if err := authapi.ValidateClause(p, true); err != nil {
 			return nil, fmt.Errorf("%w: %w", usermod.ErrNoPower, err)
 		}
 	}

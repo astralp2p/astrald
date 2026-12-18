@@ -45,9 +45,9 @@ class TestRequestContract(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_refusal_raises(self):
         async def script(qs):
-            return [envelope("error_message", "action not requestable")]
+            return [envelope("error_message", "invalid clause: mod.auth.store_objects_action: not grantable")]
         with connecting({"host": FakeClient(script)}):
-            with self.assertRaisesRegex(jsonops.OpError, "action not requestable"):
+            with self.assertRaisesRegex(jsonops.OpError, "not grantable"):
                 await permits.request_contract("host", "app-token", ["mod.auth.a"])
 
     async def test_an_answer_without_a_contract_raises(self):

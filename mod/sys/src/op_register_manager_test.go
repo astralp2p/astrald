@@ -49,13 +49,12 @@ func TestRegisterManagerProvisionsWithoutBindings(t *testing.T) {
 }
 
 // TestRegisterManagerProvisionsFromContractPermitsOnly: the manager's one
-// permit list is the ContractPermits of the request, passed on as sent with
-// sudo allowed.
+// permit list is the ContractPermits of the request, passed on as sent.
 func TestRegisterManagerProvisionsFromContractPermitsOnly(t *testing.T) {
 	mod, apps, _ := freshModule()
 	permits := []*auth.Clause{
-		{Type: "mod.auth.admin_network_action", Delegation: 1},
-		{Type: "mod.auth.sudo_action"},
+		{Type: "mod.objects.read_object_action", Delegation: 1},
+		{Type: "mod.objects.search_object_action"},
 	}
 
 	w := registerManager(t, mod, &sys.RegisterManagerRequest{Name: "control-plane", ContractPermits: permits})
@@ -67,8 +66,8 @@ func TestRegisterManagerProvisionsFromContractPermitsOnly(t *testing.T) {
 	for i, p := range apps.permits {
 		got[i] = fmt.Sprintf("%v/%v", p.Type, p.Delegation)
 	}
-	if want := []string{"mod.auth.admin_network_action/1", "mod.auth.sudo_action/0"}; !slices.Equal(got, want) || !apps.allowSudo {
-		t.Fatalf("ProvisionApp got permits %v, allowSudo %v; want %v, true", got, apps.allowSudo, want)
+	if want := []string{"mod.objects.read_object_action/1", "mod.objects.search_object_action/0"}; !slices.Equal(got, want) {
+		t.Fatalf("ProvisionApp got permits %v; want %v", got, want)
 	}
 }
 

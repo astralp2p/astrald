@@ -24,7 +24,7 @@ refused registrant is never dialed.
      node1 at once, for a run-unique id and word, within 8 s of the first
      lease. The driver reads every app's counter for each op.
 - **oracle** `verify.py`:
-  - `store`'s request was refused with `action not requestable`, so `store`
+  - `store`'s request was refused with `not grantable`, so `store`
     holds no permit, as `none` does (the driver's `store_not_requestable`
     check).
   - The cells covered by the grant answer a lease of exactly 10 s: `all` x3,
@@ -58,8 +58,8 @@ oracle accepts either text.
 
 ## Why `store` is refused its request
 
-StoreObjects is on the deny-list of `mod/auth/requestable.go`: only the User
-and the node hold it at a chain link, so no request may ask for it.
+StoreObjects is not grantable (`auth.ValidateClause` in astral-go), so no
+request may ask for it.
 `apphost.request_contract` refuses it at once, before it files a request. A
 refusal with any other text, or a contract, fails the check.
 

@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -15,11 +16,11 @@ import (
 )
 
 var (
-	memberRole      = user.SwarmMemberRole{}.ObjectType()
-	managerRole     = user.SwarmManagerRole{}.ObjectType()
-	trustedRole     = user.SwarmTrustedMemberRole{}.ObjectType()
-	hostedAppAction = apphost.HostedAppAction{}.ObjectType()
-	otherAction     = "mod.test.action"
+	memberRole  = user.SwarmMemberRole{}.ObjectType()
+	managerRole = user.SwarmManagerRole{}.ObjectType()
+	trustedRole = user.SwarmTrustedMemberRole{}.ObjectType()
+	hostedRole  = apphost.HostedIdentityRole{}.ObjectType()
+	otherAction = objects.ReadObjectAction{}.ObjectType()
 )
 
 // signContract signs c by issuer and by subject.
@@ -47,6 +48,19 @@ func contract(t *testing.T, issuer, subject key, action string, expiresAt time.T
 		ExpiresAt: astral.Time(expiresAt),
 	}
 	return signContract(t, c, issuer, subject)
+}
+
+// delegable re-signs sc with each clause delegable one hop.
+func delegable(t *testing.T, sc *auth.SignedContract, issuer, subject key) *auth.SignedContract {
+	t.Helper()
+	c := *sc.Contract
+	c.Clauses = nil
+	for _, p := range sc.Clauses {
+		d := *p
+		d.Delegation = 1
+		c.Clauses = append(c.Clauses, &d)
+	}
+	return signContract(t, &c, issuer, subject)
 }
 
 // membership returns the Membership issuer gives subject.
@@ -161,10 +175,10 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ContractOfMemberWithExpiredMembership",
 			[]astral.Object{contract(t, u, m, memberRole, earlier)},
 			contract(t, m, x, otherAction, later), Accept},
-		{"HostedAppOfMemberHost", []astral.Object{memberM}, contract(t, m, x, hostedAppAction, later), Accept},
-		{"HostedAppOfNonMemberHostNotYet", nil, contract(t, x, x, hostedAppAction, later), NotYet},
-		{"HostedAppToMemberLeftToTheIndex", []astral.Object{memberM}, contract(t, x, m, hostedAppAction, later), Accept},
-		{"HostedAppToUserRejected", nil, contract(t, x, u, hostedAppAction, later), Reject},
+		{"HostedAppOfMemberHost", []astral.Object{memberM}, contract(t, m, x, hostedRole, later), Accept},
+		{"HostedAppOfNonMemberHostNotYet", nil, contract(t, x, x, hostedRole, later), NotYet},
+		{"HostedAppToMemberLeftToTheIndex", []astral.Object{memberM}, contract(t, x, m, hostedRole, later), Accept},
+		{"HostedAppToUserRejected", nil, contract(t, x, u, hostedRole, later), Reject},
 		{"ExpulsionIssuerMustBeUser", nil, expulsion(t, u, m.id), Accept},
 		{"ExpulsionOfMemberRejected", []astral.Object{memberM}, expulsion(t, m, x.id), Reject},
 		{"ExpulsionOfUserRejected", nil, expulsion(t, u, u.id), Reject},
@@ -177,6 +191,9 @@ func TestAnchorsByKind(t *testing.T) {
 			Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}}, Reject},
 		{"MembershipWithNilPermitRejected", nil, &auth.SignedContract{Contract: &auth.Contract{
 			Issuer: u.id, Subject: m.id, Clauses: append([]*auth.Clause{nil}, memberM.Clauses...)}}, Reject},
+		{"MembershipWithDelegableRoleRejected", nil, delegable(t, membership(t, u, m), u, m), Reject},
+		{"ContractWithDerivedActionRejected", nil, contract(t, u, x, user.AdoptNodeAction{}.ObjectType(), later), Reject},
+		{"ContractWithOldActionRejected", []astral.Object{memberM}, contract(t, m, x, apphost.HostedAppAction{}.ObjectType(), later), Reject},
 	}
 	tests = append(tests, requestCases(t, u, m)...)
 	tests = append(tests, answerCases(t, u, m)...)

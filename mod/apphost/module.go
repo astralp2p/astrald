@@ -36,9 +36,8 @@ type Module interface {
 
 	// ProvisionApp mints an App identity with no registration request: a key
 	// pair, its hosting contract carrying permits, and an access token. Before it writes
-	// anything, it refuses a permit that RequestablePermit (mod/auth) refuses;
-	// allowSudo lifts the refusal of mod.auth.sudo_action alone.
-	ProvisionApp(ctx *astral.Context, permits []*auth.Clause, allowSudo bool) (*apphost.AccessToken, error)
+	// anything, it refuses a permit that auth.ValidateClause refuses as requested.
+	ProvisionApp(ctx *astral.Context, permits []*auth.Clause) (*apphost.AccessToken, error)
 
 	// MintApp mints an identity and its hosting contract, with no token.
 	MintApp(ctx *astral.Context) (*astral.Identity, error)

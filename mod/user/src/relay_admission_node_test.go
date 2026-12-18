@@ -59,7 +59,7 @@ func hostedBy(t *testing.T, host *astral.Identity) (*authapi.SignedContract, *as
 	sc := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    host,
 		Subject:   app,
-		Clauses:   []*authapi.Clause{{Type: astral.String8(apphost.HostedAppAction{}.ObjectType())}},
+		Clauses:   []*authapi.Clause{{Type: astral.String8(apphost.HostedIdentityRole{}.ObjectType())}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}}
 	var err error

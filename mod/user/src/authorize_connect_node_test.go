@@ -89,10 +89,9 @@ func permitTo(issuer, subject *astral.Identity, action string) *authapi.Contract
 }
 
 // TestMemberKeepsConnectivityBetweenRealNodes: on a, a sibling m that the user made a Member
-// reaches nodes.resolve_endpoints, which checks ConnectAction, as itself, and is refused
-// nodes.links, which checks AdminNetwork. An outsider is refused resolve_endpoints, and stays
-// refused once it holds a mod.nodes.connect_action or a mod.auth.admin_network_action contract
-// that m signed and a indexed, because a Member's rights answer only for the Member itself.
+// reaches nodes.resolve_endpoints as itself, and is refused nodes.links. An outsider is refused
+// resolve_endpoints, and stays refused when m signs it a contract for the action the op asks or
+// for the member role delegable, because a's index refuses both clauses.
 func TestMemberKeepsConnectivityBetweenRealNodes(t *testing.T) {
 	a := nodetest.Run(t, connectConfig)
 	m, outsider := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
@@ -122,10 +121,16 @@ func TestMemberKeepsConnectivityBetweenRealNodes(t *testing.T) {
 		t.Fatalf("the outsider on a: %v; want %v", err, authapi.ErrNotPermitted)
 	}
 
-	for _, action := range []string{nodes.ConnectAction{}.ObjectType(), authapi.AdminNetworkAction{}.ObjectType()} {
-		indexSigned(t, permitTo(m.Identity(), outsider.Identity(), action), m, outsider, a)
+	resolve := permitTo(m.Identity(), outsider.Identity(), nodes.ResolveEndpointsAction{}.ObjectType())
+	member := permitTo(m.Identity(), outsider.Identity(), user.SwarmMemberRole{}.ObjectType())
+	member.Clauses[0].Delegation = 1
+	for _, c := range []*authapi.Contract{resolve, member} {
+		sc := signedBy(t, c, m, outsider)
+		if err := authOf(a).IndexContract(astral.NewContext(nil), sc); !errors.Is(err, authapi.ErrInvalidClause) {
+			t.Fatalf("a indexes m's %v contract: %v; want %v", c.Clauses[0].Type, err, authapi.ErrInvalidClause)
+		}
 		if err := resolveOn(outsider, a); !errors.Is(err, authapi.ErrNotPermitted) {
-			t.Fatalf("the outsider holding m's %v contract on a: %v; want %v", action, err, authapi.ErrNotPermitted)
+			t.Fatalf("the outsider after m's %v contract on a: %v; want %v", c.Clauses[0].Type, err, authapi.ErrNotPermitted)
 		}
 	}
 }

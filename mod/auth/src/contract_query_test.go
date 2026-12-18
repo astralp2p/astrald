@@ -169,7 +169,7 @@ func rebuildCases(t *testing.T) []rebuildCase {
 	mixed := []*auth.Clause{
 		permit(0),
 		constrainedPermit(2),
-		{Type: "test.other", Constraints: twoConstraints, Delegation: 255},
+		{Type: "test.action", Constraints: twoConstraints, Delegation: 255},
 	}
 
 	return []rebuildCase{

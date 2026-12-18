@@ -8,7 +8,7 @@ import (
 
 // A query whose q.Extra lists no relay, to a target with no link: a link is
 // retrieved to the target once and, when that fails, the query answers at
-// once and nothing reaches the linked sibling. An app this node holds no hosted_app
+// once and nothing reaches the linked sibling. An app this node holds no hosting
 // contract for is a missing route; a node identity this node holds an
 // endpoint for is unavailable, since a later attempt may link to it.
 func TestRouteMissWithoutRelayFailsFast(t *testing.T) {
@@ -17,7 +17,7 @@ func TestRouteMissWithoutRelayFailsFast(t *testing.T) {
 		endpoint bool
 		assert   func(t *testing.T, err error)
 	}{
-		{"an app without a hosted_app contract", false, assertRouteNotFound},
+		{"an app without a hosting contract", false, assertRouteNotFound},
 		{"a node with a stored endpoint", true, func(t *testing.T, err error) {
 			assertRejectedWith(t, err, astral.CodeUnavailable)
 		}},

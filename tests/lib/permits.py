@@ -18,10 +18,10 @@ Who answers (astrald `mod/user/src/answer_contract.go`):
   but for a Privileged filer only.
 
 An answer `as=node` on a Member or Trusted node, or on the host that filed the
-request, is refused `no power`. A permit for an action on the deny-list of
-astrald `mod/auth/requestable.go`, StoreObjects among them, is refused by
-`apphost.request_contract` at once with `action not requestable`, and no
-answer gives it.
+request, is refused `no power`. A permit for an action that is not grantable
+(`auth.ValidateClause` in astral-go), StoreObjects among them, is refused by
+`apphost.request_contract` at once with `not grantable`, and no answer gives
+it.
 
 why raw queries: astral-py binds neither `apphost.request_contract`,
 `user.swarm_requests` nor `user.answer_request`, and the node's own JSON form

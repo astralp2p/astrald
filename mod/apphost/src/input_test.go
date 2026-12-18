@@ -37,7 +37,7 @@ func discoveryPermit(names ...astral.String8) *auth.Clause {
 	if err := cs.Append(scope); err != nil {
 		panic(err)
 	}
-	return &auth.Clause{Type: astral.String8(services.ServiceDiscoveryAction{}.ObjectType()), Constraints: cs}
+	return &auth.Clause{Type: astral.String8(services.DiscoverServiceAction{}.ObjectType()), Constraints: cs}
 }
 
 // routeSending dispatches one query from caller to one op, sends obj as the

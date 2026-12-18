@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -35,7 +36,7 @@ func contractRequest(filer, identity *astral.Identity) *userapi.SignedContractRe
 // resultOf returns a contract from issuer to subject that names req as
 // RequestID, signed by both.
 func resultOf(issuer, subject *astral.Identity, req *astral.ObjectID) *auth.SignedContract {
-	sc := contractWith(issuer, subject, auth.SeeObjectsAction{}.ObjectType())
+	sc := contractWith(issuer, subject, objectsapi.ReadObjectAction{}.ObjectType())
 	sc.RequestID = req
 	return sc
 }

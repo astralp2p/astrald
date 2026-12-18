@@ -25,7 +25,7 @@ func TestHostedAppServesOnABootedNode(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	token, err := n.Modules().Find(apphost.ModuleName).(apphost.Module).ProvisionApp(ctx, nil, false)
+	token, err := n.Modules().Find(apphost.ModuleName).(apphost.Module).ProvisionApp(ctx, nil)
 	if err != nil {
 		t.Fatalf("provision an app: %v", err)
 	}

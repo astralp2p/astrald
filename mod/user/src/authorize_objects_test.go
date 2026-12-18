@@ -101,9 +101,9 @@ func TestAuthorizeObjectAccessRefusesZeroActorOnUnclaimedNode(t *testing.T) {
 // authorizers matrix through the real auth walk, with both SeeObjects handlers
 // registered as LoadDependencies registers them. The user, this node, a
 // Privileged and a Trusted node read objects as themselves; a Member and a
-// Privileged node of another user's swarm are refused. A see_objects contract
-// that a Member signs gives its subject nothing, and the same contract signed
-// by the user carries.
+// Privileged node of another user's swarm are refused. The index refuses a
+// see_objects contract that a Member or the user signs, so its subject gets
+// nothing.
 func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, mod := connectWalk(t, userID, nodeID)
@@ -134,12 +134,11 @@ func TestMemberLosesObjectReadsOnSiblings(t *testing.T) {
 	}
 
 	fromMember, fromUser := astral.GenerateIdentity(), astral.GenerateIdentity()
-	indexPermit(t, authority, member, fromMember, seeObjectsType, 0)
-	indexPermit(t, authority, userID, fromUser, seeObjectsType, 0)
-	if authority.Authorize(ctx, seeObjectsAction(fromMember)) {
-		t.Error("a see_objects contract from a Member authorized its subject")
-	}
-	if !authority.Authorize(ctx, seeObjectsAction(fromUser)) {
-		t.Error("a see_objects contract from the user must carry")
+	refusePermit(t, authority, member, fromMember, seeObjectsType, 0)
+	refusePermit(t, authority, userID, fromUser, seeObjectsType, 0)
+	for name, id := range map[string]*astral.Identity{"a Member": fromMember, "the user": fromUser} {
+		if authority.Authorize(ctx, seeObjectsAction(id)) {
+			t.Errorf("a refused see_objects contract from %s authorized its subject", name)
+		}
 	}
 }

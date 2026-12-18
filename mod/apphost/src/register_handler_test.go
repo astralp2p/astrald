@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
@@ -445,15 +446,15 @@ func TestRegistrationSignsTheHostingContractAlone(t *testing.T) {
 }
 
 // TestProvisionAppSignsManagerPermitsAsGiven: sys.register_manager passes the
-// manager's contract permits through ProvisionApp, which signs them, with the
+// manager's grantable clauses through ProvisionApp, which signs them, with the
 // Delegation they carry, in the manager's one hosting contract.
 func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
 	mod := hostingRegistrar(t)
 	signer := permitSigner{signed: make(chan *authapi.Contract, 4)}
 	mod.Auth = signer
 
-	permit := &authapi.Clause{Type: "mod.auth.admin_network_action", Delegation: 2}
-	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*authapi.Clause{permit}, false); err != nil {
+	permit := &authapi.Clause{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType()), Delegation: 2}
+	if _, err := mod.ProvisionApp(astral.NewContext(nil), []*authapi.Clause{permit}); err != nil {
 		t.Fatalf("ProvisionApp: %v", err)
 	}
 	if len(signer.signed) != 1 {
@@ -463,7 +464,7 @@ func TestProvisionAppSignsManagerPermitsAsGiven(t *testing.T) {
 	if got, want := actions(c.Clauses), append(slices.Clone(hostingClauses), string(permit.Type)); !slices.Equal(got, want) {
 		t.Fatalf("the contract holds %v; want %v", got, want)
 	}
-	if d := c.Clauses[2].Delegation; d != 2 {
+	if d := c.Clauses[len(hostingClauses)].Delegation; d != 2 {
 		t.Fatalf("the permit was signed with Delegation %d; want 2", d)
 	}
 }

@@ -1,6 +1,7 @@
 package apphost_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -114,11 +115,9 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *cryptoapi.Pri
 // register_self_approve in its default state, off, user.answer_request
 // refuses to approve the host's own registration as the node with "no power",
 // for the host and for the user calling it, and the host holds no Approval of
-// it. An app the host granted the answer action may not call the op.
+// it. An app the host signs the answer action to may not call the op, since
+// the host's index refuses that contract.
 //
-// why the app's grant: the right to call is the node's, the user's and the
-// manager's alone, and the host's clause is node-local, so a contract the
-// host signs hands on nothing.
 // why the user too: the host would issue the Approval as the node, and the
 // host may not approve its own registration.
 func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
@@ -127,7 +126,7 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	token, err := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module).ProvisionApp(ctx, nil, false)
+	token, err := n.Modules().Find(apphostmod.ModuleName).(apphostmod.Module).ProvisionApp(ctx, nil)
 	if err != nil {
 		t.Fatalf("provision the manager: %v", err)
 	}
@@ -153,11 +152,8 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	}
 }
 
-// grantAnswer has n sign and index a contract from n to app for the answer
-// action of an app registration.
-//
-// why not through ProvisionApp: it refuses the answer action, which no request
-// may ask for (authmod.RequestablePermit).
+// grantAnswer has n sign a contract from n to app for the answer action of an
+// app registration, and checks that n's index refuses it: the action is not grantable.
 func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astral.Identity) {
 	t.Helper()
 	sc := &authapi.SignedContract{Contract: &authapi.Contract{
@@ -170,8 +166,8 @@ func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astra
 	if err := authority.SignContract(ctx, sc); err != nil {
 		t.Fatalf("sign the answer contract of %v: %v", app, err)
 	}
-	if err := authority.IndexContract(ctx, sc); err != nil {
-		t.Fatalf("index the answer contract of %v: %v", app, err)
+	if err := authority.IndexContract(ctx, sc); !errors.Is(err, authapi.ErrInvalidClause) {
+		t.Fatalf("index the answer contract of %v: %v; want %v", app, err, authapi.ErrInvalidClause)
 	}
 }
 

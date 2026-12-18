@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
@@ -201,8 +202,8 @@ func (o *orderedObjects) Load(_ *astral.Context, _ objectsmod.Repository, id *as
 	return o.objects[id.String()], nil
 }
 
-// anchoredAction is the permit of a contract memberRule anchors.
-const anchoredAction = "mod.test.anchored_action"
+// anchoredAction is the clause of a contract memberRule anchors: a hosting contract.
+var anchoredAction = apphost.HostedIdentityRole{}.ObjectType()
 
 // memberRule stands in for an admitter: a contract carrying anchoredAction is
 // admitted only while the index holds a "membership" contract (permit) for its
@@ -231,7 +232,7 @@ func memberRule(mod *Module, refused *astral.Identity) func(*authapi.SignedContr
 // on the first pass and indexed by the retry at the end of the snapshot.
 func TestIndexerRetriesRefusedContractsAfterTheSnapshot(t *testing.T) {
 	user, host := astral.GenerateIdentity(), astral.GenerateIdentity()
-	relay := signedContract(astral.GenerateIdentity(), host, time.Hour, &authapi.Clause{Type: anchoredAction})
+	relay := signedContract(astral.GenerateIdentity(), host, time.Hour, &authapi.Clause{Type: astral.String8(anchoredAction)})
 	member := signedContract(user, host, time.Hour, permit(0))
 
 	o := newOrderedObjects(t, relay, member)
@@ -253,8 +254,8 @@ func TestIndexerRetriesRefusedContractsAfterTheSnapshot(t *testing.T) {
 // keeps refusing is not indexed, not even on the retry, while the others are.
 func TestIndexerKeepsARefusedContractOutAfterTheRetry(t *testing.T) {
 	user, expelled, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	expelledRelay := signedContract(astral.GenerateIdentity(), expelled, time.Hour, &authapi.Clause{Type: anchoredAction})
-	memberRelay := signedContract(astral.GenerateIdentity(), member, time.Hour, &authapi.Clause{Type: anchoredAction})
+	expelledRelay := signedContract(astral.GenerateIdentity(), expelled, time.Hour, &authapi.Clause{Type: astral.String8(anchoredAction)})
+	memberRelay := signedContract(astral.GenerateIdentity(), member, time.Hour, &authapi.Clause{Type: astral.String8(anchoredAction)})
 	contracts := []*authapi.SignedContract{
 		signedContract(user, expelled, time.Hour, permit(0)),
 		signedContract(user, member, time.Hour, permit(0)),

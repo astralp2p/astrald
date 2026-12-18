@@ -428,7 +428,7 @@ func nodeContract(issuer, subject *astral.Identity) *authapi.SignedContract {
 }
 
 func hostedAppContract(host, app *astral.Identity) *authapi.SignedContract {
-	return contractWith(host, app, apphost.HostedAppAction{}.ObjectType())
+	return contractWith(host, app, apphost.HostedIdentityRole{}.ObjectType())
 }
 
 // TestPushedSignedContractIsRejected: a contract reaches a node through

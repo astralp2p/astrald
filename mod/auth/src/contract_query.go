@@ -54,6 +54,11 @@ func (q *contractQuery) Find(ctx *astral.Context) ([]*authapi.SignedContract, er
 			q.log.Error("contract %v skipped: %v", row.ObjectID, err)
 			continue
 		}
+		// why: a contract indexed before the clause rule grants nothing.
+		if err = validateClauses(sc); err != nil {
+			q.log.Logv(1, "contract %v skipped: %v", row.ObjectID, err)
+			continue
+		}
 		result = append(result, sc)
 	}
 

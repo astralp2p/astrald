@@ -246,7 +246,7 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery, reset <-chan struc
 	}
 
 	// why: an admitted relay delivers the query as its relayed caller; the relay
-	// issued that caller its hosted_app contract (admitRelay).
+	// issued that caller its hosting contract (admitRelay).
 	// note: no node relays as the user, whatever its powers, so a
 	// relayed query whose caller is the user is answered CodeRejected above.
 	m.handleInboundQuery(
@@ -264,15 +264,15 @@ func (m *Mux) handleRelayQuery(relayQuery *frames.RelayQuery, reset <-chan struc
 // admitRelay reports whether this node delivers a query the remote node relays
 // for caller, and logs a refusal.
 // why the wait: an app that registers on a sibling and calls at once reaches
-// this node before its hosted_app contract, which arrives by swarm-state sync, so a
+// this node before its hosting contract, which arrives by swarm-state sync, so a
 // member's relay waits up to relayGrace for a newly indexed contract before
-// the refusal (D205, e2e app-contract-late-sibling).
+// the refusal.
 // note: a relayer that is not a swarm member is refused at once and never waits.
 // note: the wait ends early when the link closes or reset closes.
 // note: the wait runs in the query's own goroutine (Handle), never on the read loop.
 func (m *Mux) admitRelay(caller *astral.Identity, reset <-chan struct{}) bool {
 	relayer := m.RemoteIdentity()
-	// why: a former member's hosted_app contract stays indexed, so a claimed node checks membership first.
+	// why: a former member's hosting contract stays indexed, so a claimed node checks membership first.
 	if m.mod.User != nil && m.mod.User.Identity() != nil && !m.mod.User.IsSwarmMember(relayer) {
 		m.mod.log.Logv(1, "refused relay from %v for %v: not a swarm member", relayer, caller)
 		return false
@@ -284,7 +284,7 @@ func (m *Mux) admitRelay(caller *astral.Identity, reset <-chan struct{}) bool {
 		contracts, err := m.mod.Auth.SignedContracts().
 			WithIssuer(relayer).
 			WithSubject(caller).
-			WithAction(&apphost.HostedAppAction{}).
+			WithAction(&apphost.HostedIdentityRole{}).
 			Find(ctx)
 		return err == nil && len(contracts) > 0
 	})
@@ -293,7 +293,7 @@ func (m *Mux) admitRelay(caller *astral.Identity, reset <-chan struct{}) bool {
 		return false
 	}
 	if waited > 0 {
-		m.mod.log.Logv(2, "admitted relay from %v for %v after %v waiting for its hosted_app contract", relayer, caller, waited)
+		m.mod.log.Logv(2, "admitted relay from %v for %v after %v waiting for its hosting contract", relayer, caller, waited)
 	}
 	return true
 }

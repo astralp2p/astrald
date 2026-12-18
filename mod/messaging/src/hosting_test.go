@@ -129,14 +129,14 @@ func TestAContractNamingAnotherNodeDoesNotAuthorize(t *testing.T) {
 	}
 }
 
-// The hosted_app contract the mint signs hosts the identity, not its mailbox:
+// The hosting contract the mint signs hosts the identity, not its mailbox:
 // an index row naming it serves nothing.
 func TestTheHostedAppContractAloneDoesNotHost(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedAppOnlyParticipant(t, mod)
 
 	if mod.hosts(u) {
-		t.Fatal("the hosted_app contract alone lets the node host U's mailbox")
+		t.Fatal("the hosting contract alone lets the node host U's mailbox")
 	}
 }
 
@@ -425,13 +425,13 @@ func TestAFetchStampsTheSenderDirectlyOnlyWhileItIsHosted(t *testing.T) {
 }
 
 // hostedAppOnlyParticipant mints an identity whose index row names its
-// hosted_app contract, which hosts no mailbox.
+// hosting contract, which hosts no mailbox.
 func hostedAppOnlyParticipant(t *testing.T, mod *Module) *astral.Identity {
 	t.Helper()
 
 	u := keysOf(mod).mint()
 	hosted := signContract(t, mod, newContract(mod.node.Identity(), u, time.Now().Add(time.Hour),
-		&authapi.Clause{Type: astral.String8(apphost.HostedAppAction{}.ObjectType())}))
+		&authapi.Clause{Type: astral.String8(apphost.HostedIdentityRole{}.ObjectType())}))
 	if err := authorityOf(mod).IndexContract(mod.ctx, hosted); err != nil {
 		t.Fatalf("index: %v", err)
 	}

@@ -87,15 +87,15 @@ func TestSwarmRolesWalk(t *testing.T) {
 }
 
 // TestManageSwarmBridgesTheManagerRole: the former manage_swarm power passes
-// for a holder of the manager role acting as itself, and a contract a manager
-// signs for it carries nothing.
+// for a holder of the manager role acting as itself, and the index refuses a
+// contract a manager signs for it.
 func TestManageSwarmBridgesTheManagerRole(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := connectWalk(t, userID, nodeID)
 	manager, trusted, delegate := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, manager, time.Hour, managerRole)
 	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
-	indexPermit(t, authority, manager, delegate, user.ManageSwarmAction{}.ObjectType(), 0)
+	refusePermit(t, authority, manager, delegate, user.ManageSwarmAction{}.ObjectType(), 0)
 
 	ctx := astral.NewContext(nil)
 	for _, c := range []struct {

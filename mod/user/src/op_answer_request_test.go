@@ -236,7 +236,7 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 // any local caller would let it veto them.
 func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
-	req := f.file(t, managesSwarm, adminNetworkType)
+	req := f.file(t, managesSwarm, readObjectType)
 	before := SwarmIDsForTest(f.mod.swarmState)
 
 	objs := f.answer(t, astral.GenerateIdentity(), mustID(t, req), "decline", "")
