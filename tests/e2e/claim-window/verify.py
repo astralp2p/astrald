@@ -15,7 +15,7 @@ GUARD = {
     "claim, stranger issuer": ISSUER,
     "claim issued by the node": "authorize issuer: cannot sign with the node's key",
     "claim issued by an app": ISSUER,
-    "claim carrying a sudo permit": ISSUER,
+    "claim carrying an extra clause": ISSUER,
     "claim valid for a century": ISSUER,
     "claim asked by an app as itself": ISSUER,
 }

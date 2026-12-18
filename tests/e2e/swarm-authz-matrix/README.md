@@ -39,13 +39,16 @@ User: the stranger is no swarm member, and no member relays as the User,
 whatever its powers (`mod/nodes/src/mux.go` `handleRelayQuery`). node1 rejects the query
 before an op sees it, so each probe reads `query rejected with code 1`. The
 fourth row runs last, so a relay node1 wrongly admitted cannot change what the
-other rows read. The sibling's row is `mod/user/src/authorizers.go`: SeeSwarm
-grants the local swarm; SeeObjects, which `objects.read`, `objects.contains`,
-`objects.load` and `objects.repositories` check, grants Trusted and Privileged
-siblings only (`authorize_trusted_see_objects.go`); AdminNetwork, which
-`nodes.links` checks, grants Privileged siblings only; adopt-node makes node2
-a Member;
-StoreObjects, AdminObjects, AdminSwarm and ConfigureNodeState, which
+other rows read. The sibling's row is the modules' authorizers:
+`mod.user.see_swarm_action` grants a member of the swarm;
+`mod.objects.read_object_action` and `mod.objects.search_object_action`, which
+`objects.read`, `objects.contains` and `objects.load` check, grant trusted
+member and manager siblings only, and `mod.objects.list_repositories_action`,
+which `objects.repositories` checks, the User and node1 only;
+`mod.nodes.see_links_action`, which `nodes.links` checks, grants manager
+siblings only; adopt-node makes node2 a Member. The write actions, among them
+`mod.objects.store_object_action`, `mod.objects.delete_object_action`,
+`mod.user.expel_node_action` and `mod.dir.set_alias_action`, which
 `dir.set_alias` checks, grant the User and node1 only, and the apphost token
 ops refuse a network origin. `dir.set_alias` has no origin guard, so only the
 relay refusal the fourth row reads keeps a sibling acting as the User from it.

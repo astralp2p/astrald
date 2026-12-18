@@ -2,9 +2,9 @@
 """Driver: a fresh reflector with a manager joins node1's swarm with user.join alone.
 
 The driver acts and judges nothing. It appoints a manager on the fresh
-reflector with an admin_network contract permit, so the manager may read the endpoints
-the reflector resolves for node1. It reads the reflector's state and those
-endpoints, then has the manager call user.join through node1 while the User
+reflector. It reads the reflector's state and, with the reflector's own token,
+the endpoints the reflector resolves for node1, then has the manager call
+user.join through node1 while the User
 answers the request on node1 (lib.swarm.admit), and records the membership
 and how long it took. Afterwards it reads the reflector's user.info and
 node1's stored nearby mode.
@@ -36,12 +36,8 @@ from lib import jsonops, nearby
 from lib.sessionio import load, write_facts
 from lib.swarm import admit
 
-# why admin_network: nodes.resolve_endpoints checks mod.nodes.connect_action,
-# which every holder of admin_network holds too (manager-setup appoints its
-# manager the same way).
 MANAGER = {"Type": "mod.sys.register_manager_request",
-           "Object": {"Name": "manager",
-                      "ContractPermits": [{"Type": "mod.auth.admin_network_action"}]}}
+           "Object": {"Name": "manager"}}
 # why: the route wait is 3 s, and the join then waits for the User's answer on
 # node1 and for node1 to hand the membership over
 JOIN_TIMEOUT = 60
@@ -91,13 +87,14 @@ async def main():
     user = doc["facts"]["nearby_user"]
     facts = {}
 
+    # why the reflector's own token for the endpoints: nodes.resolve_endpoints
+    # asks mod.nodes.resolve_endpoints_action, which a member holds, and on an
+    # unclaimed node the node alone is one; no contract gives it the manager.
     async with await astral.connect(r["endpoint"], token=r["token"]) as c:
         facts["fresh"] = (await jsonops.value(c, "user.info?out=json"))["State"]
         manager = await jsonops.value(c, "sys.register_manager?in=json&out=json", MANAGER)
         facts["unclaimed"] = (await jsonops.value(c, "user.info?out=json"))["State"]
-
-    async with await astral.connect(r["endpoint"], token=manager["Token"]) as m:
-        seen = await endpoints_without_stale(m, n1["identity"])
+        seen = await endpoints_without_stale(c, n1["identity"])
         facts["endpoints_before"] = seen["before"]
         facts["endpoints_stale"] = seen["stale"]
         facts["stale_wait_seconds"] = seen["waited"]

@@ -41,16 +41,16 @@ over a link, or checks that a taken name is refused.
 The provider identity is stamped by the node from the binding
 (`mod/services/src/coordinator/source_messages.go`, `Answer`); the SDK leaves
 it empty, so only a hand-written binding can name another. Discovery does not
-depend on the provider's hosted_app contract reaching node1, and this test makes no
+depend on the provider's hosted identity contract reaching node1, and this test makes no
 call to a provider, so it does not meet the route_not_found race on a first
 connection to a new provider.
 
-Each consumer asks its host for a `DiscoverService` permit scoped to the
+Each consumer asks its host for a `DiscoverService` clause scoped to the
 test's service names with `apphost.request_contract`, and the User answers on
 node1 (`tests/e2e/internal/provider` `RequestClauses`). Every binding in this
 test is open, and each consumer is an app hosted on a swarm node, so it would
-find the providers without a permit (`isSwarmCaller`,
-`mod/services/src/visibility.go`); the permit shows in the absence of
+find the providers without a clause (`isSwarmCaller`,
+`mod/services/src/visibility.go`); the clause shows in the absence of
 `services.not_granted` in the first discoveries of step 1.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.

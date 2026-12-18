@@ -22,7 +22,7 @@ contract and, over kcp, `swarm-apps-matrix-kcp` (M14).
     every app finished a first call to each of the three remote providers,
     keeps the states and call logs, and stops the apps;
   - `kcp`: the driver first registers four fresh apps and has each granted
-    its discovery permit for `f1-kcp` while the links are still tcp, then
+    its discovery clause for `f1-kcp` while the links are still tcp, then
     `lib/kcponly.py` turns tcp dial and listen off on every node, gives each
     node the others' kcp rows, closes every non-kcp link and links each pair
     over kcp; then the four apps start as the registered apps, with fresh
@@ -41,7 +41,7 @@ contract and, over kcp, `swarm-apps-matrix-kcp` (M14).
   - phase `kcp`: the join settled, every link at the phase's start and end is
     kcp, and tcp dial and listen read false on every node.
 
-A call routes through the hosted_app contract the consumer's node holds, which its
+A call routes through the hosted identity contract the consumer's node holds, which its
 SwarmState follow of the host delivers (astral-docs `topics/app-routing.md`,
 Resolving the host; Reach). The 10 s bound is the umbrella's
 discovery-to-first-query bound. A mesh app

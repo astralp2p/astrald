@@ -16,7 +16,7 @@ node approves, and the host mints the app.
   nonce; SwarmState (`user.follow_swarm_state`, then
   `objects.load` per entry) holds an Approval of that request
   signed by node1, none signed by node2, and one contract that names it, the
-  hosted_app contract node2 issued the app.
+  hosted identity contract node2 issued the app.
 
 ## Why the approvers are read
 

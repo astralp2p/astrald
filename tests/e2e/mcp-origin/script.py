@@ -10,8 +10,8 @@ marks its queries with astral.OriginMCP and mod/shell refuses that origin. The
 harness declares one tool per node operation in lib/nodeconfig.NODE_OP_TOOLS.
 
 A declared tool asks the node no authorization action: its target decides whom
-it answers. Mail asks mod.messaging.send_action of the sender and
-mod.messaging.receive_action of the recipient. The harness points both at an
+it answers. Mail asks mod.messaging.send_message_action of the sender and
+mod.messaging.receive_message_action of the recipient. The harness points both at an
 external authority on the node's own loopback port. This driver serves that
 authority: it admits alpha and beta to each other, and nothing else.
 
@@ -25,9 +25,10 @@ why the control calls: "refused" and "does not exist" leave a caller holding
 the same nothing. Recording mcp.list_agents and messaging.create_mailbox
 answered over apphost, in this same run and on this same node, shows the two
 ops are mounted and answer someone, so their refusal over MCP is not an
-unmounted op's. The node token holds mod.auth.admin_manage_apps_action, which
-mcp.create_agent, mcp.list_agents and messaging.create_mailbox all ask; alpha
-holds no permit, and the control does not claim otherwise.
+unmounted op's. The node token holds mod.mcp.manage_agent_action, which
+mcp.create_agent and mcp.list_agents ask, and mod.messaging.manage_mailbox_action,
+which messaging.create_mailbox asks; alpha holds neither, and the control does
+not claim otherwise.
 
 why the exchange is sequential: a message is stored in the recipient's inbox by
 the recipient's node (mod/messaging RouteQuery), so beta collects it on its

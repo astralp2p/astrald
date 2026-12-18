@@ -8,7 +8,7 @@ Each round sends four queries, each with a 5 s deadline:
 - node1's node token: `node2:user.info`, `node2:objects.contains` of an
   absent object;
 - node2's node token: `node1:user.info`;
-- an app of node2 that holds SeeObjects through the chain node1 → node2 → app
+- an app of node2 that holds the object reads through the chain node1 → node2 → app
   (lib/clauses.py `object_reader`): `node1:objects.contains`. node2, a Member,
   reads no object of node1 as itself.
 

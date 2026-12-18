@@ -68,7 +68,7 @@ func (r *result) chains(w *world) (old, moved appchain.Chain, err error) {
 }
 
 // flow runs the story once with fresh identities. An app on a Member host
-// asks for SeeObjects and reads the object of the service node. The app then
+// asks for ReadObject and reads the object of the service node. The app then
 // moves: the new host registers it under its name, which mints a new
 // identity, since the key of the old one stays with the old host. The new
 // identity is refused the object until its new host files a request for it,

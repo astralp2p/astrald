@@ -37,7 +37,7 @@ reading `reach=swarm is accepted only from a local app`; only its head is
 matched. A discovery relayed over a link without `reach=swarm` is not refused:
 the node answers from its own providers.
 
-Since provider visibility (#414), a discovery caller without a permit is no
+Since provider visibility (#414), a discovery caller without a clause is no
 longer refused; it sees nothing. The control discovery therefore names a
 service nobody advertises and asks only that the node run it to its end.
 

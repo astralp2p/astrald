@@ -14,11 +14,11 @@ red until the operator runs the nearby suite.
   `reflector` · a VM world (`ops = ["noop"]`): nearby needs a LAN, and a local
   world has none. The test claims the reflector, which `nearby-stealth-meet`
   needs unowned, so it runs in a world of its own.
-- **driver** `script.py`: appoints a manager on the reflector, with an
-  `admin_network` contract permit, which also admits the manager to
-  `mod.nodes.connect_action`, the action `nodes.resolve_endpoints` checks. It
-  reads the reflector's state and the endpoints the reflector resolves for
-  `node1`. When the reflector still holds a Visible
+- **driver** `script.py`: appoints a manager on the reflector. It reads the
+  reflector's state and, with the reflector's own token, the endpoints the
+  reflector resolves for `node1`: `nodes.resolve_endpoints` asks
+  `mod.nodes.resolve_endpoints_action`, which a member holds, and on an
+  unclaimed node the node alone is one. When the reflector still holds a Visible
   entry of `node1` cached before `node1`'s claim, the driver waits until it
   ends, at most 310 s: the entry lives 5 min, resolves `node1`'s LAN endpoints
   and makes the reflector drop `node1`'s Stealth statuses from the same source

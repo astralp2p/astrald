@@ -47,7 +47,7 @@ swarm reads nothing of the swarm.
   reaches a node through SwarmState alone, where admission is by anchor, so a
   contract of the other User is never admitted. The own-swarm pushes are
   refused too, so no push of a contract is observed taken.
-- The cross-swarm reads are the SeeSwarm guard (`AuthorizeSeeSwarm`): it admits
+- The cross-swarm reads ask `mod.user.see_swarm_action` (`mod/user` authorizers): it admits
   the swarm's User and the swarm's nodes, not any linked node.
 
 ## Place in the plan

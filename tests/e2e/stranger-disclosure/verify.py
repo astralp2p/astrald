@@ -4,7 +4,7 @@ and no more.
 
 astral-docs topics/node-exposure.md ("Linked peers") and protocols/user/ops/
 user.contract.md ("Disclosure") name the exposure: any directly linked peer
-reads node1's active contract, which names the User, node1, the permits and the
+reads node1's active contract, which names the User, node1, the clauses and the
 expiry, and dir.resolve is open to it, so `localuser` names the User. The
 swarm's roster is not in either answer. The roster ops (user.info,
 user.swarm_status, user.list_siblings) refuse the stranger in

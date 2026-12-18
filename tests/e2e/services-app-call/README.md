@@ -15,7 +15,7 @@ provider's app identity, routed node1 → node2.
 - **hosts** — once the call routes, `apphost.hosts` on node1 names node2 alone
   as the provider's host (`hosts_names_node2`).
 
-A node routes to an app on another node through the app's hosted_app contract.
+A node routes to an app on another node through the app's hosted identity contract.
 The app's node adds the contract to its swarm state when `apphost.register`
 indexes it, and every linked member follows that swarm state
 (`mod/user/src/swarm_members.go` `onContractIndexed`,
@@ -23,9 +23,9 @@ indexes it, and every linked member follows that swarm state
 the two-nodes link exists, so only that sync can make it reachable from
 node1.
 
-The front-end asks its host for a `DiscoverService` permit scoped to `player`
+The front-end asks its host for a `DiscoverService` clause scoped to `player`
 with `apphost.request_contract`, and the User answers on node1
 (`tests/e2e/internal/provider` `RequestClauses`), before it discovers. The
 provider's binding is open and the front-end is hosted on a Privileged node, so
-it would find the provider without a permit (`isSwarmCaller`,
-`mod/services/src/visibility.go`); the discovery here runs under the permit.
+it would find the provider without a clause (`isSwarmCaller`,
+`mod/services/src/visibility.go`); the discovery here runs under the clause.

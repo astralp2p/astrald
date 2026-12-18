@@ -7,12 +7,12 @@ each, and each provider answers its own call alone.
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's pinned
   astral-go) in `drive` mode:
-  1. a provider app registers on node1 and another on node2, each with
-     ServeApps; each serves itself through `apps.ServeWith` with its own
+  1. a provider app registers on node1 and another on node2, each hosted
+     there; each serves itself through `apps.ServeWith` with its own
      client, answers the `echo` op with the `msg` it receives, and
      advertises the `echo-pair` service;
   2. the consumer app registers on node1 and asks its host for a
-     `DiscoverService` permit scoped to `echo-pair` with
+     `DiscoverService` clause scoped to `echo-pair` with
      `apphost.request_contract`; the User answers the request on node1
      (`tests/e2e/internal/provider` `RequestClauses`). `apphost.hosts` on node2
      then names node1 as its host;
@@ -28,7 +28,7 @@ each, and each provider answers its own call alone.
   6. each provider answered exactly one call: its own message, from the
      consumer (`each_provider_answered_its_own_call`);
   7. a provider app on node1 and one on node2 advertise `echo-pair-private`
-     with `open: false`; a second consumer app on node1, with no permit, opens
+     with `open: false`; a second consumer app on node1, with no clause, opens
      a `services.discover` follow of it with `reach=swarm`, and its initial
      attempt shows no provider and lists the service in
      `services.not_granted` (`follow_starts_without_private_providers`);
@@ -37,23 +37,23 @@ each, and each provider answers its own call alone.
      providers, with a complete initial outcome
      (`user_sees_both_private_providers`). The driver reads the User's token
      from the `user_token` fact of `bootstrap-user-software-key`;
-  9. the second consumer asks its host for a permit scoped to
+  9. the second consumer asks its host for a clause scoped to
      `echo-pair-private`, and the follow it holds open shows both private
      providers within 30 s, without a reopen
      (`grant_shows_both_without_reopen`). The node re-checks an open follow
-     when the contract of a permit is indexed: node1 evaluates its own
+     when the contract of a clause is indexed: node1 evaluates its own
      provider again and restarts the carry to node2.
 - **oracle** `verify.py` — every step held, plus the whole story again with
   fresh identities (`driver verify`).
 
 The consumer's discovery is carried to node2 in the consumer's name, and node2
-answers it only once it holds the consumer's hosted_app contract, which reaches
+answers it only once it holds the consumer's hosted identity contract, which reaches
 node2 by the swarm state sync alone (`mod/user/src/swarm_sync.go`
 `followPeer`). Before that the carried discovery comes back incomplete, so the
 driver waits, within 30 s, until `apphost.hosts` on node2 names node1 for the
 consumer (`tests/e2e/internal/swarm` `AwaitHost`).
 
-A discovery update does not wait for a sibling provider's hosted_app contract: the
+A discovery update does not wait for a sibling provider's hosted identity contract: the
 contract reaches node1 by the same sync. Until discovery waits for it before
 it emits, a call made right after discovery can fail with `route_not_found`,
 so the driver polls `apphost.hosts` on node1 until it names each provider's

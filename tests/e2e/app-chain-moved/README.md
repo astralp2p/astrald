@@ -10,7 +10,7 @@ on its new host.
 - **driver** `script.py` with the Go program `driver/` — node4 stores a bait
   object. The app registers on node2 and each step below is a fact:
   - `old_request_answered`, `old_read_through_chain`: the app asks node2 for
-    SeeObjects, the User approves the request on node1, and the app reads the
+    ReadObject, the User approves the request on node1, and the app reads the
     bait from node4 through node1 → node2 → app.
   - the move: node3 registers an app under the same name, which mints a new
     identity (`moved_is_a_new_identity`), since the key of the old app stays
@@ -27,7 +27,7 @@ on its new host.
   one of the four sets of entries both chains: the request that the host filed,
   an Approval of it by node1, one host link from node1 to the host and one app
   link from the host to the app, both naming the request and signed by both
-  parties. A host link carries SeeObjects at delegation 1, an app link at
+  parties. A host link carries ReadObject at delegation 1, an app link at
   delegation 0, and an app link expires no later than its host link. No
   contract of the set names an app but the contracts of its own host, so no
   contract of node2 names the moved app, and none of node1 names either app.
@@ -37,7 +37,7 @@ on its new host.
 ## What a move is
 
 An app's key never leaves its host, so an app that runs on another node is a
-new identity there. It starts with no permit, whatever its old identity held.
+new identity there. It starts with no clause, whatever its old identity held.
 Its new host files a request for it, and the User approves it on a Privileged
 node, as for any app of a Member host (`app-chain-reach`, Why the User answers).
 The driver approves each request with `user.answer_request` on node1, through
@@ -49,7 +49,7 @@ which the expiry and the expulsion of its host decide.
 ## Why the object read
 
 The scenario asks for what a chain reaches today and a node answers on its own:
-`objects.read` asks node4 for SeeObjects of the caller, relayed through the
+`objects.read` asks node4 for ReadObject of the caller, relayed through the
 host of the app. See `app-chain-reach`, which holds the same read and the same
 refusal for an app that stays.
 

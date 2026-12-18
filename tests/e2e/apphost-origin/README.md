@@ -14,7 +14,7 @@ swarm sibling asking as itself does not.
 ## What this proves that the unit tests do not
 
 The token ops answer to
-`mod.auth.admin_manage_apps_action`, and the User identity holds it. That check
+`mod.apphost.manage_token_action`, and the User identity holds it. That check
 does not keep the ops off the network by itself: the origin refusal does. A
 sibling reads `origin not allowed: network`, not the authorization check's
 `not permitted`.

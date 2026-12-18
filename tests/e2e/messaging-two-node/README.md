@@ -41,7 +41,7 @@ and not a refusal.
 
 ## Why each node knows where the other's participants are hosted
 
-node1 routes to an identity it does not host through a hosted_app contract that
+node1 routes to an identity it does not host through a hosted identity contract that
 identity issued: mod/apphost's query preprocessor names the contract's subject
 as a relay. `messaging.create_mailbox` on node2 signs and indexes one for each
 participant, node2 adds it to its swarm state, and node1 follows that swarm
@@ -51,15 +51,15 @@ driver waits until `apphost.hosts` on node1 names node2, and the oracle checks
 those hosts first: without them neither send had a route.
 
 The way back is the same sync the other way. `messaging.create_mailbox` on node1
-indexes ann's hosted_app contract, node1 adds it to its swarm state, and node2
+indexes ann's hosted identity contract, node1 adds it to its swarm state, and node2
 follows that swarm state. The driver waits until `apphost.hosts` on node2 names
 node1 for ann, so node2 already knows where ann is hosted when the receipt and
 the answer leave. A node pushes no contract with the query.
 
 ## Why each node serves its own authority
 
-A message asks `mod.messaging.send_action` of its sender on the sending node
-and `mod.messaging.receive_action` of its recipient on the receiving node. Each
+A message asks `mod.messaging.send_message_action` of its sender on the sending node
+and `mod.messaging.receive_message_action` of its recipient on the receiving node. Each
 node names its own authority, and each authority here admits only its own
 participant's side. A question put on the wrong node is refused there, and the
 oracle reads both records. node1's authority admits ann's send to cal, so the

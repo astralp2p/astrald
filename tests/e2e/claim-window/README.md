@@ -12,7 +12,7 @@ remote peer does.
 - **driver** `script.py` — confirm node1 is unclaimed, register an app, then
   ask as node1's token for the claim contract of a stranger's key, the
   claim issued by node1, the claim issued by the app, the claim with an extra
-  sudo permit, and the claim valid for a century. As the app, ask for the
+  `mod.objects.read_object_action` clause, and the claim valid for a century. As the app, ask for the
   stranger's claim. Record what came back and whether node1 is still unclaimed.
 - **oracle** `verify.py` — every probe was refused by the guard naming the
   issuer, none read as a missing key, and node1 is unclaimed.

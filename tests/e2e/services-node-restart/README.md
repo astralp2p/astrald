@@ -10,8 +10,8 @@ ended, receives the same provider's offering available once more.
   are processes on the test host; the provider binds at node2's `host_ip`.
 - **driver** `script.py` — builds `driver/` (Go, this repository's astral-go)
   and starts two long-lived apps with `lib/apps.py`:
-  - `driver provide` on node2: registers a provider app holding `ServeApps`
-    and serves the op `services_node_restart_echo` through the SDK's
+  - `driver provide` on node2: registers a provider app node2 hosts and
+    serves the op `services_node_restart_echo` through the SDK's
     `AppRegistrar`, which keeps the bind session and re-attaches the handler
     whenever the session ends. A registration hook advertises the service
     `services-node-restart-echo` (open) on every attach, and the app's state
@@ -21,7 +21,7 @@ ended, receives the same provider's offering available once more.
     consumer app the driver registered on node1, once `apphost.hosts` on
     node2 names node1 for it, within 30 s (`APP_TOKEN`): node2 answers the
     follow node1 carries in the consumer's name only once it holds the
-    consumer's hosted_app contract, which sync alone delivers. Every event of the
+    consumer's hosted identity contract, which sync alone delivers. Every event of the
     stream (an update, a Removed, the initial outcome, an error) goes into
     the app's state file, in order, with the offerings it holds.
   The driver waits until the follow holds the provider, calls the provider once
@@ -86,10 +86,10 @@ reaches the reconnected provider but never discovers it.
 
 Following the visibility rule of provider visibility for discovery: the
 service is advertised open, and the consumer asks its host for a
-`DiscoverService` permit scoped to it with `apphost.request_contract` before it
+`DiscoverService` clause scoped to it with `apphost.request_contract` before it
 follows, the User answering on node1 (`tests/lib/clauses.py` `grant`). The
 consumer is hosted on a Privileged node, so it would see the open offering
-without the permit (`isSwarmCaller`, `mod/services/src/visibility.go`); the
+without the clause (`isSwarmCaller`, `mod/services/src/visibility.go`); the
 follow's initial outcome carries no `services.not_granted`. A caller without a
-permit would see nothing of a private offering and read `services.not_granted`;
+clause would see nothing of a private offering and read `services.not_granted`;
 this test does not assert that (`app-discover-local` and `services-swarm` do).

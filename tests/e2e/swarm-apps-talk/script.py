@@ -10,11 +10,11 @@ a first call to each of the three remote providers, keeps the states and the
 call logs, and stops the apps.
 
 Phase `kcp`: the driver first registers four fresh apps and has each granted
-its discovery permit for service `f1-kcp`, while the links are still tcp;
+its discovery clause for service `f1-kcp`, while the links are still tcp;
 lib/kcponly.py then turns tcp dial and listen off on every node, gives each
 node the others' kcp rows, closes every link that is not kcp and links each
 pair over kcp. Then the four apps start as the registered apps: fresh app
-identities, so fresh contracts, and the permit each asks for is answered by
+identities, so fresh contracts, and the clause each asks for is answered by
 the host's live chain at once.
 
 why the registration and the grant before the join: a Member's apphost.register
@@ -59,13 +59,13 @@ async def prepare(prefix: str, nodes: dict, user_token: str) -> dict:
     service `prefix`; {name: astral-py AccessToken}.
 
     The User answers on node1. The apps then hold a live chain that
-    `apphost.request_contract` answers at once, and the Members' hosted_app
+    `apphost.request_contract` answers at once, and the Members' hosted identity
     contracts are synced.
     """
     tokens = await meshapps.register(nodes, NAMES)
     unsynced = await meshapps.wait_synced(nodes, NAMES, {n: str(t.identity) for n, t in tokens.items()})
     if unsynced:
-        raise SystemExit(f"driver: nodes that held no hosted_app contract of a remote app within "
+        raise SystemExit(f"driver: nodes that held no hosted identity contract of a remote app within "
                          f"30 s: {[f'{c}->{p}' for c, p in unsynced]}")
     node1 = nodes["node1"]["endpoint"]
     await asyncio.gather(*(

@@ -40,7 +40,7 @@ async def main():
         assert str(info.node_id) == n1["identity"], (
             f"contract subject {info.node_id} != node {n1['identity']}")
         actions = [p.action for p in info.contract.contract.permits]
-        assert actions == CLAIM, f"contract permits {actions}, not {CLAIM}"
+        assert actions == CLAIM, f"contract carries {actions}, not {CLAIM}"
         held = await joinreq.contracts(c, n1["identity"], user_id)
         assert len(held) == 1, f"node1 holds {len(held)} contracts of the user; want the claim alone"
         members = {str(m.identity) for m in await c.user.swarm_status()
@@ -49,7 +49,7 @@ async def main():
             f"swarm members {sorted(members)}, not node1 alone")
         bans = await c.user.list_expelled()
         assert not bans, f"{len(bans)} expulsions on a node nobody was expelled from"
-    print("oracle: user identity active, contract issuer/subject/permits correct, "
+    print("oracle: user identity active, contract issuer/subject/clauses correct, "
           "node1 the only member, no expulsion")
 
 

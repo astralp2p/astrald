@@ -13,7 +13,7 @@ and the object is either in node1's repository afterwards or it is not.
 
 The app is an identity of its own, registered on node1 by the User, and
 node2 targets that identity. The app stores through node1's own token, since
-an app holds no StoreObjects.
+an app holds no StoreObject.
 
 The service is closed before this driver exits, so by the time the oracle runs
 the app is gone. That is deliberate — the oracle judges what the app left

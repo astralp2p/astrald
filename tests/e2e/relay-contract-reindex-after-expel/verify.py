@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Oracle: after node1 rebuilds its auth index, the expelled host hosts nothing.
 
-The rebuilt index holds node2's hosted_app contract again; apphost.hosts keeps
+The rebuilt index holds node2's hosted identity contract again; apphost.hosts keeps
 only issuers that are node1 or current members, and node2 is expelled
 (astral-docs topics/app-routing.md, Reach). So within 30 s:
 

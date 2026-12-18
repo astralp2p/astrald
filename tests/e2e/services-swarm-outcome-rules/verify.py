@@ -15,7 +15,7 @@ names, and node2 refuses a name that is still bound.
 The rules, from astral-docs protocols/services/ops/services.discover.md and
 mod/services/src (op_discover.go, visibility.go):
 
-* a caller that is not a swarm caller and holds no permit is not refused: it
+* a caller that is not a swarm caller and holds no clause is not refused: it
   sees nothing, and reads the service in `services.not_granted`;
 * a node that is a member of the swarm sees an open provider on another member;
 * a discovery in an app's name (`for`) is accepted only from a node that may
@@ -67,7 +67,7 @@ def judge(obs: dict, label: str) -> None:
     # The stranger is not refused: it sees nothing and is told it is not granted.
     o = at("stranger_plain")
     assert not o["error"], fail(
-        "stranger_plain", "a caller without a permit is no longer refused")
+        "stranger_plain", "a caller without a clause is no longer refused")
     assert o["providers"] == [], fail(
         "stranger_plain", "the stranger saw an offering of node2's open provider")
     assert o["not_granted"] == [OPEN] and o["complete"], fail(
@@ -103,7 +103,7 @@ def judge(obs: dict, label: str) -> None:
     assert not o["error"] and not o["complete"], fail(
         "swarm_silent", "a member that never concludes should leave the outcome incomplete")
     assert o["not_granted"] == [], fail(
-        "swarm_silent", "the app holds a permit for both services")
+        "swarm_silent", "the app holds a clause for both services")
     assert SLOW in o["incomplete"], fail(
         "swarm_silent", f"{SLOW} never answered on node2 and must be named incomplete")
     assert set(o["incomplete"]) <= {OPEN, SLOW}, fail(
@@ -118,7 +118,7 @@ def judge(obs: dict, label: str) -> None:
     assert not o["error"] and not o["complete"], fail(
         "swarm_lost", "a service node2 lost while evaluating should leave the outcome incomplete")
     assert o["not_granted"] == [], fail(
-        "swarm_lost", "the app holds a permit for both services")
+        "swarm_lost", "the app holds a clause for both services")
     assert o["incomplete"] == [GONE], fail(
         "swarm_lost", f"want incomplete [{GONE}] alone: node2 resolved {OPEN}")
     assert o["providers"] == [held], fail(

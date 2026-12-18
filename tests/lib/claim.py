@@ -18,8 +18,8 @@ from astral.types import Identity, Time
 from lib import jsonops
 
 MEMBER = "mod.user.swarm_member_role"
-MANAGE_SWARM = "mod.user.swarm_manager_role"
-MANAGE_USER_DATA = "mod.user.swarm_trusted_member_role"
+MANAGER = "mod.user.swarm_manager_role"
+TRUSTED_MEMBER = "mod.user.swarm_trusted_member_role"
 # The validity a membership gets by default (astrald `mod/user/module.go`,
 # DefaultContractValidity).
 DEFAULT_HOURS = 365 * 24
@@ -45,5 +45,5 @@ def claim_contract(user, node, hours: int = DEFAULT_HOURS) -> Contract:
     return Contract(issuer=Identity.from_json(str(user)),
                     subject=Identity.from_json(str(node)),
                     permits=[Permit(action=a, constraints=None, delegation=0)
-                             for a in (MEMBER, MANAGE_SWARM)],
+                             for a in (MEMBER, MANAGER)],
                     expires_at=Time(Time.now() + hours * HOUR))

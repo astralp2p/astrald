@@ -23,12 +23,11 @@ from astral.errors import AstralError
 from lib import jsonops
 from lib.sessionio import load, write_facts
 
-# why admin_network: the manager shows the node's endpoints before the claim,
-# and nodes.resolve_endpoints checks mod.nodes.connect_action, which every
-# holder of admin_network holds too.
+# why a read: sys.register_manager provisions the manager with grantable
+# clauses only (auth.ValidateClause in astral-go).
 REQUEST = {"Type": "mod.sys.register_manager_request",
            "Object": {"Name": "manager",
-                      "ContractPermits": [{"Type": "mod.auth.admin_network_action"}]}}
+                      "ContractPermits": [{"Type": "mod.objects.read_object_action"}]}}
 SERVED_OP = "test.manager_setup.whoami"
 RESOLVE = "nodes.resolve_endpoints?identity=localnode&out=json"
 
@@ -109,6 +108,7 @@ async def main():
         facts["outside_gate"] = await attempt(m.apphost.list_tokens())
         facts["served"] = await serve_unclaimed(m, n, manager["Identity"])
         facts["endpoints"] = await attempt(jsonops.stream(m, RESOLVE, timeout=15))
+        facts["endpoints"].pop("answer", None)
         async with await astral.connect(n["endpoint"], token=app["Token"]) as a:
             facts["app_endpoints"] = await attempt(jsonops.stream(a, RESOLVE, timeout=15))
             facts["app_endpoints"].pop("answer", None)

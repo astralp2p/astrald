@@ -76,7 +76,7 @@ func connect(token string) *astrald.Client {
 // names, and returns it with a client of its own token.
 //
 // why APP_TOKEN: the script registers the consumer itself, so that it can wait
-// for node2 to hold the consumer's hosted_app contract before the follow opens.
+// for node2 to hold the consumer's hosted identity contract before the follow opens.
 func register(ctx *astral.Context) (*astral.Identity, *astrald.Client, error) {
 	if token := os.Getenv("APP_TOKEN"); token != "" {
 		id, err := apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token).GuestIDContext(ctx)
@@ -179,7 +179,7 @@ func (p *provider) ServicesNodeRestartEcho(_ *astral.Context, q *routing.Incomin
 	return ch.Send(astral.NewString8("echo, " + caller))
 }
 
-// provide registers a provider app, which holds ServeApps, and serves the op and
+// provide registers a provider app, which the node hosts, and serves the op and
 // the service until signalled. The registrar re-binds and re-attaches the
 // handler when the node's session ends, and a registration hook advertises the
 // service on every attach.
