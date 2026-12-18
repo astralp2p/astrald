@@ -43,7 +43,7 @@ func (mod *Module) OpListMessages(ctx *astral.Context, q *routing.IncomingQuery,
 	}
 
 	own := mailbox.IsEqual(caller)
-	if own && !mod.holdsMailbox(ctx, caller) {
+	if own && (!mod.hosts(caller) || !mod.Auth.Authorize(ctx, &messaging.HostedMailboxRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(caller)}})) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 	if !own && !mod.admitsReader(ctx, caller, mailbox) {

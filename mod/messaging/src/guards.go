@@ -15,13 +15,6 @@ func refusesOrigin(q *routing.IncomingQuery) bool {
 	return q.Origin() == astral.OriginNetwork || q.Origin() == astral.OriginMCP
 }
 
-// holdsMailbox answers whether caller's mailbox is hosted here and caller holds its role.
-//
-// why hosts is asked as well as the role: the node holds the role, and an anonymous local caller arrives as the node.
-func (mod *Module) holdsMailbox(ctx *astral.Context, caller *astral.Identity) bool {
-	return mod.hosts(caller) && mod.Auth.Authorize(ctx, &messaging.HostedMailboxRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(caller)}})
-}
-
 // mayRead answers whether the caller is neither the zero identity nor this node.
 //
 // why the node is refused by name: an anonymous local caller arrives as the node identity.

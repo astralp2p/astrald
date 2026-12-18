@@ -114,30 +114,27 @@ func TestAHostingContractGivesTheHostedMailboxRole(t *testing.T) {
 	}
 }
 
-func TestHoldsMailboxAsksTheRoleOfAHostedCaller(t *testing.T) {
-	mod := testMessagingModule(t)
-	participant := hostedParticipant(t, mod)
-	fake := mod.Auth.(*fakeAuth)
-	ctx := astral.NewContext(nil)
+// TestAMailOperationAsksTheRoleOfAHostedCaller: every mail operation asks the mailbox role of a hosted caller and
+// refuses the caller when the authority refuses the role.
+func TestAMailOperationAsksTheRoleOfAHostedCaller(t *testing.T) {
+	for _, op := range mailOps() {
+		t.Run(op.name, func(t *testing.T) {
+			mod := testMessagingModule(t)
+			participant := hostedParticipant(t, mod)
+			fake := mod.Auth.(*fakeAuth)
+			fake.allow = false
 
-	fake.allow = false
-	if mod.holdsMailbox(ctx, participant) {
-		t.Error("a hosted caller whose role the authority refuses holds its mailbox")
-	}
-	asked := fake.questions()
-	role, ok := asked[len(asked)-1].(*messagingapi.HostedMailboxRole)
-	if !ok || !role.Actor().IsEqual(participant) {
-		t.Fatalf("last question %T for %v; want the role of the participant", asked[len(asked)-1], participant)
-	}
+			res := tryOp(t, op.op(mod), originQuery(participant, op.name+op.args, astral.OriginLocal), op.body)
+			checkUnhosted(t, op, res, true)
 
-	fake.allow = true
-	if !mod.holdsMailbox(ctx, participant) {
-		t.Error("a hosted caller holding the role is refused its mailbox")
-	}
-	if mod.holdsMailbox(ctx, mod.node.Identity()) {
-		t.Error("the node, which an anonymous local caller arrives as, holds a mailbox")
-	}
-	if mod.holdsMailbox(ctx, astral.GenerateIdentity()) {
-		t.Error("an identity whose mailbox is not hosted holds one")
+			asked := fake.questions()
+			if len(asked) == 0 {
+				t.Fatal("asked the authority nothing")
+			}
+			role, ok := asked[len(asked)-1].(*messagingapi.HostedMailboxRole)
+			if !ok || !role.Actor().IsEqual(participant) {
+				t.Fatalf("last question %T for %v; want the role of the participant", asked[len(asked)-1], participant)
+			}
+		})
 	}
 }

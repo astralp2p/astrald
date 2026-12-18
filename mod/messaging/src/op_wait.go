@@ -31,7 +31,7 @@ func (mod *Module) OpWait(ctx *astral.Context, q *routing.IncomingQuery, args op
 	if refusesOrigin(q) {
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
-	if !mod.holdsMailbox(ctx, q.Caller()) {
+	if !mod.hosts(q.Caller()) || !mod.Auth.Authorize(ctx, &messaging.HostedMailboxRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(q.Caller())}}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

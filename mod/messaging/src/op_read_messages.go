@@ -47,7 +47,7 @@ func (mod *Module) OpReadMessages(ctx *astral.Context, q *routing.IncomingQuery,
 			return nil
 		}
 		res, err = mod.read(mailbox, req, true)
-	case !mod.holdsMailbox(ctx, caller):
+	case !mod.hosts(caller) || !mod.Auth.Authorize(ctx, &messaging.HostedMailboxRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(caller)}}):
 		err = errNotParticipant
 	case args.Peek:
 		res, err = mod.peek(caller, req)
