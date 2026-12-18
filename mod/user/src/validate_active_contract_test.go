@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -52,7 +53,7 @@ func TestValidateActiveContract(t *testing.T) {
 		}, func(err error) bool { return errors.Is(err, auth.ErrContractExpired) }, auth.ErrContractExpired.Error()},
 
 		{"no member permit", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, auth.SeeObjectsAction{}.ObjectType())
+			return contractWith(userID, nodeID, objects.ReadObjectAction{}.ObjectType())
 		}, notMembership, notMembershipText},
 
 		{"member and manager roles", func() *auth.SignedContract {
@@ -64,7 +65,7 @@ func TestValidateActiveContract(t *testing.T) {
 		}, notMembership, notMembershipText},
 
 		{"the former member permit", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType())
+			return contractWith(userID, nodeID, "mod.user.member_action", "mod.user.manage_swarm_action")
 		}, notMembership, notMembershipText},
 
 		// note: a former trusted or privileged tier contract is no Membership.

@@ -8,10 +8,12 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/api/nodes"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/services"
+	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -78,7 +80,7 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	defer cancel()
 
 	app := provisionApp(t, b)
-	discovery, serveObjects := services.DiscoverServiceAction{}.ObjectType(), auth.ServeObjectsAction{}.ObjectType()
+	discovery := services.DiscoverServiceAction{}.ObjectType()
 	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{"player"}}}}
 	cases := []struct {
 		name    string
@@ -86,17 +88,16 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 		answers bool
 	}{
 		{"unscoped discovery", permitOf(discovery), false},
-		{"store objects", permitOf(auth.StoreObjectsAction{}.ObjectType()), false},
-		{"admin objects", permitOf(auth.AdminObjectsAction{}.ObjectType()), false},
-		{"serve apps", permitOf(auth.ServeAppsAction{}.ObjectType()), false},
-		{"connect", permitOf(nodes.ConnectAction{}.ObjectType()), false},
+		{"store objects", permitOf(objectsapi.StoreObjectAction{}.ObjectType()), false},
+		{"hold objects", permitOf(apphost.HoldObjectAction{}.ObjectType()), false},
+		{"delete objects", permitOf(objectsapi.DeleteObjectAction{}.ObjectType()), false},
+		{"register a handler", permitOf(apphost.RegisterHandlerAction{}.ObjectType()), false},
+		{"resolve endpoints", permitOf(nodes.ResolveEndpointsAction{}.ObjectType()), false},
 		{"approve app registration", permitOf(apphost.ApproveAppRegistrationAction{}.ObjectType()), false},
 		{"approve contract request", permitOf(user.ApproveContractRequestAction{}.ObjectType()), false},
-		{"see objects", permitOf(auth.SeeObjectsAction{}.ObjectType()), false},
-		{"admin network", permitOf(auth.AdminNetworkAction{}.ObjectType()), false},
-		{"serve objects", permitOf(serveObjects), false},
-		{"serve objects as an indexer", permitOf(serveObjects, astral.NewString8(string(auth.RoleIndexer))), false},
-		{"register signer", permitOf(auth.RegisterSignerAction{}.ObjectType()), false},
+		{"sudo", permitOf(shell.SudoAction{}.ObjectType()), false},
+		{"register a finder", permitOf(objectsapi.RegisterFinderAction{}.ObjectType()), false},
+		{"register an indexer", permitOf(indexing.RegisterIndexerAction{}.ObjectType()), false},
 		{"the member role", permitOf(user.SwarmMemberRole{}.ObjectType()), false},
 		{"read objects", permitOf(objectsapi.ReadObjectAction{}.ObjectType()), true},
 		{"search objects", permitOf(objectsapi.SearchObjectAction{}.ObjectType()), true},
@@ -130,25 +131,21 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 }
 
 // TestHostLocalActionIsNotApproved: Member host b files a ContractRequest
-// for ServeObjects, narrowed to the finder role, for an app it hosts. The
-// user's approval on Privileged node a answers "no power", since the action is
-// not grantable, and the app holds no role on b.
+// for RegisterFinder for an app it hosts. The user's approval on Privileged
+// node a answers "no power", since the action is not grantable.
 func TestHostLocalActionIsNotApproved(t *testing.T) {
 	a, b := runJoinedPair(t)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
 	app := provisionApp(t, b)
-	permit := permitOf(auth.ServeObjectsAction{}.ObjectType(), astral.NewString8(string(auth.RoleFinder)))
+	permit := permitOf(objectsapi.RegisterFinderAction{}.ObjectType())
 	r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{permit})
 	requestID := addEntry(t, ctx, swarmStoreOf(t, b), &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
 	nodetest.WaitFor(t, "a holds the request", func() bool { return swarmStoreOf(t, a).Has(requestID) })
 
 	if _, err := a.User(activeContractOf(a).Issuer).AnswerRequest(ctx, requestID, true, "node"); err == nil || !strings.Contains(err.Error(), "no power") {
-		t.Fatalf("user.answer_request for a ServeObjects request: %v; want no power", err)
-	}
-	if authOf(b).Authorize(ctx, &auth.ServeObjectsAction{Action: auth.NewAction(app), Role: auth.RoleFinder}) {
-		t.Fatal("the app serves objects on b as a finder")
+		t.Fatalf("user.answer_request for a RegisterFinder request: %v; want no power", err)
 	}
 }
 

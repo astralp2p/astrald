@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	shellapi "github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
@@ -288,7 +289,7 @@ func filedRequest(t *testing.T, filer *astral.Identity, key *cryptoapi.PrivateKe
 	t.Helper()
 
 	r := user.NewContractRequest(filer, astral.GenerateIdentity(),
-		[]*auth.Clause{{Type: astral.String8(auth.SudoAction{}.ObjectType())}})
+		[]*auth.Clause{{Type: astral.String8(shellapi.SudoAction{}.ObjectType())}})
 	filedBySig, err := secp256k1mod.SignASN1(key, r.SignableHash())
 	if err != nil {
 		t.Fatal(err)

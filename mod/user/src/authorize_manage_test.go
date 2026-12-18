@@ -45,7 +45,7 @@ func roleChecks(ctx *astral.Context, authority *authsrc.Module, id *astral.Ident
 // identity hold none.
 func TestSwarmRolesWalk(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, mod := connectWalk(t, userID, nodeID)
+	authority, mod := authWalk(t, userID, nodeID)
 	swarm, data, bare, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	promoted, admitted, admittedByBare, admittedByExpelled, admittedSwarm :=
 		astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -82,34 +82,6 @@ func TestSwarmRolesWalk(t *testing.T) {
 	} {
 		if got := roleChecks(ctx, authority, c.id); got != c.want {
 			t.Errorf("%s: manager, trusted member, member = %v; want %v", c.name, got, c.want)
-		}
-	}
-}
-
-// TestManageSwarmBridgesTheManagerRole: the former manage_swarm power passes
-// for a holder of the manager role acting as itself, and the index refuses a
-// contract a manager signs for it.
-func TestManageSwarmBridgesTheManagerRole(t *testing.T) {
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, nodeID)
-	manager, trusted, delegate := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, manager, time.Hour, managerRole)
-	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
-	refusePermit(t, authority, manager, delegate, user.ManageSwarmAction{}.ObjectType(), 0)
-
-	ctx := astral.NewContext(nil)
-	for _, c := range []struct {
-		name string
-		id   *astral.Identity
-		want bool
-	}{
-		{"the user", userID, true},
-		{"a manager", manager, true},
-		{"a trusted member", trusted, false},
-		{"the subject of a manager's contract", delegate, false},
-	} {
-		if got := authority.Authorize(ctx, &user.ManageSwarmAction{Action: auth.NewAction(c.id)}); got != c.want {
-			t.Errorf("%s: ManageSwarmAction %v; want %v", c.name, got, c.want)
 		}
 	}
 }

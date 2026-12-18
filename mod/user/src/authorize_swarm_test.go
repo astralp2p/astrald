@@ -8,6 +8,7 @@ import (
 	"time"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/nodes"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
@@ -222,7 +223,7 @@ func TestSwarmOpsRefuseCallerWithoutPermits(t *testing.T) {
 // included, since a caller carrying no identity is promoted to it.
 func TestSwarmActionsOfTheUser(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, nodeID)
+	authority, _ := authWalk(t, userID, nodeID)
 	ctx := astral.NewContext(nil)
 
 	if !authority.Authorize(ctx, seeSwarmAction(userID)) {
@@ -248,7 +249,7 @@ func TestSwarmActionsOfTheUser(t *testing.T) {
 // alone sees the swarm, and nobody expels.
 func TestSwarmOnUnclaimedNode(t *testing.T) {
 	nodeID := astral.GenerateIdentity()
-	mod := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
+	mod := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &fixedContracts{}}}
 	ctx := astral.NewContext(nil)
 
 	for _, actor := range []*astral.Identity{astral.GenerateIdentity(), nodeID} {
@@ -275,7 +276,7 @@ func seeSwarmAction(actor *astral.Identity) *user.SeeSwarmAction {
 // not read the swarm.
 func TestSeeSwarmByMemberRole(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, mod := connectWalk(t, userID, nodeID)
+	authority, mod := authWalk(t, userID, nodeID)
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider, expelled := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
@@ -317,7 +318,7 @@ func TestSeeSwarmByMemberRole(t *testing.T) {
 // holds.
 func TestPlainMemberReadsSwarmAndNothingManagerOnly(t *testing.T) {
 	userID, nodeID, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, nodeID)
+	authority, _ := authWalk(t, userID, nodeID)
 	seedMember(t, authority, userID, member, time.Hour)
 	ctx := astral.NewContext(nil)
 
@@ -333,10 +334,135 @@ func TestPlainMemberReadsSwarmAndNothingManagerOnly(t *testing.T) {
 		&objectsapi.ReadObjectAction{Check: authapi.NewCheck(member)},
 		&objectsapi.SearchObjectAction{Check: authapi.NewCheck(member)},
 		&vfsapi.ReadAction{Action: authapi.NewAction(member), VFSID: astral.GenerateIdentity()},
-		&user.ManageSwarmAction{Action: authapi.NewAction(member)},
 	} {
 		if authority.Authorize(ctx, a) {
 			t.Errorf("a member passes %v", a.ObjectType())
 		}
+	}
+}
+
+// TestExpelledMembersContractGrantsNothing: the ban veto, fed from SwarmState,
+// refuses an expelled member at every hop of a walk: the member acting as
+// itself, and the subject of a contract the member signed under a delegable
+// object read from the user. A subject whose chain skips the member keeps its
+// grant.
+func TestExpelledMembersContractGrantsNothing(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	member, viaMember, direct := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := authWalk(t, userID, nodeID)
+	ctx := astral.NewContext(nil)
+	read := func(id *astral.Identity) *objectsapi.ReadObjectAction {
+		return &objectsapi.ReadObjectAction{Check: authapi.NewCheck(id)}
+	}
+
+	seedMember(t, authority, userID, member, time.Hour)
+	indexPermit(t, authority, userID, member, readObjectType, 1)
+	indexPermit(t, authority, member, viaMember, readObjectType, 0)
+	indexPermit(t, authority, userID, direct, readObjectType, 0)
+	for name, id := range map[string]*astral.Identity{"the member": member, "its subject": viaMember, "a direct subject": direct} {
+		if !authority.Authorize(ctx, read(id)) {
+			t.Fatalf("%s lacks the object read before the ban", name)
+		}
+	}
+
+	seedBans(t, mod, sampleSigned(userID, member))
+
+	if authority.Authorize(ctx, read(member)) {
+		t.Error("the expelled member reads objects as itself")
+	}
+	if authority.Authorize(ctx, read(viaMember)) {
+		t.Error("a contract the expelled member signed still grants the read")
+	}
+	if !authority.Authorize(ctx, read(direct)) {
+		t.Error("the ban of the member refuses a subject whose chain skips it")
+	}
+}
+
+// TestMemberRoleBacksResolveEndpoints: with the mod/nodes row
+// ByRole[SwarmMemberRole, ResolveEndpointsAction], every holder of the member
+// role this module answers resolves endpoints as itself: the user, this node,
+// a manager, a trusted member and a plain member. An expelled member, a
+// member of another user's swarm and a stranger do not, and the index refuses
+// a resolve_endpoints contract, so its subject gets nothing.
+func TestMemberRoleBacksResolveEndpoints(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := authWalk(t, userID, nodeID)
+	authority.Add(authmod.ByRole[*user.SwarmMemberRole, *nodes.ResolveEndpointsAction]())
+	manager, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	expelled, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
+	seedMember(t, authority, userID, manager, time.Hour, managerRole)
+	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
+	seedMember(t, authority, userID, member, time.Hour)
+	seedMember(t, authority, userID, expelled, time.Hour)
+	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, managerRole)
+	seedBans(t, mod, sampleSigned(userID, expelled))
+
+	ctx := astral.NewContext(nil)
+	resolve := func(id *astral.Identity) *nodes.ResolveEndpointsAction {
+		return &nodes.ResolveEndpointsAction{Check: authapi.NewCheck(id)}
+	}
+	for _, c := range []struct {
+		name string
+		id   *astral.Identity
+		want bool
+	}{
+		{"the user", userID, true},
+		{"this node", nodeID, true},
+		{"a manager", manager, true},
+		{"a trusted member", trusted, true},
+		{"a member", member, true},
+		{"an expelled member", expelled, false},
+		{"a manager of another user's swarm", outsider, false},
+		{"a stranger", astral.GenerateIdentity(), false},
+	} {
+		if got := authority.Authorize(ctx, resolve(c.id)); got != c.want {
+			t.Errorf("%s resolves endpoints: %v; want %v", c.name, got, c.want)
+		}
+	}
+
+	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID, "a member": member} {
+		subject := astral.GenerateIdentity()
+		refusePermit(t, authority, signer, subject, nodes.ResolveEndpointsAction{}.ObjectType(), 0)
+		if authority.Authorize(ctx, resolve(subject)) {
+			t.Errorf("the subject of a resolve_endpoints contract %s signed resolves endpoints", name)
+		}
+	}
+}
+
+// TestManageMnemonicIsTheLocalUser: the user manages the mnemonic on a query
+// that originates on this node, and not from a link or an unmarked context;
+// this node and a manager do not, and the index refuses a manage_mnemonic
+// contract the user signs.
+func TestManageMnemonicIsTheLocalUser(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := authWalk(t, userID, nodeID)
+	manager := astral.GenerateIdentity()
+	seedMember(t, authority, userID, manager, time.Hour, managerRole)
+	query := func(origin string) *astral.Context { return authmod.WithQueryOrigin(astral.NewContext(nil), origin) }
+	mnemonic := func(id *astral.Identity) *user.ManageMnemonicAction {
+		return &user.ManageMnemonicAction{Check: authapi.NewCheck(id)}
+	}
+
+	for _, c := range []struct {
+		name  string
+		actor *astral.Identity
+		ctx   *astral.Context
+		want  bool
+	}{
+		{"the user, local origin", userID, query(astral.OriginLocal), true},
+		{"the user, network origin", userID, query(astral.OriginNetwork), false},
+		{"the user, unmarked context", userID, astral.NewContext(nil), false},
+		{"this node, local origin", nodeID, query(astral.OriginLocal), false},
+		{"a manager, local origin", manager, query(astral.OriginLocal), false},
+	} {
+		if got := authority.Authorize(c.ctx, mnemonic(c.actor)); got != c.want {
+			t.Errorf("%s manages the mnemonic: %v; want %v", c.name, got, c.want)
+		}
+	}
+
+	subject := astral.GenerateIdentity()
+	refusePermit(t, authority, userID, subject, user.ManageMnemonicAction{}.ObjectType(), 0)
+	if authority.Authorize(query(astral.OriginLocal), mnemonic(subject)) {
+		t.Error("the subject of a manage_mnemonic contract the user signed manages the mnemonic")
 	}
 }

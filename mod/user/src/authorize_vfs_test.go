@@ -8,22 +8,8 @@ import (
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 )
-
-// readsWalk is connectWalk with the SeeObjects handlers LoadDependencies
-// registers.
-//
-// note: the vfs module's handlers are not registered, so the VFS identity and
-// this node hold no VFS action here.
-func readsWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Module {
-	t.Helper()
-
-	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects), mod.trustedSeeObjectsAuthorizer())
-	return authority
-}
 
 // indexReads indexes an unexpired issuer→subject contract that permits
 // object reads, and VFS read and write of vfsID, each delegable delegation
@@ -80,7 +66,7 @@ func checkReads(t *testing.T, authority *authsrc.Module, who string, actor, vfsI
 // member's contract carries nothing.
 func TestReadsByRole(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority := readsWalk(t, userID, nodeID)
+	authority, _ := authWalk(t, userID, nodeID)
 	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	outsider, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
@@ -105,16 +91,17 @@ func TestReadsByRole(t *testing.T) {
 
 // TestTrustedMemberReadsRepositoryObjects: the user, a trusted member and a
 // manager read and search repository objects; a member, an expelled trusted
-// member and an outsider do not.
+// member, a lapsed trusted member and an outsider do not.
 func TestTrustedMemberReadsRepositoryObjects(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, mod := connectWalk(t, userID, nodeID)
+	authority, mod := authWalk(t, userID, nodeID)
 	privileged, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	expelled, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
+	expelled, lapsed, outsider := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
 	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
 	seedMember(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, userID, expelled, time.Hour, trustedRole)
+	seedMember(t, authority, userID, lapsed, -time.Minute, trustedRole)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, trustedRole)
 	seedBans(t, mod, sampleSigned(userID, expelled))
 
@@ -130,6 +117,7 @@ func TestTrustedMemberReadsRepositoryObjects(t *testing.T) {
 		{"a trusted member", trusted, true},
 		{"a member", member, false},
 		{"an expelled trusted member", expelled, false},
+		{"a trusted member whose membership lapsed", lapsed, false},
 		{"an outsider", outsider, false},
 	} {
 		read := authority.Authorize(ctx, &objectsapi.ReadObjectAction{Check: authapi.NewCheck(c.id), ObjectID: object})

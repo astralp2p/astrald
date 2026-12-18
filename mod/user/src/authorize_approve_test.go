@@ -55,10 +55,10 @@ func registrationHandler(mod *Module) authmod.TypedHandler {
 	return h
 }
 
-// answerWalk is connectWalk with registrationHandler.
+// answerWalk is authWalk with registrationHandler.
 func answerWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *Module) {
 	t.Helper()
-	authority, mod := connectWalk(t, userID, nodeID)
+	authority, mod := authWalk(t, userID, nodeID)
 	authority.Add(registrationHandler(mod))
 	return authority, mod
 }
@@ -156,7 +156,7 @@ func TestWhoMayApproveJoinAndExpel(t *testing.T) {
 // not.
 func TestManagerAdoptsNoManager(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, nodeID)
+	authority, _ := authWalk(t, userID, nodeID)
 	seedMember(t, authority, userID, nodeID, time.Hour, managerRole)
 	ctx := astral.NewContext(nil)
 
@@ -202,7 +202,7 @@ func TestExpelledPrivilegedMayNotApprove(t *testing.T) {
 func TestRefusalTableRow(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	_, claimed := answerWalk(t, userID, nodeID)
-	unclaimed := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
+	unclaimed := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &fixedContracts{}}}
 
 	for _, mod := range []struct {
 		name string
@@ -264,7 +264,7 @@ func handlersAllow(mod *Module, ctx *astral.Context, action authapi.ActionObject
 func TestAnswerRequestCallers(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	_, claimed := answerWalk(t, userID, nodeID)
-	unclaimed := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &adminNetworkContracts{}}}
+	unclaimed := &Module{node: &identityNode{id: nodeID}, Deps: Deps{Auth: &fixedContracts{}}}
 	query := func(origin string) *astral.Context { return authmod.WithQueryOrigin(astral.NewContext(nil), origin) }
 
 	for _, c := range []struct {
@@ -298,7 +298,7 @@ func TestAnswerRequestCallers(t *testing.T) {
 // that the user or this node signs, and its subject may not call user.answer_request.
 func TestAnswerRequestIsNotHandedOn(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := connectWalk(t, userID, nodeID)
+	authority, _ := authWalk(t, userID, nodeID)
 	ctx := authmod.WithQueryOrigin(astral.NewContext(nil), astral.OriginLocal)
 
 	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID} {

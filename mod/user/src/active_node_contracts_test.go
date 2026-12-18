@@ -13,14 +13,14 @@ import (
 
 func TestActiveNodeContractsAndNodes(t *testing.T) {
 	userID, n1, n2 := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	c1, c2 := adminNetworkMembership(userID, n1), adminNetworkMembership(userID, n2)
-	foreign := adminNetworkMembership(astral.GenerateIdentity(), astral.GenerateIdentity())
+	c1, c2 := fixedMembership(userID, n1), fixedMembership(userID, n2)
+	foreign := fixedMembership(astral.GenerateIdentity(), astral.GenerateIdentity())
 	// note: n3 holds the manage_swarm power, n4 is a node it admitted, and n5 a
 	// node that n1, which holds no such power, admitted.
 	n3, n4, n5 := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	c3 := &auth.SignedContract{Contract: membershipOf(t, userID, n3, time.Hour, user.SwarmManagerRole{}.ObjectType())}
-	c4 := adminNetworkMembership(n3, n4)
-	c5 := adminNetworkMembership(n1, n5)
+	c4 := fixedMembership(n3, n4)
+	c5 := fixedMembership(n1, n5)
 
 	cases := []struct {
 		name          string
