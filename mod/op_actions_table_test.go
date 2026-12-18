@@ -147,7 +147,7 @@ var opActions = map[string][]string{
 	"user.adopt":               {"apphost.ApproveAppRegistrationAction", "user.AdoptNodeAction", "user.ApproveContractRequestAction", "user.ExpelNodeAction", "user.SwarmManagerRole"},
 	"user.answer_request":      {"apphost.ApproveAppRegistrationAction", "user.AdoptNodeAction", "user.AnswerRequestAction", "user.ApproveContractRequestAction", "user.ExpelNodeAction", "user.SwarmManagerRole"},
 	"user.bootstrap":           {"user.ClaimNodeAction"},
-	"user.carry_join":          {"user.SwarmManagerRole"}, // note: a contract lookup for the issuer's membership, not an Authorize call.
+	"user.carry_join":          {"user.SwarmManagerRole"}, // note: proposeJoin asks this node's own manager role; the op's SwarmManagerRole is a contract lookup.
 	"user.contract":            {"why: the direct link is the guard"},
 	"user.derive_identity":     {"why: pure derivation, stores nothing"},
 	"user.exchange_membership": {"user.SeeSwarmAction"},
@@ -164,7 +164,7 @@ var opActions = map[string][]string{
 	"user.swarm_requests":      {"user.SeeSwarmAction"},
 	"user.swarm_status":        {"user.SeeSwarmAction"},
 
-	"vfs.authorize":     {"vfs.ReadAction"},
+	"vfs.authorize":     {"vfs.ReadAction"}, // note: ReadAction is asked for the node only; the evaluated actor is asked user.SeeSwarmAction through User.AuthorizeSwarmStateRead.
 	"vfs.create":        {"vfs.ManageAction"},
 	"vfs.ls":            {"vfs.ReadAction"},
 	"vfs.mkdir":         {"vfs.WriteAction"},
