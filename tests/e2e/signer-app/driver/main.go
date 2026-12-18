@@ -33,7 +33,6 @@ import (
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
-	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/ecdsa"
 )
@@ -44,8 +43,6 @@ const (
 	declined    = "declined on the device"
 	waitFor     = 15 * time.Second
 )
-
-var registerSigner = &auth.Clause{Type: astral.String8(auth.RegisterSignerAction{}.ObjectType())}
 
 type node struct {
 	Endpoint string `json:"endpoint"`
@@ -178,25 +175,20 @@ type world struct {
 	userCrypto *cryptocli.Client
 }
 
-// appClient registers one app, which asks its host for clauses and gets them
-// from the User, and returns its session and identity.
-func (w *world) appClient(clauses ...*auth.Clause) (*astrald.Client, *astral.Identity, error) {
+// appClient registers one app, which holds no clause, and returns its session
+// and identity.
+func (w *world) appClient() (*astrald.Client, *astral.Identity, error) {
 	token, err := w.apps.Register(w.ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("register: %w", err)
 	}
-	client := connect(w.endpoint, string(token.Token))
-	if len(clauses) > 0 {
-		if err = provider.RequestClauses(w.ctx, client, w.answerer, clauses...); err != nil {
-			return nil, nil, err
-		}
-	}
-	return client, token.Identity, nil
+	return connect(w.endpoint, string(token.Token)), token.Identity, nil
 }
 
-func (w *world) bindUserKey() (*cryptocli.SignerBinding, error) {
+// bindUserKey binds the User key for bip137 through client.
+func (w *world) bindUserKey(client *astrald.Client) (*cryptocli.SignerBinding, error) {
 	keys := []*crypto.SignerKey{{Key: w.userKey, Scheme: crypto.SchemeBIP137}}
-	return cryptocli.New(nil, w.signerApp).RegisterSigner(w.ctx, keys, w.signer)
+	return cryptocli.New(nil, client).RegisterSigner(w.ctx, keys, w.signer)
 }
 
 func run(path string, facts map[string]bool) (string, error) {
@@ -238,7 +230,7 @@ func run(path string, facts map[string]bool) (string, error) {
 	}
 	w.signerApp = connect(n.Endpoint, string(manager.Token))
 
-	binding, err := w.bindUserKey()
+	binding, err := w.bindUserKey(w.signerApp)
 	if err != nil {
 		return userID.String(), fmt.Errorf("bind: %w", err)
 	}
@@ -255,11 +247,10 @@ func run(path string, facts map[string]bool) (string, error) {
 		return userID.String(), err
 	}
 
-	// why a contract after the claim: the manager holds the action only while
-	// the node is unclaimed, and the probes below bind again.
-	if err = provider.RequestClauses(ctx, w.signerApp, w.answerer, registerSigner); err != nil {
-		return userID.String(), err
-	}
+	// why the User binds from here on: the manager holds the action only while
+	// the node is unclaimed, and no contract grants an app the action after the
+	// claim, so the probes below bind as the User (RegisterSignerAction,
+	// mod/user/src/authorizers.go).
 	if err = signHashAsUser(w, facts); err != nil {
 		return userID.String(), err
 	}
@@ -339,7 +330,7 @@ func signAsUser(w *world, facts map[string]bool) error {
 // mod/crypto/src/module.go), so the rest of the run signs under bip137 alone.
 func signHashAsUser(w *world, facts map[string]bool) error {
 	keys := []*crypto.SignerKey{{Key: w.userKey, Scheme: crypto.SchemeASN1}}
-	binding, err := cryptocli.New(nil, w.signerApp).RegisterSigner(w.ctx, keys, w.signer)
+	binding, err := cryptocli.New(nil, w.answerer).RegisterSigner(w.ctx, keys, w.signer)
 	if err != nil {
 		return fmt.Errorf("bind the user key for asn1: %w", err)
 	}
@@ -375,10 +366,9 @@ func probeAdmission(w *world, facts map[string]bool) error {
 	userPair := &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Key: w.userKey, Scheme: crypto.SchemeBIP137}}}
 	facts["no_contract_refused"] = claim(w.ctx, stranger, userPair) == auth.ErrNotPermitted.Error()
 
-	permitted, _, err := w.appClient(registerSigner)
-	if err != nil {
-		return err
-	}
+	// why the User: it is permitted the action, so the claims below meet the
+	// rules of a binding, not the admission
+	permitted := w.answerer
 
 	nodePair := &crypto.SignerKeys{Keys: []*crypto.SignerKey{{Key: w.nodeKey, Scheme: crypto.SchemeBIP137}}}
 	facts["node_key_refused"] = strings.Contains(claim(w.ctx, permitted, nodePair), "node's key")
@@ -408,16 +398,17 @@ func (s *countingSigner) SignHash(*astral.Context, *crypto.SignHashRequest) (*cr
 	return nil, errors.New("this app signs nothing")
 }
 
-// probeLocalKey has an app claim its own key, which the node generated and holds.
+// probeLocalKey claims an app's own key, which the node generated and holds,
+// and has the app sign with it.
 func probeLocalKey(w *world, facts map[string]bool) error {
-	app, id, err := w.appClient(registerSigner)
+	app, id, err := w.appClient()
 	if err != nil {
 		return err
 	}
 
 	counter := &countingSigner{}
 	key := secp256k1.FromIdentity(id)
-	binding, err := cryptocli.New(nil, app).RegisterSigner(w.ctx, []*crypto.SignerKey{{Key: key, Scheme: crypto.SchemeBIP137}}, counter)
+	binding, err := cryptocli.New(nil, w.answerer).RegisterSigner(w.ctx, []*crypto.SignerKey{{Key: key, Scheme: crypto.SchemeBIP137}}, counter)
 	if err != nil {
 		return fmt.Errorf("claim the app's own key: %w", err)
 	}
@@ -450,7 +441,7 @@ func probeForgery(w *world, binding *cryptocli.SignerBinding, facts map[string]b
 	case <-time.After(waitFor):
 	}
 
-	rebound, err := w.bindUserKey()
+	rebound, err := w.bindUserKey(w.answerer)
 	if err != nil {
 		return nil, fmt.Errorf("rebind: %w", err)
 	}

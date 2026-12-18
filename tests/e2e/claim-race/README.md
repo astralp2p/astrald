@@ -39,6 +39,16 @@ holds each node to one owner.
   claimed`, none hung and none broke; both late claims were refused before the
   op read their body.
 
+## Who issues a winning join
+
+The carrier node holds the swarm manager role from its User, and a join for no
+power beyond the member role is proposed and issued by that node, not by the
+User (`proposeJoin`, `mod/user/src/join_filing.go`). The carrier's User answers
+it with the node's signature, so the answer is `user.answer_request` as `node`,
+which `lib/joinreq` tries after `user`. A join that wins therefore leaves the
+carrier node as the issuer of the active contract, rooted in the User by the
+carrier's membership; the oracle takes either as the join's issuer.
+
 ## Why the rounds differ
 
 A claim by bootstrap derives its key and signs the claim before it reaches

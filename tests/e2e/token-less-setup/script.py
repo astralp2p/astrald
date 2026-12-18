@@ -91,7 +91,7 @@ async def register_app(c, endpoint: str) -> dict:
             "list_tokens_refused": tokens["refused"], "whoami": str(who)}
 
 
-async def join(joiner: dict, claimer: dict, user_token: str) -> dict:
+async def join(joiner: dict, claimer: dict, user_token: str, user_id: str) -> dict:
     async with await astral.connect(joiner["endpoint"]) as c:      # anonymous
         before = await state(c)
         # why joinreq.admit with no token: the joiner is the session without
@@ -107,12 +107,16 @@ async def join(joiner: dict, claimer: dict, user_token: str) -> dict:
     async with await astral.connect(joiner["endpoint"], token=joiner["token"]) as c:
         again = await attempt(jsonops.value(
             c, f"user.join?node={claimer['identity']}&out=json", timeout=DEADLINE))
+        # why the carrier's membership: a join the carrier issues roots in the
+        # User by the carrier's own membership, which the joiner holds.
+        rooted = await attempt(joinreq.memberships(c, claimer["identity"], user_id))
     contract = joined.pop("answer", None) or {}
     inner = contract.get("Contract") or contract
     info = after.pop("answer", None)
     return {"before": before, "joined": joined, "again": again, "again_anon": again_anon,
             "issuer": inner.get("Issuer", ""), "subject": inner.get("Subject", ""),
             "user_after": str(info.contract.contract.issuer) if info else "",
+            "rooted_in_user": len(rooted.get("answer") or []),
             "after": after}
 
 
@@ -129,7 +133,7 @@ async def main():
         claimed["token_whoami"] = str(await u.apphost.whoami())
 
     await swarm.link(claimer, joiner)
-    joined = await join(joiner, claimer, claimed["token"])
+    joined = await join(joiner, claimer, claimed["token"], claimed["claimed"])
 
     for r in list(probes.values()) + list(unclaimed.values()):
         r.pop("answer", None)

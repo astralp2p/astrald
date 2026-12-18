@@ -30,6 +30,8 @@ ROSTER = ["race1", "race2", "race3", "race4"]
 CONTENDERS = 12
 ACTIVE = "/mod/user/config/active_contract"
 ALREADY_CLAIMED = "node already claimed"
+JOIN = "user.join"
+CARRIER = "race-carrier"
 # The texts a claim that lost answers, in mod/user/src:
 # - op_bootstrap.go, op_join.go: the op's own check, before it reads;
 # - contracts.go errClaimed: claim() found the contract another claim set.
@@ -41,6 +43,17 @@ HELLO = "] hello, "
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # Generated 24 words the oracle claims with; it never needs the User they name.
 ORACLE_CLAIM = "user.bootstrap?generate=true"
+
+
+def issued_by(c: dict, issuer: str, carrier_node: str) -> bool:
+    """Whether the contract `issuer` signed is contender `c`'s claim.
+
+    why the carrier node: a join for no power beyond the member role is proposed
+    and issued by the carrier node, which holds the swarm manager role from the
+    User (proposeJoin, mod/user/src/join_filing.go), so the contract a winning
+    join leaves is the carrier node's, rooted in the User, not the User's own.
+    """
+    return c["user"] == issuer or (c["op"] == JOIN and issuer == carrier_node)
 
 
 def check_facts(name: str, r: dict) -> dict:
@@ -103,7 +116,7 @@ def check_activations(name: str, node: dict, issuer: str) -> None:
         f"active contract's issuer {fingerprint(issuer)}")
 
 
-async def check_node(name: str, node: dict, r: dict) -> str:
+async def check_node(name: str, node: dict, r: dict, carrier_node: str) -> str:
     """The node's own state after the race; returns the issuer it holds."""
     by_user = {c["user"]: c for c in r["contenders"]}
     everyone = set(by_user) | {c["user"] for c in r["late"]}
@@ -113,7 +126,8 @@ async def check_node(name: str, node: dict, r: dict) -> str:
         assert str(signed.contract.subject) == node["identity"], (
             f"{name}: the active contract's subject is "
             f"{signed.contract.subject}, not the node {node['identity']}")
-        assert issuer in by_user, (
+        issued = [c for c in r["contenders"] if issued_by(c, issuer, carrier_node)]
+        assert len(issued) == 1, (
             f"{name}: the active contract's issuer {issuer} is no contender")
         check_activations(name, node, issuer)
 
@@ -129,7 +143,7 @@ async def check_node(name: str, node: dict, r: dict) -> str:
 
         tokens = {str(t.identity) for t in await c.apphost.list_tokens()}
         holders = tokens & everyone
-        want = {issuer} if by_user[issuer]["op"] == "user.bootstrap" else set()
+        want = {issuer} if issued[0]["op"] == "user.bootstrap" else set()
         assert holders == want, (
             f"{name}: the node holds tokens for {sorted(h[:16] for h in holders)}"
             f" of the claiming Users; want {sorted(w[:16] for w in want)}")
@@ -152,9 +166,10 @@ async def main():
     doc = load()
     race = doc["facts"]["claim_race"]
     for name in ROSTER:
-        issuer = await check_node(name, doc["nodes"][name], race[name])
+        carrier_node = doc["nodes"][CARRIER]["identity"]
+        issuer = await check_node(name, doc["nodes"][name], race[name], carrier_node)
         winner = check_facts(name, race[name])
-        assert winner["user"] == issuer, (
+        assert issued_by(winner, issuer, carrier_node), (
             f"{name}: the node is claimed by {issuer[:16]}…, but the claim "
             f"that won answered {winner['user'][:16]}…")
         print(f"oracle: {name}: one of {CONTENDERS} claims won "

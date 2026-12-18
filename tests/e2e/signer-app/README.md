@@ -18,18 +18,19 @@ binding, and signs for it. This is the path a hardware signer takes.
   User's node after the app is gone, while nothing signs under the User's key.
 
 why the manager: an unclaimed node grants `mod.crypto.register_signer_action` to
-its manager alone (`mod/sys` authorizers), and only until the claim. The
-bindings after the claim, the `asn1` one and the rebinding after the forgery,
-ask the User for the action with `apphost.request_contract`
-(`tests/e2e/internal/provider`, `RequestClauses`): it is a grantable action, so
-an app that holds a hardware key gets it from the User by contract.
+its manager alone (`mod/sys` authorizers), and only until the claim. After the
+claim the User alone holds the action (`mod/user` authorizers): a contract can
+no longer grant it to an app, so the bindings after the claim, the `asn1` one,
+the rebinding after the forgery and the claims of the rules probe, are opened as
+the User with the User's token, not by an app on a contract. The test no longer
+exercises a hardware app that gets the action from the User by contract.
 
 The `asn1` binding opens after the claim and closes after the hash: while an
 `asn1` pair for the User's key is live, the node signs an object as the User
 under `asn1` rather than `bip137` (`Sign` in `mod/crypto/src/module.go`).
 
 A key the node holds never reaches an app, so the driver also claims an app's own
-key, which the node holds, and confirms the app sees no request for it.
+key, which the node holds, as the User, and confirms the app sees no request for it.
 
 `signer1` is this test's own node. The test leaves it claimed by a User whose key
 no longer exists anywhere.

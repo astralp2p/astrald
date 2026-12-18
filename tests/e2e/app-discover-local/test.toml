@@ -1,7 +1,6 @@
 nodes   = ["node1"]
 timeout = 300
-# why: the consumer asks its host for discovery with apphost.request_contract,
-# which a node with no User refuses, so node1 is claimed first.
+# why: the consumer is the User, so node1 is claimed first.
 after   = "bootstrap-user-software-key"
 host_listener = "serves its provider app on a test-host port that node1 dials"
 facts   = ["app_discover_local"]

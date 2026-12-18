@@ -2,9 +2,9 @@
 """Oracle: every step held, and the story holds again on its own.
 
 The oracle repeats the whole story with fresh identities (`driver verify`):
-a consumer that asked its host for discovery of echo-local finds the private
-provider on node1 and calls it, and an app without a discovery clause is told
-echo-local is not granted and sees no offering.
+the User finds the private provider of echo-local on node1 and calls it, and an
+app, which holds no discovery permission, is told echo-local is not granted and
+sees no offering.
 """
 import os
 import subprocess
@@ -27,4 +27,4 @@ proc = subprocess.run(
 )
 sys.stderr.write(proc.stderr)
 assert proc.returncode == 0, f"oracle story failed: exit {proc.returncode}"
-print("oracle: an app on node1 finds a private provider with a discovery clause and calls it; an app without one is told the service is not granted")
+print("oracle: the User finds a private provider on node1 and calls it; an app is told the service is not granted")
