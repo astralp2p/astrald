@@ -65,7 +65,7 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *userap
 		Issuer:    self,
 		Subject:   req.Identity,
 		Clauses:   undelegable(parent.Clauses),
-		ExpiresAt: authmod.ClauseExpiry(req.ContractRequest, authmod.ClauseValidity, parent.ExpiresAt),
+		ExpiresAt: authmod.ClauseExpiry(req.ContractRequest, parent.ExpiresAt),
 		RequestID: id,
 	}}
 	if err = mod.Auth.SignContract(ctx, link); err != nil {

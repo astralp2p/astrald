@@ -68,12 +68,6 @@ func (w *recordingWriter) Close() error {
 	return nil
 }
 
-func (w *recordingWriter) written() int {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.buf.Len()
-}
-
 // refusal waits for the op to close the connection and returns the text of the
 // error_message it answered.
 func (w *recordingWriter) refusal(t *testing.T) string {

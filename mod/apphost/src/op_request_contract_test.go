@@ -434,14 +434,6 @@ func TestRequestContractRefusesInvalidClause(t *testing.T) {
 	}
 }
 
-// withConstraints returns a copy of p with the constraints of a discovery
-// permit.
-func withConstraints(p *authapi.Clause) *authapi.Clause {
-	c := *p
-	c.Constraints = discoveryClause("echo").Constraints
-	return &c
-}
-
 // TestRequestContractRefusalRows: the op refuses a query off a link, a query
 // from a web origin, a caller this node does not host, this node, a call on an
 // unclaimed node and a call that asks for no permit, and reads and writes no

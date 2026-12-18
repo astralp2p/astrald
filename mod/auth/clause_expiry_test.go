@@ -20,7 +20,7 @@ func filedAt(t time.Time) *user.ContractRequest {
 func TestChildLinkExpiryNeverExceedsParent(t *testing.T) {
 	filed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	req := filedAt(filed)
-	full := filed.Add(ClauseValidity)
+	full := filed.Add(clauseValidity)
 
 	for _, c := range []struct {
 		name       string
@@ -31,8 +31,8 @@ func TestChildLinkExpiryNeverExceedsParent(t *testing.T) {
 		{"the membership outlives the validity", astral.Time(full.Add(time.Hour)), full},
 		{"the membership expires first", astral.Time(filed.Add(time.Hour)), filed.Add(time.Hour)},
 	} {
-		parent := ClauseExpiry(req, ClauseValidity, c.membership)
-		child := ClauseExpiry(req, ClauseValidity, parent)
+		parent := ClauseExpiry(req, c.membership)
+		child := ClauseExpiry(req, parent)
 		if !parent.Time().Equal(c.want) {
 			t.Errorf("%v: Privileged → host link expires %v; want %v", c.name, parent.Time(), c.want)
 		}
@@ -44,7 +44,7 @@ func TestChildLinkExpiryNeverExceedsParent(t *testing.T) {
 		}
 	}
 
-	if got := ClauseExpiry(nil, ClauseValidity, astral.Time{}); !got.Time().IsZero() {
+	if got := ClauseExpiry(nil, astral.Time{}); !got.Time().IsZero() {
 		t.Errorf("no request: expiry %v; want the zero time", got.Time())
 	}
 }
@@ -55,7 +55,7 @@ func TestShorterParentCutsChild(t *testing.T) {
 	filed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	parent := astral.Time(filed.Add(30 * 24 * time.Hour))
 
-	child := ClauseExpiry(filedAt(filed), ClauseValidity, parent)
+	child := ClauseExpiry(filedAt(filed), parent)
 	if !child.Time().Equal(parent.Time()) {
 		t.Fatalf("host → app link expires %v; want its parent's %v", child.Time(), parent.Time())
 	}

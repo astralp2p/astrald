@@ -31,16 +31,6 @@ func askRead(mod *Module, reader, mailbox *astral.Identity) bool {
 	})
 }
 
-// mustIndex signs the contract with the keys the module's keyring holds and
-// indexes it with the real auth module.
-func mustIndex(t *testing.T, mod *Module, c *auth.Contract) {
-	t.Helper()
-
-	if err := authorityOf(mod).IndexContract(mod.ctx, signContract(t, mod, c)); err != nil {
-		t.Fatalf("index: %v", err)
-	}
-}
-
 // listQuery is a local caller's messaging.list_messages naming mailbox.
 func listQuery(caller *astral.Identity, mailbox string) *astral.InFlightQuery {
 	return localQuery(caller, messaging.MethodListMessages+"?mailbox="+mailbox)

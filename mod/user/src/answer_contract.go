@@ -74,7 +74,7 @@ func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *as
 			Issuer:    signer,
 			Subject:   r.FiledBy,
 			Clauses:   clauses,
-			ExpiresAt: authmod.ClauseExpiry(r, authmod.ClauseValidity, until),
+			ExpiresAt: authmod.ClauseExpiry(r, until),
 			RequestID: id,
 		},
 		ProposedBy: node,
