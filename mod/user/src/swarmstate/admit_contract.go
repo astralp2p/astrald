@@ -22,7 +22,7 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Reject
 	}
 
-	if slices.ContainsFunc(sc.Clauses, func(c *auth.Clause) bool { return auth.ValidateClause(c, false) != nil }) {
+	if !validClauses(sc.Contract) {
 		return Reject
 	}
 
@@ -39,8 +39,8 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		manager := false
 		set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 			m, ok := obj.(*auth.SignedContract)
-			manager = ok && user.IsMembership(m.Contract) && m.Issuer.IsEqual(swarmUser) && m.Subject.IsEqual(sc.Issuer) &&
-				len(m.HasClause(user.SwarmManagerRole{}.ObjectType())) > 0
+			manager = ok && user.IsMembership(m.Contract) && validClauses(m.Contract) && m.Issuer.IsEqual(swarmUser) &&
+				m.Subject.IsEqual(sc.Issuer) && len(m.HasClause(user.SwarmManagerRole{}.ObjectType())) > 0
 			return !manager
 		})
 		return anchoredIf(manager)

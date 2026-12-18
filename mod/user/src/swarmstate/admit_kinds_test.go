@@ -66,10 +66,14 @@ func decline(t *testing.T, issuer key, requestID *astral.ObjectID) *user.SignedD
 
 // proposedContract returns an unsigned contract from issuer to subject.
 func proposedContract(issuer, subject key) *auth.Contract {
+	return proposedContractFor(issuer, subject, otherAction)
+}
+
+func proposedContractFor(issuer, subject key, action string) *auth.Contract {
 	return &auth.Contract{
 		Issuer:    issuer.id,
 		Subject:   subject.id,
-		Clauses:   []*auth.Clause{{Type: astral.String8(otherAction)}},
+		Clauses:   []*auth.Clause{{Type: astral.String8(action)}},
 		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
 	}
 }
@@ -140,6 +144,8 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 			ContractProposal: &user.ContractProposal{ProposedBy: m.id}}, Reject},
 		{"ProposalWithNilPermitRejected", inSet, &user.SignedContractProposal{
 			ContractProposal: &user.ContractProposal{Contract: nilPermit, ProposedBy: m.id}}, Reject},
+		{"ProposalWithDerivedActionRejected", inSet, proposal(t, m, proposedContractFor(m, x, user.AdoptNodeAction{}.ObjectType())), Reject},
+		{"ProposalWithOldActionRejected", inSet, proposal(t, m, proposedContractFor(m, x, "mod.auth.see_objects_action")), Reject},
 	}
 }
 
