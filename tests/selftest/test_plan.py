@@ -317,6 +317,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
             [(w.kind, w.steps[-1].test) for w in worlds],
             [("local", "app-contract-late-sibling"),
              ("local", "app-node-restart-reconnect"),
+             ("local", "app-request-expired"),
              ("local", "app-two-providers"),
              ("local", "basic-strategy-dead-rows"),
              ("local", "basic-strategy-excess-link-pruning"),

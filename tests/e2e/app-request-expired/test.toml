@@ -1,0 +1,8 @@
+nodes    = ["node1", "node2"]
+after    = "adopt-node"
+timeout  = 240
+restart  = ["node2"]
+# why destroys: the scene adds a member and its app to the swarm, which no other
+# test in the world should have to read around.
+destroys = true
+facts    = ["app_request_expiry"]

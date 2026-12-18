@@ -99,6 +99,7 @@ swarm-member-restart
 swarm-answers-diverge
 swarm-admission-drop
 app-request-answered
+app-request-expired
 expel-survives-restart
 adopt-claimed-node-setup
 distribution-gate-setup

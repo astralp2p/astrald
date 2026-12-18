@@ -117,6 +117,7 @@ swarm-member-restart
 swarm-answers-diverge
 swarm-admission-drop
 app-request-answered
+app-request-expired
 link-self-heal
 link-idle-keepalive
 link-dead-peer-keepalive

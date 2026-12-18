@@ -75,6 +75,35 @@ func TestPlantedSceneIsAdmittedOrDroppedWhenTheNodeStarts(t *testing.T) {
 	}
 }
 
+// TestPlantedExpiryScenePutsTwoRequestsOfOneAppInTheSet: the entries of an app
+// that a throwaway member hosts are admitted when the node starts, the request
+// filed 90 minutes ago among them, since a set never reads the clock to admit
+// an entry.
+func TestPlantedExpiryScenePutsTwoRequestsOfOneAppInTheSet(t *testing.T) {
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	userID := n.Bootstrap("").Identity
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	scene, err := swarmplant.NewExpiryScene(ctx, as(n, userID).Signer(), astral.GenerateIdentity())
+	if err != nil {
+		t.Fatalf("build the scene: %v", err)
+	}
+	node := as(n, n.Identity())
+	if err = scene.Plant(ctx, node); err != nil {
+		t.Fatalf("plant the scene: %v", err)
+	}
+
+	n.Restart()
+	node = as(n, n.Identity())
+	for _, id := range []*astral.ObjectID{scene.Late, scene.Fresh} {
+		nodetest.WaitFor(t, "the node admits the request "+id.String(), func() bool {
+			held, err := node.Held(ctx, id)
+			return err == nil && held
+		})
+	}
+}
+
 // TestNamesMatchTheNode: the scene asks for a grantable action, which an
 // approver's link may pass on one hop.
 func TestNamesMatchTheNode(t *testing.T) {
