@@ -10,8 +10,11 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/shell"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/astral/log"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 func TestPrepareQueryString_BinaryMode(t *testing.T) {
@@ -208,6 +211,63 @@ func TestGuestSudoAsksShellSudoLocally(t *testing.T) {
 				t.Fatalf("asked sudo for %v as %v; want %v as %v", sudo.Actor(), sudo.AsID, session, as)
 			case !authority.localQuery(0):
 				t.Fatal("asked sudo on a context not marked local")
+			}
+		})
+	}
+}
+
+// TestGuestRoutesAsTheNodeForTheManager: on the real auth module with mod/sys's sudo row, the appointed manager's
+// session routes a query with the node as caller; another identity's session is denied.
+func TestGuestRoutesAsTheNodeForTheManager(t *testing.T) {
+	self, manager := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := hostingAuthority(t, self)
+	authority.Add(authority.Authorizers()...)
+	authority.Add(authmod.Func[*shell.SudoAction](func(ctx *astral.Context, a *shell.SudoAction) bool {
+		return authmod.IsLocalQuery(ctx) && a.Actor().IsEqual(manager) && a.AsID.IsEqual(self)
+	}))
+
+	for _, tc := range []struct {
+		name    string
+		session *astral.Identity
+		code    astral.String8
+	}{
+		{"manager", manager, apphost.ErrCodeRouteNotFound},
+		{"another identity", astral.GenerateIdentity(), apphost.ErrCodeDenied},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, cli := net.Pipe()
+			defer srv.Close()
+			defer cli.Close()
+
+			node := &callerNode{id: self, caller: make(chan *astral.Identity, 1)}
+			mod := &Module{Deps: Deps{Auth: authority}, node: node, log: log.New(nil)}
+			mod.Sys = &stubSys{state: user.StateFresh}
+			mod.config.Gate.States.Fresh = []string{gateAny}
+			guest := NewGuest(mod, srv)
+			guest.guestID = tc.session
+
+			go guest.onRouteQueryMsg(astral.NewContext(nil), &apphost.RouteQueryMsg{Nonce: astral.NewNonce(), Caller: self, Query: "user.expel"})
+
+			if err := cli.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+				t.Fatalf("set read deadline: %v", err)
+			}
+			reply, err := channel.New(cli).Receive()
+			if err != nil {
+				t.Fatalf("receive: %v", err)
+			}
+			if e, ok := reply.(*apphost.ErrorMsg); !ok || e.Code != tc.code {
+				t.Fatalf("answered %v; want %q", reply, tc.code)
+			}
+
+			select {
+			case got := <-node.caller:
+				if tc.code == apphost.ErrCodeDenied || !got.IsEqual(self) {
+					t.Fatalf("routed with caller %v", got)
+				}
+			default:
+				if tc.code != apphost.ErrCodeDenied {
+					t.Fatal("the query was not routed")
+				}
 			}
 		})
 	}
