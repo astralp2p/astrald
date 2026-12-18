@@ -15,8 +15,7 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// Fixtures shared by the per-action authorization tables in this package:
-// authorize_see_objects_test.go and authorize_store_objects_test.go.
+// Fixtures shared by the authorization tests in this package.
 
 // recordingAuth answers every Authorize call with `verdict` and keeps the actions
 // it was asked about.

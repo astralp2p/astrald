@@ -10,7 +10,7 @@ import (
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
 		authmod.Func[*indexingapi.RegisterIndexerAction](mod.isNode),
-		authmod.NodeLocal(authmod.Func[*indexingapi.ManageIndexingAction](mod.isNode)),
+		authmod.Func[*indexingapi.ManageIndexingAction](mod.isNode),
 	}
 }
 

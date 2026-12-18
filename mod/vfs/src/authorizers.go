@@ -17,8 +17,8 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*vfsapi.WriteAction](ownsWrite),
 		authmod.Func[*vfsapi.WriteAction](mod.isNode),
 		authmod.Func[*vfsapi.ManageAction](mod.isNode),
-		authmod.NodeLocal(authmod.Func[*objectsapi.ReadObjectAction](mod.holdsRead)),
-		authmod.NodeLocal(authmod.Func[*objectsapi.SearchObjectAction](mod.holdsSearch)),
+		authmod.Func[*objectsapi.ReadObjectAction](mod.holdsRead),
+		authmod.Func[*objectsapi.SearchObjectAction](mod.holdsSearch),
 	}
 }
 
