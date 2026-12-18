@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Oracle: an unclaimed node registers an app only while register_self_approve
-is on, and the default declines with its own reason.
+is on, and with it off the node declines with its own reason.
 
 The driver's record first: `selfapprove-on` answered a token, and
 `selfapprove-off` refused with the node's own text. Then each node itself:

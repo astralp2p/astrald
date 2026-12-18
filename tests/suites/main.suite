@@ -46,7 +46,7 @@ adopt-claimed-node-setup
 adopt-claimed-node
 app-query
 registration-lease
-app-register-privileged-approves
+app-register-host-approves
 blueprints-two-node
 app-blueprint-sync
 apphost-origin

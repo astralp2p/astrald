@@ -41,9 +41,9 @@ def register(binary, node):
 
 
 binary = apps.build_go(PKG, BIN)
-# why B now: node2 is a Member, and apphost.register there waits for the
-# approval of node1, the only Privileged node, which is down while
-# while_down.py runs
+# why B now: only B's advertise binding starts while node1 is down, while
+# while_down.py runs; node2 approves its own registrations, as the harness
+# turns register_self_approve on
 app_a, app_b = register(binary, node2), register(binary, node2)
 provider = apps.spawn(PROVIDER_A, [binary, "provide"], env={
     "APP_NODE_ENDPOINT": node2["endpoint"], "APP_TOKEN": app_a["token"]})

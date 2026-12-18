@@ -2,8 +2,12 @@ nodes   = ["selfapprove-on", "selfapprove-off"]
 timeout = 120
 facts   = ["register_unclaimed"]
 
-# why only selfapprove-on: an unclaimed node registers an app only while
-# register_self_approve is on, and the harness leaves it
-# off, as a released node does, so selfapprove-off runs the default.
+# why both: the harness turns register_self_approve on for every node
+# (lib/nodeconfig.py), and the test reads an unclaimed node in each setting.
+# why on too: the test names the setting it reads rather than lean on the
+# harness's default.
 [config.selfapprove-on.apphost]
 register_self_approve = true
+
+[config.selfapprove-off.apphost]
+register_self_approve = false

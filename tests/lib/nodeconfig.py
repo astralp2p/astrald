@@ -94,11 +94,15 @@ E2E_GATE = {"tokenless": ["apphost.register", "user.info",
                           "user.derive_identity", "user.bootstrap",
                           "user.join"],
             "states": {"fresh": ["*"]}}
-# why no register_self_approve: a released node runs with it off, and a
-# harness that turned it on would hide the registration approval
-# every other node waits for. A test whose node registers an app while
-# unclaimed, or as a Member that no Privileged node answers, turns it on for
-# that node in its own test.toml.
+# why register_self_approve on: a released node runs with it off, so an app
+# registers only once someone approves it through user.answer_request. A
+# node approves with no answer only the registrations it files itself, never
+# another host's, so most tests, which need an app and not that answer, would
+# wait for one. Every harness node approves its own apps instead. A test whose
+# subject is the approval turns it off in its own test.toml, for a host node
+# no other test names, so the off never reaches a shared world (lib/plan.py,
+# rule 10).
+E2E_SELF_APPROVE = True
 # why empty: the user module takes no admission policy; a join runs over
 # SwarmState.
 E2E_USER = {}
@@ -107,7 +111,7 @@ E2E_USER = {}
 def harness_configs(listen: list, token: str) -> dict:
     """module -> the config every harness node starts with, local or VM:
     apphost on every address in `listen` with `token` as the node's own, the
-    E2E gate, and the user config.
+    E2E gate and register_self_approve on, and the user config.
 
     why one function: a local world and a VM world must start nodes the same
     way, or a test passing locally says nothing about the lab.
@@ -118,7 +122,8 @@ def harness_configs(listen: list, token: str) -> dict:
                     # why: the value beside a token is the identity it
                     # authenticates as, and `localnode` is the node itself
                     "tokens": {token: "localnode"},
-                    "gate": copy.deepcopy(E2E_GATE)},
+                    "gate": copy.deepcopy(E2E_GATE),
+                    "register_self_approve": E2E_SELF_APPROVE},
         "user": copy.deepcopy(E2E_USER),
     }
 

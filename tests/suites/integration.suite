@@ -24,7 +24,7 @@ fs-index-restart-reconcile
 repo-removal-sticks
 indexing-fs-watch-feed
 registration-lease
-app-register-privileged-approves
+app-register-host-approves
 adopt-node
 blueprints-two-node
 apphost-origin

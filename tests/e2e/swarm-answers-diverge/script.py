@@ -4,8 +4,9 @@ files a request that node1 approves and node3 declines.
 
 Python links and admits, as swarm-roster-sync does for its node3, with the
 power of node3 as the one difference. The Go program in driver/ does the rest: it
-registers an app on node2, finds the request that files, has node3 decline it
-through user.answer_request, and prints the IDs of both.
+registers an app on node2, finds the request that files, has node1 approve it
+and node3 decline it through user.answer_request, and prints the IDs of the
+request and the Decline.
 """
 import asyncio
 import time
@@ -61,4 +62,4 @@ async def main():
 
 asyncio.run(main())
 write_facts(godriver.drive(NAME))
-print("driver: node2 registered an app; node3 declined its request")
+print("driver: node2 registered an app; node1 approved and node3 declined its request")

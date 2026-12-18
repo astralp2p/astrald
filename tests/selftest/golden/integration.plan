@@ -6,10 +6,10 @@ w0 local:  smoke → claim-window → token-less-setup → signer-app
            → app-search-provider → app-discover-local → authorizers-persist
            → app-register-reattach → app-index-provider → app-token-lifecycle
            → claimed-node-keeps-owner → basic-strategy-gw-cycle → adopt-node
-           → app-register-privileged-approves → apphost-origin
-           → sign-contract-guard → swarm-authz-matrix → object-store
-           → app-call-remote → app-ping-pong → app-reject-code
-           → app-op-surface-remote → app-finder-read → app-searcher-swarm
+           → app-register-host-approves → apphost-origin → sign-contract-guard
+           → swarm-authz-matrix → object-store → app-call-remote
+           → app-ping-pong → app-reject-code → app-op-surface-remote
+           → app-finder-read → app-searcher-swarm
            → objects-provider-read-robustness → app-query → app-discover-follow
            → app-discover-swarm → app-blueprint-sync → mcp-peer
            → messaging-two-node → adopt-refusals → app-origin-guards
@@ -17,11 +17,9 @@ w0 local:  smoke → claim-window → token-less-setup → signer-app
            → read-remote-peer → read-swarm → discover-swarm
            → adopt-claimed-node-setup → adopt-claimed-node
            → blueprints-two-node
-           config managed.apphost.register_self_approve = true
-           config node1.apphost.register_self_approve = true
            config node1.objects.external_registration_sweep_interval = "1s"
-           config nomcp1.apphost.register_self_approve = true
            config nomcp1.mcp.bind_mcp = ""
+           config selfapprove-off.apphost.register_self_approve = false
            config selfapprove-on.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node* → services-swarm
 w2 local:  bootstrap-user-software-key* → adopt-node* → expel-node
@@ -99,7 +97,6 @@ w34 local: bootstrap-user-software-key* → adopt-node*
            → services-swarm-outcome-rules
 w35 local: bootstrap-user-software-key* → adopt-node*
            → services-swarm-membership
-           config ssm_late.apphost.register_self_approve = true
 w36 local: bootstrap-user-software-key* → adopt-node* → two-swarms-side-by-side
 w37 local: bootstrap-user-software-key* → adopt-node*
            → basic-strategy-dead-rows
