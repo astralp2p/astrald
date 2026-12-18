@@ -116,6 +116,7 @@ expel-survives-restart
 swarm-member-restart
 swarm-answers-diverge
 swarm-admission-drop
+app-request-answered
 link-self-heal
 link-idle-keepalive
 link-dead-peer-keepalive

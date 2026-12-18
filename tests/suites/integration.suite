@@ -98,6 +98,7 @@ indexer-cursor
 swarm-member-restart
 swarm-answers-diverge
 swarm-admission-drop
+app-request-answered
 expel-survives-restart
 adopt-claimed-node-setup
 distribution-gate-setup

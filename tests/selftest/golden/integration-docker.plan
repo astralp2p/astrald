@@ -42,10 +42,12 @@ w10 docker: bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
 w11 docker: bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
             → swarm-member-restart
 w12 docker: bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
+            → app-request-answered
+w13 docker: bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
             → link-self-heal
-w13 docker: bootstrap-user-software-key* → adopt-node*
-            → relay-contract-forwarding
 w14 docker: bootstrap-user-software-key* → adopt-node*
+            → relay-contract-forwarding
+w15 docker: bootstrap-user-software-key* → adopt-node*
             → reconnect-sync-after-dead-link
             config node1.kcp.link_idle_ping = "600s"
             config node1.kcp.link_ping_timeout = "3s"
@@ -55,32 +57,32 @@ w14 docker: bootstrap-user-software-key* → adopt-node*
             config node2.kcp.link_ping_timeout = "3s"
             config node2.tcp.link_idle_ping = "600s"
             config node2.tcp.link_ping_timeout = "3s"
-w15 docker: bootstrap-user-software-key* → adopt-node*
+w16 docker: bootstrap-user-software-key* → adopt-node*
             → relay-contract-reindex-after-expel
-w16 docker: bootstrap-user-software-key* → adopt-node* → relay-contract-race
-w17 docker: bootstrap-user-software-key* → adopt-node* → route-outcomes
-w18 docker: bootstrap-user-software-key* → adopt-node*
-            → route-outcomes-expelled-host
+w17 docker: bootstrap-user-software-key* → adopt-node* → relay-contract-race
+w18 docker: bootstrap-user-software-key* → adopt-node* → route-outcomes
 w19 docker: bootstrap-user-software-key* → adopt-node*
+            → route-outcomes-expelled-host
+w20 docker: bootstrap-user-software-key* → adopt-node*
             → objects-provider-registration-authz
-w20 docker: bootstrap-user-software-key* → adopt-node* → app-two-providers
-w21 docker: bootstrap-user-software-key* → adopt-node* → services-app-call
-w22 docker: bootstrap-user-software-key* → adopt-node* → services-provider-gone
-w23 docker: bootstrap-user-software-key* → adopt-node*
+w21 docker: bootstrap-user-software-key* → adopt-node* → app-two-providers
+w22 docker: bootstrap-user-software-key* → adopt-node* → services-app-call
+w23 docker: bootstrap-user-software-key* → adopt-node* → services-provider-gone
+w24 docker: bootstrap-user-software-key* → adopt-node*
             → app-node-restart-reconnect
-w24 docker: bootstrap-user-software-key* → adopt-node* → services-node-restart
-w25 docker: bootstrap-user-software-key* → adopt-node*
-            → services-consumer-restart
+w25 docker: bootstrap-user-software-key* → adopt-node* → services-node-restart
 w26 docker: bootstrap-user-software-key* → adopt-node*
+            → services-consumer-restart
+w27 docker: bootstrap-user-software-key* → adopt-node*
             → basic-strategy-stalled-endpoint-released
-w27 docker: bootstrap-user-software-key* → adopt-node* → swarm-answers-diverge
+w28 docker: bootstrap-user-software-key* → adopt-node* → swarm-answers-diverge
             → swarm-admission-drop
-w28 docker: bootstrap-user-software-key* → adopt-node*
+w29 docker: bootstrap-user-software-key* → adopt-node*
             → basic-strategy-excess-link-pruning
-w29 docker: bootstrap-user-software-key* → adopt-node* → expel-authority
-w30 docker: bootstrap-user-software-key* → adopt-node* → expel-during-transfer
-w31 docker: bootstrap-user-software-key* → adopt-node* → join-via-member
-w32 docker: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
+w30 docker: bootstrap-user-software-key* → adopt-node* → expel-authority
+w31 docker: bootstrap-user-software-key* → adopt-node* → expel-during-transfer
+w32 docker: bootstrap-user-software-key* → adopt-node* → join-via-member
+w33 docker: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
             config node1.kcp.link_idle_ping = "2s"
             config node1.kcp.link_ping_timeout = "2s"
             config node1.nodes.log_pings = true
@@ -91,40 +93,40 @@ w32 docker: bootstrap-user-software-key* → adopt-node* → link-idle-keepalive
             config node2.nodes.log_pings = true
             config node2.tcp.link_idle_ping = "2s"
             config node2.tcp.link_ping_timeout = "2s"
-w33 docker: bootstrap-user-software-key* → adopt-node*
-            → services-advertise-identity
 w34 docker: bootstrap-user-software-key* → adopt-node*
-            → services-swarm-outcome-rules
+            → services-advertise-identity
 w35 docker: bootstrap-user-software-key* → adopt-node*
-            → services-swarm-membership
+            → services-swarm-outcome-rules
 w36 docker: bootstrap-user-software-key* → adopt-node*
-            → two-swarms-side-by-side
+            → services-swarm-membership
 w37 docker: bootstrap-user-software-key* → adopt-node*
+            → two-swarms-side-by-side
+w38 docker: bootstrap-user-software-key* → adopt-node*
             → basic-strategy-dead-rows
             config node2.kcp.listen = false
-w38 docker: bootstrap-user-software-key* → adopt-node*
+w39 docker: bootstrap-user-software-key* → adopt-node*
             → kcp-only-restart-relink
-w39 docker: bootstrap-user-software-key* → adopt-node* → link-session-migrate
-w40 docker: bootstrap-user-software-key* → adopt-node*
+w40 docker: bootstrap-user-software-key* → adopt-node* → link-session-migrate
+w41 docker: bootstrap-user-software-key* → adopt-node*
             → link-session-migrate-serving-side
-w41 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings
+w42 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings
             → app-chain-reach → app-chain-moved
-w42 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
-            → swarm-apps-talk
 w43 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
-            → swarm-apps-matrix-kcp
+            → swarm-apps-talk
 w44 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
-            → swarm-everyone-reaches-everyone
+            → swarm-apps-matrix-kcp
 w45 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
+            → swarm-everyone-reaches-everyone
+w46 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
             → swarm-churn-setup → swarm-churn-restart → swarm-churn-join
             → swarm-churn-late-app → swarm-churn-leave
-w46 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
+w47 docker: bootstrap-user-software-key* → adopt-node* → swarm-four-siblings*
             → swarm-expel-clean
-w47 docker: bootstrap-user-software-key* → adopt-node*
-            → sibling-query-live-link
 w48 docker: bootstrap-user-software-key* → adopt-node*
+            → sibling-query-live-link
+w49 docker: bootstrap-user-software-key* → adopt-node*
             → app-contract-late-sibling
-w49 docker: bootstrap-user-software-key* → adopt-node* → link-prefer-live
+w50 docker: bootstrap-user-software-key* → adopt-node* → link-prefer-live
             config node1.kcp.link_idle_ping = "4s"
             config node1.kcp.link_ping_timeout = "10s"
             config node1.tcp.link_idle_ping = "4s"
@@ -133,26 +135,26 @@ w49 docker: bootstrap-user-software-key* → adopt-node* → link-prefer-live
             config node2.kcp.link_ping_timeout = "10s"
             config node2.tcp.link_idle_ping = "4s"
             config node2.tcp.link_ping_timeout = "10s"
-w50 docker: bootstrap-user-software-key* → adopt-node*
+w51 docker: bootstrap-user-software-key* → adopt-node*
             → services-carry-eos-retry
-w51 docker: bootstrap-user-software-key* → fs-watch-restart-restore
-w52 docker: bootstrap-user-software-key* → fs-index-restart-reconcile
-w53 docker: bootstrap-user-software-key* → repo-removal-sticks
-w54 docker: bootstrap-user-software-key* → indexing-fs-watch-feed
-w55 docker: bootstrap-user-software-key* → hold-isolation
+w52 docker: bootstrap-user-software-key* → fs-watch-restart-restore
+w53 docker: bootstrap-user-software-key* → fs-index-restart-reconcile
+w54 docker: bootstrap-user-software-key* → repo-removal-sticks
+w55 docker: bootstrap-user-software-key* → indexing-fs-watch-feed
+w56 docker: bootstrap-user-software-key* → hold-isolation
             config node1.objects.purge_floor = "0s"
-w56 docker: bootstrap-user-software-key* → blueprint-survives-restart
-w57 docker: bootstrap-user-software-key* → indexer-cursor
-w58 docker: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w59 docker: bootstrap-user-software-key* → swarm-adopt
-w60 docker: bootstrap-user-op
-w61 docker: import-user-software-key
-w62 docker: introduce-node-setup → introduce-node
-w63 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
+w57 docker: bootstrap-user-software-key* → blueprint-survives-restart
+w58 docker: bootstrap-user-software-key* → indexer-cursor
+w59 docker: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
+w60 docker: bootstrap-user-software-key* → swarm-adopt
+w61 docker: bootstrap-user-op
+w62 docker: import-user-software-key
+w63 docker: introduce-node-setup → introduce-node
+w64 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
             → join-complete
-w64 docker: distribution-gate-setup
+w65 docker: distribution-gate-setup
             config node1.apphost.gate = {}
-w65 docker: bootstrap-passphrase
-w66 docker: claim-race
-w67 docker: expel-management-node
-w68 docker: concurrent-adoption
+w66 docker: bootstrap-passphrase
+w67 docker: claim-race
+w68 docker: expel-management-node
+w69 docker: concurrent-adoption

@@ -360,6 +360,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "swarm-survives-churn"),
              ("local", "swarm-everyone-reaches-everyone"),
              ("local", "swarm-expel-clean"),
+             ("local", "app-request-answered"),
              ("local", "expel-cross-traffic"),
              ("local", "expel-offline-subject"),
              ("local", "expel-survives-restart"),
