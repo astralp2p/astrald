@@ -9,6 +9,7 @@ import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/mod/objects"
 )
 
 // opAction is one op, a query that binds its required arguments, and the action it must ask with its nouns.
@@ -140,5 +141,58 @@ func TestAGrantedCallerIsAnswered(t *testing.T) {
 	}
 	if w.written() == 0 {
 		t.Fatal("objects.blueprints wrote nothing to a granted caller")
+	}
+}
+
+// TestRegisterProviderOpsRefuseTheNodeAndNetworkOrigin: a network-origin caller is rejected before the authority is
+// asked, and the node passes the action but the op still refuses it as the caller.
+func TestRegisterProviderOpsRefuseTheNodeAndNetworkOrigin(t *testing.T) {
+	for _, op := range []struct {
+		name  string
+		fn    func(*Module) any
+		count func(*Module) int
+	}{
+		{"objects.register_describer", func(m *Module) any { return m.OpRegisterDescriber }, func(m *Module) int { return m.describers.Count() }},
+		{"objects.register_finder", func(m *Module) any { return m.OpRegisterFinder }, func(m *Module) int { return m.finders.Count() }},
+		{"objects.register_searcher", func(m *Module) any { return m.OpRegisterSearcher }, func(m *Module) int { return m.searchers.Count() }},
+	} {
+		t.Run(op.name+"/network", func(t *testing.T) {
+			authority := &recordingAuth{verdict: true}
+			mod := &Module{Deps: Deps{Auth: authority}, node: testNode{id: astral.GenerateIdentity()}}
+			w := newRecordingWriter()
+
+			caller := astral.GenerateIdentity()
+			if err := routeFrom(t, op.fn(mod), caller, astral.OriginNetwork, op.name, w); err != nil {
+				t.Fatalf("route: %v", err)
+			}
+
+			if got, want := w.refusal(t), astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error(); got != want {
+				t.Fatalf("answered %q; want %q", got, want)
+			}
+			if n := len(authority.recorded()); n != 0 {
+				t.Fatalf("made %d authorization calls for a network caller; want none", n)
+			}
+			if n := op.count(mod); n != 0 {
+				t.Fatalf("%d registrations exist after a network caller; want none", n)
+			}
+		})
+
+		t.Run(op.name+"/node", func(t *testing.T) {
+			authority := &recordingAuth{verdict: true}
+			node := astral.GenerateIdentity()
+			mod := &Module{Deps: Deps{Auth: authority}, node: testNode{id: node}}
+			w := newRecordingWriter()
+
+			if err := routeFrom(t, op.fn(mod), node, "", op.name, w); err != nil {
+				t.Fatalf("route: %v", err)
+			}
+
+			if got, want := w.refusal(t), objects.ErrExternalRegistrationSelf.Error(); got != want {
+				t.Fatalf("answered %q; want %q", got, want)
+			}
+			if n := op.count(mod); n != 0 {
+				t.Fatalf("%d registrations exist after the node was refused; want none", n)
+			}
+		})
 	}
 }

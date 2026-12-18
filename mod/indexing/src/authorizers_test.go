@@ -34,8 +34,7 @@ func TestEveryRowPassesTheNodeAlone(t *testing.T) {
 	}
 }
 
-// TestRegisterIndexerRefusesTheNode: the node holds RegisterIndexerAction to issue it to an app, and is refused as
-// the caller.
+// TestRegisterIndexerRefusesTheNode: the node passes RegisterIndexerAction and the op still refuses it as the caller.
 func TestRegisterIndexerRefusesTheNode(t *testing.T) {
 	f := newIndexerFixture(t)
 	node := f.mod.node.Identity()

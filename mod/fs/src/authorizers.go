@@ -9,7 +9,7 @@ import (
 
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		authmod.NodeLocal(authmod.Func[*fsapi.AttachPathAction](mod.isNode)),
+		authmod.Func[*fsapi.AttachPathAction](mod.isNode),
 	}
 }
 

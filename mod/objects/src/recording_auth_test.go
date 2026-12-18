@@ -15,8 +15,7 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// Fixtures shared by the per-action authorization tables in this package:
-// authorize_see_objects_test.go and authorize_store_objects_test.go.
+// Fixtures shared by the authorization tests in this package.
 
 // recordingAuth answers every Authorize call with `verdict` and keeps the actions
 // it was asked about.
@@ -102,6 +101,12 @@ func (w *recordingWriter) refusal(t *testing.T) string {
 // op has resolved it.
 func route(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) error {
 	t.Helper()
+	return routeFrom(t, fn, caller, "", queryString, w)
+}
+
+// routeFrom is route for a query that carries origin; an empty origin leaves it unset.
+func routeFrom(t *testing.T, fn any, caller *astral.Identity, origin string, queryString string, w io.WriteCloser) error {
+	t.Helper()
 
 	op, err := routing.NewOp(fn)
 	if err != nil {
@@ -111,6 +116,11 @@ func route(t *testing.T, fn any, caller *astral.Identity, queryString string, w 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
 	defer cancel()
 
-	_, err = op.RouteQuery(ctx, astral.Launch(query.New(caller, caller, queryString, nil)), w)
+	q := astral.Launch(query.New(caller, caller, queryString, nil))
+	if origin != "" {
+		q.Extra.Set("origin", origin)
+	}
+
+	_, err = op.RouteQuery(ctx, q, w)
 	return err
 }
