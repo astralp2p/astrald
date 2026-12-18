@@ -83,13 +83,13 @@ func defaultConfig() Config {
 		//
 		// why nodes.resolve_endpoints before the claim: the manager shows the
 		// node's endpoints so that another device claims the node by address. The
-		// op checks nodes.ConnectAction itself.
+		// op checks nodes.ResolveEndpointsAction itself.
 		//
 		// why crypto.register_signer before the claim: user.bootstrap in key mode
 		// signs the claim through a binding of the user's key, such as a
 		// Coldcard's app, that the manager opens first. The op checks
 		// RegisterSignerAction itself, which an unclaimed node grants the
-		// manager alone (AuthorizeRegisterSigner in mod/sys).
+		// manager alone (mod/sys).
 		Gate: Gate{
 			Tokenless: []string{
 				".spec",

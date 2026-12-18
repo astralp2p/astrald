@@ -16,6 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
+	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
@@ -411,8 +412,8 @@ func TestRequestContractRefusesInvalidClause(t *testing.T) {
 	}{
 		"a role":              {permits(user.SwarmMemberRole{}.ObjectType())[0], "a role is not requestable"},
 		"the hosting role":    {permits(apphostapi.HostedIdentityRole{}.ObjectType())[0], "a role is not requestable"},
-		"sudo":                {permits(authapi.SudoAction{}.ObjectType())[0], "not grantable"},
-		"hosted_app":          {permits(apphostapi.HostedAppAction{}.ObjectType())[0], "not grantable"},
+		"sudo":                {permits(shell.SudoAction{}.ObjectType())[0], "not grantable"},
+		"hold_object":         {permits(apphostapi.HoldObjectAction{}.ObjectType())[0], "not grantable"},
 		"a derived action":    {permits(user.AdoptNodeAction{}.ObjectType())[0], "not grantable"},
 		"an unknown action":   {permits("test.unknown_action")[0], "unknown type"},
 		"constraints missing": {permits(vfs.ReadAction{}.ObjectType())[0], "requires constraints"},

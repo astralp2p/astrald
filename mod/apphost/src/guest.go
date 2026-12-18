@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	"io"
 	"net"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -161,7 +163,8 @@ func (guest *Guest) onRouteQueryMsg(ctx *astral.Context, msg *apphostapi.RouteQu
 	case q.Caller.IsZero():
 	case q.Caller.IsEqual(guest.guestID):
 	default:
-		if !guest.mod.Auth.Authorize(ctx, &auth.SudoAction{Action: auth.NewAction(guest.guestID), AsID: q.Caller}) {
+		// why local: a guest session is a connection to this node's apphost.
+		if !guest.mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, astral.OriginLocal), &shell.SudoAction{Check: auth.NewCheck(guest.guestID), AsID: q.Caller}) {
 			return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
 		}
 	}
@@ -265,7 +268,7 @@ func (guest *Guest) isAuthenticated() bool {
 
 // onRegisterServiceMsg registers this connection as the notification channel for
 // inbound queries targeting msg.Identity. Authorization mirrors RouteQueryMsg: caller
-// must equal Identity or hold a SudoAction for it. Identity must hold RegisterHandlerAction
+// must equal Identity or hold shell.SudoAction for it. Identity must hold RegisterHandlerAction
 // and is never this node, as in apphost.register_handler.
 func (guest *Guest) onRegisterServiceMsg(ctx *astral.Context, msg *apphostapi.RegisterServiceMsg) error {
 	if !guest.isAuthenticated() {
@@ -277,7 +280,7 @@ func (guest *Guest) onRegisterServiceMsg(ctx *astral.Context, msg *apphostapi.Re
 	}
 
 	if !msg.Identity.IsEqual(guest.guestID) {
-		if !guest.mod.Auth.Authorize(ctx, &auth.SudoAction{Action: auth.NewAction(guest.guestID), AsID: msg.Identity}) {
+		if !guest.mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, astral.OriginLocal), &shell.SudoAction{Check: auth.NewCheck(guest.guestID), AsID: msg.Identity}) {
 			return guest.Send(&apphostapi.ErrorMsg{Code: apphostapi.ErrCodeDenied})
 		}
 	}

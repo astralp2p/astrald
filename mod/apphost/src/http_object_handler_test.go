@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
+	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/objects/mem"
@@ -79,9 +79,9 @@ func TestHTTPObjectHandler_PartialIDNamesTheOpenedObject(t *testing.T) {
 	if len(actions) != 1 {
 		t.Fatalf("Authorize called %d times; want 1", len(actions))
 	}
-	action, ok := actions[0].(*auth.SeeObjectsAction)
+	action, ok := actions[0].(*objectsapi.ReadObjectAction)
 	if !ok {
-		t.Fatalf("authorized %T; want *auth.SeeObjectsAction", actions[0])
+		t.Fatalf("authorized %T; want *objects.ReadObjectAction", actions[0])
 	}
 	if !action.ObjectID.IsEqual(&astral.ObjectID{Hash: full.Hash}) {
 		t.Fatalf("authorized object %v; want the partial request %v", action.ObjectID, partial)

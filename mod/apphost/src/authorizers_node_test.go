@@ -6,7 +6,9 @@ import (
 
 	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/indexing"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	objectsclient "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/api/services"
 	servicesclient "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -15,6 +17,7 @@ import (
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	"github.com/astralp2p/astrald/mod/apphost"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // TestHostedAppServesOnABootedNode: on a node wired as astrald wires it, an app whose hosting contract carries no
@@ -81,5 +84,77 @@ func checkAllowed(t *testing.T, op string, err error, allowed bool) {
 		t.Errorf("%s: %v; want it allowed", op, err)
 	case !allowed && !refused:
 		t.Errorf("%s: %v; want %q", op, err, authapi.ErrNotPermitted)
+	}
+}
+
+// TestHostedAppRegistersProvidersOnABootedNode: an app whose hosting contract carries no other clause registers a
+// describer, a finder and a searcher, and holds indexing.register_indexer_action; an identity with no hosting
+// contract does none of it.
+//
+// note: nodetest loads no indexing module, so the indexer is asked of the node's auth module.
+func TestHostedAppRegistersProvidersOnABootedNode(t *testing.T) {
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	token, err := n.Modules().Find(apphost.ModuleName).(apphost.Module).ProvisionApp(ctx, nil)
+	if err != nil {
+		t.Fatalf("provision an app: %v", err)
+	}
+	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
+
+	for _, tc := range []struct {
+		name    string
+		caller  *astral.Identity
+		allowed bool
+	}{
+		{"the hosted app", token.Identity, true},
+		{"an identity with no hosting contract", astral.GenerateIdentity(), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			objects := objectsclient.New(n.Identity(), core.NewClientAs(n.Node, tc.caller))
+
+			_, err := objects.RegisterDescriber(ctx, 0)
+			checkAllowed(t, "objects.register_describer", err, tc.allowed)
+			_, err = objects.RegisterFinder(ctx, 0)
+			checkAllowed(t, "objects.register_finder", err, tc.allowed)
+			_, err = objects.RegisterSearcher(ctx, 0)
+			checkAllowed(t, "objects.register_searcher", err, tc.allowed)
+
+			indexer := &indexing.RegisterIndexerAction{Check: authapi.NewCheck(tc.caller)}
+			if got := authority.Authorize(ctx, indexer); got != tc.allowed {
+				t.Errorf("indexing.register_indexer_action = %v, want %v", got, tc.allowed)
+			}
+		})
+	}
+}
+
+// TestHoldObjectOnABootedNode: on a claimed node the user and the node hold an object; an app the node hosts is
+// refused.
+func TestHoldObjectOnABootedNode(t *testing.T) {
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	userID := n.Bootstrap("").Identity
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	token, err := n.Modules().Find(apphost.ModuleName).(apphost.Module).ProvisionApp(ctx, nil)
+	if err != nil {
+		t.Fatalf("provision an app: %v", err)
+	}
+	held := &astral.ObjectID{Size: 1, Hash: [32]byte{0x48}}
+
+	for _, tc := range []struct {
+		name    string
+		caller  *astral.Identity
+		allowed bool
+	}{
+		{"the user", userID, true},
+		{"the node", n.Identity(), true},
+		{"the hosted app", token.Identity, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := apphostclient.New(n.Identity(), core.NewClientAs(n.Node, tc.caller)).HoldObject(ctx, held)
+			checkAllowed(t, "apphost.hold_object", err, tc.allowed)
+		})
 	}
 }

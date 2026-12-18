@@ -6,6 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
@@ -23,10 +24,8 @@ func TestProvisionAppRefusesInvalidClause(t *testing.T) {
 
 	for _, typ := range []string{
 		user.SwarmManagerRole{}.ObjectType(), user.SwarmMemberRole{}.ObjectType(), apphost.HostedIdentityRole{}.ObjectType(),
-		authapi.SudoAction{}.ObjectType(), shell.SudoAction{}.ObjectType(), apphost.HostedAppAction{}.ObjectType(),
-		user.MemberAction{}.ObjectType(), user.ManageSwarmAction{}.ObjectType(), user.AdoptNodeAction{}.ObjectType(),
-		shell.ShellAction{}.ObjectType(), authapi.AdminNetworkAction{}.ObjectType(), authapi.StoreObjectsAction{}.ObjectType(),
-		authapi.ServeObjectsAction{}.ObjectType(), vfs.ManageAction{}.ObjectType(),
+		shell.SudoAction{}.ObjectType(), user.AdoptNodeAction{}.ObjectType(), shell.OpenShellAction{}.ObjectType(),
+		objects.StoreObjectAction{}.ObjectType(), apphost.HoldObjectAction{}.ObjectType(), vfs.ManageAction{}.ObjectType(),
 	} {
 		token, err := mod.ProvisionApp(astral.NewContext(nil), permits(typ))
 		if token != nil || !errors.Is(err, authapi.ErrInvalidClause) {
