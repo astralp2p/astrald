@@ -66,7 +66,7 @@ async def main():
     assert contract["subject"] == n1["identity"], (
         f"the contract the stranger read is for {contract['subject']}, "
         f"not node1")
-    assert contract["clauses"] == sorted(p.action for p in live.permits if p), (
+    assert contract["clauses"] == sorted(p.type for p in live.clauses if p), (
         f"clauses the stranger read: {contract['clauses']}")
     assert contract["clauses"], "node1's contract carries no clause to disclose"
     assert contract["expires_at"] == int(live.expires_at)

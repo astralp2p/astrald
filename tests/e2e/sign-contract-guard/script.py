@@ -18,7 +18,7 @@ node2, with node2's own token.
 import asyncio
 
 import astral
-from astral.api.auth import Contract, Permit, SignedContract
+from astral.api.auth import Contract, Clause, SignedContract
 from astral.errors import AstralError, ProtocolError, QueryTimeout
 from astral.types import Identity, Time
 
@@ -39,11 +39,11 @@ READ = "mod.objects.read_object_action"
 def contract(issuer, subject) -> Contract:
     """A contract from `issuer` to `subject` with one READ clause.
 
-    why astral-py's Permit: it encodes as astral-go's mod.auth.clause does in
+    why astral-py's Clause: it encodes as astral-go's mod.auth.clause does in
     binary (Type, Constraints, Delegation), and astral-py names no Clause.
     """
     return Contract(issuer=issuer, subject=subject,
-                    permits=[Permit(action=READ, constraints=None, delegation=0)],
+                    clauses=[Clause(type=READ, constraints=None, delegation=0)],
                     expires_at=Time(Time.now() + 3600 * 10**9))
 
 

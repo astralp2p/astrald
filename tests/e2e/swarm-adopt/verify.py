@@ -125,7 +125,7 @@ async def check_state(nodes: dict, ids: dict, user: str) -> None:
         assert info.state == "claimed" and str(info.user_id) == user, (
             f"{name} is {info.state!r} under {info.user_id!s}, not claimed by the User {user}")
         assert str(info.node_id) == ids[name], f"{name}'s contract names {info.node_id}, not {name}"
-        actions = [p.action for p in info.contract.contract.permits]
+        actions = [p.type for p in info.contract.contract.clauses]
         assert actions == [MEMBER], f"{name}'s contract carries {actions}, not the member role alone"
 
     left = await settled(nodes, ids, user)

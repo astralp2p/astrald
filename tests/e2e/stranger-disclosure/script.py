@@ -52,7 +52,7 @@ def describe(signed) -> dict:
         "id": str(object_id_of(signed)),
         "issuer": str(ct.issuer),
         "subject": str(ct.subject),
-        "clauses": sorted(p.action for p in ct.permits if p),
+        "clauses": sorted(p.type for p in ct.clauses if p),
         "expires_at": int(ct.expires_at),
         "text": str(ct),
     }

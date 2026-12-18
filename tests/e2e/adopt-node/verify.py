@@ -56,7 +56,7 @@ async def await_sibling(c, peer: str) -> set:
 
 def contract_actions(info) -> list:
     """The clauses the node's active contract carries."""
-    return [p.action for p in info.contract.contract.permits]
+    return [p.type for p in info.contract.contract.clauses]
 
 
 async def main():

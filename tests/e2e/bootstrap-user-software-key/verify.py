@@ -39,7 +39,7 @@ async def main():
             f"contract issuer {info.user_id} != user {user_id}")
         assert str(info.node_id) == n1["identity"], (
             f"contract subject {info.node_id} != node {n1['identity']}")
-        actions = [p.action for p in info.contract.contract.permits]
+        actions = [p.type for p in info.contract.contract.clauses]
         assert actions == CLAIM, f"contract carries {actions}, not {CLAIM}"
         held = await joinreq.contracts(c, n1["identity"], user_id)
         assert len(held) == 1, f"node1 holds {len(held)} contracts of the user; want the claim alone"

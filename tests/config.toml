@@ -10,19 +10,15 @@ spans = 13              # spans from base: 13 concurrent runs, 20800-24699
 [astral_py]
 path = "~/work/astralp2p/astral-py/master"
 # The oldest astral-py commit these tests run against; a checkout without it
-# is refused before the first query. b0a19d6 declares user.adopt and
-# user.introduce, the two ops lib/swarm.py sends in swarm-adopt and
-# introduce-node. It holds 216c0b4, which binds no op this node deleted
-# (user.accept_contract, user.new_node_contract) and sends the
-# tier argument of user.join, and 4e621f8, which sends the registrant
-# nonce and no permit lists in apphost.register, and builds
-# mod.sys.register_manager_request with one permit list, the shape this node
-# reads. It also decodes Contract.request_id and Expulsion.request_id (831071c).
+# is refused before the first query. 6c025d3 speaks astrald's clause model:
+# mod.auth.clause with Type, Contract.Clauses, the swarm roles, and join and
+# adopt with powers. It holds the earlier requirements (user.adopt and
+# user.introduce, no deleted ops, Contract.request_id).
 # note: raise it only for a commit a driver, an oracle or tests/lib needs. A
 # checkout without the commit is refused even when every test would pass on
 # it; selftest/test_astral_py_requires.py checks the value against the
 # astral-py the selftests import.
-requires = "b0a19d6f332e9d1b550955f89148b3a133257649"
+requires = "6c025d3436b8b96dd3ad1a0a06c08f11a603ff53"
 
 [build]
 package = "./cmd/astrald"

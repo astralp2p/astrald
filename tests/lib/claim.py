@@ -12,7 +12,7 @@ with the member role and the manager role (astral-go
 `user.NewMembership`), and ask the node to sign it, to see the signer rule
 refuse it.
 """
-from astral.api.auth import Contract, Permit
+from astral.api.auth import Contract, Clause
 from astral.types import Identity, Time
 
 from lib import jsonops
@@ -44,6 +44,6 @@ def claim_contract(user, node, hours: int = DEFAULT_HOURS) -> Contract:
     """The unsigned claim contract from `user` to `node`, valid for `hours`."""
     return Contract(issuer=Identity.from_json(str(user)),
                     subject=Identity.from_json(str(node)),
-                    permits=[Permit(action=a, constraints=None, delegation=0)
+                    clauses=[Clause(type=a, constraints=None, delegation=0)
                              for a in (MEMBER, MANAGER)],
                     expires_at=Time(Time.now() + hours * HOUR))

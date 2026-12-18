@@ -21,7 +21,7 @@ class TestClaimContract(unittest.TestCase):
     def test_a_claim_is_a_membership_with_the_manager_role_from_the_user_to_the_node(self):
         c = claim.claim_contract(USER, NODE)
         self.assertEqual((str(c.issuer), str(c.subject)), (USER, NODE))
-        self.assertEqual([(p.action, p.delegation, p.constraints) for p in c.permits],
+        self.assertEqual([(p.type, p.delegation, p.constraints) for p in c.clauses],
                          [("mod.user.swarm_member_role", 0, None),
                           ("mod.user.swarm_manager_role", 0, None)])
         self.assertIsNone(c.request_id)

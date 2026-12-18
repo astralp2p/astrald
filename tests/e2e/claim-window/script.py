@@ -28,7 +28,7 @@ import asyncio
 import sys
 
 import astral
-from astral.api.auth import Contract, Permit
+from astral.api.auth import Contract, Clause
 from astral.errors import AstralError
 
 from lib.claim import claim_contract
@@ -54,10 +54,10 @@ async def state(node) -> str:
 
 
 def with_read(c: Contract) -> Contract:
-    """`c` with one more clause, a grantable read; astral-py's Permit encodes
+    """`c` with one more clause, a grantable read; astral-py's Clause encodes
     as astral-go's mod.auth.clause does in binary."""
     return Contract(issuer=c.issuer, subject=c.subject,
-                    permits=list(c.permits) + [Permit(action=READ, constraints=None, delegation=0)],
+                    clauses=list(c.clauses) + [Clause(type=READ, constraints=None, delegation=0)],
                     expires_at=c.expires_at)
 
 
