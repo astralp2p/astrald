@@ -1,6 +1,8 @@
 package nodetest
 
 import (
+	"strings"
+
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -34,6 +36,10 @@ func (n *Node) AnswerAsUser(userID, joiner *astral.Identity, approve bool) astra
 			switch {
 			case err == nil:
 				return true
+			case as == "node" && strings.Contains(err.Error(), usermod.ErrNoPower.Error()):
+				// why: the node holds the power for a join of no more than manage_user_data alone; a join for
+				// more is the user's to answer, and the user's attempt waits for the proposal and the joiner's
+				// signature, so the node's refusal of it is the expected one while it waits.
 			case !usermod.IsNotYetAnswerable(err):
 				n.t.Fatalf("user.answer_request %v as %v on %v: %v", id, as, n.Identity(), err)
 			}
