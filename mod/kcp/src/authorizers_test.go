@@ -157,33 +157,35 @@ func TestAuthorizersPassTheRolesTheTableNames(t *testing.T) {
 	}
 }
 
-// TestMemberRowsAnswerOnlyForARoleHolder holds that the member rows ask the swarm member role for the actor and pass on
-// that answer alone, so a contract that names the action grants nothing.
+// TestMemberRowsAnswerOnlyForARoleHolder holds that the member row asks the swarm member role once, for the actor, and passes only a holder.
 func TestMemberRowsAnswerOnlyForARoleHolder(t *testing.T) {
 	member, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
 	roles := &asked{swarmRoles: swarmRoles{members: []*astral.Identity{member}}}
 	mod := &Module{Deps: Deps{Auth: roles}, node: &identityNode{id: astral.GenerateIdentity()}}
-
-	for _, of := range []func(*astral.Identity) authapi.ActionObject{func(a *astral.Identity) authapi.ActionObject {
+	of := func(a *astral.Identity) authapi.Authorizable {
 		return &kcpapi.ManageEndpointPortAction{Check: authapi.NewCheck(a)}
-	}} {
-		var handler authmod.TypedHandler
-		for _, h := range mod.Authorizers() {
-			if h.ActionType() == of(member).ObjectType() {
-				handler = h
-			}
-		}
-		handler.(interface{ Bind(authmod.Module) }).Bind(roles)
-		ctx := astral.NewContext(nil)
+	}
 
-		for actor, want := range map[*astral.Identity]bool{member: true, stranger: false, astral.Anyone: false} {
-			roles.roles = nil
-			if got := handler.Authorize(ctx, of(actor)); got != want {
-				t.Errorf("%s: actor %v passes %v; want %v", of(actor).ObjectType(), actor, got, want)
-			}
-			if len(roles.roles) != 1 || !roles.roles[0].IsEqual(actor) {
-				t.Errorf("%s: asked the roles of %v; want exactly the actor %v", of(actor).ObjectType(), roles.roles, actor)
-			}
+	var handlers []authmod.TypedHandler
+	for _, h := range mod.Authorizers() {
+		if h.ActionType() == of(member).ObjectType() {
+			handlers = append(handlers, h)
+		}
+	}
+	if len(handlers) != 1 {
+		t.Fatalf("%s: %d handlers registered; want exactly one", of(member).ObjectType(), len(handlers))
+	}
+	handler := handlers[0]
+	handler.(interface{ Bind(authmod.Module) }).Bind(roles)
+	ctx := astral.NewContext(nil)
+
+	for actor, want := range map[*astral.Identity]bool{member: true, stranger: false, astral.Anyone: false} {
+		roles.roles = nil
+		if got := handler.Authorize(ctx, of(actor)); got != want {
+			t.Errorf("actor %v passes %v; want %v", actor, got, want)
+		}
+		if len(roles.roles) != 1 || !roles.roles[0].IsEqual(actor) {
+			t.Errorf("asked the roles of %v; want exactly the actor %v", roles.roles, actor)
 		}
 	}
 }

@@ -176,24 +176,30 @@ func TestAuthorizersPassTheRolesTheTableNames(t *testing.T) {
 	}
 }
 
-// TestMemberRowsAnswerOnlyForARoleHolder holds that the member rows ask the swarm member role for the actor and pass on
-// that answer alone, so a contract that names the action grants nothing.
+// TestMemberRowsAnswerOnlyForARoleHolder holds that each member row asks the swarm member role once, for the actor, and passes only a holder.
 func TestMemberRowsAnswerOnlyForARoleHolder(t *testing.T) {
 	member, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
 	roles := &asked{swarmRoles: swarmRoles{members: []*astral.Identity{member}}}
 	mod := &Module{Deps: Deps{Auth: roles}, node: &identityNode{id: astral.GenerateIdentity()}}
 
-	for _, of := range []func(*astral.Identity) authapi.ActionObject{func(a *astral.Identity) authapi.ActionObject {
-		return &nodesapi.ResolveEndpointsAction{Check: authapi.NewCheck(a)}
-	}, func(a *astral.Identity) authapi.ActionObject {
-		return &nodesapi.MigrateSessionAction{Check: authapi.NewCheck(a)}
-	}} {
-		var handler authmod.TypedHandler
+	for _, of := range []func(*astral.Identity) authapi.Authorizable{
+		func(a *astral.Identity) authapi.Authorizable {
+			return &nodesapi.ResolveEndpointsAction{Check: authapi.NewCheck(a)}
+		},
+		func(a *astral.Identity) authapi.Authorizable {
+			return &nodesapi.MigrateSessionAction{Check: authapi.NewCheck(a)}
+		},
+	} {
+		var handlers []authmod.TypedHandler
 		for _, h := range mod.Authorizers() {
 			if h.ActionType() == of(member).ObjectType() {
-				handler = h
+				handlers = append(handlers, h)
 			}
 		}
+		if len(handlers) != 1 {
+			t.Fatalf("%s: %d handlers registered; want exactly one", of(member).ObjectType(), len(handlers))
+		}
+		handler := handlers[0]
 		handler.(interface{ Bind(authmod.Module) }).Bind(roles)
 		ctx := astral.NewContext(nil)
 
