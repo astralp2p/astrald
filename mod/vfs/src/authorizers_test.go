@@ -278,8 +278,8 @@ func mustVolume(t *testing.T, mod *Module, id *astral.Identity) *dbVolume {
 	return vol
 }
 
-// seeFixture is two VFSes, each with one file, a folder in the first with a cached ObjectID, and a fake auth.
-type seeFixture struct {
+// holdsFixture is two VFSes, each with one file, a folder in the first with a cached ObjectID, and a fake auth.
+type holdsFixture struct {
 	mod           *Module
 	auth          *fakeAuth
 	vfs, other    *astral.Identity
@@ -287,10 +287,10 @@ type seeFixture struct {
 	folder        *astral.ObjectID
 }
 
-func newSeeFixture(t *testing.T) *seeFixture {
+func newHoldsFixture(t *testing.T) *holdsFixture {
 	t.Helper()
 
-	f := &seeFixture{mod: testModule(t), vfs: astral.GenerateIdentity(), other: astral.GenerateIdentity()}
+	f := &holdsFixture{mod: testModule(t), vfs: astral.GenerateIdentity(), other: astral.GenerateIdentity()}
 	f.auth = f.mod.Auth.(*fakeAuth)
 
 	vol, otherVol := createVFS(t, f.mod, f.vfs), createVFS(t, f.mod, f.other)
@@ -308,7 +308,7 @@ func newSeeFixture(t *testing.T) *seeFixture {
 }
 
 // holds answers the two object rows: whether the VFS of actor holds id, for a read and for a search.
-func (f *seeFixture) holds(actor *astral.Identity, id *astral.ObjectID) bool {
+func (f *holdsFixture) holds(actor *astral.Identity, id *astral.ObjectID) bool {
 	ctx := testContext()
 	read, search := f.mod.holdsRead(ctx, readObjectAction(actor, id)), f.mod.holdsSearch(ctx, searchObjectAction(actor, id))
 	if read != search {
@@ -318,7 +318,7 @@ func (f *seeFixture) holds(actor *astral.Identity, id *astral.ObjectID) bool {
 }
 
 func TestObjectRowsFollowTheVFSOfTheObject(t *testing.T) {
-	f := newSeeFixture(t)
+	f := newHoldsFixture(t)
 	reader := astral.GenerateIdentity()
 	f.auth.permit(&vfsapi.ReadAction{}, reader, f.vfs)
 
@@ -379,7 +379,7 @@ func TestAVFSIdentityHandsReadingItsObjectsDownAContract(t *testing.T) {
 }
 
 func TestObjectRowsIgnoreTheRepo(t *testing.T) {
-	f := newSeeFixture(t)
+	f := newHoldsFixture(t)
 	action := readObjectAction(f.vfs, f.file)
 	action.Repo = "anything"
 
@@ -389,7 +389,7 @@ func TestObjectRowsIgnoreTheRepo(t *testing.T) {
 }
 
 func TestObjectRowsRefuseAPartialObjectID(t *testing.T) {
-	f := newSeeFixture(t)
+	f := newHoldsFixture(t)
 	vol := mustVolume(t, f.mod, f.vfs)
 
 	partial := &astral.ObjectID{Hash: f.file.Hash}
@@ -401,7 +401,7 @@ func TestObjectRowsRefuseAPartialObjectID(t *testing.T) {
 }
 
 func TestObjectRowsTreatTheEmptyObjectAsAFullID(t *testing.T) {
-	f := newSeeFixture(t)
+	f := newHoldsFixture(t)
 	empty := contentID("")
 
 	if f.holds(f.vfs, &empty) {
@@ -420,7 +420,7 @@ func TestObjectRowsTreatTheEmptyObjectAsAFullID(t *testing.T) {
 }
 
 func TestObjectRowsRefuseOnADatabaseError(t *testing.T) {
-	f := newSeeFixture(t)
+	f := newHoldsFixture(t)
 
 	sqlDB, err := f.mod.db.DB.DB()
 	if err != nil {
@@ -438,7 +438,7 @@ func TestObjectRowsRefuseOnADatabaseError(t *testing.T) {
 // TestObjectRowsFollowTheCurrentDirectoryOfAFolder: a folder's cached ObjectID is its current directory, held like a
 // file by the VFS identity only; a replaced directory is held by no one.
 func TestObjectRowsFollowTheCurrentDirectoryOfAFolder(t *testing.T) {
-	f := newSeeFixture(t)
+	f := newHoldsFixture(t)
 
 	if !f.holds(f.vfs, f.folder) {
 		t.Fatal("the VFS identity is refused the directory of its folder")
