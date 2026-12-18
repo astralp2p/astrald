@@ -153,3 +153,4 @@ services-carry-eos-retry
 swarm-expel-clean
 join-powers
 role-reads
+chain-root-roles
