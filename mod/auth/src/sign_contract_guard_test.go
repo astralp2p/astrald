@@ -11,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -95,8 +96,8 @@ func contractOf(issuer, subject *astral.Identity, actions ...astral.Object) *aut
 	return c
 }
 
-func sudoOf(issuer, subject *astral.Identity) *auth.Contract {
-	return contractOf(issuer, subject, &auth.SudoAction{})
+func grantOf(issuer, subject *astral.Identity) *auth.Contract {
+	return contractOf(issuer, subject, &objects.ReadObjectAction{})
 }
 
 func claimOf(issuer, subject *astral.Identity) *auth.Contract {
@@ -139,18 +140,18 @@ func TestSignContractParties(t *testing.T) {
 		want   error
 		party  string
 	}{
-		{"self on both sides", r.app, contractOf(r.app, r.app, &auth.SeeObjectsAction{}), nil, ""},
-		{"sudo on both sides", r.holder, sudoOf(r.userKey, r.other), nil, ""},
-		{"sudo to the issuer only", r.holder, sudoOf(r.userKey, r.app), cryptomod.ErrForeignKey, "subject"},
-		{"sudo to the subject only", r.holder, sudoOf(r.app, r.other), cryptomod.ErrForeignKey, "issuer"},
-		{"an app forges user→app sudo", r.app, sudoOf(r.userKey, r.app), cryptomod.ErrForeignKey, "issuer"},
-		{"an app forges node→app sudo", r.app, sudoOf(r.node, r.app), cryptomod.ErrForeignKey, "issuer"},
-		{"an app names the user as subject", r.app, sudoOf(r.app, r.userKey), cryptomod.ErrForeignKey, "subject"},
-		{"an app forges an agent's hosted_app contract", r.app, contractOf(r.node, agent, &apphost.HostedAppAction{}), cryptomod.ErrForeignKey, "issuer"},
-		{"the node forges user→app sudo", r.node, sudoOf(r.userKey, r.app), cryptomod.ErrForeignKey, "issuer"},
-		{"the node signs as itself", r.node, sudoOf(r.node, r.app), cryptomod.ErrNodeKeyNotSignable, "issuer"},
-		{"a zero issuer", r.app, sudoOf(nil, r.app), auth.ErrInvalidContract, ""},
-		{"a zero subject", r.app, sudoOf(r.app, &astral.Identity{}), auth.ErrInvalidContract, ""},
+		{"self on both sides", r.app, contractOf(r.app, r.app, &objects.ReadObjectAction{}), nil, ""},
+		{"grant on both sides", r.holder, grantOf(r.userKey, r.other), nil, ""},
+		{"grant to the issuer only", r.holder, grantOf(r.userKey, r.app), cryptomod.ErrForeignKey, "subject"},
+		{"grant to the subject only", r.holder, grantOf(r.app, r.other), cryptomod.ErrForeignKey, "issuer"},
+		{"an app forges user→app grant", r.app, grantOf(r.userKey, r.app), cryptomod.ErrForeignKey, "issuer"},
+		{"an app forges node→app grant", r.app, grantOf(r.node, r.app), cryptomod.ErrForeignKey, "issuer"},
+		{"an app names the user as subject", r.app, grantOf(r.app, r.userKey), cryptomod.ErrForeignKey, "subject"},
+		{"an app forges an agent's hosted_app contract", r.app, contractOf(r.node, agent, &apphost.HostedIdentityRole{}), cryptomod.ErrForeignKey, "issuer"},
+		{"the node forges user→app grant", r.node, grantOf(r.userKey, r.app), cryptomod.ErrForeignKey, "issuer"},
+		{"the node signs as itself", r.node, grantOf(r.node, r.app), cryptomod.ErrNodeKeyNotSignable, "issuer"},
+		{"a zero issuer", r.app, grantOf(nil, r.app), auth.ErrInvalidContract, ""},
+		{"a zero subject", r.app, grantOf(r.app, &astral.Identity{}), auth.ErrInvalidContract, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			answer := signAnswer(t, r, tc.caller, tc.c)
@@ -176,13 +177,48 @@ func TestSignContractParties(t *testing.T) {
 	}
 }
 
+// TestSignContractRefusesInvalidClauses: a contract with a clause auth.ValidateClause refuses reaches no key, though its
+// parties are the caller itself.
+func TestSignContractRefusesInvalidClauses(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		clause *auth.Clause
+	}{
+		{"a derived action", &auth.Clause{Type: astral.String8(user.SeeSwarmAction{}.ObjectType())}},
+		{"a delegable role", &auth.Clause{Type: astral.String8(apphost.HostedIdentityRole{}.ObjectType()), Delegation: 1}},
+		{"an unknown type", &auth.Clause{Type: "mod.nope.action"}},
+		{"a bare role check", &auth.Clause{Type: astral.String8(auth.RoleCheck{}.ObjectType())}},
+		{"a constrained register signer", &auth.Clause{Type: astral.String8(auth.RegisterSignerAction{}.ObjectType()), Constraints: ackBundle(t)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newGuardRig(t)
+			c := contractOf(r.app, r.app, &objects.ReadObjectAction{})
+			c.Clauses = append(c.Clauses, tc.clause)
+
+			refusal, ok := signAnswer(t, r, r.app, c).(astral.Error)
+			if !ok || !strings.Contains(refusal.Error(), auth.ErrInvalidClause.Error()) {
+				t.Fatalf("answered %v; want %v", refusal, auth.ErrInvalidClause)
+			}
+			if n := r.crypto.signed.Load(); n != 0 {
+				t.Fatalf("the refused contract reached %d signatures", n)
+			}
+		})
+	}
+
+	r := newGuardRig(t)
+	valid := contractOf(r.app, r.app, &apphost.HostedIdentityRole{}, &objects.ReadObjectAction{}, &auth.RegisterSignerAction{})
+	if _, ok := signAnswer(t, r, r.app, valid).(*auth.SignedContract); !ok {
+		t.Fatal("a contract of a role and grantable actions was not signed")
+	}
+}
+
 // TestSignContractRefusesNodeClaimContract: the node's own session is refused
 // the contract that claims it, and every contract near it, by the signer rule
 // alone, and no key signs. user.bootstrap and user.join claim a node, so
 // auth.sign_contract has no claim exception.
 func TestSignContractRefusesNodeClaimContract(t *testing.T) {
 	r := newGuardRig(t)
-	sudo := &auth.Clause{Type: astral.String8(auth.SudoAction{}.ObjectType())}
+	read := &auth.Clause{Type: astral.String8(objects.ReadObjectAction{}.ObjectType())}
 
 	for _, tc := range []struct {
 		name string
@@ -192,7 +228,7 @@ func TestSignContractRefusesNodeClaimContract(t *testing.T) {
 		{"the claim of a user", func(*auth.Contract) {}, cryptomod.ErrForeignKey},
 		{"the claim of an app", func(c *auth.Contract) { c.Issuer = r.app }, cryptomod.ErrForeignKey},
 		{"issued by the node", func(c *auth.Contract) { c.Issuer = r.node }, cryptomod.ErrNodeKeyNotSignable},
-		{"carrying a sudo permit", func(c *auth.Contract) { c.Clauses = append(c.Clauses, sudo) }, cryptomod.ErrForeignKey},
+		{"carrying a read clause", func(c *auth.Contract) { c.Clauses = append(c.Clauses, read) }, cryptomod.ErrForeignKey},
 		{"valid for a century", func(c *auth.Contract) { c.ExpiresAt = astral.Time(time.Now().Add(100 * 365 * 24 * time.Hour)) }, cryptomod.ErrForeignKey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -293,7 +329,7 @@ func TestSignContractSignsOnlyAfterAuthorizing(t *testing.T) {
 	defer out.Close()
 	send, receive := channel.NewSender(in), channel.NewReceiver(out)
 
-	if err = send.Send(sudoOf(r.userKey, r.app)); err != nil {
+	if err = send.Send(grantOf(r.userKey, r.app)); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	answer, err := receive.Receive()
@@ -308,7 +344,7 @@ func TestSignContractSignsOnlyAfterAuthorizing(t *testing.T) {
 		t.Fatalf("a refused contract reached %d signatures", n)
 	}
 
-	if err = send.Send(contractOf(r.app, r.app, &auth.SeeObjectsAction{})); err != nil {
+	if err = send.Send(contractOf(r.app, r.app, &objects.ReadObjectAction{})); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	answer, err = receive.Receive()

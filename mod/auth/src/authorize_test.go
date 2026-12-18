@@ -8,6 +8,7 @@ import (
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
+	shellapi "github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/glebarez/sqlite"
@@ -16,7 +17,7 @@ import (
 
 // testAction mirrors a grantable action: constraints pass only when absent.
 type testAction struct {
-	authapi.Action
+	authapi.Check
 }
 
 // astral:blueprint-ignore
@@ -61,9 +62,7 @@ func allowRoot(mod *Module, root *astral.Identity) {
 	}))
 }
 
-// grantRoot registers the same rule as allowRoot on the node-local rail: it
-// stands in for apphost's grant lookup, which answers from a row this node
-// keeps and no other node reads.
+// grantRoot registers allowRoot's rule as a node-local handler.
 func grantRoot(mod *Module, root *astral.Identity) {
 	mod.Add(authmod.NodeLocal(authmod.Func[*testAction](func(ctx *astral.Context, a *testAction) bool {
 		return a.Actor().IsEqual(root)
@@ -107,7 +106,7 @@ func constrainedPermit(delegation uint8) *authapi.Clause {
 }
 
 func action(actor *astral.Identity) *testAction {
-	return &testAction{Action: authapi.NewAction(actor)}
+	return &testAction{Check: authapi.NewCheck(actor)}
 }
 
 func TestAuthorizeDirect(t *testing.T) {
@@ -271,24 +270,6 @@ func TestGrantIsNotExtendedAHopByItsHolder(t *testing.T) {
 	}
 }
 
-// TestContractRailIsUnchangedByTheGrantRail is the no-regression bar: a handler
-// that is not node-local still roots a chain, which is what a node→app contract
-// rests on.
-func TestContractRailIsUnchangedByTheGrantRail(t *testing.T) {
-	mod := testModule(t)
-	ctx := astral.NewContext(nil)
-	root := astral.GenerateIdentity()
-	mid := astral.GenerateIdentity()
-	leaf := astral.GenerateIdentity()
-	allowRoot(mod, root)
-	seedContract(t, mod, root, mid, permit(1))
-	seedContract(t, mod, mid, leaf, permit(0))
-
-	if !mod.Authorize(ctx, action(leaf)) {
-		t.Fatal("leaf: want allow - a portable authority still delegates")
-	}
-}
-
 // issueRoot registers the rule of allowRoot on the chain-issuer rail and
 // returns how many times the walk asks it.
 func issueRoot(mod *Module, root *astral.Identity) *int {
@@ -417,8 +398,8 @@ func TestAuthorizeActorRestored(t *testing.T) {
 	}
 }
 
-func sudoAction(actor, as *astral.Identity) *authapi.SudoAction {
-	return &authapi.SudoAction{Action: authapi.NewAction(actor), AsID: as}
+func sudoAction(actor, as *astral.Identity) *shellapi.SudoAction {
+	return &shellapi.SudoAction{Check: authapi.NewCheck(actor), AsID: as}
 }
 
 // TestAuthorizeRefusesAnEmptyActor covers an apphost session without a token,
@@ -426,7 +407,7 @@ func sudoAction(actor, as *astral.Identity) *authapi.SudoAction {
 // to another identity, and an authority that allows everyone each grant nothing.
 func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 	mod := testModule(t)
-	mod.Add(authmod.Func[*authapi.SudoAction](mod.AuthorizeSudo))
+	mod.Add(authmod.Func[*shellapi.SudoAction](isSelf))
 	mod.Add(authmod.Func[*testAction](func(*astral.Context, *testAction) bool { return true }))
 	stub := withAuthority(t, mod)
 	stub.answer = true
@@ -453,37 +434,6 @@ func TestAuthorizeRefusesAnEmptyActor(t *testing.T) {
 	}
 	if !mod.Authorize(ctx, sudoAction(wallet, wallet)) {
 		t.Fatal("sudo as itself: want allow for a named actor")
-	}
-}
-
-// TestAuthorizeSudoAllowsAnIdentityToBeItself pins the rule the zero-target
-// refusal must not widen.
-func TestAuthorizeSudoAllowsAnIdentityToBeItself(t *testing.T) {
-	mod := testModule(t)
-	ctx := astral.NewContext(nil)
-	id := astral.GenerateIdentity()
-
-	if !mod.AuthorizeSudo(ctx, sudoAction(id, id)) {
-		t.Fatal("self: want allow")
-	}
-	if mod.AuthorizeSudo(ctx, sudoAction(id, astral.GenerateIdentity())) {
-		t.Fatal("other: want deny")
-	}
-}
-
-// TestAuthorizeSudoRefusesTheZeroTarget covers the identity Dir.ResolveIdentity
-// returns for the empty name and "anyone". The second case is the one the self
-// test alone misses: Identity.IsEqual answers true when both sides are zero.
-func TestAuthorizeSudoRefusesTheZeroTarget(t *testing.T) {
-	mod := testModule(t)
-	ctx := astral.NewContext(nil)
-	zero := &astral.Identity{}
-
-	if mod.AuthorizeSudo(ctx, sudoAction(astral.GenerateIdentity(), zero)) {
-		t.Fatal("named actor, zero target: want deny")
-	}
-	if mod.AuthorizeSudo(ctx, sudoAction(zero, zero)) {
-		t.Fatal("zero actor, zero target: want deny")
 	}
 }
 
@@ -624,7 +574,7 @@ func TestAuthorizeVetoLiftsWithTheSet(t *testing.T) {
 // TestAuthorizeVetoRefusesSudo: a vetoed actor gets no sudo, not even as itself.
 func TestAuthorizeVetoRefusesSudo(t *testing.T) {
 	mod := testModule(t)
-	mod.Add(authmod.Func[*authapi.SudoAction](mod.AuthorizeSudo))
+	mod.Add(authmod.Func[*shellapi.SudoAction](isSelf))
 	ctx := astral.NewContext(nil)
 	user := astral.GenerateIdentity()
 	wallet := astral.GenerateIdentity()

@@ -42,12 +42,13 @@ func role(typ string, delegation uint8) *authapi.Clause {
 }
 
 // TestIndexRefusesInvalidClauses: the index refuses, and stores nothing of, a contract with a role
-// delegable past its subject, a derived action, an old action type or a nil clause, beside a valid clause.
+// delegable past its subject, a derived action, an unknown type, a bare role check or a nil clause, beside a valid clause.
 func TestIndexRefusesInvalidClauses(t *testing.T) {
 	for name, bad := range map[string]*authapi.Clause{
 		"swarm_member_role at delegation 1": role(user.SwarmMemberRole{}.ObjectType(), 1),
 		"a derived action":                  {Type: astral.String8(user.AdoptNodeAction{}.ObjectType())},
-		"an old action type":                {Type: astral.String8(authapi.AdminNetworkAction{}.ObjectType())},
+		"an unknown type":                   {Type: "mod.nope.action"},
+		"a bare role check":                 {Type: astral.String8(authapi.RoleCheck{}.ObjectType())},
 		"a nil clause":                      nil,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -142,7 +143,7 @@ func TestStoredContractWithInvalidClauseGrantsNothing(t *testing.T) {
 	}{
 		"valid clauses only":           {[]*authapi.Clause{vfsRead(0, v)}, true},
 		"beside a delegable role":      {[]*authapi.Clause{vfsRead(0, v), role(user.SwarmMemberRole{}.ObjectType(), 1)}, false},
-		"beside an old action type":    {[]*authapi.Clause{vfsRead(0, v), {Type: astral.String8(authapi.SudoAction{}.ObjectType())}}, false},
+		"beside an unknown type":       {[]*authapi.Clause{vfsRead(0, v), {Type: "mod.nope.action"}}, false},
 		"beside a derived action type": {[]*authapi.Clause{vfsRead(0, v), {Type: astral.String8(user.SeeSwarmAction{}.ObjectType())}}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
