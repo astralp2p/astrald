@@ -31,10 +31,10 @@ type HasAuthorizers interface {
 }
 
 type Module interface {
-	Authorize(ctx *astral.Context, action auth.ActionObject) bool
+	Authorize(ctx *astral.Context, action auth.Authorizable) bool
 
 	// AuthorizeIssuer runs the Authorize walk for the issuer of a contract whose subject is the caller.
-	AuthorizeIssuer(ctx *astral.Context, action auth.ActionObject) bool
+	AuthorizeIssuer(ctx *astral.Context, action auth.Authorizable) bool
 
 	Add(handlers ...TypedHandler)
 

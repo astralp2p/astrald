@@ -125,7 +125,7 @@ func (m *kindModule) SwarmResultKinds() []usermod.SwarmResultKind {
 
 func (m *kindModule) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{kindRequest{}.ObjectType(): {
-		Action: func(actor *astral.Identity, id *astral.ObjectID) auth.ActionObject {
+		Action: func(actor *astral.Identity, id *astral.ObjectID) auth.Authorizable {
 			return &userapi.ExpelNodeAction{Check: auth.NewCheck(actor)}
 		},
 	}}

@@ -99,7 +99,7 @@ func (a *permitAuth) grant(actor *astral.Identity, service string, node *astral.
 	a.permits[permitKeyOf(actor, service, node)] = true
 }
 
-func (a *permitAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *permitAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	if allowed, ok := a.answers(action); ok {
 		return allowed
 	}

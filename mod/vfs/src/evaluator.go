@@ -68,7 +68,7 @@ func parseEvaluator(endpoint string) (target, op string, ok bool) {
 //
 // note: nothing remembers an answer; every call puts the question again.
 // note: the timeout is the auth module's default for an external question.
-func (v *vfs) askEvaluator(ctx *astral.Context, action auth.ActionObject) bool {
+func (v *vfs) askEvaluator(ctx *astral.Context, action auth.Authorizable) bool {
 	mod, vfsID := v.mod, v.id
 	if action.Actor().IsZero() || vfsID.IsZero() {
 		return false

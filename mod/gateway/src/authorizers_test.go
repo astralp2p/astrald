@@ -104,7 +104,7 @@ type useGatewayPolicy struct {
 	banned  []*astral.Identity
 }
 
-func (a *useGatewayPolicy) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (a *useGatewayPolicy) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	if action.Actor().IsZero() || slices.ContainsFunc(a.banned, action.Actor().IsEqual) {
 		return false
 	}
@@ -242,7 +242,7 @@ func TestUseGatewayRefusesBeforeSideEffects(t *testing.T) {
 	}
 }
 
-func assertUseGatewayCalls(t *testing.T, name string, actions []authapi.ActionObject, caller *astral.Identity, want int) {
+func assertUseGatewayCalls(t *testing.T, name string, actions []authapi.Authorizable, caller *astral.Identity, want int) {
 	t.Helper()
 
 	if len(actions) != want {
@@ -432,7 +432,7 @@ func TestUseGatewayAuthorizerFollowsEnabled(t *testing.T) {
 
 	for _, enabled := range []bool{true, false} {
 		for _, actor := range []*astral.Identity{astral.GenerateIdentity(), astral.GenerateIdentity()} {
-			action := &authapi.UseGatewayAction{Action: authapi.NewAction(actor)}
+			action := &authapi.UseGatewayAction{Check: authapi.NewCheck(actor)}
 			if got := handler(enabled).Authorize(astral.NewContext(nil), action); got != enabled {
 				t.Fatalf("enabled=%v: authorizer answered %v for %v; want %v", enabled, got, actor, enabled)
 			}

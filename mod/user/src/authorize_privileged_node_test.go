@@ -217,7 +217,7 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 // Member does not, each asked of actor on node as the ops on node ask it.
 func grantableActions(actor, node *astral.Identity) []auth.Authorizable {
 	return []auth.Authorizable{
-		&vfs.ReadAction{Action: auth.NewAction(actor), VFSID: node},
+		&vfs.ReadAction{Check: auth.NewCheck(actor), VFSID: node},
 		&objects.ReadObjectAction{Check: auth.NewCheck(actor), ObjectID: &astral.ObjectID{Size: 1}},
 		&objects.SearchObjectAction{Check: auth.NewCheck(actor), ObjectID: &astral.ObjectID{Size: 1}},
 		&services.DiscoverServiceAction{Check: auth.NewCheck(actor), Service: probeService, NodeID: node},

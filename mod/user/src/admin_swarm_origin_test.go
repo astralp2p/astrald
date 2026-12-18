@@ -17,7 +17,7 @@ type grantingIndexAuth struct {
 	asked atomic.Uint64
 }
 
-func (a *grantingIndexAuth) Authorize(*astral.Context, auth.ActionObject) bool {
+func (a *grantingIndexAuth) Authorize(*astral.Context, auth.Authorizable) bool {
 	a.asked.Add(1)
 	return true
 }

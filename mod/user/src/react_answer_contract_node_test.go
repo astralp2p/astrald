@@ -112,7 +112,7 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 			return ok
 		})
 
-		approve := &user.ApproveContractRequestAction{Action: auth.NewAction(a.Identity()), RequestID: ids[i]}
+		approve := &user.ApproveContractRequestAction{Check: auth.NewCheck(a.Identity()), RequestID: ids[i]}
 		if got := authOf(a).Authorize(ctx, approve); got != c.answers {
 			t.Errorf("a may approve a request for %v: %v; want %v", c.name, got, c.answers)
 		}

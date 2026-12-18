@@ -19,7 +19,7 @@ func (mod *Module) AuthorizeSwarmStateRead(ctx *astral.Context, actor *astral.Id
 		return false
 	}
 
-	action := &user.SeeSwarmAction{Action: auth.NewAction(actor)}
+	action := &user.SeeSwarmAction{Check: auth.NewCheck(actor)}
 
 	names := strings.Split(rest, "/")
 	if slices.Contains(names[1:], "") {

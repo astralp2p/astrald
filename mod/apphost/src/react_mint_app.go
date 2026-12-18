@@ -72,7 +72,7 @@ func (mod *Module) mint(ctx *astral.Context, id *astral.ObjectID) (*auth.SignedC
 func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) bool {
 	return holds(v, func(a *userapi.SignedApproval) bool {
 		return !a.IsNil() && a.RequestID != nil && a.RequestID.IsEqual(id) && !v.Expelled(a.Issuer) &&
-			mod.Auth.Authorize(ctx, &apphost.ApproveAppRegistrationAction{Action: auth.NewAction(a.Issuer), RequestID: id})
+			mod.Auth.Authorize(ctx, &apphost.ApproveAppRegistrationAction{Check: auth.NewCheck(a.Issuer), RequestID: id})
 	})
 }
 

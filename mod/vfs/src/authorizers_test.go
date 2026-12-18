@@ -134,15 +134,15 @@ func authzRefused(t *testing.T, authority authmod.Module, sc *authapi.SignedCont
 }
 
 func readAction(actor, vfs *astral.Identity) *vfsapi.ReadAction {
-	return &vfsapi.ReadAction{Action: authapi.NewAction(actor), VFSID: vfs}
+	return &vfsapi.ReadAction{Check: authapi.NewCheck(actor), VFSID: vfs}
 }
 
 func writeAction(actor, vfs *astral.Identity) *vfsapi.WriteAction {
-	return &vfsapi.WriteAction{Action: authapi.NewAction(actor), VFSID: vfs}
+	return &vfsapi.WriteAction{Check: authapi.NewCheck(actor), VFSID: vfs}
 }
 
 func manageAction(actor *astral.Identity) *vfsapi.ManageAction {
-	return &vfsapi.ManageAction{Action: authapi.NewAction(actor)}
+	return &vfsapi.ManageAction{Check: authapi.NewCheck(actor)}
 }
 
 func readObjectAction(actor *astral.Identity, id *astral.ObjectID) *objectsapi.ReadObjectAction {

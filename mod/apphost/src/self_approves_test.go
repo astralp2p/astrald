@@ -67,7 +67,7 @@ func entryID(t *testing.T, e astral.Object) *astral.ObjectID {
 // approves reports whether selfApproves lets actor approve the request with the entry ID.
 func approves(mod *Module, actor *astral.Identity, request *astral.ObjectID) bool {
 	return mod.selfApproves(astral.NewContext(nil), &apphost.ApproveAppRegistrationAction{
-		Action:    auth.NewAction(actor),
+		Check:     auth.NewCheck(actor),
 		RequestID: request,
 	})
 }

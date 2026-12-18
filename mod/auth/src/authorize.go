@@ -24,7 +24,7 @@ type chainIssuer interface{ ChainIssuer() }
 // chain ends at one. A handler marked ChainIssuer answers for a contract's
 // issuer alone, so it never admits the caller. A veto (AddVeto) refuses an
 // identity at every level it names, before anything else is asked.
-func (mod *Module) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (mod *Module) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	return mod.walk(ctx, action, 0)
 }
 
@@ -33,13 +33,13 @@ func (mod *Module) Authorize(ctx *astral.Context, action authapi.ActionObject) b
 // starts one chain link above the caller, so a ChainIssuer handler answers, a
 // NodeLocal one does not, a contract must carry the permit delegable one hop
 // further, and a veto refuses as at every level.
-func (mod *Module) AuthorizeIssuer(ctx *astral.Context, action authapi.ActionObject) bool {
+func (mod *Module) AuthorizeIssuer(ctx *astral.Context, action authapi.Authorizable) bool {
 	return mod.walk(ctx, action, 1)
 }
 
 // walk starts the chain walk for the action's actor, hopsBelow chain links
 // above the caller.
-func (mod *Module) walk(ctx *astral.Context, action authapi.ActionObject, hopsBelow int) bool {
+func (mod *Module) walk(ctx *astral.Context, action authapi.Authorizable, hopsBelow int) bool {
 	// why: the anonymous identity is not a party, so nothing grants it an action.
 	// note: a contract lookup for a zero subject drops its subject filter.
 	if action.Actor().IsZero() {
@@ -53,7 +53,7 @@ func (mod *Module) walk(ctx *astral.Context, action authapi.ActionObject, hopsBe
 // authorize runs one step of the chain walk. hopsBelow is the number of chain
 // links between action's current actor and the original caller; visited holds
 // identities already on the path (cycle guard).
-func (mod *Module) authorize(ctx *astral.Context, action authapi.ActionObject, hopsBelow int, visited map[string]struct{}) bool {
+func (mod *Module) authorize(ctx *astral.Context, action authapi.Authorizable, hopsBelow int, visited map[string]struct{}) bool {
 	actionType := action.ObjectType()
 	actor := action.Actor()
 
@@ -139,7 +139,7 @@ func (mod *Module) authorize(ctx *astral.Context, action authapi.ActionObject, h
 // authorizeHandlers asks the handlers registered for the action's type that
 // answer at hopsBelow, the number of chain links between the action's current
 // actor and the original caller.
-func (mod *Module) authorizeHandlers(ctx *astral.Context, action authapi.ActionObject, hopsBelow int) bool {
+func (mod *Module) authorizeHandlers(ctx *astral.Context, action authapi.Authorizable, hopsBelow int) bool {
 	for _, h := range mod.get(action.ObjectType()) {
 		if answersAt(h, hopsBelow) && h.Authorize(ctx, action) {
 			return true

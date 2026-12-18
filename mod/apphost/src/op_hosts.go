@@ -30,7 +30,7 @@ func (mod *Module) OpHosts(ctx *astral.Context, q *routing.IncomingQuery, args o
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
 
-	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

@@ -64,10 +64,6 @@ func TestValidateActiveContract(t *testing.T) {
 			return contractWith(userID, nodeID, user.SwarmManagerRole{}.ObjectType())
 		}, notMembership, notMembershipText},
 
-		{"the former member permit", func() *auth.SignedContract {
-			return contractWith(userID, nodeID, "mod.user.member_action", "mod.user.manage_swarm_action")
-		}, notMembership, notMembershipText},
-
 		// note: a former trusted or privileged tier contract is no Membership.
 		{"a former tier permit", func() *auth.SignedContract {
 			return contractWith(userID, nodeID, "mod.user.trusted_action")

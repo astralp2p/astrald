@@ -28,10 +28,10 @@ type recordingAuth struct {
 	verdict bool
 
 	mu      sync.Mutex
-	actions []authapi.ActionObject
+	actions []authapi.Authorizable
 }
 
-func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
@@ -55,10 +55,10 @@ func (q verdictQuery) Find(*astral.Context) ([]*authapi.SignedContract, error) {
 	return []*authapi.SignedContract{{Contract: &authapi.Contract{}}}, nil
 }
 
-func (a *recordingAuth) recorded() []authapi.ActionObject {
+func (a *recordingAuth) recorded() []authapi.Authorizable {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]authapi.ActionObject(nil), a.actions...)
+	return append([]authapi.Authorizable(nil), a.actions...)
 }
 
 // recordingWriter is the caller's end of the connection. Bytes reaching it mean

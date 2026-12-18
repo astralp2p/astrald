@@ -41,7 +41,7 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 	// why a refusal for any other caller: a member refuses a puller until it
 	// learns its membership, and the puller reads the refusal to retry
 	// (shouldReopen), where an eos would end its pull with the set unread.
-	whole := mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(q.Caller())})
+	whole := mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Check: auth.NewCheck(q.Caller())})
 	if !whole && !swarmstate.IsHostedApp(mod.swarmState, mod.Identity(), q.Caller()) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
@@ -123,7 +123,7 @@ func (s *appStream) visible(ctx *astral.Context, id *astral.ObjectID) (ids []*as
 }
 
 func (s *appStream) allowed(ctx *astral.Context, id *astral.ObjectID) bool {
-	return s.mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Action: auth.NewAction(s.caller), EntryID: id})
+	return s.mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Check: auth.NewCheck(s.caller), EntryID: id})
 }
 
 // answeredRequest returns the RequestID of the entry id when it is an

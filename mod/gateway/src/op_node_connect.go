@@ -24,7 +24,7 @@ func (mod *Module) OpNodeConnect(
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if !mod.config.Gateway.Enabled || !mod.Auth.Authorize(ctx, &auth.UseGatewayAction{Action: auth.NewAction(q.Caller())}) {
+	if !mod.config.Gateway.Enabled || !mod.Auth.Authorize(ctx, &auth.UseGatewayAction{Check: auth.NewCheck(q.Caller())}) {
 		return ch.Send(auth.ErrNotPermitted)
 	}
 

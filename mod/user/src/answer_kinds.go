@@ -17,7 +17,7 @@ type answerKind struct {
 func (k answerKind) bind(mod *Module) usermod.AnswerKind {
 	approve := k.approve
 	return usermod.AnswerKind{
-		Action: func(signer *astral.Identity, id *astral.ObjectID) auth.ActionObject {
+		Action: func(signer *astral.Identity, id *astral.ObjectID) auth.Authorizable {
 			req, _ := mod.swarmState.Get(id)
 			return k.action(signer, id, req)
 		},

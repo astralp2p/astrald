@@ -144,7 +144,7 @@ type fakeAuth struct {
 	permits map[string]bool
 
 	mu    sync.Mutex
-	asked []authapi.ActionObject
+	asked []authapi.Authorizable
 }
 
 func newFakeAuth(mod *Module) *fakeAuth {
@@ -159,7 +159,7 @@ func (a *fakeAuth) permit(action astral.Object, actor, vfs *astral.Identity) {
 	a.permits[permitKey(action.ObjectType(), actor, vfs)] = true
 }
 
-func (a *fakeAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (a *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	a.mu.Lock()
 	a.asked = append(a.asked, action)
 	a.mu.Unlock()

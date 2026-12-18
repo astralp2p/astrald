@@ -1,6 +1,6 @@
 # swarm-answers-diverge
 
-Two ManageSwarmAction holders answer one request differently, and both answers reach
+Two swarm_manager_role holders answer one request differently, and both answers reach
 every node, with the contract that follows the Approval.
 
 - **after** `adopt-node` (node1 the User's, node2 a Member) · **destroys**
@@ -8,7 +8,7 @@ every node, with the contract that follows the Approval.
   node3 as a Member in this world afterwards. `swarm-admission-drop`
   continues the world.
 - **roster** node1, node2 and node3. node1 holds the Membership of the claim,
-  which carries both powers, node3 a Membership with ManageSwarmAction the User
+  which carries both powers, node3 a Membership with swarm_manager_role the User
   gives it, node2 a Membership alone.
 - **driver** `script.py` with the Go program `driver/` — the User on node1
   admits node3 with `powers=manage_swarm`, and the script waits until the
@@ -23,7 +23,7 @@ every node, with the contract that follows the Approval.
   three nodes holds, in its own set of entries: the request of node2; an
   Approval of it by node1; the Decline by node3; exactly one signed contract
   that names the request and has node2 as its subject, the app's result, with
-  both signatures; and node3's Membership with ManageSwarmAction. Each node
+  both signatures; and node3's Membership with swarm_manager_role. Each node
   reports the request `fulfilled`. After 5 s the oracle reads the sets again, so an answer
   or a second contract that arrives late fails it.
 

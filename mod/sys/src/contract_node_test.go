@@ -71,10 +71,10 @@ func TestManagerPassesVFSReadDownAContract(t *testing.T) {
 	grant(t, ctx, authority, token.Identity, viaManager, read, listsVFS)
 	grant(t, ctx, authority, stranger, viaStranger, read, listsVFS)
 
-	if !authority.Authorize(ctx, &vfs.ReadAction{Action: auth.NewAction(viaManager), VFSID: vfsID}) {
+	if !authority.Authorize(ctx, &vfs.ReadAction{Check: auth.NewCheck(viaManager), VFSID: vfsID}) {
 		t.Fatalf("an app the manager contracts to for vfs.read_action: refused; want permitted")
 	}
-	if authority.Authorize(ctx, &vfs.ReadAction{Action: auth.NewAction(viaStranger), VFSID: vfsID}) {
+	if authority.Authorize(ctx, &vfs.ReadAction{Check: auth.NewCheck(viaStranger), VFSID: vfsID}) {
 		t.Fatalf("an app another app contracts to for vfs.read_action: permitted; want refused")
 	}
 }
@@ -96,7 +96,7 @@ func TestManagerPassesRegisterSignerDownAContractWhileUnclaimed(t *testing.T) {
 	app := heldIdentity(t, ctx, n)
 	grant(t, ctx, authority, token.Identity, app, auth.RegisterSignerAction{}.ObjectType(), nil)
 	asksToBind := func() bool {
-		return authority.Authorize(ctx, &auth.RegisterSignerAction{Action: auth.NewAction(app), Key: secp256k1api.PublicKey(secp256k1api.New())})
+		return authority.Authorize(ctx, &auth.RegisterSignerAction{Check: auth.NewCheck(app), Key: secp256k1api.PublicKey(secp256k1api.New())})
 	}
 	if !asksToBind() {
 		t.Fatalf("an app the manager contracts to for register_signer_action on the unclaimed node: refused; want permitted")

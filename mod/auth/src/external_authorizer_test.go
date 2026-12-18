@@ -31,7 +31,7 @@ type stubAsk struct {
 
 func (s *stubAsk) String() string { return "stub://authority" }
 
-func (s *stubAsk) Ask(_ *astral.Context, action authapi.ActionObject) (bool, error) {
+func (s *stubAsk) Ask(_ *astral.Context, action authapi.Authorizable) (bool, error) {
 	s.asked = append(s.asked, action.Actor())
 
 	if s.err != nil {

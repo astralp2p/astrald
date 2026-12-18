@@ -16,12 +16,12 @@ import (
 type fakeEvaluator struct {
 	allow bool
 	err   error
-	asked []authapi.ActionObject
+	asked []authapi.Authorizable
 	// actors holds the actor of each question as it was asked; the auth module restores it after a chain step.
 	actors []*astral.Identity
 }
 
-func (e *fakeEvaluator) Ask(_ *astral.Context, action authapi.ActionObject) (bool, error) {
+func (e *fakeEvaluator) Ask(_ *astral.Context, action authapi.Authorizable) (bool, error) {
 	e.asked = append(e.asked, action)
 	e.actors = append(e.actors, action.Actor())
 

@@ -29,7 +29,7 @@ type httpAuthorizer struct {
 // encodeAction wraps the action in the canonical astral json envelope, the same
 // one channel.JSONSender writes, so an authority decodes what it would decode
 // off a channel and the two transports carry identical bytes.
-func encodeAction(action auth.ActionObject) ([]byte, error) {
+func encodeAction(action auth.Authorizable) ([]byte, error) {
 	envelope := astral.JSONAdapter{Type: action.ObjectType()}
 
 	payload, err := json.Marshal(action)
@@ -87,7 +87,7 @@ func (a *httpAuthorizer) String() string { return a.url }
 // why the answer is a body and not a status: a proxy answering 200 with its own
 // error page would otherwise read as permission. A body that does not parse
 // into the one field is an error, and an error refuses.
-func (a *httpAuthorizer) Ask(ctx *astral.Context, action auth.ActionObject) (bool, error) {
+func (a *httpAuthorizer) Ask(ctx *astral.Context, action auth.Authorizable) (bool, error) {
 	body, err := encodeAction(action)
 	if err != nil {
 		return false, err

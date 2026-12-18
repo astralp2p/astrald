@@ -43,7 +43,7 @@ type handlerAuth struct {
 	mod *Module
 }
 
-func (a handlerAuth) Authorize(ctx *astral.Context, action auth.ActionObject) bool {
+func (a handlerAuth) Authorize(ctx *astral.Context, action auth.Authorizable) bool {
 	return handlersAllow(a.mod, ctx, action) || a.indexAuth.Authorize(ctx, action)
 }
 

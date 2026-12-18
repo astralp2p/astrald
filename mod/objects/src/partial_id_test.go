@@ -825,7 +825,7 @@ func TestPartialID_ModuleClosesTheReader(t *testing.T) {
 }
 
 // actionObjectID returns the object an objects action names.
-func actionObjectID(action auth.ActionObject) *astral.ObjectID {
+func actionObjectID(action auth.Authorizable) *astral.ObjectID {
 	switch a := action.(type) {
 	case *objectsapi.ReadObjectAction:
 		return a.ObjectID

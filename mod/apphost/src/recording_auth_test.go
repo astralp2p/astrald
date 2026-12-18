@@ -28,13 +28,13 @@ type recordingAuth struct {
 	verdict bool
 
 	mu      sync.Mutex
-	actions []authapi.ActionObject
+	actions []authapi.Authorizable
 	// local records, per call, whether its context carried the mark of a
 	// local query (authmod.IsLocalQuery).
 	local []bool
 }
 
-func (a *recordingAuth) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+func (a *recordingAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
@@ -49,10 +49,10 @@ func (a *recordingAuth) localQuery(i int) bool {
 	return a.local[i]
 }
 
-func (a *recordingAuth) recorded() []authapi.ActionObject {
+func (a *recordingAuth) recorded() []authapi.Authorizable {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]authapi.ActionObject(nil), a.actions...)
+	return append([]authapi.Authorizable(nil), a.actions...)
 }
 
 // recordingWriter is the caller's end of the connection. Bytes reaching it mean

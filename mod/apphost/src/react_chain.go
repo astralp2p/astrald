@@ -95,7 +95,7 @@ func (mod *Module) hostLink(ctx *astral.Context, v usermod.SwarmView, id *astral
 		if sc.IsNil() || sc.RequestID == nil || !sc.RequestID.IsEqual(id) || !sc.Subject.IsEqual(self) || v.Expelled(sc.Issuer) {
 			return false
 		}
-		if mod.Auth.Authorize(ctx, &userapi.ApproveContractRequestAction{Action: authapi.NewAction(sc.Issuer), RequestID: id}) {
+		if mod.Auth.Authorize(ctx, &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(sc.Issuer), RequestID: id}) {
 			found = sc
 		}
 		return found != nil

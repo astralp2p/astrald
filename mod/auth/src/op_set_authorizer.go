@@ -9,7 +9,7 @@ import (
 )
 
 type opSetAuthorizerArgs struct {
-	// Action is the action object type, e.g. mod.auth.see_objects_action.
+	// Action is the action object type, e.g. mod.objects.read_object_action.
 	Action string `query:"required"`
 	// Endpoint is an http(s):// URL or astral://<identity-or-alias>:<op>.
 	Endpoint string `query:"required"`

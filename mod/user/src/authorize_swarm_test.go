@@ -30,20 +30,20 @@ type recordingAuth struct {
 	verdict bool
 
 	mu      sync.Mutex
-	actions []authapi.ActionObject
+	actions []authapi.Authorizable
 }
 
-func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
 	return a.verdict
 }
 
-func (a *recordingAuth) recorded() []authapi.ActionObject {
+func (a *recordingAuth) recorded() []authapi.Authorizable {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]authapi.ActionObject(nil), a.actions...)
+	return append([]authapi.Authorizable(nil), a.actions...)
 }
 
 // resolvingDir resolves every name to one identity. user.expel resolves its
@@ -229,7 +229,7 @@ func TestSwarmActionsOfTheUser(t *testing.T) {
 	if !authority.Authorize(ctx, seeSwarmAction(userID)) {
 		t.Fatal("the user must see the swarm")
 	}
-	if !authority.Authorize(ctx, &user.SeeSwarmAction{Action: authapi.NewAction(userID), EntryID: &astral.ObjectID{}}) {
+	if !authority.Authorize(ctx, &user.SeeSwarmAction{Check: authapi.NewCheck(userID), EntryID: &astral.ObjectID{}}) {
 		t.Fatal("the user must see one entry of the swarm")
 	}
 	expel := func(actor *astral.Identity) *user.ExpelNodeAction {
@@ -266,7 +266,7 @@ func TestSwarmOnUnclaimedNode(t *testing.T) {
 var seeSwarmType = user.SeeSwarmAction{}.ObjectType()
 
 func seeSwarmAction(actor *astral.Identity) *user.SeeSwarmAction {
-	return &user.SeeSwarmAction{Action: authapi.NewAction(actor)}
+	return &user.SeeSwarmAction{Check: authapi.NewCheck(actor)}
 }
 
 // TestSeeSwarmByMemberRole pins the SeeSwarm row through the real auth walk:
@@ -333,7 +333,7 @@ func TestPlainMemberReadsSwarmAndNothingManagerOnly(t *testing.T) {
 		&user.IntroduceNodeAction{Check: authapi.NewCheck(member)},
 		&objectsapi.ReadObjectAction{Check: authapi.NewCheck(member)},
 		&objectsapi.SearchObjectAction{Check: authapi.NewCheck(member)},
-		&vfsapi.ReadAction{Action: authapi.NewAction(member), VFSID: astral.GenerateIdentity()},
+		&vfsapi.ReadAction{Check: authapi.NewCheck(member), VFSID: astral.GenerateIdentity()},
 	} {
 		if authority.Authorize(ctx, a) {
 			t.Errorf("a member passes %v", a.ObjectType())

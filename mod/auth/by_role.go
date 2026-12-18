@@ -22,7 +22,7 @@ func (h *byRole[R, A]) Bind(mod Module) { h.auth = mod }
 
 func (h *byRole[R, A]) ActionType() string { return typedFunc[A](nil).ActionType() }
 
-func (h *byRole[R, A]) Authorize(ctx *astral.Context, x auth.ActionObject) bool {
+func (h *byRole[R, A]) Authorize(ctx *astral.Context, x auth.Authorizable) bool {
 	a, ok := x.(A)
 	if !ok {
 		return false

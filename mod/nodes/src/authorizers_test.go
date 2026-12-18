@@ -20,7 +20,7 @@ type opRow struct {
 	name   string
 	op     func(*Module) any
 	args   string
-	action authapi.ActionObject
+	action authapi.Authorizable
 }
 
 var opRows = []opRow{
@@ -76,7 +76,7 @@ func TestOpAdmitsAuthorizedCaller(t *testing.T) {
 	requireAsked(t, authority, caller, &nodesapi.SeeLinksAction{})
 }
 
-func requireAsked(t *testing.T, authority *recordingAuth, caller *astral.Identity, want authapi.ActionObject) {
+func requireAsked(t *testing.T, authority *recordingAuth, caller *astral.Identity, want authapi.Authorizable) {
 	t.Helper()
 
 	actions := authority.recorded()
@@ -97,7 +97,7 @@ type swarmRoles struct {
 	members, managers []*astral.Identity
 }
 
-func (s *swarmRoles) Authorize(_ *astral.Context, a authapi.ActionObject) bool {
+func (s *swarmRoles) Authorize(_ *astral.Context, a authapi.Authorizable) bool {
 	switch a.(type) {
 	case *user.SwarmManagerRole:
 		return slices.ContainsFunc(s.managers, a.Actor().IsEqual)
@@ -115,30 +115,30 @@ const (
 
 type authorizerRow struct {
 	name string
-	of   func(actor *astral.Identity) authapi.ActionObject
+	of   func(actor *astral.Identity) authapi.Authorizable
 	by   int
 }
 
 var authorizerRows = []authorizerRow{
-	{"resolve_endpoints", func(a *astral.Identity) authapi.ActionObject {
+	{"resolve_endpoints", func(a *astral.Identity) authapi.Authorizable {
 		return &nodesapi.ResolveEndpointsAction{Check: authapi.NewCheck(a)}
 	}, byNode | byManager | byMember},
-	{"migrate_session", func(a *astral.Identity) authapi.ActionObject {
+	{"migrate_session", func(a *astral.Identity) authapi.Authorizable {
 		return &nodesapi.MigrateSessionAction{Check: authapi.NewCheck(a)}
 	}, byNode | byManager | byMember},
-	{"see_links", func(a *astral.Identity) authapi.ActionObject {
+	{"see_links", func(a *astral.Identity) authapi.Authorizable {
 		return &nodesapi.SeeLinksAction{Check: authapi.NewCheck(a)}
 	}, byNode | byManager},
-	{"see_sessions", func(a *astral.Identity) authapi.ActionObject {
+	{"see_sessions", func(a *astral.Identity) authapi.Authorizable {
 		return &nodesapi.SeeSessionsAction{Check: authapi.NewCheck(a)}
 	}, byNode | byManager},
-	{"manage_links", func(a *astral.Identity) authapi.ActionObject {
+	{"manage_links", func(a *astral.Identity) authapi.Authorizable {
 		return &nodesapi.ManageLinksAction{Check: authapi.NewCheck(a)}
 	}, byNode},
-	{"manage_endpoints", func(a *astral.Identity) authapi.ActionObject {
+	{"manage_endpoints", func(a *astral.Identity) authapi.Authorizable {
 		return &nodesapi.ManageEndpointsAction{Check: authapi.NewCheck(a)}
 	}, byNode},
-	{"manage_sessions", func(a *astral.Identity) authapi.ActionObject {
+	{"manage_sessions", func(a *astral.Identity) authapi.Authorizable {
 		return &nodesapi.ManageSessionsAction{Check: authapi.NewCheck(a)}
 	}, byNode},
 }
@@ -155,7 +155,7 @@ func TestAuthorizersPassTheRolesTheTableNames(t *testing.T) {
 			b.Bind(roles)
 		}
 	}
-	holds := func(a authapi.ActionObject) bool {
+	holds := func(a authapi.Authorizable) bool {
 		return slices.ContainsFunc(handlers, func(h authmod.TypedHandler) bool {
 			return h.ActionType() == a.ObjectType() && h.Authorize(astral.NewContext(nil), a)
 		})
@@ -221,7 +221,7 @@ type asked struct {
 	roles []*astral.Identity
 }
 
-func (s *asked) Authorize(ctx *astral.Context, a authapi.ActionObject) bool {
+func (s *asked) Authorize(ctx *astral.Context, a authapi.Authorizable) bool {
 	if _, ok := a.(*user.SwarmMemberRole); ok {
 		s.roles = append(s.roles, a.Actor())
 	}

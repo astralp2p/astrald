@@ -108,7 +108,7 @@ func answerSetAlias(t *testing.T, mod *Module, caller *astral.Identity, op alias
 
 // checkSetAliasAction fails the test unless the recorded action is a
 // dir.SetAliasAction naming the caller as the actor.
-func checkSetAliasAction(t *testing.T, name string, recorded auth.ActionObject, caller *astral.Identity) {
+func checkSetAliasAction(t *testing.T, name string, recorded auth.Authorizable, caller *astral.Identity) {
 	t.Helper()
 
 	action, ok := recorded.(*dirapi.SetAliasAction)

@@ -50,8 +50,8 @@ func checkReads(t *testing.T, authority *authsrc.Module, who string, actor, vfsI
 		got, want bool
 	}{
 		"object read": {authority.Authorize(ctx, &objectsapi.ReadObjectAction{Check: authapi.NewCheck(actor)}), objects},
-		"VFS read":    {authority.Authorize(ctx, &vfsapi.ReadAction{Action: authapi.NewAction(actor), VFSID: vfsID}), read},
-		"VFS write":   {authority.Authorize(ctx, &vfsapi.WriteAction{Action: authapi.NewAction(actor), VFSID: vfsID}), write},
+		"VFS read":    {authority.Authorize(ctx, &vfsapi.ReadAction{Check: authapi.NewCheck(actor), VFSID: vfsID}), read},
+		"VFS write":   {authority.Authorize(ctx, &vfsapi.WriteAction{Check: authapi.NewCheck(actor), VFSID: vfsID}), write},
 	} {
 		if c.got != c.want {
 			t.Errorf("%v for %s: authorized %v; want %v", action, who, c.got, c.want)

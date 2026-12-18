@@ -33,7 +33,7 @@ type powerAuth struct {
 	powers map[string][]string // node identity → the roles the test set
 }
 
-func (a *powerAuth) Authorize(_ *astral.Context, action authapi.ActionObject) bool {
+func (a *powerAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
 	return slices.Contains(a.powers[action.Actor().String()], action.ObjectType())
 }
 
@@ -51,7 +51,7 @@ func TestIsSwarmApp(t *testing.T) {
 		hostedContract(onTrusted, trusted),
 		hostedContract(onMember, member),
 		hostedContract(foreign, friend),
-		contractFor(other, self, "mod.auth.serve_apps_action"),
+		contractFor(other, self, "mod.objects.read_object_action"),
 	)
 	mod.User = &swarmUser{swarm: []*astral.Identity{self, privileged, trusted, member}}
 	mod.Auth = &powerAuth{Module: mod.Auth, powers: map[string][]string{

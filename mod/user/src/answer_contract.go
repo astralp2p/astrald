@@ -18,7 +18,7 @@ var contractRequestKind = answerKind{
 }
 
 func contractRequestAction(actor *astral.Identity, id *astral.ObjectID, _ astral.Object) authapi.Authorizable {
-	return &userapi.ApproveContractRequestAction{Action: authapi.NewAction(actor), RequestID: id}
+	return &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(actor), RequestID: id}
 }
 
 // approveContractRequest returns signer's Approval, this node's proposal of

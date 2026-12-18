@@ -60,7 +60,7 @@ func (mod *Module) OpRegisterSigner(ctx *astral.Context, q *routing.IncomingQuer
 		}
 		seen[string(entry.Key.Key)] = true
 
-		if !mod.Auth.Authorize(ctx, &auth.RegisterSignerAction{Action: auth.NewAction(caller), Key: entry.Key}) {
+		if !mod.Auth.Authorize(ctx, &auth.RegisterSignerAction{Check: auth.NewCheck(caller), Key: entry.Key}) {
 			return ch.Send(auth.ErrNotPermitted)
 		}
 	}

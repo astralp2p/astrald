@@ -11,7 +11,7 @@ import (
 )
 
 func registerSignerBy(actor, keyOf *astral.Identity) *authapi.RegisterSignerAction {
-	return &authapi.RegisterSignerAction{Action: authapi.NewAction(actor), Key: secp256k1.FromIdentity(keyOf)}
+	return &authapi.RegisterSignerAction{Check: authapi.NewCheck(actor), Key: secp256k1.FromIdentity(keyOf)}
 }
 
 // TestUserContractLetsAnAppRegisterASigner: a contract User -> app naming register_signer_action is admitted, and the app
