@@ -147,3 +147,78 @@ func TestOpShellAsAnotherIdentityKeepsTheSessionOrigin(t *testing.T) {
 		t.Fatalf("output = %q, want %q", out, want)
 	}
 }
+
+// localManagerSudo opens a shell for anyone and lets manager sudo to node on a local query only, as the mod/sys
+// row does.
+type localManagerSudo struct {
+	authmod.Module
+	manager, node *astral.Identity
+}
+
+func (a localManagerSudo) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+	switch action := action.(type) {
+	case *shell.OpenShellAction:
+		return true
+	case *shell.SudoAction:
+		return authmod.IsLocalQuery(ctx) && action.Actor().IsEqual(a.manager) && action.AsID.IsEqual(a.node)
+	}
+	return false
+}
+
+// TestOpShellAsTheNodeOnLocalQueries: the manager opens a shell as the node on a local query and is refused on a
+// network or mcp one.
+func TestOpShellAsTheNodeOnLocalQueries(t *testing.T) {
+	for _, tc := range []struct {
+		origin string
+		opens  bool
+	}{
+		{"", true},
+		{astral.OriginLocal, true},
+		{astral.OriginNetwork, false},
+		{astral.OriginMCP, false},
+	} {
+		t.Run("origin "+tc.origin, func(t *testing.T) {
+			mod := probeModule(t)
+			node, manager := mod.node.Identity(), astral.GenerateIdentity()
+			mod.Deps.Auth = localManagerSudo{manager: manager, node: node}
+			mod.Deps.Dir = resolveDir{id: node}
+			shellOp, err := routing.NewOp(mod.OpShell)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			q := astral.Launch(query.New(manager, node, "shell.shell", map[string]string{"as": node.String()}))
+			if tc.origin != "" {
+				q.Extra.Set("origin", tc.origin)
+			}
+			conn, err := query.RouteInFlight(astral.NewContext(nil), shellOp, q)
+			if !tc.opens {
+				if err == nil {
+					conn.Close()
+					t.Fatal("shell.shell as the node accepted; want refused")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("shell.shell as the node = %v; want accepted", err)
+			}
+			defer conn.Close()
+
+			done := make(chan []byte, 1)
+			go func() {
+				b, _ := io.ReadAll(conn)
+				done <- b
+			}()
+			go io.WriteString(conn, "exit\n")
+
+			select {
+			case b := <-done:
+				if want := (&shell.Prompt{GuestID: node, HostID: node}).Render(); string(b) != want {
+					t.Fatalf("output = %q; want the node's prompt %q", b, want)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("session did not end within 2s")
+			}
+		})
+	}
+}
