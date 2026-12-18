@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Driver: node1 holds an app contract of node2, then the User expels node2.
 
-node2 registers an app, and its hosted_app contract reaches node1, which indexes
-and stores it. node1 registers an app of its own. Then the User expels node2.
-The runner stops node1, `while_down.py` empties node1's auth index, and node1
-starts again and rebuilds the index from its repository.
+node2 registers an app, and its hosted identity contract reaches node1, which
+indexes and stores it. node1 registers an app of its own. Then the User expels
+node2. The runner stops node1, `while_down.py` empties node1's auth index, and
+node1 starts again and rebuilds the index from its repository.
 """
 import asyncio
 import time

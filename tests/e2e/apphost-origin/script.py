@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Driver: a swarm sibling asks node1 to mint a token, as itself.
 
-The token ops answer to `mod.auth.admin_manage_apps_action`, which the User
+The token ops answer to `mod.apphost.manage_token_action`, which the User
 identity holds. node2 is a member of node1's swarm and reaches node1 over the
 link, so its query arrives with the network origin. The origin refusal is what
 is under test.

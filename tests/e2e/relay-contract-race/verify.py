@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Oracle: 12 provider/consumer pairs on four swarm nodes, each answered on the
-first call through the provider's node, with no hosted_app contract pushed.
+first call through the provider's node, with no hosted identity contract pushed.
 
-Every step held; each consumer's node held each remote provider's hosted_app
-contract within 30 s of the provider's first update, by sync alone; each
-consumer called each remote provider once, and every call was answered, with
-no error (so no route_not_found), in under 1.5 s; each provider served each
-remote consumer exactly once (no retry). The oracle repeats the story with
-fresh identities (`driver verify`).
+Every step held; each consumer's node held each remote provider's hosted
+identity contract within 30 s of the provider's first update, by sync alone;
+each consumer called each remote provider once, and every call was answered,
+with no error (so no route_not_found), in under 1.5 s; each provider served each
+remote consumer exactly once (no retry). The oracle repeats the story with fresh
+identities (`driver verify`).
 """
 import os
 import subprocess

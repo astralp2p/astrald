@@ -37,14 +37,14 @@ ALIAS = "hijack"
 
 CONTROLS = {"apphost.whoami", "dir.resolve", "shell.spec"}
 SWARM_READS = {"user.info", "user.swarm_status", "user.list_siblings"}
-# why apart from the swarm reads: SeeObjects admits Trusted and Privileged
-# siblings only, and node2 is a Member, which keeps connectivity and not object
-# reads (astrald, the authorizers matrix).
+# why apart from the swarm reads: the object read and search actions admit
+# trusted member and manager siblings only, and node2 is a Member, which keeps
+# connectivity and not object reads (mod/user authorizers).
 OBJECT_READS = {"objects.read", "objects.contains", "objects.load",
                 "objects.repositories"}
-# why apart from the swarm reads: AdminNetwork admits Privileged siblings only,
-# and node2 is a Member, which keeps connectivity and not network
-# administration (astrald, the authorizers matrix).
+# why apart from the swarm reads: mod.nodes.see_links_action admits manager
+# siblings only, and node2 is a Member, which keeps connectivity and not
+# network administration (mod/nodes authorizers).
 NETWORK_ADMIN = {"nodes.links"}
 GUARDED = {"tree.list", "apphost.list_tokens", "objects.store", "tree.set",
           "dir.set_alias", "apphost.create_token", "apphost.hold_object",
@@ -58,11 +58,10 @@ PROBES = CONTROLS | SWARM_READS | OBJECT_READS | NETWORK_ADMIN | GUARDED
 # no member relays as the User, whatever its powers (mod/nodes/src/mux.go
 # handleRelayQuery), so node1 rejects the query before any op sees it.
 # why the sibling gets the swarm's roster reads and nothing else: SeeSwarm
-# grants the local swarm; SeeObjects grants Trusted and Privileged siblings and
-# AdminNetwork Privileged ones, and node2 is a Member; StoreObjects,
-# AdminObjects, AdminSwarm and the apphost ops grant no sibling
-# (mod/user/src/authorizers.go, mod/user/src/authorize_trusted_see_objects.go,
-# mod/user/src/authorize_admin_network.go).
+# grants a member of the swarm; the object reads grant trusted member and
+# manager siblings and see_links manager ones, and node2 is a Member; the
+# writes, the tree, the expulsion and the apphost ops grant no sibling (the
+# mod/user, mod/objects and mod/nodes authorizers).
 ALLOWED = {
     "stranger_node": CONTROLS,
     "stranger_user": set(),

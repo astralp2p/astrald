@@ -199,8 +199,8 @@ async def main():
         assert all(r["network"] == "kcp" for r in seen["links1"] + seen["links2"]), (
             f"a non-kcp link joined the pair: node1 {seen['links1']}, node2 {seen['links2']}")
 
-        # why user.info: node2 answers it to a sibling asking as itself, and a
-        # sibling holds no AdminNetwork, so nodes.links on node2 is refused.
+        # why user.info: node2 answers it to any sibling asking as itself, and
+        # nodes.links answers mod.nodes.see_links_action to a manager alone.
         await c1.call("user.info", target=id2, timeout=10)
 
     print(f"oracle: dead kcp dial failed in {dead['elapsed']} s; node2 relinked over kcp "

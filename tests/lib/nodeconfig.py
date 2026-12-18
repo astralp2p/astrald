@@ -56,8 +56,8 @@ PEER_ALIAS = "peer"
 # an agent.
 #
 # why nodes.links and user.info: the peer answers both to the node the query
-# leaves from, and refuses both to a caller holding no permit — the first asks
-# mod.auth.admin_network_action, the second mod.user.see_swarm_action. A peer
+# leaves from, and refuses both to a caller holding no contract — the first
+# asks mod.nodes.see_links_action, the second mod.user.see_swarm_action. A peer
 # answering either to an agent reads the query as the agent's node's.
 #
 # why test.mcp_peer.caller: it is an app mcp-peer serves on the peer, answering
@@ -119,12 +119,12 @@ OBJECTS = {"external_registration_sweep_interval": "1s"}
 # node without an authority for it refuses every delegated read. A test grants
 # a delegated read here.
 #
-# why mod.messaging.host_mailbox_action is not listed: a node hosts a mailbox
-# under the contract the mailbox's identity signs, and auth's chain walk
+# why mod.messaging.hosted_mailbox_role is not listed: a node hosts a mailbox
+# under the contract it issues the mailbox's identity, and auth's chain walk
 # answers that without leaving the node.
 AUTH_ACTIONS = [
-    "mod.messaging.send_action",
-    "mod.messaging.receive_action",
+    "mod.messaging.send_message_action",
+    "mod.messaging.receive_message_action",
     "mod.messaging.read_mailbox_action",
 ]
 

@@ -22,18 +22,18 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   `ASTRAL_TESTS_APP_STATE` (the state file). `APP_ANSWER_ENDPOINT` and
   `APP_ANSWER_TOKEN` name the User's power that answers the app's request for
   discovery.
-* With `APP_TOKEN` set, the app serves as the app that token names and
-  registers none: a driver that must see the app's hosted_app contract reach the
+* With `APP_TOKEN` set, the app serves as the app that token names and registers
+  none: a driver that must see the app's hosted identity contract reach the
   other nodes before the app calls registers the app, waits
   (`tests/lib/swarm.py` `await_host`), and then starts it.
-* The app registers a fresh identity on its node with `ServeApps`
+* The app registers a fresh identity on its node, which hosts it
   (`apphost.register`). With `APP_ANSWER_TOKEN` set, the User's token on the
   node `APP_ANSWER_ENDPOINT` names, it then asks its host for a
-  `DiscoverService` permit scoped to `S` with `apphost.request_contract`, and
+  `DiscoverService` clause scoped to `S` with `apphost.request_contract`, and
   that node answers the request (`tests/e2e/internal/provider`
-  `RequestPermits`). An app hosted on a Member is no swarm caller on the other
+  `RequestClauses`). An app hosted on a Member is no swarm caller on the other
   nodes, so its follow sees their open providers of `S` only through the
-  permit's chain; an app hosted on a Privileged node sees them without it
+  clause's chain; an app hosted on a Privileged node sees them without it
   (astral-docs `protocols/services/ops/services.discover.md`, Visibility).
   `tests/lib/meshapps.py` `spawn` sets the two variables when it is given the
   User's token.
@@ -46,9 +46,9 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   `FollowReconnecting`, which reopens the follow with backoff (1 s doubling to
   30 s).
 * `-no-follow` opens no follow. The app then calls only `-targets` and
-  `-probe-nodes`, and its node pushes the app's hosted_app contract to no swarm
-  member for a follow (astral-docs `protocols/services/ops/services.discover.md`,
-  Discovery in an app's name).
+  `-probe-nodes`, and its node pushes the app's hosted identity contract to no
+  swarm member for a follow (astral-docs
+  `protocols/services/ops/services.discover.md`, Discovery in an app's name).
 * Each provider the follow reports, other than the app itself, gets one caller.
   The caller calls `hello` at once, then once per `period` while the provider
   is listed, or while it is known with `-keep-removed`. A `period` of 0 makes

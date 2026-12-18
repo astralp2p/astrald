@@ -5,9 +5,9 @@ The oracle repeats the whole story with fresh identities (`driver verify`):
 a consumer on node1 that asked its host for discovery of echo-pair finds a
 provider of echo-pair on node1 and one on node2 with reach=swarm, and each
 provider answers the one call made to it, and no other; an app without a
-permit following the private service sees neither private provider, the User,
+clause following the private service sees neither private provider, the User,
 discovering it on the same node, sees both, and the app's open follow shows
-both once the app asks its host for the permit.
+both once the app asks its host for the clause.
 """
 import os
 import subprocess

@@ -46,7 +46,7 @@ async def main():
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as c1, \
             await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
             await astral.connect(n1["endpoint"], token=user_token) as cu:
-        # why node2's own token: StoreObjects admits the User and the node
+        # why node2's own token: StoreObject admits the User and the node
         # itself, so node1 holds no credential that writes on node2
         object_id = await blobgen.write_object(c2, data)
         facts["object_id"] = object_id

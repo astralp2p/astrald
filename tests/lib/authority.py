@@ -1,19 +1,19 @@
 """The external authority a driver serves on a node's `authority_url`.
 
 A node asks it about the three actions `nodeconfig.AUTH_ACTIONS` names:
-`mod.messaging.send_action` of a sender before a message leaves,
-`mod.messaging.receive_action` of a recipient before a delivery is stored, and
-`mod.messaging.read_mailbox_action` of a reader before it reads a mailbox that
-is not its own. No handler grants any of the three, so what a node carries and
-whom it lets read is what this authority admits.
+`mod.messaging.send_message_action` of a sender before a message leaves,
+`mod.messaging.receive_message_action` of a recipient before a delivery is
+stored, and `mod.messaging.read_mailbox_action` of a reader before it reads a
+mailbox that is not its own. No handler grants any of the three, so what a
+node carries and whom it lets read is what this authority admits.
 """
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-SEND = "mod.messaging.send_action"
-RECEIVE = "mod.messaging.receive_action"
+SEND = "mod.messaging.send_message_action"
+RECEIVE = "mod.messaging.receive_message_action"
 READ = "mod.messaging.read_mailbox_action"
 
 

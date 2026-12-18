@@ -18,10 +18,11 @@ binding, and signs for it. This is the path a hardware signer takes.
   User's node after the app is gone, while nothing signs under the User's key.
 
 why the manager: an unclaimed node grants `mod.crypto.register_signer_action` to
-its manager alone (`AuthorizeRegisterSigner` in `mod/sys`), and only until the
-claim. The bindings after the claim, the `asn1` one and the rebinding after the
-forgery, ask the User for the action with `apphost.request_contract`
-(`tests/e2e/internal/provider`, `RequestPermits`).
+its manager alone (`mod/sys` authorizers), and only until the claim. The
+bindings after the claim, the `asn1` one and the rebinding after the forgery,
+ask the User for the action with `apphost.request_contract`
+(`tests/e2e/internal/provider`, `RequestClauses`): it is a grantable action, so
+an app that holds a hardware key gets it from the User by contract.
 
 The `asn1` binding opens after the claim and closes after the hash: while an
 `asn1` pair for the User's key is live, the node signs an object as the User

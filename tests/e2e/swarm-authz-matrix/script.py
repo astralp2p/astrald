@@ -74,13 +74,13 @@ def probes(c, node1: str, bait: str, stranger: str) -> dict:
         "user.info": lambda: c.user.info(**t),
         "user.swarm_status": lambda: c.user.swarm_status(**t),
         "user.list_siblings": lambda: c.user.list_siblings(**t),
-        # object reads, which a Trusted or Privileged sibling is granted and a
-        # Member not
+        # object reads, which a trusted member or manager sibling is granted
+        # and a Member not
         "objects.read": lambda: c.objects.read(bait, **t),
         "objects.contains": lambda: c.objects.contains("local", bait, **t),
         "objects.load": lambda: c.objects.load(bait, repo="local", **t),
         "objects.repositories": lambda: c.objects.repositories(**t),
-        # network administration, which a Privileged sibling is granted and a
+        # network administration, which a manager sibling is granted and a
         # Member not
         "nodes.links": lambda: c.nodes.links(experimental=True, **t),
         # reads and writes no network caller is granted
@@ -163,7 +163,7 @@ async def main():
 
     # why node2 mints the User token: `user_token` in the session facts is
     # node1's apphost token and authenticates nowhere else. node2's own token
-    # holds AdminManageApps on node2 as this node.
+    # holds mod.apphost.manage_token_action on node2 as this node.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         sibling_user = str((await c.apphost.create_token(facts["user_id"])).token)
 

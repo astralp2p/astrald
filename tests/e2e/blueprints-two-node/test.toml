@@ -2,7 +2,8 @@ nodes   = ["node1", "node2"]
 timeout = 120
 after   = "adopt-node"
 # why destroys: the reader's chain stays in every set, and its host link gives
-# node2 itself SeeObjects on node1, which swarm-authz-matrix refuses a Member
+# node2 itself the object reads on node1, which swarm-authz-matrix refuses a
+# Member
 destroys = true
 facts   = ["probe_type", "probe_label", "probe_serial", "probe_object_id",
            "reregister_answer"]

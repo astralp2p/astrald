@@ -1,7 +1,7 @@
 // Command driver tells one story on node1: a provider app advertises the
 // echo-local service, privately, and serves the echo op; a consumer app that
 // asked its host for discovery of it finds the provider and calls it; an app
-// without a discovery permit runs a discovery and is told the service is not
+// without a discovery clause runs a discovery and is told the service is not
 // granted.
 //
 //	driver drive  <session.json>   prints facts as JSON
@@ -70,12 +70,12 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	if err := provider.RequestPermits(ctx, consumer.client, user, provider.DiscoveryPermit(service)); err != nil {
+	if err := provider.RequestClauses(ctx, consumer.client, user, provider.DiscoveryClause(service)); err != nil {
 		return err
 	}
 	d := provider.DiscoverOnce(ctx, consumer.client, services.ReachLocal, service)
 	found := d.Complete() && len(d.NotGranted) == 0 && len(d.Providers) == 1 && d.Providers[0].IsEqual(echo.id)
-	if err := step(facts, "consumer_found_the_provider", found, "local discovery with a permit: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.Providers, d.NotGranted, d.Outcome, d.Err, echo.id); err != nil {
+	if err := step(facts, "consumer_found_the_provider", found, "local discovery with a clause: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.Providers, d.NotGranted, d.Outcome, d.Err, echo.id); err != nil {
 		return err
 	}
 	answer, err := call(ctx, consumer, echo.id, "hello")
@@ -86,7 +86,7 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 
-	// a stranger: an app on node1 with no discovery permit. The provider is
+	// a stranger: an app on node1 with no discovery clause. The provider is
 	// private, so the stranger sees nothing though the consumer found it; the
 	// stream names the service it is not granted.
 	stranger, err := register(ctx, n1)
@@ -95,5 +95,5 @@ func story(path string, facts map[string]bool) error {
 	}
 	d = provider.DiscoverOnce(ctx, stranger.client, services.ReachLocal, service)
 	filtered := d.Complete() && len(d.Providers) == 0 && len(d.NotGranted) == 1 && d.NotGranted[0] == service
-	return step(facts, "stranger_filtered", filtered, "discovery without a permit: providers %v, not granted %v, err %v; want nothing, %q not granted", d.Providers, d.NotGranted, d.Err, service)
+	return step(facts, "stranger_filtered", filtered, "discovery without a clause: providers %v, not granted %v, err %v; want nothing, %q not granted", d.Providers, d.NotGranted, d.Err, service)
 }

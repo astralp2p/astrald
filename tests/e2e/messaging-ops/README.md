@@ -40,17 +40,18 @@ serves MCP.
 ## Why the driver serves an authority
 
 The node holds no reachability of its own. A message leaves only when
-`mod.messaging.send_action` is granted to its sender, and is stored only when
-`mod.messaging.receive_action` is granted to its recipient. The driver's
-authority admits ada and bob to each other in both directions, lets cleo read
-ada's mailbox, and grants nothing else. cleo is hosted like them, so ada's
-refused send to cleo is the authority's refusal and not the node's.
+`mod.messaging.send_message_action` is granted to its sender, and is stored only
+when `mod.messaging.receive_message_action` is granted to its recipient. The
+driver's authority admits ada and bob to each other in both directions, lets
+cleo read ada's mailbox, and grants nothing else. cleo is hosted like them, so
+ada's refused send to cleo is the authority's refusal and not the node's.
 
-The node asks no authority whether it hosts a mailbox. Each participant signs a
-hosting contract naming this node, and auth's chain walk answers
-`mod.messaging.host_mailbox_action` from it. The oracle finds exactly one such
-contract per participant in the node's `local` repository, separate from the
-participant's hosted_app contract, and none for the app identity.
+The node asks no authority whether it hosts a mailbox. The node issues each
+participant a hosting contract carrying `mod.messaging.hosted_mailbox_role`,
+which both sign, and auth's chain walk answers the role from it. The oracle
+finds exactly one such contract per participant in the node's `local`
+repository, separate from the participant's hosted identity contract
+(`mod.apphost.hosted_identity_role`), and none for the app identity.
 
 ## Why cleo reads ada's mailbox
 
@@ -81,7 +82,7 @@ as an answer.
 A send to a deleted participant the authority still admits passes the sender's
 side and reaches routing. The node then finds no mailbox to deliver to, answers
 `delivery failed`, and never asks bob's side. The oracle checks both: the
-authority was asked `mod.messaging.receive_action` for bob once, for the
+authority was asked `mod.messaging.receive_message_action` for bob once, for the
 message before the deletion. A deleted participant the authority refuses
 would read the same with the mailbox still in place.
 

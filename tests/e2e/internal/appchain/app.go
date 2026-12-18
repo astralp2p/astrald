@@ -16,6 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
@@ -31,8 +32,8 @@ const readTimeout = 10 * time.Second
 // retryEvery is the pause between two reads of a wait.
 const retryEvery = time.Second
 
-// seeObjects is the action every request of these tests asks for.
-var seeObjects = auth.SeeObjectsAction{}.ObjectType()
+// readObject is the action every request of these tests asks for.
+var readObject = objects.ReadObjectAction{}.ObjectType()
 
 // App is an app registered on Host, with a client of its own. HostID is the
 // identity of Host.
@@ -58,7 +59,7 @@ func Register(ctx *astral.Context, host provider.Node, name string) (*App, error
 	return &App{ID: tok.Identity, Client: provider.Connect(host.Endpoint, string(tok.Token)), Host: host, HostID: hostID}, nil
 }
 
-// Request asks the host of a, as a, for SeeObjects, and has user, a client
+// Request asks the host of a, as a, for ReadObject, and has user, a client
 // that holds the User's power on a Privileged node, approve the request there
 // as that node. It returns the contract from the host to a that answers it,
 // which names the request.
@@ -66,7 +67,7 @@ func Register(ctx *astral.Context, host provider.Node, name string) (*App, error
 // why the User: a Privileged node answers the request of a Member host only
 // when the User asks it to.
 func (a *App) Request(ctx *astral.Context, user *astrald.Client) (*auth.SignedContract, error) {
-	link, err := provider.RequestContract(ctx, a.Client, user, "node", &auth.Clause{Type: astral.String8(seeObjects)})
+	link, err := provider.RequestContract(ctx, a.Client, user, "node", &auth.Clause{Type: astral.String8(readObject)})
 	if err != nil {
 		return nil, fmt.Errorf("request_contract of %v on %v: %w", a.ID, a.HostID, err)
 	}
@@ -95,8 +96,8 @@ func Refused(err error) bool {
 	return errors.As(err, &rejected) && rejected.Code == astral.CodeRejected
 }
 
-// AwaitKnownOn waits until apphost.hosts on n names the host of a for a. n
-// then holds the hosted_app contract of a, so a query of a reaches n through
+// AwaitKnownOn waits until apphost.hosts on n names the host of a for a. n then
+// holds the hosted identity contract of a, so a query of a reaches n through
 // its host and a refusal of n is its authorizers'.
 func (a *App) AwaitKnownOn(ctx *astral.Context, n provider.Node) error {
 	deadline := time.Now().Add(Within)
@@ -161,7 +162,7 @@ func checkObject(data []byte, id *astral.ObjectID) error {
 	return nil
 }
 
-// CheckRequest has a ask its host for SeeObjects while user approves the
+// CheckRequest has a ask its host for ReadObject while user approves the
 // request (Request), records in checks whether the host answered with the
 // link it should, and returns the ID of the request. It returns an error when
 // the flow cannot go on, or when a step that does not hold ends a strict run.
@@ -179,7 +180,7 @@ func (a *App) CheckRequest(ctx *astral.Context, user *astrald.Client, checks *pr
 
 // linkProblem returns what is wrong with the answer to the request of a, or
 // "": a contract from the host to a that names the request and carries the
-// permit at delegation 0.
+// clause at delegation 0.
 func (a *App) linkProblem(link *auth.SignedContract, err error) string {
 	switch {
 	case err != nil:
@@ -191,7 +192,7 @@ func (a *App) linkProblem(link *auth.SignedContract, err error) string {
 	case link.RequestID == nil:
 		return "the link names no request"
 	case len(link.Clauses) != 1 || link.Clauses[0].Delegation != 0:
-		return fmt.Sprintf("the link permits %v; want one permit at delegation 0", link.Clauses)
+		return fmt.Sprintf("the link carries %v; want one clause at delegation 0", link.Clauses)
 	}
 	return ""
 }

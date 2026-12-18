@@ -10,12 +10,12 @@ across the restart. The driver waits until the follow holds the provider, calls
 the provider once from a fresh app on node1, and records what the oracle
 compares the restart against.
 
-why the driver registers the consumer: node2 answers the follow node1 carries
-in the consumer's name only once node2 holds the consumer's hosted_app contract,
-which sync alone delivers. The driver registers the consumer app, has it ask
-its host for discovery of the service while the User answers on node1, waits
-until node2 names node1 as its host, and only then starts the follow as that
-app (APP_TOKEN); a follow opened before has an incomplete initial outcome.
+why the driver registers the consumer: node2 answers the follow node1 carries in
+the consumer's name only once node2 holds the consumer's hosted identity
+contract, which sync alone delivers. The driver registers the consumer app, has
+it ask its host for discovery of the service while the User answers on node1,
+waits until node2 names node1 as its host, and only then starts the follow as
+that app (APP_TOKEN); a follow opened before has an incomplete initial outcome.
 """
 import asyncio
 import json
@@ -25,7 +25,7 @@ import sys
 
 import astral
 
-from lib import apps, permits, swarm
+from lib import apps, clauses, swarm
 from lib.sessionio import load, write_facts
 
 PKG = "tests/e2e/services-node-restart/driver"
@@ -48,12 +48,12 @@ before = provider.wait_state(
     lambda s: s.get("attaches", 0) >= 1 and s.get("advertised", 0) >= 1, timeout=60)
 
 async def register_consumer() -> str:
-    """A consumer app on node1 that holds a discovery permit for the service
-    and that node2 holds the hosted_app contract of; its token."""
+    """A consumer app on node1 that holds a discovery clause for the service
+    and that node2 holds the hosted identity contract of; its token."""
     async with await astral.connect(node1["endpoint"], token=node1["token"]) as c:
         token = await c.apphost.register()
-    await permits.grant(node1["endpoint"], token.token, str(token.identity),
-                        doc["facts"]["user_token"], [permits.discovery_permit(SERVICE)])
+    await clauses.grant(node1["endpoint"], token.token, str(token.identity),
+                        doc["facts"]["user_token"], [clauses.discovery_clause(SERVICE)])
     await swarm.await_host(node2, str(token.identity), node1["identity"])
     return token.token
 

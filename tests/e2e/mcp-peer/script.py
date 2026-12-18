@@ -12,7 +12,7 @@ apphost, in this run. Both answer node1, so a refusal of the agent's tool is
 evidence about the caller node2 read, and not about the op or the link.
 
 why the wait for the host: node2 admits a relay query naming the agent only
-under the hosted_app contract node1 issued the agent (mod/nodes/src/mux.go
+under the hosted identity contract node1 issued the agent (mod/nodes/src/mux.go
 handleRelayQuery). messaging.create_mailbox signs and indexes one on node1,
 node1 adds it to its swarm state, and node2 follows that swarm state
 (mod/user/src/swarm_members.go onContractIndexed, swarm_sync.go followPeer).
@@ -39,8 +39,8 @@ from lib.sessionio import load, write_facts
 APP_OP = "test.mcp_peer.caller"
 AGENT_ALIAS = "peer-alpha"
 
-# why a deadline on the hosts: node2 indexes the hosted_app contract when it syncs
-# node1's swarm state, a moment after the create.
+# why a deadline on the hosts: node2 indexes the hosted identity contract when
+# it syncs node1's swarm state, a moment after the create.
 HOST_DEADLINE = 30.0
 
 

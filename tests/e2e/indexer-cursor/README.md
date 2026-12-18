@@ -5,14 +5,12 @@ only the identity that registered an indexer consumes or deletes it.
 
 - **roster** node1 · **after** `bootstrap-user-software-key` · **restart**
   node1 · `destroys`
-- **driver** `script.py` — apps I and J get an unconstrained
-  `mod.auth.serve_objects_action` permit, which covers the indexer role: each
-  asks its host with `apphost.request_contract` and the User answers. I
-  registers an indexer, and the User enables `local` with
-  `indexing.enable_repo`. I drains the backlog, the User stores a, b and c,
-  and I acks a, receives b, and closes without acking b. The User stores d
-  and deletes c. J drains an indexer of its own, then subscribes with I's
-  nonce and acks whatever it is sent.
+- **driver** `script.py` — apps I and J register indexers by their hosted
+  identity role, with no contract. I registers an indexer, and the User enables
+  `local` with `indexing.enable_repo`. I drains the backlog, the User stores a,
+  b and c, and I acks a, receives b, and closes without acking b. The User
+  stores d and deletes c. J drains an indexer of its own, then subscribes with
+  I's nonce and acks whatever it is sent.
 - **oracle** `verify.py` — after the restart, subscribes as I with the token
   the driver recorded, then unregisters as J and as I.
 - **helper** `lib/indexing.py` — the indexing ops as raw JSON queries, since
@@ -37,8 +35,8 @@ twice, in J's answer and in I's first message after the restart.
 
 1. Before the restart, a was acked and b, the next version, was not.
 2. J's subscribe with I's nonce answers `index not found` alone. J's own
-   indexer delivers d, so J holds the permit and the refusal is the owner
-   check.
+   indexer delivers d, so J holds `mod.indexing.register_indexer_action` and
+   the refusal is the owner check.
 3. After the restart, I's first message is b at its earlier version.
 4. Index c, index d and the unindex of c follow in that order, at
    consecutive versions.

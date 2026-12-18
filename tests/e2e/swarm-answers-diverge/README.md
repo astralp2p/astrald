@@ -33,7 +33,7 @@ A ContractRequest has no op that files it until `apphost.request_contract`, so
 the scenario uses the other request that a Privileged node answers on its own.
 It has the same shape: Approval, Decline, and a contract that names the
 request. Once `request_contract` is in, the program can file a ContractRequest
-for a permit both approvers hold, and the oracle then reads two proposals and
+for a clause both approvers hold, and the oracle then reads two proposals and
 two contracts instead of one.
 
 ## Why the Decline may stand beside an Approval

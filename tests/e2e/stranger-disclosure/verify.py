@@ -4,7 +4,7 @@ and no more.
 
 astral-docs topics/node-exposure.md ("Linked peers") and protocols/user/ops/
 user.contract.md ("Disclosure") name the exposure: any directly linked peer
-reads node1's active contract, which names the User, node1, the permits and the
+reads node1's active contract, which names the User, node1, the clauses and the
 expiry, and dir.resolve is open to it, so `localuser` names the User. The
 swarm's roster is not in either answer. The roster ops (user.info,
 user.swarm_status, user.list_siblings) refuse the stranger in
@@ -66,9 +66,9 @@ async def main():
     assert contract["subject"] == n1["identity"], (
         f"the contract the stranger read is for {contract['subject']}, "
         f"not node1")
-    assert contract["permits"] == sorted(p.action for p in live.permits if p), (
-        f"permits the stranger read: {contract['permits']}")
-    assert contract["permits"], "node1's contract carries no permit to disclose"
+    assert contract["clauses"] == sorted(p.action for p in live.permits if p), (
+        f"clauses the stranger read: {contract['clauses']}")
+    assert contract["clauses"], "node1's contract carries no clause to disclose"
     assert contract["expires_at"] == int(live.expires_at)
     # why: user.contract.md "Disclosure" — the expiry, 365 days by default,
     # shows when the User claimed or adopted the node
@@ -107,7 +107,7 @@ async def main():
         f"another User than {user_id}")
 
     print(f"oracle: the linked stranger read node1's active contract "
-          f"({len(contract['permits'])} permit(s), expiring in "
+          f"({len(contract['clauses'])} clause(s), expiring in "
           f"{ttl / DAY:.0f} days) naming User {user_id[:16]}…, and "
           "dir.resolve localuser named the same User; neither carried another "
           "identity; the User's own unlinked session was refused")

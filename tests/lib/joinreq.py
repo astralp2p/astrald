@@ -75,7 +75,7 @@ async def contracts(c, subject: str, issuer: str) -> list:
 
 async def memberships(c, subject: str, issuer: str) -> list:
     """The Memberships among the `contracts` of `issuer` for `subject`: those
-    that carry the member permit."""
+    that carry the member role."""
     return [m for m in await contracts(c, subject, issuer)
             if MEMBER in [p["Type"] for p in m["Contract"]["Clauses"]]]
 

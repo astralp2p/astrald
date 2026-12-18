@@ -8,16 +8,17 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// Sudo is an action no request may ask for, so no node answers a request for
-// it and a set holds only the entries a scenario plants.
-const Sudo = "mod.auth.sudo_action"
+// Read is the grantable action the request of the scene asks for. Its filer
+// holds no manager role, so no node answers the request on its own and a set
+// holds only the entries a scenario plants.
+const Read = "mod.objects.read_object_action"
 
 // Scene is the entries of the swarm-admission-drop scenario, signed and not
 // yet planted.
 //
 // The user admits three throwaway keys as members: a filer, an approver that
 // the user expels, and an approver that it does not. The filer asks for a
-// permit, and each approver answers with its batch, which the filer signs as
+// clause, and each approver answers with its batch, which the filer signs as
 // the subject, so the signatures of both parties of each link are in the set.
 // No node signs any of it, since a node refuses its own key to a caller that
 // is the node. The Foreign entry is a Decline of a key that no one admitted.
@@ -45,7 +46,7 @@ type Planted struct {
 // NewScene returns the entries of the scenario, with the user as userSigner.
 func NewScene(ctx *astral.Context, userSigner Signer) (*Scene, error) {
 	filer, depowered, powered, outsider := Throwaway(), Throwaway(), Throwaway(), Throwaway()
-	request, err := Request(ctx, filer, Sudo)
+	request, err := Request(ctx, filer, Read)
 	if err != nil {
 		return nil, err
 	}

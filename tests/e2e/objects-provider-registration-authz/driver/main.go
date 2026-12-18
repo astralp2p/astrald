@@ -1,9 +1,8 @@
-// Command driver checks who node1 lets register as an object provider. Eight
-// apps, alike but for the permits they ask for, call objects.register_finder,
+// Command driver checks who node1 lets register as an object provider. Two
+// apps it hosts, which hold no contract, call objects.register_finder,
 // register_describer and register_searcher with their own tokens; node1's own
 // token and node2's token, over the link, call them too. The User's find,
-// describe and search on node1 then dial exactly the apps whose registration
-// was accepted.
+// describe and search on node1 then dial each app once per role.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same matrix with fresh apps
@@ -35,40 +34,15 @@ const callTimeout = 30 * time.Second
 const leaseMargin = 8 * time.Second
 
 const (
-	notPermitted   = "not permitted"
-	selfRefusal    = "node identity cannot register as an external discoverer"
-	originRefusal  = "origin not allowed: network"
-	notRequestable = "not grantable"
+	notPermitted  = "not permitted"
+	selfRefusal   = "node identity cannot register as an external discoverer"
+	originRefusal = "origin not allowed: network"
+	notGrantable  = "invalid clause: mod.objects.store_object_action: not grantable"
 )
 
-// cellApp is one app of the matrix: its permits and the roles node1 must
-// accept it for.
-type cellApp struct {
-	name     string
-	permits  func() ([]*auth.Clause, error)
-	accepted []astral.String8
-}
-
-func serveObjects(roles ...astral.String8) func() ([]*auth.Clause, error) {
-	return func() ([]*auth.Clause, error) {
-		p, err := provider.ServeObjectsPermit(roles...)
-		return []*auth.Clause{p}, err
-	}
-}
-
-func noPermits() ([]*auth.Clause, error) { return nil, nil }
-
-var matrix = []cellApp{
-	{"all", serveObjects(), provider.Roles},
-	{"d", serveObjects(auth.RoleDescriber), []astral.String8{auth.RoleDescriber}},
-	{"f", serveObjects(auth.RoleFinder), []astral.String8{auth.RoleFinder}},
-	{"s", serveObjects(auth.RoleSearcher), []astral.String8{auth.RoleSearcher}},
-	{"df", serveObjects(auth.RoleDescriber, auth.RoleFinder), []astral.String8{auth.RoleDescriber, auth.RoleFinder}},
-	{"i", serveObjects(auth.RoleIndexer), nil},
-	// note: the store app asks for StoreObjects in requestStore and is refused.
-	{"store", noPermits, nil},
-	{"none", noPermits, nil},
-}
+// matrix names the apps node1 hosts. Each registers for every role by its
+// hosted identity role; store first asks for StoreObject and is refused.
+var matrix = []string{"app", "store"}
 
 func main() {
 	if len(os.Args) != 3 {
@@ -173,82 +147,58 @@ func startApps(ctx *astral.Context, user *astrald.Client, n1 provider.Node) (map
 			s()
 		}
 	}
-	for _, c := range matrix {
-		permits, err := c.permits()
+	for _, name := range matrix {
+		app, err := provider.Register(ctx, user, n1)
 		if err != nil {
-			return providers, stop, err
-		}
-		app, err := provider.Register(ctx, user, n1, permits...)
-		if err != nil {
-			return providers, stop, fmt.Errorf("app %s: %w", c.name, err)
+			return providers, stop, fmt.Errorf("app %s: %w", name, err)
 		}
 		p := provider.New(app)
 		s, err := p.Serve(ctx)
 		if err != nil {
-			return providers, stop, fmt.Errorf("app %s: %w", c.name, err)
+			return providers, stop, fmt.Errorf("app %s: %w", name, err)
 		}
 		stops = append(stops, s)
-		providers[c.name] = p
+		providers[name] = p
 	}
 	return providers, stop, nil
 }
 
-// requestStore asks node1 for StoreObjects as app, with the User as the
+// requestStore asks node1 for StoreObject as app, with the User as the
 // answerer, and checks that apphost.request_contract refuses it with
-// notRequestable.
-//
-// why a refusal: StoreObjects is not a grantable action (auth.ValidateClause in
-// astral-go), so no request may ask for it and no answer gives it.
+// notGrantable: auth.ValidateClause in astral-go refuses an action with no
+// grantable marker.
 func requestStore(ctx *astral.Context, app *provider.App, user *astrald.Client, f *facts) error {
 	cctx, cancel := ctx.WithTimeout(callTimeout)
 	defer cancel()
-	err := provider.RequestPermits(cctx, app.Client, user, provider.StoreObjectsPermit())
+	err := provider.RequestClauses(cctx, app.Client, user, &auth.Clause{Type: astral.String8(objects.StoreObjectAction{}.ObjectType())})
 	f.StoreRequest = fmt.Sprint(err)
-	return f.checks.Check("store_not_requestable", err != nil && strings.Contains(err.Error(), notRequestable),
-		"apphost.request_contract for StoreObjects answered %q; want a refusal with %q", f.StoreRequest, notRequestable)
-}
-
-func accepts(c cellApp, role astral.String8) bool {
-	for _, r := range c.accepted {
-		if r == role {
-			return true
-		}
-	}
-	return false
+	return f.checks.Check("store_not_grantable", err != nil && strings.Contains(err.Error(), notGrantable),
+		"apphost.request_contract for StoreObject answered %q; want a refusal with %q", f.StoreRequest, notGrantable)
 }
 
 // registerMatrix makes every app call every register op with its own token,
-// records each reply, and checks the accepted/refused split. It returns when
-// the first accepted lease was granted.
+// records each reply, and checks that each is a 10 s lease. It returns when
+// the first lease was granted.
 func registerMatrix(ctx *astral.Context, providers map[string]*provider.Provider, f *facts) (time.Time, error) {
 	var first time.Time
 	var bad []string
-	for _, c := range matrix {
+	for _, name := range matrix {
 		for _, role := range provider.Roles {
 			cctx, cancel := ctx.WithTimeout(callTimeout)
-			l, err := providers[c.name].App.RegisterAs(cctx, role, lease)
+			l, err := providers[name].App.RegisterAs(cctx, role, lease)
 			cancel()
-			cell := c.name + "/" + string(role)
+			cell := name + "/" + string(role)
 			f.Cells[cell] = reply(l, err)
 			if err == nil && first.IsZero() {
 				first = time.Now()
 			}
-			if !cellHeld(accepts(c, role), l, err) {
+			if err != nil || l == nil || l.Duration != lease {
 				bad = append(bad, cell+": "+f.Cells[cell])
 			}
 		}
 	}
 	return first, f.checks.Check("matrix", len(bad) == 0,
-		"cells that answered otherwise than accepted with a 10 s lease or refused with %q: %v", notPermitted, bad)
-}
-
-// cellHeld reports whether one register reply is what the matrix wants: a
-// 10 s lease for an accepted cell, exactly "not permitted" for a refused one.
-func cellHeld(accepted bool, l *objects.RegistrationLease, err error) bool {
-	if accepted {
-		return err == nil && l != nil && l.Duration == lease
-	}
-	return err != nil && err.Error() == notPermitted
+		"cells that answered otherwise than a 10 s lease: %v", bad)
 }
 
 // registerNodes calls the three register ops with node1's own token, and with

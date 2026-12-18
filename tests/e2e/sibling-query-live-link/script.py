@@ -8,9 +8,9 @@ Each round sends four queries, each with a 5 s deadline:
 - node1's node token: `node2:user.info`, `node2:objects.contains` of an
   absent object;
 - node2's node token: `node1:user.info`;
-- an app of node2 that holds SeeObjects through the chain node1 → node2 → app
-  (lib/permits.py `object_reader`): `node1:objects.contains`. node2, a Member,
-  reads no object of node1 as itself.
+- an app of node2 that holds the object reads through the chain node1 → node2 →
+  app (lib/clauses.py `object_reader`): `node1:objects.contains`. node2, a
+  Member, reads no object of node1 as itself.
 
 Before round 10 the User on node1 opens a second link to node2's
 `lan_endpoint`; before round 15 node1 closes every link to node2 it held
@@ -26,7 +26,7 @@ from astral.errors import (QueryCanceled, QueryRejected, QueryTimeout,
                            RemoteError, RouteNotFound)
 from astral.objectid import object_id_of_bytes
 
-from lib import linkview, permits
+from lib import clauses, linkview
 from lib.sessionio import load, write_facts
 
 ROUNDS = 20
@@ -139,7 +139,7 @@ async def run(clients: dict, nodes: dict) -> dict:
 async def main():
     doc = load()
     nodes, user_token = doc["nodes"], doc["facts"]["user_token"]
-    reader = await permits.object_reader(nodes["node2"], nodes["node1"], user_token,
+    reader = await clauses.object_reader(nodes["node2"], nodes["node1"], user_token,
                                          "sibling-query-live-link-reader")
     async with AsyncExitStack() as stack:
         clients = {n: await stack.enter_async_context(

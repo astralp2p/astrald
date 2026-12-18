@@ -8,16 +8,16 @@ route_not_found over a live link" (tVd1tG8js0, AC1) and of its diagnosis
 ticket 0k6LsRMRBY. The netsim reproduction stays with that ticket.
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm, linked).
-- **destroys** `true`: the reader's chain stays in every set, and its host
-  link (node1 → node2, SeeObjects at delegation 1) gives node2 itself
-  SeeObjects on node1, which `swarm-authz-matrix` refuses a Member. The new
+- **destroys** `true`: the reader's chain stays in every set, and its host link
+  (node1 → node2, the object reads at delegation 1) gives node2 itself the
+  object reads on node1, which `swarm-authz-matrix` refuses a Member. The new
   link it opens and the older link it closes leave one link between node1 and
   node2, as `adopt-node` left them.
 - **driver** `script.py` (astral-py), 20 rounds, 0.5 s apart:
   - before each round it reads both nodes' links to each other;
-  - before the rounds node2 registers an app that holds SeeObjects through
+  - before the rounds node2 registers an app that holds the object reads through
     the chain node1 → node2 → app, which the User approves on node1
-    (`lib/permits.py` `object_reader`);
+    (`lib/clauses.py` `object_reader`);
   - each round sends four queries, each with a 5 s deadline: node1's node
     token to `node2:user.info` and `node2:objects.contains` (an absent
     object), node2's node token to `node1:user.info`, and the app of node2 to
@@ -41,8 +41,10 @@ A link carries queries between its two parties (astral-docs
 means no node on the path routes the query (`core-definitions/query.md`,
 Routing outcomes), so a query to a node over a live link never ends with it.
 A sibling reaches `user.info` (`swarm-authz-matrix`, The contract), and node1,
-a Privileged sibling, reaches `objects.contains` on node2. A Member reads no
-object of a sibling as itself (`mod/user/src/authorize_see_objects.go`), so
+a manager sibling, reaches `objects.contains` on node2. A Member reads no
+object of a sibling as itself: `objects.contains` asks
+`mod.objects.search_object_action`, which a node gives a trusted member or a
+manager of its swarm (`mod/user` authorizers), so
 node2 asks `node1:objects.contains` through its app, as in `app-chain-reach`.
 The app's query rides the same link from node2 to node1.
 

@@ -2,18 +2,18 @@
 
 The shared Go helper of the object-provider drivers:
 `objects-provider-registration-authz` and `objects-provider-read-robustness`,
-and of the drivers that give an app permits with `RequestPermits`, the discovery
+and of the drivers that give an app clauses with `RequestClauses`, the discovery
 drivers among them: an app that follows or discovers a service across the
-swarm asks its host for `DiscoveryPermit(service)`, and the User on node1
+swarm asks its host for `DiscoveryClause(service)`, and the User on node1
 (`Session.User`) answers.
 It is not a test: it has no `test.toml`, so the planner never loads it.
 
 | file | holds |
 |------|-------|
 | `session.go` | `Load` of the session view, `Node` (with its `HostIP`), `UserToken`, `User` (a client of node1 with the User's token), `Connect` |
-| `app.go` | `Register` of an app on a `Node`, which asks its host for permits when it names any, `ServeObjectsPermit`, `DiscoveryPermit` (a `DiscoverService` permit for services on any node) and `DiscoveryPermitOn` (on the nodes named), `StoreObjectsPermit`, `RegisterAs`/`RegisterRole` by role |
+| `app.go` | `Register` of an app on a `Node`, which asks its host for clauses when it names any, `DiscoveryClause` (a `DiscoverService` clause for services on any node) and `DiscoveryClauseOn` (on the nodes named), the roles `Finder`, `Describer` and `Searcher`, `RegisterAs`/`RegisterRole` by role |
 | `discovery.go` | `DiscoverOnce`: one discovery through a client, read to its end into a `Discovery` (providers, updates, services not granted, initial outcome, error), with `Complete`, `Hidden` and `Finds` |
-| `request_permits.go` | `RequestContract`: an app asks its host with `apphost.request_contract`, a client that holds the User's power answers the request, and it returns the contract the host answers; `RequestPermits` drops the contract |
+| `request_clauses.go` | `RequestContract`: an app asks its host with `apphost.request_contract`, a client that holds the User's power answers the request, and it returns the contract the host answers; `RequestClauses` drops the contract |
 | `provider.go` | `Provider`: an app that serves the objects ops with counting handlers, and `Serve` through `apps.ServeWith` with the app's own client, on a handler bound at the node's `host_ip` |
 | `ops.go` | the `objects.find`, `objects.describe`, `objects.search` and `objects.read` handlers |
 | `calls.go` | `FindAll`, `DescribeAll`, `SearchAll`, `ReadAll` as a caller, and `Emit` of the facts line |
@@ -34,6 +34,9 @@ address, its port resolved (astral-go `Handler.Endpoint`). The node dials that
 endpoint for every query, so it reaches the test host from a Docker container
 as from a local process. `Serve` fails for a node without a `host_ip`, and a
 test that serves a `Provider` declares `host_listener`.
+
+A hosted app registers as a finder, describer or searcher by its hosted
+identity role (`mod/apphost` authorizers); it asks its host for no contract.
 
 Several providers serve in one process. Each has its own client and its own
 `routing.App`, and none uses the process-default client, so a driver calls

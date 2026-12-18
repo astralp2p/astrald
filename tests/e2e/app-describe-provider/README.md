@@ -6,8 +6,9 @@ describe a note, and the app's label comes back with the app as its source.
 - **roster** node1 · **after** `bootstrap-user-software-key` · `host_listener`
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go) in
   `drive` mode:
-  1. The User registers the labeler app with `apphost.register`, asking for
-     `mod.auth.serve_objects_action` limited to the `describer` role.
+  1. The User registers the labeler app with `apphost.register`. It asks for
+     no contract: a hosted app registers as a describer by its hosted
+     identity role.
   2. The app serves through `apps.ServeWith` with `apps.WithObjectDescriber`,
      which mounts `objects.describe` and registers the app with
      `objects.register_describer`. Its describer labels one test-unique note
@@ -23,8 +24,9 @@ describe a note, and the app's label comes back with the app as its source.
 lease (`mod/objects/src/external_registration.go`). `objects.describe` fans the
 request out to every registered describer, and an external describer queries
 `objects.describe` on the app's identity and stamps each descriptor with that
-identity (`mod/objects/src/external_describer.go`). The node rechecks the
-describer grant on every fan-out and drops a describer that no longer holds it.
+identity (`mod/objects/src/external_describer.go`). The node rechecks
+`mod.objects.register_describer_action` on every fan-out and drops a describer
+that no longer holds it.
 
 `registration-lease` covers the lease of a describer registration, with
 registrants that serve nothing. This test covers an app that serves the

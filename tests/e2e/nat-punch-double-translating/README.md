@@ -24,6 +24,8 @@ reflected endpoint; the peer's probes then reach a mapping that exists, and
 its own probes open the mapping the other side's probes need.
 
 The punch signals ride Tor (as in `nat-punch`): neither node reaches the
-other before the punch. `--grant` makes the reflector grant both nodes
-`mod.nodes.connect_action`, the action `nat.reflect_udp` answers to; the
-reflector belongs to no swarm.
+other before the punch. `nat.reflect_udp` asks `mod.nat.traverse_action`,
+which a node gives a member of its swarm alone, and no contract carries it.
+The reflector belongs to no swarm, so `add-reflector --grant` fails at once:
+this scenario stays red until the reflector joins the swarm or the action
+gains another holder.

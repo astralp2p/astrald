@@ -34,7 +34,7 @@ async def until_held(node: dict, filer: str, subject: str,
     at least once.
 
     why the refusals: SeeSwarm refuses a node until it has loaded its active
-    contract (AuthorizeSeeSwarm), and user.follow_swarm_state does not wait
+    contract (mod/user authorizers), and user.follow_swarm_state does not wait
     for it, so node3's first reads after its start may be refused.
     """
     held, refused = {}, None

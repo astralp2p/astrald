@@ -47,10 +47,10 @@ The consumer app opens no follow of its own after the restart: only the SDK
 Watcher reopens it. Distinct from `services-node-restart`, which restarts the
 provider's node under a follow that never ends.
 
-The consumer asks its host for a `DiscoverService` permit scoped to the
+The consumer asks its host for a `DiscoverService` clause scoped to the
 service with `apphost.request_contract` before it follows, and the User
 answers on node1 with the token the driver passes (`APP_USER_TOKEN`). The
 contracts of the request survive node1's restart, so the reopened follow runs
-under the same permit. Both providers' bindings are open and the consumer is an
+under the same clause. Both providers' bindings are open and the consumer is an
 app hosted on a Privileged node, so the Watcher would list the providers
-without a permit (`isSwarmCaller`, `mod/services/src/visibility.go`).
+without a clause (`isSwarmCaller`, `mod/services/src/visibility.go`).

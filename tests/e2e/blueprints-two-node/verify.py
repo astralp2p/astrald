@@ -8,15 +8,15 @@ on itself rather than a claim it inherits: read the object first and fail, learn
 the schema from node1, read it again and succeed. One process, one
 difference.
 
-The object is read through node2 by an app of node2 that holds SeeObjects
-through the chain node1 → node2 → app (lib/permits.py `object_reader`), and
+The object is read through node2 by an app of node2 that holds the object reads
+through the chain node1 → node2 → app (lib/clauses.py `object_reader`), and
 node2 is never taught the type. Its registry is checked before and after and
 does not hold the type either time: nothing replicates a blueprint between
 nodes, and nothing needs to — node2 forwards the query and carries the answer
-back as opaque bytes, decoding neither. What has to learn the schema is
-whoever decodes, and here that is this process. It learns the schema from
-node1, as the User there: UseBlueprints admits the User, the node itself and a
-Privileged sibling, and node2 is a Member, so no query over the link reads a
+back as opaque bytes, decoding neither. What has to learn the schema is whoever
+decodes, and here that is this process. It learns the schema from node1, as the
+User there: mod.objects.read_blueprint_action admits the User, the node itself
+and an app it hosts, and node2 is a Member, so no query over the link reads a
 blueprint on node1.
 """
 import asyncio
@@ -24,7 +24,7 @@ import asyncio
 import astral
 from astral.errors import BlueprintNotFound
 
-from lib import permits
+from lib import clauses
 from lib.sessionio import load
 
 # The schema the driver registered, as this oracle expects to find it.
@@ -50,13 +50,13 @@ async def main():
         "wire shape")
 
     # why an app of node2 for the read: node2, a Member, reads no object of
-    # node1 as itself (objects.load asks mod.auth.see_objects_action, which no
-    # Member holds), and its app reads through the chain node1 → node2 → app.
+    # node1 as itself (objects.load asks mod.objects.read_object_action, which
+    # no Member holds), and its app reads through the chain node1 → node2 → app.
     # why the User on node1 for the schema: node2, a Member, reads no
     # blueprint on node1 as itself (objects.get_blueprint asks
-    # mod.auth.use_blueprints_action, which a Privileged sibling holds), and
+    # mod.objects.read_blueprint_action, which no sibling holds), and
     # relaying as the User ends for every member.
-    reader = await permits.object_reader(n2, n1, facts["user_token"],
+    reader = await clauses.object_reader(n2, n1, facts["user_token"],
                                          "blueprints-two-node-reader")
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
             await astral.connect(n2["endpoint"], token=reader) as app, \

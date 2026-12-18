@@ -34,7 +34,7 @@ from astral.errors import AstralError
 from lib.claim import claim_contract
 from lib.sessionio import load, write_facts
 
-SUDO = "mod.auth.sudo_action"
+READ = "mod.objects.read_object_action"
 # why the generator point: a valid identity whose private key (1) no node stores.
 STRANGER = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
 
@@ -53,9 +53,11 @@ async def state(node) -> str:
     return (await node.user.info()).state
 
 
-def with_sudo(c: Contract) -> Contract:
+def with_read(c: Contract) -> Contract:
+    """`c` with one more clause, a grantable read; astral-py's Permit encodes
+    as astral-go's mod.auth.clause does in binary."""
     return Contract(issuer=c.issuer, subject=c.subject,
-                    permits=list(c.permits) + [Permit(action=SUDO, constraints=None, delegation=0)],
+                    permits=list(c.permits) + [Permit(action=READ, constraints=None, delegation=0)],
                     expires_at=c.expires_at)
 
 
@@ -77,8 +79,8 @@ async def main():
                 claim_contract(n1["identity"], n1["identity"]))),
             "claim issued by an app": await attempt(node.auth.sign_contract(
                 claim_contract(app.identity, n1["identity"]))),
-            "claim carrying a sudo permit": await attempt(
-                node.auth.sign_contract(with_sudo(claim))),
+            "claim carrying an extra clause": await attempt(
+                node.auth.sign_contract(with_read(claim))),
             "claim valid for a century": await attempt(node.auth.sign_contract(
                 claim_contract(STRANGER, n1["identity"], hours=876000))),
         }

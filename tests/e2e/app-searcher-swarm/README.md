@@ -7,16 +7,14 @@ and comes back with the app's recipe, the app named as its source.
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go) in
   `drive` mode:
-  1. an app registered without `mod.auth.serve_objects_action` is refused by
-     `objects.register_searcher` with `not permitted`;
-  2. the recipes app, registered on node2 with
-     `mod.auth.serve_objects_action`, serves `objects.search` through
-     `apps.ServeWith` with its own client, and registers as a searcher from a
-     registration hook;
-  3. the User's `objects.search` on node1 with `zone=dvn`, for a word only the
+  1. the recipes app, registered on node2 with no contract, serves
+     `objects.search` through `apps.ServeWith` with its own client, and
+     registers as a searcher from a registration hook: node2 backs
+     `mod.objects.register_searcher_action` with the hosted identity role;
+  2. the User's `objects.search` on node1 with `zone=dvn`, for a word only the
      recipe matches, answers the recipe alone;
-  4. the match names the recipes app as its `SourceID`;
-  5. the recipes app was asked once, with the User's words, by node2.
+  3. the match names the recipes app as its `SourceID`;
+  4. the recipes app was asked once, with the User's words, by node2.
 - **oracle** `verify.py` — every step held, plus the same flow with a fresh
   app and recipe (`driver verify`).
 

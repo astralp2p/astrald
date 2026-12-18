@@ -12,23 +12,23 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 )
 
-// permitWindow bounds RequestContract: the request is answered once the
+// requestWindow bounds RequestContract: the request is answered once the
 // answering node holds it, which for a Member host's request is after the sync
 // of the swarm state.
-const permitWindow = time.Minute
+const requestWindow = time.Minute
 
 // answerPause is the wait between two tries to answer a request the answerer
 // does not hold yet.
 const answerPause = 500 * time.Millisecond
 
-// RequestPermits is RequestContract as the user, for callers that need only
-// the permits, not the contract.
-func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits ...*auth.Clause) error {
-	_, err := RequestContract(ctx, app, answerer, "user", permits...)
+// RequestClauses is RequestContract as the user, for callers that need only
+// the clauses, not the contract.
+func RequestClauses(ctx *astral.Context, app, answerer *astrald.Client, clauses ...*auth.Clause) error {
+	_, err := RequestContract(ctx, app, answerer, "user", clauses...)
 	return err
 }
 
-// RequestContract gives the app behind app permits. The app asks its host with
+// RequestContract gives the app behind app clauses. The app asks its host with
 // apphost.request_contract, and answerer, a client that acts as the User on a
 // node, approves the request with user.answer_request, signed as as names, as
 // soon as that node holds it. It returns the contract the host answers for the
@@ -44,16 +44,16 @@ func RequestPermits(ctx *astral.Context, app, answerer *astrald.Client, permits 
 //     links its app.
 //
 // An answer as "node" on a Member or Trusted node, or on the host that filed
-// the request, is refused "no power". A permit for an action that is not
-// grantable (auth.ValidateClause in astral-go), StoreObjects among them, is
+// the request, is refused "no power". A clause for an action that is not
+// grantable (auth.ValidateClause in astral-go), StoreObject among them, is
 // refused by apphost.request_contract at once with "not grantable", and no
 // answer gives it.
 //
 // why the answerer tries again: the request of an app on a Member host reaches
 // the answering node through the sync, so the first tries may find no such
 // request.
-func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, as string, permits ...*auth.Clause) (*auth.SignedContract, error) {
-	ctx, cancel := ctx.WithTimeout(permitWindow)
+func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, as string, clauses ...*auth.Clause) (*auth.SignedContract, error) {
+	ctx, cancel := ctx.WithTimeout(requestWindow)
 	defer cancel()
 
 	var (
@@ -84,7 +84,7 @@ func RequestContract(ctx *astral.Context, app, answerer *astrald.Client, as stri
 		}()
 	}
 
-	link, err := apphostcli.New(nil, app).RequestContract(ctx, permits, progress)
+	link, err := apphostcli.New(nil, app).RequestContract(ctx, clauses, progress)
 	cancel()
 	wg.Wait()
 	if err != nil {

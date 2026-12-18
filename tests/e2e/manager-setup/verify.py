@@ -38,16 +38,14 @@ def main():
         f"the manager serving on the unclaimed node: {s['detail']}; want {node_id}")
 
     # why "not permitted" and not "Denied": the gate admits the op on the
-    # unclaimed node, and the op's own connect_action check refuses the app.
-    e = f["endpoints"]
-    assert not e["refused"] and e["answer"], (
-        f"the manager's nodes.resolve_endpoints on the unclaimed node: {e['detail']}, "
-        f"{e.get('answer')}; want the node's endpoints")
-    e = f["app_endpoints"]
-    assert e["refused"] and "not permitted" in e["detail"] \
-        and not e["detail"].startswith("Denied"), (
-        f"an ordinary app's nodes.resolve_endpoints on the unclaimed node: "
-        f"{e['detail']} — want the op's not permitted")
+    # unclaimed node, and the op's own resolve_endpoints_action check refuses
+    # both. Only a member holds that action, and an unclaimed node has none;
+    # no contract carries it.
+    for who, e in (("the manager", f["endpoints"]), ("an ordinary app", f["app_endpoints"])):
+        assert e["refused"] and "not permitted" in e["detail"] \
+            and not e["detail"].startswith("Denied"), (
+            f"{who}'s nodes.resolve_endpoints on the unclaimed node: "
+            f"{e['detail']} — want the op's not permitted")
 
     a = f["app_claim"]
     assert a["refused"] and "not permitted" in a["detail"], (
@@ -55,10 +53,10 @@ def main():
 
     assert f["claim"]["user"] and f["claim"]["token"], f"the manager's claim: {f['claim']}"
 
-    # why the manager: it holds admin_manage_apps on its own node by
-    # appointment, for a query that originates on the node (D134). An app
-    # holds it by nothing, and the gate of a claimed node admits every op, so
-    # the op itself refuses the app.
+    # why the manager: it holds mod.apphost.manage_token_action on its own
+    # node by appointment, for a query that originates on the node (mod/sys
+    # authorizers). An app holds it by nothing, and the gate of a claimed node
+    # admits every op, so the op itself refuses the app.
     lt = f["manager_list_tokens"]
     assert not lt["refused"], f"the manager's apphost.list_tokens on the claimed node: {lt['detail']}"
     ct = f["manager_create_token"]
@@ -72,8 +70,8 @@ def main():
         "— want the op's not permitted")
 
     print(f"oracle: one manager {manager[:8]}… appointed; fresh → unclaimed → claimed; "
-          "the manager served and resolved the node's endpoints before the claim, "
-          "and an ordinary app was not permitted to; later appointments refused; "
+          "the manager served before the claim, and neither it nor an ordinary "
+          "app was permitted to resolve the node's endpoints; later appointments refused; "
           "an ordinary app could not claim; after the claim the manager listed the "
           "tokens and minted the user's, and an ordinary app was not permitted to")
 

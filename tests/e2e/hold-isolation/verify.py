@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Oracle: each app's holds stayed its own, expired on time, and the purge obeyed them.
+"""Oracle: each holder's holds stayed its own, expired on time, and the purge obeyed them.
 
 The repository decides, not the driver. The oracle asks node1 which of X, Y,
 Z and W are still in `local`, loads each survivor and checks that its
-re-encoding hashes to the id it was stored under. Then it connects as A, B
-and N, each with its own token, and lists each app's holds itself.
-`list_held_objects` is scoped to the caller, so each list is that app's view
-and nobody else's.
+re-encoding hashes to the id it was stored under. Then it connects as A (the
+User), B (node1) and N (an app), each with its own token, and lists each
+holder's holds itself. `list_held_objects` is scoped to the caller, so each
+list is that holder's view and nobody else's.
 
 What each result rules out:
 
@@ -42,7 +42,7 @@ async def main():
     doc = load()
     n1 = doc["nodes"]["node1"]
     facts = doc["facts"]
-    ids, apps, lists = facts["ids"], facts["apps"], facts["lists"]
+    ids, holders, lists = facts["ids"], facts["holders"], facts["lists"]
     X, Y, Z, W = (ids[k] for k in "XYZW")
     assert len({X, Y, Z, W}) == 4, f"the driver recorded an object twice: {ids}"
     name = {v: k for k, v in ids.items()}
@@ -70,8 +70,8 @@ async def main():
 
     held = {}
     for k in "ABN":
-        async with await astral.connect(n1["endpoint"], token=apps[k]["token"]) as app:
-            held[k] = names(str(i) for i in await app.apphost.list_held_objects())
+        async with await astral.connect(n1["endpoint"], token=holders[k]["token"]) as c:
+            held[k] = names(str(i) for i in await c.apphost.list_held_objects())
 
     if not present["X"]:
         faults.append("X was purged: A's unhold of X also deleted B's hold")
@@ -88,17 +88,17 @@ async def main():
     if held["B"] != ["X"]:
         faults.append(f"B holds {held['B']}, not exactly [X]")
     if held["N"] != []:
-        faults.append(f"N, with no store permit, holds {held['N']}")
+        faults.append(f"N, an app, holds {held['N']}")
 
     # The driver's records of what the node answered. Each is corroborated
     # above: N's refusal by W purged and N holding nothing, B's no-op unhold by
     # Z surviving and A still holding it, the expiry by Y listed before it.
-    if "not permitted" not in apps["N"]["hold_W"]:
-        faults.append(f"N's hold on W was answered {apps['N']['hold_W']!r}, "
+    if "not permitted" not in holders["N"]["hold_W"]:
+        faults.append(f"N's hold on W was answered {holders['N']['hold_W']!r}, "
                       "not `not permitted`")
-    if apps["B"]["unhold_Z"] != "ack":
+    if holders["B"]["unhold_Z"] != "ack":
         faults.append(f"B's unhold of Z, a hold it never had, was answered "
-                      f"{apps['B']['unhold_Z']!r}, not `ack`")
+                      f"{holders['B']['unhold_Z']!r}, not `ack`")
     if names(lists["A_before"]) != ["Y", "Z"]:
         faults.append(f"right after its holds A listed {names(lists['A_before'])}, "
                       "not [Y, Z]: Y gone later proves nothing about expiry")

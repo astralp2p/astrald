@@ -31,7 +31,7 @@ with `route_not_found`. The driver waits, within 30 s, until `apphost.hosts` on
 node2 names node1 for the app (`lib/swarm.py` `await_host`), and then calls
 once.
 
-The handler stores through node1's own token: an app holds no StoreObjects.
+The handler stores through node1's own token: an app holds no StoreObject.
 
 `user_token` authenticates on node1 alone. node2 asks as itself, which is the
 caller this test wants anyway: a swarm member reaching an app on a peer.
