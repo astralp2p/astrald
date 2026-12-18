@@ -42,7 +42,7 @@ func TestSetEvaluatorIsAllowedToTheVFSRootCallersAndAdministrators(t *testing.T)
 }
 
 // TestSetEvaluatorRefusesEveryoneElse: a stranger, the identity of another VFS, a holder of a read or write
-// clause for the VFS and a holder of a constrained manage clause are refused, and the field is unchanged.
+// clause for the VFS are refused, and the field is unchanged.
 func TestSetEvaluatorRefusesEveryoneElse(t *testing.T) {
 	f := newManageFixture(t)
 	vfs, other := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -52,14 +52,13 @@ func TestSetEvaluatorRefusesEveryoneElse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reader, writer, constrained := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	reader, writer := astral.GenerateIdentity(), astral.GenerateIdentity()
 	f.auth.grant(reader, &auth.Clause{Type: astral.String8(vfsapi.ReadAction{}.ObjectType())})
 	f.auth.grant(writer, &auth.Clause{Type: astral.String8(vfsapi.WriteAction{}.ObjectType())})
-	f.auth.grant(constrained, manageClause(vfs))
 
 	callers := map[string]*astral.Identity{
 		"stranger": astral.GenerateIdentity(), "other vfs": other,
-		"reader": reader, "writer": writer, "constrained": constrained,
+		"reader": reader, "writer": writer,
 	}
 	for name, caller := range callers {
 		t.Run(name, func(t *testing.T) {

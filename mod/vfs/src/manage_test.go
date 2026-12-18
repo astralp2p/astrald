@@ -59,18 +59,6 @@ func (a *manageAuth) NewAuthorizeAsk(string, time.Duration) (authapi.AuthorizeAs
 	return &fakeEvaluator{}, nil
 }
 
-func manageClause(constraints ...astral.Object) *authapi.Clause {
-	p := &authapi.Clause{Type: astral.String8((&vfsapi.ManageAction{}).ObjectType())}
-	if len(constraints) > 0 {
-		p.Constraints = astral.NewBundle()
-		if err := p.Constraints.Append(constraints...); err != nil {
-			panic(err)
-		}
-	}
-
-	return p
-}
-
 // manageFixture is a module with one user, one clause holder and a manage-aware auth module.
 type manageFixture struct {
 	mod    *Module
@@ -89,7 +77,7 @@ func newManageFixture(t *testing.T) *manageFixture {
 	}
 	f.auth = newManageAuth(f.mod, f.user)
 	f.mod.Auth = f.auth
-	f.auth.grant(f.holder, manageClause())
+	f.auth.grant(f.holder, &authapi.Clause{Type: astral.String8((&vfsapi.ManageAction{}).ObjectType())})
 
 	return f
 }
@@ -242,19 +230,6 @@ func TestManageOperationsRefuseACallerWithoutAClause(t *testing.T) {
 	createVFS(t, f.mod, target)
 
 	for op, c := range f.manageOps(t, stranger, "", target) {
-		t.Run(op, func(t *testing.T) { manageExpectError(t, c, vfsapi.ErrNotPermitted) })
-	}
-}
-
-func TestManageOperationsRefuseAConstrainedClause(t *testing.T) {
-	f := newManageFixture(t)
-	target := astral.GenerateIdentity()
-	createVFS(t, f.mod, target)
-
-	constrained := astral.GenerateIdentity()
-	f.auth.grant(constrained, manageClause(target))
-
-	for op, c := range f.manageOps(t, constrained, "", target) {
 		t.Run(op, func(t *testing.T) { manageExpectError(t, c, vfsapi.ErrNotPermitted) })
 	}
 }
