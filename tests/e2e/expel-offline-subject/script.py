@@ -6,7 +6,8 @@
    with reach swarm on node3; it outlives this driver and node3's restart.
 3. node1's and node2's logs are tapped until each logged a services.discover
    with node3: node3's carries reach both members, so the path the oracle
-   judges after the ban is live.
+   judges after the ban is live. Each member refuses them, since node3 is a
+   Member and holds no DiscoverServiceAction there, and node3 retries them.
 
 The runner then stops node3, `while_down.py` has the User expel node3 on node1,
 and node3 starts again.

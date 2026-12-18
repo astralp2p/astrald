@@ -8,12 +8,11 @@ leave.
 - **after** `swarm-roster-sync` (node1, node2, node3 in the User's swarm) ·
   **destroys** `true`: a ban cannot be lifted · **restart** `node3`.
 - **driver** `script.py` with the Go program `follower/` — the follower is a
-  long-lived app (`lib/apps.py`) on node3, registered on node3, that asks its
-  host for discovery of the service, which the User answers on node1, then
-  follows the service with reach swarm and reopens the follow whenever it ends,
-  so it holds one across node3's restart. No node offers the service: a
-  swarm follow carries to every member. The driver taps node1's and node2's
-  logs until each logged a `services.discover` with node3.
+  long-lived app (`lib/apps.py`) on node3, registered on node3, that follows
+  the service with reach swarm and reopens the follow whenever it ends, so it
+  holds one across node3's restart. It asks for no discovery clause. No node
+  offers the service: a swarm follow carries to every member. The driver taps
+  node1's and node2's logs until each logged a `services.discover` with node3.
 - **while_down** `while_down.py` — with node3 stopped, the User expels node3 on
   node1. node1's direct push of the ban to node3 fails; node2 pulls the ban
   from node1's SwarmState, and the script waits until node2 lists it.
@@ -36,6 +35,20 @@ former member, and the services module drops their carries
 
 Ticket: https://wiki.satforge.dev/doc/Ta9lUBQ4V5 (A4G6 option b). Field report:
 https://wiki.satforge.dev/doc/ebv4xLg2rP.
+
+## Why the carries are refused
+
+No contract grants an app `DiscoverServiceAction` any more: only the User and a
+swarm manager hold it (`mod/user/src/authorizers.go`,
+`mod/services/src/authorizers.go`), so the follower asks for no discovery
+clause. node3 still carries its follow to node1 and node2, in the app's name,
+and each member refuses the carry: node3 is a Member, and a member answers a
+carry only for a carrier that may discover the service there
+(`mod/services/src/op_discover.go` `admitCarry`, `authorizeDiscovery`). Each
+attempt is a `services.discover` with node3 in the member's log all the same,
+and a refused carry retries on the follow's backoff (`mod/services/src/swarm.go`
+`carry`), as a dropped one did. The test judges that node3 stops sending them
+once it leaves, and no longer that the carries were answered before.
 
 ## What it does not judge
 

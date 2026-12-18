@@ -9,7 +9,8 @@ from pathlib import Path
 from lib import nodeconfig
 from lib.manifest import load_all
 from lib.nodeconfig import (AUTH_ACTIONS, E2E_GATE, E2E_USER, NODE_OP_TOOLS,
-                            PEER_ALIAS, PEER_TOOLS, NodePorts, PortsBusy,
+                            PEER_ALIAS, PEER_APP_ALIAS, PEER_APP_PATH,
+                            PEER_TOOLS, NodePorts, PortsBusy,
                             lease_ports, module_configs, ports_for, render,
                             serves_mcp)
 
@@ -49,13 +50,16 @@ class TestNodeConfig(unittest.TestCase):
         mcp = cfg["mcp"]
         self.assertEqual(mcp["bind_mcp"], "tcp:127.0.0.1:20804")
         queries = {t["name"]: t["query"] for t in mcp["tools"]}
-        # every declared tool puts a node operation to this node, and every
-        # peer tool puts its path to the node the alias names
+        # every declared tool puts a node operation to this node, every peer
+        # tool puts its path to the node the alias names, and the app tool to
+        # the app the app alias names
         self.assertEqual(queries, {
             **{name: f"astral://localnode:{path}"
                for path, name in NODE_OP_TOOLS.items()},
             **{name: f"astral://{PEER_ALIAS}:{path}"
-               for path, name in PEER_TOOLS.items()}})
+               for path, name in PEER_TOOLS.items() if path != PEER_APP_PATH},
+            PEER_TOOLS[PEER_APP_PATH]:
+                f"astral://{PEER_APP_ALIAS}:{PEER_APP_PATH}"})
         authorizer, = cfg["auth"]["external_authorizers"]
         self.assertEqual(authorizer["endpoint"],
                          "http://127.0.0.1:20805/authorize")

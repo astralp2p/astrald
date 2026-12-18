@@ -6,7 +6,8 @@ The runner stopped node3, `while_down.py` had the User expel node3 on node1,
 and node3 started again, still holding its contract. Claims:
 
 - setup was live: before the restart, node1 and node2 each logged a
-  services.discover with node3 (the follower's carries);
+  services.discover with node3 (the follower's carries, which each refuses:
+  node3 is a Member and holds no DiscoverServiceAction there, but sends them);
 - node3 was restarted exactly once; node1 and node2 hold the ban on node3,
   issued by the User;
 - node3 reads itself `unclaimed` within LEAVE seconds of the oracle's start

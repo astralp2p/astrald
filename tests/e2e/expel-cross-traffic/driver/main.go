@@ -4,10 +4,22 @@
 //
 //	driver <session.json>
 //
-// It prints one JSON line {"ready": ...} once every app serves and both
-// follows hold node1's offering, then one JSON line {"probe": ...} for each
+// It prints one JSON line {"ready": ...} once every app serves and node1's
+// follow holds node3's offering, then one JSON line {"probe": ...} for each
 // "probe" line on stdin. It ends its apps and follows and exits when stdin
 // closes.
+//
+// why the follow that holds an offering is on node1: no contract grants an
+// app DiscoverServiceAction, and a member answers a carried discovery only for
+// a carrier that may discover the service there: the User or a swarm manager
+// (mod/services/src/op_discover.go authorizeDiscovery). node1 holds the
+// manager role, and an app it hosts sees open offerings as a swarm caller, so
+// node1's carry to node3 is answered.
+//
+// why follows on node2 and node3 as well: each Member still carries its
+// follow to the other members, which refuse it; every attempt is a
+// services.discover with the member, and a refused carry retries on the
+// follow's backoff, so the ban must stop them as it stops an answered one.
 //
 // why Go: astral-py speaks the pre-v1 Services wire (services-swarm-membership).
 package main
@@ -26,9 +38,10 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
-// service is the name node1's provider offers and both follows ask for.
+// service is the name node3's provider offers and every follow asks for.
 const service = "expel-cross-traffic"
 
 // The bounds of one probe query: a member host answers within reachWithin
@@ -45,6 +58,7 @@ type ready struct {
 	AppNode1     string   `json:"app_node1"`
 	AppNode3     string   `json:"app_node3"`
 	Provider     string   `json:"provider"`
+	FollowNode1  string   `json:"follow_node1"`
 	FollowNode2  string   `json:"follow_node2"`
 	FollowNode3  string   `json:"follow_node3"`
 	HostsBefore3 []string `json:"hosts_before_node3_app"`
@@ -66,7 +80,6 @@ type world struct {
 	ctx        *astral.Context
 	n1, n2, n3 provider.Node
 	admin2     *astrald.Client
-	user       *astrald.Client // the User's power on node1, which answers the follows' clause requests
 	app1, app3 *pinger
 	follows    []*servicescli.Watcher
 	stops      []func()
@@ -117,9 +130,6 @@ func load(path string) (*world, error) {
 		}
 	}
 	w.admin2 = w.n2.Admin()
-	if w.user, err = s.User(); err != nil {
-		return nil, err
-	}
 	return w, nil
 }
 
@@ -133,9 +143,9 @@ func (w *world) close() {
 }
 
 // setUp serves an app on node1 and one on node3, a provider of service on
-// node1, and swarm follows of service on node2 and node3, and waits until both
-// follows hold the provider's offering and node2 knows node3 as the host of
-// node3's app.
+// node3, and swarm follows of service on node1, node2 and node3, and waits
+// until node1's follow holds the provider's offering and node2 knows node3 as
+// the host of node3's app.
 func (w *world) setUp() (*ready, error) {
 	var err error
 	if w.app1, err = w.servePinger(w.n1); err != nil {
@@ -144,17 +154,24 @@ func (w *world) setUp() (*ready, error) {
 	if w.app3, err = w.servePinger(w.n3); err != nil {
 		return nil, err
 	}
-	providerID, err := w.advertise(w.n1)
+	providerID, err := w.advertise(w.n3)
 	if err != nil {
 		return nil, err
 	}
-	want := providerID.String() + "/" + service
 	r := &ready{AppNode1: w.app1.id.String(), AppNode3: w.app3.id.String(), Provider: providerID.String()}
+	id, err := w.follow(w.n1, []provider.Node{w.n2, w.n3})
+	if err != nil {
+		return nil, err
+	}
+	r.FollowNode1 = id.String()
+	if err = holds(w.follows[0], providerID.String()+"/"+service); err != nil {
+		return nil, fmt.Errorf("node1's follow: %w", err)
+	}
 	for _, n := range []struct {
 		node provider.Node
 		id   *string
 	}{{w.n2, &r.FollowNode2}, {w.n3, &r.FollowNode3}} {
-		id, err := w.follow(n.node, want)
+		id, err := w.follow(n.node, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -183,24 +200,30 @@ func (w *world) advertise(n provider.Node) (*astral.Identity, error) {
 	return app.ID, nil
 }
 
-// follow opens a swarm follow of service as a fresh app on n, which asks its
-// host for discovery of service while the User answers on node1, and waits
-// until it holds want.
-func (w *world) follow(n provider.Node, want string) (*astral.Identity, error) {
+// follow opens a swarm follow of service as a fresh app on n, which asks for
+// no discovery clause, once every node of peers holds the app's hosted
+// identity contract.
+//
+// why the wait: a member answers a discovery carried in an app's name only
+// once it holds the app's hosted identity contract, which reaches it by the
+// swarm state sync alone.
+func (w *world) follow(n provider.Node, peers []provider.Node) (*astral.Identity, error) {
 	tok, err := apphostcli.New(nil, n.Admin()).Register(w.ctx)
 	if err != nil {
 		return nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
-	app := provider.Connect(n.Endpoint, string(tok.Token))
-	if err := provider.RequestClauses(w.ctx, app, w.user, provider.DiscoveryClause(service)); err != nil {
-		return nil, fmt.Errorf("the discovery clause of the app on %v: %w", n.Identity, err)
+	for _, p := range peers {
+		if err := swarm.AwaitHost(w.ctx, p.Admin(), tok.Identity, n.Identity); err != nil {
+			return nil, fmt.Errorf("the app on %v, seen from %v: %w", n.Identity, p.Identity, err)
+		}
 	}
+	app := provider.Connect(n.Endpoint, string(tok.Token))
 	watch, err := servicescli.New(nil, app).WatchIn(w.ctx, services.ReachSwarm, []string{service})
 	if err != nil {
 		return nil, fmt.Errorf("follow on %v: %w", n.Identity, err)
 	}
 	w.follows = append(w.follows, watch)
-	return tok.Identity, holds(watch, want)
+	return tok.Identity, nil
 }
 
 // holds waits until the watcher holds want among its offerings.

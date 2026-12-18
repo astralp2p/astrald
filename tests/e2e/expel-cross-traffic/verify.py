@@ -4,9 +4,11 @@
 From the driver's facts (its own reads of each node and the node logs it
 tapped):
 
-- setup: both swarm follows held node1's provider before the ban, node2 named
-  node3 as the host of node3's app, and node3's carry to node1 and node2's
-  carry to node3 ran (a services.discover entry each), so the paths judged
+- setup: node1's swarm follow held node3's provider before the ban (the
+  driver reports ready only then), node2 named node3 as the host of node3's
+  app, and node3's carry to node1 and node2's carry to node3 ran (a
+  services.discover entry each; the member refuses each, since a Member holds
+  no DiscoverServiceAction, and the carrier retries it), so the paths judged
   below were live;
 - the tap of every node stayed whole across the flow;
 - every node received the ban: node1 logged the expulsion, node2 and node3
@@ -129,6 +131,9 @@ def judge_links(log: dict, id3: str) -> list:
 
 def judge_routing(routing: dict, id1: str, id3: str) -> None:
     ready, probe = routing["ready"], routing["probe"]
+    assert ready.get("follow_node1"), (
+        "the driver reported no follow on node1, so no discovery to node3 was "
+        "answered before the ban")
     assert id3 in ready["hosts_before_node3_app"], (
         f"node2 named {ready['hosts_before_node3_app']} as hosts of node3's "
         "app before the ban; node3's hosted identity contract never reached node2")

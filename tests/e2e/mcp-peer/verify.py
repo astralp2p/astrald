@@ -3,11 +3,13 @@
 
 The controls come first. node1 asked node2 nodes.links and user.info as itself
 and both answered; without that, a refusal below says nothing about which caller
-node2 read. The hosted identity contract comes next: node2 admits a relay query
-naming the agent only under that contract, so it must name node1 as the agent's
-host.
+node2 read. The hosted identity contracts come next: node2 admits a relay query
+naming the agent only under the agent's, so it must name node1 as the agent's
+host, and node1 routes a query naming the app only through the app's, so it
+must name node2 as the app's host.
 
-Then the app: node2's app heard the agent, and the tool answered it the
+Then the app, an identity of its own on node2, since apphost.register_handler
+refuses the node identity: it heard the agent, and the tool answered it the
 agent's identity. A query crossing the link as node1's would name node1.
 
 Last, the operations: node2 refused both to the agent, and each refusal is the
@@ -37,6 +39,10 @@ def check_controls(facts):
         f"node2 named {facts['hosts']!r} as the agent's hosts, not node1 — "
         "node2 never synced the agent's hosted identity contract from node1's swarm "
         "state, so it cannot admit a relay query naming the agent")
+    assert facts["node2"] in facts["app_hosts"], (
+        f"node1 named {facts['app_hosts']!r} as the app's hosts, not node2 — "
+        "node1 never synced the app's hosted identity contract from node2's "
+        "swarm state, so it has no route to the app")
 
 
 def check_tools(facts):

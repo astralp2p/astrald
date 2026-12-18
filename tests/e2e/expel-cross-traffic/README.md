@@ -9,18 +9,21 @@ stay live through it.
   serve handlers on the test host.
 - **driver** `script.py` with the Go program `driver/` — the Go program serves
   a pinger app on node1 and one on node3, a provider of the service
-  `expel-cross-traffic` on node1 with an open binding, and swarm follows of
-  that service on node2 and node3, each an app registered on its own node that
-  asks its host for discovery of the service, which the User answers on node1. Once both
-  follows hold the provider's offering and node2 names node3 as the host of
-  node3's app, the User expels node3 on node1. Once node2 holds the ban, the
+  `expel-cross-traffic` on node3 with an open binding, and swarm follows of
+  that service on node1, node2 and node3, each an app registered on its own
+  node that asks for no discovery clause. node1's follow opens once node2 and
+  node3 hold its app's hosted identity contract (`tests/e2e/internal/swarm`
+  `AwaitHost`, within 30 s each). Once node1's follow holds the provider's
+  offering and node2 names node3 as the host of node3's app, the User expels
+  node3 on node1. Once node2 holds the ban, the
   Go program asks node2's `apphost.hosts` for both apps and pings both from
   node2; node2's links to node3 are listed before and after. The flow holds
   30 s after the expel, and node1's and node2's links to node3 are listed at
   its end. Every node's log is tapped across the flow (`lib/nodelog.py`).
 - **oracle** `verify.py` —
-  - setup was live: node3's carry ran `services.discover` on node1, and
-    node2's carry ran it on node3, before the ban;
+  - setup was live: node1's follow held node3's offering, and node3's carry
+    ran `services.discover` on node1 and node2's carry ran it on node3, before
+    the ban;
   - every node logged the ban; from 1 s after it on each node, node1 and node2
     log no `services.discover` with node3, and node3 logs no
     `services.discover` with node1 or node2;
@@ -46,6 +49,29 @@ Spec: `.ai/system/topics/app-routing.md` (Resolving the host, Authorizing the
 relay), `.ai/system/protocols/user/README.md` (link admission). Decision: A2G8
 option b. Tickets: https://wiki.satforge.dev/doc/qHhjbojGwM,
 https://wiki.satforge.dev/doc/LIPwsObl5m
+
+## Which discoveries cross before the ban
+
+No contract grants an app `DiscoverServiceAction` any more: only the User and a
+swarm manager hold it (`mod/user/src/authorizers.go`,
+`mod/services/src/authorizers.go`), so no app asks for a discovery clause. A
+member answers a discovery carried to it only for a carrier that may discover
+the service there (`mod/services/src/op_discover.go` `admitCarry`,
+`authorizeDiscovery`):
+
+- node1 holds the manager role, and an app it hosts sees open offerings as a
+  swarm caller, so node1's follow holds node3's provider: the discovery from
+  the swarm to node3 is answered until the ban. node3 answers it only once it
+  holds the follow app's hosted identity contract, so the driver waits for it.
+- node2 and node3 are Members, so every member refuses their carries. Each
+  carry is a `services.discover` with the member all the same, and a refused
+  carry retries on the follow's backoff (`mod/services/src/swarm.go` `carry`),
+  so node2's carry to node3 and node3's carries to node1 and node2 are still
+  the paths the ban must stop.
+
+The provider moved from node1 to node3, so that the answered follow, which can
+only be node1's, has an offering across the ban to hold. Not judged any more:
+that a Member's follow holds an offering of another member before the ban.
 
 ## What it does not judge
 

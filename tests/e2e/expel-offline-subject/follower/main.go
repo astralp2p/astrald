@@ -3,12 +3,20 @@
 //
 //	follower <session.json>
 //
-// It registers an app on node3 that asks its host for discovery of the
-// service, which the User answers on node1, and follows the service with
-// reach swarm, reopening the follow whenever the
-// stream ends (WithReconnect). It writes its state to the JSON file named by
-// ASTRAL_TESTS_APP_STATE: the app identity and how many follows reached their
-// boundary, with the time of the last one. It runs until signalled.
+// It registers an app on node3 and follows the service with reach swarm,
+// reopening the follow whenever the stream ends (WithReconnect). It writes its
+// state to the JSON file named by ASTRAL_TESTS_APP_STATE: the app identity and
+// how many follows reached their boundary, with the time of the last one. It
+// runs until signalled.
+//
+// why no discovery clause: no contract grants an app DiscoverServiceAction
+// (mod/user/src/authorizers.go, mod/services/src/authorizers.go), so the app
+// asks for none. node3 still carries the follow to node1 and node2, and each
+// refuses the carry, since node3 is a Member and holds no
+// DiscoverServiceAction there (mod/services/src/op_discover.go
+// authorizeDiscovery). Each carry is a services.discover with node3 on the
+// member all the same, and the carry retries after a refusal, so it is the
+// path the oracle judges after the leave.
 //
 // why Go: astral-py speaks the pre-v1 Services wire (services-swarm-membership).
 package main
@@ -27,7 +35,6 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
@@ -80,10 +87,6 @@ func run(path string) error {
 	if err != nil {
 		return err
 	}
-	user, err := s.User()
-	if err != nil {
-		return err
-	}
 
 	ctx, cancel := astral.NewContext(nil).WithCancel()
 	defer cancel()
@@ -91,7 +94,7 @@ func run(path string) error {
 	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
 	go func() { <-sigs; cancel() }()
 
-	watch, app, err := follow(ctx, n3, user)
+	watch, app, err := follow(ctx, n3)
 	if err != nil {
 		return err
 	}
@@ -114,18 +117,14 @@ func run(path string) error {
 	}
 }
 
-// follow registers an app on n, has it ask its host for discovery of service
-// while user, the User's power on node1, answers, and follows service with
-// reach swarm, reopening after every end.
-func follow(ctx *astral.Context, n provider.Node, user *astrald.Client) (*servicescli.Watcher, *astral.Identity, error) {
+// follow registers an app on n and follows service with reach swarm,
+// reopening after every end.
+func follow(ctx *astral.Context, n provider.Node) (*servicescli.Watcher, *astral.Identity, error) {
 	tok, err := apphostcli.New(nil, n.Admin()).Register(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
 	app := provider.Connect(n.Endpoint, string(tok.Token))
-	if err := provider.RequestClauses(ctx, app, user, provider.DiscoveryClause(service)); err != nil {
-		return nil, nil, fmt.Errorf("the discovery clause of the app on %v: %w", n.Identity, err)
-	}
 	// why a short backoff: the follow reopens within 2 s of node3's restart,
 	// so a carry restarted on a node that still believes it is a member shows.
 	watch, err := servicescli.New(nil, app).WatchIn(ctx, services.ReachSwarm, []string{service},

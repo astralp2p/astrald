@@ -2,9 +2,12 @@
 """Driver: traffic across a ban, with apps and swarm follows live through it.
 
 1. The Go driver (driver/) serves a pinger app on node1 and one on node3, a
-   provider of a service on node1, and swarm follows of that service on node2
-   and node3. It reports ready once both follows hold the provider's offering
-   and node2 names node3 as the host of node3's app.
+   provider of a service on node3, and swarm follows of that service on node1,
+   node2 and node3, each an app that asks for no discovery clause. It reports
+   ready once node1's follow holds the provider's offering and node2 names
+   node3 as the host of node3's app. node2's and node3's carries are refused
+   by the members they reach, since a Member holds no DiscoverServiceAction,
+   and retried.
 2. The User expels node3 on node1.
 3. Once node2 holds the ban, the Go driver probes from node2: apphost.hosts
    of both apps, then a ping of each. node2's links to node3 are listed

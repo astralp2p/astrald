@@ -6,14 +6,18 @@ agent that holds no clause while they answer node1.
 
 - **env** node · **start** `two-nodes` · **saves** — · **host_listener** —
   node2's app listens at node2's `host_ip`
-- **driver** `script.py` — point the alias `peer` at node2, mint an agent on
-  node1 with `mcp.create_agent`, wait, within 30 s, until `apphost.hosts` on
-  node2 names node1 for the agent, record node1's own answers from node2's
-  `nodes.links` and `user.info`, serve an app on node2 that answers its caller,
-  and call every tool of `lib/nodeconfig.py` `PEER_TOOLS` as the agent over MCP.
+- **driver** `script.py` — register an app on node2 with node2's token, point
+  the alias `peer` at node2 and `peer-app` at the app, mint an agent on node1
+  with `mcp.create_agent`, record node1's own answers from node2's
+  `nodes.links` and `user.info`, wait, within 30 s each, until `apphost.hosts`
+  on node1 names node2 for the app and on node2 names node1 for the agent,
+  serve the app on node2 with its own token, answering its caller, and call
+  every tool of `lib/nodeconfig.py` `PEER_TOOLS` as the agent over MCP. The
+  aliases go back at the end: `node2` for node2, none for the app.
 - **oracle** `verify.py` — node2 answered node1 both ops and names node1 as the
-  agent's host; node2's app heard the agent; node2 refused both ops to the
-  agent, each answering it `not permitted`.
+  agent's host; node1 names node2 as the app's host; node2's app heard the
+  agent; node2 refused both ops to the agent, each answering it
+  `not permitted`.
 
 ## What this proves that the unit tests do not
 
@@ -41,6 +45,22 @@ node2 the contract. The sync runs on its own goroutines, so the driver waits
 until `apphost.hosts` on node2 names node1 for the agent. Without the contract
 every peer tool is refused at the link, and the refusals would say nothing about
 the operations.
+
+## Why the app has an identity of its own
+
+`apphost.register_handler` refuses the node identity
+(`mod/apphost/src/op_register_handler.go`: a local caller carrying no identity
+is promoted to the node), so node2's own token serves no handler. The app
+registers on node2, node1 approves it as the swarm's manager, and it serves
+with its own token. A query reaches a handler only when it names the handler's
+identity, so the app tool names the alias `peer-app` (`lib/nodeconfig.py`
+`PEER_APP_ALIAS`, `peer_target`), which the driver points at the app, and the
+op tools keep naming `peer`. node1 routes a query naming the app through the
+app's hosted identity contract, which node2 issues and node1 receives by the
+swarm state sync alone, so the driver waits until `apphost.hosts` on node1
+names node2 for the app, as `app-query` does. The query still leaves node1 over
+the link as a relay query naming the agent, so the app's answer is the same
+evidence about the caller node2 read.
 
 ## Why an app is in here
 

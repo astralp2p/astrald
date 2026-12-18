@@ -46,14 +46,24 @@ NODE_OP_TOOLS = {
     "messaging.create_mailbox": "node_create_mailbox",
 }
 
-# The alias every PEER_TOOLS query names as its target. mcp-peer sets it on
-# node1 to node2's identity. On a node where nothing sets it, a peer tool answers
-# `unknown target`.
+# The alias the node-op PEER_TOOLS queries name as their target. mcp-peer sets
+# it on node1 to node2's identity. On a node where nothing sets it, a peer tool
+# answers `unknown target`.
 PEER_ALIAS = "peer"
 
-# The tools a node serving MCP declares against the node PEER_ALIAS names, by
-# the path each one puts: the path, then the tool's name. mcp-peer calls each as
-# an agent.
+# The path of the PEER_TOOLS tool that an app on the peer answers, and the
+# alias it names as its target instead of PEER_ALIAS. mcp-peer sets the alias
+# on node1 to the identity of the app it serves on node2.
+#
+# why an alias of its own: apphost.register_handler refuses the node identity
+# (mod/apphost/src/op_register_handler.go), so the app answers for an identity
+# of its own, and a query naming node2 reaches no app.
+PEER_APP_PATH = "test.mcp_peer.caller"
+PEER_APP_ALIAS = "peer-app"
+
+# The tools a node serving MCP declares against the peer, by the path each one
+# puts: the path, then the tool's name. Each names the alias peer_target gives
+# it. mcp-peer calls each as an agent.
 #
 # why nodes.links and user.info: the peer answers both to the node the query
 # leaves from, and refuses both to a caller holding no contract — the first
@@ -65,8 +75,13 @@ PEER_ALIAS = "peer"
 PEER_TOOLS = {
     "nodes.links": "peer_links",
     "user.info": "peer_user_info",
-    "test.mcp_peer.caller": "peer_caller",
+    PEER_APP_PATH: "peer_caller",
 }
+
+
+def peer_target(path: str) -> str:
+    """The alias the PEER_TOOLS tool that puts `path` names as its target."""
+    return PEER_APP_ALIAS if path == PEER_APP_PATH else PEER_ALIAS
 
 # why a sweep this short: the node's default is a minute, which is longer than
 # most tests live, so an expired external registration would still be in memory
@@ -271,7 +286,7 @@ def mcp_config(bind: str) -> dict:
              for path, name in NODE_OP_TOOLS.items()]
     tools += [{"name": name,
                "description": f"Put {path} to the peer node as the agent.",
-               "query": f"astral://{PEER_ALIAS}:{path}"}
+               "query": f"astral://{peer_target(path)}:{path}"}
               for path, name in PEER_TOOLS.items()]
     return {"bind_mcp": bind, "tools": tools}
 
