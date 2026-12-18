@@ -17,7 +17,7 @@ import (
 // why private: an open provider is shown to every app of a host that holds a
 // discovery right on the provider's node, the apps without a clause of their
 // own included (mod/services visibility.go, `isSwarmCaller`); a private one is
-// shown to the apps that hold a clause for it alone.
+// shown to the User alone, since no contract grants an app discovery.
 func Advertise(ctx *astral.Context, host provider.Node, label, service string) (*App, func(), error) {
 	p, err := Register(ctx, host, label)
 	if err != nil {
@@ -60,18 +60,6 @@ func (a *App) AwaitDiscovery(ctx *astral.Context, service string, ok func(provid
 	}
 }
 
-// CheckDiscoveryRequest has a ask its host for discovery of service while user
-// approves the request as its node (provider.RequestContract), and records in checks
-// whether the host answered with the link it should.
-func (a *App) CheckDiscoveryRequest(ctx *astral.Context, user *astrald.Client, checks *provider.Checks, step, service string) error {
-	link, err := provider.RequestContract(ctx, a.Client, user, "node", provider.DiscoveryClause(service))
-	if err != nil {
-		err = fmt.Errorf("request_contract of %v on %v: %w", a.ID, a.HostID, err)
-	}
-	problem := a.linkProblem(link, err)
-	return checks.Check(step, problem == "", "%v", problem)
-}
-
 // CheckDiscoveryHidden records in checks whether the discovery of service as a
 // shows no provider and names service not granted.
 func (a *App) CheckDiscoveryHidden(ctx *astral.Context, checks *provider.Checks, step, service string) error {
@@ -79,9 +67,22 @@ func (a *App) CheckDiscoveryHidden(ctx *astral.Context, checks *provider.Checks,
 	return checks.Check(step, err == nil, "%v", err)
 }
 
-// CheckDiscoveryFound records in checks whether the discovery of service as a
-// shows p alone and names nothing not granted.
-func (a *App) CheckDiscoveryFound(ctx *astral.Context, checks *provider.Checks, step, service string, p *astral.Identity) error {
-	err := a.AwaitDiscovery(ctx, service, func(d provider.Discovery) bool { return d.Finds(p) })
-	return checks.Check(step, err == nil, "%v", err)
+// CheckUserFinds records in checks whether the discovery of service as the User,
+// through user, shows p alone and names nothing not granted. The User holds
+// discovery of every service (mod/user authorizers), so it is the caller that
+// sees a private provider; no contract grants an app that.
+func CheckUserFinds(ctx *astral.Context, user *astrald.Client, checks *provider.Checks, step, service string, p *astral.Identity) error {
+	deadline := time.Now().Add(Within)
+	for {
+		dctx, cancel := ctx.WithTimeout(readTimeout)
+		d := provider.DiscoverOnce(dctx, user, services.ReachSwarm, service)
+		cancel()
+		if d.Finds(p) {
+			return checks.Check(step, true, "")
+		}
+		if time.Now().After(deadline) {
+			return checks.Check(step, false, "the discovery of %q as the User within %v: providers %v, not granted %v, complete %v, err %v", service, Within, d.Providers, d.NotGranted, d.Complete(), d.Err)
+		}
+		time.Sleep(retryEvery)
+	}
 }

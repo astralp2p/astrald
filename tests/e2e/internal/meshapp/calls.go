@@ -135,9 +135,12 @@ func withCause(ctx *astral.Context, err error) error {
 
 // mesh is a serving app's calling side.
 type mesh struct {
-	rec         *recorder
-	log         *callLog
-	client      *astrald.Client
+	rec    *recorder
+	log    *callLog
+	client *astrald.Client
+	// follower is the client that opens the follow: the app's own, or the
+	// User's when the environment names one; nil is the app's.
+	follower    *astrald.Client
 	self        string
 	service     string
 	period      time.Duration

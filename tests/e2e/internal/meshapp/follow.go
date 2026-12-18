@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/astrald"
 )
 
 // causeUnavailable marks an offering its provider answered unavailable; it
@@ -16,7 +17,7 @@ const causeUnavailable = "unavailable"
 // follow follows the service with reach=swarm, reopening the follow with the
 // SDK's backoff, and calls every provider it reports until ctx ends.
 func (m *mesh) follow(ctx *astral.Context, wg *sync.WaitGroup) {
-	events, err := servicescli.New(nil, m.client).FollowReconnecting(ctx, services.ReachSwarm, []string{m.service})
+	events, err := servicescli.New(nil, m.followClient()).FollowReconnecting(ctx, services.ReachSwarm, []string{m.service})
 	if err != nil {
 		m.rec.update(func(st *appState) { st.FollowErr = err.Error() })
 		return
@@ -80,4 +81,17 @@ func causeName(c services.RemovalCause) string {
 		return "none"
 	}
 	return c.String()
+}
+
+// followClient is the client the follow opens with: the User's when the
+// environment names one, the app's otherwise.
+//
+// why the User: no contract grants an app DiscoverServiceAction, and an app
+// hosted on a Member is no swarm caller on the other nodes, so only the User
+// sees the other nodes' providers; the calls stay the app's.
+func (m *mesh) followClient() *astrald.Client {
+	if m.follower != nil {
+		return m.follower
+	}
+	return m.client
 }

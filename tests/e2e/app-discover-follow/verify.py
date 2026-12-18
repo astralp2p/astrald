@@ -2,8 +2,8 @@
 """Oracle: every step held, and the story holds again on its own.
 
 The oracle repeats the whole story with fresh identities (`driver verify`):
-a consumer on node1 follows echo-follow with reach=swarm, the follow shows a
-provider that starts on node2 after it, the consumer gets its own message
+the User on node1 follows echo-follow with reach=swarm, the follow shows a
+provider that starts on node2 after it, an app on node1 gets its own message
 echoed back from node2, and the follow removes the provider once it stops.
 """
 import os
@@ -28,4 +28,4 @@ proc = subprocess.run(
 )
 sys.stderr.write(proc.stderr)
 assert proc.returncode == 0, f"oracle story failed: exit {proc.returncode}"
-print("oracle: an app on node1 follows a service, calls the provider that appears on node2, and sees it removed")
+print("oracle: the User on node1 follows a service, an app on node1 calls the provider that appears on node2, and sees it removed")

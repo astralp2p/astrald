@@ -7,7 +7,7 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
 | file | holds |
 |------|-------|
 | `main.go` | the `serve` and `call` commands, their flags and environment |
-| `serve.go` | app registration, its discovery request, the `hello` handler, the advertise hook |
+| `serve.go` | app registration, the follower client, the `hello` handler, the advertise hook |
 | `follow.go` | the `reach=swarm` follow and its events |
 | `calls.go` | the call loop per peer, one call, the outcome classes |
 | `state.go` | the state record, the state file writer, the call log |
@@ -20,23 +20,21 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
 * The environment names the node: `APP_NODE_ENDPOINT`, `APP_NODE_TOKEN` (the
   node's admin token), `APP_HOST_IP` (the node's `host_ip`) and
   `ASTRAL_TESTS_APP_STATE` (the state file). `APP_ANSWER_ENDPOINT` and
-  `APP_ANSWER_TOKEN` name the User's power that answers the app's request for
-  discovery.
+  `APP_ANSWER_TOKEN` name the User's token on a node, which opens the app's
+  follow.
 * With `APP_TOKEN` set, the app serves as the app that token names and registers
   none: a driver that must see the app's hosted identity contract reach the
   other nodes before the app calls registers the app, waits
   (`tests/lib/swarm.py` `await_host`), and then starts it.
 * The app registers a fresh identity on its node, which hosts it
   (`apphost.register`). With `APP_ANSWER_TOKEN` set, the User's token on the
-  node `APP_ANSWER_ENDPOINT` names, it then asks its host for a
-  `DiscoverService` clause scoped to `S` with `apphost.request_contract`, and
-  that node answers the request (`tests/e2e/internal/provider`
-  `RequestClauses`). An app hosted on a Member is no swarm caller on the other
-  nodes, so its follow sees their open providers of `S` only through the
-  clause's chain; an app hosted on a Privileged node sees them without it
-  (astral-docs `protocols/services/ops/services.discover.md`, Visibility).
-  `tests/lib/meshapps.py` `spawn` sets the two variables when it is given the
-  User's token.
+  node `APP_ANSWER_ENDPOINT` names, the app's follow opens as the User, and its
+  calls stay the app's. No contract grants an app `DiscoverServiceAction`
+  (`mod/user/src/authorizers.go`, `mod/services/src/authorizers.go`), and an app
+  hosted on a Member is no swarm caller on the other nodes, so its own follow
+  sees their open providers of `S` only on a swarm manager's node; the User
+  sees them everywhere. `tests/lib/meshapps.py` `spawn` sets the two variables
+  when it is given the User's token.
 * The app binds its handler at `tcp:<APP_HOST_IP>:0` through astral-go's
   `AppRegistrar`. The registrar re-registers the handler after a node restart.
 * The `hello` op answers `hello, <caller>` and counts each caller.

@@ -1,10 +1,6 @@
 package main
 
-import (
-	"testing"
-
-	"github.com/astralp2p/astral-go/astral"
-)
+import "testing"
 
 // TestReadEnvReadsTheAnswerer: APP_ANSWER_ENDPOINT and APP_ANSWER_TOKEN reach
 // the environment, and an environment without them names no answerer.
@@ -31,10 +27,13 @@ func TestReadEnvReadsTheAnswerer(t *testing.T) {
 	}
 }
 
-// TestRequestDiscoveryAsksForNothingWithoutAnAnswerer: with no answerer in the
-// environment the app asks for no clause, so it needs no host to answer.
-func TestRequestDiscoveryAsksForNothingWithoutAnAnswerer(t *testing.T) {
-	if err := requestDiscovery(astral.NewContext(nil), env{}, nil, "svc"); err != nil {
-		t.Fatalf("requestDiscovery without an answerer: %v", err)
+// TestFollowerClientIsTheUsersOnlyWithAnAnswerer: with no answerer in the
+// environment the app follows as itself, with one it follows as the User.
+func TestFollowerClientIsTheUsersOnlyWithAnAnswerer(t *testing.T) {
+	if c := followerClient(env{}); c != nil {
+		t.Fatalf("follower without an answerer: %v; want the app's own", c)
+	}
+	if c := followerClient(env{answerEndpoint: "tcp:127.0.0.1:1", answerToken: "user"}); c == nil {
+		t.Fatal("no follower with an answerer; want the User's")
 	}
 }

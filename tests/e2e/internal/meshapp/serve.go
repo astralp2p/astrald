@@ -13,6 +13,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/apps"
+	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
@@ -57,9 +58,6 @@ func serve(f serveFlags) error {
 	if err != nil {
 		return err
 	}
-	if err := requestDiscovery(ctx, e, app, f.service); err != nil {
-		return err
-	}
 	nodeID, err := apphost.NewRouter(e.endpoint, e.token).HostIDContext(ctx)
 	if err != nil {
 		return fmt.Errorf("node identity: %w", err)
@@ -76,7 +74,7 @@ func serve(f serveFlags) error {
 		defer close(written)
 		(&stateWriter{path: e.statePath, every: stateEvery, rec: rec}).run(stop)
 	}()
-	m := &mesh{rec: rec, log: log, client: app.Client, self: app.ID.String(), service: f.service,
+	m := &mesh{rec: rec, log: log, client: app.Client, follower: followerClient(e), self: app.ID.String(), service: f.service,
 		period: f.period, keepRemoved: f.keepRemoved, probeOp: f.probeOp, callTimeout: f.callTimeout}
 	err = m.run(ctx, app, f)
 	close(stop)
@@ -111,21 +109,17 @@ func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
 	}, nil
 }
 
-// requestDiscovery has app ask its host for a DiscoverService clause scoped to
-// service while the User answers on the node the environment names; it does
-// nothing when the environment names none.
+// followerClient is the User's client on the node the environment names, which
+// opens the app's follow; nil when the environment names none, and the app
+// follows as itself.
 //
-// why: an app hosted on a Member is no swarm caller on the other nodes, so its
-// follow carried there sees the open providers only through a clause's chain.
-func requestDiscovery(ctx *astral.Context, e env, app *provider.App, service string) error {
+// why: no contract grants an app discovery, so an app follows only what its
+// own node's standing shows it; the User sees every node's providers.
+func followerClient(e env) *astrald.Client {
 	if e.answerToken == "" {
 		return nil
 	}
-	user := provider.Connect(e.answerEndpoint, e.answerToken)
-	if err := provider.RequestClauses(ctx, app.Client, user, provider.DiscoveryClause(service)); err != nil {
-		return fmt.Errorf("the discovery clause of %v: %w", app.ID, err)
-	}
-	return nil
+	return provider.Connect(e.answerEndpoint, e.answerToken)
 }
 
 // run serves, advertises, follows and calls until ctx ends or serving fails.

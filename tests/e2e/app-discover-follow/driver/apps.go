@@ -219,9 +219,10 @@ type follower struct {
 	stop   func()
 }
 
-func follow(ctx *astral.Context, a *app, reach services.Reach, service string) (*follower, error) {
+// follow opens a follow of service through c.
+func follow(ctx *astral.Context, c *astrald.Client, reach services.Reach, service string) (*follower, error) {
 	fctx, cancel := ctx.WithCancel()
-	events, err := servicescli.New(nil, a.client).DiscoverIn(fctx, reach, []string{service}, true)
+	events, err := servicescli.New(nil, c).DiscoverIn(fctx, reach, []string{service}, true)
 	if err != nil {
 		cancel()
 		return nil, err

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver: an app finds a provider app on a sibling node and calls it.
+"""Driver: the User finds a provider app on a sibling node and an app calls it.
 
 astral-py speaks the pre-v1 Services wire, so the flow runs in a Go program
 (driver/) built from this repository's pinned astral-go. It prints one JSON

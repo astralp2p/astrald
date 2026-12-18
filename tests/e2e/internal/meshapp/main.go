@@ -9,8 +9,8 @@
 // Both read the node from APP_NODE_ENDPOINT and APP_NODE_TOKEN (the node's
 // admin token); serve binds its handler at APP_HOST_IP, writes its state to
 // ASTRAL_TESTS_APP_STATE, serves as the app APP_TOKEN names when it is set,
-// and asks its host for discovery of its service when APP_ANSWER_TOKEN is set,
-// the User's token on the node APP_ANSWER_ENDPOINT names. tests/lib/meshapps.py
+// and follows as the User when APP_ANSWER_TOKEN is set, the User's token on
+// the node APP_ANSWER_ENDPOINT names; its calls stay the app's. tests/lib/meshapps.py
 // starts it; README.md holds the state file's fields.
 package main
 
@@ -59,8 +59,8 @@ type env struct {
 	hostIP    string
 	statePath string
 	// answerEndpoint and answerToken reach the User's power on the Privileged
-	// node that answers the app's request for discovery; empty, the app asks
-	// for none.
+	// node; with them the app's follow opens as the User, and empty it opens
+	// as the app.
 	answerEndpoint string
 	answerToken    string
 }

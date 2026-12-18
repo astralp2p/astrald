@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Oracle: every step held, and the story holds again on its own.
 
-The oracle repeats the whole story with fresh identities (`driver verify`): a
-consumer on node1 asks its host for discovery of the service, waits until node2
-holds its hosted identity contract, finds the provider on node2 with reach=swarm
-and gets its own message echoed back from node2.
+The oracle repeats the whole story with fresh identities (`driver verify`): the
+User on node1 finds the provider on node2 with reach=swarm, and a consumer app
+on node1, once node2 holds its hosted identity contract, gets its own message
+echoed back from node2.
 """
 import os
 import subprocess
@@ -27,4 +27,4 @@ proc = subprocess.run(
 )
 sys.stderr.write(proc.stderr)
 assert proc.returncode == 0, f"oracle story failed: exit {proc.returncode}"
-print("oracle: an app on node1 discovers a provider app on node2 and calls it")
+print("oracle: the User on node1 discovers a provider app on node2, and an app on node1 calls it")

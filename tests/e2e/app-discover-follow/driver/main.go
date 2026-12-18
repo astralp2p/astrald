@@ -1,8 +1,7 @@
-// Command driver tells one story across node1 and node2: a consumer app on
-// node1 that asked its host for discovery of the echo-follow service follows
-// it with reach=swarm before any provider exists; a provider app starts on
-// node2, the follow shows it, and the consumer calls it; the provider stops,
-// and the follow removes it.
+// Command driver tells one story across node1 and node2: the User on
+// node1 follows the echo-follow service with reach=swarm before any provider
+// exists; a provider app starts on node2, the follow shows it, and a consumer
+// app on node1 calls it; the provider stops, and the follow removes it.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -59,20 +58,20 @@ func story(path string, facts map[string]bool) error {
 	}
 	ctx := astral.NewContext(nil)
 
-	// the consumer: an app on node1 that asks its host for discovery of the
-	// service; node2 answers the follow node1 carries in its name only once
-	// node2 holds the consumer's hosted identity contract
+	// the consumer: an app on node1 that calls the provider the User's follow
+	// shows. No contract grants an app discovery (DiscoverServiceAction,
+	// mod/user/src/authorizers.go), so the User follows. The User cannot call
+	// the provider itself: node2 refuses a relay for a caller with no hosting
+	// contract. node2 relays the app's call only once it holds the consumer's
+	// hosted identity contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
-		return err
-	}
-	if err := provider.RequestClauses(ctx, consumer.client, user, provider.DiscoveryClause(service)); err != nil {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
 		return fmt.Errorf("node2 never named node1 as the consumer's host: %w", err)
 	}
-	f, err := follow(ctx, consumer, services.ReachSwarm, service)
+	f, err := follow(ctx, user, services.ReachSwarm, service)
 	if err != nil {
 		return err
 	}

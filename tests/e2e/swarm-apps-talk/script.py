@@ -2,26 +2,36 @@
 """Driver: four mesh apps started together on four siblings find each other
 and call each reported provider once, over tcp, then again over kcp alone.
 
-Phase `tcp`: a mesh app (tests/e2e/internal/meshapp, lib/meshapps.py) starts
-on each node in one pass, service `f1-tcp`, `period=0`: each app advertises
+Phase `tcp`: the driver registers four fresh apps and waits until every node
+holds each remote app's hosted identity contract; a mesh app
+(tests/e2e/internal/meshapp, lib/meshapps.py) then starts on each node in one
+pass as the registered app, service `f1-tcp`, `period=0`: each app advertises
 the service, follows it with reach=swarm and calls each provider the follow
 reports exactly once. The driver waits at most 60 s until every app finished
 a first call to each of the three remote providers, keeps the states and the
 call logs, and stops the apps.
 
-Phase `kcp`: the driver first registers four fresh apps and has each granted
-its discovery clause for service `f1-kcp`, while the links are still tcp;
-lib/kcponly.py then turns tcp dial and listen off on every node, gives each
-node the others' kcp rows, closes every link that is not kcp and links each
-pair over kcp. Then the four apps start as the registered apps: fresh app
-identities, so fresh contracts, and the clause each asks for is answered by
-the host's live chain at once.
+Phase `kcp`: the driver registers four fresh apps and waits for the same
+contracts, while the links are still tcp; lib/kcponly.py then turns tcp dial
+and listen off on every node, gives each node the others' kcp rows, closes
+every link that is not kcp and links each pair over kcp. Then the four apps start as the registered apps:
+fresh app identities, so fresh contracts.
 
-why the registration and the grant before the join: a Member's apphost.register
-and request_contract end with node1's approval, which reaches them through
-the swarm-state sync. Right after the kcp join that sync's follows are
-rejected (code 7) while the links settle, and a registration there did not
-finish within the phase.
+The follows are the User's, on node1: no contract grants an app discovery
+(DiscoverServiceAction is the User's and the swarm manager's), so each app
+follows through the User's token and calls the providers it reports as itself.
+
+why the registration before the start: discovery shows a provider before the
+consumer's node holds the provider's hosted identity contract, and a call made
+then fails with route_not_found (3 to 4 of 12 first calls did, in a run that
+registered the apps as the phase started). The request for a discovery clause
+that every app made used to delay the follow past that sync; it is gone, so the
+wait is explicit.
+
+why the registration before the join: a Member's apphost.register ends with
+node1's approval, which reaches it through the swarm-state sync. Right after
+the kcp join that sync's follows are rejected (code 7) while the links settle,
+and a registration there did not finish within the phase.
 
 The driver records the `swarm_apps_talk` fact: {tcp, kcp_join, kcp}, each
 phase {starts, complete, states, calls, links_start, links_end,
@@ -33,7 +43,7 @@ from contextlib import AsyncExitStack
 
 import astral
 
-from lib import clauses, kcponly, linkview, meshapps
+from lib import kcponly, linkview, meshapps
 from lib.sessionio import load, write_facts
 
 NAMES = ["node1", "node2", "node3", "node4"]
@@ -54,31 +64,21 @@ async def links(clients: dict) -> dict:
     return {n: await linkview.links(c) for n, c in clients.items()}
 
 
-async def prepare(prefix: str, nodes: dict, user_token: str) -> dict:
-    """Four fresh apps, one per node, each registered and granted discovery of
-    service `prefix`; {name: astral-py AccessToken}.
-
-    The User answers on node1. The apps then hold a live chain that
-    `apphost.request_contract` answers at once, and the Members' hosted identity
-    contracts are synced.
+async def prepare(nodes: dict) -> dict:
+    """Four fresh apps, one per node, each registered, with every node holding
+    each remote app's hosted identity contract; {name: astral-py AccessToken}.
     """
     tokens = await meshapps.register(nodes, NAMES)
     unsynced = await meshapps.wait_synced(nodes, NAMES, {n: str(t.identity) for n, t in tokens.items()})
     if unsynced:
         raise SystemExit(f"driver: nodes that held no hosted identity contract of a remote app within "
                          f"30 s: {[f'{c}->{p}' for c, p in unsynced]}")
-    node1 = nodes["node1"]["endpoint"]
-    await asyncio.gather(*(
-        clauses.grant(nodes[n]["endpoint"], tokens[n].token, str(tokens[n].identity), user_token,
-                      [clauses.discovery_clause(prefix)], key_endpoint=node1)
-        for n in NAMES))
     return tokens
 
 
 async def phase(prefix: str, nodes: dict, clients: dict, user_token: str, tokens=None) -> dict:
-    """One phase: the four apps start together, each asks its host for
-    discovery of the service while the User answers on node1, and they call each
-    other once. `tokens` are apps `prepare` registered; without them each app
+    """One phase: the four apps start together, each follows the service as
+    the User on node1, and they call each other once. `tokens` are apps `prepare` registered; without them each app
     registers itself."""
     out = {"links_start": await links(clients),
            "tcp_settings": {n: await kcponly.tcp_settings(c) for n, c in clients.items()}}
@@ -106,8 +106,8 @@ async def main():
         clients = {n: await stack.enter_async_context(
             await astral.connect(nodes[n]["endpoint"], token=nodes[n]["token"]))
             for n in NAMES}
-        facts["tcp"] = await phase("f1-tcp", nodes, clients, user_token)
-        tokens = await prepare("f1-kcp", nodes, user_token)
+        facts["tcp"] = await phase("f1-tcp", nodes, clients, user_token, await prepare(nodes))
+        tokens = await prepare(nodes)
         facts["kcp_join"] = await kcponly.apply(nodes, NAMES)
         facts["kcp"] = await phase("f1-kcp", nodes, clients, user_token, tokens)
     write_facts({"swarm_apps_talk": facts})

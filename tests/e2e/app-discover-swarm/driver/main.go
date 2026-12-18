@@ -1,7 +1,7 @@
 // Command driver tells one story across node1 and node2: a provider app on
-// node2 advertises the echo-swarm service and serves the echo op; a consumer
-// app on node1 that asked its host for discovery of it finds the provider with
-// reach=swarm and calls it on node2.
+// node2 advertises the echo-swarm service and serves the echo op; the User
+// finds the provider with reach=swarm, and a consumer app on node1 calls it on
+// node2.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -68,21 +68,21 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer echo.stop()
 
-	// the consumer: an app on node1 that asks its host for discovery of the
-	// service; node2 answers the discovery node1 carries in its name only once
-	// node2 holds the consumer's hosted identity contract
+	// the consumer: an app on node1 that calls the provider the User's
+	// discovery finds. No contract grants an app discovery
+	// (DiscoverServiceAction, mod/user/src/authorizers.go), so the User
+	// discovers. The User cannot call the provider itself: node2 refuses a
+	// relay for a caller with no hosting contract. node2 relays the app's call
+	// only once it holds the consumer's hosted identity contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
-		return err
-	}
-	if err := provider.RequestClauses(ctx, consumer.client, user, provider.DiscoveryClause(service)); err != nil {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
 		return fmt.Errorf("node2 never named node1 as the consumer's host: %w", err)
 	}
 
-	d := provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
+	d := provider.DiscoverOnce(ctx, user, services.ReachSwarm, service)
 	found := d.Complete() && len(d.NotGranted) == 0 && len(d.Providers) == 1 && d.Providers[0].IsEqual(echo.id)
 	if err := step(facts, "consumer_found_the_provider", found, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v alone", d.Providers, d.NotGranted, d.Outcome, d.Err, echo.id); err != nil {
 		return err

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver: an app follows a service, calls the provider that appears, and sees it go.
+"""Driver: the User follows a service, an app calls the provider that appears, and the follow sees it go.
 
 astral-py speaks the pre-v1 Services wire, so the flow runs in a Go program
 (driver/) built from this repository's pinned astral-go. It prints one JSON
