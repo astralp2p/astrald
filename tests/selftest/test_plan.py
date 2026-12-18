@@ -328,7 +328,7 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("local", "expel-authority"),
              ("local", "expel-during-transfer"), ("local", "expel-node"),
              ("vm", "gateway-unregistered-advertise"), ("local", "hold-purge"),
-             ("local", "join-powers"), ("local", "join-via-member"),
+             ("local", "role-reads"), ("local", "join-via-member"),
              ("vm", "kcp-restart-stale-link"),
              ("local", "kcp-only-restart-relink"),
              ("local", "link-dead-peer-keepalive"),

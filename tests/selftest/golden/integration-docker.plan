@@ -141,6 +141,7 @@ w51 docker: bootstrap-user-software-key* → adopt-node* → link-prefer-live
 w52 docker: bootstrap-user-software-key* → adopt-node*
             → services-carry-eos-retry
 w53 docker: bootstrap-user-software-key* → adopt-node* → join-powers
+            → role-reads
 w54 docker: bootstrap-user-software-key* → fs-watch-restart-restore
 w55 docker: bootstrap-user-software-key* → fs-index-restart-reconcile
 w56 docker: bootstrap-user-software-key* → repo-removal-sticks

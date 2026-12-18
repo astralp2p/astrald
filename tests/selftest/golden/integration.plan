@@ -137,6 +137,7 @@ w51 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
 w52 local: bootstrap-user-software-key* → adopt-node*
            → services-carry-eos-retry
 w53 local: bootstrap-user-software-key* → adopt-node* → join-powers
+           → role-reads
 w54 local: bootstrap-user-software-key* → fs-watch-restart-restore
 w55 local: bootstrap-user-software-key* → fs-index-restart-reconcile
 w56 local: bootstrap-user-software-key* → repo-removal-sticks
