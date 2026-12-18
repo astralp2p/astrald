@@ -17,7 +17,7 @@ import (
 // another identity, under mod.messaging.read_mailbox_action, and changes
 // nothing in it.
 
-// readClause is an unconstrained permit for read_mailbox_action.
+// readClause is an unconstrained clause for read_mailbox_action.
 func readClause() *auth.Clause {
 	return &auth.Clause{Type: astral.String8(messaging.ReadMailboxAction{}.ObjectType())}
 }
@@ -205,7 +205,7 @@ func TestTheOperationsRefuseAReaderHoldingAForgedContract(t *testing.T) {
 // to it: through the operations, with the real auth module deciding, the reader
 // the authority names lists and reads U's mailbox. A reader holding a forged
 // contract from U is refused, and the authority is never asked about U: the
-// action refuses every permit, so auth passes no contract link for the read.
+// action refuses every clause, so auth passes no contract link for the read.
 func TestTheExternalAuthorityGrantsADelegatedRead(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedParticipant(t, mod)

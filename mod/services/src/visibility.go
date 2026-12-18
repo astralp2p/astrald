@@ -13,7 +13,7 @@ import (
 
 // callerView decides which offerings a discovery's caller sees: open ones
 // when the caller is a swarm caller, and any one of a service the caller holds
-// a discovery permit for on the provider's node. refresh answers every
+// a discovery clause for on the provider's node. refresh answers every
 // question again after the caller's authority changed.
 //
 // Spec: .ai/system/protocols/services/ops/services.discover.md#visibility
@@ -39,7 +39,7 @@ func (mod *Module) newCallerView(ctx *astral.Context, caller *astral.Identity) *
 	return v
 }
 
-// refresh answers the swarm caller question and every permit question asked
+// refresh answers the swarm caller question and every clause question asked
 // so far again, and reports whether the caller now sees something it did not.
 func (v *callerView) refresh(ctx *astral.Context) (widened bool) {
 	v.refreshMu.Lock()
@@ -101,7 +101,7 @@ func (v *callerView) sees(ctx *astral.Context, service string, node *astral.Iden
 	return (open && v.swarm.Load()) || v.permitted(ctx, service, node)
 }
 
-// permitted reports whether the caller holds a discovery permit for service on
+// permitted reports whether the caller holds a discovery clause for service on
 // node.
 func (v *callerView) permitted(ctx *astral.Context, service string, node *astral.Identity) bool {
 	// why: the router runs a caller-less local query as the node.
@@ -132,7 +132,7 @@ func (v *callerView) localFilter(ctx *astral.Context, names []string) *coordinat
 	return f
 }
 
-// notGranted lists the names the caller holds no discovery permit for on at
+// notGranted lists the names the caller holds no discovery clause for on at
 // least one of nodes, sorted.
 func (v *callerView) notGranted(ctx *astral.Context, names []string, nodes []*astral.Identity) []string {
 	var list []string

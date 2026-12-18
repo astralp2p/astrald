@@ -71,7 +71,7 @@ type opRegisterArgs struct {
 // caller's web origin are display fields of the request for the approver, and
 // the node verifies neither. Its Vfs and Evaluator, both on when omitted, are
 // asks of the request: a VFS of the app, and the app as the evaluator of that
-// VFS. The request asks for no permits: the app gets the hosting contract
+// VFS. The request asks for no clauses: the app gets the hosting contract
 // from this node alone, and asks for others with apphost.request_contract.
 //
 // The optional nonce argument binds the call to its request, which holds the

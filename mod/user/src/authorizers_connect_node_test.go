@@ -78,7 +78,7 @@ func signedBy(t *testing.T, c *authapi.Contract, issuer, subject *nodetest.Node)
 	return sc
 }
 
-// clauseTo is a contract from issuer to subject with one permit for action.
+// clauseTo is a contract from issuer to subject with one clause for action.
 func clauseTo(issuer, subject *astral.Identity, action string) *authapi.Contract {
 	return &authapi.Contract{
 		Issuer:    issuer,

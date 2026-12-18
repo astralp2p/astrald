@@ -7,7 +7,7 @@ import (
 
 // Authorize checks whether the action is permitted: by a handler registered for its type, through a chain of
 // contracts delegating it from an identity a handler allows down to the actor, or by an external authority. Each
-// chain link needs a matching permit whose Delegation covers the links below it and whose constraints pass. A veto
+// chain link needs a matching clause whose Delegation covers the links below it and whose constraints pass. A veto
 // (AddVeto) refuses an identity at every level it names.
 func (mod *Module) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	return mod.walk(ctx, action, 0)

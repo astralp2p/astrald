@@ -20,7 +20,7 @@ import (
 // in these tests is provisioned by the module's own code, and every contract is
 // signed with a key the test holds.
 
-// hostingClause is the permit create_mailbox writes, with the constraints the
+// hostingClause is the clause create_mailbox writes, with the constraints the
 // test names.
 func hostingClause(constraints ...astral.Object) *authapi.Clause {
 	p := &authapi.Clause{Type: astral.String8(messagingapi.HostedMailboxRole{}.ObjectType())}
@@ -37,7 +37,7 @@ func hostingClause(constraints ...astral.Object) *authapi.Clause {
 	return p
 }
 
-// newContract is an unsigned contract issuer→subject carrying permits until
+// newContract is an unsigned contract issuer→subject carrying clauses until
 // expiresAt.
 func newContract(issuer, subject *astral.Identity, expiresAt time.Time, clauses ...*authapi.Clause) *authapi.Contract {
 	return &authapi.Contract{

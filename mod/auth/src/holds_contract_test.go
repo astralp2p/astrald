@@ -11,7 +11,7 @@ import (
 
 // TestHoldsContractInAnyState: the index holds a contract from issuer to
 // subject that carries the action whether the contract is active, expired or
-// not yet started, or carries the action among other permits, and
+// not yet started, or carries the action among other clauses, and
 // holds none for another issuer, another subject or another action.
 func TestHoldsContractInAnyState(t *testing.T) {
 	issuer, subject := astral.GenerateIdentity(), astral.GenerateIdentity()

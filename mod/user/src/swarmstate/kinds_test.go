@@ -200,7 +200,7 @@ func TestModuleRequestKindAdmittedByTable(t *testing.T) {
 }
 
 // TestAppAnchorNeedsHostedAppFromMember: an app-anchored request enters once a
-// member's hosted_app contract to its signer is in the set, in any order.
+// member's hosting contract to its signer is in the set, in any order.
 func TestAppAnchorNeedsHostedAppFromMember(t *testing.T) {
 	u, m, app, other := newKey(), newKey(), newKey(), newKey()
 	later := time.Now().Add(time.Hour)

@@ -15,7 +15,7 @@ import (
 // object reads, and VFS read and write of vfsID, each delegable delegation
 // hops further.
 //
-// why the VFS in the constraints: a VFS permit covers exactly the VFSes its
+// why the VFS in the constraints: a VFS clause covers exactly the VFSes its
 // bundle lists, and no VFS without one.
 func indexReads(t *testing.T, authority *authsrc.Module, issuer, subject, vfsID *astral.Identity, delegation uint8) {
 	t.Helper()

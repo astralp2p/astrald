@@ -230,7 +230,7 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 // TestRefusedDeclineLeavesTheAutoAnswer: a decline by a caller the node does
 // not let call the op over a contract request of a Privileged filer writes no
 // Decline of this node, so the AnswerContract reactor of a Privileged node
-// that holds the permit still writes its batch.
+// that holds the clause still writes its batch.
 //
 // why: this node's Decline ends its auto-answer rules, so a decline open to
 // any local caller would let it veto them.

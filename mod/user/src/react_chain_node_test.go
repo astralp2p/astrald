@@ -19,7 +19,7 @@ import (
 // does b sign the app link b → app, once: in the set of b, which keeps the
 // order b added its entries in, no contract of b that names the request sits
 // before the host link, and exactly one sits after it. The host link carries
-// the permit delegable one hop, the app link carries it at delegation 0, and
+// the clause delegable one hop, the app link carries it at delegation 0, and
 // the app link expires no later than the host link.
 func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 	a, b := runJoinedPair(t)
@@ -103,7 +103,7 @@ func TestChainWithoutHostLinkRefused(t *testing.T) {
 }
 
 // fileContractRequest adds to the set of host a ContractRequest that host
-// signs, for app and one permit per action, and returns its ID.
+// signs, for app and one clause per action, and returns its ID.
 func fileContractRequest(t *testing.T, host *nodetest.Node, app *astral.Identity, actions ...string) *astral.ObjectID {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)

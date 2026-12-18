@@ -49,7 +49,7 @@ func TestRegisterManagerProvisionsWithoutBindings(t *testing.T) {
 }
 
 // TestRegisterManagerProvisionsFromContractPermitsOnly: the manager's one
-// permit list is the ContractPermits of the request, passed on as sent.
+// clause list is the ContractPermits of the request, passed on as sent.
 func TestRegisterManagerProvisionsFromContractPermitsOnly(t *testing.T) {
 	mod, apps, _ := freshModule()
 	clauses := []*auth.Clause{

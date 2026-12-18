@@ -206,7 +206,7 @@ func (o *orderedObjects) Load(_ *astral.Context, _ objectsmod.Repository, id *as
 var anchoredAction = apphost.HostedIdentityRole{}.ObjectType()
 
 // memberRule stands in for an admitter: a contract carrying anchoredAction is
-// admitted only while the index holds a "membership" contract (permit) for its
+// admitted only while the index holds a "membership" contract (clause) for its
 // subject, and never for the refused subject.
 func memberRule(mod *Module, refused *astral.Identity) func(*authapi.SignedContract) error {
 	return func(sc *authapi.SignedContract) error {

@@ -193,7 +193,7 @@ func TestDiscoverOfAnUnregisteredServiceEndsAtOnce(t *testing.T) {
 }
 
 // TestDiscoverFiltersInsteadOfRefusing holds the visibility rule for a caller
-// that is not a swarm caller and holds no permit: the request is admitted, it
+// that is not a swarm caller and holds no clause: the request is admitted, it
 // opens with every requested service not granted, providers are still asked,
 // and no offering reaches the caller.
 func TestDiscoverFiltersInsteadOfRefusing(t *testing.T) {

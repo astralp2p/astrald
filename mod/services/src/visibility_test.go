@@ -16,7 +16,7 @@ import (
 
 // clauseAuth grants every action except service discovery, which it grants to
 // the swarm's nodes, as a discovery contract the user signs for them would, and
-// to the (actor, service, node) permits it holds, and the action types it
+// to the (actor, service, node) clauses it holds, and the action types it
 // refuses. With block set, every Authorize waits for it to
 // close.
 type clauseAuth struct {
@@ -124,7 +124,7 @@ func (a *clauseAuth) Authorize(_ *astral.Context, action authapi.Authorizable) b
 	return a.clauses[clauseKeyOf(d.Actor(), string(d.Service), d.NodeID)]
 }
 
-// visibilitySwarm is two nodes, A and B, with one swarm app and the permits
+// visibilitySwarm is two nodes, A and B, with one swarm app and the clauses
 // the test grants.
 type visibilitySwarm struct {
 	*swarm
@@ -185,7 +185,7 @@ func TestSwarmAppFindsAnOpenProviderWithoutAGrant(t *testing.T) {
 	}
 }
 
-// A private provider reaches only a caller holding a permit for it on its
+// A private provider reaches only a caller holding a clause for it on its
 // node, on this node and on a swarm member.
 func TestPrivateProviderNeedsAClause(t *testing.T) {
 	for _, where := range []string{"local", "member"} {
@@ -216,7 +216,7 @@ func TestPrivateProviderNeedsAClause(t *testing.T) {
 }
 
 // A discovery without names returns exactly what the caller may see: open
-// providers for a swarm app, plus the private ones it holds permits for.
+// providers for a swarm app, plus the private ones it holds clauses for.
 //
 // note: A is a manager in B's swarm, because only a manager carries
 // a discovery without names (TestManagerCarrierDiscoversWithoutNames). B
@@ -245,7 +245,7 @@ func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	}
 }
 
-// A linked identity outside the swarm finds nothing without a permit, open
+// A linked identity outside the swarm finds nothing without a clause, open
 // providers included.
 func TestLinkedIdentityOutsideTheSwarmSeesNothing(t *testing.T) {
 	v := newVisibilitySwarm()
@@ -264,7 +264,7 @@ func TestLinkedIdentityOutsideTheSwarmSeesNothing(t *testing.T) {
 }
 
 // A private list entry hides an open provider from swarm apps without a
-// permit; nothing in the list makes an open:false provider visible.
+// clause; nothing in the list makes an open:false provider visible.
 func TestPrivateListOnlyHides(t *testing.T) {
 	v := newVisibilitySwarm()
 	_, player := advertise(t, v.a, "player", available)

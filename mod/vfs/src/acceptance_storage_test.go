@@ -12,8 +12,8 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 )
 
-// note: the storage tests cover the criteria of the ticket that moves objects, indexing, fs and vfs to the permit
-// list: https://wiki.satforge.dev/doc/move-objects-indexing-fs-and-vfs-to-the-new-actions-and-authorizersgo-VKrn5qYzyH
+// note: the storage tests cover the criteria of the ticket that moves objects, indexing, fs and vfs to the new
+// actions and authorizers.go: https://wiki.satforge.dev/doc/move-objects-indexing-fs-and-vfs-to-the-new-actions-and-authorizersgo-VKrn5qYzyH
 
 // identity returns a new identity whose key the node holds, so the node signs for it.
 func (a *acceptanceNode) identity() *astral.Identity {

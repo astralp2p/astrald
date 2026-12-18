@@ -17,7 +17,7 @@ import (
 )
 
 // TestIndexAdmitsNodeIssuedClauseContractOnUnclaimedNode: an unclaimed node
-// indexes the hosted_app contract ProvisionApp writes, the path
+// indexes the hosting contract ProvisionApp writes, the path
 // sys.register_manager takes on a fresh node, although its store anchors
 // nothing.
 func TestIndexAdmitsNodeIssuedClauseContractOnUnclaimedNode(t *testing.T) {
@@ -76,7 +76,7 @@ func TestIndexStillRefusesForeignContractOnClaimedNode(t *testing.T) {
 }
 
 // readContract returns an unsigned contract from issuer to subject with one
-// objects read permit, valid for an hour.
+// objects read clause, valid for an hour.
 func readContract(issuer, subject *astral.Identity) *authapi.SignedContract {
 	return &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    issuer,

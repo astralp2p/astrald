@@ -33,7 +33,7 @@ var (
 )
 
 // clauseRequest returns a stored ContractRequest that a new host files for
-// a new app, asking for a permit for each of actions, open for an hour.
+// a new app, asking for a clause for each of actions, open for an hour.
 func clauseRequest(actions ...string) *userapi.SignedContractRequest {
 	var clauses []*authapi.Clause
 	for _, a := range actions {
@@ -43,7 +43,7 @@ func clauseRequest(actions ...string) *userapi.SignedContractRequest {
 }
 
 // clausesRequest returns a stored ContractRequest that a new host files for
-// a new app, asking for permits, open for an hour.
+// a new app, asking for clauses, open for an hour.
 func clausesRequest(clauses ...*authapi.Clause) *userapi.SignedContractRequest {
 	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), clauses)
 	return &userapi.SignedContractRequest{ContractRequest: body, FiledBySig: validSig()}
@@ -64,7 +64,7 @@ func answerIDs(store *swarmstate.Store) (ids []*astral.ObjectID) {
 
 // walkFixture is an answerFixture whose auth is a real walk with the
 // Authorizers and the answer handler of the module, and whose node holds a
-// Membership from the user that carries the permits of powers.
+// Membership from the user that carries the clauses of powers.
 type walkFixture struct {
 	*answerFixture
 	authority *authsrc.Module
@@ -101,7 +101,7 @@ func (f *walkFixture) holdUserKey() {
 }
 
 // file adds to the set of f a request that a filer holding a Membership with
-// the permits of powers files for a new app, asking for a permit for each of
+// the clauses of powers files for a new app, asking for a clause for each of
 // actions, and returns it.
 func (f *walkFixture) file(t *testing.T, powers []string, actions ...string) *userapi.SignedContractRequest {
 	t.Helper()
@@ -109,7 +109,7 @@ func (f *walkFixture) file(t *testing.T, powers []string, actions ...string) *us
 }
 
 // fileRequest adds req to the set of f, its filer holding a Membership with
-// the permits of powers, and returns it.
+// the clauses of powers, and returns it.
 func (f *walkFixture) fileRequest(t *testing.T, powers []string, req *userapi.SignedContractRequest) *userapi.SignedContractRequest {
 	t.Helper()
 	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, powers...)
@@ -138,7 +138,7 @@ func react(t *testing.T, mod *Module) []astral.Object {
 
 // requireBatch fails unless objs is the answer of the node of key to the
 // request req, in the order the set admits it: an Approval, a proposal of the
-// link from the node to the filer of req with each permit of req delegable one
+// link from the node to the filer of req with each clause of req delegable one
 // hop, and the signature of the node on that link, each signed by key.
 func requireBatch(t *testing.T, objs []astral.Object, req *userapi.SignedContractRequest, key *cryptoapi.PrivateKey) *authapi.Contract {
 	t.Helper()
@@ -226,11 +226,11 @@ func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 }
 
 // TestNodeWithoutOwnClauseDoesNotAnswer: the reactor of a node that may not
-// pass on every permit of a request of a Privileged filer writes nothing, and
+// pass on every clause of a request of a Privileged filer writes nothing, and
 // userapi.answer_request called by the user reports "no power" there: a
-// Privileged node that does not hold the permit, and a Member, which holds it
+// Privileged node that does not hold the clause, and a Member, which holds it
 // through its node clause on its own node alone. A Privileged node that holds
-// every permit answers on its own.
+// every clause answers on its own.
 func TestNodeWithoutOwnClauseDoesNotAnswer(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -313,7 +313,7 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 }
 
 // TestAnswerContractWaitsForFiledAt: the reactor of a Privileged node that
-// holds the permit writes nothing and reports no error for a request of a
+// holds the clause writes nothing and reports no error for a request of a
 // Privileged filer filed 200 ms ahead, and a pass after its FiledAt writes the
 // batch.
 //
@@ -523,7 +523,7 @@ func TestApproveContractRequestUnknownRequest(t *testing.T) {
 }
 
 // TestFilerMayNotApproveItsOwnContractRequest: a Privileged node that filed a
-// request, and holds every permit it asks for, may not approve it, while the
+// request, and holds every clause it asks for, may not approve it, while the
 // user may.
 func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
@@ -578,7 +578,7 @@ func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
 }
 
 // TestApproveRefusesFilerWithoutActiveMembership: neither the user nor a
-// Privileged node that holds the permit may approve the request of a filer
+// Privileged node that holds the clause may approve the request of a filer
 // whose membership expired, or of a filer that was never a member. The
 // reactor of the node writes nothing, and the user's approval answers "no
 // power" and writes nothing.
@@ -644,7 +644,7 @@ func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 }
 
 // TestAnswerContractSkipsExpelledFilerAndExpiredRequest: the reactor of a
-// Privileged node that holds the permit writes nothing for the request of a
+// Privileged node that holds the clause writes nothing for the request of a
 // Privileged filer whose Expulsion the set holds, or for a request whose
 // Timeout has passed.
 func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 // app link and returns it. The host link is a contract that names the
 // request, with this node as subject, from an issuer auth allows to approve
 // the request. The app link is the contract from this node to the app that
-// carries each permit of the host link at delegation 0, names the request, and
+// carries each clause of the host link at delegation 0, names the request, and
 // expires at authmod.ClauseExpiry of the request, bound by the host link. The
 // app link is the request's result.
 //
@@ -28,7 +28,7 @@ import (
 // node, the proposal of any member that names the request, so without the
 // check the link of a member that may not approve would take the one app link
 // of the request.
-// why the permits of the host link: the app link passes on what its parent
+// why the clauses of the host link: the app link passes on what its parent
 // carries and nothing the request asks beyond it.
 // why one app link per request, and not per host link: two approvers may
 // each link this node for one request, and the stored app link ends the rule,

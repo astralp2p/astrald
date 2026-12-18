@@ -64,7 +64,7 @@ func (db *DB) activeContractExists(objectID *astral.ObjectID) (exists bool, err 
 }
 
 // holdsContract reports whether a contract from issuer to subject that carries
-// a permit named action is indexed, whatever its start or expiry.
+// a clause named action is indexed, whatever its start or expiry.
 func (db *DB) holdsContract(issuer, subject *astral.Identity, action string) (exists bool, err error) {
 	permitted := db.DB.
 		Model(&dbContractClause{}).

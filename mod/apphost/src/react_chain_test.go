@@ -100,7 +100,7 @@ func (f *linkFixture) module() *Module {
 }
 
 // clauseRequest returns a stored ContractRequest that host filed for app,
-// asking for one permit per action.
+// asking for one clause per action.
 func clauseRequest(host, app *astral.Identity, actions ...string) *userapi.SignedContractRequest {
 	clauses := make([]*authapi.Clause, len(actions))
 	for i, action := range actions {
@@ -110,7 +110,7 @@ func clauseRequest(host, app *astral.Identity, actions ...string) *userapi.Signe
 }
 
 // hostLinkFor returns the stored contract from issuer to subject that answers
-// req: each permit of req delegable one hop, until an hour from now.
+// req: each clause of req delegable one hop, until an hour from now.
 func hostLinkFor(t *testing.T, issuer, subject *astral.Identity, req *userapi.SignedContractRequest) *authapi.SignedContract {
 	t.Helper()
 	clauses := make([]*authapi.Clause, len(req.Permits))
@@ -197,7 +197,7 @@ func TestAppLinkNotEndedByAnotherIssuer(t *testing.T) {
 	requireLinks(t, links(t, f.module(), v), f.self, f.req)
 }
 
-// TestAppLinkDelegationZeroHostLinkOne: the host link carries each permit of
+// TestAppLinkDelegationZeroHostLinkOne: the host link carries each clause of
 // the request delegable one hop, and the app link carries each of them, with
 // its constraints, at delegation 0. The app link expires with the host link
 // when that ends before the request's own validity, both parties sign it, and

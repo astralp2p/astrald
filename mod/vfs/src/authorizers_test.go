@@ -88,7 +88,7 @@ func authzModule(t *testing.T) (*Module, *authsrc.Module) {
 	return mod, authority
 }
 
-// authzContract is an unexpired contract from issuer to subject with one permit for action, constrained to the
+// authzContract is an unexpired contract from issuer to subject with one clause for action, constrained to the
 // listed VFSes when any are given.
 func authzContract(t *testing.T, issuer, subject *astral.Identity, action astral.Object, vfses ...*astral.Identity) *authapi.SignedContract {
 	t.Helper()

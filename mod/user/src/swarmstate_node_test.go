@@ -170,10 +170,10 @@ func TestNonMemberRefusedByBothOps(t *testing.T) {
 
 // TestHostedAppOfRegisteredAppReachesSiblingStore: an app provisioned on node a
 // enters the swarm state of a through its host (shareAppContract). Node b pulls
-// its hosted_app contract into its swarm state and its auth index, and routes a
+// its hosting contract into its swarm state and its auth index, and routes a
 // query to the app through a.
 //
-// note: a hosted_app contract whose issuer is another node reaches the swarm
+// note: a hosting contract whose issuer is another node reaches the swarm
 // state of b only by a SwarmState pull (a host shares only the contracts it
 // issues), so b's swarm state proves the pull.
 func TestHostedAppOfRegisteredAppReachesSiblingStore(t *testing.T) {
@@ -185,10 +185,10 @@ func TestHostedAppOfRegisteredAppReachesSiblingStore(t *testing.T) {
 
 	app := provisionApp(t, a)
 
-	nodetest.WaitFor(t, "b's swarm state holds the hosted_app contract of the app", func() bool {
+	nodetest.WaitFor(t, "b's swarm state holds the hosting contract of the app", func() bool {
 		return holdsHostedApp(storeB, app)
 	})
-	nodetest.WaitFor(t, "b indexes the hosted_app contract of the app", func() bool {
+	nodetest.WaitFor(t, "b indexes the hosting contract of the app", func() bool {
 		return indexHoldsHostedApp(t, b, app)
 	})
 	q := core.NewQueryModifier(astral.Launch(astral.NewQuery(b.Identity(), app, "ping")))
@@ -280,7 +280,7 @@ func requireEntryNotListed(t *testing.T, from, to *nodetest.Node, id *astral.Obj
 	}
 }
 
-// filedRequest returns a request for a Sudo permit that filer files and key
+// filedRequest returns a request for a Sudo clause that filer files and key
 // signs.
 //
 // why Sudo: no request may ask for it (auth.ValidateClause), so no node

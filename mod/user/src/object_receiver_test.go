@@ -434,7 +434,7 @@ func hostedAppContract(host, app *astral.Identity) *authapi.SignedContract {
 // TestPushedSignedContractIsRejected: a contract reaches a node through
 // SwarmState alone. Each contract below passed the receiver while contracts
 // were pushed: it is valid, and it is a membership of the current user or the
-// hosted_app contract of a member, pushed by its subject, by a sibling or by a
+// hosting contract of a member, pushed by its subject, by a sibling or by a
 // stranger. The receiver now takes none: it indexes, saves, pulls and
 // schedules nothing, and SwarmState stays empty.
 func TestPushedSignedContractIsRejected(t *testing.T) {
@@ -450,11 +450,11 @@ func TestPushedSignedContractIsRejected(t *testing.T) {
 		"a membership from a stranger": func(f *receiverFixture) push {
 			return push{astral.GenerateIdentity(), nodeContract(f.userID, astral.GenerateIdentity())}
 		},
-		"a hosted_app contract from its host": func(f *receiverFixture) push {
+		"a hosting contract from its host": func(f *receiverFixture) push {
 			host := f.addSibling()
 			return push{host, hostedAppContract(host, astral.GenerateIdentity())}
 		},
-		"a hosted_app contract forwarded by a sibling": func(f *receiverFixture) push {
+		"a hosting contract forwarded by a sibling": func(f *receiverFixture) push {
 			return push{f.addSibling(), hostedAppContract(f.addSibling(), astral.GenerateIdentity())}
 		},
 	}

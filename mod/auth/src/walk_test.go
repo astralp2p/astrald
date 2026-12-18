@@ -66,7 +66,7 @@ func dummySig() *crypto.Signature {
 	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("dummy")}
 }
 
-// seedContract stores an issuer→subject contract carrying the given permits.
+// seedContract stores an issuer→subject contract carrying the given clauses.
 func seedContract(t *testing.T, mod *Module, issuer, subject *astral.Identity, clauses ...*authapi.Clause) {
 	t.Helper()
 
@@ -124,7 +124,7 @@ func TestAuthorizeOneHop(t *testing.T) {
 	leaf := astral.GenerateIdentity()
 	allowRoot(mod, root)
 
-	// a non-delegable permit still authorizes the direct subject
+	// a non-delegable clause still authorizes the direct subject
 	seedContract(t, mod, root, leaf, testClause(0))
 
 	if !mod.Authorize(ctx, action(leaf)) {
@@ -334,7 +334,7 @@ func vetoing(mod *Module, ids ...*astral.Identity) map[string]bool {
 }
 
 // TestAuthorizeVetoRefusesTheActor: a vetoed actor holds a handler's allow and a
-// contract's permit alike and gets neither; an identity no veto names is
+// contract's clause alike and gets neither; an identity no veto names is
 // unaffected.
 func TestAuthorizeVetoRefusesTheActor(t *testing.T) {
 	mod := testModule(t)

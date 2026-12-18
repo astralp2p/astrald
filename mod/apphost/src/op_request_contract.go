@@ -16,7 +16,7 @@ import (
 	"github.com/astralp2p/astrald/mod/apphost"
 )
 
-// ErrNoClauses answers an apphost.request_contract that asks for no permit.
+// ErrNoClauses answers an apphost.request_contract that asks for no clause.
 var ErrNoClauses = errors.New("no permits asked")
 
 // ErrNoUser answers an apphost.request_contract on a node no user claimed:
@@ -47,17 +47,17 @@ type opRequestContractArgs struct {
 }
 
 // OpRequestContract answers an app this node hosts with a contract from this
-// node to the app that carries the permits it asks for. The app sends the
-// permits, each with its constraints, ended by eos; the op files them with
+// node to the app that carries the clauses it asks for. The app sends the
+// clauses, each with its constraints, ended by eos; the op files them with
 // Delegation zero.
 //
-// When a live chain link covers the permits, the op answers it at once: a
-// contract from this node to the app that holds each permit and names a
+// When a live chain link covers the clauses, the op answers it at once: a
+// contract from this node to the app that holds each clause and names a
 // request, whose parent link, a contract to this node from the user or a
 // swarm member that names the same request, is active too. A link of a
 // Privileged node needs no parent. Otherwise it files a ContractRequest,
 // FiledBy this node with Identity the app, or re-attaches to the open
-// request it filed for the app with the same permits. It sends the entry ID
+// request it filed for the app with the same clauses. It sends the entry ID
 // of the request, each answer to it as it arrives, and its result: the one
 // link from this node to the app that names the request.
 //
@@ -134,7 +134,7 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 		}
 	}
 
-	// why after the permits: the watch reads the conn, so it starts once the
+	// why after the clauses: the watch reads the conn, so it starts once the
 	// app has sent everything it sends.
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
@@ -153,10 +153,10 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	return ch.Send(res)
 }
 
-// undelegable returns a copy of each permit with Delegation zero.
+// undelegable returns a copy of each clause with Delegation zero.
 //
 // why: an app asks for authority it holds and does not pass on, so its link
-// carries each permit without the hop count the request wrote.
+// carries each clause without the hop count the request wrote.
 func undelegable(clauses []*authapi.Clause) []*authapi.Clause {
 	out := make([]*authapi.Clause, 0, len(clauses))
 	for _, clause := range clauses {
@@ -174,16 +174,16 @@ func undelegable(clauses []*authapi.Clause) []*authapi.Clause {
 // this node filed whose Timeout has not passed.
 type contractRequestTally struct {
 	// match is the entry ID of such a request for the app with the same
-	// permits and no result yet, or nil.
+	// clauses and no result yet, or nil.
 	match  *astral.ObjectID
 	forApp int
 	total  int
 }
 
 // contractRequest returns the entry ID of the open contract request this node
-// filed for app with the permits asked, or files one within the caps.
+// filed for app with the clauses asked, or files one within the caps.
 //
-// why mu: two calls with the same permits would each find no request and
+// why mu: two calls with the same clauses would each find no request and
 // file one.
 // why no cache of requests: the set holds them, and it survives a restart.
 func (mod *Module) contractRequest(ctx *astral.Context, app *astral.Identity, asked []*authapi.Clause) (*astral.ObjectID, error) {
@@ -204,7 +204,7 @@ func (mod *Module) contractRequest(ctx *astral.Context, app *astral.Identity, as
 
 // openContractRequests counts the contract requests this node filed whose
 // Timeout has not passed, those for app among them, and finds the one for app
-// with the permits asked that has no result.
+// with the clauses asked that has no result.
 //
 // why a request with a result counts: the caps bound how many requests this
 // node adds to the grow-only set per request hour, and an answerer may answer
@@ -245,7 +245,7 @@ func (mod *Module) openContractRequests(ctx *astral.Context, app *astral.Identit
 	return open, err
 }
 
-// fileContractRequest signs, as this node, a ContractRequest of permits for
+// fileContractRequest signs, as this node, a ContractRequest of clauses for
 // app, adds it to SwarmState, and returns its entry ID.
 func (mod *Module) fileContractRequest(ctx *astral.Context, app *astral.Identity, clauses []*authapi.Clause) (*astral.ObjectID, error) {
 	self := mod.node.Identity()
@@ -261,7 +261,7 @@ func (mod *Module) fileContractRequest(ctx *astral.Context, app *astral.Identity
 	return id, nil
 }
 
-// holdsClauses reports whether have holds a permit equal to each permit of
+// holdsClauses reports whether have holds a clause equal to each clause of
 // want: the same action, constraints and delegation.
 func holdsClauses(have, want []*authapi.Clause) bool {
 	held := map[astral.ObjectID]bool{}

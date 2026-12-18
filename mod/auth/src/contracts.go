@@ -132,7 +132,7 @@ func (mod *Module) indexer(ctx *astral.Context) {
 	}
 
 	// note: deferred holds the snapshot's contracts an admitter refused.
-	// why: the scan order is the repository's, so a hosted_app contract can come
+	// why: the scan order is the repository's, so a hosting contract can come
 	// before the membership that makes its subject a member.
 	// note: live is set once the snapshot ends. A live contract an admitter
 	// refuses is not deferred, since nothing retries it after the snapshot.
@@ -200,7 +200,7 @@ func (mod *Module) SignedContracts() authmod.ContractQueryBuilder {
 }
 
 // HoldsContract reports whether the index holds a contract from issuer to
-// subject that carries a permit for action, active or not.
+// subject that carries a clause for action, active or not.
 func (mod *Module) HoldsContract(issuer, subject *astral.Identity, action astral.Object) (bool, error) {
 	if issuer == nil || subject == nil {
 		return false, fmt.Errorf("missing issuer or subject")

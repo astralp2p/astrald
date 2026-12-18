@@ -38,7 +38,7 @@ func (r *routerAdapter) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery)
 	// why: a link sends a query as a relay only when its caller differs from the
 	// context's identity (mod/nodes/src/mux.go). A client acting for another caller
 	// routes as this node, so the peer receives the caller and checks its
-	// hosted_app contract.
+	// hosting contract.
 	if r.guest != nil && !r.guest.IsEqual(r.host) {
 		ctx = ctx.WithIdentity(r.host)
 	}

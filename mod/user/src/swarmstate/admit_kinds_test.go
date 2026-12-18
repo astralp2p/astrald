@@ -116,7 +116,7 @@ func requestCases(t *testing.T, u, m key) []anchorCase {
 }
 
 // requestWithNilClause returns a contract request filer files and signs with
-// a nil entry among its permits.
+// a nil entry among its clauses.
 func requestWithNilClause(t *testing.T, filer key) *user.SignedContractRequest {
 	t.Helper()
 	r := user.NewContractRequest(filer.id, newKey().id, []*auth.Clause{{Type: astral.String8(otherAction)}, nil})

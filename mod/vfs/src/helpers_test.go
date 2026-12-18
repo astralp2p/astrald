@@ -136,7 +136,7 @@ func recountUsage(t *testing.T, mod *Module, vfsID *astral.Identity) vfsUsage {
 	return vfsUsage{Bytes: bytes, Inodes: inodes}
 }
 
-// fakeAuth answers Authorize from the rows of the module, then from a set of permits: the action type, the actor
+// fakeAuth answers Authorize from the rows of the module, then from a set of clauses: the action type, the actor
 // and the VFS. It refuses the zero actor, as the auth module does.
 type fakeAuth struct {
 	authmod.Module

@@ -81,7 +81,7 @@ func TestACreatedIdentityReceivesMail(t *testing.T) {
 }
 
 // create_mailbox signs a hosting contract from this node to the new identity,
-// carrying one non-delegable hosted_mailbox_role permit that expires after the
+// carrying one non-delegable hosted_mailbox_role clause that expires after the
 // module's hostingDuration, and the index row names it.
 func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 	mod, _, _ := testIdentityModule(t)
@@ -111,7 +111,7 @@ func TestCreateMailboxProvisionsASeparateHostingContract(t *testing.T) {
 		t.Fatalf("the index row names %v, want the hosting contract %v", row.ContractID, hostingID)
 	}
 
-	// why one: apphost's MintApp stores the key and the hosted_app contract.
+	// why one: apphost's MintApp stores the key and the hosting contract.
 	if n := len(mod.Objects.(*stubObjects).stored); n != 1 {
 		t.Fatalf("%v objects stored, want the hosting contract alone", n)
 	}

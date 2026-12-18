@@ -22,8 +22,8 @@ var writeOpsCases = map[string]writeOpsCase{
 	"move":   {func(mod *Module) any { return mod.OpMove }, map[string]any{"from": "/f", "to": "/g"}},
 }
 
-// TestWriteOpsReadClauseDoesNotAllowChanging: a ReadAction permit refuses every change op and changes nothing; a
-// WriteAction permit allows it.
+// TestWriteOpsReadClauseDoesNotAllowChanging: a ReadAction clause refuses every change op and changes nothing; a
+// WriteAction clause allows it.
 func TestWriteOpsReadClauseDoesNotAllowChanging(t *testing.T) {
 	for name, tc := range writeOpsCases {
 		mod, vol, _ := changeTestModule(t)

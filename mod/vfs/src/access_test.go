@@ -51,7 +51,7 @@ func TestAuthorizeZeroCallerIsNeverAllowed(t *testing.T) {
 	f := newAuthFixture(t)
 	zero := &astral.Identity{}
 
-	// even a permit naming the zero identity does not help it
+	// even a clause naming the zero identity does not help it
 	f.auth.clause(&vfsapi.ReadAction{}, zero, f.vfs)
 
 	for _, caller := range []*astral.Identity{nil, zero} {

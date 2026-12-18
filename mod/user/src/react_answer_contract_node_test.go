@@ -25,7 +25,7 @@ import (
 // TestPrivilegedNodeAnswersPrivilegedHostContractRequest: Privileged host b
 // files a ContractRequest for an app it hosts. The reactor of Privileged node
 // a approves it once the request reaches a: it writes its Approval, its
-// proposal of the link a → b, each permit delegable one hop and naming the
+// proposal of the link a → b, each clause delegable one hop and naming the
 // request, and its signature on that link as the issuer. b receives the three
 // through sync, signs the link as its subject, and both nodes hold the
 // contract.
@@ -149,7 +149,7 @@ func TestHostLocalActionIsNotApproved(t *testing.T) {
 	}
 }
 
-// clauseOf returns a permit for action narrowed by constraints.
+// clauseOf returns a clause for action narrowed by constraints.
 //
 // why it panics: its callers build a fixture table with no error at hand; an
 // error is a broken fixture.

@@ -24,7 +24,7 @@ func requireRefusal(t *testing.T, objs []astral.Object, want string) {
 // TestMemberSetHoldsOnlyUserIssuedMemberships: the member set lists the subject
 // of every Membership the user issued, with or without a power role, and
 // leaves out a Membership from another issuer, a contract with a power role
-// alone, a contract with the former member permit, and a node contract.
+// alone, a contract with the former member clause, and a node contract.
 func TestMemberSetHoldsOnlyUserIssuedMemberships(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	f := newReceiverFixture(t, userID)

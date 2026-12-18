@@ -43,7 +43,7 @@ func (index *contractIndex) recorded() []*contractLookup {
 
 // contractLookup filters the index the way the auth module's builder does:
 // every filter set must match, and a contract matches an action when one of its
-// permits names it.
+// clauses names it.
 type contractLookup struct {
 	index   *contractIndex
 	issuer  *astral.Identity

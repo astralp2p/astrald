@@ -42,7 +42,7 @@ func TestSetEvaluatorIsAllowedToTheVFSRootCallersAndAdministrators(t *testing.T)
 }
 
 // TestSetEvaluatorRefusesEveryoneElse: a stranger, the identity of another VFS, a holder of a read or write
-// permit for the VFS and a holder of a constrained manage permit are refused, and the field is unchanged.
+// clause for the VFS and a holder of a constrained manage clause are refused, and the field is unchanged.
 func TestSetEvaluatorRefusesEveryoneElse(t *testing.T) {
 	f := newManageFixture(t)
 	vfs, other := astral.GenerateIdentity(), astral.GenerateIdentity()

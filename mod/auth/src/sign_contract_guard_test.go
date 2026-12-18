@@ -150,7 +150,7 @@ func TestSignContractParties(t *testing.T) {
 		{"an app forges user→app grant", r.app, grantOf(r.userKey, r.app), cryptomod.ErrForeignKey, "issuer"},
 		{"an app forges node→app grant", r.app, grantOf(r.node, r.app), cryptomod.ErrForeignKey, "issuer"},
 		{"an app names the user as subject", r.app, grantOf(r.app, r.userKey), cryptomod.ErrForeignKey, "subject"},
-		{"an app forges an agent's hosted_app contract", r.app, contractOf(r.node, agent, &apphost.HostedIdentityRole{}), cryptomod.ErrForeignKey, "issuer"},
+		{"an app forges an agent's hosting contract", r.app, contractOf(r.node, agent, &apphost.HostedIdentityRole{}), cryptomod.ErrForeignKey, "issuer"},
 		{"the node forges user→app grant", r.node, grantOf(r.userKey, r.app), cryptomod.ErrForeignKey, "issuer"},
 		{"the node signs as itself", r.node, grantOf(r.node, r.app), cryptomod.ErrNodeKeyNotSignable, "issuer"},
 		{"a zero issuer", r.app, grantOf(nil, r.app), auth.ErrInvalidContract, ""},

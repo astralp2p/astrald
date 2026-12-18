@@ -157,7 +157,7 @@ type rebuildCase struct {
 	clauses   []*auth.Clause
 }
 
-// rebuildCases covers nil and set RequestID, no permits, permits with
+// rebuildCases covers nil and set RequestID, no clauses, clauses with
 // constraints and delegation, and an expired contract.
 func rebuildCases(t *testing.T) []rebuildCase {
 	t.Helper()

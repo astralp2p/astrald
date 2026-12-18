@@ -318,7 +318,7 @@ func TestDuplicateProviderKindDropped(t *testing.T) {
 			t.Errorf("an answer kind for %v", typ)
 		}
 	}
-	// note: the own kind refuses a request with a nil permit, and the
+	// note: the own kind refuses a request with a nil clause, and the
 	// provider's would accept it.
 	body := userapi.NewContractRequest(astral.GenerateIdentity(), astral.GenerateIdentity(), []*auth.Clause{nil})
 	if k.swarm.Requests[own.Type].Valid(body) {

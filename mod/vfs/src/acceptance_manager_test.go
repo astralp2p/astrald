@@ -57,7 +57,7 @@ func managerOps(vfsID *astral.Identity) map[string]query.Args {
 }
 
 // TestAcceptanceManagerAdministersEveryVFS (criteria 1 and 4): the appointed manager, calling locally through its
-// app token with no permit, runs vfs.volumes, vfs.create, vfs.set_quota and vfs.set_evaluator on another
+// app token with no clause, runs vfs.volumes, vfs.create, vfs.set_quota and vfs.set_evaluator on another
 // identity's VFS; the same operations from the network are refused.
 func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
@@ -100,7 +100,7 @@ func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 	}
 }
 
-// TestAcceptanceManagerReadsButDoesNotChangeEveryVFS (criteria 2 and 3): the appointed manager, with no permit,
+// TestAcceptanceManagerReadsButDoesNotChangeEveryVFS (criteria 2 and 3): the appointed manager, with no clause,
 // runs vfs.statfs, vfs.ls, vfs.stat and vfs.read on another app's VFS, and is refused its file by ObjectID, which
 // only the app's own VFS answers; it is refused vfs.write, vfs.mkdir, vfs.move, vfs.remove and vfs.touch there, and
 // the VFS stays as it was.
@@ -167,8 +167,8 @@ func expectManagerChangesNothing(t *testing.T, a *acceptanceNode, manager, app *
 	}
 }
 
-// TestAcceptanceManagerContractPassesNothing (criterion 5): a contract the manager signs, with a read permit for
-// another app's VFS and a manage permit, is refused by the index and gives its subject neither action.
+// TestAcceptanceManagerContractPassesNothing (criterion 5): a contract the manager signs, with a read clause for
+// another app's VFS and a manage clause, is refused by the index and gives its subject neither action.
 func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()

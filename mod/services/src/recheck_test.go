@@ -125,7 +125,7 @@ func TestRevokeMidFollowRetractsThePrivateOffering(t *testing.T) {
 	expectQuiet(t, c)
 }
 
-// A member's private offering shown through a permit is removed after the
+// A member's private offering shown through a clause is removed after the
 // revoke, and a carry restored after a lost stream does not show it again.
 func TestRevokeRetractsAMemberOfferingAndARestartKeepsItHidden(t *testing.T) {
 	v := newRecheckSwarm(t)
@@ -278,7 +278,7 @@ func TestAdvertiseRevokeClosesTheBinding(t *testing.T) {
 	expect[*astral.Ack](t, pc)
 
 	c := open(t, v.a.OpDiscover, v.app, "services.discover?services=player&follow=true", false)
-	// note: the app holds no discovery permit for player, so the stream
+	// note: the app holds no discovery clause for player, so the stream
 	// starts with services.not_granted; the provider is open, so the app
 	// still sees it. The node enrolls the follow, and asks the provider,
 	// only after that object is read.

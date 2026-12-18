@@ -45,7 +45,7 @@ func expectEntry(t *testing.T, what string, answer astral.Object, err error) *vf
 	return entry
 }
 
-// TestAcceptanceAppUsesItsOwnVFSOnly (acceptance criterion 2): an app registered with no permit writes, lists,
+// TestAcceptanceAppUsesItsOwnVFSOnly (acceptance criterion 2): an app registered with no clause writes, lists,
 // stats, reads, moves, touches and removes files in its own VFS through apphost, and each of those is refused on
 // another app's VFS.
 func TestAcceptanceAppUsesItsOwnVFSOnly(t *testing.T) {
@@ -154,7 +154,7 @@ func TestAcceptanceReadByObjectIDFollowsTheVFS(t *testing.T) {
 
 // TestAcceptanceManageOperations (acceptance criterion 4): vfs.volumes, vfs.create and vfs.set_quota are refused
 // for a query from the network and for a caller without the manage action; the node's user and the node are
-// allowed without a permit.
+// allowed without a clause.
 func TestAcceptanceManageOperations(t *testing.T) {
 	a := startAcceptanceNode(t)
 	user := a.claim()

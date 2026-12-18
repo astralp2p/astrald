@@ -46,7 +46,7 @@ type contractUser struct {
 	host    *astral.Identity
 	members []*astral.Identity
 	seeded  []astral.Object
-	// powers is the management permits of the host, which the handler
+	// powers is the management clauses of the host, which the handler
 	// newContractHost registers allows it.
 	powers []string
 
@@ -164,7 +164,7 @@ func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 	return &contractHost{mod: mod, authority: authority, user: u, app: app}
 }
 
-// requestContract routes apphost.request_contract from caller, sends permits
+// requestContract routes apphost.request_contract from caller, sends clauses
 // and eos, and returns every object the op answered once it closed.
 func requestContract(t *testing.T, mod *Module, caller *astral.Identity, clauses []*authapi.Clause) []astral.Object {
 	t.Helper()
@@ -231,7 +231,7 @@ func refusalOf(t *testing.T, answers []astral.Object) string {
 // fakeSig is a signature hostingVerifier accepts.
 var fakeSig = &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("unchecked")}
 
-// indexLink indexes an unexpired issuer→subject contract that carries permits
+// indexLink indexes an unexpired issuer→subject contract that carries clauses
 // and names requestID, signed with fakeSig.
 func indexLink(t *testing.T, authority authmod.Module, issuer, subject *astral.Identity, requestID *astral.ObjectID, clauses ...*authapi.Clause) *authapi.SignedContract {
 	t.Helper()
@@ -297,9 +297,9 @@ func checkFiledAndAnswered(t *testing.T, h *contractHost, answers []astral.Objec
 }
 
 // TestRequestContractReturnsLiveChainWhenCovering: an active link from the
-// host to the app that names a request and holds each permit asked, whose
+// host to the app that names a request and holds each clause asked, whose
 // parent link from a swarm member names the same request, is answered at
-// once and nothing is filed. A link that misses a permit, names no request,
+// once and nothing is filed. A link that misses a clause, names no request,
 // or has no live parent leaves the op to file a request.
 func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 	seeObjects := unconstrainedClauses(readObjectType)[0]
@@ -351,9 +351,9 @@ func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 }
 
 // TestRequestContractFilesRequestOnce: a call files one request for the app
-// with the permits it asks for at Delegation zero, and answers its entry ID,
-// each answer and its result. A repeated call with the same permits, in
-// another order, re-attaches to it. Another app, or other permits, file a
+// with the clauses it asks for at Delegation zero, and answers its entry ID,
+// each answer and its result. A repeated call with the same clauses, in
+// another order, re-attaches to it. Another app, or other clauses, file a
 // request of their own.
 func TestRequestContractFilesRequestOnce(t *testing.T) {
 	h := newContractHost(t, astral.GenerateIdentity())
@@ -384,7 +384,7 @@ func TestRequestContractFilesRequestOnce(t *testing.T) {
 }
 
 // TestRequestContractFilesAgainWhenTheAnsweredChainIsNotLive: a call does
-// not re-attach to an open request with the same permits that already has a
+// not re-attach to an open request with the same clauses that already has a
 // result, here a link whose approver is no longer a swarm member; it files a
 // fresh request, the path that re-issues the chain.
 func TestRequestContractFilesAgainWhenTheAnsweredChainIsNotLive(t *testing.T) {
@@ -436,7 +436,7 @@ func TestRequestContractRefusesInvalidClause(t *testing.T) {
 
 // TestRequestContractRefusalRows: the op refuses a query off a link, a query
 // from a web origin, a caller this node does not host, this node, a call on an
-// unclaimed node and a call that asks for no permit, and reads and writes no
+// unclaimed node and a call that asks for no clause, and reads and writes no
 // SwarmState entry.
 func TestRequestContractRefusalRows(t *testing.T) {
 	asked := unconstrainedClauses(readObjectType)
@@ -508,9 +508,9 @@ func TestRequestContractOnUnclaimedNodeNamesNoRegistration(t *testing.T) {
 }
 
 // TestLiveChainAcceptsPrivilegedHostLink: an active link from a Privileged
-// host to the app that names a request and holds the permits asked, with no
+// host to the app that names a request and holds the clauses asked, with no
 // parent link, as the user's approval of the host's own request writes it,
-// answers a second call for the same permits at once, and nothing is filed.
+// answers a second call for the same clauses at once, and nothing is filed.
 // On a Member host the same link leaves the op to file a request.
 func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
 	asked := unconstrainedClauses(readObjectType, objectsapi.SearchObjectAction{}.ObjectType())
@@ -546,7 +546,7 @@ func TestLiveChainAcceptsPrivilegedHostLink(t *testing.T) {
 }
 
 // openRequestBy returns a stored contract request that host filed for app
-// with one permit for action, filed at filedAt.
+// with one clause for action, filed at filedAt.
 func openRequestBy(host, app *astral.Identity, action string, filedAt time.Time) *userapi.SignedContractRequest {
 	at := astral.Time(filedAt)
 	return &userapi.SignedContractRequest{ContractRequest: &userapi.ContractRequest{
@@ -658,7 +658,7 @@ func signedLink(t *testing.T, issuer, subject *crypto.PrivateKey, requestID *ast
 }
 
 // TestContractReadViaFindHasTheStoredObjectID: a chain link with a
-// RequestID, constrained permits and both signatures, assembled as the
+// RequestID, constrained clauses and both signatures, assembled as the
 // Assembler reactor does and stored in the auth index, is answered by the op
 // with the object ID of the stored contract, so both signatures still verify.
 func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
@@ -695,8 +695,8 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 	}
 }
 
-// TestUndelegableZeroesTheHopCount: a requested permit enters the app's link
-// with Delegation zero, and the permit the app sent is left as it was.
+// TestUndelegableZeroesTheHopCount: a requested clause enters the app's link
+// with Delegation zero, and the clause the app sent is left as it was.
 func TestUndelegableZeroesTheHopCount(t *testing.T) {
 	asked := &authapi.Clause{Type: "mod.user.see_swarm_action", Delegation: 2}
 	got := undelegable([]*authapi.Clause{asked, nil})

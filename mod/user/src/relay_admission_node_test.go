@@ -15,8 +15,8 @@ import (
 )
 
 // TestRelayAdmissionStillGuardsIndex: admitToIndex guards the auth index of
-// a running node. A claimed node indexes the hosted_app contract of
-// an app it hosts, and refuses the hosted_app contract of an app hosted by a
+// a running node. A claimed node indexes the hosting contract of
+// an app it hosts, and refuses the hosting contract of an app hosted by a
 // node outside its swarm.
 func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 	n := nodetest.Run(t, connectConfig)
@@ -29,10 +29,10 @@ func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 		t.Fatalf("n signs as the issuer: %v", err)
 	}
 	if err := authOf(n).IndexContract(ctx, hosted); err != nil {
-		t.Fatalf("n indexes the hosted_app contract of an app it hosts: %v", err)
+		t.Fatalf("n indexes the hosting contract of an app it hosts: %v", err)
 	}
 	if !indexHoldsHostedApp(t, n, hostedApp) {
-		t.Fatal("the index of n lacks the hosted_app contract of an app it hosts")
+		t.Fatal("the index of n lacks the hosting contract of an app it hosts")
 	}
 
 	outsiderKey := secp256k1api.New()
@@ -42,14 +42,14 @@ func TestRelayAdmissionStillGuardsIndex(t *testing.T) {
 		t.Fatalf("sign as the outsider: %v", err)
 	}
 	if err = authOf(n).IndexContract(ctx, foreign); !errors.Is(err, authmod.ErrNotAdmitted) {
-		t.Fatalf("n indexes the hosted_app contract of an app an outsider hosts: %v; want %v", err, authmod.ErrNotAdmitted)
+		t.Fatalf("n indexes the hosting contract of an app an outsider hosts: %v; want %v", err, authmod.ErrNotAdmitted)
 	}
 	if indexHoldsHostedApp(t, n, foreignApp) {
-		t.Fatal("the index of n holds the hosted_app contract of an app an outsider hosts")
+		t.Fatal("the index of n holds the hosting contract of an app an outsider hosts")
 	}
 }
 
-// hostedBy returns a hosted_app contract from host to a new app, signed by
+// hostedBy returns a hosting contract from host to a new app, signed by
 // the app alone, and the app's identity.
 func hostedBy(t *testing.T, host *astral.Identity) (*authapi.SignedContract, *astral.Identity) {
 	t.Helper()

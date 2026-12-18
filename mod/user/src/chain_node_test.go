@@ -24,7 +24,7 @@ var readObject = objectsapi.ReadObjectAction{}.ObjectType()
 // refused ReadObject on c, a third Member, until it calls
 // apphost.request_contract on b and the user approves the request on
 // Privileged node a. The call returns the contract from b to the app, and the
-// chain holds on c: a → b carries the permit one hop, b → app carries it at
+// chain holds on c: a → b carries the clause one hop, b → app carries it at
 // delegation 0, both name the request, and no contract from a or the user
 // names the app.
 //

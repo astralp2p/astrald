@@ -39,7 +39,7 @@ func requestContractOn(t *testing.T, n *nodetest.Node, app *astral.Identity, cla
 // TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart: an app that
 // the node registered calls apphost.request_contract. The node files a
 // ContractRequest for the app that its SwarmState admits, and after a restart
-// a call with the same permits re-attaches to it.
+// a call with the same clauses re-attaches to it.
 func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	n.Bootstrap("")
@@ -67,9 +67,9 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 // user.answer_request as the user on the host writes the host link, from the
 // user to the host, which the host proposed and both signed, and the host
 // links its app: the call ends with the link from the host to the app, which
-// names the request, carries each permit undelegable and verifies, and the
-// app holds each permit it was refused before. A second call for the same
-// permits answers the same link and files nothing.
+// names the request, carries each clause undelegable and verifies, and the
+// app holds each clause it was refused before. A second call for the same
+// clauses answers the same link and files nothing.
 //
 // why as the user: the host is the only Privileged node, and it may not
 // approve the request it filed as itself.
@@ -135,7 +135,7 @@ func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
 }
 
 // requestApprovedContract calls apphost.request_contract on n as app for
-// permits, has userID approve the request through user.answer_request on n
+// clauses, has userID approve the request through user.answer_request on n
 // once the call sends its entry ID, and returns the contract and the ID.
 //
 // why a refused approval ends the call: the request would wait for an answer

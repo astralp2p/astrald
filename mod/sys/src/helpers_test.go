@@ -39,7 +39,7 @@ func closedChan() chan struct{} {
 	return c
 }
 
-// fakeApphost provisions App identities in memory and records the permits of
+// fakeApphost provisions App identities in memory and records the clauses of
 // each call. A non-nil err fails ProvisionApp.
 type fakeApphost struct {
 	mu      sync.Mutex

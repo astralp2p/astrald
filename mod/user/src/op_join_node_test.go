@@ -204,7 +204,7 @@ func membershipIDs(store *swarmstate.Store) (ids []string) {
 	return ids
 }
 
-// The management permits, for the tests.
+// The management clauses, for the tests.
 var (
 	managerRole = userapi.SwarmManagerRole{}.ObjectType()
 	trustedRole = userapi.SwarmTrustedMemberRole{}.ObjectType()

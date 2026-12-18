@@ -41,7 +41,7 @@ var (
 // services.incomplete when some contribution did not resolve. Without follow
 // the channel closes after the eos; with follow it carries later views and
 // removals. A request naming services opens with services.not_granted when
-// the caller lacks a permit for some of them.
+// the caller lacks a clause for some of them.
 //
 // With reach=swarm the node also carries the discovery to every member of its
 // local swarm. A member receives it as a query from this node naming in for
@@ -123,7 +123,7 @@ type discovery struct {
 }
 
 // admitDiscovery applies every admission rule before any work starts.
-// Permits do not refuse a caller; they decide what it sees.
+// Clauses do not refuse a caller; they decide what it sees.
 func (mod *Module) admitDiscovery(ctx *astral.Context, q *routing.IncomingQuery, args opDiscoverArgs) (*discovery, error) {
 	var names []string
 	if args.Services != "" {

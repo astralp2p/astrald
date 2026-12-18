@@ -16,8 +16,8 @@ import (
 
 const manageWait = 2 * time.Second
 
-// manageAuth answers the rows of the module and of the user, then the permits as the auth module evaluates them:
-// the type of the action must match and the constraints of the permit pass through the action. The user's rows
+// manageAuth answers the rows of the module and of the user, then the clauses as the auth module evaluates them:
+// the type of the action must match and the constraints of the clause pass through the action. The user's rows
 // stand in for those of mod/user.
 type manageAuth struct {
 	authmod.Module
@@ -71,7 +71,7 @@ func manageClause(constraints ...astral.Object) *authapi.Clause {
 	return p
 }
 
-// manageFixture is a module with one user, one permit holder and a manage-aware auth module.
+// manageFixture is a module with one user, one clause holder and a manage-aware auth module.
 type manageFixture struct {
 	mod    *Module
 	auth   *manageAuth
@@ -272,7 +272,7 @@ func TestManageOperationsRefuseAClauseForAnotherAction(t *testing.T) {
 	}
 }
 
-// A query from the network is refused for every caller, the node, the user and a permit holder included.
+// A query from the network is refused for every caller, the node, the user and a clause holder included.
 func TestManageOperationsRefuseTheNetwork(t *testing.T) {
 	f := newManageFixture(t)
 	target := astral.GenerateIdentity()

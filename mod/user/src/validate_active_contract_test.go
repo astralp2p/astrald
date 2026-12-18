@@ -17,7 +17,7 @@ const notMembershipText = "contract is not a membership"
 func notMembership(err error) bool { return err != nil && err.Error() == notMembershipText }
 
 // TestValidateActiveContract: the active contract is a Membership, with or
-// without power permits; a contract with no member permit, such as a management
+// without power clauses; a contract with no member clause, such as a management
 // contract, a former tier contract or a node contract, is refused.
 func TestValidateActiveContract(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()

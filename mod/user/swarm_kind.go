@@ -61,7 +61,7 @@ const (
 	// AnchorMember is a swarm member.
 	AnchorMember AnchorKind = iota
 	// AnchorApp is an app a member hosts: a member issued the signer a
-	// hosted_app contract.
+	// hosting contract.
 	AnchorApp
 )
 

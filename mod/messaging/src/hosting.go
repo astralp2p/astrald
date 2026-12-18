@@ -35,7 +35,7 @@ func (mod *Module) hosts(identity *astral.Identity) bool {
 // signHosting signs, indexes and stores the hosting contract from this node to
 // the identity, and answers the index entry it earns.
 //
-// why not a clause in the hosted_app contract: an identity can get a mailbox after its mint.
+// why not a clause in the hosting contract: an identity can get a mailbox after its mint.
 func (mod *Module) signHosting(ctx *astral.Context, identity *astral.Identity) (mailbox, error) {
 	signed := &auth.SignedContract{Contract: &auth.Contract{
 		Issuer:  mod.node.Identity(),

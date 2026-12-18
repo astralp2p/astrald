@@ -35,8 +35,8 @@ type Module interface {
 	DeleteAccessTokens(identity *astral.Identity) error
 
 	// ProvisionApp mints an App identity with no registration request: a key
-	// pair, its hosting contract carrying permits, and an access token. Before it writes
-	// anything, it refuses a permit that auth.ValidateClause refuses as requested.
+	// pair, its hosting contract carrying clauses, and an access token. Before it writes
+	// anything, it refuses a clause that auth.ValidateClause refuses as requested.
 	ProvisionApp(ctx *astral.Context, clauses []*auth.Clause) (*apphost.AccessToken, error)
 
 	// MintApp mints an identity and its hosting contract, with no token.

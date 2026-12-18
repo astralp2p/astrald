@@ -37,7 +37,7 @@ func signContract(t *testing.T, c *auth.Contract, issuer, subject key) *auth.Sig
 	return sc
 }
 
-// contract returns a contract from issuer to subject with one permit for
+// contract returns a contract from issuer to subject with one clause for
 // action, expiring at expiresAt.
 func contract(t *testing.T, issuer, subject key, action string, expiresAt time.Time) *auth.SignedContract {
 	t.Helper()
@@ -81,7 +81,7 @@ func membershipFor(t *testing.T, issuer, subject key, req *astral.ObjectID) *aut
 }
 
 // membershipWith returns the Membership issuer gives subject that carries the
-// permits of powers.
+// clauses of powers.
 func membershipWith(t *testing.T, issuer, subject key, powers ...string) *auth.SignedContract {
 	t.Helper()
 	c, err := user.NewMembership(issuer.id, subject.id, nil, astral.Time(time.Now().Add(time.Hour)), powers...)
@@ -165,7 +165,7 @@ func TestAnchorsByKind(t *testing.T) {
 		{"ContractIssuedToUser", nil, contract(t, x, u, otherAction, later), Accept},
 		{"ContractIssuedByMember", []astral.Object{memberM}, contract(t, m, x, otherAction, later), Accept},
 		{"ContractIssuedToMember", []astral.Object{memberM}, contract(t, x, m, otherAction, later), Accept},
-		// why: a power permit has no rule of its own and takes the generic rule,
+		// why: a power clause has no rule of its own and takes the generic rule,
 		// so the user's contract is accepted and a stranger's is not yet.
 		{"PowerContractFromUser", nil, contract(t, u, x, managerRole, later), Accept},
 		{"PowerContractFromStrangerNotYet", []astral.Object{memberM}, contract(t, x, y, managerRole, later), NotYet},

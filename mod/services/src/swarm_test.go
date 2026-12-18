@@ -340,7 +340,7 @@ func TestSwarmRestoresAMemberOnLink(t *testing.T) {
 	}
 }
 
-// The host carries a discovery for an app without permits and filters what
+// The host carries a discovery for an app without clauses and filters what
 // the member returns: the member's provider is asked, nothing reaches the app.
 func TestSwarmHostFiltersWhatItCarries(t *testing.T) {
 	s := newSwarm()
