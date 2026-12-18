@@ -84,13 +84,11 @@ func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 	}
 }
 
-// TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode: on Member host h, a
-// Privileged node p heads a DiscoverService chain for the services of every
-// node. p discovers a service of another node, and the subject of its clause
-// discovers the service it names, there and on h, and no other service. A
-// host→app link from h gives the app nothing, and a delegable clause from p
-// to h carries the discovery on to the app, so the right comes from p's link.
-func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
+// TestPrivilegedNodeHandsNoDiscoveryOn: on Member host h, a Privileged node p
+// discovers a service of h and of another node as itself. Its manager role is
+// no chain root, so neither the subject of its clause nor an app behind a
+// delegable clause from p to h discovers anything.
+func TestPrivilegedNodeHandsNoDiscoveryOn(t *testing.T) {
 	userID, host := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority := discoveryWalk(t, userID, host)
 	privileged, subject := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -98,38 +96,27 @@ func TestPrivilegedDiscoveryChainAdmittedOnHostForOtherNode(t *testing.T) {
 	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
 	seedMember(t, authority, userID, host, time.Hour)
 	indexDiscovery(t, authority, privileged, subject, "player", 0)
+	indexDiscovery(t, authority, privileged, host, "player", 1)
 	indexDiscovery(t, authority, host, app, "player", 0)
 
 	for _, node := range []*astral.Identity{host, other} {
 		if !discoversService(authority, privileged, "player", node) {
 			t.Errorf("the Privileged node must discover player on %v", node)
 		}
-		if !discoversService(authority, subject, "player", node) {
-			t.Errorf("the subject of a Privileged node's clause must discover player on %v", node)
-		}
-		if discoversService(authority, subject, "radio", node) {
-			t.Errorf("the subject discovers radio on %v, which its clause does not name", node)
+		if discoversService(authority, subject, "player", node) {
+			t.Errorf("the subject of a Privileged node's clause discovers player on %v", node)
 		}
 		if discoversService(authority, app, "player", node) {
-			t.Errorf("a host→app link from a Member gives the app player on %v", node)
-		}
-	}
-
-	indexDiscovery(t, authority, privileged, host, "player", 1)
-
-	for _, node := range []*astral.Identity{host, other} {
-		if !discoversService(authority, app, "player", node) {
-			t.Errorf("the app must discover player on %v through the Privileged link", node)
+			t.Errorf("the app discovers player on %v through the Privileged link", node)
 		}
 	}
 }
 
-// TestPrivilegedDiscoveryChainAdmittedOnApprover: on node p, the chain
-// app ← h ← p that p's approval built admits the app to the service its
-// clauses name, on p and on another node, while p holds the manager role, and
-// p discovers as the caller too. The same chain on a node that is only a
-// Member admits nothing.
-func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
+// TestDiscoveryChainAdmitsNothingOnApprover: on node p, the chain app ← h ← p
+// that p's approval would build admits the app to nothing, whether p holds the
+// manager role or is only a Member; p discovers as the caller only while it
+// holds the manager role.
+func TestDiscoveryChainAdmitsNothingOnApprover(t *testing.T) {
 	for name, powers := range map[string][]string{"privileged": {managerRole}, "member": nil} {
 		t.Run(name, func(t *testing.T) {
 			userID, approver := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -140,12 +127,11 @@ func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
 			indexDiscovery(t, authority, approver, host, "player", 1)
 			indexDiscovery(t, authority, host, app, "player", 0)
 
-			want := len(powers) > 0
 			for _, node := range []*astral.Identity{approver, other} {
-				if got := discoversService(authority, app, "player", node); got != want {
-					t.Errorf("the app discovers player on %v through app ← host ← this node: %v; want %v", node, got, want)
+				if discoversService(authority, app, "player", node) {
+					t.Errorf("the app discovers player on %v through app ← host ← this node", node)
 				}
-				if got := discoversService(authority, approver, "player", node); got != want {
+				if got, want := discoversService(authority, approver, "player", node), len(powers) > 0; got != want {
 					t.Errorf("this node as the caller discovers player on %v: %v; want %v", node, got, want)
 				}
 			}

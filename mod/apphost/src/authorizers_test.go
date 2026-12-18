@@ -1,7 +1,6 @@
 package apphost
 
 import (
-	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -11,12 +10,14 @@ import (
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/services"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	servicessrc "github.com/astralp2p/astrald/mod/services/src"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -94,15 +95,6 @@ func indexContract(t *testing.T, authority authmod.Module, issuer, subject *astr
 
 	if err := tryIndex(authority, issuer, subject, types...); err != nil {
 		t.Fatalf("index contract: %v", err)
-	}
-}
-
-// refuseContract checks that the index refuses the contract indexContract would index.
-func refuseContract(t *testing.T, authority authmod.Module, issuer, subject *astral.Identity, types ...string) {
-	t.Helper()
-
-	if err := tryIndex(authority, issuer, subject, types...); !errors.Is(err, authapi.ErrInvalidClause) {
-		t.Fatalf("index contract for %v: %v; want %v", types, err, authapi.ErrInvalidClause)
 	}
 }
 
@@ -209,13 +201,31 @@ func TestHostedIdentityRoleIsNotPassedOn(t *testing.T) {
 	}
 }
 
+// TestHostedAppHandsNoAdvertiseOn: an app this node hosts advertises a service through its hosting role, which roots
+// no chain, so the subject of the app's advertise contract does not.
+func TestHostedAppHandsNoAdvertiseOn(t *testing.T) {
+	self, app, x := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := hostingWalk(t, self, nil, nil)
+	authority.Add((&servicessrc.Module{}).Authorizers()...)
+	indexContract(t, authority, self, app, hostedRoleType)
+	indexContract(t, authority, app, x, services.AdvertiseServiceAction{}.ObjectType())
+	ctx := astral.NewContext(nil)
+
+	if !authority.Authorize(ctx, &services.AdvertiseServiceAction{Check: authapi.NewCheck(app)}) {
+		t.Fatal("a hosted app was refused advertise")
+	}
+	if authority.Authorize(ctx, &services.AdvertiseServiceAction{Check: authapi.NewCheck(x)}) {
+		t.Fatal("the subject of a hosted app's advertise contract advertises")
+	}
+}
+
 // TestNodeRowsOfApphost: this node manages handlers, queries, tokens and holds; an app it hosts does none of it,
-// nor does the subject of a link from this node that names each action, since the index refuses that link.
+// nor does the subject of a link from this node that names each action, since the node's rows answer only for itself.
 func TestNodeRowsOfApphost(t *testing.T) {
 	self, app, linked := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := hostingWalk(t, self, nil, nil)
 	indexContract(t, authority, self, app, hostedRoleType)
-	refuseContract(t, authority, self, linked,
+	indexContract(t, authority, self, linked,
 		apphost.ManageHandlerAction{}.ObjectType(),
 		apphost.CancelQueryAction{}.ObjectType(),
 		apphost.ManageTokenAction{}.ObjectType(),

@@ -22,6 +22,15 @@ func unconstrainedClauses(actions ...string) (list []*auth.Clause) {
 	return
 }
 
+// constrainedClause returns a clause for action carrying one Ack constraint.
+func constrainedClause(action string) *auth.Clause {
+	cs := astral.NewBundle()
+	if err := cs.Append(&astral.Ack{}); err != nil {
+		panic(err)
+	}
+	return &auth.Clause{Type: astral.String8(action), Constraints: cs}
+}
+
 // actions returns the action names of clauses.
 func actions(clauses []*auth.Clause) (out []string) {
 	for _, p := range clauses {

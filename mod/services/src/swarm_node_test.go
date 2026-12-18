@@ -3,7 +3,6 @@ package services_test
 import (
 	"slices"
 	"testing"
-	"time"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
@@ -26,9 +25,6 @@ func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
 	s := siblings(t)
 	a, b := s.a, s.b
 	private, open := advertiseOn(t, b, false), advertiseOn(t, b, true)
-	// why: a is no manager, so a contract the user signs grants a the discovery of player on b.
-	indexSigned(t, discoveryContract(s.user, a.Identity(), b.Identity()), b, a, b)
-
 	if got := discoverOn(t, a, s.user); !sameIDs(got, private, open) {
 		t.Fatalf("the user's swarm discovery on a lists %v; want b's private %v and open %v", got, private, open)
 	}
@@ -122,25 +118,6 @@ func advertiseOn(t *testing.T, n *nodetest.Node, open bool) *astral.Identity {
 		t.Fatalf("advertise player on %v: %v", n.Identity(), err)
 	}
 	return app
-}
-
-// discoveryContract is a contract from issuer to subject for the discovery of player on node.
-func discoveryContract(issuer, subject, node *astral.Identity) *authapi.Contract {
-	scope := astral.NewBundle()
-	rule := &services.DiscoveryRule{Services: []astral.String8{"player"}, Nodes: []*astral.Identity{node}}
-	// why panic: Append into an empty bundle fails only on an object that cannot encode.
-	if err := scope.Append(&services.DiscoveryScope{Rules: []*services.DiscoveryRule{rule}}); err != nil {
-		panic(err)
-	}
-	return &authapi.Contract{
-		Issuer:  issuer,
-		Subject: subject,
-		Clauses: []*authapi.Clause{{
-			Type:        astral.String8(services.DiscoverServiceAction{}.ObjectType()),
-			Constraints: scope,
-		}},
-		ExpiresAt: astral.Time(time.Now().Add(time.Hour)),
-	}
 }
 
 // indexSigned has issuer sign c as its issuer and subject as its subject, and target index it.

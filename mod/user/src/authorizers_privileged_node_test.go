@@ -101,17 +101,16 @@ func infoOn(from, target *nodetest.Node) error {
 	return err
 }
 
-// grantableProbes asks one op or action per grantable action privilegedLink carries.
-var grantableProbes = map[string]func(from, target *nodetest.Node) error{
+// chainProbes asks one op or action per action of privilegedLink that a chain-root role backs.
+var chainProbes = map[string]func(from, target *nodetest.Node) error{
 	"vfs.stat": func(from, target *nodetest.Node) error {
 		return vfsOn(from, target, vfs.MethodStat, "/")
 	},
-	"services.discover": discoverOn,
-	"objects.read":      readObjectOn,
+	"objects.read": readObjectOn,
 }
 
-// roleProbes asks one op per derived action, and the role-backed answer of a manager and a member
-// as themselves. No contract carries a derived action.
+// roleProbes asks one op per action a role backs for the caller alone, and the answer of a manager
+// and a member as themselves. services.discover is one: the manager role is no chain root.
 var roleProbes = map[string]struct {
 	probe           func(from, target *nodetest.Node) error
 	manager, member bool
@@ -121,6 +120,7 @@ var roleProbes = map[string]struct {
 	"objects.blueprints":   {blueprintsOn, true, true},
 	"objects.repositories": {repositoriesOn, false, false},
 	"user.info":            {infoOn, true, true},
+	"services.discover":    {discoverOn, true, false},
 }
 
 // privilegedLink is a contract from issuer to subject for VFS read of the VFS of vfsID, object
@@ -154,11 +154,12 @@ func privilegedLink(issuer, subject, vfsID *astral.Identity, delegation uint8) *
 }
 
 // TestPrivilegedLinkRootsAChainBetweenRealNodes: on a, a sibling p that the user made a manager
-// passes every grantable probe as itself, and a sibling m that the user made a Member passes none.
+// passes every chain probe as itself, and a sibling m that the user made a Member passes none.
 // A node app that holds a contract from m for those actions is refused them on a, a third node to
 // that link. Once p signs m a delegable contract for the same actions, app passes them through
-// the chain p→m→app, so the right comes from the manager's link. The role-backed ops answer p and
-// m as themselves by their roles alone, and app never, since no contract carries a derived action.
+// the chain p→m→app, rooted in the trusted member role the manager role answers for. The
+// role-backed ops answer p and m as themselves by their roles alone, and app never, since their
+// roles root no chain.
 //
 // note: the VFS ops act on a's own VFS, which mod/user creates at start.
 func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
@@ -177,7 +178,7 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	}
 	app.AddEndpoint(a)
 
-	for op, probe := range grantableProbes {
+	for op, probe := range chainProbes {
 		if err := probe(p, a); err != nil {
 			t.Errorf("%v for the manager p on a: %v; want an answer", op, err)
 		}
@@ -194,14 +195,14 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	}
 
 	indexSigned(t, privilegedLink(m.Identity(), app.Identity(), a.Identity(), 0), m, app, a)
-	for op, probe := range grantableProbes {
+	for op, probe := range chainProbes {
 		if err := probe(app, a); !errors.Is(err, auth.ErrNotPermitted) {
 			t.Errorf("%v for app with m's contract alone on a: %v; want %v", op, err, auth.ErrNotPermitted)
 		}
 	}
 
 	indexSigned(t, privilegedLink(p.Identity(), m.Identity(), a.Identity(), 1), p, m, a)
-	for op, probe := range grantableProbes {
+	for op, probe := range chainProbes {
 		if err := probe(app, a); err != nil {
 			t.Errorf("%v for app through p→m→app on a: %v; want an answer", op, err)
 		}
@@ -213,22 +214,21 @@ func TestPrivilegedLinkRootsAChainBetweenRealNodes(t *testing.T) {
 	}
 }
 
-// grantableActions holds the grantable actions a manager hands on along a contract chain and a
-// Member does not, each asked of actor on node as the ops on node ask it.
-func grantableActions(actor, node *astral.Identity) []auth.Authorizable {
+// chainRootedActions holds the actions a manager hands on along a contract chain through the
+// trusted member role and a Member does not, each asked of actor on node as the ops on node ask it.
+func chainRootedActions(actor, node *astral.Identity) []auth.Authorizable {
 	return []auth.Authorizable{
 		&vfs.ReadAction{Check: auth.NewCheck(actor), VFSID: node},
 		&objects.ReadObjectAction{Check: auth.NewCheck(actor), ObjectID: &astral.ObjectID{Size: 1}},
 		&objects.SearchObjectAction{Check: auth.NewCheck(actor), ObjectID: &astral.ObjectID{Size: 1}},
-		&services.DiscoverServiceAction{Check: auth.NewCheck(actor), Service: probeService, NodeID: node},
 	}
 }
 
-// TestGrantableActionsHavePrivilegedHandlers is the completeness check of grantableActions: for
-// each, a booted node registers a handler that admits a manager at a chain link. On a, the
-// subject s of a contract from a sibling p is refused each action while p is a Member, and holds
-// each once the user also makes p a manager.
-func TestGrantableActionsHavePrivilegedHandlers(t *testing.T) {
+// TestManagerPromotionRootsTheChainRootedActions is the completeness check of chainRootedActions:
+// on a, the subject s of a contract from a sibling p is refused each action while p is a Member,
+// and holds each once a U→p promotion contract makes p a manager. Discovery, which the manager
+// role backs for p alone, s never holds.
+func TestManagerPromotionRootsTheChainRootedActions(t *testing.T) {
 	a, p, s := nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig), nodetest.Run(t, connectConfig)
 	userID := a.Bootstrap("").Identity
 	ctx := astral.NewContext(nil)
@@ -241,6 +241,7 @@ func TestGrantableActionsHavePrivilegedHandlers(t *testing.T) {
 	// why after the membership: a indexes a contract p issued only once p's membership is in
 	// a's swarm state.
 	indexSigned(t, privilegedLink(p.Identity(), s.Identity(), a.Identity(), 0), p, s, a)
+	discover := &services.DiscoverServiceAction{Check: auth.NewCheck(s.Identity()), Service: probeService, NodeID: a.Identity()}
 	for _, power := range []bool{false, true} {
 		if power {
 			// why a second contract: the user gives p the power after its Membership.
@@ -252,10 +253,13 @@ func TestGrantableActionsHavePrivilegedHandlers(t *testing.T) {
 			}
 			storeSigned(t, promotion, a, p, a)
 		}
-		for _, action := range grantableActions(s.Identity(), a.Identity()) {
+		for _, action := range chainRootedActions(s.Identity(), a.Identity()) {
 			if got := authOf(a).Authorize(ctx, action); got != power {
 				t.Errorf("%v for s through a contract of p on a, p holding the manager role %v: authorized %v; want %v", action.ObjectType(), power, got, power)
 			}
+		}
+		if authOf(a).Authorize(ctx, discover) {
+			t.Errorf("discovery for s through a contract of p on a, p holding the manager role %v", power)
 		}
 	}
 }

@@ -1,7 +1,6 @@
 package sys_test
 
 import (
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -66,7 +65,7 @@ func requireNotPermitted(t *testing.T, what string, err error) {
 // token of the user, and apphost.list_tokens and auth.list_authorizers answer.
 // An app that apphost.register minted is refused create_token, and so is the
 // subject of a contract from the manager that names manage_token_action: the
-// index refuses that contract, since the action is not grantable.
+// manager's row answers only for the manager.
 func TestManagerMintsTheUserTokenOnItsClaimedNode(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -113,8 +112,8 @@ func TestManagerMintsTheUserTokenOnItsClaimedNode(t *testing.T) {
 	if err = authority.SignContract(ctx, extended); err != nil {
 		t.Fatalf("sign the manager's contract to the app: %v", err)
 	}
-	if err = authority.IndexContract(ctx, extended); !errors.Is(err, authapi.ErrInvalidClause) {
-		t.Fatalf("index the manager's contract to the app: %v; want %v", err, authapi.ErrInvalidClause)
+	if err = authority.IndexContract(ctx, extended); err != nil {
+		t.Fatalf("index the manager's contract to the app: %v", err)
 	}
 	_, err = apphostclient.New(n.Identity(), core.NewClientAs(n.Node, app.Identity)).
 		CreateToken(ctx, claim.Identity, astral.Duration(time.Hour))

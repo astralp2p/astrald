@@ -171,12 +171,6 @@ func indexClause(t *testing.T, authority *authsrc.Module, issuer, subject *astra
 	indexClauseObject(t, authority, issuer, subject, &authapi.Clause{Type: astral.String8(action), Delegation: astral.Uint8(delegation)})
 }
 
-// refuseActionClause checks that the index refuses the contract indexClause would index.
-func refuseActionClause(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, action string, delegation uint8) {
-	t.Helper()
-	refuseClause(t, authority, issuer, subject, &authapi.Clause{Type: astral.String8(action), Delegation: astral.Uint8(delegation)})
-}
-
 // refuseClause checks that the index refuses the contract indexClauseObject would index.
 func refuseClause(t *testing.T, authority *authsrc.Module, issuer, subject *astral.Identity, p *authapi.Clause) {
 	t.Helper()

@@ -122,15 +122,19 @@ func TestMemberKeepsConnectivityBetweenRealNodes(t *testing.T) {
 	}
 
 	resolve := clauseTo(m.Identity(), outsider.Identity(), nodes.ResolveEndpointsAction{}.ObjectType())
+	if err := authOf(a).IndexContract(astral.NewContext(nil), signedBy(t, resolve, m, outsider)); err != nil {
+		t.Fatalf("a indexes m's resolve_endpoints contract: %v", err)
+	}
+	if err := resolveOn(outsider, a); !errors.Is(err, authapi.ErrNotPermitted) {
+		t.Fatalf("the outsider after m's resolve_endpoints contract on a: %v; want %v", err, authapi.ErrNotPermitted)
+	}
+
 	member := clauseTo(m.Identity(), outsider.Identity(), user.SwarmMemberRole{}.ObjectType())
 	member.Clauses[0].Delegation = 1
-	for _, c := range []*authapi.Contract{resolve, member} {
-		sc := signedBy(t, c, m, outsider)
-		if err := authOf(a).IndexContract(astral.NewContext(nil), sc); !errors.Is(err, authapi.ErrInvalidClause) {
-			t.Fatalf("a indexes m's %v contract: %v; want %v", c.Clauses[0].Type, err, authapi.ErrInvalidClause)
-		}
-		if err := resolveOn(outsider, a); !errors.Is(err, authapi.ErrNotPermitted) {
-			t.Fatalf("the outsider after m's %v contract on a: %v; want %v", c.Clauses[0].Type, err, authapi.ErrNotPermitted)
-		}
+	if err := authOf(a).IndexContract(astral.NewContext(nil), signedBy(t, member, m, outsider)); !errors.Is(err, authapi.ErrInvalidClause) {
+		t.Fatalf("a indexes m's delegable member role contract: %v; want %v", err, authapi.ErrInvalidClause)
+	}
+	if err := resolveOn(outsider, a); !errors.Is(err, authapi.ErrNotPermitted) {
+		t.Fatalf("the outsider after m's member role contract on a: %v; want %v", err, authapi.ErrNotPermitted)
 	}
 }

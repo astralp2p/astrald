@@ -10,6 +10,8 @@ import (
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/sys"
 	sysclient "github.com/astralp2p/astral-go/api/sys/client"
+	"github.com/astralp2p/astral-go/api/tree"
+	treeclient "github.com/astralp2p/astral-go/api/tree/client"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -46,10 +48,10 @@ func grant(t *testing.T, ctx *astral.Context, authority authmod.Module, issuer, 
 	}
 }
 
-// TestManagerPassesVFSReadDownAContract: the walk ends at the sys manager's
-// vfs.read_action row for a contract issuer, so an app the manager contracts
-// to reads the VFS; an app whose contract issuer is not the manager does not.
-func TestManagerPassesVFSReadDownAContract(t *testing.T) {
+// TestManagerRootsNoVFSRead: the sys manager's vfs.read_action row is a Func
+// row, so it answers for the manager alone, and an app the manager contracts
+// to reads no VFS, as an app another app contracts to reads none.
+func TestManagerRootsNoVFSRead(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -71,18 +73,21 @@ func TestManagerPassesVFSReadDownAContract(t *testing.T) {
 	grant(t, ctx, authority, token.Identity, viaManager, read, listsVFS)
 	grant(t, ctx, authority, stranger, viaStranger, read, listsVFS)
 
-	if !authority.Authorize(ctx, &vfs.ReadAction{Check: auth.NewCheck(viaManager), VFSID: vfsID}) {
-		t.Fatalf("an app the manager contracts to for vfs.read_action: refused; want permitted")
+	if !authority.Authorize(ctx, &vfs.ReadAction{Check: auth.NewCheck(token.Identity), VFSID: vfsID}) {
+		t.Fatalf("the manager reading a VFS: refused; want permitted")
+	}
+	if authority.Authorize(ctx, &vfs.ReadAction{Check: auth.NewCheck(viaManager), VFSID: vfsID}) {
+		t.Fatalf("an app the manager contracts to for vfs.read_action: permitted; want refused")
 	}
 	if authority.Authorize(ctx, &vfs.ReadAction{Check: auth.NewCheck(viaStranger), VFSID: vfsID}) {
 		t.Fatalf("an app another app contracts to for vfs.read_action: permitted; want refused")
 	}
 }
 
-// TestManagerPassesRegisterSignerDownAContractWhileUnclaimed: an app the
-// manager contracts to may bind a signer on the unclaimed node, and no more
-// once the node is claimed.
-func TestManagerPassesRegisterSignerDownAContractWhileUnclaimed(t *testing.T) {
+// TestManagerRegistersASignerOnlyWhileUnclaimed: the manager may bind a
+// signer on the unclaimed node, and no more once the node is claimed; an app
+// the manager contracts to may never, since the manager's row is a Func row.
+func TestManagerRegistersASignerOnlyWhileUnclaimed(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -95,11 +100,14 @@ func TestManagerPassesRegisterSignerDownAContractWhileUnclaimed(t *testing.T) {
 	}
 	app := heldIdentity(t, ctx, n)
 	grant(t, ctx, authority, token.Identity, app, auth.RegisterSignerAction{}.ObjectType(), nil)
-	asksToBind := func() bool {
-		return authority.Authorize(ctx, &auth.RegisterSignerAction{Check: auth.NewCheck(app), Key: secp256k1api.PublicKey(secp256k1api.New())})
+	asksToBind := func(actor *astral.Identity) bool {
+		return authority.Authorize(ctx, &auth.RegisterSignerAction{Check: auth.NewCheck(actor), Key: secp256k1api.PublicKey(secp256k1api.New())})
 	}
-	if !asksToBind() {
-		t.Fatalf("an app the manager contracts to for register_signer_action on the unclaimed node: refused; want permitted")
+	if !asksToBind(token.Identity) {
+		t.Fatalf("the manager asking for register_signer_action on the unclaimed node: refused; want permitted")
+	}
+	if asksToBind(app) {
+		t.Fatalf("an app the manager contracts to for register_signer_action: permitted; want refused")
 	}
 
 	manager := core.NewClientAs(n.Node, token.Identity)
@@ -115,7 +123,40 @@ func TestManagerPassesRegisterSignerDownAContractWhileUnclaimed(t *testing.T) {
 		t.Fatalf("user.bootstrap with the key: %v", err)
 	}
 
-	if asksToBind() {
-		t.Fatalf("an app the manager contracts to for register_signer_action on the claimed node: permitted; want refused")
+	if asksToBind(token.Identity) {
+		t.Fatalf("the manager asking for register_signer_action on the claimed node: permitted; want refused")
 	}
+}
+
+// treeSetAs runs tree.set of a string at path on n as caller and returns the refusal it answers, or nil on an ack.
+func treeSetAs(ctx *astral.Context, n *nodetest.Node, caller *astral.Identity, path string) error {
+	client := treeclient.New(n.Identity(), core.NewClientAs(n.Node, caller))
+	node, err := client.Root().Create(ctx, path)
+	if err != nil {
+		return err
+	}
+	return node.Set(ctx, astral.NewString8("x"))
+}
+
+// TestManagerContractGrantsNoTreeWrite: the sys manager writes the tree as
+// itself, and an app it contracts to for tree.write_action does not, since
+// the manager's row answers only for the manager.
+func TestManagerContractGrantsNoTreeWrite(t *testing.T) {
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	token, err := sysclient.New(n.Identity(), core.NewClientAs(n.Node, n.Identity())).
+		RegisterManager(ctx, &sys.RegisterManagerRequest{Name: "manager"})
+	if err != nil {
+		t.Fatalf("sys.register_manager: %v", err)
+	}
+	app := heldIdentity(t, ctx, n)
+	grant(t, ctx, authority, token.Identity, app, tree.WriteAction{}.ObjectType(), nil)
+
+	if err = treeSetAs(ctx, n, token.Identity, "by_manager"); err != nil {
+		t.Fatalf("tree.set as the manager: %v", err)
+	}
+	requireNotPermitted(t, "tree.set as the subject of the manager's contract", treeSetAs(ctx, n, app, "by_app"))
 }

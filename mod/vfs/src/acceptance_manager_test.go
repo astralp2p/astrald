@@ -2,7 +2,6 @@ package vfs_test
 
 import (
 	"bytes"
-	"errors"
 	"testing"
 	"time"
 
@@ -168,7 +167,7 @@ func expectManagerChangesNothing(t *testing.T, a *acceptanceNode, manager, app *
 }
 
 // TestAcceptanceManagerContractPassesNothing (criterion 5): a contract the manager signs, with a read clause for
-// another app's VFS and a manage clause, is refused by the index and gives its subject neither action.
+// another app's VFS and a manage clause, gives its subject neither action, since the manager holds no chain root.
 func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
@@ -193,8 +192,8 @@ func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	if err := a.auth().SignContract(a.ctx, signed); err != nil {
 		t.Fatalf("sign the contract: %v", err)
 	}
-	if err := a.auth().IndexContract(a.ctx, signed); !errors.Is(err, auth.ErrInvalidClause) {
-		t.Fatalf("index the contract: %v; want %v", err, auth.ErrInvalidClause)
+	if err := a.auth().IndexContract(a.ctx, signed); err != nil {
+		t.Fatalf("index the contract: %v", err)
 	}
 
 	answer, err := a.call(subject.client, "vfs.statfs", query.Args{"vfs": owner.id})

@@ -34,3 +34,19 @@ func IsLocalQuery(ctx *astral.Context) bool {
 	origin, marked := ctx.Value(queryOriginKey{}).(string)
 	return marked && (origin == "" || origin == astral.OriginLocal)
 }
+
+type hopsBelowKey struct{}
+
+// WithHopsBelow returns a copy of ctx that carries the chain links between the actor a handler is asked about and the
+// caller.
+func WithHopsBelow(ctx *astral.Context, hops int) *astral.Context {
+	marked := ctx.WithFilters(ctx.Filters()...)
+	marked.Context = context.WithValue(marked.Context, hopsBelowKey{}, hops)
+	return marked
+}
+
+// HopsBelow returns the chain links between the actor a handler is asked about and the caller; 0 is the caller.
+func HopsBelow(ctx *astral.Context) int {
+	hops, _ := ctx.Value(hopsBelowKey{}).(int)
+	return hops
+}

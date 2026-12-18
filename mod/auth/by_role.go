@@ -7,7 +7,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// ByRole authorizes action A for an actor that holds role R and every limit accepts; a nil limit refuses.
+// ByRole authorizes A for an actor that holds role R and every limit accepts; a nil limit refuses. For an action it
+// answers above the caller only when R is marked ChainRoot().
 func ByRole[R auth.Role, A auth.Authorizable](limits ...func(*astral.Context, A) bool) TypedHandler {
 	return &byRole[R, A]{limits: limits}
 }
@@ -25,6 +26,11 @@ func (h *byRole[R, A]) ActionType() string { return typedFunc[A](nil).ActionType
 func (h *byRole[R, A]) Authorize(ctx *astral.Context, x auth.Authorizable) bool {
 	a, ok := x.(A)
 	if !ok {
+		return false
+	}
+	_, role := any(*new(A)).(auth.Role)
+	_, root := any(*new(R)).(interface{ ChainRoot() })
+	if !role && !root && HopsBelow(ctx) > 0 {
 		return false
 	}
 	for _, limit := range h.limits {

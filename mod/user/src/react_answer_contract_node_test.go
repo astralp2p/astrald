@@ -65,14 +65,16 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 }
 
 // TestPrivilegedNodeAnswersChainableActionsOnly: Privileged node a, wired as
-// astrald wires it, may approve a ContractRequest of Privileged host b for a
-// grantable action that a holds, and for no other clause of the table. The
-// reactor of a answers the allowed requests alone, and b builds their contracts.
+// astrald wires it, may approve a ContractRequest of Privileged host b for an
+// action a holds through a chain-root role, and for no other clause of the
+// table. The reactor of a answers the allowed requests alone, and b builds
+// their contracts.
 //
 // why the allowed requests last: a pass reads the whole set, so the pass that
 // answers them has read every refused request.
 // why the unscoped discovery is refused: a discovery clause needs a scope
-// (auth.ValidateClause).
+// (auth.ValidateClause). why the scoped one too: the manager role that backs
+// discovery is no chain root.
 func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 	a, b := runJoinedPair(t, "manage_swarm")
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
@@ -99,9 +101,9 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 		{"register a finder", clauseOf(objectsapi.RegisterFinderAction{}.ObjectType()), false},
 		{"register an indexer", clauseOf(indexing.RegisterIndexerAction{}.ObjectType()), false},
 		{"the member role", clauseOf(user.SwarmMemberRole{}.ObjectType()), false},
+		{"scoped discovery", clauseOf(discovery, scope), false},
 		{"read objects", clauseOf(objectsapi.ReadObjectAction{}.ObjectType()), true},
 		{"search objects", clauseOf(objectsapi.SearchObjectAction{}.ObjectType()), true},
-		{"scoped discovery", clauseOf(discovery, scope), true},
 	}
 	ids := make([]*astral.ObjectID, len(cases))
 	for i, c := range cases {
@@ -132,7 +134,8 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 
 // TestHostLocalActionIsNotApproved: Member host b files a ContractRequest
 // for RegisterFinder for an app it hosts. The user's approval on Privileged
-// node a answers "no power", since the action is not grantable.
+// node a answers "no power", since the user's row for it answers for the user
+// alone.
 func TestHostLocalActionIsNotApproved(t *testing.T) {
 	a, b := runJoinedPair(t)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)

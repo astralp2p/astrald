@@ -403,20 +403,20 @@ func TestRequestContractFilesAgainWhenTheAnsweredChainIsNotLive(t *testing.T) {
 }
 
 // TestRequestContractRefusesInvalidClause: a role, even at Delegation 0, an
-// action that is not grantable and an invalid clause refuse the call before a
-// request is filed.
+// action with constraints it takes not and an invalid clause refuse the call
+// before a request is filed.
 func TestRequestContractRefusesInvalidClause(t *testing.T) {
 	for name, tc := range map[string]struct {
 		clause *authapi.Clause
 		want   string
 	}{
-		"a role":              {unconstrainedClauses(user.SwarmMemberRole{}.ObjectType())[0], "a role is not requestable"},
-		"the hosting role":    {unconstrainedClauses(apphostapi.HostedIdentityRole{}.ObjectType())[0], "a role is not requestable"},
-		"sudo":                {unconstrainedClauses(shell.SudoAction{}.ObjectType())[0], "not grantable"},
-		"hold_object":         {unconstrainedClauses(apphostapi.HoldObjectAction{}.ObjectType())[0], "not grantable"},
-		"a derived action":    {unconstrainedClauses(user.AdoptNodeAction{}.ObjectType())[0], "not grantable"},
-		"an unknown action":   {unconstrainedClauses("test.unknown_action")[0], "unknown type"},
-		"constraints missing": {unconstrainedClauses(vfs.ReadAction{}.ObjectType())[0], "requires constraints"},
+		"a role":                  {unconstrainedClauses(user.SwarmMemberRole{}.ObjectType())[0], "a role is not requestable"},
+		"the hosting role":        {unconstrainedClauses(apphostapi.HostedIdentityRole{}.ObjectType())[0], "a role is not requestable"},
+		"constrained sudo":        {constrainedClause(shell.SudoAction{}.ObjectType()), "takes no constraints"},
+		"constrained hold_object": {constrainedClause(apphostapi.HoldObjectAction{}.ObjectType()), "takes no constraints"},
+		"constrained adopt_node":  {constrainedClause(user.AdoptNodeAction{}.ObjectType()), "takes no constraints"},
+		"an unknown action":       {unconstrainedClauses("test.unknown_action")[0], "unknown type"},
+		"constraints missing":     {unconstrainedClauses(vfs.ReadAction{}.ObjectType())[0], "requires constraints"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newContractHost(t, astral.GenerateIdentity())

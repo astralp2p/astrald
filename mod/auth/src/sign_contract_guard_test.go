@@ -187,7 +187,7 @@ func TestSignContractRefusesInvalidClauses(t *testing.T) {
 		name   string
 		clause *auth.Clause
 	}{
-		{"a derived action", &auth.Clause{Type: astral.String8(user.SeeSwarmAction{}.ObjectType())}},
+		{"a constrained action that takes no constraints", &auth.Clause{Type: astral.String8(user.SeeSwarmAction{}.ObjectType()), Constraints: ackBundle(t)}},
 		{"a delegable role", &auth.Clause{Type: astral.String8(apphost.HostedIdentityRole{}.ObjectType()), Delegation: 1}},
 		{"an unknown type", &auth.Clause{Type: "mod.nope.action"}},
 		{"a bare role check", &auth.Clause{Type: astral.String8(auth.RoleCheck{}.ObjectType())}},
@@ -211,7 +211,7 @@ func TestSignContractRefusesInvalidClauses(t *testing.T) {
 	r := newGuardRig(t)
 	valid := contractOf(r.app, r.app, &apphost.HostedIdentityRole{}, &objects.ReadObjectAction{}, &auth.RegisterSignerAction{})
 	if _, ok := signAnswer(t, r, r.app, valid).(*auth.SignedContract); !ok {
-		t.Fatal("a contract of a role and grantable actions was not signed")
+		t.Fatal("a contract of a role and actions was not signed")
 	}
 }
 

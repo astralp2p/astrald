@@ -446,7 +446,7 @@ func TestRegistrationSignsTheHostingContractAlone(t *testing.T) {
 }
 
 // TestProvisionAppSignsManagerClausesAsGiven: sys.register_manager passes the
-// manager's grantable clauses through ProvisionApp, which signs them, with the
+// manager's clauses through ProvisionApp, which signs them, with the
 // Delegation they carry, in the manager's one hosting contract.
 func TestProvisionAppSignsManagerClausesAsGiven(t *testing.T) {
 	mod := hostingRegistrar(t)

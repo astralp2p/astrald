@@ -300,7 +300,7 @@ func TestSeeSwarmByMemberRole(t *testing.T) {
 	}
 	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID, "a manager": privileged, "a trusted member": trusted, "a plain member": member} {
 		subject := astral.GenerateIdentity()
-		refuseActionClause(t, authority, signer, subject, seeSwarmType, 0)
+		indexClause(t, authority, signer, subject, seeSwarmType, 0)
 		if authority.Authorize(ctx, seeSwarmAction(subject)) {
 			t.Errorf("the subject of a see_swarm contract %s signed reads the swarm", name)
 		}
@@ -416,7 +416,7 @@ func TestMemberRoleBacksResolveEndpoints(t *testing.T) {
 
 	for name, signer := range map[string]*astral.Identity{"the user": userID, "this node": nodeID, "a member": member} {
 		subject := astral.GenerateIdentity()
-		refuseActionClause(t, authority, signer, subject, nodes.ResolveEndpointsAction{}.ObjectType(), 0)
+		indexClause(t, authority, signer, subject, nodes.ResolveEndpointsAction{}.ObjectType(), 0)
 		if authority.Authorize(ctx, resolve(subject)) {
 			t.Errorf("the subject of a resolve_endpoints contract %s signed resolves endpoints", name)
 		}
@@ -425,8 +425,8 @@ func TestMemberRoleBacksResolveEndpoints(t *testing.T) {
 
 // TestManageMnemonicIsTheLocalUser: the user manages the mnemonic on a query
 // that originates on this node, and not from a link or an unmarked context;
-// this node and a manager do not, and the index refuses a manage_mnemonic
-// contract the user signs.
+// this node and a manager do not, and neither does the subject of a
+// manage_mnemonic contract the user signs.
 func TestManageMnemonicIsTheLocalUser(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := authWalk(t, userID, nodeID)
@@ -455,7 +455,7 @@ func TestManageMnemonicIsTheLocalUser(t *testing.T) {
 	}
 
 	subject := astral.GenerateIdentity()
-	refuseActionClause(t, authority, userID, subject, user.ManageMnemonicAction{}.ObjectType(), 0)
+	indexClause(t, authority, userID, subject, user.ManageMnemonicAction{}.ObjectType(), 0)
 	if authority.Authorize(query(astral.OriginLocal), mnemonic(subject)) {
 		t.Error("the subject of a manage_mnemonic contract the user signed manages the mnemonic")
 	}

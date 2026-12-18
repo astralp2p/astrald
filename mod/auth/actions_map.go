@@ -19,7 +19,7 @@ type TypedHandler interface {
 	ActionType() string
 }
 
-// Func authorizes action T with p, a predicate over T or over any Authorizable.
+// Func authorizes T with p, a predicate over T or over any Authorizable. For an action it answers only for the caller.
 func Func[T auth.Authorizable, P func(*astral.Context, T) bool | func(*astral.Context, auth.Authorizable) bool](p P) TypedHandler {
 	if f, ok := any(p).(func(*astral.Context, T) bool); ok {
 		return typedFunc[T](f)
@@ -32,7 +32,13 @@ type typedFunc[T auth.Authorizable] func(*astral.Context, T) bool
 
 func (f typedFunc[T]) Authorize(ctx *astral.Context, action auth.Authorizable) bool {
 	t, ok := action.(T)
-	return ok && f(ctx, t)
+	if !ok {
+		return false
+	}
+	if _, role := any(*new(T)).(auth.Role); !role && HopsBelow(ctx) > 0 {
+		return false
+	}
+	return f(ctx, t)
 }
 
 func (typedFunc[T]) ActionType() string {

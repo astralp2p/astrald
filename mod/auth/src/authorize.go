@@ -3,12 +3,13 @@ package auth
 import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // Authorize checks whether the action is permitted: by a handler registered for its type, through a chain of
-// contracts delegating it from an identity a handler allows down to the actor, or by an external authority. Each
-// chain link needs a matching clause whose Delegation covers the links below it and whose constraints pass. A veto
-// (AddVeto) refuses an identity at every level it names.
+// contracts delegating it from an identity a handler allows down to the actor, or, for the actor alone, by an external
+// authority. Each chain link needs a matching clause whose Delegation covers the links below it and whose constraints
+// pass. A veto (AddVeto) refuses an identity at every level it names.
 func (mod *Module) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	return mod.walk(ctx, action, 0)
 }
@@ -48,8 +49,9 @@ func (mod *Module) authorize(ctx *astral.Context, action authapi.Authorizable, h
 		}
 	}
 
+	hctx := authmod.WithHopsBelow(ctx, hopsBelow)
 	for _, h := range mod.get(actionType) {
-		if h.Authorize(ctx, action) {
+		if h.Authorize(hctx, action) {
 			if hopsBelow == 0 {
 				mod.log.Logv(1, "allow %v %v", actor, actionType)
 			}
@@ -88,15 +90,17 @@ func (mod *Module) authorize(ctx *astral.Context, action authapi.Authorizable, h
 		}
 	}
 
+	if hopsBelow > 0 {
+		return false
+	}
+
 	// why last: the external authority may leave the host, so handlers and contracts answer first.
 	ext, ok := mod.external.Get(externalKey(actionType, actor))
 	if !ok {
 		ext, ok = mod.external.Get(actionType)
 	}
 	if ok && ext.Authorize(ctx, action) {
-		if hopsBelow == 0 {
-			mod.log.Logv(1, "allow %v %v (external)", actor, actionType)
-		}
+		mod.log.Logv(1, "allow %v %v (external)", actor, actionType)
 		return true
 	}
 

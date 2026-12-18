@@ -142,8 +142,8 @@ func TestAuthorizeChecksAuthorizationBeforeExistence(t *testing.T) {
 	if err := f.authorize(missing, f.mod.identity, accessRead); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
 		t.Errorf("the node on a missing VFS = %v, want no such vfs", err)
 	}
-	if err := f.authorize(missing, missing, accessWrite); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
-		t.Errorf("the identity of a missing VFS = %v, want no such vfs", err)
+	if err := f.authorize(missing, missing, accessWrite); !errors.Is(err, vfsapi.ErrNotPermitted) {
+		t.Errorf("the identity of a missing VFS = %v, want not permitted: it holds no vfs.owner_role", err)
 	}
 }
 

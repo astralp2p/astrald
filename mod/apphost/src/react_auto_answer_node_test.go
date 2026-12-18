@@ -1,7 +1,6 @@
 package apphost_test
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -116,7 +115,7 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *cryptoapi.Pri
 // refuses to approve the host's own registration as the node with "no power",
 // for the host and for the user calling it, and the host holds no Approval of
 // it. An app the host signs the answer action to may not call the op, since
-// the host's index refuses that contract.
+// the host's rows for that action answer only for the host.
 //
 // why the user too: the host would issue the Approval as the node, and the
 // host may not approve its own registration.
@@ -152,8 +151,8 @@ func TestAnswerRequestOnMemberHostSwitchOffReportsNoPower(t *testing.T) {
 	}
 }
 
-// grantAnswer has n sign a contract from n to app for the answer action of an
-// app registration, and checks that n's index refuses it: the action is not grantable.
+// grantAnswer has n sign and index a contract from n to app for the answer
+// action of an app registration.
 func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astral.Identity) {
 	t.Helper()
 	sc := &authapi.SignedContract{Contract: &authapi.Contract{
@@ -166,8 +165,8 @@ func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astra
 	if err := authority.SignContract(ctx, sc); err != nil {
 		t.Fatalf("sign the answer contract of %v: %v", app, err)
 	}
-	if err := authority.IndexContract(ctx, sc); !errors.Is(err, authapi.ErrInvalidClause) {
-		t.Fatalf("index the answer contract of %v: %v; want %v", app, err, authapi.ErrInvalidClause)
+	if err := authority.IndexContract(ctx, sc); err != nil {
+		t.Fatalf("index the answer contract of %v: %v", app, err)
 	}
 }
 

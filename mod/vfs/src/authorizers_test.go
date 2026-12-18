@@ -2,7 +2,6 @@ package vfs
 
 import (
 	"crypto/sha256"
-	"errors"
 	"io"
 	"os"
 	"testing"
@@ -125,14 +124,6 @@ func authzIndex(t *testing.T, authority authmod.Module, sc *authapi.SignedContra
 	}
 }
 
-func authzRefused(t *testing.T, authority authmod.Module, sc *authapi.SignedContract) {
-	t.Helper()
-
-	if err := authority.IndexContract(testContext(), sc); !errors.Is(err, authapi.ErrInvalidClause) {
-		t.Fatalf("index contract: %v; want %v", err, authapi.ErrInvalidClause)
-	}
-}
-
 func readAction(actor, vfs *astral.Identity) *vfsapi.ReadAction {
 	return &vfsapi.ReadAction{Check: authapi.NewCheck(actor), VFSID: vfs}
 }
@@ -157,7 +148,9 @@ func TestTheVFSIdentityIsAllowedOnItsOwnVFSOnly(t *testing.T) {
 	mod := testModule(t)
 	rows := newFakeAuth(mod)
 	ctx := testContext()
-	own, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	own, other, without := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, mod, own)
+	createVFS(t, mod, other)
 
 	if !rows.Authorize(ctx, readAction(own, own)) || !rows.Authorize(ctx, writeAction(own, own)) {
 		t.Fatal("the VFS identity is refused on its own VFS")
@@ -168,8 +161,8 @@ func TestTheVFSIdentityIsAllowedOnItsOwnVFSOnly(t *testing.T) {
 	if rows.Authorize(ctx, manageAction(own)) {
 		t.Fatal("a VFS identity is allowed to manage")
 	}
-	if ownsRead(ctx, readAction(nil, nil)) || ownsWrite(ctx, writeAction(nil, nil)) {
-		t.Fatal("the zero identity matches the zero VFS")
+	if rows.Authorize(ctx, readAction(without, without)) || rows.Authorize(ctx, writeAction(without, without)) {
+		t.Fatal("an identity without a VFS on this node is allowed on its own identity")
 	}
 }
 
@@ -190,6 +183,7 @@ func TestTheHandlersAnswerThroughTheAuthModule(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, mod, vfs)
 
 	switch {
 	case !authority.Authorize(ctx, readAction(vfs, vfs)):
@@ -229,21 +223,53 @@ func TestAContractIsHonouredOnlyOnceIndexed(t *testing.T) {
 	}
 }
 
-// TestAContractFromARootCallerIsHonoured: a write contract from the user is honoured; the index refuses a manage
-// contract from the node, since vfs.manage_action is not grantable.
-func TestAContractFromARootCallerIsHonoured(t *testing.T) {
+// TestAContractFromAFuncRowGrantsNothing: a write contract from the user and a manage contract from the node are
+// indexed, and neither is honoured, since their Func rows answer only for the caller.
+func TestAContractFromAFuncRowGrantsNothing(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, app, operator := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, mod, vfs)
 
 	authzIndex(t, authority, authzContract(t, mod.User.Identity(), app, &vfsapi.WriteAction{}, vfs))
-	authzRefused(t, authority, authzContract(t, mod.identity, operator, &vfsapi.ManageAction{}))
+	authzIndex(t, authority, authzContract(t, mod.identity, operator, &vfsapi.ManageAction{}))
 
-	if !authority.Authorize(ctx, writeAction(app, vfs)) {
-		t.Fatal("a write contract from the user is not honoured")
+	if authority.Authorize(ctx, writeAction(app, vfs)) {
+		t.Fatal("a write contract from the user is honoured")
 	}
 	if authority.Authorize(ctx, manageAction(operator)) {
-		t.Fatal("a refused manage contract from the node is honoured")
+		t.Fatal("a manage contract from the node is honoured")
+	}
+}
+
+// TestOwnerRoleRootsVFSContracts: the owner of a VFS lends reads and writes of that VFS down a contract, and nothing
+// else: not another VFS, and not the role itself.
+func TestOwnerRoleRootsVFSContracts(t *testing.T) {
+	mod, authority := authzModule(t)
+	ctx := testContext()
+	b, c, d, x, y := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	createVFS(t, mod, b)
+	createVFS(t, mod, d)
+	createVFS(t, mod, x)
+
+	authzIndex(t, authority, authzContract(t, b, c, &vfsapi.ReadAction{}, b, d))
+	authzIndex(t, authority, authzContract(t, b, c, &vfsapi.WriteAction{}, b))
+	authzIndex(t, authority, authzContract(t, x, y, &vfsapi.OwnerRole{}))
+
+	if _, err := mod.vfsOf(c, b).volume(ctx, accessRead); err != nil {
+		t.Errorf("C reads VFS B through B's contract: %v", err)
+	}
+	if _, err := mod.vfsOf(c, b).volume(ctx, accessWrite); err != nil {
+		t.Errorf("C writes VFS B through B's contract: %v", err)
+	}
+	if authority.Authorize(ctx, readAction(c, d)) {
+		t.Error("C reads VFS D through B's contract, which lists D")
+	}
+	if authority.Authorize(ctx, &vfsapi.OwnerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(y)}}) {
+		t.Error("Y holds vfs.owner_role through X's contract")
+	}
+	if authority.Authorize(ctx, readAction(y, x)) || authority.Authorize(ctx, readAction(y, y)) {
+		t.Error("Y reads a VFS through X's role contract")
 	}
 }
 
@@ -346,9 +372,9 @@ func TestObjectRowsFollowTheVFSOfTheObject(t *testing.T) {
 	}
 }
 
-// TestAVFSIdentityHandsReadingItsObjectsDownAContract: object reads and searches are grantable, so a contract from
-// the VFS identity covers the objects its VFS holds and no others; a VFS read contract covers none.
-func TestAVFSIdentityHandsReadingItsObjectsDownAContract(t *testing.T) {
+// TestAVFSIdentityLendsNoObjectReads: the object rows of the vfs module are Func rows, so a read or search contract
+// from the VFS identity covers none of the objects its VFS holds, and neither does a VFS read contract.
+func TestAVFSIdentityLendsNoObjectReads(t *testing.T) {
 	mod, authority := authzModule(t)
 	ctx := testContext()
 	vfs, other, app, reader := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -365,10 +391,10 @@ func TestAVFSIdentityHandsReadingItsObjectsDownAContract(t *testing.T) {
 		t.Fatal("the VFS identity is refused its own file")
 	case !authority.Authorize(ctx, searchObjectAction(vfs, file.ObjectID)):
 		t.Fatal("the VFS identity is refused a search for its own file")
-	case !authority.Authorize(ctx, readObjectAction(app, file.ObjectID)):
-		t.Fatal("a read contract from the VFS identity does not read its file")
-	case !authority.Authorize(ctx, searchObjectAction(app, file.ObjectID)):
-		t.Fatal("a search contract from the VFS identity does not find its file")
+	case authority.Authorize(ctx, readObjectAction(app, file.ObjectID)):
+		t.Fatal("a read contract from the VFS identity reads its file")
+	case authority.Authorize(ctx, searchObjectAction(app, file.ObjectID)):
+		t.Fatal("a search contract from the VFS identity finds its file")
 	case authority.Authorize(ctx, readObjectAction(app, foreign.ObjectID)):
 		t.Fatal("a read contract from the VFS identity reads a file of another VFS")
 	case authority.Authorize(ctx, searchObjectAction(app, foreign.ObjectID)):

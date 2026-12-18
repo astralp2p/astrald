@@ -841,8 +841,8 @@ func TestFilerCapStopsNameRotation(t *testing.T) {
 	}
 }
 
-// TestProvisionAppSignsAGrantableClause: a grantable clause passes ProvisionApp and is signed into the hosting contract.
-func TestProvisionAppSignsAGrantableClause(t *testing.T) {
+// TestProvisionAppSignsAnActionClause: an action clause passes ProvisionApp and is signed into the hosting contract.
+func TestProvisionAppSignsAnActionClause(t *testing.T) {
 	steps := &registerSteps{}
 	mod := hostingRegistrar(t)
 	mod.Auth = registerAuth{steps: steps}

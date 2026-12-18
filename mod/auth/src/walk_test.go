@@ -1,10 +1,12 @@
 package auth
 
 import (
-	authmod "github.com/astralp2p/astrald/mod/auth"
 	"io"
+	"slices"
 	"testing"
 	"time"
+
+	authmod "github.com/astralp2p/astrald/mod/auth"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
@@ -15,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// testAction mirrors a grantable action: constraints pass only when absent.
+// testAction is an action whose constraints pass only when absent.
 type testAction struct {
 	authapi.Check
 }
@@ -23,9 +25,37 @@ type testAction struct {
 // astral:blueprint-ignore
 func (testAction) ObjectType() string { return "test.action" }
 
-func (testAction) Grantable() {}
+// testRootRole is a role marked ChainRoot, so its ByRole rows answer for an issuer.
+type testRootRole struct {
+	authapi.RoleCheck
+}
 
-func init() { astral.MustAdd(&testAction{}) }
+// astral:blueprint-ignore
+func (testRootRole) ObjectType() string { return "test.root_role" }
+
+func (testRootRole) ChainRoot() {}
+
+func (r testRootRole) WriteTo(w io.Writer) (int64, error) { return astral.Objectify(&r).WriteTo(w) }
+
+func (r *testRootRole) ReadFrom(rd io.Reader) (int64, error) { return astral.Objectify(r).ReadFrom(rd) }
+
+// testRole is a role without the marker.
+type testRole struct {
+	authapi.RoleCheck
+}
+
+// astral:blueprint-ignore
+func (testRole) ObjectType() string { return "test.role" }
+
+func (r testRole) WriteTo(w io.Writer) (int64, error) { return astral.Objectify(&r).WriteTo(w) }
+
+func (r *testRole) ReadFrom(rd io.Reader) (int64, error) { return astral.Objectify(r).ReadFrom(rd) }
+
+func init() {
+	astral.MustAdd(&testAction{})
+	astral.MustAdd(&testRootRole{})
+	astral.MustAdd(&testRole{})
+}
 
 func (a testAction) WriteTo(w io.Writer) (int64, error) {
 	return astral.Objectify(&a).WriteTo(w)
@@ -55,11 +85,12 @@ func testModule(t *testing.T) *Module {
 	return &Module{db: db, log: log.New(astral.GenerateIdentity())}
 }
 
-// allowRoot registers a direct rule allowing only root to perform testAction.
+// allowRoot gives root testRootRole, which backs testAction down a chain.
 func allowRoot(mod *Module, root *astral.Identity) {
-	mod.Add(authmod.Func[*testAction](func(ctx *astral.Context, a *testAction) bool {
-		return a.Actor().IsEqual(root)
-	}))
+	mod.Add(
+		authmod.Func[*testRootRole](func(_ *astral.Context, r *testRootRole) bool { return r.Actor().IsEqual(root) }),
+		authmod.ByRole[*testRootRole, *testAction](),
+	)
 }
 
 func dummySig() *crypto.Signature {
@@ -477,37 +508,125 @@ func TestAuthorizeVetoRefusesSudo(t *testing.T) {
 	}
 }
 
-// TestAuthorizeVetoPrecedesTheExternalAuthority: no question about a vetoed
-// actor reaches the authority, at the first level or at an issuer's.
+// TestAuthorizeVetoPrecedesTheExternalAuthority: no question about a vetoed actor reaches the authority.
 func TestAuthorizeVetoPrecedesTheExternalAuthority(t *testing.T) {
 	mod := testModule(t)
 	ctx := astral.NewContext(nil)
 	vetoedActor := astral.GenerateIdentity()
-	issuer := astral.GenerateIdentity()
-	subject := astral.GenerateIdentity()
-	seedContract(t, mod, issuer, subject, testClause(0))
+	other := astral.GenerateIdentity()
 
-	// the authority permits the vetoed actor and the issuer, and not the subject
 	stub := withAuthority(t, mod)
-	stub.allow = map[string]bool{vetoedActor.String(): true, issuer.String(): true}
+	stub.allow = map[string]bool{vetoedActor.String(): true, other.String(): true}
 
-	if !mod.Authorize(ctx, action(vetoedActor)) || !mod.Authorize(ctx, action(subject)) {
-		t.Fatal("want allow from the authority, directly and through the issuer, before the veto")
+	if !mod.Authorize(ctx, action(vetoedActor)) {
+		t.Fatal("want allow from the authority before the veto")
 	}
 	stub.asked = nil
-	vetoing(mod, vetoedActor, issuer)
+	vetoing(mod, vetoedActor)
 
 	if mod.Authorize(ctx, action(vetoedActor)) {
 		t.Fatal("vetoed actor: want deny though the authority allows it")
 	}
-	if mod.Authorize(ctx, action(subject)) {
-		t.Fatal("subject: want deny - the only path runs through a vetoed issuer")
-	}
-	if stub.askedAbout(vetoedActor) || stub.askedAbout(issuer) {
+	if stub.askedAbout(vetoedActor) {
 		t.Fatalf("the authority was asked about a vetoed identity: %v", stub.asked)
 	}
-	// note: the subject's own level is not vetoed, so the authority is asked there.
-	if !stub.askedAbout(subject) {
-		t.Fatal("the authority was not asked about the unvetoed subject")
+	if !mod.Authorize(ctx, action(other)) {
+		t.Fatal("other: want allow from the authority - no veto names it")
+	}
+}
+
+// TestFuncAnswersOnlyTheCaller: a Func row for an action allows its actor as the caller, and no contract from it
+// passes the action on.
+func TestFuncAnswersOnlyTheCaller(t *testing.T) {
+	mod := testModule(t)
+	ctx := astral.NewContext(nil)
+	root, leaf := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod.Add(authmod.Func[*testAction](func(_ *astral.Context, a *testAction) bool { return a.Actor().IsEqual(root) }))
+	seedContract(t, mod, root, leaf, testClause(1))
+
+	if !mod.Authorize(ctx, action(root)) {
+		t.Fatal("root: want allow as the caller")
+	}
+	if mod.Authorize(ctx, action(leaf)) {
+		t.Fatal("leaf: want deny - a Func row does not answer for an issuer")
+	}
+	if mod.AuthorizeIssuer(ctx, action(root)) {
+		t.Fatal("root as issuer: want deny")
+	}
+}
+
+// TestByRoleAnswersAnIssuerOnlyForAChainRoot: an unmarked role backs an action for the caller alone; a role marked
+// ChainRoot backs it down a chain too.
+func TestByRoleAnswersAnIssuerOnlyForAChainRoot(t *testing.T) {
+	ctx := astral.NewContext(nil)
+	root, leaf := astral.GenerateIdentity(), astral.GenerateIdentity()
+
+	mod := testModule(t)
+	mod.Add(
+		authmod.Func[*testRole](func(_ *astral.Context, r *testRole) bool { return r.Actor().IsEqual(root) }),
+		authmod.ByRole[*testRole, *testAction](),
+	)
+	seedContract(t, mod, root, leaf, testClause(0))
+	if !mod.Authorize(ctx, action(root)) {
+		t.Fatal("root: want allow through the unmarked role")
+	}
+	if mod.Authorize(ctx, action(leaf)) {
+		t.Fatal("leaf: want deny - the unmarked role does not root a chain")
+	}
+
+	mod = testModule(t)
+	allowRoot(mod, root)
+	seedContract(t, mod, root, leaf, testClause(0))
+	if !mod.Authorize(ctx, action(leaf)) {
+		t.Fatal("leaf: want allow - the chain-root role answers for the issuer")
+	}
+}
+
+// TestRoleRowsAnswerAtAnyHop: a role clause is vouched for by the issuer's own rows for the role, whether a Func row
+// or a ByRole row over another role, and neither needs the marker.
+func TestRoleRowsAnswerAtAnyHop(t *testing.T) {
+	ctx := astral.NewContext(nil)
+	root, leaf := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := testModule(t)
+	mod.Add(
+		authmod.Func[*testRole](func(_ *astral.Context, r *testRole) bool { return r.Actor().IsEqual(root) }),
+		authmod.ByRole[*testRole, *testRootRole](),
+	)
+	seedContract(t, mod, root, leaf, &authapi.Clause{Type: "test.role"}, &authapi.Clause{Type: "test.root_role"})
+
+	if !mod.Authorize(ctx, &testRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(leaf)}}) {
+		t.Fatal("leaf: want test.role through the Func row of its issuer")
+	}
+	if !mod.Authorize(ctx, &testRootRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(leaf)}}) {
+		t.Fatal("leaf: want test.root_role through the ByRole row of its issuer")
+	}
+}
+
+// TestHandlersSeeTheirHop: a handler reads the hop it answers at, and the role a ByRole row asks starts a fresh walk
+// at 0.
+func TestHandlersSeeTheirHop(t *testing.T) {
+	ctx := astral.NewContext(nil)
+	root, leaf := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod := testModule(t)
+	var roleHops []int
+	mod.Add(
+		authmod.Func[*testRootRole](func(ctx *astral.Context, r *testRootRole) bool {
+			roleHops = append(roleHops, authmod.HopsBelow(ctx))
+			return r.Actor().IsEqual(root)
+		}),
+		authmod.ByRole[*testRootRole, *testAction](func(ctx *astral.Context, a *testAction) bool {
+			return authmod.HopsBelow(ctx) == 1
+		}),
+	)
+	seedContract(t, mod, root, leaf, testClause(0))
+
+	if !mod.Authorize(ctx, action(leaf)) {
+		t.Fatal("leaf: want allow - the limit sees hop 1")
+	}
+	if len(roleHops) == 0 || slices.ContainsFunc(roleHops, func(h int) bool { return h != 0 }) {
+		t.Fatalf("the role was asked at hops %v; want 0", roleHops)
+	}
+	if mod.Authorize(ctx, action(root)) {
+		t.Fatal("root: want deny - the limit sees hop 0")
 	}
 }

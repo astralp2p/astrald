@@ -294,14 +294,15 @@ func TestAcceptanceEvaluatorIsAskedAboutItsOwnVFSOnly(t *testing.T) {
 	}
 }
 
-// TestAcceptanceRegisterWithoutAVFS: apphost.register with the VFS switch off leaves no VFS.
+// TestAcceptanceRegisterWithoutAVFS: apphost.register with the VFS switch off leaves no VFS, so the app holds no
+// vfs.owner_role.
 func TestAcceptanceRegisterWithoutAVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	app := a.registerAppWith(&apphost.RegisterRequest{Vfs: astral.NewBool(false)})
 
 	answer, err := a.call(app.client, "vfs.statfs", nil)
-	if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfs.ErrNoSuchVFS.Error() {
-		t.Fatalf("vfs.statfs answered %#v, %v; want no such vfs", answer, err)
+	if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfs.ErrNotPermitted.Error() {
+		t.Fatalf("vfs.statfs answered %#v, %v; want not permitted", answer, err)
 	}
 }

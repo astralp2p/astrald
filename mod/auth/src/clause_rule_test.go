@@ -12,14 +12,15 @@ import (
 	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
-// vfsReadChain is a module whose handler allows only nodeID to read any VFS.
-func vfsReadChain(t *testing.T, nodeID *astral.Identity) *Module {
+// vfsReadChain is a module where only root holds vfs.OwnerRole, a chain root that backs reading any VFS.
+func vfsReadChain(t *testing.T, root *astral.Identity) *Module {
 	t.Helper()
 
 	mod := admitModule(t)
-	mod.Add(authmod.Func[*vfs.ReadAction](func(_ *astral.Context, a *vfs.ReadAction) bool {
-		return a.Actor().IsEqual(nodeID)
-	}))
+	mod.Add(
+		authmod.Func[*vfs.OwnerRole](func(_ *astral.Context, r *vfs.OwnerRole) bool { return r.Actor().IsEqual(root) }),
+		authmod.ByRole[*vfs.OwnerRole, *vfs.ReadAction](),
+	)
 	return mod
 }
 
@@ -42,11 +43,12 @@ func role(typ string, delegation uint8) *authapi.Clause {
 }
 
 // TestIndexRefusesInvalidClauses: the index refuses, and stores nothing of, a contract with a role
-// delegable past its subject, a derived action, an unknown type, a bare role check or a nil clause, beside a valid clause.
+// delegable past its subject, constraints an action takes not, an unknown type, a bare role check or a nil clause,
+// beside a valid clause.
 func TestIndexRefusesInvalidClauses(t *testing.T) {
 	for name, bad := range map[string]*authapi.Clause{
 		"swarm_member_role at delegation 1": role(user.SwarmMemberRole{}.ObjectType(), 1),
-		"a derived action":                  {Type: astral.String8(user.AdoptNodeAction{}.ObjectType())},
+		"a constrained adopt_node_action":   {Type: astral.String8(user.AdoptNodeAction{}.ObjectType()), Constraints: ackBundle(t)},
 		"an unknown type":                   {Type: "mod.nope.action"},
 		"a bare role check":                 {Type: astral.String8(authapi.RoleCheck{}.ObjectType())},
 		"a nil clause":                      nil,
@@ -87,7 +89,7 @@ func TestIndexAdmitsMembershipRoles(t *testing.T) {
 // clause does: it attenuates by constraints at every link, expires, and passes only as far as
 // each link's Delegation allows.
 func TestVFSReadContractChains(t *testing.T) {
-	nodeID, mid, app, v, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	root, mid, app, v, other := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	type link struct {
 		issuer, subject *astral.Identity
@@ -100,25 +102,25 @@ func TestVFSReadContractChains(t *testing.T) {
 		want  bool
 	}{
 		{"no contract", nil, false},
-		{"one link from the node", []link{{nodeID, app, vfsRead(0, v), time.Hour}}, true},
-		{"an expired contract", []link{{nodeID, app, vfsRead(0, v), -time.Hour}}, false},
-		{"constraints naming another VFS", []link{{nodeID, app, vfsRead(0, other), time.Hour}}, false},
-		{"an issuer the node does not authorize", []link{{mid, app, vfsRead(0, v), time.Hour}}, false},
+		{"one link from the root", []link{{root, app, vfsRead(0, v), time.Hour}}, true},
+		{"an expired contract", []link{{root, app, vfsRead(0, v), -time.Hour}}, false},
+		{"constraints naming another VFS", []link{{root, app, vfsRead(0, other), time.Hour}}, false},
+		{"an issuer that holds no chain root", []link{{mid, app, vfsRead(0, v), time.Hour}}, false},
 		{"a re-delegation the root link forbids", []link{
-			{nodeID, mid, vfsRead(0, v), time.Hour},
+			{root, mid, vfsRead(0, v), time.Hour},
 			{mid, app, vfsRead(0, v), time.Hour},
 		}, false},
 		{"a re-delegation the root link allows", []link{
-			{nodeID, mid, vfsRead(1, v, other), time.Hour},
+			{root, mid, vfsRead(1, v, other), time.Hour},
 			{mid, app, vfsRead(0, v), time.Hour},
 		}, true},
 		{"a re-delegation the lower link narrows away", []link{
-			{nodeID, mid, vfsRead(1, v), time.Hour},
+			{root, mid, vfsRead(1, v), time.Hour},
 			{mid, app, vfsRead(0, other), time.Hour},
 		}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			mod := vfsReadChain(t, nodeID)
+			mod := vfsReadChain(t, root)
 			for _, l := range c.links {
 				if err := mod.IndexContract(astral.NewContext(nil), signedContract(l.issuer, l.subject, l.validFor, l.clause)); err != nil {
 					t.Fatalf("IndexContract: %v", err)
@@ -135,20 +137,20 @@ func TestVFSReadContractChains(t *testing.T) {
 // TestStoredContractWithInvalidClauseGrantsNothing: a contract the index stored before the clause
 // rule grants nothing, not even through its valid clauses.
 func TestStoredContractWithInvalidClauseGrantsNothing(t *testing.T) {
-	nodeID, app, v := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	root, app, v := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 
 	for name, c := range map[string]struct {
 		clauses []*authapi.Clause
 		want    bool
 	}{
-		"valid clauses only":           {[]*authapi.Clause{vfsRead(0, v)}, true},
-		"beside a delegable role":      {[]*authapi.Clause{vfsRead(0, v), role(user.SwarmMemberRole{}.ObjectType(), 1)}, false},
-		"beside an unknown type":       {[]*authapi.Clause{vfsRead(0, v), {Type: "mod.nope.action"}}, false},
-		"beside a derived action type": {[]*authapi.Clause{vfsRead(0, v), {Type: astral.String8(user.SeeSwarmAction{}.ObjectType())}}, false},
+		"valid clauses only":             {[]*authapi.Clause{vfsRead(0, v)}, true},
+		"beside a delegable role":        {[]*authapi.Clause{vfsRead(0, v), role(user.SwarmMemberRole{}.ObjectType(), 1)}, false},
+		"beside an unknown type":         {[]*authapi.Clause{vfsRead(0, v), {Type: "mod.nope.action"}}, false},
+		"beside a constrained see_swarm": {[]*authapi.Clause{vfsRead(0, v), {Type: astral.String8(user.SeeSwarmAction{}.ObjectType()), Constraints: ackBundle(t)}}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			mod := vfsReadChain(t, nodeID)
-			storeContract(t, mod, signedContract(nodeID, app, time.Hour, c.clauses...))
+			mod := vfsReadChain(t, root)
+			storeContract(t, mod, signedContract(root, app, time.Hour, c.clauses...))
 
 			if got := mod.Authorize(astral.NewContext(nil), readOf(app, v)); got != c.want {
 				t.Fatalf("authorized %v; want %v", got, c.want)

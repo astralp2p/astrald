@@ -81,17 +81,17 @@ func withReadAuthority(t *testing.T, mod *Module, reader *astral.Identity, mailb
 	return authority
 }
 
-// mustForgeRead signs a contract issuer→subject permitting read_mailbox_action
-// with the keys this node holds, as auth.sign_contract does for any caller,
-// and checks the index refuses it: the action is not grantable.
+// mustForgeRead signs and indexes a contract issuer→subject permitting
+// read_mailbox_action with the keys this node holds, as auth.sign_contract does
+// for any caller.
 func mustForgeRead(t *testing.T, mod *Module, issuer, subject *astral.Identity, delegation uint8) {
 	t.Helper()
 
 	p := readClause()
 	p.Delegation = astral.Uint8(delegation)
 	forged := signContract(t, mod, newContract(issuer, subject, time.Now().Add(time.Hour), p))
-	if err := authorityOf(mod).IndexContract(mod.ctx, forged); !errors.Is(err, auth.ErrInvalidClause) {
-		t.Fatalf("index the forged contract: %v; want %v", err, auth.ErrInvalidClause)
+	if err := authorityOf(mod).IndexContract(mod.ctx, forged); err != nil {
+		t.Fatalf("index the forged contract: %v", err)
 	}
 }
 
@@ -204,8 +204,8 @@ func TestTheOperationsRefuseAReaderHoldingAForgedContract(t *testing.T) {
 // The external authority grants a delegated read, and a contract adds nothing
 // to it: through the operations, with the real auth module deciding, the reader
 // the authority names lists and reads U's mailbox. A reader holding a forged
-// contract from U is refused, and the authority is never asked about U: the
-// action refuses every clause, so auth passes no contract link for the read.
+// contract from U is refused, and the authority is never asked about U: it
+// answers for the caller alone, and no role roots a read.
 func TestTheExternalAuthorityGrantsADelegatedRead(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedParticipant(t, mod)

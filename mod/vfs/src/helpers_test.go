@@ -148,7 +148,13 @@ type fakeAuth struct {
 }
 
 func newFakeAuth(mod *Module) *fakeAuth {
-	return &fakeAuth{rows: mod.Authorizers(), clauses: map[string]bool{}}
+	a := &fakeAuth{rows: mod.Authorizers(), clauses: map[string]bool{}}
+	for _, h := range a.rows {
+		if b, ok := h.(interface{ Bind(authmod.Module) }); ok {
+			b.Bind(a)
+		}
+	}
+	return a
 }
 
 func clauseKey(actionType string, actor, vfs *astral.Identity) string {

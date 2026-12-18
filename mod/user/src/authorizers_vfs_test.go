@@ -60,9 +60,10 @@ func checkReads(t *testing.T, authority *authsrc.Module, who string, actor, vfsI
 }
 
 // TestReadsByRole: the user reads and writes every VFS. A manager and a
-// trusted member read objects and every VFS, and write none. A contract
-// either signs passes the reads it carries on to its subject, the VFS read for
-// the VFS it lists alone. A member and an outsider read nothing, and a
+// trusted member read objects and every VFS, and write none. A contract the
+// user, a manager or a trusted member signs passes the reads it carries on to
+// its subject through the trusted member role, the VFS read for the VFS it
+// lists alone, and no write. A member and an outsider read nothing, and a
 // member's contract carries nothing.
 func TestReadsByRole(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -73,7 +74,8 @@ func TestReadsByRole(t *testing.T) {
 	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
 	seedMember(t, authority, userID, member, time.Hour)
 	seedMember(t, authority, astral.GenerateIdentity(), outsider, time.Hour, managerRole)
-	ofManager, ofTrusted, ofMember := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	ofUser, ofManager, ofTrusted, ofMember := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	indexReads(t, authority, userID, ofUser, vfsID, 0)
 	indexReads(t, authority, privileged, ofManager, vfsID, 0)
 	indexReads(t, authority, trusted, ofTrusted, vfsID, 0)
 	indexReads(t, authority, member, ofMember, vfsID, 0)
@@ -83,6 +85,7 @@ func TestReadsByRole(t *testing.T) {
 	checkReads(t, authority, "a trusted member", trusted, vfsID, true, true, false)
 	checkReads(t, authority, "a member", member, vfsID, false, false, false)
 	checkReads(t, authority, "a manager of another user's swarm", outsider, vfsID, false, false, false)
+	checkReads(t, authority, "the subject of the user's permits", ofUser, vfsID, true, true, false)
 	checkReads(t, authority, "the subject of a manager's permits", ofManager, vfsID, true, true, false)
 	checkReads(t, authority, "the subject, on a VFS its permits do not list", ofManager, astral.GenerateIdentity(), true, false, false)
 	checkReads(t, authority, "the subject of a trusted member's permits", ofTrusted, vfsID, true, true, false)

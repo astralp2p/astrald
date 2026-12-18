@@ -12,9 +12,10 @@ import (
 
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		authmod.Func[*vfsapi.ReadAction](ownsRead),
+		authmod.Func[*vfsapi.OwnerRole](mod.hasVFS),
+		authmod.ByRole[*vfsapi.OwnerRole, *vfsapi.ReadAction](ownsRead),
 		authmod.Func[*vfsapi.ReadAction](mod.isNode),
-		authmod.Func[*vfsapi.WriteAction](ownsWrite),
+		authmod.ByRole[*vfsapi.OwnerRole, *vfsapi.WriteAction](ownsWrite),
 		authmod.Func[*vfsapi.WriteAction](mod.isNode),
 		authmod.Func[*vfsapi.ManageAction](mod.isNode),
 		authmod.Func[*objectsapi.ReadObjectAction](mod.holdsRead),
@@ -22,12 +23,21 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 	}
 }
 
+// hasVFS answers for the caller only, so a contract cannot hand the role on.
+func (mod *Module) hasVFS(ctx *astral.Context, r *vfsapi.OwnerRole) bool {
+	if authmod.HopsBelow(ctx) > 0 {
+		return false
+	}
+	_, err := mod.db.findVolume(r.Actor())
+	return err == nil
+}
+
 func ownsRead(_ *astral.Context, a *vfsapi.ReadAction) bool {
-	return !a.VFSID.IsZero() && a.Actor().IsEqual(a.VFSID)
+	return a.Actor().IsEqual(a.VFSID)
 }
 
 func ownsWrite(_ *astral.Context, a *vfsapi.WriteAction) bool {
-	return !a.VFSID.IsZero() && a.Actor().IsEqual(a.VFSID)
+	return a.Actor().IsEqual(a.VFSID)
 }
 
 func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {

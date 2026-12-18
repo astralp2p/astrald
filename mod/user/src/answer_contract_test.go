@@ -263,24 +263,21 @@ func TestNodeWithoutOwnClauseDoesNotAnswer(t *testing.T) {
 	}
 }
 
-// TestApproveScopedDiscoveryRequest: a Privileged node holds DiscoverService
-// by its manager role and may issue a scoped clause of it. Its reactor writes
-// the batch for the request of a Privileged filer, and the user's approval
-// through userapi.answer_request on it writes the batch for a Member filer. A
-// request for an unscoped clause, which ValidateClause refuses, is answered by
-// neither.
-func TestApproveScopedDiscoveryRequest(t *testing.T) {
+// TestNoNodeApprovesADiscoveryRequest: a Privileged node holds DiscoverService
+// by its manager role, which is no chain root, so it issues no clause of it:
+// its reactor writes nothing for a Privileged filer, and the user's approval
+// on it answers "no power" for a Member filer. A request for an unscoped
+// clause, which ValidateClause refuses, is answered by neither.
+func TestNoNodeApprovesADiscoveryRequest(t *testing.T) {
 	scoped := discoveryClause(t, "player", 0)
 	for _, c := range []struct {
-		name    string
-		powers  []string
-		clause  *authapi.Clause
-		reactor bool
-		byUser  bool
+		name   string
+		powers []string
+		clause *authapi.Clause
 	}{
-		{"a Privileged filer, by the reactor", managesSwarm, scoped, true, false},
-		{"a Member filer, by the user", nil, scoped, false, true},
-		{"an unscoped permit", managesSwarm, &authapi.Clause{Type: scoped.Type}, false, false},
+		{"a Privileged filer", managesSwarm, scoped},
+		{"a Member filer", nil, scoped},
+		{"an unscoped permit", managesSwarm, &authapi.Clause{Type: scoped.Type}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
@@ -288,26 +285,11 @@ func TestApproveScopedDiscoveryRequest(t *testing.T) {
 			req := f.fileRequest(t, c.powers, clausesRequest(c.clause))
 			before := answerIDs(f.mod.swarmState)
 
-			out := react(t, f.mod)
-			if c.reactor {
-				requireBatch(t, out, req, f.key)
-				return
-			}
-			if len(out) != 0 {
+			if out := react(t, f.mod); len(out) != 0 {
 				t.Fatalf("the reactor wrote %v; want nothing", out)
 			}
-			objs := f.answer(t, f.userID, mustID(t, req), "approve", "")
-			if !c.byUser {
-				requireRefusal(t, objs, usermod.ErrNoPower.Error())
-				f.requireUnchanged(t, before)
-				return
-			}
-			var stored []astral.Object
-			for _, eid := range answerIDs(f.mod.swarmState)[1:] {
-				obj, _ := f.mod.swarmState.Get(eid)
-				stored = append(stored, obj)
-			}
-			requireBatch(t, stored, req, f.key)
+			requireRefusal(t, f.answer(t, f.userID, mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
+			f.requireUnchanged(t, before)
 		})
 	}
 }
@@ -347,11 +329,13 @@ func (c signCounter) Sign(ctx *astral.Context, key *cryptoapi.PublicKey, obj cry
 	return c.nodeKeyCrypto.Sign(ctx, key, obj)
 }
 
-// TestDeniedClauseNeverSigned: a request that asks for an action that is not
-// grantable beside one the node holds is answered by no node, and nothing is
+// TestDeniedClauseNeverSigned: a request that asks for an action no chain-root
+// role backs beside one the node holds is answered by no node, and nothing is
 // signed for it: the reactor of a Privileged node writes nothing for a
-// Privileged filer, and an approval answers "no power" and writes nothing
-// even when auth allows every action, as an external authority may.
+// Privileged filer, and the user's approval answers "no power". With the same
+// action carrying constraints it takes not, an approval answers "no power"
+// and writes nothing even when auth allows every action, as an external
+// authority may for the caller.
 func TestDeniedClauseNeverSigned(t *testing.T) {
 	for _, denied := range []string{
 		shellapi.SudoAction{}.ObjectType(), objectsapi.StoreObjectAction{}.ObjectType(),
@@ -363,8 +347,13 @@ func TestDeniedClauseNeverSigned(t *testing.T) {
 		t.Run(denied, func(t *testing.T) {
 			walk := newWalkFixture(t, managesSwarm)
 			req := walk.file(t, managesSwarm, readObjectType, denied)
-			allowAll := newAnswerFixture(t, true, req)
-			before := answerIDs(allowAll.mod.swarmState)
+			constrained := &authapi.Clause{Type: astral.String8(denied), Constraints: astral.NewBundle()}
+			if err := constrained.Constraints.Append(&astral.Ack{}); err != nil {
+				t.Fatal(err)
+			}
+			invalid := clausesRequest(&authapi.Clause{Type: astral.String8(readObjectType)}, constrained)
+			allowAll := newAnswerFixture(t, true, invalid)
+			before, beforeInvalid := answerIDs(walk.mod.swarmState), answerIDs(allowAll.mod.swarmState)
 			var signed atomic.Int32
 			for _, f := range []*answerFixture{walk.answerFixture, allowAll} {
 				f.mod.Crypto = signCounter{nodeKeyCrypto: f.mod.Crypto.(nodeKeyCrypto), signed: &signed}
@@ -373,12 +362,13 @@ func TestDeniedClauseNeverSigned(t *testing.T) {
 			if out := react(t, walk.mod); len(out) != 0 {
 				t.Errorf("the reactor wrote %v; want nothing", out)
 			}
-			objs := allowAll.answer(t, astral.GenerateIdentity(), mustID(t, req), "approve", "")
-
-			want := fmt.Errorf("%w: %w: %v: not grantable", usermod.ErrNoPower, authapi.ErrInvalidClause, denied)
-			requireRefusal(t, objs, want.Error())
+			requireRefusal(t, walk.answer(t, walk.userID, mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
 			walk.requireUnchanged(t, before)
-			allowAll.requireUnchanged(t, before)
+
+			objs := allowAll.answer(t, astral.GenerateIdentity(), mustID(t, invalid), "approve", "")
+			want := fmt.Errorf("%w: %w: %v: takes no constraints", usermod.ErrNoPower, authapi.ErrInvalidClause, denied)
+			requireRefusal(t, objs, want.Error())
+			allowAll.requireUnchanged(t, beforeInvalid)
 			if n := signed.Load(); n != 0 {
 				t.Fatalf("signed %d times for a denied permit; want never", n)
 			}

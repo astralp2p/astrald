@@ -384,8 +384,8 @@ func TestReadOpsDefaultVFSIsTheCaller(t *testing.T) {
 	f := newReadOpsFixture(t)
 	f.putFile(t, f.vol.RootID, "a", "x")
 
-	// another caller without a VFS of its own is told so
-	f.run(t, "ls", f.other).wantError(t, vfsapi.ErrNoSuchVFS)
+	// another caller without a VFS of its own holds no vfs.owner_role
+	f.run(t, "ls", f.other).wantError(t, vfsapi.ErrNotPermitted)
 
 	if got := f.run(t, "ls", f.vfs).entries(t); len(got) != 1 {
 		t.Fatalf("ls answered %d entries, want 1", len(got))

@@ -144,7 +144,7 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 			ContractProposal: &user.ContractProposal{ProposedBy: m.id}}, Reject},
 		{"ProposalWithNilClauseRejected", inSet, &user.SignedContractProposal{
 			ContractProposal: &user.ContractProposal{Contract: nilClause, ProposedBy: m.id}}, Reject},
-		{"ProposalWithDerivedActionRejected", inSet, proposal(t, m, proposedContractFor(m, x, user.AdoptNodeAction{}.ObjectType())), Reject},
+		{"ProposalWithUnknownTypeRejected", inSet, proposal(t, m, proposedContractFor(m, x, "mod.user.retired_action")), Reject},
 	}
 }
 
