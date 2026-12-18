@@ -18,25 +18,32 @@ const (
 	appName = "swarm-answers-diverge"
 	// driveTimeout bounds the whole of drive.
 	driveTimeout = 120 * time.Second
-	// syncWait is how long node3 may take to hold the request of node2.
+	// syncWait is how long node1 or node3 may take to hold the request of
+	// node2.
 	syncWait = 30 * time.Second
 )
 
-// drive registers an app on node2, a Member that hosts it, and has node3, a
-// Privileged node, decline the request that files. node1, the third node,
-// approves it through its own reactor, and node2 mints the app on that
-// Approval, so the request holds both answers.
+// drive registers an app on node2, a Member that hosts it, and has the two
+// Privileged nodes answer the request that files through
+// user.answer_request: node1 approves it, node3 declines it. The request
+// holds both answers.
 //
-// why the Decline of node3 whatever its reactor did: node3 is Privileged, so
-// its reactor approves a registration on its own, and may do so before the
-// Decline. A Decline stays beside an Approval of the same node, and the
-// scenario claims only that every answer is in every set.
+// why node2 approves too: the harness turns register_self_approve on, so
+// node2 approves its own request and mints the app before the register call
+// returns. node1's Approval and node3's Decline follow the result, and the
+// scenario claims only that every answer and the one result are in every set.
+// why node1 answers through the op: no node approves another host's
+// registration on its own.
 func drive(path string) error {
 	s, err := provider.Load(path)
 	if err != nil {
 		return err
 	}
 	host, err := swarmplant.AsNode(s, "node2")
+	if err != nil {
+		return err
+	}
+	approver, err := swarmplant.AsNode(s, "node1")
 	if err != nil {
 		return err
 	}
@@ -55,6 +62,12 @@ func drive(path string) error {
 	requestID, err := findRequest(ctx, host)
 	if err != nil {
 		return err
+	}
+	if err = awaitHeld(ctx, approver, requestID); err != nil {
+		return err
+	}
+	if _, err = userclient.New(nil, approver.Client).AnswerRequest(ctx, requestID, true, "node"); err != nil {
+		return fmt.Errorf("node1 approves the request: %w", err)
 	}
 	if err = awaitHeld(ctx, decliner, requestID); err != nil {
 		return err
@@ -99,5 +112,5 @@ func awaitHeld(ctx *astral.Context, n *swarmplant.Node, id *astral.ObjectID) err
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return fmt.Errorf("node3 holds no request %v within %v", id, syncWait)
+	return fmt.Errorf("%v holds no request %v within %v", n.ID, id, syncWait)
 }

@@ -1,4 +1,4 @@
 nodes   = ["node1", "node2"]
 after   = "adopt-node"
 timeout = 180
-facts   = ["register_privileged"]
+facts   = ["register_host_approves"]

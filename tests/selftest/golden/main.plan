@@ -7,7 +7,7 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            → fs-index-live → registration-lease → app-index-provider
            → app-describe-provider → app-search-provider → app-discover-local
            → basic-strategy-gw-cycle → adopt-node → adopt-refusals
-           → object-store → app-query → app-register-privileged-approves
+           → object-store → app-query → app-register-host-approves
            → app-blueprint-sync → apphost-origin → app-origin-guards
            → sign-contract-guard → messaging-two-node → mcp-peer
            → app-searcher-swarm → app-finder-read
@@ -18,11 +18,9 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            → read-remote-peer → read-swarm → discover-swarm
            → adopt-claimed-node-setup → adopt-claimed-node
            → blueprints-two-node
-           config managed.apphost.register_self_approve = true
-           config node1.apphost.register_self_approve = true
            config node1.objects.external_registration_sweep_interval = "1s"
-           config nomcp1.apphost.register_self_approve = true
            config nomcp1.mcp.bind_mcp = ""
+           config selfapprove-off.apphost.register_self_approve = false
            config selfapprove-on.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node* → services-swarm
 w2 local:  bootstrap-user-software-key* → adopt-node* → services-app-call
@@ -43,7 +41,6 @@ w10 local: bootstrap-user-software-key* → adopt-node*
            → services-swarm-outcome-rules
 w11 local: bootstrap-user-software-key* → adopt-node*
            → services-swarm-membership
-           config ssm_late.apphost.register_self_approve = true
 w12 local: bootstrap-user-software-key* → adopt-node* → expel-node
 w13 local: bootstrap-user-software-key* → adopt-node*
            → basic-strategy-excess-link-pruning

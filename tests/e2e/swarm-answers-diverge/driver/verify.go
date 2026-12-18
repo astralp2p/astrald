@@ -96,7 +96,7 @@ func (w *world) problems(ctx *astral.Context, f facts) (all []string) {
 // one contract of the request issued by node2, a Membership of node3 with the
 // manager role, and the status fulfilled.
 //
-// note: a second Approval by node3 is no problem; see drive.
+// note: node2's own Approval of its request is no problem; see drive.
 func (w *world) problemsOf(ctx *astral.Context, name string, f facts) (problems []string) {
 	n := w.nodes[name]
 	set, err := n.Set(ctx)

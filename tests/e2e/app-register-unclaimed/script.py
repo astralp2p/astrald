@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Driver: a token-less registration on two unclaimed nodes, one with
-register_self_approve on and one with the default.
+register_self_approve on and one with it off.
 
 The driver acts and judges nothing. It registers an app without a token on
 `selfapprove-on` and on `selfapprove-off`, and records each answer, the token

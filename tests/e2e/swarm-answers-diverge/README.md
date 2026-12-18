@@ -13,12 +13,12 @@ every node, with the contract that follows the Approval.
 - **driver** `script.py` with the Go program `driver/` — the User on node1
   admits node3 with `powers=manage_swarm`, and the script waits until the
   three nodes list each other and link. The program registers an app on node2
-  (`apphost.register`), which files a `RegisterIdentityRequest` and
-  waits for its result. node1 approves it on its own, node2, a Member that may
-  not approve its own registration, mints the app on that Approval, and the
-  register call returns. The program then has node3 decline the request through
-  `user.answer_request`, and records the entry IDs of the request and of the
-  Decline.
+  (`apphost.register`), which files a `RegisterIdentityRequest`. node2's
+  `register_self_approve` is on, as the harness turns it on for every node, so
+  node2 approves its own request, mints the app, and the register call
+  returns. The program then has node1 approve the request and node3 decline
+  it, each through `user.answer_request` as the node, and records the entry
+  IDs of the request and of the Decline.
 - **oracle** `verify.py` with the same program — within 90 s every one of the
   three nodes holds, in its own set of entries: the request of node2; an
   Approval of it by node1; the Decline by node3; exactly one signed contract
@@ -31,20 +31,20 @@ every node, with the contract that follows the Approval.
 ## Why a registration and not a contract request
 
 A ContractRequest has no op that files it until `apphost.request_contract`, so
-the scenario uses the other request that a Privileged node answers on its own.
-It has the same shape: Approval, Decline, and a contract that names the
-request. Once `request_contract` is in, the program can file a ContractRequest
+the scenario uses the other request that a Privileged node may answer. It has
+the same shape: Approval, Decline, and a contract that names the request. Once `request_contract` is in, the program can file a ContractRequest
 for a clause both approvers hold, and the oracle then reads two proposals and
 two contracts instead of one.
 
-## Why the Decline may stand beside an Approval
+## Why the answers follow the result
 
-node3 is Privileged, so its reactor approves a registration on its own as soon
-as the request reaches it, and it may do so before the Decline. The Decline is
-a different entry and stays beside the Approval of the same node. The oracle
-claims what holds in both orders: every node holds the Approval of node1, the
-Decline of node3 and the contract, and the answers never move the status. It
-does not require node3 to have written no Approval.
+No node approves another host's registration on its own, so node1 and node3
+answer only through `user.answer_request`. node2 approves its own request at
+once, so the contract follows node2's Approval, and node1's Approval and
+node3's Decline come after it: an answer is not refused once the request has
+its result. The oracle claims what holds in any order: every node holds the
+Approval of node1, the Decline of node3 and the one contract, and the answers
+never move the status. It does not count node2's own Approval.
 
 ## What it does not judge
 

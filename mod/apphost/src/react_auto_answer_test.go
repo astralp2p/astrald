@@ -104,56 +104,68 @@ func requireApprovals(t *testing.T, out []astral.Object, issuer *astral.Identity
 	}
 }
 
-// TestAutoAnswerPrivilegedNodeApprovesForeignRegistration: a Privileged node
-// with the switch off approves the open registration another host filed, and
-// leaves an expired one without asking.
-func TestAutoAnswerPrivilegedNodeApprovesForeignRegistration(t *testing.T) {
-	self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
-	open, expired := registrationFiledBy(host), registrationFiledBy(host)
-	expired.FiledAt = astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
-	expired.Timeout = userapi.RequestDeadline(expired.FiledAt)
-	v := &answerView{entries: []astral.Object{expired, open}}
-	mod, u := autoAnswerHost(t, self, false, self, v)
+// TestAutoAnswerPrivilegedNodeLeavesForeignRegistration: a Privileged node
+// approves no registration another host filed, with the switch on or off, and
+// asks nothing about it, though auth would let it approve.
+func TestAutoAnswerPrivilegedNodeLeavesForeignRegistration(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
+		v := &answerView{entries: []astral.Object{registrationFiledBy(host)}}
+		mod, u := autoAnswerHost(t, self, on, self, v)
 
-	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, open))
-	if !slices.EqualFunc(u.asked, []*astral.ObjectID{entryID(t, open)}, (*astral.ObjectID).IsEqual) {
-		t.Fatalf("asked AnswerAs about %v; want only the open request", u.asked)
+		requireApprovals(t, autoAnswers(t, mod, v), self)
+		if len(u.asked) != 0 {
+			t.Fatalf("switch %v: asked AnswerAs about %v; want nothing", on, u.asked)
+		}
 	}
 }
 
 // TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn: a host that is not
-// Privileged approves, with the switch on, the registration it filed, and not
-// the registration of another host.
+// Privileged approves, with the switch on, the open registration it filed,
+// and not the registration of another host. It leaves an expired one of its
+// own without asking.
 func TestAutoAnswerHostApprovesOwnRegistrationWhenSwitchOn(t *testing.T) {
 	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	foreign, own := registrationFiledBy(other), registrationFiledBy(self)
-	v := &answerView{entries: []astral.Object{foreign, own}}
-	mod, _ := autoAnswerHost(t, self, true, nil, v)
+	foreign, own, expired := registrationFiledBy(other), registrationFiledBy(self), registrationFiledBy(self)
+	expired.FiledAt = astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
+	expired.Timeout = userapi.RequestDeadline(expired.FiledAt)
+	v := &answerView{entries: []astral.Object{foreign, expired, own}}
+	mod, u := autoAnswerHost(t, self, true, nil, v)
 
 	requireApprovals(t, autoAnswers(t, mod, v), self, entryID(t, own))
-}
-
-// TestAutoAnswerMemberWithSwitchOffWritesNothing: a host that is not
-// Privileged, with the switch off, approves no registration, its own
-// included, and reports no error: no power is not a fault.
-func TestAutoAnswerMemberWithSwitchOffWritesNothing(t *testing.T) {
-	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	foreign, own := registrationFiledBy(other), registrationFiledBy(self)
-	v := &answerView{entries: []astral.Object{foreign, own}}
-	mod, u := autoAnswerHost(t, self, false, nil, v)
-
-	requireApprovals(t, autoAnswers(t, mod, v), self)
-	if len(u.asked) != 2 {
-		t.Fatalf("asked AnswerAs about %v; want both requests, since auth decides", u.asked)
+	if !slices.EqualFunc(u.asked, []*astral.ObjectID{entryID(t, own)}, (*astral.ObjectID).IsEqual) {
+		t.Fatalf("asked AnswerAs about %v; want only the open request of this node", u.asked)
 	}
 }
 
-// TestAutoAnswerSkipsRequestOfExpelledFiler: a Privileged node answers no
-// registration whose filer is expelled, and asks nothing about it.
+// TestAutoAnswerSwitchOffWritesNothing: with the switch off, a host approves
+// no registration, its own included, whether it is Privileged or not, and
+// asks nothing: its registrations wait for user.answer_request.
+func TestAutoAnswerSwitchOffWritesNothing(t *testing.T) {
+	for _, privileged := range []bool{false, true} {
+		self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+		foreign, own := registrationFiledBy(other), registrationFiledBy(self)
+		v := &answerView{entries: []astral.Object{foreign, own}}
+		var power *astral.Identity
+		if privileged {
+			power = self
+		}
+		mod, u := autoAnswerHost(t, self, false, power, v)
+
+		requireApprovals(t, autoAnswers(t, mod, v), self)
+		if len(u.asked) != 0 {
+			t.Fatalf("privileged %v: asked AnswerAs about %v; want nothing", privileged, u.asked)
+		}
+	}
+}
+
+// TestAutoAnswerSkipsRequestOfExpelledFiler: a host with the switch on that
+// the set expels answers no registration of its own, and asks nothing about
+// it.
 func TestAutoAnswerSkipsRequestOfExpelledFiler(t *testing.T) {
-	self, expelled := astral.GenerateIdentity(), astral.GenerateIdentity()
-	v := &answerView{entries: []astral.Object{registrationFiledBy(expelled)}, expelled: []*astral.Identity{expelled}}
-	mod, u := autoAnswerHost(t, self, true, self, v)
+	self := astral.GenerateIdentity()
+	v := &answerView{entries: []astral.Object{registrationFiledBy(self)}, expelled: []*astral.Identity{self}}
+	mod, u := autoAnswerHost(t, self, true, nil, v)
 
 	requireApprovals(t, autoAnswers(t, mod, v), self)
 	if len(u.asked) != 0 {
@@ -161,14 +173,14 @@ func TestAutoAnswerSkipsRequestOfExpelledFiler(t *testing.T) {
 	}
 }
 
-// TestAutoAnswerIgnoresRequestAlreadyAnswered: a Privileged node writes
-// nothing for a registration it approved or declined, or the swarm user
-// declined, and still approves one that only another node answered. An answer
-// that names no request, a member may sign one, answers nothing and breaks no
-// lookup.
+// TestAutoAnswerIgnoresRequestAlreadyAnswered: a host with the switch on
+// writes nothing for a registration of its own that it approved or declined,
+// or the swarm user declined, and still approves one that only another node
+// answered. An answer that names no request, a member may sign one, answers
+// nothing and breaks no lookup.
 func TestAutoAnswerIgnoresRequestAlreadyAnswered(t *testing.T) {
-	self, other, host := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	approved, declined, vetoed, foreign := registrationFiledBy(host), registrationFiledBy(host), registrationFiledBy(host), registrationFiledBy(host)
+	self, other := astral.GenerateIdentity(), astral.GenerateIdentity()
+	approved, declined, vetoed, foreign := registrationFiledBy(self), registrationFiledBy(self), registrationFiledBy(self), registrationFiledBy(self)
 	declined.Name, vetoed.Name, foreign.Name = "declined", "vetoed", "foreign"
 	v := &answerView{entries: []astral.Object{
 		approved, declined, vetoed, foreign,
@@ -178,7 +190,7 @@ func TestAutoAnswerIgnoresRequestAlreadyAnswered(t *testing.T) {
 		&userapi.SignedDecline{Decline: userapi.NewDecline(self, entryID(t, declined))},
 		&userapi.SignedApproval{Approval: userapi.NewApproval(other, entryID(t, foreign))},
 	}}
-	mod, u := autoAnswerHost(t, self, true, self, v)
+	mod, u := autoAnswerHost(t, self, true, nil, v)
 	swarmUser := mod.User.Identity()
 	v.entries = append(v.entries,
 		&userapi.SignedDecline{Decline: userapi.NewDecline(swarmUser, nil)},
@@ -190,19 +202,19 @@ func TestAutoAnswerIgnoresRequestAlreadyAnswered(t *testing.T) {
 	}
 }
 
-// TestAutoAnswerWaitsForFiledAt: a Privileged node writes nothing and
-// reports no error for a registration filed 200 ms ahead, and a pass after
-// its FiledAt approves it.
+// TestAutoAnswerWaitsForFiledAt: a host with the switch on writes nothing and
+// reports no error for a registration of its own filed 200 ms ahead, and a
+// pass after its FiledAt approves it.
 //
 // why: a host whose clock runs ahead files such a request, and AnswerAs
 // refuses it until its FiledAt.
 func TestAutoAnswerWaitsForFiledAt(t *testing.T) {
-	self, host := astral.GenerateIdentity(), astral.GenerateIdentity()
-	req := registrationFiledBy(host)
+	self := astral.GenerateIdentity()
+	req := registrationFiledBy(self)
 	filedAt := time.Now().Add(200 * time.Millisecond)
 	req.FiledAt, req.Timeout = astral.Time(filedAt), userapi.RequestDeadline(astral.Time(filedAt))
 	v := &answerView{entries: []astral.Object{req}}
-	mod, _ := autoAnswerHost(t, self, false, self, v)
+	mod, _ := autoAnswerHost(t, self, true, nil, v)
 
 	requireApprovals(t, autoAnswers(t, mod, v), self)
 	time.Sleep(time.Until(filedAt))

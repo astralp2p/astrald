@@ -3,7 +3,6 @@ w0 local:  app-handler-unroute → bootstrap-user-software-key
            → app-discover-follow → messaging-two-node → node-query-sibling-app
            → app-call-remote → app-ping-pong → swarm-authz-matrix
            → swarm-roster-sync → link-self-heal
-           config node1.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
            → swarm-member-restart
 w2 local:  bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
@@ -85,7 +84,6 @@ w30 local: bootstrap-user-software-key* → adopt-node* → services-node-restar
 w31 local: bootstrap-user-software-key* → adopt-node* → services-provider-gone
 w32 local: bootstrap-user-software-key* → adopt-node*
            → services-swarm-membership
-           config ssm_late.apphost.register_self_approve = true
 w33 local: bootstrap-user-software-key* → adopt-node*
            → services-consumer-restart
 w34 local: bootstrap-user-software-key* → adopt-node* → expel-node

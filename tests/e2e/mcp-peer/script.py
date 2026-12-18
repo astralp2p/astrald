@@ -11,8 +11,9 @@ caller it reads. It then calls every peer tool as the agent over MCP.
 
 why an app of its own: apphost.register_handler refuses the node identity
 (mod/apphost/src/op_register_handler.go), so node2's own token serves nothing.
-The app registers on node2 with node2's token, node1 approves it as the
-manager, and the app serves with its own token. A query names the app, not
+The app registers on node2 with node2's token, node2 approves it itself, its
+register_self_approve on as the harness turns it on, and the app serves with
+its own token. A query names the app, not
 node2, so the app tool names PEER_APP_ALIAS.
 
 why the wait for the app's host: node1 routes a query naming the app through
@@ -89,7 +90,7 @@ async def prepare(n1: dict, n2: dict, made: dict) -> dict:
     agent and node1 for the app, and node1's own answers from node2. `made`
     receives the app's identity as soon as it exists, for restore_aliases."""
     # why node2's own token: an app registers on the node its caller is
-    # connected to, and node1 approves it as the swarm's manager
+    # connected to, and node2 approves the registrations it files
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         app = await c.apphost.register(name=APP_NAME)
     made["app"] = str(app.identity)

@@ -111,12 +111,13 @@ func registeredApps(t *testing.T, n *nodetest.Node) (count int) {
 	return count
 }
 
-// TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart: the node of the user
-// approves its own registration and answers a token. After a restart, a call
-// with the same nonce re-attaches to the request and receives a token of the
-// same app, and the node has minted one app.
+// TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart: the node of the user,
+// with register_self_approve on, approves its own registration and answers a
+// token. After a restart, a call with the same nonce re-attaches to the
+// request and receives a token of the same app, and the node has minted one
+// app.
 func TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
 	n.Bootstrap("")
 	first := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9")
 
@@ -178,8 +179,9 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 // host b, with register_self_approve in its default state and no override in
 // its config, files the request of apphost.register and waits, and approves
 // nothing itself. Once Privileged node a, which carried b's join and stopped,
-// runs again, a approves the request, and the call receives a token of the
-// app b minted for it.
+// runs again and holds the request, a approves it through
+// user.answer_request as the node, and the call receives a token of the app b
+// minted for it.
 func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.T) {
 	userKey := secp256k1api.New()
 	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
@@ -198,6 +200,11 @@ func TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval(t *testing.
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)
 	swarmAdd(t, b, ma)
+	nodetest.WaitFor(t, "a holds the request", func() bool {
+		_, ok := userOf(a).SwarmGet(id)
+		return ok
+	})
+	answerAsNode(t, a, id)
 
 	token := receiveToken(t, b, answer)
 	app := awaitResult(t, b, id)

@@ -51,8 +51,8 @@ the operations.
 `apphost.register_handler` refuses the node identity
 (`mod/apphost/src/op_register_handler.go`: a local caller carrying no identity
 is promoted to the node), so node2's own token serves no handler. The app
-registers on node2, node1 approves it as the swarm's manager, and it serves
-with its own token. A query reaches a handler only when it names the handler's
+registers on node2, which approves it itself, its `register_self_approve` on
+as the harness turns it on, and it serves with its own token. A query reaches a handler only when it names the handler's
 identity, so the app tool names the alias `peer-app` (`lib/nodeconfig.py`
 `PEER_APP_ALIAS`, `peer_target`), which the driver points at the app, and the
 op tools keep naming `peer`. node1 routes a query naming the app through the

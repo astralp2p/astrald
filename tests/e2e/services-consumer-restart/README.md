@@ -39,10 +39,9 @@ was down, with `Stale()` false, within 60 s.
 - **recorded, not judged** — how long after node1's return the Watcher listed
   B; it depends on node1's boot, its link to node2 and the Watcher's backoff.
 
-Provider B registers before node1 stops: node2 is a Member, and
-`apphost.register` on a Member waits for the approval of a Privileged node,
-and node1 is the User's only one. B's advertise binding starts while node1 is
-down.
+Provider B registers before node1 stops, so that only B's advertise binding
+starts while node1 is down. node2 approves its own registrations, its
+`register_self_approve` on as the harness turns it on.
 
 The consumer app opens no follow of its own after the restart: only the SDK
 Watcher reopens it. Distinct from `services-node-restart`, which restarts the

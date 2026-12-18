@@ -41,7 +41,7 @@ func requestContractOn(t *testing.T, n *nodetest.Node, app *astral.Identity, cla
 // ContractRequest for the app that its SwarmState admits, and after a restart
 // a call with the same clauses re-attaches to it.
 func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
 	n.Bootstrap("")
 	app := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
 	clauses := []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}}
@@ -74,7 +74,7 @@ func TestRequestContractFilesARequestTheSwarmAdmitsAcrossRestart(t *testing.T) {
 // why as the user: the host is the only Privileged node, and it may not
 // approve the request it filed as itself.
 func TestUserApprovesHostsOwnRequestAsTheUser(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
 	userID := n.Bootstrap("").Identity
 	app := registerOn(t, n, "h3n8v2c6p4w9z1k7m5q2r8t0x3").Identity
 	clauses := []*authapi.Clause{

@@ -10,14 +10,13 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// autoAnswer is the AutoAnswer reactor: it approves, as this node, an open app
-// registration whose filer is not expelled and that this node has not
-// answered, through AnswerAs. Auth decides whether this node may: a refusal
-// writes nothing.
+// autoAnswer is the AutoAnswer reactor: while register_self_approve is on, it
+// approves, as this node, an open app registration that this node filed and
+// has not answered, unless the set expels this node, through AnswerAs. Auth
+// decides whether this node may: a refusal writes nothing.
 //
-// why no check of its own: power comes only from the handlers of
-// ApproveAppRegistrationAction, so register_self_approve decides the host's
-// approval of its own app, and the manager role decides a manager's.
+// why the switch and the filer here: the manager role lets a node approve any
+// registration, but only through user.answer_request.
 // why a request filed in the future writes nothing and reports no error: it
 // is early, not wrong, and the reactor loop passes again at its FiledAt.
 // why any answer of this node, or a Decline of the user, ends the rule: a
@@ -30,7 +29,8 @@ import (
 func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *apphost.SignedRegisterIdentityRequest) ([]astral.Object, error) {
 	// why the timeout first: an expired request stays in the set, and every
 	// pass reads every request.
-	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) {
+	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || !mod.config.RegisterSelfApprove ||
+		!req.FiledBy.IsEqual(mod.node.Identity()) || v.Expelled(req.FiledBy) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)
