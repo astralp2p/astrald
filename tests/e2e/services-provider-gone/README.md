@@ -10,12 +10,7 @@ shows it again each time it comes back.
   driver (the same binary, started through `os.Executable()`), so it can be
   killed. It serves under one app identity that the driver registers on
   node2 and hands to each incarnation by token:
-  1. a consumer app on node1 asks its host for a `DiscoverService` clause scoped
-     to `spg-echo` with `apphost.request_contract`, which the User answers on
-     node1 (`tests/e2e/internal/provider` `RequestClauses`), and waits at most
-     30 s until `apphost.hosts` on node2 names node1 for it, since node2 answers
-     a discovery carried in the app's name only once it holds the app's hosted
-     identity contract, which reaches it by the swarm state sync; it then opens
+  1. the consumer is the User on node1, with the `user_token` fact: it opens
      a `services.discover` follow with `reach=swarm`; the first event is a
      complete initial outcome with no offering, and no `services.not_granted`
      (`follow_starts_empty`);
@@ -57,6 +52,14 @@ The test judges discovery updates only. It never calls the provider, so the
 first-connection `route_not_found` race (a contract SwarmState has not yet
 delivered; see `app-discover-follow`) does not enter. The service name is
 unique to this test, and no provider or binding is left behind.
+
+The consumer is the User because no contract grants an app
+`DiscoverServiceAction` any more: only the User and a swarm manager hold it
+(`mod/user/src/authorizers.go`, `mod/services/src/authorizers.go`), so a
+consumer app could not hold the discovery clause it used to ask its host for.
+node1 carries the User's follow to node2 in node1's own name
+(`mod/services/src/swarm.go`), so node2's provider evaluates node1; the test
+judges the follow's events alone. It no longer follows as an app.
 
 Not covered: a second advertisement of a name already in use (`ErrOwned`) and
 reaching the provider after its loss.

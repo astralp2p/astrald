@@ -12,7 +12,7 @@ import (
 	"os"
 
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
+	swarmsync "github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 func main() {
@@ -59,21 +59,16 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	s, err := provider.Load(path)
-	if err != nil {
-		return err
-	}
-	user, err := s.User()
-	if err != nil {
-		return err
-	}
 	ctx := astral.NewContext(nil)
 
 	var bindings closer
 	defer bindings.closeAll()
 
-	// the consumers: one app on each node, each asking its host for discovery
-	// of every service the story names; the User answers on node1
+	// the consumers: one app on each node. Neither holds a discovery
+	// permission, which no contract grants an app; each is hosted on its node,
+	// so it is a swarm caller and sees the open offerings (isSwarmCaller,
+	// mod/services/src/visibility.go). node2 answers the discovery node1
+	// carries in c1's name only once it holds c1's hosted identity contract.
 	c1, err := register(ctx, n1)
 	if err != nil {
 		return err
@@ -82,11 +77,8 @@ func story(path string, facts map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	clause := provider.DiscoveryClause(svcMain, svcRaw, svcSpoofApp, svcSpoofNode, svcSpoofName, svcLink, svcFresh)
-	for _, c := range []*app{c1, c2} {
-		if err := provider.RequestClauses(ctx, c.client, user, clause); err != nil {
-			return fmt.Errorf("the discovery clause of %v: %w", c.id, err)
-		}
+	if err := swarmsync.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), c1.id, n1.Identity); err != nil {
+		return err
 	}
 
 	// the honest provider: an app on node2 that advertises sai-main
@@ -102,8 +94,8 @@ func story(path string, facts map[string]bool) error {
 
 	// 1. the provider is the app, on every node that shows it
 	d := swarm(ctx, c1, svcMain)
-	if err := step(facts, "swarm_shows_the_app", d.Complete() && len(d.NotGranted) == 0 && d.exactly(offering{svcMain, p.id}) && d.carries(info),
-		"swarm discovery from node1: %v; want %v/%v alone, complete, granted, carrying %q", d, p.id, svcMain, info); err != nil {
+	if err := step(facts, "swarm_shows_the_app", d.Complete() && d.exactly(offering{svcMain, p.id}) && d.carries(info),
+		"swarm discovery from node1: %v; want %v/%v alone, complete, carrying %q", d, p.id, svcMain, info); err != nil {
 		return err
 	}
 	if err := step(facts, "provider_is_not_a_node", !p.id.IsEqual(node2) && !p.id.IsEqual(node1),
@@ -111,8 +103,8 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 	d = local(ctx, c2, svcMain)
-	if err := step(facts, "home_node_shows_the_app", d.Complete() && len(d.NotGranted) == 0 && d.exactly(offering{svcMain, p.id}),
-		"local discovery on node2: %v; want %v/%v alone, granted", d, p.id, svcMain); err != nil {
+	if err := step(facts, "home_node_shows_the_app", d.Complete() && d.exactly(offering{svcMain, p.id}),
+		"local discovery on node2: %v; want %v/%v alone, complete", d, p.id, svcMain); err != nil {
 		return err
 	}
 	d = local(ctx, c1, svcMain)

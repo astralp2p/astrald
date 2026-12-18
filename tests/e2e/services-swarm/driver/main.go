@@ -16,13 +16,11 @@ import (
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
-	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
@@ -34,7 +32,8 @@ type world struct {
 	node1, node2   *astral.Identity
 	admin1, admin2 *astrald.Client
 	// userToken reaches the User's apphost on node1; empty where the session
-	// holds no user_token fact.
+	// holds no user_token fact. The User is the one caller on node1 that sees
+	// private offerings: no contract grants an app DiscoverServiceAction.
 	userToken string
 }
 
@@ -101,12 +100,6 @@ func (w *world) consumer() (*astral.Identity, *astrald.Client, error) {
 		return nil, nil, err
 	}
 	return tok.Identity, connect(w.n1.Endpoint, string(tok.Token)), nil
-}
-
-// request has the app behind cli ask its host for clauses, which the User
-// answers on node1.
-func (w *world) request(cli *astrald.Client, clauses ...*auth.Clause) error {
-	return provider.RequestClauses(w.ctx, cli, connect(w.n1.Endpoint, w.userToken), clauses...)
 }
 
 // evaluated records the callers a provider evaluated.

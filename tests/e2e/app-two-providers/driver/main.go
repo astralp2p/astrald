@@ -1,10 +1,9 @@
 // Command driver tells one story across node1 and node2: two provider apps,
-// one on each node, advertise the echo-pair service and serve the echo op; a
-// consumer app on node1 that asked its host for discovery of it finds both with
-// reach=swarm and calls each, and each provider answers its own call alone. An
-// app without a clause following a private service sees neither private
-// provider, and the User, asking the same of the same node, sees both; once
-// the app asks its host for the clause, its open follow shows both.
+// one on each node, advertise the echo-pair service, open, and serve the echo
+// op; a consumer app on node1 finds both with reach=swarm and calls each, and
+// each provider answers its own call alone. An app following a private service
+// sees neither private provider, and the User, asking the same of the same
+// node, sees both.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -23,7 +22,7 @@ import (
 
 const (
 	service        = "echo-pair"
-	privateService = "echo-pair-private" // advertised private, found only with a clause
+	privateService = "echo-pair-private" // advertised private, found by the User alone
 )
 
 func main() {
@@ -63,16 +62,14 @@ func story(path string, facts map[string]bool) error {
 	}
 	defer far.stop()
 
-	// the consumer: an app on node1 that asks its host for discovery of the
-	// service, which the User answers on node1; node2 answers the discovery node1
+	// the consumer: an app on node1 with no discovery permission, which no
+	// contract grants an app; it is hosted on node1, so it sees the open
+	// offerings as a swarm caller (isSwarmCaller,
+	// mod/services/src/visibility.go). node2 answers the discovery node1
 	// carries in its name only once node2 holds the consumer's hosted identity
-	// contract
+	// contract.
 	consumer, err := register(ctx, n1)
 	if err != nil {
-		return err
-	}
-	user := connect(n1.Endpoint, sess.Facts.UserToken)
-	if err := provider.RequestClauses(ctx, consumer.client, user, provider.DiscoveryClause(service)); err != nil {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
@@ -80,7 +77,7 @@ func story(path string, facts map[string]bool) error {
 	}
 
 	d := provider.DiscoverOnce(ctx, consumer.client, services.ReachSwarm, service)
-	both := d.Complete() && len(d.NotGranted) == 0 && len(d.Providers) == 2 && holdsBoth(d.Providers, near.id, far.id)
+	both := d.Complete() && len(d.Providers) == 2 && holdsBoth(d.Providers, near.id, far.id)
 	if err := step(facts, "consumer_found_both", both, "swarm discovery: providers %v, not granted %v, outcome %+v, err %v; want %v and %v", d.Providers, d.NotGranted, d.Outcome, d.Err, near.id, far.id); err != nil {
 		return err
 	}
@@ -111,7 +108,7 @@ func story(path string, facts map[string]bool) error {
 	if err := step(facts, "each_provider_answered_its_own_call", own, "node1's provider answered %v, node2's %v; want one call each, from %v", near.answered(), far.answered(), consumer.id); err != nil {
 		return err
 	}
-	return followWithoutClause(ctx, sess, facts)
+	return followPrivate(ctx, sess, facts)
 }
 
 func startProvider(ctx *astral.Context, n node) (*echoApp, error) {

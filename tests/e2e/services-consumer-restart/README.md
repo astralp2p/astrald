@@ -15,8 +15,9 @@ was down, with `Stale()` false, within 60 s.
   - `driver provide` on node2 (provider A): serves with A's token and keeps
     one open advertise binding of the service
     `services-consumer-restart-echo`.
-  - `driver watch` on node1 (the consumer): registers an app, and follows it
-    with `reach=swarm`
+  - `driver watch` on node1 (the consumer): follows the service with
+    `reach=swarm` as a consumer app the driver registered on node1, once
+    `apphost.hosts` on node2 names node1 for it, within 30 s (`APP_TOKEN`),
     through `WatchIn(..., WithReconnect(0, 0))` (1 s doubling to 30 s). The
     app's state file holds the Watcher's offerings, `Stale()`, the count of
     `Synced()` signals and of follow ends (Stale turning true), the first
@@ -47,10 +48,12 @@ The consumer app opens no follow of its own after the restart: only the SDK
 Watcher reopens it. Distinct from `services-node-restart`, which restarts the
 provider's node under a follow that never ends.
 
-The consumer asks its host for a `DiscoverService` clause scoped to the
-service with `apphost.request_contract` before it follows, and the User
-answers on node1 with the token the driver passes (`APP_USER_TOKEN`). The
-contracts of the request survive node1's restart, so the reopened follow runs
-under the same clause. Both providers' bindings are open and the consumer is an
-app hosted on a Privileged node, so the Watcher would list the providers
-without a clause (`isSwarmCaller`, `mod/services/src/visibility.go`).
+The consumer holds no discovery permission: a contract no longer grants an
+app `DiscoverServiceAction` (only the User and a swarm manager hold it,
+`mod/user/src/authorizers.go`, `mod/services/src/authorizers.go`), so it asks
+for no clause. Both providers' bindings are open and the consumer is an app
+hosted on node1, so it is a swarm caller and the Watcher lists the providers all
+the same (`isSwarmCaller`, `mod/services/src/visibility.go`). node2 answers the
+follow node1 carries in the consumer's name only once it holds the consumer's
+hosted identity contract, so the driver waits for it before the follow opens.
+The test no longer follows under a clause granted to the app.

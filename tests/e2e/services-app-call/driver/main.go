@@ -23,7 +23,6 @@ import (
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
-	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 type node struct {
@@ -59,9 +58,6 @@ func run(path string) (map[string]bool, error) {
 	}
 	var s struct {
 		Nodes map[string]node `json:"nodes"`
-		Facts struct {
-			UserToken string `json:"user_token"`
-		} `json:"facts"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return facts, err
@@ -87,12 +83,9 @@ func run(path string) (map[string]bool, error) {
 		return facts, err
 	}
 	frontCli := connect(n1.Endpoint, string(front.Token))
-	// the front-end asks its host for discovery of the service the provider
-	// advertises, and the User answers on node1
-	user := connect(n1.Endpoint, s.Facts.UserToken)
-	if err := provider.RequestClauses(ctx, frontCli, user, provider.DiscoveryClause("player")); err != nil {
-		return facts, fmt.Errorf("the front-end's discovery clause: %w", err)
-	}
+	// note: the front-end holds no discovery permission, which no contract
+	// grants an app; it is hosted on node1, so it is a swarm caller and sees
+	// the provider's open offering (isSwarmCaller, mod/services/src/visibility.go).
 
 	found, err := discovered(ctx, frontCli, prov.Identity)
 	facts["discovered_on_node2"] = found

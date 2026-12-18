@@ -24,6 +24,10 @@ var Roles = []astral.String8{Finder, Describer, Searcher}
 
 // DiscoveryClause is a DiscoverService clause for names on any node.
 //
+// note: no answer grants it to an app: DiscoverServiceAction roots in no
+// ChainRoot role, so a contract carries it to nobody, and the request ends
+// "no power". The User and a swarm manager hold it by themselves.
+//
 // why scoped: an unconstrained discovery clause covers nothing, and
 // apphost.request_contract refuses it.
 func DiscoveryClause(names ...string) *auth.Clause {

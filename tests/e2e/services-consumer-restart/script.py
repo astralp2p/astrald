@@ -11,11 +11,12 @@ waits until the Watcher holds provider A after a boundary, not stale, and
 records what while_down.py and the oracle compare against. It also registers
 provider B on node2, which while_down.py serves with B's token.
 """
+import asyncio
 import json
 import os
 import subprocess
 
-from lib import apps
+from lib import apps, swarm
 from lib.sessionio import load, write_facts
 
 PKG = "tests/e2e/services-consumer-restart/driver"
@@ -32,7 +33,7 @@ def env(node):
 
 
 def register(binary, node):
-    """A provider app that binary registers on node: its identity and token."""
+    """An app that binary registers on node: its identity and token."""
     p = subprocess.run([binary, "register"], env={**os.environ, **env(node)},
                        capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, f"driver register: exit {p.returncode}\n{p.stderr}"
@@ -48,10 +49,13 @@ provider = apps.spawn(PROVIDER_A, [binary, "provide"], env={
     "APP_NODE_ENDPOINT": node2["endpoint"], "APP_TOKEN": app_a["token"]})
 a = provider.wait_state(lambda s: s.get("advertised"), timeout=60)
 
-# why the User's token: the consumer asks its host for discovery of the service
-# and the User answers on node1
+# why the driver registers the consumer and waits: node2 answers the follow
+# node1 carries in the consumer's name only once node2 holds the consumer's
+# hosted identity contract, which the swarm state sync alone delivers
+app_c = register(binary, node1)
+asyncio.run(swarm.await_host(node2, app_c["identity"], node1["identity"]))
 consumer = apps.spawn(CONSUMER, [binary, "watch"],
-                      env={**env(node1), "APP_USER_TOKEN": doc["facts"]["user_token"]})
+                      env={**env(node1), "APP_TOKEN": app_c["token"]})
 held = consumer.wait_state(
     lambda s: s.get("initial") and s.get("synced", 0) >= 1 and not s.get("stale")
     and a["identity"] in s.get("offerings", []), timeout=60)

@@ -1,5 +1,5 @@
-// Command driver tells one story across node1 and node2: a consumer app on
-// node1 follows the spg-echo service with reach=swarm while a provider app on
+// Command driver tells one story across node1 and node2: the User on node1
+// follows the spg-echo service with reach=swarm while a provider app on
 // node2 stops cleanly, restarts, crashes and restarts again. Each loss is a
 // removal on the follow, each restart shows the provider again.
 //
@@ -31,7 +31,6 @@ import (
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
-	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 const service = "spg-echo"
@@ -169,22 +168,16 @@ func story(path string, facts map[string]bool, liveness bool) error {
 	if err != nil {
 		return err
 	}
-	ctx := astral.NewContext(nil)
-
-	// the consumer: an app on node1 that asks its host for discovery of the
-	// service, which the User answers on node1; node2 answers the follow node1
-	// carries in its name only once node2 holds the consumer's hosted identity
-	// contract
-	consumer, err := register(ctx, n1)
+	userID, err := s.UserID()
 	if err != nil {
 		return err
 	}
-	if err := provider.RequestClauses(ctx, consumer.client, user, provider.DiscoveryClause(service)); err != nil {
-		return err
-	}
-	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
-		return err
-	}
+	ctx := astral.NewContext(nil)
+
+	// the consumer: the User on node1, who may discover the service on every
+	// node; no contract grants an app that permission (DiscoverServiceAction,
+	// mod/user/src/authorizers.go)
+	consumer := &app{id: userID, client: user, n: n1}
 	f, err := follow(ctx, consumer, services.ReachSwarm, service)
 	if err != nil {
 		return err

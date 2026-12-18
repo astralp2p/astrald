@@ -17,6 +17,10 @@ mod/services/src (op_discover.go, visibility.go):
 
 * a caller that is not a swarm caller and holds no clause is not refused: it
   sees nothing, and reads the service in `services.not_granted`;
+* an app hosted on node1 holds no discovery permission, which no contract
+  grants an app, so it reads every service it asks for in
+  `services.not_granted`, and sees open offerings as a swarm caller all the
+  same;
 * a node that is a member of the swarm sees an open provider on another member;
 * a discovery in an app's name (`for`) is accepted only from a node that may
   relay for that app, so a stranger's is refused with `error_message`; a swarm
@@ -91,19 +95,21 @@ def judge(obs: dict, label: str) -> None:
     assert o["providers"] == [] and not o["complete"], fail(
         "stranger_swarm", "the refused discovery returned offerings or an outcome")
 
-    # An app on node1 sees node2's provider across the swarm, complete.
+    # An app on node1 sees node2's open provider across the swarm, complete.
+    # why not_granted: no contract grants an app discovery, and the list
+    # depends on what the caller holds alone, never on providers.
     o = at("swarm_answered")
     assert not o["error"] and o["complete"] and o["providers"] == [held] \
-        and o["incomplete"] == [] and o["not_granted"] == [], fail(
-            "swarm_answered", f"want {held}, a bare eos and no not_granted")
+        and o["incomplete"] == [] and o["not_granted"] == [OPEN], fail(
+            "swarm_answered", f"want {held}, a bare eos and not_granted [{OPEN}]")
 
     # node2 does not conclude: node1 gives up at its budget. The service that
     # never answered is incomplete, and what node2 did offer is kept.
     o = at("swarm_silent")
     assert not o["error"] and not o["complete"], fail(
         "swarm_silent", "a member that never concludes should leave the outcome incomplete")
-    assert o["not_granted"] == [], fail(
-        "swarm_silent", "the app holds a clause for both services")
+    assert o["not_granted"] == sorted([OPEN, SLOW]), fail(
+        "swarm_silent", "the app holds no discovery permission for either service")
     assert SLOW in o["incomplete"], fail(
         "swarm_silent", f"{SLOW} never answered on node2 and must be named incomplete")
     assert set(o["incomplete"]) <= {OPEN, SLOW}, fail(
@@ -117,8 +123,8 @@ def judge(obs: dict, label: str) -> None:
     o = at("swarm_lost")
     assert not o["error"] and not o["complete"], fail(
         "swarm_lost", "a service node2 lost while evaluating should leave the outcome incomplete")
-    assert o["not_granted"] == [], fail(
-        "swarm_lost", "the app holds a clause for both services")
+    assert o["not_granted"] == sorted([OPEN, GONE]), fail(
+        "swarm_lost", "the app holds no discovery permission for either service")
     assert o["incomplete"] == [GONE], fail(
         "swarm_lost", f"want incomplete [{GONE}] alone: node2 resolved {OPEN}")
     assert o["providers"] == [held], fail(

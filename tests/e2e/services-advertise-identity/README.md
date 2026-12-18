@@ -45,13 +45,19 @@ depend on the provider's hosted identity contract reaching node1, and this test
 makes no call to a provider, so it does not meet the route_not_found race on a
 first connection to a new provider.
 
-Each consumer asks its host for a `DiscoverService` clause scoped to the
-test's service names with `apphost.request_contract`, and the User answers on
-node1 (`tests/e2e/internal/provider` `RequestClauses`). Every binding in this
-test is open, and each consumer is an app hosted on a swarm node, so it would
-find the providers without a clause (`isSwarmCaller`,
-`mod/services/src/visibility.go`); the clause shows in the absence of
-`services.not_granted` in the first discoveries of step 1.
+Neither consumer holds a discovery permission: a contract no longer grants an
+app `DiscoverServiceAction` (only the User and a swarm manager hold it,
+`mod/user/src/authorizers.go`, `mod/services/src/authorizers.go`), so they ask
+for no clause. Every binding in this test is open, and each consumer is an app
+hosted on a swarm node, so it finds the providers as a swarm caller
+(`isSwarmCaller`, `mod/services/src/visibility.go`); its discoveries name the
+services in `services.not_granted`, which this test does not judge. node2
+answers the discovery node1 carries in the consumer's name only once it holds
+the consumer's hosted identity contract, so the driver waits, within 30 s,
+until `apphost.hosts` on node2 names node1 for it (`tests/e2e/internal/swarm`
+`AwaitHost`). The consumers stay apps, not the User, because node1 carries a
+discovery of the User in node1's own name, and step 1 judges that the provider
+evaluated the consumer and not node1.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.advertise.md`.

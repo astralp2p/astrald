@@ -22,9 +22,11 @@ contract. The app's node adds the contract to its swarm state when
 `mod/user/src/swarm_sync.go` `followPeer`). The provider here registers after
 the two-nodes link exists, so only that sync can make it reachable from node1.
 
-The front-end asks its host for a `DiscoverService` clause scoped to `player`
-with `apphost.request_contract`, and the User answers on node1
-(`tests/e2e/internal/provider` `RequestClauses`), before it discovers. The
-provider's binding is open and the front-end is hosted on a Privileged node, so
-it would find the provider without a clause (`isSwarmCaller`,
-`mod/services/src/visibility.go`); the discovery here runs under the clause.
+The front-end holds no discovery permission: a contract no longer grants an
+app `DiscoverServiceAction` (only the User and a swarm manager hold it,
+`mod/user/src/authorizers.go`, `mod/services/src/authorizers.go`), so the
+front-end asks for no clause. The provider's binding is open and the front-end
+is hosted on node1, so it is a swarm caller and finds the provider all the same
+(`isSwarmCaller`, `mod/services/src/visibility.go`); its discovery names
+`player` in `services.not_granted`, which this test does not judge. The test
+no longer runs the discovery under a clause granted to the front-end.

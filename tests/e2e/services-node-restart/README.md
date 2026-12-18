@@ -84,12 +84,13 @@ Distinct from `services-provider-gone`, which ends the provider's binding on a
 running node, and from `app-node-restart-reconnect`, which proves a caller
 reaches the reconnected provider but never discovers it.
 
-Following the visibility rule of provider visibility for discovery: the
-service is advertised open, and the consumer asks its host for a
-`DiscoverService` clause scoped to it with `apphost.request_contract` before it
-follows, the User answering on node1 (`tests/lib/clauses.py` `grant`). The
-consumer is hosted on a Privileged node, so it would see the open offering
-without the clause (`isSwarmCaller`, `mod/services/src/visibility.go`); the
-follow's initial outcome carries no `services.not_granted`. A caller without a
-clause would see nothing of a private offering and read `services.not_granted`;
-this test does not assert that (`app-discover-local` and `services-swarm` do).
+The service is advertised open, and the consumer holds no discovery
+permission: a contract no longer grants an app `DiscoverServiceAction` (only the
+User and a swarm manager hold it, `mod/user/src/authorizers.go`,
+`mod/services/src/authorizers.go`), so it asks for no clause. It is hosted on
+node1, so it is a swarm caller and sees the open offering
+(`isSwarmCaller`, `mod/services/src/visibility.go`); the follow's
+`services.not_granted` names the service, which the oracle accepts and nothing
+else. The test no longer follows under a clause granted to the app. A caller
+without the permission sees nothing of a private offering; this test does not
+assert that (`app-discover-local` and `services-swarm` do).

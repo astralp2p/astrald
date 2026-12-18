@@ -7,7 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
+	"github.com/astralp2p/astrald/tests/e2e/internal/swarm"
 )
 
 // observation is everything one run saw. verify.py judges it.
@@ -39,11 +39,13 @@ func observe(w *world) (*observation, error) {
 	if err != nil {
 		return nil, err
 	}
-	// the consumer asks its host for discovery of the three services it asks
-	// for across the swarm, and the User answers on node1
-	clause := provider.DiscoveryClause(open, slow, gone)
-	if err := provider.RequestClauses(ctx, consumerCli, w.user, clause); err != nil {
-		return nil, fmt.Errorf("the consumer's discovery clause: %w", err)
+	// the consumer holds no discovery permission, which no contract grants an
+	// app; it is hosted on node1, so it sees node2's open offerings as a swarm
+	// caller. node2 answers the discovery node1 carries in its name only once
+	// node2 holds its hosted identity contract, which the swarm state sync
+	// alone delivers.
+	if err := swarm.AwaitHost(ctx, w.admin2, consumer, w.n1.Identity); err != nil {
+		return nil, err
 	}
 	f := servicescli.New(nil, consumerCli)
 	providerID, providerCli, err := app(w.admin2, w.n2)
@@ -118,9 +120,8 @@ func observe(w *world) (*observation, error) {
 	obs.SwarmAnswered = discover(f, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.DiscoverIn(ctx, services.ReachSwarm, names, false)
 	})
-	// why after the app's swarm discovery: node1 shows node2 the hosted identity
-	// contract of the app when it carries the app's discovery, and node2 admits a
-	// carried discovery for the app only once it holds that contract.
+	// why after the wait for the app's host: node2 admits a carried discovery
+	// for the app only once it holds the app's hosted identity contract.
 	obs.MemberForApp = discover(member, func(ctx *astral.Context, c *servicescli.Client) (<-chan servicescli.Event, error) {
 		return c.DiscoverForTagged(ctx, consumer, names, false)
 	})

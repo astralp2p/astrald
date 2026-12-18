@@ -7,11 +7,10 @@
 //	driver watch     a long-lived consumer app that follows the service with a
 //	                 reconnecting Watcher (astral-go servicescli.WithReconnect)
 //
-// Each reads the node it acts on from APP_NODE_ENDPOINT. register and watch
-// register an app with APP_NODE_TOKEN, the node's admin token. watch then has
-// the app ask its host for discovery of the service, which the User answers on
-// the node with APP_USER_TOKEN. provide and watch write what they see to the
-// JSON file named by ASTRAL_TESTS_APP_STATE.
+// Each reads the node it acts on from APP_NODE_ENDPOINT. register registers an
+// app with APP_NODE_TOKEN, the node's admin token. watch follows as the app
+// whose token APP_TOKEN holds, which the driver registered. provide and watch
+// write what they see to the JSON file named by ASTRAL_TESTS_APP_STATE.
 package main
 
 import (
@@ -30,7 +29,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/apphost"
 	"github.com/astralp2p/astral-go/lib/astrald"
-	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // service is the one name this test advertises and follows.
@@ -193,18 +191,22 @@ type watcherState struct {
 	At        int64    `json:"at"`      // unix milliseconds of the last change
 }
 
-// watch registers a consumer app, has it ask its host for discovery of the
-// service, and follows the service with reach=swarm and the SDK's default
-// reconnect backoff until signalled.
+// watch follows the service, as the consumer app whose token APP_TOKEN holds,
+// with reach=swarm and the SDK's default reconnect backoff until signalled.
+//
+// why no clause: a contract grants an app no discovery; the app is hosted on
+// its node, so it is a swarm caller and sees the open offerings
+// (isSwarmCaller, mod/services/src/visibility.go).
 func watch() error {
 	ctx := astral.NewContext(nil)
-	id, token, err := register(ctx)
-	if err != nil {
-		return err
+	token := os.Getenv("APP_TOKEN")
+	if token == "" {
+		return errors.New("APP_TOKEN is not set")
 	}
 	cli := connect(token)
-	if err := provider.RequestClauses(ctx, cli, connect(os.Getenv("APP_USER_TOKEN")), provider.DiscoveryClause(service)); err != nil {
-		return fmt.Errorf("the discovery clause: %w", err)
+	id, err := apphost.NewRouter(os.Getenv("APP_NODE_ENDPOINT"), token).GuestIDContext(ctx)
+	if err != nil {
+		return fmt.Errorf("authenticating with APP_TOKEN: %w", err)
 	}
 	ws := &watcherState{Identity: id.String(), Pid: os.Getpid(), Offerings: []string{}}
 	st, err := newStateFile(ws)

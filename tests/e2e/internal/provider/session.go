@@ -83,8 +83,19 @@ func (s *Session) UserToken() (string, error) {
 	return t, nil
 }
 
+// UserID returns the user_id fact: the identity of the User.
+func (s *Session) UserID() (*astral.Identity, error) {
+	var id string
+	if err := s.Fact("user_id", &id); err != nil {
+		return nil, err
+	}
+	return astral.ParseIdentity(id)
+}
+
 // User returns a client of node1 that acts as the User: the answerer of the
-// contract requests of the apps the drivers register.
+// contract requests of the apps the drivers register, and the one caller on
+// node1 that may discover any service, private ones included: no contract
+// grants an app DiscoverServiceAction (mod/user/src/authorizers.go).
 func (s *Session) User() (*astrald.Client, error) {
 	token, err := s.UserToken()
 	if err != nil {
