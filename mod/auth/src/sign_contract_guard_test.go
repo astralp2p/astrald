@@ -188,8 +188,6 @@ func constraintBundle() *astral.Bundle {
 // TestSignContractRefusesInvalidClauses: a contract with a clause auth.ValidateClause refuses reaches no key, though its
 // parties are the caller itself.
 func TestSignContractRefusesInvalidClauses(t *testing.T) {
-	r := newGuardRig(t)
-
 	for _, tc := range []struct {
 		name   string
 		clause *auth.Clause
@@ -201,6 +199,7 @@ func TestSignContractRefusesInvalidClauses(t *testing.T) {
 		{"a constrained register signer", &auth.Clause{Type: astral.String8(auth.RegisterSignerAction{}.ObjectType()), Constraints: constraintBundle()}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			r := newGuardRig(t)
 			c := contractOf(r.app, r.app, &objects.ReadObjectAction{})
 			c.Clauses = append(c.Clauses, tc.clause)
 
@@ -214,6 +213,7 @@ func TestSignContractRefusesInvalidClauses(t *testing.T) {
 		})
 	}
 
+	r := newGuardRig(t)
 	valid := contractOf(r.app, r.app, &apphost.HostedIdentityRole{}, &objects.ReadObjectAction{}, &auth.RegisterSignerAction{})
 	if _, ok := signAnswer(t, r, r.app, valid).(*auth.SignedContract); !ok {
 		t.Fatal("a contract of a role and grantable actions was not signed")
