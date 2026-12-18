@@ -144,14 +144,14 @@ func appsMinted(t *testing.T, n *nodetest.Node, req *astral.ObjectID) (count int
 }
 
 // TestReactorMintsOnceAcrossRestart: the node of the user, which approves its
-// own registration, mints the app once, and after a restart its reactor mints
-// no second app.
+// own registration while register_self_approve is on, mints the app once, and
+// after a restart its reactor mints no second app.
 //
 // why the second request: a pass reads the requests in insertion order and
 // adds its entries in that order, so once the second app is minted, a pass
 // after the restart has read the first request.
 func TestReactorMintsOnceAcrossRestart(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
 	n.Bootstrap("")
 	first := fileRegistration(t, n, "first")
 	awaitResult(t, n, first)
@@ -167,13 +167,14 @@ func TestReactorMintsOnceAcrossRestart(t *testing.T) {
 
 // TestMemberHostMintsOnPrivilegedApprovalOnly: Member host b, its switch in
 // the default state, holds an Approval of its registration by Member c and
-// mints nothing. Once Privileged node a runs again and approves, b mints the
-// app once, and the contract names the request.
+// mints nothing. Once Privileged node a runs again and approves through
+// user.answer_request, b mints the app once, and the contract names the
+// request.
 //
 // why c is no node: only its key signs, and b admits c's Approval on the
 // membership alone.
-// why a stops after b's join until c's Approval: a approves on its own as
-// soon as the request reaches it.
+// why a stops after b's join until c's Approval: b reads c's Approval while
+// no node that may approve is reachable.
 func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 	userKey, cKey := secp256k1api.New(), secp256k1api.New()
 	cID := secp256k1api.Identity(secp256k1api.PublicKey(cKey))
@@ -209,6 +210,11 @@ func TestMemberHostMintsOnPrivilegedApprovalOnly(t *testing.T) {
 	a.AddEndpoint(b)
 	b.AddEndpoint(a)
 	swarmAdd(t, b, ma)
+	nodetest.WaitFor(t, "a holds the request", func() bool {
+		_, ok := userOf(a).SwarmGet(id)
+		return ok
+	})
+	answerAsNode(t, a, id)
 
 	awaitApproval(t, b, id, a.Identity())
 	app := awaitResult(t, b, id)

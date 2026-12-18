@@ -93,12 +93,24 @@ func awaitApproval(t *testing.T, n *nodetest.Node, req *astral.ObjectID, issuer 
 	}
 }
 
+// answerAsNode has n approve the request req through user.answer_request as
+// the node.
+func answerAsNode(t *testing.T, n *nodetest.Node, req *astral.ObjectID) {
+	t.Helper()
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	if _, err := n.User(n.Identity()).AnswerRequest(ctx, req, true, "node"); err != nil {
+		t.Fatalf("%v approves %v as the node: %v", n.Identity(), req, err)
+	}
+}
+
 // runMemberHost runs a node with apphost config apphost that joined the
 // swarm of a user whose key the test holds as a Member, and returns it with
 // the key.
 //
-// why the carrier stops: it holds the user key and is Privileged, so it would
-// answer the host's requests on its own.
+// why the carrier stops: it holds the user key and is Privileged, so with it
+// stopped the host is the one node that could answer the host's requests.
 func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *cryptoapi.PrivateKey) {
 	t.Helper()
 	key := secp256k1.New()
@@ -170,15 +182,15 @@ func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astra
 	}
 }
 
-// TestAutoAnswerWritesOneApprovalAcrossRestart: a Privileged node approves
-// its own registration once, and after a restart its reactor writes no second
-// Approval.
+// TestAutoAnswerWritesOneApprovalAcrossRestart: a node with
+// register_self_approve on approves its own registration once, and after a
+// restart its reactor writes no second Approval.
 //
 // why the second request: a pass reads the requests in insertion order and
 // adds its entries in that order, so once the second request is approved, a
 // pass after the restart has read the first one.
 func TestAutoAnswerWritesOneApprovalAcrossRestart(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
 	n.Bootstrap("")
 	first := fileRegistration(t, n, "first")
 	awaitApproval(t, n, first, n.Identity())
@@ -192,42 +204,70 @@ func TestAutoAnswerWritesOneApprovalAcrossRestart(t *testing.T) {
 	}
 }
 
-// TestPrivilegedNodeAnswersMemberHostRegistration: Member host b files a
-// registration, and its switch is off. The reactor of Privileged node a
-// approves it once the request reaches a, and b receives the Approval
+// TestPrivilegedNodeApprovesMemberHostRegistrationOnlyWhenAnswered: Member
+// host b, its switch in the default state, off, files a registration.
+// Privileged node a, with register_self_approve on, holds the request and
+// approves nothing on its own, and b approves nothing either. Once a approves
+// the request through user.answer_request, as the node or as the user whose
+// key a holds, b mints the app on that Approval, and a receives its contract
 // through sync.
-func TestPrivilegedNodeAnswersMemberHostRegistration(t *testing.T) {
-	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	userID := a.Bootstrap("").Identity
-	a.AddEndpoint(b)
-	b.AddEndpoint(a)
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
-	defer cancel()
+//
+// why a with the switch on: the switch lets a node approve only the
+// registrations it files, never another host's.
+func TestPrivilegedNodeApprovesMemberHostRegistrationOnlyWhenAnswered(t *testing.T) {
+	for _, as := range []string{"node", "user"} {
+		t.Run(as, func(t *testing.T) {
+			a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
+			b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+			userID := a.Bootstrap("").Identity
+			a.AddEndpoint(b)
+			b.AddEndpoint(a)
+			ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+			defer cancel()
 
-	// why a goroutine: user.join waits until the user answers the join request.
-	joined := make(chan error, 1)
-	go func() {
-		_, err := b.User(b.Identity()).Join(ctx, a.Identity().String(), "")
-		joined <- err
-	}()
-	a.AnswerAsUser(userID, b.Identity(), true)
-	if err := <-joined; err != nil {
-		t.Fatalf("%v joins %v as a Member: %v", b.Identity(), a.Identity(), err)
+			// why a goroutine: user.join waits until the user answers the join request.
+			joined := make(chan error, 1)
+			go func() {
+				_, err := b.User(b.Identity()).Join(ctx, a.Identity().String(), "")
+				joined <- err
+			}()
+			a.AnswerAsUser(userID, b.Identity(), true)
+			if err := <-joined; err != nil {
+				t.Fatalf("%v joins %v as a Member: %v", b.Identity(), a.Identity(), err)
+			}
+
+			id := fileRegistration(t, b, "app")
+			nodetest.WaitFor(t, "a holds the request", func() bool {
+				_, ok := userOf(a).SwarmGet(id)
+				return ok
+			})
+			if got := approvalsBy(t, a, id, a.Identity(), 300*time.Millisecond); got != 0 {
+				t.Fatalf("%v holds %d of its Approvals of %v with no answer; want none", a.Identity(), got, id)
+			}
+			if got := approvalsBy(t, b, id, b.Identity(), 0); got != 0 {
+				t.Fatalf("%v holds %d of its Approvals of %v; want none", b.Identity(), got, id)
+			}
+
+			caller, issuer := a.Identity(), a.Identity()
+			if as == "user" {
+				caller, issuer = userID, userID
+			}
+			if _, err := a.User(caller).AnswerRequest(ctx, id, true, as); err != nil {
+				t.Fatalf("approve %v as=%v on %v: %v", id, as, a.Identity(), err)
+			}
+			awaitApproval(t, b, id, issuer)
+
+			// why: a sync still running when the test ends can reach the nodes of
+			// the next test (see the fixme in core/nodetest); the app's contract is
+			// the last entry the test adds, and a pulls it from b.
+			appID, err := astral.ResolveObjectID(awaitResult(t, b, id))
+			if err != nil {
+				t.Fatalf("resolve the ID of the app's contract: %v", err)
+			}
+			nodetest.WaitFor(t, "a holds the app's contract", func() bool {
+				_, ok := userOf(a).SwarmGet(appID)
+				return ok
+			})
+		})
 	}
-
-	id := fileRegistration(t, b, "app")
-	awaitApproval(t, b, id, a.Identity())
-
-	// why: a sync still running when the test ends can reach the nodes of
-	// the next test (see the fixme in core/nodetest); the app's contract is
-	// the last entry the test adds, and a pulls it from b.
-	appID, err := astral.ResolveObjectID(awaitResult(t, b, id))
-	if err != nil {
-		t.Fatalf("resolve the ID of the app's contract: %v", err)
-	}
-	nodetest.WaitFor(t, "a holds the app's contract", func() bool {
-		_, ok := userOf(a).SwarmGet(appID)
-		return ok
-	})
 }

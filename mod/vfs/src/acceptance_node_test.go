@@ -133,8 +133,8 @@ func (a *acceptanceNode) restart() {
 
 // writeConfig writes the config files of the node.
 // note: the daily purge task is off, so only the purges a test runs delete objects.
-// why register_self_approve: a claim makes the node a Member, which approves the registration of its own app
-// only with the switch on.
+// why register_self_approve: a node approves the registration of its own app with no user.answer_request only
+// with the switch on, whatever role the claim gives it.
 func (a *acceptanceNode) writeConfig() {
 	a.t.Helper()
 

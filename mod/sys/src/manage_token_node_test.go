@@ -67,7 +67,9 @@ func requireNotPermitted(t *testing.T, what string, err error) {
 // subject of a contract from the manager that names manage_token_action: the
 // manager's row answers only for the manager.
 func TestManagerMintsTheUserTokenOnItsClaimedNode(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	// why the switch: the test needs an app, and a node approves its own
+	// registration with no answer only while the switch is on.
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
