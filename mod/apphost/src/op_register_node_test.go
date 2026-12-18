@@ -112,12 +112,12 @@ func registeredApps(t *testing.T, n *nodetest.Node) (count int) {
 }
 
 // TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart: the node of the user,
-// with register_self_approve on, approves its own registration and answers a
+// with register_auto_approve on, approves its own registration and answers a
 // token. After a restart, a call with the same nonce re-attaches to the
 // request and receives a token of the same app, and the node has minted one
 // app.
 func TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
 	n.Bootstrap("")
 	first := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9")
 
@@ -133,11 +133,11 @@ func TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart(t *testing.T) {
 }
 
 // TestUnclaimedNodeSelfApprovesAndTheAppStaysLocal: a node no user has
-// claimed, with register_self_approve on, answers apphost.register with a
+// claimed, with register_auto_approve on, answers apphost.register with a
 // token of an app it mints with no request. The claim does not add the app's
 // contract to SwarmState (operator, 2026-12-16).
 func TestUnclaimedNodeSelfApprovesAndTheAppStaysLocal(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
 	token := registerOn(t, n, "")
 
 	n.Bootstrap("")
@@ -150,11 +150,11 @@ func TestUnclaimedNodeSelfApprovesAndTheAppStaysLocal(t *testing.T) {
 }
 
 // TestSelfApproveSwitchOffWaitsForAnswer: on a Member host with
-// register_self_approve off, apphost.register files its request and waits,
+// register_auto_approve off, apphost.register files its request and waits,
 // and the host approves nothing itself. Once the user approves the request,
 // the call receives a token of the app the result names.
 func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
-	n, key := runMemberHost(t, "register_self_approve: false\n")
+	n, key := runMemberHost(t, "register_auto_approve: false\n")
 
 	answer := startRegister(n, "")
 	id := awaitPending(t, n, answer, 300*time.Millisecond)
@@ -176,7 +176,7 @@ func TestSelfApproveSwitchOffWaitsForAnswer(t *testing.T) {
 }
 
 // TestRegisterOnMemberHostSwitchDefaultWaitsForPrivilegedApproval: Member
-// host b, with register_self_approve in its default state and no override in
+// host b, with register_auto_approve in its default state and no override in
 // its config, files the request of apphost.register and waits, and approves
 // nothing itself. Once Privileged node a, which carried b's join and stopped,
 // runs again and holds the request, a approves it through

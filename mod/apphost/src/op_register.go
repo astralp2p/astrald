@@ -44,7 +44,7 @@ const minNonceLength = 26
 // The refusals of apphost.register that name their reason to the caller. Each
 // wraps ErrRegistrationDeclined, so a client that matches it still does.
 var (
-	errUnclaimed = fmt.Errorf("%w: this node is unclaimed and register_self_approve is off", apphostmod.ErrRegistrationDeclined)
+	errUnclaimed = fmt.Errorf("%w: this node is unclaimed and register_auto_approve is off", apphostmod.ErrRegistrationDeclined)
 	errNameCap   = fmt.Errorf("%w: %v requests of this name and origin are open", apphostmod.ErrRegistrationDeclined, maxOpenPerName)
 	errFilerCap  = fmt.Errorf("%w: %v registration requests of this node are open", apphostmod.ErrRegistrationDeclined, maxOpenPerFiler)
 )
@@ -183,11 +183,11 @@ func (mod *Module) unclaimed() bool {
 
 // selfApprovedApp mints the app of req with no request once auth lets this
 // node approve a registration that names none, which the host clause allows
-// on an unclaimed node while register_self_approve is on. It returns the asks
+// on an unclaimed node while register_auto_approve is on. It returns the asks
 // of req, as the request would hold them, and the app.
 //
 // why auth and not the switch: the host clause is the one reader of
-// register_self_approve.
+// register_auto_approve.
 func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.RegisterRequest) (*apphostapi.RegisterIdentityRequest, *astral.Identity, error) {
 	approve := &apphostapi.ApproveAppRegistrationAction{Check: auth.NewCheck(mod.node.Identity())}
 	if !mod.Auth.Authorize(ctx, approve) {

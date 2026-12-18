@@ -14,7 +14,7 @@ every node, with the contract that follows the Approval.
   admits node3 with `powers=manage_swarm`, and the script waits until the
   three nodes list each other and link. The program registers an app on node2
   (`apphost.register`), which files a `RegisterIdentityRequest`. node2's
-  `register_self_approve` is on, as the harness turns it on for every node, so
+  `register_auto_approve` is on, as the harness turns it on for every node, so
   node2 approves its own request, mints the app, and the register call
   returns. The program then has node1 approve the request and node3 decline
   it, each through `user.answer_request` as the node, and records the entry

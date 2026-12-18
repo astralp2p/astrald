@@ -41,7 +41,7 @@ was down, with `Stale()` false, within 60 s.
 
 Provider B registers before node1 stops, so that only B's advertise binding
 starts while node1 is down. node2 approves its own registrations, its
-`register_self_approve` on as the harness turns it on.
+`register_auto_approve` on as the harness turns it on.
 
 The consumer app opens no follow of its own after the restart: only the SDK
 Watcher reopens it. Distinct from `services-node-restart`, which restarts the

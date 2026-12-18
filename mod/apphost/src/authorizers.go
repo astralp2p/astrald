@@ -38,7 +38,7 @@ func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
 // why the filer: every member holds every request, so the switch alone would approve the registrations of other hosts.
 func (mod *Module) selfApproves(ctx *astral.Context, a *apphost.ApproveAppRegistrationAction) bool {
 	switch {
-	case !mod.config.RegisterSelfApprove || !mod.isNode(ctx, a):
+	case !mod.config.RegisterAutoApprove || !mod.isNode(ctx, a):
 		return false
 	case a.RequestID == nil:
 		return mod.unclaimed()

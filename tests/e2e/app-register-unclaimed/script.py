@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Driver: a token-less registration on two unclaimed nodes, one with
-register_self_approve on and one with it off.
+register_auto_approve on and one with it off.
 
 The driver acts and judges nothing. It registers an app without a token on
-`selfapprove-on` and on `selfapprove-off`, and records each answer, the token
+`autoapprove-on` and on `autoapprove-off`, and records each answer, the token
 or the node's refusal, in the `register_unclaimed` fact; the oracle judges.
 
 why both: a refusal beside a registration that fails for everyone proves
@@ -38,7 +38,7 @@ async def attempt(node: dict) -> dict:
 async def main():
     nodes = load()["nodes"]
     facts = {name: await attempt(nodes[name])
-             for name in ("selfapprove-on", "selfapprove-off")}
+             for name in ("autoapprove-on", "autoapprove-off")}
     write_facts({"register_unclaimed": facts})
     for name, r in facts.items():
         print(f"driver: {name}: {r.get('text') or r['identity']}")

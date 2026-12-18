@@ -29,13 +29,13 @@ func (a mintAuth) Authorize(ctx *astral.Context, action auth.Authorizable) bool 
 	return ok && (slices.ContainsFunc(a.approvers, approve.Actor().IsEqual) || a.host.selfApproves(ctx, approve))
 }
 
-// minter returns the module of host self with register_self_approve in its
+// minter returns the module of host self with register_auto_approve in its
 // default state, whose SwarmState is v and whose auth lets approvers approve
 // every registration. It records the writes of minting into the steps it
 // returns.
 func minter(t *testing.T, self *astral.Identity, v *answerView, approvers ...*astral.Identity) (*Module, *registerSteps) {
 	t.Helper()
-	mod := hostModule(t, self, defaultConfig().RegisterSelfApprove, v.entries...)
+	mod := hostModule(t, self, defaultConfig().RegisterAutoApprove, v.entries...)
 	steps := &registerSteps{}
 	mod.Auth = mintAuth{registerAuth: registerAuth{steps: steps}, host: mod, approvers: approvers}
 	mod.Crypto = registerKeys{steps: steps}
@@ -239,7 +239,7 @@ func TestApprovalByExpelledPrivilegedIsIgnored(t *testing.T) {
 	requireMinted(t, mints(t, mod, v))
 }
 
-// TestApprovalByHostWithSwitchOffIsIgnored: with register_self_approve in its
+// TestApprovalByHostWithSwitchOffIsIgnored: with register_auto_approve in its
 // default state, off, the host's own Approval of its registration mints
 // nothing, since the switch is read when the Approval is. With the switch on,
 // the same Approval mints the app.
@@ -251,7 +251,7 @@ func TestApprovalByHostWithSwitchOffIsIgnored(t *testing.T) {
 	mod, _ := minter(t, self, v)
 	requireMinted(t, mints(t, mod, v))
 
-	mod.config.RegisterSelfApprove = true
+	mod.config.RegisterAutoApprove = true
 	requireMinted(t, mints(t, mod, v), req)
 }
 

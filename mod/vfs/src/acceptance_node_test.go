@@ -133,14 +133,14 @@ func (a *acceptanceNode) restart() {
 
 // writeConfig writes the config files of the node.
 // note: the daily purge task is off, so only the purges a test runs delete objects.
-// why register_self_approve: a node approves the registration of its own app with no user.answer_request only
+// why register_auto_approve: a node approves the registration of its own app with no user.answer_request only
 // with the switch on, whatever role the claim gives it.
 func (a *acceptanceNode) writeConfig() {
 	a.t.Helper()
 
 	configs := map[string]string{
 		"node.yaml":    "modules: " + acceptanceModules + "\n",
-		"apphost.yaml": fmt.Sprintf("listen: [%q]\nbind_http: %q\nregister_self_approve: true\n", a.endpoint, a.httpAddr),
+		"apphost.yaml": fmt.Sprintf("listen: [%q]\nbind_http: %q\nregister_auto_approve: true\n", a.endpoint, a.httpAddr),
 		"objects.yaml": "purge_untouched: 0\n",
 	}
 	if a.vfsYAML != "" {

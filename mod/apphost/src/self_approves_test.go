@@ -28,7 +28,7 @@ func (u *requestsUser) SwarmGet(id *astral.ObjectID) (astral.Object, bool) {
 	return obj, ok
 }
 
-// hostModule returns the module of node self with register_self_approve set
+// hostModule returns the module of node self with register_auto_approve set
 // to on, whose SwarmState holds entries.
 func hostModule(t *testing.T, self *astral.Identity, on bool, entries ...astral.Object) *Module {
 	t.Helper()
@@ -37,7 +37,7 @@ func hostModule(t *testing.T, self *astral.Identity, on bool, entries ...astral.
 		u.entries[*entryID(t, e)] = e
 	}
 	cfg := defaultConfig()
-	cfg.RegisterSelfApprove = on
+	cfg.RegisterAutoApprove = on
 	return &Module{config: cfg, node: &hostingNode{id: self}, OptionalDeps: OptionalDeps{User: u}}
 }
 
@@ -120,13 +120,13 @@ func TestHostMayApproveOwnAppRegistrationWhenSwitchOn(t *testing.T) {
 
 // TestHostMayNotApproveWhenSwitchOffDefault: the switch is off by default, and
 // off the host approves not even a registration it filed, nor, unclaimed, one
-// that names no request. The key register_self_approve turns it on.
+// that names no request. The key register_auto_approve turns it on.
 func TestHostMayNotApproveWhenSwitchOffDefault(t *testing.T) {
 	self := astral.GenerateIdentity()
 	own := registrationFiledBy(self)
 
-	if defaultConfig().RegisterSelfApprove {
-		t.Fatal("register_self_approve is on by default")
+	if defaultConfig().RegisterAutoApprove {
+		t.Fatal("register_auto_approve is on by default")
 	}
 	off := hostModule(t, self, false, own)
 	if approves(off, self, entryID(t, own)) {
@@ -137,11 +137,20 @@ func TestHostMayNotApproveWhenSwitchOffDefault(t *testing.T) {
 		t.Fatal("an unclaimed host with the switch off approved a registration that names no request")
 	}
 
-	cfg, err := loadConfig(t, "register_self_approve: true\n")
+	cfg, err := loadConfig(t, "register_auto_approve: true\n")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if !cfg.RegisterSelfApprove {
-		t.Fatal("register_self_approve: true did not turn the switch on")
+	if !cfg.RegisterAutoApprove {
+		t.Fatal("register_auto_approve: true did not turn the switch on")
+	}
+}
+
+// TestOldSwitchKeyIsRefused: the key's former name, register_self_approve,
+// fails the load, so a node that still sets it does not start with the switch
+// silently off.
+func TestOldSwitchKeyIsRefused(t *testing.T) {
+	if _, err := loadConfig(t, "register_self_approve: true\n"); err == nil {
+		t.Fatal("register_self_approve loaded; want the strict load to refuse it")
 	}
 }

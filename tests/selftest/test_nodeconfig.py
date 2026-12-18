@@ -40,7 +40,7 @@ class TestNodeConfig(unittest.TestCase):
         self.assertEqual(cfg["apphost"], {
             "listen": ["tcp:127.0.0.1:20800"],     # no socket-path collisions
             "bind_http": "", "tokens": {"sekrit": "localnode"},
-            "gate": E2E_GATE, "register_self_approve": True})
+            "gate": E2E_GATE, "register_auto_approve": True})
         self.assertEqual(cfg["user"], E2E_USER)
         self.assertEqual(cfg["tcp"], {"listen_port": 20801})
         self.assertEqual(cfg["ether"], {"udp_port": 20802})
@@ -165,23 +165,23 @@ class TestNodeConfig(unittest.TestCase):
                 with self.subTest(test=name, node=node):
                     self.assertNotIn("policies", modules.get("apphost", {}))
 
-    def test_harness_config_turns_self_approve_on(self):
+    def test_harness_config_turns_auto_approve_on(self):
         # why: a node approves with no answer only the registrations it files
-        # itself, and only while register_self_approve is on. Every world
+        # itself, and only while register_auto_approve is on. Every world
         # starts its nodes from harness_configs, so each host approves its own
         # apps, and no test waits for an answer it does not give itself.
         self.assertIs(nodeconfig.harness_configs([], "t")["apphost"]
-                      ["register_self_approve"], True)
-        self.assertIs(rendered()["apphost"]["register_self_approve"], True)
+                      ["register_auto_approve"], True)
+        self.assertIs(rendered()["apphost"]["register_auto_approve"], True)
         # an opt-out is a test's own, for the node it names alone
         shipped = load_all(Path(nodeconfig.__file__).parent.parent / "e2e")
         config = shipped["app-register-unclaimed"].config
-        self.assertIs(rendered(config["selfapprove-off"])["apphost"]
-                      ["register_self_approve"], False)
-        self.assertIs(rendered(config["selfapprove-on"])["apphost"]
-                      ["register_self_approve"], True)
+        self.assertIs(rendered(config["autoapprove-off"])["apphost"]
+                      ["register_auto_approve"], False)
+        self.assertIs(rendered(config["autoapprove-on"])["apphost"]
+                      ["register_auto_approve"], True)
 
-    def test_self_approve_off_only_on_a_node_of_one_test(self):
+    def test_auto_approve_off_only_on_a_node_of_one_test(self):
         # why: a world's config is the union of its tests' overrides
         # (lib/plan.py, rule 10), so an off on a node another test names
         # would reach that test too, and its registrations would wait for an
@@ -189,14 +189,14 @@ class TestNodeConfig(unittest.TestCase):
         shipped = load_all(Path(nodeconfig.__file__).parent.parent / "e2e")
         for name, test in shipped.items():
             for node, modules in test.config.items():
-                if modules.get("apphost", {}).get("register_self_approve",
+                if modules.get("apphost", {}).get("register_auto_approve",
                                                   True) is not False:
                     continue
                 others = sorted(n for n, t in shipped.items()
                                 if n != name and node in t.nodes)
                 with self.subTest(test=name, node=node):
                     self.assertEqual(others, [], f"{name} turns "
-                                     f"register_self_approve off on {node}, "
+                                     f"register_auto_approve off on {node}, "
                                      f"which {others} name too")
 
     def test_lease_ports_skips_a_leased_span(self):

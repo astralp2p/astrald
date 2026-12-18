@@ -123,7 +123,7 @@ func runMemberHost(t *testing.T, apphost string) (*nodetest.Node, *cryptoapi.Pri
 }
 
 // TestAnswerRequestOnMemberHostSwitchOffReportsNoPower: on a Member host with
-// register_self_approve in its default state, off, user.answer_request
+// register_auto_approve in its default state, off, user.answer_request
 // refuses to approve the host's own registration as the node with "no power",
 // for the host and for the user calling it, and the host holds no Approval of
 // it. An app the host signs the answer action to may not call the op, since
@@ -183,14 +183,14 @@ func grantAnswer(t *testing.T, ctx *astral.Context, n *nodetest.Node, app *astra
 }
 
 // TestAutoAnswerWritesOneApprovalAcrossRestart: a node with
-// register_self_approve on approves its own registration once, and after a
+// register_auto_approve on approves its own registration once, and after a
 // restart its reactor writes no second Approval.
 //
 // why the second request: a pass reads the requests in insertion order and
 // adds its entries in that order, so once the second request is approved, a
 // pass after the restart has read the first one.
 func TestAutoAnswerWritesOneApprovalAcrossRestart(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
 	n.Bootstrap("")
 	first := fileRegistration(t, n, "first")
 	awaitApproval(t, n, first, n.Identity())
@@ -206,7 +206,7 @@ func TestAutoAnswerWritesOneApprovalAcrossRestart(t *testing.T) {
 
 // TestPrivilegedNodeApprovesMemberHostRegistrationOnlyWhenAnswered: Member
 // host b, its switch in the default state, off, files a registration.
-// Privileged node a, with register_self_approve on, holds the request and
+// Privileged node a, with register_auto_approve on, holds the request and
 // approves nothing on its own, and b approves nothing either. Once a approves
 // the request through user.answer_request, as the node or as the user whose
 // key a holds, b mints the app on that Approval, and a receives its contract
@@ -214,7 +214,7 @@ func TestAutoAnswerWritesOneApprovalAcrossRestart(t *testing.T) {
 func TestPrivilegedNodeApprovesMemberHostRegistrationOnlyWhenAnswered(t *testing.T) {
 	for _, as := range []string{"node", "user"} {
 		t.Run(as, func(t *testing.T) {
-			a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
+			a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
 			b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 			userID := a.Bootstrap("").Identity
 			a.AddEndpoint(b)
