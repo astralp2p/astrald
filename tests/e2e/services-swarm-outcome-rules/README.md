@@ -73,7 +73,7 @@ the stranger's refusal read the same.
 
 The app on node1 asks its host for a `DiscoverService` permit scoped to
 `ssor-open`, `ssor-slow` and `ssor-gone` with `apphost.request_contract`, and
-the User answers on node1 (`tests/e2e/internal/provider` `RequestPermits`).
+the User answers on node1 (`tests/e2e/internal/provider` `RequestClauses`).
 Its three swarm outcomes therefore carry no `services.not_granted`, which the
 oracle judges. node2's bindings are open and the app is hosted on a Privileged
 node, so it would see node2's offerings without the permit (`isSwarmCaller`,

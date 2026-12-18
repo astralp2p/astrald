@@ -14,7 +14,7 @@ each, and each provider answers its own call alone.
   2. the consumer app registers on node1 and asks its host for a
      `DiscoverService` permit scoped to `echo-pair` with
      `apphost.request_contract`; the User answers the request on node1
-     (`tests/e2e/internal/provider` `RequestPermits`). `apphost.hosts` on node2
+     (`tests/e2e/internal/provider` `RequestClauses`). `apphost.hosts` on node2
      then names node1 as its host;
   3. the consumer runs a one-shot `services.discover` of `echo-pair` with
      `reach=swarm` and finds exactly the two providers, with a complete
@@ -69,9 +69,10 @@ observes the providers.
 from an absent one: the `not_granted` notice is computed from the names asked
 for (`mod/services/src/visibility.go`), not from the providers. The User
 control pairs it with a caller that sees what the stranger does not. The User
-is a swarm caller and `AuthorizeServiceDiscovery` returns true for it, so it
-sees private bindings on both nodes without a permit. The late permit then
-shows the same two providers to the app, so the step is the permit's doing.
+is a swarm caller and holds `mod.services.discover_service_action` (`mod/user`
+authorizers), so it sees private bindings on both nodes without a contract.
+The late clause then shows the same two providers to the app, so the step is
+the clause's doing.
 
 The flow is in Go because astral-py speaks the pre-v1 Services wire.
 Spec: `.ai/system/protocols/services/ops/services.discover.md`.

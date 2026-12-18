@@ -66,7 +66,7 @@ type world struct {
 	ctx        *astral.Context
 	n1, n2, n3 provider.Node
 	admin2     *astrald.Client
-	user       *astrald.Client // the User's power on node1, which answers the follows' permit requests
+	user       *astrald.Client // the User's power on node1, which answers the follows' clause requests
 	app1, app3 *pinger
 	follows    []*servicescli.Watcher
 	stops      []func()
@@ -192,8 +192,8 @@ func (w *world) follow(n provider.Node, want string) (*astral.Identity, error) {
 		return nil, fmt.Errorf("apphost.register on %v: %w", n.Identity, err)
 	}
 	app := provider.Connect(n.Endpoint, string(tok.Token))
-	if err := provider.RequestPermits(w.ctx, app, w.user, provider.DiscoveryPermit(service)); err != nil {
-		return nil, fmt.Errorf("the discovery permit of the app on %v: %w", n.Identity, err)
+	if err := provider.RequestClauses(w.ctx, app, w.user, provider.DiscoveryClause(service)); err != nil {
+		return nil, fmt.Errorf("the discovery clause of the app on %v: %w", n.Identity, err)
 	}
 	watch, err := servicescli.New(nil, app).WatchIn(w.ctx, services.ReachSwarm, []string{service})
 	if err != nil {

@@ -12,7 +12,7 @@ An app on node1 finds a provider app on node2 through services discovery with
   2. the consumer app registers on node1 and asks its host for a
      `DiscoverService` permit scoped to `echo-swarm` with
      `apphost.request_contract`; the User answers the request on node1
-     (`tests/e2e/internal/provider` `RequestPermits`). `apphost.hosts` on node2
+     (`tests/e2e/internal/provider` `RequestClauses`). `apphost.hosts` on node2
      then names node1 as its host;
   3. the consumer runs a one-shot `services.discover` of `echo-swarm` with
      `reach=swarm` and finds the provider alone, with a complete initial

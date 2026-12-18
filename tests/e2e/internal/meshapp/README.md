@@ -31,7 +31,7 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   node `APP_ANSWER_ENDPOINT` names, it then asks its host for a
   `DiscoverService` permit scoped to `S` with `apphost.request_contract`, and
   that node answers the request (`tests/e2e/internal/provider`
-  `RequestPermits`). An app hosted on a Member is no swarm caller on the other
+  `RequestClauses`). An app hosted on a Member is no swarm caller on the other
   nodes, so its follow sees their open providers of `S` only through the
   permit's chain; an app hosted on a Privileged node sees them without it
   (astral-docs `protocols/services/ops/services.discover.md`, Visibility).

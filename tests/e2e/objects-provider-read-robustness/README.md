@@ -9,22 +9,22 @@ descriptor or search result with the provider's own identity.
 - **driver** `script.py` stores a unique raw blob O1 on node2 alone, with
   node2's own token, then runs `driver/` (Go, on `tests/e2e/internal/provider`)
   in `drive` mode. The Go driver records and stops only on a wiring fault.
-  node1 holds no credential that writes on node2: StoreObjects admits the User
-  and the node itself, and relaying as the User ends for every member, so the
+  node1 holds no credential that writes on node2:
+  `mod.objects.store_object_action` admits the User and the node itself, and relaying as the User ends for every member, so the
   earlier `objects.create(target=node2)` as the User on node1 is gone.
   1. The User registers six apps on node1 and the driver makes one identity:
-     - F, a finder (ServeObjects, unconstrained) whose claim list is mutable;
-     - H, a finder (ServeObjects, unconstrained) that accepts `objects.find`
-       and holds it open;
-     - L, a liar (ServeObjects, roles describer and searcher) that puts
-       node2's identity as `SourceID` on what it answers;
-     - G, an app with no permit that accepts `objects.read` and writes
-       nothing;
+     - F, a finder whose claim list is mutable;
+     - H, a finder that accepts `objects.find` and holds it open;
+     - L, a liar, a describer and searcher that puts node2's identity as
+       `SourceID` on what it answers;
+     - G, an app that registers for no role, accepts `objects.read` and
+       writes nothing;
      - D, an app that is registered and never served;
      - R, an identity no node knows.
 
      F and H register with `objects.register_finder`, L with
-     `register_describer` and `register_searcher`, each for 60 s.
+     `register_describer` and `register_searcher`, each for 60 s. No app asks
+     for a contract: a hosted app registers by its hosted identity role.
   2. Phase A, F claims `[G, G, node2, node2, node1, D, R]`. The User runs
      `objects.find` for O1 (zone `dvn`), `objects.read` for O1 with no
      repository, and `objects.read` for O2, an object nobody stores.

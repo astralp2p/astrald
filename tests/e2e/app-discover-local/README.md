@@ -15,7 +15,7 @@ service is not granted and sees no offering.
   2. the consumer app registers on node1 and asks its host for a
      `DiscoverService` permit scoped to `echo-local` with
      `apphost.request_contract`; the User answers the request on node1
-     (`tests/e2e/internal/provider` `RequestPermits`). Its one-shot discovery
+     (`tests/e2e/internal/provider` `RequestClauses`). Its one-shot discovery
      of `echo-local` finds the provider alone, with a complete initial outcome
      and no `services.not_granted` (`consumer_found_the_provider`);
   3. the consumer calls `echo` on the discovered provider with `msg=hello` and

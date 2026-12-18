@@ -75,8 +75,8 @@ type echoApp struct {
 // advertisement. The binding is private.
 //
 // why private: node1 is claimed, so an app on it is a swarm caller and sees
-// every open offering without a permit; a private one is found only with a
-// discovery permit for it (mod/services/src/visibility.go).
+// every open offering without a clause; a private one is found only with a
+// discovery clause for it (mod/services/src/visibility.go).
 func startEcho(ctx *astral.Context, a *app, service string) (*echoApp, error) {
 	e := &echoApp{app: a}
 	ops := routing.NewOpRouter()

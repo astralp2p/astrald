@@ -15,7 +15,6 @@ import (
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/objects"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
@@ -82,12 +81,8 @@ func run(path string) (map[string]bool, error) {
 	}
 	label := "holiday photos " + nonce
 
-	// 1. the User registers the labeler app, asking for the describer role alone
-	permit, err := provider.ServeObjectsPermit(auth.RoleDescriber)
-	if err != nil {
-		return facts, err
-	}
-	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint, HostIP: n1.HostIP}, permit)
+	// 1. the User registers the labeler app
+	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint, HostIP: n1.HostIP})
 	if err != nil {
 		return facts, fmt.Errorf("registering the labeler app: %w", err)
 	}

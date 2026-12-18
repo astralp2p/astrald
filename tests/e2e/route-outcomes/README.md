@@ -38,7 +38,7 @@ never leaves node1: `core.Router` returns the directory filter's
 
 The caller asks its host for a `DiscoverService` permit scoped to
 `route-outcomes-echo` with `apphost.request_contract`, and the User answers on
-node1 (`tests/e2e/internal/provider` `RequestPermits`), so the swarm
+node1 (`tests/e2e/internal/provider` `RequestClauses`), so the swarm
 discovery in `handler_gone` lists the provider under the caller's permit. The
 provider's binding is open and the caller is hosted on a Privileged node, so it
 would list it without one (`isSwarmCaller`, `mod/services/src/visibility.go`).

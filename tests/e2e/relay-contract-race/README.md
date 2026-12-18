@@ -55,7 +55,7 @@ call over it means routing was slow, and the oracle fails it.
 
 Each consumer asks its host for a `DiscoverService` permit scoped to
 `relay-race` with `apphost.request_contract`, and the User answers on node1
-(`tests/e2e/internal/provider` `RequestPermits`). A follow therefore opens with
+(`tests/e2e/internal/provider` `RequestClauses`). A follow therefore opens with
 a complete initial outcome and no `services.not_granted`: the step
 `follows_open_and_complete` fails on the notice. node1's consumer is hosted on
 a Privileged node and sees every provider without a permit; the consumers of

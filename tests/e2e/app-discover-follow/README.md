@@ -10,7 +10,7 @@ calls it; the provider stops, and the follow removes it.
   1. the consumer app registers on node1 and asks its host for a
      `DiscoverService` permit scoped to `echo-follow` with
      `apphost.request_contract`; the User answers the request on node1
-     (`tests/e2e/internal/provider` `RequestPermits`). Once `apphost.hosts` on
+     (`tests/e2e/internal/provider` `RequestClauses`). Once `apphost.hosts` on
      node2 names node1 as its host, it opens a `services.discover` follow of
      `echo-follow` with `reach=swarm`; the first event is a complete initial
      outcome with no offering, and no `services.not_granted`

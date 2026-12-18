@@ -178,7 +178,7 @@ func story(path string, facts map[string]bool, liveness bool) error {
 	if err != nil {
 		return err
 	}
-	if err := provider.RequestPermits(ctx, consumer.client, user, provider.DiscoveryPermit(service)); err != nil {
+	if err := provider.RequestClauses(ctx, consumer.client, user, provider.DiscoveryClause(service)); err != nil {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {

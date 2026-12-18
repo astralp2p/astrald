@@ -15,9 +15,9 @@ import (
 // service on it, private, until the returned stop runs.
 //
 // why private: an open provider is shown to every app of a host that holds a
-// discovery right on the provider's node, the apps without a permit of their
+// discovery right on the provider's node, the apps without a clause of their
 // own included (mod/services visibility.go, `isSwarmCaller`); a private one is
-// shown to the apps that hold a permit for it alone.
+// shown to the apps that hold a clause for it alone.
 func Advertise(ctx *astral.Context, host provider.Node, label, service string) (*App, func(), error) {
 	p, err := Register(ctx, host, label)
 	if err != nil {
@@ -64,7 +64,7 @@ func (a *App) AwaitDiscovery(ctx *astral.Context, service string, ok func(provid
 // approves the request as its node (provider.RequestContract), and records in checks
 // whether the host answered with the link it should.
 func (a *App) CheckDiscoveryRequest(ctx *astral.Context, user *astrald.Client, checks *provider.Checks, step, service string) error {
-	link, err := provider.RequestContract(ctx, a.Client, user, "node", provider.DiscoveryPermit(service))
+	link, err := provider.RequestContract(ctx, a.Client, user, "node", provider.DiscoveryClause(service))
 	if err != nil {
 		err = fmt.Errorf("request_contract of %v on %v: %w", a.ID, a.HostID, err)
 	}

@@ -12,7 +12,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/indexing"
 	indexingcli "github.com/astralp2p/astral-go/api/indexing/client"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
@@ -86,12 +85,8 @@ func run(path string) (facts map[string]bool, err error) {
 	}
 	defer func() { cleanup = append(cleanup, disableRepo(ctx, user, name)) }()
 
-	// 2. the User registers the indexer app, asking for the indexer role alone
-	permit, err := provider.ServeObjectsPermit(auth.RoleIndexer)
-	if err != nil {
-		return facts, err
-	}
-	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint}, permit)
+	// 2. the User registers the indexer app
+	app, err := provider.Register(ctx, user, provider.Node{Endpoint: n1.Endpoint})
 	if err != nil {
 		return facts, fmt.Errorf("registering the indexer app: %w", err)
 	}
@@ -157,7 +152,7 @@ func nextChange(sub *indexingcli.Subscription, timeout time.Duration) (astral.Ob
 }
 
 // note: the cleanup below leaves the shared world as it was. The owner
-// unregisters without a permit.
+// unregisters its own indexer.
 
 func unregister(ctx *astral.Context, idx *indexingcli.Client, nonce astral.Nonce) error {
 	if err := idx.UnregisterIndexer(ctx, nonce); err != nil {

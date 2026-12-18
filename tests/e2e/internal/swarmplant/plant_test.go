@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	"github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -74,10 +75,17 @@ func TestPlantedSceneIsAdmittedOrDroppedWhenTheNodeStarts(t *testing.T) {
 	}
 }
 
-// TestNamesMatchTheNode: the scene asks for an action no request may ask for.
+// TestNamesMatchTheNode: the scene asks for a grantable action, which an
+// approver's link may pass on one hop.
 func TestNamesMatchTheNode(t *testing.T) {
-	if swarmplant.Sudo != (auth.SudoAction{}).ObjectType() {
-		t.Errorf("swarmplant.Sudo = %q; want %q", swarmplant.Sudo, (auth.SudoAction{}).ObjectType())
+	if swarmplant.Read != (objects.ReadObjectAction{}).ObjectType() {
+		t.Errorf("swarmplant.Read = %q; want %q", swarmplant.Read, (objects.ReadObjectAction{}).ObjectType())
+	}
+	if err := auth.ValidateClause(&auth.Clause{Type: swarmplant.Read}, true); err != nil {
+		t.Errorf("a request refuses the clause: %v", err)
+	}
+	if err := auth.ValidateClause(&auth.Clause{Type: swarmplant.Read, Delegation: 1}, false); err != nil {
+		t.Errorf("a contract refuses the clause at delegation 1: %v", err)
 	}
 }
 

@@ -31,14 +31,15 @@ else.
 | entry | signed by | anchor | result |
 |-------|-----------|--------|--------|
 | three Memberships: a filer, and two approvers that carry ManageSwarmAction | the User and the key | the User | kept |
-| a request for `sudo`, filed by the filer | the filer | a member | kept |
+| a request for `mod.objects.read_object_action`, filed by the filer | the filer | a member | kept |
 | an expulsion of the first approver | the User | the User | kept |
 | a Decline of the request | the User | the User | kept (the control that spreads) |
 | each approver's Approval, proposal and issuer signature, and the filer's signature on its link | the approver, the filer | a member | kept |
 | a Decline of the request by a fourth key | that key | none | dropped |
 
-`sudo` is an action no request may ask for, so no node answers the request, and
-the set holds only what the scene plants.
+The filer holds no manager role, so no node answers its request on its own,
+and the set holds only what the scene plants. The read is a grantable action,
+so the approvers' links pass it one hop and every set admits them.
 
 ## What each half shows
 

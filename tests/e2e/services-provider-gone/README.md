@@ -12,7 +12,7 @@ shows it again each time it comes back.
   node2 and hands to each incarnation by token:
   1. a consumer app on node1 asks its host for a `DiscoverService` permit
      scoped to `spg-echo` with `apphost.request_contract`, which the User
-     answers on node1 (`tests/e2e/internal/provider` `RequestPermits`), and
+     answers on node1 (`tests/e2e/internal/provider` `RequestClauses`), and
      waits at most 30 s until `apphost.hosts` on node2 names node1 for it,
      since node2 answers a discovery carried in the app's name only once it
      holds the app's hosted_app contract, which reaches it by the swarm state sync;

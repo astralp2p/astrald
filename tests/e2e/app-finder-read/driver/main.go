@@ -18,7 +18,6 @@ import (
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
-	"github.com/astralp2p/astral-go/api/auth"
 	objectscli "github.com/astralp2p/astral-go/api/objects/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -26,14 +25,11 @@ import (
 	"github.com/astralp2p/astral-go/lib/apps"
 	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/routing"
-	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // lease is the finder registration the app asks for. It outlasts the flow and
 // lapses soon after, so no later test meets the app in node2's fan-out.
 const lease = astral.Duration(2 * time.Minute)
-
-var serveObjects = &auth.Clause{Type: astral.String8(auth.ServeObjectsAction{}.ObjectType())}
 
 type node struct {
 	Endpoint string `json:"endpoint"`
@@ -63,9 +59,6 @@ func connect(ep, token string) *astrald.Client { return astrald.New(apphost.NewR
 
 type session struct {
 	Nodes map[string]node `json:"nodes"`
-	Facts struct {
-		UserToken string `json:"user_token"`
-	} `json:"facts"`
 }
 
 func run(path string, facts map[string]bool) error {
@@ -85,11 +78,7 @@ func run(path string, facts map[string]bool) error {
 	ctx := astral.NewContext(nil)
 	apps2 := apphostcli.New(nil, connect(n2.Endpoint, n2.Token))
 
-	if err := refuseWithoutGrant(ctx, apps2, n2.Endpoint, facts); err != nil {
-		return err
-	}
-
-	notes, stop, err := startNotes(ctx, apps2, n2, connect(n1.Endpoint, s.Facts.UserToken))
+	notes, stop, err := startNotes(ctx, apps2, n2)
 	if err != nil {
 		return err
 	}
@@ -112,8 +101,8 @@ func run(path string, facts map[string]bool) error {
 
 	// node1's read, for node2, comes back with the app's bytes
 	// why node1's own token: no node relays a query as the User, so node1
-	// refuses to route the User's query to node2. node1 is Privileged, so node2
-	// lets it read.
+	// refuses to route the User's query to node2. node1 holds the manager role,
+	// so node2 lets it read.
 	got, err = read(ctx, objectscli.New(node2, connect(n1.Endpoint, n1.Token)), notes.id)
 	facts["node1_read_the_note"] = err == nil && bytes.Equal(got, notes.text)
 	if !facts["node1_read_the_note"] {
@@ -130,28 +119,11 @@ func run(path string, facts map[string]bool) error {
 	return nil
 }
 
-// refuseWithoutGrant checks that an app without serve_objects cannot become a finder.
-func refuseWithoutGrant(ctx *astral.Context, apps2 *apphostcli.Client, endpoint string, facts map[string]bool) error {
-	plain, err := apps2.Register(ctx)
-	if err != nil {
-		return fmt.Errorf("register the plain app: %w", err)
-	}
-	_, err = objectscli.New(nil, connect(endpoint, string(plain.Token))).RegisterFinder(ctx, lease)
-	facts["finder_refused_without_grant"] = err != nil && err.Error() == auth.ErrNotPermitted.Error()
-	if !facts["finder_refused_without_grant"] {
-		return fmt.Errorf("objects.register_finder for an app without serve_objects answered %v; want %v", err, auth.ErrNotPermitted)
-	}
-	return nil
-}
-
-// startNotes registers the notes app, which asks for serve_objects and gets it
-// from the User on node1, gives it one note, and serves it until the returned
-// stop runs.
-func startNotes(ctx *astral.Context, apps2 *apphostcli.Client, n2 node, user *astrald.Client) (*notes, func(), error) {
+// startNotes registers the notes app, gives it one note, and serves it until
+// the returned stop runs. The app registers as a finder by its hosted identity
+// role, with no contract.
+func startNotes(ctx *astral.Context, apps2 *apphostcli.Client, n2 node) (*notes, func(), error) {
 	token, err := apps2.Register(ctx)
-	if err == nil {
-		err = provider.RequestPermits(ctx, connect(n2.Endpoint, string(token.Token)), user, serveObjects)
-	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("register the notes app: %w", err)
 	}

@@ -8,7 +8,7 @@ which evaluates its providers for the app.
   in `drive` mode. The app registers on node1 and asks its host for a
   `DiscoverService` permit for `player` and `wallet` on node1 alone with
   `apphost.request_contract`; the User answers on node1
-  (`tests/e2e/internal/provider` `RequestPermits`). The steps: node2's private
+  (`tests/e2e/internal/provider` `RequestClauses`). The steps: node2's private
   member provider kept from the app, node2's evaluation of the app, the same
   discovery from the User finding it (the control), local reach, a two-service
   binding, the permit widening to `player`, `wallet`, `slow` and `none` on any
@@ -30,7 +30,7 @@ hidden with `player` read as not granted. Hidden is not absent, so the control
 follows it: `user_sees_private_player` runs the same swarm discovery as the
 User, with the `user_token` fact of `bootstrap-user-software-key`, and finds
 node1's `player` and node2's private one. The User is a swarm caller and
-`AuthorizeServiceDiscovery` returns true for it. node1 carries the User's
+holds `mod.services.discover_service_action` (`mod/user` authorizers). node1 carries the User's
 swarm discovery in node1's own name, as no node relays as the User
 (`mod/services/src/swarm.go` `carryOnce`), so node2's provider evaluates
 node1 for the control. `member_evaluates_the_app` therefore runs before the

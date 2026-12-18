@@ -35,8 +35,8 @@ func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, erro
 		return nil, fmt.Errorf("registering the consumer on %s: %w", name, err)
 	}
 	user := connect(s.Nodes["node1"].Endpoint, s.Facts.UserToken)
-	if err := provider.RequestPermits(ctx, a.client, user, provider.DiscoveryPermit(service)); err != nil {
-		return nil, fmt.Errorf("the discovery permit of the consumer on %s: %w", name, err)
+	if err := provider.RequestClauses(ctx, a.client, user, provider.DiscoveryClause(service)); err != nil {
+		return nil, fmt.Errorf("the discovery clause of the consumer on %s: %w", name, err)
 	}
 	if err := awaitSynced(ctx, s, name, a); err != nil {
 		return nil, err

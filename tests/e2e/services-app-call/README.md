@@ -25,7 +25,7 @@ node1.
 
 The front-end asks its host for a `DiscoverService` permit scoped to `player`
 with `apphost.request_contract`, and the User answers on node1
-(`tests/e2e/internal/provider` `RequestPermits`), before it discovers. The
+(`tests/e2e/internal/provider` `RequestClauses`), before it discovers. The
 provider's binding is open and the front-end is hosted on a Privileged node, so
 it would find the provider without a permit (`isSwarmCaller`,
 `mod/services/src/visibility.go`); the discovery here runs under the permit.

@@ -12,21 +12,21 @@ import (
 )
 
 // regrantWithin bounds how long the open follow takes to show both private
-// providers once the app holds the permit.
+// providers once the app holds the clause.
 //
 // why not 2 s: the node re-checks an open follow when the contract of the
-// permit is indexed, and node2's provider answers the re-evaluation only
+// clause is indexed, and node2's provider answers the re-evaluation only
 // once the swarm state sync delivered that contract to node2.
 const regrantWithin = 30 * time.Second
 
-// followWithoutPermit opens a swarm follow of privateService for an app
-// without a permit: its initial attempt shows neither the private provider on
+// followWithoutClause opens a swarm follow of privateService for an app
+// without a clause: its initial attempt shows neither the private provider on
 // node1 nor the one on node2, and lists the service as not granted. The User
 // then discovers the same service on the same node and sees both providers, so
 // the empty follow means hidden, not absent. Last, the app asks its host for
-// the permit, and the follow it holds open shows both providers, with no
+// the clause, and the follow it holds open shows both providers, with no
 // reopen.
-func followWithoutPermit(ctx *astral.Context, sess *session, facts map[string]bool) error {
+func followWithoutClause(ctx *astral.Context, sess *session, facts map[string]bool) error {
 	n1, n2 := sess.Nodes["node1"], sess.Nodes["node2"]
 	hidNear, err := startProviderOf(ctx, n1, privateService, false)
 	if err != nil {
@@ -52,7 +52,7 @@ func followWithoutPermit(ctx *astral.Context, sess *session, facts map[string]bo
 	before := readInitial(events, 60*time.Second)
 	empty := before.initial && len(before.providers) == 0 && slices.Contains(before.notGranted, privateService)
 	if err := step(facts, "follow_starts_without_private_providers", empty,
-		"follow of %v without a permit: initial %v, providers %v, not granted %v; want no provider and %v not granted",
+		"follow of %v without a clause: initial %v, providers %v, not granted %v; want no provider and %v not granted",
 		privateService, before.initial, before.providers, before.notGranted, privateService); err != nil {
 		return err
 	}
@@ -61,17 +61,17 @@ func followWithoutPermit(ctx *astral.Context, sess *session, facts map[string]bo
 	}
 
 	user := connect(n1.Endpoint, sess.Facts.UserToken)
-	if err := provider.RequestPermits(ctx, stranger.client, user, provider.DiscoveryPermit(privateService)); err != nil {
+	if err := provider.RequestClauses(ctx, stranger.client, user, provider.DiscoveryClause(privateService)); err != nil {
 		return err
 	}
 	seen := awaitProviders(events, regrantWithin, hidNear.id, hidFar.id)
 	return step(facts, "grant_shows_both_without_reopen", holdsBoth(seen, hidNear.id, hidFar.id),
-		"follow of %v after the permit showed %v within %v; want %v and %v", privateService, seen, regrantWithin, hidNear.id, hidFar.id)
+		"follow of %v after the clause showed %v within %v; want %v and %v", privateService, seen, regrantWithin, hidNear.id, hidFar.id)
 }
 
 // userSeesPrivate is the control of the follow above: the User is a swarm
-// caller and holds every discovery permit (mod/user AuthorizeServiceDiscovery),
-// so its swarm discovery of privateService on node1 finds both providers in
+// caller and holds mod.services.discover_service_action unconstrained (mod/user
+// authorizers), so its swarm discovery of privateService on node1 finds both providers in
 // private.
 func userSeesPrivate(ctx *astral.Context, sess *session, private [2]*astral.Identity, facts map[string]bool) error {
 	if sess.Facts.UserToken == "" {

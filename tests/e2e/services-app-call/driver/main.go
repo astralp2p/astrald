@@ -90,8 +90,8 @@ func run(path string) (map[string]bool, error) {
 	// the front-end asks its host for discovery of the service the provider
 	// advertises, and the User answers on node1
 	user := connect(n1.Endpoint, s.Facts.UserToken)
-	if err := provider.RequestPermits(ctx, frontCli, user, provider.DiscoveryPermit("player")); err != nil {
-		return facts, fmt.Errorf("the front-end's discovery permit: %w", err)
+	if err := provider.RequestClauses(ctx, frontCli, user, provider.DiscoveryClause("player")); err != nil {
+		return facts, fmt.Errorf("the front-end's discovery clause: %w", err)
 	}
 
 	found, err := discovered(ctx, frontCli, prov.Identity)

@@ -2,9 +2,9 @@
 // one on each node, advertise the echo-pair service and serve the echo op; a
 // consumer app on node1 that asked its host for discovery of it finds both with
 // reach=swarm and calls each, and each provider answers its own call alone. An
-// app without a permit following a private service sees neither private
+// app without a clause following a private service sees neither private
 // provider, and the User, asking the same of the same node, sees both; once
-// the app asks its host for the permit, its open follow shows both.
+// the app asks its host for the clause, its open follow shows both.
 //
 //	driver drive  <session.json>   prints facts as JSON
 //	driver verify <session.json>   the same story with fresh identities
@@ -23,7 +23,7 @@ import (
 
 const (
 	service        = "echo-pair"
-	privateService = "echo-pair-private" // advertised private, found only with a permit
+	privateService = "echo-pair-private" // advertised private, found only with a clause
 )
 
 func main() {
@@ -72,7 +72,7 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 	user := connect(n1.Endpoint, sess.Facts.UserToken)
-	if err := provider.RequestPermits(ctx, consumer.client, user, provider.DiscoveryPermit(service)); err != nil {
+	if err := provider.RequestClauses(ctx, consumer.client, user, provider.DiscoveryClause(service)); err != nil {
 		return err
 	}
 	if err := swarm.AwaitHost(ctx, connect(n2.Endpoint, n2.Token), consumer.id, n1.Identity); err != nil {
@@ -111,7 +111,7 @@ func story(path string, facts map[string]bool) error {
 	if err := step(facts, "each_provider_answered_its_own_call", own, "node1's provider answered %v, node2's %v; want one call each, from %v", near.answered(), far.answered(), consumer.id); err != nil {
 		return err
 	}
-	return followWithoutPermit(ctx, sess, facts)
+	return followWithoutClause(ctx, sess, facts)
 }
 
 func startProvider(ctx *astral.Context, n node) (*echoApp, error) {
