@@ -10,8 +10,7 @@ import (
 
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		// todo: one ByRole[SwarmMemberRole] row once contract validation refuses this clause.
-		authmod.NodeLocal(authmod.Func[*nat.TraverseAction](mod.holdsMemberRole)),
+		authmod.ByRole[*user.SwarmMemberRole, *nat.TraverseAction](),
 
 		authmod.Func[*nat.PunchAction](mod.isNode),
 		authmod.Func[*nat.SeeHolesAction](mod.isNode),
@@ -22,8 +21,4 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 
 func (mod *Module) isNode(_ *astral.Context, a authapi.Authorizable) bool {
 	return a.Actor().IsEqual(mod.node.Identity())
-}
-
-func (mod *Module) holdsMemberRole(ctx *astral.Context, a authapi.Authorizable) bool {
-	return mod.Auth.Authorize(ctx, &user.SwarmMemberRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(a.Actor())}})
 }
