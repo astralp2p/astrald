@@ -196,3 +196,22 @@ func TestRegisterProviderOpsRefuseTheNodeAndNetworkOrigin(t *testing.T) {
 		})
 	}
 }
+
+// TestRegisterBlueprintRefusesNetworkOrigin: a network-origin caller is rejected before the authority is asked, even
+// when it would be granted.
+func TestRegisterBlueprintRefusesNetworkOrigin(t *testing.T) {
+	authority := &recordingAuth{verdict: true}
+	mod := &Module{Deps: Deps{Auth: authority}}
+	w := newRecordingWriter()
+
+	if err := routeFrom(t, mod.OpRegisterBlueprint, astral.GenerateIdentity(), astral.OriginNetwork, "objects.register_blueprint", w); err != nil {
+		t.Fatalf("route: %v", err)
+	}
+
+	if got, want := w.refusal(t), astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if n := len(authority.recorded()); n != 0 {
+		t.Fatalf("made %d authorization calls for a network caller; want none", n)
+	}
+}
