@@ -14,13 +14,12 @@ type opRegisterManagerArgs struct {
 	Out string
 }
 
-// OpRegisterManager provisions an App identity, as apphost.register does, and
-// appoints it the node's manager. It answers the access token, or
-// sysapi.ErrNotFresh on a node that is not fresh. The appointment is recorded
-// last, so a failure before it leaves the node fresh.
+// OpRegisterManager provisions an App identity and appoints it the node's
+// manager. The appointment is recorded last, so a failure before it leaves the
+// node fresh.
 //
 // No action guards this op: only a fresh node answers, and its first caller
-// becomes the manager with the ContractPermits it asks for.
+// becomes the manager with the grantable clauses it asks for.
 // Spec: .ai/system/protocols/sys/ops/sys.register_manager.md
 func (mod *Module) OpRegisterManager(ctx *astral.Context, query *routing.IncomingQuery, args opRegisterManagerArgs) error {
 	ch := channel.New(query.AcceptRaw(), channel.WithFormats(args.In, args.Out))
