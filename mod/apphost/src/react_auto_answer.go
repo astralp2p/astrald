@@ -10,7 +10,7 @@ import (
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
-// autoAnswer is the AutoAnswer reactor: while register_self_approve is on, it
+// autoAnswer is the AutoAnswer reactor: while register_auto_approve is on, it
 // approves, as this node, an open app registration that this node filed and
 // has not answered, unless the set expels this node, through AnswerAs. Auth
 // decides whether this node may: a refusal writes nothing.
@@ -29,7 +29,7 @@ import (
 func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *apphost.SignedRegisterIdentityRequest) ([]astral.Object, error) {
 	// why the timeout first: an expired request stays in the set, and every
 	// pass reads every request.
-	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || !mod.config.RegisterSelfApprove ||
+	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || !mod.config.RegisterAutoApprove ||
 		!req.FiledBy.IsEqual(mod.node.Identity()) || v.Expelled(req.FiledBy) {
 		return nil, nil
 	}

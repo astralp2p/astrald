@@ -66,7 +66,7 @@ func (u *answeringUser) AnswerAs(ctx *astral.Context, actor *astral.Identity, id
 	return []astral.Object{&userapi.SignedApproval{Approval: userapi.NewApproval(u.host.node.Identity(), id)}}, nil
 }
 
-// autoAnswerHost returns the module of node self with register_self_approve
+// autoAnswerHost returns the module of node self with register_auto_approve
 // set to on, whose SwarmState is v, and whose user module approves for the
 // Privileged identity privileged too.
 func autoAnswerHost(t *testing.T, self *astral.Identity, on bool, privileged *astral.Identity, v *answerView) (*Module, *answeringUser) {

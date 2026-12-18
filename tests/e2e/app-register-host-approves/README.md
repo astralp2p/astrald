@@ -1,6 +1,6 @@
 # app-register-host-approves
 
-A host with `register_self_approve` on approves its own app registration and
+A host with `register_auto_approve` on approves its own app registration and
 mints the app. A Privileged node of the same swarm holds the request and
 approves nothing: no node approves another host's registration on its own,
 whatever role it holds. It approves one only through `user.answer_request`.
@@ -8,7 +8,7 @@ whatever role it holds. It approves one only through `user.answer_request`.
 - **env** node · **start** `adopt-node`'s world: node1 is the User's
   Privileged node, node2 a Member, linked · **saves** —
 - **config** none: both nodes run the harness's config, which turns
-  `register_self_approve` on (`lib/nodeconfig.py`).
+  `register_auto_approve` on (`lib/nodeconfig.py`).
 - **driver** `script.py` — with no token, registers an app on node2 under a
   name and a nonce through `lib/registration.py`, and records the token.
 - **oracle** `verify.py` — on node2, with node2's token: the token

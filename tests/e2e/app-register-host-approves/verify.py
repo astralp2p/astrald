@@ -2,7 +2,7 @@
 """Oracle: node2 approved its own registration, and node1, the Privileged
 node, approved nothing.
 
-node2 is a Member with register_self_approve on, as the harness turns it on,
+node2 is a Member with register_auto_approve on, as the harness turns it on,
 so it approves the registrations it files. node1 holds the swarm manager
 role, which lets it approve any registration through user.answer_request,
 and nobody calls it. The oracle reads:

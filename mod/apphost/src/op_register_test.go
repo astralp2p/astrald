@@ -690,7 +690,7 @@ func TestRegisterExpiredRequestProvisionsNothing(t *testing.T) {
 }
 
 // TestUnclaimedNodeSelfApprovesOrRefuses: a node without a user, or without
-// the user module, files no request. With register_self_approve on, the host
+// the user module, files no request. With register_auto_approve on, the host
 // clause lets the node approve the registration itself: it mints the app,
 // creates its VFS and answers a token. With the switch off, it declines the
 // call with the reason and mints nothing.
@@ -703,7 +703,7 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 			t.Run(fmt.Sprintf("%v, switch on %v", name, on), func(t *testing.T) {
 				steps := &registerSteps{}
 				mod := hostingRegistrar(t)
-				mod.config.RegisterSelfApprove = on
+				mod.config.RegisterAutoApprove = on
 				mod.Auth = mintAuth{registerAuth: registerAuth{steps: steps}, host: mod}
 				mod.Crypto = registerKeys{steps: steps}
 				mod.Objects = registerStore{steps: steps}

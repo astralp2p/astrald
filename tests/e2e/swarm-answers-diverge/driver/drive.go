@@ -28,7 +28,7 @@ const (
 // user.answer_request: node1 approves it, node3 declines it. The request
 // holds both answers.
 //
-// why node2 approves too: the harness turns register_self_approve on, so
+// why node2 approves too: the harness turns register_auto_approve on, so
 // node2 approves its own request and mints the app before the register call
 // returns. node1's Approval and node3's Decline follow the result, and the
 // scenario claims only that every answer and the one result are in every set.

@@ -883,7 +883,7 @@ class TestConfigPush(Lab):
             "listen": [f"tcp:127.0.0.1:{vm.APPHOST_PORT}",
                        "unix:/var/lib/astrald/apphost.sock"], "bind_http": "",
             "tokens": {world._nodes["node1"]["token"]: "localnode"},
-            "gate": E2E_GATE, "register_self_approve": True,
+            "gate": E2E_GATE, "register_auto_approve": True,
             "allow_anonymous": False})
         # a VM node starts with the same user config as a local one
         self.assertEqual(pushed_files(fake, "node1")[0]["user.yaml"], E2E_USER)

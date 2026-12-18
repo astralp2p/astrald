@@ -144,14 +144,14 @@ func appsMinted(t *testing.T, n *nodetest.Node, req *astral.ObjectID) (count int
 }
 
 // TestReactorMintsOnceAcrossRestart: the node of the user, which approves its
-// own registration while register_self_approve is on, mints the app once, and
+// own registration while register_auto_approve is on, mints the app once, and
 // after a restart its reactor mints no second app.
 //
 // why the second request: a pass reads the requests in insertion order and
 // adds its entries in that order, so once the second app is minted, a pass
 // after the restart has read the first request.
 func TestReactorMintsOnceAcrossRestart(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
 	n.Bootstrap("")
 	first := fileRegistration(t, n, "first")
 	awaitResult(t, n, first)

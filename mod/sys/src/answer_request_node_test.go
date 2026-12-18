@@ -38,7 +38,7 @@ func raiseAppRequest(ctx *astral.Context, client *astrald.Client, node *astral.I
 // as the user, the Approval and the Decline are the user's. An identity no one
 // appointed, an app here, is refused, and so is an as that names neither.
 func TestManagerAnswersAsTheNodeOrTheUser(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_self_approve: true\n"})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 

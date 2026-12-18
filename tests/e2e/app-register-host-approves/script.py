@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Driver: a token-less registration on node2, a Member whose
-register_self_approve is on, as the harness turns it on.
+register_auto_approve is on, as the harness turns it on.
 
 The driver acts and judges nothing. It registers an app on node2 with a nonce
 and records the nonce and the token in the `register_host_approves` fact; the

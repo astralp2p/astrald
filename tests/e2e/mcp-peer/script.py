@@ -12,7 +12,7 @@ caller it reads. It then calls every peer tool as the agent over MCP.
 why an app of its own: apphost.register_handler refuses the node identity
 (mod/apphost/src/op_register_handler.go), so node2's own token serves nothing.
 The app registers on node2 with node2's token, node2 approves it itself, its
-register_self_approve on as the harness turns it on, and the app serves with
+register_auto_approve on as the harness turns it on, and the app serves with
 its own token. A query names the app, not
 node2, so the app tool names PEER_APP_ALIAS.
 

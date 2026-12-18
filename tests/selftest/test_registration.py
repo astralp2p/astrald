@@ -35,7 +35,7 @@ class TestRegister(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_refusal_raises_the_nodes_own_text(self):
         text = "registration declined: this node is unclaimed and " \
-               "register_self_approve is off"
+               "register_auto_approve is off"
         c = FakeClient([envelope("error_message", text)])
         with self.assertRaises(RemoteError) as caught:
             await registration.register(c, "probe")

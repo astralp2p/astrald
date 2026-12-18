@@ -19,10 +19,10 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            → read-remote-peer → read-swarm → discover-swarm
            → adopt-claimed-node-setup → adopt-claimed-node
            → blueprints-two-node
+           config autoapprove-off.apphost.register_auto_approve = false
+           config autoapprove-on.apphost.register_auto_approve = true
            config node1.objects.external_registration_sweep_interval = "1s"
            config nomcp1.mcp.bind_mcp = ""
-           config selfapprove-off.apphost.register_self_approve = false
-           config selfapprove-on.apphost.register_self_approve = true
 w1 local:  bootstrap-user-software-key* → adopt-node* → services-swarm
 w2 local:  bootstrap-user-software-key* → adopt-node* → services-app-call
 w3 local:  bootstrap-user-software-key* → adopt-node*

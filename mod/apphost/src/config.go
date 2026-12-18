@@ -18,13 +18,13 @@ type Config struct {
 	// Gate selects the ops a session may call by token presence and node state.
 	Gate Gate `yaml:"gate,omitempty"`
 
-	// RegisterSelfApprove lets this node approve the registration of an app it
+	// RegisterAutoApprove lets this node approve the registration of an app it
 	// hosts with no user.answer_request. Off, its registrations wait for an
 	// answer of the user or a Privileged node. No node approves another host's
 	// registration on its own.
 	// why off by default: a token-less local caller reaches apphost.register,
 	// so a host that approves itself turns any local process into an app.
-	RegisterSelfApprove bool `yaml:"register_self_approve,omitempty"`
+	RegisterAutoApprove bool `yaml:"register_auto_approve,omitempty"`
 }
 
 // Gate lists the ops a session may call, IPC, WebSocket and HTTP alike. An
