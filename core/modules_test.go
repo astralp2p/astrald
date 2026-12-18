@@ -150,6 +150,11 @@ func (c *closerMod) Close() error            { c.closed = true; return nil }
 // their resources free.
 func TestLoadErrorClosesLoadedModules(t *testing.T) {
 	held := &closerMod{}
+	// why: the registry is process-wide, so a repeated run would otherwise find the names taken.
+	t.Cleanup(func() {
+		modules.Delete("test-close-held")
+		modules.Delete("test-close-failing")
+	})
 	if err := RegisterModule("test-close-held", loaderFunc(func(astral.Node, assets.Assets, *log.Logger) (Module, error) {
 		return held, nil
 	})); err != nil {
