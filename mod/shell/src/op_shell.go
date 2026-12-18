@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 type opShellArgs struct {
@@ -25,7 +26,7 @@ func (mod *Module) OpShell(ctx *astral.Context, q *routing.IncomingQuery, args o
 			return err
 		}
 
-		if !mod.Auth.Authorize(ctx, &shell.SudoAction{Check: auth.NewCheck(q.Caller()), AsID: asID}) {
+		if !mod.Auth.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &shell.SudoAction{Check: auth.NewCheck(q.Caller()), AsID: asID}) {
 			return astral.NewError("access denied")
 		}
 

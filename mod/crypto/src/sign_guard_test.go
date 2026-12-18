@@ -2,6 +2,8 @@ package crypto
 
 import (
 	"errors"
+	"io"
+	"strings"
 	"testing"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
@@ -9,6 +11,9 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astral-go/lib/routing"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 )
@@ -73,5 +78,79 @@ func TestAuthorizeSigner(t *testing.T) {
 				t.Fatalf("AuthorizeSigner = %v; want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+// localManagerSudo lets manager sudo to node on a local query only, as the mod/sys row does.
+type localManagerSudo struct {
+	authmod.Module
+	manager, node *astral.Identity
+}
+
+func (a *localManagerSudo) Authorize(ctx *astral.Context, action authapi.ActionObject) bool {
+	sudo, ok := action.(*shell.SudoAction)
+	return ok && authmod.IsLocalQuery(ctx) && sudo.Actor().IsEqual(a.manager) && sudo.AsID.IsEqual(a.node)
+}
+
+// TestManagerSignsAsTheNodeOnLocalQueries: sign_hash and sign_text let the manager sign under the node key on a
+// local query and refuse it on an mcp one.
+func TestManagerSignsAsTheNodeOnLocalQueries(t *testing.T) {
+	node, manager := astral.GenerateIdentity(), astral.GenerateIdentity()
+	nodeKey := secp256k1.FromIdentity(node)
+	mod := &Module{
+		node: &identityNode{id: node},
+		Deps: Deps{Auth: &localManagerSudo{manager: manager, node: node}},
+	}
+	mod.AddEngine(&localEngine{key: nodeKey})
+	key, _ := nodeKey.MarshalText()
+
+	for _, op := range []struct {
+		name string
+		fn   any
+		args map[string]string
+	}{
+		{"crypto.sign_hash", mod.OpSignHash, map[string]string{"hash": "00", "key": string(key)}},
+		{"crypto.sign_text", mod.OpSignText, map[string]string{"text": "hello", "key": string(key)}},
+	} {
+		for _, tc := range []struct {
+			origin string
+			signs  bool
+		}{
+			{"", true},
+			{astral.OriginLocal, true},
+			{astral.OriginMCP, false},
+		} {
+			t.Run(op.name+" origin "+tc.origin, func(t *testing.T) {
+				routed, err := routing.NewOp(op.fn)
+				if err != nil {
+					t.Fatal(err)
+				}
+				q := astral.Launch(query.New(manager, node, op.name, op.args))
+				if tc.origin != "" {
+					q.Extra.Set("origin", tc.origin)
+				}
+				out, outWriter := io.Pipe()
+				in, err := routed.RouteQuery(astral.NewContext(nil), q, outWriter)
+				if err != nil {
+					t.Fatalf("route: %v", err)
+				}
+				defer in.Close()
+				defer out.Close()
+
+				answer, err := channel.NewReceiver(out).Receive()
+				if err != nil {
+					t.Fatalf("receive: %v", err)
+				}
+				if tc.signs {
+					if sig, ok := answer.(*cryptoapi.Signature); !ok || string(sig.Data) != "local" {
+						t.Fatalf("answered %v; want the node key's signature", answer)
+					}
+					return
+				}
+				if refusal, ok := answer.(astral.Error); !ok || !strings.HasSuffix(refusal.Error(), cryptomod.ErrForeignKey.Error()) {
+					t.Fatalf("answered %v; want %v", answer, cryptomod.ErrForeignKey)
+				}
+			})
+		}
 	}
 }

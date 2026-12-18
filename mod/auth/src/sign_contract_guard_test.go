@@ -18,6 +18,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 )
 
@@ -30,22 +31,24 @@ type identityNode struct {
 func (n *identityNode) Identity() *astral.Identity { return n.id }
 
 // signRule stands in for the crypto module: AuthorizeSigner answers the signer
-// rule from listed caller→signer grants, and Sign counts what reaches a key.
-// Every other crypto method panics. The rule itself is tested in
-// mod/crypto/src.
+// rule from listed caller→signer grants, localGrants on a local query only, and
+// Sign counts what reaches a key. Every other crypto method panics. The rule
+// itself is tested in mod/crypto/src.
 type signRule struct {
 	cryptomod.Module
-	node   *astral.Identity
-	grants map[[2]string]bool
-	signed atomic.Uint64
+	node        *astral.Identity
+	grants      map[[2]string]bool
+	localGrants map[[2]string]bool
+	signed      atomic.Uint64
 }
 
-func (r *signRule) AuthorizeSigner(_ *astral.Context, caller *astral.Identity, key *cryptoapi.PublicKey) error {
+func (r *signRule) AuthorizeSigner(ctx *astral.Context, caller *astral.Identity, key *cryptoapi.PublicKey) error {
 	signer := secp256k1.Identity(key)
+	pair := [2]string{caller.String(), signer.String()}
 	switch {
 	case signer.IsEqual(caller) && signer.IsEqual(r.node):
 		return cryptomod.ErrNodeKeyNotSignable
-	case signer.IsEqual(caller), r.grants[[2]string{caller.String(), signer.String()}]:
+	case signer.IsEqual(caller), r.grants[pair], r.localGrants[pair] && authmod.IsLocalQuery(ctx):
 		return nil
 	}
 	return cryptomod.ErrForeignKey
@@ -310,6 +313,29 @@ func TestSignContractRefusesNonLocalOrigins(t *testing.T) {
 			}
 		} else {
 			_ = channel.NewSender(in).Send(&astral.EOS{})
+		}
+		_ = in.Close()
+		_ = out.Close()
+	}
+}
+
+// TestSignContractPassesALocalOnlyGrant: the manager signs as the node, a grant mod/sys holds for local queries only.
+func TestSignContractPassesALocalOnlyGrant(t *testing.T) {
+	for _, origin := range []any{nil, astral.OriginLocal} {
+		r := newGuardRig(t)
+		manager := astral.GenerateIdentity()
+		r.crypto.localGrants = map[[2]string]bool{{manager.String(), r.node.String()}: true}
+
+		in, out, err := routeSignContract(t, r.mod, manager, origin)
+		if err != nil {
+			t.Fatalf("origin %v: route = %v; want accepted", origin, err)
+		}
+		if err = channel.NewSender(in).Send(grantOf(r.node, manager)); err != nil {
+			t.Fatalf("origin %v: send: %v", origin, err)
+		}
+		answer, err := channel.NewReceiver(out).Receive()
+		if _, ok := answer.(*auth.SignedContract); err != nil || !ok {
+			t.Fatalf("origin %v: answered %v (%v); want a signed contract", origin, answer, err)
 		}
 		_ = in.Close()
 		_ = out.Close()

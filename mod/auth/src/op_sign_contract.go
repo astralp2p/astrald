@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 type opSignContractArgs struct {
@@ -26,13 +27,14 @@ func (mod *Module) OpSignContract(ctx *astral.Context, q *routing.IncomingQuery,
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// why: the origin is admitted by name rather than refused by name, so an
-	// origin added later (as mcp once was) is refused until it is judged.
+	// why: origins are admitted by name, so a new origin is refused until it is judged.
 	switch q.Origin() {
 	case "", astral.OriginLocal:
 	default:
 		return ch.Send(astral.NewErrOriginNotAllowed(q.Origin()))
 	}
+
+	authCtx := authmod.WithQueryOrigin(ctx, q.Origin())
 
 	return channel.Batch(ch, func(c *auth.Contract) astral.Object {
 		if c == nil || c.Issuer.IsZero() || c.Subject.IsZero() {
@@ -46,10 +48,10 @@ func (mod *Module) OpSignContract(ctx *astral.Context, q *routing.IncomingQuery,
 		}
 
 		// why: "authorize" and not "sign as", which setup clients read as a missing key.
-		if err := mod.Crypto.AuthorizeSigner(ctx, q.Caller(), secp256k1.FromIdentity(c.Issuer)); err != nil {
+		if err := mod.Crypto.AuthorizeSigner(authCtx, q.Caller(), secp256k1.FromIdentity(c.Issuer)); err != nil {
 			return astral.Err(fmt.Errorf("authorize issuer: %w", err))
 		}
-		if err := mod.Crypto.AuthorizeSigner(ctx, q.Caller(), secp256k1.FromIdentity(c.Subject)); err != nil {
+		if err := mod.Crypto.AuthorizeSigner(authCtx, q.Caller(), secp256k1.FromIdentity(c.Subject)); err != nil {
 			return astral.Err(fmt.Errorf("authorize subject: %w", err))
 		}
 
