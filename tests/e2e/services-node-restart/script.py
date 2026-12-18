@@ -25,7 +25,7 @@ import sys
 
 import astral
 
-from lib import apps, permits, swarm
+from lib import apps, clauses, swarm
 from lib.sessionio import load, write_facts
 
 PKG = "tests/e2e/services-node-restart/driver"
@@ -52,8 +52,8 @@ async def register_consumer() -> str:
     and that node2 holds the hosted_app contract of; its token."""
     async with await astral.connect(node1["endpoint"], token=node1["token"]) as c:
         token = await c.apphost.register()
-    await permits.grant(node1["endpoint"], token.token, str(token.identity),
-                        doc["facts"]["user_token"], [permits.discovery_permit(SERVICE)])
+    await clauses.grant(node1["endpoint"], token.token, str(token.identity),
+                        doc["facts"]["user_token"], [clauses.discovery_clause(SERVICE)])
     await swarm.await_host(node2, str(token.identity), node1["identity"])
     return token.token
 

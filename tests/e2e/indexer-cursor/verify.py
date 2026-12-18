@@ -7,8 +7,8 @@ Claims, each falsifiable on its own:
 1. Before the restart, I acked a and received b without acking it, and the
    node sent them in that order with consecutive versions.
 2. J's subscription with I's nonce was answered `index not found`, and J was
-   sent no change. J's own indexer delivered changes, so J holds the permit
-   and the refusal is the owner check.
+   sent no change. J's own indexer delivered changes, so J holds the indexer
+   action and the refusal is the owner check.
 3. After the restart, I's first message is b at the version it carried
    before: the cursor stands after a, so the unacked b is delivered again and
    J's subscription moved nothing.
@@ -87,7 +87,7 @@ def check_owner_only(f: dict) -> None:
     assert any(ch["type"] == INDEX and ch["object"] == f["ids"]["d"]
                for ch in probe["changes"]), (
         f"J's own indexer never delivered d ({probe}): the control that J "
-        f"holds the indexer permit failed")
+        f"holds the indexer action failed")
     assert probe["unregister"]["type"] == "ack", (
         f"J's unregister of its own indexer answered {probe['unregister']}")
 

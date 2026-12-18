@@ -33,7 +33,7 @@ from contextlib import AsyncExitStack
 
 import astral
 
-from lib import kcponly, linkview, meshapps, permits
+from lib import clauses, kcponly, linkview, meshapps
 from lib.sessionio import load, write_facts
 
 NAMES = ["node1", "node2", "node3", "node4"]
@@ -69,8 +69,8 @@ async def prepare(prefix: str, nodes: dict, user_token: str) -> dict:
                          f"30 s: {[f'{c}->{p}' for c, p in unsynced]}")
     node1 = nodes["node1"]["endpoint"]
     await asyncio.gather(*(
-        permits.grant(nodes[n]["endpoint"], tokens[n].token, str(tokens[n].identity), user_token,
-                      [permits.discovery_permit(prefix)], key_endpoint=node1)
+        clauses.grant(nodes[n]["endpoint"], tokens[n].token, str(tokens[n].identity), user_token,
+                      [clauses.discovery_clause(prefix)], key_endpoint=node1)
         for n in NAMES))
     return tokens
 

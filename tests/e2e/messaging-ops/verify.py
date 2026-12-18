@@ -22,8 +22,8 @@ from lib import jsonops, mail, nodefs
 from lib.authority import READ, RECEIVE, SEND, answers
 from lib.sessionio import load
 
-HOST = "mod.messaging.host_mailbox_action"
-HOSTED = "mod.apphost.hosted_app_action"
+HOST = "mod.messaging.hosted_mailbox_role"
+HOSTED = "mod.apphost.hosted_identity_role"
 
 # What a refusal of a caller must read like: the op accepts the query and
 # answers an error_message reading `not permitted` before it reads a request
@@ -203,20 +203,20 @@ def check_deletion(facts):
 
 async def check_contracts(admin, facts):
     """Every participant's mailbox is hosted under a contract this node issued
-    it, beside its hosted_app contract, and the deletion withdrew bob's without
+    it, beside its hosted identity contract, and the deletion withdrew bob's without
     revoking it."""
     node = facts["node"]
     for name in ("ada", "bob", "cleo", "app"):
         held = [c for c in await mail.contracts_to(admin, facts[name])
                 if c["Object"]["Contract"]["Issuer"].lower() == node]
-        hosting = [c for c in held if mail.permits(c) == [(HOST, 0, None)]]
-        hosted = [c for c in held if mail.permits(c) == [(HOSTED, 0, None)]]
+        hosting = [c for c in held if mail.clauses(c) == [(HOST, 0, None)]]
+        hosted = [c for c in held if mail.clauses(c) == [(HOSTED, 0, None)]]
         want = 0 if name == "app" else 1
         assert len(hosting) == want, (
             f"this node issued {name} {len(hosting)} hosting contract(s), "
-            f"not {want}; it issued {[mail.permits(c) for c in held]}")
+            f"not {want}; it issued {[mail.clauses(c) for c in held]}")
         assert len(hosted) == 1, (
-            f"this node issued {name} {len(hosted)} hosted_app contracts, not one")
+            f"this node issued {name} {len(hosted)} hosted identity contracts, not one")
 
 
 async def check_records(n, facts):

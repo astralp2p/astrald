@@ -8,11 +8,9 @@ an ack that names the delivered repository and version
 (mod/indexing/src/op_subscribe.go). Only the identity that registered the
 indexer subscribes; any other caller is answered `index not found`.
 
-The flow, as the User and two apps I and J, each registered with an
-unconstrained `mod.auth.serve_objects_action` permit, which covers the indexer
-role (`register_indexer` and `subscribe` both require it). Each app asks its
-host for the permit with `apphost.request_contract`, and the User answers
-(lib/permits.py):
+The flow, as the User and two apps I and J. Each registers an indexer by its
+hosted identity role (`register_indexer` and `subscribe` both ask
+`mod.indexing.register_indexer_action`), with no contract:
 
 1. I registers an indexer, and the User enables `local` with
    `indexing.enable_repo`. I drains the snapshot of what `local` already
@@ -21,7 +19,7 @@ host for the permit with `apphost.request_contract`, and the User answers
    the stream without acking b.
 3. The User stores d and deletes c.
 4. J registers an indexer of its own and drains it. This is the control that
-   J holds the permit, and it records whether the live delete of c produced
+   J holds the action, and it records whether the live delete of c produced
    an `indexing.unindex`. J then unregisters its own indexer.
 5. J subscribes with I's nonce, and acks any change it is sent, as a
    subscriber that took over the stream would.
@@ -35,12 +33,10 @@ import os
 import astral
 from astral.object import Query
 
-from lib import permits
 from lib.sessionio import load, write_facts
 from lib.indexing import (INDEX, UNINDEX, Subscription, answer, change,
                           drain, drain_until, register_indexer)
 
-SERVE = "mod.auth.serve_objects_action"
 REPO = "local"
 INDEXER = "indexer-cursor"
 PROBE = "indexer-cursor-probe"
@@ -110,8 +106,6 @@ async def main():
     async with await astral.connect(endpoint, token=user) as u:
         tokens = {k: await u.apphost.register(name=f"indexer-cursor-{k.lower()}")
                   for k in "IJ"}
-    for t in tokens.values():
-        await permits.grant(endpoint, t.token, str(t.identity), user, [SERVE])
     apps = {k: {"identity": str(t.identity), "token": t.token}
             for k, t in tokens.items()}
 

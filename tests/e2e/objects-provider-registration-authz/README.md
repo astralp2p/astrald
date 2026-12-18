@@ -5,7 +5,8 @@ a local, non-node caller that node1 hosts: the hosted identity role backs the
 three register actions, and no contract is asked. An app cannot ask for
 StoreObject.
 
-- **roster** node1, node2 · **after** `adopt-node` · `host_listener`
+- **roster** node1, node2 · **after** `adopt-node` · **destroys** true ·
+  `host_listener`
 - **driver** `script.py` runs `driver/` (Go, on `tests/e2e/internal/provider`)
   in `drive` mode:
   1. The User mints two apps on node1 with `apphost.register`, `app` and

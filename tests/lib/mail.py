@@ -1,8 +1,9 @@
 """The mod/messaging ops, called over apphost the way an app calls them.
 
 Each call takes a client authenticated as the identity it acts for: the admin
-ops as a caller holding `mod.auth.admin_manage_apps_action`, and the mail ops
-as the participant whose own boxes they read and write. No mail op names an
+ops as a caller holding `mod.messaging.manage_mailbox_action` and
+`mod.messaging.see_mailbox_action`, such as the node, and the mail ops as the
+participant whose own boxes they read and write. No mail op names an
 owner; the caller is the owner. A read may name another mailbox, which makes it
 a delegated read the node asks the authority about.
 
@@ -103,8 +104,8 @@ async def contracts_to(admin, subject: str) -> list:
     return out
 
 
-def permits(envelope: dict) -> list:
-    """The actions a signed contract envelope permits, with their delegation
-    and constraints."""
+def clauses(envelope: dict) -> list:
+    """The clauses of a signed contract envelope: each role or action with its
+    delegation and constraints."""
     return [(p["Type"], p["Delegation"], p["Constraints"])
             for p in envelope["Object"]["Contract"]["Clauses"]]

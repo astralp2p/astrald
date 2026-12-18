@@ -17,7 +17,7 @@ ticket 0k6LsRMRBY. The netsim reproduction stays with that ticket.
   - before each round it reads both nodes' links to each other;
   - before the rounds node2 registers an app that holds SeeObjects through
     the chain node1 → node2 → app, which the User approves on node1
-    (`lib/permits.py` `object_reader`);
+    (`lib/clauses.py` `object_reader`);
   - each round sends four queries, each with a 5 s deadline: node1's node
     token to `node2:user.info` and `node2:objects.contains` (an absent
     object), node2's node token to `node1:user.info`, and the app of node2 to

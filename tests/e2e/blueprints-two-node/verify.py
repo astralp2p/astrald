@@ -9,7 +9,7 @@ the schema from node1, read it again and succeed. One process, one
 difference.
 
 The object is read through node2 by an app of node2 that holds SeeObjects
-through the chain node1 → node2 → app (lib/permits.py `object_reader`), and
+through the chain node1 → node2 → app (lib/clauses.py `object_reader`), and
 node2 is never taught the type. Its registry is checked before and after and
 does not hold the type either time: nothing replicates a blueprint between
 nodes, and nothing needs to — node2 forwards the query and carries the answer
@@ -24,7 +24,7 @@ import asyncio
 import astral
 from astral.errors import BlueprintNotFound
 
-from lib import permits
+from lib import clauses
 from lib.sessionio import load
 
 # The schema the driver registered, as this oracle expects to find it.
@@ -56,7 +56,7 @@ async def main():
     # blueprint on node1 as itself (objects.get_blueprint asks
     # mod.auth.use_blueprints_action, which a Privileged sibling holds), and
     # relaying as the User ends for every member.
-    reader = await permits.object_reader(n2, n1, facts["user_token"],
+    reader = await clauses.object_reader(n2, n1, facts["user_token"],
                                          "blueprints-two-node-reader")
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c2, \
             await astral.connect(n2["endpoint"], token=reader) as app, \

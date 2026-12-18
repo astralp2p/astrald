@@ -7,7 +7,7 @@ node1, and the app cannot read again.
   **destroys** `true` — a ban cannot be lifted.
 - **driver** `script.py` — the User stores a 32 MiB object on node1; node2
   registers the reader, an app that holds SeeObjects through the chain
-  node1 → node2 → app, which the User approves on node1 (`lib/permits.py`
+  node1 → node2 → app, which the User approves on node1 (`lib/clauses.py`
   `object_reader`); the reader opens a streaming read of the object from node1
   and takes the first megabyte at about 5 MB/s; the User expels node2 with the
   stream open; the reader keeps reading until the stream ends, breaks or

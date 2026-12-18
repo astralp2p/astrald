@@ -2,4 +2,7 @@ nodes      = ["node1", "node2"]
 after      = "adopt-node"
 timeout    = 180
 host_listener = "serves its provider apps on test-host ports that node1 dials"
+# why destroys: its world ends with it, as the suite plans place it, and no
+# later test meets its two hosted apps.
+destroys   = true
 facts      = ["objects_provider_registration_authz"]

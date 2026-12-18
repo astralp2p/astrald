@@ -62,7 +62,7 @@ A Member reads no object of a sibling as itself: `objects.load` asks
 Privileged or Trusted sibling. The reader is therefore an app of node2 that
 holds SeeObjects through the chain node1 → node2 → app: it asks node2 with
 `apphost.request_contract` and the User approves on node1
-(`lib/permits.py` `object_reader`, as in `app-chain-reach`). Its query still
+(`lib/clauses.py` `object_reader`, as in `app-chain-reach`). Its query still
 crosses the link from node2 to node1, so the object still crosses.
 
 ## Settled while writing this

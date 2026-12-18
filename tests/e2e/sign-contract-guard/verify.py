@@ -6,11 +6,11 @@ each local refusal must read as the guard's own, naming the party it refused
 and never as a missing key ("sign as ..."), and the network refusal must read
 as the op's origin refusal rather than a lost route.
 
-Then what the app holds. Whether the forged sudo contract was refused and
-whether the app nevertheless acts as the User are two claims, and the driver is
-the wrong party for the second. The oracle asks node1 to sign a text under the
-User's key as the app: a sudo contract from the User to the app, signed and
-indexed, would make that answer.
+Then what the app holds. Whether the forged contract was refused and whether
+the app nevertheless acts as the User are two claims, and the driver is the
+wrong party for the second. The oracle asks node1 to sign a text under the
+User's key as the app: crypto.sign_text asks mod.shell.sudo_action, which no
+contract carries.
 """
 import asyncio
 
@@ -24,7 +24,7 @@ NODE_KEY = "cannot sign with the node's key"
 
 EXPECTED = {
     "user names the app as subject": f"authorize subject: {FOREIGN}",
-    "app forges user→app sudo": f"authorize issuer: {FOREIGN}",
+    "app forges user→app": f"authorize issuer: {FOREIGN}",
     "app names the user as subject": f"authorize subject: {FOREIGN}",
     "node token asks the claim on a claimed node": f"authorize issuer: {FOREIGN}",
     "node token asks the node key": f"authorize issuer: {NODE_KEY}",

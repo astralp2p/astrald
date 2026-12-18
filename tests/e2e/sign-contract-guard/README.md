@@ -3,14 +3,15 @@
 `auth.sign_contract` signs a contract as its issuer and as its subject with keys
 node1 holds. Each party passes the signer rule `crypto.sign_hash` applies: the
 caller's own key, never the node's key as the node itself, or a key the caller
-may sudo to. A query of any origin other than local is answered
-`origin not allowed` first.
+holds `mod.shell.sudo_action` for. A query of any origin other than local is
+answered `origin not allowed` first.
 
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — as the User, register an app, sign the User's own
   contract and ask for one naming the app as subject. As the app, ask for a
-  sudo contract in the User's name as issuer and one naming the User as
-  subject. As node1's token, ask for the claim contract on the claimed node
+  contract in the User's name as issuer and one naming the User as subject.
+  Every contract carries one `mod.objects.read_object_action` clause, a valid
+  clause, so the signer rule is the only reason to refuse one. As node1's token, ask for the claim contract on the claimed node
   and for a contract in node1's own name. As an anonymous session, ask for a
   contract in node1's own name. As node2, with node2's own token, ask node1
   over the link for the User's own contract. Record what came back.
@@ -23,7 +24,7 @@ may sudo to. A query of any origin other than local is answered
 ## What this proves that the unit tests do not
 
 The unit tests hold the guard with a stand-in signer rule. This drives the
-real one: `mod/crypto`'s `AuthorizeSigner` over the real sudo chain, apphost
+real one: `mod/crypto`'s `AuthorizeSigner` over the real sudo rows, apphost
 sessions that arrive as the User, as an app and as node1, and a query from a
 sibling that `mod/nodes` stamps with `network` origin. The guard has no claim
 exception: node1's own session asking for the claim contract is refused like
@@ -58,7 +59,7 @@ the query waits that long for its contract and then answers it.
 
 ## Why the oracle signs as the User itself
 
-The driver reports that the forged sudo contract was refused. Whether the app
-nevertheless acts as the User is a separate claim. A sudo contract from the
-User to the app, signed and indexed, would let the app sign under the User's
-key through `crypto.sign_text`; the oracle checks that it still cannot.
+The driver reports that the forged contract was refused. Whether the app
+nevertheless acts as the User is a separate claim. `crypto.sign_text` asks
+`mod.shell.sudo_action`, which no contract carries; the oracle checks that the
+app cannot sign under the User's key.
