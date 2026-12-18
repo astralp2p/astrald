@@ -21,8 +21,10 @@ swarm reads nothing of the swarm.
 - **oracle** `verify.py` — reads every node as its own swarm's member (A's
   token on node1, B's on tssb1, node tokens on node2 and tssb2).
   1. Within 30 s each swarm is whole: `user.list_siblings` is the other node,
-     `user.swarm_status` the two nodes with the other linked, `user.info` the
-     node's own User, and node2 and tssb1 hold a link to each other.
+     `user.swarm_status` the two nodes with the other linked, `user.info` a
+     contract issued in the node's own swarm (by its User, or for node2 and
+     tssb2 by node1 and tssb1, the manager nodes that carried their joins for
+     no power), and node2 and tssb1 hold a link to each other.
   2. For 15 s, polling every second, the same sets stay exactly equal, node2
      keeps its link to tssb1, and no node holds a link into the other swarm
      except node2 and tssb1 to each other.

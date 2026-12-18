@@ -13,14 +13,17 @@ race runs five times, on five fresh nodes.
   adopter's endpoint and calls `user.join` through each of the four at once; each
   adopter files a join request of the prize and proposes its membership, and
   the prize signs all four proposals. Once every adopter holds the prize's
-  signature, the four Users answer at the same moment with
-  `user.answer_request`, each on its own node. Each outcome and its start and
+  signature, the four adopters answer at the same moment with
+  `user.answer_request`, each on its own node and as the node: an adopter
+  holds the manager role from `user.bootstrap`, so it issues the membership
+  of a join for no power itself (`proposeJoin`,
+  `mod/user/src/join_filing.go`). Each outcome and its start and
   end time (ms from the first answer) is the fact `rounds`; the Users are the
   fact `adopters`.
 - **oracle** `verify.py` — per round:
   1. exactly one join was answered with a membership; each other was refused
      `the node has an active contract`;
-  2. the prize's `user.info` is `claimed` under the winner's User, its
+  2. the prize's `user.info` is `claimed` under the winner's node, its
      `contract_id` is the membership the winner's join answered, the contract
      the prize serves to the winner's node is the same object, and the
      prize's log announces one activation;

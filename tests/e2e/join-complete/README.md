@@ -10,7 +10,8 @@ swarm holds one request and one membership for the whole chain.
   It ends with a membership of `joiner` issued by the User that names the
   recorded request.
 - **oracle** `verify.py` — within 60 s, `joiner` reads itself `claimed` under the
-  User and `key`, `carrier` and `joiner` each list the same three members;
+  User (`carrier` under `key`, the manager node that carried its join for no
+  power) and `key`, `carrier` and `joiner` each list the same three members;
   each holds exactly the recorded request, fulfilled, one membership of `joiner`
   signed by the User that names it, and one signature of `joiner` on its proposal.
 

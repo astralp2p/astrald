@@ -9,7 +9,8 @@ carrier's SwarmState loads from its own VFS, and the request is still open.
 - **driver** `script.py` — reads the one open request of `joiner` on `carrier`
   and records it with the number of restarts so far (`join_carrier_restart`).
 - **oracle** `verify.py` —
-  - `carrier` restarted once and reads itself `claimed` under the same User;
+  - `carrier` restarted once and reads itself `claimed` under the same issuer,
+    `key`, the manager node that carried its join for no power;
   - `carrier` and `key` each list exactly the recorded request of `joiner`, open,
     and `carrier` holds one signature of `joiner` on the proposal of its membership;
   - `key` and `carrier` list each other as linked, within 60 s.

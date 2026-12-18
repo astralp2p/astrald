@@ -5,11 +5,16 @@ The runner restarts `carrier` between driver and oracle (test.toml `restart`).
 Claims, each read from the node's own token:
 
 - `carrier` was restarted exactly once since the driver ran, and reads itself
-  `claimed` under the same User;
+  `claimed` under the same issuer, `key`;
 - `carrier` and `key` each list exactly the one join request of `joiner` the
   driver recorded, still open, and `carrier` still holds the joiner's one
   signature on the proposal of its membership;
 - `key` and `carrier` list each other as linked, within a window.
+
+why key issues carrier's contract: key holds the manager role from
+user.bootstrap and carrier joined through it for no power (join-pending-setup),
+so the carrier node of that join, key, proposed and signed the membership
+itself (proposeJoin, mod/user/src/join_filing.go).
 """
 import asyncio
 import time
@@ -68,9 +73,10 @@ async def main():
     assert restarts == 1, f"carrier was restarted {restarts} times between driver and oracle, not once"
     async with await astral.connect(nodes["carrier"]["endpoint"], token=nodes["carrier"]["token"]) as c:
         info = await c.user.info()
-    assert info.state == "claimed" and str(info.user_id) == f["user"], (
+    # note: user_id is the issuer of the active contract (astral-py).
+    assert info.state == "claimed" and str(info.user_id) == f["key"], (
         f"carrier reads itself {info.state!r} under {info.user_id!s} after the restart; "
-        f"want claimed under {f['user']}")
+        f"want claimed under key {f['key']}")
 
     left = await settled(nodes, f, r["request"])
     assert not left, "the request did not survive the restart of carrier: " + "; ".join(left)

@@ -8,7 +8,8 @@ reads the final state itself, collecting every failure before it exits:
    contract another claim set); a timeout, a transport failure or any other
    text is not a clean refusal.
 2. One User on the prize: its `user.info`, read with its own token, is
-   `claimed`, names the winner's User, and its `contract_id` is the contract
+   `claimed`, names the winner's node as its contract's issuer, and its
+   `contract_id` is the contract
    the winner's join answered. The contract the prize serves to the winner's
    node (`user.contract`) is that same object, and the prize's log announces
    that one activation.
@@ -21,6 +22,12 @@ why the prize and not the losers' rosters: each User answered, so each loser's
 carrier holds a membership of the prize that the prize refused (claim-race,
 "Not checked"), and its roster may list the prize. The claim is the invariant:
 the prize keeps one User.
+
+why the winner's node issues the prize's contract: each adopter holds the
+manager role from user.bootstrap and the prize joins for no power, so each
+carrier node proposes the membership itself and approves it with its node key
+(proposeJoin, mod/user/src/join_filing.go); the adopter's own contract, its
+User's, roots it.
 
 why the final state and not only the answers: without the lock around the
 claim two memberships could both be taken, and the prize would keep whichever
@@ -85,9 +92,11 @@ async def judge_prize(nodes, adopters, rnd, winner) -> list:
     if winner is None:
         return bad + [f"{rnd['prize']}: holds contract {held} of User "
                       f"{info.user_id}"]
-    if str(info.user_id) != adopters[winner]["user_id"]:
-        bad.append(f"{rnd['prize']}: user.info names User {info.user_id}, "
-                   f"not the winner {winner}'s {adopters[winner]['user_id']}")
+    # note: user_id is the issuer of the active contract (astral-py).
+    if str(info.user_id) != nodes[winner]["identity"]:
+        bad.append(f"{rnd['prize']}: user.info names issuer {info.user_id}, "
+                   f"not the winner {winner} {nodes[winner]['identity']} "
+                   f"of User {adopters[winner]['user_id']}")
     if held != want:
         bad.append(f"{rnd['prize']}: user.info contract_id {held}, not the "
                    f"contract {winner} was answered, {want}")

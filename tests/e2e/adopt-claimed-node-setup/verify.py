@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Oracle: User B owns a two-node swarm, acn-b1 and acn-b2, apart from the first User's.
 
-- acn-b1 and acn-b2 are `claimed`, both under User B, and not under the first
-  User; acn-b2's contract is the one the driver recorded;
+- acn-b1 and acn-b2 are `claimed` in User B's swarm, and not under the first
+  User: acn-b1's contract is B's and acn-b2's acn-b1's; acn-b2's contract is
+  the one the driver recorded;
 - each lists the other as a linked sibling (the join's sync and link are
   asynchronous, so within a window);
 - node1, the first User's node, lists neither.
+
+why acn-b1 issues acn-b2's contract: acn-b1 holds the manager role from
+user.bootstrap and acn-b2 joined through it for no power, so the carrier node
+proposes and signs the membership itself (proposeJoin,
+mod/user/src/join_filing.go); acn-b1's own contract is B's and roots it.
 """
 import asyncio
 import time
@@ -43,12 +49,13 @@ async def main():
     a_id, b_id = facts["user_id"], facts["acn_user_id"]
     assert b_id != a_id, "User B is the first User"
 
-    for name, n, other in (("acn-b1", b1, b2), ("acn-b2", b2, b1)):
+    # note: user_id is the issuer of the active contract (astral-py).
+    for name, n, other, issuer in (("acn-b1", b1, b2, b_id), ("acn-b2", b2, b1, b1["identity"])):
         async with await astral.connect(n["endpoint"], token=n["token"]) as c:
             i = await c.user.info()
-            assert i.state == "claimed" and str(i.user_id) == b_id, (
-                f"{name} is {i.state!r} under {i.user_id!s}, not claimed by "
-                f"User B {b_id}")
+            assert i.state == "claimed" and str(i.user_id) == issuer, (
+                f"{name} is {i.state!r} under {i.user_id!s}, not claimed under "
+                f"{issuer} in User B's swarm {b_id}")
             if name == "acn-b2":
                 assert str(i.contract_id) == facts["acn_contract_id"], (
                     f"acn-b2 holds contract {i.contract_id}, the driver "

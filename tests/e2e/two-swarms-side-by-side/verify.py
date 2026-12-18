@@ -13,7 +13,8 @@ and judges four things, collecting every failure before it exits:
    `user.list_siblings` is exactly the other node of its swarm and its
    `user.swarm_status` is exactly its own two nodes, both linked. Nothing of
    the other swarm appears, and node2 and tssb1 stay linked throughout.
-3. No leakage: each node still reports its own User, node1 and tssb2 hold no
+3. No leakage: each node's contract is still issued in its own swarm, node1
+   and tssb2 hold no
    link to the other swarm, and across the link node2 and tssb1 are refused
    the other swarm's `user.list_siblings` and `user.swarm_status` (SeeSwarm
    grants a member of the asked node's own swarm, not any linked node).
@@ -21,6 +22,11 @@ and judges four things, collecting every failure before it exits:
    crossing the swarms and the two inside a swarm were all refused, because
    the receiver of mod/user takes no pushed contract
    (mod/user/src/object_receiver.go).
+
+why node1 and tssb1 issue node2's and tssb2's contracts: each holds the manager
+role from user.bootstrap, and each join through it asked for no power, so the
+carrier node proposes and signs the membership itself (proposeJoin,
+mod/user/src/join_filing.go). The User's contract roots each of them.
 """
 import asyncio
 import contextlib
@@ -65,7 +71,7 @@ def judge(who: str, snap: dict, user: str, swarm: set, me: str) -> list:
     peers = swarm - {me}
     bad = []
     if snap["user"] != user:
-        bad.append(f"{who} reports User {snap['user']}, not {user}")
+        bad.append(f"{who}'s contract is issued by {snap['user']}, not {user}")
     if snap["siblings"] != peers:
         bad.append(f"{who} list_siblings is {sorted(snap['siblings'])}, "
                    f"not exactly {sorted(peers)}")
@@ -97,12 +103,14 @@ async def main():
     assert a_id != b_id, "the two swarms belong to one User"
     assert not swarm_a & swarm_b, "the two swarms share a node"
 
-    # name, node, the token that reads it, its User, its swarm, the other swarm
+    # name, node, the token that reads it, the issuer of its contract (its
+    # User, or the User's key node that carried its join), its swarm, the
+    # other swarm
     askers = [
         ("node1", n1, facts["user_token"], a_id, swarm_a, swarm_b),
-        ("node2", n2, n2["token"], a_id, swarm_a, swarm_b),
+        ("node2", n2, n2["token"], n1["identity"], swarm_a, swarm_b),
         ("tssb1", b1, facts["b_user_token"], b_id, swarm_b, swarm_a),
-        ("tssb2", b2, b2["token"], b_id, swarm_b, swarm_a),
+        ("tssb2", b2, b2["token"], b1["identity"], swarm_b, swarm_a),
     ]
     # the one link allowed across the swarms: node2 <-> tssb1
     bridge = {"node2": {b1["identity"]}, "tssb1": {n2["identity"]}}

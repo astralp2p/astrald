@@ -45,9 +45,11 @@ The carrier node holds the swarm manager role from its User, and a join for no
 power beyond the member role is proposed and issued by that node, not by the
 User (`proposeJoin`, `mod/user/src/join_filing.go`). The carrier's User answers
 it with the node's signature, so the answer is `user.answer_request` as `node`,
-which `lib/joinreq` tries after `user`. A join that wins therefore leaves the
-carrier node as the issuer of the active contract, rooted in the User by the
-carrier's membership; the oracle takes either as the join's issuer.
+the signer `lib/joinreq` reads from the proposal. A join that wins therefore
+leaves the carrier node as the issuer of the active contract, rooted in the
+User by the carrier's membership; the oracle wants the carrier node as the
+join's issuer, and the node's `hello` line names the carrier's User, the root
+of that chain.
 
 ## Why the rounds differ
 

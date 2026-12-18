@@ -12,8 +12,9 @@ expected members and siblings.
   each node's active-contract id from `user.info`, and node3's restart count.
 - **runner** — restarts node3 between driver and oracle.
 - **oracle** `verify.py` — node3 was restarted exactly once. On each node's
-  own token: `user.info` answers `claimed` under the same User with the same
-  contract id as before; and within 60 s `user.swarm_status` lists exactly the
+  own token: `user.info` answers `claimed` under the same issuer (the User
+  for node1, node1 for node2 and node3, which joined through it for no power)
+  with the same contract id as before; and within 60 s `user.swarm_status` lists exactly the
   three nodes, with exactly the other two linked, and `user.list_siblings`
   lists exactly the other two. The sets are compared exactly, so a short
   roster, an extra member, or a node that is a member but not linked fails.

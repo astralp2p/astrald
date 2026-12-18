@@ -2,8 +2,10 @@
 """Driver: build a User's swarm on `first`, the node that generates the words.
 
 The driver acts and judges nothing. It claims `first` with generated words,
-joins `member`, `sibling` and `banned` through it while the User answers
-there, and expels `banned` as the User. The world stops `first` after the
+joins `member`, `sibling` and `banned` through it while `first` answers
+there with its node key, and expels `banned` as the User. `first` holds the
+manager role from user.bootstrap, so it issues the membership of a join for
+no power itself (proposeJoin, mod/user/src/join_filing.go). The world stops `first` after the
 driver (test.toml `stop`).
 
 why the words are a fact: introduce-node claims a replacement with them once
@@ -54,7 +56,7 @@ async def expelled(node: dict) -> set:
 
 async def build_swarm(first: dict, joiners: list) -> dict:
     """Claim first with generated words, and join every joiner through it while
-    the User answers there."""
+    first answers there, as the issuer of the membership."""
     async with await connect(first) as c:
         claim = await bootstrap(c)
     for j in joiners:

@@ -1,9 +1,12 @@
 """How a test brings a node into the User's swarm.
 
 `admit` is the one call every driver makes to put a node in. A node joins by
-`user.join` through the carrier, and the User answers the request the carrier
-files with `user.answer_request` (lib/joinreq.py), so a driver that calls
-`admit` waits for both and gets the membership the join answers.
+`user.join` through the carrier, and the issuer of its membership answers the
+request the carrier files with `user.answer_request` (lib/joinreq.py), so a
+driver that calls `admit` waits for both and gets the membership the join
+answers. The issuer is the carrier node when it holds the manager role, as the
+User's key node does from `user.bootstrap`, and the join asks for no power or
+for manage_user_data alone; it is the User otherwise.
 
 `introduce` makes two nodes of the User's swarm that hold none of each
 other's membership meet, as the User on one of them: no join, no push, one
@@ -11,9 +14,10 @@ read of the other's SwarmState.
 
 `adopt` is the other way in: the User calls `user.adopt` on a member for a
 fresh node, and the member asks the node to join through it. The call is one
-query. On the member that holds the User's key it is also the User's answer,
-so it returns the membership; on a member without the key it waits for the
-answer a driver gives on a node that holds it (`joinreq.answer_join`).
+query. On the member that holds the User's key it is also the answer of the
+membership's issuer, so it returns the membership; on a member without the key
+it waits for the answer a driver gives on a node that holds it
+(`joinreq.answer_join`).
 
 why a raw query: astral-py binds no `user.answer_request` and no
 `user.swarm_requests`, and a typed read of `mod.auth.signed_contract` fails
@@ -67,7 +71,8 @@ async def admit(carrier: dict, joiner: dict, user_token: str,
                 powers: str = "", timeout: float = JOIN_WINDOW) -> dict:
     """`joiner` joins through `carrier`, asking for `powers` (a comma list of
     `manage_swarm` and `manage_user_data`, empty for the Membership alone), and
-    the User answers on `carrier`; the signed membership the join answers.
+    the issuer of the membership answers on `carrier`; the signed membership
+    the join answers.
 
     `carrier` and `joiner` are session-view nodes: the joiner calls `user.join`
     as itself, so the call needs its endpoint and its token. `user_token` is

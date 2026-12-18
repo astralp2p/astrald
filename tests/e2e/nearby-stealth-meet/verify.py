@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Oracle: a node that joins the User's swarm meets the two members in stealth through nearby.
 
-The reflector's join through node1 returned the User's membership of the
+The reflector's join through node1 returned node1's membership of the
 reflector, and before it neither node1 nor node2 listed the reflector.
 Afterwards node1 and the reflector list each other linked and node2 and the
 reflector list each other. node1 and node2 each acted on a PeerSeen of the
@@ -18,6 +18,12 @@ why any of the three lines: node2 follows node1's SwarmState and links a
 member it lists, so whether it lists the reflector, or holds a link with it,
 when the reflector's first stealth status arrives is a race the oracle does
 not judge.
+
+why node1 issues the membership: node1 holds the manager role from
+user.bootstrap (nearby-adopt) and the reflector joins through it for no power, so the
+carrier node proposes and signs the membership itself and answers as the node
+(proposeJoin, mod/user/src/join_filing.go); node1's own contract, the User's,
+roots it.
 """
 import re
 
@@ -32,9 +38,9 @@ ACTED = re.compile(r"nearby peer ([0-9a-f]{66}) is (?:not a swarm member|a linke
 
 def check_join(f: dict, ids: dict) -> None:
     j = f["joined"]
-    assert (j["issuer"], j["subject"]) == (f["user"], ids["reflector"]), (
+    assert (j["issuer"], j["subject"]) == (ids["node1"], ids["reflector"]), (
         f"the reflector's join returned a membership from {j['issuer']} to {j['subject']}; "
-        f"want the User {f['user']} to the reflector")
+        f"want node1 {ids['node1']} of the User {f['user']} to the reflector")
     for k in ("node1", "node2"):
         b = f["before"][k]
         assert b is not None and ids["reflector"] not in b, (

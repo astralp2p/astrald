@@ -5,13 +5,18 @@ node2 was never told node3's endpoint, so each check below on node2 holds
 only if the swarm carried node3's membership and endpoint to its sibling
 (astral-docs user-and-swarm.md "Swarm"):
 
-- node2's SwarmState holds the User's membership of node3, read through
+- node2's SwarmState holds node1's membership of node3, read through
   `user.follow_swarm_state`: the entry reached node2 by SwarmState sync alone;
 - node2's swarm_status lists node3 as linked, and node2's nodes.links holds a
   link to node3;
-- node3 is claimed by the same User;
-- node3's SwarmState holds the User's memberships of node1 and node2, and its
-  swarm_status lists node1 and node2, both linked.
+- node3 is claimed under node1's membership, which the User's roots;
+- node3's SwarmState holds the memberships of node1 (the User's) and node2
+  (node1's), and its swarm_status lists node1 and node2, both linked.
+
+why node1 issues node2's and node3's memberships: node1 holds the manager role
+from user.bootstrap and both joined through it for no power, so the carrier
+node proposes and signs the membership itself (proposeJoin,
+mod/user/src/join_filing.go).
 """
 import asyncio
 import time
@@ -54,7 +59,7 @@ async def main():
     # why node2's own token: the question is what node2 itself believes, and a
     # User session on node1 would only answer for node1.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
-        held = await until(lambda: joinreq.memberships(c, id3, user_id), bool)
+        held = await until(lambda: joinreq.memberships(c, id3, id1), bool)
         assert held, (
             f"node2's swarm state holds no membership of node3 {id3} within "
             f"{CONVERGE:.0f} s (the join never reached a sibling through "
@@ -79,13 +84,14 @@ async def main():
 
     async with await astral.connect(n3["endpoint"], token=n3["token"]) as c:
         i3 = await c.user.info()
-        assert i3.state == "claimed" and str(i3.user_id) == user_id, (
-            f"node3 is {i3.state!r} under {i3.user_id!s}, not claimed by the "
-            f"User {user_id}")
+        # note: user_id is the issuer of the active contract (astral-py).
+        assert i3.state == "claimed" and str(i3.user_id) == id1, (
+            f"node3 is {i3.state!r} under {i3.user_id!s}, not claimed under "
+            f"node1 {id1}")
 
-        for sibling in (id1, id2):
+        for sibling, issuer in ((id1, user_id), (id2, id1)):
             held = await until(
-                lambda: joinreq.memberships(c, sibling, user_id), bool)
+                lambda: joinreq.memberships(c, sibling, issuer), bool)
             assert held, (
                 f"node3's swarm state holds no membership of {sibling} within "
                 f"{CONVERGE:.0f} s (the joiner never received the swarm)")

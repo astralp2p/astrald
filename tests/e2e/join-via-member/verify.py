@@ -16,7 +16,7 @@ Two kinds of judgement. The driver's record first:
   User as issuer and the latecomer as subject.
 
 Then what the nodes hold now, each asked on its own token: the latecomer is
-claimed by the same User, and within a window `user.swarm_status` lists
+claimed by the same User, node2 by node1, and within a window `user.swarm_status` lists
 exactly node1, node2 and the latecomer on every node, with `user.list_siblings`
 and the linked members exactly the other two. Exact sets, so a roster that
 omits the latecomer on a sibling, or lists a stranger, fails.
@@ -97,9 +97,16 @@ async def main():
         async with await astral.connect(node["endpoint"],
                                         token=node["token"]) as c:
             info = await c.user.info()
-            assert info.state == "claimed" and str(info.user_id) == user_id, (
+            # why node1 for node2: node1 holds the manager role from
+            # user.bootstrap and node2 joined through it for no power
+            # (adopt-node), so node1 issued node2's membership (proposeJoin,
+            # mod/user/src/join_filing.go). node2 holds no manager role, so the
+            # latecomer's is the User's.
+            # note: user_id is the issuer of the active contract (astral-py).
+            want = ids["node1"] if name == "node2" else user_id
+            assert info.state == "claimed" and str(info.user_id) == want, (
                 f"{name} is {info.state!r} under {info.user_id!s}, not "
-                f"claimed by the User {user_id}")
+                f"claimed under {want}")
 
             deadline = time.monotonic() + CONVERGE
             got = await observe(c)

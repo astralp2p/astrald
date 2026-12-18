@@ -2,10 +2,16 @@
 """Oracle: the joiner is a member after one request and one membership.
 
 `joiner` reads itself `claimed` under the User and lists `key`, `carrier` and
-itself as members, and `key` and `carrier` list it. Each of the three nodes
+itself as members, and `key` and `carrier` list it; `key` reads itself claimed
+under the User, and `carrier` under `key`. Each of the three nodes
 holds exactly the one request recorded, fulfilled, one membership of `joiner`
 signed by the User that names it, and one signature of `joiner` on its
 proposal: the restarts and the repeated calls filed nothing more.
+
+why key issues carrier's contract: key holds the manager role from
+user.bootstrap and carrier joined through it for no power (join-pending-setup),
+so the carrier node of that join, key, proposed and signed the membership
+itself (proposeJoin, mod/user/src/join_filing.go). carrier holds no manager role, so the User issues joiner's.
 """
 import asyncio
 import time
@@ -38,7 +44,8 @@ def gaps(views: dict, f: dict, request: str) -> list:
     roster = sorted(f[k] for k in NODES)
     out = []
     for name, v in views.items():
-        if v["state"] != "claimed" or v["user"] != f["user"]:
+        # note: user is the issuer of the active contract (astral-py user_id).
+        if v["state"] != "claimed" or v["user"] != (f["key"] if name == "carrier" else f["user"]):
             out.append(f"{name} reads itself {v['state']!r} under {v['user']}")
         if v["members"] != roster:
             out.append(f"{name} lists {len(v['members'])} members, not the three")

@@ -1,17 +1,25 @@
-"""Join requests as a driver or an oracle reads them, and the User's answer.
+"""Join requests as a driver or an oracle reads them, and the answer of the
+membership's issuer.
 
 A node joins through a carrier: `user.join` files a join request in the
 carrier's SwarmState, the joiner signs the membership the carrier proposes, and
-the call waits until the User answers (`user.answer_request`) and the carrier
-hands the membership over. A call that went away leaves the request where it
-is, and the next call finds it again.
+the call waits until the issuer of that membership answers
+(`user.answer_request`) and the carrier hands the membership over. A call that
+went away leaves the request where it is, and the next call finds it again.
+
+The issuer is the carrier node itself when it holds the manager role and the
+join asks for no power or for manage_user_data alone, and the User otherwise
+(mod/user/src/join_filing.go `proposeJoin`). The User's key node holds the
+manager role from `user.bootstrap`, so a join it carries for no power is the
+node's to answer, with its node key.
 
 why raw queries: astral-py binds none of `user.join`'s answer, `user.swarm_requests`,
 `user.answer_request` or the SwarmState reads, and the node's own JSON form
 (lib/jsonops.py) carries every object whole: a join request is
-`{"JoinRequest": {"Joiner", "Carrier", "Powers", "FiledAt", "Timeout"}, "CarrierSig"}`
-and a membership is `{"Contract": {"Issuer", "Subject", "Clauses", "RequestID"},
-"IssuerSig", "SubjectSig"}`.
+`{"JoinRequest": {"Joiner", "Carrier", "Powers", "FiledAt", "Timeout"}, "CarrierSig"}`,
+a membership is `{"Contract": {"Issuer", "Subject", "Clauses", "RequestID"},
+"IssuerSig", "SubjectSig"}`, and the proposal of one is `{"ContractProposal":
+{"Contract", "ProposedBy"}, "ProposedBySig"}`.
 """
 import asyncio
 import time
@@ -28,8 +36,9 @@ JOIN_REQUEST = "mod.user.signed_join_request"
 CONTRACT = "mod.auth.signed_contract"
 SIGNATURE = "mod.user.contract_signature"
 DECLINE = "mod.user.signed_decline"
+PROPOSAL = "mod.user.signed_contract_proposal"
 
-# why: the user's answer is refused until the carrier's set holds the proposal
+# why: an approval is refused until the carrier's set holds the proposal
 # of the membership and the joiner's signature on it, and the sets of the key
 # node and the carrier agree after a sync. The refusal crosses the query as
 # its text alone.
@@ -99,6 +108,43 @@ async def declines(c, request: str) -> list:
             and doc["Object"]["Decline"]["RequestID"] == request]
 
 
+async def proposal(c, request: str) -> dict | None:
+    """The proposal of the membership that answers the join request with the
+    entry ID `request`, as the node `c` is connected to holds it:
+    `{"ContractProposal": {"Contract", "ProposedBy"}, "ProposedBySig"}`, or None
+    while it holds none.
+
+    note: the carrier files the proposal with the request, and a member that
+    did not carry the join gets the two by the sync, in either order.
+    """
+    for doc in await entries(c):
+        if doc["Type"] == PROPOSAL and doc["Object"]["ContractProposal"]["Contract"]["RequestID"] == request:
+            return doc["Object"]
+    return None
+
+
+def signer(key: dict, proposal: dict) -> str:
+    """The `as` of `user.answer_request` that approves on the node `key` the
+    join `proposal` answers: `node` when `key` issues the membership, `user`
+    when the User does.
+
+    why: the node approves a join only with the signature of the membership's
+    issuer, the one `proposal` names; as any other signer it finds no proposal
+    (mod/user/src/answer_join.go `approveJoinRequest`).
+    why the raise: a carrier other than `key` that issues the membership
+    answers it as itself, which no answer on `key` can, so the wait would run
+    out the window.
+    """
+    issuer = proposal["ContractProposal"]["Contract"]["Issuer"]
+    if issuer == key["identity"]:
+        return "node"
+    if issuer == proposal["ContractProposal"]["ProposedBy"]:
+        raise RuntimeError(f"the carrier {issuer} issues the membership of request "
+                           f"{proposal['ContractProposal']['Contract']['RequestID']}; "
+                           f"only it answers the join, not {key['identity']}")
+    return "user"
+
+
 async def join_until(joiner: dict, carrier: dict, seconds: float, powers: str = ""):
     """`user.join` on `joiner` through `carrier`, as the joiner node itself,
     asking for `powers`, a comma list of power words.
@@ -116,10 +162,18 @@ async def join_until(joiner: dict, carrier: dict, seconds: float, powers: str = 
 
 
 async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "approve",
-                      window: float = ANSWER_WINDOW):
-    """The User answers the open join request of `joiner` on `key`, the node
-    that holds the User's key, and returns the answer the node wrote. The User
-    key signs it (`as=user`): only the User may answer a join.
+                      window: float = ANSWER_WINDOW, as_: str | None = None):
+    """The issuer of the membership answers the open join request of `joiner`
+    on `key`, the node that holds the User's key, and returns the answer the
+    node wrote. The call goes out with `user_token`. An approval is signed by
+    the issuer the carrier's proposal names (`signer`): the User (`as=user`),
+    or `key` itself (`as=node`) when it carried a join for no power or for
+    manage_user_data alone. A decline is the User's (`as=user`).
+
+    why a decline is the User's: it needs no proposal, and the User holds the
+    power to answer every join.
+    note: `as_` names the signer instead, for a test that checks the node
+    refuses that signer.
 
     It waits up to `window` seconds for a request it can answer.
     """
@@ -129,8 +183,14 @@ async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "ap
             for id_, status in await join_requests(c, joiner):
                 if status != OPEN:
                     continue
+                by = as_ or "user"
+                if as_ is None and answer == "approve":
+                    p = await proposal(c, id_)
+                    if p is None:
+                        continue
+                    by = signer(key, p)
                 try:
-                    return await jsonops.value(c, f"user.answer_request?id={id_}&answer={answer}&as=user&out=json")
+                    return await jsonops.value(c, f"user.answer_request?id={id_}&answer={answer}&as={by}&out=json")
                 except jsonops.OpError as e:
                     if not any(text in str(e) for text in NOT_YET):
                         raise
@@ -140,12 +200,14 @@ async def answer_join(key: dict, user_token: str, joiner: str, answer: str = "ap
 
 
 async def admit(key: dict, user_token: str, joiner: dict, seconds: float, powers: str = "",
-                carrier: dict | None = None):
-    """`joiner` joins through `carrier`, asking for `powers`, while the User
-    answers on `key`; the membership the join answers.
+                carrier: dict | None = None, as_: str | None = None):
+    """`joiner` joins through `carrier`, asking for `powers`, while the issuer
+    of its membership answers on `key` (`answer_join`); the membership the
+    join answers.
 
     The carrier is `key` unless a member that does not hold the User's key
-    carries the join: its request reaches `key` through the sync.
+    carries the join: its request reaches `key` through the sync. `as_` goes
+    to `answer_join`.
 
     why both calls end with this one: a join that failed has nothing for the
     answer to approve, and an answer that was refused leaves the join waiting
@@ -153,7 +215,7 @@ async def admit(key: dict, user_token: str, joiner: dict, seconds: float, powers
     polling, and could approve the next request the joiner files.
     """
     join = asyncio.ensure_future(join_until(joiner, carrier or key, seconds, powers))
-    answer = asyncio.ensure_future(answer_join(key, user_token, joiner["identity"], window=seconds))
+    answer = asyncio.ensure_future(answer_join(key, user_token, joiner["identity"], window=seconds, as_=as_))
     try:
         joined, _ = await asyncio.gather(join, answer)
     finally:

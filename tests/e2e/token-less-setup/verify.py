@@ -54,17 +54,17 @@ def main():
     assert j["before"].get("state") == "fresh", (
         f"joiner answered user.info before the join: {j['before']}; want state fresh")
     assert not j["joined"]["refused"], f"user.join: {j['joined']['detail']}"
-    # why the carrier too: claimer holds the swarm manager role from the User, and a
+    # why the carrier: claimer holds the swarm manager role from the User, and a
     # join for no power beyond the member role is proposed and issued by the carrier
     # node (proposeJoin, mod/user/src/join_filing.go), so the User roots it by the
     # carrier's membership; a join for more would be the User's.
-    assert j["issuer"] in (c["claimed"], claimer["identity"]) and j["subject"] == joiner["identity"], (
-        f"joiner's contract {j['issuer']} -> {j['subject']}; want the User "
-        f"{c['claimed']} or the carrier {claimer['identity']} -> {joiner['identity']}")
+    assert j["issuer"] == claimer["identity"] and j["subject"] == joiner["identity"], (
+        f"joiner's contract {j['issuer']} -> {j['subject']}; want the carrier "
+        f"{claimer['identity']} -> {joiner['identity']}")
     assert j["user_after"] == j["issuer"], (
         f"joiner's active contract is issued by {j['user_after'] or j['after']['detail']}, "
         f"not by {j['issuer']}, whose membership it took")
-    assert j["issuer"] == c["claimed"] or j["rooted_in_user"] >= 1, (
+    assert j["rooted_in_user"] >= 1, (
         f"joiner's contract is the carrier's, and the joiner holds no membership of the "
         f"carrier by the User {c['claimed']}: the join is not rooted in the User")
     assert j["again_anon"]["refused"] and "node already claimed" in j["again_anon"]["detail"], (

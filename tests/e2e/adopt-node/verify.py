@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Oracle: symmetric swarm — port of netsim adopt-node/verify.py assertions.
 
-Both-ends check: same User issued both contracts; node2's contract names
-node2 and grants the member role alone; each node counts the other among its
+Both-ends check: the User issued node1's contract and node1 issued node2's,
+so the User roots both; node2's contract names node2 and grants the member
+role alone; each node counts the other among its
 linked siblings; node2 holds a live link back to node1; neither node holds an
 expulsion.
+
+why node1 issues node2's contract: node1 holds the manager role from
+user.bootstrap and node2 asked for no power, so the carrier node proposes and
+signs the membership itself (proposeJoin, mod/user/src/join_filing.go), and
+node1's own contract roots it in the User. A join for more would be the User's.
 
 why facts and not ops: the oracle reads what each node answers about itself
 (its contract, its roster, its bans), so it holds for any way a node joined.
@@ -79,7 +85,9 @@ async def main():
     # user.info and apphost.register only.
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         i2 = await c.user.info()
-        assert str(i2.user_id) == user_id, "node2 joined under a different User"
+        # note: user_id is the issuer of the active contract (astral-py), here node1.
+        assert str(i2.user_id) == n1["identity"], (
+            f"node2's contract is issued by {i2.user_id}, not by node1, the manager that carried its join")
         assert str(i2.node_id) == n2["identity"], (
             f"node2's contract names {i2.node_id}, not node2")
         assert contract_actions(i2) == [MEMBER], (
@@ -96,7 +104,8 @@ async def main():
                    if l.remote_identity is not None}
         assert n1["identity"] in remotes, f"no link back to node1 in {remotes}"
 
-    print("oracle: symmetric roster, same issuer, member role, no expulsion, linkback present")
+    print("oracle: symmetric roster, node1's contract the User's and node2's node1's, "
+          "member role, no expulsion, linkback present")
 
 
 asyncio.run(main())

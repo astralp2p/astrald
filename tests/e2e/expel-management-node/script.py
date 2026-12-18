@@ -2,12 +2,22 @@
 """Driver: a manager node of the User is expelled, and acts on node1 anyway.
 
 emn1 claims itself for a User made from new words (`user.bootstrap`), so it
-holds the User's key. emn2 joins through emn1 with the manage_swarm power, and
-emn3 with none, the User answering on emn1 each time (lib/swarm.py `admit`):
-emn2 holds a Membership the User's key signed, which carries the member and
-manager roles and nothing more. Before the User answers emn3's join, emn1's own
-node token tries to answer it and is refused: the right to answer a join is
-the User's alone, as mod.user.expel_node_action is.
+holds the User's key. emn2 and then emn3 join through emn1 with the
+manage_swarm power, the User answering on emn1 each time (lib/swarm.py
+`admit`): emn2 holds a Membership the User's key signed, which carries the
+member and manager roles and nothing more. Before the User answers emn3's join,
+emn1's own node token tries to answer it as the node (`as=node`) and is
+refused: the right to approve a join for manage_swarm is the User's alone, as
+mod.user.expel_node_action is.
+
+why emn3 asks for manage_swarm too: emn1 holds the manager role from
+user.bootstrap, so it issues the membership of a join for no power itself and
+approves it as the node (proposeJoin, mod/user/src/join_filing.go). A join for
+manage_swarm is the User's, so the node's attempt tests that the node key signs
+no membership the User must sign.
+why as=node: the attempt is the node's own signature. emn1 holds the User's
+key, and user.answer_request admits the local node's token as the User's
+signer too (`as=user`), which would sign with the User's key.
 
 Controls first: with a token minted on emn1 for emn2's identity, the calls
 the report names while emn2 is a member: `user.list_siblings` and
@@ -30,6 +40,7 @@ import asyncio
 import astral
 from astral.api.bip137sig import mnemonic_local, new_entropy_local
 
+from lib import joinreq
 from lib.sessionio import load, write_facts
 from lib.swarm import admit, link
 
@@ -89,12 +100,12 @@ async def main():
     joined = await admit(n1, n2, user_token, powers=POWERS)
     async with await astral.connect(n1["endpoint"], token=user_token) as u:
         assert await swarm_has(u, n2["identity"]), "emn2 never joined emn1's swarm"
-        node_answer = await attempt(admit(n1, n3, n1["token"]))
+        node_answer = await attempt(joinreq.admit(n1, n1["token"], n3, DEADLINE, POWERS, as_="node"))
         node_answer["after"] = await view(u)
         # note: an answered join already put emn3 in the roster, and the
         # oracle names that regression, so the User's answer is skipped for it.
         if node_answer["outcome"] == "refused":
-            await admit(n1, n3, user_token)
+            await admit(n1, n3, user_token, powers=POWERS)
         assert await swarm_has(u, n3["identity"]), "emn3 never joined emn1's swarm"
         baseline = await view(u)
 

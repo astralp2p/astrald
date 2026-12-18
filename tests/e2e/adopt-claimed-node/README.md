@@ -16,8 +16,8 @@ stays where it was.
   the first User calls `user.adopt` on node1 for `acn-b2` (`lib.swarm.adopt`).
   The answer's text is the fact `acn_adopt_outcome`.
 - **oracle** `verify.py` — the adoption was refused as `node already claimed`
-  (below); `acn-b2` is still `claimed` under B, holds the contract id the
-  setup recorded, and lists `acn-b1`, never node1; User B's roster on
+  (below); `acn-b2` is still `claimed` in B's swarm, under `acn-b1`, holds
+  the contract id the setup recorded, and lists `acn-b1`, never node1; User B's roster on
   `acn-b1` still lists `acn-b2`; the first User's roster on node1 does not,
   and node1 holds no join request of `acn-b2`.
 

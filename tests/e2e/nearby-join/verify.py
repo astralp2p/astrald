@@ -3,9 +3,14 @@
 
 Before the join the reflector was unclaimed with a manager and resolved no
 endpoint for node1, and node1 stores no nearby mode other than Stealth. The
-manager's user.join through node1, which the User answered, returned a
-contract the User issued to the reflector, and the reflector is claimed by
-the User.
+manager's user.join through node1, which node1 answered, returned a contract
+node1 issued to the reflector, and the reflector is claimed under it.
+
+why node1 issues the reflector's contract: node1 holds the manager role from
+user.bootstrap (nearby-adopt) and the reflector joins through it for no power,
+so the carrier node proposes and signs the membership itself and answers as
+the node (proposeJoin, mod/user/src/join_filing.go); node1's own contract, the
+User's, roots it.
 """
 from lib import nearby
 from lib.sessionio import load
@@ -36,15 +41,18 @@ def main():
     j = f["joined"]
     assert "error" not in j, (
         f"user.join toward the Stealth node1 failed after {f['join_seconds']}s: {j['error']}")
-    assert j["issuer"] == user, f"the membership contract's issuer is {j['issuer']}, not the User {user}"
+    assert j["issuer"] == n1["identity"], (
+        f"the membership contract's issuer is {j['issuer']}, not node1 {n1['identity']} of the User {user}")
     assert j["subject"] == r["identity"], (
         f"the membership contract names {j['subject']}, not the reflector {r['identity']}")
     assert f["join_seconds"] < JOIN_BOUND, (
         f"user.join took {f['join_seconds']}s; want under {JOIN_BOUND:.0f}s")
 
+    # note: "user" is the issuer of the active contract (astral-py user_id).
     a = f["after"]
-    assert a["state"] == "claimed" and a["user"] == user, (
-        f"after the join the reflector is {a['state']} under {a['user']}; want claimed by {user}")
+    assert a["state"] == "claimed" and a["user"] == n1["identity"], (
+        f"after the join the reflector is {a['state']} under {a['user']}; want claimed under "
+        f"node1 {n1['identity']}")
 
     print(f"oracle: the fresh reflector joined node1's swarm with user.join alone in "
           f"{f['join_seconds']}s, with no endpoint before and nothing run on node1 "

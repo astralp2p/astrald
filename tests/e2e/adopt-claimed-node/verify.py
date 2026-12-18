@@ -6,11 +6,16 @@ Judged from the driver's recorded outcome and the nodes' own state:
 - the first User's `user.adopt` of acn-b2 on node1 was refused as "node already
   claimed" (user.ErrAlreadyClaimed, which acn-b2's OpJoin answers to node1's
   invitation while the node holds an active contract, before it asks node1);
-- acn-b2 is still `claimed` under User B, holds the contract it held before
-  (same contract id, issued by B) and lists acn-b1, never node1;
+- acn-b2 is still `claimed` in User B's swarm, holds the contract it held
+  before (same contract id, issued by acn-b1) and lists acn-b1, never node1;
 - acn-b1 still lists acn-b2 in B's roster;
 - node1, as the first User, does not list acn-b2 and holds no join request of
   it: acn-b2 refused before it called user.carry_join.
+
+why acn-b1 issues acn-b2's contract: acn-b1 holds the manager role from
+user.bootstrap and acn-b2 joined through it for no power, so the carrier node
+proposes and signs the membership itself (proposeJoin,
+mod/user/src/join_filing.go); acn-b1's own contract is B's and roots it.
 """
 import asyncio
 
@@ -46,9 +51,10 @@ async def main():
         i = await c.user.info()
         members2 = roster(await c.user.swarm_status())
     assert i.state == "claimed", f"acn-b2 is {i.state!r}, not claimed"
-    assert str(i.user_id) == b_id, (
-        f"acn-b2 belongs to {i.user_id!s}, not User B {b_id} "
-        f"(the first User is {a_id})")
+    # note: user_id is the issuer of the active contract (astral-py).
+    assert str(i.user_id) == b1["identity"], (
+        f"acn-b2's contract is issued by {i.user_id!s}, not acn-b1 {b1['identity']} "
+        f"of User B {b_id} (the first User is {a_id})")
     assert str(i.contract_id) == facts["acn_contract_id"], (
         f"acn-b2's contract is {i.contract_id}, no longer the recorded "
         f"{facts['acn_contract_id']}")

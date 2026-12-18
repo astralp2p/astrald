@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Oracle: a fresh node joins a Stealth node of one User, on tcp 1801 and 1800, and both carry their ports sealed within two statuses.
 
-node2's join through node1 returned the User's membership naming node2, and
+node2's join through node1 returned node1's membership naming node2, and
 just before node2's join neither held a link to the other. Within LINK_BOUND
 seconds of node2's join both list one link to each other under the same id
 and each holds a stealth status of the other, and every link either dialed
@@ -10,6 +10,12 @@ or 1792. Each node's entry of the other carries a stealth hint and sealed
 ports, and no public profile and no plain ports; no node stores a mode other
 than Stealth or none. Each node resolves the other at its carried tcp and kcp
 ports, and at no default port.
+
+why node1 issues the membership: node1 holds the manager role from
+user.bootstrap and node2 joins through it for no power, so the
+carrier node proposes and signs the membership itself and answers as the node
+(proposeJoin, mod/user/src/join_filing.go); node1's own contract, the User's,
+roots it.
 """
 import tomllib
 from pathlib import Path
@@ -42,9 +48,9 @@ def defaults(node: str, nodes: dict) -> set:
 
 def check_join(f: dict, ids: dict) -> None:
     j = f["joined"]
-    assert (j["issuer"], j["subject"]) == (f["user"], ids["node2"]), (
+    assert (j["issuer"], j["subject"]) == (ids["node1"], ids["node2"]), (
         f"node2's join returned a membership from {j['issuer']} to {j['subject']}; "
-        f"want the User {f['user']} to node2")
+        f"want node1 {ids['node1']} of the User {f['user']} to node2")
     for k, other in PAIRS:
         assert f["before"][k] == [], (
             f"{k} held links to {other} before node2's join: {f['before'][k]}")

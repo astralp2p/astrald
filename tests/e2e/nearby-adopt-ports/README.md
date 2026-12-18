@@ -19,8 +19,9 @@ node it joins. Expect red until the operator runs the nearby suite.
   `node2` then calls `user.join` through `node1` and the User answers the
   request on `node1` (`lib.swarm.admit`). The driver lists `node2`'s links to
   `node1` right after the join.
-- **oracle** `verify.py`: the membership the join returned is the User's and
-  names `node2`; right after it `node2` held at least one link it dialed to
+- **oracle** `verify.py`: the membership the join returned is `node1`'s (it
+  holds the manager role from `user.bootstrap`, so it issues the membership of
+  a join for no power itself, `proposeJoin`) and names `node2`; right after it `node2` held at least one link it dialed to
   `node1`, and every such link ends at `node1`'s LAN address on `tcp 1800` or
   `kcp 1810`; `node2` holds the contract, and each node lists the other
   linked.

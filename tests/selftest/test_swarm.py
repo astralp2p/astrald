@@ -5,7 +5,7 @@ from unittest import mock
 
 from astral.errors import AstralError, RemoteError
 
-from lib import joinreq, swarm
+from lib import joinreq, jsonops, swarm
 from selftest.fakes import FakeClient, envelope, listing
 
 NODE = "02" + "ab" * 32
@@ -15,13 +15,32 @@ SIGNED = {"Contract": {"Issuer": "03" + "cd" * 32, "Subject": NODE},
 
 JOINER = "02" + "11" * 32
 CARRIER = "03" + "22" * 32
+USER = "03" + "33" * 32
 REQUEST = "data1" + "x" * 4
+PROPOSAL = "data1" + "p" * 4
 
 
 def open_request() -> list:
     """What user.swarm_requests sends for one open join request of JOINER."""
     request = {"JoinRequest": {"Joiner": JOINER, "Carrier": CARRIER, "Powers": ""}}
     return listing((REQUEST, "open", envelope(joinreq.JOIN_REQUEST, request)))
+
+
+def proposing(script):
+    """`script` on a node whose SwarmState holds the User's proposal of the
+    membership that answers REQUEST, which `joinreq.answer_join` reads."""
+    proposal = envelope(joinreq.PROPOSAL, {"ContractProposal": {
+        "Contract": {"Issuer": USER, "Subject": JOINER, "RequestID": REQUEST},
+        "ProposedBy": CARRIER}, "ProposedBySig": {}})
+
+    def node(qs):
+        if qs.startswith("user.follow_swarm_state"):
+            return [envelope("mod.user.swarm_state_ref", {"ID": PROPOSAL, "Kind": joinreq.PROPOSAL}),
+                    jsonops.EOS]
+        if qs.startswith("objects.load"):
+            return [proposal]
+        return script(qs)
+    return node
 
 
 class Dialling:
@@ -52,13 +71,14 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
                 return [envelope("mod.user.contract_signature", {})]
             return [envelope("mod.auth.signed_contract", SIGNED)]
 
-        with self.connecting(script), mock.patch.object(joinreq, "POLL", 0):
+        with self.connecting(proposing(script)), mock.patch.object(joinreq, "POLL", 0):
             signed = await swarm.admit(self.carrier, self.joiner, "user-token", "manage_user_data", timeout=30.0)
         self.assertEqual(signed, SIGNED)
         self.assertEqual(self.queries(self.joiner["endpoint"]),
                          [f"user.join?node={CARRIER}&powers=manage_user_data&out=json"])
         self.assertEqual(self.queries(self.carrier["endpoint"]),
-                         ["user.swarm_requests?out=json",
+                         ["user.swarm_requests?out=json", "user.follow_swarm_state?out=json",
+                          f"objects.load?id={PROPOSAL}&out=json",
                           f"user.answer_request?id={REQUEST}&answer=approve&as=user&out=json"])
         self.assertEqual({(e, t) for e, t, _ in self.dialled},
                          {(self.joiner["endpoint"], "joiner-token"),
@@ -87,7 +107,7 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
                 return [envelope("error_message", "not permitted")]
             return None
 
-        with self.connecting(script), mock.patch.object(joinreq, "POLL", 0):
+        with self.connecting(proposing(script)), mock.patch.object(joinreq, "POLL", 0):
             with self.assertRaises(RemoteError) as caught:
                 await swarm.admit(self.carrier, self.joiner, self.carrier["token"])
         self.assertEqual(caught.exception.message, "not permitted")

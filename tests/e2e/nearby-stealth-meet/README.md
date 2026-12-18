@@ -22,8 +22,9 @@ the nearby suite.
   held at the join (`node1`'s next periodic status, at most 95 s after the
   join), at most 240 s in all. It records the swarm views at the meet and the
   time of the meet and of the recognition.
-- **oracle** `verify.py`: the join returned the User's membership of the
-  reflector; before it neither `node1` nor `node2` listed the reflector; the
+- **oracle** `verify.py`: the join returned `node1`'s membership of the
+  reflector (`node1` holds the manager role from `user.bootstrap`, so it
+  issues the membership of a join for no power itself, `proposeJoin`); before it neither `node1` nor `node2` listed the reflector; the
   three met; `node1` and `node2` each logged a nearby step for the
   reflector: `nearby peer … is a linked sibling`, `nearby peer … is not a
   swarm member`, or the wake `sibling … is nearby at …, linking now`; the

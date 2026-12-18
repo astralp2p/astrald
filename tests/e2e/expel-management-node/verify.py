@@ -6,10 +6,11 @@ Judged from the driver's record and the oracle's own reads:
 
 - emn2's membership, the answer of its join, carries the member and manager
   roles alone;
-- emn1's own node token, the node the User claimed, was refused the answer of
-  emn3's join with "no power", and emn3 stayed out of emn1's roster: the right
-  to answer a join is the User's alone, so a node's own token signs no
-  membership;
+- emn1's own node token, the node the User claimed, answering emn3's join
+  for manage_swarm as the node (`as=node`), was refused with "no power", and
+  emn3 stayed out of emn1's roster: the right to approve a join for
+  manage_swarm is the User's alone, so the node key signs no membership the
+  User must sign;
 - the baseline, read before any call: emn1's roster is emn1, emn2 and emn3,
   and it holds no ban;
 - the controls, made with a token for emn2's identity while emn2 was a member:
@@ -64,7 +65,7 @@ async def main():
     na = f["node_answer"]
     assert na["outcome"] == "refused" and NO_POWER in na["detail"], (
         f"emn1's node token answering emn3's join: {na['outcome']}: {na['detail']}; "
-        f"wanted {NO_POWER!r}, since only the User answers a join")
+        f"wanted {NO_POWER!r}, since only the User answers a join for manage_swarm")
     assert id3 not in na["after"]["roster"] and na["after"]["bans"] == [], (
         f"emn1 reads {na['after']} after its node token's answer; emn3 joined")
 

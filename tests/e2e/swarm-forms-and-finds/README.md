@@ -36,7 +36,9 @@ join the User answers without running it. Expect red until the operator runs
 - **oracle** `verify.py`:
   - the reflector moved; node1 and node2 shared no link before node2's join
     (a node not of the User is never contacted);
-  - both joins returned the User's membership naming the joiner;
+  - both joins returned `node1`'s membership naming the joiner (`node1` holds
+    the manager role from `user.bootstrap`, so it issues the membership of a
+    join for no power itself, `proposeJoin`);
   - the reflector linked to node1 within 30 s of its join's end and to node2
     within 60 s of it, with no endpoint of node2 given;
   - no node lists a `172.17.0.0/16` or `fe80::/10` endpoint for any node,

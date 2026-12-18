@@ -54,11 +54,11 @@ async def view(node: dict) -> dict:
     return {"roster": roster, "linked": linked, "bans": bans}
 
 
-async def holds(node: dict, subject: dict, user: str) -> int:
-    """How many memberships of `subject` the User issued that the SwarmState
+async def holds(node: dict, subject: dict, issuer: str) -> int:
+    """How many memberships of `subject` that `issuer` issued the SwarmState
     of `node` holds."""
     async with await astral.connect(node["endpoint"], token=node["token"]) as c:
-        return len(await joinreq.memberships(c, subject["identity"], user))
+        return len(await joinreq.memberships(c, subject["identity"], issuer))
 
 
 def gaps(views: dict, nodes: dict, first: str) -> list:
@@ -126,11 +126,17 @@ def check_no_push(f: dict) -> None:
         assert not f["pushed"][k], f"{k} logged a pushed contract: {f['pushed'][k]}"
 
 
-async def check_sets(nodes: dict, user: str) -> None:
-    """member and replacement hold each other's membership as an entry of their own set."""
+async def check_sets(nodes: dict, user: str, first: str) -> None:
+    """member and replacement hold each other's membership as an entry of their own set.
+
+    why first issues member's: first held the manager role from user.bootstrap
+    and member joined through it for no power (introduce-node-setup), so the
+    carrier node proposed and signed the membership itself (proposeJoin,
+    mod/user/src/join_filing.go). replacement's is its claim, the User's.
+    """
     member, replacement = nodes["member"], nodes["replacement"]
     assert await holds(member, replacement, user), "the SwarmState of member holds no membership of replacement"
-    assert await holds(replacement, member, user), "the SwarmState of replacement holds no membership of member"
+    assert await holds(replacement, member, first), "the SwarmState of replacement holds no membership of member"
 
 
 async def main():
@@ -146,7 +152,7 @@ async def main():
     views = {k: await view(nodes[k]) for k in TAPPED}
     left = gaps(views, nodes, swarm["first"])
     assert not left, "the swarm did not take replacement in as the introduction should: " + "; ".join(left)
-    await check_sets(nodes, swarm["user"])
+    await check_sets(nodes, swarm["user"], swarm["first"])
 
     print("oracle: replacement started alone and user.info across the link was refused; the "
           "User's user.introduce of member took it in, member, sibling and replacement list the "

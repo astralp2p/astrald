@@ -24,14 +24,14 @@ answers where the key is. A node that is a member already is refused.
   after it, the driver records what sa4 and sa3 hold, then answers the
   request on node1 (`lib/joinreq.py`, `answer_join`), where the key is, and the
   adoption returns.
-- **oracle** `verify.py` — the first call answered the User's membership of
+- **oracle** `verify.py` — the first call answered node1's membership of
   sa2, and the repeat was refused as `node is already a swarm member`; while
   the adoption through sa3 waited, it had not ended, sa4 was `fresh`,
   sa3 listed one request of sa4, open, with one signature of sa4 and no
   membership of it; the answer on node1 completed it. On each node's own token,
-  within 60 s, sa2 and sa4 are `claimed` by the User with the member role
-  alone, and every node lists node1, sa2, sa3 and sa4, holds the User's one
-  membership of each, and one fulfilled join request of each of sa2, sa3
+  within 60 s, sa2 and sa4 are `claimed` with the member role alone, and
+  every node lists node1, sa2, sa3 and sa4, holds one membership of each by
+  its issuer, and one fulfilled join request of each of sa2, sa3
   and sa4: the refused repeat filed none. sa2 is linked to node1, sa3 to
   node1 and sa4, sa4 to sa3, so each adopted node follows the
   SwarmState of the member that carried it.
@@ -39,11 +39,18 @@ answers where the key is. A node that is a member already is refused.
 `user.adopt` runs no join protocol of its own (`OpAdopt`, `mod/user/src/op_adopt.go`):
 it asks the node, as the member, to run `user.join` through the member, and the
 join files the request, the proposal and both signatures in SwarmState. When the
-caller is the User, the member answers the request as the User once the node has
-signed, which needs the User's key (`user.adopt`, design D124). Without the key
+caller is the User, the member answers the request as the issuer of the
+proposal once the node has signed, which for the User needs the User's key
+(`user.adopt`, design D124). Without the key
 the request stays open until `user.answer_request` on a node that holds it, and
 the call returns the membership that answer signed. Another caller than the
 User is never the approval (`TestAdoptByAnotherCallerWaitsForTheUser`).
+
+node1 holds the manager role from `user.bootstrap`, so it proposes and signs
+the membership of a join it carries for no power itself (`proposeJoin`,
+`mod/user/src/join_filing.go`): sa2's and sa3's memberships are node1's, and
+`user.adopt` on node1 approves sa2 as node1. sa3 holds no manager role, so the
+User issues sa4's, and the answer on node1 is the User's.
 
 A claimed node that no member holds is refused by the node itself, as `node
 already claimed`: `adopt-claimed-node` pins that.

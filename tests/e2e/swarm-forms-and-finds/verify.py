@@ -8,8 +8,12 @@ From the `forms_and_finds` fact (times from the start of node2's join):
   before node2's join (a node not of the user is never contacted,
   mod/user/src/peer_seen.go);
 - node2's join through node1, with no endpoint given, and the reflector's,
-  with node1's endpoint alone, each returned the User's membership naming the
-  joiner (astral-docs protocols/user/ops/user.join.md);
+  with node1's endpoint alone, each returned node1's membership naming the
+  joiner (astral-docs protocols/user/ops/user.join.md): node1 holds the
+  manager role from user.bootstrap and both join through it for no power, so
+  the carrier node proposes and signs the membership itself (proposeJoin,
+  mod/user/src/join_filing.go), and node1's own contract, the User's, roots
+  it;
 - the reflector shared a link with node1 within NODE1_WITHIN s of its join's
   end and with node2 within NODE2_WITHIN s of it, with no endpoint of node2
   given (protocols/nodes/README.md, Endpoint exchange in the local swarm: a
@@ -55,9 +59,9 @@ def check_joins(f: dict, ids: dict) -> None:
     assert f["before"] == [], f"node1 and node2 shared links {f['before']} before node2's join"
     for k in ("node2", "reflector"):
         j = f["join"][k]
-        assert (j["issuer"], j["subject"]) == (f["user"], ids[k]), (
+        assert (j["issuer"], j["subject"]) == (ids["node1"], ids[k]), (
             f"{k}'s join returned a membership from {j['issuer']} to {j['subject']}; "
-            f"want the User {f['user']} to {k}")
+            f"want node1 {ids['node1']} of the User {f['user']} to {k}")
 
 
 def check_links(f: dict) -> None:

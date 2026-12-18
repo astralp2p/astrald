@@ -23,8 +23,9 @@ runs the nearby suite.
   link and each holds a Stealth status of the other. It records each node's
   nearby entry of the other, the stored modes, the endpoints each resolves
   for the other, and the links with their endpoints.
-- **oracle** `verify.py`: the join returned the User's membership naming
-  `node2`; neither node held a link to the other before `node2`'s join (the
+- **oracle** `verify.py`: the join returned `node1`'s membership naming
+  `node2` (`node1` holds the manager role from `user.bootstrap`, so it issues
+  the membership of a join for no power itself, `proposeJoin`); neither node held a link to the other before `node2`'s join (the
   join dials `node1`, so they link before it returns); they share a link and
   hold each other's Stealth status within 200 s of the join (two status
   intervals of at most 95 s, and 10 s for the dial and the polls); every link

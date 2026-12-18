@@ -31,9 +31,11 @@ red until the operator runs the nearby suite.
   mode.
 - **oracle** `verify.py`: before the join the reflector was `unclaimed` and
   resolved no endpoint for `node1`, and `node1` stores no mode other than
-  Stealth; the join returned a contract the User issued to the reflector,
+  Stealth; the join returned a contract `node1` issued to the reflector,
   within the 3 s route wait plus the carry and the answer; the reflector is
-  `claimed` by the User.
+  `claimed` under it. Why `node1`'s: `node1` holds the manager role from
+  `user.bootstrap`, so it issues the membership of a join for no power itself
+  (`proposeJoin`, `mod/user/src/join_filing.go`).
 
 What makes the join possible: while `user.join` runs on a node without a
 user, the user module recognises the stealth hint of the requested node by

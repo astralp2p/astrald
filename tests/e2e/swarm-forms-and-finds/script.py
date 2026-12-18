@@ -100,8 +100,8 @@ async def wait_shared(pairs: list, nodes: dict, clock, deadline: float) -> dict:
 
 
 async def join(carrier: dict, joiner: dict, user_token: str, clock) -> dict:
-    """joiner joins through carrier while the User answers there: the
-    membership's issuer and subject, and when the join ended."""
+    """joiner joins through carrier while the issuer of its membership answers
+    there: the membership's issuer and subject, and when the join ended."""
     contract = (await admit(carrier, joiner, user_token))["Contract"]
     return {"issuer": contract["Issuer"], "subject": contract["Subject"], "at": clock()}
 

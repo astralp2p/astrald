@@ -7,7 +7,7 @@ and the session view counts the restart. Claims, each on the node's own token
 
 - node3 was restarted exactly once since the driver ran;
 - node3 still holds its membership: `user.info` answers `claimed` under the
-  same User with the same active contract object it held before;
+  same issuer with the same active contract object it held before;
 - on every node, `user.swarm_status` lists exactly the three nodes (self
   included, no stranger, no duplicate) and `user.list_siblings` lists exactly
   the other two, which are linked, within a window — node3 re-forms its links
@@ -15,6 +15,11 @@ and the session view counts the restart. Claims, each on the node's own token
 
 Exact sets throughout: a node that comes back with a short roster, an extra
 member or no contract fails, not only an empty one.
+
+why node1 issues node2's and node3's contracts: node1 holds the manager role
+from user.bootstrap and both joined through it for no power, so the carrier
+node proposes and signs the membership itself (proposeJoin,
+mod/user/src/join_filing.go); node1's own contract is the User's.
 """
 import asyncio
 import time
@@ -68,8 +73,10 @@ async def main():
             assert info.state == "claimed", (
                 f"{name} is {info.state!r} after the restart, not claimed "
                 "(membership not restored from storage)")
-            assert str(info.user_id) == user_id, (
-                f"{name} reports User {info.user_id!s}, not {user_id}")
+            # note: user_id is the issuer of the active contract (astral-py).
+            want = user_id if name == "node1" else ids["node1"]
+            assert str(info.user_id) == want, (
+                f"{name}'s contract is issued by {info.user_id!s}, not {want}")
             assert str(info.contract_id) == facts["contracts"][name], (
                 f"{name} holds contract {info.contract_id!s}, not "
                 f"{facts['contracts'][name]} from before the restart")

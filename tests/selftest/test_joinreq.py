@@ -26,6 +26,25 @@ def contract(issuer: str, subject: str, action: str = joinreq.MEMBER) -> dict:
         "Issuer": issuer, "Subject": subject, "Clauses": [{"Type": action}]}})
 
 
+def proposal(issuer: str, request: str, carrier: str = CARRIER) -> dict:
+    return envelope(joinreq.PROPOSAL, {"ContractProposal": {
+        "Contract": {"Issuer": issuer, "Subject": JOINER, "RequestID": request},
+        "ProposedBy": carrier}, "ProposedBySig": {}})
+
+
+def holding(entries: dict, other=lambda qs: None):
+    """A script of a node whose SwarmState holds `entries` (entry ID ->
+    envelope); `other` answers every other query."""
+    def script(qs):
+        if qs.startswith("user.follow_swarm_state"):
+            return [envelope("mod.user.swarm_state_ref", {"ID": i, "Kind": entries[i]["Type"]})
+                    for i in entries] + [jsonops.EOS]
+        if qs.startswith("objects.load"):
+            return [entries[qs.split("id=")[1].split("&")[0]]]
+        return other(qs)
+    return script
+
+
 def connecting(c, dialled=None):
     async def connect(endpoint, token=None):
         if dialled is not None:
@@ -55,12 +74,7 @@ class TestJoinRequests(unittest.IsolatedAsyncioTestCase):
 class TestEntries(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     def holding(entries: dict) -> FakeClient:
-        def script(qs):
-            if qs.startswith("user.follow_swarm_state"):
-                return [envelope("mod.user.swarm_state_ref", {"ID": i, "Kind": entries[i]["Type"]})
-                        for i in entries] + [jsonops.EOS]
-            return [entries[qs.split("id=")[1].split("&")[0]]]
-        return FakeClient(script)
+        return FakeClient(holding(entries))
 
     async def test_only_the_contracts_the_user_signed_for_the_subject_count(self):
         c = self.holding({REQ1: contract(USER, JOINER), REQ2: contract(USER, OTHER),
@@ -116,16 +130,41 @@ class TestNotYet(unittest.TestCase):
             self.assertTrue(text.startswith(prefix), f"{text!r} does not start with {prefix!r}")
 
 
+class TestProposal(unittest.IsolatedAsyncioTestCase):
+    async def test_the_proposal_of_the_request_is_found_by_its_request_id(self):
+        mine = proposal(USER, REQ1)
+        c = FakeClient(holding({"data1p": proposal(USER, REQ2), "data1q": mine, REQ1: join_request(JOINER)}))
+        self.assertEqual(await joinreq.proposal(c, REQ1), mine["Object"])
+        self.assertIsNone(await joinreq.proposal(c, REQ3))
+
+    def test_the_signer_is_the_issuer_the_proposal_names(self):
+        self.assertEqual(joinreq.signer(NODE, proposal(USER, REQ1)["Object"]), "user")
+        self.assertEqual(joinreq.signer(NODE, proposal(CARRIER, REQ1)["Object"]), "node")
+
+    def test_a_carrier_other_than_the_key_node_that_issues_the_membership_raises(self):
+        # why: only that carrier answers the join, as itself, so an answer on
+        # the key node would wait out its window.
+        with self.assertRaisesRegex(RuntimeError, f"carrier {OTHER} issues"):
+            joinreq.signer(NODE, proposal(OTHER, REQ1, carrier=OTHER)["Object"])
+
+
+def answering(requests: list, entries: dict, answer):
+    """A node that lists `requests` (`(id, status)` of join requests of
+    JOINER), holds `entries` and answers user.answer_request with `answer(qs)`."""
+    def other(qs):
+        if qs.startswith("user.swarm_requests"):
+            return listing(*((id_, status, join_request(JOINER)) for id_, status in requests))
+        return answer(qs)
+    return holding(entries, other)
+
+
 class TestAnswerJoin(unittest.IsolatedAsyncioTestCase):
     async def test_the_answer_waits_until_the_request_can_take_it(self):
         refusals = [envelope("error_message", "no proposal of the membership that answers the join request"),
                     envelope("error_message", "joiner has not signed its membership")]
         signature = envelope("mod.user.contract_signature", {"Signer": USER})
-
-        def script(qs):
-            if qs.startswith("user.swarm_requests"):
-                return listing((REQ1, "fulfilled", join_request(JOINER)), (REQ2, "open", join_request(JOINER)))
-            return [refusals.pop(0)] if refusals else [signature]
+        script = answering([(REQ1, "fulfilled"), (REQ2, "open")], {"data1p": proposal(USER, REQ2)},
+                           lambda qs: [refusals.pop(0)] if refusals else [signature])
 
         c, dialled = FakeClient(script), []
         with connecting(c, dialled), mock.patch.object(joinreq, "POLL", 0):
@@ -138,16 +177,53 @@ class TestAnswerJoin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.sent(), [], "these ops read no input")
         self.assertTrue(c.closed)
 
-    async def test_a_decline_names_its_answer(self):
-        c = FakeClient(lambda qs: listing((REQ1, "open", join_request(JOINER)))
-                       if qs.startswith("user.swarm_requests") else [envelope("mod.user.signed_decline", {})])
+    async def test_a_membership_the_key_node_issues_is_approved_as_the_node(self):
+        # why: the key node holds the manager role, so it issues the membership
+        # of a join it carries for no power, and the User finds no proposal.
+        c = FakeClient(answering([(REQ1, "open")], {"data1p": proposal(CARRIER, REQ1)},
+                                 lambda qs: [envelope("mod.user.contract_signature", {"Signer": CARRIER})]))
+        with connecting(c):
+            answer = await joinreq.answer_join(NODE, "user-token", JOINER)
+        self.assertEqual(answer, {"Signer": CARRIER})
+        self.assertEqual([qs for qs in c.calls if qs.startswith("user.answer_request")],
+                         [f"user.answer_request?id={REQ1}&answer=approve&as=node&out=json"])
+
+    async def test_a_signer_the_caller_names_answers_without_the_proposal(self):
+        c = FakeClient(answering([(REQ1, "open")], {}, lambda qs: [envelope("error_message", "no power")]))
+        with connecting(c), self.assertRaisesRegex(jsonops.OpError, "no power"):
+            await joinreq.answer_join(NODE, "t", JOINER, as_="node")
+        self.assertEqual([qs for qs in c.calls if not qs.startswith("user.swarm_requests")],
+                         [f"user.answer_request?id={REQ1}&answer=approve&as=node&out=json"])
+
+    async def test_no_approval_is_tried_before_the_set_holds_the_proposal(self):
+        entries, listed = {}, []
+        node = answering([(REQ1, "open")], entries,
+                         lambda qs: [envelope("mod.user.contract_signature", {"Signer": USER})])
+
+        def script(qs):
+            if qs.startswith("user.swarm_requests"):
+                listed.append(qs)
+                if len(listed) == 3:
+                    entries["data1p"] = proposal(USER, REQ1)
+            return node(qs)
+
+        c = FakeClient(script)
+        with connecting(c), mock.patch.object(joinreq, "POLL", 0):
+            await joinreq.answer_join(NODE, "t", JOINER)
+        self.assertEqual(len(listed), 3)
+        self.assertEqual([qs for qs in c.calls if qs.startswith("user.answer_request")],
+                         [f"user.answer_request?id={REQ1}&answer=approve&as=user&out=json"])
+
+    async def test_a_decline_names_its_answer_and_is_the_users(self):
+        # why no proposal: a decline needs none.
+        c = FakeClient(answering([(REQ1, "open")], {}, lambda qs: [envelope("mod.user.signed_decline", {})]))
         with connecting(c):
             await joinreq.answer_join(NODE, "t", JOINER, "decline")
         self.assertIn(f"user.answer_request?id={REQ1}&answer=decline&as=user&out=json", c.calls)
 
     async def test_any_other_refusal_is_raised(self):
-        c = FakeClient(lambda qs: listing((REQ1, "open", join_request(JOINER)))
-                       if qs.startswith("user.swarm_requests") else [envelope("error_message", "no power")])
+        c = FakeClient(answering([(REQ1, "open")], {"data1p": proposal(USER, REQ1)},
+                                 lambda qs: [envelope("error_message", "no power")]))
         with connecting(c), self.assertRaises(jsonops.OpError) as caught:
             await joinreq.answer_join(NODE, "t", JOINER)
         self.assertEqual(str(caught.exception), "no power")
@@ -178,13 +254,12 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
     async def test_admit_answers_while_the_join_waits(self):
         membership = {"Contract": {"Issuer": USER, "Subject": JOINER}}
 
-        def script(qs):
-            if qs.startswith("user.swarm_requests"):
-                return listing((REQ1, "open", join_request(JOINER)))
+        def other(qs):
             if qs.startswith("user.answer_request"):
                 return [envelope("mod.user.contract_signature", {})]
             return [envelope(joinreq.CONTRACT, membership)]
 
+        script = answering([(REQ1, "open")], {"data1p": proposal(USER, REQ1)}, other)
         with connecting(FakeClient(script)):
             got = await joinreq.admit(NODE, "user-token", {**NODE, "identity": JOINER}, 5)
         self.assertEqual(got, membership)
@@ -196,13 +271,12 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
         carrier = {**NODE, "endpoint": "unix:/tmp/carrier.sock", "identity": OTHER}
         membership = {"Contract": {"Issuer": USER, "Subject": JOINER}}
 
-        def script(qs):
-            if qs.startswith("user.swarm_requests"):
-                return listing((REQ1, "open", join_request(JOINER)))
+        def other(qs):
             if qs.startswith("user.answer_request"):
                 return [envelope("mod.user.contract_signature", {})]
             return [envelope(joinreq.CONTRACT, membership)]
 
+        script = answering([(REQ1, "open")], {"data1p": proposal(USER, REQ1, carrier=OTHER)}, other)
         c, dialled = FakeClient(script), []
         with connecting(c, dialled):
             got = await joinreq.admit(key, "user-token", {**NODE, "identity": JOINER}, 5, carrier=carrier)
@@ -212,11 +286,9 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn((carrier["endpoint"], "user-token"), dialled)
 
     async def test_admit_fails_when_the_join_never_ends(self):
-        def script(qs):
-            if qs.startswith("user.swarm_requests"):
-                return listing((REQ1, "open", join_request(JOINER)))
-            return [envelope("mod.user.contract_signature", {})] if qs.startswith("user.answer") else None
-
+        script = answering([(REQ1, "open")], {"data1p": proposal(USER, REQ1)},
+                           lambda qs: [envelope("mod.user.contract_signature", {})]
+                           if qs.startswith("user.answer") else None)
         with connecting(FakeClient(script)), self.assertRaises(TimeoutError):
             await joinreq.admit(NODE, "t", {**NODE, "identity": JOINER}, 0.05)
 
@@ -235,11 +307,9 @@ class TestJoinUntil(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(asyncio.all_tasks()), 1, "the answer is still running")
 
     async def test_admit_leaves_the_join_when_the_answer_is_refused(self):
-        def script(qs):
-            if qs.startswith("user.swarm_requests"):
-                return listing((REQ1, "open", join_request(JOINER)))
-            return [envelope("error_message", "no power")] if qs.startswith("user.answer") else None
-
+        script = answering([(REQ1, "open")], {"data1p": proposal(USER, REQ1)},
+                           lambda qs: [envelope("error_message", "no power")]
+                           if qs.startswith("user.answer") else None)
         c = FakeClient(script)
         with connecting(c), mock.patch.object(joinreq, "POLL", 0):
             with self.assertRaises(jsonops.OpError) as caught:

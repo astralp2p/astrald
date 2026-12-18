@@ -20,8 +20,10 @@ there. Expect red until the operator runs the nearby suite.
   `adoptable` flag and no stealth hint, and ends with its proof; `.<alias>`
   resolved to `node2`; every endpoint `node1` found for `node2` sits at
   `node2`'s LAN address, `tcp :1791` and `kcp :1792` among them; the
-  membership the join returned is the User's and names `node2`, `node2` holds
-  it, and each node lists the other linked.
+  membership the join returned is `node1`'s and names `node2`, `node2` holds
+  it, and each node lists the other linked. Why `node1`'s: `node1` holds the
+  manager role from `user.bootstrap`, so it issues the membership of a join
+  for no power itself (`proposeJoin`, `mod/user/src/join_filing.go`).
 
 The endpoints are read before the join, when nearby is the only place `node1`
 could have found them; after it, the link adds endpoints of its own. `node1`

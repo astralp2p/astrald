@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver: node3 joins through node1, where the User answers, into a swarm that
+"""Driver: node3 joins through node1, which answers, into a swarm that
 already holds node2.
 
 Only node1 and node3 learn each other's endpoint. node2 is never told where
@@ -30,7 +30,7 @@ async def main():
 
     await admit(n1, n3, user_token)
 
-    print("driver: node3 joined through node1 and the User answered; node2 told nothing")
+    print("driver: node3 joined through node1 and node1 answered; node2 told nothing")
 
 
 asyncio.run(main())

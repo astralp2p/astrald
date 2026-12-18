@@ -22,9 +22,9 @@ the node, or joins a swarm from the new node; after the claim it reaches the
   `apphost.register` and `user.derive_identity` and refuses the rest with
   `denied`, the registered
   app is refused `apphost.list_tokens`, an empty caller from the app's session
-  reads as the app, and `joiner` holds a contract issued by the User or by claimer, the carrier,
-  which issues a join for the member role alone and holds the User's membership
-  of it (`proposeJoin`, `mod/user/src/join_filing.go`); after which a
+  reads as the app, and `joiner` holds a contract issued by claimer, the
+  carrier, which issues a join for the member role alone and holds the User's
+  membership of it (`proposeJoin`, `mod/user/src/join_filing.go`); after which a
   join with or without a token answers `node already claimed`.
 
 ## What this proves that the unit tests do not

@@ -52,8 +52,9 @@ def issued_by(c: dict, issuer: str, carrier_node: str) -> bool:
     and issued by the carrier node, which holds the swarm manager role from the
     User (proposeJoin, mod/user/src/join_filing.go), so the contract a winning
     join leaves is the carrier node's, rooted in the User, not the User's own.
+    A bootstrap's is its User's.
     """
-    return c["user"] == issuer or (c["op"] == JOIN and issuer == carrier_node)
+    return issuer == (carrier_node if c["op"] == JOIN else c["user"])
 
 
 def check_facts(name: str, r: dict) -> dict:
@@ -98,22 +99,25 @@ def fingerprint(identity: str) -> str:
     return f"{identity[:8]}:{identity[-8:]}"
 
 
-def check_activations(name: str, node: dict, issuer: str) -> None:
-    """The node's log names one activated contract, the active one's issuer.
+def check_activations(name: str, node: dict, user: str) -> None:
+    """The node's log names one activated contract, the winner's User.
 
     why the log: each contract the active-contract store takes is announced
     once, by onActiveContractChanged (mod/user/src/contracts.go), as
     `hello, <user>!`. A second winner's contract is replaced in the store, so
     the log is the node's own record that it took more than one.
+    why the User and not the issuer: the line names the swarm User, the root
+    of the contract's chain, and a winning join's contract is the carrier
+    node's (`issued_by`).
     """
     text = ANSI.sub("", nodefs.log(node))
     hellos = [line for line in text.splitlines() if HELLO in line]
     assert len(hellos) == 1, (
         f"{name}: the node activated {len(hellos)} contracts, want one: "
         + " | ".join(h.split(HELLO, 1)[1] for h in hellos))
-    assert fingerprint(issuer) in hellos[0], (
+    assert fingerprint(user) in hellos[0], (
         f"{name}: the node activated {hellos[0].split(HELLO, 1)[1]!r}, not the "
-        f"active contract's issuer {fingerprint(issuer)}")
+        f"winner's User {fingerprint(user)}")
 
 
 async def check_node(name: str, node: dict, r: dict, carrier_node: str) -> str:
@@ -129,7 +133,7 @@ async def check_node(name: str, node: dict, r: dict, carrier_node: str) -> str:
         issued = [c for c in r["contenders"] if issued_by(c, issuer, carrier_node)]
         assert len(issued) == 1, (
             f"{name}: the active contract's issuer {issuer} is no contender")
-        check_activations(name, node, issuer)
+        check_activations(name, node, issued[0]["user"])
 
         info = await c.user.info()
         assert info.state == "claimed", f"{name}: user.info state {info.state!r}"
