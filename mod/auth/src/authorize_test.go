@@ -62,6 +62,13 @@ func allowRoot(mod *Module, root *astral.Identity) {
 	}))
 }
 
+// grantRoot registers allowRoot's rule as a node-local handler.
+func grantRoot(mod *Module, root *astral.Identity) {
+	mod.Add(authmod.NodeLocal(authmod.Func[*testAction](func(ctx *astral.Context, a *testAction) bool {
+		return a.Actor().IsEqual(root)
+	})))
+}
+
 func dummySig() *crypto.Signature {
 	return &crypto.Signature{Scheme: crypto.SchemeASN1, Data: astral.Bytes16("dummy")}
 }
@@ -213,24 +220,132 @@ func TestAuthorizeCycle(t *testing.T) {
 	}
 }
 
+// TestGrantIsNotSatisfiableByAContract is the first bar: an action authorized
+// by a node-local record is not reachable through a signed contract, at any
+// chain length and under the widest permits a chain can carry. Only the holder
+// of the record is authorized.
+func TestGrantIsNotSatisfiableByAContract(t *testing.T) {
+	mod := testModule(t)
+	ctx := astral.NewContext(nil)
+	root := astral.GenerateIdentity()
+	mid := astral.GenerateIdentity()
+	leaf := astral.GenerateIdentity()
+	stranger := astral.GenerateIdentity()
+	grantRoot(mod, root)
+
+	seedContract(t, mod, root, mid, permit(255))
+	seedContract(t, mod, mid, leaf, permit(255))
+	// a contract from an identity the node has granted nothing
+	seedContract(t, mod, stranger, leaf, permit(255))
+
+	if mod.Authorize(ctx, action(mid)) {
+		t.Fatal("mid: want deny - a contract does not reach the grant rail")
+	}
+	if mod.Authorize(ctx, action(leaf)) {
+		t.Fatal("leaf: want deny - no chain length reaches the grant rail")
+	}
+	if !mod.Authorize(ctx, action(root)) {
+		t.Fatal("root: want allow - the grant still decides for its holder")
+	}
+}
+
+// TestGrantIsNotExtendedAHopByItsHolder is the second bar: the grant holder
+// issues a contract for the same action, and the walk must not re-enter the
+// grant as the issuer.
+func TestGrantIsNotExtendedAHopByItsHolder(t *testing.T) {
+	mod := testModule(t)
+	ctx := astral.NewContext(nil)
+	root := astral.GenerateIdentity()
+	leaf := astral.GenerateIdentity()
+	grantRoot(mod, root)
+
+	// the widest contract the holder could write, delegation included
+	seedContract(t, mod, root, leaf, permit(255))
+
+	if mod.Authorize(ctx, action(leaf)) {
+		t.Fatal("leaf: want deny - a grant holder cannot extend the grant a hop")
+	}
+	if !mod.Authorize(ctx, action(root)) {
+		t.Fatal("root: want allow - issuing a contract does not cost the holder its grant")
+	}
+}
+
+// issueRoot registers the rule of allowRoot on the chain-issuer rail and
+// returns how many times the walk asks it.
+func issueRoot(mod *Module, root *astral.Identity) *int {
+	calls := new(int)
+	mod.Add(authmod.ChainIssuer(authmod.Func[*testAction](func(ctx *astral.Context, a *testAction) bool {
+		*calls++
+		return a.Actor().IsEqual(root)
+	})))
+	return calls
+}
+
+// TestChainIssuerHandlerNotAskedForDirectCaller: the walk never asks a
+// chain-issuer handler about the caller, so the identity it admits is refused
+// acting as itself.
+func TestChainIssuerHandlerNotAskedForDirectCaller(t *testing.T) {
+	mod := testModule(t)
+	root := astral.GenerateIdentity()
+	calls := issueRoot(mod, root)
+
+	if mod.Authorize(astral.NewContext(nil), action(root)) {
+		t.Fatal("root: want deny - a chain-issuer handler does not answer for the caller")
+	}
+	if *calls != 0 {
+		t.Fatalf("chain-issuer handler asked %d times for the caller, want 0", *calls)
+	}
+}
+
+// TestChainIssuerHandlerAdmitsIssuerOneHopUp: the identity a chain-issuer
+// handler admits roots a chain. Its subject passes one hop up, a two-hop chain
+// passes where the root link allows the delegation, and the root link's
+// constraints still apply.
+func TestChainIssuerHandlerAdmitsIssuerOneHopUp(t *testing.T) {
+	mod := testModule(t)
+	ctx := astral.NewContext(nil)
+	root, leaf := astral.GenerateIdentity(), astral.GenerateIdentity()
+	mid, far := astral.GenerateIdentity(), astral.GenerateIdentity()
+	narrowed := astral.GenerateIdentity()
+	issueRoot(mod, root)
+	seedContract(t, mod, root, leaf, permit(0))
+	seedContract(t, mod, root, mid, permit(1))
+	seedContract(t, mod, mid, far, permit(0))
+	seedContract(t, mod, root, narrowed, constrainedPermit(0))
+
+	if !mod.Authorize(ctx, action(leaf)) {
+		t.Fatal("leaf: want allow - the issuer's handler answers one hop up")
+	}
+	if !mod.Authorize(ctx, action(far)) {
+		t.Fatal("far: want allow - the root link permits one hop below it")
+	}
+	if mod.Authorize(ctx, action(narrowed)) {
+		t.Fatal("narrowed: want deny - the root link's constraints must apply")
+	}
+}
+
 // TestAuthorizeIssuerStartsAtIssuerLevel: AuthorizeIssuer asks the walk one
-// chain link above the caller. A handler answers there, a contract passes its
-// subject on only when its clause is delegable one hop further, and a veto
-// refuses the identity it names.
+// chain link above the caller. A chain-issuer handler answers there and a
+// node-local one does not, a plain one answers at both levels, a contract
+// passes its subject on only when its permit is delegable one hop further,
+// and a veto refuses the identity it names.
 func TestAuthorizeIssuerStartsAtIssuerLevel(t *testing.T) {
 	ctx := astral.NewContext(nil)
 	for _, c := range []struct {
-		name   string
-		vetoed bool
-		issuer bool
+		name     string
+		register func(*Module, *astral.Identity)
+		vetoed   bool
+		issuer   bool
 	}{
-		{"handler", false, true},
-		{"vetoed handler", true, false},
+		{"chain-issuer handler", func(m *Module, id *astral.Identity) { issueRoot(m, id) }, false, true},
+		{"node-local handler", grantRoot, false, false},
+		{"plain handler", allowRoot, false, true},
+		{"vetoed chain-issuer handler", func(m *Module, id *astral.Identity) { issueRoot(m, id) }, true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			mod := testModule(t)
 			root := astral.GenerateIdentity()
-			allowRoot(mod, root)
+			c.register(mod, root)
 			if c.vetoed {
 				vetoing(mod, root)
 			}

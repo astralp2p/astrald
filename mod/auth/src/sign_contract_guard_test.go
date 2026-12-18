@@ -177,14 +177,6 @@ func TestSignContractParties(t *testing.T) {
 	}
 }
 
-func constraintBundle() *astral.Bundle {
-	b := astral.NewBundle()
-	if err := b.Append(&astral.Ack{}); err != nil {
-		panic(err)
-	}
-	return b
-}
-
 // TestSignContractRefusesInvalidClauses: a contract with a clause auth.ValidateClause refuses reaches no key, though its
 // parties are the caller itself.
 func TestSignContractRefusesInvalidClauses(t *testing.T) {
@@ -196,7 +188,7 @@ func TestSignContractRefusesInvalidClauses(t *testing.T) {
 		{"a delegable role", &auth.Clause{Type: astral.String8(apphost.HostedIdentityRole{}.ObjectType()), Delegation: 1}},
 		{"an unknown type", &auth.Clause{Type: "mod.nope.action"}},
 		{"a bare role check", &auth.Clause{Type: astral.String8(auth.RoleCheck{}.ObjectType())}},
-		{"a constrained register signer", &auth.Clause{Type: astral.String8(auth.RegisterSignerAction{}.ObjectType()), Constraints: constraintBundle()}},
+		{"a constrained register signer", &auth.Clause{Type: astral.String8(auth.RegisterSignerAction{}.ObjectType()), Constraints: ackBundle(t)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newGuardRig(t)

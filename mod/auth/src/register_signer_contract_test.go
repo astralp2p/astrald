@@ -52,14 +52,19 @@ func TestUserContractLetsAnAppRegisterASigner(t *testing.T) {
 	}
 }
 
+func ackBundle(t *testing.T) *astral.Bundle {
+	t.Helper()
+	b := astral.NewBundle()
+	if err := b.Append(&astral.Ack{}); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 // TestRegisterSignerClauseRefusesConstraints: a constrained clause is refused at the index and at auth.sign_contract
 // (TestSignContractRefusesInvalidClauses), since nothing evaluates it.
 func TestRegisterSignerClauseRefusesConstraints(t *testing.T) {
-	cs := astral.NewBundle()
-	if err := cs.Append(&astral.Ack{}); err != nil {
-		t.Fatal(err)
-	}
-	clause := &authapi.Clause{Type: astral.String8(authapi.RegisterSignerAction{}.ObjectType()), Constraints: cs}
+	clause := &authapi.Clause{Type: astral.String8(authapi.RegisterSignerAction{}.ObjectType()), Constraints: ackBundle(t)}
 
 	mod := admitModule(t)
 	if err := mod.IndexContract(astral.NewContext(nil), signedContract(astral.GenerateIdentity(), astral.GenerateIdentity(), time.Hour, clause)); err == nil {
