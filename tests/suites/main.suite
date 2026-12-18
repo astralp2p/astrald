@@ -23,6 +23,8 @@ bootstrap-passphrase
 claim-race
 app-token-lifecycle
 authorizers-persist
+authorizer-answers
+clause-refusals
 app-register-reattach
 adopt-node
 adopt-refusals
@@ -81,6 +83,8 @@ app-routing-two-apps
 app-op-surface
 app-op-surface-remote
 swarm-authz-matrix
+swarmstate-vfs-read-gate
+vfs-access-by-role
 stranger-disclosure
 services-swarm-outcome-rules
 services-swarm-membership
@@ -116,6 +120,8 @@ expel-survives-restart
 swarm-member-restart
 swarm-answers-diverge
 swarm-admission-drop
+app-request-answered
+app-request-expired
 link-self-heal
 link-idle-keepalive
 link-dead-peer-keepalive
@@ -145,3 +151,6 @@ app-contract-late-sibling
 link-prefer-live
 services-carry-eos-retry
 swarm-expel-clean
+join-powers
+role-reads
+chain-root-roles

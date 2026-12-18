@@ -30,6 +30,8 @@ blueprints-two-node
 apphost-origin
 sign-contract-guard
 swarm-authz-matrix
+swarmstate-vfs-read-gate
+vfs-access-by-role
 services-swarm
 object-store
 object-store-peer
@@ -93,11 +95,15 @@ messaging-two-node
 basic-strategy-stalled-endpoint-released
 manager-setup
 authorizers-persist
+authorizer-answers
+clause-refusals
 app-register-reattach
 indexer-cursor
 swarm-member-restart
 swarm-answers-diverge
 swarm-admission-drop
+app-request-answered
+app-request-expired
 expel-survives-restart
 adopt-claimed-node-setup
 distribution-gate-setup
@@ -146,3 +152,6 @@ app-contract-late-sibling
 link-prefer-live
 services-carry-eos-retry
 swarm-expel-clean
+join-powers
+role-reads
+chain-root-roles

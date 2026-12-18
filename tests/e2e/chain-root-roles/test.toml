@@ -1,0 +1,8 @@
+nodes    = ["node1", "node2", "jp-trusted", "jp-manager", "jp-leaf"]
+timeout  = 300
+after    = "role-reads"
+restart  = ["node2"]
+# why destroys: the scene plants two throwaway members and their links into
+# the set, so every roster of the world lists them afterwards
+destroys = true
+facts    = ["chain_root_roles"]

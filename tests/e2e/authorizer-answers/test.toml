@@ -1,0 +1,6 @@
+nodes   = ["node1"]
+timeout = 180
+# why: the User registers the apps, so node1 is claimed first.
+after   = "bootstrap-user-software-key"
+host_listener = "serves the authority app on a test-host port that node1 dials"
+facts   = ["authorizer_answers"]

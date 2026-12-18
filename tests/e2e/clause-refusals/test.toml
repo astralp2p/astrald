@@ -1,0 +1,5 @@
+nodes   = ["node1"]
+timeout = 180
+# why: the User answers the control request, so node1 is claimed first.
+after   = "bootstrap-user-software-key"
+facts   = ["clause_refusals"]

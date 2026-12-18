@@ -1,0 +1,7 @@
+nodes   = ["node1", "node2", "jp-trusted", "jp-manager", "jp-leaf", "jp-adopted", "jp-spare"]
+timeout = 240
+after   = "adopt-node"
+# why destroys: four nodes join the swarm, so no other test may continue this
+# world; its descendants (role-reads) read the roles it hands out
+destroys = true
+facts    = ["join_powers"]

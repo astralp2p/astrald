@@ -1,0 +1,7 @@
+nodes   = ["node1", "node2", "jp-trusted", "jp-manager", "jp-leaf"]
+timeout = 180
+after   = "join-powers"
+# why destroys: it continues the world of join-powers, which only a destroyer
+# may follow (chain-root-roles plants into it)
+destroys = true
+facts   = ["role_reads"]
