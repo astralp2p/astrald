@@ -158,8 +158,8 @@ func (o *openJoin) see(id *astral.ObjectID, status userapi.RequestStatus, reques
 
 // syncWait bounds AwaitHost.
 //
-// why: the swarm state sync delivers a hosted identity contract to a member a moment
-// after the host indexes it; 30 s is the scenarios' own bound for it.
+// why: the swarm state sync delivers a hosted identity contract to a member a
+// moment after the host indexes it; 30 s is the scenarios' own bound for it.
 const syncWait = 30 * time.Second
 
 // hostPoll is how often AwaitHost reads apphost.hosts.
@@ -169,9 +169,10 @@ const hostPoll = 250 * time.Millisecond
 // reaches names host for app.
 //
 // why: a member admits a query relayed in an app's name, and answers a
-// discovery carried in it, only once it holds the app's hosted identity contract. The
-// contract reaches the member by the swarm state sync alone, so a call or a
-// reach=swarm follow made right after the registration races the sync.
+// discovery carried in it, only once it holds the app's hosted identity
+// contract. The contract reaches the member by the swarm state sync alone, so a
+// call or a reach=swarm follow made right after the registration races the
+// sync.
 func AwaitHost(ctx *astral.Context, peerAdmin *astrald.Client, app *astral.Identity, host string) error {
 	if err := awaitHost(ctx, hostsOf(peerAdmin, app), host, syncWait); err != nil {
 		return fmt.Errorf("the hosts of %v: %w", app, err)

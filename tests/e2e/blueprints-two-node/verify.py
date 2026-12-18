@@ -8,16 +8,16 @@ on itself rather than a claim it inherits: read the object first and fail, learn
 the schema from node1, read it again and succeed. One process, one
 difference.
 
-The object is read through node2 by an app of node2 that holds the object
-reads through the chain node1 → node2 → app (lib/clauses.py `object_reader`), and
+The object is read through node2 by an app of node2 that holds the object reads
+through the chain node1 → node2 → app (lib/clauses.py `object_reader`), and
 node2 is never taught the type. Its registry is checked before and after and
 does not hold the type either time: nothing replicates a blueprint between
 nodes, and nothing needs to — node2 forwards the query and carries the answer
-back as opaque bytes, decoding neither. What has to learn the schema is
-whoever decodes, and here that is this process. It learns the schema from
-node1, as the User there: mod.objects.read_blueprint_action admits the User,
-the node itself and an app it hosts, and node2 is a Member, so no query over
-the link reads a blueprint on node1.
+back as opaque bytes, decoding neither. What has to learn the schema is whoever
+decodes, and here that is this process. It learns the schema from node1, as the
+User there: mod.objects.read_blueprint_action admits the User, the node itself
+and an app it hosts, and node2 is a Member, so no query over the link reads a
+blueprint on node1.
 """
 import asyncio
 

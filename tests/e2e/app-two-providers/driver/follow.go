@@ -71,8 +71,8 @@ func followWithoutClause(ctx *astral.Context, sess *session, facts map[string]bo
 
 // userSeesPrivate is the control of the follow above: the User is a swarm
 // caller and holds mod.services.discover_service_action unconstrained (mod/user
-// authorizers), so its swarm discovery of privateService on node1 finds both providers in
-// private.
+// authorizers), so its swarm discovery of privateService on node1 finds both
+// providers in private.
 func userSeesPrivate(ctx *astral.Context, sess *session, private [2]*astral.Identity, facts map[string]bool) error {
 	if sess.Facts.UserToken == "" {
 		return errors.New("the session holds no user_token fact: the User control cannot run")

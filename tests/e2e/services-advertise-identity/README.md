@@ -39,11 +39,11 @@ provider app and call it. None of them tries to advertise as someone else or
 over a link, or checks that a taken name is refused.
 
 The provider identity is stamped by the node from the binding
-(`mod/services/src/coordinator/source_messages.go`, `Answer`); the SDK leaves
-it empty, so only a hand-written binding can name another. Discovery does not
-depend on the provider's hosted identity contract reaching node1, and this test makes no
-call to a provider, so it does not meet the route_not_found race on a first
-connection to a new provider.
+(`mod/services/src/coordinator/source_messages.go`, `Answer`); the SDK leaves it
+empty, so only a hand-written binding can name another. Discovery does not
+depend on the provider's hosted identity contract reaching node1, and this test
+makes no call to a provider, so it does not meet the route_not_found race on a
+first connection to a new provider.
 
 Each consumer asks its host for a `DiscoverService` clause scoped to the
 test's service names with `apphost.request_contract`, and the User answers on

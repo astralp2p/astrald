@@ -18,8 +18,8 @@ user module every contract in SwarmState; both index it through
 `Auth.IndexContract`, which runs the user module's admitter first (astrald
 `mod/auth/src/contracts.go`, `mod/user/src/deps.go`). The admitter
 (`admitToIndex`, `mod/user/src/relay_admission.go`) refuses a hosted identity
-contract whose subject is this node, the User or a member, and nothing more:
-the rebuilt index holds node2's hosted identity contract again. Every reader keeps
+contract whose subject is this node, the User or a member, and nothing more: the
+rebuilt index holds node2's hosted identity contract again. Every reader keeps
 only the issuers that are this node or a current swarm member (astral-docs
 `topics/app-routing.md`, Reach), so `apphost.hosts` names no host for node2's
 app.

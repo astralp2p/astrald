@@ -96,8 +96,8 @@ func Refused(err error) bool {
 	return errors.As(err, &rejected) && rejected.Code == astral.CodeRejected
 }
 
-// AwaitKnownOn waits until apphost.hosts on n names the host of a for a. n
-// then holds the hosted identity contract of a, so a query of a reaches n through
+// AwaitKnownOn waits until apphost.hosts on n names the host of a for a. n then
+// holds the hosted identity contract of a, so a query of a reaches n through
 // its host and a refusal of n is its authorizers'.
 func (a *App) AwaitKnownOn(ctx *astral.Context, n provider.Node) error {
 	deadline := time.Now().Add(Within)

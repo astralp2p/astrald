@@ -15,9 +15,9 @@ over kcp. The driver then starts two mesh apps on each node (lib/meshapps.py,
 - a consumer (`m14c-<node>`), which serves as the app the driver registered,
   and whose targets are the three remote providers; it calls each once.
 
-It waits at most 30 s for the hosted identity contracts to reach every node, at most
-60 s until every consumer finished a first call to each remote provider, and
-stops the apps.
+It waits at most 30 s for the hosted identity contracts to reach every node, at
+most 60 s until every consumer finished a first call to each remote provider,
+and stops the apps.
 
 why the consumers' contracts too: a provider's node admits a call the
 consumer's node relays only under the consumer's hosted identity contract
@@ -28,11 +28,11 @@ as it starts.
 why two identities: the consumers call and the providers never do, so a
 provider's served calls name the consumers alone.
 
-The driver records the `apps_matrix_kcp` fact: {join, providers_ready,
-unsynced, complete, providers, consumers, links_end}, where unsynced lists
-each "<app>: c->p" for which node c held no hosted identity contract of the app on node
-p in time, and providers and consumers are the apps' last states by node name.
-It judges nothing.
+The driver records the `apps_matrix_kcp` fact: {join, providers_ready, unsynced,
+complete, providers, consumers, links_end}, where unsynced lists each "<app>:
+c->p" for which node c held no hosted identity contract of the app on node p in
+time, and providers and consumers are the apps' last states by node name. It
+judges nothing.
 """
 import asyncio
 import time

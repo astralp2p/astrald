@@ -1,10 +1,9 @@
 # app-contract-late-sibling
 
-An app registered on node1 while node2 is down is reachable from an app on
-node2 on that app's first query after node2 returns. This is M2 of the E2E
-tests exhibit. It covers the swarm state sync, which carries the app's hosted identity
-contract to a member that was down at the registration (tyUYbuZqVI,
-jw9TUNNdUH).
+An app registered on node1 while node2 is down is reachable from an app on node2
+on that app's first query after node2 returns. This is M2 of the E2E tests
+exhibit. It covers the swarm state sync, which carries the app's hosted identity
+contract to a member that was down at the registration (tyUYbuZqVI, jw9TUNNdUH).
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm, linked) ·
   **restart** `node2` · **destroys** `true` — a provider app stays registered

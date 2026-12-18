@@ -8,9 +8,9 @@ route_not_found over a live link" (tVd1tG8js0, AC1) and of its diagnosis
 ticket 0k6LsRMRBY. The netsim reproduction stays with that ticket.
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm, linked).
-- **destroys** `true`: the reader's chain stays in every set, and its host
-  link (node1 → node2, the object reads at delegation 1) gives node2 itself
-  the object reads on node1, which `swarm-authz-matrix` refuses a Member. The new
+- **destroys** `true`: the reader's chain stays in every set, and its host link
+  (node1 → node2, the object reads at delegation 1) gives node2 itself the
+  object reads on node1, which `swarm-authz-matrix` refuses a Member. The new
   link it opens and the older link it closes leave one link between node1 and
   node2, as `adopt-node` left them.
 - **driver** `script.py` (astral-py), 20 rounds, 0.5 s apart:

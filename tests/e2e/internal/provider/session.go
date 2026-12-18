@@ -1,7 +1,7 @@
 // Package provider is the shared Go helper of the object-provider e2e drivers:
-// the session loader, connect, app registration, role registration, and apps that serve objects.find,
-// objects.describe, objects.search and objects.read with counting handlers in
-// answer, claim or hang mode.
+// the session loader, connect, app registration, role registration, and apps
+// that serve objects.find, objects.describe, objects.search and objects.read
+// with counting handlers in answer, claim or hang mode.
 //
 // A driver imports it as github.com/astralp2p/astrald/tests/e2e/internal/provider.
 package provider

@@ -22,8 +22,8 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   `ASTRAL_TESTS_APP_STATE` (the state file). `APP_ANSWER_ENDPOINT` and
   `APP_ANSWER_TOKEN` name the User's power that answers the app's request for
   discovery.
-* With `APP_TOKEN` set, the app serves as the app that token names and
-  registers none: a driver that must see the app's hosted identity contract reach the
+* With `APP_TOKEN` set, the app serves as the app that token names and registers
+  none: a driver that must see the app's hosted identity contract reach the
   other nodes before the app calls registers the app, waits
   (`tests/lib/swarm.py` `await_host`), and then starts it.
 * The app registers a fresh identity on its node, which hosts it
@@ -46,9 +46,9 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   `FollowReconnecting`, which reopens the follow with backoff (1 s doubling to
   30 s).
 * `-no-follow` opens no follow. The app then calls only `-targets` and
-  `-probe-nodes`, and its node pushes the app's hosted identity contract to no swarm
-  member for a follow (astral-docs `protocols/services/ops/services.discover.md`,
-  Discovery in an app's name).
+  `-probe-nodes`, and its node pushes the app's hosted identity contract to no
+  swarm member for a follow (astral-docs
+  `protocols/services/ops/services.discover.md`, Discovery in an app's name).
 * Each provider the follow reports, other than the app itself, gets one caller.
   The caller calls `hello` at once, then once per `period` while the provider
   is listed, or while it is known with `-keep-removed`. A `period` of 0 makes

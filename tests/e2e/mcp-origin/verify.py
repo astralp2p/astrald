@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Oracle: the door is shut on operations and open to agents.
 
-The judgements run in order, and the order matters. The authority's record
-comes first, because the exchange below proves nothing about reach unless the
+The judgements run in order, and the order matters. The authority's record comes
+first, because the exchange below proves nothing about reach unless the
 authority admitted the questions that produced it. The record also shows that
-the authority answers mail alone: every question is mod.messaging.send_message_action
-or mod.messaging.receive_message_action. Then the controls: if the node token cannot
-reach mcp.list_agents and messaging.create_mailbox over apphost either, they
-are not mounted, and the refusals below say nothing about the guard. Only once
-the ops are known to answer does alpha's refusal over MCP mean the guard
-refused it.
+the authority answers mail alone: every question is
+mod.messaging.send_message_action or mod.messaging.receive_message_action. Then
+the controls: if the node token cannot reach mcp.list_agents and
+messaging.create_mailbox over apphost either, they are not mounted, and the
+refusals below say nothing about the guard. Only once the ops are known to
+answer does alpha's refusal over MCP mean the guard refused it.
 
 The agent's tool set comes next: exactly the five mail tools and the tools the
 node declares, with no tool that routes whatever query an agent names.

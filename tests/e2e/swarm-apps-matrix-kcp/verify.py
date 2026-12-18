@@ -6,9 +6,9 @@ and the consumer's hosted identity contracts.
 - the kcp join settled, and every link each node listed after the join and
   after the calls is kcp;
 - the four providers became ready, and no app opened a follow;
-- within 30 s, `apphost.hosts` on every node named each remote provider's
-  and each remote consumer's node: no step pushes a hosted identity contract, so sync
-  delivered each one (topics/app-routing.md, Reach); a node routes an app's
+- within 30 s, `apphost.hosts` on every node named each remote provider's and
+  each remote consumer's node: no step pushes a hosted identity contract, so
+  sync delivered each one (topics/app-routing.md, Reach); a node routes an app's
   query through the subjects of the app's hosted identity contracts it holds
   (Resolving the host), and admits a relayed call only under the caller's
   (Authorizing the relay);

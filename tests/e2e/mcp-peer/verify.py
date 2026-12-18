@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Oracle: a peer node reads an agent's declared tool as the agent's.
 
-The controls come first. node1 asked node2 nodes.links and user.info as
-itself and both answered; without that, a refusal below says nothing about
-which caller node2 read. The hosted identity contract comes next: node2 admits a relay
-query naming the agent only under that contract, so it must name node1 as the
-agent's host.
+The controls come first. node1 asked node2 nodes.links and user.info as itself
+and both answered; without that, a refusal below says nothing about which caller
+node2 read. The hosted identity contract comes next: node2 admits a relay query
+naming the agent only under that contract, so it must name node1 as the agent's
+host.
 
 Then the app: node2's app heard the agent, and the tool answered it the
 agent's identity. A query crossing the link as node1's would name node1.

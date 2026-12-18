@@ -19,16 +19,16 @@ serve and to call.
 - **oracle** `verify.py` — every step held, plus the same story with fresh
   identities (`driver verify`).
 
-A node routes a query for an app on its sibling through the app's hosted identity
-contract (`mod/apphost/src/query_preprocessor.go`). The player's node adds
-that contract to its swarm state when `apphost.register` indexes it, and the
-sibling follows that swarm state (`mod/user/src/swarm_members.go`
-`onContractIndexed`, `mod/user/src/swarm_sync.go` `followPeer`), so a call
-made as soon as a player registers can race the sync and fail with
-`route_not_found`. The driver waits, within 30 s per direction, until
-`apphost.hosts` on each node names the other node for the other player, and
-then pings once in each direction, with no retry. The wait is the workaround
-for the `route_not_found` race
+A node routes a query for an app on its sibling through the app's hosted
+identity contract (`mod/apphost/src/query_preprocessor.go`). The player's node
+adds that contract to its swarm state when `apphost.register` indexes it, and
+the sibling follows that swarm state (`mod/user/src/swarm_members.go`
+`onContractIndexed`, `mod/user/src/swarm_sync.go` `followPeer`), so a call made
+as soon as a player registers can race the sync and fail with `route_not_found`.
+The driver waits, within 30 s per direction, until `apphost.hosts` on each node
+names the other node for the other player, and then pings once in each
+direction, with no retry. The wait is the workaround for the `route_not_found`
+race
 (https://wiki.satforge.dev/doc/swarm-discovery-first-connection-to-a-new-provider-fails-with-route_not_found-taD5d1d8Zn)
 until push-before-emit lands.
 
@@ -46,5 +46,5 @@ and a hook runs only after the attach (astral-go `lib/apps/registrar.go`).
 node2 to node1, made by an app that also serves.
 
 The players' handlers end with the driver, as `apphost.bind` removes them when
-its session closes. The players' identities, tokens and hosted identity contracts stay
-on node1 and node2.
+its session closes. The players' identities, tokens and hosted identity
+contracts stay on node1 and node2.

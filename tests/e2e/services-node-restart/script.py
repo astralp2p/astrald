@@ -10,12 +10,12 @@ across the restart. The driver waits until the follow holds the provider, calls
 the provider once from a fresh app on node1, and records what the oracle
 compares the restart against.
 
-why the driver registers the consumer: node2 answers the follow node1 carries
-in the consumer's name only once node2 holds the consumer's hosted identity contract,
-which sync alone delivers. The driver registers the consumer app, has it ask
-its host for discovery of the service while the User answers on node1, waits
-until node2 names node1 as its host, and only then starts the follow as that
-app (APP_TOKEN); a follow opened before has an incomplete initial outcome.
+why the driver registers the consumer: node2 answers the follow node1 carries in
+the consumer's name only once node2 holds the consumer's hosted identity
+contract, which sync alone delivers. The driver registers the consumer app, has
+it ask its host for discovery of the service while the User answers on node1,
+waits until node2 names node1 as its host, and only then starts the follow as
+that app (APP_TOKEN); a follow opened before has an incomplete initial outcome.
 """
 import asyncio
 import json

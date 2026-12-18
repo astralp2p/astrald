@@ -39,8 +39,8 @@ from lib.sessionio import load, write_facts
 APP_OP = "test.mcp_peer.caller"
 AGENT_ALIAS = "peer-alpha"
 
-# why a deadline on the hosts: node2 indexes the hosted identity contract when it syncs
-# node1's swarm state, a moment after the create.
+# why a deadline on the hosts: node2 indexes the hosted identity contract when
+# it syncs node1's swarm state, a moment after the create.
 HOST_DEADLINE = 30.0
 
 

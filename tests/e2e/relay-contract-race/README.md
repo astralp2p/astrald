@@ -1,11 +1,11 @@
 # relay-contract-race
 
-On four swarm nodes, every consumer app calls every remote provider app once,
-on the provider's first available discovery update, once the consumer's node
-holds the provider's hosted identity contract, and every call routes through the
+On four swarm nodes, every consumer app calls every remote provider app once, on
+the provider's first available discovery update, once the consumer's node holds
+the provider's hosted identity contract, and every call routes through the
 provider's node: 12 ordered pairs, no `route_not_found`, no retry. No node
-pushes a hosted identity contract to its siblings, so each consumer's node obtains the
-provider's contract by sync alone.
+pushes a hosted identity contract to its siblings, so each consumer's node
+obtains the provider's contract by sync alone.
 
 - **after** `adopt-node` (node1 and node2 in the User's swarm, linked) ·
   **destroys** `true` — node3 and node4 join the swarm; no
@@ -35,18 +35,17 @@ provider's contract by sync alone.
   identities (`driver verify`).
 
 This began as the repro of the feedback report "Swarm discovery: first
-connection to a new provider fails with route_not_found" (4 siblings, 12
-pairs), with the push dropped rather than slowed. A node routes a query for
-an app through the subjects of the app's hosted identity contracts it holds
-(astral-docs `topics/app-routing.md`, Resolving the host). The provider's
-node adds the provider's hosted identity contract to its swarm state, and every node
+connection to a new provider fails with route_not_found" (4 siblings, 12 pairs),
+with the push dropped rather than slowed. A node routes a query for an app
+through the subjects of the app's hosted identity contracts it holds
+(astral-docs `topics/app-routing.md`, Resolving the host). The provider's node
+adds the provider's hosted identity contract to its swarm state, and every node
 follows the swarm state of each node it is linked to (astrald
 `mod/user/src/swarm_members.go` `onContractIndexed`,
-`mod/user/src/swarm_sync.go` `followPeer`). A consumer's node therefore
-routes the first call once sync delivered the contract, and the consumer
-waits for that before it calls, since the discovery update may arrive first.
-The oracle judges that each call routes, not which path delivered the
-contract.
+`mod/user/src/swarm_sync.go` `followPeer`). A consumer's node therefore routes
+the first call once sync delivered the contract, and the consumer waits for that
+before it calls, since the discovery update may arrive first. The oracle judges
+that each call routes, not which path delivered the contract.
 
 The call budget of 1.5 s is a relayed round trip on four linked siblings: a
 call over it means routing was slow, and the oracle fails it.

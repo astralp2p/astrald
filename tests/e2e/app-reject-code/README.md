@@ -34,14 +34,14 @@ The code travels the provider's IPC session (`QueryRejectedMsg`,
 link's response frame (`mod/nodes/src/mux.go`, `handleInboundQuery`) and the
 relaying router on node1 (`query_router.go`).
 
-node1 routes a query for the provider through the provider's hosted identity contract,
-and node2 admits the query node1 relays in the caller's name only under the
-caller's hosted identity contract (`mod/nodes/src/mux.go` `handleRelayQuery`). Each
-contract reaches the other node by the swarm state sync alone, and a relay
-node2 cannot authorize is refused with code 1, which a caller would read as
-the provider's choice. The driver waits, within 30 s, until `apphost.hosts` on
-node1 names node2 for the provider and on node2 names node1 for the caller,
-then calls once, with no retry, as `app-call-remote` does.
+node1 routes a query for the provider through the provider's hosted identity
+contract, and node2 admits the query node1 relays in the caller's name only
+under the caller's hosted identity contract (`mod/nodes/src/mux.go`
+`handleRelayQuery`). Each contract reaches the other node by the swarm state
+sync alone, and a relay node2 cannot authorize is refused with code 1, which a
+caller would read as the provider's choice. The driver waits, within 30 s, until
+`apphost.hosts` on node1 names node2 for the provider and on node2 names node1
+for the caller, then calls once, with no retry, as `app-call-remote` does.
 
 The provider's handler ends with the driver, as `apphost.bind` removes it when
 its session closes. The apps' identities and tokens stay on node1 and node2.

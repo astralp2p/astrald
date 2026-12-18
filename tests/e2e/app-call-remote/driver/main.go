@@ -78,8 +78,8 @@ func run(path string) (map[string]bool, error) {
 	}
 	defer stop()
 
-	// why the wait: node1 routes to the greeter through the greeter's hosted identity
-	// contract, which reaches node1 by the swarm state sync alone.
+	// why the wait: node1 routes to the greeter through the greeter's hosted
+	// identity contract, which reaches node1 by the swarm state sync alone.
 	err = swarm.AwaitHost(ctx, admin1, greeter.Identity, n2.Identity)
 	facts["node1_knows_the_greeter"] = err == nil
 	if err != nil {
@@ -91,8 +91,8 @@ func run(path string) (map[string]bool, error) {
 	if err != nil {
 		return facts, fmt.Errorf("registering the visitor on node1: %w", err)
 	}
-	// why the wait: node2 admits the query node1 relays in the visitor's name
-	// only under the visitor's hosted identity contract, which reaches node2 by the
+	// why the wait: node2 admits the query node1 relays in the visitor's name only
+	// under the visitor's hosted identity contract, which reaches node2 by the
 	// swarm state sync alone.
 	err = swarm.AwaitHost(ctx, admin2, visitor.Identity, n1.Identity)
 	facts["node2_knows_the_visitor"] = err == nil

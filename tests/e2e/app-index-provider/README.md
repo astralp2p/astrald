@@ -33,6 +33,6 @@ world of its own. This test covers the plain flow, through the astral-go
 `api/indexing` client, in the shared world.
 
 The driver leaves the shared world as it found it: the app unregisters its
-indexer, which its owner may do without `mod.indexing.manage_indexing_action`, and the User turns indexing off
-for the repository and removes it. A cleanup step that fails fails the driver,
-with the prefix `cleanup:`.
+indexer, which its owner may do without `mod.indexing.manage_indexing_action`,
+and the User turns indexing off for the repository and removes it. A cleanup
+step that fails fails the driver, with the prefix `cleanup:`.

@@ -3,13 +3,13 @@
 
 node2 linked to node1 through the driver's relay alone, the relay then dropped
 every byte, and an app registered on node1 while node2 was out of reach. When
-node2 linked to node1 directly, node1 pinged the older link once
-(astrald mod/nodes/src/link_pool.go, probeOlderLinks) and closed it within its
-3 s ping timeout; the SwarmState follow of node1 that the dead link carried
-ended with it and reopened over the new link, which carried the app's hosted identity
-contract to node2. The oracle reads the driver's facts, checks in node1's log
-that the black-holed link closed on its ping timeout, and asks node2 for the
-hosts of the app and for its SwarmState (`user.follow_swarm_state`).
+node2 linked to node1 directly, node1 pinged the older link once (astrald
+mod/nodes/src/link_pool.go, probeOlderLinks) and closed it within its 3 s ping
+timeout; the SwarmState follow of node1 that the dead link carried ended with it
+and reopened over the new link, which carried the app's hosted identity contract
+to node2. The oracle reads the driver's facts, checks in node1's log that the
+black-holed link closed on its ping timeout, and asks node2 for the hosts of the
+app and for its SwarmState (`user.follow_swarm_state`).
 """
 import asyncio
 

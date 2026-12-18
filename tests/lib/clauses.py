@@ -1,11 +1,11 @@
 """How a driver gives an app clauses: the app asks its host, the User answers.
 
 An app registers with no contract (`apphost.register`). It asks its host for
-clauses with `apphost.request_contract`: the host files a contract request in its
-SwarmState and waits, and the call ends with the contract once a node that may
-answer has approved the request. `grant` runs the two sides together, the app's
-call and the User's `user.answer_request` on a Privileged node, which is the
-host itself by default.
+clauses with `apphost.request_contract`: the host files a contract request in
+its SwarmState and waits, and the call ends with the contract once a node that
+may answer has approved the request. `grant` runs the two sides together, the
+app's call and the User's `user.answer_request` on a Privileged node, which is
+the host itself by default.
 
 Who answers (astrald `mod/user/src/answer_contract.go`):
 
@@ -157,10 +157,11 @@ async def object_reader(host: dict, target: dict, user_token: str, name: str) ->
     """The token of a new app named `name` on the node `host` that reads the
     objects of the node `target`, returned once `target` answers it.
 
-    The app registers through the host's own token with no VFS and asks its
-    host for ReadObject and SearchObject (`grant`), and the User approves on `target`, the node
-    `user_token` is a token of, as `target` (`as=node`). `target` heads the
-    chain target → host → app, as in app-chain-reach (`appchain.Register` and `App.Request`).
+    The app registers through the host's own token with no VFS and asks its host
+    for ReadObject and SearchObject (`grant`), and the User approves on
+    `target`, the node `user_token` is a token of, as `target` (`as=node`).
+    `target` heads the chain target → host → app, as in app-chain-reach
+    (`appchain.Register` and `App.Request`).
 
     why an app: a Member node reads no object of a sibling as itself, and its
     app reads one through the chain.

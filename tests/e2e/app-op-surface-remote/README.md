@@ -46,24 +46,24 @@ instead of hanging it.
 This test leaves `app-op-surface` the single-node legs that only matter on one
 node (the lockstep `opsurface_pipe`), and `app-call-remote` the `hello` check.
 
-node1 routes a query for the provider through the provider's hosted identity contract
-(`mod/apphost/src/query_preprocessor.go`) and sends it to node2 as a relay
-query (`mod/nodes/src/mux.go`, `handleRelayQuery`), so node2 sees the caller
-app as the caller. node2 adds that contract to its swarm state when
+node1 routes a query for the provider through the provider's hosted identity
+contract (`mod/apphost/src/query_preprocessor.go`) and sends it to node2 as a
+relay query (`mod/nodes/src/mux.go`, `handleRelayQuery`), so node2 sees the
+caller app as the caller. node2 adds that contract to its swarm state when
 `apphost.register` indexes it, and node1 follows node2's swarm state
 (`mod/user/src/swarm_members.go` `onContractIndexed`,
 `mod/user/src/swarm_sync.go` `followPeer`), so a call made as soon as the
 provider registers can race the sync and fail with `route_not_found`. The wait
 for `apphost.hosts` is the workaround, as in `app-call-remote`
 (https://wiki.satforge.dev/doc/swarm-discovery-first-connection-to-a-new-provider-fails-with-route_not_found-taD5d1d8Zn),
-until push-before-emit lands. node2 admits the relay only under the hosted identity
-contract the caller issued to node1, which reaches node2 by the same sync, so
-the driver waits for that contract on node2 too.
+until push-before-emit lands. node2 admits the relay only under the hosted
+identity contract the caller issued to node1, which reaches node2 by the same
+sync, so the driver waits for that contract on node2 too.
 
 The driver calls once the provider's registration hook has run: the registrar
 reports `Ready` as soon as it binds, before it attaches a handler, and a hook
 runs only after the attach (astral-go `lib/apps/registrar.go`).
 
-The provider's handlers end with the driver, as `apphost.bind` removes them
-when its session closes. The apps' identities, tokens and hosted identity contracts stay
-on node1 and node2.
+The provider's handlers end with the driver, as `apphost.bind` removes them when
+its session closes. The apps' identities, tokens and hosted identity contracts
+stay on node1 and node2.

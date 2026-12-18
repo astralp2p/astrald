@@ -83,8 +83,8 @@ func run(path string) (map[string]any, error) {
 	}
 	defer stop()
 
-	// note: node1 routes to the provider through its hosted identity contract, which
-	// reaches node1 by the swarm state sync alone; waiting for apphost.hosts
+	// note: node1 routes to the provider through its hosted identity contract,
+	// which reaches node1 by the swarm state sync alone; waiting for apphost.hosts
 	// keeps a route_not_found race out of the call.
 	err = swarm.AwaitHost(ctx, admin1, provider.Identity, n2.Identity)
 	facts["node1_knows_the_provider"] = err == nil
@@ -107,8 +107,8 @@ func run(path string) (map[string]any, error) {
 		if err != nil {
 			return facts, fmt.Errorf("registering the %s caller: %w", c.name, err)
 		}
-		// note: node2 admits a query node1 relays in the remote caller's name
-		// only under the caller's hosted identity contract, which reaches node2 by the
+		// note: node2 admits a query node1 relays in the remote caller's name only
+		// under the caller's hosted identity contract, which reaches node2 by the
 		// sync alone; before that node2 refuses the relay with code 1.
 		if c.remote {
 			if err := swarm.AwaitHost(ctx, admin2, app.Identity, n1.Identity); err != nil {

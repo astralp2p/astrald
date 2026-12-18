@@ -40,11 +40,11 @@ serves MCP.
 ## Why the driver serves an authority
 
 The node holds no reachability of its own. A message leaves only when
-`mod.messaging.send_message_action` is granted to its sender, and is stored
-only when `mod.messaging.receive_message_action` is granted to its recipient. The driver's
-authority admits ada and bob to each other in both directions, lets cleo read
-ada's mailbox, and grants nothing else. cleo is hosted like them, so ada's
-refused send to cleo is the authority's refusal and not the node's.
+`mod.messaging.send_message_action` is granted to its sender, and is stored only
+when `mod.messaging.receive_message_action` is granted to its recipient. The
+driver's authority admits ada and bob to each other in both directions, lets
+cleo read ada's mailbox, and grants nothing else. cleo is hosted like them, so
+ada's refused send to cleo is the authority's refusal and not the node's.
 
 The node asks no authority whether it hosts a mailbox. The node issues each
 participant a hosting contract carrying `mod.messaging.hosted_mailbox_role`,

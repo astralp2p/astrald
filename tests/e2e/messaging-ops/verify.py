@@ -203,8 +203,8 @@ def check_deletion(facts):
 
 async def check_contracts(admin, facts):
     """Every participant's mailbox is hosted under a contract this node issued
-    it, beside its hosted identity contract, and the deletion withdrew bob's without
-    revoking it."""
+    it, beside its hosted identity contract, and the deletion withdrew bob's
+    without revoking it."""
     node = facts["node"]
     for name in ("ada", "bob", "cleo", "app"):
         held = [c for c in await mail.contracts_to(admin, facts[name])

@@ -33,14 +33,14 @@ the agent is evidence about the caller node2 read.
 
 ## Why the driver waits for the hosted identity contract
 
-node2 admits a relay query naming the agent only under the hosted identity contract the
-agent issued to node1. `mcp.create_agent` signs and indexes one on node1, node1
-adds it to its swarm state, and node2 follows that swarm state (mod/user's
-`onContractIndexed` and `followPeer`). No step of the test hands node2 the
-contract. The sync runs on its own goroutines, so the driver waits until
-`apphost.hosts` on node2 names node1 for the agent. Without the contract every
-peer tool is refused at the link, and the refusals would say nothing about the
-operations.
+node2 admits a relay query naming the agent only under the hosted identity
+contract the agent issued to node1. `mcp.create_agent` signs and indexes one on
+node1, node1 adds it to its swarm state, and node2 follows that swarm state
+(mod/user's `onContractIndexed` and `followPeer`). No step of the test hands
+node2 the contract. The sync runs on its own goroutines, so the driver waits
+until `apphost.hosts` on node2 names node1 for the agent. Without the contract
+every peer tool is refused at the link, and the refusals would say nothing about
+the operations.
 
 ## Why an app is in here
 

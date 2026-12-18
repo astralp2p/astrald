@@ -7,12 +7,11 @@ cause calls for.
 - **env** node · **start** `two-nodes` · **saves** —
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go).
   node1 registers a caller app, which asks its host for discovery of
-  `route-outcomes-echo`, and the driver
-  waits until node2 holds its hosted identity contract (`apphost.hosts` on node2 names
-  node1), so node2 admits relays for it. The caller then queries, recording the
-  outcome, the time node1 took to answer the route request (the apphost session
-  is connected and authenticated before the clock starts) and
-  `apphost.IsRetryable`:
+  `route-outcomes-echo`, and the driver waits until node2 holds its hosted
+  identity contract (`apphost.hosts` on node2 names node1), so node2 admits
+  relays for it. The caller then queries, recording the outcome, the time node1
+  took to answer the route request (the apphost session is connected and
+  authenticated before the clock starts) and `apphost.IsRetryable`:
   - `unknown_identity`: a freshly generated identity no node knows;
   - `no_such_op`: `node2:no.such.op` over the live link;
   - `refused`: `node2:shell.shell`, which node2 refuses for the app;

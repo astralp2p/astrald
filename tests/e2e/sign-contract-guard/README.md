@@ -11,10 +11,11 @@ answered `origin not allowed` first.
   contract and ask for one naming the app as subject. As the app, ask for a
   contract in the User's name as issuer and one naming the User as subject.
   Every contract carries one `mod.objects.read_object_action` clause, a valid
-  clause, so the signer rule is the only reason to refuse one. As node1's token, ask for the claim contract on the claimed node
-  and for a contract in node1's own name. As an anonymous session, ask for a
-  contract in node1's own name. As node2, with node2's own token, ask node1
-  over the link for the User's own contract. Record what came back.
+  clause, so the signer rule is the only reason to refuse one. As node1's token,
+  ask for the claim contract on the claimed node and for a contract in node1's
+  own name. As an anonymous session, ask for a contract in node1's own name. As
+  node2, with node2's own token, ask node1 over the link for the User's own
+  contract. Record what came back.
 - **oracle** `verify.py` — the control signed as both parties, each local probe
   with a token was refused by the guard naming the party, the anonymous probe
   was refused by apphost with `denied`, the probe from node2 over the link was

@@ -49,8 +49,8 @@ from lib import joinreq, jsonops
 # to sign; a minute is the join scenarios' own deadline (join-pending-setup).
 JOIN_WINDOW = 60.0
 
-# why: the swarm state sync delivers a hosted identity contract to a member a moment
-# after its host indexes it; 30 s is the scenarios' own bound for it.
+# why: the swarm state sync delivers a hosted identity contract to a member a
+# moment after its host indexes it; 30 s is the scenarios' own bound for it.
 SYNC_WAIT = 30.0
 HOST_POLL = 0.25
 

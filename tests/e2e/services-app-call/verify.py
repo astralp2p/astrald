@@ -2,9 +2,9 @@
 """Oracle: every step held, and the round trip works on its own.
 
 The oracle repeats the whole round trip with fresh identities (`driver verify`):
-a provider app registered on node2 after the link is reachable from node1 by
-its app identity, with no relink, once apphost.register has pushed its hosted identity
-contract.
+a provider app registered on node2 after the link is reachable from node1 by its
+app identity, with no relink, once apphost.register has pushed its hosted
+identity contract.
 """
 import os
 import subprocess

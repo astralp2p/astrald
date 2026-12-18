@@ -6,11 +6,11 @@ only the identity that registered an indexer consumes or deletes it.
 - **roster** node1 · **after** `bootstrap-user-software-key` · **restart**
   node1 · `destroys`
 - **driver** `script.py` — apps I and J register indexers by their hosted
-  identity role, with no contract. I registers an indexer, and the User enables `local` with
-  `indexing.enable_repo`. I drains the backlog, the User stores a, b and c,
-  and I acks a, receives b, and closes without acking b. The User stores d
-  and deletes c. J drains an indexer of its own, then subscribes with I's
-  nonce and acks whatever it is sent.
+  identity role, with no contract. I registers an indexer, and the User enables
+  `local` with `indexing.enable_repo`. I drains the backlog, the User stores a,
+  b and c, and I acks a, receives b, and closes without acking b. The User
+  stores d and deletes c. J drains an indexer of its own, then subscribes with
+  I's nonce and acks whatever it is sent.
 - **oracle** `verify.py` — after the restart, subscribes as I with the token
   the driver recorded, then unregisters as J and as I.
 - **helper** `lib/indexing.py` — the indexing ops as raw JSON queries, since

@@ -64,8 +64,8 @@ func story(path string, facts map[string]bool) error {
 	defer far.stop()
 
 	// the consumer: an app on node1 that asks its host for discovery of the
-	// service, which the User answers on node1; node2 answers the discovery
-	// node1 carries in its name only once node2 holds the consumer's hosted identity
+	// service, which the User answers on node1; node2 answers the discovery node1
+	// carries in its name only once node2 holds the consumer's hosted identity
 	// contract
 	consumer, err := register(ctx, n1)
 	if err != nil {
@@ -85,9 +85,9 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 
-	// note: discovery does not wait for a sibling provider's hosted identity contract to
-	// reach node1 (the route_not_found race), so the calls wait until node1
-	// names each provider's node as its host.
+	// note: discovery does not wait for a sibling provider's hosted identity
+	// contract to reach node1 (the route_not_found race), so the calls wait until
+	// node1 names each provider's node as its host.
 	admin1 := connect(n1.Endpoint, n1.Token)
 	nearHosts, err1 := awaitHost(ctx, admin1, near.id, mustParse(n1.Identity))
 	farHosts, err2 := awaitHost(ctx, admin1, far.id, mustParse(n2.Identity))

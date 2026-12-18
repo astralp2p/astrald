@@ -11,23 +11,24 @@ exchange: node1 lets ann send to ben and cal and receive from ben, node2 lets
 ben receive from ann and send to her. node2 lets cal receive from nobody.
 
 why the driver waits for node1 to name node2 as ben's and cal's host: node1
-finds the node that hosts an identity through a hosted identity contract that identity
-issued (mod/apphost/src/query_preprocessor.go). messaging.create_mailbox on
-node2 indexes each new participant's hosted identity contract
-(mod/messaging/src/identities.go), node2 adds it to its swarm state, and node1
-follows that swarm state (mod/user/src/swarm_members.go onContractIndexed,
-swarm_sync.go followPeer). The sync runs on its own goroutines, so a send
-issued at once can precede it. The way back is the same sync the other way:
-node1 indexes ann's hosted identity contract, and node2 follows node1's swarm state, so
-the driver also waits until apphost.hosts on node2 names node1 for ann.
+finds the node that hosts an identity through the hosted identity contract its
+host issued it (mod/apphost/src/query_preprocessor.go).
+messaging.create_mailbox on node2 indexes each new participant's hosted identity
+contract (mod/messaging/src/identities.go), node2 adds it to its swarm state,
+and node1 follows that swarm state (mod/user/src/swarm_members.go
+onContractIndexed, swarm_sync.go followPeer). The sync runs on its own
+goroutines, so a send issued at once can precede it. The way back is the same
+sync the other way: node1 indexes ann's hosted identity contract, and node2
+follows node1's swarm state, so the driver also waits until apphost.hosts on
+node2 names node1 for ann.
 
 why cal is a third participant and not ben refused later: the oracle reads one
 answer per question from each authority, and a refusal of ben would put a
 second answer to a question the exchange already asked.
 
-why the unknown path goes to ben: ben is reached only through his hosted identity
-contract, so node1 asks it through the same relay path as the send to cal, and
-node2 has no route for it.
+why the unknown path goes to ben: ben is reached only through his hosted
+identity contract, so node1 asks it through the same relay path as the send to
+cal, and node2 has no route for it.
 
 The driver acts and judges nothing. It records what every op answered and
 every question each authority was asked.
@@ -48,8 +49,8 @@ TURNED_AWAY = "ann-writes-to-cal-0xDEAD"
 UNKNOWN_PATH = "e2e.no_such_path"
 WAIT = "10s"
 
-# why a deadline on the hosts: a node indexes the hosted identity contract when it syncs
-# the other's swarm state, a moment after the create.
+# why a deadline on the hosts: a node indexes the hosted identity contract when
+# it syncs the other's swarm state, a moment after the create.
 HOST_DEADLINE = 30.0
 
 # why a deadline on the stamps: a receipt is sent after the read has answered,

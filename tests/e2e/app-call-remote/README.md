@@ -18,22 +18,21 @@ has its own identity, token and client.
 - **oracle** `verify.py` — every step held, plus the same story with fresh
   identities (`driver verify`).
 
-node1 routes a query for the greeter through the greeter's hosted identity contract
-(`mod/apphost/src/query_preprocessor.go`). node2 adds that contract to its
-swarm state when `apphost.register` indexes it, and node1 follows node2's
+node1 routes a query for the greeter through the greeter's hosted identity
+contract (`mod/apphost/src/query_preprocessor.go`). node2 adds that contract to
+its swarm state when `apphost.register` indexes it, and node1 follows node2's
 swarm state (`mod/user/src/swarm_members.go` `onContractIndexed`,
 `mod/user/src/swarm_sync.go` `followPeer`). The sync is the only path of the
 contract to node1, so a call made before it arrives fails with
-`route_not_found`. The driver waits, within 30 s, until `apphost.hosts` on
-node1 names node2 for the greeter, and then calls once, with no retry.
+`route_not_found`. The driver waits, within 30 s, until `apphost.hosts` on node1
+names node2 for the greeter, and then calls once, with no retry.
 
 node1 relays the visitor's query to node2 in the visitor's name, and node2
-admits the relay only under the hosted identity contract node1 issued the visitor
-(`mod/nodes/src/mux.go` `handleRelayQuery`). That contract also reaches node2
-by the sync alone, and a relay node2 cannot authorize is refused with code 1.
-The driver therefore also waits, within 30 s, until `apphost.hosts` on node2
-names node1 for the visitor, and node2 then delivers the visitor as the
-caller.
+admits the relay only under the hosted identity contract node1 issued the
+visitor (`mod/nodes/src/mux.go` `handleRelayQuery`). That contract also reaches
+node2 by the sync alone, and a relay node2 cannot authorize is refused with code
+1. The driver therefore also waits, within 30 s, until `apphost.hosts` on node2
+names node1 for the visitor, and node2 then delivers the visitor as the caller.
 
 The driver calls the greeter once its registration hook has run: the
 registrar reports `Ready` as soon as it binds, before it attaches a handler,
@@ -45,5 +44,5 @@ process-global client, and retries the call for 15 s; this test runs each app
 on its own client, uses no discovery, and calls once.
 
 The greeter's handler ends with the driver, as `apphost.bind` removes it when
-its session closes. The apps' identities, tokens and hosted identity contracts stay on
-node1 and node2.
+its session closes. The apps' identities, tokens and hosted identity contracts
+stay on node1 and node2.

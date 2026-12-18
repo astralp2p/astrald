@@ -102,8 +102,8 @@ func story(path string, facts map[string]bool) error {
 		return err
 	}
 
-	// note: the follow does not wait for the provider's hosted identity contract to
-	// reach node1 (the route_not_found race), so the call waits until node1
+	// note: the follow does not wait for the provider's hosted identity contract
+	// to reach node1 (the route_not_found race), so the call waits until node1
 	// names node2 as the provider's host.
 	hosts, err := awaitHost(ctx, connect(n1.Endpoint, n1.Token), echo.id, node2)
 	if err := step(facts, "node1_knows_the_host", err == nil && len(hosts) == 1, "apphost.hosts on node1 named %v (err %v); want node2 %v alone", hosts, err, node2); err != nil {

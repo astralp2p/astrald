@@ -13,10 +13,10 @@ Swarm, 48 queries, 12 per kind, each answered `ok` within 10 s (so none
   reported; a mesh app counts it `ok` only when the reply names it.
 
 A query to an app routes through its hosted identity contract (astral-docs
-topics/app-routing.md, Resolving the host); a node admits a query relayed in
-an app's name only under that app's hosted identity contract (Authorizing the relay),
-which sync delivers (Reach), so the driver starts the apps once every node
-holds each remote app's contract; a handler sees the original caller
+topics/app-routing.md, Resolving the host); a node admits a query relayed in an
+app's name only under that app's hosted identity contract (Authorizing the
+relay), which sync delivers (Reach), so the driver starts the apps once every
+node holds each remote app's contract; a handler sees the original caller
 (Answering). The 10 s bound is the umbrella's discovery-to-first-query bound.
 
 Stranger, a node of another User linked to node1:

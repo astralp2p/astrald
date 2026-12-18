@@ -6,15 +6,14 @@ node and app, and a linked node of another User probes the swarm's apps.
    `user.bootstrap` and links to node1 from its own side, as
    swarm-authz-matrix's stranger does.
 2. The driver registers an app on node1 to node4 with each node's token and
-   waits, at most 30 s, until every other node names its host: a node admits
-   a query relayed in an app's name only under the app's hosted identity contract,
+   waits, at most 30 s, until every other node names its host: a node admits a
+   query relayed in an app's name only under the app's hosted identity contract,
    which sync alone delivers. A mesh app (lib/meshapps.py, service `f2`,
-   `period=0`) then starts on each of them as that app, probing the other
-   three node identities once with `apphost.whoami` (app→node) and calling
-   each provider its reach=swarm follow reports once (app→app). One more
-   starts on `f2stranger`; its follow can see no swarm offering. The driver
-   waits at most 60 s until every swarm app finished each first call and
-   probe.
+   `period=0`) then starts on each of them as that app, probing the other three
+   node identities once with `apphost.whoami` (app→node) and calling each
+   provider its reach=swarm follow reports once (app→app). One more starts on
+   `f2stranger`; its follow can see no swarm offering. The driver waits at most
+   60 s until every swarm app finished each first call and probe.
 3. node→node: each node's token queries `<other node>:user.info`.
 4. node→app: each node's token calls `hello` on each remote swarm app.
 5. The stranger's node token calls `hello` on each swarm app and

@@ -18,8 +18,9 @@ follow that link carried reopens over the new link.
     driver fails), it starts dropping every byte in both directions and keeps
     both connections open, so each node holds a link that takes bytes and never
     answers;
-  - an app registers on node1; its hosted identity contract goes into the dead link,
-    and 17 s later `apphost.hosts` on node2 does not name node1 for the app;
+  - an app registers on node1; its hosted identity contract goes into the dead
+    link, and 17 s later `apphost.hosts` on node2 does not name node1 for the
+    app;
   - node2 links to node1 at node1's `lan_endpoint`. The driver records how long
     node1 keeps the relayed link in `nodes.links` after that, and how long
     until `apphost.hosts` on node2 names node1 for the app.

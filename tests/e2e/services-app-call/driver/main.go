@@ -120,7 +120,8 @@ func run(path string) (map[string]bool, error) {
 		return facts, fmt.Errorf("the provider saw caller %v; want the app %v", seen, front.Identity)
 	}
 
-	// note: the call routed, so node1 holds the provider's hosted identity contract.
+	// note: the call routed, so node1 holds the provider's hosted identity
+	// contract.
 	hosts, err := hostsOf(ctx, admin1, prov.Identity)
 	facts["hosts_names_node2"] = err == nil && len(hosts) == 1 && hosts[0].String() == n2.Identity
 	if !facts["hosts_names_node2"] {

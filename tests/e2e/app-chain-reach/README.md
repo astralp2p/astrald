@@ -51,13 +51,14 @@ Privileged node names the app.
 
 ## Why the object read
 
-A read of node3's object is what a chain reaches today and a node answers on
-its own: `objects.read` asks node3 for ReadObject of the caller, which is the
-app, relayed through node2. node3 allows the app only through the chain, since
-node2 is a Member, which holds no ReadObject on node3, so its link to the app
-heads nothing, and node1, a manager, holds ReadObject on every node by the
-trusted member role (`mod/user` authorizers) and passes it down the chain. The check runs on node3, which neither answered the request nor
-signed a link, so the contracts reach it through the swarm state alone.
+A read of node3's object is what a chain reaches today and a node answers on its
+own: `objects.read` asks node3 for ReadObject of the caller, which is the app,
+relayed through node2. node3 allows the app only through the chain, since node2
+is a Member, which holds no ReadObject on node3, so its link to the app heads
+nothing, and node1, a manager, holds ReadObject on every node by the trusted
+member role (`mod/user` authorizers) and passes it down the chain. The check
+runs on node3, which neither answered the request nor signed a link, so the
+contracts reach it through the swarm state alone.
 
 The first request pins ReadObject, and the chain the oracle judges in every set
 is that request's. The discovery steps ask a second request of the same app for

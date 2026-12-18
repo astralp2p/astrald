@@ -29,12 +29,12 @@ names node1, so node1's `player` is found, and node2's private `player` stays
 hidden with `player` read as not granted. Hidden is not absent, so the control
 follows it: `user_sees_private_player` runs the same swarm discovery as the
 User, with the `user_token` fact of `bootstrap-user-software-key`, and finds
-node1's `player` and node2's private one. The User is a swarm caller and
-holds `mod.services.discover_service_action` (`mod/user` authorizers). node1 carries the User's
-swarm discovery in node1's own name, as no node relays as the User
-(`mod/services/src/swarm.go` `carryOnce`), so node2's provider evaluates
-node1 for the control. `member_evaluates_the_app` therefore runs before the
-control: it judges that node2's provider evaluated the app and never node1.
+node1's `player` and node2's private one. The User is a swarm caller and holds
+`mod.services.discover_service_action` (`mod/user` authorizers). node1 carries
+the User's swarm discovery in node1's own name, as no node relays as the User
+(`mod/services/src/swarm.go` `carryOnce`), so node2's provider evaluates node1
+for the control. `member_evaluates_the_app` therefore runs before the control:
+it judges that node2's provider evaluated the app and never node1.
 
 The second request widens the scope without a new app. `swarm_one_shot_complete`
 waits up to 30 s for the swarm state sync to deliver the widened clause's

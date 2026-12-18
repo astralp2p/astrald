@@ -47,23 +47,23 @@ between nodes.
 Changed assertion: the oracle used to mint a User token on node2 and pull the
 schema across the link with `objects.learn(target=node1)` as the User, which
 node1 admitted as a swarm node relaying for the User. Relaying as the User ends
-for every member, and a query that rides that path is then rejected before any op
-answers. Nothing else reads a blueprint on node1 over the link:
-`mod.objects.read_blueprint_action` admits the User, the node itself and an
-app it hosts, and adopt-node makes node2 a Member. So the oracle learns the schema from node1 as the User there.
-The negative, the shape check, the decode and node2 never holding the type are
-unchanged; the one step that no longer happens is the schema crossing the
-link.
+for every member, and a query that rides that path is then rejected before any
+op answers. Nothing else reads a blueprint on node1 over the link:
+`mod.objects.read_blueprint_action` admits the User, the node itself and an app
+it hosts, and adopt-node makes node2 a Member. So the oracle learns the schema
+from node1 as the User there. The negative, the shape check, the decode and
+node2 never holding the type are unchanged; the one step that no longer happens
+is the schema crossing the link.
 
 ## Why an app of node2 reads the object
 
 A Member reads no object of a sibling as itself: `objects.load` asks
 `mod.objects.read_object_action`, which node1 grants the User, itself and a
-trusted member or manager sibling. The reader is therefore an app of node2
-that holds the object reads through the chain node1 → node2 → app: it asks node2 with
-`apphost.request_contract` and the User approves on node1
-(`lib/clauses.py` `object_reader`, as in `app-chain-reach`). Its query still
-crosses the link from node2 to node1, so the object still crosses.
+trusted member or manager sibling. The reader is therefore an app of node2 that
+holds the object reads through the chain node1 → node2 → app: it asks node2 with
+`apphost.request_contract` and the User approves on node1 (`lib/clauses.py`
+`object_reader`, as in `app-chain-reach`). Its query still crosses the link from
+node2 to node1, so the object still crosses.
 
 ## Settled while writing this
 

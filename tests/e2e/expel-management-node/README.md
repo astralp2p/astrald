@@ -19,13 +19,14 @@ answering a join and `mod.user.expel_node_action` are the User's alone.
   User); then the User on `emn1` expels `emn2`; then the same three calls and
   `user.expel` naming `emn3`, with `emn1`'s roster and bans read after each.
 - **oracle** `verify.py` — `emn2`'s membership carries the member and manager
-  roles alone; `emn1`'s node token reads `no power` for the answer of `emn3`'s join,
-  and `emn3` stays out of the roster until the User answers it; the two read
-  controls are answered, and the `user.expel` control reads `not permitted`,
-  since a manager holds no `mod.user.expel_node_action`; after the ban each call reads
-  `not permitted`; `emn1`'s roster is `emn1` and `emn3` and its one ban names
-  `emn2` after every call; the oracle repeats the calls itself, and has
-  `emn1`'s node token try to expel `emn3`, which reads `not permitted`.
+  roles alone; `emn1`'s node token reads `no power` for the answer of `emn3`'s
+  join, and `emn3` stays out of the roster until the User answers it; the two
+  read controls are answered, and the `user.expel` control reads `not
+  permitted`, since a manager holds no `mod.user.expel_node_action`; after the
+  ban each call reads `not permitted`; `emn1`'s roster is `emn1` and `emn3` and
+  its one ban names `emn2` after every call; the oracle repeats the calls
+  itself, and has `emn1`'s node token try to expel `emn3`, which reads `not
+  permitted`.
 
 Why a local token and not `emn2`'s own link: the token is `emn2` as far as
 `emn1`'s authorizers can tell, and no ban answer from `emn2` can close a link

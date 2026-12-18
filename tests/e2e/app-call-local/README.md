@@ -17,9 +17,9 @@ greeted as itself.
 
 `apphost.register` asks for no contract. `apphost.register_handler` asks
 `mod.apphost.register_handler_action`, which the node allows every app it hosts
-by its `mod.apphost.hosted_identity_role` (`mod/apphost` authorizers). A query from one app to another
-passes the apphost gate with no grant: the gate filters only queries that
-target the node (`mod/apphost/src/gate.go`).
+by its `mod.apphost.hosted_identity_role` (`mod/apphost` authorizers). A query
+from one app to another passes the apphost gate with no grant: the gate filters
+only queries that target the node (`mod/apphost/src/gate.go`).
 
 Each app runs on an `apps.AppRegistrar` built on its own client. The driver
 calls the greeter once its registration hook has run: the registrar reports

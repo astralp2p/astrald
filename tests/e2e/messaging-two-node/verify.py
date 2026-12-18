@@ -2,12 +2,12 @@
 """Oracle: mail crosses the link, and so do its receipt and its refusal.
 
 Six judgements, and the order matters. node1 must have taken ben's and cal's
-hosted identity contracts and node2 ann's, or neither send had a route. Each authority's record comes
-next: the sender's side is asked on the sender's node and the recipient's side
-on the recipient's, and an exchange proves nothing about reach unless both
-were asked and admitted it, nor a refusal unless node2 was asked and refused.
-Then the exchange, the refusal, and the query of a path node2 has no route
-for, as the driver saw them.
+hosted identity contracts and node2 ann's, or neither send had a route. Each
+authority's record comes next: the sender's side is asked on the sender's node
+and the recipient's side on the recipient's, and an exchange proves nothing
+about reach unless both were asked and admitted it, nor a refusal unless node2
+was asked and refused. Then the exchange, the refusal, and the query of a path
+node2 has no route for, as the driver saw them.
 
 Last, what each node holds. The oracle reads ann's outbox on node1 and ben's
 inbox on node2 itself: the receipt and the refusal are claims about node1's

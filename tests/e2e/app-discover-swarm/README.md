@@ -26,17 +26,17 @@ An app on node1 finds a provider app on node2 through services discovery with
   fresh identities (`driver verify`).
 
 The consumer's discovery is carried to node2 in the consumer's name, and node2
-answers it only once it holds the consumer's hosted identity contract, which reaches
-node2 by the swarm state sync alone (`mod/user/src/swarm_sync.go`
+answers it only once it holds the consumer's hosted identity contract, which
+reaches node2 by the swarm state sync alone (`mod/user/src/swarm_sync.go`
 `followPeer`). Before that the carried discovery comes back incomplete, so the
 driver waits, within 30 s, until `apphost.hosts` on node2 names node1 for the
 consumer (`tests/e2e/internal/swarm` `AwaitHost`).
 
-A discovery update does not wait for the provider's hosted identity contract: the
-contract reaches node1 by the same sync. Until discovery waits for it before
-it emits, a call made right after discovery can fail with `route_not_found`,
-so the driver polls `apphost.hosts` on node1 until it names node2, for up to
-60 s, and only then calls, exactly once.
+A discovery update does not wait for the provider's hosted identity contract:
+the contract reaches node1 by the same sync. Until discovery waits for it before
+it emits, a call made right after discovery can fail with `route_not_found`, so
+the driver polls `apphost.hosts` on node1 until it names node2, for up to 60 s,
+and only then calls, exactly once.
 
 `services-app-call` covers the same route with one process-global app and a
 call it retries for 15 s; here each app runs on a client of its own through
