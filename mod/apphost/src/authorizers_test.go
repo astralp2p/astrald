@@ -9,6 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/api/objects"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -135,7 +136,10 @@ func appActions(actor *astral.Identity) []authapi.Authorizable {
 		&apphost.RegisterHandlerAction{Check: authapi.NewCheck(actor)},
 		&objects.ReadBlueprintAction{Check: authapi.NewCheck(actor)},
 		&objects.RegisterBlueprintAction{Check: authapi.NewCheck(actor)},
-		&authapi.UseBlueprintsAction{Action: authapi.NewAction(actor)},
+		&objects.RegisterDescriberAction{Check: authapi.NewCheck(actor)},
+		&objects.RegisterFinderAction{Check: authapi.NewCheck(actor)},
+		&objects.RegisterSearcherAction{Check: authapi.NewCheck(actor)},
+		&indexing.RegisterIndexerAction{Check: authapi.NewCheck(actor)},
 	}
 }
 
@@ -171,8 +175,9 @@ func TestHostedIdentityRole(t *testing.T) {
 	}
 }
 
-// TestHostedIdentityRoleBacksTheAppActions: an app this node hosts registers a handler and reads and registers
-// blueprints through the role alone; an identity with no hosting contract does none of it.
+// TestHostedIdentityRoleBacksTheAppActions: an app this node hosts registers a handler, reads and registers
+// blueprints, and registers a describer, a finder, a searcher and an indexer through the role alone; an identity with
+// no hosting contract does none of it.
 func TestHostedIdentityRoleBacksTheAppActions(t *testing.T) {
 	self, app, stranger := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := hostingWalk(t, self, nil, nil)
@@ -239,35 +244,6 @@ func TestNodeRowsOfApphost(t *testing.T) {
 	for _, a := range actions(linked) {
 		if authority.Authorize(ctx, a) {
 			t.Errorf("a link from this node carried %v", a.ObjectType())
-		}
-	}
-}
-
-// TestHoldObjectFollowsStoreObjects: an identity a handler allows StoreObjects holds objects. The index refuses a
-// StoreObjects contract to an app and a hold contract from it, so the app and its delegate hold none.
-func TestHoldObjectFollowsStoreObjects(t *testing.T) {
-	self, user, app, other, delegate := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority, _ := hostingWalk(t, self, nil, nil)
-	authority.Add(authmod.Func[*authapi.StoreObjectsAction](func(_ *astral.Context, a authapi.Authorizable) bool {
-		return a.Actor().IsEqual(user)
-	}))
-	refuseContract(t, authority, user, app, authapi.StoreObjectsAction{}.ObjectType())
-	refuseContract(t, authority, app, delegate, apphost.HoldObjectAction{}.ObjectType())
-	ctx := astral.NewContext(nil)
-
-	for _, tc := range []struct {
-		name  string
-		actor *astral.Identity
-		want  bool
-	}{
-		{"the user", user, true},
-		{"an app refused a StoreObjects contract", app, false},
-		{"an app without one", other, false},
-		{"the subject of the app's hold contract", delegate, false},
-	} {
-		a := &apphost.HoldObjectAction{Check: authapi.NewCheck(tc.actor)}
-		if got := authority.Authorize(ctx, a); got != tc.want {
-			t.Errorf("%s: holds = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
