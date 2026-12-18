@@ -127,7 +127,7 @@ type onionHarness struct {
 // temporary directory, with a stored tor.key and a short retry backoff.
 func newOnionHarness(t *testing.T) *onionHarness {
 	t.Helper()
-	dir := t.TempDir()
+	dir := socketDir(t)
 	controlPath := filepath.Join(dir, "control")
 	targetPath := filepath.Join(dir, "onion.sock")
 

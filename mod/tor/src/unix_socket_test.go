@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -13,10 +14,29 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
+// socketDir returns a fresh temporary directory short enough for a unix socket path.
+// why: t.TempDir embeds the test name, and under the default macOS TMPDIR a long name pushes the socket path
+// past the sun_path limit (104 bytes), so bind fails with "invalid argument".
+func socketDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "tor")
+	if err != nil {
+		t.Fatalf("socket dir: %v", err)
+	}
+	if len(dir) > 60 {
+		os.RemoveAll(dir)
+		if dir, err = os.MkdirTemp("/tmp", "tor"); err != nil {
+			t.Fatalf("socket dir: %v", err)
+		}
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
 // listenUnix listens on a unix socket in a fresh temporary directory.
 func listenUnix(t *testing.T, name string) (net.Listener, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), name)
+	path := filepath.Join(socketDir(t), name)
 	l, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatalf("listen %v: %v", path, err)
@@ -68,7 +88,7 @@ func fakeEmbeddedTor(t *testing.T, l net.Listener) <-chan string {
 func TestListenThroughUnixSockets(t *testing.T) {
 	controlListener, controlPath := listenUnix(t, "control")
 	added := fakeEmbeddedTor(t, controlListener)
-	targetPath := filepath.Join(t.TempDir(), "onion.sock")
+	targetPath := filepath.Join(socketDir(t), "onion.sock")
 
 	mod := loadModule(t, "control_addr: unix:"+controlPath+"\nonion_target: unix:"+targetPath+"\n")
 
