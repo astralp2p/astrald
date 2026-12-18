@@ -66,7 +66,7 @@ func TestHostSignsLinkOnlyAfterPrivilegedContract(t *testing.T) {
 }
 
 // TestChainWithoutHostLinkRefused: on Privileged node a, an app of Member host
-// b that holds b's link to it alone is refused SeeObjects, since b's Member
+// b that holds b's link to it alone is refused ReadObject, since b's Member
 // rights head no chain. Once the user approves a request of the app on a, and
 // a's host link to b and b's app link, both for that request, are in, a allows
 // the app.
@@ -91,14 +91,14 @@ func TestChainWithoutHostLinkRefused(t *testing.T) {
 
 	see := &objectsapi.ReadObjectAction{Check: auth.NewCheck(app), ObjectID: &astral.ObjectID{Size: 1}}
 	if authOf(a).Authorize(ctx, see) {
-		t.Fatal("a allows the app SeeObjects through b's link alone; want a refusal")
+		t.Fatal("a allows the app ReadObject through b's link alone; want a refusal")
 	}
 
 	requestID := fileContractRequest(t, b, app, objectsapi.ReadObjectAction{}.ObjectType())
 	answerAsUser(t, a, requestID)
 	awaitAppLink(t, requestID, app, swarmStoreOf(t, a), swarmStoreOf(t, b))
 	if !authOf(a).Authorize(ctx, see) {
-		t.Fatal("a refuses the app SeeObjects through a → b → app; want it allowed")
+		t.Fatal("a refuses the app ReadObject through a → b → app; want it allowed")
 	}
 }
 

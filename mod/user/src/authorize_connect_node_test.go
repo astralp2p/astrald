@@ -18,7 +18,7 @@ import (
 // connectConfig is the config of the nodes of these tests: module defaults for user and apphost.
 var connectConfig = nodetest.Config{"user": "", "apphost": ""}
 
-// resolveOn asks target's nodes.resolve_endpoints, an op that checks ConnectAction, as from
+// resolveOn asks target's nodes.resolve_endpoints, an op that asks ResolveEndpointsAction, as from
 // itself, through from's links.
 func resolveOn(from, target *nodetest.Node) error {
 	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)
@@ -28,7 +28,7 @@ func resolveOn(from, target *nodetest.Node) error {
 	return err
 }
 
-// linksOn asks target's nodes.links, an op that checks AdminNetwork, as from itself, through
+// linksOn asks target's nodes.links, an op that asks SeeLinksAction, as from itself, through
 // from's links.
 func linksOn(from, target *nodetest.Node) error {
 	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)

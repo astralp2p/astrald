@@ -58,7 +58,7 @@ func Memberships(set View, swarmUser *astral.Identity, now time.Time) []*auth.Si
 	var all []*auth.SignedContract
 	set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
 		sc, ok := obj.(*auth.SignedContract)
-		if ok && user.IsMembership(sc.Contract) && (now.IsZero() || now.Before(sc.ExpiresAt.Time())) {
+		if ok && user.IsMembership(sc.Contract) && validClauses(sc.Contract) && (now.IsZero() || now.Before(sc.ExpiresAt.Time())) {
 			all = append(all, sc)
 		}
 		return true
@@ -97,6 +97,12 @@ func Expelled(set View, swarmUser, id *astral.Identity) bool {
 		return !expelled
 	})
 	return expelled
+}
+
+// validClauses reports whether every clause of c passes auth.ValidateClause,
+// so a contract the set kept from before the rule anchors nothing.
+func validClauses(c *auth.Contract) bool {
+	return !slices.ContainsFunc(c.Clauses, func(p *auth.Clause) bool { return auth.ValidateClause(p, false) != nil })
 }
 
 // anchoredIf answers Accept when the anchor is in the set and NotYet when it

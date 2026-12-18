@@ -52,7 +52,7 @@ func newAssemblyFixture() *assemblyFixture {
 	keys := &heldKeys{keys: map[string]*crypto.PrivateKey{}}
 	issuer := keys.hold()
 	p := &user.SignedContractProposal{
-		ContractProposal: &user.ContractProposal{Contract: contractWith(issuer, keys.hold(), seeObjects).Contract, ProposedBy: issuer},
+		ContractProposal: &user.ContractProposal{Contract: contractWith(issuer, keys.hold(), readObjectType).Contract, ProposedBy: issuer},
 		ProposedBySig:    validSig(),
 	}
 	return &assemblyFixture{keys: keys, view: &expelView{fakeView: fakeView{entries: []astral.Object{p}}}, p: p}

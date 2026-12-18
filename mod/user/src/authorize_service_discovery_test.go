@@ -12,54 +12,12 @@ import (
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 )
 
-func discoveryAction(actor *astral.Identity, service astral.String8) *services.ServiceDiscoveryAction {
-	return &services.ServiceDiscoveryAction{Action: auth.NewAction(actor), Service: service}
-}
-
-// TestServiceDiscoveryAllowsTheUser covers the user, who discovers every
-// service.
-func TestServiceDiscoveryAllowsTheUser(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	mod := claimedModule(t, userID)
-	mod.node = &identityNode{id: astral.GenerateIdentity()}
-
-	for _, service := range []astral.String8{"player", "nat", "contacts-backend"} {
-		if !mod.AuthorizeServiceDiscovery(nil, discoveryAction(userID, service)) {
-			t.Fatalf("the user must discover %q by default", service)
-		}
-	}
-}
-
-// TestServiceDiscoveryRefusesEveryoneElse: this node, a stranger and a zero
-// actor hold nothing by default. A local caller carrying no identity arrives as
-// this node (core/router.go).
-//
-// why the walk's module: the rule reads the powers of every actor but the user
-// and this node.
-func TestServiceDiscoveryRefusesEveryoneElse(t *testing.T) {
-	nodeID := astral.GenerateIdentity()
-	_, mod := connectWalk(t, astral.GenerateIdentity(), nodeID)
-
-	for name, actor := range map[string]*astral.Identity{
-		"this node": nodeID,
-		"stranger":  astral.GenerateIdentity(),
-		"zero":      {},
-		"nil":       nil,
-	} {
-		if mod.AuthorizeServiceDiscovery(nil, discoveryAction(actor, "player")) {
-			t.Fatalf("%s must not discover by default", name)
-		}
-	}
-}
-
-// discoveryWalk is connectWalk with the rules of ServiceDiscovery registered
-// as LoadDependencies registers them, and the manager row of mod/services for
+// discoveryWalk is authWalk with the manager row of mod/services for
 // DiscoverServiceAction.
 func discoveryWalk(t *testing.T, userID, nodeID *astral.Identity) *authsrc.Module {
 	t.Helper()
 
-	authority, mod := connectWalk(t, userID, nodeID)
-	authority.Add(mod.serviceDiscoveryAuthorizers()...)
+	authority, _ := authWalk(t, userID, nodeID)
 	authority.Add(authmod.ByRole[*user.SwarmManagerRole, *services.DiscoverServiceAction]())
 	return authority
 }
@@ -96,24 +54,14 @@ func discoversService(authority *authsrc.Module, actor *astral.Identity, service
 	return authority.Authorize(astral.NewContext(nil), &services.DiscoverServiceAction{Check: auth.NewCheck(actor), Service: service, NodeID: node})
 }
 
-// discovers asks authority whether actor may discover service on node.
-func discovers(authority *authsrc.Module, actor *astral.Identity, service astral.String8, node *astral.Identity) bool {
-	a := discoveryAction(actor, service)
-	a.NodeID = node
-	return authority.Authorize(astral.NewContext(nil), a)
-}
-
-// TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes pins the ServiceDiscovery
-// row of the authorizers matrix through the real auth walk: the user and a
+// TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes: the user and a
 // Privileged node discover a service on this node, and a Trusted node, a
-// Member and a Privileged node of another user's swarm do not. This node is
-// refused though it holds a Privileged membership, as a claimed node does.
+// Member and a Privileged node of another user's swarm do not.
 func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority := discoveryWalk(t, userID, nodeID)
 	privileged, trusted := astral.GenerateIdentity(), astral.GenerateIdentity()
 	member, outsider := astral.GenerateIdentity(), astral.GenerateIdentity()
-	seedMember(t, authority, userID, nodeID, time.Hour, managerRole)
 	seedMember(t, authority, userID, privileged, time.Hour, managerRole)
 	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
 	seedMember(t, authority, userID, member, time.Hour)
@@ -125,13 +73,12 @@ func TestServiceDiscoveryGrantsTheUserAndPrivilegedNodes(t *testing.T) {
 		want bool
 	}{
 		{"the user", userID, true},
-		{"this node", nodeID, false},
 		{"a Privileged node", privileged, true},
 		{"a Trusted node", trusted, false},
 		{"a Member", member, false},
 		{"a Privileged node of another user's swarm", outsider, false},
 	} {
-		if got := discovers(authority, c.id, "player", nodeID); got != c.want {
+		if got := discoversService(authority, c.id, "player", nodeID); got != c.want {
 			t.Errorf("%s: authorized %v; want %v", c.name, got, c.want)
 		}
 	}
@@ -203,22 +150,6 @@ func TestPrivilegedDiscoveryChainAdmittedOnApprover(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestServiceDiscoveryRefusesThisNode: this node as the caller discovers no
-// service on any node, though it is Privileged and its issuer clause admits it
-// at a chain link. A local caller carrying no identity arrives as this node
-// (core/router.go).
-func TestServiceDiscoveryRefusesThisNode(t *testing.T) {
-	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
-	authority := discoveryWalk(t, userID, nodeID)
-	seedMember(t, authority, userID, nodeID, time.Hour, managerRole)
-
-	for _, node := range []*astral.Identity{nodeID, astral.GenerateIdentity(), nil} {
-		if discovers(authority, nodeID, "player", node) {
-			t.Errorf("this node discovers player on %v; want refused", node)
-		}
 	}
 }
 

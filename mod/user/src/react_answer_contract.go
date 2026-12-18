@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	usermod "github.com/astralp2p/astrald/mod/user"
@@ -16,7 +17,7 @@ import (
 // Design: https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req *userapi.SignedContractRequest) ([]astral.Object, error) {
 	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) ||
-		!mod.holdsManagerRole(ctx, req.FiledBy) {
+		!mod.Auth.Authorize(ctx, &userapi.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(req.FiledBy)}}) {
 		return nil, nil
 	}
 	id, err := astral.ResolveObjectID(req)

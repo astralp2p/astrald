@@ -1,11 +1,8 @@
 package user
 
 import (
-	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/bip137sig"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
-	shellapi "github.com/astralp2p/astral-go/api/shell"
-	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/apphost"
@@ -102,25 +99,6 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	mod.Auth.AddAdmitter(mod.admitToIndex)
 	// why: expulsion leaves the node's contracts in force.
 	mod.Auth.AddVeto(mod.isBanned)
-
-	// todo: delete these once the modules that ask the former actions ask the actions of Authorizers.
-	mod.Auth.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects))
-	mod.Auth.Add(mod.trustedSeeObjectsAuthorizer())
-	mod.Auth.Add(authmod.Func[*authapi.StoreObjectsAction](mod.isUser), authmod.Func[*authapi.StoreObjectsAction](mod.isNode))
-	mod.Auth.Add(authmod.Func[*authapi.AdminObjectsAction](mod.isUser), authmod.Func[*authapi.AdminObjectsAction](mod.isNode))
-	mod.Auth.Add(mod.serveObjectsAuthorizers()...)
-	mod.Auth.Add(mod.registerSignerAuthorizer())
-	mod.Auth.Add(mod.serviceDiscoveryAuthorizers()...)
-	mod.Auth.Add(authmod.NodeLocal(authmod.Func[*userapi.ManageSwarmAction](func(ctx *astral.Context, a *userapi.ManageSwarmAction) bool {
-		return mod.holdsManagerRole(ctx, a.Actor())
-	})))
-	mod.Auth.Add(mod.networkAuthorizers()...)
-	mod.Auth.Add(authmod.Func[*authapi.AdminManageAppsAction](mod.AuthorizeAdminManageApps))
-	mod.Auth.Add(authmod.Func[*authapi.ConfigureNodeStateAction](mod.AuthorizeConfigureNodeState))
-	mod.Auth.Add(authmod.Func[*authapi.ServeAppsAction](mod.AuthorizeServeApps))
-	mod.Auth.Add(authmod.Func[*authapi.SeeNodeStateAction](mod.AuthorizeSeeNodeState))
-	mod.Auth.Add(authmod.Func[*authapi.UseBlueprintsAction](mod.AuthorizeUseBlueprints))
-	mod.Auth.Add(authmod.Func[*shellapi.ShellAction](mod.AuthorizeShell))
 
 	// why: localuser as a name, to match localuser as a filter
 	err = mod.Dir.AddResolver(mod)

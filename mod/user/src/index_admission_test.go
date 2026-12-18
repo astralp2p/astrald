@@ -221,10 +221,10 @@ func TestIndexStillAdmitsHostedApp(t *testing.T) {
 func TestIndexAdmitsContractsOfThisNode(t *testing.T) {
 	runIndexCases(t, []indexCase{
 		{"node to app on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return contractWith(f.nodeID, astral.GenerateIdentity(), auth.ServeAppsAction{}.ObjectType())
+			return contractWith(f.nodeID, astral.GenerateIdentity(), readAction)
 		}, true},
 		{"node to app on a claimed node", true, func(t *testing.T, f *indexFixture) *auth.SignedContract {
-			return contractWith(f.nodeID, astral.GenerateIdentity(), auth.ServeAppsAction{}.ObjectType())
+			return contractWith(f.nodeID, astral.GenerateIdentity(), readAction)
 		}, true},
 		{"identity to node on an unclaimed node", false, func(t *testing.T, f *indexFixture) *auth.SignedContract {
 			return contractWith(astral.GenerateIdentity(), f.nodeID, readAction)

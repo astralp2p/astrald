@@ -43,13 +43,10 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*user.IntroduceNodeAction](mod.isUser),
 		authmod.Func[*user.FileExpelRequestAction](mod.isUser),
 		authmod.Func[*user.FileExpelRequestAction](mod.isNode),
-		authmod.NodeLocal(authmod.Func[*user.AnswerRequestAction](mod.isLocalUser)),
-		authmod.NodeLocal(authmod.Func[*user.AnswerRequestAction](mod.isLocalNode)),
+		authmod.Func[*user.AnswerRequestAction](mod.isLocalUser),
+		authmod.Func[*user.AnswerRequestAction](mod.isLocalNode),
 		authmod.ByRole[*user.SwarmManagerRole, *user.ApproveContractRequestAction](mod.mayApprove),
-		// todo: one ByRole[SwarmMemberRole] row once contract validation refuses a see_swarm clause.
-		authmod.NodeLocal(authmod.Func[*user.SeeSwarmAction](mod.holdsMemberRole)),
-		authmod.ByRole[*user.SwarmManagerRole, *user.SeeSwarmAction](),
-		authmod.Func[*user.SeeSwarmAction](mod.isNode),
+		authmod.ByRole[*user.SwarmMemberRole, *user.SeeSwarmAction](),
 		authmod.Func[*user.ManageMnemonicAction](mod.isLocalUser),
 
 		authmod.Func[*objects.ReadObjectAction](mod.isUser),

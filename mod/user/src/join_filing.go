@@ -79,7 +79,7 @@ func (mod *Module) proposeJoin(ctx *astral.Context, r *userapi.SignedJoinRequest
 	issuer := mod.Identity()
 	node := mod.node.Identity()
 	if (len(words) == 0 || slices.Equal(words, []string{userapi.SwarmTrustedMemberRole{}.PermitWord()})) &&
-		mod.holdsManagerRole(ctx, node) {
+		mod.Auth.Authorize(ctx, &userapi.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(node)}}) {
 		issuer = node
 	}
 	body, err := joinProposal(issuer, id, r.JoinRequest)

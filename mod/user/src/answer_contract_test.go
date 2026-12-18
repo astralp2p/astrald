@@ -10,9 +10,11 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
+	"github.com/astralp2p/astral-go/api/nodes"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/services"
+	shellapi "github.com/astralp2p/astral-go/api/shell"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
@@ -25,11 +27,9 @@ import (
 )
 
 var (
-	seeNodeStateType = authapi.SeeNodeStateAction{}.ObjectType()
-	sudoType         = authapi.SudoAction{}.ObjectType()
-	hostedAppType    = apphost.HostedAppAction{}.ObjectType()
-	readObjectType   = objectsapi.ReadObjectAction{}.ObjectType()
-	searchObjectType = objectsapi.SearchObjectAction{}.ObjectType()
+	readObjectType     = objectsapi.ReadObjectAction{}.ObjectType()
+	searchObjectType   = objectsapi.SearchObjectAction{}.ObjectType()
+	registerSignerType = authapi.RegisterSignerAction{}.ObjectType()
 )
 
 // permitRequest returns a stored ContractRequest that a new host files for
@@ -51,7 +51,7 @@ func permitsRequest(permits ...*authapi.Clause) *userapi.SignedContractRequest {
 
 // answerIDs returns the IDs of the entries of store in insertion order,
 // leaving out the memberships the walk adds when a test indexes them
-// (connectWalk).
+// (authWalk).
 func answerIDs(store *swarmstate.Store) (ids []*astral.ObjectID) {
 	store.Each(func(id *astral.ObjectID, obj astral.Object) bool {
 		if sc, ok := obj.(*authapi.SignedContract); !ok || !userapi.IsMembership(sc.Contract) {
@@ -62,8 +62,8 @@ func answerIDs(store *swarmstate.Store) (ids []*astral.ObjectID) {
 	return ids
 }
 
-// walkFixture is an answerFixture whose auth is a real walk with the answer,
-// network and SeeObjects handlers of the module, and whose node holds a
+// walkFixture is an answerFixture whose auth is a real walk with the
+// Authorizers and the answer handler of the module, and whose node holds a
 // Membership from the user that carries the permits of powers.
 type walkFixture struct {
 	*answerFixture
@@ -78,9 +78,8 @@ func newWalkFixture(t *testing.T, powers []string, entries ...astral.Object) *wa
 	userKey := secp256k1api.New()
 	userID := secp256k1api.Identity(secp256k1api.PublicKey(userKey))
 	authority, mod := answerWalk(t, userID, f.nodeID)
-	authority.Add(authmod.Func[*authapi.SeeObjectsAction](mod.AuthorizeSeeObjects))
 	// why the set first: the membership the walk indexes goes to the set the
-	// module reads (connectWalk).
+	// module reads (authWalk).
 	mod.swarmState = f.mod.swarmState
 	seedMember(t, authority, userID, f.nodeID, time.Hour, powers...)
 	// why: the links of the node expire with its Membership.
@@ -239,7 +238,7 @@ func TestNodeWithoutOwnPermitDoesNotAnswer(t *testing.T) {
 		action  string
 		answers bool
 	}{
-		{"a Privileged node without the permit", managesSwarm, seeNodeStateType, false},
+		{"a Privileged node without the permit", managesSwarm, registerSignerType, false},
 		{"a Member holding the permit on its own node", nil, readObjectType, false},
 		{"a Privileged node holding the permit", managesSwarm, readObjectType, true},
 	} {
@@ -355,9 +354,9 @@ func (c signCounter) Sign(ctx *astral.Context, key *cryptoapi.PublicKey, obj cry
 // even when auth allows every action, as an external authority may.
 func TestDeniedPermitNeverSigned(t *testing.T) {
 	for _, denied := range []string{
-		sudoType, hostedAppType,
-		authapi.StoreObjectsAction{}.ObjectType(), authapi.AdminObjectsAction{}.ObjectType(),
-		authapi.ServeAppsAction{}.ObjectType(), connectType,
+		shellapi.SudoAction{}.ObjectType(), objectsapi.StoreObjectAction{}.ObjectType(),
+		apphost.HoldObjectAction{}.ObjectType(), objectsapi.DeleteObjectAction{}.ObjectType(),
+		apphost.RegisterHandlerAction{}.ObjectType(), nodes.ResolveEndpointsAction{}.ObjectType(),
 		apphost.ApproveAppRegistrationAction{}.ObjectType(), userapi.ApproveContractRequestAction{}.ObjectType(),
 		userapi.AnswerRequestAction{}.ObjectType(),
 	} {
@@ -547,7 +546,7 @@ func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 }
 
 // TestReactorLeavesMemberFilerToTheUser: the reactor of a Privileged node that
-// holds SeeObjects writes nothing for the request of a Member or a Trusted
+// holds SearchObject writes nothing for the request of a Member or a Trusted
 // filer that asks for it, and the user's approval through
 // userapi.answer_request on that node writes the batch.
 //
@@ -712,9 +711,9 @@ func TestAnswerContractFinishesCutBatch(t *testing.T) {
 }
 
 // partyKeys signs with each of keys, answers ErrKeyNotHeld for any other key,
-// and accepts every signature as connectVerifier does.
+// and accepts every signature as acceptingVerifier does.
 type partyKeys struct {
-	connectVerifier
+	acceptingVerifier
 	keys []*cryptoapi.PrivateKey
 }
 

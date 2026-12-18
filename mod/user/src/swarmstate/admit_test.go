@@ -193,7 +193,7 @@ func TestAnchorsByKind(t *testing.T) {
 			Issuer: u.id, Subject: m.id, Clauses: append([]*auth.Clause{nil}, memberM.Clauses...)}}, Reject},
 		{"MembershipWithDelegableRoleRejected", nil, delegable(t, membership(t, u, m), u, m), Reject},
 		{"ContractWithDerivedActionRejected", nil, contract(t, u, x, user.AdoptNodeAction{}.ObjectType(), later), Reject},
-		{"ContractWithOldActionRejected", []astral.Object{memberM}, contract(t, m, x, apphost.HostedAppAction{}.ObjectType(), later), Reject},
+		{"ContractWithOldActionRejected", []astral.Object{memberM}, contract(t, m, x, "mod.apphost.hosted_app_action", later), Reject},
 	}
 	tests = append(tests, requestCases(t, u, m)...)
 	tests = append(tests, answerCases(t, u, m)...)
@@ -334,5 +334,41 @@ func TestIsMemberIgnoresExpiryAndExpulsions(t *testing.T) {
 		if got := IsMember(set, u.id, tt.id); got != tt.member {
 			t.Errorf("%s: IsMember = %v, want %v", tt.name, got, tt.member)
 		}
+	}
+}
+
+// withClause re-signs sc with one more clause of type typ.
+func withClause(t *testing.T, sc *auth.SignedContract, typ string, issuer, subject key) *auth.SignedContract {
+	t.Helper()
+	c := *sc.Contract
+	c.Clauses = append(append([]*auth.Clause{}, sc.Clauses...), &auth.Clause{Type: astral.String8(typ)})
+	return signContract(t, &c, issuer, subject)
+}
+
+// TestInvalidContractInTheSetAnchorsNothing: a contract the set kept from
+// before auth.ValidateClause, with a clause the rule refuses beside valid
+// ones, makes no member, no manager and no hosted app.
+func TestInvalidContractInTheSetAnchorsNothing(t *testing.T) {
+	u, m, mgr, host, app := newKey(), newKey(), newKey(), newKey(), newKey()
+	const old = "mod.user.manage_swarm_action"
+	set := setOf(t,
+		withClause(t, membership(t, u, m), old, u, m),
+		withClause(t, membershipWith(t, u, mgr, managerRole), old, u, mgr),
+		membership(t, u, host),
+		withClause(t, contract(t, host, app, hostedRole, time.Now().Add(time.Hour)), old, host, app),
+	)
+
+	if IsMember(set, u.id, m.id) || len(Memberships(set, u.id, time.Time{})) != 1 {
+		t.Error("a membership with an invalid clause makes a member")
+	}
+	if IsHostedApp(set, u.id, app.id) {
+		t.Error("a hosting contract with an invalid clause makes a hosted app")
+	}
+	admit := AdmitAnchored(testKinds(), u.id, verifySig)
+	if got := admit(set, membershipWith(t, mgr, newKey(), trustedRole)); got != NotYet {
+		t.Errorf("a membership issued by the manager of an invalid membership: %v; want NotYet", got)
+	}
+	if got := admit(set, contract(t, m, newKey(), otherAction, time.Now().Add(time.Hour))); got != NotYet {
+		t.Errorf("a contract issued by the member of an invalid membership: %v; want NotYet", got)
 	}
 }
