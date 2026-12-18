@@ -2,11 +2,11 @@
 """While node2 is down: register the `f3-late` mesh app on node1.
 
 The app serves service `f3`, as the chain's other apps, so every app's
-follow reports it, and asks its host for discovery of it while the User
-answers on node1, as they do. The script waits until the app registered its handler and
-advertised, then LINGER seconds more, so node2 returns long after the
-registration and learns the app only through its swarm follow. It writes no
-facts: the oracle reads the late app's identity from its state file.
+follow reports it, and follows it as the User on node1, as they do. The
+script waits until the app registered its handler and advertised, then
+LINGER seconds more, so node2 returns long after the registration and learns
+the app only through its swarm state follow. It writes no facts: the oracle
+reads the late app's identity from its state file.
 """
 import time
 

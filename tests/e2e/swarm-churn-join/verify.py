@@ -2,6 +2,8 @@
 """Oracle: a node that joins with its own app is reached, and reaches every
 member's app, within 60 s, on the first attempt.
 
+- every node held every other node's app's hosted identity contract within
+  30 s, before the driver spawned node5's app;
 - all 20 pairs of the five apps answered within 60 s of node5's join
   (D11), read again live from the apps' state files;
 - every first call to and from node5's app answered `ok`: a joined member
@@ -19,6 +21,9 @@ PREFIX = "f3"
 RECOVER = 60.0
 
 f = load()["facts"]["churn_join"]
+assert not f.get("unsynced"), (
+    f"nodes that held no hosted identity contract of a remote app within 30 s of "
+    f"node5's join: {f['unsynced']}")
 assert f["ready_at"] is not None, (
     f"the 20 pairs did not answer within {RECOVER:.0f} s of node5's join; "
     f"missing {f['missing']}")

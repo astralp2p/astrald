@@ -7,7 +7,8 @@
   hosted on another member on the first attempt (astral-docs
   topics/app-routing.md, Reach: a host adds the hosted identity contract of each
   app it hosts to its SwarmState at registration, and every member pulls what it
-  lacks from the peers it is linked to);
+  lacks from the peers it is linked to); the driver spawned the apps once every
+  node held each remote app's contract, so no first call races that sync;
 - every app still runs: the rest of the chain depends on them.
 """
 from lib import apps, meshapps
