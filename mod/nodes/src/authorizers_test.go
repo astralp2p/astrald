@@ -175,3 +175,55 @@ func TestAuthorizersPassTheRolesTheTableNames(t *testing.T) {
 		})
 	}
 }
+
+// TestMemberRowsAnswerOnlyForARoleHolder holds that each member row asks the swarm member role once, for the actor, and passes only a holder.
+func TestMemberRowsAnswerOnlyForARoleHolder(t *testing.T) {
+	member, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
+	roles := &asked{swarmRoles: swarmRoles{members: []*astral.Identity{member}}}
+	mod := &Module{Deps: Deps{Auth: roles}, node: &identityNode{id: astral.GenerateIdentity()}}
+
+	for _, of := range []func(*astral.Identity) authapi.Authorizable{
+		func(a *astral.Identity) authapi.Authorizable {
+			return &nodesapi.ResolveEndpointsAction{Check: authapi.NewCheck(a)}
+		},
+		func(a *astral.Identity) authapi.Authorizable {
+			return &nodesapi.MigrateSessionAction{Check: authapi.NewCheck(a)}
+		},
+	} {
+		var handlers []authmod.TypedHandler
+		for _, h := range mod.Authorizers() {
+			if h.ActionType() == of(member).ObjectType() {
+				handlers = append(handlers, h)
+			}
+		}
+		if len(handlers) != 1 {
+			t.Fatalf("%s: %d handlers registered; want exactly one", of(member).ObjectType(), len(handlers))
+		}
+		handler := handlers[0]
+		handler.(interface{ Bind(authmod.Module) }).Bind(roles)
+		ctx := astral.NewContext(nil)
+
+		for actor, want := range map[*astral.Identity]bool{member: true, stranger: false, astral.Anyone: false} {
+			roles.roles = nil
+			if got := handler.Authorize(ctx, of(actor)); got != want {
+				t.Errorf("%s: actor %v passes %v; want %v", of(actor).ObjectType(), actor, got, want)
+			}
+			if len(roles.roles) != 1 || !roles.roles[0].IsEqual(actor) {
+				t.Errorf("%s: asked the roles of %v; want exactly the actor %v", of(actor).ObjectType(), roles.roles, actor)
+			}
+		}
+	}
+}
+
+// asked records the actors whose swarm member role the handler asked for.
+type asked struct {
+	swarmRoles
+	roles []*astral.Identity
+}
+
+func (s *asked) Authorize(ctx *astral.Context, a authapi.ActionObject) bool {
+	if _, ok := a.(*user.SwarmMemberRole); ok {
+		s.roles = append(s.roles, a.Actor())
+	}
+	return s.swarmRoles.Authorize(ctx, a)
+}
