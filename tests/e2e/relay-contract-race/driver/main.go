@@ -2,11 +2,11 @@
 // prints its facts as one JSON line.
 //
 // No node pushes a hosted identity contract at apphost.register, so a
-// provider's contract reaches the other nodes by sync alone. Each node runs a
+// provider's contract reaches the other nodes by sync alone. Each manager node runs a
 // consumer app that follows the service with reach=swarm, then a provider app
 // that advertises it. On the first available update for each remote provider,
 // the consumer waits until its node holds the provider's hosted identity
-// contract and calls it once, with no retry: 12 ordered pairs, each routed
+// contract and calls it once, with no retry: 9 ordered pairs, each routed
 // through the provider's node.
 //
 //	driver drive  <session.json>   joins node3 and node4, then the story; prints facts
@@ -34,6 +34,16 @@ const (
 
 // names is the roster, in order.
 var names = []string{"node1", "node2", "node3", "node4"}
+
+// consumerNodes are the nodes that host a consumer: the ones that hold the
+// manager role, node1 as the User's key node and node3 and node4 by their
+// join. node2 is a Member, which sees no offering of another node, so it hosts
+// a provider alone.
+var consumerNodes = []string{"node1", "node3", "node4"}
+
+// pairCount is the number of ordered (consumer, provider) pairs: each consumer
+// calls the provider on every other node.
+var pairCount = len(consumerNodes) * (len(names) - 1)
 
 // report is the facts of one run of the story.
 type report struct {
@@ -110,10 +120,10 @@ func step(r *report, name string, ok bool, format string, args ...any) error {
 	return nil
 }
 
-// judge returns an error unless every one of the 12 pairs was answered once
+// judge returns an error unless every one of the 9 pairs was answered once
 // within the budget and every provider served each remote consumer once.
 func judge(r *report) error {
-	want := len(names) * (len(names) - 1)
+	want := pairCount
 	if len(r.Pairs) != want {
 		return fmt.Errorf("%d pairs called; want %d: %+v", len(r.Pairs), want, r.Pairs)
 	}
@@ -126,10 +136,21 @@ func judge(r *report) error {
 		}
 	}
 	for _, name := range names {
-		if got := len(r.Served[name]); got != len(names)-1 {
-			return fmt.Errorf("the provider on %s served %d calls; want %d: %v", name, got, len(names)-1, r.Served[name])
+		if got, want := len(r.Served[name]), remoteConsumers(name); got != want {
+			return fmt.Errorf("the provider on %s served %d calls; want %d: %v", name, got, want, r.Served[name])
 		}
 	}
 	fmt.Fprintf(os.Stderr, "ok: %d pairs answered on the first call\n", want)
 	return nil
+}
+
+// remoteConsumers returns how many consumers sit on a node other than name.
+func remoteConsumers(name string) int {
+	n := 0
+	for _, c := range consumerNodes {
+		if c != name {
+			n++
+		}
+	}
+	return n
 }

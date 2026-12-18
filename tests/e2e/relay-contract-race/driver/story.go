@@ -7,9 +7,9 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// story opens a consumer's follow on every node, then starts a provider on
+// story opens a consumer's follow on every manager node, then starts a provider on
 // every node while the consumers call each remote provider on its first
-// available update, and records the 12 calls and what each provider served.
+// available update, and records the 9 calls and what each provider served.
 // It fails only when the flow cannot run.
 func story(ctx *astral.Context, s *session, r *report) error {
 	consumers, err := openConsumers(ctx, s, r)
@@ -52,7 +52,7 @@ func story(ctx *astral.Context, s *session, r *report) error {
 
 func openConsumers(ctx *astral.Context, s *session, r *report) ([]*consumer, error) {
 	var consumers []*consumer
-	for _, name := range names {
+	for _, name := range consumerNodes {
 		c, err := openConsumer(ctx, s, name)
 		if err != nil {
 			return consumers, err

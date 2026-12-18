@@ -14,6 +14,7 @@ package swarm
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	apphostcli "github.com/astralp2p/astral-go/api/apphost/client"
@@ -56,6 +57,12 @@ type Node struct {
 // note: the User answers on the carrier, so a carrier that does not hold the
 // User's key refuses the answer at the signing of the membership.
 func JoinAndAnswer(ctx *astral.Context, carrier, joiner Node, userToken string) (*auth.SignedContract, error) {
+	return JoinAndAnswerWith(ctx, carrier, joiner, userToken, "")
+}
+
+// JoinAndAnswerWith is JoinAndAnswer for a join that asks for powers, a comma
+// list of power words such as "manage_swarm".
+func JoinAndAnswerWith(ctx *astral.Context, carrier, joiner Node, userToken, powers string) (*auth.SignedContract, error) {
 	joinerID, err := astral.ParseIdentity(joiner.Identity)
 	if err != nil {
 		return nil, fmt.Errorf("joiner %q: %w", joiner.Identity, err)
@@ -67,7 +74,7 @@ func JoinAndAnswer(ctx *astral.Context, carrier, joiner Node, userToken string) 
 	answers := userclient.New(nil, connect(Node{Endpoint: carrier.Endpoint, Token: userToken}))
 	m, err := both(ctx,
 		func(ctx *astral.Context) (*auth.SignedContract, error) {
-			return joins.Join(ctx, carrier.Identity, "")
+			return joins.Join(ctx, carrier.Identity, powers)
 		},
 		func(ctx *astral.Context) error { return answerOpen(ctx, answers, joinerID) })
 	if err != nil {
@@ -116,12 +123,17 @@ func both(ctx *astral.Context, join func(*astral.Context) (*auth.SignedContract,
 }
 
 // answerOpen approves the open join request of joiner that the node
-// key reads, as the user, once the node can take the approval. It returns nil
-// after the approval and the node's refusal otherwise.
+// key reads, once the node can take the approval, as the issuer of the
+// proposal of its membership: the user, or the node itself when it holds
+// swarm_manager_role and the join asks for no more than manage_user_data. It
+// returns nil after the approval and the node's refusal otherwise.
 //
 // why the wait: the node lists a request from its filing, and refuses to
 // approve it until its set holds the proposal of the membership and the
 // joiner's signature on it.
+// why both signers: each signer finds only the proposal it issues, so an
+// approval as the wrong one is refused as not yet answerable (no proposal), or
+// for the node as having no power, and the other signer is tried next.
 func answerOpen(ctx *astral.Context, key *userclient.Client, joiner *astral.Identity) error {
 	for {
 		found := &openJoin{joiner: joiner}
@@ -129,9 +141,16 @@ func answerOpen(ctx *astral.Context, key *userclient.Client, joiner *astral.Iden
 			return fmt.Errorf("user.swarm_requests: %w", err)
 		}
 		if found.id != nil {
-			_, err := key.AnswerRequest(ctx, found.id, true, "user")
-			if err == nil || !usermod.IsNotYetAnswerable(err) {
-				return err
+			for _, as := range []string{"user", "node"} {
+				_, err := key.AnswerRequest(ctx, found.id, true, as)
+				switch {
+				case err == nil:
+					return nil
+				case as == "node" && strings.Contains(err.Error(), usermod.ErrNoPower.Error()):
+					// why: a join for more than manage_user_data is the user's to answer.
+				case !usermod.IsNotYetAnswerable(err):
+					return err
+				}
 			}
 		}
 		select {

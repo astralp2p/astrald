@@ -2,8 +2,8 @@
 
 node1 lets an app register as a finder, describer or searcher when the app is
 a local, non-node caller that node1 hosts: the hosted identity role backs the
-three register actions, and no contract is asked. An app cannot ask for
-StoreObject.
+three register actions, and no contract is asked. An app cannot obtain
+StoreObject by request: the request is filed and its approval is refused.
 
 - **roster** node1, node2 · **after** `adopt-node` · **destroys** true ·
   `host_listener`
@@ -22,9 +22,9 @@ StoreObject.
      node1 at once, for a run-unique id and word, within 8 s of the first
      lease. The driver reads every app's counter for each op.
 - **oracle** `verify.py`:
-  - `store`'s request was refused with
-    `invalid clause: mod.objects.store_object_action: not grantable` (the
-    driver's `store_not_grantable` check).
+  - `store`'s request for StoreObject got no contract: the call ended at its
+    10 s window with `no power` as the last answer of the approver (the
+    driver's `store_refused_no_power` check).
   - Every cell answers a lease of exactly 10 s.
   - node1's own token is refused on each op, with `not permitted` or
     `node identity cannot register as an external discoverer`. The text seen
@@ -50,13 +50,17 @@ the self-registration error. The oracle accepts either text.
 
 ## Why `store` is refused its request
 
-`mod.objects.store_object_action` carries no grantable marker, so
-`auth.ValidateClause` in astral-go refuses it as a requested clause, and
-`apphost.request_contract` refuses it at once, before it files a request. An
-app keeps its data in its own VFS. A refusal with any other text, or a
-contract, fails the check.
+Every registered action may be a clause, so `apphost.request_contract` files
+the request for `mod.objects.store_object_action` and waits. The User's key
+node answers it, and the answer is refused with "no power": an action clause
+grants nothing at hop > 0 unless a ChainRoot role maps it (`SwarmTrustedMemberRole`
+and `vfs.OwnerRole`), and none maps StoreObject at an app, one hop from the
+node. The refusal is the approver's, so it surfaces as the last answer when
+the request's window ends and not as an immediate refusal. A contract fails the
+check, and so does any other last answer. An app keeps its data in its own VFS.
 
 ## Lingering state
 
 Every accepted lease is 10 s and the apps exit with the driver, so node1
-drops each registration once its lease lapses. No request is filed.
+drops each registration once its lease lapses. The request for StoreObject
+stays open in the swarm state until its own timeout and is never approved.

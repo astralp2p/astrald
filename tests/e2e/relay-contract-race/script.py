@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Driver: four swarm nodes, 12 provider/consumer pairs, each first call routed
+"""Driver: four swarm nodes, 9 provider/consumer pairs, each first call routed
 through the provider's node once sync delivered its hosted identity contract,
 with no hosted identity contract pushed.
 
 The flow runs in a Go program (driver/) built from this repository's pinned
-astral-go: node3 and node4 join the swarm, and each node's consumer calls each
+astral-go: node3 and node4 join the swarm with manage_swarm, and each of the three
+manager nodes' consumer calls each
 remote provider once, on the provider's first available update, once the
 consumer's node holds the provider's hosted identity contract. It prints one
 JSON line of facts and judges nothing.

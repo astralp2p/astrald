@@ -51,8 +51,16 @@ func connect(ep, token string) *astrald.Client { return astrald.New(apphost.NewR
 
 func admin(n node) *astrald.Client { return connect(n.Endpoint, n.Token) }
 
-// joinSwarm makes node3 and node4 join through node1 while the User answers
-// there, each after node1 and the new node learn each other's endpoint. The
+// joinPowers is what node3 and node4 ask for when they join.
+//
+// why: a node sees the offerings of another node's open and private bindings
+// only through the manager role (DiscoverServiceAction), and no clause grants
+// a Member a discovery on another node. The consumers sit on the nodes that
+// hold it.
+const joinPowers = "manage_swarm"
+
+// joinSwarm makes node3 and node4 join through node1 with joinPowers while the
+// User answers there, each after node1 and the new node learn each other's endpoint. The
 // swarm state tells node2 and the other new node the rest.
 func joinSwarm(ctx *astral.Context, s *session) error {
 	n1 := s.Nodes["node1"]
@@ -64,7 +72,7 @@ func joinSwarm(ctx *astral.Context, s *session) error {
 		if err := addEndpoint(ctx, admin(n), n1); err != nil {
 			return err
 		}
-		if _, err := swarm.JoinAndAnswer(ctx, n1.Node, n.Node, s.Facts.UserToken); err != nil {
+		if _, err := swarm.JoinAndAnswerWith(ctx, n1.Node, n.Node, s.Facts.UserToken, joinPowers); err != nil {
 			return fmt.Errorf("joining %s through node1: %w", name, err)
 		}
 	}

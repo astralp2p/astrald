@@ -3,7 +3,9 @@
 On four swarm nodes, every consumer app calls every remote provider app once, on
 the provider's first available discovery update, once the consumer's node holds
 the provider's hosted identity contract, and every call routes through the
-provider's node: 12 ordered pairs, no `route_not_found`, no retry. No node
+provider's node: 9 ordered pairs, no `route_not_found`, no retry. The consumers
+sit on node1, node3 and node4, the nodes that hold the manager role; node2, a
+Member, hosts a provider alone (see "The consumers" below). No node
 pushes a hosted identity contract to its siblings, so each consumer's node
 obtains the provider's contract by sync alone.
 
@@ -13,23 +15,22 @@ obtains the provider's contract by sync alone.
 - **driver** `script.py` — runs `driver/` (Go, this repository's astral-go)
   in `drive` mode:
   - node1 and node3, then node1 and node4, learn each other's endpoint;
-    node3 and node4 each join through node1, and the User answers the join
-    request on node1 (`tests/e2e/internal/swarm` `JoinAndAnswer`);
+    node3 and node4 each join through node1 asking for `manage_swarm`, and the
+    User answers the join request on node1 (`tests/e2e/internal/swarm` `JoinAndAnswer`);
   - within 30 s, `nodes.links` on every node holds a link to each other node;
-  - on every node, a consumer app registered on the node asks its host for
-    discovery of `relay-race` while the User answers on node1, and waits at
+  - on node1, node3 and node4, a consumer app registered on the node waits at
     most 30 s on each other node until `apphost.hosts` there names its node,
     since a member answers a discovery carried in the app's name only once
     sync delivered the app's hosted identity contract; it then opens a
     `services.discover` follow with `reach=swarm`, whose initial outcome is
-    complete and granted (`follows_open_and_complete`);
+    complete (`follows_open_and_complete`);
   - on every node, one after another, a provider app registers, serves `echo`
     and advertises `relay-race`;
   - each consumer, on the first available update for each provider on
     another node, waits at most 30 s until `apphost.hosts` on its node names
     the provider's node, then calls its `echo` once, with no retry, and times
     the call.
-- **oracle** `verify.py` — every step held; each of the 12 ordered pairs was
+- **oracle** `verify.py` — every step held; each of the 9 ordered pairs was
   called once and answered, with no error, in under 1.5 s; each provider
   served each remote consumer exactly once. The story holds again with fresh
   identities (`driver verify`).
@@ -50,14 +51,23 @@ that each call routes, not which path delivered the contract.
 The call budget of 1.5 s is a relayed round trip on four linked siblings: a
 call over it means routing was slow, and the oracle fails it.
 
-## The consumers' clause
+## The consumers
 
-Each consumer asks its host for a `DiscoverService` clause scoped to
-`relay-race` with `apphost.request_contract`, and the User answers on node1
-(`tests/e2e/internal/provider` `RequestClauses`). A follow therefore opens with
-a complete initial outcome and no `services.not_granted`: the step
-`follows_open_and_complete` fails on the notice. node1's consumer is hosted on
-a Privileged node and sees every provider without a clause; the consumers of
-node2 to node4 are Members, so a provider on another Member is theirs to see
-through the clause's chain alone (`isSwarmCaller`,
-`mod/services/src/visibility.go`).
+A consumer asks for no clause. Since the auth rework (#835) a
+`DiscoverService` clause grants nothing to an app at hop > 0, because no
+ChainRoot role maps it, so no app or node gets a discovery on another node by
+contract. What decides is the caller's standing on the node that answers: a
+discovery is answered with every open offering for a swarm caller, an app
+hosted on the answering node or on a manager of the swarm
+(`isSwarmCaller`, `mod/services/src/visibility.go`; `IsSwarmApp`,
+`mod/apphost/src/swarm_app.go`), and the follow's initial outcome is complete.
+It still carries a `services.not_granted` for `relay-race`, since that notice
+names the services the caller holds no clause for and none can hold one; the
+step ignores it and the calls prove the consumer sees every provider.
+
+node1 holds the manager role through `user.bootstrap`, and node3 and node4 join
+with `manage_swarm`, so a consumer on any of them is a swarm caller on every
+node. node2 joined as a Member by `adopt-node`: its consumer would be a swarm
+caller on node2 alone, and node3 and node4 would answer it not granted. So
+node2 hosts a provider and no consumer, which leaves 3 consumers times 3
+remote providers.

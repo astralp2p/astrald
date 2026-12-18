@@ -22,10 +22,11 @@ every node, with the contract that follows the Approval.
 - **oracle** `verify.py` with the same program — within 90 s every one of the
   three nodes holds, in its own set of entries: the request of node2; an
   Approval of it by node1; the Decline by node3; exactly one signed contract
-  that names the request and has node2 as its subject, the app's result, with
-  both signatures; and node3's Membership with swarm_manager_role. Each node
-  reports the request `fulfilled`. After 5 s the oracle reads the sets again, so an answer
-  or a second contract that arrives late fails it.
+  that names the request and has node2 as its issuer, the app's result (its
+  subject is the app's new identity), with both signatures; and node3's
+  Membership with swarm_manager_role. Each node reports the request
+  `fulfilled`. After 5 s the oracle reads the sets again, so an answer or a
+  second contract that arrives late fails it.
 
 ## Why a registration and not a contract request
 

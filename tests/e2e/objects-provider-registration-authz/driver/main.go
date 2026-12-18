@@ -37,11 +37,11 @@ const (
 	notPermitted  = "not permitted"
 	selfRefusal   = "node identity cannot register as an external discoverer"
 	originRefusal = "origin not allowed: network"
-	notGrantable  = "invalid clause: mod.objects.store_object_action: not grantable"
+	noPower       = "no power"
 )
 
 // matrix names the apps node1 hosts. Each registers for every role by its
-// hosted identity role; store first asks for StoreObject and is refused.
+// hosted identity role; store first asks for StoreObject and gets no contract.
 var matrix = []string{"app", "store"}
 
 func main() {
@@ -163,17 +163,25 @@ func startApps(ctx *astral.Context, user *astrald.Client, n1 provider.Node) (map
 	return providers, stop, nil
 }
 
+// storeWindow bounds the request for StoreObject.
+//
+// why: node1 hosts the app and holds the User's key, so it answers the request
+// at the first try; the refusal is the same on every later try.
+const storeWindow = 10 * time.Second
+
 // requestStore asks node1 for StoreObject as app, with the User as the
-// answerer, and checks that apphost.request_contract refuses it with
-// notGrantable: auth.ValidateClause in astral-go refuses an action with no
-// grantable marker.
+// answerer, and checks that no contract comes: the request is filed, since
+// every registered action may be a clause, and the answerer's approval is
+// refused with "no power" (the last answer apphost.request_contract reports
+// when its window ends), because no role that roots a chain maps the action
+// at the app, one hop from the node.
 func requestStore(ctx *astral.Context, app *provider.App, user *astrald.Client, f *facts) error {
-	cctx, cancel := ctx.WithTimeout(callTimeout)
+	cctx, cancel := ctx.WithTimeout(storeWindow)
 	defer cancel()
 	err := provider.RequestClauses(cctx, app.Client, user, &auth.Clause{Type: astral.String8(objects.StoreObjectAction{}.ObjectType())})
 	f.StoreRequest = fmt.Sprint(err)
-	return f.checks.Check("store_not_grantable", err != nil && strings.Contains(err.Error(), notGrantable),
-		"apphost.request_contract for StoreObject answered %q; want a refusal with %q", f.StoreRequest, notGrantable)
+	return f.checks.Check("store_refused_no_power", err != nil && strings.Contains(err.Error(), noPower),
+		"apphost.request_contract for StoreObject answered %q; want no contract, and a last answer of %q", f.StoreRequest, noPower)
 }
 
 // registerMatrix makes every app call every register op with its own token,

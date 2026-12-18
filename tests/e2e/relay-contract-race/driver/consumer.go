@@ -10,7 +10,6 @@ import (
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
-	"github.com/astralp2p/astrald/tests/e2e/internal/provider"
 )
 
 // directory names the node of each provider app, by the app's identity.
@@ -25,18 +24,14 @@ type consumer struct {
 	stop   func()
 }
 
-// openConsumer registers a consumer app on the named node, has it ask its host
-// for discovery of the service while the User answers on node1, waits until
-// every other node holds its hosted identity contract, and opens its swarm
-// follow. It returns once the follow's initial outcome arrived complete.
+// openConsumer registers a consumer app on the named node, waits until every
+// other node holds its hosted identity contract, and opens its swarm follow.
+// The app asks for no clause: it is a swarm caller on the nodes that see it as
+// hosted by a manager. It returns once the follow's initial outcome arrived complete.
 func openConsumer(ctx *astral.Context, s *session, name string) (*consumer, error) {
 	a, err := register(ctx, s.Nodes[name])
 	if err != nil {
 		return nil, fmt.Errorf("registering the consumer on %s: %w", name, err)
-	}
-	user := connect(s.Nodes["node1"].Endpoint, s.Facts.UserToken)
-	if err := provider.RequestClauses(ctx, a.client, user, provider.DiscoveryClause(service)); err != nil {
-		return nil, fmt.Errorf("the discovery clause of the consumer on %s: %w", name, err)
 	}
 	if err := awaitSynced(ctx, s, name, a); err != nil {
 		return nil, err
@@ -74,7 +69,12 @@ func awaitSynced(ctx *astral.Context, s *session, name string, a *app) error {
 }
 
 // awaitInitial reads the follow up to its initial outcome, which must be
-// complete and granted: a services.not_granted fails it.
+// complete.
+//
+// why a services.not_granted passes: it names the services the caller holds no
+// discovery clause for, and no app holds one since the auth rework, so every
+// follow carries it. What the consumer sees is decided by its standing, a
+// swarm caller on every node, and the calls prove it.
 func (c *consumer) awaitInitial() error {
 	timeout := time.After(converge)
 	for {
@@ -86,7 +86,6 @@ func (c *consumer) awaitInitial() error {
 			case ev.Err != nil:
 				return ev.Err
 			case ev.NotGranted != nil:
-				return fmt.Errorf("not granted: %v", ev.NotGranted)
 			case ev.Initial != nil && !ev.Initial.Complete:
 				return fmt.Errorf("incomplete initial outcome: %v", ev.Initial.Incomplete)
 			case ev.Initial != nil:
