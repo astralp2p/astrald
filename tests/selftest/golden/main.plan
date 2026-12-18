@@ -142,24 +142,25 @@ w52 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
            config node2.tcp.link_ping_timeout = "10s"
 w53 local: bootstrap-user-software-key* → adopt-node*
            → services-carry-eos-retry
-w54 local: bootstrap-user-software-key* → repo-removal-sticks
-w55 local: bootstrap-user-software-key* → fs-watch-restart-restore
-w56 local: bootstrap-user-software-key* → fs-index-restart-reconcile
-w57 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w58 local: bootstrap-user-software-key* → hold-isolation
+w54 local: bootstrap-user-software-key* → adopt-node* → join-powers
+w55 local: bootstrap-user-software-key* → repo-removal-sticks
+w56 local: bootstrap-user-software-key* → fs-watch-restart-restore
+w57 local: bootstrap-user-software-key* → fs-index-restart-reconcile
+w58 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
+w59 local: bootstrap-user-software-key* → hold-isolation
            config node1.objects.purge_floor = "0s"
-w59 local: bootstrap-user-software-key* → indexer-cursor
-w60 local: bootstrap-user-software-key* → indexing-fs-watch-feed
-w61 local: bootstrap-user-software-key* → swarm-adopt
-w62 local: bootstrap-user-software-key* → blueprint-survives-restart
-w63 local: distribution-gate-setup
+w60 local: bootstrap-user-software-key* → indexer-cursor
+w61 local: bootstrap-user-software-key* → indexing-fs-watch-feed
+w62 local: bootstrap-user-software-key* → swarm-adopt
+w63 local: bootstrap-user-software-key* → blueprint-survives-restart
+w64 local: distribution-gate-setup
            config node1.apphost.gate = {}
-w64 local: import-user-software-key
-w65 local: bootstrap-user-op
-w66 local: bootstrap-passphrase
-w67 local: claim-race
-w68 local: introduce-node-setup → introduce-node
-w69 local: join-pending-setup → join-restart-carrier → join-restart-joiner
+w65 local: import-user-software-key
+w66 local: bootstrap-user-op
+w67 local: bootstrap-passphrase
+w68 local: claim-race
+w69 local: introduce-node-setup → introduce-node
+w70 local: join-pending-setup → join-restart-carrier → join-restart-joiner
            → join-complete
-w70 local: expel-management-node
-w71 local: concurrent-adoption
+w71 local: expel-management-node
+w72 local: concurrent-adoption

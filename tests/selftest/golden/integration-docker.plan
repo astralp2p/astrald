@@ -140,24 +140,25 @@ w51 docker: bootstrap-user-software-key* → adopt-node* → link-prefer-live
             config node2.tcp.link_ping_timeout = "10s"
 w52 docker: bootstrap-user-software-key* → adopt-node*
             → services-carry-eos-retry
-w53 docker: bootstrap-user-software-key* → fs-watch-restart-restore
-w54 docker: bootstrap-user-software-key* → fs-index-restart-reconcile
-w55 docker: bootstrap-user-software-key* → repo-removal-sticks
-w56 docker: bootstrap-user-software-key* → indexing-fs-watch-feed
-w57 docker: bootstrap-user-software-key* → hold-isolation
+w53 docker: bootstrap-user-software-key* → adopt-node* → join-powers
+w54 docker: bootstrap-user-software-key* → fs-watch-restart-restore
+w55 docker: bootstrap-user-software-key* → fs-index-restart-reconcile
+w56 docker: bootstrap-user-software-key* → repo-removal-sticks
+w57 docker: bootstrap-user-software-key* → indexing-fs-watch-feed
+w58 docker: bootstrap-user-software-key* → hold-isolation
             config node1.objects.purge_floor = "0s"
-w58 docker: bootstrap-user-software-key* → blueprint-survives-restart
-w59 docker: bootstrap-user-software-key* → indexer-cursor
-w60 docker: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w61 docker: bootstrap-user-software-key* → swarm-adopt
-w62 docker: bootstrap-user-op
-w63 docker: import-user-software-key
-w64 docker: introduce-node-setup → introduce-node
-w65 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
+w59 docker: bootstrap-user-software-key* → blueprint-survives-restart
+w60 docker: bootstrap-user-software-key* → indexer-cursor
+w61 docker: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
+w62 docker: bootstrap-user-software-key* → swarm-adopt
+w63 docker: bootstrap-user-op
+w64 docker: import-user-software-key
+w65 docker: introduce-node-setup → introduce-node
+w66 docker: join-pending-setup → join-restart-carrier → join-restart-joiner
             → join-complete
-w66 docker: distribution-gate-setup
+w67 docker: distribution-gate-setup
             config node1.apphost.gate = {}
-w67 docker: bootstrap-passphrase
-w68 docker: claim-race
-w69 docker: expel-management-node
-w70 docker: concurrent-adoption
+w68 docker: bootstrap-passphrase
+w69 docker: claim-race
+w70 docker: expel-management-node
+w71 docker: concurrent-adoption

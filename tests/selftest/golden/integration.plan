@@ -136,24 +136,25 @@ w51 local: bootstrap-user-software-key* → adopt-node* → link-prefer-live
            config node2.tcp.link_ping_timeout = "10s"
 w52 local: bootstrap-user-software-key* → adopt-node*
            → services-carry-eos-retry
-w53 local: bootstrap-user-software-key* → fs-watch-restart-restore
-w54 local: bootstrap-user-software-key* → fs-index-restart-reconcile
-w55 local: bootstrap-user-software-key* → repo-removal-sticks
-w56 local: bootstrap-user-software-key* → indexing-fs-watch-feed
-w57 local: bootstrap-user-software-key* → hold-isolation
+w53 local: bootstrap-user-software-key* → adopt-node* → join-powers
+w54 local: bootstrap-user-software-key* → fs-watch-restart-restore
+w55 local: bootstrap-user-software-key* → fs-index-restart-reconcile
+w56 local: bootstrap-user-software-key* → repo-removal-sticks
+w57 local: bootstrap-user-software-key* → indexing-fs-watch-feed
+w58 local: bootstrap-user-software-key* → hold-isolation
            config node1.objects.purge_floor = "0s"
-w58 local: bootstrap-user-software-key* → blueprint-survives-restart
-w59 local: bootstrap-user-software-key* → indexer-cursor
-w60 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
-w61 local: bootstrap-user-software-key* → swarm-adopt
-w62 local: bootstrap-user-op
-w63 local: import-user-software-key
-w64 local: introduce-node-setup → introduce-node
-w65 local: join-pending-setup → join-restart-carrier → join-restart-joiner
+w59 local: bootstrap-user-software-key* → blueprint-survives-restart
+w60 local: bootstrap-user-software-key* → indexer-cursor
+w61 local: bootstrap-user-software-key* → basic-strategy-stalled-negotiation
+w62 local: bootstrap-user-software-key* → swarm-adopt
+w63 local: bootstrap-user-op
+w64 local: import-user-software-key
+w65 local: introduce-node-setup → introduce-node
+w66 local: join-pending-setup → join-restart-carrier → join-restart-joiner
            → join-complete
-w66 local: distribution-gate-setup
+w67 local: distribution-gate-setup
            config node1.apphost.gate = {}
-w67 local: bootstrap-passphrase
-w68 local: claim-race
-w69 local: expel-management-node
-w70 local: concurrent-adoption
+w68 local: bootstrap-passphrase
+w69 local: claim-race
+w70 local: expel-management-node
+w71 local: concurrent-adoption
