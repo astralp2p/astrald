@@ -23,6 +23,7 @@ bootstrap-passphrase
 claim-race
 app-token-lifecycle
 authorizers-persist
+authorizer-answers
 app-register-reattach
 adopt-node
 adopt-refusals

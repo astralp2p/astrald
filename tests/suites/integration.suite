@@ -95,6 +95,7 @@ messaging-two-node
 basic-strategy-stalled-endpoint-released
 manager-setup
 authorizers-persist
+authorizer-answers
 app-register-reattach
 indexer-cursor
 swarm-member-restart

@@ -3,8 +3,8 @@ w0 local:  smoke → mcp-origin → claim-window → app-register-unclaimed
            → app-handler-unroute → app-call-local → app-routing-two-apps
            → app-op-surface → bootstrap-user-software-key
            → claimed-node-keeps-owner → app-token-lifecycle
-           → authorizers-persist → app-register-reattach → fs-watch
-           → fs-index-live → registration-lease → app-index-provider
+           → authorizers-persist → authorizer-answers → app-register-reattach
+           → fs-watch → fs-index-live → registration-lease → app-index-provider
            → app-describe-provider → app-search-provider → app-discover-local
            → basic-strategy-gw-cycle → adopt-node → adopt-refusals
            → object-store → app-query → app-register-host-approves

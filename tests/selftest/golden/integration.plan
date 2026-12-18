@@ -4,11 +4,12 @@ w0 local:  smoke → claim-window → token-less-setup → signer-app
            → manager-setup → bootstrap-user-software-key → fs-watch
            → fs-index-live → registration-lease → app-describe-provider
            → app-search-provider → app-discover-local → authorizers-persist
-           → app-register-reattach → app-index-provider → app-token-lifecycle
-           → claimed-node-keeps-owner → basic-strategy-gw-cycle → adopt-node
-           → app-register-host-approves → apphost-origin → sign-contract-guard
-           → swarm-authz-matrix → swarmstate-vfs-read-gate → vfs-access-by-role
-           → object-store → app-call-remote → app-ping-pong → app-reject-code
+           → authorizer-answers → app-register-reattach → app-index-provider
+           → app-token-lifecycle → claimed-node-keeps-owner
+           → basic-strategy-gw-cycle → adopt-node → app-register-host-approves
+           → apphost-origin → sign-contract-guard → swarm-authz-matrix
+           → swarmstate-vfs-read-gate → vfs-access-by-role → object-store
+           → app-call-remote → app-ping-pong → app-reject-code
            → app-op-surface-remote → app-finder-read → app-searcher-swarm
            → objects-provider-read-robustness → app-query → app-discover-follow
            → app-discover-swarm → app-blueprint-sync → mcp-peer
