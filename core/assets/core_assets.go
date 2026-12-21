@@ -17,6 +17,14 @@ var _ Assets = &CoreAssets{}
 
 var dbOpen func(string) gorm.Dialector
 
+// SQLiteDialector returns a gorm dialector for dsn over the sqlite driver of
+// this build.
+// note: module tests open their databases through it, so a test binary links
+// only the driver that the node links.
+func SQLiteDialector(dsn string) gorm.Dialector {
+	return dbOpen(dsn)
+}
+
 // dbSettings is the query part of a database DSN: the concurrency pragmas.
 // Set by whichever sqlite build variant is compiled in; the two drivers spell
 // their pragmas differently.

@@ -7,14 +7,14 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/objects"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
 // memDB is the user module database in memory.
 func memDB() *DB {
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		panic(err)
 	}

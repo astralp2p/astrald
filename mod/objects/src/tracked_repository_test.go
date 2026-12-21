@@ -6,9 +6,9 @@ import (
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astrald/core/assets"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/objects/mem"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -16,7 +16,7 @@ import (
 func newTrackingModule(t *testing.T) *Module {
 	t.Helper()
 
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

@@ -7,15 +7,15 @@ import (
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astrald/core/assets"
 	secp256k1src "github.com/astralp2p/astrald/mod/secp256k1/src"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
 func newKeyIndexModule(t *testing.T) *Module {
 	t.Helper()
 
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

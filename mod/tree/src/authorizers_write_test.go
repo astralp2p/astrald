@@ -8,7 +8,7 @@ import (
 	treeapi "github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
-	"github.com/glebarez/sqlite"
+	"github.com/astralp2p/astrald/core/assets"
 	"gorm.io/gorm"
 )
 
@@ -116,7 +116,7 @@ func checkWriteAsked(t *testing.T, name string, authority *recordingAuth, caller
 func newWriteTree(t *testing.T, authority *recordingAuth) *Module {
 	t.Helper()
 
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

@@ -27,13 +27,13 @@ import (
 	"github.com/astralp2p/astral-go/lib/ipc"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
+	"github.com/astralp2p/astrald/core/assets"
 	_ "github.com/astralp2p/astrald/mod/all"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/crypto"
 	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/resources"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -189,7 +189,7 @@ func acceptanceWriteKey(t *testing.T, res *resources.FileResources, key astral.O
 func acceptanceOpenDB(t *testing.T, path string) *gorm.DB {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open(path+"?_pragma=busy_timeout(10000)"), &gorm.Config{})
+	db, err := gorm.Open(assets.SQLiteDialector(path+"?_pragma=busy_timeout(10000)"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open %v: %v", path, err)
 	}

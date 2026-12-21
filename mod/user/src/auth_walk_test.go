@@ -16,7 +16,6 @@ import (
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	"github.com/astralp2p/astrald/resources"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -130,7 +129,7 @@ func authWalk(t *testing.T, userID, nodeID *astral.Identity) (*authsrc.Module, *
 	t.Helper()
 
 	// why silent: an index lookup of a new contract logs "record not found".
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Discard})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{Logger: logger.Discard})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

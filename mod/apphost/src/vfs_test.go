@@ -17,7 +17,6 @@ import (
 	"github.com/astralp2p/astrald/mod/vfs"
 	vfssrc "github.com/astralp2p/astrald/mod/vfs/src"
 	"github.com/astralp2p/astrald/resources"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -71,7 +70,7 @@ func realVFSRegistrar(t *testing.T) (*Module, *gorm.DB) {
 
 	mod := hostingRegistrar(t)
 
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

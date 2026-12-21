@@ -13,7 +13,7 @@ import (
 	shellapi "github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	"github.com/glebarez/sqlite"
+	"github.com/astralp2p/astrald/core/assets"
 	"gorm.io/gorm"
 )
 
@@ -72,7 +72,7 @@ func (a testAction) ApplyConstraints(cs *astral.Bundle) bool {
 func testModule(t *testing.T) *Module {
 	t.Helper()
 
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
