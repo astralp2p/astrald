@@ -76,9 +76,23 @@ func TestCreationTimeMoveKeepsIt(t *testing.T) {
 func TestCreationTimeTouchKeepsIt(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	addFile(t, mod, vol, vol.RootID, "f", "x")
+
+	entry := changeTestEntry(t, changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": "/f"}))
+
+	if got := creationTimeOf(entry); got != testCreationTime {
+		t.Errorf("answered creation time %d, want %d", got, testCreationTime)
+	}
+	if row := changeTestMustFind(t, mod, vol, "/f"); row.CreationTime != testCreationTime {
+		t.Errorf("stored creation time %d, want %d", row.CreationTime, testCreationTime)
+	}
+}
+
+func TestCreationTimeChtimesKeepsIt(t *testing.T) {
+	mod, vol, _ := changeTestModule(t)
+	addFile(t, mod, vol, vol.RootID, "f", "x")
 	when := time.Date(2030, 1, 2, 3, 4, 5, 6, time.UTC)
 
-	entry := changeTestEntry(t, changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": "/f", "time": when.Format(time.RFC3339Nano)}))
+	entry := changeTestEntry(t, changeTestCall(t, mod.OpChtimes, vol, map[string]any{"path": "/f", "time": when.Format(time.RFC3339Nano)}))
 
 	if got := creationTimeOf(entry); got != testCreationTime {
 		t.Errorf("answered creation time %d, want %d", got, testCreationTime)

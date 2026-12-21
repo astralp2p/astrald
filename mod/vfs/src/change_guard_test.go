@@ -16,10 +16,11 @@ type writeOpsCase struct {
 }
 
 var writeOpsCases = map[string]writeOpsCase{
-	"mkdir":  {func(mod *Module) any { return mod.OpMkdir }, map[string]any{"path": "/n"}},
-	"touch":  {func(mod *Module) any { return mod.OpTouch }, map[string]any{"path": "/f"}},
-	"remove": {func(mod *Module) any { return mod.OpRemove }, map[string]any{"path": "/f"}},
-	"move":   {func(mod *Module) any { return mod.OpMove }, map[string]any{"from": "/f", "to": "/g"}},
+	"mkdir":   {func(mod *Module) any { return mod.OpMkdir }, map[string]any{"path": "/n"}},
+	"touch":   {func(mod *Module) any { return mod.OpTouch }, map[string]any{"path": "/f"}},
+	"chtimes": {func(mod *Module) any { return mod.OpChtimes }, map[string]any{"path": "/f", "time": "2026-01-01T00:00:00Z"}},
+	"remove":  {func(mod *Module) any { return mod.OpRemove }, map[string]any{"path": "/f"}},
+	"move":    {func(mod *Module) any { return mod.OpMove }, map[string]any{"from": "/f", "to": "/g"}},
 }
 
 // TestWriteOpsReadClauseDoesNotAllowChanging: a ReadAction clause refuses every change op and changes nothing; a

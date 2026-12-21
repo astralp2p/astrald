@@ -165,6 +165,7 @@ var opActions = map[string][]string{
 	"user.swarm_status":        {"user.SeeSwarmAction"},
 
 	"vfs.authorize":     {"vfs.ReadAction"}, // note: ReadAction is asked for the node only; the evaluated actor is asked user.SeeSwarmAction through User.AuthorizeSwarmStateRead.
+	"vfs.chtimes":       {"vfs.WriteAction"},
 	"vfs.create":        {"vfs.ManageAction"},
 	"vfs.ls":            {"vfs.ReadAction"},
 	"vfs.mkdir":         {"vfs.WriteAction"},
