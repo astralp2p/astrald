@@ -174,7 +174,7 @@ func (v *vfs) Remove(ctx *astral.Context, path string, recursive bool) error {
 	return v.mod.changeVFS(vol, func(c *change) error { return c.removeEntry(names, recursive) })
 }
 
-func (v *vfs) Touch(ctx *astral.Context, path string, modTime time.Time) (entry *vfsapi.Entry, err error) {
+func (v *vfs) Chtimes(ctx *astral.Context, path string, modTime time.Time) (entry *vfsapi.Entry, err error) {
 	vol, names, err := v.open(ctx, writeAt(path))
 	if err != nil {
 		return nil, err

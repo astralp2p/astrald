@@ -99,11 +99,12 @@ func expectRefusedOnOtherVFS(t *testing.T, a *acceptanceNode, app, other *accept
 	expectError(t, "vfs.write on another VFS", answer, err, vfs.ErrNotPermitted)
 
 	refusals := map[string]query.Args{
-		"vfs.ls":     {"vfs": theirs, "path": "/"},
-		"vfs.stat":   {"vfs": theirs, "path": "/theirs.txt"},
-		"vfs.move":   {"vfs": theirs, "from": "/theirs.txt", "to": "/moved.txt"},
-		"vfs.touch":  {"vfs": theirs, "path": "/theirs.txt"},
-		"vfs.remove": {"vfs": theirs, "path": "/theirs.txt"},
+		"vfs.ls":      {"vfs": theirs, "path": "/"},
+		"vfs.stat":    {"vfs": theirs, "path": "/theirs.txt"},
+		"vfs.move":    {"vfs": theirs, "from": "/theirs.txt", "to": "/moved.txt"},
+		"vfs.touch":   {"vfs": theirs, "path": "/theirs.txt"},
+		"vfs.chtimes": {"vfs": theirs, "path": "/theirs.txt", "time": "2026-01-01T00:00:00Z"},
+		"vfs.remove":  {"vfs": theirs, "path": "/theirs.txt"},
 	}
 	for method, args := range refusals {
 		answer, err := a.call(app.client, method, args)
@@ -220,14 +221,14 @@ func expectStatfs(t *testing.T, a *acceptanceNode, c *astrald.Client, vfsID *ast
 	}
 }
 
-// acceptanceOps are the twelve operations of the vfs module, each with arguments that name the node's own VFS.
+// acceptanceOps are the thirteen operations of the vfs module, each with arguments that name the node's own VFS.
 var acceptanceOps = []string{
 	"vfs.ls", "vfs.stat", "vfs.statfs", "vfs.read", "vfs.write", "vfs.mkdir",
-	"vfs.move", "vfs.remove", "vfs.touch", "vfs.volumes", "vfs.create", "vfs.set_quota",
+	"vfs.move", "vfs.remove", "vfs.touch", "vfs.chtimes", "vfs.volumes", "vfs.create", "vfs.set_quota",
 }
 
 // TestAcceptanceTokenlessSessionReachesNoOperation (acceptance criterion 5): a local apphost session without a
-// token is refused for each of the twelve operations, on a claimed node.
+// token is refused for each of the thirteen operations, on a claimed node.
 //
 // note: a session without a token calls as the node, so each refusal is the gate's: the same
 // operations called by the node inside the node succeed.
@@ -249,6 +250,7 @@ func TestAcceptanceTokenlessSessionReachesNoOperation(t *testing.T) {
 		"vfs.move":      {"vfs": nodeVFS, "from": "/d", "to": "/e"},
 		"vfs.remove":    {"vfs": nodeVFS, "path": "/d"},
 		"vfs.touch":     {"vfs": nodeVFS, "path": "/"},
+		"vfs.chtimes":   {"vfs": nodeVFS, "path": "/", "time": "2026-01-01T00:00:00Z"},
 		"vfs.volumes":   nil,
 		"vfs.create":    {"vfs": astral.GenerateIdentity()},
 		"vfs.set_quota": {"vfs": nodeVFS, "bytes": 1, "inodes": 1},

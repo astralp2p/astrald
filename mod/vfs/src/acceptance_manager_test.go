@@ -101,7 +101,7 @@ func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 
 // TestAcceptanceManagerReadsButDoesNotChangeEveryVFS (criteria 2 and 3): the appointed manager, with no clause,
 // runs vfs.statfs, vfs.ls, vfs.stat and vfs.read on another app's VFS, and is refused its file by ObjectID, which
-// only the app's own VFS answers; it is refused vfs.write, vfs.mkdir, vfs.move, vfs.remove and vfs.touch there, and
+// only the app's own VFS answers; it is refused vfs.write, vfs.mkdir, vfs.move, vfs.remove, vfs.touch and vfs.chtimes there, and
 // the VFS stays as it was.
 func TestAcceptanceManagerReadsButDoesNotChangeEveryVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
@@ -146,10 +146,11 @@ func expectManagerChangesNothing(t *testing.T, a *acceptanceNode, manager, app *
 	expectError(t, "vfs.write by the manager", answer, err, vfs.ErrNotPermitted)
 
 	refusals := map[string]query.Args{
-		"vfs.mkdir":  {"vfs": theirs, "path": "/new"},
-		"vfs.move":   {"vfs": theirs, "from": "/docs/a.txt", "to": "/docs/moved.txt"},
-		"vfs.remove": {"vfs": theirs, "path": "/docs/a.txt"},
-		"vfs.touch":  {"vfs": theirs, "path": "/docs/a.txt"},
+		"vfs.mkdir":   {"vfs": theirs, "path": "/new"},
+		"vfs.move":    {"vfs": theirs, "from": "/docs/a.txt", "to": "/docs/moved.txt"},
+		"vfs.remove":  {"vfs": theirs, "path": "/docs/a.txt"},
+		"vfs.touch":   {"vfs": theirs, "path": "/docs/a.txt"},
+		"vfs.chtimes": {"vfs": theirs, "path": "/docs/a.txt", "time": "2026-01-01T00:00:00Z"},
 	}
 	for method, args := range refusals {
 		answer, err := a.call(manager.client, method, args)
