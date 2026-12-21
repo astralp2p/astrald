@@ -52,7 +52,7 @@ func TestHoldObjectHoldsTheCurrentFolderID(t *testing.T) {
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 	folder := addFolder(t, mod, vol, vol.RootID, "d")
 
-	root, err := mod.folderObjectID(vol.Identity, vol.RootID)
+	root, err := mod.folderObjectID(vol.ID, vol.RootID)
 	if err != nil {
 		t.Fatalf("folderObjectID: %v", err)
 	}

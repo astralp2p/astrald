@@ -35,11 +35,11 @@ type Module struct {
 	db       *DB
 	router   routing.OpRouter
 
-	// locks holds one lock per VFS, keyed by the identity string. See lockVFS.
-	locks sig.Map[string, *sync.Mutex]
+	// locks holds one lock per VFS, keyed by the volume ID. See lockVFS.
+	locks sig.Map[int64, *sync.Mutex]
 
-	// computeLocks holds one compute lock per VFS, keyed by the identity string. See lockCompute.
-	computeLocks sig.Map[string, *sync.Mutex]
+	// computeLocks holds one compute lock per VFS, keyed by the volume ID. See lockCompute.
+	computeLocks sig.Map[int64, *sync.Mutex]
 
 	clock      clock
 	sched      *dirScheduler
@@ -63,12 +63,12 @@ func (mod *Module) setupDirectories(clk clock) {
 
 // seedPending makes every VFS whose root ObjectID is cleared pending, with a full bucket.
 func (mod *Module) seedPending() error {
-	ids, err := mod.db.listPendingVolumes()
+	volIDs, err := mod.db.listPendingVolumes()
 	if err != nil {
 		return err
 	}
 
-	mod.sched.seed(ids, mod.clock.Now())
+	mod.sched.seed(volIDs, mod.clock.Now())
 
 	return nil
 }

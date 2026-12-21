@@ -444,8 +444,9 @@ func receiveRegisterRequest(ch *channel.Channel) (*apphostapi.RegisterRequest, e
 	return req, nil
 }
 
-// provisionAppVFS creates the VFS of a new app when the request r asks for
-// one, and names the app the evaluator of it when r asks for that too.
+// provisionAppVFS creates the default VFS of a new app when the request r
+// asks for one, and names the app the evaluator of it when r asks for that
+// too.
 //
 // why here: sys.register_manager provisions through ProvisionApp,
 // and the manager app gets no VFS.
@@ -462,14 +463,14 @@ func (mod *Module) provisionAppVFS(r *apphostapi.RegisterIdentityRequest, app *a
 	if !r.RequestsVFS {
 		return nil
 	}
-	if err := mod.VFS.CreateVFS(app); err != nil {
+	if err := mod.VFS.CreateVFS(app, vfs.DefaultName); err != nil {
 		return err
 	}
 	if !r.RequestsEvaluator {
 		return nil
 	}
 
-	return mod.VFS.SetEvaluator(app, appEvaluatorEndpoint(app))
+	return mod.VFS.SetEvaluator(app, vfs.DefaultName, appEvaluatorEndpoint(app))
 }
 
 // appEvaluatorEndpoint is the endpoint at which an app evaluates access to

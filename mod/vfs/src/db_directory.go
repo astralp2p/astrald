@@ -90,24 +90,14 @@ func (db *DB) claimReplaced(note dbReplacedDirectory) (bool, error) {
 	return res.RowsAffected == 1, res.Error
 }
 
-// listPendingVolumes returns every VFS whose root ObjectID is cleared.
-func (db *DB) listPendingVolumes() ([]*astral.Identity, error) {
-	var vols []dbVolume
-
-	err := db.Model(&dbVolume{}).
+// listPendingVolumes returns the volume ID of every VFS whose root ObjectID is cleared.
+func (db *DB) listPendingVolumes() (volIDs []int64, err error) {
+	err = db.Model(&dbVolume{}).
 		Joins("JOIN vfs__entries e ON e.id = vfs__volumes.root_id").
 		Where("e.object_id IS NULL").
-		Find(&vols).Error
-	if err != nil {
-		return nil, err
-	}
+		Pluck("vfs__volumes.id", &volIDs).Error
 
-	ids := make([]*astral.Identity, 0, len(vols))
-	for _, vol := range vols {
-		ids = append(ids, vol.Identity)
-	}
-
-	return ids, nil
+	return volIDs, err
 }
 
 // estimateDirCost returns what computing a VFS would charge: the size of the directory of every cleared folder, at
@@ -116,13 +106,13 @@ func (db *DB) listPendingVolumes() ([]*astral.Identity, error) {
 // note: the estimate counts each folder, so identical directories, such as empty folders, cost more here than the
 // compute charges, which stores them once.
 // why: the name is cast to a blob, because length() of text counts characters, not bytes.
-func (db *DB) estimateDirCost(vfsID *astral.Identity, minCharge uint64) (uint64, error) {
+func (db *DB) estimateDirCost(volID int64, minCharge uint64) (uint64, error) {
 	var sizes []uint64
 
 	err := db.Raw(`SELECT ? + COALESCE(SUM(? + length(CAST(c.name AS BLOB))), 0)
 		FROM vfs__entries f LEFT JOIN vfs__entries c ON c.parent_id = f.id AND c.id <> c.parent_id
-		WHERE f.vfs = ? AND f.flags & ? != 0 AND f.object_id IS NULL
-		GROUP BY f.id`, dirHeaderSize, dirEntrySize, vfsID, uint16(vfsapi.FlagFolder)).Scan(&sizes).Error
+		WHERE f.volume_id = ? AND f.flags & ? != 0 AND f.object_id IS NULL
+		GROUP BY f.id`, dirHeaderSize, dirEntrySize, volID, uint16(vfsapi.FlagFolder)).Scan(&sizes).Error
 	if err != nil {
 		return 0, err
 	}
@@ -136,8 +126,8 @@ func (db *DB) estimateDirCost(vfsID *astral.Identity, minCharge uint64) (uint64,
 }
 
 // isRootCached reports whether the root of a VFS has a cached ObjectID.
-func (db *DB) isRootCached(vfsID *astral.Identity) (bool, error) {
-	vol, err := db.findVolume(vfsID)
+func (db *DB) isRootCached(volID int64) (bool, error) {
+	vol, err := db.findVolumeByID(volID)
 	if err != nil {
 		return false, err
 	}

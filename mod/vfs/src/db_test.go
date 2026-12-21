@@ -28,11 +28,28 @@ func TestTables(t *testing.T) {
 		"collate binary", // the name column
 		"unique index `idx_vfs__entries_parent_name`", // unique on parent and name
 		"`idx_vfs__entries_object_id`",                // indexed on ObjectID
-		"`idx_vfs__entries_vfs_object`",               // indexed on VFS with ObjectID
+		"`idx_vfs__entries_volume_object`",            // indexed on the volume with ObjectID
 	} {
 		if !strings.Contains(schema, want) {
 			t.Errorf("schema lacks %q:\n%s", want, schema)
 		}
+	}
+
+	var volumeSQL []string
+	if err := mod.db.Raw("SELECT sql FROM sqlite_master WHERE tbl_name = 'vfs__volumes'").Scan(&volumeSQL).Error; err != nil {
+		t.Fatalf("read schema: %v", err)
+	}
+	volumes := strings.ToLower(strings.Join(volumeSQL, "\n"))
+	for _, want := range []string{
+		"unique index `idx_vfs__volumes_identity_name`", // unique on identity and name together
+		"`name` text collate binary not null",
+	} {
+		if !strings.Contains(volumes, want) {
+			t.Errorf("volumes schema lacks %q:\n%s", want, volumes)
+		}
+	}
+	if strings.Contains(volumes, "idx_vfs__volumes_identity`") {
+		t.Errorf("volumes schema keeps a unique index on the identity alone:\n%s", volumes)
 	}
 }
 
@@ -46,7 +63,7 @@ func TestEntryUniqueOnParentAndName(t *testing.T) {
 	addFile(t, mod, vol, vol.RootID, "A", "x")
 	addFile(t, mod, vol, vol.RootID, "é", "x")
 
-	dup := &dbEntry{VFS: vol.Identity, ParentID: vol.RootID, Name: "a", ModTime: testModTime}
+	dup := &dbEntry{VolumeID: vol.ID, ParentID: vol.RootID, Name: "a", ModTime: testModTime}
 	if err := mod.db.Create(dup).Error; err == nil {
 		t.Fatal("a second entry named a in the same folder was inserted")
 	}
@@ -83,18 +100,21 @@ func TestFindVolume(t *testing.T) {
 	mod := testModule(t)
 	id := astral.GenerateIdentity()
 
-	if _, err := mod.db.findVolume(id); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
+	if _, err := mod.db.findVolume(id, defaultName); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
 		t.Fatalf("findVolume of an unknown identity: %v, want no such vfs", err)
 	}
 
 	want := createVFS(t, mod, id)
-	got, err := mod.db.findVolume(id)
+	got, err := mod.db.findVolume(id, defaultName)
 	if err != nil || got.ID != want.ID {
 		t.Fatalf("findVolume = %v, %v", got, err)
 	}
 
-	if _, err := mod.db.findVolume(astral.GenerateIdentity()); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
+	if _, err := mod.db.findVolume(astral.GenerateIdentity(), defaultName); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
 		t.Fatalf("findVolume of another identity: %v, want no such vfs", err)
+	}
+	if _, err := mod.db.findVolume(id, "other"); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
+		t.Fatalf("findVolume of another name: %v, want no such vfs", err)
 	}
 }
 
@@ -171,7 +191,7 @@ func TestUsageCountsDistinctObjectIDsOnce(t *testing.T) {
 	vol := createVFS(t, mod, id)
 	other := createVFS(t, mod, astral.GenerateIdentity())
 
-	if got := usageOf(t, mod, id); got != 0 {
+	if got := usageOf(t, mod, vol.ID); got != 0 {
 		t.Fatalf("usage of an empty VFS = %d", got)
 	}
 
@@ -182,10 +202,10 @@ func TestUsageCountsDistinctObjectIDsOnce(t *testing.T) {
 	addFile(t, mod, vol, dir.ID, "empty", "")              // 0
 	addFile(t, mod, other, other.RootID, "c", "elsewhere") // another VFS
 
-	if got, want := usageOf(t, mod, id), uint64(16); got != want {
+	if got, want := usageOf(t, mod, vol.ID), uint64(16); got != want {
 		t.Fatalf("usage = %d, want %d", got, want)
 	}
-	if got, want := usageOf(t, mod, other.Identity), uint64(9); got != want {
+	if got, want := usageOf(t, mod, other.ID), uint64(9); got != want {
 		t.Fatalf("usage of the other VFS = %d, want %d", got, want)
 	}
 }
@@ -195,7 +215,7 @@ func TestEntryCountIsPerVFSAndSkipsTheRoot(t *testing.T) {
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 	other := createVFS(t, mod, astral.GenerateIdentity())
 
-	if got := countOf(t, mod, vol.Identity); got != 0 {
+	if got := countOf(t, mod, vol.ID); got != 0 {
 		t.Fatalf("entries of an empty VFS = %d", got)
 	}
 
@@ -204,18 +224,18 @@ func TestEntryCountIsPerVFSAndSkipsTheRoot(t *testing.T) {
 	addFile(t, mod, vol, dir.ID, "b", "x")
 	addFile(t, mod, other, other.RootID, "c", "x")
 
-	if got, want := countOf(t, mod, vol.Identity), uint64(3); got != want {
+	if got, want := countOf(t, mod, vol.ID), uint64(3); got != want {
 		t.Fatalf("entries = %d, want %d (folders count, the root does not)", got, want)
 	}
-	if got, want := countOf(t, mod, other.Identity), uint64(1); got != want {
+	if got, want := countOf(t, mod, other.ID), uint64(1); got != want {
 		t.Fatalf("entries of the other VFS = %d, want %d", got, want)
 	}
 }
 
-func usageOf(t *testing.T, mod *Module, id *astral.Identity) uint64 {
+func usageOf(t *testing.T, mod *Module, volID int64) uint64 {
 	t.Helper()
 
-	n, err := mod.db.countContent(id)
+	n, err := mod.db.countContent(volID)
 	if err != nil {
 		t.Fatalf("usage: %v", err)
 	}
@@ -223,10 +243,10 @@ func usageOf(t *testing.T, mod *Module, id *astral.Identity) uint64 {
 	return n
 }
 
-func countOf(t *testing.T, mod *Module, id *astral.Identity) uint64 {
+func countOf(t *testing.T, mod *Module, volID int64) uint64 {
 	t.Helper()
 
-	n, err := mod.db.countEntries(id)
+	n, err := mod.db.countEntries(volID)
 	if err != nil {
 		t.Fatalf("entryCount: %v", err)
 	}

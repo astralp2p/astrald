@@ -18,6 +18,14 @@ type Config struct {
 	// InodeLimit is the inode limit of a new VFS. 0 means no limit.
 	InodeLimit uint64 `yaml:"inode_limit"`
 
+	// IdentityByteLimit caps the bytes of all VFSes of an identity whose cap vfs.set_identity_quota never set.
+	// 0 means no cap.
+	IdentityByteLimit uint64 `yaml:"identity_byte_limit"`
+
+	// IdentityInodeLimit caps the inodes of all VFSes of an identity whose cap vfs.set_identity_quota never set.
+	// 0 means no cap.
+	IdentityInodeLimit uint64 `yaml:"identity_inode_limit"`
+
 	// DirectoryQuietTime is how long a VFS stays unchanged before the background compute stores its directories.
 	DirectoryQuietTime time.Duration `yaml:"directory_quiet_time"`
 
@@ -54,6 +62,11 @@ var defaultConfig = Config{
 	DirectoryNodeRate:      32 << 10,
 	DirectorySweepInterval: 10 * time.Minute,
 	DirectoryGraceTime:     time.Hour,
+}
+
+// identityLimits returns the cap of an identity whose cap vfs.set_identity_quota never set.
+func (c *Config) identityLimits() identityLimits {
+	return identityLimits{Bytes: c.IdentityByteLimit, Inodes: c.IdentityInodeLimit}
 }
 
 // checkDirectoryValues replaces each directory value of 0 or below by its default, and a minimum charge above the

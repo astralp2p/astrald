@@ -8,14 +8,15 @@ import (
 
 // change is one change to a VFS: the transaction it runs in and the VFS it changes.
 //
-// note: vol was read before the lock, so a change uses vol.Identity and vol.RootID only.
+// note: vol was read before the lock, so a change uses vol.ID, vol.Identity and vol.RootID only.
 // note: checkLimits re-reads the limits inside the transaction.
 type change struct {
-	tx      *DB
-	vol     *dbVolume
-	now     int64      // the module's clock when the change began, for the notes of replaced directories
-	cleared bool       // the change cleared folder IDs
-	plans   []*dirPlan // the directories the answer of the change names, stored after the commit
+	tx         *DB
+	vol        *dbVolume
+	idDefaults identityLimits // the cap of an identity without one of its own
+	now        int64          // the module's clock when the change began, for the notes of replaced directories
+	cleared    bool           // the change cleared folder IDs
+	plans      []*dirPlan     // the directories the answer of the change names, stored after the commit
 }
 
 // changeVFS runs one change to a VFS: one transaction under the lock of the VFS. A change that cleared folder IDs
@@ -23,21 +24,21 @@ type change struct {
 //
 // note: a change that fails rolls back, notes nothing and stores nothing.
 func (mod *Module) changeVFS(vol *dbVolume, fn func(c *change) error) error {
-	c := &change{vol: vol, now: mod.clock.Now().UnixNano()}
+	c := &change{vol: vol, idDefaults: mod.config.identityLimits(), now: mod.clock.Now().UnixNano()}
 
-	err := mod.runLockedTxThen(vol.Identity, func(tx *DB) error {
+	err := mod.runLockedTxThen(vol.ID, func(tx *DB) error {
 		c.tx = tx
 		return fn(c)
 	}, func() {
 		if c.cleared {
-			mod.sched.noteChange(vol.Identity, mod.clock.Now())
+			mod.sched.noteChange(vol.ID, mod.clock.Now())
 		}
 	})
 	if err != nil || len(c.plans) == 0 {
 		return err
 	}
 
-	unlock := mod.lockCompute(vol.Identity)
+	unlock := mod.lockCompute(vol.ID)
 	defer unlock()
 
 	for _, plan := range c.plans {
@@ -54,40 +55,72 @@ func (c *change) clearFolderIDs(folderID int64) error {
 	return c.tx.clearFolderIDs(folderID, c.now)
 }
 
-// checkLimits refuses a change that grew the usage of a VFS above one of its limits.
+// checkLimits refuses a change that grew the usage of a VFS above one of its limits, or the usage of its identity
+// above one of the identity's caps.
 //
-// why: a limit below the usage is accepted (vfs.set_quota); it refuses growth and leaves the rest alone.
-// why: the limits are read inside the change, so a vfs.set_quota acked before the change holds for it.
+// why: a limit below the usage is accepted (vfs.set_quota, vfs.set_identity_quota); it refuses growth and leaves
+// the rest alone.
+// why: the limits are read inside the change, so a vfs.set_quota or a vfs.set_identity_quota acked before the
+// change holds for it.
+// note: a change touches one VFS, so the identity grows exactly when the VFS grows.
 func (c *change) checkLimits(before vfsUsage) error {
-	vol, err := c.tx.findVolume(c.vol.Identity)
+	vol, err := c.tx.findVolumeByID(c.vol.ID)
 	if err != nil {
 		return err
 	}
 
-	after, err := c.tx.measureUsage(c.vol.Identity)
+	after, err := c.tx.measureUsage(c.vol.ID)
 	if err != nil {
 		return err
 	}
 
-	if limit := vol.byteLimit(); limit > 0 && after.Bytes > limit && after.Bytes > before.Bytes {
+	if err = checkGrowth(before, after, vfsUsage{Bytes: vol.byteLimit(), Inodes: vol.inodeLimit()}); err != nil {
+		return err
+	}
+
+	caps, err := c.tx.findIdentityLimits(c.vol.Identity, c.idDefaults)
+	if err != nil {
+		return err
+	}
+
+	total, err := c.tx.measureIdentityUsage(c.vol.Identity)
+	if err != nil {
+		return err
+	}
+
+	// why: the identity grew by what the VFS grew, so before is the total less that growth.
+	return checkGrowth(subUsage(total, after, before), total, vfsUsage(caps))
+}
+
+// checkGrowth refuses a growth from before to after above a limit; a limit of 0 means no limit.
+func checkGrowth(before, after, limits vfsUsage) error {
+	if limits.Bytes > 0 && after.Bytes > limits.Bytes && after.Bytes > before.Bytes {
 		return vfsapi.ErrQuotaExceeded
 	}
 
-	if limit := vol.inodeLimit(); limit > 0 && after.Inodes > limit && after.Inodes > before.Inodes {
+	if limits.Inodes > 0 && after.Inodes > limits.Inodes && after.Inodes > before.Inodes {
 		return vfsapi.ErrNoInodesLeft
 	}
 
 	return nil
 }
 
+// subUsage returns total less the growth from before to after, field by field.
+func subUsage(total, after, before vfsUsage) vfsUsage {
+	return vfsUsage{
+		Bytes:  total.Bytes - after.Bytes + before.Bytes,
+		Inodes: total.Inodes - after.Inodes + before.Inodes,
+	}
+}
+
 // addEntry inserts a new entry into a folder. The entry and the folder get the same node time, and the folder IDs
 // from the folder up are cleared. The node time is also the creation time of the entry.
 //
-// note: addEntry sets VFS, ParentID, ModTime and CreationTime on row.
+// note: addEntry sets VolumeID, ParentID, ModTime and CreationTime on row.
 func (c *change) addEntry(parent, row *dbEntry) error {
 	now := nodeTime()
 
-	row.VFS = parent.VFS
+	row.VolumeID = parent.VolumeID
 	row.ParentID = parent.ID
 	row.ModTime = now
 	row.CreationTime = now
@@ -102,7 +135,7 @@ func (c *change) addEntry(parent, row *dbEntry) error {
 		return err
 	}
 
-	if err := c.tx.addUsage(c.vol.Identity, 0, 1); err != nil {
+	if err := c.tx.addUsage(c.vol.ID, 0, 1); err != nil {
 		return err
 	}
 
@@ -155,7 +188,7 @@ func (c *change) fillEntry(row *dbEntry) (*vfsapi.Entry, error) {
 		return row.toEntry(), nil
 	}
 
-	plan, err := planFolder(c.tx, c.vol.Identity, row, 0)
+	plan, err := planFolder(c.tx, c.vol.ID, row, 0)
 	if err != nil {
 		return nil, err
 	}

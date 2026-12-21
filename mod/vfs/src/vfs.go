@@ -13,36 +13,63 @@ import (
 
 var errOffsetPastEnd = errors.New("offset past the end of the file")
 
-// vfs is the VFS vfsID as caller uses it.
+// vfs is the VFS of vfsID named name, as caller uses it.
 type vfs struct {
 	mod    *Module
 	caller *astral.Identity
 	id     *astral.Identity
+	name   string // checked at the lookup, after the access
 }
 
 var _ vfsapi.VFS = (*vfs)(nil)
 
-// Open returns the VFS vfsID as caller uses it; a nil vfsID names the caller's own VFS.
-func (mod *Module) Open(caller, vfsID *astral.Identity) vfsapi.VFS {
-	return mod.vfsOf(caller, vfsID)
+// Open returns the VFS of vfsID named name as caller uses it; a nil vfsID names the caller's own identity, and an
+// empty name names vfsapi.DefaultName.
+func (mod *Module) Open(caller, vfsID *astral.Identity, name string) vfsapi.VFS {
+	if name == "" {
+		name = vfsapi.DefaultName
+	}
+	return mod.vfsOf(caller, vfsID, name)
 }
 
-func (mod *Module) vfsOf(caller, vfsID *astral.Identity) *vfs {
+// openArg returns the VFS an op names. name is the op's name argument: nil when the op sent none, which names
+// vfsapi.DefaultName.
+//
+// why: a name the op sent is kept as sent, so an empty one answers vfsapi.ErrInvalidName at the lookup, where Open
+// would take it for the default.
+func (mod *Module) openArg(caller, vfsID *astral.Identity, name *string) *vfs {
+	return mod.vfsOf(caller, vfsID, argName(name))
+}
+
+// argName returns the VFS name an op argument names: vfsapi.DefaultName when the op sent none, else the name as
+// sent.
+func argName(name *string) string {
+	if name == nil {
+		return vfsapi.DefaultName
+	}
+	return *name
+}
+
+func (mod *Module) vfsOf(caller, vfsID *astral.Identity, name string) *vfs {
 	if vfsID == nil {
 		vfsID = caller
 	}
-	return &vfs{mod: mod, caller: caller, id: vfsID}
+	return &vfs{mod: mod, caller: caller, id: vfsID, name: name}
 }
 
-// volume checks want with the auth module, or else the evaluator of the VFS, then finds the VFS, in the order of
-// VFS 6, section 6.
+// volume checks want with the auth module, or else the evaluator of the VFS, then checks the name and finds the
+// VFS, in the order of VFS 6, section 6.
 // why: the evaluator is asked here about the caller, never in the auth walk, which would ask it about an issuer.
+// why: the name is checked after the access, so a caller without access learns nothing about it.
 func (v *vfs) volume(ctx *astral.Context, want access) (*dbVolume, error) {
-	action := want.action(v.caller, v.id)
+	action := want.action(v.caller, v.id, v.name)
 	if !v.mod.Auth.Authorize(ctx, action) && !v.askEvaluator(ctx, action) {
 		return nil, vfsapi.ErrNotPermitted
 	}
-	return v.mod.db.findVolume(v.id)
+	if err := vfsapi.ValidateVFSName(v.name); err != nil {
+		return nil, err
+	}
+	return v.mod.db.findVolume(v.id, v.name)
 }
 
 // open is volume, then the path of want.

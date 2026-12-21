@@ -10,7 +10,8 @@ type opRemoveArgs struct {
 	In        string
 	Out       string
 	VFS       *astral.Identity
-	Path      string `query:"required"`
+	Name      *string // the VFS name; nil names vfsapi.DefaultName
+	Path      string  `query:"required"`
 	Recursive bool
 }
 
@@ -20,7 +21,7 @@ func (mod *Module) OpRemove(ctx *astral.Context, q *routing.IncomingQuery, args 
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	if err := mod.Open(q.Caller(), args.VFS).Remove(ctx, args.Path, args.Recursive); err != nil {
+	if err := mod.openArg(q.Caller(), args.VFS, args.Name).Remove(ctx, args.Path, args.Recursive); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 	return ch.Send(&astral.Ack{})

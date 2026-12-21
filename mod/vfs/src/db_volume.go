@@ -7,10 +7,14 @@ import (
 	vfsmod "github.com/astralp2p/astrald/mod/vfs"
 )
 
-// dbVolume is one VFS.
+// dbVolume is one VFS. The pair of Identity and Name names it at the edge; ID is the internal key that every
+// lock, row and pending compute of the VFS uses.
+//
+// why: the name has binary collation, so two names are the same only when their bytes are.
 type dbVolume struct {
 	ID         int64            `gorm:"primaryKey"`
-	Identity   *astral.Identity `gorm:"uniqueIndex;not null"`
+	Identity   *astral.Identity `gorm:"not null;uniqueIndex:idx_vfs__volumes_identity_name,priority:1"`
+	Name       string           `gorm:"type:text collate binary;not null;uniqueIndex:idx_vfs__volumes_identity_name,priority:2"`
 	RootID     int64            `gorm:"not null"`            // the root row in vfs__entries
 	ByteLimit  int64            `gorm:"not null"`            // 0 means no limit
 	InodeLimit int64            `gorm:"not null"`            // 0 means no limit

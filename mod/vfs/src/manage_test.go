@@ -266,11 +266,11 @@ func TestManageOperationsRefuseTheNetwork(t *testing.T) {
 		}
 	}
 
-	if _, err := f.mod.db.findVolume(target); err != vfsapi.ErrNoSuchVFS {
+	if _, err := f.mod.db.findVolume(target, defaultName); err != vfsapi.ErrNoSuchVFS {
 		t.Errorf("a refused vfs.create created the VFS: %v", err)
 	}
 
-	vol, err := f.mod.db.findVolume(existing)
+	vol, err := f.mod.db.findVolume(existing, defaultName)
 	if err != nil {
 		t.Fatalf("findVolume: %v", err)
 	}
@@ -306,7 +306,7 @@ func TestVolumesStreamsInfoThenEOS(t *testing.T) {
 		t.Fatalf("volumes in the order %v, %v; want %v, %v", infoA.VFS, infoB.VFS, a, b)
 	}
 
-	rootA, err := f.mod.folderObjectID(a, volA.RootID)
+	rootA, err := f.mod.folderObjectID(volA.ID, volA.RootID)
 	if err != nil {
 		t.Fatalf("root: %v", err)
 	}
@@ -321,7 +321,7 @@ func TestVolumesStreamsInfoThenEOS(t *testing.T) {
 		t.Errorf("info of a = %+v, want %+v", *infoA, want)
 	}
 
-	rootB, _ := f.mod.folderObjectID(b, volB.RootID)
+	rootB, _ := f.mod.folderObjectID(volB.ID, volB.RootID)
 	if infoB.Root != rootB || infoB.Usage != 0 || infoB.Inodes != 0 {
 		t.Errorf("info of b = %+v, want root %v, no usage, no inodes", *infoB, rootB)
 	}
@@ -334,7 +334,7 @@ func TestCreateIsIdempotentWithDefaultQuotas(t *testing.T) {
 
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpCreate, f.user, "vfs.create?vfs="+id.String(), ""))
 
-	vol, err := f.mod.db.findVolume(id)
+	vol, err := f.mod.db.findVolume(id, defaultName)
 	if err != nil {
 		t.Fatalf("findVolume: %v", err)
 	}
@@ -347,7 +347,7 @@ func TestCreateIsIdempotentWithDefaultQuotas(t *testing.T) {
 	f.mod.config = Config{ByteLimit: 999, InodeLimit: 99}
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpCreate, f.holder, "vfs.create?vfs="+id.String(), ""))
 
-	again, err := f.mod.db.findVolume(id)
+	again, err := f.mod.db.findVolume(id, defaultName)
 	if err != nil {
 		t.Fatalf("findVolume: %v", err)
 	}
@@ -379,7 +379,7 @@ func TestSetQuotaSetsBothLimits(t *testing.T) {
 
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String()+"&bytes=100&inodes=7", ""))
 
-	vol, _ := f.mod.db.findVolume(id)
+	vol, _ := f.mod.db.findVolume(id, defaultName)
 	if vol.byteLimit() != 100 || vol.inodeLimit() != 7 {
 		t.Errorf("limits %d and %d, want 100 and 7", vol.byteLimit(), vol.inodeLimit())
 	}
@@ -387,7 +387,7 @@ func TestSetQuotaSetsBothLimits(t *testing.T) {
 	// a limit left out is 0, no limit
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String(), ""))
 
-	vol, _ = f.mod.db.findVolume(id)
+	vol, _ = f.mod.db.findVolume(id, defaultName)
 	if vol.byteLimit() != 0 || vol.inodeLimit() != 0 {
 		t.Errorf("limits %d and %d, want 0 and 0", vol.byteLimit(), vol.inodeLimit())
 	}
@@ -404,15 +404,15 @@ func TestSetQuotaBelowUsageRemovesNothing(t *testing.T) {
 
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String()+"&bytes=1&inodes=1", ""))
 
-	vol, _ = f.mod.db.findVolume(id)
+	vol, _ = f.mod.db.findVolume(id, defaultName)
 	if vol.byteLimit() != 1 || vol.inodeLimit() != 1 {
 		t.Errorf("limits %d and %d, want 1 and 1", vol.byteLimit(), vol.inodeLimit())
 	}
 
-	if n, _ := f.mod.db.countEntries(id); n != 3 {
+	if n, _ := f.mod.db.countEntries(vol.ID); n != 3 {
 		t.Errorf("entries %d, want 3", n)
 	}
-	if u, _ := f.mod.db.countContent(id); u != 16 {
+	if u, _ := f.mod.db.countContent(vol.ID); u != 16 {
 		t.Errorf("usage %d, want 16", u)
 	}
 
@@ -449,7 +449,7 @@ func TestSetQuotaUnknownVFSLeavesOtherVFSesUnchanged(t *testing.T) {
 	c := manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+astral.GenerateIdentity().String()+"&bytes=1&inodes=1", "")
 	manageExpectError(t, c, vfsapi.ErrNoSuchVFS)
 
-	vol, err := f.mod.db.findVolume(id)
+	vol, err := f.mod.db.findVolume(id, defaultName)
 	if err != nil {
 		t.Fatalf("findVolume: %v", err)
 	}

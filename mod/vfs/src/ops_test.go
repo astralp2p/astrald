@@ -20,7 +20,7 @@ func TestEveryOperationIsRouted(t *testing.T) {
 		vfsapi.MethodLs, vfsapi.MethodStat, vfsapi.MethodStatfs, vfsapi.MethodRead,
 		vfsapi.MethodWrite, vfsapi.MethodMkdir, vfsapi.MethodMove, vfsapi.MethodRemove,
 		vfsapi.MethodTouch, vfsapi.MethodVolumes, vfsapi.MethodCreate, vfsapi.MethodSetQuota,
-		vfsapi.MethodSetEvaluator, vfsapi.MethodAuthorize,
+		vfsapi.MethodSetEvaluator, vfsapi.MethodAuthorize, vfsapi.MethodSetIdentityQuota,
 	}
 
 	for _, method := range methods {
@@ -42,21 +42,22 @@ func TestOperationArguments(t *testing.T) {
 	}
 
 	want := map[string][]string{
-		"ls":        {"in", "out", "vfs", "path"},
-		"stat":      {"in", "out", "vfs", "path"},
-		"statfs":    {"in", "out", "vfs"},
-		"read":      {"vfs", "path", "offset", "limit"},
-		"write":     {"in", "out", "vfs", "path"},
-		"mkdir":     {"in", "out", "vfs", "path"},
-		"move":      {"in", "out", "vfs", "from", "to"},
-		"remove":    {"in", "out", "vfs", "path", "recursive"},
-		"touch":     {"in", "out", "vfs", "path", "time"},
+		"ls":        {"in", "out", "vfs", "name", "path"},
+		"stat":      {"in", "out", "vfs", "name", "path"},
+		"statfs":    {"in", "out", "vfs", "name"},
+		"read":      {"vfs", "name", "path", "offset", "limit"},
+		"write":     {"in", "out", "vfs", "name", "path"},
+		"mkdir":     {"in", "out", "vfs", "name", "path"},
+		"move":      {"in", "out", "vfs", "name", "from", "to"},
+		"remove":    {"in", "out", "vfs", "name", "path", "recursive"},
+		"touch":     {"in", "out", "vfs", "name", "path", "time"},
 		"volumes":   {"in", "out"},
-		"create":    {"in", "out", "vfs"},
-		"set_quota": {"in", "out", "vfs", "bytes", "inodes"},
+		"create":    {"in", "out", "vfs", "name"},
+		"set_quota": {"in", "out", "vfs", "name", "bytes", "inodes"},
 
-		"set_evaluator": {"in", "out", "vfs", "endpoint"},
-		"authorize":     {"in", "out"},
+		"set_evaluator":      {"in", "out", "vfs", "name", "endpoint"},
+		"set_identity_quota": {"in", "out", "vfs", "bytes", "inodes"},
+		"authorize":          {"in", "out"},
 	}
 
 	for _, spec := range router.Spec() {

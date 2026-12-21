@@ -51,7 +51,7 @@ func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	mod.User = u
 	reader := auth.NewCheck(astral.GenerateIdentity())
 	read := func(vfsID *astral.Identity, path string) string {
-		return askNode(t, mod, &vfsapi.ReadAction{Check: reader, VFSID: vfsID, Path: astral.String16(path)})
+		return askNode(t, mod, &vfsapi.ReadAction{Check: reader, VFSID: vfsID, Name: defaultName, Path: astral.String16(path)})
 	}
 	ack, refused := (&astral.Ack{}).ObjectType(), "error_message"
 
@@ -63,10 +63,19 @@ func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	}
 
 	u.asked = 0
-	write := &vfsapi.WriteAction{Check: reader, VFSID: mod.identity, Path: "/kind/entry"}
+	write := &vfsapi.WriteAction{Check: reader, VFSID: mod.identity, Name: defaultName, Path: "/kind/entry"}
 	if askNode(t, mod, write) != refused || read(astral.GenerateIdentity(), "/kind/entry") != refused ||
 		read(mod.identity, "kind") != refused || u.asked != 0 {
 		t.Fatalf("a write, another VFS or an invalid path reached the user module %d times", u.asked)
+	}
+
+	// a read of another VFS of the node, by name, never reaches the user module
+	createNamedVFS(t, mod, mod.identity, "other")
+	for _, name := range []astral.String8{"other", ""} {
+		other := &vfsapi.ReadAction{Check: reader, VFSID: mod.identity, Name: name, Path: "/kind/entry"}
+		if askNode(t, mod, other) != refused || u.asked != 0 {
+			t.Fatalf("a read of the node's VFS %q reached the user module %d times", name, u.asked)
+		}
 	}
 
 	mod.User = nil

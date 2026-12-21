@@ -209,13 +209,13 @@ func TestAContractIsHonouredOnlyOnceIndexed(t *testing.T) {
 
 	sc := authzContract(t, vfs, app, &vfsapi.ReadAction{}, vfs)
 
-	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessRead); err != vfsapi.ErrNotPermitted {
+	if _, err := mod.vfsOf(app, vfs, defaultName).volume(ctx, accessRead); err != vfsapi.ErrNotPermitted {
 		t.Fatalf("before indexing: %v; want not permitted", err)
 	}
 
 	authzIndex(t, authority, sc)
 
-	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessRead); err != nil {
+	if _, err := mod.vfsOf(app, vfs, defaultName).volume(ctx, accessRead); err != nil {
 		t.Fatalf("after indexing: %v; want allowed", err)
 	}
 	if authority.Authorize(ctx, readAction(app, astral.GenerateIdentity())) {
@@ -256,10 +256,10 @@ func TestOwnerRoleRootsVFSContracts(t *testing.T) {
 	authzIndex(t, authority, authzContract(t, b, c, &vfsapi.WriteAction{}, b))
 	authzIndex(t, authority, authzContract(t, x, y, &vfsapi.OwnerRole{}))
 
-	if _, err := mod.vfsOf(c, b).volume(ctx, accessRead); err != nil {
+	if _, err := mod.vfsOf(c, b, defaultName).volume(ctx, accessRead); err != nil {
 		t.Errorf("C reads VFS B through B's contract: %v", err)
 	}
-	if _, err := mod.vfsOf(c, b).volume(ctx, accessWrite); err != nil {
+	if _, err := mod.vfsOf(c, b, defaultName).volume(ctx, accessWrite); err != nil {
 		t.Errorf("C writes VFS B through B's contract: %v", err)
 	}
 	if authority.Authorize(ctx, readAction(c, d)) {
@@ -282,10 +282,10 @@ func TestAWriteClauseGrantsNoRead(t *testing.T) {
 
 	authzIndex(t, authority, authzContract(t, vfs, app, &vfsapi.WriteAction{}, vfs))
 
-	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessWrite); err != nil {
+	if _, err := mod.vfsOf(app, vfs, defaultName).volume(ctx, accessWrite); err != nil {
 		t.Fatalf("write: %v; want allowed", err)
 	}
-	if _, err := mod.vfsOf(app, vfs).volume(ctx, accessRead); err != vfsapi.ErrNotPermitted {
+	if _, err := mod.vfsOf(app, vfs, defaultName).volume(ctx, accessRead); err != vfsapi.ErrNotPermitted {
 		t.Fatalf("read: %v; want not permitted", err)
 	}
 	if authority.Authorize(ctx, readObjectAction(app, file.ObjectID)) {
@@ -296,7 +296,7 @@ func TestAWriteClauseGrantsNoRead(t *testing.T) {
 func mustVolume(t *testing.T, mod *Module, id *astral.Identity) *dbVolume {
 	t.Helper()
 
-	vol, err := mod.db.findVolume(id)
+	vol, err := mod.db.findVolume(id, defaultName)
 	if err != nil {
 		t.Fatalf("findVolume: %v", err)
 	}
@@ -326,7 +326,7 @@ func newHoldsFixture(t *testing.T) *holdsFixture {
 	folderID := contentID("a listing")
 	f.folder = &folderID
 	insertEntry(t, f.mod, &dbEntry{
-		VFS: f.vfs, ParentID: vol.RootID, Name: "dir", Flags: uint16(vfsapi.FlagFolder), ObjectID: f.folder,
+		VolumeID: vol.ID, ParentID: vol.RootID, Name: "dir", Flags: uint16(vfsapi.FlagFolder), ObjectID: f.folder,
 		ModTime: testModTime,
 	})
 
@@ -419,7 +419,7 @@ func TestObjectRowsRefuseAPartialObjectID(t *testing.T) {
 	vol := mustVolume(t, f.mod, f.vfs)
 
 	partial := &astral.ObjectID{Hash: f.file.Hash}
-	insertEntry(t, f.mod, &dbEntry{VFS: f.vfs, ParentID: vol.RootID, Name: "partial", ObjectID: partial, ModTime: testModTime})
+	insertEntry(t, f.mod, &dbEntry{VolumeID: vol.ID, ParentID: vol.RootID, Name: "partial", ObjectID: partial, ModTime: testModTime})
 
 	if f.holds(f.vfs, partial) {
 		t.Fatal("an ObjectID of size 0 is allowed")
@@ -435,7 +435,7 @@ func TestObjectRowsTreatTheEmptyObjectAsAFullID(t *testing.T) {
 	}
 
 	vol := mustVolume(t, f.mod, f.vfs)
-	insertEntry(t, f.mod, &dbEntry{VFS: f.vfs, ParentID: vol.RootID, Name: "empty", ObjectID: &empty, ModTime: testModTime})
+	insertEntry(t, f.mod, &dbEntry{VolumeID: vol.ID, ParentID: vol.RootID, Name: "empty", ObjectID: &empty, ModTime: testModTime})
 
 	switch {
 	case !f.holds(f.vfs, &empty):

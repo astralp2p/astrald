@@ -16,8 +16,8 @@ import (
 type Loader struct{}
 
 // Load reads the config, migrates the tables, registers the Op-prefixed methods of the module as operations,
-// makes every VFS whose root ObjectID is cleared pending for the background compute, creates the VFS of the node,
-// and names the node its evaluator (OpAuthorize).
+// makes every VFS whose root ObjectID is cleared pending for the background compute, creates the default VFS of the
+// node, and names the node its evaluator (OpAuthorize).
 func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (core.Module, error) {
 	mod := &Module{
 		config:   defaultConfig,
@@ -52,11 +52,12 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 	// the modules that keep state in it start; mod/user keeps SwarmState there.
 	// why a failure stops the load: a node without its own VFS would run its modules against a VFS that is not
 	// there.
-	if err := mod.CreateVFS(mod.identity); err != nil {
+	if err := mod.CreateVFS(mod.identity, vfsapi.DefaultName); err != nil {
 		return nil, fmt.Errorf("create the vfs of the node: %w", err)
 	}
 
-	if err := mod.SetEvaluator(mod.identity, evaluatorPrefix+mod.identity.String()+":"+vfsapi.MethodAuthorize); err != nil {
+	endpoint := evaluatorPrefix + mod.identity.String() + ":" + vfsapi.MethodAuthorize
+	if err := mod.SetEvaluator(mod.identity, vfsapi.DefaultName, endpoint); err != nil {
 		return nil, fmt.Errorf("set the evaluator of the vfs of the node: %w", err)
 	}
 

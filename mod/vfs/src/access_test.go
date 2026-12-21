@@ -30,7 +30,7 @@ func newAuthFixture(t *testing.T) *authFixture {
 }
 
 func (f *authFixture) authorize(vfs, caller *astral.Identity, want access) error {
-	_, err := f.mod.vfsOf(caller, vfs).volume(testContext(), want)
+	_, err := f.mod.vfsOf(caller, vfs, defaultName).volume(testContext(), want)
 
 	return err
 }
@@ -150,7 +150,7 @@ func TestAuthorizeChecksAuthorizationBeforeExistence(t *testing.T) {
 func TestAuthorizeReturnsTheVolume(t *testing.T) {
 	f := newAuthFixture(t)
 
-	vol, err := f.mod.vfsOf(f.vfs, f.vfs).volume(testContext(), accessRead)
+	vol, err := f.mod.vfsOf(f.vfs, f.vfs, defaultName).volume(testContext(), accessRead)
 	if err != nil || vol == nil || !vol.Identity.IsEqual(f.vfs) {
 		t.Fatalf("authorizeVFS = %+v, %v", vol, err)
 	}

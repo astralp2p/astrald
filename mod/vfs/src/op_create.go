@@ -1,7 +1,6 @@
 package vfs
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -9,13 +8,14 @@ import (
 )
 
 type opCreateArgs struct {
-	In  string
-	Out string
-	VFS *astral.Identity `query:"required"`
+	In   string
+	Out  string
+	VFS  *astral.Identity `query:"required"`
+	Name *string          // the VFS name; nil names vfsapi.DefaultName
 }
 
-// OpCreate creates the VFS of an identity with the default quotas and answers ack. A VFS that exists is left
-// as it is. The zero identity answers not permitted.
+// OpCreate creates the VFS of an identity named name with the default quotas and answers ack. A VFS that exists
+// is left as it is. The zero identity answers not permitted, and a name that breaks the rules invalid name.
 func (mod *Module) OpCreate(ctx *astral.Context, q *routing.IncomingQuery, args opCreateArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -25,11 +25,17 @@ func (mod *Module) OpCreate(ctx *astral.Context, q *routing.IncomingQuery, args 
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	if !mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Check: auth.NewCheck(q.Caller()), VFSID: args.VFS}) {
+	name := argName(args.Name)
+	if !mod.Auth.Authorize(ctx, manageActionOf(q.Caller(), args.VFS, name)) {
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	if err := mod.CreateVFS(args.VFS); err != nil {
+	// why before CreateVFS: CreateVFS takes an empty name for the default, and an op that sends one is refused.
+	if err := vfsapi.ValidateVFSName(name); err != nil {
+		return ch.Send(astral.Err(err))
+	}
+
+	if err := mod.CreateVFS(args.VFS, name); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 

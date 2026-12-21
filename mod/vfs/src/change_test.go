@@ -12,7 +12,7 @@ import (
 func changeTestLowerLimits(t *testing.T, mod *Module, vol *dbVolume, bytes, inodes uint64) {
 	t.Helper()
 
-	if err := mod.setLimits(vol.Identity, bytes, inodes); err != nil {
+	if err := mod.setLimits(vol.Identity, defaultName, bytes, inodes); err != nil {
 		t.Fatalf("setLimits: %v", err)
 	}
 }

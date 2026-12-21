@@ -1,7 +1,6 @@
 package vfs
 
 import (
-	"github.com/astralp2p/astral-go/api/auth"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -12,10 +11,11 @@ type opSetEvaluatorArgs struct {
 	In       string
 	Out      string
 	VFS      *astral.Identity `query:"required"`
+	Name     *string          // the VFS name; nil names vfsapi.DefaultName
 	Endpoint string
 }
 
-// OpSetEvaluator names the evaluator of a VFS and answers ack. An empty endpoint clears it. An endpoint that is
+// OpSetEvaluator names the evaluator of one named VFS and answers ack. An empty endpoint clears it. An endpoint that is
 // not astral://<identity-or-alias>:<op> answers invalid endpoint. The VFS identity names vfs.authorize, or any op
 // on itself; a caller that may manage the VFS names any op.
 func (mod *Module) OpSetEvaluator(ctx *astral.Context, q *routing.IncomingQuery, args opSetEvaluatorArgs) error {
@@ -27,12 +27,13 @@ func (mod *Module) OpSetEvaluator(ctx *astral.Context, q *routing.IncomingQuery,
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	admin := mod.Auth.Authorize(ctx, &vfsapi.ManageAction{Check: auth.NewCheck(q.Caller()), VFSID: args.VFS})
+	name := argName(args.Name)
+	admin := mod.Auth.Authorize(ctx, manageActionOf(q.Caller(), args.VFS, name))
 	if !admin && (q.Caller().IsZero() || !q.Caller().IsEqual(args.VFS)) {
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	if err := mod.setEvaluator(args.VFS, args.Endpoint, admin); err != nil {
+	if err := mod.setEvaluator(args.VFS, name, args.Endpoint, admin); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 

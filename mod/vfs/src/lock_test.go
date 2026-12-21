@@ -4,13 +4,11 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/astralp2p/astral-go/astral"
 )
 
 func TestLockVFSSerializesOneVFS(t *testing.T) {
 	mod := testModule(t)
-	id := astral.GenerateIdentity()
+	id := int64(1)
 
 	var inside, overlaps int
 	var mu sync.Mutex
@@ -48,13 +46,13 @@ func TestLockVFSSerializesOneVFS(t *testing.T) {
 func TestLockVFSDoesNotBlockAnotherVFS(t *testing.T) {
 	mod := testModule(t)
 
-	unlock := mod.lockVFS(astral.GenerateIdentity())
+	unlock := mod.lockVFS(1)
 	defer unlock()
 
 	got := make(chan struct{})
 	go func() {
 		defer close(got)
-		mod.lockVFS(astral.GenerateIdentity())()
+		mod.lockVFS(2)()
 	}()
 
 	select {
@@ -66,7 +64,7 @@ func TestLockVFSDoesNotBlockAnotherVFS(t *testing.T) {
 
 func TestLockVFSBlocksUntilReleased(t *testing.T) {
 	mod := testModule(t)
-	id := astral.GenerateIdentity()
+	id := int64(1)
 
 	unlock := mod.lockVFS(id)
 

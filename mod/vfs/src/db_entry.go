@@ -13,8 +13,8 @@ import (
 // The root row is its own parent: ParentID equals ID. Every other row has a real parent, so a parent is never
 // NULL and a walk up ends at the row that is its own parent.
 type dbEntry struct {
-	ID  int64            `gorm:"primaryKey"`
-	VFS *astral.Identity `gorm:"not null;index:idx_vfs__entries_vfs_object,priority:1"`
+	ID       int64 `gorm:"primaryKey"`
+	VolumeID int64 `gorm:"not null;index:idx_vfs__entries_volume_object,priority:1"` // the row of the VFS in vfs__volumes
 	// why: the name has binary collation, so equality and order are byte by byte.
 	ParentID int64  `gorm:"not null;uniqueIndex:idx_vfs__entries_parent_name,priority:1"`
 	Name     string `gorm:"type:text collate binary;not null;uniqueIndex:idx_vfs__entries_parent_name,priority:2"`
@@ -22,7 +22,7 @@ type dbEntry struct {
 
 	// ObjectID is the content ObjectID of a file. For a folder it is the cached ObjectID of the directory, or NULL
 	// when cleared. A cached directory is stored in the default write repository.
-	ObjectID *astral.ObjectID `gorm:"index;index:idx_vfs__entries_vfs_object,priority:2"`
+	ObjectID *astral.ObjectID `gorm:"index;index:idx_vfs__entries_volume_object,priority:2"`
 
 	// ModTime is nanoseconds since the Unix epoch, the value that is hashed.
 	ModTime int64 `gorm:"not null"`

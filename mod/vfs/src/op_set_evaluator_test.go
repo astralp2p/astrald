@@ -48,7 +48,7 @@ func TestSetEvaluatorRefusesEveryoneElse(t *testing.T) {
 	vfs, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	createVFS(t, f.mod, vfs)
 	createVFS(t, f.mod, other)
-	if err := f.mod.SetEvaluator(vfs, testEndpoint); err != nil {
+	if err := f.mod.SetEvaluator(vfs, defaultName, testEndpoint); err != nil {
 		t.Fatal(err)
 	}
 

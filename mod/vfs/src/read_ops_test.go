@@ -511,7 +511,8 @@ func TestLsAnswersSubfolderIDsComputedBottomUp(t *testing.T) {
 
 	// the computation cached the IDs
 	var rows []dbEntry
-	if err := f.mod.db.Where("vfs = ? AND flags & 1 = 1 AND object_id IS NULL", f.vfs).Find(&rows).Error; err != nil {
+	volID := findDefault(t, f.mod, f.vfs).ID
+	if err := f.mod.db.Where("volume_id = ? AND flags & 1 = 1 AND object_id IS NULL", volID).Find(&rows).Error; err != nil {
 		t.Fatalf("query: %v", err)
 	}
 	// note: only the root row is left; an ls of a folder does not need the folder's own ID
@@ -908,7 +909,7 @@ func TestStatfsRootMatchesARecomputeAfterEveryChange(t *testing.T) {
 		info := readOpsStatfsInfo(t, mod, vol)
 		changeTestCheckRecompute(t, mod, vol)
 
-		fresh, err := mod.folderObjectID(vol.Identity, vol.RootID)
+		fresh, err := mod.folderObjectID(vol.ID, vol.RootID)
 		if err != nil {
 			t.Fatal(err)
 		}

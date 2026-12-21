@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core/assets"
@@ -21,25 +22,28 @@ import (
 	"gorm.io/gorm"
 )
 
-// recordingVFS records every identity it is asked to create a VFS for, and every evaluator it is asked to name.
+// recordingVFS records every identity and name it is asked to create a VFS for, and every evaluator it is asked to
+// name.
 type recordingVFS struct {
 	vfs.Module
 	mu         sync.Mutex
 	ids        []*astral.Identity
+	names      []string
 	evaluators []string
 }
 
-func (r *recordingVFS) CreateVFS(id *astral.Identity) error {
+func (r *recordingVFS) CreateVFS(id *astral.Identity, name string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.ids = append(r.ids, id)
+	r.names = append(r.names, name)
 	return nil
 }
 
-func (r *recordingVFS) SetEvaluator(id *astral.Identity, endpoint string) error {
+func (r *recordingVFS) SetEvaluator(id *astral.Identity, name, endpoint string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.evaluators = append(r.evaluators, id.String()+" "+endpoint)
+	r.evaluators = append(r.evaluators, id.String()+" "+name+" "+endpoint)
 	return nil
 }
 
@@ -92,8 +96,9 @@ func realVFSRegistrar(t *testing.T) (*Module, *gorm.DB) {
 	return mod, gdb
 }
 
-// volume is the row of vfs__volumes that vfs.statfs reports Quota, InodeLimit and Evaluator from.
+// volume is the row of vfs__volumes that vfs.statfs reports Name, Quota, InodeLimit and Evaluator from.
 type volume struct {
+	Name       string
 	ByteLimit  int64
 	InodeLimit int64
 	Evaluator  string
@@ -150,6 +155,9 @@ func TestRegisterCreatesTheVFSWithTheDefaultQuotas(t *testing.T) {
 	if rows[0].ByteLimit != 1<<30 || rows[0].InodeLimit != 1_000_000 {
 		t.Fatalf("limits %d bytes, %d entries; want %d and 1000000", rows[0].ByteLimit, rows[0].InodeLimit, 1<<30)
 	}
+	if rows[0].Name != vfsapi.DefaultName {
+		t.Fatalf("the app's VFS is named %q; want %q", rows[0].Name, vfsapi.DefaultName)
+	}
 }
 
 // TestRegisterTwiceIsHarmless: a second registration of the same identity leaves its one VFS as it
@@ -160,7 +168,7 @@ func TestRegisterTwiceIsHarmless(t *testing.T) {
 	registerApp(t, mod)
 	app := issuedTokens(t, mod)[0].Identity
 
-	if err := mod.VFS.CreateVFS(app); err != nil {
+	if err := mod.VFS.CreateVFS(app, vfsapi.DefaultName); err != nil {
 		t.Fatalf("CreateVFS for an existing VFS: %v", err)
 	}
 	if n := len(findVolumes(t, gdb, app)); n != 1 {
@@ -184,6 +192,9 @@ func TestRegisterCreatesTheVFSForTheTokenIdentity(t *testing.T) {
 	tokens := issuedTokens(t, mod)
 	if len(tokens) != 1 || len(rec.ids) != 1 || !rec.ids[0].IsEqual(tokens[0].Identity) {
 		t.Fatalf("created VFSes for %v; want the token identity of %v", rec.ids, tokens)
+	}
+	if rec.names[0] != vfsapi.DefaultName {
+		t.Fatalf("created the VFS %q; want %q", rec.names[0], vfsapi.DefaultName)
 	}
 }
 
@@ -256,7 +267,7 @@ func TestRegisterNamesTheEvaluatorForTheTokenIdentity(t *testing.T) {
 
 	app := registerAppWith(t, mod, &apphost.RegisterRequest{})
 
-	want := app.String() + " astral://" + app.String() + ":vfs.authorize"
+	want := app.String() + " " + vfsapi.DefaultName + " astral://" + app.String() + ":vfs.authorize"
 	if len(rec.evaluators) != 1 || rec.evaluators[0] != want {
 		t.Fatalf("named evaluators %v; want %v", rec.evaluators, want)
 	}

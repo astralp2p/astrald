@@ -26,13 +26,13 @@ type storeOutcome struct {
 	Planned    int    // the directories the plan held
 }
 
-// lockCompute takes the compute lock of one VFS and returns the function that releases it.
+// lockCompute takes the compute lock of one VFS, by its volume ID, and returns the function that releases it.
 //
 // The computes of one VFS, in the background and on request, run one at a time. The lock is taken before the lock
 // of the VFS and never while waiting for tokens.
 // note: the order is compute lock, then the lock of the VFS, then a transaction.
-func (mod *Module) lockCompute(id *astral.Identity) (unlock func()) {
-	mu, _ := mod.computeLocks.Set(id.String(), &sync.Mutex{})
+func (mod *Module) lockCompute(volID int64) (unlock func()) {
+	mu, _ := mod.computeLocks.Set(volID, &sync.Mutex{})
 	mu.Lock()
 
 	return mu.Unlock
@@ -42,7 +42,7 @@ func (mod *Module) lockCompute(id *astral.Identity) (unlock func()) {
 func (mod *Module) storePlanLogged(plan *dirPlan) storeOutcome {
 	out, err := mod.storePlan(plan)
 	if err != nil {
-		mod.log.Error("store the directories of %v: %v", plan.VFS, err)
+		mod.log.Error("store the directories of volume %v: %v", plan.Volume, err)
 	}
 
 	return out
@@ -74,7 +74,7 @@ func (mod *Module) storePlan(plan *dirPlan) (out storeOutcome, err error) {
 	err = mod.writeBack(plan, stored, &out)
 
 	if out.Failed {
-		mod.sched.noteFailure(plan.VFS, mod.clock.Now())
+		mod.sched.noteFailure(plan.Volume, mod.clock.Now())
 		err = errors.Join(err, errDirStore)
 	}
 
@@ -110,7 +110,7 @@ func (mod *Module) storeDirs(plan *dirPlan, out *storeOutcome) []bool {
 		}
 
 		if err := mod.storeDirectory(repo, d); err != nil {
-			mod.log.Error("store directory %v of %v: %v", d.ID, plan.VFS, err)
+			mod.log.Error("store directory %v of volume %v: %v", d.ID, plan.Volume, err)
 			out.Failed = true
 			continue
 		}
@@ -159,25 +159,25 @@ func (mod *Module) writeBack(plan *dirPlan, stored []bool, out *storeOutcome) er
 	now := mod.clock.Now().UnixNano()
 	var written []bool
 
-	err := mod.runLockedTxThen(plan.VFS, func(tx *DB) (err error) {
+	err := mod.runLockedTxThen(plan.Volume, func(tx *DB) (err error) {
 		if written, err = tx.writeBackPlan(plan, stored); err != nil {
 			return err
 		}
 		if err = tx.noteReplaced(unusedIDs(plan, stored, written), now); err != nil {
 			return err
 		}
-		out.RootCached, err = tx.isRootCached(plan.VFS)
+		out.RootCached, err = tx.isRootCached(plan.Volume)
 
 		return err
 	}, func() {
 		if out.RootCached {
-			mod.sched.settle(plan.VFS)
+			mod.sched.settle(plan.Volume)
 		}
 	})
 	if err != nil {
 		// why: the notes rolled back with the write-back, so the stored directories are noted on their own.
 		if noteErr := mod.db.noteReplaced(unusedIDs(plan, stored, nil), now); noteErr != nil {
-			mod.log.Error("note the directories of %v: %v", plan.VFS, noteErr)
+			mod.log.Error("note the directories of volume %v: %v", plan.Volume, noteErr)
 		}
 		return err
 	}

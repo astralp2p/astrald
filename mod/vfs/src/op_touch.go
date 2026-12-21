@@ -12,7 +12,8 @@ type opTouchArgs struct {
 	In   string
 	Out  string
 	VFS  *astral.Identity
-	Path string `query:"required"`
+	Name *string // the VFS name; nil names vfsapi.DefaultName
+	Path string  `query:"required"`
 	Time *astral.Time
 }
 
@@ -27,7 +28,7 @@ func (mod *Module) OpTouch(ctx *astral.Context, q *routing.IncomingQuery, args o
 		modTime = args.Time.Time()
 	}
 
-	entry, err := mod.Open(q.Caller(), args.VFS).Touch(ctx, args.Path, modTime)
+	entry, err := mod.openArg(q.Caller(), args.VFS, args.Name).Touch(ctx, args.Path, modTime)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

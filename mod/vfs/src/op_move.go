@@ -10,8 +10,9 @@ type opMoveArgs struct {
 	In   string
 	Out  string
 	VFS  *astral.Identity
-	From string `query:"required"`
-	To   string `query:"required"`
+	Name *string // the VFS name; nil names vfsapi.DefaultName
+	From string  `query:"required"`
+	To   string  `query:"required"`
 }
 
 // OpMove moves or renames an entry and answers the moved entry. Missing parents of the target are created, the
@@ -20,7 +21,7 @@ func (mod *Module) OpMove(ctx *astral.Context, q *routing.IncomingQuery, args op
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	entry, err := mod.Open(q.Caller(), args.VFS).Move(ctx, args.From, args.To)
+	entry, err := mod.openArg(q.Caller(), args.VFS, args.Name).Move(ctx, args.From, args.To)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
