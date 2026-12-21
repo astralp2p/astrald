@@ -7,7 +7,7 @@ import (
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 )
 
-func TestTouchSetsTheTimeOfFilesAndFolders(t *testing.T) {
+func TestTouchSetsTheNodeTimeOfFilesAndFolders(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	dir := addFolder(t, mod, vol, vol.RootID, "d")
 	addFile(t, mod, vol, dir.ID, "f", "x")
@@ -18,15 +18,17 @@ func TestTouchSetsTheTimeOfFilesAndFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	when := time.Date(2030, 1, 2, 3, 4, 5, 6, time.UTC)
 	for _, path := range []string{"/d/f", "/d"} {
-		answer := changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": path, "time": when.Format(time.RFC3339Nano)})
-		entry := changeTestEntry(t, answer)
-		if entry.ModTime.Time().UnixNano() != when.UnixNano() {
-			t.Errorf("%s: time %v, want %v", path, entry.ModTime, when)
+		start := time.Now().UnixNano()
+		entry := changeTestEntry(t, changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": path}))
+		end := time.Now().UnixNano()
+
+		got := entry.ModTime.Time().UnixNano()
+		if got < start || got > end {
+			t.Errorf("%s: time %v, want the node's time", path, entry.ModTime)
 		}
-		if got := changeTestMustFind(t, mod, vol, path).ModTime; got != when.UnixNano() {
-			t.Errorf("%s: stored time %d", path, got)
+		if stored := changeTestMustFind(t, mod, vol, path).ModTime; stored != got {
+			t.Errorf("%s: stored time %d, want the answered %d", path, stored, got)
 		}
 	}
 
@@ -37,29 +39,12 @@ func TestTouchSetsTheTimeOfFilesAndFolders(t *testing.T) {
 	changeTestCheckRecompute(t, mod, vol)
 }
 
-func TestTouchDefaultsToTheNodeTime(t *testing.T) {
-	mod, vol, _ := changeTestModule(t)
-	addFile(t, mod, vol, vol.RootID, "f", "x")
-	start := time.Now().UnixNano()
-
-	entry := changeTestEntry(t, changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": "/f"}))
-
-	if entry.ModTime.Time().UnixNano() < start {
-		t.Errorf("time %v, want the node's time", entry.ModTime)
-	}
-}
-
 func TestTouchRefusals(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	addFile(t, mod, vol, vol.RootID, "f", "x")
 
 	changeTestErr(t, changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": "/"}), vfsapi.ErrInvalidPath)
 	changeTestErr(t, changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": "/missing"}), vfsapi.ErrNotFound)
-
-	for _, when := range []string{"1960-01-01T00:00:00Z", "2300-01-01T00:00:00Z"} {
-		answer := changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": "/f", "time": when})
-		changeTestErr(t, answer, vfsapi.ErrInvalidTime)
-	}
 
 	if changeTestFind(t, mod, vol, "/missing") != nil {
 		t.Error("touch created an entry")

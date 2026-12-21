@@ -167,6 +167,8 @@ func TestEveryOpAnswersTheErrorsOfAName(t *testing.T) {
 		"move":   {f.mod.OpMove, map[string]any{"from": "/f", "to": "/g"}},
 		"remove": {f.mod.OpRemove, map[string]any{"path": "/f"}},
 		"touch":  {f.mod.OpTouch, map[string]any{"path": "/f"}},
+		"chtimes": {f.mod.OpChtimes, map[string]any{"path": "/f",
+			"time": time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC).Format(time.RFC3339Nano)}},
 	}
 	manageOps := map[string]struct {
 		fn   any
@@ -214,6 +216,25 @@ func TestEveryOpAnswersTheErrorsOfAName(t *testing.T) {
 	for _, name := range []string{"", "a/b"} {
 		args := map[string]any{"vfs": f.id.String(), "name": name}
 		changeTestErr(t, changeTestRoute(t, f.mod.OpCreate, f.mod.identity, args).receive(), vfsapi.ErrInvalidName)
+	}
+}
+
+// TestChtimesActsOnTheNamedVFS: vfs.chtimes with a name sets the time of the entry in that VFS alone.
+func TestChtimesActsOnTheNamedVFS(t *testing.T) {
+	f := newNamedFixture(t)
+	mustWrite(t, f.open("a"), "/f", "x")
+	mustWrite(t, f.open("b"), "/f", "x")
+	before := changeTestMustFind(t, f.mod, f.a, "/f").ModTime
+
+	when := time.Date(2030, 1, 2, 3, 4, 5, 6, time.UTC)
+	args := map[string]any{"path": "/f", "time": when.Format(time.RFC3339Nano)}
+	changeTestEntry(t, changeTestCall(t, f.mod.OpChtimes, f.b, args))
+
+	if got := changeTestMustFind(t, f.mod, f.b, "/f").ModTime; got != when.UnixNano() {
+		t.Errorf("time of b's file = %d, want %d", got, when.UnixNano())
+	}
+	if got := changeTestMustFind(t, f.mod, f.a, "/f").ModTime; got != before {
+		t.Errorf("chtimes of b changed a's file from %d to %d", before, got)
 	}
 }
 

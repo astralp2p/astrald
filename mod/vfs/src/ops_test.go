@@ -20,7 +20,7 @@ func TestEveryOperationIsRouted(t *testing.T) {
 		vfsapi.MethodLs, vfsapi.MethodStat, vfsapi.MethodStatfs, vfsapi.MethodRead,
 		vfsapi.MethodWrite, vfsapi.MethodMkdir, vfsapi.MethodMove, vfsapi.MethodRemove,
 		vfsapi.MethodTouch, vfsapi.MethodVolumes, vfsapi.MethodCreate, vfsapi.MethodSetQuota,
-		vfsapi.MethodSetEvaluator, vfsapi.MethodAuthorize, vfsapi.MethodSetIdentityQuota,
+		vfsapi.MethodSetEvaluator, vfsapi.MethodAuthorize, vfsapi.MethodChtimes, vfsapi.MethodSetIdentityQuota,
 	}
 
 	for _, method := range methods {
@@ -50,7 +50,8 @@ func TestOperationArguments(t *testing.T) {
 		"mkdir":     {"in", "out", "vfs", "name", "path"},
 		"move":      {"in", "out", "vfs", "name", "from", "to"},
 		"remove":    {"in", "out", "vfs", "name", "path", "recursive"},
-		"touch":     {"in", "out", "vfs", "name", "path", "time"},
+		"touch":     {"in", "out", "vfs", "name", "path"},
+		"chtimes":   {"in", "out", "vfs", "name", "path", "time"},
 		"volumes":   {"in", "out"},
 		"create":    {"in", "out", "vfs", "name"},
 		"set_quota": {"in", "out", "vfs", "name", "bytes", "inodes"},

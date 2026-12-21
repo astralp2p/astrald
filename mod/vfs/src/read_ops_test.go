@@ -885,7 +885,7 @@ func readOpsTryStatfs(mod *Module, vol *dbVolume) error {
 	return nil
 }
 
-// TestStatfsRootMatchesARecomputeAfterEveryChange: after each of mkdir, write, replace, move, touch and remove, the
+// TestStatfsRootMatchesARecomputeAfterEveryChange: after each of mkdir, write, replace, move, touch, chtimes and remove, the
 // Root that vfs.statfs answers equals the root ObjectID recomputed from cleared caches.
 func TestStatfsRootMatchesARecomputeAfterEveryChange(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
@@ -899,11 +899,14 @@ func TestStatfsRootMatchesARecomputeAfterEveryChange(t *testing.T) {
 			changeTestEntry(t, changeTestCall(t, mod.OpMove, vol, map[string]any{"from": "/a/b/f", "to": "/c/g"}))
 		},
 		"touch": func() { changeTestEntry(t, changeTestCall(t, mod.OpTouch, vol, map[string]any{"path": "/a"})) },
+		"chtimes": func() {
+			changeTestEntry(t, changeTestCall(t, mod.OpChtimes, vol, map[string]any{"path": "/a", "time": "2030-01-02T03:04:05Z"}))
+		},
 		"remove": func() {
 			changeTestAck(t, changeTestCall(t, mod.OpRemove, vol, map[string]any{"path": "/a", "recursive": "true"}))
 		},
 	}
-	for _, name := range []string{"mkdir", "write", "replace", "move", "touch", "remove"} {
+	for _, name := range []string{"mkdir", "write", "replace", "move", "touch", "chtimes", "remove"} {
 		steps[name]()
 
 		info := readOpsStatfsInfo(t, mod, vol)
