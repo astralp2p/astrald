@@ -1,6 +1,7 @@
 package objects
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -58,20 +59,20 @@ func opSingleReplyMemModule(t *testing.T) *Module {
 	return mod
 }
 
-// opSingleReplyRegistrar is one objects.register_* op, the role it authorizes and the providers of
-// that role the module holds.
+// opSingleReplyRegistrar is one objects.register_* op, the action it authorizes and the providers of
+// that kind the module holds.
 type opSingleReplyRegistrar struct {
-	name  string
-	role  astral.String8
-	op    func(m *Module) any
-	count func(m *Module) int
+	name   string
+	action auth.Authorizable
+	op     func(m *Module) any
+	count  func(m *Module) int
 }
 
 func opSingleReplyRegistrars() []opSingleReplyRegistrar {
 	return []opSingleReplyRegistrar{
-		{"objects.register_describer", auth.RoleDescriber, func(m *Module) any { return m.OpRegisterDescriber }, func(m *Module) int { return m.describers.Count() }},
-		{"objects.register_finder", auth.RoleFinder, func(m *Module) any { return m.OpRegisterFinder }, func(m *Module) int { return m.finders.Count() }},
-		{"objects.register_searcher", auth.RoleSearcher, func(m *Module) any { return m.OpRegisterSearcher }, func(m *Module) int { return m.searchers.Count() }},
+		{"objects.register_describer", &objects.RegisterDescriberAction{}, func(m *Module) any { return m.OpRegisterDescriber }, func(m *Module) int { return m.describers.Count() }},
+		{"objects.register_finder", &objects.RegisterFinderAction{}, func(m *Module) any { return m.OpRegisterFinder }, func(m *Module) int { return m.finders.Count() }},
+		{"objects.register_searcher", &objects.RegisterSearcherAction{}, func(m *Module) any { return m.OpRegisterSearcher }, func(m *Module) int { return m.searchers.Count() }},
 	}
 }
 
@@ -295,7 +296,7 @@ func TestOpRegister_NetworkOriginRefused(t *testing.T) {
 }
 
 // TestOpRegister_NotPermittedRegistersNothing refuses the caller in Auth; the op answers ErrNotPermitted.
-// Auth is asked once, for ServeObjects in the op's role with the caller as actor.
+// Auth is asked once, for the op's register action with the caller as actor.
 func TestOpRegister_NotPermittedRegistersNothing(t *testing.T) {
 	for _, r := range opSingleReplyRegistrars() {
 		t.Run(r.name, func(t *testing.T) {
@@ -315,17 +316,13 @@ func TestOpRegister_NotPermittedRegistersNothing(t *testing.T) {
 			}
 			asked := recorder.recorded()
 			if len(asked) != 1 {
-				t.Fatalf("Auth was asked %v; want one ServeObjectsAction", asked)
+				t.Fatalf("Auth was asked %v; want one register action", asked)
 			}
-			action, ok := asked[0].(*auth.ServeObjectsAction)
-			if !ok {
-				t.Fatalf("Auth was asked %T; want *auth.ServeObjectsAction", asked[0])
+			if got, want := reflect.TypeOf(asked[0]), reflect.TypeOf(r.action); got != want {
+				t.Fatalf("Auth was asked %v; want %v", got, want)
 			}
-			if action.Role != r.role {
-				t.Fatalf("authorized role %q; want %q", action.Role, r.role)
-			}
-			if !action.Actor().IsEqual(caller) {
-				t.Fatalf("authorized actor %v; want the caller %v", action.Actor(), caller)
+			if !asked[0].Actor().IsEqual(caller) {
+				t.Fatalf("authorized actor %v; want the caller %v", asked[0].Actor(), caller)
 			}
 		})
 	}
