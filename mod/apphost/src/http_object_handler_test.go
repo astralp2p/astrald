@@ -145,9 +145,9 @@ func TestHTTPObjectHandlerServeHTTPRefusesAnObjectTheAuthorityDenies(t *testing.
 	if len(actions) != 1 {
 		t.Fatalf("Authorize called %d times; want 1", len(actions))
 	}
-	action, ok := actions[0].(*auth.SeeObjectsAction)
+	action, ok := actions[0].(*objectsapi.ReadObjectAction)
 	if !ok {
-		t.Fatalf("authorized %T; want *auth.SeeObjectsAction", actions[0])
+		t.Fatalf("authorized %T; want *objectsapi.ReadObjectAction", actions[0])
 	}
 	if !action.ObjectID.IsEqual(full) {
 		t.Fatalf("authorized object %v; want %v", action.ObjectID, full)
