@@ -193,12 +193,12 @@ func TestHandleDataClosedBufferClosesSession(t *testing.T) {
 	peer.send(t, &frames.Data{Nonce: s.Nonce, Payload: []byte("x")})
 	peer.sync(t)
 
-	if got := s.getState(); got != stateClosed {
-		t.Fatalf("session state %v; want closed (%v)", got, stateClosed)
-	}
-	if _, ok := m.sessions.Get(s.Nonce); ok {
-		t.Fatal("mux still holds the closed session")
-	}
+	// why a wait: handleData closes the session on its own goroutine.
+	waitFor(t, "the session to close", func() bool { return s.getState() == stateClosed })
+	waitFor(t, "the mux to drop the session", func() bool {
+		_, ok := m.sessions.Get(s.Nonce)
+		return !ok
+	})
 }
 
 // TestHandleMigrateIgnoresIneligibleSessions: a Migrate frame changes nothing for an unknown nonce, an open session, or a migrating session whose reader is not the mux's own.
