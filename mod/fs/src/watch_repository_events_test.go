@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// watchRepositoryEventsRepository returns a watch repository over root with an indexer and one indexed file.
+// note: watchRepositoryEventsRepository returns a watch repository over root with an indexer and one indexed file.
 func watchRepositoryEventsRepository(t *testing.T) (repo *WatchRepository, path string) {
 	t.Helper()
 
@@ -22,7 +22,7 @@ func watchRepositoryEventsRepository(t *testing.T) (repo *WatchRepository, path 
 	return repo, path
 }
 
-// TestWatchRepositoryOnChangeRequeuesPath: a changed file is marked for a check and queued for the indexer.
+// note: TestWatchRepositoryOnChangeRequeuesPath: a changed file is marked for a check and queued for the indexer.
 func TestWatchRepositoryOnChangeRequeuesPath(t *testing.T) {
 	repo, path := watchRepositoryEventsRepository(t)
 
@@ -40,7 +40,7 @@ func TestWatchRepositoryOnChangeRequeuesPath(t *testing.T) {
 	}
 }
 
-// TestWatchRepositoryOnRemoveDeletesRow: a removed file leaves the index.
+// note: TestWatchRepositoryOnRemoveDeletesRow: a removed file leaves the index.
 func TestWatchRepositoryOnRemoveDeletesRow(t *testing.T) {
 	repo, path := watchRepositoryEventsRepository(t)
 
@@ -49,7 +49,7 @@ func TestWatchRepositoryOnRemoveDeletesRow(t *testing.T) {
 	indexerWorkerRequireGone(t, repo.mod.db, path)
 }
 
-// TestWatchRepositoryCreateIsUnsupported: a watch repository refuses writes.
+// note: TestWatchRepositoryCreateIsUnsupported: a watch repository refuses writes.
 func TestWatchRepositoryCreateIsUnsupported(t *testing.T) {
 	repo := testWatchRepository(t, t.TempDir())
 

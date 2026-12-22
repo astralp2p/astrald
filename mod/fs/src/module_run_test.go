@@ -9,7 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 )
 
-// moduleRunEntries is a log.EntryLogger that forwards every entry it has room for to a channel.
+// note: moduleRunEntries is a log.EntryLogger that forwards every entry it has room for to a channel.
 type moduleRunEntries chan *log.Entry
 
 // why: the logger calls LogEntry under its root mutex, so a full channel drops the entry instead of blocking every logger.
@@ -20,7 +20,7 @@ func (c moduleRunEntries) LogEntry(e *log.Entry) {
 	}
 }
 
-// moduleRunAwaitLine waits for an entry whose text starts with prefix.
+// note: moduleRunAwaitLine waits for an entry whose text starts with prefix.
 func moduleRunAwaitLine(t *testing.T, entries moduleRunEntries, prefix string) {
 	t.Helper()
 
@@ -41,7 +41,7 @@ func moduleRunAwaitLine(t *testing.T, entries moduleRunEntries, prefix string) {
 	}
 }
 
-// TestModuleRunReturnsOnCanceledContext: Run keeps the context, returns nil once it is done,
+// note: TestModuleRunReturnsOnCanceledContext: Run keeps the context, returns nil once it is done,
 // and the indexer init it starts stops on the same context.
 func TestModuleRunReturnsOnCanceledContext(t *testing.T) {
 	repo := testWatchRepository(t, t.TempDir())

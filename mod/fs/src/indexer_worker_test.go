@@ -15,10 +15,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// indexerWorkerWait bounds every blocking wait in the indexer tests.
+// note: indexerWorkerWait bounds every blocking wait in the indexer tests.
 const indexerWorkerWait = 10 * time.Second
 
-// indexerWorkerIndexer returns an indexer over an in-memory index with the given roots.
+// note: indexerWorkerIndexer returns an indexer over an in-memory index with the given roots.
 func indexerWorkerIndexer(t *testing.T, roots ...string) *Indexer {
 	t.Helper()
 
@@ -34,7 +34,7 @@ func indexerWorkerIndexer(t *testing.T, roots ...string) *Indexer {
 	return indexer
 }
 
-// indexerWorkerStart runs one worker and returns a function that cancels it and waits for it to return.
+// note: indexerWorkerStart runs one worker and returns a function that cancels it and waits for it to return.
 func indexerWorkerStart(t *testing.T, indexer *Indexer) (stop func()) {
 	t.Helper()
 
@@ -58,7 +58,7 @@ func indexerWorkerStart(t *testing.T, indexer *Indexer) (stop func()) {
 	return stop
 }
 
-// indexerWorkerAwaitIndexed waits for the IndexEvent of path on events and returns it.
+// note: indexerWorkerAwaitIndexed waits for the IndexEvent of path on events and returns it.
 func indexerWorkerAwaitIndexed(t *testing.T, events *sig.Queue[IndexEvent], path string) IndexEvent {
 	t.Helper()
 
@@ -75,14 +75,14 @@ func indexerWorkerAwaitIndexed(t *testing.T, events *sig.Queue[IndexEvent], path
 	return IndexEvent{}
 }
 
-// indexerWorkerRoots returns the sorted roots of indexer.
+// note: indexerWorkerRoots returns the sorted roots of indexer.
 func indexerWorkerRoots(indexer *Indexer) []string {
 	roots := indexer.roots.Clone()
 	slices.Sort(roots)
 	return roots
 }
 
-// indexerWorkerRequireGone fails unless the index holds no live row for path.
+// note: indexerWorkerRequireGone fails unless the index holds no live row for path.
 func indexerWorkerRequireGone(t *testing.T, db *DB, path string) {
 	t.Helper()
 
@@ -91,7 +91,7 @@ func indexerWorkerRequireGone(t *testing.T, db *DB, path string) {
 	}
 }
 
-// indexerWorkerRequireLive fails unless the index holds a live row for path.
+// note: indexerWorkerRequireLive fails unless the index holds a live row for path.
 func indexerWorkerRequireLive(t *testing.T, db *DB, path string) *dbLocalFile {
 	t.Helper()
 
@@ -102,7 +102,7 @@ func indexerWorkerRequireLive(t *testing.T, db *DB, path string) *dbLocalFile {
 	return row
 }
 
-// indexerWorkerRequireSoftDeleted fails unless the index keeps a row for path with deleted_at set.
+// note: indexerWorkerRequireSoftDeleted fails unless the index keeps a row for path with deleted_at set.
 func indexerWorkerRequireSoftDeleted(t *testing.T, db *DB, path string) {
 	t.Helper()
 
@@ -115,7 +115,7 @@ func indexerWorkerRequireSoftDeleted(t *testing.T, db *DB, path string) {
 	}
 }
 
-// indexerWorkerDropIndex removes the index table so every query of db fails.
+// note: indexerWorkerDropIndex removes the index table so every query of db fails.
 func indexerWorkerDropIndex(t *testing.T, db *DB) {
 	t.Helper()
 
@@ -124,7 +124,7 @@ func indexerWorkerDropIndex(t *testing.T, db *DB) {
 	}
 }
 
-// TestIndexerWorkerIndexesQueuedFile: a queued file under a root is hashed into the index
+// note: TestIndexerWorkerIndexesQueuedFile: a queued file under a root is hashed into the index
 // and announced to subscribers.
 func TestIndexerWorkerIndexesQueuedFile(t *testing.T) {
 	root := t.TempDir()
@@ -150,7 +150,7 @@ func TestIndexerWorkerIndexesQueuedFile(t *testing.T) {
 	}
 }
 
-// TestIndexerWorkerSoftDeletesPathOutsideRoots: a queued path outside every root leaves the index
+// note: TestIndexerWorkerSoftDeletesPathOutsideRoots: a queued path outside every root leaves the index
 // once the worker stops.
 func TestIndexerWorkerSoftDeletesPathOutsideRoots(t *testing.T) {
 	root := t.TempDir()
@@ -180,7 +180,7 @@ func TestIndexerWorkerSoftDeletesPathOutsideRoots(t *testing.T) {
 	indexerWorkerRequireLive(t, indexer.mod.db, inside)
 }
 
-// TestIndexerDeletePath: deletePath removes the row of the path.
+// note: TestIndexerDeletePath: deletePath removes the row of the path.
 func TestIndexerDeletePath(t *testing.T) {
 	indexer := indexerWorkerIndexer(t, "/r")
 	indexPath(t, indexer.mod.db, "/r/a", resolveString(t, "a"), 1)
@@ -192,7 +192,7 @@ func TestIndexerDeletePath(t *testing.T) {
 	indexerWorkerRequireGone(t, indexer.mod.db, "/r/a")
 }
 
-// TestIndexerDeletePathReportsDBError: deletePath returns the error of a failing index.
+// note: TestIndexerDeletePathReportsDBError: deletePath returns the error of a failing index.
 func TestIndexerDeletePathReportsDBError(t *testing.T) {
 	indexer := indexerWorkerIndexer(t, "/r")
 	indexerWorkerDropIndex(t, indexer.mod.db)
@@ -202,7 +202,7 @@ func TestIndexerDeletePathReportsDBError(t *testing.T) {
 	}
 }
 
-// TestIndexerRequeuePathQueuesOnce: requeuePath invalidates the row and queues the path once,
+// note: TestIndexerRequeuePathQueuesOnce: requeuePath invalidates the row and queues the path once,
 // however often it is called before a worker takes it.
 func TestIndexerRequeuePathQueuesOnce(t *testing.T) {
 	indexer := indexerWorkerIndexer(t, "/r")
@@ -222,7 +222,7 @@ func TestIndexerRequeuePathQueuesOnce(t *testing.T) {
 	}
 }
 
-// TestIndexerRequeuePathReportsDBError: requeuePath returns the error of a failing index and queues nothing.
+// note: TestIndexerRequeuePathReportsDBError: requeuePath returns the error of a failing index and queues nothing.
 func TestIndexerRequeuePathReportsDBError(t *testing.T) {
 	indexer := indexerWorkerIndexer(t, "/r")
 	indexerWorkerDropIndex(t, indexer.mod.db)
@@ -235,7 +235,7 @@ func TestIndexerRequeuePathReportsDBError(t *testing.T) {
 	}
 }
 
-// TestIndexerRemoveRootKeepsNarrowerRoot: removing a root drops its rows except those under a narrower root.
+// note: TestIndexerRemoveRootKeepsNarrowerRoot: removing a root drops its rows except those under a narrower root.
 func TestIndexerRemoveRootKeepsNarrowerRoot(t *testing.T) {
 	indexer := indexerWorkerIndexer(t, "/r", "/r/sub")
 	indexPath(t, indexer.mod.db, "/r/a", resolveString(t, "a"), 1)
@@ -252,7 +252,7 @@ func TestIndexerRemoveRootKeepsNarrowerRoot(t *testing.T) {
 	}
 }
 
-// TestIndexerRemoveRootUnderWiderRoot: removing a root inside a wider root keeps every row.
+// note: TestIndexerRemoveRootUnderWiderRoot: removing a root inside a wider root keeps every row.
 func TestIndexerRemoveRootUnderWiderRoot(t *testing.T) {
 	indexer := indexerWorkerIndexer(t, "/r", "/r/sub")
 	indexPath(t, indexer.mod.db, "/r/a", resolveString(t, "a"), 1)
@@ -269,7 +269,7 @@ func TestIndexerRemoveRootUnderWiderRoot(t *testing.T) {
 	}
 }
 
-// TestIndexerRemoveRootRelative: a relative narrower root makes removeRoot fail with fs.ErrNotAbsolute.
+// note: TestIndexerRemoveRootRelative: a relative narrower root makes removeRoot fail with fs.ErrNotAbsolute.
 func TestIndexerRemoveRootRelative(t *testing.T) {
 	indexer := indexerWorkerIndexer(t, "rel", "rel/sub")
 
@@ -281,7 +281,7 @@ func TestIndexerRemoveRootRelative(t *testing.T) {
 	}
 }
 
-// TestIndexerRemoveRootReportsDBError: removeRoot returns the error of a failing index.
+// note: TestIndexerRemoveRootReportsDBError: removeRoot returns the error of a failing index.
 func TestIndexerRemoveRootReportsDBError(t *testing.T) {
 	indexer := indexerWorkerIndexer(t, "/r")
 	indexerWorkerDropIndex(t, indexer.mod.db)
