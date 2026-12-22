@@ -173,7 +173,7 @@ func TestPoolDialSocketClosesConnWhenNonceSendFails(t *testing.T) {
 			log:  log.New(id),
 		},
 		ctx:       astral.NewContext(ctx),
-		socket:    gateway.Socket{Nonce: astral.NewNonce()},
+		socket:    gatewayapi.Socket{Nonce: astral.NewNonce()},
 		gatewayID: id,
 	}
 
