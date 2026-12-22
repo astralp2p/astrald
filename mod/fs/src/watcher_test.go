@@ -365,3 +365,72 @@ func TestWatcherWorkerDispatchesDirCreated(t *testing.T) {
 		t.Errorf("OnDirCreated(%q); want %q", path, dir)
 	}
 }
+
+// watcherWatchTempFile starts a Watcher on a fresh temp dir that already holds
+// one file, applying configure before the dir is added, and returns the file.
+//
+// why the file exists before Add: the Write and Remove events of an existing
+// file do not depend on the platform also reporting the Create that made it.
+func watcherWatchTempFile(t *testing.T, configure func(*Watcher)) string {
+	t.Helper()
+	root := t.TempDir()
+	file := filepath.Join(root, "f.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	w, err := NewWatcher()
+	if err != nil {
+		t.Fatalf("NewWatcher: %v", err)
+	}
+	t.Cleanup(func() { w.Close() })
+
+	configure(w)
+
+	if _, err := w.Add(root, false); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	return file
+}
+
+// TestWatcherWorkerDispatchesWrite: appending to an existing file in a watched
+// dir reaches OnWrite with its path.
+func TestWatcherWorkerDispatchesWrite(t *testing.T) {
+	written, onWritten := watcherPathSink()
+	file := watcherWatchTempFile(t, func(w *Watcher) {
+		w.OnWrite = onWritten
+		// why: the write also schedules a write timeout; a short one keeps
+		// its sig.At goroutine from lingering for DefaultWriteTimeout.
+		w.WriteTimeout = 10 * time.Millisecond
+	})
+
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString("y"); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+
+	if path := watcherRecvPath(t, written); path != file {
+		t.Errorf("OnWrite(%q); want %q", path, file)
+	}
+}
+
+// TestWatcherWorkerDispatchesRemoved: removing an existing file in a watched
+// dir reaches OnRemoved with its path.
+func TestWatcherWorkerDispatchesRemoved(t *testing.T) {
+	removed, onRemoved := watcherPathSink()
+	file := watcherWatchTempFile(t, func(w *Watcher) {
+		w.OnRemoved = onRemoved
+	})
+
+	if err := os.Remove(file); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	if path := watcherRecvPath(t, removed); path != file {
+		t.Errorf("OnRemoved(%q); want %q", path, file)
+	}
+}
