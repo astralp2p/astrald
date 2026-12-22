@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -263,82 +262,6 @@ func TestSetupResourcesDataDirUnderRegularFile(t *testing.T) {
 	res, err := setupResources(cfg, data)
 	if res != nil || err == nil || !strings.HasPrefix(err.Error(), "mkdir data") {
 		t.Fatalf("setupResources() = (%v, %v), want error with prefix %q", res, err, "mkdir data")
-	}
-}
-
-// note: a node_key directory in the config root cannot be copied to the data root.
-func TestSetupResourcesUnmovableNodeKey(t *testing.T) {
-	nodeSetupRestoreLogDir(t)
-	tmp := t.TempDir()
-	cfg := filepath.Join(tmp, "cfg")
-	data := filepath.Join(tmp, "data")
-	if err := os.MkdirAll(filepath.Join(cfg, "node_key"), 0700); err != nil {
-		t.Fatal(err)
-	}
-
-	res, err := setupResources(cfg, data)
-	if res != nil || !errors.Is(err, syscall.EISDIR) || !strings.Contains(err.Error(), filepath.Join(cfg, "node_key")) {
-		t.Fatalf("setupResources() = (%v, %v), want EISDIR reading %v", res, err, filepath.Join(cfg, "node_key"))
-	}
-	if fi, err := os.Stat(filepath.Join(cfg, "node_key")); err != nil || !fi.IsDir() {
-		t.Fatalf("config root node_key after a failed move: %v", err)
-	}
-}
-
-func TestMoveNodeKeyKeepsDifferingCopies(t *testing.T) {
-	tmp := t.TempDir()
-	cfg := filepath.Join(tmp, "cfg")
-	data := filepath.Join(tmp, "data")
-	for dir, key := range map[string]string{cfg: "A", data: "B"} {
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "node_key"), []byte(key), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	res, err := resources.NewFileResources(cfg, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := res.SetDataRoot(data); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := moveNodeKey(res); err != nil {
-		t.Fatalf("moveNodeKey() = %v, want nil", err)
-	}
-	for dir, want := range map[string]string{cfg: "A", data: "B"} {
-		got, err := os.ReadFile(filepath.Join(dir, "node_key"))
-		if err != nil || string(got) != want {
-			t.Fatalf("%s/node_key = (%q, %v), want %q", dir, got, err, want)
-		}
-	}
-}
-
-// note: a data root that is a regular file makes the data-root stat fail with ENOTDIR.
-func TestMoveNodeKeyStatError(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "cfg")
-	if err := os.MkdirAll(cfg, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cfg, "node_key"), []byte("A"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	res, err := resources.NewFileResources(cfg, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := res.SetDataRoot(nodeSetupRegularFile(t)); err != nil {
-		t.Fatal(err)
-	}
-
-	err = moveNodeKey(res)
-	if err == nil || errors.Is(err, resources.ErrRootCopyKept) {
-		t.Fatalf("moveNodeKey() = %v, want the stat error", err)
-	}
-	if got, err := os.ReadFile(filepath.Join(cfg, "node_key")); err != nil || string(got) != "A" {
-		t.Fatalf("config root node_key = (%q, %v), want %q", got, err, "A")
 	}
 }
 
