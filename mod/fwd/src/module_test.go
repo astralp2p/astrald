@@ -3,7 +3,6 @@ package fwd
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -154,38 +153,33 @@ func TestCreateForwardReportsServerError(t *testing.T) {
 	}
 }
 
-func TestCreateForwardAstralRunnerEndsAndIsRemoved(t *testing.T) {
+func TestCreateForwardTCPRunnerEndsOnCancelAndIsRemoved(t *testing.T) {
 	mod := newTestModule(astral.GenerateIdentity())
+	ctx, cancel := astral.NewContext(context.Background()).WithCancel()
+	t.Cleanup(cancel)
+	mod.ctx = ctx
 
-	// why: runServer logs the Run error before it deletes the runner, so the count taken at that entry shows the runner was registered.
-	ended := make(chan int, 1)
-	sink := &recordingEntryLogger{onEntry: func(line string) {
-		if strings.Contains(line, "ended with error") {
-			select {
-			case ended <- len(mod.Servers()):
-			default:
-			}
-		}
-	}}
-	mod.log.AddLogger(sink)
-
-	if err := mod.CreateForward("astral://svc", "astral://svc"); err != nil {
+	// why: the tcp target only resolves its address, so nothing listens on port 1 and nothing is dialed.
+	if err := mod.CreateForward("tcp://127.0.0.1:0", "tcp://127.0.0.1:1"); err != nil {
 		t.Fatalf("CreateForward: %v", err)
 	}
 
-	select {
-	case n := <-ended:
-		if n != 1 {
-			t.Errorf("servers while the runner logged its end = %d, want 1", n)
-		}
-	case <-time.After(moduleTestDeadline):
-		t.Fatal("the runner did not log its end")
+	servers := mod.Servers()
+	if len(servers) != 1 {
+		t.Fatalf("servers = %d after CreateForward, want 1", len(servers))
 	}
-	if lines := sink.findLines("astral://svc", "ended with error"); len(lines) != 1 {
-		t.Errorf("end entries = %q, want 1", lines)
+	runner := servers[0]
+	if _, ok := runner.Server.(*TCPServer); !ok {
+		t.Fatalf("server = %T, want *TCPServer", runner.Server)
+	}
+	select {
+	case <-runner.Done():
+		t.Fatal("the runner ended before its context was cancelled")
+	default:
 	}
 
-	// why: AstralServer.Run returns an error at once, so the runner's Done closes without a cancel.
+	cancel()
+
 	waited := make(chan struct{})
 	go func() {
 		defer close(waited)
@@ -194,10 +188,10 @@ func TestCreateForwardAstralRunnerEndsAndIsRemoved(t *testing.T) {
 	select {
 	case <-waited:
 	case <-time.After(moduleTestDeadline):
-		t.Fatal("waitForServers did not return")
+		t.Fatal("waitForServers did not return after the context was cancelled")
 	}
 
-	// why: runServer deletes the runner after Done closes and after logging, so only polling observes it.
+	// why: runServer deletes the runner after Done closes, so only polling observes the removal.
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()
 	deadline := time.After(moduleTestDeadline)
