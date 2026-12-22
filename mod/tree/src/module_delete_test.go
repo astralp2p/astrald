@@ -13,7 +13,7 @@ import (
 func newModuleDeleteTree(t *testing.T, paths ...string) (*Module, *astral.Context) {
 	t.Helper()
 
-	mod := newConfigureNodeStateTree(t, &recordingAuth{verdict: true})
+	mod := newWriteTree(t, &recordingAuth{verdict: true})
 	ctx := astral.NewContext(context.Background())
 	for _, path := range paths {
 		value := astral.String8(path)

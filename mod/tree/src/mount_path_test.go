@@ -331,7 +331,7 @@ func TestMountPathNodeSetStoresSegments(t *testing.T) {
 		t.Errorf("Get(/mod/myapp) = %v; want %v", got, value)
 	}
 
-	node, err := tree.Query(ctx, mod.Root(), "/mod/myapp/status", false)
+	node, err := treeapi.Query(ctx, mod.Root(), "/mod/myapp/status", false)
 	if err != nil {
 		t.Fatalf("Query(/mod/myapp/status): %v", err)
 	}
@@ -353,8 +353,8 @@ func TestMountPathNodeSetParentUnsupported(t *testing.T) {
 
 	for _, tt := range tests {
 		value := astral.String8("x")
-		if err := tt.node.Set(ctx, &value); !errors.Is(err, tree.ErrUnsupported) {
-			t.Errorf("Set with %s err = %v; want %v", tt.name, err, tree.ErrUnsupported)
+		if err := tt.node.Set(ctx, &value); !errors.Is(err, treeapi.ErrUnsupported) {
+			t.Errorf("Set with %s err = %v; want %v", tt.name, err, treeapi.ErrUnsupported)
 		}
 	}
 }
