@@ -35,54 +35,15 @@ func queryPreprocessorRelays(t *testing.T, q *astral.InFlightQuery) []*astral.Id
 }
 
 // TestPreprocessQueryOnAnUnclaimedNodeLeavesTheQuery: without an active contract
-// the query carries neither a caller proof nor a relay.
+// the query carries no relay.
 func TestPreprocessQueryOnAnUnclaimedNodeLeavesTheQuery(t *testing.T) {
 	f := newReceiverFixture(t, nil)
 	f.mod.Deps.Nodes = &linkedNodes{}
 
 	q := queryPreprocessorRun(t, f.mod, f.nodeID, astral.GenerateIdentity())
 
-	if v, ok := q.Extra.Get(nodes.ExtraCallerProof); ok {
-		t.Errorf("query carries caller proof %v; want none", v)
-	}
 	if v, ok := q.Extra.Get(nodes.ExtraRelayVia); ok {
 		t.Errorf("query carries relays %v; want none", v)
-	}
-}
-
-// TestPreprocessQueryAttachesTheActiveContractForTheIssuer: a query whose caller
-// is the user carries the active contract as its caller proof.
-func TestPreprocessQueryAttachesTheActiveContractForTheIssuer(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	f := newReceiverFixture(t, userID)
-	f.mod.Deps.Nodes = &linkedNodes{}
-
-	q := queryPreprocessorRun(t, f.mod, userID, astral.GenerateIdentity())
-
-	got, ok := q.Extra.Get(nodes.ExtraCallerProof)
-	if !ok {
-		t.Fatal("query carries no caller proof; want the active contract")
-	}
-	if want := f.mod.ActiveContract(); got != want {
-		t.Fatalf("caller proof is %v; want the active contract %v", got, want)
-	}
-}
-
-// TestPreprocessQueryAttachesNoProofForAnotherCaller: a query from any caller
-// other than the user carries no caller proof.
-func TestPreprocessQueryAttachesNoProofForAnotherCaller(t *testing.T) {
-	userID := astral.GenerateIdentity()
-	f := newReceiverFixture(t, userID)
-	f.mod.Deps.Nodes = &linkedNodes{}
-
-	for name, caller := range map[string]*astral.Identity{
-		"this node": f.nodeID,
-		"stranger":  astral.GenerateIdentity(),
-	} {
-		q := queryPreprocessorRun(t, f.mod, caller, astral.GenerateIdentity())
-		if v, ok := q.Extra.Get(nodes.ExtraCallerProof); ok {
-			t.Errorf("%s: query carries caller proof %v; want none", name, v)
-		}
 	}
 }
 
@@ -109,14 +70,12 @@ func TestPreprocessQueryToAnotherUserRelaysThroughItsActiveNodes(t *testing.T) {
 	f := newReceiverFixture(t, userID)
 	f.mod.Deps.Nodes = &linkedNodes{}
 	x, y := astral.GenerateIdentity(), astral.GenerateIdentity()
-	f.auth.seed(nodeContract(otherUser, x))
-	f.auth.seed(nodeContract(otherUser, y))
 	// note: a node of the local user is no relay for another user.
-	f.addSibling()
+	stageMembers(t, f.mod, nodeContract(userID, f.nodeID), nodeContract(otherUser, x), nodeContract(otherUser, y))
 
 	got := queryPreprocessorRelays(t, queryPreprocessorRun(t, f.mod, f.nodeID, otherUser))
 
-	// note: the order follows the auth index query, so only membership is asserted.
+	// note: the order follows the swarm state iteration, so only membership is asserted.
 	if len(got) != 2 || !slicesContainsIdentity(got, x) || !slicesContainsIdentity(got, y) {
 		t.Fatalf("relays are %v; want exactly %v and %v", got, x, y)
 	}

@@ -12,6 +12,37 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 )
 
+// opNode is a node whose every query is answered by one router, as the node it
+// queries would.
+type opNode struct {
+	astral.Node
+	id *astral.Identity
+	op astral.Router
+}
+
+func (n *opNode) Identity() *astral.Identity { return n.id }
+
+func (n *opNode) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
+	return n.op.RouteQuery(ctx, q, w)
+}
+
+type routerFunc func(ctx *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error)
+
+func (f routerFunc) RouteQuery(ctx *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
+	return f(ctx, q, w)
+}
+
+// answerWith answers every query by running fn on the accepted channel.
+func answerWith(fn func(ch *channel.Channel)) astral.Router {
+	return routerFunc(func(_ *astral.Context, q *astral.InFlightQuery, w io.WriteCloser) (io.WriteCloser, error) {
+		return query.Accept(q, w, func(conn astral.Conn) {
+			ch := channel.New(conn)
+			defer ch.Close()
+			fn(ch)
+		})
+	})
+}
+
 // objectPeersFixture is a claimed module on a fake node whose swarm is {self, a, b}.
 // Each query the module routes reaches the router of its target.
 type objectPeersFixture struct {
