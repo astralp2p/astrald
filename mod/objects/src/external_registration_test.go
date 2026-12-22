@@ -29,9 +29,10 @@ func (p *externalRegistrationProvider) FindObject(*astral.Context, *astral.Objec
 	return nil, nil
 }
 
-// note: externalRegistrationModule returns a Module with the default config and a logger, which is all registration and the sweep use.
+// note: externalRegistrationModule returns a Module with the default config, a logger and a node that names its identity, which is all registration and the sweep use.
 func externalRegistrationModule() *Module {
-	return &Module{config: defaultConfig, log: log.New(astral.GenerateIdentity())}
+	self := astral.GenerateIdentity()
+	return &Module{config: defaultConfig, log: log.New(self), node: testNode{id: self}}
 }
 
 // note: expectExternalRegistrationExpiry checks that lease expires within [before+d, after+d], the window time.Now can fall in during the call.
@@ -281,7 +282,7 @@ func TestRemoveExpiredRegistrations_RemovesOnlyExpiredExternals(t *testing.T) {
 
 func TestSweepExternalRegistrations_ReturnsOnCancelledContext(t *testing.T) {
 	// note: an unset sweep interval takes the one-minute default, so the ticker cannot fire before the cancelled context is seen.
-	mod := &Module{log: log.New(astral.GenerateIdentity())}
+	mod := externalRegistrationModule()
 	expired := NewExternalDescriber(mod, astral.GenerateIdentity(), newExternalLease(time.Now().Add(-time.Hour), time.Minute))
 	if err := mod.describers.Add(expired); err != nil {
 		t.Fatalf("add: %v", err)
