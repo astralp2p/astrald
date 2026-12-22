@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -57,7 +56,7 @@ func opSubscribeOwner(t *testing.T, f *indexerFixture) (*astral.Identity, astral
 	if err != nil {
 		t.Fatalf("register: %v", err)
 	}
-	f.auth.grant(&auth.ServeObjectsAction{}, owner)
+	f.auth.grant(&indexing.RegisterIndexerAction{}, owner)
 	return owner, nonce
 }
 
@@ -232,7 +231,7 @@ func TestOpSubscribeSendsARemovalAsUnindex(t *testing.T) {
 
 	owner := astral.GenerateIdentity()
 	nonce := f.register(owner, "search")
-	f.auth.grant(&auth.ServeObjectsAction{}, owner)
+	f.auth.grant(&indexing.RegisterIndexerAction{}, owner)
 
 	c := openOpSubscribe(t, f, owner, nonce)
 	obj := c.next()
