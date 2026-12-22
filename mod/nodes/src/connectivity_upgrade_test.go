@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"sync"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/sig"
 )
 
@@ -46,23 +46,19 @@ func stopConnectivityUpgrade(t *testing.T, mod *Module, remote *astral.Identity,
 	waitFor(t, "the upgrade task to end", func() bool { return !gate.Running() })
 }
 
-// migrationQueryRecorder is an astrald.Router that records the queries it routes and refuses each one.
+// migrationQueryRecorder is a node that records the queries it routes and refuses each one.
 type migrationQueryRecorder struct {
+	identityNode
 	mu      sync.Mutex
-	id      *astral.Identity
 	queries []*astral.InFlightQuery
 }
 
-func (r *migrationQueryRecorder) RouteQuery(_ *astral.Context, q *astral.InFlightQuery) (astral.Conn, error) {
+func (r *migrationQueryRecorder) RouteQuery(_ *astral.Context, q *astral.InFlightQuery, _ io.WriteCloser) (io.WriteCloser, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.queries = append(r.queries, q)
 	return nil, errors.New("migration query refused")
 }
-
-func (r *migrationQueryRecorder) GuestID() *astral.Identity { return r.id }
-
-func (r *migrationQueryRecorder) HostID() *astral.Identity { return r.id }
 
 // routed returns the queries r has recorded.
 func (r *migrationQueryRecorder) routed() []*astral.InFlightQuery {
@@ -71,13 +67,11 @@ func (r *migrationQueryRecorder) routed() []*astral.InFlightQuery {
 	return slices.Clone(r.queries)
 }
 
-// recordMigrationQueries makes a migrationQueryRecorder the default astrald client until the test ends.
-// why: migrateSession queries the responder through the process-wide astrald.Default(), so an attempted migration is visible only there.
-func recordMigrationQueries(t *testing.T) *migrationQueryRecorder {
-	t.Helper()
-	rec := &migrationQueryRecorder{id: astral.GenerateIdentity()}
-	astrald.SetDefault(astrald.New(rec))
-	t.Cleanup(func() { astrald.SetDefault(nil) })
+// recordMigrationQueries makes a migrationQueryRecorder the node of mod.
+// why: migrateSession queries the responder through the client of mod's node, so an attempted migration is visible only there.
+func recordMigrationQueries(mod *Module) *migrationQueryRecorder {
+	rec := &migrationQueryRecorder{identityNode: identityNode{id: mod.node.Identity()}}
+	mod.node = rec
 	return rec
 }
 
@@ -93,13 +87,13 @@ func TestMigrateSessionsSkipsYoungIdleSession(t *testing.T) {
 		{"aged session", true, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			rec := recordMigrationQueries(t)
 			mod, remote := newRankedPool(t)
+			rec := recordMigrationQueries(mod)
 			old := rankedLink(t, mod, remote, "tcp", true)
 			target := rankedLink(t, mod, remote, "tcp", false)
 			sess := openSession(t, old, c.migratable)
 
-			mod.migrateSessions(old.id, target)
+			mod.migrateSessions(old.id, target, mod.autoMigratable)
 
 			queries := rec.routed()
 			if len(queries) != c.queries {
