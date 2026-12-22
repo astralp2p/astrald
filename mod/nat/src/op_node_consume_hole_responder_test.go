@@ -17,8 +17,9 @@ import (
 	natmod "github.com/astralp2p/astrald/mod/nat"
 )
 
-// note: consumeResponderRoute dispatches one query and returns the caller's writer into the op's input.
-func consumeResponderRoute(t *testing.T, fn any, queryString string, w io.WriteCloser) io.WriteCloser {
+// note: consumeResponderRoute dispatches one query as caller and returns the caller's writer into the op's input.
+// why: the responder hands the hole out only to the hole's peer, so the caller is the hole's peer.
+func consumeResponderRoute(t *testing.T, fn any, caller *astral.Identity, queryString string, w io.WriteCloser) io.WriteCloser {
 	t.Helper()
 
 	op, err := routing.NewOp(fn)
@@ -29,7 +30,6 @@ func consumeResponderRoute(t *testing.T, fn any, queryString string, w io.WriteC
 	ctx, cancel := astral.NewContext(nil).WithTimeout(10 * time.Second)
 	defer cancel()
 
-	caller := astral.GenerateIdentity()
 	in, err := op.RouteQuery(ctx, astral.Launch(query.New(caller, caller, queryString, nil)), w)
 	if err != nil {
 		t.Fatalf("route: %v", err)
@@ -152,7 +152,7 @@ func TestOpNodeConsumeHole_ResponderLocksAndHandsOutHole(t *testing.T) {
 	mod := newAdmittingModule(t, nil, hole)
 	w := newRecordingWriter()
 
-	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, "nat.node_consume_hole?pair=7", w)
+	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, hole.ActiveIdentity, "nat.node_consume_hole?pair=7", w)
 	consumeResponderSend(t, in,
 		consumeResponderSignal(natapi.ConsumeHoleSignalTypeLock, 7),
 		consumeResponderSignal(natapi.ConsumeHoleSignalTypeTake, 7),
@@ -183,7 +183,7 @@ func TestOpNodeConsumeHole_ResponderAnswersBusyHole(t *testing.T) {
 	mod := newAdmittingModule(t, nil, hole)
 	w := newRecordingWriter()
 
-	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, "nat.node_consume_hole?pair=7", w)
+	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, hole.ActiveIdentity, "nat.node_consume_hole?pair=7", w)
 	consumeResponderSend(t, in, consumeResponderSignal(natapi.ConsumeHoleSignalTypeLock, 7))
 	answers := awaitAnswers(t, w)
 
@@ -204,7 +204,7 @@ func TestOpNodeConsumeHole_ResponderTakeBeforeLockReturnsHole(t *testing.T) {
 	mod := newAdmittingModule(t, nil, hole)
 	w := newRecordingWriter()
 
-	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, "nat.node_consume_hole?pair=7", w)
+	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, hole.ActiveIdentity, "nat.node_consume_hole?pair=7", w)
 	consumeResponderSend(t, in, consumeResponderSignal(natapi.ConsumeHoleSignalTypeTake, 7))
 	answers := awaitAnswers(t, w)
 
@@ -222,7 +222,7 @@ func TestOpNodeConsumeHole_ResponderMismatchedPairReturnsHole(t *testing.T) {
 	mod := newAdmittingModule(t, nil, hole)
 	w := newRecordingWriter()
 
-	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, "nat.node_consume_hole?pair=7", w)
+	in := consumeResponderRoute(t, mod.OpNodeConsumeHole, hole.ActiveIdentity, "nat.node_consume_hole?pair=7", w)
 	consumeResponderSend(t, in, consumeResponderSignal(natapi.ConsumeHoleSignalTypeLock, 8))
 	answers := awaitAnswers(t, w)
 

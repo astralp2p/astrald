@@ -15,7 +15,7 @@ func TestOpNodePunch_ReadyBeforeOfferAnswersAnError(t *testing.T) {
 	mod.enabled.Store(true)
 	w := newRecordingWriter()
 
-	in := consumeResponderRoute(t, mod.OpNodePunch, "nat.node_punch", w)
+	in := consumeResponderRoute(t, mod.OpNodePunch, astral.GenerateIdentity(), "nat.node_punch", w)
 	consumeResponderSend(t, in, &natapi.PunchSignal{Signal: natapi.PunchSignalTypeReady})
 	answers := awaitAnswers(t, w)
 
