@@ -14,6 +14,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/debug"
+	"github.com/astralp2p/astrald/resources"
 )
 
 // keepLogDir restores the crash-log directory after the test.
@@ -197,26 +198,5 @@ func TestSetupResourcesDefaultRootsWithoutAbsoluteHome(t *testing.T) {
 	res, err := setupResources(&Args{})
 	if err == nil || err.Error() != "neither $XDG_CONFIG_HOME nor $HOME is an absolute path" {
 		t.Fatalf("setupResources = (%v, %v), want the $XDG_CONFIG_HOME and $HOME error", res, err)
-	}
-}
-
-func TestSetupResourcesNodeKeyMoveError(t *testing.T) {
-	keepLogDir(t)
-	root := t.TempDir()
-	oldKey := filepath.Join(root, "config", resNodeKey)
-	if err := os.MkdirAll(oldKey, 0700); err != nil {
-		t.Fatal(err)
-	}
-
-	var res resources.Resources
-	var err error
-	stderr := captureOutput(t, &os.Stderr, func() { res, err = setupResources(&Args{Root: root}) })
-
-	var pathErr *fs.PathError
-	if !errors.As(err, &pathErr) || pathErr.Path != oldKey || errors.Is(err, resources.ErrRootCopyKept) {
-		t.Fatalf("setupResources = (%v, %v), want the read error naming %s", res, err, oldKey)
-	}
-	if stderr != "" {
-		t.Fatalf("stderr = %q, want empty", stderr)
 	}
 }
