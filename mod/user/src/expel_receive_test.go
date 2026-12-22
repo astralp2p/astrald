@@ -52,8 +52,7 @@ func TestReceiveExpulsion_RejectsANilBan(t *testing.T) {
 func TestReceiveExpulsion_RejectsAnUnsignedBanFromTheActiveIssuer(t *testing.T) {
 	userID := astral.GenerateIdentity()
 	f := newReceiverFixture(t, userID)
-	subject := f.addSibling()
-	signed := sampleSigned(userID, subject)
+	signed := sampleSigned(userID, f.nodeID)
 	signed.IssuerSig = nil
 
 	err := f.mod.receiveExpulsion(signed)
@@ -61,12 +60,8 @@ func TestReceiveExpulsion_RejectsAnUnsignedBanFromTheActiveIssuer(t *testing.T) 
 	if !errors.Is(err, objectsmod.ErrPushRejected) {
 		t.Errorf("receiveExpulsion = %v; want %v", err, objectsmod.ErrPushRejected)
 	}
-	stored, err := f.mod.db.ExpelledSubjects(userID)
-	if err != nil {
-		t.Fatalf("ExpelledSubjects: %v", err)
-	}
-	if len(stored) != 0 {
-		t.Errorf("stored bans on %v; want none", stored)
+	if head := f.mod.swarmState.Head(); head != 0 {
+		t.Errorf("the swarm state holds %d entries; want none", head)
 	}
 	select {
 	case id := <-f.nodes.closed:

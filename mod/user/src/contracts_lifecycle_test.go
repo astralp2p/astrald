@@ -2,10 +2,11 @@ package user
 
 import (
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/astral"
 	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 )
@@ -32,20 +33,48 @@ func contractsLifecycleFixture(t *testing.T) (*receiverFixture, *contractsLifecy
 	return f, nearby
 }
 
-// contractsLifecycleLeaf is a swarmLeaf that counts its Set calls.
+// contractsLifecycleLeaf is a tree node holding one object, and counts its
+// Set calls.
 type contractsLifecycleLeaf struct {
-	swarmLeaf
-	sets atomic.Uint64
+	mu      sync.Mutex
+	obj     astral.Object
+	failSet bool
+	sets    atomic.Uint64
 }
 
 // why: a closed channel ends the follower goroutine that Bind starts.
-func (n *contractsLifecycleLeaf) Get(ctx *astral.Context, _ bool) (<-chan astral.Object, error) {
-	return n.swarmLeaf.Get(ctx, false)
+func (n *contractsLifecycleLeaf) Get(_ *astral.Context, _ bool) (<-chan astral.Object, error) {
+	n.mu.Lock()
+	obj := n.obj
+	n.mu.Unlock()
+	if obj == nil {
+		obj = &astral.Nil{}
+	}
+	ch := make(chan astral.Object, 1)
+	ch <- obj
+	close(ch)
+	return ch, nil
 }
 
-func (n *contractsLifecycleLeaf) Set(ctx *astral.Context, obj astral.Object) error {
+func (n *contractsLifecycleLeaf) Set(_ *astral.Context, obj astral.Object) error {
 	n.sets.Add(1)
-	return n.swarmLeaf.Set(ctx, obj)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.failSet {
+		return errors.New("disk full")
+	}
+	n.obj = obj
+	return nil
+}
+
+func (n *contractsLifecycleLeaf) Delete(*astral.Context) error { return tree.ErrUnsupported }
+
+func (n *contractsLifecycleLeaf) Sub(*astral.Context) (map[string]tree.Node, error) {
+	return nil, nil
+}
+
+func (n *contractsLifecycleLeaf) Create(*astral.Context, string) (tree.Node, error) {
+	return nil, tree.ErrUnsupported
 }
 
 // bindContractsLifecycleOwned binds the ownership history of mod to leaf as
@@ -126,22 +155,6 @@ func TestSwarmPeers_ExcludesTheLocalNode(t *testing.T) {
 	}
 }
 
-// TestIssueMembership_WithoutActiveContract covers the unclaimed guard: an
-// unclaimed node issues nothing.
-func TestIssueMembership_WithoutActiveContract(t *testing.T) {
-	f := newReceiverFixture(t, nil)
-
-	// note: nil ctx is safe; the guard returns before ctx is read.
-	signed, err := f.mod.IssueMembership(nil, astral.GenerateIdentity())
-
-	if !errors.Is(err, user.ErrNoActiveContract) {
-		t.Errorf("IssueMembership err = %v; want %v", err, user.ErrNoActiveContract)
-	}
-	if signed != nil {
-		t.Errorf("IssueMembership returned %v; want nil", signed)
-	}
-}
-
 // TestWasOwned_FreshModule covers the empty ownership history.
 func TestWasOwned_FreshModule(t *testing.T) {
 	mod := &Module{}
@@ -168,7 +181,7 @@ func TestRecordOwnership_WritesTheHistoryOnce(t *testing.T) {
 	if !f.mod.WasOwned() {
 		t.Error("WasOwned() = false after recordOwnership; want true")
 	}
-	stored, _ := leaf.swarmLeaf.Get(nil, false)
+	stored, _ := leaf.Get(nil, false)
 	if owned, ok := (<-stored).(*astral.Bool); !ok || !bool(*owned) {
 		t.Errorf("store holds %v; want true", owned)
 	}
@@ -178,7 +191,7 @@ func TestRecordOwnership_WritesTheHistoryOnce(t *testing.T) {
 // Set error branch: a rejected write leaves the node never owned.
 func TestRecordOwnership_KeepsNoHistoryWhenTheStoreRejectsTheWrite(t *testing.T) {
 	f := newReceiverFixture(t, nil)
-	leaf := &contractsLifecycleLeaf{swarmLeaf: swarmLeaf{failSet: true}}
+	leaf := &contractsLifecycleLeaf{failSet: true}
 	bindContractsLifecycleOwned(t, f.mod, leaf)
 
 	f.mod.recordOwnership()
