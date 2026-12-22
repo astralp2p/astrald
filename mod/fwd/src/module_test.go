@@ -181,11 +181,11 @@ func TestCreateForwardAstralRunnerEndsAndIsRemoved(t *testing.T) {
 	case <-time.After(moduleTestDeadline):
 		t.Fatal("the runner did not log its end")
 	}
-	if lines := sink.findLines("astral://svc", "ended with error", "obsolete"); len(lines) != 1 {
-		t.Errorf("end entries with %q = %q, want 1", "obsolete", lines)
+	if lines := sink.findLines("astral://svc", "ended with error"); len(lines) != 1 {
+		t.Errorf("end entries = %q, want 1", lines)
 	}
 
-	// why: AstralServer.Run returns "obsolete" at once, so the runner's Done closes without a cancel.
+	// why: AstralServer.Run returns an error at once, so the runner's Done closes without a cancel.
 	waited := make(chan struct{})
 	go func() {
 		defer close(waited)

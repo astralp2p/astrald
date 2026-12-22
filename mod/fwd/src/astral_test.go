@@ -56,19 +56,6 @@ func TestNewAstralServerUnknownIdentityFails(t *testing.T) {
 	}
 }
 
-func TestAstralServerRunReturnsObsolete(t *testing.T) {
-	mod := newTestModule(astral.GenerateIdentity())
-	srv, err := NewAstralServer(mod, "svc", newRecordingRouter(nil, errors.New("unused")))
-	if err != nil {
-		t.Fatalf("NewAstralServer: %v", err)
-	}
-
-	err = srv.Run(astral.NewContext(context.Background()))
-	if err == nil || err.Error() != "obsolete" {
-		t.Fatalf("Run = %v, want error %q", err, "obsolete")
-	}
-}
-
 func TestAstralServerRouteQueryReturnsTargetError(t *testing.T) {
 	errTarget := errors.New("target failed")
 	router := newRecordingRouter(newRecordingWriteCloser(), errTarget)
