@@ -67,11 +67,12 @@ type opRegisterArgs struct {
 // the request, this node's hosting contract to the app that the MintApp reactor signs once
 // an approver auth allows approves, and answers an access token of the app.
 //
-// The op reads one mod.apphost.register_request after accept. Its Name and the
-// caller's web origin are display fields of the request for the approver, and
-// the node verifies neither. Its Vfs and Evaluator, both on when omitted, are
-// asks of the request: a VFS of the app, and the app as its own evaluator.
-// The request asks for no clauses: the app gets the hosting contract from
+// The op reads one mod.apphost.register_request after accept. Its Name, its
+// Icon and the caller's web origin are display fields of the request for the
+// approver, and the node verifies none of them. The request names the Icon by
+// the object that holds its bytes (storeIcon). Its Vfs and Evaluator, both on
+// when omitted, are asks of the request: a VFS of the app, and the app as its
+// own evaluator. The request asks for no clauses: the app gets the hosting contract from
 // this node alone, and asks for others with apphost.request_contract.
 //
 // The optional nonce argument binds the call to its request, which holds the
@@ -113,6 +114,9 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	req, err := receiveRegisterRequest(ch)
 	if err != nil {
 		return ch.Send(astral.Err(err))
+	}
+	if len(req.Icon) > maxIconSize {
+		return ch.Send(astral.Err(errIconTooLarge))
 	}
 
 	// why: an op runs on a context detached from the requester's, and only the
@@ -320,13 +324,20 @@ func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (op
 	return open, openID, err
 }
 
-// fileRegistration signs, as this node, the registration request of req with
-// origin and hash, adds it to SwarmState, and returns it and its entry ID.
+// fileRegistration stores the icon of req, signs, as this node, the registration
+// request of req with origin and hash, adds it to SwarmState, and returns it and
+// its entry ID.
 func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*apphostapi.SignedRegisterIdentityRequest, *astral.ObjectID, error) {
+	icon, err := mod.storeIcon(ctx, req.Icon)
+	if err != nil {
+		return nil, nil, fmt.Errorf("store the icon: %w", err)
+	}
+
 	self, now := mod.node.Identity(), astral.Now()
 	body := &apphostapi.RegisterIdentityRequest{
 		FiledBy:           self,
 		Name:              req.Name,
+		Icon:              icon,
 		Origin:            astral.String8(origin),
 		RegistrantHash:    hash,
 		RequestsVFS:       astral.Bool(req.RequestsVFS()),
