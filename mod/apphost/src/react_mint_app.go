@@ -45,7 +45,7 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *apphos
 		return nil, nil
 	}
 
-	signed, err := mod.mint(ctx, id)
+	signed, err := mod.mint(ctx, id, req.Icon)
 	if err != nil {
 		return nil, fmt.Errorf("mint the app of request %v: %w", id, err)
 	}
@@ -53,15 +53,27 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *apphos
 }
 
 // mint mints an app's key and stores its hosting contract, which names the
-// request id, while it holds mu.
+// request id, while it holds mu. It holds icon, the object the request names,
+// for the app.
 //
 // why mu: indexing the contract adds the result of the request to SwarmState
 // before the contract is stored, and apphost.register takes mu after the
 // result before it answers (awaitMint).
-func (mod *Module) mint(ctx *astral.Context, id *astral.ObjectID) (*auth.SignedContract, error) {
+// why the hold before the contract: the contract is the result of the request,
+// and no later pass mints a request with a result, so a hold that failed after
+// it would never be placed.
+func (mod *Module) mint(ctx *astral.Context, id, icon *astral.ObjectID) (*auth.SignedContract, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
-	return mod.storeAppContract(ctx, secp256k1.New(), id)
+
+	key := secp256k1.New()
+	if icon != nil {
+		app := secp256k1.Identity(secp256k1.PublicKey(key))
+		if err := mod.db.HoldObject(app, icon, nil); err != nil {
+			return nil, fmt.Errorf("hold the icon: %w", err)
+		}
+	}
+	return mod.storeAppContract(ctx, key, id)
 }
 
 // approved reports whether v holds an Approval of the request id whose issuer
