@@ -32,6 +32,16 @@ type opRig struct {
 func startOp(t *testing.T, name string, opFunc any) *opRig {
 	t.Helper()
 
+	caller := astral.GenerateIdentity()
+	return startOpQuery(t, opFunc, astral.Launch(query.New(caller, caller, name, nil)))
+}
+
+// startOpQuery routes q against opFunc on a bare Module, for a test that needs
+// a caller or an origin of its own.
+func startOpQuery(t *testing.T, opFunc any, q *astral.InFlightQuery) *opRig {
+	t.Helper()
+
+	name := string(q.QueryString)
 	op, err := routing.NewOp(opFunc)
 	if err != nil {
 		t.Fatalf("new op %s: %v", name, err)
@@ -41,8 +51,6 @@ func startOp(t *testing.T, name string, opFunc any) *opRig {
 	op.LogFunc = func(r *routing.Report) { reported <- r.Err }
 
 	outReader, outWriter := io.Pipe()
-	caller := astral.GenerateIdentity()
-	q := astral.Launch(query.New(caller, caller, name, nil))
 
 	in, err := op.RouteQuery(astral.NewContext(nil), q, outWriter)
 	if err != nil {

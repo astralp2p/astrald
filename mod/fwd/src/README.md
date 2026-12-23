@@ -11,8 +11,8 @@ The config file for the module is `fwd.yaml`.
 This module lets you start forwarders. A forwarder creates a server on a
 network and forwards all incoming connections to the target address.
 
-Currently, TCP and astral servers/targets are supported. Additionally,
-you can provide a Tor address as the target.
+Currently, TCP servers are supported. A target is a TCP, astral or Tor
+address.
 
 Forwarders are defined in the config file and start with the node.
 
@@ -41,9 +41,9 @@ Each entry maps a server address to a target address:
 
 ```yaml
 forwards:
-  "astral://ssh": "tcp://127.0.0.1:22"
+  "tcp://127.0.0.1:2222": "astral://ssh"
   "tcp://127.0.0.1:8080": "astral://alias:http"
-  "astral://hidden": "tor://cyl3gwxjmn4mhohlpufat5n25nnm6axrb3f7i3mvoaz3cpidypmihxe5.onion:8080"
+  "tcp://127.0.0.1:9090": "tor://cyl3gwxjmn4mhohlpufat5n25nnm6axrb3f7i3mvoaz3cpidypmihxe5.onion:8080"
 ```
 
 A TCP server admits every client that can reach its address, with no

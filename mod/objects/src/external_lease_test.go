@@ -118,3 +118,20 @@ func TestExpiredProviderReportsALapsedRegistration(t *testing.T) {
 		t.Fatal("a lapsed registration is not reported expired")
 	}
 }
+
+// note: expiry reports the granted expiry, and after a renewal the renewed one.
+func TestExternalLeaseExpiry_ReportsGrantAndRenewal(t *testing.T) {
+	t0 := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	lease := newExternalLease(t0, time.Minute)
+
+	if got, want := lease.expiry(), t0.Add(time.Minute); !got.Equal(want) {
+		t.Fatalf("expiry after grant: got %v, want %v", got, want)
+	}
+
+	t1 := t0.Add(30 * time.Second)
+	lease.renew(t1, 2*time.Minute)
+
+	if got, want := lease.expiry(), t1.Add(2*time.Minute); !got.Equal(want) {
+		t.Fatalf("expiry after renew: got %v, want %v", got, want)
+	}
+}

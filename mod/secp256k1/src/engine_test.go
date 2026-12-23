@@ -108,3 +108,75 @@ func TestEngineNewHashSignerWrapsKeyLookupError(t *testing.T) {
 		t.Fatalf("NewHashSigner err = %q; want prefix %q", err, "failed to get private key")
 	}
 }
+
+func TestEngineVerifyHashSignatureRejects(t *testing.T) {
+	key := secp256k1api.New()
+	pub := secp256k1api.PublicKey(key)
+	hash := sha256.Sum256([]byte("x"))
+	other := sha256.Sum256([]byte("y"))
+
+	signer, err := engineWithStore(&privateKeyStore{key: key}).NewHashSigner(pub, cryptoapi.SchemeASN1)
+	if err != nil {
+		t.Fatalf("NewHashSigner err = %v; want nil", err)
+	}
+	sig, err := signer.SignHash(astral.NewContext(nil), hash[:])
+	if err != nil {
+		t.Fatalf("SignHash err = %v; want nil", err)
+	}
+
+	tests := []struct {
+		name  string
+		key   *cryptoapi.PublicKey
+		sig   *cryptoapi.Signature
+		hash  []byte
+		want  error
+		cause bool
+	}{
+		{"matching hash", pub, sig, hash[:], nil, false},
+		{"foreign key type", &cryptoapi.PublicKey{Type: "ed25519", Key: pub.Key}, sig, hash[:], cryptomod.ErrUnsupportedKeyType, false},
+		{"bip137 scheme", pub, &cryptoapi.Signature{Scheme: cryptoapi.SchemeBIP137, Data: sig.Data}, hash[:], cryptomod.ErrUnsupportedScheme, false},
+		{"unparsable key", &cryptoapi.PublicKey{Type: secp256k1api.KeyType, Key: []byte{1, 2, 3}}, sig, hash[:], cryptomod.ErrInvalidSignature, true},
+		{"different hash", pub, sig, other[:], cryptomod.ErrInvalidSignature, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := (Engine{}).VerifyHashSignature(tt.key, tt.sig, tt.hash)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("VerifyHashSignature err = %v; want %v", err, tt.want)
+			}
+			// note: cause marks the parse failure, which wraps the parser's error and so differs from the bare sentinel.
+			if tt.cause && err == tt.want {
+				t.Fatalf("VerifyHashSignature err = %v; want it to wrap a cause besides %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestModuleCryptoEngine(t *testing.T) {
+	mod := &Module{}
+
+	engine := mod.CryptoEngine()
+
+	got, ok := engine.(*Engine)
+	if !ok {
+		t.Fatalf("CryptoEngine() = %T; want *Engine", engine)
+	}
+	if got.mod != mod {
+		t.Fatalf("CryptoEngine().mod = %p; want the module %p", got.mod, mod)
+	}
+
+	// why: the crypto module discovers capabilities by type assertion, so the set of interfaces is the engine's contract.
+	if _, ok := engine.(cryptomod.PublicKeyDeriver); !ok {
+		t.Error("CryptoEngine() does not implement PublicKeyDeriver")
+	}
+	if _, ok := engine.(cryptomod.HashSignerProvider); !ok {
+		t.Error("CryptoEngine() does not implement HashSignerProvider")
+	}
+	if _, ok := engine.(cryptomod.HashVerifier); !ok {
+		t.Error("CryptoEngine() does not implement HashVerifier")
+	}
+	if _, ok := engine.(cryptomod.TextSignerProvider); ok {
+		t.Error("CryptoEngine() implements TextSignerProvider; want only hash signing")
+	}
+}

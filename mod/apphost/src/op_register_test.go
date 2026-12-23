@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	"github.com/astralp2p/astrald/mod/objects"
+	secp256k1sig "github.com/astralp2p/astrald/mod/secp256k1"
 	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
@@ -950,4 +953,364 @@ func TestRegisterAnswersOnceTheMintIsDone(t *testing.T) {
 	if got := steps.taken(); !slices.Equal(got, want) {
 		t.Fatalf("apphost.register took steps %q; want %q", got, want)
 	}
+}
+
+// stepSignIssuer is the step storeAppContract takes before it signs as the
+// app, and the first that can refuse.
+const stepSignIssuer = "sign hosting contract as issuer"
+
+// contractWrites records, in order, the writes storeAppContract completes,
+// and refuses the write of the step that has an error in fail. A refused write
+// records nothing.
+type contractWrites struct {
+	mu     sync.Mutex
+	steps  []string
+	stored []*auth.SignedContract
+	fail   map[string]error
+}
+
+func (w *contractWrites) take(step string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.fail[step]; err != nil {
+		return err
+	}
+	w.steps = append(w.steps, step)
+	return nil
+}
+
+func (w *contractWrites) taken() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.steps)
+}
+
+func (w *contractWrites) storedContracts() []*auth.SignedContract {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.stored)
+}
+
+type faultyAuth struct {
+	hostingSigner
+	w *contractWrites
+}
+
+func (a faultyAuth) SignIssuer(*astral.Context, *auth.SignedContract) (*cryptoapi.Signature, error) {
+	return nil, a.w.take(stepSignIssuer)
+}
+
+func (a faultyAuth) IndexContract(*astral.Context, *auth.SignedContract) error {
+	return a.w.take(stepIndexRelay)
+}
+
+type faultyKeys struct {
+	hostingKeys
+	w *contractWrites
+}
+
+func (k faultyKeys) AddToIndex(astral.Object) error { return k.w.take(stepIndexKey) }
+
+type faultyStore struct {
+	hostingStore
+	w *contractWrites
+}
+
+func (s faultyStore) Store(_ *astral.Context, _ objects.Repository, obj astral.Object) (*astral.ObjectID, error) {
+	switch obj := obj.(type) {
+	case *cryptoapi.PrivateKey:
+		if err := s.w.take(stepStoreKey); err != nil {
+			return nil, err
+		}
+	case *auth.SignedContract:
+		if err := s.w.take(stepStoreRelay); err != nil {
+			return nil, err
+		}
+		s.w.mu.Lock()
+		s.w.stored = append(s.w.stored, obj)
+		s.w.mu.Unlock()
+	}
+	return &astral.ObjectID{}, nil
+}
+
+// contractModule is a registrar whose contract writes record into w and
+// refuse as w.fail says.
+func contractModule(t *testing.T, w *contractWrites) *Module {
+	t.Helper()
+
+	mod := hostingRegistrar(t)
+	mod.Auth = faultyAuth{w: w}
+	mod.Crypto = faultyKeys{w: w}
+	mod.Objects = faultyStore{w: w}
+	return mod
+}
+
+// TestRegisterStoreAppContractStoresTheContractLast: with every write accepted,
+// storeAppContract signs, stores and indexes the key, then indexes and stores
+// the hosting contract from this node to the key's identity, and returns the
+// contract it stored.
+func TestRegisterStoreAppContractStoresTheContractLast(t *testing.T) {
+	w := &contractWrites{}
+	mod := contractModule(t, w)
+	key := secp256k1.New()
+	app := secp256k1.Identity(secp256k1.PublicKey(key))
+	requestID := &astral.ObjectID{}
+
+	signed, err := mod.storeAppContract(astral.NewContext(nil), key, requestID)
+	if err != nil {
+		t.Fatalf("storeAppContract: %v", err)
+	}
+
+	if !signed.Issuer.IsEqual(mod.node.Identity()) || !signed.Subject.IsEqual(app) {
+		t.Fatalf("signed a contract from %v to %v; want from %v to %v", signed.Issuer, signed.Subject, mod.node.Identity(), app)
+	}
+	if signed.RequestID != requestID {
+		t.Fatalf("the contract answers request %v; want %v", signed.RequestID, requestID)
+	}
+	if err := secp256k1sig.VerifyASN1(secp256k1.PublicKey(key), signed.Contract.SignableHash(), signed.SubjectSig); err != nil {
+		t.Fatalf("the subject signature does not verify against the new key: %v", err)
+	}
+	want := []string{stepSignIssuer, stepStoreKey, stepIndexKey, stepIndexRelay, stepStoreRelay}
+	if got := w.taken(); !slices.Equal(got, want) {
+		t.Fatalf("storeAppContract took steps %q; want %q", got, want)
+	}
+	if stored := w.storedContracts(); len(stored) != 1 || stored[0] != signed {
+		t.Fatalf("stored contracts %v; want only the one returned", stored)
+	}
+}
+
+// TestRegisterStoreAppContractStopsAtTheFirstFailure: a write that fails ends
+// storeAppContract with its error, and no later write runs: the contract is
+// indexed only after its key is stored and indexed, and stored only after it is
+// indexed.
+func TestRegisterStoreAppContractStopsAtTheFirstFailure(t *testing.T) {
+	refused := errors.New("write refused")
+	for _, tc := range []struct {
+		step string
+		want []string
+	}{
+		{stepSignIssuer, nil},
+		{stepStoreKey, []string{stepSignIssuer}},
+		{stepIndexKey, []string{stepSignIssuer, stepStoreKey}},
+		{stepIndexRelay, []string{stepSignIssuer, stepStoreKey, stepIndexKey}},
+		{stepStoreRelay, []string{stepSignIssuer, stepStoreKey, stepIndexKey, stepIndexRelay}},
+	} {
+		t.Run(tc.step, func(t *testing.T) {
+			w := &contractWrites{fail: map[string]error{tc.step: refused}}
+			mod := contractModule(t, w)
+
+			signed, err := mod.storeAppContract(astral.NewContext(nil), secp256k1.New(), nil)
+
+			if !errors.Is(err, refused) || signed != nil {
+				t.Fatalf("answered (%v, %v); want (nil, %v)", signed, err, refused)
+			}
+			if got := w.taken(); !slices.Equal(got, tc.want) {
+				t.Fatalf("storeAppContract took steps %q; want %q", got, tc.want)
+			}
+			if stored := w.storedContracts(); len(stored) != 0 {
+				t.Fatalf("stored %d contracts; want none", len(stored))
+			}
+		})
+	}
+}
+
+// registerInput is the requester's side of an apphost.register channel: it
+// answers the bytes it holds, then EOF, and discards writes.
+type registerInput struct{ in *bytes.Reader }
+
+func (r registerInput) Read(p []byte) (int, error)  { return r.in.Read(p) }
+func (r registerInput) Write(p []byte) (int, error) { return len(p), nil }
+
+// registerInputOf answers obj and then EOF. A nil obj answers EOF at once.
+func registerInputOf(t *testing.T, obj astral.Object) registerInput {
+	t.Helper()
+
+	var buf bytes.Buffer
+	if obj != nil {
+		if err := channel.NewSender(&buf).Send(obj); err != nil {
+			t.Fatalf("encode %v: %v", obj.ObjectType(), err)
+		}
+	}
+	return registerInput{in: bytes.NewReader(buf.Bytes())}
+}
+
+// TestReceiveRegisterRequestReadsTheRequest: the request the requester sends is
+// the request that is read.
+func TestReceiveRegisterRequestReadsTheRequest(t *testing.T) {
+	sent := &apphostapi.RegisterRequest{Name: "notes"}
+
+	got, err := receiveRegisterRequest(channel.New(registerInputOf(t, sent)))
+
+	if err != nil || got == nil || got.Name != sent.Name {
+		t.Fatalf("answered (%v, %v); want the request named %q", got, err, sent.Name)
+	}
+}
+
+// TestReceiveRegisterRequestFailsOnEarlyEOF: a requester that closes before
+// sending its request ends the read with io.ErrUnexpectedEOF.
+func TestReceiveRegisterRequestFailsOnEarlyEOF(t *testing.T) {
+	got, err := receiveRegisterRequest(channel.New(registerInputOf(t, nil)))
+
+	if !errors.Is(err, io.ErrUnexpectedEOF) || got != nil {
+		t.Fatalf("answered (%v, %v); want (nil, %v)", got, err, io.ErrUnexpectedEOF)
+	}
+}
+
+// TestReceiveRegisterRequestRefusesAnotherObject: an object of another type
+// ends the read with an error and no request.
+func TestReceiveRegisterRequestRefusesAnotherObject(t *testing.T) {
+	got, err := receiveRegisterRequest(channel.New(registerInputOf(t, astral.NewString8("hello"))))
+
+	if err == nil || got != nil {
+		t.Fatalf("answered (%v, %v); want (nil, an error)", got, err)
+	}
+}
+
+// refusingUser is registrarUser whose SwarmAdd or SwarmAwait fails with the
+// error set.
+type refusingUser struct {
+	*registrarUser
+	addErr, awaitErr error
+}
+
+func (u *refusingUser) SwarmAdd(ctx *astral.Context, obj astral.Object) (*astral.ObjectID, error) {
+	if u.addErr != nil {
+		return nil, u.addErr
+	}
+	return u.registrarUser.SwarmAdd(ctx, obj)
+}
+
+func (u *refusingUser) SwarmAwait(ctx *astral.Context, id *astral.ObjectID, fn func(astral.Object)) (astral.Object, error) {
+	if u.awaitErr != nil {
+		return nil, u.awaitErr
+	}
+	return u.registrarUser.SwarmAwait(ctx, id, fn)
+}
+
+// unsigningKeys refuses to sign.
+type unsigningKeys struct {
+	hostingKeys
+	err error
+}
+
+func (k unsigningKeys) Sign(*astral.Context, *cryptoapi.PublicKey, cryptoapi.SignableTextObject) (*cryptoapi.Signature, error) {
+	return nil, k.err
+}
+
+// TestRegisterAnswersTheRefusalOfAnyStep: when a step of a registration
+// fails, apphost.register answers an error naming the failure, issues no
+// token, and a request that failed before it was filed leaves none in the set.
+func TestRegisterAnswersTheRefusalOfAnyStep(t *testing.T) {
+	refused := errors.New("step refused")
+	for _, tc := range []struct {
+		name   string
+		setup  func(mod *Module)
+		wantIn string
+		filed  int
+	}{
+		{"sign the request", func(mod *Module) { mod.Crypto = unsigningKeys{err: refused} }, "sign the registration request", 0},
+		{"file the request", func(mod *Module) {
+			mod.User = &refusingUser{registrarUser: registrarOf(mod), addErr: refused}
+		}, "file the registration request", 0},
+		{"await the result", func(mod *Module) {
+			mod.User = &refusingUser{registrarUser: registrarOf(mod), awaitErr: refused}
+		}, refused.Error(), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mod := hostingRegistrar(t)
+			base := registrarOf(mod)
+			tc.setup(mod)
+			w := newRecordingWriter()
+
+			if err := register(t, mod, &apphostapi.RegisterRequest{}, w); err != nil {
+				t.Fatalf("route: %v", err)
+			}
+
+			if got := w.refusal(t); !strings.Contains(got, tc.wantIn) || !strings.Contains(got, refused.Error()) {
+				t.Fatalf("answered %q; want an error with %q and %q", got, tc.wantIn, refused)
+			}
+			if n := len(base.filed()); n != tc.filed {
+				t.Fatalf("filed %d requests; want %d", n, tc.filed)
+			}
+			if tokens := issuedTokens(t, mod); len(tokens) != 0 {
+				t.Fatalf("a refused registration issued %d tokens", len(tokens))
+			}
+		})
+	}
+}
+
+// TestRegisterAnswersAnErrorWhenNoRequestArrives: a requester that sends no
+// request is answered with the error of the read, and nothing is filed.
+func TestRegisterAnswersAnErrorWhenNoRequestArrives(t *testing.T) {
+	mod := hostingRegistrar(t)
+	w := newRecordingWriter()
+
+	routeOpen(t, mod.OpRegister, astral.GenerateIdentity(), "apphost.register", w).Close()
+
+	// why: closing the requester also closes w, so w.closed can fire before the
+	// op has written its answer.
+	deadline := time.Now().Add(10 * time.Second)
+	for w.written() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the op never answered")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	if got, want := w.refusal(t), io.ErrUnexpectedEOF.Error(); got != want {
+		t.Fatalf("answered %q; want %q", got, want)
+	}
+	if n := len(registrarOf(mod).filed()); n != 0 {
+		t.Fatalf("filed %d requests; want none", n)
+	}
+}
+
+// TestRegisterMintAppSharesTheContractOfTheApp: MintApp stores the hosting
+// contract of a new app, adds it to SwarmState, and returns the app.
+func TestRegisterMintAppSharesTheContractOfTheApp(t *testing.T) {
+	w := &contractWrites{}
+	mod := contractModule(t, w)
+
+	app, err := mod.MintApp(astral.NewContext(nil))
+	if err != nil {
+		t.Fatalf("MintApp: %v", err)
+	}
+
+	stored := w.storedContracts()
+	if len(stored) != 1 || !stored[0].Subject.IsEqual(app) {
+		t.Fatalf("stored contracts %v; want one with subject %v", stored, app)
+	}
+	if added := registrarOf(mod).added; len(added) != 1 || added[0] != astral.Object(stored[0]) {
+		t.Fatalf("added %v to SwarmState; want the stored contract", added)
+	}
+}
+
+// TestRegisterMintAppFailsWithItsStep: a failed write of the contract, or the
+// failure to add it to SwarmState, ends MintApp with that error and no app.
+func TestRegisterMintAppFailsWithItsStep(t *testing.T) {
+	refused := errors.New("write refused")
+
+	t.Run("store", func(t *testing.T) {
+		mod := contractModule(t, &contractWrites{fail: map[string]error{stepStoreKey: refused}})
+		base := registrarOf(mod)
+
+		app, err := mod.MintApp(astral.NewContext(nil))
+
+		if !errors.Is(err, refused) || app != nil {
+			t.Fatalf("answered (%v, %v); want (nil, %v)", app, err, refused)
+		}
+		if added := base.added; len(added) != 0 {
+			t.Fatalf("added %v to SwarmState; want nothing", added)
+		}
+	})
+	t.Run("share", func(t *testing.T) {
+		mod := contractModule(t, &contractWrites{})
+		mod.User = &refusingUser{registrarUser: registrarOf(mod), addErr: refused}
+
+		app, err := mod.MintApp(astral.NewContext(nil))
+
+		if !errors.Is(err, refused) || app != nil {
+			t.Fatalf("answered (%v, %v); want (nil, %v)", app, err, refused)
+		}
+	})
 }

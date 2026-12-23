@@ -1,8 +1,11 @@
 package shell
 
 import (
+	"bufio"
+	"errors"
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -246,5 +249,171 @@ func TestOpShellAsTheNode(t *testing.T) {
 				t.Fatal("session did not end within 2s")
 			}
 		})
+	}
+}
+
+// note: opShellAuth admits OpenShellAction when open is set and SudoAction when
+// sudo is set, and records every action it is asked about.
+type opShellAuth struct {
+	authmod.Module
+	open, sudo bool
+	actions    []authapi.Authorizable
+}
+
+func (a *opShellAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+	a.actions = append(a.actions, action)
+	switch action.(type) {
+	case *shell.OpenShellAction:
+		return a.open
+	case *shell.SudoAction:
+		return a.sudo
+	}
+	return false
+}
+
+// note: opShellDir resolves every name to id, or fails with err when err is set,
+// and counts the resolutions.
+type opShellDir struct {
+	dir.Module
+	id       *astral.Identity
+	err      error
+	resolved int
+}
+
+func (d *opShellDir) ResolveIdentity(string) (*astral.Identity, error) {
+	d.resolved++
+	if d.err != nil {
+		return nil, d.err
+	}
+	return d.id, nil
+}
+
+// note: opShellNopWriter discards the answer of a query no test reads.
+type opShellNopWriter struct{}
+
+func (opShellNopWriter) Write(p []byte) (int, error) { return len(p), nil }
+func (opShellNopWriter) Close() error                { return nil }
+
+// note: opShellCall invokes OpShell directly with args and returns the query and
+// the error of OpShell, so a test can check whether OpShell resolved the query.
+func opShellCall(t *testing.T, mod *Module, args opShellArgs) (*routing.IncomingQuery, error) {
+	t.Helper()
+
+	q := routing.NewIncomingQuery(query.New(astral.GenerateIdentity(), mod.node.Identity(), "shell", nil), opShellNopWriter{}, "")
+	return q, mod.OpShell(astral.NewContext(nil), q, args)
+}
+
+func TestOpShellRejectsACallerDeniedTheOpenShellAction(t *testing.T) {
+	mod := probeModule(t)
+	authz := &opShellAuth{}
+	dirmod := &opShellDir{id: astral.GenerateIdentity()}
+	mod.Deps.Auth, mod.Deps.Dir = authz, dirmod
+	shellOp, err := routing.NewOp(mod.OpShell)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	q := astral.Launch(query.New(astral.GenerateIdentity(), mod.node.Identity(), "shell", map[string]string{"as": "bob"}))
+	conn, err := query.RouteInFlight(astral.NewContext(nil), shellOp, q)
+
+	if !errors.Is(err, &astral.ErrRejected{}) {
+		t.Fatalf("shell.shell = %v, %v; want ErrRejected", conn, err)
+	}
+	if len(authz.actions) != 1 {
+		t.Fatalf("Authorize called %d times, want once for OpenShellAction", len(authz.actions))
+	}
+	if _, ok := authz.actions[0].(*shell.OpenShellAction); !ok {
+		t.Fatalf("first action = %T, want *shell.OpenShellAction", authz.actions[0])
+	}
+	if dirmod.resolved != 0 {
+		t.Fatalf("ResolveIdentity called %d times after the denial, want 0", dirmod.resolved)
+	}
+}
+
+func TestOpShellReturnsTheResolveErrorOfAs(t *testing.T) {
+	mod := probeModule(t)
+	errResolve := errors.New("resolve failed")
+	mod.Deps.Auth = &opShellAuth{open: true, sudo: true}
+	mod.Deps.Dir = &opShellDir{err: errResolve}
+
+	q, err := opShellCall(t, mod, opShellArgs{As: "bob"})
+
+	if !errors.Is(err, errResolve) {
+		t.Fatalf("OpShell() = %v, want %v", err, errResolve)
+	}
+	if q.Reject() != nil {
+		t.Fatal("OpShell() resolved the query; a failed resolution must open no session")
+	}
+}
+
+func TestOpShellDeniesASudoTheCallerIsNotGranted(t *testing.T) {
+	mod := probeModule(t)
+	asID := astral.GenerateIdentity()
+	authz := &opShellAuth{open: true}
+	mod.Deps.Auth = authz
+	mod.Deps.Dir = &opShellDir{id: asID}
+
+	q, err := opShellCall(t, mod, opShellArgs{As: "bob"})
+
+	if err == nil || err.Error() != "access denied" {
+		t.Fatalf("OpShell() = %v, want access denied", err)
+	}
+	if q.Reject() != nil {
+		t.Fatal("OpShell() resolved the query; a denied sudo must open no session")
+	}
+	if len(authz.actions) != 2 {
+		t.Fatalf("Authorize called %d times, want OpenShellAction then SudoAction", len(authz.actions))
+	}
+	sudo, ok := authz.actions[1].(*shell.SudoAction)
+	if !ok || !sudo.AsID.IsEqual(asID) {
+		t.Fatalf("second action = %#v, want a SudoAction for %v", authz.actions[1], asID)
+	}
+}
+
+// note: a line longer than the terminal's 64 KiB scanner buffer fails the
+// session with bufio.ErrTooLong rather than EOF.
+// why: the op's LogFunc is the only observer of the error OpShell returns
+// after it accepted the query.
+func TestOpShellReturnsTheReadErrorOfTheSession(t *testing.T) {
+	mod := probeModule(t)
+	shellOp, err := routing.NewOp(mod.OpShell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reported := make(chan error, 1)
+	shellOp.LogFunc = func(r *routing.Report) { reported <- r.Err }
+
+	q := astral.Launch(query.New(astral.GenerateIdentity(), mod.node.Identity(), "shell.shell", nil))
+	conn, err := query.RouteInFlight(astral.NewContext(nil), shellOp, q)
+	if err != nil {
+		t.Fatalf("shell.shell = %v, want accepted", err)
+	}
+	defer conn.Close()
+
+	// why: the session writes its prompt before it reads, so the output is
+	// drained while the script is written.
+	done := make(chan []byte, 1)
+	go func() {
+		b, _ := io.ReadAll(conn)
+		done <- b
+	}()
+	go io.WriteString(conn, strings.Repeat("x", 70000)+"\n")
+
+	select {
+	case b := <-done:
+		prompt := (&shell.Prompt{GuestID: q.Caller, HostID: mod.node.Identity()}).Render()
+		if !strings.HasPrefix(string(b), prompt) {
+			t.Fatalf("output = %q, want the prompt %q first", b, prompt)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("session did not end within 2s")
+	}
+	select {
+	case err := <-reported:
+		if !errors.Is(err, bufio.ErrTooLong) {
+			t.Fatalf("OpShell() = %v, want %v", err, bufio.ErrTooLong)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("OpShell did not return within 2s")
 	}
 }
