@@ -24,38 +24,24 @@ type opRig struct {
 	raw      io.WriteCloser
 }
 
-// note: opRigQuery is the caller and origin startOp launches its query with. A nil
-// caller is a generated identity; an empty origin leaves the origin unset.
-type opRigQuery struct {
-	caller *astral.Identity
-	origin string
-}
-
-// note: opRigOption sets one field of the query startOp launches.
-//
-// why: options are variadic, departing from the rule that 2 options are 2
-// parameters, so every existing startOp caller, including the parallel
-// auth-crypto-1b tests, compiles unchanged.
-type opRigOption func(*opRigQuery)
-
-// note: opRigCaller launches the query as caller.
-func opRigCaller(caller *astral.Identity) opRigOption {
-	return func(q *opRigQuery) { q.caller = caller }
-}
-
-// note: opRigOrigin launches the query from origin, as the router marks it.
-func opRigOrigin(origin string) opRigOption {
-	return func(q *opRigQuery) { q.origin = origin }
-}
-
 // startOp routes one query named name against opFunc on a bare Module.
 //
 // why: the five hand-rolled ops read no module state before their channel loop,
 // so no dependency has to be stubbed; the pipe is unbuffered, so every receive
 // below observes one send.
-func startOp(t *testing.T, name string, opFunc any, options ...opRigOption) *opRig {
+func startOp(t *testing.T, name string, opFunc any) *opRig {
 	t.Helper()
 
+	caller := astral.GenerateIdentity()
+	return startOpQuery(t, opFunc, astral.Launch(query.New(caller, caller, name, nil)))
+}
+
+// startOpQuery routes q against opFunc on a bare Module, for a test that needs
+// a caller or an origin of its own.
+func startOpQuery(t *testing.T, opFunc any, q *astral.InFlightQuery) *opRig {
+	t.Helper()
+
+	name := string(q.QueryString)
 	op, err := routing.NewOp(opFunc)
 	if err != nil {
 		t.Fatalf("new op %s: %v", name, err)
@@ -64,19 +50,7 @@ func startOp(t *testing.T, name string, opFunc any, options ...opRigOption) *opR
 	reported := make(chan error, 1)
 	op.LogFunc = func(r *routing.Report) { reported <- r.Err }
 
-	var launch opRigQuery
-	for _, option := range options {
-		option(&launch)
-	}
-	if launch.caller == nil {
-		launch.caller = astral.GenerateIdentity()
-	}
-
 	outReader, outWriter := io.Pipe()
-	q := astral.Launch(query.New(launch.caller, launch.caller, name, nil))
-	if launch.origin != "" {
-		q.Extra.Set("origin", launch.origin)
-	}
 
 	in, err := op.RouteQuery(astral.NewContext(nil), q, outWriter)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/query"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 )
 
@@ -23,6 +24,11 @@ func opSignModule(node *astral.Identity) *Module {
 		node: &identityNode{id: node},
 		Deps: Deps{Auth: &sudoTable{pairs: map[[2]string]bool{}}},
 	}
+}
+
+// note: opSignQuery launches the query name as caller.
+func opSignQuery(name string, caller *astral.Identity) *astral.InFlightQuery {
+	return astral.Launch(query.New(caller, caller, name, nil))
 }
 
 // note: opSignKeyArg renders the public key of id as the ops' key argument.
@@ -150,8 +156,9 @@ func (opSignFailingText) SignText(*astral.Context, string) (*crypto.Signature, e
 
 func TestOpSignHashRefusesNetworkOrigin(t *testing.T) {
 	mod := opSignModule(astral.GenerateIdentity())
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest), mod.OpSignHash,
-		opRigOrigin(astral.OriginNetwork))
+	q := opSignQuery("crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest), astral.GenerateIdentity())
+	q.Extra.Set("origin", astral.OriginNetwork)
+	rig := startOpQuery(t, mod.OpSignHash, q)
 
 	rig.opSignExpectError(t, astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error())
 	rig.opSignExpectNilOutcome(t)
@@ -180,8 +187,9 @@ func TestOpSignHashSignsUnderTheCallersKey(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
 	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest), mod.OpSignHash,
-		opRigCaller(caller), opRigOrigin(astral.OriginLocal))
+	q := opSignQuery("crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest), caller)
+	q.Extra.Set("origin", astral.OriginLocal)
+	rig := startOpQuery(t, mod.OpSignHash, q)
 
 	rig.opSignExpectSigned(t, string(opSignDigest))
 	rig.opSignExpectNilOutcome(t)
@@ -211,8 +219,8 @@ func TestOpSignHashSignsUnderASudoKey(t *testing.T) {
 	mod := opSignModule(astral.GenerateIdentity())
 	mod.Auth.(*sudoTable).pairs[[2]string{caller.String(), user.String()}] = true
 	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(user)})
-	rig := startOp(t, "crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest)+"&key="+opSignKeyArg(t, user), mod.OpSignHash,
-		opRigCaller(caller))
+	rig := startOpQuery(t, mod.OpSignHash,
+		opSignQuery("crypto.sign_hash?hash="+hex.EncodeToString(opSignDigest)+"&key="+opSignKeyArg(t, user), caller))
 
 	rig.opSignExpectSigned(t, string(opSignDigest))
 	rig.opSignExpectNilOutcome(t)
@@ -245,7 +253,7 @@ func TestOpSignHashReauthorizesAStreamedKey(t *testing.T) {
 	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
 	foreign := &localEngine{key: secp256k1.FromIdentity(other)}
 	mod.AddEngine(foreign)
-	rig := startOp(t, "crypto.sign_hash", mod.OpSignHash, opRigCaller(caller))
+	rig := startOpQuery(t, mod.OpSignHash, opSignQuery("crypto.sign_hash", caller))
 
 	hash := crypto.Hash(opSignDigest)
 	rig.opSignSend(t, &hash)
@@ -286,7 +294,9 @@ func TestOpSignHashEndsOnClosedInput(t *testing.T) {
 
 func TestOpSignTextRefusesNetworkOrigin(t *testing.T) {
 	mod := opSignModule(astral.GenerateIdentity())
-	rig := startOp(t, "crypto.sign_text?text=hello", mod.OpSignText, opRigOrigin(astral.OriginNetwork))
+	q := opSignQuery("crypto.sign_text?text=hello", astral.GenerateIdentity())
+	q.Extra.Set("origin", astral.OriginNetwork)
+	rig := startOpQuery(t, mod.OpSignText, q)
 
 	rig.opSignExpectError(t, astral.NewErrOriginNotAllowed(astral.OriginNetwork).Error())
 	rig.opSignExpectNilOutcome(t)
@@ -306,8 +316,9 @@ func TestOpSignTextSignsUnderTheCallersKey(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
 	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
-	rig := startOp(t, "crypto.sign_text?text=hello", mod.OpSignText,
-		opRigCaller(caller), opRigOrigin(astral.OriginLocal))
+	q := opSignQuery("crypto.sign_text?text=hello", caller)
+	q.Extra.Set("origin", astral.OriginLocal)
+	rig := startOpQuery(t, mod.OpSignText, q)
 
 	rig.opSignExpectSigned(t, "hello")
 	rig.opSignExpectNilOutcome(t)
@@ -337,7 +348,7 @@ func TestOpSignTextRefusesTheNodesKey(t *testing.T) {
 	mod := opSignModule(node)
 	engine := &localEngine{key: secp256k1.FromIdentity(node)}
 	mod.AddEngine(engine)
-	rig := startOp(t, "crypto.sign_text?text=hello", mod.OpSignText, opRigCaller(node))
+	rig := startOpQuery(t, mod.OpSignText, opSignQuery("crypto.sign_text?text=hello", node))
 
 	rig.opSignExpectError(t, cryptomod.ErrNodeKeyNotSignable.Error())
 	rig.opSignExpectNilOutcome(t)
@@ -356,7 +367,7 @@ func TestOpSignTextReauthorizesAStreamedKey(t *testing.T) {
 	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
 	foreign := &localEngine{key: secp256k1.FromIdentity(other)}
 	mod.AddEngine(foreign)
-	rig := startOp(t, "crypto.sign_text", mod.OpSignText, opRigCaller(caller))
+	rig := startOpQuery(t, mod.OpSignText, opSignQuery("crypto.sign_text", caller))
 
 	text := astral.String8("x")
 	rig.opSignSend(t, &text)
@@ -378,7 +389,7 @@ func TestOpSignTextSignsStreamedText(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	mod := opSignModule(astral.GenerateIdentity())
 	mod.AddEngine(opSignEcho{key: secp256k1.FromIdentity(caller)})
-	rig := startOp(t, "crypto.sign_text", mod.OpSignText, opRigCaller(caller))
+	rig := startOpQuery(t, mod.OpSignText, opSignQuery("crypto.sign_text", caller))
 
 	text := astral.String16("hi")
 	rig.opSignSend(t, &text)
