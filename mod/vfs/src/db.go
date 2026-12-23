@@ -193,6 +193,33 @@ const subtreeCTE = `WITH RECURSIVE tree(id) AS (
 	SELECT e.id FROM vfs__entries e JOIN tree t ON e.parent_id = t.id
 ) SELECT id FROM tree`
 
+// walkSubtree calls fn for a row and every row below it, the deepest rows first and by name within one depth. A row
+// has its ID, ParentID, Name and Flags only.
+//
+// note: fn makes no query; the walk holds the one connection.
+func (db *DB) walkSubtree(rowID int64, fn func(row *dbEntry)) error {
+	rows, err := db.Raw(`WITH RECURSIVE tree(id, depth) AS (
+		SELECT id, 0 FROM vfs__entries WHERE id = ?
+		UNION ALL
+		SELECT e.id, t.depth + 1 FROM vfs__entries e JOIN tree t ON e.parent_id = t.id
+	) SELECT e.id, e.parent_id, e.name, e.flags FROM tree t JOIN vfs__entries e ON e.id = t.id
+	ORDER BY t.depth DESC, e.name`, rowID).Rows()
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var row dbEntry
+		if err = rows.Scan(&row.ID, &row.ParentID, &row.Name, &row.Flags); err != nil {
+			return err
+		}
+		fn(&row)
+	}
+
+	return rows.Err()
+}
+
 // ancestorsCTE names the rows of a path: the row bound to its parameter and every row above it, up to the root.
 //
 // note: the root is its own parent, and UNION drops a repeated row, so the recursion ends there.

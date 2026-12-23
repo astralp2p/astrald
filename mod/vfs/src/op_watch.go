@@ -1,0 +1,44 @@
+package vfs
+
+import (
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/routing"
+)
+
+type opWatchArgs struct {
+	In  string
+	Out string
+	VFS *astral.Identity
+}
+
+// OpWatch opens an instance that reports the changes of a VFS, as inotify does. It answers ack, then takes
+// mod.vfs.add_watch and mod.vfs.rm_watch requests and sends their answers and mod.vfs.watch_event objects until the
+// caller closes the channel. A refused request leaves the instance open.
+func (mod *Module) OpWatch(ctx *astral.Context, q *routing.IncomingQuery, args opWatchArgs) error {
+	ch := q.Accept(channel.WithFormats(args.In, args.Out))
+	defer ch.Close()
+
+	in, err := mod.openWatch(ctx, q.Caller(), args.VFS)
+	if err != nil {
+		return ch.Send(astral.Err(err))
+	}
+	defer in.close()
+
+	if err = ch.Send(&astral.Ack{}); err != nil {
+		return err
+	}
+
+	ctx, cancel := ctx.WithCancel()
+	defer cancel()
+
+	go in.sendQueued(ctx, ch)
+
+	return ch.Switch(
+		func(req *vfsapi.AddWatch) error { return in.finish(in.add(ctx, req)) },
+		func(req *vfsapi.RmWatch) error { return in.finish(in.remove(req)) },
+		func(obj astral.Object) error { return in.finish(astral.NewErrUnexpectedObject(obj)) },
+		channel.WithContext(ctx),
+	)
+}

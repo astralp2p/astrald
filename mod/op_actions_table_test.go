@@ -178,5 +178,6 @@ var opActions = map[string][]string{
 	"vfs.statfs":        {"vfs.ReadAction"},
 	"vfs.touch":         {"vfs.WriteAction"},
 	"vfs.volumes":       {"vfs.ManageAction"},
+	"vfs.watch":         {"vfs.ReadAction"},
 	"vfs.write":         {"vfs.WriteAction"},
 }

@@ -16,21 +16,28 @@ type change struct {
 	now     int64      // the module's clock when the change began, for the notes of replaced directories
 	cleared bool       // the change cleared folder IDs
 	plans   []*dirPlan // the directories the answer of the change names, stored after the commit
+
+	hub    *watchHub    // the watches of the VFS, or nil when no vfs.watch was opened on it
+	events []entryEvent // published after the commit
 }
 
 // changeVFS runs one change to a VFS: one transaction under the lock of the VFS. A change that cleared folder IDs
 // makes the VFS pending. After the commit, the directories the answer names are stored.
 //
-// note: a change that fails rolls back, notes nothing and stores nothing.
+// note: a change that fails rolls back, notes nothing, stores nothing and raises no event.
 func (mod *Module) changeVFS(vol *dbVolume, fn func(c *change) error) error {
 	c := &change{vol: vol, now: mod.clock.Now().UnixNano()}
 
 	err := mod.runLockedTxThen(vol.Identity, func(tx *DB) error {
 		c.tx = tx
+		c.hub, _ = mod.watchHubs.Get(vol.Identity.String())
 		return fn(c)
 	}, func() {
 		if c.cleared {
 			mod.sched.noteChange(vol.Identity, mod.clock.Now())
+		}
+		if len(c.events) > 0 {
+			c.hub.publish(c.events)
 		}
 	})
 	if err != nil || len(c.plans) == 0 {
@@ -105,6 +112,8 @@ func (c *change) addEntry(parent, row *dbEntry) error {
 	if err := c.tx.addUsage(c.vol.Identity, 0, 1); err != nil {
 		return err
 	}
+
+	c.emitEntry(row, vfsapi.InCreate)
 
 	return c.markFolderChanged(parent.ID, now)
 }

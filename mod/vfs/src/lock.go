@@ -28,7 +28,8 @@ func (mod *Module) runLockedTx(id *astral.Identity, fn func(tx *DB) error) error
 // runLockedTxThen is runLockedTx that calls after once the transaction committed, still under the lock. A nil
 // after is skipped.
 //
-// note: after takes no lock and does no IO; it updates the in-memory state of the background compute.
+// note: after does no IO and takes no lock that is held during IO; it updates the in-memory state of the background
+// compute and of the watches.
 func (mod *Module) runLockedTxThen(id *astral.Identity, fn func(tx *DB) error, after func()) error {
 	unlock := mod.lockVFS(id)
 	defer unlock()
