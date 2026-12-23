@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/astralp2p/astral-go/astral"
@@ -178,22 +179,63 @@ func TestLoaderLoadReturnsTheMigrationError(t *testing.T) {
 	}
 }
 
-func TestModuleRunWithNoBindReturnsOnceTheContextIsDone(t *testing.T) {
+// doneProbe is a context that tells when something starts waiting on Done.
+type doneProbe struct {
+	context.Context
+
+	// waiting closes the first time Done is called.
+	waiting chan struct{}
+	once    sync.Once
+}
+
+func newDoneProbe() (*doneProbe, context.CancelFunc) {
+	inner, cancel := context.WithCancel(context.Background())
+	return &doneProbe{Context: inner, waiting: make(chan struct{})}, cancel
+}
+
+func (p *doneProbe) Done() <-chan struct{} {
+	p.once.Do(func() { close(p.waiting) })
+	return p.Context.Done()
+}
+
+func TestModuleRunWithNoBindBlocksUntilTheContextIsDone(t *testing.T) {
 	mod := &Module{config: Config{BindMCP: ""}, log: testLogger()}
 
-	ctx, cancel := astral.NewContext(nil).WithCancel()
-	cancel()
+	// why: the input context lacks the network zone, so only Run can add it.
+	probe, cancel := newDoneProbe()
+	defer cancel()
+	ctx := astral.NewContext(probe).ExcludeZone(astral.ZoneNetwork)
+	if ctx.Zone().Is(astral.ZoneNetwork) {
+		t.Fatalf("input context already carries the network zone")
+	}
 
-	if err := mod.Run(ctx); err != nil {
+	finished := make(chan error, 1)
+	go func() { finished <- mod.Run(ctx) }()
+
+	select {
+	case <-probe.waiting:
+	case err := <-finished:
+		t.Fatalf("Run returned %v before the context was done", err)
+	}
+
+	select {
+	case err := <-finished:
+		t.Fatalf("Run returned %v while the context was live", err)
+	default:
+	}
+
+	cancel()
+	if err := <-finished; err != nil {
 		t.Fatalf("Run: %v", err)
 	}
+
 	if mod.ctx == nil {
 		t.Fatalf("Run left the module context unset")
 	}
 	if !mod.ctx.Zone().Is(astral.ZoneNetwork) {
 		t.Errorf("module context zone = %v, want it to include the network zone", mod.ctx.Zone())
 	}
-	if mod.ctx.Err() == nil || !errors.Is(mod.ctx.Err(), context.Canceled) {
+	if !errors.Is(mod.ctx.Err(), context.Canceled) {
 		t.Errorf("module context error = %v, want it derived from the cancelled context", mod.ctx.Err())
 	}
 }
