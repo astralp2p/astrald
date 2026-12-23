@@ -58,11 +58,10 @@ func TestString(t *testing.T) {
 	}
 }
 
-// TestRunWithListenOffReturnsWhenContextEnds: with the default config, Run stores listen=false,
-// opens no control connection and returns nil once its context ends.
+// TestRunWithListenOffReturnsWhenContextEnds: with the default config, Run stores listen=false and
+// returns nil once its context ends.
 func TestRunWithListenOffReturnsWhenContextEnds(t *testing.T) {
-	mod, controlPath := runModule(t, "")
-	st := startScriptedTor(t, controlPath, "NULL", "")
+	mod, _ := runModule(t, "")
 
 	cancel, done := startRun(mod)
 	cancel()
@@ -71,14 +70,75 @@ func TestRunWithListenOffReturnsWhenContextEnds(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	assertFlag(t, "listen", mod.settings.Listen.Get(), false)
+}
 
-	if endpoint := mod.torServer.Endpoint(); endpoint != nil {
-		t.Errorf("onion endpoint = %v with listen off, want none", endpoint)
+// TestRunStopsRunningServiceWhenListenIsOff: Run applies the stored listen=false to the service,
+// so a running onion service loses its control connection and Run opens no other one.
+func TestRunStopsRunningServiceWhenListenIsOff(t *testing.T) {
+	mod, controlPath := runModule(t, "")
+	st := startScriptedTor(t, controlPath, "NULL", "")
+
+	// why: a negative check right after Run starts would race with the listen follower, so the
+	// service runs first and the control connection closing is the follower's observable effect.
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	mod.server.Run(ctx, mod.startServer)
+	waitAddOnion(t, st)
+
+	cancel, done := startRun(mod)
+	defer cancel()
+
+	select {
+	case <-st.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the control connection stayed open after Run applied listen=false")
+	}
+
+	cancel()
+	if err := receiveRunResult(t, done); err != nil {
+		t.Fatalf("Run: %v", err)
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if len(st.conns) != 0 {
-		t.Errorf("Tor control port got %d connections with listen off, want 0", len(st.conns))
+	if len(st.conns) != 1 {
+		t.Errorf("Tor control port got %d connections, want 1", len(st.conns))
+	}
+}
+
+// TestRunStopsServiceWhenListenTurnsOff: setting listen to false while Run is active closes the
+// control connection of the running onion service.
+func TestRunStopsServiceWhenListenTurnsOff(t *testing.T) {
+	mod, controlPath := runModule(t, "listen: true\n")
+	st := startScriptedTor(t, controlPath, "NULL", "")
+
+	cancel, done := startRun(mod)
+	defer cancel()
+	waitAddOnion(t, st)
+
+	off := astral.Bool(false)
+	if err := mod.settings.Listen.Set(astral.NewContext(nil), &off); err != nil {
+		t.Fatalf("Set listen: %v", err)
+	}
+
+	select {
+	case <-st.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the control connection stayed open after listen was turned off")
+	}
+
+	cancel()
+	if err := receiveRunResult(t, done); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+func waitAddOnion(t *testing.T, st *scriptedTor) {
+	t.Helper()
+
+	select {
+	case <-st.added:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the onion service was not registered")
 	}
 }
 
