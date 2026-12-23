@@ -10,10 +10,10 @@ import (
 	messagingapi "github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/apphost"
 	"github.com/astralp2p/astrald/mod/dir"
 	messagingmod "github.com/astralp2p/astrald/mod/messaging"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -77,7 +77,7 @@ func testDB(t *testing.T) *DB {
 func emptyStore(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

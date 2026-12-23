@@ -16,8 +16,8 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/sig"
+	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/objects"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -141,7 +141,7 @@ func newExchangeFixture(t *testing.T) *exchangeFixture {
 func testEndpointDB(t *testing.T) *DB {
 	t.Helper()
 
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "nodes.db")), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(filepath.Join(t.TempDir(), "nodes.db")), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

@@ -13,11 +13,11 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	"github.com/astralp2p/astrald/core/assets"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 	"github.com/astralp2p/astrald/mod/dir"
 	"github.com/astralp2p/astrald/resources"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -170,7 +170,7 @@ func (a rowsAssets) Database() *gorm.DB                { return a.db }
 func rowsAuth(t *testing.T, mod *Module, manager *astral.Identity) *authsrc.Module {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,11 +14,11 @@ import (
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astrald/core/assets"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	authsrc "github.com/astralp2p/astrald/mod/auth/src"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
 	servicessrc "github.com/astralp2p/astrald/mod/services/src"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -44,7 +44,7 @@ func hostingAuthority(t *testing.T, self *astral.Identity) (*authsrc.Module, *Mo
 	t.Helper()
 
 	// why silent: an index lookup of a new contract logs "record not found".
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Discard})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{Logger: logger.Discard})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
