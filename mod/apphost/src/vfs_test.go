@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core/assets"
@@ -95,22 +94,6 @@ func realVFSRegistrar(t *testing.T) (*Module, *gorm.DB) {
 	return mod, gdb
 }
 
-// volume is the row of vfs__volumes that vfs.statfs reports Name from.
-type volume struct {
-	Name string
-}
-
-// findVolumes returns the volumes of vfs__volumes stored for id.
-func findVolumes(t *testing.T, gdb *gorm.DB, id *astral.Identity) []volume {
-	t.Helper()
-
-	var rows []volume
-	if err := gdb.Table(vfs.DBPrefix+"volumes").Where("identity = ?", id).Find(&rows).Error; err != nil {
-		t.Fatalf("find volumes: %v", err)
-	}
-	return rows
-}
-
 // findEvaluator returns the evaluator stored for id in vfs__identities, empty when id has no row.
 func findEvaluator(t *testing.T, gdb *gorm.DB, id *astral.Identity) string {
 	t.Helper()
@@ -146,72 +129,16 @@ func registerApp(t *testing.T, mod *Module) {
 	awaitClose(t, w)
 }
 
-// TestRegisterCreatesTheVFSWithTheDefaultLimits: the new app has one VFS, named default, and no
-// limits of its own, so its identity follows the vfs config: 1 GiB, 1,000,000 inodes and 16 VFSes.
-func TestRegisterCreatesTheVFSWithTheDefaultLimits(t *testing.T) {
+// TestRegisterCreatesNoVFS: the app's first use creates its VFS, so a registration creates none, whatever its switches.
+func TestRegisterCreatesNoVFS(t *testing.T) {
 	mod, gdb := realVFSRegistrar(t)
 
-	registerApp(t, mod)
+	registerAppWith(t, mod, &apphost.RegisterRequest{})
+	registerAppWith(t, mod, &apphost.RegisterRequest{Vfs: astral.NewBool(true)})
+	registerAppWith(t, mod, &apphost.RegisterRequest{Vfs: astral.NewBool(false)})
 
-	tokens := issuedTokens(t, mod)
-	if len(tokens) != 1 {
-		t.Fatalf("issued %d tokens; want 1", len(tokens))
-	}
-
-	rows := findVolumes(t, gdb, tokens[0].Identity)
-	if len(rows) != 1 {
-		t.Fatalf("app %v has %d VFSes; want 1", tokens[0].Identity, len(rows))
-	}
-	var limits int64
-	if err := gdb.Table(vfs.DBPrefix+"identities").
-		Where("identity = ? AND (byte_limit IS NOT NULL OR inode_limit IS NOT NULL OR vfs_limit IS NOT NULL)",
-			tokens[0].Identity).
-		Count(&limits).Error; err != nil {
-		t.Fatalf("count limits: %v", err)
-	}
-	if limits != 0 {
-		t.Fatalf("app %v has %d rows with limits; want none, so it follows the config", tokens[0].Identity, limits)
-	}
-	if rows[0].Name != vfsapi.DefaultName {
-		t.Fatalf("the app's VFS is named %q; want %q", rows[0].Name, vfsapi.DefaultName)
-	}
-}
-
-// TestRegisterTwiceIsHarmless: a second registration of the same identity leaves its one VFS as it
-// is, and a second app gets a VFS of its own.
-func TestRegisterTwiceIsHarmless(t *testing.T) {
-	mod, gdb := realVFSRegistrar(t)
-
-	registerApp(t, mod)
-	app := issuedTokens(t, mod)[0].Identity
-
-	if err := mod.VFS.CreateVFS(app, vfsapi.DefaultName); err != nil {
-		t.Fatalf("CreateVFS for an existing VFS: %v", err)
-	}
-	if n := len(findVolumes(t, gdb, app)); n != 1 {
-		t.Fatalf("app %v has %d VFSes after a repeated create; want 1", app, n)
-	}
-
-	registerApp(t, mod)
-	if n := countAppVolumes(t, mod, gdb); n != 2 {
-		t.Fatalf("two registrations left %d VFSes; want 2", n)
-	}
-}
-
-// TestRegisterCreatesTheVFSForTheTokenIdentity: the call carries the identity the token names.
-func TestRegisterCreatesTheVFSForTheTokenIdentity(t *testing.T) {
-	mod := hostingRegistrar(t)
-	rec := &recordingVFS{}
-	mod.VFS = rec
-
-	registerApp(t, mod)
-
-	tokens := issuedTokens(t, mod)
-	if len(tokens) != 1 || len(rec.ids) != 1 || !rec.ids[0].IsEqual(tokens[0].Identity) {
-		t.Fatalf("created VFSes for %v; want the token identity of %v", rec.ids, tokens)
-	}
-	if rec.names[0] != vfsapi.DefaultName {
-		t.Fatalf("created the VFS %q; want %q", rec.names[0], vfsapi.DefaultName)
+	if n := countAppVolumes(t, mod, gdb); n != 0 {
+		t.Fatalf("three registrations left %d VFSes; want none", n)
 	}
 }
 
@@ -232,9 +159,9 @@ func registerAppWith(t *testing.T, mod *Module, req *apphost.RegisterRequest) *a
 	return tokens[len(tokens)-1].Identity
 }
 
-// TestRegisterMakesTheAppTheEvaluatorOfItsVFS: a request that omits both switches leaves the app with a VFS and
-// with itself at vfs.authorize as its evaluator, and so does one that turns both on.
-func TestRegisterMakesTheAppTheEvaluatorOfItsVFS(t *testing.T) {
+// TestRegisterMakesTheAppItsOwnEvaluator: a request that omits both switches leaves the app with itself at
+// vfs.authorize as its evaluator, and so does one that turns both on.
+func TestRegisterMakesTheAppItsOwnEvaluator(t *testing.T) {
 	mod, gdb := realVFSRegistrar(t)
 
 	for name, req := range map[string]*apphost.RegisterRequest{
@@ -243,35 +170,21 @@ func TestRegisterMakesTheAppTheEvaluatorOfItsVFS(t *testing.T) {
 	} {
 		app := registerAppWith(t, mod, req)
 
-		rows := findVolumes(t, gdb, app)
 		want := "astral://" + app.String() + ":vfs.authorize"
-		if got := findEvaluator(t, gdb, app); len(rows) != 1 || got != want {
-			t.Fatalf("%v: the app has VFSes %+v and the evaluator %q; want one VFS and %v", name, rows, got, want)
+		if got := findEvaluator(t, gdb, app); got != want {
+			t.Fatalf("%v: the app has the evaluator %q; want %v", name, got, want)
 		}
 	}
 }
 
-// TestRegisterWithTheEvaluatorOffLeavesItEmpty: the app gets a VFS and no evaluator.
+// TestRegisterWithTheEvaluatorOffLeavesItEmpty: the app gets no evaluator.
 func TestRegisterWithTheEvaluatorOffLeavesItEmpty(t *testing.T) {
 	mod, gdb := realVFSRegistrar(t)
 
 	app := registerAppWith(t, mod, &apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
-	rows := findVolumes(t, gdb, app)
-	if got := findEvaluator(t, gdb, app); len(rows) != 1 || got != "" {
-		t.Fatalf("the app has VFSes %+v and the evaluator %q; want one VFS and no evaluator", rows, got)
-	}
-}
-
-// TestRegisterWithTheVFSOffLeavesNoVFS: the app gets no VFS, whatever the evaluator switch says.
-func TestRegisterWithTheVFSOffLeavesNoVFS(t *testing.T) {
-	mod, gdb := realVFSRegistrar(t)
-
-	registerAppWith(t, mod, &apphost.RegisterRequest{Vfs: astral.NewBool(false)})
-	registerAppWith(t, mod, &apphost.RegisterRequest{Vfs: astral.NewBool(false), Evaluator: astral.NewBool(true)})
-
-	if n := countAppVolumes(t, mod, gdb); n != 0 {
-		t.Fatalf("registrations without a VFS left %d VFSes", n)
+	if got := findEvaluator(t, gdb, app); got != "" {
+		t.Fatalf("the app has the evaluator %q; want none", got)
 	}
 }
 

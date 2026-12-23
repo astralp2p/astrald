@@ -1,6 +1,7 @@
 package vfs
 
 import (
+	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
@@ -10,7 +11,7 @@ import (
 
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
-		authmod.Func[*vfsapi.OwnerRole](mod.hasVFS),
+		authmod.Func[*vfsapi.OwnerRole](mod.ownsVFSes),
 		authmod.ByRole[*vfsapi.OwnerRole, *vfsapi.ReadAction](ownsRead),
 		authmod.Func[*vfsapi.ReadAction](mod.isNode),
 		authmod.ByRole[*vfsapi.OwnerRole, *vfsapi.WriteAction](ownsWrite),
@@ -21,9 +22,9 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 	}
 }
 
-// hasVFS reports whether the actor has any VFS, whatever its name. It answers for the caller only, so a contract
-// cannot hand the role on.
-func (mod *Module) hasVFS(ctx *astral.Context, r *vfsapi.OwnerRole) bool {
+// ownsVFSes reports whether the actor has any VFS, whatever its name, or may create its own (isHosted). It answers for
+// the caller only, so a contract cannot hand the role on.
+func (mod *Module) ownsVFSes(ctx *astral.Context, r *vfsapi.OwnerRole) bool {
 	if authmod.HopsBelow(ctx) > 0 {
 		return false
 	}
@@ -31,7 +32,12 @@ func (mod *Module) hasVFS(ctx *astral.Context, r *vfsapi.OwnerRole) bool {
 	if err != nil {
 		mod.log.Log("find the VFSes of %v: %v", r.Actor(), err)
 	}
-	return has
+	return has || mod.isHosted(ctx, r.Actor())
+}
+
+// isHosted reports whether id holds apphost.HostedIdentityRole, which lets it create its own VFSes.
+func (mod *Module) isHosted(ctx *astral.Context, id *astral.Identity) bool {
+	return mod.Auth.Authorize(ctx, &apphost.HostedIdentityRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(id)}})
 }
 
 // ownsRead and ownsWrite allow an identity every VFS it holds, whatever its name.

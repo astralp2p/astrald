@@ -218,6 +218,7 @@ func TestAcceptanceFormerManagerIsRefused(t *testing.T) {
 	app := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 	successor := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
+	expectStatfs(t, a, app.client, app.id, 1<<30, 1_000_000)
 	expectStatfs(t, a, former.client, app.id, 1<<30, 1_000_000)
 
 	// note: no operation appoints a second manager, so the test writes the record sys.register_manager writes.

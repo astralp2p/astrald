@@ -378,7 +378,7 @@ func TestOwnerRoleAndHoldersCoverEveryName(t *testing.T) {
 	file := addFile(t, mod, vol, vol.RootID, "f", "held")
 
 	role := &vfsapi.OwnerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(app)}}
-	if !mod.hasVFS(ctx, role) {
+	if !mod.ownsVFSes(ctx, role) {
 		t.Fatal("an identity with a VFS named docs lacks the owner role")
 	}
 	if !mod.holds(app, file.ObjectID) {
