@@ -126,8 +126,8 @@ class FakeObjects:
 
 
 class FakeApphost:
-    async def register(self, name=None, vfs=None):
-        self.asked = (name, vfs)
+    async def register(self, name=None):
+        self.asked = name
         return mock.Mock(token="app-token", identity=APP)
 
 
@@ -175,7 +175,7 @@ class TestObjectReader(unittest.IsolatedAsyncioTestCase):
                                               {"endpoint": "key", "identity": "target-id"},
                                               USER_TOKEN, "reader")
         self.assertEqual(got, "app-token")
-        self.assertEqual(host.apphost.asked, ("reader", False))
+        self.assertEqual(host.apphost.asked, "reader")
         granted.assert_awaited_once_with("host", "app-token", APP, USER_TOKEN,
                                          [clauses.READ_OBJECT, clauses.SEARCH_OBJECT], key_endpoint="key", as_="node")
         self.assertEqual(host.tokens, ["host-token", "app-token"])

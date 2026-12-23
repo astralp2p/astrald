@@ -2,10 +2,10 @@
 """Driver: who reads and who writes which VFS of the swarm, by the role the
 caller holds.
 
-The driver acts and judges nothing. It registers three apps with a VFS of their
-own, two on node1 (`app1`, `app2`) and one on node2 (`app3`), and a fourth on
-node1 with none (`app4`). Each owner writes a file into its VFS. Then every
-asker makes its calls and the driver records how each came back, under the name
+The driver acts and judges nothing. It registers three apps, two on node1
+(`app1`, `app2`) and one on node2 (`app3`). The User looks at app1's VFS, then
+each owner writes a file into its own, its first use of it. Then every asker
+makes its calls and the driver records how each came back, under the name
 `<asker>.<op>.<target>`:
 
 - an app on node1 reads and stats the eight entries of node1's `/swarmstate`
@@ -30,9 +30,9 @@ concerns no app.
 why a write that must fail names a path of its own: the oracle looks for it in
 the VFS afterwards, so a write that a gate let through shows there whatever the
 driver read back.
-why app4: a caller with no VFS holds no owner role, so naming itself as `vfs` is
-answered `not permitted` (astral-docs vfs README), where a caller allowed on a
-missing VFS reads `no such vfs`.
+why the User looks first: a registration creates no VFS and the User's call
+creates none for an app, so `no such vfs` there shows that app1's own write made
+its VFS (astral-docs vfs README, Creation).
 """
 import asyncio
 
@@ -97,13 +97,15 @@ async def main():
             await astral.connect(n2["endpoint"], token=n2["token"]) as node2:
         reg = {"app1": await node1.apphost.register(name="vfs-role-app1"),
                "app2": await node1.apphost.register(name="vfs-role-app2"),
-               "app3": await node2.apphost.register(name="vfs-role-app3"),
-               "app4": await node1.apphost.register(name="vfs-role-app4", vfs=False)}
+               "app3": await node2.apphost.register(name="vfs-role-app3")}
         ids = {k: str(a.identity) for k, a in reg.items()}
 
         async def app(name: str):
             home = n2 if name == "app3" else n1
             return await astral.connect(home["endpoint"], token=reg[name].token)
+
+        async with await astral.connect(n1["endpoint"], token=user_token) as c:
+            before_first_use = await vfsops.ls(c, ids["app1"], "/")
 
         # each owner writes a file into its own VFS: the owner's own write
         for name, data in NOTES.items():
@@ -149,9 +151,6 @@ async def main():
                 await record(asker, c, ids[other], "write", f"/notes/{asker}-was-here", "other")
                 await record(asker, c, n1["identity"], "write", f"/{asker}-was-here", "node1")
                 await record(asker, c, n1["identity"], "ls", "/", "node1")
-        async with await app("app4") as c:
-            await record("app4", c, ids["app4"], "ls", "/", "self")
-            await record("app4", c, ids["app4"], "write", "/app4-was-here", "self")
 
         # the User and node1's own token read every VFS of node1, and write it
         async with await astral.connect(n1["endpoint"], token=user_token) as c:
@@ -183,6 +182,7 @@ async def main():
     write_facts({"entries": {k: {"kind": v[0], "id": v[1]} for k, v in named.items()},
                  "apps": ids,
                  "files": {k: {"path": PLANTED[k], "data": NOTES[k].decode()} for k in NOTES},
+                 "before_first_use": before_first_use,
                  "matrix": matrix})
     allowed = sorted(k for k, r in matrix.items() if r["outcome"] == "allowed")
     print(f"driver: {len(matrix)} calls, {len(allowed)} allowed")

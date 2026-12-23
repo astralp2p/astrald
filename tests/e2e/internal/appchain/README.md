@@ -11,7 +11,7 @@ loads it.
 | `set.go` | `ReadSet` of a node's swarm state, `Chain`, and `Set.Problems`, the check of a request's contracts |
 | `judge.go` | `NewChain` from the strings of a fact, and `Judge`, the wait for every node's set to hold a chain |
 
-An `App` is registered through the node's own token with no VFS, and calls with
+An `App` is registered through the node's own token, and calls with
 a client of its own token. `Request` calls `apphost.request_contract` for
 ReadObject at delegation 0, has a client of the User approve the request on a
 Privileged node as that node (`provider.RequestContract`), and returns the contract from the

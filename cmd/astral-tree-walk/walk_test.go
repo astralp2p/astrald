@@ -44,6 +44,7 @@ func (n *walkFakeNode) Sub(_ *astral.Context) (map[string]tree.Node, error) {
 // walkNoTextObject is an object that does not implement encoding.TextMarshaler.
 type walkNoTextObject struct{}
 
+// astral:blueprint-ignore
 func (*walkNoTextObject) ObjectType() string { return "test.no_text" }
 
 func (*walkNoTextObject) WriteTo(io.Writer) (int64, error) { return 0, nil }

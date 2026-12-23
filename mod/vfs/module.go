@@ -21,7 +21,7 @@ type Module interface {
 	// The zero identity is refused with ErrNotPermitted, a name that breaks the rules with vfs.ErrInvalidName, and a
 	// new VFS of an identity that already holds as many VFSes as its VFS limit with vfs.ErrNoVFSesLeft.
 	//
-	// The call is not an authorized query: it is for modules inside the node, such as apphost.
+	// The call is not an authorized query: it is for modules inside the node.
 	CreateVFS(id *astral.Identity, name string) error
 
 	// SetEvaluator names the evaluator of an identity, as the node: the endpoint, astral://<identity-or-alias>:<op>,
@@ -30,7 +30,7 @@ type Module interface {
 	// 255 bytes. An empty endpoint clears it. The zero identity is refused with vfs.ErrNotPermitted, and any other
 	// endpoint with vfs.ErrInvalidEndpoint.
 	//
-	// The call is not an authorized query: it is for modules inside the node, such as apphost.
+	// The call is not an authorized query: it is for modules inside the node.
 	SetEvaluator(id *astral.Identity, endpoint string) error
 
 	// Open returns the VFS of vfsID named name as caller uses it: each call checks the caller's access as the vfs

@@ -91,7 +91,7 @@ async def main():
     await claim_and_link(n1, s)
 
     async with await astral.connect(n1["endpoint"], token=n1["token"]) as node:
-        app = await node.apphost.register(name="gate-app", vfs=False)
+        app = await node.apphost.register(name="gate-app")
 
         async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as user:
             entry = await membership_of(user, n2["identity"], me)
