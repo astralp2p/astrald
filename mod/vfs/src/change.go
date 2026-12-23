@@ -9,14 +9,14 @@ import (
 // change is one change to a VFS: the transaction it runs in and the VFS it changes.
 //
 // note: vol was read before the lock, so a change uses vol.ID, vol.Identity and vol.RootID only.
-// note: checkLimits re-reads the limits inside the transaction.
+// note: checkLimits reads the limits of the identity inside the transaction.
 type change struct {
-	tx         *DB
-	vol        *dbVolume
-	idDefaults identityLimits // the cap of an identity without one of its own
-	now        int64          // the module's clock when the change began, for the notes of replaced directories
-	cleared    bool           // the change cleared folder IDs
-	plans      []*dirPlan     // the directories the answer of the change names, stored after the commit
+	tx       *DB
+	vol      *dbVolume
+	defaults identityLimits // the config's limits, for each limit vfs.set_quota never set for the identity
+	now      int64          // the module's clock when the change began, for the notes of replaced directories
+	cleared  bool           // the change cleared folder IDs
+	plans    []*dirPlan     // the directories the answer of the change names, stored after the commit
 }
 
 // changeVFS runs one change to a VFS: one transaction under the lock of the VFS. A change that cleared folder IDs
@@ -24,7 +24,7 @@ type change struct {
 //
 // note: a change that fails rolls back, notes nothing and stores nothing.
 func (mod *Module) changeVFS(vol *dbVolume, fn func(c *change) error) error {
-	c := &change{vol: vol, idDefaults: mod.config.identityLimits(), now: mod.clock.Now().UnixNano()}
+	c := &change{vol: vol, defaults: mod.config.identityLimits(), now: mod.clock.Now().UnixNano()}
 
 	err := mod.runLockedTxThen(vol.ID, func(tx *DB) error {
 		c.tx = tx
@@ -55,30 +55,19 @@ func (c *change) clearFolderIDs(folderID int64) error {
 	return c.tx.clearFolderIDs(folderID, c.now)
 }
 
-// checkLimits refuses a change that grew the usage of a VFS above one of its limits, or the usage of its identity
-// above one of the identity's caps.
+// checkLimits refuses a change that grew the usage of the identity of the VFS above one of the identity's limits:
+// the bytes with vfsapi.ErrQuotaExceeded, the inodes with vfsapi.ErrNoInodesLeft. No VFS has limits of its own.
 //
-// why: a limit below the usage is accepted (vfs.set_quota, vfs.set_identity_quota); it refuses growth and leaves
-// the rest alone.
-// why: the limits are read inside the change, so a vfs.set_quota or a vfs.set_identity_quota acked before the
-// change holds for it.
+// why: a limit below the usage is accepted (vfs.set_quota); it refuses growth and leaves the rest alone.
+// why: the limits are read inside the change, so a vfs.set_quota acked before the change holds for it.
 // note: a change touches one VFS, so the identity grows exactly when the VFS grows.
 func (c *change) checkLimits(before vfsUsage) error {
-	vol, err := c.tx.findVolumeByID(c.vol.ID)
-	if err != nil {
-		return err
-	}
-
 	after, err := c.tx.measureUsage(c.vol.ID)
 	if err != nil {
 		return err
 	}
 
-	if err = checkGrowth(before, after, vfsUsage{Bytes: vol.byteLimit(), Inodes: vol.inodeLimit()}); err != nil {
-		return err
-	}
-
-	caps, err := c.tx.findIdentityLimits(c.vol.Identity, c.idDefaults)
+	limits, err := c.tx.findIdentityLimits(c.vol.Identity, c.defaults)
 	if err != nil {
 		return err
 	}
@@ -89,7 +78,7 @@ func (c *change) checkLimits(before vfsUsage) error {
 	}
 
 	// why: the identity grew by what the VFS grew, so before is the total less that growth.
-	return checkGrowth(subUsage(total, after, before), total, vfsUsage(caps))
+	return checkGrowth(subUsage(total, after, before), total, vfsUsage{Bytes: limits.Bytes, Inodes: limits.Inodes})
 }
 
 // checkGrowth refuses a growth from before to after above a limit; a limit of 0 means no limit.

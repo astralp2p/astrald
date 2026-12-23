@@ -11,14 +11,19 @@ type opSetQuotaArgs struct {
 	In     string
 	Out    string
 	VFS    *astral.Identity `query:"required"`
-	Name   *string          // the VFS name; nil names vfsapi.DefaultName
-	Bytes  uint64
-	Inodes uint64
+	Bytes  *uint64          // the byte limit; nil leaves it as it is
+	Inodes *uint64          // the inode limit; nil leaves it as it is
+	VFSes  *uint64          `query:"key:vfses"` // the VFS limit; nil leaves it as it is
 }
 
-// OpSetQuota sets the byte limit and the inode limit of one named VFS and answers ack. A limit of 0 means no limit.
+// OpSetQuota sets the limits of an identity, which cover all its VFSes together: the byte limit, the inode limit and
+// the VFS limit. It answers ack. An omitted limit stays as it is, so a limit never set keeps following the config.
+// A limit of 0 means no limit. The op takes no name, and the identity needs no VFS. The zero identity answers not
+// permitted.
 //
-// A limit below the current usage is accepted. It refuses further growth and removes nothing.
+// A limit below the current usage or count is accepted. It refuses growth and new VFSes, and removes nothing.
+//
+// why the key of VFSes: the default key of the field would be vf_ses.
 func (mod *Module) OpSetQuota(ctx *astral.Context, q *routing.IncomingQuery, args opSetQuotaArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
@@ -28,12 +33,12 @@ func (mod *Module) OpSetQuota(ctx *astral.Context, q *routing.IncomingQuery, arg
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	name := argName(args.Name)
-	if !mod.Auth.Authorize(ctx, manageActionOf(q.Caller(), args.VFS, name)) {
+	if !mod.Auth.Authorize(ctx, manageActionOf(q.Caller(), args.VFS, "")) || args.VFS.IsZero() {
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 
-	if err := mod.setLimits(args.VFS, name, args.Bytes, args.Inodes); err != nil {
+	update := limitUpdate{Bytes: args.Bytes, Inodes: args.Inodes, VFSes: args.VFSes}
+	if err := mod.db.setIdentityLimits(args.VFS, update); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 

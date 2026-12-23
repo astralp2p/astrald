@@ -133,8 +133,8 @@ func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, er
 }
 
 // Write creates the named file, and its kind folder when missing, and returns
-// the ID of its content. A refusal by the limits of the VFS returns
-// swarmstate.ErrFull.
+// the ID of its content. A refusal by the limits of the node's identity,
+// which cover all its VFSes, returns swarmstate.ErrFull.
 func (f swarmFiles) Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error) {
 	id, err := f.write(ctx, user.SwarmStateDir+"/"+name, data)
 	if errors.Is(err, vfs.ErrQuotaExceeded) || errors.Is(err, vfs.ErrNoInodesLeft) {

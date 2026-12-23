@@ -11,8 +11,7 @@ import (
 )
 
 // computeAllowance checks the target of a write and returns how many bytes the stream may carry: the bytes left
-// under the byte limit of the VFS and under the byte cap of its identity, whichever is less, plus the size of the
-// file being replaced.
+// under the byte limit of the identity of the VFS, over all its VFSes, plus the size of the file being replaced.
 //
 // note: a coarse bound; the exact check runs in the transaction after the commit.
 func (mod *Module) computeAllowance(vol *dbVolume, names []string) (uint64, error) {
@@ -21,12 +20,7 @@ func (mod *Module) computeAllowance(vol *dbVolume, names []string) (uint64, erro
 		return 0, err
 	}
 
-	usage, err := mod.db.measureUsage(vol.ID)
-	if err != nil {
-		return 0, err
-	}
-
-	caps, err := mod.db.findIdentityLimits(vol.Identity, mod.config.identityLimits())
+	limits, err := mod.db.findIdentityLimits(vol.Identity, mod.config.identityLimits())
 	if err != nil {
 		return 0, err
 	}
@@ -36,7 +30,7 @@ func (mod *Module) computeAllowance(vol *dbVolume, names []string) (uint64, erro
 		return 0, err
 	}
 
-	allowed := min(bytesLeft(usage.Bytes, vol.byteLimit()), bytesLeft(total.Bytes, caps.Bytes))
+	allowed := bytesLeft(total.Bytes, limits.Bytes)
 	if replaced != nil && replaced.ObjectID != nil && allowed != math.MaxUint64 {
 		allowed += min(replaced.ObjectID.Size, math.MaxUint64-allowed)
 	}
@@ -105,7 +99,7 @@ func receiveContent(ctx *astral.Context, ch *channel.Channel, w vfsapi.FileWrite
 }
 
 // recordFile records the committed content at the path in one change: missing parents are created, a file there
-// is replaced, and both limits are checked exactly.
+// is replaced, and the byte and inode limits of the identity are checked exactly.
 func (mod *Module) recordFile(vol *dbVolume, names []string, id astral.ObjectID) (row *dbEntry, err error) {
 	err = mod.changeVFS(vol, func(c *change) error {
 		before, err := c.tx.measureUsage(c.vol.ID)

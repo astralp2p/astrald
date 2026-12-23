@@ -6,24 +6,35 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// dbIdentityLimit is the cap of one identity over all its VFSes, set by vfs.set_identity_quota. An identity
-// without a row has the caps of the config.
+// dbIdentityLimit is the limits of one identity that vfs.set_quota set. They cover all the VFSes of the identity
+// together. A null column follows the config, so a limit that vfs.set_quota never set keeps following it; an
+// identity without a row follows the config in all three.
 type dbIdentityLimit struct {
 	ID         int64            `gorm:"primaryKey"`
 	Identity   *astral.Identity `gorm:"uniqueIndex;not null"`
-	ByteLimit  int64            `gorm:"not null"` // 0 means no cap
-	InodeLimit int64            `gorm:"not null"` // 0 means no cap
+	ByteLimit  *int64           // 0 means no limit; null follows Config.ByteLimit
+	InodeLimit *int64           // 0 means no limit; null follows Config.InodeLimit
+	VFSLimit   *int64           // 0 means no limit; null follows Config.VFSLimit
 }
 
 func (dbIdentityLimit) TableName() string { return vfsmod.DBPrefix + "identity_limits" }
 
-// identityLimits is the cap of one identity; 0 means no cap.
+// identityLimits is the limits of one identity in effect; 0 means no limit.
 type identityLimits struct {
 	Bytes  uint64
 	Inodes uint64
+	VFSes  uint64
 }
 
-// findIdentityLimits returns the cap of an identity, or def when no cap was set for it.
+// limitUpdate is the limits vfs.set_quota sets. A nil field leaves that limit as it is.
+type limitUpdate struct {
+	Bytes  *uint64
+	Inodes *uint64
+	VFSes  *uint64
+}
+
+// findIdentityLimits returns the limits of an identity in effect: each limit vfs.set_quota set, and the one of def
+// for each it never set.
 func (db *DB) findIdentityLimits(id *astral.Identity, def identityLimits) (identityLimits, error) {
 	var rows []dbIdentityLimit
 
@@ -35,19 +46,51 @@ func (db *DB) findIdentityLimits(id *astral.Identity, def identityLimits) (ident
 		return def, nil
 	}
 
-	return identityLimits{Bytes: uint64(rows[0].ByteLimit), Inodes: uint64(rows[0].InodeLimit)}, nil
+	limits := def
+	if v := rows[0].ByteLimit; v != nil {
+		limits.Bytes = uint64(*v)
+	}
+	if v := rows[0].InodeLimit; v != nil {
+		limits.Inodes = uint64(*v)
+	}
+	if v := rows[0].VFSLimit; v != nil {
+		limits.VFSes = uint64(*v)
+	}
+
+	return limits, nil
 }
 
-// setIdentityLimits writes the cap of an identity. A cap that exists takes the new values.
-func (db *DB) setIdentityLimits(id *astral.Identity, byteLimit, inodeLimit uint64) error {
-	return db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "identity"}},
-		DoUpdates: clause.AssignmentColumns([]string{"byte_limit", "inode_limit"}),
-	}).Create(&dbIdentityLimit{
-		Identity:   id,
-		ByteLimit:  limitColumn(byteLimit),
-		InodeLimit: limitColumn(inodeLimit),
-	}).Error
+// setIdentityLimits writes the limits of an identity that u gives and leaves the others as they are. An identity
+// without a row gets one, with null in each limit u leaves out.
+func (db *DB) setIdentityLimits(id *astral.Identity, u limitUpdate) error {
+	row := &dbIdentityLimit{Identity: id}
+	var columns []string
+
+	for _, f := range []struct {
+		value  *uint64
+		column **int64
+		name   string
+	}{
+		{u.Bytes, &row.ByteLimit, "byte_limit"},
+		{u.Inodes, &row.InodeLimit, "inode_limit"},
+		{u.VFSes, &row.VFSLimit, "vfs_limit"},
+	} {
+		if f.value == nil {
+			continue
+		}
+		v := limitColumn(*f.value)
+		*f.column = &v
+		columns = append(columns, f.name)
+	}
+
+	conflict := clause.OnConflict{Columns: []clause.Column{{Name: "identity"}}}
+	if len(columns) == 0 {
+		conflict.DoNothing = true
+	} else {
+		conflict.DoUpdates = clause.AssignmentColumns(columns)
+	}
+
+	return db.Clauses(conflict).Create(row).Error
 }
 
 // measureIdentityUsage returns the usage of an identity: the sums of the stored usage of its VFSes. Content held
@@ -67,4 +110,13 @@ func (db *DB) measureIdentityUsage(id *astral.Identity) (vfsUsage, error) {
 	}
 
 	return vfsUsage{Bytes: uint64(sums[0].Bytes), Inodes: uint64(sums[0].Inodes)}, nil
+}
+
+// countVolumes returns the number of VFSes of an identity, whatever their names.
+func (db *DB) countVolumes(id *astral.Identity) (uint64, error) {
+	var n int64
+
+	err := db.Model(&dbVolume{}).Where("identity = ?", id).Count(&n).Error
+
+	return uint64(n), err
 }

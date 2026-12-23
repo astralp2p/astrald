@@ -9,22 +9,23 @@ import (
 const (
 	defaultByteLimit  uint64 = 1 << 30
 	defaultInodeLimit uint64 = 1_000_000
+	defaultVFSLimit   uint64 = 16
 )
 
+// Config holds the settings of the vfs module.
+//
+// The three limits belong to an identity and cover all its VFSes together. Each is the value of an identity whose
+// limit vfs.set_quota never set, and each falls back on its own. They are read when a limit is checked, so a new
+// value holds for every such identity at once. 0 means no limit.
 type Config struct {
-	// ByteLimit is the byte limit of a new VFS. 0 means no limit.
+	// ByteLimit is the byte limit of an identity: the sum of the usage of its VFSes.
 	ByteLimit uint64 `yaml:"byte_limit"`
 
-	// InodeLimit is the inode limit of a new VFS. 0 means no limit.
+	// InodeLimit is the inode limit of an identity: the sum of the entries of its VFSes.
 	InodeLimit uint64 `yaml:"inode_limit"`
 
-	// IdentityByteLimit caps the bytes of all VFSes of an identity whose cap vfs.set_identity_quota never set.
-	// 0 means no cap.
-	IdentityByteLimit uint64 `yaml:"identity_byte_limit"`
-
-	// IdentityInodeLimit caps the inodes of all VFSes of an identity whose cap vfs.set_identity_quota never set.
-	// 0 means no cap.
-	IdentityInodeLimit uint64 `yaml:"identity_inode_limit"`
+	// VFSLimit is the number of VFSes an identity may hold, the one named vfsapi.DefaultName included.
+	VFSLimit uint64 `yaml:"vfs_limit"`
 
 	// DirectoryQuietTime is how long a VFS stays unchanged before the background compute stores its directories.
 	DirectoryQuietTime time.Duration `yaml:"directory_quiet_time"`
@@ -54,6 +55,7 @@ type Config struct {
 var defaultConfig = Config{
 	ByteLimit:              defaultByteLimit,
 	InodeLimit:             defaultInodeLimit,
+	VFSLimit:               defaultVFSLimit,
 	DirectoryQuietTime:     5 * time.Second,
 	DirectoryLongestWait:   60 * time.Second,
 	DirectoryBucketSize:    8 << 20,
@@ -64,9 +66,9 @@ var defaultConfig = Config{
 	DirectoryGraceTime:     time.Hour,
 }
 
-// identityLimits returns the cap of an identity whose cap vfs.set_identity_quota never set.
+// identityLimits returns the limits of an identity whose limits vfs.set_quota never set.
 func (c *Config) identityLimits() identityLimits {
-	return identityLimits{Bytes: c.IdentityByteLimit, Inodes: c.IdentityInodeLimit}
+	return identityLimits{Bytes: c.ByteLimit, Inodes: c.InodeLimit, VFSes: c.VFSLimit}
 }
 
 // checkDirectoryValues replaces each directory value of 0 or below by its default, and a minimum charge above the

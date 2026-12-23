@@ -16,10 +16,10 @@ const ModuleName = "vfs"
 const DBPrefix = "vfs__"
 
 type Module interface {
-	// CreateVFS creates the VFS of an identity named name with the default quotas. Creating a VFS that exists
-	// succeeds and changes nothing. An empty name names vfs.DefaultName. Any non-zero identity is accepted, the
-	// node's included. The zero identity is refused with ErrNotPermitted, and a name that breaks the rules with
-	// vfs.ErrInvalidName.
+	// CreateVFS creates the VFS of an identity named name. Creating a VFS that exists succeeds, changes nothing and
+	// counts nothing. An empty name names vfs.DefaultName. Any non-zero identity is accepted, the node's included.
+	// The zero identity is refused with ErrNotPermitted, a name that breaks the rules with vfs.ErrInvalidName, and a
+	// new VFS of an identity that already holds as many VFSes as its VFS limit with vfs.ErrNoVFSesLeft.
 	//
 	// The call is not an authorized query: it is for modules inside the node, such as apphost.
 	CreateVFS(id *astral.Identity, name string) error

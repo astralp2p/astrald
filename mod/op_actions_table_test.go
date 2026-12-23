@@ -179,6 +179,4 @@ var opActions = map[string][]string{
 	"vfs.touch":         {"vfs.WriteAction"},
 	"vfs.volumes":       {"vfs.ManageAction"},
 	"vfs.write":         {"vfs.WriteAction"},
-
-	"vfs.set_identity_quota": {"vfs.ManageAction"},
 }

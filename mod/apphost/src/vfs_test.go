@@ -95,12 +95,10 @@ func realVFSRegistrar(t *testing.T) (*Module, *gorm.DB) {
 	return mod, gdb
 }
 
-// volume is the row of vfs__volumes that vfs.statfs reports Name, Quota, InodeLimit and Evaluator from.
+// volume is the row of vfs__volumes that vfs.statfs reports Name and Evaluator from.
 type volume struct {
-	Name       string
-	ByteLimit  int64
-	InodeLimit int64
-	Evaluator  string
+	Name      string
+	Evaluator string
 }
 
 // findVolumes returns the volumes of vfs__volumes stored for id.
@@ -135,9 +133,9 @@ func registerApp(t *testing.T, mod *Module) {
 	awaitClose(t, w)
 }
 
-// TestRegisterCreatesTheVFSWithTheDefaultQuotas: the new app has a VFS whose stored limits are the
-// ones vfs.statfs reports, 1 GiB and 1,000,000.
-func TestRegisterCreatesTheVFSWithTheDefaultQuotas(t *testing.T) {
+// TestRegisterCreatesTheVFSWithTheDefaultLimits: the new app has one VFS, named default, and no
+// limits of its own, so its identity follows the vfs config: 1 GiB, 1,000,000 inodes and 16 VFSes.
+func TestRegisterCreatesTheVFSWithTheDefaultLimits(t *testing.T) {
 	mod, gdb := realVFSRegistrar(t)
 
 	registerApp(t, mod)
@@ -151,8 +149,12 @@ func TestRegisterCreatesTheVFSWithTheDefaultQuotas(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("app %v has %d VFSes; want 1", tokens[0].Identity, len(rows))
 	}
-	if rows[0].ByteLimit != 1<<30 || rows[0].InodeLimit != 1_000_000 {
-		t.Fatalf("limits %d bytes, %d entries; want %d and 1000000", rows[0].ByteLimit, rows[0].InodeLimit, 1<<30)
+	var limits int64
+	if err := gdb.Table(vfs.DBPrefix+"identity_limits").Where("identity = ?", tokens[0].Identity).Count(&limits).Error; err != nil {
+		t.Fatalf("count limits: %v", err)
+	}
+	if limits != 0 {
+		t.Fatalf("app %v has %d rows of limits; want none, so it follows the config", tokens[0].Identity, limits)
 	}
 	if rows[0].Name != vfsapi.DefaultName {
 		t.Fatalf("the app's VFS is named %q; want %q", rows[0].Name, vfsapi.DefaultName)

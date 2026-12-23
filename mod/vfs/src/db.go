@@ -75,12 +75,10 @@ func (db *DB) listVolumes() (volumes []*dbVolume, err error) {
 //
 // why the order: the volume row comes first, so the root row gets its volume ID on insert; the root ID is
 // written back to the volume after. The caller runs it in one transaction, so no reader sees either half.
-func (db *DB) createVolume(id *astral.Identity, name string, byteLimit, inodeLimit uint64) (*dbVolume, error) {
+func (db *DB) createVolume(id *astral.Identity, name string) (*dbVolume, error) {
 	vol := &dbVolume{
-		Identity:   id,
-		Name:       name,
-		ByteLimit:  limitColumn(byteLimit),
-		InodeLimit: limitColumn(inodeLimit),
+		Identity: id,
+		Name:     name,
 	}
 	if err := db.Create(vol).Error; err != nil {
 		return nil, err
@@ -103,14 +101,6 @@ func (db *DB) createVolume(id *astral.Identity, name string, byteLimit, inodeLim
 	vol.RootID = root.ID
 
 	return vol, db.Model(vol).Update("root_id", root.ID).Error
-}
-
-// setVolumeLimits writes the byte limit and the inode limit of a VFS.
-func (db *DB) setVolumeLimits(volID int64, byteLimit, inodeLimit uint64) error {
-	return db.Model(&dbVolume{}).Where("id = ?", volID).Updates(map[string]any{
-		"byte_limit":  limitColumn(byteLimit),
-		"inode_limit": limitColumn(inodeLimit),
-	}).Error
 }
 
 // setVolumeEvaluator writes the evaluator endpoint of a VFS. An empty endpoint clears it.
@@ -327,7 +317,7 @@ func (db *DB) countEntries(volID int64) (count uint64, err error) {
 	return uint64(n), err
 }
 
-// vfsUsage is what the limits of a VFS measure.
+// vfsUsage is what the byte and inode limits of an identity measure, of one VFS or of all VFSes of the identity.
 type vfsUsage struct {
 	Bytes  uint64
 	Inodes uint64

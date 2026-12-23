@@ -62,15 +62,17 @@ func (mod *Module) findFileID(vol *dbVolume, names []string) (id astral.ObjectID
 	return *row.ObjectID, nil
 }
 
-// fillVolumeState fills the usage, the limits and the evaluator of info, of the VFS and of its identity, from one
-// transaction.
+// fillVolumeState fills the evaluator, the usage and the limits of info from one transaction. Usage and Inodes are
+// the totals of the identity over all its VFSes, and Quota, InodeLimit and VFSLimit its limits in effect, a limit
+// vfs.set_quota never set taken from the config. VFSUsage and VFSInodes are the usage of this VFS alone, and
+// VFSCount is the number of VFSes of the identity.
 func (mod *Module) fillVolumeState(tx *DB, volID int64, info *vfsapi.Info) error {
 	vol, err := tx.findVolumeByID(volID)
 	if err != nil {
 		return err
 	}
 
-	caps, err := tx.findIdentityLimits(vol.Identity, mod.config.identityLimits())
+	limits, err := tx.findIdentityLimits(vol.Identity, mod.config.identityLimits())
 	if err != nil {
 		return err
 	}
@@ -80,11 +82,16 @@ func (mod *Module) fillVolumeState(tx *DB, volID int64, info *vfsapi.Info) error
 		return err
 	}
 
+	count, err := tx.countVolumes(vol.Identity)
+	if err != nil {
+		return err
+	}
+
 	info.Evaluator = astral.String8(vol.Evaluator)
-	info.Usage, info.Inodes = astral.Uint64(vol.Bytes), astral.Uint64(vol.Inodes)
-	info.Quota, info.InodeLimit = astral.Uint64(vol.byteLimit()), astral.Uint64(vol.inodeLimit())
-	info.IdentityUsage, info.IdentityInodes = astral.Uint64(total.Bytes), astral.Uint64(total.Inodes)
-	info.IdentityQuota, info.IdentityInodeLimit = astral.Uint64(caps.Bytes), astral.Uint64(caps.Inodes)
+	info.Usage, info.Inodes = astral.Uint64(total.Bytes), astral.Uint64(total.Inodes)
+	info.Quota, info.InodeLimit = astral.Uint64(limits.Bytes), astral.Uint64(limits.Inodes)
+	info.VFSUsage, info.VFSInodes = astral.Uint64(vol.Bytes), astral.Uint64(vol.Inodes)
+	info.VFSCount, info.VFSLimit = astral.Uint64(count), astral.Uint64(limits.VFSes)
 
 	return nil
 }
@@ -104,12 +111,13 @@ func answerRaw(q *routing.IncomingQuery, content io.Reader) error {
 }
 
 // vfsInfo returns the facts about a VFS for vfs.statfs and vfs.volumes. A limit of 0 means no limit. The root is
-// not an entry. The identity fields are the sums and the caps over every VFS of the identity.
+// not an entry. The usage and the limits are those of the identity over all its VFSes; the VFS fields are this
+// VFS's own usage and the identity's count of VFSes and VFS limit.
 //
 // A cleared root is computed and stored at once, without tokens, as folderObjectID does.
 //
-// why: Root, Usage, Inodes, the limits and the identity level are read in one transaction under the VFS lock, so
-// they describe one state.
+// why: Root, the usage, the limits and the count are read in one transaction under the VFS lock, so they describe
+// one state.
 // note: a caller must not hold the lock of the VFS, nor be inside a transaction.
 func (mod *Module) vfsInfo(vol *dbVolume) (*vfsapi.Info, error) {
 	info := &vfsapi.Info{VFS: vol.Identity, Name: astral.String8(vol.Name)}

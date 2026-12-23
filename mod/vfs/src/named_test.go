@@ -86,7 +86,7 @@ func infoOf(t *testing.T, mod *Module, vol *dbVolume) *vfsapi.Info {
 }
 
 // TestNamedVFSesOfOneIdentityAreSeparate: criterion 1. Two VFSes of one identity keep their own entries, usage,
-// inodes, limits, evaluator and root ObjectID.
+// inodes, evaluator and root ObjectID, and share the limits of the identity.
 func TestNamedVFSesOfOneIdentityAreSeparate(t *testing.T) {
 	f := newNamedFixture(t)
 	a, b := f.open("a"), f.open("b")
@@ -108,33 +108,33 @@ func TestNamedVFSesOfOneIdentityAreSeparate(t *testing.T) {
 	}
 
 	infoA, infoB := infoOf(t, f.mod, f.a), infoOf(t, f.mod, f.b)
-	if infoA.Name != "a" || infoA.Usage != 5 || infoA.Inodes != 2 {
-		t.Errorf("info of a = name %q, usage %v, inodes %v; want a, 5, 2", infoA.Name, infoA.Usage, infoA.Inodes)
+	if infoA.Name != "a" || infoA.VFSUsage != 5 || infoA.VFSInodes != 2 {
+		t.Errorf("info of a = name %q, own usage %v, own inodes %v; want a, 5, 2", infoA.Name, infoA.VFSUsage,
+			infoA.VFSInodes)
 	}
-	if infoB.Name != "b" || infoB.Usage != 3 || infoB.Inodes != 1 {
-		t.Errorf("info of b = name %q, usage %v, inodes %v; want b, 3, 1", infoB.Name, infoB.Usage, infoB.Inodes)
+	if infoB.Name != "b" || infoB.VFSUsage != 3 || infoB.VFSInodes != 1 {
+		t.Errorf("info of b = name %q, own usage %v, own inodes %v; want b, 3, 1", infoB.Name, infoB.VFSUsage,
+			infoB.VFSInodes)
 	}
 	if infoA.Root == infoB.Root {
 		t.Errorf("both VFSes have the root %v", infoA.Root)
 	}
 
-	if err := f.mod.setLimits(f.id, "a", 100, 10); err != nil {
-		t.Fatalf("setLimits: %v", err)
-	}
+	setLimits(t, f.mod, f.id, 100, 10)
 	endpoint := "astral://" + f.id.String() + ":" + vfsapi.MethodAuthorize
 	if err := f.mod.SetEvaluator(f.id, "a", endpoint); err != nil {
 		t.Fatalf("SetEvaluator: %v", err)
 	}
 
 	infoA, infoB = infoOf(t, f.mod, f.a), infoOf(t, f.mod, f.b)
-	if infoA.Quota != 100 || infoA.InodeLimit != 10 || string(infoA.Evaluator) != endpoint {
-		t.Errorf("a = quota %v, inode limit %v, evaluator %q; want 100, 10, %q", infoA.Quota, infoA.InodeLimit,
-			infoA.Evaluator, endpoint)
+	if string(infoA.Evaluator) != endpoint || infoB.Evaluator != "" {
+		t.Errorf("evaluators a %q, b %q; want %q and none", infoA.Evaluator, infoB.Evaluator, endpoint)
 	}
-	if infoB.Quota != astral.Uint64(defaultByteLimit) || infoB.InodeLimit != astral.Uint64(defaultInodeLimit) ||
-		infoB.Evaluator != "" {
-		t.Errorf("b changed with a: quota %v, inode limit %v, evaluator %q", infoB.Quota, infoB.InodeLimit,
-			infoB.Evaluator)
+	for _, info := range []*vfsapi.Info{infoA, infoB} {
+		if info.Quota != 100 || info.InodeLimit != 10 || info.Usage != 8 || info.Inodes != 3 || info.VFSCount != 2 {
+			t.Errorf("%v = quota %v, inode limit %v, usage %v, inodes %v, count %v; want the identity's 100, 10, "+
+				"8, 3, 2", info.Name, info.Quota, info.InodeLimit, info.Usage, info.Inodes, info.VFSCount)
+		}
 	}
 
 	if err := b.Remove(testContext(), "/y", false); err != nil {
@@ -174,7 +174,6 @@ func TestEveryOpAnswersTheErrorsOfAName(t *testing.T) {
 		fn   any
 		args map[string]any
 	}{
-		"set_quota":     {f.mod.OpSetQuota, map[string]any{"bytes": 1, "inodes": 1}},
 		"set_evaluator": {f.mod.OpSetEvaluator, map[string]any{"endpoint": ""}},
 	}
 
@@ -271,12 +270,6 @@ func TestCallWithoutANameActsOnTheDefaultVFS(t *testing.T) {
 	}
 
 	node := f.mod.identity
-	quota := map[string]any{"vfs": f.id.String(), "bytes": 7, "inodes": 8}
-	changeTestAck(t, changeTestRoute(t, f.mod.OpSetQuota, node, quota).receive())
-	if def = reloadVolume(t, f.mod, def); def.byteLimit() != 7 || def.inodeLimit() != 8 {
-		t.Fatalf("set_quota without a name set %d and %d on default", def.byteLimit(), def.inodeLimit())
-	}
-
 	other := astral.GenerateIdentity()
 	changeTestAck(t, changeTestRoute(t, f.mod.OpCreate, node, map[string]any{"vfs": other.String()}).receive())
 	if _, err := f.mod.db.findVolume(other, defaultName); err != nil {

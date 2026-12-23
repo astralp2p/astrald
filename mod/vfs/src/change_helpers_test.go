@@ -349,17 +349,13 @@ func changeTestMustFind(t *testing.T, mod *Module, vol *dbVolume, path string) *
 	return row
 }
 
-// changeTestSetLimits sets the limits of a VFS and returns it as stored.
+// changeTestSetLimits sets the byte and inode limits of the identity of a VFS and returns the VFS as stored.
 func changeTestSetLimits(t *testing.T, mod *Module, vol *dbVolume, bytes, inodes uint64) *dbVolume {
 	t.Helper()
 
-	err := mod.db.Model(&dbVolume{}).Where("id = ?", vol.ID).
-		Updates(map[string]any{"byte_limit": limitColumn(bytes), "inode_limit": limitColumn(inodes)}).Error
-	if err != nil {
-		t.Fatalf("set limits: %v", err)
-	}
+	setLimits(t, mod, vol.Identity, bytes, inodes)
 
-	vol, err = mod.db.findVolumeByID(vol.ID)
+	vol, err := mod.db.findVolumeByID(vol.ID)
 	if err != nil {
 		t.Fatalf("find volume: %v", err)
 	}

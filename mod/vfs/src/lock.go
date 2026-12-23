@@ -9,7 +9,7 @@ import (
 // Every change to a VFS runs under its lock, so changes to one VFS happen one at a time. The lock is in-process
 // and covers the database part of a change only. No operation waits for another module while it holds one.
 // note: a lock is never dropped, because no operation deletes a VFS in this version.
-// note: two named VFSes of one identity have two locks; the identity's caps are checked in the one database
+// note: two named VFSes of one identity have two locks; the identity's limits are checked in the one database
 // connection's transaction, which serializes their changes.
 func (mod *Module) lockVFS(volID int64) (unlock func()) {
 	mu, _ := mod.locks.Set(volID, &sync.Mutex{})

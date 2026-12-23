@@ -14,8 +14,9 @@ type opCreateArgs struct {
 	Name *string          // the VFS name; nil names vfsapi.DefaultName
 }
 
-// OpCreate creates the VFS of an identity named name with the default quotas and answers ack. A VFS that exists
-// is left as it is. The zero identity answers not permitted, and a name that breaks the rules invalid name.
+// OpCreate creates the VFS of an identity named name and answers ack. A VFS that exists is left as it is and
+// answers ack. The zero identity answers not permitted, a name that breaks the rules invalid name, and a new VFS of
+// an identity that holds as many VFSes as its VFS limit no vfses left.
 func (mod *Module) OpCreate(ctx *astral.Context, q *routing.IncomingQuery, args opCreateArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()

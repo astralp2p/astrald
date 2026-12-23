@@ -1,6 +1,7 @@
 package vfs
 
 import (
+	"errors"
 	"io"
 	"testing"
 	"time"
@@ -270,12 +271,8 @@ func TestManageOperationsRefuseTheNetwork(t *testing.T) {
 		t.Errorf("a refused vfs.create created the VFS: %v", err)
 	}
 
-	vol, err := f.mod.db.findVolume(existing, defaultName)
-	if err != nil {
-		t.Fatalf("findVolume: %v", err)
-	}
-	if vol.byteLimit() != defaultByteLimit || vol.inodeLimit() != defaultInodeLimit {
-		t.Errorf("a refused vfs.set_quota changed the limits to %d and %d", vol.byteLimit(), vol.inodeLimit())
+	if got := limitsOf(t, f.mod, existing); got != f.mod.config.identityLimits() {
+		t.Errorf("a refused vfs.set_quota changed the limits to %+v", got)
 	}
 }
 
@@ -311,25 +308,31 @@ func TestVolumesStreamsInfoThenEOS(t *testing.T) {
 		t.Fatalf("root: %v", err)
 	}
 
+	// note: a holds one VFS, so the identity's totals are the usage of that VFS.
+	usage := astral.Uint64(len("hello\n") + len("abc"))
 	want := vfsapi.Info{
 		VFS: a, Root: rootA,
-		Usage: astral.Uint64(len("hello\n") + len("abc")), Quota: astral.Uint64(defaultByteLimit),
+		Usage: usage, Quota: astral.Uint64(defaultByteLimit),
 		Inodes: 4, InodeLimit: astral.Uint64(defaultInodeLimit),
+		VFSUsage: usage, VFSInodes: 4, VFSCount: 1, VFSLimit: astral.Uint64(defaultVFSLimit),
 	}
 	if infoA.Root != want.Root || infoA.Usage != want.Usage || infoA.Quota != want.Quota ||
-		infoA.Inodes != want.Inodes || infoA.InodeLimit != want.InodeLimit {
+		infoA.Inodes != want.Inodes || infoA.InodeLimit != want.InodeLimit || infoA.VFSUsage != want.VFSUsage ||
+		infoA.VFSInodes != want.VFSInodes || infoA.VFSCount != want.VFSCount || infoA.VFSLimit != want.VFSLimit {
 		t.Errorf("info of a = %+v, want %+v", *infoA, want)
 	}
 
 	rootB, _ := f.mod.folderObjectID(volB.ID, volB.RootID)
-	if infoB.Root != rootB || infoB.Usage != 0 || infoB.Inodes != 0 {
-		t.Errorf("info of b = %+v, want root %v, no usage, no inodes", *infoB, rootB)
+	if infoB.Root != rootB || infoB.Usage != 0 || infoB.Inodes != 0 || infoB.VFSUsage != 0 || infoB.VFSCount != 1 {
+		t.Errorf("info of b = %+v, want root %v, no usage, no inodes, one VFS", *infoB, rootB)
 	}
 }
 
-func TestCreateIsIdempotentWithDefaultQuotas(t *testing.T) {
+// TestCreateIsIdempotentAndStoresNoLimits: vfs.create stores no limits, so the identity follows the config as it
+// is when a limit is read; a second create changes nothing and answers ack even at the VFS limit.
+func TestCreateIsIdempotentAndStoresNoLimits(t *testing.T) {
 	f := newManageFixture(t)
-	f.mod.config = Config{ByteLimit: 123, InodeLimit: 45}
+	f.mod.config = Config{ByteLimit: 123, InodeLimit: 45, VFSLimit: 1}
 	id := astral.GenerateIdentity()
 
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpCreate, f.user, "vfs.create?vfs="+id.String(), ""))
@@ -338,21 +341,25 @@ func TestCreateIsIdempotentWithDefaultQuotas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("findVolume: %v", err)
 	}
-	if vol.byteLimit() != 123 || vol.inodeLimit() != 45 {
-		t.Errorf("limits %d and %d, want the configured 123 and 45", vol.byteLimit(), vol.inodeLimit())
+	if info := infoOf(t, f.mod, vol); info.Quota != 123 || info.InodeLimit != 45 || info.VFSLimit != 1 {
+		t.Errorf("limits %d, %d and %d, want the configured 123, 45 and 1", info.Quota, info.InodeLimit,
+			info.VFSLimit)
 	}
 
-	// a second create changes nothing: the file, the root and the limits stay
+	// a second create changes nothing: the file and the root stay, and the limits follow the new config
 	addFile(t, f.mod, vol, vol.RootID, "keep", "content")
-	f.mod.config = Config{ByteLimit: 999, InodeLimit: 99}
+	f.mod.config = Config{ByteLimit: 999, InodeLimit: 99, VFSLimit: 1}
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpCreate, f.holder, "vfs.create?vfs="+id.String(), ""))
 
 	again, err := f.mod.db.findVolume(id, defaultName)
 	if err != nil {
 		t.Fatalf("findVolume: %v", err)
 	}
-	if again.ID != vol.ID || again.RootID != vol.RootID || again.byteLimit() != 123 || again.inodeLimit() != 45 {
+	if again.ID != vol.ID || again.RootID != vol.RootID {
 		t.Errorf("a second create changed the VFS: %+v, was %+v", again, vol)
+	}
+	if info := infoOf(t, f.mod, again); info.Quota != 999 || info.InodeLimit != 99 {
+		t.Errorf("limits %d and %d, want the new config's 999 and 99", info.Quota, info.InodeLimit)
 	}
 	if _, err := f.mod.db.findChild(vol.RootID, "keep"); err != nil {
 		t.Errorf("a second create lost an entry: %v", err)
@@ -372,24 +379,24 @@ func TestCreateRefusesTheZeroIdentity(t *testing.T) {
 	}
 }
 
-func TestSetQuotaSetsBothLimits(t *testing.T) {
+// TestSetQuotaSetsTheIdentityLimits: vfs.set_quota sets the three limits of an identity, and a call that gives
+// none changes nothing.
+func TestSetQuotaSetsTheIdentityLimits(t *testing.T) {
 	f := newManageFixture(t)
 	id := astral.GenerateIdentity()
 	createVFS(t, f.mod, id)
 
-	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String()+"&bytes=100&inodes=7", ""))
+	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String()+"&bytes=100&inodes=7&vfses=3", ""))
 
-	vol, _ := f.mod.db.findVolume(id, defaultName)
-	if vol.byteLimit() != 100 || vol.inodeLimit() != 7 {
-		t.Errorf("limits %d and %d, want 100 and 7", vol.byteLimit(), vol.inodeLimit())
+	if got := limitsOf(t, f.mod, id); got != (identityLimits{Bytes: 100, Inodes: 7, VFSes: 3}) {
+		t.Errorf("limits %+v, want 100, 7 and 3", got)
 	}
 
-	// a limit left out is 0, no limit
+	// a limit left out stays as it is
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String(), ""))
 
-	vol, _ = f.mod.db.findVolume(id, defaultName)
-	if vol.byteLimit() != 0 || vol.inodeLimit() != 0 {
-		t.Errorf("limits %d and %d, want 0 and 0", vol.byteLimit(), vol.inodeLimit())
+	if got := limitsOf(t, f.mod, id); got != (identityLimits{Bytes: 100, Inodes: 7, VFSes: 3}) {
+		t.Errorf("limits %+v, want 100, 7 and 3 still", got)
 	}
 }
 
@@ -402,11 +409,10 @@ func TestSetQuotaBelowUsageRemovesNothing(t *testing.T) {
 	addFolder(t, f.mod, vol, vol.RootID, "d")
 	addFile(t, f.mod, vol, vol.RootID, "b", "abcdef")
 
-	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String()+"&bytes=1&inodes=1", ""))
+	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String()+"&bytes=1&inodes=1&vfses=1", ""))
 
-	vol, _ = f.mod.db.findVolume(id, defaultName)
-	if vol.byteLimit() != 1 || vol.inodeLimit() != 1 {
-		t.Errorf("limits %d and %d, want 1 and 1", vol.byteLimit(), vol.inodeLimit())
+	if got := limitsOf(t, f.mod, id); got != (identityLimits{Bytes: 1, Inodes: 1, VFSes: 1}) {
+		t.Errorf("limits %+v, want 1, 1 and 1", got)
 	}
 
 	if n, _ := f.mod.db.countEntries(vol.ID); n != 3 {
@@ -418,42 +424,50 @@ func TestSetQuotaBelowUsageRemovesNothing(t *testing.T) {
 
 	c := manageOpen(t, f.mod.OpVolumes, f.user, "vfs.volumes", "")
 	info := manageExpect[*vfsapi.Info](t, c)
-	if info.Quota != 1 || info.InodeLimit != 1 || info.Usage != 16 || info.Inodes != 3 {
-		t.Errorf("info %+v, want quota 1, inode limit 1, usage 16, inodes 3", *info)
+	if info.Quota != 1 || info.InodeLimit != 1 || info.VFSLimit != 1 || info.Usage != 16 || info.Inodes != 3 ||
+		info.VFSCount != 1 {
+		t.Errorf("info %+v, want quota 1, inode limit 1, VFS limit 1, usage 16, inodes 3, one VFS", *info)
 	}
 }
 
-func TestSetQuotaAnswersNoSuchVFSForAnUnknownIdentity(t *testing.T) {
+// TestSetQuotaNeedsNoVFS: the limits belong to the identity, so an identity without a VFS takes them.
+func TestSetQuotaNeedsNoVFS(t *testing.T) {
 	f := newManageFixture(t)
+	id := astral.GenerateIdentity()
 
-	c := manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+astral.GenerateIdentity().String()+"&bytes=1", "")
-	manageExpectError(t, c, vfsapi.ErrNoSuchVFS)
+	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String()+"&bytes=1", ""))
+
+	if got := limitsOf(t, f.mod, id); got.Bytes != 1 {
+		t.Errorf("byte limit %d, want 1", got.Bytes)
+	}
+	if _, err := f.mod.db.findVolume(id, defaultName); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
+		t.Errorf("vfs.set_quota made a VFS: %v", err)
+	}
 }
 
-// Authorization comes before the existence of the VFS.
-func TestSetQuotaChecksAuthorizationBeforeExistence(t *testing.T) {
+// A caller without the manage action is refused, whether the identity holds a VFS or not.
+func TestSetQuotaRefusesAStranger(t *testing.T) {
 	f := newManageFixture(t)
+	existing := astral.GenerateIdentity()
+	createVFS(t, f.mod, existing)
 
-	c := manageOpen(t, f.mod.OpSetQuota, astral.GenerateIdentity(), "vfs.set_quota?vfs="+astral.GenerateIdentity().String(), "")
-	manageExpectError(t, c, vfsapi.ErrNotPermitted)
+	for _, id := range []*astral.Identity{existing, astral.GenerateIdentity()} {
+		c := manageOpen(t, f.mod.OpSetQuota, astral.GenerateIdentity(), "vfs.set_quota?vfs="+id.String()+"&bytes=1", "")
+		manageExpectError(t, c, vfsapi.ErrNotPermitted)
+	}
 }
 
-// TestSetQuotaUnknownVFSLeavesOtherVFSesUnchanged: vfs.set_quota on an unknown identity answers ErrNoSuchVFS and
-// leaves the limits of an existing VFS as they were.
-func TestSetQuotaUnknownVFSLeavesOtherVFSesUnchanged(t *testing.T) {
+// TestSetQuotaLeavesOtherIdentitiesUnchanged: vfs.set_quota on one identity leaves the limits of another as they
+// were.
+func TestSetQuotaLeavesOtherIdentitiesUnchanged(t *testing.T) {
 	f := newManageFixture(t)
 	id := astral.GenerateIdentity()
 	createVFS(t, f.mod, id)
 	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+id.String()+"&bytes=100&inodes=7", ""))
 
-	c := manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+astral.GenerateIdentity().String()+"&bytes=1&inodes=1", "")
-	manageExpectError(t, c, vfsapi.ErrNoSuchVFS)
+	manageExpect[*astral.Ack](t, manageOpen(t, f.mod.OpSetQuota, f.user, "vfs.set_quota?vfs="+astral.GenerateIdentity().String()+"&bytes=1&inodes=1&vfses=1", ""))
 
-	vol, err := f.mod.db.findVolume(id, defaultName)
-	if err != nil {
-		t.Fatalf("findVolume: %v", err)
-	}
-	if vol.byteLimit() != 100 || vol.inodeLimit() != 7 {
-		t.Errorf("limits %d and %d, want 100 and 7", vol.byteLimit(), vol.inodeLimit())
+	if got := limitsOf(t, f.mod, id); got != (identityLimits{Bytes: 100, Inodes: 7, VFSes: defaultVFSLimit}) {
+		t.Errorf("limits %+v, want 100, 7 and the config's VFS limit", got)
 	}
 }
