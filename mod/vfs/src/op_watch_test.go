@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
@@ -301,8 +302,8 @@ func TestWatchAsksForAReadAtOpenAndOnEachAdd(t *testing.T) {
 	changeTestErr(t, watchTestAsk(c, &vfsapi.AddWatch{Path: "/", Mask: watchTestMask}), vfsapi.ErrNotPermitted)
 }
 
-// TestWatchInstancesEndWithTheirQuery: a closed query frees its place under the instance limit and its watches.
-func TestWatchInstancesEndWithTheirQuery(t *testing.T) {
+// TestWatchStreamsEndWithTheirQuery: a closed query frees its place under the instance limit and its watches.
+func TestWatchStreamsEndWithTheirQuery(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	mod.config.WatchInstanceLimit = 1
 
@@ -313,16 +314,58 @@ func TestWatchInstancesEndWithTheirQuery(t *testing.T) {
 	first.in.Close()
 	first.waitClosed()
 
-	hub, _ := mod.watchHubs.Get(vol.Identity.String())
-	for closed := false; !closed; {
-		unlock := mod.lockVFS(vol.Identity)
-		closed = hub.instances == 0
-		if closed && len(hub.byEntry) != 0 {
-			t.Error("a closed instance left a watch")
-		}
-		unlock()
-	}
+	watchTestWaitFreed(t, mod, vol)
 	watchTestOpen(t, mod, vol, vol.Identity)
+}
+
+// TestWatchEndsWithAnUnreadAnswer: a caller that closes its side with an answer unread frees its place, also when it
+// keeps the other side open.
+func TestWatchEndsWithAnUnreadAnswer(t *testing.T) {
+	mod, vol, _ := changeTestModule(t)
+	c := watchTestOpen(t, mod, vol, vol.Identity)
+
+	<-c.send(&vfsapi.AddWatch{Path: "/", Mask: watchTestMask})
+	c.in.Close()
+
+	watchTestWaitFreed(t, mod, vol)
+}
+
+// TestWatchEndsOnTooManyUnreadAnswers: a caller that sends requests and reads no answer is closed at the limit.
+func TestWatchEndsOnTooManyUnreadAnswers(t *testing.T) {
+	mod, vol, _ := changeTestModule(t)
+	mod.config.WatchQueueLimit = 4
+	c := watchTestOpen(t, mod, vol, vol.Identity)
+
+	requests := make([]astral.Object, 20)
+	for i := range requests {
+		requests[i] = &vfsapi.RmWatch{WD: 99}
+	}
+	c.send(requests...)
+
+	watchTestWaitFreed(t, mod, vol)
+}
+
+// watchTestWaitFreed waits until no query is open on the VFS and checks that no watch is left.
+func watchTestWaitFreed(t *testing.T, mod *Module, vol *dbVolume) {
+	t.Helper()
+
+	watches, _ := mod.vfsWatches.Get(vol.Identity.String())
+	freed := func() bool {
+		defer mod.lockVFS(vol.Identity)()
+		if watches.streams != 0 {
+			return false
+		}
+		if len(watches.byEntry) != 0 {
+			t.Error("a closed stream left a watch")
+		}
+		return true
+	}
+
+	for deadline := time.Now().Add(changeTestWait); !freed(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the query is still open")
+		}
+	}
 }
 
 // TestWatchSlowCallerOverflows: a caller that reads nothing delays no change and finds one overflow mark.
@@ -368,13 +411,15 @@ func TestWatchQueueKeepsBatchesWhole(t *testing.T) {
 	}
 	q := newWatchQueue(3)
 
-	q.pushEvents([]*vfsapi.WatchEvent{ev(1), ev(1), ev(2)})
-	q.pushEvents([]*vfsapi.WatchEvent{ev(2)})
-	q.pushEvents([]*vfsapi.WatchEvent{ev(3), ev(4)})
-	q.pushEvents([]*vfsapi.WatchEvent{ev(5), ev(6)})
-	q.pushEvents([]*vfsapi.WatchEvent{ev(7)})
-	q.pushEvents([]*vfsapi.WatchEvent{ev(8), ev(9)})
-	q.pushAnswer(&vfsapi.WatchEvent{WD: 7, Mask: vfsapi.InIgnored}, &astral.Ack{})
+	q.queueEvents([]*vfsapi.WatchEvent{ev(1), ev(1), ev(2)})
+	q.queueEvents([]*vfsapi.WatchEvent{ev(2)})
+	q.queueEvents([]*vfsapi.WatchEvent{ev(3), ev(4)})
+	q.queueEvents([]*vfsapi.WatchEvent{ev(5), ev(6)})
+	q.queueEvents([]*vfsapi.WatchEvent{ev(7)})
+	q.queueEvents([]*vfsapi.WatchEvent{ev(8), ev(9)})
+	if err := q.queueAnswer(&vfsapi.WatchEvent{WD: 7, Mask: vfsapi.InIgnored}, &astral.Ack{}); err != nil {
+		t.Fatal(err)
+	}
 
 	var got []astral.Int32
 	for obj := q.pop(); obj != nil; obj = q.pop() {
@@ -387,7 +432,7 @@ func TestWatchQueueKeepsBatchesWhole(t *testing.T) {
 	if want := []astral.Int32{1, 2, -1, 7, -1, 7, 0}; !slices.Equal(got, want) {
 		t.Errorf("queued %v, want %v", got, want)
 	}
-	if q.events != 0 {
-		t.Errorf("an empty queue counts %d events", q.events)
+	if q.events != 0 || q.answers != 0 {
+		t.Errorf("an empty queue counts %d events and %d answers", q.events, q.answers)
 	}
 }

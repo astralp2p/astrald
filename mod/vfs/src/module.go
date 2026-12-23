@@ -41,8 +41,9 @@ type Module struct {
 	// computeLocks holds one compute lock per VFS, keyed by the identity string. See lockCompute.
 	computeLocks sig.Map[string, *sync.Mutex]
 
-	// watchHubs holds the watches of each VFS, keyed by the identity string. A VFS gets its hub at its first vfs.watch.
-	watchHubs sig.Map[string, *watchHub]
+	// vfsWatches holds the watches of each VFS, keyed by the identity string. A VFS is added at its first
+	// vfs.watch.
+	vfsWatches sig.Map[string, *vfsWatches]
 
 	clock      clock
 	sched      *dirScheduler

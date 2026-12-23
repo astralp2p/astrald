@@ -17,8 +17,8 @@ type change struct {
 	cleared bool       // the change cleared folder IDs
 	plans   []*dirPlan // the directories the answer of the change names, stored after the commit
 
-	hub    *watchHub    // the watches of the VFS, or nil when no vfs.watch was opened on it
-	events []entryEvent // published after the commit
+	watches *vfsWatches  // the watches of the VFS, or nil when no vfs.watch was opened on it
+	events  []entryEvent // published after the commit
 }
 
 // changeVFS runs one change to a VFS: one transaction under the lock of the VFS. A change that cleared folder IDs
@@ -30,14 +30,14 @@ func (mod *Module) changeVFS(vol *dbVolume, fn func(c *change) error) error {
 
 	err := mod.runLockedTxThen(vol.Identity, func(tx *DB) error {
 		c.tx = tx
-		c.hub, _ = mod.watchHubs.Get(vol.Identity.String())
+		c.watches, _ = mod.vfsWatches.Get(vol.Identity.String())
 		return fn(c)
 	}, func() {
 		if c.cleared {
 			mod.sched.noteChange(vol.Identity, mod.clock.Now())
 		}
 		if len(c.events) > 0 {
-			c.hub.publish(c.events)
+			c.watches.publish(c.events)
 		}
 	})
 	if err != nil || len(c.plans) == 0 {

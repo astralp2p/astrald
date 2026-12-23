@@ -7,19 +7,19 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// watchHub holds the watches of one VFS in memory. The lock of the VFS guards it.
+// vfsWatches holds the watches of one VFS in memory. The lock of the VFS guards it.
 //
-// note: a hub is never dropped, because no operation deletes a VFS in this version.
+// note: it is never dropped, because no operation deletes a VFS in this version.
 // note: the removal of an entry removes its watches under the same lock, so a reused row ID never meets an old watch.
-type watchHub struct {
+type vfsWatches struct {
 	byEntry    map[int64][]*watch // keyed by row ID
-	instances  uint64
+	streams    uint64             // the open vfs.watch queries
 	lastCookie astral.Uint32
 }
 
-// watch is one watch of an instance on one entry.
+// watch is one watch of a stream on one entry.
 type watch struct {
-	in      *watchInstance
+	stream  *watchStream
 	entryID int64
 	wd      astral.Int32
 	mask    astral.Uint32 // the event bits, and vfsapi.InOneshot
@@ -31,22 +31,22 @@ type entryEvent struct {
 	vfsapi.WatchEvent
 }
 
-func newWatchHub() *watchHub { return &watchHub{byEntry: map[int64][]*watch{}} }
+func newVFSWatches() *vfsWatches { return &vfsWatches{byEntry: map[int64][]*watch{}} }
 
 // nextCookie returns the cookie of the next move, never 0.
-func (h *watchHub) nextCookie() astral.Uint32 {
-	h.lastCookie++
-	if h.lastCookie == 0 {
-		h.lastCookie++
+func (v *vfsWatches) nextCookie() astral.Uint32 {
+	v.lastCookie++
+	if v.lastCookie == 0 {
+		v.lastCookie++
 	}
 
-	return h.lastCookie
+	return v.lastCookie
 }
 
-// find returns the watch of an instance on an entry, or nil.
-func (h *watchHub) find(in *watchInstance, entryID int64) *watch {
-	for _, w := range h.byEntry[entryID] {
-		if w.in == in {
+// find returns the watch of a stream on an entry, or nil.
+func (v *vfsWatches) find(s *watchStream, entryID int64) *watch {
+	for _, w := range v.byEntry[entryID] {
+		if w.stream == s {
 			return w
 		}
 	}
@@ -54,54 +54,54 @@ func (h *watchHub) find(in *watchInstance, entryID int64) *watch {
 	return nil
 }
 
-func (h *watchHub) add(w *watch) {
-	h.byEntry[w.entryID] = append(h.byEntry[w.entryID], w)
-	w.in.watches[w.wd] = w
+func (v *vfsWatches) add(w *watch) {
+	v.byEntry[w.entryID] = append(v.byEntry[w.entryID], w)
+	w.stream.watches[w.wd] = w
 }
 
-func (h *watchHub) remove(w *watch) {
-	delete(w.in.watches, w.wd)
+func (v *vfsWatches) remove(w *watch) {
+	delete(w.stream.watches, w.wd)
 
-	left := slices.DeleteFunc(h.byEntry[w.entryID], func(o *watch) bool { return o == w })
+	left := slices.DeleteFunc(v.byEntry[w.entryID], func(o *watch) bool { return o == w })
 	if len(left) == 0 {
-		delete(h.byEntry, w.entryID)
+		delete(v.byEntry, w.entryID)
 		return
 	}
-	h.byEntry[w.entryID] = left
+	v.byEntry[w.entryID] = left
 }
 
-// publish hands the events of one committed change to the instances whose watches they match, in order.
+// publish hands the events of one committed change to the streams whose watches they match, in order.
 // The removal of an entry, and the first event of a one-shot watch, removes the watch.
 //
-// why: each instance gets its events as one batch, so an overflow never splits a change.
-func (h *watchHub) publish(events []entryEvent) {
-	batches := map[*watchInstance][]*vfsapi.WatchEvent{}
+// why: each stream gets its events as one batch, so an overflow never splits a change.
+func (v *vfsWatches) publish(events []entryEvent) {
+	batches := map[*watchStream][]*vfsapi.WatchEvent{}
 
 	for _, e := range events {
 		// why: remove changes the slice.
-		for _, w := range slices.Clone(h.byEntry[e.entryID]) {
+		for _, w := range slices.Clone(v.byEntry[e.entryID]) {
 			match := w.mask&e.Mask&vfsapi.InAllEvents != 0
 			if match {
 				ev := e.WatchEvent
 				ev.WD = w.wd
-				batches[w.in] = append(batches[w.in], &ev)
+				batches[w.stream] = append(batches[w.stream], &ev)
 			}
 
 			if e.Mask&vfsapi.InDeleteSelf != 0 || match && w.mask&vfsapi.InOneshot != 0 {
-				batches[w.in] = append(batches[w.in], &vfsapi.WatchEvent{WD: w.wd, Mask: vfsapi.InIgnored})
-				h.remove(w)
+				batches[w.stream] = append(batches[w.stream], &vfsapi.WatchEvent{WD: w.wd, Mask: vfsapi.InIgnored})
+				v.remove(w)
 			}
 		}
 	}
 
-	for in, batch := range batches {
-		in.queue.pushEvents(batch)
+	for s, batch := range batches {
+		s.queue.queueEvents(batch)
 	}
 }
 
 // emit collects an event for the watches of an entry. An entry without a watch collects nothing.
 func (c *change) emit(entryID int64, ev vfsapi.WatchEvent) {
-	if c.hub == nil || len(c.hub.byEntry[entryID]) == 0 {
+	if c.watches == nil || len(c.watches.byEntry[entryID]) == 0 {
 		return
 	}
 
@@ -122,13 +122,13 @@ func (c *change) emitEntry(row *dbEntry, masks ...astral.Uint32) {
 
 // emitMove collects the events of an entry that moved from a name in the folder oldParentID.
 func (c *change) emitMove(row *dbEntry, oldParentID int64, oldName string) {
-	if c.hub == nil {
+	if c.watches == nil {
 		return
 	}
 
 	from, to := newWatchEvent(row, vfsapi.InMovedFrom), newWatchEvent(row, vfsapi.InMovedTo)
 	from.Name = astral.String8(oldName)
-	from.Cookie = c.hub.nextCookie()
+	from.Cookie = c.watches.nextCookie()
 	to.Cookie = from.Cookie
 
 	// note: Linux sets no IN_ISDIR on IN_MOVE_SELF.
@@ -145,7 +145,7 @@ func (c *change) emitMove(row *dbEntry, oldParentID int64, oldName string) {
 //
 // note: Linux sets no IN_ISDIR on IN_DELETE_SELF, and raises it before the IN_DELETE of the parent.
 func (c *change) emitRemove(rowID int64) error {
-	if c.hub == nil || len(c.hub.byEntry) == 0 {
+	if c.watches == nil || len(c.watches.byEntry) == 0 {
 		return nil
 	}
 

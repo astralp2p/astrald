@@ -1,19 +1,24 @@
 package vfs
 
 import (
+	"errors"
 	"sync"
 
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// watchQueue holds the events and the answers an instance has not sent yet, in order. It never blocks a push.
+// errUnreadAnswers ends a query whose caller sends requests and does not read the answers.
+var errUnreadAnswers = errors.New("too many unread answers")
+
+// watchQueue holds the events and the answers a stream has not sent yet, in order. Queueing never blocks.
 type watchQueue struct {
 	mu       sync.Mutex
 	items    []astral.Object
 	events   uint64 // the events among items; answers and overflow marks do not count
-	limit    uint64
-	overflow bool // events were dropped since the last batch that fit
+	answers  uint64 // the answers among items
+	limit    uint64 // the most events, and the most answers
+	overflow bool   // events were dropped since the last batch that fit
 
 	// ready has a value when items may be waiting.
 	ready chan struct{}
@@ -23,9 +28,9 @@ func newWatchQueue(limit uint64) *watchQueue {
 	return &watchQueue{limit: limit, ready: make(chan struct{}, 1)}
 }
 
-// pushEvents queues the events of one change, all or none. A batch that does not fit leaves one overflow mark in
+// queueEvents queues the events of one change, all or none. A batch that does not fit leaves one overflow mark in
 // its place, and later batches are dropped without a new mark until one fits.
-func (q *watchQueue) pushEvents(batch []*vfsapi.WatchEvent) {
+func (q *watchQueue) queueEvents(batch []*vfsapi.WatchEvent) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -63,12 +68,16 @@ func (q *watchQueue) mergeEqual(batch []*vfsapi.WatchEvent) (merged []*vfsapi.Wa
 	return merged
 }
 
-// pushAnswer queues the answer to a request, with the event that precedes it. Neither is ever dropped.
-//
-// note: the event may pass the limit; an instance has one unsent answer at most, so it passes by one.
-func (q *watchQueue) pushAnswer(objects ...astral.Object) {
+// queueAnswer queues the answer to a request, with the event that precedes it. Neither is ever dropped, and the event
+// may pass the limit of events. It returns errUnreadAnswers when as many answers as the limit wait already.
+func (q *watchQueue) queueAnswer(objects ...astral.Object) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+
+	if q.answers >= q.limit {
+		return errUnreadAnswers
+	}
+	q.answers++
 
 	for _, obj := range objects {
 		if _, ok := obj.(*vfsapi.WatchEvent); ok {
@@ -77,6 +86,8 @@ func (q *watchQueue) pushAnswer(objects ...astral.Object) {
 		q.items = append(q.items, obj)
 	}
 	q.wake()
+
+	return nil
 }
 
 // pop returns the next item, or nil when none waits.
@@ -92,7 +103,10 @@ func (q *watchQueue) pop() astral.Object {
 	q.items[0] = nil
 	q.items = q.items[1:]
 
-	if ev, ok := obj.(*vfsapi.WatchEvent); ok && ev.Mask != vfsapi.InQOverflow {
+	switch ev, ok := obj.(*vfsapi.WatchEvent); {
+	case !ok:
+		q.answers--
+	case ev.Mask != vfsapi.InQOverflow:
 		q.events--
 	}
 

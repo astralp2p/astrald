@@ -48,7 +48,7 @@ type Config struct {
 	// WatchLimit is how many watches one vfs.watch query may hold.
 	WatchLimit uint64 `yaml:"watch_limit"`
 
-	// WatchQueueLimit is how many unsent events one vfs.watch query may hold.
+	// WatchQueueLimit is how many unsent events, and how many unsent answers, one vfs.watch query may hold.
 	WatchQueueLimit uint64 `yaml:"watch_queue_limit"`
 }
 
