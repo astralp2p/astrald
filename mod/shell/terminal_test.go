@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/astralp2p/astral-go/astral"
 )
 
 // note: readWriter has no Close method, so a Terminal over it cannot close its stream.
@@ -76,5 +78,66 @@ func TestTerminalPrintf(t *testing.T) {
 	}
 	if got, want := out.String(), "x=5\n"; got != want {
 		t.Fatalf("Printf wrote %q, want %q", got, want)
+	}
+}
+
+func TestTerminalReadReturnsTheStreamBytes(t *testing.T) {
+	term := NewTerminal(readWriter{Reader: strings.NewReader("ab"), Writer: io.Discard})
+
+	buf := make([]byte, 2)
+	n, err := term.Read(buf)
+	if n != 2 || err != nil || string(buf) != "ab" {
+		t.Fatalf("Read() = %d, %v, %q; want 2, nil, %q", n, err, buf[:n], "ab")
+	}
+}
+
+func TestTerminalWriteWritesToTheStream(t *testing.T) {
+	var out bytes.Buffer
+	term := NewTerminal(readWriter{Reader: strings.NewReader(""), Writer: &out})
+
+	n, err := term.Write([]byte("x"))
+	if n != 1 || err != nil {
+		t.Fatalf("Write() = %d, %v; want 1, nil", n, err)
+	}
+	if got := out.String(); got != "x" {
+		t.Fatalf("stream holds %q, want %q", got, "x")
+	}
+}
+
+func TestTerminalPrintRendersEachObjectInOrder(t *testing.T) {
+	var out bytes.Buffer
+	term := NewTerminal(readWriter{Reader: strings.NewReader(""), Writer: &out})
+	a, b := astral.String8("a"), astral.String8("b")
+
+	if err := term.Print(&a, &b); err != nil {
+		t.Fatalf("Print() = %v, want nil", err)
+	}
+	if got, want := out.String(), "ab"; got != want {
+		t.Fatalf("stream holds %q, want %q", got, want)
+	}
+}
+
+// note: terminalFailingWriter fails every write with err and counts the attempts.
+type terminalFailingWriter struct {
+	err    error
+	writes int
+}
+
+func (w *terminalFailingWriter) Write([]byte) (int, error) {
+	w.writes++
+	return 0, w.err
+}
+
+func TestTerminalPrintStopsAtTheFirstWriteError(t *testing.T) {
+	errWrite := errors.New("write failed")
+	w := &terminalFailingWriter{err: errWrite}
+	term := NewTerminal(readWriter{Reader: strings.NewReader(""), Writer: w})
+	a, b := astral.String8("a"), astral.String8("b")
+
+	if err := term.Print(&a, &b); !errors.Is(err, errWrite) {
+		t.Fatalf("Print() = %v, want %v", err, errWrite)
+	}
+	if w.writes != 1 {
+		t.Fatalf("Print() wrote %d times, want 1: it must stop after the first failed object", w.writes)
 	}
 }
