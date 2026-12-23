@@ -2,6 +2,8 @@ package nodes
 
 import (
 	"context"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -110,33 +112,50 @@ func TestDBResolverYieldsTheTimeLeftOfARowAsTTL(t *testing.T) {
 	}
 }
 
-// TestDBResolverEndsWhenTheContextIsCancelled: the context is cancelled before
-// the call and two rows are stored. A receiver that reads until the channel
-// closes gets at most the two rows, and the channel closes.
+// resolverGoroutines counts the live goroutines of the DB resolver's sender.
+func resolverGoroutines() int {
+	buf := make([]byte, 1<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+	return strings.Count(string(buf), "DBEndpointResolver).ResolveEndpoints.func1")
+}
+
+// TestDBResolverEndsWhenTheContextIsCancelled: a row is stored and the receiver
+// never reads, so the sender blocks on the first send. Cancelling the context
+// must end the sender, and the channel is then closed with nothing in it.
 func TestDBResolverEndsWhenTheContextIsCancelled(t *testing.T) {
 	mod := dbResolverModule(t)
 	id := astral.GenerateIdentity()
-	for _, addr := range []string{"192.0.2.1:1", "192.0.2.2:2"} {
-		if err := mod.db.AddEndpoint(id, "tcp", addr, nil); err != nil {
-			t.Fatalf("seed row: %v", err)
-		}
+	if err := mod.db.AddEndpoint(id, "tcp", "192.0.2.1:1", nil); err != nil {
+		t.Fatalf("seed row: %v", err)
 	}
 	ctx, cancel := astral.NewContext(context.Background()).WithCancel()
-	cancel()
+	defer cancel()
+	before := resolverGoroutines()
 
 	ch, err := (&DBEndpointResolver{mod: mod}).ResolveEndpoints(ctx, id)
 	if err != nil {
 		t.Fatalf("ResolveEndpoints: %v", err)
 	}
-
-	done := make(chan []*nodesapi.EndpointWithTTL, 1)
-	go func() { done <- drainResolved(ch) }()
-	select {
-	case got := <-done:
-		if len(got) > 2 {
-			t.Fatalf("yielded %v endpoints; want at most 2", len(got))
+	// note: a sender that ignores the cancel stays blocked; the test then
+	// drains it so that it does not outlive the test.
+	t.Cleanup(func() {
+		for range ch {
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the channel stayed open after the context was cancelled")
+	})
+
+	cancel()
+	// why: the receiver must stay absent until the sender is gone. A receiver
+	// present at the select would let the sender finish its send instead of
+	// taking the cancel branch.
+	deadline := time.Now().Add(5 * time.Second)
+	for resolverGoroutines() > before {
+		if time.Now().After(deadline) {
+			t.Fatal("the sender stayed blocked after the context was cancelled")
+		}
+		runtime.Gosched()
+	}
+
+	if e, ok := <-ch; ok {
+		t.Fatalf("channel yielded %v after the cancel; want it closed and empty", e)
 	}
 }
