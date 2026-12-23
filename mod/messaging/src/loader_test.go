@@ -39,12 +39,23 @@ func TestLoadReturnsTheErrorOfAConfigThatFailsToLoad(t *testing.T) {
 
 // A store that cannot be migrated stops the load: the module never runs over a
 // schema it did not create.
-func TestLoadReturnsTheMigrationErrorOfAClosedStore(t *testing.T) {
-	assets := testAssets{db: storeErrorsClosed(t).DB}
+func TestLoadReturnsTheMigrationError(t *testing.T) {
+	db := testDB(t)
+	want := errors.New("migration refused")
 
-	mod, err := Loader{}.Load(nil, assets, testLogger())
-	if err == nil {
-		t.Fatal("load: nil error over a closed store")
+	// note: Migrate only executes statements and the index read only queries, so a
+	// raw callback fails the migration and leaves the index read working. An error
+	// that Load took from anywhere else cannot be the sentinel.
+	err := db.Callback().Raw().Before("gorm:raw").Register("loader_test:fail_migrate", func(tx *gorm.DB) {
+		_ = tx.AddError(want)
+	})
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+
+	mod, err := Loader{}.Load(nil, testAssets{db: db.DB}, testLogger())
+	if !errors.Is(err, want) {
+		t.Fatalf("load error = %v, want %v", err, want)
 	}
 	if mod != nil {
 		t.Errorf("load returned a module with its error: %v", mod)
