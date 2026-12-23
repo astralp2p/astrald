@@ -3,6 +3,7 @@ package nearby
 import (
 	"bytes"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/astral"
 	cryptomod "github.com/astralp2p/astrald/mod/crypto"
+	nearbymod "github.com/astralp2p/astrald/mod/nearby"
 )
 
 // scanFrom returns the broadcast event of a scan from src.
@@ -153,10 +155,22 @@ func (s failingHashSigner) SignHash(*astral.Context, []byte) (*cryptoapi.Signatu
 	return nil, s.err
 }
 
+// alwaysComposer attaches a flag in every mode and counts its calls.
+//
+// note: with it, only the Silent guard of status() can end a reply without a send.
+type alwaysComposer struct{ calls atomic.Uint64 }
+
+func (c *alwaysComposer) ComposeStatus(comp nearbymod.Composition) {
+	c.calls.Add(1)
+	_ = comp.Attach(nearby.NewFlag("always"))
+}
+
 // A reply deferred to the end of the window is dropped when the mode became Silent while
-// it waited.
+// it waited, before the composers run.
 func TestDeferredScanReplyIsDroppedWhenTheModeBecameSilent(t *testing.T) {
-	h := newReplyHarness(t)
+	h := newHarness(t, nil)
+	c := &alwaysComposer{}
+	h.mod.AddStatusComposer(c)
 	const subnet = "192.168.1.0/24"
 
 	done := make(chan struct{})
@@ -176,6 +190,9 @@ func TestDeferredScanReplyIsDroppedWhenTheModeBecameSilent(t *testing.T) {
 
 	if pushed, subnetted := h.ether.recorded(); len(pushed)+len(subnetted) != 0 {
 		t.Fatalf("sent %d broadcasts and %d subnet broadcasts; want none", len(pushed), len(subnetted))
+	}
+	if n := c.calls.Load(); n != 0 {
+		t.Fatalf("composed %d times in Silent; want 0", n)
 	}
 	if _, ok := h.mod.replies.subnets[subnet]; !ok {
 		t.Fatalf("the window of %v was not restarted by the deferred reply", subnet)
