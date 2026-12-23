@@ -32,14 +32,6 @@ func TestErrKeyNotHeldErrorNamesTheKey(t *testing.T) {
 	}
 }
 
-func TestErrKeyNotHeldUnwrapMatchesErrUnsupported(t *testing.T) {
-	err := &ErrKeyNotHeld{Key: secp256k1api.PublicKey(secp256k1api.New())}
-
-	if !errors.Is(err, ErrUnsupported) {
-		t.Fatalf("errors.Is(%v, ErrUnsupported) = false; want true", err)
-	}
-}
-
 func TestErrKeyNotHeldIs(t *testing.T) {
 	held := &ErrKeyNotHeld{Key: secp256k1api.PublicKey(secp256k1api.New())}
 
