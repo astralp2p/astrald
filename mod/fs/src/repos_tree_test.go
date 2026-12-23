@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -271,5 +272,97 @@ func TestPersistAdded_FailedSaveRemovesRepo(t *testing.T) {
 
 	if len(objects.repos) != 0 {
 		t.Fatalf("want the repo removed, got %v", objects.repos)
+	}
+}
+
+// treeSetEntry writes fields under the repos entry name, bypassing saveRepo, so a test can
+// store a value of any type.
+func treeSetEntry(t *testing.T, mod *Module, name string, fields map[string]astral.Object) {
+	t.Helper()
+
+	entry, err := treeapi.Query(mod.ctx, mod.Tree.Root(), reposTreePath+"/"+name, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for key, value := range fields {
+		field, err := treeapi.Query(mod.ctx, entry, key, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = field.Set(mod.ctx, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestReadRepo_MissingWritable: an entry with a path and a label but no writable node is an error.
+func TestReadRepo_MissingWritable(t *testing.T) {
+	mod, _ := newTreeModule(t)
+	treeSetEntry(t, mod, "r", map[string]astral.Object{
+		pathKey:  astral.NewString8("/a"),
+		labelKey: astral.NewString8("a"),
+	})
+
+	root, err := treeapi.Query(mod.ctx, mod.Tree.Root(), reposTreePath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := root.Sub(mod.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = readRepo(mod.ctx, entries["r"]); err == nil || err.Error() != "missing writable" {
+		t.Fatalf("want missing writable, got %v", err)
+	}
+}
+
+// TestLoadRepos_SkipsUnreadableEntry: an entry whose label is not a string is skipped, and the
+// readable entries are still returned.
+func TestLoadRepos_SkipsUnreadableEntry(t *testing.T) {
+	mod, _ := newTreeModule(t)
+	good := RepoConfig{Label: "Good", Path: "/good", Writable: true}
+	if err := mod.saveRepo(mod.ctx, "good", good); err != nil {
+		t.Fatal(err)
+	}
+
+	flag := astral.Bool(true)
+	treeSetEntry(t, mod, "bad", map[string]astral.Object{
+		pathKey:     astral.NewString8("/bad"),
+		labelKey:    &flag,
+		writableKey: &flag,
+	})
+
+	got, err := mod.loadRepos(mod.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["good"] != good {
+		t.Fatalf("want {good: %v}, got %v", good, got)
+	}
+}
+
+// refusingRemoveObjects fails every RemoveRepository, and answers nothing else.
+type refusingRemoveObjects struct {
+	memObjects
+	removeErr error
+}
+
+func (o *refusingRemoveObjects) RemoveRepository(name string) error {
+	return o.removeErr
+}
+
+// TestPersistAdded_ReportsSaveErrorWhenRollbackFails: a repository whose entry cannot be saved
+// and that cannot be removed again still answers the save error.
+func TestPersistAdded_ReportsSaveErrorWhenRollbackFails(t *testing.T) {
+	mod, objects := newTreeModule(t)
+	refusing := &refusingRemoveObjects{memObjects: *objects, removeErr: errors.New("busy")}
+	mod.Objects = refusing
+
+	err := mod.persistAdded(mod.ctx, "a/b", RepoConfig{Path: "/a", Writable: true})
+
+	if err != errInvalidRepoName {
+		t.Fatalf("want errInvalidRepoName, got %v", err)
 	}
 }

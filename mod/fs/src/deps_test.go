@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/lib/paths"
+	fsmod "github.com/astralp2p/astrald/mod/fs"
 	"github.com/astralp2p/astrald/mod/objects"
 )
 
@@ -98,5 +99,62 @@ func TestConfigRepoPath(t *testing.T) {
 	}
 	if _, err := configRepoPath(filepath.Join(home, "missing")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("configRepoPath(missing) error = %v, want fs.ErrNotExist", err)
+	}
+}
+
+// TestNewRepo_Writable: a writable config builds a repository with the config's label and
+// path, marked persisted as asked.
+func TestNewRepo_Writable(t *testing.T) {
+	mod, _ := newAttachModule(t, &attachAuth{})
+	dir := t.TempDir()
+
+	built, err := mod.newRepo(RepoConfig{Label: "L", Path: dir, Writable: true}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	repo, ok := built.(*Repository)
+	if !ok {
+		t.Fatalf("built %T; want *Repository", built)
+	}
+	if repo.label != "L" || repo.root != dir || !repo.persisted {
+		t.Fatalf("built label %q root %q persisted %v; want L, %q, true", repo.label, repo.root, repo.persisted, dir)
+	}
+}
+
+// TestNewRepo_ReadOnly: a read-only config builds a watch repository, marked persisted as
+// asked, whose directory the indexer then holds as a root.
+func TestNewRepo_ReadOnly(t *testing.T) {
+	mod, _ := newAttachModule(t, &attachAuth{})
+	// note: removing a persisted repository deletes its tree entry, so the module needs a tree.
+	mod.Tree = &memTree{root: newMemNode(nil, "")}
+	dir := t.TempDir()
+
+	built, err := mod.newRepo(RepoConfig{Label: "W", Path: dir}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { built.(*WatchRepository).AfterRemoved("w") })
+
+	repo, ok := built.(*WatchRepository)
+	if !ok {
+		t.Fatalf("built %T; want *WatchRepository", built)
+	}
+	if !repo.persisted {
+		t.Fatal("want a persisted watch repository")
+	}
+	if !mod.indexer.roots.Contains(dir) {
+		t.Fatalf("want %v among the indexer roots", dir)
+	}
+}
+
+// TestNewRepo_RefusesRelativeReadOnlyPath: a read-only config with a relative path is not built.
+func TestNewRepo_RefusesRelativeReadOnlyPath(t *testing.T) {
+	mod, _ := newAttachModule(t, &attachAuth{})
+
+	repo, err := mod.newRepo(RepoConfig{Path: "rel/dir"}, false)
+
+	if !errors.Is(err, fsmod.ErrNotAbsolute) || repo != nil {
+		t.Fatalf("newRepo(relative) = (%v, %v); want (nil, %v)", repo, err, fsmod.ErrNotAbsolute)
 	}
 }
