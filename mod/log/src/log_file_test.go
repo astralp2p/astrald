@@ -310,3 +310,123 @@ func fileSize(t *testing.T, path string) int64 {
 
 	return info.Size()
 }
+
+// failingWriter is a disk that refuses every write and counts the attempts.
+type failingWriter struct {
+	calls atomic.Int64
+}
+
+func (f *failingWriter) Write([]byte) (int, error) {
+	f.calls.Add(1)
+	return 0, io.ErrShortWrite
+}
+
+// pumpedSignals sets logFilePumped to a signal that fires once per handled
+// entry, and restores it on cleanup. note: set it before the LogFile is built;
+// the constructor copies it.
+func pumpedSignals(t *testing.T, capacity int) <-chan struct{} {
+	t.Helper()
+
+	pumped := make(chan struct{}, capacity)
+	restore := logFilePumped
+	logFilePumped = func() { pumped <- struct{}{} }
+	t.Cleanup(func() { logFilePumped = restore })
+
+	return pumped
+}
+
+func awaitPumped(t *testing.T, pumped <-chan struct{}) {
+	t.Helper()
+
+	select {
+	case <-pumped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the pump did not finish the entry")
+	}
+}
+
+func TestCreateLogFileFailsWhenDataRootIsAFile(t *testing.T) {
+	dataRoot := filepath.Join(t.TempDir(), "data")
+	if err := os.WriteFile(dataRoot, []byte("x"), 0640); err != nil {
+		t.Fatal(err)
+	}
+
+	lf, err := CreateLogFile(testIdentity(), dataRoot, 0, 0)
+	if err == nil {
+		t.Fatal("CreateLogFile succeeded with a regular file as the data root")
+	}
+	if lf != nil {
+		t.Fatalf("CreateLogFile returned %v with the error, want nil", lf)
+	}
+}
+
+// TestLogFileRollFailureKeepsTheOldFile: a roll that cannot open its new file
+// leaves the pump writing to the file it has and starts the size tally over.
+func TestLogFileRollFailureKeepsTheOldFile(t *testing.T) {
+	root := t.TempDir()
+	pumped := pumpedSignals(t, 2)
+
+	// why: every entry is past a one-byte bound, so every entry triggers a roll.
+	lf, err := CreateLogFile(testIdentity(), root, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// why: with a regular file in the place of the logs directory the roll's
+	// OpenFile fails, while the open descriptor keeps the old file reachable.
+	dir := filepath.Join(root, logDirName)
+	moved := filepath.Join(root, "moved")
+	if err := os.Rename(dir, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("x"), 0640); err != nil {
+		t.Fatal(err)
+	}
+
+	lf.LogEntry(alog.NewEntry(lf.origin, 0, astral.NewString32("first")))
+	awaitPumped(t, pumped)
+
+	names := logFileNames(t, moved)
+	if len(names) != 1 {
+		t.Fatalf("%v holds %d files, want 1: %v", moved, len(names), names)
+	}
+	old := filepath.Join(moved, names[0])
+	afterFirst := fileSize(t, old)
+	if afterFirst == 0 {
+		t.Fatal("the first entry never reached the file")
+	}
+
+	if lf.written != 0 {
+		t.Errorf("written = %d after a failed roll, want 0", lf.written)
+	}
+
+	lf.LogEntry(alog.NewEntry(lf.origin, 0, astral.NewString32("second")))
+	awaitPumped(t, pumped)
+
+	if got := fileSize(t, old); got <= afterFirst {
+		t.Errorf("old file grew from %d to %d, want the entry after a failed roll appended", afterFirst, got)
+	}
+}
+
+// TestLogFileWriteErrorDoesNotStopThePump: a sink that fails every write costs
+// the entry, not the pump.
+func TestLogFileWriteErrorDoesNotStopThePump(t *testing.T) {
+	pumped := pumpedSignals(t, 2)
+
+	w := &failingWriter{}
+	lf := newLogFile(w, "test", testIdentity())
+
+	lf.LogEntry(alog.NewEntry(lf.origin, 0, astral.NewString32("first")))
+	awaitPumped(t, pumped)
+	afterFirst := w.calls.Load()
+	if afterFirst == 0 {
+		t.Fatal("the first entry never reached the writer")
+	}
+
+	lf.LogEntry(alog.NewEntry(lf.origin, 0, astral.NewString32("second")))
+	awaitPumped(t, pumped)
+
+	if got := w.calls.Load(); got <= afterFirst {
+		t.Fatalf("writer saw %d calls after the second entry, %d after the first: the pump stopped", got, afterFirst)
+	}
+}
