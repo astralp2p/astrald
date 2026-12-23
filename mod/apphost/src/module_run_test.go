@@ -1,6 +1,8 @@
 package apphost
 
 import (
+	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -226,6 +228,17 @@ func serveErrors(entries entryChan) int {
 	return n
 }
 
+// requireClosedByWorker fails unless the server end of a pipe was closed locally, which the worker does.
+// why: net.Pipe reports io.EOF when only the peer closed and io.ErrClosedPipe once this end is closed,
+// so a worker that forgot to close the conn is told apart from one whose client merely left.
+func requireClosedByWorker(t *testing.T, name string, srv net.Conn) {
+	t.Helper()
+
+	if _, err := srv.Read(make([]byte, 1)); err != io.ErrClosedPipe {
+		t.Errorf("%s: read after the worker returned = %v; want io.ErrClosedPipe (conn left open by the worker)", name, err)
+	}
+}
+
 // TestWorkerServesEveryConnAndReturnsWhenConnsCloses: a guest that reads its welcome and leaves is served and
 // its conn closed; the worker returns nil once the channel closes, logging nothing.
 func TestWorkerServesEveryConnAndReturnsWhenConnsCloses(t *testing.T) {
@@ -252,9 +265,7 @@ func TestWorkerServesEveryConnAndReturnsWhenConnsCloses(t *testing.T) {
 	}
 
 	for i, srv := range servers {
-		if _, err := srv.Write([]byte{0}); err == nil {
-			t.Errorf("conn %d still accepts writes after the worker returned", i)
-		}
+		requireClosedByWorker(t, fmt.Sprintf("conn %d", i), srv)
 	}
 	if n := serveErrors(entries); n != 0 {
 		t.Errorf("worker logged %d serve errors for guests that left cleanly", n)
@@ -342,6 +353,8 @@ func TestWorkerLogsAServeErrorAndTakesTheNextConn(t *testing.T) {
 	case <-time.After(runGuard):
 		t.Fatal("the conn after the failed one was never served")
 	}
+	requireClosedByWorker(t, "failed conn", bad)
+	requireClosedByWorker(t, "next conn", good)
 	if n := serveErrors(entries); n != 1 {
 		t.Errorf("worker logged %d serve errors; want 1", n)
 	}
