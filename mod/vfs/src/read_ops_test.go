@@ -511,7 +511,8 @@ func TestLsAnswersSubfolderIDsComputedBottomUp(t *testing.T) {
 
 	// the computation cached the IDs
 	var rows []dbEntry
-	if err := f.mod.db.Where("vfs = ? AND flags & 1 = 1 AND object_id IS NULL", f.vfs).Find(&rows).Error; err != nil {
+	volID := findDefault(t, f.mod, f.vfs).ID
+	if err := f.mod.db.Where("volume_id = ? AND flags & 1 = 1 AND object_id IS NULL", volID).Find(&rows).Error; err != nil {
 		t.Fatalf("query: %v", err)
 	}
 	// note: only the root row is left; an ls of a folder does not need the folder's own ID
@@ -622,8 +623,15 @@ func TestStatfsAnswersTheInfo(t *testing.T) {
 	if info.Inodes != 6 {
 		t.Errorf("Inodes = %d, want 6", info.Inodes)
 	}
-	if uint64(info.Quota) != defaultConfig.ByteLimit || uint64(info.InodeLimit) != defaultConfig.InodeLimit {
-		t.Errorf("limits = %d, %d, want the defaults %d, %d", info.Quota, info.InodeLimit, defaultConfig.ByteLimit, defaultConfig.InodeLimit)
+	if uint64(info.Quota) != defaultConfig.ByteLimit || uint64(info.InodeLimit) != defaultConfig.InodeLimit ||
+		uint64(info.VFSLimit) != defaultConfig.VFSLimit {
+		t.Errorf("limits = %d, %d, %d, want the defaults %d, %d, %d", info.Quota, info.InodeLimit, info.VFSLimit,
+			defaultConfig.ByteLimit, defaultConfig.InodeLimit, defaultConfig.VFSLimit)
+	}
+	// note: the identity holds this VFS alone, so its totals are the usage of the VFS.
+	if info.VFSUsage != info.Usage || info.VFSInodes != info.Inodes || info.VFSCount != 1 {
+		t.Errorf("own usage %d, own inodes %d, count %d; want %d, %d, 1", info.VFSUsage, info.VFSInodes,
+			info.VFSCount, info.Usage, info.Inodes)
 	}
 	// note: the root now also holds a, b and c, so it differs from the nested root
 	if info.Root.Size == 0 || info.Root == rootID {
@@ -676,27 +684,23 @@ func TestStatfsOfAnEmptyVFS(t *testing.T) {
 
 func TestStatfsZeroLimitsMeanNoLimit(t *testing.T) {
 	f := newReadOpsFixture(t)
-	if err := f.mod.db.Model(&dbVolume{}).Where("id = ?", f.vol.ID).
-		Updates(map[string]any{"byte_limit": limitColumn(0), "inode_limit": limitColumn(0)}).Error; err != nil {
-		t.Fatalf("update: %v", err)
-	}
+	setLimits(t, f.mod, f.vfs, 0, 0)
+	setVFSLimit(t, f.mod, f.vfs, 0)
 
 	info := f.run(t, "statfs", f.vfs).info(t)
-	if info.Quota != 0 || info.InodeLimit != 0 {
-		t.Errorf("limits = %d, %d, want 0 (no limit)", info.Quota, info.InodeLimit)
+	if info.Quota != 0 || info.InodeLimit != 0 || info.VFSLimit != 0 {
+		t.Errorf("limits = %d, %d, %d, want 0 (no limit)", info.Quota, info.InodeLimit, info.VFSLimit)
 	}
 }
 
 func TestStatfsReportsTheSetLimits(t *testing.T) {
 	f := newReadOpsFixture(t)
-	if err := f.mod.db.Model(&dbVolume{}).Where("id = ?", f.vol.ID).
-		Updates(map[string]any{"byte_limit": limitColumn(100), "inode_limit": limitColumn(7)}).Error; err != nil {
-		t.Fatalf("update: %v", err)
-	}
+	setLimits(t, f.mod, f.vfs, 100, 7)
+	setVFSLimit(t, f.mod, f.vfs, 5)
 
 	info := f.run(t, "statfs", f.vfs).info(t)
-	if info.Quota != 100 || info.InodeLimit != 7 {
-		t.Errorf("limits = %d, %d, want 100, 7", info.Quota, info.InodeLimit)
+	if info.Quota != 100 || info.InodeLimit != 7 || info.VFSLimit != 5 {
+		t.Errorf("limits = %d, %d, %d, want 100, 7, 5", info.Quota, info.InodeLimit, info.VFSLimit)
 	}
 }
 
@@ -911,7 +915,7 @@ func TestStatfsRootMatchesARecomputeAfterEveryChange(t *testing.T) {
 		info := readOpsStatfsInfo(t, mod, vol)
 		changeTestCheckRecompute(t, mod, vol)
 
-		fresh, err := mod.folderObjectID(vol.Identity, vol.RootID)
+		fresh, err := mod.folderObjectID(vol.ID, vol.RootID)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -99,12 +99,12 @@ func TestLimitsCheckTheQuotaBeforeTheInodes(t *testing.T) {
 func TestFolderObjectIDAnswersACachedIDWithoutTheLock(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	addFile(t, mod, vol, vol.RootID, "f", "x")
-	want, err := mod.folderObjectID(vol.Identity, vol.RootID)
+	want, err := mod.folderObjectID(vol.ID, vol.RootID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	unlock := mod.lockVFS(vol.Identity)
+	unlock := mod.lockVFS(vol.ID)
 	defer unlock()
 
 	type answer struct {
@@ -113,7 +113,7 @@ func TestFolderObjectIDAnswersACachedIDWithoutTheLock(t *testing.T) {
 	}
 	got := make(chan answer, 1)
 	go func() {
-		id, err := mod.folderObjectID(vol.Identity, vol.RootID)
+		id, err := mod.folderObjectID(vol.ID, vol.RootID)
 		got <- answer{id, err}
 	}()
 

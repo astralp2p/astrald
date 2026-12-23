@@ -228,7 +228,16 @@ func (c *changeTestClient) waitClosed() {
 func changeTestCall(t *testing.T, fn any, vol *dbVolume, args map[string]any) astral.Object {
 	t.Helper()
 
-	return changeTestRoute(t, fn, vol.Identity, args).receive()
+	return changeTestRoute(t, fn, vol.Identity, withVolumeName(vol, args)).receive()
+}
+
+// withVolumeName adds the name of vol to the args of a query, unless vol is the default VFS, which a query names
+// by sending no name.
+func withVolumeName(vol *dbVolume, args map[string]any) map[string]any {
+	if vol.Name != defaultName {
+		args["name"] = vol.Name
+	}
+	return args
 }
 
 // changeTestWrite writes content as the VFS identity, in chunks of at most 4 bytes, and returns the answer after
@@ -246,7 +255,7 @@ func changeTestWrite(t *testing.T, mod *Module, vol *dbVolume, path, content str
 
 // changeTestTryWrite is changeTestWrite for any goroutine: it returns an error instead of failing the test.
 func changeTestTryWrite(mod *Module, vol *dbVolume, path, content string) (astral.Object, error) {
-	c, err := changeTestOpen(mod.OpWrite, vol.Identity, map[string]any{"path": path})
+	c, err := changeTestOpen(mod.OpWrite, vol.Identity, withVolumeName(vol, map[string]any{"path": path}))
 	if err != nil {
 		return nil, err
 	}
@@ -340,17 +349,13 @@ func changeTestMustFind(t *testing.T, mod *Module, vol *dbVolume, path string) *
 	return row
 }
 
-// changeTestSetLimits sets the limits of a VFS and returns it as stored.
+// changeTestSetLimits sets the byte and inode limits of the identity of a VFS and returns the VFS as stored.
 func changeTestSetLimits(t *testing.T, mod *Module, vol *dbVolume, bytes, inodes uint64) *dbVolume {
 	t.Helper()
 
-	err := mod.db.Model(&dbVolume{}).Where("id = ?", vol.ID).
-		Updates(map[string]any{"byte_limit": limitColumn(bytes), "inode_limit": limitColumn(inodes)}).Error
-	if err != nil {
-		t.Fatalf("set limits: %v", err)
-	}
+	setLimits(t, mod, vol.Identity, bytes, inodes)
 
-	vol, err = mod.db.findVolume(vol.Identity)
+	vol, err := mod.db.findVolumeByID(vol.ID)
 	if err != nil {
 		t.Fatalf("find volume: %v", err)
 	}
@@ -362,7 +367,7 @@ func changeTestSetLimits(t *testing.T, mod *Module, vol *dbVolume, bytes, inodes
 func changeTestCount(t *testing.T, mod *Module, vol *dbVolume) uint64 {
 	t.Helper()
 
-	n, err := mod.db.countEntries(vol.Identity)
+	n, err := mod.db.countEntries(vol.ID)
 	if err != nil {
 		t.Fatalf("entry count: %v", err)
 	}

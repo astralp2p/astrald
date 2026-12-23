@@ -27,7 +27,7 @@ const (
 func requireFolderID(t *testing.T, mod *Module, vol *dbVolume, row int64, size uint64, hash string) {
 	t.Helper()
 
-	id, err := mod.folderObjectID(vol.Identity, row)
+	id, err := mod.folderObjectID(vol.ID, row)
 	if err != nil {
 		t.Fatalf("folderObjectID: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestComputeCachesEveryFolderItFills(t *testing.T) {
 	b := addFolder(t, mod, vol, a.ID, "b")
 	addFile(t, mod, vol, b.ID, "f", "x")
 
-	rootID, err := mod.folderObjectID(vol.Identity, vol.RootID)
+	rootID, err := mod.folderObjectID(vol.ID, vol.RootID)
 	if err != nil {
 		t.Fatalf("folderObjectID: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestComputeUsesCachedFolderIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("findEntry: %v", err)
 	}
-	plan, err := planFolder(mod.db, vol.Identity, root, 0)
+	plan, err := planFolder(mod.db, vol.ID, root, 0)
 	if err != nil {
 		t.Fatalf("plan: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestComputeUsesCachedFolderIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("findEntry: %v", err)
 	}
-	plan, err = planFolder(mod.db, vol.Identity, root, 0)
+	plan, err = planFolder(mod.db, vol.ID, root, 0)
 	if err != nil {
 		t.Fatalf("plan: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestClearFolderIDsClearsTheFolderAndEveryAncestor(t *testing.T) {
 	file := addFile(t, mod, vol, c.ID, "f", "x")
 
 	for _, v := range []*dbVolume{vol, other} {
-		if _, err := mod.folderObjectID(v.Identity, v.RootID); err != nil {
+		if _, err := mod.folderObjectID(v.ID, v.RootID); err != nil {
 			t.Fatalf("folderObjectID: %v", err)
 		}
 	}
@@ -195,7 +195,7 @@ func TestClearFolderIDsNeverClearsAFile(t *testing.T) {
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 	file := addFile(t, mod, vol, vol.RootID, "f", "x")
 
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatalf("folderObjectID: %v", err)
 	}
 	if err := mod.db.clearFolderIDs(file.ID, 0); err != nil {
@@ -214,7 +214,7 @@ func TestClearFolderIDsOnTheRootEndsAtTheRoot(t *testing.T) {
 	mod := testModule(t)
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatalf("folderObjectID: %v", err)
 	}
 	if err := mod.db.clearFolderIDs(vol.RootID, 0); err != nil {
@@ -230,7 +230,7 @@ func TestRootObjectIDFollowsEntryModTimeNotRootModTime(t *testing.T) {
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 
 	f := addFile(t, mod, vol, vol.RootID, "a", "x")
-	before, _ := mod.folderObjectID(vol.Identity, vol.RootID)
+	before, _ := mod.folderObjectID(vol.ID, vol.RootID)
 
 	if err := mod.db.Model(&dbEntry{}).Where("id = ?", f.ID).Update("mod_time", testModTime+1).Error; err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestRootObjectIDFollowsEntryModTimeNotRootModTime(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	after, _ := mod.folderObjectID(vol.Identity, vol.RootID)
+	after, _ := mod.folderObjectID(vol.ID, vol.RootID)
 	if before == after {
 		t.Fatal("a changed ModTime left the root ObjectID alone")
 	}
@@ -251,7 +251,7 @@ func TestRootObjectIDFollowsEntryModTimeNotRootModTime(t *testing.T) {
 	if err := mod.db.Model(&dbEntry{}).Where("id = ?", vol.RootID).Update("mod_time", testModTime+99).Error; err != nil {
 		t.Fatal(err)
 	}
-	again, _ := mod.folderObjectID(vol.Identity, vol.RootID)
+	again, _ := mod.folderObjectID(vol.ID, vol.RootID)
 	if again != after {
 		t.Fatal("the root's own ModTime changed the root ObjectID")
 	}
@@ -264,12 +264,12 @@ func TestUsageIgnoresCachedFolderIDs(t *testing.T) {
 	addFile(t, mod, vol, vol.RootID, "a", "hello")
 	addFolder(t, mod, vol, vol.RootID, "dir")
 
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatalf("folderObjectID: %v", err)
 	}
 
 	// the root and the folder now carry directory IDs; neither is content
-	if got, want := usageOf(t, mod, vol.Identity), uint64(5); got != want {
+	if got, want := usageOf(t, mod, vol.ID), uint64(5); got != want {
 		t.Fatalf("usage = %d, want %d", got, want)
 	}
 }

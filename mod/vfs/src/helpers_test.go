@@ -48,15 +48,34 @@ func testModule(t *testing.T) *Module {
 	return mod
 }
 
-// createVFS creates a VFS and returns it.
+// createVFS creates the default VFS of an identity and returns it.
 func createVFS(t *testing.T, mod *Module, id *astral.Identity) *dbVolume {
 	t.Helper()
 
-	if err := mod.CreateVFS(id); err != nil {
-		t.Fatalf("CreateVFS: %v", err)
+	return createNamedVFS(t, mod, id, vfsapi.DefaultName)
+}
+
+// createNamedVFS creates the VFS of an identity named name and returns it.
+func createNamedVFS(t *testing.T, mod *Module, id *astral.Identity, name string) *dbVolume {
+	t.Helper()
+
+	if err := mod.CreateVFS(id, name); err != nil {
+		t.Fatalf("CreateVFS %v: %v", name, err)
 	}
 
-	vol, err := mod.db.findVolume(id)
+	vol, err := mod.db.findVolume(id, name)
+	if err != nil {
+		t.Fatalf("findVolume %v: %v", name, err)
+	}
+
+	return vol
+}
+
+// findDefault returns the default VFS of an identity.
+func findDefault(t *testing.T, mod *Module, id *astral.Identity) *dbVolume {
+	t.Helper()
+
+	vol, err := mod.db.findVolume(id, vfsapi.DefaultName)
 	if err != nil {
 		t.Fatalf("findVolume: %v", err)
 	}
@@ -80,7 +99,7 @@ func addFile(t *testing.T, mod *Module, vol *dbVolume, parent int64, name, conte
 
 	id := contentID(content)
 
-	return insertEntry(t, mod, &dbEntry{VFS: vol.Identity, ParentID: parent, Name: name, ObjectID: &id, ModTime: testModTime,
+	return insertEntry(t, mod, &dbEntry{VolumeID: vol.ID, ParentID: parent, Name: name, ObjectID: &id, ModTime: testModTime,
 		CreationTime: testCreationTime,
 	})
 }
@@ -90,7 +109,7 @@ func addFolder(t *testing.T, mod *Module, vol *dbVolume, parent int64, name stri
 	t.Helper()
 
 	return insertEntry(t, mod, &dbEntry{
-		VFS: vol.Identity, ParentID: parent, Name: name, Flags: uint16(vfsapi.FlagFolder), ModTime: testModTime,
+		VolumeID: vol.ID, ParentID: parent, Name: name, Flags: uint16(vfsapi.FlagFolder), ModTime: testModTime,
 		CreationTime: testCreationTime,
 	})
 }
@@ -101,18 +120,18 @@ func insertEntry(t *testing.T, mod *Module, row *dbEntry) *dbEntry {
 	if err := mod.db.Create(row).Error; err != nil {
 		t.Fatalf("insert %q: %v", row.Name, err)
 	}
-	restoreUsage(t, mod, row.VFS)
+	restoreUsage(t, mod, row.VolumeID)
 
 	return row
 }
 
 // restoreUsage sets the stored usage of a VFS to its recount, for fixtures that insert rows past the changes.
-func restoreUsage(t *testing.T, mod *Module, vfsID *astral.Identity) {
+func restoreUsage(t *testing.T, mod *Module, volID int64) {
 	t.Helper()
 
-	u := recountUsage(t, mod, vfsID)
+	u := recountUsage(t, mod, volID)
 
-	err := mod.db.Model(&dbVolume{}).Where("identity = ?", vfsID).
+	err := mod.db.Model(&dbVolume{}).Where("id = ?", volID).
 		Updates(map[string]any{"bytes": int64(u.Bytes), "inodes": int64(u.Inodes)}).Error
 	if err != nil {
 		t.Fatalf("restore usage: %v", err)
@@ -120,15 +139,15 @@ func restoreUsage(t *testing.T, mod *Module, vfsID *astral.Identity) {
 }
 
 // recountUsage returns the usage of a VFS computed from its entries.
-func recountUsage(t *testing.T, mod *Module, vfsID *astral.Identity) vfsUsage {
+func recountUsage(t *testing.T, mod *Module, volID int64) vfsUsage {
 	t.Helper()
 
-	bytes, err := mod.db.countContent(vfsID)
+	bytes, err := mod.db.countContent(volID)
 	if err != nil {
 		t.Fatalf("count content: %v", err)
 	}
 
-	inodes, err := mod.db.countEntries(vfsID)
+	inodes, err := mod.db.countEntries(volID)
 	if err != nil {
 		t.Fatalf("count entries: %v", err)
 	}
@@ -205,3 +224,6 @@ var (
 	accessRead  = readAt("")
 	accessWrite = writeAt("")
 )
+
+// defaultName is the name of the VFS an op acts on when it names none.
+const defaultName = vfsapi.DefaultName

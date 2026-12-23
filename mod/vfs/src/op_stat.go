@@ -10,7 +10,8 @@ type opStatArgs struct {
 	In   string
 	Out  string
 	VFS  *astral.Identity
-	Path string `query:"required"`
+	Name *string // the VFS name; nil names vfsapi.DefaultName
+	Path string  `query:"required"`
 }
 
 // OpStat answers the entry at a path (VFS 6, section 7). For "/" the entry has an empty Name, the folder flag,
@@ -19,7 +20,7 @@ func (mod *Module) OpStat(ctx *astral.Context, q *routing.IncomingQuery, args op
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	entry, err := mod.Open(q.Caller(), args.VFS).Stat(ctx, args.Path)
+	entry, err := mod.openArg(q.Caller(), args.VFS, args.Name).Stat(ctx, args.Path)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

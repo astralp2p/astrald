@@ -32,10 +32,10 @@ type plannedDir struct {
 // Done reports whether the planned folder itself is planned; then ID is its ObjectID. Without a budget a plan is
 // always done. A plan of a cached folder has no directories.
 type dirPlan struct {
-	VFS  *astral.Identity
-	ID   astral.ObjectID
-	Done bool
-	Dirs []plannedDir
+	Volume int64 // the volume ID of the VFS
+	ID     astral.ObjectID
+	Done   bool
+	Dirs   []plannedDir
 }
 
 // dirPlanner encodes the directories of cleared folders bottom-up: the folders below first, then the folder.
@@ -52,9 +52,9 @@ type dirPlanner struct {
 // planned only with every cleared folder below it, and planning stops once the planned bytes reach the budget.
 //
 // note: the first folder reached is always planned, so every pass makes progress.
-func planFolder(tx *DB, vfsID *astral.Identity, row *dbEntry, budget int) (*dirPlan, error) {
+func planFolder(tx *DB, volID int64, row *dbEntry, budget int) (*dirPlan, error) {
 	p := dirPlanner{tx: tx, budget: budget}
-	plan := &dirPlan{VFS: vfsID}
+	plan := &dirPlan{Volume: volID}
 
 	id, _, err := p.plan(row)
 	switch {
@@ -146,7 +146,7 @@ func (p *dirPlanner) encode(row *dbEntry, children []*dbEntry, kids []int) (astr
 // A failed store is logged; the ObjectID is still answered and the folder stays cleared.
 //
 // note: a caller must not hold the lock of the VFS, nor be inside a transaction; the computation takes both.
-func (mod *Module) folderObjectID(vfsID *astral.Identity, folderID int64) (astral.ObjectID, error) {
+func (mod *Module) folderObjectID(volID int64, folderID int64) (astral.ObjectID, error) {
 	row, err := mod.db.findEntry(folderID)
 	if err != nil {
 		return astral.ObjectID{}, err
@@ -155,19 +155,19 @@ func (mod *Module) folderObjectID(vfsID *astral.Identity, folderID int64) (astra
 		return *row.ObjectID, nil
 	}
 
-	unlock := mod.lockCompute(vfsID)
+	unlock := mod.lockCompute(volID)
 	defer unlock()
 
 	var plan *dirPlan
 
 	// why: the row is read again under the locks, so a compute that ran meanwhile answers with what it cached.
-	err = mod.runLockedTx(vfsID, func(tx *DB) error {
+	err = mod.runLockedTx(volID, func(tx *DB) error {
 		row, err := tx.findEntry(folderID)
 		if err != nil {
 			return err
 		}
 
-		plan, err = planFolder(tx, vfsID, row, 0)
+		plan, err = planFolder(tx, volID, row, 0)
 
 		return err
 	})

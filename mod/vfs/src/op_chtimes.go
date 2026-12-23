@@ -10,6 +10,7 @@ type opChtimesArgs struct {
 	In   string
 	Out  string
 	VFS  *astral.Identity
+	Name *string     // the VFS name; nil names vfsapi.DefaultName
 	Path string      `query:"required"`
 	Time astral.Time `query:"required"`
 }
@@ -20,7 +21,7 @@ func (mod *Module) OpChtimes(ctx *astral.Context, q *routing.IncomingQuery, args
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	entry, err := mod.Open(q.Caller(), args.VFS).Chtimes(ctx, args.Path, args.Time.Time())
+	entry, err := mod.openArg(q.Caller(), args.VFS, args.Name).Chtimes(ctx, args.Path, args.Time.Time())
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

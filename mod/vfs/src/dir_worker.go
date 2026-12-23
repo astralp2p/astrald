@@ -81,7 +81,7 @@ func (mod *Module) checkTokens(d dueVFS, now time.Time) time.Time {
 	if cost == 0 {
 		var err error
 		if cost, err = mod.estimateCost(d.ID); err != nil {
-			mod.log.Error("estimate the directories of %v: %v", d.ID, err)
+			mod.log.Error("estimate the directories of volume %v: %v", d.ID, err)
 			mod.sched.noteFailure(d.ID, now)
 			return now.Add(mod.config.DirectoryLongestWait)
 		}
@@ -95,13 +95,13 @@ func (mod *Module) checkTokens(d dueVFS, now time.Time) time.Time {
 
 // estimateCost estimates the compute of a VFS under its lock. A VFS with no cleared folder costs 0 and is no
 // longer pending.
-func (mod *Module) estimateCost(id *astral.Identity) (cost uint64, err error) {
-	err = mod.runLockedTxThen(id, func(tx *DB) (err error) {
-		cost, err = tx.estimateDirCost(id, mod.config.DirectoryMinCharge)
+func (mod *Module) estimateCost(volID int64) (cost uint64, err error) {
+	err = mod.runLockedTxThen(volID, func(tx *DB) (err error) {
+		cost, err = tx.estimateDirCost(volID, mod.config.DirectoryMinCharge)
 		return err
 	}, func() {
 		if cost == 0 {
-			mod.sched.settle(id)
+			mod.sched.settle(volID)
 		}
 	})
 
@@ -109,22 +109,22 @@ func (mod *Module) estimateCost(id *astral.Identity) (cost uint64, err error) {
 }
 
 // runBackgroundCompute computes one VFS and charges what it stored.
-func (mod *Module) runBackgroundCompute(id *astral.Identity, start time.Time) {
-	charged, err := mod.computeVFS(id)
+func (mod *Module) runBackgroundCompute(volID int64, start time.Time) {
+	charged, err := mod.computeVFS(volID)
 	if err != nil && !errors.Is(err, errDirStore) {
-		mod.log.Error("compute the directories of %v: %v", id, err)
-		mod.sched.noteFailure(id, mod.clock.Now())
+		mod.log.Error("compute the directories of volume %v: %v", volID, err)
+		mod.sched.noteFailure(volID, mod.clock.Now())
 	}
 
-	mod.sched.afterCompute(id, charged, start, mod.clock.Now())
+	mod.sched.afterCompute(volID, charged, start, mod.clock.Now())
 }
 
 // computeVFS computes the root ObjectID of a VFS in passes, and stores and writes back each pass. It stops when
 // the root is planned, when a folder changed during a pass, or when a store failed. It returns the charge of all
 // passes.
-func (mod *Module) computeVFS(id *astral.Identity) (charged uint64, err error) {
+func (mod *Module) computeVFS(volID int64) (charged uint64, err error) {
 	for {
-		out, err := mod.computePass(id)
+		out, err := mod.computePass(volID)
 		charged += out.Charge
 
 		switch {
@@ -138,14 +138,14 @@ func (mod *Module) computeVFS(id *astral.Identity) (charged uint64, err error) {
 
 // computePass plans one pass of a VFS under its locks, then stores and writes it back. The compute lock is held
 // for the pass only, so a request waits for one pass at most.
-func (mod *Module) computePass(id *astral.Identity) (storeOutcome, error) {
-	unlock := mod.lockCompute(id)
+func (mod *Module) computePass(volID int64) (storeOutcome, error) {
+	unlock := mod.lockCompute(volID)
 	defer unlock()
 
 	var plan *dirPlan
 
-	err := mod.runLockedTx(id, func(tx *DB) error {
-		vol, err := tx.findVolume(id)
+	err := mod.runLockedTx(volID, func(tx *DB) error {
+		vol, err := tx.findVolumeByID(volID)
 		if err != nil {
 			return err
 		}
@@ -155,7 +155,7 @@ func (mod *Module) computePass(id *astral.Identity) (storeOutcome, error) {
 			return err
 		}
 
-		plan, err = planFolder(tx, id, root, mod.passBudget)
+		plan, err = planFolder(tx, volID, root, mod.passBudget)
 
 		return err
 	})

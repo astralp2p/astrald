@@ -1,13 +1,12 @@
 package vfs
 
 import (
+	"cmp"
 	"math"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 )
 
@@ -49,7 +48,7 @@ func (b *tokenBucket) charge(n uint64, now time.Time) {
 
 // pendingVFS is a VFS with a cleared root ObjectID, waiting for the background compute.
 type pendingVFS struct {
-	id      *astral.Identity
+	volID   int64
 	first   time.Time // when the VFS became pending, or the start of the last compute that left it pending
 	last    time.Time // the last change
 	retryAt time.Time // after a failed compute, the earliest retry; zero when none
@@ -58,10 +57,9 @@ type pendingVFS struct {
 	readyAt time.Time // when the bucket can pay cost
 }
 
-// dueVFS is a snapshot of a pending VFS that is due.
+// dueVFS is a snapshot of a pending VFS that is due. ID is its volume ID.
 type dueVFS struct {
-	ID      *astral.Identity
-	Key     string
+	ID      int64
 	Due     time.Time
 	Seq     uint64
 	Cost    uint64
@@ -69,7 +67,7 @@ type dueVFS struct {
 }
 
 // dirScheduler is the in-memory state of the background compute: the pending VFSes, their buckets and the pace of
-// the node.
+// the node. Every map is keyed by the volume ID.
 //
 // why: one mutex guards the pending set, the buckets and the node pace, because a compute updates all of them at
 // once.
@@ -77,8 +75,8 @@ type dueVFS struct {
 type dirScheduler struct {
 	mu       sync.Mutex
 	cfg      Config
-	pending  map[string]*pendingVFS
-	buckets  map[string]*tokenBucket
+	pending  map[int64]*pendingVFS
+	buckets  map[int64]*tokenBucket
 	nodeNext time.Time     // the earliest start of the next background compute
 	wake     chan struct{} // a new pending VFS
 }
@@ -86,21 +84,20 @@ type dirScheduler struct {
 func newDirScheduler(cfg Config) *dirScheduler {
 	return &dirScheduler{
 		cfg:     cfg,
-		pending: map[string]*pendingVFS{},
-		buckets: map[string]*tokenBucket{},
+		pending: map[int64]*pendingVFS{},
+		buckets: map[int64]*tokenBucket{},
 		wake:    sig.New(),
 	}
 }
 
 // ensure returns the pending entry of a VFS, made when missing with first and last at now. The caller holds mu.
-func (s *dirScheduler) ensure(id *astral.Identity, now time.Time) *pendingVFS {
-	key := id.String()
-	if p := s.pending[key]; p != nil {
+func (s *dirScheduler) ensure(volID int64, now time.Time) *pendingVFS {
+	if p := s.pending[volID]; p != nil {
 		return p
 	}
 
-	p := &pendingVFS{id: id, first: now, last: now}
-	s.pending[key] = p
+	p := &pendingVFS{volID: volID, first: now, last: now}
+	s.pending[volID] = p
 
 	select {
 	case s.wake <- struct{}{}:
@@ -111,41 +108,41 @@ func (s *dirScheduler) ensure(id *astral.Identity, now time.Time) *pendingVFS {
 }
 
 // noteChange records a change of a VFS whose folder IDs were cleared.
-func (s *dirScheduler) noteChange(id *astral.Identity, now time.Time) {
+func (s *dirScheduler) noteChange(volID int64, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	p := s.ensure(id, now)
+	p := s.ensure(volID, now)
 	p.last, p.cost, p.readyAt = now, 0, time.Time{}
 	p.seq++
 }
 
 // noteFailure keeps a VFS pending and retries it after the longest wait.
-func (s *dirScheduler) noteFailure(id *astral.Identity, now time.Time) {
+func (s *dirScheduler) noteFailure(volID int64, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	p := s.ensure(id, now)
+	p := s.ensure(volID, now)
 	p.retryAt, p.cost, p.readyAt = now.Add(s.cfg.DirectoryLongestWait), 0, time.Time{}
 }
 
 // settle drops a VFS whose root ObjectID is cached.
 //
 // note: a caller holds the lock of the VFS, so no change of the VFS is noted between the check and the drop.
-func (s *dirScheduler) settle(id *astral.Identity) {
+func (s *dirScheduler) settle(volID int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	delete(s.pending, id.String())
+	delete(s.pending, volID)
 }
 
 // seed makes each VFS pending, as of now, that is not pending yet.
-func (s *dirScheduler) seed(ids []*astral.Identity, now time.Time) {
+func (s *dirScheduler) seed(volIDs []int64, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for _, id := range ids {
-		s.ensure(id, now)
+	for _, volID := range volIDs {
+		s.ensure(volID, now)
 	}
 }
 
@@ -172,33 +169,33 @@ func (s *dirScheduler) dueList(now time.Time) (ready []dueVFS, next time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for key, p := range s.pending {
+	for volID, p := range s.pending {
 		due := s.due(p)
 		if due.After(now) {
 			next = earliest(next, due)
 			continue
 		}
-		ready = append(ready, dueVFS{ID: p.id, Key: key, Due: due, Seq: p.seq, Cost: p.cost, ReadyAt: p.readyAt})
+		ready = append(ready, dueVFS{ID: volID, Due: due, Seq: p.seq, Cost: p.cost, ReadyAt: p.readyAt})
 	}
 
-	// why: ties are ordered by identity, so the order never depends on the map.
+	// why: ties are ordered by volume ID, so the order never depends on the map.
 	slices.SortFunc(ready, func(a, b dueVFS) int {
 		if c := a.Due.Compare(b.Due); c != 0 {
 			return c
 		}
-		return strings.Compare(a.Key, b.Key)
+		return cmp.Compare(a.ID, b.ID)
 	})
 
 	return ready, next
 }
 
 // bucket returns the bucket of a VFS, made full when missing. The caller holds mu.
-func (s *dirScheduler) bucket(key string, now time.Time) *tokenBucket {
-	b := s.buckets[key]
+func (s *dirScheduler) bucket(volID int64, now time.Time) *tokenBucket {
+	b := s.buckets[volID]
 	if b == nil {
 		size := float64(s.cfg.DirectoryBucketSize)
 		b = &tokenBucket{size: size, rate: float64(s.cfg.DirectoryRefillRate), tokens: size, at: now}
-		s.buckets[key] = b
+		s.buckets[volID] = b
 	}
 
 	return b
@@ -210,8 +207,8 @@ func (s *dirScheduler) bucketReadyAt(d dueVFS, cost uint64, now time.Time) time.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	at := s.bucket(d.Key, now).readyAt(cost, now)
-	if p := s.pending[d.Key]; p != nil && p.seq == d.Seq {
+	at := s.bucket(d.ID, now).readyAt(cost, now)
+	if p := s.pending[d.ID]; p != nil && p.seq == d.Seq {
 		p.cost, p.readyAt = cost, at
 	}
 
@@ -231,17 +228,16 @@ func (s *dirScheduler) nodeReadyAt() time.Time {
 //
 // why: the node pace starts the next compute only after this one's bytes at the node rate, so the bytes written
 // up to any time stay within the largest compute plus the rate times the time.
-func (s *dirScheduler) afterCompute(id *astral.Identity, charged uint64, start, now time.Time) {
+func (s *dirScheduler) afterCompute(volID int64, charged uint64, start, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	key := id.String()
-	s.bucket(key, now).charge(charged, now)
+	s.bucket(volID, now).charge(charged, now)
 
 	pace := time.Duration(float64(charged) / float64(s.cfg.DirectoryNodeRate) * float64(time.Second))
 	s.nodeNext = later(s.nodeNext, now).Add(pace)
 
-	if p := s.pending[key]; p != nil {
+	if p := s.pending[volID]; p != nil {
 		p.first = later(p.first, start)
 		p.cost, p.readyAt = 0, time.Time{}
 	}

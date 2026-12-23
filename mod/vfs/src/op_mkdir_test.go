@@ -69,7 +69,7 @@ func TestMkdirOfTheRootChangesNothing(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	addFolder(t, mod, vol, vol.RootID, "d")
 	changeTestSetTime(t, mod, vol.RootID, testModTime)
-	root, err := mod.folderObjectID(vol.Identity, vol.RootID)
+	root, err := mod.folderObjectID(vol.ID, vol.RootID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -77,7 +77,19 @@ func newEvaluatorFixture(t *testing.T) *evaluatorFixture {
 	return f
 }
 
-// vfsWithEvaluator creates a VFS whose evaluator is a new fake that answers allow.
+// evaluatorOf returns the evaluator endpoint stored for an identity.
+func evaluatorOf(t *testing.T, mod *Module, id *astral.Identity) string {
+	t.Helper()
+
+	row, err := mod.db.findIdentity(id)
+	if err != nil {
+		t.Fatalf("findIdentity: %v", err)
+	}
+
+	return row.Evaluator
+}
+
+// vfsWithEvaluator creates a VFS whose identity's evaluator is a new fake that answers allow.
 func (f *evaluatorFixture) vfsWithEvaluator(t *testing.T, allow bool) (*astral.Identity, *fakeEvaluator) {
 	t.Helper()
 
@@ -98,8 +110,8 @@ func (f *evaluatorFixture) vfsWithEvaluator(t *testing.T, allow bool) (*astral.I
 // access reports whether the caller may read and whether it may write the VFS, as an operation asks.
 func (f *evaluatorFixture) access(caller, vfs *astral.Identity) (read, write bool) {
 	ctx := testContext()
-	_, rerr := f.mod.vfsOf(caller, vfs).volume(ctx, accessRead)
-	_, werr := f.mod.vfsOf(caller, vfs).volume(ctx, accessWrite)
+	_, rerr := f.mod.vfsOf(caller, vfs, defaultName).volume(ctx, accessRead)
+	_, werr := f.mod.vfsOf(caller, vfs, defaultName).volume(ctx, accessWrite)
 
 	return rerr == nil, werr == nil
 }
@@ -258,7 +270,7 @@ func TestTheEvaluatorIsAskedOnceAboutTheCaller(t *testing.T) {
 		t.Fatalf("the auth walk asked the evaluator about %v; want no question", e.actors)
 	}
 
-	if _, err := f.mod.vfsOf(app, vfs).volume(testContext(), readAt("/a/b")); err != nil {
+	if _, err := f.mod.vfsOf(app, vfs, defaultName).volume(testContext(), readAt("/a/b")); err != nil {
 		t.Fatalf("a caller the evaluator allows was refused: %v", err)
 	}
 	if len(e.actors) != 1 || !e.actors[0].IsEqual(app) {
@@ -303,7 +315,7 @@ func TestSetEvaluatorTakesTheAuthorizeOpOnly(t *testing.T) {
 		if err := f.mod.SetEvaluator(vfs, endpoint); !errors.Is(err, vfsapi.ErrInvalidEndpoint) {
 			t.Errorf("%.40q: %v; want invalid endpoint", endpoint, err)
 		}
-		if got := mustVolume(t, f.mod, vfs).Evaluator; got != kept {
+		if got := evaluatorOf(t, f.mod, vfs); got != kept {
 			t.Fatalf("%.40q changed the evaluator to %q", endpoint, got)
 		}
 	}
@@ -312,19 +324,43 @@ func TestSetEvaluatorTakesTheAuthorizeOpOnly(t *testing.T) {
 		if err := f.mod.SetEvaluator(vfs, endpoint); err != nil {
 			t.Fatalf("%q: %v", endpoint, err)
 		}
-		if got := mustVolume(t, f.mod, vfs).Evaluator; got != endpoint {
+		if got := evaluatorOf(t, f.mod, vfs); got != endpoint {
 			t.Fatalf("stored %q, want %q", got, endpoint)
 		}
 	}
 }
 
-// TestSetEvaluatorChecksExistenceBeforeTheEndpoint: an unknown VFS answers no such vfs whatever the endpoint.
-func TestSetEvaluatorChecksExistenceBeforeTheEndpoint(t *testing.T) {
+// TestSetEvaluatorNeedsNoVFS: criterion 2. An identity without a VFS takes an evaluator and gets no VFS from it; the
+// evaluator answers for the VFS the identity creates later, and info shows it. The zero identity is refused.
+func TestSetEvaluatorNeedsNoVFS(t *testing.T) {
 	f := newEvaluatorFixture(t)
+	owner := astral.GenerateIdentity()
+	endpoint := "astral://" + astral.GenerateIdentity().String() + ":" + vfsapi.MethodAuthorize
+	e := &fakeEvaluator{allow: true}
+	f.auth.evaluators[endpoint] = e
 
-	for _, endpoint := range []string{"astral://telepathy:vfs.authorize", "astral://telepathy:vfs.statfs"} {
-		if err := f.mod.SetEvaluator(astral.GenerateIdentity(), endpoint); !errors.Is(err, vfsapi.ErrNoSuchVFS) {
-			t.Fatalf("an unknown VFS with %q: %v; want no such vfs", endpoint, err)
+	if err := f.mod.SetEvaluator(owner, endpoint); err != nil {
+		t.Fatalf("SetEvaluator of an identity without a VFS: %v", err)
+	}
+	if got := evaluatorOf(t, f.mod, owner); got != endpoint {
+		t.Fatalf("stored %q, want %q", got, endpoint)
+	}
+	if n, err := f.mod.db.countVolumes(owner); err != nil || n != 0 {
+		t.Fatalf("SetEvaluator left %d VFSes, %v; want none", n, err)
+	}
+
+	vol := createVFS(t, f.mod, owner)
+	if read, write := f.access(astral.GenerateIdentity(), owner); !read || !write || len(e.asked) != 2 {
+		t.Fatalf("a caller the evaluator allows reads %v, writes %v after %d questions; want both after 2", read,
+			write, len(e.asked))
+	}
+	if info := infoOf(t, f.mod, vol); string(info.Evaluator) != endpoint {
+		t.Fatalf("info shows %q, want %q", info.Evaluator, endpoint)
+	}
+
+	for _, zero := range []*astral.Identity{nil, {}} {
+		if err := f.mod.SetEvaluator(zero, endpoint); !errors.Is(err, vfsapi.ErrNotPermitted) {
+			t.Fatalf("SetEvaluator of the zero identity: %v; want not permitted", err)
 		}
 	}
 }
@@ -333,13 +369,13 @@ func TestSetEvaluatorChecksExistenceBeforeTheEndpoint(t *testing.T) {
 func TestABadEndpointInTheRowIsNotAsked(t *testing.T) {
 	f := newEvaluatorFixture(t)
 	vfs := astral.GenerateIdentity()
-	vol := createVFS(t, f.mod, vfs)
+	createVFS(t, f.mod, vfs)
 	app := astral.GenerateIdentity().String()
 
 	for _, endpoint := range badEndpoints(app) {
 		// note: a fake that allows stands behind the bad value, so only the form check can refuse.
 		f.auth.evaluators[endpoint] = &fakeEvaluator{allow: true}
-		if err := f.mod.db.setVolumeEvaluator(vol.ID, endpoint); err != nil {
+		if err := f.mod.db.setIdentityEvaluator(vfs, endpoint); err != nil {
 			t.Fatal(err)
 		}
 		if read, write := f.access(astral.GenerateIdentity(), vfs); read || write {
@@ -381,7 +417,7 @@ func TestCreateStartsWithAnEmptyEvaluator(t *testing.T) {
 	c := manageOpen(t, f.mod.OpCreate, f.mod.identity, "vfs.create?vfs="+target.String(), "")
 	manageExpect[*astral.Ack](t, c)
 
-	if got := mustVolume(t, f.mod, target).Evaluator; got != "" {
+	if got := evaluatorOf(t, f.mod, target); got != "" {
 		t.Fatalf("vfs.create stored the evaluator %q", got)
 	}
 }
