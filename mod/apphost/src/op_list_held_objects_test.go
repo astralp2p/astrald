@@ -6,8 +6,8 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/apphost"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -16,7 +16,7 @@ import (
 func holdModuleWithoutTable(t *testing.T) *Module {
 	t.Helper()
 
-	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	gdb, err := gorm.Open(assets.SQLiteDialector(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
