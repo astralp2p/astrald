@@ -198,3 +198,41 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+func TestOpDescribe_UnresolvedSourceAnswersError(t *testing.T) {
+	f := newOpFixture(t)
+	f.mod.Dir = &opLookupDir{}
+	describer := &recordingDescriber{descriptor: descriptorOf(astral.NewString8("described"))}
+	if err := f.mod.AddDescriber(describer); err != nil {
+		t.Fatalf("add describer: %v", err)
+	}
+	id := &astral.ObjectID{Size: 4, Hash: [32]byte{3}}
+
+	got := opLookupErrorText(t, call(t, f.mod.OpDescribe, "objects.describe?id="+id.String()+"&sources=bad"))
+	if got != "unknown" {
+		t.Fatalf("answered %q; want %q", got, "unknown")
+	}
+	if asked := describer.recorded(); len(asked) != 0 {
+		t.Fatalf("describer was asked about %v after the source failed to resolve; want no call", asked)
+	}
+}
+
+func TestOpDescribe_SourcesOnlySkipsRegisteredDescribers(t *testing.T) {
+	f := newOpFixture(t)
+	f.mod.Dir = &opLookupDir{names: map[string]*astral.Identity{"self": f.mod.node.Identity()}}
+	describer := &recordingDescriber{descriptor: descriptorOf(astral.NewString8("described"))}
+	if err := f.mod.AddDescriber(describer); err != nil {
+		t.Fatalf("add describer: %v", err)
+	}
+	id := &astral.ObjectID{Size: 4, Hash: [32]byte{3}}
+
+	// note: a source naming this node is never queried, so the op answers with no descriptors and no network.
+	replies := call(t, f.mod.OpDescribe, "objects.describe?id="+id.String()+"&sources=self,self&sources_only=true")
+	if len(replies) != 1 {
+		t.Fatalf("answered %v; want only an EOS", replies)
+	}
+	opLookupEOS(t, replies[0])
+	if asked := describer.recorded(); len(asked) != 0 {
+		t.Fatalf("registered describer was asked about %v with sources_only set; want no call", asked)
+	}
+}
