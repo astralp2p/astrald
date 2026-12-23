@@ -56,7 +56,7 @@ func TestOperationArguments(t *testing.T) {
 		"create":    {"in", "out", "vfs", "name"},
 		"set_quota": {"in", "out", "vfs", "bytes", "inodes", "vfses"},
 
-		"set_evaluator": {"in", "out", "vfs", "name", "endpoint"},
+		"set_evaluator": {"in", "out", "vfs", "endpoint"},
 		"authorize":     {"in", "out"},
 	}
 

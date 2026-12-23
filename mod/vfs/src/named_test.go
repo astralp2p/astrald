@@ -122,13 +122,13 @@ func TestNamedVFSesOfOneIdentityAreSeparate(t *testing.T) {
 
 	setLimits(t, f.mod, f.id, 100, 10)
 	endpoint := "astral://" + f.id.String() + ":" + vfsapi.MethodAuthorize
-	if err := f.mod.SetEvaluator(f.id, "a", endpoint); err != nil {
+	if err := f.mod.SetEvaluator(f.id, endpoint); err != nil {
 		t.Fatalf("SetEvaluator: %v", err)
 	}
 
 	infoA, infoB = infoOf(t, f.mod, f.a), infoOf(t, f.mod, f.b)
-	if string(infoA.Evaluator) != endpoint || infoB.Evaluator != "" {
-		t.Errorf("evaluators a %q, b %q; want %q and none", infoA.Evaluator, infoB.Evaluator, endpoint)
+	if string(infoA.Evaluator) != endpoint || string(infoB.Evaluator) != endpoint {
+		t.Errorf("evaluators a %q, b %q; want the identity's %q in both", infoA.Evaluator, infoB.Evaluator, endpoint)
 	}
 	for _, info := range []*vfsapi.Info{infoA, infoB} {
 		if info.Quota != 100 || info.InodeLimit != 10 || info.Usage != 8 || info.Inodes != 3 || info.VFSCount != 2 {
@@ -170,13 +170,6 @@ func TestEveryOpAnswersTheErrorsOfAName(t *testing.T) {
 		"chtimes": {f.mod.OpChtimes, map[string]any{"path": "/f",
 			"time": time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC).Format(time.RFC3339Nano)}},
 	}
-	manageOps := map[string]struct {
-		fn   any
-		args map[string]any
-	}{
-		"set_evaluator": {f.mod.OpSetEvaluator, map[string]any{"endpoint": ""}},
-	}
-
 	for _, tc := range []struct {
 		name string
 		want error
@@ -193,15 +186,6 @@ func TestEveryOpAnswersTheErrorsOfAName(t *testing.T) {
 					args[k] = v
 				}
 				changeTestErr(t, changeTestRoute(t, o.fn, f.id, args).receive(), tc.want)
-			})
-		}
-		for op, o := range manageOps {
-			t.Run(op+" "+tc.name, func(t *testing.T) {
-				args := map[string]any{"vfs": f.id.String(), "name": tc.name}
-				for k, v := range o.args {
-					args[k] = v
-				}
-				changeTestErr(t, changeTestRoute(t, o.fn, f.mod.identity, args).receive(), tc.want)
 			})
 		}
 
@@ -280,18 +264,6 @@ func TestCallWithoutANameActsOnTheDefaultVFS(t *testing.T) {
 	if got := names(t, f.mod.Open(f.id, f.id, ""), "/"); !slices.Equal(got, []string{"f"}) {
 		t.Fatalf("Open with an empty name listed %v, want f", got)
 	}
-}
-
-// reloadVolume returns a VFS as stored.
-func reloadVolume(t *testing.T, mod *Module, vol *dbVolume) *dbVolume {
-	t.Helper()
-
-	vol, err := mod.db.findVolumeByID(vol.ID)
-	if err != nil {
-		t.Fatalf("find volume: %v", err)
-	}
-
-	return vol
 }
 
 // TestCreateVFSNames: the Go API creates each name once, takes an empty name for the default and refuses a broken
@@ -420,9 +392,9 @@ func TestOwnerRoleAndHoldersCoverEveryName(t *testing.T) {
 	}
 }
 
-// TestEachNamedVFSHasItsOwnEvaluator: the evaluator of one name is asked about that name only, and its question
-// carries the name.
-func TestEachNamedVFSHasItsOwnEvaluator(t *testing.T) {
+// TestOneEvaluatorAnswersForEveryVFSOfTheIdentity: criterion 2. The identity's one evaluator is asked about each of
+// its VFSes, and each question carries the name of the VFS asked about, so the evaluator can tell them apart.
+func TestOneEvaluatorAnswersForEveryVFSOfTheIdentity(t *testing.T) {
 	f := newEvaluatorFixture(t)
 	owner, caller := astral.GenerateIdentity(), astral.GenerateIdentity()
 	createNamedVFS(t, f.mod, owner, "a")
@@ -431,7 +403,7 @@ func TestEachNamedVFSHasItsOwnEvaluator(t *testing.T) {
 	endpoint := "astral://" + astral.GenerateIdentity().String() + ":" + vfsapi.MethodAuthorize
 	e := &fakeEvaluator{allow: true}
 	f.auth.evaluators[endpoint] = e
-	if err := f.mod.SetEvaluator(owner, "a", endpoint); err != nil {
+	if err := f.mod.SetEvaluator(owner, endpoint); err != nil {
 		t.Fatalf("SetEvaluator: %v", err)
 	}
 
@@ -439,14 +411,22 @@ func TestEachNamedVFSHasItsOwnEvaluator(t *testing.T) {
 	if _, err := f.mod.vfsOf(caller, owner, "a").volume(ctx, accessRead); err != nil {
 		t.Fatalf("read of a, which the evaluator allows: %v", err)
 	}
-	if _, err := f.mod.vfsOf(caller, owner, "b").volume(ctx, accessRead); err != vfsapi.ErrNotPermitted {
-		t.Fatalf("read of b, which has no evaluator: %v", err)
+	if _, err := f.mod.vfsOf(caller, owner, "b").volume(ctx, accessWrite); err != nil {
+		t.Fatalf("write of b, which the evaluator allows: %v", err)
 	}
-	if len(e.asked) != 1 {
-		t.Fatalf("the evaluator of a was asked %d times, want once", len(e.asked))
+	if len(e.asked) != 2 {
+		t.Fatalf("the evaluator was asked %d times, want twice", len(e.asked))
 	}
-	if got := e.asked[0].(*vfsapi.ReadAction); got.Name != "a" || !got.VFSID.IsEqual(owner) {
-		t.Fatalf("the evaluator was asked about %v %q, want %v a", got.VFSID, got.Name, owner)
+	if got, ok := e.asked[0].(*vfsapi.ReadAction); !ok || got.Name != "a" || !got.VFSID.IsEqual(owner) {
+		t.Fatalf("the first question is %v, want a read of %v a", e.asked[0], owner)
+	}
+	if got, ok := e.asked[1].(*vfsapi.WriteAction); !ok || got.Name != "b" || !got.VFSID.IsEqual(owner) {
+		t.Fatalf("the second question is %v, want a write of %v b", e.asked[1], owner)
+	}
+
+	e.allow = false
+	if _, err := f.mod.vfsOf(caller, owner, "b").volume(ctx, accessRead); !errors.Is(err, vfsapi.ErrNotPermitted) {
+		t.Fatalf("read of b, which the evaluator refuses: %v", err)
 	}
 }
 

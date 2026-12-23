@@ -24,15 +24,14 @@ type Module interface {
 	// The call is not an authorized query: it is for modules inside the node, such as apphost.
 	CreateVFS(id *astral.Identity, name string) error
 
-	// SetEvaluator names the evaluator of the VFS of an identity named name, as the node: the endpoint,
-	// astral://<identity-or-alias>:<op>, that the node asks about a reader or a writer its own rules refuse.
-	// Each named VFS has its own evaluator. An empty name names vfs.DefaultName.
-	// The endpoint takes no caller part and no arguments, and is at most 255 bytes. An empty endpoint clears it. A
-	// name that breaks the rules is refused with vfs.ErrInvalidName, a VFS that does not exist with vfs.ErrNoSuchVFS,
-	// and then any other endpoint with vfs.ErrInvalidEndpoint.
+	// SetEvaluator names the evaluator of an identity, as the node: the endpoint, astral://<identity-or-alias>:<op>,
+	// that the node asks about a reader or a writer its own rules refuse. An identity has one evaluator, which
+	// answers for all its VFSes, and needs no VFS. The endpoint takes no caller part and no arguments, and is at most
+	// 255 bytes. An empty endpoint clears it. The zero identity is refused with vfs.ErrNotPermitted, and any other
+	// endpoint with vfs.ErrInvalidEndpoint.
 	//
 	// The call is not an authorized query: it is for modules inside the node, such as apphost.
-	SetEvaluator(id *astral.Identity, name, endpoint string) error
+	SetEvaluator(id *astral.Identity, endpoint string) error
 
 	// Open returns the VFS of vfsID named name as caller uses it: each call checks the caller's access as the vfs
 	// operations do. A nil vfsID names the caller's own identity, and an empty name names vfs.DefaultName.

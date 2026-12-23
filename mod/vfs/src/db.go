@@ -13,7 +13,7 @@ type DB struct {
 }
 
 func (db *DB) migrate() error {
-	if err := db.AutoMigrate(&dbVolume{}, &dbEntry{}, &dbReplacedDirectory{}, &dbDirGen{}, &dbIdentityLimit{}); err != nil {
+	if err := db.AutoMigrate(&dbVolume{}, &dbEntry{}, &dbReplacedDirectory{}, &dbDirGen{}, &dbIdentity{}); err != nil {
 		return err
 	}
 
@@ -101,11 +101,6 @@ func (db *DB) createVolume(id *astral.Identity, name string) (*dbVolume, error) 
 	vol.RootID = root.ID
 
 	return vol, db.Model(vol).Update("root_id", root.ID).Error
-}
-
-// setVolumeEvaluator writes the evaluator endpoint of a VFS. An empty endpoint clears it.
-func (db *DB) setVolumeEvaluator(volID int64, endpoint string) error {
-	return db.Model(&dbVolume{}).Where("id = ?", volID).Update("evaluator", endpoint).Error
 }
 
 // findEntry returns the row of an entry, or vfsapi.ErrNotFound.

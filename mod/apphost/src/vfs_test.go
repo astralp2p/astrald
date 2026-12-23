@@ -39,10 +39,10 @@ func (r *recordingVFS) CreateVFS(id *astral.Identity, name string) error {
 	return nil
 }
 
-func (r *recordingVFS) SetEvaluator(id *astral.Identity, name, endpoint string) error {
+func (r *recordingVFS) SetEvaluator(id *astral.Identity, endpoint string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.evaluators = append(r.evaluators, id.String()+" "+name+" "+endpoint)
+	r.evaluators = append(r.evaluators, id.String()+" "+endpoint)
 	return nil
 }
 
@@ -95,10 +95,9 @@ func realVFSRegistrar(t *testing.T) (*Module, *gorm.DB) {
 	return mod, gdb
 }
 
-// volume is the row of vfs__volumes that vfs.statfs reports Name and Evaluator from.
+// volume is the row of vfs__volumes that vfs.statfs reports Name from.
 type volume struct {
-	Name      string
-	Evaluator string
+	Name string
 }
 
 // findVolumes returns the volumes of vfs__volumes stored for id.
@@ -110,6 +109,20 @@ func findVolumes(t *testing.T, gdb *gorm.DB, id *astral.Identity) []volume {
 		t.Fatalf("find volumes: %v", err)
 	}
 	return rows
+}
+
+// findEvaluator returns the evaluator stored for id in vfs__identities, empty when id has no row.
+func findEvaluator(t *testing.T, gdb *gorm.DB, id *astral.Identity) string {
+	t.Helper()
+
+	var rows []struct{ Evaluator string }
+	if err := gdb.Table(vfs.DBPrefix+"identities").Where("identity = ?", id).Find(&rows).Error; err != nil {
+		t.Fatalf("find the evaluator: %v", err)
+	}
+	if len(rows) == 0 {
+		return ""
+	}
+	return rows[0].Evaluator
 }
 
 // countAppVolumes counts the VFSes other than the node's own, which the vfs module creates in its Load.
@@ -150,11 +163,14 @@ func TestRegisterCreatesTheVFSWithTheDefaultLimits(t *testing.T) {
 		t.Fatalf("app %v has %d VFSes; want 1", tokens[0].Identity, len(rows))
 	}
 	var limits int64
-	if err := gdb.Table(vfs.DBPrefix+"identity_limits").Where("identity = ?", tokens[0].Identity).Count(&limits).Error; err != nil {
+	if err := gdb.Table(vfs.DBPrefix+"identities").
+		Where("identity = ? AND (byte_limit IS NOT NULL OR inode_limit IS NOT NULL OR vfs_limit IS NOT NULL)",
+			tokens[0].Identity).
+		Count(&limits).Error; err != nil {
 		t.Fatalf("count limits: %v", err)
 	}
 	if limits != 0 {
-		t.Fatalf("app %v has %d rows of limits; want none, so it follows the config", tokens[0].Identity, limits)
+		t.Fatalf("app %v has %d rows with limits; want none, so it follows the config", tokens[0].Identity, limits)
 	}
 	if rows[0].Name != vfsapi.DefaultName {
 		t.Fatalf("the app's VFS is named %q; want %q", rows[0].Name, vfsapi.DefaultName)
@@ -216,8 +232,8 @@ func registerAppWith(t *testing.T, mod *Module, req *apphost.RegisterRequest) *a
 	return tokens[len(tokens)-1].Identity
 }
 
-// TestRegisterMakesTheAppTheEvaluatorOfItsVFS: a request that omits both switches leaves the app with a VFS whose
-// evaluator is the app at vfs.authorize, and so does one that turns both on.
+// TestRegisterMakesTheAppTheEvaluatorOfItsVFS: a request that omits both switches leaves the app with a VFS and
+// with itself at vfs.authorize as its evaluator, and so does one that turns both on.
 func TestRegisterMakesTheAppTheEvaluatorOfItsVFS(t *testing.T) {
 	mod, gdb := realVFSRegistrar(t)
 
@@ -229,21 +245,21 @@ func TestRegisterMakesTheAppTheEvaluatorOfItsVFS(t *testing.T) {
 
 		rows := findVolumes(t, gdb, app)
 		want := "astral://" + app.String() + ":vfs.authorize"
-		if len(rows) != 1 || rows[0].Evaluator != want {
-			t.Fatalf("%v: the app has VFSes %+v; want one with the evaluator %v", name, rows, want)
+		if got := findEvaluator(t, gdb, app); len(rows) != 1 || got != want {
+			t.Fatalf("%v: the app has VFSes %+v and the evaluator %q; want one VFS and %v", name, rows, got, want)
 		}
 	}
 }
 
-// TestRegisterWithTheEvaluatorOffLeavesItEmpty: the app gets a VFS with an empty evaluator.
+// TestRegisterWithTheEvaluatorOffLeavesItEmpty: the app gets a VFS and no evaluator.
 func TestRegisterWithTheEvaluatorOffLeavesItEmpty(t *testing.T) {
 	mod, gdb := realVFSRegistrar(t)
 
 	app := registerAppWith(t, mod, &apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
 
 	rows := findVolumes(t, gdb, app)
-	if len(rows) != 1 || rows[0].Evaluator != "" {
-		t.Fatalf("the app has VFSes %+v; want one with an empty evaluator", rows)
+	if got := findEvaluator(t, gdb, app); len(rows) != 1 || got != "" {
+		t.Fatalf("the app has VFSes %+v and the evaluator %q; want one VFS and no evaluator", rows, got)
 	}
 }
 
@@ -268,7 +284,7 @@ func TestRegisterNamesTheEvaluatorForTheTokenIdentity(t *testing.T) {
 
 	app := registerAppWith(t, mod, &apphost.RegisterRequest{})
 
-	want := app.String() + " " + vfsapi.DefaultName + " astral://" + app.String() + ":vfs.authorize"
+	want := app.String() + " astral://" + app.String() + ":vfs.authorize"
 	if len(rec.evaluators) != 1 || rec.evaluators[0] != want {
 		t.Fatalf("named evaluators %v; want %v", rec.evaluators, want)
 	}

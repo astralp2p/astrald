@@ -402,7 +402,7 @@ func TestSetQuotaIsAdministrationOfTheIdentity(t *testing.T) {
 	qs := func(target string) string { return "vfs.set_quota?vfs=" + target + "&bytes=5&inodes=6&vfses=7" }
 	rows := func() int64 {
 		var n int64
-		if err := f.mod.db.Model(&dbIdentityLimit{}).Count(&n).Error; err != nil {
+		if err := f.mod.db.Model(&dbIdentity{}).Count(&n).Error; err != nil {
 			t.Fatalf("count: %v", err)
 		}
 		return n

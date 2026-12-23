@@ -99,13 +99,3 @@ func (db *DB) checkVolumeRoom(id *astral.Identity, defaults identityLimits) erro
 
 	return nil
 }
-
-// lookupVolume returns the VFS of an identity named name. A name that breaks the rules answers
-// vfsapi.ErrInvalidName, and a VFS that does not exist vfsapi.ErrNoSuchVFS.
-func (mod *Module) lookupVolume(id *astral.Identity, name string) (*dbVolume, error) {
-	if err := vfsapi.ValidateVFSName(name); err != nil {
-		return nil, err
-	}
-
-	return mod.db.findVolume(id, name)
-}

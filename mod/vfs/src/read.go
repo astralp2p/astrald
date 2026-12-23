@@ -62,20 +62,21 @@ func (mod *Module) findFileID(vol *dbVolume, names []string) (id astral.ObjectID
 	return *row.ObjectID, nil
 }
 
-// fillVolumeState fills the evaluator, the usage and the limits of info from one transaction. Usage and Inodes are
-// the totals of the identity over all its VFSes, and Quota, InodeLimit and VFSLimit its limits in effect, a limit
-// vfs.set_quota never set taken from the config. VFSUsage and VFSInodes are the usage of this VFS alone, and
-// VFSCount is the number of VFSes of the identity.
+// fillVolumeState fills the evaluator, the usage and the limits of info from one transaction. The evaluator is the
+// identity's. Usage and Inodes are the totals of the identity over all its VFSes, and Quota, InodeLimit and VFSLimit
+// its limits in effect, a limit vfs.set_quota never set taken from the config. VFSUsage and VFSInodes are the usage
+// of this VFS alone, and VFSCount is the number of VFSes of the identity.
 func (mod *Module) fillVolumeState(tx *DB, volID int64, info *vfsapi.Info) error {
 	vol, err := tx.findVolumeByID(volID)
 	if err != nil {
 		return err
 	}
 
-	limits, err := tx.findIdentityLimits(vol.Identity, mod.config.identityLimits())
+	identity, err := tx.findIdentity(vol.Identity)
 	if err != nil {
 		return err
 	}
+	limits := identity.limits(mod.config.identityLimits())
 
 	total, err := tx.measureIdentityUsage(vol.Identity)
 	if err != nil {
@@ -87,7 +88,7 @@ func (mod *Module) fillVolumeState(tx *DB, volID int64, info *vfsapi.Info) error
 		return err
 	}
 
-	info.Evaluator = astral.String8(vol.Evaluator)
+	info.Evaluator = astral.String8(identity.Evaluator)
 	info.Usage, info.Inodes = astral.Uint64(total.Bytes), astral.Uint64(total.Inodes)
 	info.Quota, info.InodeLimit = astral.Uint64(limits.Bytes), astral.Uint64(limits.Inodes)
 	info.VFSUsage, info.VFSInodes = astral.Uint64(vol.Bytes), astral.Uint64(vol.Inodes)

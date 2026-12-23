@@ -6,18 +6,20 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// dbIdentityLimit is the limits of one identity that vfs.set_quota set. They cover all the VFSes of the identity
-// together. A null column follows the config, so a limit that vfs.set_quota never set keeps following it; an
-// identity without a row follows the config in all three.
-type dbIdentityLimit struct {
+// dbIdentity is what belongs to one identity and not to one of its VFSes: the limits that vfs.set_quota set, which
+// cover all the VFSes of the identity together, and the evaluator that vfs.set_evaluator set, which answers for all
+// of them. A null limit follows the config, so a limit that vfs.set_quota never set keeps following it. An identity
+// without a row follows the config in all three limits and has no evaluator. The identity needs no VFS.
+type dbIdentity struct {
 	ID         int64            `gorm:"primaryKey"`
 	Identity   *astral.Identity `gorm:"uniqueIndex;not null"`
 	ByteLimit  *int64           // 0 means no limit; null follows Config.ByteLimit
 	InodeLimit *int64           // 0 means no limit; null follows Config.InodeLimit
 	VFSLimit   *int64           // 0 means no limit; null follows Config.VFSLimit
+	Evaluator  string           `gorm:"not null;default:''"` // the evaluator's endpoint; empty means none
 }
 
-func (dbIdentityLimit) TableName() string { return vfsmod.DBPrefix + "identity_limits" }
+func (dbIdentity) TableName() string { return vfsmod.DBPrefix + "identities" }
 
 // identityLimits is the limits of one identity in effect; 0 means no limit.
 type identityLimits struct {
@@ -33,37 +35,52 @@ type limitUpdate struct {
 	VFSes  *uint64
 }
 
-// findIdentityLimits returns the limits of an identity in effect: each limit vfs.set_quota set, and the one of def
-// for each it never set.
-func (db *DB) findIdentityLimits(id *astral.Identity, def identityLimits) (identityLimits, error) {
-	var rows []dbIdentityLimit
+// findIdentity returns the row of an identity, or an empty row when it has none.
+func (db *DB) findIdentity(id *astral.Identity) (*dbIdentity, error) {
+	var rows []dbIdentity
 
 	err := db.Where("identity = ?", id).Limit(1).Find(&rows).Error
 	switch {
 	case err != nil:
-		return identityLimits{}, err
+		return nil, err
 	case len(rows) == 0:
-		return def, nil
+		return &dbIdentity{Identity: id}, nil
 	}
 
+	return &rows[0], nil
+}
+
+// limits returns the limits of the identity in effect: each limit vfs.set_quota set, and the one of def for each it
+// never set.
+func (row *dbIdentity) limits(def identityLimits) identityLimits {
 	limits := def
-	if v := rows[0].ByteLimit; v != nil {
+	if v := row.ByteLimit; v != nil {
 		limits.Bytes = uint64(*v)
 	}
-	if v := rows[0].InodeLimit; v != nil {
+	if v := row.InodeLimit; v != nil {
 		limits.Inodes = uint64(*v)
 	}
-	if v := rows[0].VFSLimit; v != nil {
+	if v := row.VFSLimit; v != nil {
 		limits.VFSes = uint64(*v)
 	}
 
-	return limits, nil
+	return limits
+}
+
+// findIdentityLimits returns the limits of an identity in effect; see dbIdentity.limits.
+func (db *DB) findIdentityLimits(id *astral.Identity, def identityLimits) (identityLimits, error) {
+	row, err := db.findIdentity(id)
+	if err != nil {
+		return identityLimits{}, err
+	}
+
+	return row.limits(def), nil
 }
 
 // setIdentityLimits writes the limits of an identity that u gives and leaves the others as they are. An identity
 // without a row gets one, with null in each limit u leaves out.
 func (db *DB) setIdentityLimits(id *astral.Identity, u limitUpdate) error {
-	row := &dbIdentityLimit{Identity: id}
+	row := &dbIdentity{Identity: id}
 	var columns []string
 
 	for _, f := range []struct {
@@ -83,6 +100,18 @@ func (db *DB) setIdentityLimits(id *astral.Identity, u limitUpdate) error {
 		columns = append(columns, f.name)
 	}
 
+	return db.upsertIdentity(row, columns)
+}
+
+// setIdentityEvaluator writes the evaluator endpoint of an identity and leaves its limits as they are. An empty
+// endpoint clears it. An identity without a row gets one, with null limits.
+func (db *DB) setIdentityEvaluator(id *astral.Identity, endpoint string) error {
+	return db.upsertIdentity(&dbIdentity{Identity: id, Evaluator: endpoint}, []string{"evaluator"})
+}
+
+// upsertIdentity inserts row when its identity has none, or else writes the columns of row named in columns and
+// leaves the others as they are.
+func (db *DB) upsertIdentity(row *dbIdentity, columns []string) error {
 	conflict := clause.OnConflict{Columns: []clause.Column{{Name: "identity"}}}
 	if len(columns) == 0 {
 		conflict.DoNothing = true

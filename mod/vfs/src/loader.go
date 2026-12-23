@@ -57,8 +57,8 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 	}
 
 	endpoint := evaluatorPrefix + mod.identity.String() + ":" + vfsapi.MethodAuthorize
-	if err := mod.SetEvaluator(mod.identity, vfsapi.DefaultName, endpoint); err != nil {
-		return nil, fmt.Errorf("set the evaluator of the vfs of the node: %w", err)
+	if err := mod.SetEvaluator(mod.identity, endpoint); err != nil {
+		return nil, fmt.Errorf("set the evaluator of the node: %w", err)
 	}
 
 	return mod, nil

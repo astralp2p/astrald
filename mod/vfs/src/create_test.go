@@ -23,7 +23,7 @@ func TestCreateVFSDefaults(t *testing.T) {
 		t.Errorf("limits of the identity = %+v, want 1 GiB, 1,000,000 and 16", got)
 	}
 	var rows int64
-	mod.db.Model(&dbIdentityLimit{}).Count(&rows)
+	mod.db.Model(&dbIdentity{}).Count(&rows)
 	if rows != 0 {
 		t.Errorf("creating a VFS stored %d rows of limits, want none", rows)
 	}

@@ -30,12 +30,12 @@ func TestSetEvaluatorIsAllowedToTheVFSRootCallersAndAdministrators(t *testing.T)
 	callers := map[string]*astral.Identity{"vfs": vfs, "user": f.user, "node": f.mod.identity, "holder": f.holder}
 	for name, caller := range callers {
 		manageExpect[*astral.Ack](t, f.setEvaluator(t, caller, vfs, testEndpoint, ""))
-		if got := mustVolume(t, f.mod, vfs).Evaluator; got != testEndpoint {
+		if got := evaluatorOf(t, f.mod, vfs); got != testEndpoint {
 			t.Fatalf("%v set the evaluator to %q", name, got)
 		}
 
 		manageExpect[*astral.Ack](t, f.setEvaluator(t, caller, vfs, "", ""))
-		if got := mustVolume(t, f.mod, vfs).Evaluator; got != "" {
+		if got := evaluatorOf(t, f.mod, vfs); got != "" {
 			t.Fatalf("%v cleared the evaluator to %q", name, got)
 		}
 	}
@@ -48,7 +48,7 @@ func TestSetEvaluatorRefusesEveryoneElse(t *testing.T) {
 	vfs, other := astral.GenerateIdentity(), astral.GenerateIdentity()
 	createVFS(t, f.mod, vfs)
 	createVFS(t, f.mod, other)
-	if err := f.mod.SetEvaluator(vfs, defaultName, testEndpoint); err != nil {
+	if err := f.mod.SetEvaluator(vfs, testEndpoint); err != nil {
 		t.Fatal(err)
 	}
 
@@ -66,7 +66,7 @@ func TestSetEvaluatorRefusesEveryoneElse(t *testing.T) {
 		})
 	}
 
-	if got := mustVolume(t, f.mod, vfs).Evaluator; got != testEndpoint {
+	if got := evaluatorOf(t, f.mod, vfs); got != testEndpoint {
 		t.Fatalf("a refused caller changed the evaluator to %q", got)
 	}
 }
@@ -85,7 +85,7 @@ func TestSetEvaluatorRefusesTheNetwork(t *testing.T) {
 		})
 	}
 
-	if got := mustVolume(t, f.mod, vfs).Evaluator; got != "" {
+	if got := evaluatorOf(t, f.mod, vfs); got != "" {
 		t.Fatalf("a query from the network set the evaluator to %q", got)
 	}
 }
@@ -100,29 +100,49 @@ func TestSetEvaluatorRefusesAnEndpointOfAnotherForm(t *testing.T) {
 
 	for _, endpoint := range badEndpoints(vfs.String()) {
 		manageExpectError(t, f.setEvaluator(t, vfs, vfs, endpoint, ""), vfsapi.ErrInvalidEndpoint)
-		if got := mustVolume(t, f.mod, vfs).Evaluator; got != testEndpoint {
+		if got := evaluatorOf(t, f.mod, vfs); got != testEndpoint {
 			t.Fatalf("%.40q changed the evaluator to %q", endpoint, got)
 		}
 	}
 
 	for _, endpoint := range []string{"astral://" + f.user.String() + ":vfs.authorize", "astral://localnode:vfs.authorize"} {
 		manageExpect[*astral.Ack](t, f.setEvaluator(t, vfs, vfs, endpoint, ""))
-		if got := mustVolume(t, f.mod, vfs).Evaluator; got != endpoint {
+		if got := evaluatorOf(t, f.mod, vfs); got != endpoint {
 			t.Fatalf("stored %q, want %q", got, endpoint)
 		}
 	}
 }
 
-// TestSetEvaluatorChecksAuthorizationBeforeExistence: a stranger learns nothing about which VFSes exist, and an
-// unknown VFS answers no such vfs before its endpoint is checked.
-func TestSetEvaluatorChecksAuthorizationBeforeExistence(t *testing.T) {
+// TestSetEvaluatorActsOnAnIdentityWithoutAVFS: criterion 2. A stranger is refused; the identity itself sets its
+// evaluator, and a holder of the manage action names any op for it, though it has no VFS. Neither creates a VFS. The
+// zero identity answers not permitted.
+func TestSetEvaluatorActsOnAnIdentityWithoutAVFS(t *testing.T) {
 	f := newManageFixture(t)
-	missing := astral.GenerateIdentity()
+	id := astral.GenerateIdentity()
 
-	manageExpectError(t, f.setEvaluator(t, astral.GenerateIdentity(), missing, testEndpoint, ""), vfsapi.ErrNotPermitted)
-	manageExpectError(t, f.setEvaluator(t, f.holder, missing, testEndpoint, ""), vfsapi.ErrNoSuchVFS)
-	manageExpectError(t, f.setEvaluator(t, missing, missing, testEndpoint, ""), vfsapi.ErrNoSuchVFS)
-	manageExpectError(t, f.setEvaluator(t, f.holder, missing, "astral://localnode:vfs.statfs", ""), vfsapi.ErrNoSuchVFS)
+	manageExpectError(t, f.setEvaluator(t, astral.GenerateIdentity(), id, testEndpoint, ""), vfsapi.ErrNotPermitted)
+	if got := evaluatorOf(t, f.mod, id); got != "" {
+		t.Fatalf("a stranger set the evaluator to %q", got)
+	}
+
+	manageExpect[*astral.Ack](t, f.setEvaluator(t, id, id, testEndpoint, ""))
+	if got := evaluatorOf(t, f.mod, id); got != testEndpoint {
+		t.Fatalf("the identity set the evaluator to %q, want %q", got, testEndpoint)
+	}
+
+	const anyOp = "astral://localnode:vfs.statfs"
+	manageExpect[*astral.Ack](t, f.setEvaluator(t, f.holder, id, anyOp, ""))
+	if got := evaluatorOf(t, f.mod, id); got != anyOp {
+		t.Fatalf("the holder set the evaluator to %q, want %q", got, anyOp)
+	}
+	if n, err := f.mod.db.countVolumes(id); err != nil || n != 0 {
+		t.Fatalf("vfs.set_evaluator left %d VFSes, %v; want none", n, err)
+	}
+
+	zero := &astral.Identity{}
+	for _, caller := range []*astral.Identity{f.mod.identity, f.user, f.holder} {
+		manageExpectError(t, f.setEvaluator(t, caller, zero, testEndpoint, ""), vfsapi.ErrNotPermitted)
+	}
 }
 
 // TestSetEvaluatorOpRule: an administrator names any op of any identity; the VFS identity names vfs.authorize of
@@ -143,7 +163,7 @@ func TestSetEvaluatorOpRule(t *testing.T) {
 	for name, caller := range map[string]*astral.Identity{"user": f.user, "holder": f.holder} {
 		endpoint := "astral://" + other.String() + ":app.check"
 		manageExpect[*astral.Ack](t, f.setEvaluator(t, caller, vfs, endpoint, ""))
-		if got := mustVolume(t, f.mod, vfs).Evaluator; got != endpoint {
+		if got := evaluatorOf(t, f.mod, vfs); got != endpoint {
 			t.Fatalf("%v set the evaluator to %q", name, got)
 		}
 	}
