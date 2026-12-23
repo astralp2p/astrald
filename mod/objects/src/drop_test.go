@@ -47,8 +47,11 @@ func TestDrop_AcceptWithoutSaveStoresNothing(t *testing.T) {
 }
 
 // TestDrop_AcceptSavesOnce: a second Accept(true) is a no-op, so the object is stored once.
+//
+// why writers are counted: mem.Repository dedups identical content, so the byte count cannot show a second store.
+// Every store opens a writer, so the writer count does.
 func TestDrop_AcceptSavesOnce(t *testing.T) {
-	repo := mem.New("test", 0)
+	repo := &endTrackingRepo{Repository: mem.New("test", 0)}
 	drop := newDrop(astral.NewString8("x"), repo)
 
 	if err := drop.Accept(true); err != nil {
@@ -61,9 +64,15 @@ func TestDrop_AcceptSavesOnce(t *testing.T) {
 	if !drop.saved {
 		t.Error("the drop is not marked saved")
 	}
+	if len(repo.writers) != 1 {
+		t.Fatalf("first Accept(true) opened %d writers; want 1", len(repo.writers))
+	}
 
 	if err := drop.Accept(true); err != nil {
 		t.Fatalf("second Accept(true): %v", err)
+	}
+	if len(repo.writers) != 1 {
+		t.Errorf("the second Accept(true) opened a writer (%d in all); want the save skipped", len(repo.writers))
 	}
 	if got := repo.Used(); got != used {
 		t.Errorf("repository holds %d bytes after the second Accept(true); want %d", got, used)
