@@ -16,18 +16,17 @@ type opCreateArgs struct {
 
 // OpCreate creates the VFS of an identity named name and answers ack. A VFS that exists is left as it is and
 // answers ack. The zero identity answers not permitted, a name that breaks the rules invalid name, and a new VFS of
-// an identity that holds as many VFSes as its VFS limit no vfses left.
+// an identity that holds as many VFSes as its VFS limit no vfses left. An identity that may create its own VFSes
+// (isHosted) names its own from any origin; any other call needs ManageAction and a local caller.
 func (mod *Module) OpCreate(ctx *astral.Context, q *routing.IncomingQuery, args opCreateArgs) error {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// why: a caller off a link has no standing to administer this node's VFSes.
-	if q.Origin() == astral.OriginNetwork {
-		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
-	}
-
 	name := argName(args.Name)
-	if !mod.Auth.Authorize(ctx, manageActionOf(q.Caller(), args.VFS, name)) {
+	own := q.Caller().IsEqual(args.VFS) && mod.isHosted(ctx, q.Caller())
+
+	// why the origin: a caller off a link has no standing to administer this node's VFSes.
+	if !own && (q.Origin() == astral.OriginNetwork || !mod.Auth.Authorize(ctx, manageActionOf(q.Caller(), args.VFS, name))) {
 		return ch.Send(astral.Err(vfsapi.ErrNotPermitted))
 	}
 

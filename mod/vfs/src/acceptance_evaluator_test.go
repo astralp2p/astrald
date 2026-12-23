@@ -236,13 +236,13 @@ func TestAcceptanceEvaluatorIsNotAskedAboutTheOwnerOrTheUser(t *testing.T) {
 	e, stop := a.serveEvaluator(owner)
 	e.answer.Store(int32(answerNo))
 
+	if !a.mayRead(owner, owner) || !a.mayWrite(owner, owner, "/by-owner") {
+		t.Fatal("the owner was refused on its own VFS")
+	}
 	if answer, err := a.call(a.as(user), "vfs.ls", query.Args{"vfs": owner.id, "path": "/"}); err != nil {
 		t.Fatalf("vfs.ls as the user: %v", err)
 	} else if _, refused := answer.(astral.Error); refused {
 		t.Fatalf("the user was refused: %v", answer)
-	}
-	if !a.mayRead(owner, owner) || !a.mayWrite(owner, owner, "/by-owner") {
-		t.Fatal("the owner was refused on its own VFS")
 	}
 	if got := e.questions(); len(got) != 0 {
 		t.Fatalf("the evaluator was asked %v about the owner and the user", got)
@@ -291,18 +291,5 @@ func TestAcceptanceEvaluatorIsAskedAboutItsOwnVFSOnly(t *testing.T) {
 		query.Args{"vfs": owner.id, "endpoint": "astral://" + caller.id.String() + ":vfs.authorize"})
 	if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfs.ErrNotPermitted.Error() {
 		t.Fatalf("vfs.set_evaluator by a stranger answered %#v, %v; want not permitted", answer, err)
-	}
-}
-
-// TestAcceptanceRegisterWithoutAVFS: apphost.register with the VFS switch off leaves no VFS, so the app holds no
-// vfs.owner_role.
-func TestAcceptanceRegisterWithoutAVFS(t *testing.T) {
-	a := startAcceptanceNode(t)
-	a.claim()
-	app := a.registerAppWith(&apphost.RegisterRequest{Vfs: astral.NewBool(false)})
-
-	answer, err := a.call(app.client, "vfs.statfs", nil)
-	if e, isErr := answer.(astral.Error); err != nil || !isErr || e.Error() != vfs.ErrNotPermitted.Error() {
-		t.Fatalf("vfs.statfs answered %#v, %v; want not permitted", answer, err)
 	}
 }

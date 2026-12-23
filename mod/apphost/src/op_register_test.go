@@ -579,8 +579,8 @@ func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
 		t.Fatalf("filed name %q, origin %q, VFS %v, evaluator %v; want Player, https://player.example, true, false",
 			r.Name, r.Origin, r.RequestsVFS, r.RequestsEvaluator)
 	}
-	if len(rec.ids) != 1 || len(rec.evaluators) != 0 {
-		t.Fatalf("created %d VFSes and named %d evaluators; want 1 and none", len(rec.ids), len(rec.evaluators))
+	if len(rec.ids) != 0 || len(rec.evaluators) != 0 {
+		t.Fatalf("created %d VFSes and named %d evaluators; want none", len(rec.ids), len(rec.evaluators))
 	}
 }
 
@@ -695,7 +695,7 @@ func TestRegisterExpiredRequestProvisionsNothing(t *testing.T) {
 // TestUnclaimedNodeSelfApprovesOrRefuses: a node without a user, or without
 // the user module, files no request. With register_auto_approve on, the host
 // clause lets the node approve the registration itself: it mints the app,
-// creates its VFS and answers a token. With the switch off, it declines the
+// names it its own evaluator and answers a token. With the switch off, it declines the
 // call with the reason and mints nothing.
 func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 	for name, unclaim := range map[string]func(*Module){
@@ -735,8 +735,8 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 				if got := steps.taken(); !slices.Equal(got, want) {
 					t.Fatalf("took steps %q; want %q", got, want)
 				}
-				if len(rec.ids) != 1 || !rec.ids[0].IsEqual(token.Identity) {
-					t.Fatalf("created the VFSes of %v; want the VFS of %v", rec.ids, token.Identity)
+				if len(rec.evaluators) != 1 || !strings.HasPrefix(rec.evaluators[0], token.Identity.String()) {
+					t.Fatalf("named the evaluators %v; want the evaluator of %v", rec.evaluators, token.Identity)
 				}
 			})
 		}

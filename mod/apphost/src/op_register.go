@@ -71,8 +71,8 @@ type opRegisterArgs struct {
 // Icon and the caller's web origin are display fields of the request for the
 // approver, and the node verifies none of them. The request names the Icon by
 // the object that holds its bytes (storeIcon). Its Vfs and Evaluator, both on
-// when omitted, are asks of the request: a VFS of the app, and the app as its
-// own evaluator. The request asks for no clauses: the app gets the hosting contract from
+// when omitted, are asks of the request: the app becomes its own evaluator when
+// both are on. The app's first use of a VFS creates it. The request asks for no clauses: the app gets the hosting contract from
 // this node alone, and asks for others with apphost.request_contract.
 //
 // The optional nonce argument binds the call to its request, which holds the
@@ -140,7 +140,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	if err = mod.provisionAppVFS(filed, app); err != nil {
+	if err = mod.setAppEvaluator(filed, app); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 	return ch.Send(token)
@@ -455,28 +455,15 @@ func receiveRegisterRequest(ch *channel.Channel) (*apphostapi.RegisterRequest, e
 	return req, nil
 }
 
-// provisionAppVFS creates the default VFS of a new app when the request r
-// asks for one, and names the app its own evaluator, which answers for every
-// VFS of the app, when r asks for that too.
+// setAppEvaluator names a new app its own evaluator, which answers for every VFS of the app, when the request r asks
+// for that. The app's first use of a VFS creates it, so the node creates none here.
 //
-// why here: sys.register_manager provisions through ProvisionApp,
-// and the manager app gets no VFS.
-// why a direct call: the VFS belongs to the identity just made, and the
-// call is not an authorized query (VFS 6, section 11).
-// why the request and not the call: the approver approved the asks of the
-// request, and a call that re-attaches may ask for others.
-// why no rollback: a failure after this step leaves an empty VFS, and a
-// repeated registration is harmless because creating a VFS that exists
-// succeeds.
-// note: removing an app must remove its VFS; astrald has no way to remove
-// an app yet.
-func (mod *Module) provisionAppVFS(r *apphostapi.RegisterIdentityRequest, app *astral.Identity) error {
-	if !r.RequestsVFS {
-		return nil
-	}
-	if err := mod.VFS.CreateVFS(app, vfs.DefaultName); err != nil {
-		return err
-	}
+// why a direct call: the evaluator belongs to the identity just made, and the call is not an authorized query (VFS 6,
+// section 11).
+// why the request and not the call: the approver approved the asks of the request, and a call that re-attaches may ask
+// for others.
+// note: removing an app must remove its VFSes and its evaluator; astrald has no way to remove an app yet.
+func (mod *Module) setAppEvaluator(r *apphostapi.RegisterIdentityRequest, app *astral.Identity) error {
 	if !r.RequestsEvaluator {
 		return nil
 	}
