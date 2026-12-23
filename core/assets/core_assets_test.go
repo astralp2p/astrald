@@ -1,7 +1,10 @@
 package assets
 
 import (
+	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -107,5 +110,133 @@ func TestCoreAssetsOpenDatabaseErrors(t *testing.T) {
 				t.Fatalf("OpenDatabase(%q) = (%v, %v), want error %q", tt.dbName, db, err, tt.want)
 			}
 		})
+	}
+}
+
+// splitResources keeps config and data names in separate maps, so a passthrough
+// that reaches the wrong Resources method misses the value.
+type splitResources struct {
+	plainResources
+	config map[string][]byte
+	data   map[string][]byte
+}
+
+func newSplitResources() *splitResources {
+	return &splitResources{config: map[string][]byte{}, data: map[string][]byte{}}
+}
+
+func (r *splitResources) Read(name string) ([]byte, error) {
+	if b, ok := r.config[name]; ok {
+		return b, nil
+	}
+	return nil, resources.ErrNotFound
+}
+
+func (r *splitResources) Write(name string, b []byte) error {
+	r.config[name] = b
+	return nil
+}
+
+func (r *splitResources) ReadData(name string) ([]byte, error) {
+	if b, ok := r.data[name]; ok {
+		return b, nil
+	}
+	return nil, resources.ErrNotFound
+}
+
+func (r *splitResources) WriteData(name string, b []byte) error {
+	r.data[name] = b
+	return nil
+}
+
+func TestNewCoreAssetsOpensDefaultDatabase(t *testing.T) {
+	res := resources.NewMemResources()
+
+	a, err := NewCoreAssets(res)
+	if err != nil {
+		t.Fatalf("NewCoreAssets: %v", err)
+	}
+	if a.Database() == nil {
+		t.Fatal("Database() = nil, want the default database")
+	}
+	if a.Res() != resources.Resources(res) {
+		t.Fatal("Res() is not the resources NewCoreAssets was given")
+	}
+}
+
+func TestNewCoreAssetsFailsWithoutDatabase(t *testing.T) {
+	a, err := NewCoreAssets(plainResources{})
+	if err == nil || err.Error() != "database unavailable" {
+		t.Fatalf("NewCoreAssets(plain) = (%v, %v), want error %q", a, err, "database unavailable")
+	}
+	if a != nil {
+		t.Fatalf("NewCoreAssets(plain) assets = %v, want nil on error", a)
+	}
+}
+
+func TestCoreAssetsOpenDatabaseFileUnderDataRoot(t *testing.T) {
+	root := t.TempDir()
+	res, err := resources.NewFileResources(root, false)
+	if err != nil {
+		t.Fatalf("NewFileResources: %v", err)
+	}
+
+	a := &CoreAssets{res: res}
+	db, err := a.OpenDatabase("x")
+	if err != nil {
+		t.Fatalf("OpenDatabase(x): %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			sqlDB.Close()
+		}
+	})
+
+	if _, err := os.Stat(filepath.Join(res.DataRoot(), "x.db")); err != nil {
+		t.Fatalf("database file not under the data root: %v", err)
+	}
+}
+
+func TestCoreAssetsReadWritePassThroughToConfigNamespace(t *testing.T) {
+	res := newSplitResources()
+	a := &CoreAssets{res: res}
+
+	if err := a.Write("a", []byte("v")); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	got, err := a.Read("a")
+	if err != nil || !bytes.Equal(got, []byte("v")) {
+		t.Fatalf("Read(a) = (%q, %v), want %q", got, err, "v")
+	}
+	if _, ok := res.data["a"]; ok {
+		t.Fatal("Write reached the data namespace")
+	}
+	if _, err := a.Read("missing"); !errors.Is(err, resources.ErrNotFound) {
+		t.Fatalf("Read(missing) error = %v, want resources.ErrNotFound", err)
+	}
+}
+
+func TestCoreAssetsReadDataWriteDataPassThroughToDataNamespace(t *testing.T) {
+	res := newSplitResources()
+	a := &CoreAssets{res: res}
+
+	if err := a.WriteData("k", []byte("v")); err != nil {
+		t.Fatalf("WriteData: %v", err)
+	}
+	got, err := a.ReadData("k")
+	if err != nil || !bytes.Equal(got, []byte("v")) {
+		t.Fatalf("ReadData(k) = (%q, %v), want %q", got, err, "v")
+	}
+	if _, ok := res.config["k"]; ok {
+		t.Fatal("WriteData reached the config namespace")
+	}
+	if _, err := a.ReadData("missing"); !errors.Is(err, resources.ErrNotFound) {
+		t.Fatalf("ReadData(missing) error = %v, want resources.ErrNotFound", err)
+	}
+}
+
+func TestSQLiteDialectorReturnsDialector(t *testing.T) {
+	if SQLiteDialector("file::memory:") == nil {
+		t.Fatal("SQLiteDialector(dsn) = nil, want a dialector")
 	}
 }
