@@ -13,6 +13,7 @@ const addWatchFlags = vfsapi.InOnlyDir | vfsapi.InDontFollow | vfsapi.InExclUnli
 // watchStream is one open vfs.watch query with its watches, the counterpart of an inotify file descriptor.
 type watchStream struct {
 	vfs        *vfs
+	volID      int64
 	vfsWatches *vfsWatches
 	queue      *watchQueue
 
@@ -21,33 +22,34 @@ type watchStream struct {
 	lastWD  astral.Int32
 }
 
-// openWatchStream opens a stream on the VFS vfsID as caller. The caller closes it.
-func (mod *Module) openWatchStream(ctx *astral.Context, caller, vfsID *astral.Identity) (*watchStream, error) {
-	v := mod.vfsOf(caller, vfsID)
-	if _, err := v.volume(ctx, readAt("")); err != nil {
+// openWatchStream opens a stream on the VFS. The caller closes it.
+func (v *vfs) openWatchStream(ctx *astral.Context) (*watchStream, error) {
+	vol, err := v.volume(ctx, readAt(""))
+	if err != nil {
 		return nil, err
 	}
 
-	unlock := mod.lockVFS(v.id)
+	unlock := v.mod.lockVFS(vol.ID)
 	defer unlock()
 
-	watches, _ := mod.vfsWatches.Set(v.id.String(), newVFSWatches())
-	if watches.streams >= mod.config.WatchInstanceLimit {
+	watches, _ := v.mod.vfsWatches.Set(vol.ID, newVFSWatches())
+	if watches.streams >= v.mod.config.WatchInstanceLimit {
 		return nil, vfsapi.ErrTooManyInstances
 	}
 	watches.streams++
 
 	return &watchStream{
 		vfs:        v,
+		volID:      vol.ID,
 		vfsWatches: watches,
-		queue:      newWatchQueue(mod.config.WatchQueueLimit),
+		queue:      newWatchQueue(v.mod.config.WatchQueueLimit),
 		watches:    map[astral.Int32]*watch{},
 	}, nil
 }
 
 // close removes the watches of the stream.
 func (s *watchStream) close() {
-	unlock := s.vfs.mod.lockVFS(s.vfs.id)
+	unlock := s.vfs.mod.lockVFS(s.volID)
 	defer unlock()
 
 	for _, w := range s.watches {
@@ -66,7 +68,7 @@ func (s *watchStream) handleAddWatch(ctx *astral.Context, req *vfsapi.AddWatch) 
 	}
 
 	// why the answer is queued under the lock: it precedes every event of the watch.
-	unlock := s.vfs.mod.lockVFS(s.vfs.id)
+	unlock := s.vfs.mod.lockVFS(s.volID)
 	defer unlock()
 
 	wd, err := s.setWatch(row, req.Mask)
@@ -79,7 +81,7 @@ func (s *watchStream) handleAddWatch(ctx *astral.Context, req *vfsapi.AddWatch) 
 
 // handleRemoveWatch answers an rm_watch request with the last event of the watch and ack, or with an error.
 func (s *watchStream) handleRemoveWatch(req *vfsapi.RmWatch) error {
-	unlock := s.vfs.mod.lockVFS(s.vfs.id)
+	unlock := s.vfs.mod.lockVFS(s.volID)
 	defer unlock()
 
 	w := s.watches[req.WD]

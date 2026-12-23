@@ -67,15 +67,15 @@ func freshRootID(t *testing.T, mod *Module, vol *dbVolume) astral.ObjectID {
 	errRollback := errors.New("rollback")
 
 	err := mod.db.inTx(func(tx *DB) error {
-		if err := tx.Exec(`UPDATE vfs__entries SET object_id = NULL WHERE vfs = ? AND flags & ? != 0`,
-			vol.Identity, uint16(vfsapi.FlagFolder)).Error; err != nil {
+		if err := tx.Exec(`UPDATE vfs__entries SET object_id = NULL WHERE volume_id = ? AND flags & ? != 0`,
+			vol.ID, uint16(vfsapi.FlagFolder)).Error; err != nil {
 			return err
 		}
 		root, err := tx.findEntry(vol.RootID)
 		if err != nil {
 			return err
 		}
-		plan, err := planFolder(tx, vol.Identity, root, 0)
+		plan, err := planFolder(tx, vol.ID, root, 0)
 		if err != nil {
 			return err
 		}
@@ -245,7 +245,7 @@ func TestEmptyBucketDefersUntilRefilled(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	drainBucket(mod, vol.Identity)
+	drainBucket(mod, vol.ID)
 	start := clk.Now()
 
 	for clk.Now().Sub(start) < 9*time.Second {
@@ -291,13 +291,13 @@ func TestChargeAtLeastMinPerObject(t *testing.T) {
 	inVFS(t, mod, vol).write("/a/x", "1")
 	inVFS(t, mod, vol).write("/b/y", "2")
 
-	full := bucketTokens(mod, vol.Identity)
+	full := bucketTokens(mod, vol.ID)
 	clk.Advance(5 * time.Second)
 	if stepAll(mod) != 1 {
 		t.Fatal("no compute")
 	}
 
-	if spent := full - bucketTokens(mod, vol.Identity); spent != 3*4096 {
+	if spent := full - bucketTokens(mod, vol.ID); spent != 3*4096 {
 		t.Fatalf("charged %v, want 3 x 4096", spent)
 	}
 }
@@ -427,10 +427,10 @@ func TestRequestSpendsNoToken(t *testing.T) {
 	mod := testModule(t)
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 	inVFS(t, mod, vol).write("/docs/a", "x")
-	drainBucket(mod, vol.Identity)
+	drainBucket(mod, vol.ID)
 	dirClock(t, mod).Advance(time.Second)
 
-	tokens, pace := bucketTokens(mod, vol.Identity), mod.sched.nodeReadyAt()
+	tokens, pace := bucketTokens(mod, vol.ID), mod.sched.nodeReadyAt()
 	if tokens <= 0 || tokens >= float64(2*mod.config.DirectoryMinCharge) {
 		t.Fatalf("bucket %v, want some tokens, fewer than /docs and the root cost", tokens)
 	}
@@ -440,7 +440,7 @@ func TestRequestSpendsNoToken(t *testing.T) {
 	if !dirRepo(t, mod).has(entry.ID) {
 		t.Fatal("the request did not store the directory")
 	}
-	if got := bucketTokens(mod, vol.Identity); got != tokens {
+	if got := bucketTokens(mod, vol.ID); got != tokens {
 		t.Fatalf("bucket %v after the request, want %v", got, tokens)
 	}
 	if got := mod.sched.nodeReadyAt(); !got.Equal(pace) {
@@ -453,14 +453,14 @@ func TestRequestOnEmptyBucketIsUnchargedAndImmediate(t *testing.T) {
 	mod := testModule(t)
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 	inVFS(t, mod, vol).write("/docs/a", "x")
-	drainBucket(mod, vol.Identity)
+	drainBucket(mod, vol.ID)
 
 	entry := dirStat(t, mod, vol, "/docs")
 
 	if !dirRepo(t, mod).has(entry.ID) {
 		t.Fatal("the answered directory is not stored")
 	}
-	if tokens := bucketTokens(mod, vol.Identity); tokens != 0 {
+	if tokens := bucketTokens(mod, vol.ID); tokens != 0 {
 		t.Fatalf("bucket %v after the request, want 0", tokens)
 	}
 }
@@ -477,7 +477,7 @@ func TestRestartSeedsPendingVFSes(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	if !isPending(again, vol.Identity) {
+	if !isPending(again, vol.ID) {
 		t.Fatal("the VFS is not pending after the restart")
 	}
 	dirClock(t, again).Advance(5 * time.Second)
@@ -911,7 +911,7 @@ func TestWritebackSkipsReusedRowID(t *testing.T) {
 
 	answered := make(chan astral.ObjectID, 1)
 	go func() {
-		id, err := mod.folderObjectID(vol.Identity, old.ID)
+		id, err := mod.folderObjectID(vol.ID, old.ID)
 		if err != nil {
 			t.Error(err)
 		}
@@ -983,14 +983,14 @@ func TestRequestSharesInFlightCompute(t *testing.T) {
 
 	first := make(chan astral.ObjectID, 1)
 	go func() {
-		id, _ := mod.folderObjectID(vol.Identity, vol.RootID)
+		id, _ := mod.folderObjectID(vol.ID, vol.RootID)
 		first <- id
 	}()
 	<-entered
 
 	second := make(chan astral.ObjectID, 1)
 	go func() {
-		id, _ := mod.folderObjectID(vol.Identity, vol.RootID)
+		id, _ := mod.folderObjectID(vol.ID, vol.RootID)
 		second <- id
 	}()
 	select {
@@ -1029,7 +1029,7 @@ func TestTwoRequestsSameVFSSerialised(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			answers[i], _ = mod.folderObjectID(vol.Identity, row)
+			answers[i], _ = mod.folderObjectID(vol.ID, row)
 		}()
 	}
 	wg.Wait()
@@ -1119,7 +1119,7 @@ func TestCreateVFSMakesItPending(t *testing.T) {
 	mod := testModule(t)
 	vol := createVFS(t, mod, astral.GenerateIdentity())
 
-	if !isPending(mod, vol.Identity) {
+	if !isPending(mod, vol.ID) {
 		t.Fatal("a new VFS is not pending")
 	}
 	dirClock(t, mod).Advance(mod.config.DirectoryQuietTime)

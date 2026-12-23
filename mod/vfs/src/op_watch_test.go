@@ -349,9 +349,9 @@ func TestWatchEndsOnTooManyUnreadAnswers(t *testing.T) {
 func watchTestWaitFreed(t *testing.T, mod *Module, vol *dbVolume) {
 	t.Helper()
 
-	watches, _ := mod.vfsWatches.Get(vol.Identity.String())
+	watches, _ := mod.vfsWatches.Get(vol.ID)
 	freed := func() bool {
-		defer mod.lockVFS(vol.Identity)()
+		defer mod.lockVFS(vol.ID)()
 		if watches.streams != 0 {
 			return false
 		}
@@ -365,6 +365,23 @@ func watchTestWaitFreed(t *testing.T, mod *Module, vol *dbVolume) {
 		if time.Now().After(deadline) {
 			t.Fatal("the query is still open")
 		}
+	}
+}
+
+// TestWatchSeesOneNamedVFS: a query watches the VFS it names, and gets no event of another VFS of the identity.
+func TestWatchSeesOneNamedVFS(t *testing.T) {
+	f := newNamedFixture(t)
+	c := changeTestRoute(t, f.mod.OpWatch, f.id, map[string]any{"vfs": f.id.String(), "name": "a"})
+	changeTestAck(t, c.receive())
+	watchTestAdd(c, "/", vfsapi.InCreate)
+
+	watchTestWrite(t, f.mod, f.b, "/other", "x")
+	watchTestWrite(t, f.mod, f.a, "/own", "x")
+	watchTestExpect(c, []string{"1 CREATE own =x"}, "x")
+
+	for name, want := range map[string]error{"": vfsapi.ErrInvalidName, "c": vfsapi.ErrNoSuchVFS} {
+		args := map[string]any{"vfs": f.id.String(), "name": name}
+		changeTestErr(t, changeTestRoute(t, f.mod.OpWatch, f.id, args).receive(), want)
 	}
 }
 

@@ -2,7 +2,9 @@ package mobile
 
 import (
 	"bytes"
+	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -178,4 +180,79 @@ type closeSignalWriter struct {
 func (w *closeSignalWriter) Close() error {
 	close(w.closed)
 	return nil
+}
+
+func TestHandlerRouterRouteQueryTargetMismatch(t *testing.T) {
+	id := secp256k1.Identity(secp256k1.PublicKey(secp256k1.New()))
+	other := secp256k1.Identity(secp256k1.PublicKey(secp256k1.New()))
+	cnode, err := core.NewNode(id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var calls atomic.Int32
+	n := NewNode()
+	n.AddQueryHandler("player.", &testHandler{
+		serve: func(iq *InboundQuery) {
+			calls.Add(1)
+			iq.Reject()
+		},
+	})
+	router := &handlerRouter{node: n, cnode: cnode}
+
+	q := astral.Launch(&astral.Query{Caller: id, Target: other, QueryString: "player.play"})
+	w, err := router.RouteQuery(astral.NewContext(nil), q, nopWriteCloser{})
+	if w != nil || !errors.Is(err, &astral.ErrRouteNotFound{}) {
+		t.Fatalf("RouteQuery() = (%v, %v), want (nil, route not found)", w, err)
+	}
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("handler called %d times for another target, want 0", got)
+	}
+}
+
+// note: the handler blocks until the test releases it, so only the context can end RouteQuery.
+func TestHandlerRouterRouteQueryCanceled(t *testing.T) {
+	id := secp256k1.Identity(secp256k1.PublicKey(secp256k1.New()))
+	cnode, err := core.NewNode(id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	release := make(chan struct{})
+	accepted := make(chan bool, 1)
+	n := NewNode()
+	n.AddQueryHandler("player.", &testHandler{
+		serve: func(iq *InboundQuery) {
+			<-release
+			accepted <- iq.Accept() != nil
+		},
+	})
+	router := &handlerRouter{node: n, cnode: cnode}
+
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	cancel()
+
+	q := astral.Launch(&astral.Query{Caller: id, Target: id, QueryString: "player.play"})
+	w, err := router.RouteQuery(ctx, q, nopWriteCloser{})
+	close(release)
+
+	var rejected *astral.ErrRejected
+	if w != nil || !errors.As(err, &rejected) || rejected.Code != astral.CodeCanceled {
+		t.Fatalf("RouteQuery() = (%v, %v), want (nil, rejected with CodeCanceled)", w, err)
+	}
+
+	select {
+	case ok := <-accepted:
+		if ok {
+			t.Fatal("handler accepted a query that RouteQuery already rejected")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler did not return after release")
+	}
+}
+
+func TestHandlerRouterString(t *testing.T) {
+	if got := (&handlerRouter{}).String(); got != "mobile.wrapper" {
+		t.Fatalf("String() = %q, want %q", got, "mobile.wrapper")
+	}
 }

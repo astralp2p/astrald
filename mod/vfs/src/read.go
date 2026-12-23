@@ -17,7 +17,7 @@ const readRepository = "local"
 // note: a caller must not hold the lock of the VFS, nor be inside a transaction; the computation takes both.
 func (mod *Module) readEntry(vol *dbVolume, row *dbEntry) (*vfsapi.Entry, error) {
 	if row.isFolder() {
-		id, err := mod.folderObjectID(vol.Identity, row.ID)
+		id, err := mod.folderObjectID(vol.ID, row.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -62,6 +62,41 @@ func (mod *Module) findFileID(vol *dbVolume, names []string) (id astral.ObjectID
 	return *row.ObjectID, nil
 }
 
+// fillVolumeState fills the evaluator, the usage and the limits of info from one transaction. The evaluator is the
+// identity's. Usage and Inodes are the totals of the identity over all its VFSes, and Quota, InodeLimit and VFSLimit
+// its limits in effect, a limit vfs.set_quota never set taken from the config. VFSUsage and VFSInodes are the usage
+// of this VFS alone, and VFSCount is the number of VFSes of the identity.
+func (mod *Module) fillVolumeState(tx *DB, volID int64, info *vfsapi.Info) error {
+	vol, err := tx.findVolumeByID(volID)
+	if err != nil {
+		return err
+	}
+
+	identity, err := tx.findIdentity(vol.Identity)
+	if err != nil {
+		return err
+	}
+	limits := identity.limits(mod.config.identityLimits())
+
+	total, err := tx.measureIdentityUsage(vol.Identity)
+	if err != nil {
+		return err
+	}
+
+	count, err := tx.countVolumes(vol.Identity)
+	if err != nil {
+		return err
+	}
+
+	info.Evaluator = astral.String8(identity.Evaluator)
+	info.Usage, info.Inodes = astral.Uint64(total.Bytes), astral.Uint64(total.Inodes)
+	info.Quota, info.InodeLimit = astral.Uint64(limits.Bytes), astral.Uint64(limits.Inodes)
+	info.VFSUsage, info.VFSInodes = astral.Uint64(vol.Bytes), astral.Uint64(vol.Inodes)
+	info.VFSCount, info.VFSLimit = astral.Uint64(count), astral.Uint64(limits.VFSes)
+
+	return nil
+}
+
 // answerRaw accepts the query and copies the content to the caller.
 func answerRaw(q *routing.IncomingQuery, content io.Reader) error {
 	conn := q.AcceptRaw()
@@ -77,43 +112,34 @@ func answerRaw(q *routing.IncomingQuery, content io.Reader) error {
 }
 
 // vfsInfo returns the facts about a VFS for vfs.statfs and vfs.volumes. A limit of 0 means no limit. The root is
-// not an entry.
+// not an entry. The usage and the limits are those of the identity over all its VFSes; the VFS fields are this
+// VFS's own usage and the identity's count of VFSes and VFS limit.
 //
 // A cleared root is computed and stored at once, without tokens, as folderObjectID does.
 //
-// why: Root, Usage and Inodes are read in one transaction under the VFS lock, so they describe one state.
+// why: Root, the usage, the limits and the count are read in one transaction under the VFS lock, so they describe
+// one state.
 // note: a caller must not hold the lock of the VFS, nor be inside a transaction.
 func (mod *Module) vfsInfo(vol *dbVolume) (*vfsapi.Info, error) {
-	info := &vfsapi.Info{
-		VFS:        vol.Identity,
-		Quota:      astral.Uint64(vol.byteLimit()),
-		InodeLimit: astral.Uint64(vol.inodeLimit()),
-		Evaluator:  astral.String8(vol.Evaluator),
-	}
+	info := &vfsapi.Info{VFS: vol.Identity, Name: astral.String8(vol.Name)}
 
-	unlock := mod.lockCompute(vol.Identity)
+	unlock := mod.lockCompute(vol.ID)
 	defer unlock()
 
 	var plan *dirPlan
 
-	err := mod.runLockedTx(vol.Identity, func(tx *DB) error {
+	err := mod.runLockedTx(vol.ID, func(tx *DB) error {
 		root, err := tx.findEntry(vol.RootID)
 		if err != nil {
 			return err
 		}
 
-		if plan, err = planFolder(tx, vol.Identity, root, 0); err != nil {
+		if plan, err = planFolder(tx, vol.ID, root, 0); err != nil {
 			return err
 		}
+		info.Root = plan.ID
 
-		u, err := tx.measureUsage(vol.Identity)
-		if err != nil {
-			return err
-		}
-
-		info.Root, info.Usage, info.Inodes = plan.ID, astral.Uint64(u.Bytes), astral.Uint64(u.Inodes)
-
-		return nil
+		return mod.fillVolumeState(tx, vol.ID, info)
 	})
 	if err != nil {
 		return nil, err

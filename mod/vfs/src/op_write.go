@@ -10,7 +10,8 @@ type opWriteArgs struct {
 	In   string
 	Out  string
 	VFS  *astral.Identity
-	Path string `query:"required"`
+	Name *string // the VFS name; nil names vfsapi.DefaultName
+	Path string  `query:"required"`
 }
 
 // OpWrite creates or replaces a file. It answers ack when the writer is open, receives blobs until a
@@ -20,7 +21,7 @@ func (mod *Module) OpWrite(ctx *astral.Context, q *routing.IncomingQuery, args o
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	w, err := mod.Open(q.Caller(), args.VFS).Write(ctx, args.Path)
+	w, err := mod.openArg(q.Caller(), args.VFS, args.Name).Write(ctx, args.Path)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

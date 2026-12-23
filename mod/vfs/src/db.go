@@ -1,6 +1,8 @@
 package vfs
 
 import (
+	"errors"
+
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"gorm.io/gorm"
@@ -11,7 +13,7 @@ type DB struct {
 }
 
 func (db *DB) migrate() error {
-	if err := db.AutoMigrate(&dbVolume{}, &dbEntry{}, &dbReplacedDirectory{}, &dbDirGen{}); err != nil {
+	if err := db.AutoMigrate(&dbVolume{}, &dbEntry{}, &dbReplacedDirectory{}, &dbDirGen{}, &dbIdentity{}); err != nil {
 		return err
 	}
 
@@ -23,12 +25,22 @@ func (db *DB) inTx(fn func(tx *DB) error) error {
 	return db.Transaction(func(tx *gorm.DB) error { return fn(&DB{tx}) })
 }
 
-// findVolume returns the VFS of an identity, or vfsapi.ErrNoSuchVFS.
-func (db *DB) findVolume(id *astral.Identity) (*dbVolume, error) {
+// findVolume returns the VFS of an identity with a name, or vfsapi.ErrNoSuchVFS.
+func (db *DB) findVolume(id *astral.Identity, name string) (*dbVolume, error) {
+	return db.findVolumeWhere("identity = ? AND name = ?", id, name)
+}
+
+// findVolumeByID returns the VFS with a volume ID, or vfsapi.ErrNoSuchVFS.
+func (db *DB) findVolumeByID(volID int64) (*dbVolume, error) {
+	return db.findVolumeWhere("id = ?", volID)
+}
+
+// findVolumeWhere returns the first VFS a condition selects, or vfsapi.ErrNoSuchVFS.
+func (db *DB) findVolumeWhere(query string, args ...any) (*dbVolume, error) {
 	var rows []dbVolume
 
 	// why: Find with a limit, not First, so a miss logs no "record not found" line.
-	err := db.Where("identity = ?", id).Limit(1).Find(&rows).Error
+	err := db.Where(query, args...).Limit(1).Find(&rows).Error
 	switch {
 	case err != nil:
 		return nil, err
@@ -39,6 +51,19 @@ func (db *DB) findVolume(id *astral.Identity) (*dbVolume, error) {
 	return &rows[0], nil
 }
 
+// hasVolume reports whether an identity has at least one VFS, whatever its name.
+func (db *DB) hasVolume(id *astral.Identity) (bool, error) {
+	_, err := db.findVolumeWhere("identity = ?", id)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, vfsapi.ErrNoSuchVFS):
+		return false, nil
+	}
+
+	return false, err
+}
+
 // listVolumes returns every VFS in the order of creation.
 func (db *DB) listVolumes() (volumes []*dbVolume, err error) {
 	err = db.Order("id").Find(&volumes).Error
@@ -46,42 +71,36 @@ func (db *DB) listVolumes() (volumes []*dbVolume, err error) {
 	return
 }
 
-// createVolume inserts a VFS with its root folder. The root is its own parent.
-func (db *DB) createVolume(id *astral.Identity, byteLimit, inodeLimit uint64) error {
-	root := &dbEntry{
-		VFS:     id,
-		Flags:   uint16(vfsapi.FlagFolder),
-		ModTime: nodeTime(),
+// createVolume inserts a VFS with its root folder and returns it. The root is its own parent.
+//
+// why the order: the volume row comes first, so the root row gets its volume ID on insert; the root ID is
+// written back to the volume after. The caller runs it in one transaction, so no reader sees either half.
+func (db *DB) createVolume(id *astral.Identity, name string) (*dbVolume, error) {
+	vol := &dbVolume{
+		Identity: id,
+		Name:     name,
+	}
+	if err := db.Create(vol).Error; err != nil {
+		return nil, err
 	}
 
+	root := &dbEntry{
+		VolumeID: vol.ID,
+		Flags:    uint16(vfsapi.FlagFolder),
+		ModTime:  nodeTime(),
+	}
 	if err := db.insertEntry(root); err != nil {
-		return err
+		return nil, err
 	}
 
 	root.ParentID = root.ID
 	if err := db.Model(root).Update("parent_id", root.ID).Error; err != nil {
-		return err
+		return nil, err
 	}
 
-	return db.Create(&dbVolume{
-		Identity:   id,
-		RootID:     root.ID,
-		ByteLimit:  limitColumn(byteLimit),
-		InodeLimit: limitColumn(inodeLimit),
-	}).Error
-}
+	vol.RootID = root.ID
 
-// setVolumeLimits writes the byte limit and the inode limit of a VFS.
-func (db *DB) setVolumeLimits(volID int64, byteLimit, inodeLimit uint64) error {
-	return db.Model(&dbVolume{}).Where("id = ?", volID).Updates(map[string]any{
-		"byte_limit":  limitColumn(byteLimit),
-		"inode_limit": limitColumn(inodeLimit),
-	}).Error
-}
-
-// setVolumeEvaluator writes the evaluator endpoint of a VFS. An empty endpoint clears it.
-func (db *DB) setVolumeEvaluator(volID int64, endpoint string) error {
-	return db.Model(&dbVolume{}).Where("id = ?", volID).Update("evaluator", endpoint).Error
+	return vol, db.Model(vol).Update("root_id", root.ID).Error
 }
 
 // findEntry returns the row of an entry, or vfsapi.ErrNotFound.
@@ -290,9 +309,9 @@ func (db *DB) setFolderIDIfUnchanged(rowID, gen int64, id astral.ObjectID) (bool
 // counts once, and a folder counts nothing.
 //
 // note: the cost grows with the VFS; a change reads the stored usage instead (measureUsage).
-func (db *DB) countContent(vfsID *astral.Identity) (total uint64, err error) {
+func (db *DB) countContent(volID int64) (total uint64, err error) {
 	rows, err := db.Model(&dbEntry{}).
-		Where("vfs = ? AND flags & ? = 0", vfsID, uint16(vfsapi.FlagFolder)).
+		Where("volume_id = ? AND flags & ? = 0", volID, uint16(vfsapi.FlagFolder)).
 		Distinct("object_id").
 		Rows()
 	if err != nil {
@@ -312,15 +331,15 @@ func (db *DB) countContent(vfsID *astral.Identity) (total uint64, err error) {
 }
 
 // countEntries returns the number of entries of a VFS by counting them. The root is not counted.
-func (db *DB) countEntries(vfsID *astral.Identity) (count uint64, err error) {
+func (db *DB) countEntries(volID int64) (count uint64, err error) {
 	var n int64
 
-	err = db.Model(&dbEntry{}).Where("vfs = ? AND id <> parent_id", vfsID).Count(&n).Error
+	err = db.Model(&dbEntry{}).Where("volume_id = ? AND id <> parent_id", volID).Count(&n).Error
 
 	return uint64(n), err
 }
 
-// vfsUsage is what the limits of a VFS measure.
+// vfsUsage is what the byte and inode limits of an identity measure, of one VFS or of all VFSes of the identity.
 type vfsUsage struct {
 	Bytes  uint64
 	Inodes uint64
@@ -329,8 +348,8 @@ type vfsUsage struct {
 // measureUsage returns the stored usage of a VFS.
 //
 // why: every change keeps the stored usage in its transaction, so a change costs the same in any size of VFS.
-func (db *DB) measureUsage(vfsID *astral.Identity) (vfsUsage, error) {
-	vol, err := db.findVolume(vfsID)
+func (db *DB) measureUsage(volID int64) (vfsUsage, error) {
+	vol, err := db.findVolumeByID(volID)
 	if err != nil {
 		return vfsUsage{}, err
 	}
@@ -339,8 +358,8 @@ func (db *DB) measureUsage(vfsID *astral.Identity) (vfsUsage, error) {
 }
 
 // addUsage adds signed deltas to the stored usage of a VFS.
-func (db *DB) addUsage(vfsID *astral.Identity, bytes, inodes int64) error {
-	return db.Model(&dbVolume{}).Where("identity = ?", vfsID).Updates(map[string]any{
+func (db *DB) addUsage(volID int64, bytes, inodes int64) error {
+	return db.Model(&dbVolume{}).Where("id = ?", volID).Updates(map[string]any{
 		"bytes":  gorm.Expr("bytes + ?", bytes),
 		"inodes": gorm.Expr("inodes + ?", inodes),
 	}).Error
@@ -348,12 +367,12 @@ func (db *DB) addUsage(vfsID *astral.Identity, bytes, inodes int64) error {
 
 // holdsContent reports whether a file of a VFS has the content ObjectID.
 //
-// note: the lookup uses idx_vfs__entries_vfs_object, so it costs the same in any size of VFS.
-func (db *DB) holdsContent(vfsID *astral.Identity, id *astral.ObjectID) (bool, error) {
+// note: the lookup uses idx_vfs__entries_volume_object, so it costs the same in any size of VFS.
+func (db *DB) holdsContent(volID int64, id *astral.ObjectID) (bool, error) {
 	var ids []int64
 
 	err := db.Model(&dbEntry{}).
-		Where("vfs = ? AND object_id = ? AND flags & ? = 0", vfsID, id, uint16(vfsapi.FlagFolder)).
+		Where("volume_id = ? AND object_id = ? AND flags & ? = 0", volID, id, uint16(vfsapi.FlagFolder)).
 		Limit(1).Pluck("id", &ids).Error
 
 	return len(ids) > 0, err
@@ -382,21 +401,16 @@ func (db *DB) hasEntryWithObject(objectID *astral.ObjectID) (bool, error) {
 	return len(ids) > 0, err
 }
 
-// findVFSesWithObject returns each VFS that has a file or a cached folder with the ObjectID, once.
+// identityHoldsObject reports whether any VFS of an identity has a file or a cached folder with the ObjectID.
 //
-// note: Find loads every row before the caller asks another module, so no cursor holds the one connection.
-func (db *DB) findVFSesWithObject(id *astral.ObjectID) ([]*astral.Identity, error) {
-	var rows []dbEntry
+// note: Pluck loads its rows before the caller goes on, so no cursor holds the one connection.
+func (db *DB) identityHoldsObject(identity *astral.Identity, id *astral.ObjectID) (bool, error) {
+	var ids []int64
 
-	err := db.Model(&dbEntry{}).Distinct("vfs").Where("object_id = ?", id).Find(&rows).Error
-	if err != nil {
-		return nil, err
-	}
+	err := db.Model(&dbEntry{}).
+		Joins("JOIN vfs__volumes v ON v.id = vfs__entries.volume_id").
+		Where("vfs__entries.object_id = ? AND v.identity = ?", id, identity).
+		Limit(1).Pluck("vfs__entries.id", &ids).Error
 
-	ids := make([]*astral.Identity, 0, len(rows))
-	for _, row := range rows {
-		ids = append(ids, row.VFS)
-	}
-
-	return ids, nil
+	return len(ids) > 0, err
 }

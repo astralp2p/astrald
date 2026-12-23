@@ -1,8 +1,6 @@
 package vfs
 
 import (
-	"slices"
-
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
@@ -23,15 +21,20 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 	}
 }
 
-// hasVFS answers for the caller only, so a contract cannot hand the role on.
+// hasVFS reports whether the actor has any VFS, whatever its name. It answers for the caller only, so a contract
+// cannot hand the role on.
 func (mod *Module) hasVFS(ctx *astral.Context, r *vfsapi.OwnerRole) bool {
 	if authmod.HopsBelow(ctx) > 0 {
 		return false
 	}
-	_, err := mod.db.findVolume(r.Actor())
-	return err == nil
+	has, err := mod.db.hasVolume(r.Actor())
+	if err != nil {
+		mod.log.Log("find the VFSes of %v: %v", r.Actor(), err)
+	}
+	return has
 }
 
+// ownsRead and ownsWrite allow an identity every VFS it holds, whatever its name.
 func ownsRead(_ *astral.Context, a *vfsapi.ReadAction) bool {
 	return a.Actor().IsEqual(a.VFSID)
 }
@@ -52,17 +55,18 @@ func (mod *Module) holdsSearch(_ *astral.Context, a *objectsapi.SearchObjectActi
 	return mod.holds(a.Actor(), a.ObjectID)
 }
 
-// holds reports whether the VFS of actor has a file, or a folder whose current directory has, the complete ObjectID.
+// holds reports whether any VFS of actor has a file, or a folder whose current directory has, the complete
+// ObjectID.
 func (mod *Module) holds(actor *astral.Identity, id *astral.ObjectID) bool {
-	if id.IsPartial() {
+	if id.IsPartial() || actor.IsZero() {
 		return false
 	}
 
-	vfsIDs, err := mod.db.findVFSesWithObject(id)
+	held, err := mod.db.identityHoldsObject(actor, id)
 	if err != nil {
-		mod.log.Log("find the VFSes of %v: %v", id, err)
+		mod.log.Log("find the VFSes of %v that hold %v: %v", actor, id, err)
 		return false
 	}
 
-	return slices.ContainsFunc(vfsIDs, actor.IsEqual)
+	return held
 }

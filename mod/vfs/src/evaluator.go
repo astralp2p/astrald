@@ -1,7 +1,6 @@
 package vfs
 
 import (
-	"errors"
 	"regexp"
 	"strings"
 
@@ -19,27 +18,24 @@ var evaluatorName = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
 // maxEndpointLen is the longest endpoint mod.vfs.info carries.
 const maxEndpointLen = 255
 
-// SetEvaluator sets the evaluator of a VFS as the node, which names any op; see vfs.Module.
+// SetEvaluator sets the evaluator of an identity as the node, which names any op; see vfs.Module.
 func (mod *Module) SetEvaluator(id *astral.Identity, endpoint string) error {
 	return mod.setEvaluator(id, endpoint, true)
 }
 
-// setEvaluator writes the evaluator endpoint of the VFS id; an empty endpoint clears it. Unless anyOp, the endpoint
-// names vfs.authorize, or any op on id.
+// setEvaluator writes the evaluator endpoint of id, which answers for all the VFSes of id; an empty endpoint clears
+// it. The identity needs no VFS. Unless anyOp, the endpoint names vfs.authorize, or any op on id. The zero identity
+// is refused.
 //
 // why the op rule: the node asks the evaluator as itself, so an app naming any op of another identity would make
 // the node run that op.
-// note: the lock is taken before the existence check, and existence is checked before the endpoint.
+// why no lock: the endpoint is one column of the identity's row, written by one statement in its own transaction.
 func (mod *Module) setEvaluator(id *astral.Identity, endpoint string, anyOp bool) error {
-	return mod.runLockedTx(id, func(tx *DB) error {
-		vol, err := tx.findVolume(id)
-		if err != nil {
-			return err
-		}
-		if endpoint == "" {
-			return tx.setVolumeEvaluator(vol.ID, "")
-		}
+	if id.IsZero() {
+		return vfsapi.ErrNotPermitted
+	}
 
+	if endpoint != "" {
 		target, op, ok := parseEvaluator(endpoint)
 		switch {
 		case !ok:
@@ -47,8 +43,9 @@ func (mod *Module) setEvaluator(id *astral.Identity, endpoint string, anyOp bool
 		case !anyOp && op != vfsapi.MethodAuthorize && !isIdentity(target, id):
 			return vfsapi.ErrNotPermitted
 		}
-		return tx.setVolumeEvaluator(vol.ID, endpoint)
-	})
+	}
+
+	return mod.db.setIdentityEvaluator(id, endpoint)
 }
 
 // parseEvaluator splits endpoint, astral://<identity-or-alias>:<op> within maxEndpointLen, into target and op.
@@ -62,10 +59,13 @@ func parseEvaluator(endpoint string) (target, op string, ok bool) {
 	return target, op, ok && evaluatorName.MatchString(target) && evaluatorName.MatchString(op)
 }
 
-// askEvaluator asks the evaluator of the VFS whether the actor of the action may do it. A VFS that does not exist,
-// names no evaluator, or holds an endpoint parseEvaluator refuses, refuses without a question. A
-// failure, a timeout or any answer but yes refuses.
+// askEvaluator asks the evaluator of the VFS identity whether the actor of the action may do it. The identity has
+// one evaluator, which answers for all its VFSes; the action carries the name of the VFS. An identity that names no
+// evaluator, or holds an endpoint parseEvaluator refuses, refuses without a question. A failure, a timeout or any
+// answer but yes refuses.
 //
+// note: the question comes before the VFS is found (volume), so the evaluator may be asked about a name the
+// identity does not hold.
 // note: nothing remembers an answer; every call puts the question again.
 // note: the timeout is the auth module's default for an external question.
 func (v *vfs) askEvaluator(ctx *astral.Context, action auth.Authorizable) bool {
@@ -74,32 +74,31 @@ func (v *vfs) askEvaluator(ctx *astral.Context, action auth.Authorizable) bool {
 		return false
 	}
 
-	vol, err := mod.db.findVolume(vfsID)
+	row, err := mod.db.findIdentity(vfsID)
 	switch {
-	case errors.Is(err, vfsapi.ErrNoSuchVFS):
-		return false
 	case err != nil:
 		mod.log.Log("find the evaluator of %v: %v", vfsID, err)
 		return false
-	case vol.Evaluator == "":
+	case row.Evaluator == "":
 		return false
 	}
+	endpoint := row.Evaluator
 
 	// why: a row written before the check, or by hand, must not reach another op or another transport.
-	if _, _, ok := parseEvaluator(vol.Evaluator); !ok {
-		mod.log.Logv(1, "evaluator %v of %v is not an evaluator endpoint", vol.Evaluator, vfsID)
+	if _, _, ok := parseEvaluator(endpoint); !ok {
+		mod.log.Logv(1, "evaluator %v of %v is not an evaluator endpoint", endpoint, vfsID)
 		return false
 	}
 
-	ask, err := mod.Auth.NewAuthorizeAsk(vol.Evaluator, 0)
+	ask, err := mod.Auth.NewAuthorizeAsk(endpoint, 0)
 	if err != nil {
-		mod.log.Logv(1, "evaluator %v of %v: %v", vol.Evaluator, vfsID, err)
+		mod.log.Logv(1, "evaluator %v of %v: %v", endpoint, vfsID, err)
 		return false
 	}
 
 	allow, err := ask.Ask(ctx, action)
 	if err != nil {
-		mod.log.Logv(1, "evaluator %v of %v: %v", vol.Evaluator, vfsID, err)
+		mod.log.Logv(1, "evaluator %v of %v: %v", endpoint, vfsID, err)
 		return false
 	}
 

@@ -14,7 +14,7 @@ func TestTouchSetsTheNodeTimeOfFilesAndFolders(t *testing.T) {
 	if err := mod.db.setEntryTime(vol.RootID, testModTime); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -60,7 +60,7 @@ func TestTouchAFolderKeepsItsOwnCachedIDAndClearsAncestors(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	dir := addFolder(t, mod, vol, vol.RootID, "d")
 	addFile(t, mod, vol, dir.ID, "f", "x")
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatal(err)
 	}
 	cached := changeTestMustFind(t, mod, vol, "/d").ObjectID

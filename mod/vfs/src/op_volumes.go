@@ -36,7 +36,7 @@ func (mod *Module) OpVolumes(ctx *astral.Context, q *routing.IncomingQuery, args
 	for _, vol := range volumes {
 		info, err := mod.vfsInfo(vol)
 		if err != nil {
-			mod.log.Error("vfs.volumes: info of %v: %v", vol.Identity, err)
+			mod.log.Error("vfs.volumes: info of %v %v: %v", vol.Identity, vol.Name, err)
 			return ch.Send(astral.Err(err))
 		}
 

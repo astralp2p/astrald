@@ -12,7 +12,8 @@ type opTouchArgs struct {
 	In   string
 	Out  string
 	VFS  *astral.Identity
-	Path string `query:"required"`
+	Name *string // the VFS name; nil names vfsapi.DefaultName
+	Path string  `query:"required"`
 }
 
 // OpTouch sets the modification time of a file or a folder to the node's time and answers the touched entry.
@@ -21,7 +22,7 @@ func (mod *Module) OpTouch(ctx *astral.Context, q *routing.IncomingQuery, args o
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	entry, err := mod.Open(q.Caller(), args.VFS).Chtimes(ctx, args.Path, time.Now())
+	entry, err := mod.openArg(q.Caller(), args.VFS, args.Name).Chtimes(ctx, args.Path, time.Now())
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

@@ -11,30 +11,40 @@ import (
 )
 
 // computeAllowance checks the target of a write and returns how many bytes the stream may carry: the bytes left
-// under the byte limit plus the size of the file being replaced.
+// under the byte limit of the identity of the VFS, over all its VFSes, plus the size of the file being replaced.
+//
+// note: a coarse bound; the exact check runs in the transaction after the commit.
 func (mod *Module) computeAllowance(vol *dbVolume, names []string) (uint64, error) {
 	replaced, err := mod.findReplacedFile(vol, names)
 	if err != nil {
 		return 0, err
 	}
 
-	limit := vol.byteLimit()
-	if limit == 0 {
-		return math.MaxUint64, nil
-	}
-
-	usage, err := mod.db.measureUsage(vol.Identity)
+	limits, err := mod.db.findIdentityLimits(vol.Identity, mod.config.identityLimits())
 	if err != nil {
 		return 0, err
 	}
 
-	// note: a coarse bound; the exact check runs in the transaction after the commit.
-	allowed := limit - min(usage.Bytes, limit)
-	if replaced != nil && replaced.ObjectID != nil {
-		allowed += replaced.ObjectID.Size
+	total, err := mod.db.measureIdentityUsage(vol.Identity)
+	if err != nil {
+		return 0, err
+	}
+
+	allowed := bytesLeft(total.Bytes, limits.Bytes)
+	if replaced != nil && replaced.ObjectID != nil && allowed != math.MaxUint64 {
+		allowed += min(replaced.ObjectID.Size, math.MaxUint64-allowed)
 	}
 
 	return allowed, nil
+}
+
+// bytesLeft returns the bytes left under a limit; a limit of 0 leaves math.MaxUint64.
+func bytesLeft(used, limit uint64) uint64 {
+	if limit == 0 {
+		return math.MaxUint64
+	}
+
+	return limit - min(used, limit)
 }
 
 // findReplacedFile returns the file a write would replace, or nil when the path names no entry yet. A folder at the
@@ -89,10 +99,10 @@ func receiveContent(ctx *astral.Context, ch *channel.Channel, w vfsapi.FileWrite
 }
 
 // recordFile records the committed content at the path in one change: missing parents are created, a file there
-// is replaced, and both limits are checked exactly.
+// is replaced, and the byte and inode limits of the identity are checked exactly.
 func (mod *Module) recordFile(vol *dbVolume, names []string, id astral.ObjectID) (row *dbEntry, err error) {
 	err = mod.changeVFS(vol, func(c *change) error {
-		before, err := c.tx.measureUsage(c.vol.Identity)
+		before, err := c.tx.measureUsage(c.vol.ID)
 		if err != nil {
 			return err
 		}

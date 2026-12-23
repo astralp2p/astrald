@@ -15,11 +15,12 @@ type access struct {
 func readAt(path string) access  { return access{path: path} }
 func writeAt(path string) access { return access{write: true, path: path} }
 
-func (a access) action(caller, vfsID *astral.Identity) auth.Authorizable {
+// action returns the action that asks for the access to the VFS of vfsID named name.
+func (a access) action(caller, vfsID *astral.Identity, name string) auth.Authorizable {
 	base := auth.NewCheck(caller)
 	path := astral.String16(a.path)
 	if a.write {
-		return &vfsapi.WriteAction{Check: base, VFSID: vfsID, Path: path}
+		return &vfsapi.WriteAction{Check: base, VFSID: vfsID, Name: astral.String8(name), Path: path}
 	}
-	return &vfsapi.ReadAction{Check: base, VFSID: vfsID, Path: path}
+	return &vfsapi.ReadAction{Check: base, VFSID: vfsID, Name: astral.String8(name), Path: path}
 }

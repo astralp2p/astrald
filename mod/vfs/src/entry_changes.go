@@ -15,7 +15,7 @@ func (c *change) createFolder(names []string) error {
 		return nil
 	}
 
-	before, err := c.tx.measureUsage(c.vol.Identity)
+	before, err := c.tx.measureUsage(c.vol.ID)
 	if err != nil {
 		return err
 	}
@@ -49,7 +49,7 @@ func (c *change) moveEntry(from, to []string) (*vfsapi.Entry, error) {
 		return nil, vfsapi.ErrInvalidPath
 	}
 
-	before, err := c.tx.measureUsage(c.vol.Identity)
+	before, err := c.tx.measureUsage(c.vol.ID)
 	if err != nil {
 		return nil, err
 	}

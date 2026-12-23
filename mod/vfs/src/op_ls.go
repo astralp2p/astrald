@@ -10,6 +10,7 @@ type opLsArgs struct {
 	In   string
 	Out  string
 	VFS  *astral.Identity
+	Name *string // the VFS name; nil names vfsapi.DefaultName
 	Path *string
 }
 
@@ -23,7 +24,7 @@ func (mod *Module) OpLs(ctx *astral.Context, q *routing.IncomingQuery, args opLs
 		path = *args.Path
 	}
 
-	entries, err := mod.Open(q.Caller(), args.VFS).Ls(ctx, path)
+	entries, err := mod.openArg(q.Caller(), args.VFS, args.Name).Ls(ctx, path)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

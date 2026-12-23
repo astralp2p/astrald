@@ -55,8 +55,9 @@ func TestFilesRoundTripOnRealVFS(t *testing.T) {
 	}
 }
 
-// why: the vfs cuts off a stream over its byte limit and answers at once, which
-// must reach the store as ErrFull and not block the write.
+// why: the vfs cuts off a stream over the byte limit of the node's identity,
+// which byte_limit sets, and answers at once, which must reach the store as
+// ErrFull and not block the write.
 func TestFilesWriteOverByteLimitIsErrFullOnRealVFS(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "", "vfs": "byte_limit: 1000\n"})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
