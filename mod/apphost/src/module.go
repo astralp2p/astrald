@@ -16,7 +16,6 @@ import (
 	"github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/sys"
 	"github.com/astralp2p/astrald/mod/user"
-	"github.com/astralp2p/astrald/mod/vfs"
 )
 
 var _ apphost.Module = &Module{}
@@ -27,7 +26,6 @@ type Deps struct {
 	Dir     dir.Module
 	Objects objects.Module
 	Sys     sys.Module
-	VFS     vfs.Module
 }
 
 type OptionalDeps struct {

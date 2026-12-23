@@ -422,10 +422,10 @@ func TestAcceptanceKeypairChain(t *testing.T) {
 	}
 }
 
-// TestAcceptanceRegisterCreatesTheVFS (acceptance criterion 16, as a Go test): apphost.register leaves the new
-// app with a VFS that vfs.statfs, called by the app, reports with the default limits of its identity, 1 GiB,
+// TestAcceptanceANewAppHasTheDefaultLimits (acceptance criterion 16, as a Go test): vfs.statfs, called by a new
+// app, creates its VFS and reports it with the default limits of its identity, 1 GiB,
 // 1,000,000 inodes and 16 VFSes, of which it holds one.
-func TestAcceptanceRegisterCreatesTheVFS(t *testing.T) {
+func TestAcceptanceANewAppHasTheDefaultLimits(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
 	app := a.registerApp()

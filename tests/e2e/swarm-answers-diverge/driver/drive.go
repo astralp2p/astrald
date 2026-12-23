@@ -54,9 +54,7 @@ func drive(path string) error {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(driveTimeout)
 	defer cancel()
 
-	// why no VFS: the scenario reads no file of the app.
-	noVFS := astral.Bool(false)
-	if _, err = apphostcli.New(nil, host.Client).RegisterWith(ctx, &apphost.RegisterRequest{Name: appName, Vfs: &noVFS}); err != nil {
+	if _, err = apphostcli.New(nil, host.Client).RegisterWith(ctx, &apphost.RegisterRequest{Name: appName}); err != nil {
 		return fmt.Errorf("register an app on node2: %w", err)
 	}
 	requestID, err := findRequest(ctx, host)

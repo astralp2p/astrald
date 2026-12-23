@@ -38,12 +38,12 @@ func (a *acceptanceNode) sign(contract *authapi.Contract) {
 	}
 }
 
-// TestAcceptanceFirstUseCreatesTheVFS: criterion 7. An app that registered without asking for a VFS writes to its own,
+// TestAcceptanceFirstUseCreatesTheVFS: criterion 7. A registered app writes to its own VFS,
 // and to a named one; nobody else's call creates one for it.
 func TestAcceptanceFirstUseCreatesTheVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	user := a.claim()
-	app := a.registerAppWith(&apphost.RegisterRequest{Vfs: astral.NewBool(false)})
+	app := a.registerApp()
 
 	answer, err := a.call(a.as(user), "vfs.statfs", query.Args{"vfs": app.id})
 	expectError(t, "vfs.statfs by the user before the first use", answer, err, vfs.ErrNoSuchVFS)

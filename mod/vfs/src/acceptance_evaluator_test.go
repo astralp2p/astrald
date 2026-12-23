@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/apphost"
 	apphostapiclient "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
@@ -96,25 +95,16 @@ func (e *evaluatorApp) questions() []string {
 	return list
 }
 
-// registerAppWith registers a new app through apphost.register with req.
-func (a *acceptanceNode) registerAppWith(req *apphost.RegisterRequest) *acceptanceApp {
+// registerEvaluator registers a new app that names itself the evaluator of its own identity.
+func (a *acceptanceNode) registerEvaluator() *acceptanceApp {
 	a.t.Helper()
 
-	ch := a.mustChannel(a.tokenless(), "apphost.register", nil)
-	if err := ch.Send(req); err != nil {
-		a.t.Fatalf("send the register request: %v", err)
-	}
+	app := a.registerApp()
+	answer, err := a.call(app.client, "vfs.set_evaluator",
+		query.Args{"vfs": app.id, "endpoint": "astral://" + app.id.String() + ":vfs.authorize"})
+	expectAck(a.t, "vfs.set_evaluator by the app", answer, err)
 
-	answer, err := ch.Receive()
-	if err != nil {
-		a.t.Fatalf("apphost.register: %v", err)
-	}
-	token, ok := answer.(*apphost.AccessToken)
-	if !ok {
-		a.t.Fatalf("apphost.register answered %#v", answer)
-	}
-
-	return &acceptanceApp{id: token.Identity, token: string(token.Token), client: a.withToken(string(token.Token))}
+	return app
 }
 
 // serveEvaluator serves vfs.authorize as app until it returns its stop function or the test ends.
@@ -193,17 +183,17 @@ func (a *acceptanceNode) mayWrite(caller, owner *acceptanceApp, path string) boo
 	return !refused
 }
 
-// TestAcceptanceEvaluatorDecidesForRefusedCallers: an app registered with the defaults evaluates its own VFS; a
+// TestAcceptanceEvaluatorDecidesForRefusedCallers: an app that names itself evaluates its own VFS; a
 // caller without a permit reads and writes it when the app answers yes, and is refused when it answers no, with
 // an error, or too late.
 func TestAcceptanceEvaluatorDecidesForRefusedCallers(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
-	owner := a.registerApp()
-	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	owner := a.registerEvaluator()
+	caller := a.registerApp()
 
 	if got, want := a.evaluatorOf(owner), "astral://"+owner.id.String()+":vfs.authorize"; got != want {
-		t.Fatalf("the registered app's evaluator is %q; want %q", got, want)
+		t.Fatalf("the app's evaluator is %q; want %q", got, want)
 	}
 
 	e, _ := a.serveEvaluator(owner)
@@ -230,8 +220,8 @@ func TestAcceptanceEvaluatorDecidesForRefusedCallers(t *testing.T) {
 func TestAcceptanceEvaluatorIsNotAskedAboutTheOwnerOrTheUser(t *testing.T) {
 	a := startAcceptanceNode(t)
 	user := a.claim()
-	owner := a.registerApp()
-	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	owner := a.registerEvaluator()
+	caller := a.registerApp()
 
 	e, stop := a.serveEvaluator(owner)
 	e.answer.Store(int32(answerNo))
@@ -259,8 +249,8 @@ func TestAcceptanceEvaluatorIsNotAskedAboutTheOwnerOrTheUser(t *testing.T) {
 func TestAcceptanceEvaluatorIsAskedAboutItsOwnVFSOnly(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
-	owner, other := a.registerApp(), a.registerApp()
-	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	owner, other := a.registerEvaluator(), a.registerEvaluator()
+	caller := a.registerApp()
 
 	e, _ := a.serveEvaluator(owner)
 	e.answer.Store(int32(answerYes))

@@ -60,7 +60,7 @@ func hostingAuthority(t *testing.T, self *astral.Identity) (*authsrc.Module, *Mo
 	l.SetFilter(func(*log.Entry) bool { return false })
 
 	node := &hostingNode{id: self}
-	loaded, err := authsrc.Loader{}.Load(node, vfsAssets{db: gdb}, l)
+	loaded, err := authsrc.Loader{}.Load(node, testAssets{db: gdb}, l)
 	if err != nil {
 		t.Fatalf("load auth: %v", err)
 	}

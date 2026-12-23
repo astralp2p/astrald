@@ -107,7 +107,7 @@ func TestAcceptanceManagerReadsButDoesNotChangeEveryVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
 	a.claim()
-	app := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	app := a.registerApp()
 	file := a.mustWrite(app.client, "/docs/a.txt", []byte("hello"))
 	theirs := app.id
 
@@ -173,8 +173,8 @@ func TestAcceptanceManagerContractPassesNothing(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
 	a.claim()
-	owner := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
-	subject := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	owner := a.registerApp()
+	subject := a.registerApp()
 	a.mustWrite(owner.client, "/a.txt", []byte("owned"))
 
 	constraints := astral.NewBundle()
@@ -215,8 +215,8 @@ func TestAcceptanceFormerManagerIsRefused(t *testing.T) {
 	a := startAcceptanceNode(t)
 	former := a.appointManager()
 	a.claim()
-	app := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
-	successor := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	app := a.registerApp()
+	successor := a.registerApp()
 
 	expectStatfs(t, a, app.client, app.id, 1<<30, 1_000_000)
 	expectStatfs(t, a, former.client, app.id, 1<<30, 1_000_000)
@@ -258,7 +258,7 @@ func TestAcceptanceManagerReadWaitsAtMostOneQuestion(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
 	a.claim()
-	owner := a.registerApp()
+	owner := a.registerEvaluator()
 	a.mustWrite(owner.client, "/a.txt", []byte("evaluated"))
 
 	e, _ := a.serveEvaluator(owner)
