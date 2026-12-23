@@ -3,10 +3,11 @@
 and no other app's; the User and a manager node read every VFS and the owner
 alone writes.
 
-Three judgements. First the matrix the driver recorded: every call came back as
-the contract below says, and a call that is not allowed is a plain refusal,
-never a missing path, a timeout or a lost route. A refused write may read
-`reset` (see lib/vfsops.py); that one is judged by state.
+First the VFS of app1 before app1 used it: there was none. Then the matrix the
+driver recorded: every call came back as the contract below says, and a call
+that is not allowed is a plain refusal, never a missing path, a timeout or a
+lost route. A refused write may read `reset` (see lib/vfsops.py); that one is
+judged by state.
 
 Then what the allowed calls answered: a read of an entry file hashes to the ID
 its path names, a read of a file is the content its owner wrote, and each
@@ -63,8 +64,6 @@ def contract() -> dict:
         want[f"{a}.write.node1"] = DENY
         want[f"{a}.ls.node1"] = DENY
     want["app3.write.own"] = ALLOW
-    want["app4.ls.self"] = DENY
-    want["app4.write.self"] = DENY
     for call in ("ls.app1", "read.app1", "read.app2", "ls.node1", "write.app1"):
         want[f"user.{call}"] = ALLOW
     for entry in CONCERNS:
@@ -156,7 +155,7 @@ async def check_state(nodes: dict, facts: dict) -> None:
         # no refused write left a file
         assert await names(u, ids["app2"], "/notes") == ["app2.txt"], (
             f"app2's VFS holds {await names(u, ids['app2'], '/notes')}")
-        stray = {"app1-was-here", "app2-was-here", "node2-was-here", "node1-was-here", "app4-was-here"}
+        stray = {"app1-was-here", "app2-was-here", "node2-was-here", "node1-was-here"}
         assert not stray & set(notes1), f"app1's /notes holds {sorted(stray & set(notes1))}"
         assert not stray & set(await names(u, n1["identity"], "/")), (
             f"node1's VFS holds {sorted(stray & set(await names(u, n1['identity'], '/')))}")
@@ -189,6 +188,8 @@ async def check_state(nodes: dict, facts: dict) -> None:
 async def main():
     doc = load()
     facts = doc["facts"]
+    assert facts["before_first_use"] == {"outcome": "error", "detail": "no such vfs"}, (
+        f"app1 had a VFS before its first use: {facts['before_first_use']}")
     check_matrix(facts["matrix"], facts)
     await check_state(doc["nodes"], facts)
     resets = sum(r["outcome"] == "reset" for r in facts["matrix"].values())

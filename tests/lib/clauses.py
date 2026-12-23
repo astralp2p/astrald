@@ -157,9 +157,9 @@ async def object_reader(host: dict, target: dict, user_token: str, name: str) ->
     """The token of a new app named `name` on the node `host` that reads the
     objects of the node `target`, returned once `target` answers it.
 
-    The app registers through the host's own token with no VFS and asks its host
-    for ReadObject and SearchObject (`grant`), and the User approves on
-    `target`, the node `user_token` is a token of, as `target` (`as=node`).
+    The app registers through the host's own token and asks its host for
+    ReadObject and SearchObject (`grant`), and the User approves on `target`,
+    the node `user_token` is a token of, as `target` (`as=node`).
     `target` heads the chain target → host → app, as in app-chain-reach
     (`appchain.Register` and `App.Request`).
 
@@ -172,7 +172,7 @@ async def object_reader(host: dict, target: dict, user_token: str, name: str) ->
     calls this leaves a Member that reads objects, and destroys its world.
     """
     async with await astral.connect(host["endpoint"], token=host["token"]) as c:
-        app = await c.apphost.register(name=name, vfs=False)
+        app = await c.apphost.register(name=name)
     await grant(host["endpoint"], app.token, str(app.identity), user_token,
                 [READ_OBJECT, SEARCH_OBJECT], key_endpoint=target["endpoint"], as_="node")
     await admitted(host["endpoint"], app.token, target["identity"])

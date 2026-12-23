@@ -7,28 +7,28 @@ VFS only, and in node1's `/swarmstate` it reads the entries that concern it and
 no others.
 
 - **env** node · **start** `adopt-node` · **saves** — (an observer: node1 and
-  node2 end as adopt-node left them; the changes are four apps, three with a
-  VFS, the files they write, and the requests two of them raise)
+  node2 end as adopt-node left them; the changes are three apps, the files they
+  write, and the requests two of them raise)
 - **driver** `script.py` — register `app1` and `app2` on node1 and `app3` on
-  node2, each with a VFS, and `app4` on node1 with none; each owner writes a file
-  into its VFS. `app1` raises an app request about itself, `app2` one about
-  itself and `app1` one about `app2`; the User answers the first two. Then
-  82 calls (`lib/vfsops.py`), each recorded under `<asker>.<op>.<target>`: the
-  two apps read and stat the eight entries of node1's `/swarmstate`, and list,
-  read, stat and write their own VFS, the other's and node1's; `app4` lists and
-  writes its own; the User and node1's token read and write app1's VFS and the
-  User reads every entry; node1, over the link, reads and writes app3's VFS and
-  node2, over the link, app1's; the User on node2, by a token node2 mints, reads
-  app3's VFS.
-- **oracle** `verify.py` — every call reads as the contract below. A read that
-  is refused rejects the query and every other refusal is `not permitted`;
-  a refused write may also read `reset`, and is judged by the state. An allowed
-  read of an entry hashes to the ID of its path, and an allowed read of a file is
-  what its owner wrote. As the User the oracle reads each VFS: the owners' files
-  and the allowed writes are there, and none of the refused writes left a file in
-  app2's VFS, node1's, app3's or app1's. Three probes of its own: node2 is
-  refused app1's file, node1 reads app3's file and cannot write app3's VFS, and
-  the User reads app2's file.
+  node2. The User lists app1's VFS, which does not exist yet; each owner then
+  writes a file into its own VFS, and that first use creates it. `app1` raises
+  an app request about itself, `app2` one about itself and `app1` one about
+  `app2`; the User answers the first two. Then 80 calls (`lib/vfsops.py`),
+  each recorded under `<asker>.<op>.<target>`: the two apps read and stat the
+  eight entries of node1's `/swarmstate`, and list, read, stat and write their
+  own VFS, the other's and node1's; the User and node1's token read and write
+  app1's VFS and the User reads every entry; node1, over the link, reads and
+  writes app3's VFS and node2, over the link, app1's; the User on node2, by a
+  token node2 mints, reads app3's VFS.
+- **oracle** `verify.py` — the User's first look reads `no such vfs`. Every call
+  reads as the contract below. A read that is refused rejects the query and
+  every other refusal is `not permitted`; a refused write may also read `reset`,
+  and is judged by the state. An allowed read of an entry hashes to the ID of
+  its path, and an allowed read of a file is what its owner wrote. As the User
+  the oracle reads each VFS: the owners' files and the allowed writes are there,
+  and none of the refused writes left a file in app2's VFS, node1's, app3's or
+  app1's. Three probes of its own: node2 is refused app1's file, node1 reads
+  app3's file and cannot write app3's VFS, and the User reads app2's file.
 
 ## The contract
 
@@ -37,7 +37,6 @@ no others.
 | an app, its own VFS | all of it | all of it |
 | an app, another app's VFS or node1's | nothing | nothing |
 | an app, node1's `/swarmstate` | the entries that concern it, below | nothing |
-| an app that has no VFS | nothing, its own name included (`not permitted`) | nothing |
 | the User, node1's token | every VFS of node1, every entry | the VFS of an app |
 | node1, the swarm's manager, over the link | every VFS of node2 | nothing |
 | node2, a Member, over the link | no VFS of node1 | nothing |

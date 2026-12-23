@@ -1,4 +1,4 @@
 nodes   = ["node1", "node2"]
 timeout = 180
 after   = "adopt-node"
-facts   = ["entries", "apps", "files", "matrix"]
+facts   = ["entries", "apps", "files", "before_first_use", "matrix"]
