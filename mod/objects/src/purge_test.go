@@ -2,6 +2,7 @@ package objects
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -520,3 +521,30 @@ func routePurge(t *testing.T, mod *Module, queryString string) []astral.Object {
 }
 
 var _ objectsmod.Holder = &funcHolder{}
+
+// TestPurge_KeepsEveryCandidateWhenTheJournalCannotBeWritten: an unwritten read can make a read object look
+// untouched, so a purge whose flush fails answers nothing and deletes nothing.
+func TestPurge_KeepsEveryCandidateWhenTheJournalCannotBeWritten(t *testing.T) {
+	mod := newTrackingModule(t)
+	ctx := astral.NewContext(nil)
+	leaf := mod.GetRepository("mem0")
+	id := commitData(t, ctx, leaf, "old")
+	setTimes(t, mod, "mem0", id, ago(3*time.Hour), ago(3*time.Hour))
+
+	// note: the read is marked but not written, so the database still shows the object untouched.
+	mod.tracker.markRead(id)
+	var flushes int
+	mod.tracker.journal.sink = func(map[astral.ObjectID]astral.Time) error {
+		flushes++
+		return errors.New("db down")
+	}
+
+	got := purgeIDs(t, mod, "mem0", 2*time.Hour, false)
+
+	expectIDs(t, "purged", got, nil)
+	expectContains(t, mod, "mem0", id, true)
+	expectTracked(t, mod, "mem0", id)
+	if flushes == 0 {
+		t.Error("the purge never tried to write the journal")
+	}
+}
