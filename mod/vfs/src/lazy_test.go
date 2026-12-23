@@ -2,11 +2,14 @@ package vfs
 
 import (
 	"errors"
+	"io"
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/lib/query"
+	"github.com/astralp2p/astral-go/lib/routing"
 )
 
 // The tests of creation on first use: the ticket "VFS: create an identity's VFS on first use (lazy VFS)".
@@ -96,13 +99,29 @@ func TestEveryOpCreatesTheOwnMissingVFS(t *testing.T) {
 		}
 	}
 
-	t.Run("read", func(t *testing.T) {
-		f := newLazyFixture(t)
-		if _, err := f.mod.Open(f.app, nil, "").Read(testContext(), "/f", 0, 0); !errors.Is(err, vfsapi.ErrNotFound) {
-			t.Fatalf("read: %v; want not found", err)
-		}
-		f.requireVFSes(t, f.app, 1)
-	})
+	// note: vfs.read rejects the query on every failure, so the VFS it leaves shows that it created one.
+	for _, origin := range []string{"", astral.OriginNetwork} {
+		t.Run("read "+origin, func(t *testing.T) {
+			f := newLazyFixture(t)
+			op, err := routing.NewOp(f.mod.OpRead)
+			if err != nil {
+				t.Fatalf("new op: %v", err)
+			}
+
+			q := astral.Launch(query.New(f.app, f.app, "vfs.read?path=/f&name=photos", nil))
+			if origin != "" {
+				q.Extra.Set("origin", origin)
+			}
+			_, out := io.Pipe()
+			if _, err = op.RouteQuery(testContext(), q, out); err == nil {
+				t.Fatal("a read of a file that does not exist was accepted")
+			}
+			if _, err = f.mod.db.findVolume(f.app, "photos"); err != nil {
+				t.Fatalf("the VFS: %v", err)
+			}
+			f.requireVFSes(t, f.app, 1)
+		})
+	}
 }
 
 // TestARefusedCallCreatesNoVFS: criterion 3. An identity that is not hosted, a name that breaks the rules and a call on
