@@ -394,7 +394,7 @@ func hostingRegistrar(t *testing.T) *Module {
 	}
 
 	mod := &Module{
-		Deps:   Deps{Auth: hostingSigner{}, Crypto: hostingKeys{}, Objects: hostingStore{}, VFS: &recordingVFS{}},
+		Deps:   Deps{Auth: hostingSigner{}, Crypto: hostingKeys{}, Objects: hostingStore{}},
 		config: defaultConfig(),
 		node:   &hostingNode{id: astral.GenerateIdentity()},
 		log:    log.New(nil),

@@ -44,15 +44,13 @@ type App struct {
 	HostID *astral.Identity
 }
 
-// Register mints a fresh app named name on host through the node's own token,
-// with no VFS: the scenarios read no file of an app.
+// Register mints a fresh app named name on host through the node's own token.
 func Register(ctx *astral.Context, host provider.Node, name string) (*App, error) {
 	hostID, err := host.ID()
 	if err != nil {
 		return nil, err
 	}
-	noVFS := astral.Bool(false)
-	tok, err := apphostcli.New(nil, host.Admin()).RegisterWith(ctx, &apphost.RegisterRequest{Name: astral.String8(name), Vfs: &noVFS})
+	tok, err := apphostcli.New(nil, host.Admin()).RegisterWith(ctx, &apphost.RegisterRequest{Name: astral.String8(name)})
 	if err != nil {
 		return nil, fmt.Errorf("register %q on %v: %w", name, hostID, err)
 	}

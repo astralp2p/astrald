@@ -560,14 +560,11 @@ func TestRegisterRefusesAShortNonce(t *testing.T) {
 }
 
 // TestRegisterFillsNameAndOriginOfTheRequest: the request carries the name the
-// app gives itself, the web origin of the caller, and the VFS asks of the
-// call, and the app is provisioned as the request asks.
+// app gives itself, and the web origin of the caller.
 func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
 	mod := hostingRegistrar(t)
-	rec := &recordingVFS{}
-	mod.VFS = rec
 
-	req := &apphostapi.RegisterRequest{Name: "Player", Evaluator: astral.NewBool(false)}
+	req := &apphostapi.RegisterRequest{Name: "Player"}
 	wantToken(t, registerFrom(t, mod, "https://player.example", req))
 
 	filed := registrarOf(mod).filed()
@@ -575,12 +572,8 @@ func TestRegisterFillsNameAndOriginOfTheRequest(t *testing.T) {
 		t.Fatalf("filed %d requests; want 1", len(filed))
 	}
 	r := filed[0]
-	if r.Name != "Player" || r.Origin != "https://player.example" || !r.RequestsVFS || r.RequestsEvaluator {
-		t.Fatalf("filed name %q, origin %q, VFS %v, evaluator %v; want Player, https://player.example, true, false",
-			r.Name, r.Origin, r.RequestsVFS, r.RequestsEvaluator)
-	}
-	if len(rec.ids) != 0 || len(rec.evaluators) != 0 {
-		t.Fatalf("created %d VFSes and named %d evaluators; want none", len(rec.ids), len(rec.evaluators))
+	if r.Name != "Player" || r.Origin != "https://player.example" {
+		t.Fatalf("filed name %q, origin %q; want Player, https://player.example", r.Name, r.Origin)
 	}
 }
 
@@ -694,8 +687,8 @@ func TestRegisterExpiredRequestProvisionsNothing(t *testing.T) {
 
 // TestUnclaimedNodeSelfApprovesOrRefuses: a node without a user, or without
 // the user module, files no request. With register_auto_approve on, the host
-// clause lets the node approve the registration itself: it mints the app,
-// names it its own evaluator and answers a token. With the switch off, it declines the
+// clause lets the node approve the registration itself: it mints the app
+// and answers a token. With the switch off, it declines the
 // call with the reason and mints nothing.
 func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 	for name, unclaim := range map[string]func(*Module){
@@ -710,8 +703,6 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 				mod.Auth = mintAuth{registerAuth: registerAuth{steps: steps}, host: mod}
 				mod.Crypto = registerKeys{steps: steps}
 				mod.Objects = registerStore{steps: steps}
-				rec := &recordingVFS{}
-				mod.VFS = rec
 				u := registrarOf(mod)
 				unclaim(mod)
 
@@ -727,16 +718,12 @@ func TestUnclaimedNodeSelfApprovesOrRefuses(t *testing.T) {
 					}
 					return
 				}
-				token, ok := answer.(*apphostapi.AccessToken)
-				if !ok {
+				if _, ok := answer.(*apphostapi.AccessToken); !ok {
 					t.Fatalf("answered %v; want an access token", answer)
 				}
 				want := []string{stepStoreKey, stepIndexKey, stepIndexRelay}
 				if got := steps.taken(); !slices.Equal(got, want) {
 					t.Fatalf("took steps %q; want %q", got, want)
-				}
-				if len(rec.evaluators) != 1 || !strings.HasPrefix(rec.evaluators[0], token.Identity.String()) {
-					t.Fatalf("named the evaluators %v; want the evaluator of %v", rec.evaluators, token.Identity)
 				}
 			})
 		}

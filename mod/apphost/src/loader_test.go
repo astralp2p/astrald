@@ -12,12 +12,13 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core/assets"
+	"github.com/astralp2p/astrald/resources"
 	"gorm.io/gorm"
 )
 
 // failingYAMLAssets answers the module's database and a config file that fails to load.
 type failingYAMLAssets struct {
-	vfsAssets
+	testAssets
 	err error
 }
 
@@ -47,7 +48,7 @@ func TestLoadBuildsTheModuleFromDefaultsAndMigrates(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	gdb := loaderDB(t)
 
-	loaded, err := Loader{}.Load(&routeRecorder{id: astral.GenerateIdentity()}, vfsAssets{db: gdb}, log.New(nil))
+	loaded, err := Loader{}.Load(&routeRecorder{id: astral.GenerateIdentity()}, testAssets{db: gdb}, log.New(nil))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -71,7 +72,7 @@ func TestLoadBuildsTheModuleFromDefaultsAndMigrates(t *testing.T) {
 
 func TestLoadReturnsAConfigErrorAndNoModule(t *testing.T) {
 	bad := errors.New("bad yaml")
-	assets := failingYAMLAssets{vfsAssets: vfsAssets{db: loaderDB(t)}, err: bad}
+	assets := failingYAMLAssets{testAssets: testAssets{db: loaderDB(t)}, err: bad}
 
 	loaded, err := Loader{}.Load(&routeRecorder{id: astral.GenerateIdentity()}, assets, log.New(nil))
 
@@ -93,7 +94,7 @@ func TestLoadReturnsAMigrationErrorAndNoModule(t *testing.T) {
 		t.Fatalf("close db: %v", err)
 	}
 
-	loaded, err := Loader{}.Load(&routeRecorder{id: astral.GenerateIdentity()}, vfsAssets{db: gdb}, log.New(nil))
+	loaded, err := Loader{}.Load(&routeRecorder{id: astral.GenerateIdentity()}, testAssets{db: gdb}, log.New(nil))
 
 	if err == nil {
 		t.Fatal("Load succeeded on a closed database")
@@ -109,7 +110,7 @@ func TestLoadRegistersTheOpMethodsOnTheRouter(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	node := &routeRecorder{id: astral.GenerateIdentity()}
 
-	loaded, err := Loader{}.Load(node, vfsAssets{db: loaderDB(t)}, log.New(nil))
+	loaded, err := Loader{}.Load(node, testAssets{db: loaderDB(t)}, log.New(nil))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -139,3 +140,13 @@ func TestLoadRegistersTheOpMethodsOnTheRouter(t *testing.T) {
 		t.Fatalf("whoami answered %v; want the caller %v", obj, caller)
 	}
 }
+
+// testAssets answers the module's database and no config file.
+type testAssets struct {
+	assets.Assets
+	db *gorm.DB
+}
+
+func (a testAssets) Database() *gorm.DB { return a.db }
+
+func (testAssets) LoadYAML(string, interface{}) error { return resources.ErrNotFound }

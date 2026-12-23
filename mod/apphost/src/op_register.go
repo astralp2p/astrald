@@ -12,7 +12,6 @@ import (
 	"github.com/astralp2p/astral-go/api/crypto"
 	secp256k1api "github.com/astralp2p/astral-go/api/secp256k1"
 	userapi "github.com/astralp2p/astral-go/api/user"
-	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
@@ -70,10 +69,9 @@ type opRegisterArgs struct {
 // The op reads one mod.apphost.register_request after accept. Its Name, its
 // Icon and the caller's web origin are display fields of the request for the
 // approver, and the node verifies none of them. The request names the Icon by
-// the object that holds its bytes (storeIcon). Its Vfs and Evaluator, both on
-// when omitted, are asks of the request: the app becomes its own evaluator when
-// both are on. The app's first use of a VFS creates it. The request asks for no clauses: the app gets the hosting contract from
-// this node alone, and asks for others with apphost.request_contract.
+// the object that holds its bytes (storeIcon). The request asks for no clauses:
+// the app gets the hosting contract from this node alone, and asks for others
+// with apphost.request_contract. The app creates its VFSes by using them.
 //
 // The optional nonce argument binds the call to its request, which holds the
 // SHA-256 of the nonce. A later call that presents the same nonce while the
@@ -124,7 +122,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	filed, app, err := mod.awaitApp(waitCtx, req, origin, args.Nonce)
+	app, err := mod.awaitApp(waitCtx, req, origin, args.Nonce)
 	switch {
 	case errors.Is(err, apphostmod.ErrRegistrationDeclined):
 		mod.log.Logv(1, "registration refused: %v", err)
@@ -140,43 +138,39 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	if err = mod.setAppEvaluator(filed, app); err != nil {
-		return ch.Send(astral.Err(err))
-	}
 	return ch.Send(token)
 }
 
 // awaitApp waits for the result of the registration request of req: the open
-// request this node filed for nonce, or a new one. It returns the request and
-// the app its result names. An unclaimed node files no request
-// (selfApprovedApp).
+// request this node filed for nonce, or a new one. It returns the app its
+// result names. An unclaimed node files no request (selfApprovedApp).
 //
 // note: a Decline does not end the wait; the request's Timeout does.
-func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest, origin, nonce string) (*apphostapi.RegisterIdentityRequest, *astral.Identity, error) {
+func (mod *Module) awaitApp(ctx *astral.Context, req *apphostapi.RegisterRequest, origin, nonce string) (*astral.Identity, error) {
 	if mod.unclaimed() {
-		return mod.selfApprovedApp(ctx, req)
+		return mod.selfApprovedApp(ctx)
 	}
-	filed, id, err := mod.registrationRequest(ctx, req, origin, registrantHash(nonce))
+	id, err := mod.registrationRequest(ctx, req, origin, registrantHash(nonce))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	res, err := mod.User.SwarmAwait(ctx, id, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	mod.awaitMint()
 	sc, ok := res.(*auth.SignedContract)
 	if !ok || sc.IsNil() {
-		return nil, nil, astral.NewErrUnexpectedObject(res)
+		return nil, astral.NewErrUnexpectedObject(res)
 	}
 	// why: any two parties can sign a contract that names the request, and a
 	// token of an app whose key this node does not hold authenticates as an
 	// identity this node cannot act for.
 	if !sc.Issuer.IsEqual(mod.node.Identity()) || !mod.holdsKey(sc.Subject) {
-		return nil, nil, errForeignResult
+		return nil, errForeignResult
 	}
-	return filed.RegisterIdentityRequest, sc.Subject, nil
+	return sc.Subject, nil
 }
 
 // unclaimed reports whether no user has claimed this node, or the node runs
@@ -185,27 +179,18 @@ func (mod *Module) unclaimed() bool {
 	return mod.User == nil || mod.User.Identity() == nil
 }
 
-// selfApprovedApp mints the app of req with no request once auth lets this
-// node approve a registration that names none, which the host clause allows
-// on an unclaimed node while register_auto_approve is on. It returns the asks
-// of req, as the request would hold them, and the app.
+// selfApprovedApp mints an app with no request once auth lets this node
+// approve a registration that names none, which the host clause allows on an
+// unclaimed node while register_auto_approve is on.
 //
 // why auth and not the switch: the host clause is the one reader of
 // register_auto_approve.
-func (mod *Module) selfApprovedApp(ctx *astral.Context, req *apphostapi.RegisterRequest) (*apphostapi.RegisterIdentityRequest, *astral.Identity, error) {
+func (mod *Module) selfApprovedApp(ctx *astral.Context) (*astral.Identity, error) {
 	approve := &apphostapi.ApproveAppRegistrationAction{Check: auth.NewCheck(mod.node.Identity())}
 	if !mod.Auth.Authorize(ctx, approve) {
-		return nil, nil, errUnclaimed
+		return nil, errUnclaimed
 	}
-	app, err := mod.MintApp(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	asks := &apphostapi.RegisterIdentityRequest{
-		RequestsVFS:       astral.Bool(req.RequestsVFS()),
-		RequestsEvaluator: astral.Bool(req.RequestsEvaluator()),
-	}
-	return asks, app, nil
+	return mod.MintApp(ctx)
 }
 
 // awaitMint returns once no app is being minted.
@@ -228,26 +213,25 @@ func registrantHash(nonce string) astral.Bytes8 {
 	return sum[:]
 }
 
-// registrationRequest returns the open registration request this node filed
-// whose RegistrantHash is hash, or files one for req with origin and hash
-// while no cap refuses it, and the entry ID of the request. An empty hash
-// matches no request.
+// registrationRequest returns the entry ID of the open registration request
+// this node filed whose RegistrantHash is hash, or files one for req with
+// origin and hash while no cap refuses it. An empty hash matches no request.
 //
 // why mu: two calls with one nonce would each find no request and file one,
 // and two calls under a cap would each count the open requests without the
 // other's.
 // why no registry of waiting callers: the hash in the request is the binding,
 // and it survives a restart.
-func (mod *Module) registrationRequest(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*apphostapi.SignedRegisterIdentityRequest, *astral.ObjectID, error) {
+func (mod *Module) registrationRequest(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*astral.ObjectID, error) {
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 
-	open, id, err := mod.openRegistration(ctx, hash)
+	open, err := mod.openRegistration(ctx, hash)
 	if err != nil || open != nil {
-		return open, id, err
+		return open, err
 	}
 	if err = mod.refuseOverCap(ctx, origin, req.Name); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	return mod.fileRegistration(ctx, req, origin, hash)
 }
@@ -306,56 +290,54 @@ func (mod *Module) countOpen(ctx *astral.Context, origin string, name astral.Str
 	return ofName, all, err
 }
 
-// openRegistration returns the registration request this node filed whose
-// RegistrantHash is hash and whose Timeout has not passed, and its entry ID,
-// or nil. An empty hash matches no request.
-func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (open *apphostapi.SignedRegisterIdentityRequest, openID *astral.ObjectID, err error) {
+// openRegistration returns the entry ID of the registration request this node
+// filed whose RegistrantHash is hash and whose Timeout has not passed, or nil.
+// An empty hash matches no request.
+func (mod *Module) openRegistration(ctx *astral.Context, hash astral.Bytes8) (open *astral.ObjectID, err error) {
 	if len(hash) == 0 {
-		return nil, nil, nil
+		return nil, nil
 	}
 	self, now := mod.node.Identity(), time.Now()
 	err = mod.User.SwarmEach(ctx, func(id *astral.ObjectID, obj astral.Object) bool {
 		r, ok := obj.(*apphostapi.SignedRegisterIdentityRequest)
 		if ok && !r.IsNil() && r.FiledBy.IsEqual(self) && now.Before(r.Timeout.Time()) && bytes.Equal(r.RegistrantHash, hash) {
-			open, openID = r, id
+			open = id
 		}
 		return open == nil
 	})
-	return open, openID, err
+	return open, err
 }
 
 // fileRegistration stores the icon of req, signs, as this node, the registration
-// request of req with origin and hash, adds it to SwarmState, and returns it and
-// its entry ID.
-func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*apphostapi.SignedRegisterIdentityRequest, *astral.ObjectID, error) {
+// request of req with origin and hash, adds it to SwarmState, and returns its
+// entry ID.
+func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.RegisterRequest, origin string, hash astral.Bytes8) (*astral.ObjectID, error) {
 	icon, err := mod.storeIcon(ctx, req.Icon)
 	if err != nil {
-		return nil, nil, fmt.Errorf("store the icon: %w", err)
+		return nil, fmt.Errorf("store the icon: %w", err)
 	}
 
 	self, now := mod.node.Identity(), astral.Now()
 	body := &apphostapi.RegisterIdentityRequest{
-		FiledBy:           self,
-		Name:              req.Name,
-		Icon:              icon,
-		Origin:            astral.String8(origin),
-		RegistrantHash:    hash,
-		RequestsVFS:       astral.Bool(req.RequestsVFS()),
-		RequestsEvaluator: astral.Bool(req.RequestsEvaluator()),
-		FiledAt:           now,
-		Timeout:           userapi.RequestDeadline(now),
+		FiledBy:        self,
+		Name:           req.Name,
+		Icon:           icon,
+		Origin:         astral.String8(origin),
+		RegistrantHash: hash,
+		FiledAt:        now,
+		Timeout:        userapi.RequestDeadline(now),
 	}
 	sig, err := mod.Crypto.Sign(ctx, secp256k1api.FromIdentity(self), body)
 	if err != nil {
-		return nil, nil, fmt.Errorf("sign the registration request: %w", err)
+		return nil, fmt.Errorf("sign the registration request: %w", err)
 	}
 
 	signed := &apphostapi.SignedRegisterIdentityRequest{RegisterIdentityRequest: body, FiledBySig: sig}
 	id, err := mod.User.SwarmAdd(ctx, signed)
 	if err != nil {
-		return nil, nil, fmt.Errorf("file the registration request: %w", err)
+		return nil, fmt.Errorf("file the registration request: %w", err)
 	}
-	return signed, id, nil
+	return id, nil
 }
 
 // MintApp: see apphost.Module.
@@ -453,26 +435,4 @@ func receiveRegisterRequest(ch *channel.Channel) (*apphostapi.RegisterRequest, e
 		return nil, err
 	}
 	return req, nil
-}
-
-// setAppEvaluator names a new app its own evaluator, which answers for every VFS of the app, when the request r asks
-// for that. The app's first use of a VFS creates it, so the node creates none here.
-//
-// why a direct call: the evaluator belongs to the identity just made, and the call is not an authorized query (VFS 6,
-// section 11).
-// why the request and not the call: the approver approved the asks of the request, and a call that re-attaches may ask
-// for others.
-// note: removing an app must remove its VFSes and its evaluator; astrald has no way to remove an app yet.
-func (mod *Module) setAppEvaluator(r *apphostapi.RegisterIdentityRequest, app *astral.Identity) error {
-	if !r.RequestsEvaluator {
-		return nil
-	}
-
-	return mod.VFS.SetEvaluator(app, appEvaluatorEndpoint(app))
-}
-
-// appEvaluatorEndpoint is the endpoint at which an app evaluates access to
-// its own VFSes: astral://<app identity>:vfs.authorize.
-func appEvaluatorEndpoint(app *astral.Identity) string {
-	return "astral://" + app.String() + ":" + vfs.MethodAuthorize
 }

@@ -24,9 +24,9 @@ import (
 func TestAcceptanceEvaluatorCannotNameAnotherOp(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
-	attacker := a.registerApp()
-	helper := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
-	victim := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	attacker := a.registerEvaluator()
+	helper := a.registerApp()
+	victim := a.registerApp()
 	own := a.evaluatorOf(attacker)
 
 	inner := "astral://" + attacker.id.String() + ":vfs.authorize"
@@ -70,8 +70,8 @@ func TestAcceptanceEvaluatorCannotNameAnotherOp(t *testing.T) {
 func TestAcceptanceEvaluatorThatNeverReadsIsRefusedInTime(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
-	owner := a.registerApp()
-	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	owner := a.registerEvaluator()
+	caller := a.registerApp()
 
 	e, _ := a.serveEvaluator(owner)
 	e.answer.Store(int32(answerSilent))
@@ -93,8 +93,8 @@ func TestAcceptanceEvaluatorThatNeverReadsIsRefusedInTime(t *testing.T) {
 func TestAcceptanceEvaluatorThatNeverAcksIsRefusedInTime(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
-	owner := a.registerApp()
-	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	owner := a.registerEvaluator()
+	caller := a.registerApp()
 
 	held := a.serveSilentEndpoint(owner)
 
@@ -120,8 +120,8 @@ func TestAcceptanceOwnerReadsItsObjectPastAnotherEvaluator(t *testing.T) {
 		t.Run(fmt.Sprintf("attackerFirst=%v", attackerFirst), func(t *testing.T) {
 			a := startAcceptanceNode(t)
 			a.claim()
-			attacker := a.registerApp()
-			victim := a.registerApp()
+			attacker := a.registerEvaluator()
+			victim := a.registerEvaluator()
 			content := []byte("content two VFSes hold")
 
 			if attackerFirst {
@@ -215,8 +215,8 @@ func askerGoroutines() int {
 func TestAcceptanceSilentServiceEvaluatorIsRefusedInTime(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
-	owner := a.registerApp()
-	caller := a.registerAppWith(&apphost.RegisterRequest{Evaluator: astral.NewBool(false)})
+	owner := a.registerEvaluator()
+	caller := a.registerApp()
 	registerSilentService(t, a, owner)
 
 	start := time.Now()
