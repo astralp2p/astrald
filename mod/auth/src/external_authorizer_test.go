@@ -402,6 +402,45 @@ func TestAstralAskerRefusesAnIncompleteEndpoint(t *testing.T) {
 	}
 }
 
+// TestAstralAskerNamesTheEndpointThatNamesNoQuery: an endpoint with the separator and nothing after it is
+// refused with the endpoint in the message.
+func TestAstralAskerNamesTheEndpointThatNamesNoQuery(t *testing.T) {
+	const endpoint = "astral://telepathy:"
+
+	ask, err := newAstralAuthorizer(testModule(t), ExternalConfig{Endpoint: endpoint})
+	if err == nil {
+		t.Fatalf("%v was accepted", endpoint)
+	}
+	if ask != nil {
+		t.Fatalf("an asker came with the error %v", err)
+	}
+	if want := "astral://telepathy: names no query"; err.Error() != want {
+		t.Fatalf("error = %q; want %q", err, want)
+	}
+}
+
+// TestAstralAskerResolvesThroughTheDirectoryInjectedAfterItWasBuilt: the asker is built at load and the
+// directory is injected after, so the name resolves through whichever directory the module holds when asked.
+func TestAstralAskerResolvesThroughTheDirectoryInjectedAfterItWasBuilt(t *testing.T) {
+	mod := testModule(t)
+
+	ask, err := newAstralAuthorizer(mod, ExternalConfig{Endpoint: "astral://telepathy:auth.authorize"})
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+
+	authority := astral.GenerateIdentity()
+	mod.Dir = &namedDir{ids: map[string]*astral.Identity{"telepathy": authority}}
+
+	got, err := ask.resolve("telepathy")
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if !got.IsEqual(authority) {
+		t.Fatalf("resolved %v; want %v", got, authority)
+	}
+}
+
 // TestAstralAskerRefusesToAskAboutTheAuthority closes the shortest loop: an
 // authority asked whether it may act would have to answer first.
 func TestAstralAskerRefusesToAskAboutTheAuthority(t *testing.T) {
