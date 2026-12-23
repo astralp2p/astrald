@@ -50,36 +50,12 @@ func TestCreateServerRejectsUnsupportedProtocol(t *testing.T) {
 	}
 }
 
-func TestCreateServerAstralResolvesIdentity(t *testing.T) {
-	alice := astral.GenerateIdentity()
-	mod := newTestModule(alice)
-	router := newRecordingRouter(nil, errors.New("unused"))
-
-	runner, err := mod.createServer("astral://alice@svc", router)
-	if err != nil {
-		t.Fatalf("createServer: %v", err)
-	}
-	srv, ok := runner.Server.(*AstralServer)
-	if !ok {
-		t.Fatalf("server = %T, want *AstralServer", runner.Server)
-	}
-	if !srv.identity.IsEqual(alice) {
-		t.Errorf("identity = %v, want alice %v", srv.identity, alice)
-	}
-	if got := runner.String(); got != "astral://svc" {
-		t.Errorf("String = %q, want %q", got, "astral://svc")
-	}
-	if srv.Target() != router {
-		t.Error("server target is not the given router")
-	}
-}
-
-func TestCreateServerAstralUnknownIdentityFails(t *testing.T) {
+func TestCreateServerRejectsAstralProtocol(t *testing.T) {
 	mod := newTestModule(astral.GenerateIdentity())
 
-	runner, err := mod.createServer("astral://ghost@svc", newRecordingRouter(nil, errors.New("unused")))
-	if err == nil {
-		t.Fatal("createServer(astral://ghost@svc) returned nil error")
+	runner, err := mod.createServer("astral://svc", newRecordingRouter(nil, errors.New("unused")))
+	if err == nil || err.Error() != "unsupported protocol" {
+		t.Errorf("err = %v, want %q", err, "unsupported protocol")
 	}
 	if runner != nil {
 		t.Errorf("runner = %v, want nil", runner)
@@ -124,7 +100,7 @@ func TestCreateForwardReportsTargetParseErrors(t *testing.T) {
 		t.Run(tt.target, func(t *testing.T) {
 			mod := newTestModule(astral.GenerateIdentity())
 
-			err := mod.CreateForward("astral://svc", tt.target)
+			err := mod.CreateForward("tcp://127.0.0.1:0", tt.target)
 			if err == nil || err.Error() != tt.want {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}

@@ -203,14 +203,6 @@ func (mod *Module) createServer(uri string, target astral.Router) (*ServerRunner
 
 		return NewServerRunner(mod.ctx, tcpServer), nil
 
-	case "astral":
-		astralServer, err := NewAstralServer(mod, uri, target)
-		if err != nil {
-			return nil, err
-		}
-
-		return NewServerRunner(mod.ctx, astralServer), nil
-
 	default:
 		return nil, errors.New("unsupported protocol")
 	}
