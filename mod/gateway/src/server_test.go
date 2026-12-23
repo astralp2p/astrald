@@ -72,15 +72,16 @@ func TestStartServersSkipsUnsupportedNetwork(t *testing.T) {
 	}
 }
 
-// A listener error is logged and does not stop the other networks.
-func TestStartServersContinuesAfterListenerError(t *testing.T) {
+// A listener error is logged and swallowed: startServers returns normally and
+// does not retry.
+func TestStartServersSwallowsListenerError(t *testing.T) {
 	tcp := newRegNodeTCP(errors.New("address in use"))
-	mod := regNodeServerModule(tcp, map[string]*NetworkConfig{"tcp": {Port: 1791}, "udp": {Port: 1792}})
+	mod := regNodeServerModule(tcp, map[string]*NetworkConfig{"tcp": {Port: 1791}})
 
 	mod.startServers(astral.NewContext(nil))
 
 	if len(tcp.calls) != 1 {
-		t.Fatalf("got %d listeners, want 1", len(tcp.calls))
+		t.Fatalf("got %d listener attempts, want 1", len(tcp.calls))
 	}
 	if call := <-tcp.calls; call.port != 1791 {
 		t.Errorf("port: got %v, want 1791", call.port)

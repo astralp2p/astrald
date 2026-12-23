@@ -116,7 +116,13 @@ func TestGetGatewayEndpointRefusesUnsupportedNetwork(t *testing.T) {
 // its context and waits for Run to return.
 func regNodeRun(t *testing.T, mod *Module) (stop func()) {
 	t.Helper()
-	ctx, cancel := astral.NewContext(context.Background()).WithCancel()
+	return regNodeRunIn(t, mod, astral.NewContext(context.Background()))
+}
+
+// regNodeRunIn is regNodeRun with a caller-built base context.
+func regNodeRunIn(t *testing.T, mod *Module, base *astral.Context) (stop func()) {
+	t.Helper()
+	ctx, cancel := base.WithCancel()
 	done := make(chan error, 1)
 	go func() { done <- mod.Run(ctx) }()
 	return func() {
@@ -146,7 +152,10 @@ func TestRunStartsListenerBeforeSchedulerReady(t *testing.T) {
 	}
 	mod.config.Gateway = GatewayConfig{Enabled: true, Networks: map[string]*NetworkConfig{"tcp": {Port: 1791}}}
 
-	stop := regNodeRun(t, mod)
+	// why: the default zone already includes the network zone, so the base
+	// context excludes it and only Run can add it.
+	base := astral.NewContext(context.Background()).WithZone(astral.ZoneDevice)
+	stop := regNodeRunIn(t, mod, base)
 	defer stop()
 
 	select {
@@ -156,6 +165,9 @@ func TestRunStartsListenerBeforeSchedulerReady(t *testing.T) {
 		}
 		if call.zone&astral.ZoneNetwork == 0 {
 			t.Errorf("listener context zone: got %v, want the network zone", call.zone)
+		}
+		if call.zone&astral.ZoneDevice == 0 {
+			t.Errorf("listener context zone: got %v, want the caller's device zone kept", call.zone)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("no listener was created while the scheduler was not ready")
