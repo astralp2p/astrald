@@ -11,41 +11,47 @@ import (
 	"gorm.io/gorm"
 )
 
+// TestCreateVFSDefaults: a new VFS stores no limits; its identity follows the config's limits, 1 GiB, 1,000,000
+// inodes and 16 VFSes.
 func TestCreateVFSDefaults(t *testing.T) {
 	mod := testModule(t)
 	id := astral.GenerateIdentity()
 
 	vol := createVFS(t, mod, id)
 
-	if vol.byteLimit() != 1<<30 {
-		t.Errorf("byte limit = %d, want 1 GiB", vol.byteLimit())
+	if got := limitsOf(t, mod, id); got != (identityLimits{Bytes: 1 << 30, Inodes: 1_000_000, VFSes: 16}) {
+		t.Errorf("limits of the identity = %+v, want 1 GiB, 1,000,000 and 16", got)
 	}
-	if vol.inodeLimit() != 1_000_000 {
-		t.Errorf("inode limit = %d, want 1,000,000", vol.inodeLimit())
+	var rows int64
+	mod.db.Model(&dbIdentity{}).Count(&rows)
+	if rows != 0 {
+		t.Errorf("creating a VFS stored %d rows of limits, want none", rows)
 	}
-	if !vol.Identity.IsEqual(id) {
-		t.Errorf("identity = %v, want %v", vol.Identity, id)
+	if !vol.Identity.IsEqual(id) || vol.Name != defaultName {
+		t.Errorf("VFS = %v %q, want %v %q", vol.Identity, vol.Name, id, defaultName)
 	}
 
 	root, err := mod.db.findEntry(vol.RootID)
-	if err != nil || !root.isRoot() || !root.VFS.IsEqual(id) {
+	if err != nil || !root.isRoot() || root.VolumeID != vol.ID {
 		t.Fatalf("root = %+v, %v", root, err)
 	}
 }
 
-func TestCreateVFSUsesConfiguredLimits(t *testing.T) {
+// TestCreateVFSFollowsTheConfiguredLimits: the identity of a new VFS has the config's limits, read when they are
+// checked, so a changed config holds for a VFS made before it.
+func TestCreateVFSFollowsTheConfiguredLimits(t *testing.T) {
 	mod := testModule(t)
-	mod.config = Config{ByteLimit: 7, InodeLimit: 3}
+	mod.config = Config{ByteLimit: 7, InodeLimit: 3, VFSLimit: 2}
 
-	vol := createVFS(t, mod, astral.GenerateIdentity())
-	if vol.byteLimit() != 7 || vol.inodeLimit() != 3 {
-		t.Fatalf("limits = %d, %d, want 7, 3", vol.byteLimit(), vol.inodeLimit())
+	id := astral.GenerateIdentity()
+	createVFS(t, mod, id)
+	if got := limitsOf(t, mod, id); got != (identityLimits{Bytes: 7, Inodes: 3, VFSes: 2}) {
+		t.Fatalf("limits = %+v, want 7, 3, 2", got)
 	}
 
 	mod.config = Config{} // 0 means no limit
-	vol = createVFS(t, mod, astral.GenerateIdentity())
-	if vol.byteLimit() != 0 || vol.inodeLimit() != 0 {
-		t.Fatalf("limits = %d, %d, want 0, 0", vol.byteLimit(), vol.inodeLimit())
+	if got := limitsOf(t, mod, id); got != (identityLimits{}) {
+		t.Fatalf("limits = %+v, want none", got)
 	}
 }
 
@@ -56,11 +62,11 @@ func TestCreateVFSIsIdempotent(t *testing.T) {
 	first := createVFS(t, mod, id)
 	file := addFile(t, mod, first, first.RootID, "keep", "x")
 
-	// a changed default does not touch an existing VFS
-	mod.config = Config{ByteLimit: 1, InodeLimit: 1}
+	// a VFS limit reached does not refuse a VFS that exists
+	mod.config = Config{ByteLimit: 1, InodeLimit: 1, VFSLimit: 1}
 
 	second := createVFS(t, mod, id)
-	if second.ID != first.ID || second.RootID != first.RootID || second.ByteLimit != first.ByteLimit || second.InodeLimit != first.InodeLimit {
+	if second.ID != first.ID || second.RootID != first.RootID || second.Name != first.Name {
 		t.Fatalf("second create changed the volume: %+v, was %+v", second, first)
 	}
 	if _, err := mod.db.findEntry(file.ID); err != nil {
@@ -79,8 +85,8 @@ func TestCreateVFSRefusesTheZeroIdentity(t *testing.T) {
 	mod := testModule(t)
 
 	for _, id := range []*astral.Identity{nil, {}} {
-		if err := mod.CreateVFS(id); !errors.Is(err, vfsapi.ErrNotPermitted) {
-			t.Errorf("CreateVFS(%v) = %v, want not permitted", id, err)
+		if err := mod.CreateVFS(id, defaultName); !errors.Is(err, vfsapi.ErrNotPermitted) {
+			t.Errorf("CreateVFS(%v, defaultName) = %v, want not permitted", id, err)
 		}
 	}
 
@@ -94,10 +100,10 @@ func TestCreateVFSRefusesTheZeroIdentity(t *testing.T) {
 func TestCreateVFSAcceptsTheNode(t *testing.T) {
 	mod := testModule(t)
 
-	if err := mod.CreateVFS(mod.identity); err != nil {
-		t.Fatalf("CreateVFS(node) = %v, want nil", err)
+	if err := mod.CreateVFS(mod.identity, defaultName); err != nil {
+		t.Fatalf("CreateVFS(node, defaultName) = %v, want nil", err)
 	}
-	if _, err := mod.db.findVolume(mod.identity); err != nil {
+	if _, err := mod.db.findVolume(mod.identity, defaultName); err != nil {
 		t.Fatalf("no VFS exists for the node: %v", err)
 	}
 }
@@ -108,7 +114,7 @@ func TestCreateVFSConcurrent(t *testing.T) {
 
 	errs := make(chan error, 8)
 	for i := 0; i < cap(errs); i++ {
-		go func() { errs <- mod.CreateVFS(id) }()
+		go func() { errs <- mod.CreateVFS(id, defaultName) }()
 	}
 	for i := 0; i < cap(errs); i++ {
 		if err := <-errs; err != nil {
@@ -129,8 +135,12 @@ func TestLimitColumnClamps(t *testing.T) {
 	}
 
 	mod := testModule(t)
-	if err := mod.db.createVolume(astral.GenerateIdentity(), 1<<64-1, 5); err != nil {
-		t.Fatalf("createVolume with a huge limit: %v", err)
+	id, huge := astral.GenerateIdentity(), uint64(1<<64-1)
+	if err := mod.db.setIdentityLimits(id, limitUpdate{Bytes: &huge}); err != nil {
+		t.Fatalf("setIdentityLimits with a huge limit: %v", err)
+	}
+	if got := limitsOf(t, mod, id); got.Bytes != 1<<63-1 {
+		t.Fatalf("a huge limit is stored as %d, want %d", got.Bytes, int64(1<<63-1))
 	}
 }
 
@@ -156,11 +166,14 @@ func TestLoadCreatesTheNodeVFS(t *testing.T) {
 	}
 	mod := loaded.(*Module)
 
-	vol, err := mod.db.findVolume(node)
+	vol, err := mod.db.findVolume(node, defaultName)
 	if err != nil {
-		t.Fatalf("findVolume(node) = %v, want the node's VFS", err)
+		t.Fatalf("findVolume(node, defaultName) = %v, want the node's VFS", err)
 	}
-	if vol.byteLimit() != defaultConfig.ByteLimit || vol.inodeLimit() != defaultConfig.InodeLimit {
-		t.Errorf("node VFS limits = %v/%v, want the defaults", vol.byteLimit(), vol.inodeLimit())
+	if vol.Name != defaultName {
+		t.Errorf("the node's VFS is named %q, want %q", vol.Name, defaultName)
+	}
+	if got := limitsOf(t, mod, node); got != defaultConfig.identityLimits() {
+		t.Errorf("node limits = %+v, want the defaults", got)
 	}
 }

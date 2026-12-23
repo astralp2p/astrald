@@ -7,14 +7,12 @@ import (
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 )
 
-// changeTestLowerLimits commits new limits through vfs.set_quota after the caller read the VFS, as a set_quota that
-// runs between the authorization of a change and the change does.
+// changeTestLowerLimits commits new limits of the identity of the VFS, as vfs.set_quota does, after the caller read
+// the VFS, as a set_quota that runs between the authorization of a change and the change does.
 func changeTestLowerLimits(t *testing.T, mod *Module, vol *dbVolume, bytes, inodes uint64) {
 	t.Helper()
 
-	if err := mod.setLimits(vol.Identity, bytes, inodes); err != nil {
-		t.Fatalf("setLimits: %v", err)
-	}
+	setLimits(t, mod, vol.Identity, bytes, inodes)
 }
 
 func TestWriteCommitChecksTheLimitsCommittedAtTheChange(t *testing.T) {

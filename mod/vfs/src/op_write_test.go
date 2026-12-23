@@ -207,7 +207,7 @@ func TestWriteWithoutStorage(t *testing.T) {
 
 func TestWriteWaitsForTheLockOfTheVFS(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
-	unlock := mod.lockVFS(vol.Identity)
+	unlock := mod.lockVFS(vol.ID)
 
 	type written struct {
 		answer astral.Object
@@ -272,7 +272,7 @@ func TestWriteClearsFolderIDsUpThePath(t *testing.T) {
 	other := addFolder(t, mod, vol, vol.RootID, "other")
 	addFile(t, mod, vol, other.ID, "o", "o")
 
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -305,17 +305,17 @@ func TestWriteClearsFolderIDsUpThePath(t *testing.T) {
 func changeTestCheckRecompute(t *testing.T, mod *Module, vol *dbVolume) {
 	t.Helper()
 
-	cached, err := mod.folderObjectID(vol.Identity, vol.RootID)
+	cached, err := mod.folderObjectID(vol.ID, vol.RootID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err = mod.db.Model(&dbEntry{}).Where("vfs = ? AND flags & 1 = 1", vol.Identity).
+	if err = mod.db.Model(&dbEntry{}).Where("volume_id = ? AND flags & 1 = 1", vol.ID).
 		Update("object_id", nil).Error; err != nil {
 		t.Fatal(err)
 	}
 
-	fresh, err := mod.folderObjectID(vol.Identity, vol.RootID)
+	fresh, err := mod.folderObjectID(vol.ID, vol.RootID)
 	if err != nil {
 		t.Fatal(err)
 	}

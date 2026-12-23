@@ -41,11 +41,11 @@ func TestStoredUsageMatchesTheRecount(t *testing.T) {
 			_ = mod.changeVFS(vol, func(c *change) error { return c.removeEntry(path(), rng.IntN(2) == 0) })
 		}
 
-		stored, err := mod.db.measureUsage(vol.Identity)
+		stored, err := mod.db.measureUsage(vol.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := recountUsage(t, mod, vol.Identity); stored != want {
+		if want := recountUsage(t, mod, vol.ID); stored != want {
 			t.Fatalf("step %v (%v): stored usage %+v, recount %+v", step, op, stored, want)
 		}
 	}
@@ -73,7 +73,7 @@ func TestRemoveKeepsContentAnotherFileHolds(t *testing.T) {
 		if err := mod.changeVFS(vol, func(c *change) error { return c.removeEntry(s.names, true) }); err != nil {
 			t.Fatal(err)
 		}
-		if u, _ := mod.db.measureUsage(vol.Identity); u != s.want {
+		if u, _ := mod.db.measureUsage(vol.ID); u != s.want {
 			t.Errorf("after removing %v: usage %+v, want %+v", s.names, u, s.want)
 		}
 	}

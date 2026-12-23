@@ -8,12 +8,12 @@ import (
 //
 // note: call it before the row holds the content, so the row does not count as a holder.
 func (c *change) gainContent(id *astral.ObjectID) error {
-	held, err := c.tx.holdsContent(c.vol.Identity, id)
+	held, err := c.tx.holdsContent(c.vol.ID, id)
 	if err != nil || held {
 		return err
 	}
 
-	return c.tx.addUsage(c.vol.Identity, int64(id.Size), 0)
+	return c.tx.addUsage(c.vol.ID, int64(id.Size), 0)
 }
 
 // dropContent uncounts content a file of the VFS no longer holds. The size is uncounted when no file holds it any
@@ -21,12 +21,12 @@ func (c *change) gainContent(id *astral.ObjectID) error {
 //
 // note: call it after the row dropped the content.
 func (c *change) dropContent(id *astral.ObjectID) error {
-	held, err := c.tx.holdsContent(c.vol.Identity, id)
+	held, err := c.tx.holdsContent(c.vol.ID, id)
 	if err != nil || held {
 		return err
 	}
 
-	return c.tx.addUsage(c.vol.Identity, -int64(id.Size), 0)
+	return c.tx.addUsage(c.vol.ID, -int64(id.Size), 0)
 }
 
 // deleteSubtree deletes a row and every row below it, and uncounts its rows and the content only it held.
@@ -42,7 +42,7 @@ func (c *change) deleteSubtree(rowID int64) error {
 		return err
 	}
 
-	if err = c.tx.addUsage(c.vol.Identity, 0, -rows); err != nil {
+	if err = c.tx.addUsage(c.vol.ID, 0, -rows); err != nil {
 		return err
 	}
 

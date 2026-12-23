@@ -362,32 +362,32 @@ func isDirectory(b []byte) bool {
 }
 
 // bucketTokens returns the tokens of the bucket of a VFS at the clock's time.
-func bucketTokens(mod *Module, id *astral.Identity) float64 {
+func bucketTokens(mod *Module, volID int64) float64 {
 	s := mod.sched
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	b := s.bucket(id.String(), mod.clock.Now())
+	b := s.bucket(volID, mod.clock.Now())
 	b.refill(mod.clock.Now())
 
 	return b.tokens
 }
 
 // drainBucket empties the bucket of a VFS.
-func drainBucket(mod *Module, id *astral.Identity) {
+func drainBucket(mod *Module, volID int64) {
 	s := mod.sched
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.bucket(id.String(), mod.clock.Now()).charge(1<<62, mod.clock.Now())
+	s.bucket(volID, mod.clock.Now()).charge(1<<62, mod.clock.Now())
 }
 
 // isPending reports whether a VFS is pending.
-func isPending(mod *Module, id *astral.Identity) bool {
+func isPending(mod *Module, volID int64) bool {
 	mod.sched.mu.Lock()
 	defer mod.sched.mu.Unlock()
 
-	return mod.sched.pending[id.String()] != nil
+	return mod.sched.pending[volID] != nil
 }
 
 // stepAll runs worker steps until one runs nothing, and returns how many ran.

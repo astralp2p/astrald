@@ -7,9 +7,10 @@ import (
 )
 
 type opStatfsArgs struct {
-	In  string
-	Out string
-	VFS *astral.Identity
+	In   string
+	Out  string
+	VFS  *astral.Identity
+	Name *string // the VFS name; nil names vfsapi.DefaultName
 }
 
 // OpStatfs answers the facts about one VFS (VFS 6, section 7).
@@ -17,7 +18,7 @@ func (mod *Module) OpStatfs(ctx *astral.Context, q *routing.IncomingQuery, args 
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	info, err := mod.Open(q.Caller(), args.VFS).Statfs(ctx)
+	info, err := mod.openArg(q.Caller(), args.VFS, args.Name).Statfs(ctx)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

@@ -423,7 +423,8 @@ func TestAcceptanceKeypairChain(t *testing.T) {
 }
 
 // TestAcceptanceRegisterCreatesTheVFS (acceptance criterion 16, as a Go test): apphost.register leaves the new
-// app with a VFS that vfs.statfs, called by the app, reports with the default quotas, 1 GiB and 1,000,000.
+// app with a VFS that vfs.statfs, called by the app, reports with the default limits of its identity, 1 GiB,
+// 1,000,000 inodes and 16 VFSes, of which it holds one.
 func TestAcceptanceRegisterCreatesTheVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	a.claim()
@@ -436,6 +437,9 @@ func TestAcceptanceRegisterCreatesTheVFS(t *testing.T) {
 	}
 	if !info.VFS.IsEqual(app.id) || info.Quota != 1<<30 || info.InodeLimit != 1_000_000 {
 		t.Errorf("vfs.statfs = %v, quota %v, inode limit %v; want %v, 1 GiB, 1,000,000", info.VFS, info.Quota, info.InodeLimit, app.id)
+	}
+	if info.VFSCount != 1 || info.VFSLimit != 16 {
+		t.Errorf("vfs.statfs reports %v VFSes of %v; want 1 of 16", info.VFSCount, info.VFSLimit)
 	}
 }
 

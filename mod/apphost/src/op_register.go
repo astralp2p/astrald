@@ -70,9 +70,9 @@ type opRegisterArgs struct {
 // The op reads one mod.apphost.register_request after accept. Its Name and the
 // caller's web origin are display fields of the request for the approver, and
 // the node verifies neither. Its Vfs and Evaluator, both on when omitted, are
-// asks of the request: a VFS of the app, and the app as the evaluator of that
-// VFS. The request asks for no clauses: the app gets the hosting contract
-// from this node alone, and asks for others with apphost.request_contract.
+// asks of the request: a VFS of the app, and the app as its own evaluator.
+// The request asks for no clauses: the app gets the hosting contract from
+// this node alone, and asks for others with apphost.request_contract.
 //
 // The optional nonce argument binds the call to its request, which holds the
 // SHA-256 of the nonce. A later call that presents the same nonce while the
@@ -444,8 +444,9 @@ func receiveRegisterRequest(ch *channel.Channel) (*apphostapi.RegisterRequest, e
 	return req, nil
 }
 
-// provisionAppVFS creates the VFS of a new app when the request r asks for
-// one, and names the app the evaluator of it when r asks for that too.
+// provisionAppVFS creates the default VFS of a new app when the request r
+// asks for one, and names the app its own evaluator, which answers for every
+// VFS of the app, when r asks for that too.
 //
 // why here: sys.register_manager provisions through ProvisionApp,
 // and the manager app gets no VFS.
@@ -462,7 +463,7 @@ func (mod *Module) provisionAppVFS(r *apphostapi.RegisterIdentityRequest, app *a
 	if !r.RequestsVFS {
 		return nil
 	}
-	if err := mod.VFS.CreateVFS(app); err != nil {
+	if err := mod.VFS.CreateVFS(app, vfs.DefaultName); err != nil {
 		return err
 	}
 	if !r.RequestsEvaluator {
@@ -473,7 +474,7 @@ func (mod *Module) provisionAppVFS(r *apphostapi.RegisterIdentityRequest, app *a
 }
 
 // appEvaluatorEndpoint is the endpoint at which an app evaluates access to
-// its own VFS: astral://<app identity>:vfs.authorize.
+// its own VFSes: astral://<app identity>:vfs.authorize.
 func appEvaluatorEndpoint(app *astral.Identity) string {
 	return "astral://" + app.String() + ":" + vfs.MethodAuthorize
 }

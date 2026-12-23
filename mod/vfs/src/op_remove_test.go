@@ -84,7 +84,7 @@ func TestRemoveRefusalChangesNoTime(t *testing.T) {
 	dir := addFolder(t, mod, vol, vol.RootID, "d")
 	addFile(t, mod, vol, dir.ID, "f", "x")
 	changeTestSetTime(t, mod, vol.RootID, testModTime)
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatal(err)
 	}
 	before := map[string]*dbEntry{}

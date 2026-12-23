@@ -15,7 +15,7 @@ func TestChtimesSetsTheTimeOfFilesAndFolders(t *testing.T) {
 	if err := mod.db.setEntryTime(vol.RootID, testModTime); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatal(err)
 	}
 

@@ -40,13 +40,13 @@ func TestMoveAFolderAnswersItsDirectoryID(t *testing.T) {
 	addFile(t, mod, vol, dir.ID, "f", "x")
 	other := addFolder(t, mod, vol, vol.RootID, "other")
 
-	if _, err := mod.folderObjectID(vol.Identity, vol.RootID); err != nil {
+	if _, err := mod.folderObjectID(vol.ID, vol.RootID); err != nil {
 		t.Fatal(err)
 	}
 
 	entry := changeTestEntry(t, changeTestCall(t, mod.OpMove, vol, map[string]any{"from": "/dir", "to": "/other/dir"}))
 
-	want, err := mod.folderObjectID(vol.Identity, dir.ID)
+	want, err := mod.folderObjectID(vol.ID, dir.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

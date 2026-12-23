@@ -101,14 +101,14 @@ func TestAcceptanceDirectoryOfAnotherVFSRefused(t *testing.T) {
 	}
 }
 
-// rootID returns the cached root ObjectID of a VFS as the database holds it, or nil.
+// rootID returns the cached root ObjectID of the default VFS of an identity as the database holds it, or nil.
 func (a *acceptanceNode) rootID(vfsID *astral.Identity) *astral.ObjectID {
 	a.t.Helper()
 
 	var ids []sql.NullString
 	err := a.db.Table("vfs__entries").Select("vfs__entries.object_id").
 		Joins("JOIN vfs__volumes v ON v.root_id = vfs__entries.id").
-		Where("v.identity = ?", vfsID).Scan(&ids).Error
+		Where("v.identity = ? AND v.name = ?", vfsID, vfs.DefaultName).Scan(&ids).Error
 	if err != nil {
 		a.t.Fatalf("root of %v: %v", vfsID, err)
 	}
