@@ -94,7 +94,7 @@ func (c *change) relinkEntry(row, parent *dbEntry, name string) error {
 		return err
 	}
 
-	oldParentID := row.ParentID
+	oldParentID, oldName := row.ParentID, row.Name
 	row.ParentID, row.Name = parent.ID, name
 
 	if err = c.tx.setEntryParent(row.ID, row.ParentID, row.Name); err != nil {
@@ -107,6 +107,8 @@ func (c *change) relinkEntry(row, parent *dbEntry, name string) error {
 			return err
 		}
 	}
+
+	c.emitMove(row, oldParentID, oldName)
 
 	return nil
 }
@@ -131,6 +133,10 @@ func (c *change) removeEntry(names []string, recursive bool) error {
 		if nonEmpty {
 			return vfsapi.ErrFolderNotEmpty
 		}
+	}
+
+	if err = c.emitRemove(row.ID); err != nil {
+		return err
 	}
 
 	if err = c.deleteSubtree(row.ID); err != nil {
@@ -158,6 +164,7 @@ func (c *change) touchEntry(names []string, modTime int64) (*vfsapi.Entry, error
 		return nil, err
 	}
 	row.ModTime = modTime
+	c.emitEntry(row, vfsapi.InAttrib)
 
 	if err = c.clearFolderIDs(row.ParentID); err != nil {
 		return nil, err

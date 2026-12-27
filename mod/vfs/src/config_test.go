@@ -24,6 +24,7 @@ func TestDirectoryConfigKeysDecodeStrictly(t *testing.T) {
 		DirectoryQuietTime: 200 * time.Millisecond, DirectoryLongestWait: 2 * time.Second,
 		DirectoryBucketSize: 1024, DirectoryRefillRate: 10, DirectoryMinCharge: 512, DirectoryNodeRate: 100,
 		DirectorySweepInterval: time.Minute, DirectoryGraceTime: 2 * time.Hour,
+		WatchInstanceLimit: 128, WatchLimit: 8192, WatchQueueLimit: 16384,
 	}
 	if cfg != want {
 		t.Fatalf("decoded %+v, want %+v", cfg, want)
@@ -50,6 +51,7 @@ func TestDirectoryConfigDefaults(t *testing.T) {
 		DirectoryQuietTime: 5 * time.Second, DirectoryLongestWait: 60 * time.Second,
 		DirectoryBucketSize: 8 << 20, DirectoryRefillRate: 4 << 10, DirectoryMinCharge: 4 << 10,
 		DirectoryNodeRate: 32 << 10, DirectorySweepInterval: 10 * time.Minute, DirectoryGraceTime: time.Hour,
+		WatchInstanceLimit: 128, WatchLimit: 8192, WatchQueueLimit: 16384,
 	}
 	if defaultConfig != want {
 		t.Fatalf("defaults %+v, want %+v", defaultConfig, want)

@@ -31,6 +31,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 	}
 
 	mod.config.checkDirectoryValues(log)
+	mod.config.checkWatchValues(log)
 
 	if err := mod.router.AddStructPrefix(mod, "Op"); err != nil {
 		return nil, err
