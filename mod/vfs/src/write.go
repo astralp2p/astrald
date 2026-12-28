@@ -130,7 +130,14 @@ func (c *change) putFile(parent *dbEntry, name string, id astral.ObjectID) (*dbE
 	switch {
 	case errors.Is(err, vfsapi.ErrNotFound):
 		row = &dbEntry{Name: name, ObjectID: &id}
-		return row, c.addEntry(parent, row)
+		if err = c.addEntry(parent, row); err != nil {
+			return nil, err
+		}
+		if id.Size > 0 {
+			c.emitEntry(row, vfsapi.InModify)
+		}
+		c.emitEntry(row, vfsapi.InCloseWrite)
+		return row, nil
 	case err != nil:
 		return nil, err
 	case row.isFolder():
@@ -153,6 +160,8 @@ func (c *change) putFile(parent *dbEntry, name string, id astral.ObjectID) (*dbE
 			return nil, err
 		}
 	}
+
+	c.emitEntry(row, vfsapi.InModify, vfsapi.InCloseWrite)
 
 	return row, c.clearFolderIDs(parent.ID)
 }

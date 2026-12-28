@@ -50,6 +50,18 @@ type Config struct {
 
 	// DirectoryGraceTime is how long a replaced directory object stays before the sweeper deletes it.
 	DirectoryGraceTime time.Duration `yaml:"directory_grace_time"`
+
+	// WatchInstanceLimit is how many vfs.watch queries may be open on one VFS.
+	WatchInstanceLimit uint64 `yaml:"watch_instance_limit"`
+
+	// WatchLimit is how many watches one vfs.watch query may hold.
+	WatchLimit uint64 `yaml:"watch_limit"`
+
+	// WatchQueueLimit is how many unsent events, and how many unsent answers, one vfs.watch query may hold.
+	WatchQueueLimit uint64 `yaml:"watch_queue_limit"`
+
+	// WatchSendTimeout is how long one write to a vfs.watch caller may take before the query ends.
+	WatchSendTimeout time.Duration `yaml:"watch_send_timeout"`
 }
 
 var defaultConfig = Config{
@@ -64,6 +76,10 @@ var defaultConfig = Config{
 	DirectoryNodeRate:      32 << 10,
 	DirectorySweepInterval: 10 * time.Minute,
 	DirectoryGraceTime:     time.Hour,
+	WatchInstanceLimit:     128,
+	WatchLimit:             8192,
+	WatchQueueLimit:        16384,
+	WatchSendTimeout:       10 * time.Second,
 }
 
 // identityLimits returns the limits of an identity whose limits vfs.set_quota never set.
@@ -92,6 +108,15 @@ func (c *Config) checkDirectoryValues(l *log.Logger) {
 			c.DirectoryMinCharge, c.DirectoryBucketSize)
 		c.DirectoryMinCharge, c.DirectoryBucketSize = d.DirectoryMinCharge, d.DirectoryBucketSize
 	}
+}
+
+// checkWatchValues replaces each watch value of 0 or below by its default. Each replacement is logged.
+func (c *Config) checkWatchValues(l *log.Logger) {
+	d := defaultConfig
+	checkPositive(&c.WatchInstanceLimit, d.WatchInstanceLimit, "watch_instance_limit", l)
+	checkPositive(&c.WatchLimit, d.WatchLimit, "watch_limit", l)
+	checkPositive(&c.WatchQueueLimit, d.WatchQueueLimit, "watch_queue_limit", l)
+	checkPositive(&c.WatchSendTimeout, d.WatchSendTimeout, "watch_send_timeout", l)
 }
 
 // checkPositive replaces a value of 0 or below by its default and logs it.

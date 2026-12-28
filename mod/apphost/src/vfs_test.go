@@ -11,7 +11,7 @@ import (
 var vfsOps = []string{
 	"vfs.ls", "vfs.stat", "vfs.statfs", "vfs.read", "vfs.write", "vfs.mkdir",
 	"vfs.move", "vfs.remove", "vfs.touch", "vfs.volumes", "vfs.create", "vfs.set_quota",
-	"vfs.set_evaluator", "vfs.chtimes",
+	"vfs.set_evaluator", "vfs.chtimes", "vfs.watch",
 }
 
 // TestGateRefusesEveryVFSOpWithoutAToken: a local session without a token reaches no vfs op, in

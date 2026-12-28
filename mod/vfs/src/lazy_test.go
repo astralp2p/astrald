@@ -61,6 +61,7 @@ func lazyOps(mod *Module) map[string]struct {
 		"ls":      {mod.OpLs, "path=/", nil},
 		"stat":    {mod.OpStat, "path=/", nil},
 		"statfs":  {mod.OpStatfs, "", nil},
+		"watch":   {mod.OpWatch, "", nil},
 		"write":   {mod.OpWrite, "path=/f", nil},
 		"mkdir":   {mod.OpMkdir, "path=/d", nil},
 		"move":    {mod.OpMove, "from=/f&to=/g", vfsapi.ErrNotFound},
