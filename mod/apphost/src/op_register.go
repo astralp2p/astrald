@@ -75,12 +75,13 @@ type opRegisterArgs struct {
 //
 // The optional nonce argument binds the call to its request, which holds the
 // SHA-256 of the nonce. A later call that presents the same nonce while the
-// request is open re-attaches to it and receives a token of the same app. A
-// nonce shorter than minNonceLength is refused with errShortNonce before the
-// op reads the request. A call without a nonce, or with another one, files a
-// request of its own, and is declined while maxOpenPerName requests of its
-// origin and name, or maxOpenPerFiler requests in all, that this node filed
-// are open.
+// request is open re-attaches to it and receives a token of the same app. Once
+// apphost.delete_token deleted a token of the app, that call is declined: the
+// nonce would undo the deletion. A nonce shorter than minNonceLength is refused
+// with errShortNonce before the op reads the request. A call without a nonce,
+// or with another one, files a request of its own, and is declined while
+// maxOpenPerName requests of its origin and name, or maxOpenPerFiler requests
+// in all, that this node filed are open.
 //
 // On a node no user has claimed, the op files no request: it mints the app
 // once auth lets this node approve a registration that names no request, and
@@ -122,7 +123,7 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	waitCtx, stop := routing.UntilDisconnect(ctx, conn)
 	defer stop()
 
-	app, err := mod.awaitApp(waitCtx, req, origin, args.Nonce)
+	token, err := mod.awaitToken(waitCtx, req, origin, args.Nonce)
 	switch {
 	case errors.Is(err, apphostmod.ErrRegistrationDeclined):
 		mod.log.Logv(1, "registration refused: %v", err)
@@ -133,12 +134,17 @@ func (mod *Module) OpRegister(ctx *astral.Context, query *routing.IncomingQuery,
 	case err != nil:
 		return ch.Send(astral.Err(err))
 	}
-
-	token, err := mod.issueToken(app)
-	if err != nil {
-		return ch.Send(astral.Err(err))
-	}
 	return ch.Send(token)
+}
+
+// awaitToken waits for the app of the registration (awaitApp) and issues an
+// access token of it.
+func (mod *Module) awaitToken(ctx *astral.Context, req *apphostapi.RegisterRequest, origin, nonce string) (*apphostapi.AccessToken, error) {
+	app, err := mod.awaitApp(ctx, req, origin, nonce)
+	if err != nil {
+		return nil, err
+	}
+	return mod.issueToken(app)
 }
 
 // awaitApp waits for the result of the registration request of req: the open
@@ -352,15 +358,17 @@ func (mod *Module) MintApp(ctx *astral.Context) (*astral.Identity, error) {
 	return hosted.Subject, nil
 }
 
-// issueToken returns an access token of app.
+// issueToken returns an access token of app, or ErrRegistrationDeclined once
+// apphost.delete_token deleted a token of app.
 //
 // note: a call that re-attaches to a request with a result issues another
 // token of the same app.
 func (mod *Module) issueToken(app *astral.Identity) (*apphostapi.AccessToken, error) {
-	token, err := mod.CreateAccessToken(app, astral.Duration(RegisterDuration))
+	row, err := mod.db.CreateRegistrationToken(app, astral.Duration(RegisterDuration))
 	if err != nil {
 		return nil, err
 	}
+	token := row.accessToken()
 
 	tv := views.NewTimeView(&token.ExpiresAt)
 	tv.Layout = views.LongTimeLayout

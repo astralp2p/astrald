@@ -16,11 +16,7 @@ func (mod *Module) ListAccessTokens() ([]*apphost.AccessToken, error) {
 	}
 
 	return sig.MapSlice(rows, func(a dbAccessToken) (*apphost.AccessToken, error) {
-		return &apphost.AccessToken{
-			Identity:  a.Identity,
-			Token:     astral.String8(a.Token),
-			ExpiresAt: astral.Time(a.ExpiresAt),
-		}, nil
+		return a.accessToken(), nil
 	})
 }
 
@@ -30,22 +26,22 @@ func (mod *Module) CreateAccessToken(identity *astral.Identity, d astral.Duratio
 		return nil, err
 	}
 
-	return &apphost.AccessToken{
-		Identity:  token.Identity,
-		Token:     astral.String8(token.Token),
-		ExpiresAt: astral.Time(token.ExpiresAt),
-	}, nil
+	return token.accessToken(), nil
 }
 
-// DeleteAccessToken removes an access token so it no longer authenticates.
+// DeleteAccessToken removes an access token so it no longer authenticates, and
+// apphost.register issues its identity no further token.
 // Returns gorm.ErrRecordNotFound when the token does not exist.
 func (mod *Module) DeleteAccessToken(token string) error {
-	return mod.db.DeleteAccessToken(token)
+	return mod.db.RevokeAccessToken(token)
 }
 
 // DeleteAccessTokens removes every access token issued for identity, expired
 // ones included, so none of them authenticates it again. An identity holding
 // none is not an error.
+//
+// note: it records no deletion for apphost.register. Its one caller deletes
+// mailboxes, whose identities no registration request names.
 func (mod *Module) DeleteAccessTokens(identity *astral.Identity) error {
 	return mod.db.DeleteAccessTokens(identity)
 }
