@@ -1,6 +1,7 @@
 package services_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -9,10 +10,13 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	servicescli "github.com/astralp2p/astral-go/api/services/client"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
+	servicesmod "github.com/astralp2p/astrald/mod/services"
 	"github.com/astralp2p/astrald/mod/user"
 )
 
@@ -38,6 +42,108 @@ func TestUserSwarmDiscoverySeesMemberPrivateProvider(t *testing.T) {
 	if got := discoverOn(t, a, app); !sameIDs(got, open) {
 		t.Fatalf("the app's swarm discovery on a lists %v; want b's open %v alone", got, open)
 	}
+}
+
+// TestSwarmDiscoveryKeepsAnOfferingWithAnUnknownInfoType: b offers three services, and the Info
+// of radio holds an object of a type a has no blueprint for. a's reach=swarm discovery lists all
+// three. A binary consumer gets the unknown object as raw bytes, and a JSON consumer gets radio
+// without it.
+func TestSwarmDiscoveryKeepsAnOfferingWithAnUnknownInfoType(t *testing.T) {
+	s := siblings(t)
+	unknown := astral.NewUnparsedObject("example.status", []byte{1, 2, 3})
+	radio := []astral.Object{&services.OperationsList{Operations: []astral.String8{"radio.play"}}, unknown}
+	names := []string{"player", "radio", "sensor"}
+	native, err := s.b.Modules().Find("services").(servicesmod.Module).RegisterNative(names, infoEvaluator{"radio": radio})
+	if err != nil {
+		t.Fatalf("register on b: %v", err)
+	}
+	t.Cleanup(native.Close)
+
+	for _, format := range []string{channel.Binary, channel.JSON} {
+		offered := discoverInfo(t, s.a, s.user, names, format)
+		if len(offered) != len(names) {
+			t.Fatalf("%s: a lists %v; want %v", format, offered, names)
+		}
+		info := offered["radio"]
+		if len(info) == 0 || info[0].ObjectType() != radio[0].ObjectType() {
+			t.Fatalf("%s: radio's Info is %v; want the operations list first", format, info)
+		}
+		if format == channel.JSON {
+			if len(info) != 1 {
+				t.Fatalf("json: radio's Info is %v; want the operations list alone", info)
+			}
+			continue
+		}
+		if len(info) != 2 || !reflect.DeepEqual(info[1], astral.Object(unknown)) {
+			t.Fatalf("binary: radio's Info is %v; want the unknown object as raw bytes", info)
+		}
+	}
+}
+
+// infoEvaluator offers every service to every caller, with the Info listed under its name.
+type infoEvaluator map[string][]astral.Object
+
+func (e infoEvaluator) Evaluate(_ *astral.Identity, service string) *services.Update {
+	info := astral.NewBundle()
+	if err := info.Append(e[service]...); err != nil {
+		return nil
+	}
+	return &services.Update{Available: true, Info: info}
+}
+
+// discoverInfo runs a one-shot reach=swarm discovery of names on n as caller, answered in
+// format, and returns the Info objects of each service it lists.
+func discoverInfo(t *testing.T, n *nodetest.Node, caller *astral.Identity, names []string, format string) map[string][]astral.Object {
+	t.Helper()
+
+	ctx, cancel := netContext()
+	defer cancel()
+	offered := map[string][]astral.Object{}
+	client := core.NewClientAs(n.Node, caller).WithTarget(n.Identity())
+	if format == channel.Binary {
+		events, err := servicescli.New(n.Identity(), client).DiscoverIn(ctx, services.ReachSwarm, names, false)
+		if err != nil {
+			t.Fatalf("discover: %v", err)
+		}
+		for ev := range events {
+			if ev.Err != nil {
+				t.Fatalf("binary discovery: %v", ev.Err)
+			}
+			if ev.Update != nil {
+				offered[string(ev.Update.Name)] = infoOf(ev.Update)
+			}
+		}
+		return offered
+	}
+
+	args := query.Args{"services": services.JoinNames(names), "reach": string(services.ReachSwarm), "out": format}
+	ch, err := client.QueryChannel(ctx, services.MethodDiscover, args, channel.WithInputFormat(format))
+	if err != nil {
+		t.Fatalf("discover: %v", err)
+	}
+	defer ch.Close()
+	for {
+		obj, err := ch.Receive()
+		if err != nil {
+			t.Fatalf("%s discovery: %v", format, err)
+		}
+		switch o := obj.(type) {
+		case *services.Update:
+			offered[string(o.Name)] = infoOf(o)
+		case *astral.EOS:
+			return offered
+		default:
+			t.Fatalf("%s discovery received %s", format, obj.ObjectType())
+		}
+	}
+}
+
+// infoOf returns the Info objects of u. JSON carries an empty Info as null.
+func infoOf(u *services.Update) []astral.Object {
+	if u.Info == nil {
+		return nil
+	}
+	return u.Info.Objects()
 }
 
 // swarmPair is two nodes of one user that count each other as swarm members.
