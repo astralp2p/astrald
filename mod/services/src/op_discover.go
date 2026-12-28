@@ -86,7 +86,7 @@ func (mod *Module) OpDiscover(ctx *astral.Context, q *routing.IncomingQuery, arg
 	go closeWhenConsumerLeaves(ch, st)
 	go closeOnCancel(ctx, st)
 
-	return st.Run(&channelSink{ch: ch})
+	return st.Run(&channelSink{ch: ch, json: args.Out == channel.JSON})
 }
 
 // closeWhenConsumerLeaves closes the stream once the consumer closes its end of
@@ -274,16 +274,27 @@ func (mod *Module) isOtherMember(id *astral.Identity) bool {
 // channelSink writes a discovery stream to the consumer's channel. A write that
 // does not finish in writeTimeout closes the channel.
 type channelSink struct {
-	ch *channel.Channel
+	ch   *channel.Channel
+	json bool // the consumer reads JSON
 }
 
 func (s *channelSink) send(obj astral.Object) error {
 	return s.ch.SendTimeout(obj, writeTimeout)
 }
 
-func (s *channelSink) Update(u *services.Update) error { return s.send(u) }
+func (s *channelSink) Update(u *services.Update) error {
+	if s.json {
+		u = withoutUnparsed(u)
+	}
+	return s.send(u)
+}
 
-func (s *channelSink) TaggedUpdate(u *services.TaggedUpdate) error { return s.send(u) }
+func (s *channelSink) TaggedUpdate(u *services.TaggedUpdate) error {
+	if s.json {
+		u = &services.TaggedUpdate{Open: u.Open, Update: withoutUnparsed(u.Update)}
+	}
+	return s.send(u)
+}
 
 func (s *channelSink) Removed(r *services.Removed) error { return s.send(r) }
 
@@ -296,4 +307,28 @@ func (s *channelSink) Boundary(incomplete *services.Incomplete) error {
 		}
 	}
 	return s.send(&astral.EOS{})
+}
+
+// withoutUnparsed returns u without the Info objects this node has no blueprint
+// for, which have no JSON form. It leaves u as it is, because other streams
+// share it.
+func withoutUnparsed(u *services.Update) *services.Update {
+	if u == nil || u.Info == nil {
+		return u
+	}
+	info, dropped := astral.NewBundle(), false
+	for _, o := range u.Info.Objects() {
+		if _, unparsed := o.(*astral.UnparsedObject); unparsed {
+			dropped = true
+			continue
+		}
+		// note: Append refuses only a duplicate, and u.Info holds none.
+		_ = info.Append(o)
+	}
+	if !dropped {
+		return u
+	}
+	out := *u
+	out.Info = info
+	return &out
 }
