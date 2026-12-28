@@ -7,9 +7,9 @@ import (
 )
 
 // Authorize checks whether the action is permitted: by a handler registered for its type, through a chain of
-// contracts delegating it from an identity a handler allows down to the actor, or, for the actor alone, by an external
-// authority. Each chain link needs a matching clause whose Delegation covers the links below it and whose constraints
-// pass. A veto (AddVeto) refuses an identity at every level it names.
+// contracts delegating it from an identity a handler allows down to the actor, or, for the actor alone and a type that
+// is not reserved, by an external authority. Each chain link needs a matching clause whose Delegation covers the links
+// below it and whose constraints pass. A veto (AddVeto) refuses an identity at every level it names.
 func (mod *Module) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
 	return mod.walk(ctx, action, 0)
 }
@@ -90,7 +90,9 @@ func (mod *Module) authorize(ctx *astral.Context, action authapi.Authorizable, h
 		}
 	}
 
-	if hopsBelow > 0 {
+	// why the reserved check here too: SetAuthorizer refuses an assignment for a reserved type, and one that got in
+	// another way still answers nothing.
+	if hopsBelow > 0 || isReservedType(actionType) {
 		return false
 	}
 
