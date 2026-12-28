@@ -16,8 +16,8 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// peerFollow is a follow of the SwarmState files of one node by another.
-type peerFollow struct {
+// followedFiles is a follow of the SwarmState files of one node by another.
+type followedFiles struct {
 	t    *testing.T
 	ctx  *astral.Context
 	refs chan *user.SwarmStateRef
@@ -25,9 +25,9 @@ type peerFollow struct {
 }
 
 // followFiles opens a follow of to by from, of the kinds of from and of more.
-func followFiles(t *testing.T, ctx *astral.Context, from, to *nodetest.Node, more ...string) *peerFollow {
+func followFiles(t *testing.T, ctx *astral.Context, from, to *nodetest.Node, more ...string) *followedFiles {
 	t.Helper()
-	f := &peerFollow{t: t, ctx: ctx, refs: make(chan *user.SwarmStateRef), end: make(chan error, 1)}
+	f := &followedFiles{t: t, ctx: ctx, refs: make(chan *user.SwarmStateRef), end: make(chan error, 1)}
 	mod := from.Modules().Find("user").(*usersrc.Module)
 	go func() {
 		// note: a loaded machine can miss the time limit of the evaluator, which
@@ -42,7 +42,7 @@ func followFiles(t *testing.T, ctx *astral.Context, from, to *nodetest.Node, mor
 }
 
 // next returns the next ref of the follow, nil at the end of the snapshot.
-func (f *peerFollow) next() *user.SwarmStateRef {
+func (f *followedFiles) next() *user.SwarmStateRef {
 	f.t.Helper()
 	select {
 	case ref := <-f.refs:
@@ -56,7 +56,7 @@ func (f *peerFollow) next() *user.SwarmStateRef {
 }
 
 // snapshot returns the IDs of the refs before the nil ref, in their order.
-func (f *peerFollow) snapshot() (ids []string) {
+func (f *followedFiles) snapshot() (ids []string) {
 	f.t.Helper()
 	for ref := f.next(); ref != nil; ref = f.next() {
 		ids = append(ids, ref.ID.String())
@@ -65,7 +65,7 @@ func (f *peerFollow) snapshot() (ids []string) {
 }
 
 // requireLost requires the follow to end because it may miss an entry.
-func (f *peerFollow) requireLost() {
+func (f *followedFiles) requireLost() {
 	f.t.Helper()
 	for {
 		select {

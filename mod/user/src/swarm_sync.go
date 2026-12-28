@@ -226,11 +226,13 @@ func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 			_, err := store.Add(ctx, obj)
 			return pullError(err)
 		},
-		Head:   store.Head,
-		Follow: mod.followSwarmStateOf,
-		Read:   mod.readSwarmStateOf,
-		Now:    mod.now,
-		After:  mod.after,
+		Head: store.Head,
+		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
+			return mod.newSwarmFollower(peer).Follow(ctx)
+		},
+		Read:  mod.readSwarmEntry,
+		Now:   mod.now,
+		After: mod.after,
 	}
 }
 
@@ -245,9 +247,9 @@ func pullError(err error) error {
 	return err
 }
 
-// readSwarmStateOf reads the entry ref names from peer with vfs.read, as this
+// readSwarmEntry reads the entry ref names from peer with vfs.read, as this
 // node.
-func (mod *Module) readSwarmStateOf(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
+func (mod *Module) readSwarmEntry(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 	self := mod.node.Identity()
 	client := vfsClient.New(peer, core.NewClientAs(mod.node, self))
 	data, err := client.Read(ctx.WithIdentity(self), peer, ref.Path(), swarmsync.MaxSize)
