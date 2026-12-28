@@ -62,6 +62,26 @@ func TestPrepareTwiceKeepsOneTokenRow(t *testing.T) {
 	}
 }
 
+// TestPrepareRecordsNoTokenDeletion: replacing the tokens of the config at each start revokes none, so
+// their identity still takes a registration token.
+func TestPrepareRecordsNoTokenDeletion(t *testing.T) {
+	app := astral.GenerateIdentity()
+	mod := testPrepareModule(t, map[string]string{"tok": "scout"}, map[string]*astral.Identity{"scout": app})
+
+	for i := 1; i <= 2; i++ {
+		if err := mod.Prepare(context.Background()); err != nil {
+			t.Fatalf("Prepare #%d: %v", i, err)
+		}
+	}
+
+	if got := tokenDeletions(t, mod); len(got) != 0 {
+		t.Fatalf("Prepare recorded %d deletions; want none", len(got))
+	}
+	if _, err := mod.issueToken(app); err != nil {
+		t.Fatalf("issue a registration token: %v", err)
+	}
+}
+
 func TestPrepareSkipsAnUnresolvableIdentity(t *testing.T) {
 	mod := testPrepareModule(t, map[string]string{"bad": "nobody"}, nil)
 
