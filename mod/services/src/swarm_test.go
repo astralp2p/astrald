@@ -364,38 +364,31 @@ func TestSwarmHostFiltersWhatItCarries(t *testing.T) {
 	}
 }
 
-// TestMemberDiscoveryReachSwarmEmpty: an app on node A discovers with
-// reach=swarm, and B refuses A the discovery of its services, as it refuses
-// every node of its swarm that is no manager. B contributes nothing, with names
-// or without, and its providers are never asked; the app still sees A's own
-// provider. A asking B directly is no swarm caller there, so B's open provider
-// stays hidden from it.
-func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
+// TestMemberDiscoversOpenOfferingsOfTheSwarm: an app on node A discovers with
+// reach=swarm, and A is no manager in B's swarm, only a member of it. With names or
+// without, the app sees A's provider and B's open ones, and the outcome is
+// complete. A asking B for itself is no swarm caller there, so B's open
+// provider stays hidden from it.
+func TestMemberDiscoversOpenOfferingsOfTheSwarm(t *testing.T) {
 	s := newSwarm()
 	s.authB.refuse[services.DiscoverServiceAction{}.ObjectType()] = true
 	_, localP := advertise(t, s.a, "player", available)
-	asked := make(chan struct{}, 8)
-	offer := func(*services.Ask) *services.Update {
-		asked <- struct{}{}
-		return &services.Update{Available: true}
-	}
-	advertise(t, s.b, "player", offer)
-	advertise(t, s.b, "radio", offer)
+	_, playerP := advertise(t, s.b, "player", available)
+	_, radioP := advertise(t, s.b, "radio", available)
+	advertise(t, s.b, "player&open=false", available)
 	app := astral.GenerateIdentity()
 
-	for _, query := range []string{
-		"services.discover?services=player&reach=swarm",
-		"services.discover?reach=swarm",
-	} {
-		providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
-		if len(providers) != 1 || !providers[0].IsEqual(localP) || !incomplete {
-			t.Fatalf("%s: offered %v, incomplete %v; want A's provider %v alone, incomplete", query, providers, incomplete, localP)
+	for _, powers := range [][]string{nil, {trustedMemberRole}} {
+		s.authB.setPowers(s.nodeA.id, powers...)
+		for query, want := range map[string][]*astral.Identity{
+			"services.discover?services=player&reach=swarm": {localP, playerP},
+			"services.discover?reach=swarm":                 {localP, playerP, radioP},
+		} {
+			providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
+			if !sameProviders(providers, want...) || incomplete {
+				t.Fatalf("A holding %q, %s: offered %v, incomplete %v; want %v, complete", powers, query, providers, incomplete, want)
+			}
 		}
-	}
-	select {
-	case <-asked:
-		t.Fatal("a refused carry asked a provider on B")
-	case <-time.After(100 * time.Millisecond):
 	}
 
 	c := open(t, s.b.OpDiscover, s.nodeA.id, "services.discover?services=player", true)
@@ -403,38 +396,37 @@ func TestMemberDiscoveryReachSwarmEmpty(t *testing.T) {
 	expect[*astral.EOS](t, c)
 }
 
-// TestManagerCarrierDiscoversWithoutNames: an app on node A discovers every
-// service with reach=swarm. B refuses the carry while A holds no role, or is a
-// trusted member, in B's swarm, though B's auth admits A to the discovery of
-// every named service, and admits it once A is a manager: no service is named
-// to authorize, so the carry without names reads the role.
-func TestManagerCarrierDiscoversWithoutNames(t *testing.T) {
+// TestCarryWithoutNamesReadsTheRole: B's auth admits A to the discovery of
+// every named service, but a carry without names names none to authorize. B
+// sends A open offerings alone while A holds no role, or is a trusted member,
+// and every offering once A is a manager.
+func TestCarryWithoutNamesReadsTheRole(t *testing.T) {
 	s := newSwarm()
-	_, localP := advertise(t, s.a, "player", available)
-	_, playerP := advertise(t, s.b, "player", available)
-	_, radioP := advertise(t, s.b, "radio", available)
-	app := astral.GenerateIdentity()
-	const query = "services.discover?reach=swarm"
+	_, openP := advertise(t, s.b, "player", available)
+	_, privateP := advertise(t, s.b, "vault&open=false", available)
+	query := "services.discover?tagged=true&for=" + astral.GenerateIdentity().String()
 
-	for _, powers := range [][]string{nil, {trustedMemberRole}} {
-		s.authB.setPowers(s.nodeA.id, powers...)
-		providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
-		if len(providers) != 1 || !providers[0].IsEqual(localP) || !incomplete {
-			t.Fatalf("A holding %q: offered %v, incomplete %v; want A's provider %v alone, incomplete", powers, providers, incomplete, localP)
+	for _, tc := range []struct {
+		powers []string
+		want   []*astral.Identity
+	}{
+		{nil, []*astral.Identity{openP}},
+		{[]string{trustedMemberRole}, []*astral.Identity{openP}},
+		{[]string{managerRole}, []*astral.Identity{openP, privateP}},
+	} {
+		s.authB.setPowers(s.nodeA.id, tc.powers...)
+		providers, incomplete := discoverUntilEOS(t, open(t, s.b.OpDiscover, s.nodeA.id, query, true))
+		if !sameProviders(providers, tc.want...) || incomplete {
+			t.Fatalf("A holding %q: received %v, incomplete %v; want %v, complete", tc.powers, providers, incomplete, tc.want)
 		}
 	}
+}
 
-	s.authB.setPowers(s.nodeA.id, managerRole)
-
-	providers, incomplete := discoverUntilEOS(t, open(t, s.a.OpDiscover, app, query, false))
-	for _, want := range []*astral.Identity{localP, playerP, radioP} {
-		if !slices.ContainsFunc(providers, want.IsEqual) {
-			t.Errorf("A manager: offered %v; want %v among them", providers, want)
-		}
-	}
-	if len(providers) != 3 || incomplete {
-		t.Fatalf("A manager: offered %v, incomplete %v; want three providers, complete", providers, incomplete)
-	}
+// sameProviders reports whether got holds exactly want, in any order.
+func sameProviders(got []*astral.Identity, want ...*astral.Identity) bool {
+	return len(got) == len(want) && !slices.ContainsFunc(want, func(id *astral.Identity) bool {
+		return !slices.ContainsFunc(got, id.IsEqual)
+	})
 }
 
 // TestThisNodeCarriesNoDiscoveryWithoutNames: a remote HTTP client holding a
@@ -465,6 +457,8 @@ func discoverUntilEOS(t *testing.T, c *peer) (providers []*astral.Identity, inco
 		switch o := obj.(type) {
 		case *services.Update:
 			providers = append(providers, o.ProviderID)
+		case *services.TaggedUpdate:
+			providers = append(providers, o.Update.ProviderID)
 		case *services.Incomplete:
 			incomplete = true
 		case *services.NotGranted:

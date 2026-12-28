@@ -30,10 +30,9 @@ with `apps.build_go` and starts one process per app with `apps.spawn`.
   (`apphost.register`). With `APP_ANSWER_TOKEN` set, the User's token on the
   node `APP_ANSWER_ENDPOINT` names, the app's follow opens as the User, and its
   calls stay the app's. No contract grants an app `DiscoverServiceAction`
-  (`mod/user/src/authorizers.go`, `mod/services/src/authorizers.go`), and an app
-  hosted on a Member is no swarm caller on the other nodes, so its own follow
-  sees their open providers of `S` only on a swarm manager's node; the User
-  sees them everywhere. `tests/lib/meshapps.py` `spawn` sets the two variables
+  (`mod/user/src/authorizers.go`, `mod/services/src/authorizers.go`), so its own
+  follow sees the open providers of `S` and opens with a `services.not_granted`;
+  the User's opens with none. `tests/lib/meshapps.py` `spawn` sets the two variables
   when it is given the User's token.
 * The app binds its handler at `tcp:<APP_HOST_IP>:0` through astral-go's
   `AppRegistrar`. The registrar re-registers the handler after a node restart.

@@ -22,12 +22,13 @@ import (
 // Characterization tests: each pins today's behaviour of a path the readability
 // refactor reshapes.
 
-// A member refuses a carried discovery when the sending node may not discover
-// the service there; the host reports the service incomplete and the member's
-// provider is never asked.
-func TestSwarmMemberRefusesACarryItMayNotDiscover(t *testing.T) {
+// A member refuses a carried discovery when the sending node is outside its
+// swarm; the host reports the service incomplete and the member's provider is
+// never asked.
+func TestSwarmMemberRefusesACarryFromOutsideItsSwarm(t *testing.T) {
 	s := newSwarm()
 	s.authB.refuse[services.DiscoverServiceAction{}.ObjectType()] = true
+	s.b.User = &swarmUser{swarm: []*astral.Identity{s.b.node.Identity()}}
 	asked := make(chan struct{}, 1)
 	advertise(t, s.b, "player", func(*services.Ask) *services.Update {
 		asked <- struct{}{}

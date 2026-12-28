@@ -53,10 +53,9 @@ func admin(n node) *astrald.Client { return connect(n.Endpoint, n.Token) }
 
 // joinPowers is what node3 and node4 ask for when they join.
 //
-// why: a node sees the offerings of another node's open and private bindings
-// only through the manager role (DiscoverServiceAction), and no clause grants
-// a Member a discovery on another node. The consumers sit on the nodes that
-// hold it.
+// why: the consumers sit on manager nodes, to which a member sends every
+// offering (DiscoverServiceAction). It sends any other member the open ones
+// alone (mod/services/src/op_discover.go, admitCarry).
 const joinPowers = "manage_swarm"
 
 // joinSwarm makes node3 and node4 join through node1 with joinPowers while the

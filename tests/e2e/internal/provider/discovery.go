@@ -50,8 +50,8 @@ func (d Discovery) Complete() bool { return d.Err == nil && d.Outcome != nil && 
 
 // Hidden reports whether d shows no provider and names service as not granted:
 // the caller holds no clause for it. d is complete when the provider's node
-// answered the carry, and incomplete when it refused the carry of a host that
-// holds no discovery right there.
+// answered the carry, and incomplete when it refused it, as it does before it
+// holds the caller's hosted identity contract.
 func (d Discovery) Hidden(service string) bool {
 	return d.Err == nil && len(d.Providers) == 0 && slices.Contains(d.NotGranted, service)
 }

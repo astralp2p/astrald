@@ -238,3 +238,49 @@ func TestTaggedFollowForgetsAWithdrawnOffering(t *testing.T) {
 	e.c.SetPrivate(&services.PrivateList{Entries: []*services.PrivateEntry{{Service: "player"}}})
 	expectNoEvent(t, sink)
 }
+
+// A tagged follow that may see open offerings alone loses one that turns
+// private, and receives it again once it is open.
+func TestOpenOnlyTaggedFollowLosesAnOfferingThatTurnsPrivate(t *testing.T) {
+	e := newEnv(t)
+	b, tr := e.register("player")
+	sink := newSink()
+	st := e.c.Discover(Request{Caller: astral.GenerateIdentity(), Names: []string{"player"}, Follow: true, Tagged: true, Filter: filtered(true)})
+	go st.Run(sink)
+	answer(t, b, expectAsk(t, tr), true)
+	expectEvent(t, sink, "update")
+	expectEvent(t, sink, "boundary")
+
+	e.c.SetPrivate(&services.PrivateList{Entries: []*services.PrivateEntry{{Service: "player"}}})
+	if ev := expectEvent(t, sink, "removed"); len(ev.r.Offerings) != 1 || !ev.r.Offerings[0].ProviderID.IsEqual(b.Provider()) {
+		t.Fatalf("removed %v; want the player", ev.r.Offerings)
+	}
+	expectNoEvent(t, sink)
+
+	e.c.SetPrivate(nil)
+	answer(t, b, expectAsk(t, tr), true)
+	if ev := expectEvent(t, sink, "update"); !ev.tagged || !ev.open {
+		t.Fatalf("got %+v; want the player tagged open", ev)
+	}
+}
+
+// An offering that turns private while its view is being written to a tagged
+// follow that may see open offerings alone is removed, and not re-sent tagged
+// private.
+func TestOpenOnlyTaggedFollowDoesNotResendAViewThatTurnedPrivate(t *testing.T) {
+	e := newEnv(t)
+	b, tr := e.register("player")
+	sink := newSink()
+	sink.gate = make(chan struct{})
+	st := e.c.Discover(Request{Caller: astral.GenerateIdentity(), Names: []string{"player"}, Follow: true, Tagged: true, Filter: filtered(true)})
+	go st.Run(sink)
+	answer(t, b, expectAsk(t, tr), true)
+	expectEvent(t, sink, "update") // the writer now waits in the gate
+	e.c.SetPrivate(&services.PrivateList{Entries: []*services.PrivateEntry{{Service: "player"}}})
+	sink.gate <- struct{}{}
+	expectEvent(t, sink, "removed")
+	sink.gate <- struct{}{}
+	expectEvent(t, sink, "boundary")
+	sink.gate <- struct{}{}
+	expectNoEvent(t, sink)
+}

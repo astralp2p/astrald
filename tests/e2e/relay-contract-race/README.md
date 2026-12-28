@@ -56,18 +56,17 @@ call over it means routing was slow, and the oracle fails it.
 A consumer asks for no clause. Since the auth rework (#835) a
 `DiscoverService` clause grants nothing to an app at hop > 0, because no
 ChainRoot role maps it, so no app or node gets a discovery on another node by
-contract. What decides is the caller's standing on the node that answers: a
-discovery is answered with every open offering for a swarm caller, an app
-hosted on the answering node or on a manager of the swarm
-(`isSwarmCaller`, `mod/services/src/visibility.go`; `IsSwarmApp`,
-`mod/apphost/src/swarm_app.go`), and the follow's initial outcome is complete.
+contract. What decides is the caller's standing on its own node and that node's standing
+on the node that answers: a member answers the discovery another member carries
+with its open offerings (`admitCarry`, `mod/services/src/op_discover.go`), the
+app's node shows them to an app it hosts (`isSwarmCaller`,
+`mod/services/src/visibility.go`), and the follow's initial outcome is complete.
 It still carries a `services.not_granted` for `relay-race`, since that notice
 names the services the caller holds no clause for and none can hold one; the
 step ignores it and the calls prove the consumer sees every provider.
 
 node1 holds the manager role through `user.bootstrap`, and node3 and node4 join
-with `manage_swarm`, so a consumer on any of them is a swarm caller on every
-node. node2 joined as a Member by `adopt-node`: its consumer would be a swarm
-caller on node2 alone, and node3 and node4 would answer it not granted. So
-node2 hosts a provider and no consumer, which leaves 3 consumers times 3
-remote providers.
+with `manage_swarm`. node2 joined as a Member by `adopt-node`. It hosts a
+provider and no consumer, which leaves 3 consumers times 3 remote providers. A
+consumer on a Member finds the open providers too; the in-process test
+`TestAppOnAMemberNodeFindsOpenProvidersOfTheSwarm` holds that.
