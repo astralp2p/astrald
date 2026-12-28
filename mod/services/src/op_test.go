@@ -428,3 +428,24 @@ func TestAdvertiseEndsWhenAsksGoUnanswered(t *testing.T) {
 		t.Fatal("the retired binding still holds its names")
 	}
 }
+
+// A JSON consumer's copy loses the unparsed Info objects; the offering other
+// streams share keeps them.
+func TestWithoutUnparsedLeavesTheSharedOffering(t *testing.T) {
+	known := &services.OperationsList{Operations: []astral.String8{"player.play"}}
+	shared := &services.Update{Available: true, Name: "player", Info: astral.NewBundle()}
+	if err := shared.Info.Append(known, astral.NewUnparsedObject("example.status", []byte{1})); err != nil {
+		t.Fatal(err)
+	}
+
+	got := withoutUnparsed(shared)
+	if objects := got.Info.Objects(); len(objects) != 1 || objects[0] != astral.Object(known) || got.Name != "player" {
+		t.Fatalf("got %v with Info %v; want player with the known object", got.Name, objects)
+	}
+	if n := len(shared.Info.Objects()); n != 2 {
+		t.Fatalf("the shared offering holds %d objects; want 2", n)
+	}
+	if again := withoutUnparsed(got); again != got {
+		t.Fatal("an offering without unparsed objects is copied")
+	}
+}
