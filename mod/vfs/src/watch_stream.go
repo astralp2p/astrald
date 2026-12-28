@@ -42,10 +42,15 @@ func (v *vfs) openWatchStream(ctx *astral.Context, path string) (*watchStream, e
 	defer unlock()
 
 	watches, _ := v.mod.vfsWatches.Set(vol.ID, newVFSWatches())
-	if watches.streams >= v.mod.config.WatchInstanceLimit {
+	// why a limit per caller: one caller must not take every place from the peers that sync from this VFS.
+	// why not for the VFS identity: the places are its own.
+	caller := v.caller.String()
+	if watches.streams >= v.mod.config.WatchInstanceLimit ||
+		!v.caller.IsEqual(v.id) && watches.byCaller[caller] >= v.mod.config.WatchCallerLimit {
 		return nil, vfsapi.ErrTooManyInstances
 	}
 	watches.streams++
+	watches.byCaller[caller]++
 
 	return &watchStream{
 		vfs:        v,
@@ -65,6 +70,11 @@ func (s *watchStream) close() {
 		s.vfsWatches.remove(w)
 	}
 	s.vfsWatches.streams--
+
+	caller := s.vfs.caller.String()
+	if s.vfsWatches.byCaller[caller]--; s.vfsWatches.byCaller[caller] == 0 {
+		delete(s.vfsWatches.byCaller, caller)
+	}
 }
 
 // handleAddWatch answers an add_watch request with the watch descriptor, or with the reason it is refused.

@@ -348,9 +348,9 @@ func TestWatchAsksForAReadAtOpenAndOnEachAdd(t *testing.T) {
 	changeTestErr(t, watchTestAsk(c, &vfsapi.AddWatch{Path: "/", Mask: watchTestMask}), vfsapi.ErrNotPermitted)
 }
 
-// TestWatchOpensForThePathItNames: the opening asks to read the path it names, so a caller that the evaluator allows
-// one path opens a stream with that path and not without one. An invalid path opens none.
-func TestWatchOpensForThePathItNames(t *testing.T) {
+// TestWatchOpeningAsksForThePathItNames: the opening asks to read the path it names, and the whole VFS without one. An
+// invalid path opens no stream.
+func TestWatchOpeningAsksForThePathItNames(t *testing.T) {
 	f := newEvaluatorFixture(t)
 	vfs, e := f.vfsWithEvaluator(t, true)
 	caller := astral.GenerateIdentity()
@@ -389,6 +389,37 @@ func TestWatchStreamsEndWithTheirQuery(t *testing.T) {
 
 	watchTestWaitFreed(t, mod, vol)
 	watchTestOpen(t, mod, vol, vol.Identity)
+}
+
+// TestWatchLimitsTheStreamsOfOneCaller: a caller that holds its limit of streams on a VFS of another identity opens no
+// more until it closes one, while another caller and the VFS identity still open theirs.
+func TestWatchLimitsTheStreamsOfOneCaller(t *testing.T) {
+	mod, vol, _ := changeTestModule(t)
+	mod.config.WatchCallerLimit = 2
+	one, two := astral.GenerateIdentity(), astral.GenerateIdentity()
+	auth := mod.Auth.(*fakeAuth)
+	open := func(caller *astral.Identity) (*watchStream, error) {
+		return mod.vfsOf(caller, vol.Identity, defaultName).openWatchStream(testContext(), "")
+	}
+
+	var last *watchStream
+	for _, caller := range []*astral.Identity{one, one, two, vol.Identity, vol.Identity, vol.Identity} {
+		auth.clause(&vfsapi.ReadAction{}, caller, vol.Identity)
+		s, err := open(caller)
+		if err != nil {
+			t.Fatalf("open as %v = %v", caller, err)
+		}
+		if caller == one {
+			last = s
+		}
+	}
+	if _, err := open(one); !errors.Is(err, vfsapi.ErrTooManyInstances) {
+		t.Fatalf("open past the limit of the caller = %v, want %v", err, vfsapi.ErrTooManyInstances)
+	}
+	last.close()
+	if _, err := open(one); err != nil {
+		t.Errorf("open after a close = %v", err)
+	}
 }
 
 // TestWatchEndsWithAnUnreadAnswer: a caller that closes its side with an answer unread frees its place, also when it
