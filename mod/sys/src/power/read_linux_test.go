@@ -27,7 +27,7 @@ func writeFiles(t *testing.T, files map[string]string) string {
 
 func TestReadPowerSupplies(t *testing.T) {
 	battery := func(source string, level astral.Uint8, state astral.String8) State {
-		return State{Source: source, HasBattery: true, Battery: sysapi.Battery{Level: level, State: state}}
+		return State{Source: source, Battery: sysapi.Battery{Level: level, State: state}}
 	}
 	cases := map[string]struct {
 		files map[string]string

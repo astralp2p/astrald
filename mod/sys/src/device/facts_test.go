@@ -1,8 +1,9 @@
-package sys
+package device
 
 import (
 	"bytes"
 	"slices"
+	"strings"
 	"testing"
 
 	sysapi "github.com/astralp2p/astral-go/api/sys"
@@ -13,7 +14,7 @@ import (
 // TestBundleHoldsTheDocumentedAttachments reads the bundle back as a consumer does.
 func TestBundleHoldsTheDocumentedAttachments(t *testing.T) {
 	full := facts{osVersion: "Ubuntu 24.04.1 LTS", memoryTotal: 1 << 34, power: power.State{
-		Source: "battery", HasBattery: true, Battery: sysapi.Battery{Level: 80, State: "discharging"},
+		Source: "battery", Battery: sysapi.Battery{Level: 80, State: "discharging"},
 	}}
 	if got, want := attachments(t, full), []string{
 		"mod.sys.device_class", "mod.sys.device_os", "mod.sys.device_arch", "mod.sys.os_version",
@@ -21,11 +22,18 @@ func TestBundleHoldsTheDocumentedAttachments(t *testing.T) {
 	}; !slices.Equal(got, want) {
 		t.Fatalf("attachments %v; want %v", got, want)
 	}
-	if got, want := attachments(t, facts{power: power.State{Source: "external"}}), []string{
+
+	least := []string{
 		"mod.sys.device_class", "mod.sys.device_os", "mod.sys.device_arch",
 		"mod.sys.hardware", "mod.sys.power_source", "mod.sys.astrald_version",
-	}; !slices.Equal(got, want) {
-		t.Fatalf("attachments without os version and battery %v; want %v", got, want)
+	}
+	external := power.State{Source: "external"}
+	if got := attachments(t, facts{power: external}); !slices.Equal(got, least) {
+		t.Fatalf("attachments without os version and battery %v; want %v", got, least)
+	}
+	long := facts{osVersion: strings.Repeat("x", 256), power: external}
+	if got := attachments(t, long); !slices.Equal(got, least) {
+		t.Fatalf("attachments with an os version the type cannot hold %v; want %v", got, least)
 	}
 }
 

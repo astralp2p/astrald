@@ -8,7 +8,7 @@ import (
 
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/astral"
-	sysmod "github.com/astralp2p/astrald/mod/sys"
+	"github.com/astralp2p/astrald/mod/sys/src/device"
 )
 
 // The setters below report facts about the device, which the node offers its
@@ -28,7 +28,7 @@ func (n *Node) SetOSVersion(version string) error {
 	if len(version) > math.MaxUint8 {
 		return fmt.Errorf("os version: %v bytes; want at most %v", len(version), math.MaxUint8)
 	}
-	n.platform.Update(func(f *sysmod.PlatformFacts) { f.OSVersion = version })
+	n.platform.Update(func(r *device.Report) { r.OSVersion = version })
 	return nil
 }
 
@@ -37,7 +37,7 @@ func (n *Node) SetMemoryTotal(bytes int64) error {
 	if bytes < 0 {
 		return errors.New("memory total: negative")
 	}
-	n.platform.Update(func(f *sysmod.PlatformFacts) { f.MemoryTotal = uint64(bytes) })
+	n.platform.Update(func(r *device.Report) { r.MemoryTotal = uint64(bytes) })
 	return nil
 }
 
@@ -47,7 +47,7 @@ func (n *Node) SetPowerSource(source string) error {
 	if !slices.Contains(powerSources, source) {
 		return fmt.Errorf("power source %q: want one of %v", source, powerSources)
 	}
-	n.platform.Update(func(f *sysmod.PlatformFacts) { f.PowerSource = source })
+	n.platform.Update(func(r *device.Report) { r.Power.Source = source })
 	return nil
 }
 
@@ -55,7 +55,7 @@ func (n *Node) SetPowerSource(source string) error {
 // "charging", "discharging", "full", "not_charging" or "unknown". A device
 // without a battery passes present false, and level and state are ignored.
 func (n *Node) SetBattery(present bool, level int, state string) error {
-	var battery *sysapi.Battery
+	var battery sysapi.Battery // zero: no battery
 	if present {
 		if level < 0 || level > 100 {
 			return fmt.Errorf("battery level %v: want 0 to 100", level)
@@ -63,8 +63,8 @@ func (n *Node) SetBattery(present bool, level int, state string) error {
 		if !slices.Contains(batteryStates, state) {
 			return fmt.Errorf("battery state %q: want one of %v", state, batteryStates)
 		}
-		battery = &sysapi.Battery{Level: astral.Uint8(level), State: astral.String8(state)}
+		battery = sysapi.Battery{Level: astral.Uint8(level), State: astral.String8(state)}
 	}
-	n.platform.Update(func(f *sysmod.PlatformFacts) { f.BatteryReported, f.Battery = true, battery })
+	n.platform.Update(func(r *device.Report) { r.Power.Battery = &battery })
 	return nil
 }

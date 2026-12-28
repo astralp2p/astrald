@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	sysapi "github.com/astralp2p/astral-go/api/sys"
+	"github.com/astralp2p/astrald/mod/sys/src/device"
 )
 
 func TestDeviceSettersReportBeforeStart(t *testing.T) {
@@ -20,12 +21,12 @@ func TestDeviceSettersReportBeforeStart(t *testing.T) {
 		}
 	}
 
-	f := n.platform.Facts()
-	if f.OSVersion != "Android 15" || f.MemoryTotal != 8<<30 || f.PowerSource != sysapi.SourceBattery {
-		t.Fatalf("reported %+v", f)
+	r := n.platform.Report()
+	if r.OSVersion != "Android 15" || r.MemoryTotal != 8<<30 || r.Power.Source != sysapi.SourceBattery {
+		t.Fatalf("reported %+v", r)
 	}
-	if !f.BatteryReported || f.Battery == nil || f.Battery.Level != 83 || f.Battery.State != sysapi.BatteryDischarging {
-		t.Fatalf("reported battery %+v", f.Battery)
+	if b := r.Power.Battery; b == nil || b.Level != 83 || b.State != sysapi.BatteryDischarging {
+		t.Fatalf("reported battery %+v", b)
 	}
 	select {
 	case <-n.platform.Changed():
@@ -36,8 +37,8 @@ func TestDeviceSettersReportBeforeStart(t *testing.T) {
 	if err := n.SetBattery(false, -1, ""); err != nil {
 		t.Fatalf("no battery: %v", err)
 	}
-	if f := n.platform.Facts(); !f.BatteryReported || f.Battery != nil {
-		t.Fatalf("reported battery %+v; want none", f.Battery)
+	if b := n.platform.Report().Power.Battery; b == nil || *b != (sysapi.Battery{}) {
+		t.Fatalf("reported battery %+v; want none", b)
 	}
 }
 
@@ -55,7 +56,7 @@ func TestDeviceSettersRefuseInvalidInput(t *testing.T) {
 			t.Errorf("%v: accepted", name)
 		}
 	}
-	if f := n.platform.Facts(); f.BatteryReported || f.OSVersion != "" || f.MemoryTotal != 0 || f.PowerSource != "" {
-		t.Fatalf("a refused value was reported: %+v", f)
+	if r := n.platform.Report(); r != (device.Report{}) {
+		t.Fatalf("a refused value was reported: %+v", r)
 	}
 }

@@ -9,7 +9,7 @@ import (
 
 func TestParsePmset(t *testing.T) {
 	battery := func(source string, level astral.Uint8, state astral.String8) State {
-		return State{Source: source, HasBattery: true, Battery: sysapi.Battery{Level: level, State: state}}
+		return State{Source: source, Battery: sysapi.Battery{Level: level, State: state}}
 	}
 	const line = " -InternalBattery-0 (id=4653155)\t"
 	for name, c := range map[string]struct {

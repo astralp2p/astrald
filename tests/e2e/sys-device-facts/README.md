@@ -15,8 +15,9 @@ device facts of both nodes.
   fresh app: it finds both nodes again.
 
 The test builds stamp no device class, so both nodes offer `unknown`. The update
-rules run on a fake clock in `mod/sys/src/services_test.go`, and a change that
-crosses a link in `mod/sys/src/services_node_test.go`.
+rules run on a fake clock in `mod/sys/src/device/provider_test.go` and
+`mod/sys/src/power/meter_test.go`, and a change that crosses a link in
+`mod/sys/src/device_node_test.go`.
 
 The flow is in Go because astral-py does not know the attachment types.
 Spec: `.ai/system/protocols/sys/README.md`.

@@ -1,4 +1,4 @@
-package sys
+package device
 
 import (
 	"math"
@@ -18,15 +18,6 @@ type facts struct {
 	power       power.State
 }
 
-// onlyLevelDiffers reports whether f and o differ in the battery level alone.
-func (f facts) onlyLevelDiffers(o facts) bool {
-	if f == o {
-		return false
-	}
-	f.power.Battery.Level = o.power.Battery.Level
-	return f == o
-}
-
 // bundle returns the attachments of the sys offering, in the order of
 // .ai/system/protocols/sys/README.md.
 func (f facts) bundle() *astral.Bundle {
@@ -35,20 +26,15 @@ func (f facts) bundle() *astral.Bundle {
 		&sysapi.DeviceOS{OS: astral.String8(runtime.GOOS)},
 		&sysapi.DeviceArch{Arch: astral.String8(runtime.GOARCH)},
 	}
-	if f.osVersion != "" {
+	// note: a string8 holds 255 bytes; a longer one would fail the whole offering.
+	if f.osVersion != "" && len(f.osVersion) <= math.MaxUint8 {
 		list = append(list, &sysapi.OSVersion{Version: astral.String8(f.osVersion)})
 	}
-	list = append(list,
-		&sysapi.Hardware{
-			CPUCores:    astral.Uint16(min(runtime.NumCPU(), math.MaxUint16)),
-			MemoryTotal: astral.Uint64(f.memoryTotal),
-		},
-		&sysapi.PowerSource{Source: astral.String8(f.power.Source)},
-	)
-	if f.power.HasBattery {
-		battery := f.power.Battery
-		list = append(list, &battery)
-	}
+	list = append(list, &sysapi.Hardware{
+		CPUCores:    astral.Uint16(min(runtime.NumCPU(), math.MaxUint16)),
+		MemoryTotal: astral.Uint64(f.memoryTotal),
+	})
+	list = append(list, f.power.Attachments()...)
 	list = append(list, &sysapi.AstraldVersion{Version: astral.String8(core.BuildVersion())})
 
 	b := astral.NewBundle()

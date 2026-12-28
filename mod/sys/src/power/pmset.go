@@ -30,7 +30,6 @@ func parsePmset(out string) State {
 		return s
 	}
 	level, _ := strconv.Atoi(match[1])
-	s.HasBattery = true
 	s.Battery = sysapi.Battery{Level: astral.Uint8(min(level, 100)), State: astral.String8(pmsetState(match[2]))}
 	return s
 }

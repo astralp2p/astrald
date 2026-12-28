@@ -9,8 +9,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
-	sysmod "github.com/astralp2p/astrald/mod/sys"
-	syssrc "github.com/astralp2p/astrald/mod/sys/src"
+	"github.com/astralp2p/astrald/mod/sys/src/device"
 	"github.com/astralp2p/astrald/mod/user"
 )
 
@@ -22,16 +21,16 @@ func TestASwarmFollowReceivesTheDeviceFacts(t *testing.T) {
 	core.DeviceClass = "mobile"
 	t.Cleanup(func() { core.DeviceClass = stamped })
 
-	phone := &sysmod.Platform{}
-	phone.Update(func(f *sysmod.PlatformFacts) {
-		f.OSVersion, f.MemoryTotal, f.PowerSource = "Android 15", 8<<30, sysapi.SourceExternal
-		f.BatteryReported, f.Battery = true, &sysapi.Battery{Level: 83, State: sysapi.BatteryCharging}
+	phone := device.NewPlatform()
+	phone.Update(func(r *device.Report) {
+		r.OSVersion, r.MemoryTotal, r.Power.Source = "Android 15", 8<<30, sysapi.SourceExternal
+		r.Power.Battery = &sysapi.Battery{Level: 83, State: sysapi.BatteryCharging}
 	})
 	config := nodetest.Config{"user": "", "apphost": ""}
 	a := nodetest.Run(t, config)
-	syssrc.HostPlatform = phone
+	device.HostPlatform = phone
 	b := nodetest.Run(t, config)
-	syssrc.HostPlatform = nil
+	device.HostPlatform = nil
 	userID := joinSwarm(t, a, b)
 
 	ctx, cancel := astral.NewContext(nil).IncludeZone(astral.ZoneNetwork).WithTimeout(nodetest.Timeout)
@@ -54,8 +53,8 @@ func TestASwarmFollowReceivesTheDeviceFacts(t *testing.T) {
 		t.Fatal("node a offers the facts the platform of b reported")
 	}
 
-	phone.Update(func(f *sysmod.PlatformFacts) {
-		f.PowerSource, f.Battery = sysapi.SourceBattery, &sysapi.Battery{Level: 83, State: sysapi.BatteryDischarging}
+	phone.Update(func(r *device.Report) {
+		r.Power.Source, r.Power.Battery = sysapi.SourceBattery, &sysapi.Battery{Level: 83, State: sysapi.BatteryDischarging}
 	})
 	nodetest.WaitFor(t, "the unplugged charger of b on a", func() bool {
 		facts := factsOf(watch, b.Identity())

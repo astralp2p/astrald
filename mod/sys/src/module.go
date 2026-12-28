@@ -1,9 +1,8 @@
 package sys
 
 import (
+	"context"
 	"sync"
-	"sync/atomic"
-	"time"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
@@ -13,6 +12,7 @@ import (
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	"github.com/astralp2p/astrald/mod/services"
 	"github.com/astralp2p/astrald/mod/sys"
+	"github.com/astralp2p/astrald/mod/sys/src/device"
 	"github.com/astralp2p/astrald/mod/tree"
 	"github.com/astralp2p/astrald/mod/user"
 )
@@ -59,19 +59,27 @@ type Module struct {
 	// OpRegisterManager.
 	mu sync.Mutex
 
-	// offered is what Evaluate answers; Prepare sets it before it registers.
-	offered atomic.Pointer[facts]
-
-	// note: Prepare uses these three, then Run alone does.
-	device       collector
-	registration services.Registration
-	levelAt      time.Time // the last offered change of the battery level
+	// device offers the device facts; nil in a node without the services module.
+	device *device.Provider
 }
 
 var _ sys.Module = &Module{}
 
+// Prepare offers the device facts as the service sys.
+func (mod *Module) Prepare(context.Context) (err error) {
+	if mod.Services == nil {
+		mod.log.Logv(1, "no services module; the device facts are not advertised")
+		return nil
+	}
+	mod.device, err = device.Register(mod.Services)
+	return err
+}
+
+// Run keeps the offered device facts up to date.
 func (mod *Module) Run(ctx *astral.Context) error {
-	mod.follow(ctx)
+	if mod.device != nil {
+		mod.device.Run(ctx)
+	}
 	return nil
 }
 

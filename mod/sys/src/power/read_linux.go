@@ -98,9 +98,9 @@ func readPowerSupplies(dir string) State {
 	battery := combineCells(cells)
 	// why: a board without a Mains or USB supply shows external power only here.
 	if online || battery.State == sysapi.BatteryCharging {
-		return State{Source: sysapi.SourceExternal, HasBattery: true, Battery: battery}
+		return State{Source: sysapi.SourceExternal, Battery: battery}
 	}
-	return State{Source: sysapi.SourceBattery, HasBattery: true, Battery: battery}
+	return State{Source: sysapi.SourceBattery, Battery: battery}
 }
 
 // combineCells returns the one battery the cells make up: the average level,
